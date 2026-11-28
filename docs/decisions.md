@@ -1,5 +1,26 @@
 # Decisions
 
+## MMO phase P5: `ZoneWorld` core
+
+- **Tick order.** `movement`, `ai` (with `specials`), monster hazards, `combat`, `status`, `spawner`, `respawn`
+  (`zone/world.rs`). The §8.3 steps P5 does not own (skills, loot, discover, quests, pvp, zones) slot in later.
+- **The avatar attack is the class's basic skill only**, hitting at its reach (melee) or at once (ranged). Skill
+  behaviours, costs, cast-bonus statuses and the pending-action queue are P6.
+- **DoTs use the reference formula**, `potency × tick × (1 − resist) × vulnerability`, not `resolve_hit` with
+  `dot: true` as §8.3 said: `status.ts` never crits, dodges or blocks a tick. mmo.md §8.3 is fixed.
+- **Monster hazards (clouds, fire patches, shots) are in `systems/specials.rs`** and run right after `ai`, at most
+  `MAX_HAZARDS` (256; a full pool drops the hazard with a `HazardDropped` event). P7's `hazards` keeps the
+  environment hazards.
+- **Threat.** Four entries per monster (§8.4); a full table replaces its lowest entry when the new value is higher.
+  Healing adds 0.5 × healed to every monster that targets the healed avatar. Kill credit is a 128-bit set of avatars
+  that hit; a credited avatar and every member of its party within 50 units of the kill share the xp
+  (`(1 + 0.1 × min(n − 1, 4)) / n` each) and gets a `Kill` event.
+- **Spawner biomes come from `WorldGen` climate** sampled once per 16-unit cell in `ZoneWorld::new`; the reference
+  reads the biome of the player's chunk. Ambient monsters despawn 82 units from every avatar unless they are
+  fighting; den elites are resident and restock once every avatar is 200 units away. Night elders and loot are P7.
+- **Boss health scales with the zone population**: × (1 + 0.75 × (avatars − 1)); the reference has one player.
+- **`MonsterRef { slot, generation }`.** `gen` is a reserved word in edition 2024.
+
 ## Story: premise A, Pentimento (docs/story)
 
 - **The story is docs, not content rows yet.** `docs/story/saga.md` and `docs/story/quests/` are written as

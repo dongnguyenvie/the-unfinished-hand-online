@@ -1,0 +1,469 @@
+// Ported from Brushwild (MIT) src/game/systems/specials.ts and hazards.ts — see THIRD_PARTY_NOTICES.md
+//! Monster specials (`docs/specs/mmo.md` §8.3 step 4) and the hazards they leave (clouds, fire
+//! patches, shots).
+
+use rb_sim_content::common::Element;
+use rb_sim_content::ids::ParamId;
+use rb_sim_content::items::{MonsterDef, SpecialKind};
+use rb_sim_math::{PI, cos, len2, sin, sqrt};
+
+use crate::zone::state::{Hazard, HazardKind, MonsterRef, NONE, SpecialState};
+use crate::zone::systems::combat::{self, Striker};
+use crate::zone::systems::movement::{AVATAR_RADIUS, yaw_from_dir};
+use crate::zone::systems::{avatar_fair, monster_ref_live};
+use crate::zone::world::{MAX_HAZARDS, ZoneEvent, ZoneEventKind, ZoneWorld, miss, telegraph_shape};
+
+#[inline]
+fn param(def: &MonsterDef, key: ParamId, or: f32) -> f32 {
+    def.special.params.get(key).unwrap_or(or)
+}
+
+#[inline]
+fn kind_index(k: SpecialKind) -> u32 {
+    k as u32
+}
+
+/// Reach factor of elites and bosses.
+fn reach_mul(w: &ZoneWorld, m: usize) -> f32 {
+    let info = &w.monsters.info[m];
+    if info.boss() {
+        1.4
+    } else if info.elite() {
+        1.25
+    } else {
+        1.0
+    }
+}
+
+fn telegraph(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, t: f32, shape: u32) {
+    let target = w.monsters.ai[m].target;
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Telegraph, m as u16, target)
+            .at(x, z)
+            .ab(r, t)
+            .value(shape),
+    );
+}
+
+/// Starts the special of monster `m` at its target.
+pub(crate) fn begin(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
+    let k = w.keys.p;
+    let rm = reach_mul(w, m);
+    let elite = w.monsters.info[m].elite();
+    let wind = def.special.windup * if elite { 0.85 } else { 1.0 } * w.scales.telegraph;
+    let p = w.monsters.pos[m];
+    let t = w.monsters.ai[m].target;
+    let (tx, tz) = if t == NONE {
+        (p.x, p.z)
+    } else {
+        let v = &w.avatars.mv[t as usize];
+        (v.x, v.z)
+    };
+    let mut sp = SpecialState {
+        wind,
+        lx: tx,
+        lz: tz,
+        ..SpecialState::default()
+    };
+    let (dx, dz) = (tx - p.x, tz - p.z);
+    let d = sqrt(len2(dx, dz));
+    let (ux, uz) = if d > 1.0e-4 {
+        (dx / d, dz / d)
+    } else {
+        (0.0, 1.0)
+    };
+    sp.vx = ux;
+    sp.vz = uz;
+    w.monsters.pos[m].yaw = yaw_from_dir(ux, uz);
+    match def.special.kind {
+        SpecialKind::Leap => {
+            sp.r = param(def, k.r, 2.2) * rm;
+            telegraph(w, m, tx, tz, sp.r, wind, telegraph_shape::CIRCLE);
+        }
+        SpecialKind::Charge => {
+            sp.left = param(def, k.dist, 11.0) * rm;
+            sp.r = w.monsters.info[m].radius;
+            telegraph(w, m, p.x, p.z, sp.left, wind, telegraph_shape::LANE);
+        }
+        SpecialKind::Cloud => {
+            sp.r = param(def, k.r, 3.0) * rm;
+            telegraph(w, m, tx, tz, sp.r, wind, telegraph_shape::CIRCLE);
+        }
+        SpecialKind::Shot => {
+            sp.r = 0.9;
+            telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::LANE);
+        }
+        SpecialKind::Slam => {
+            sp.r = param(def, k.r, 3.5) * rm;
+            sp.lx = p.x;
+            sp.lz = p.z;
+            telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::CIRCLE);
+        }
+        SpecialKind::Guard => {
+            sp.r = param(def, k.r, 3.0) * rm;
+            sp.left = param(def, k.hold, 1.5);
+            w.monsters.life[m].guard = true;
+        }
+    }
+    w.monsters.sp[m] = sp;
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Special, m as u16, t)
+            .at(p.x, p.z)
+            .value(kind_index(def.special.kind)),
+    );
+}
+
+/// Hits every fair avatar within `r` of `(x, z)`; returns whether `target` was hit.
+fn area_hit(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, mult: f32, el: Element) -> bool {
+    let s = combat::striker(w, m);
+    let target = w.monsters.ai[m].target;
+    let mut hit_target = false;
+    for a in 0..w.avatars.used.len() {
+        if !avatar_fair(w, a) {
+            continue;
+        }
+        let v = &w.avatars.mv[a];
+        if len2(v.x - x, v.z - z) < r * r {
+            let landed = combat::hurt_avatar(w, s, a, mult, false, el);
+            hit_target |= a as u16 == target && landed;
+        }
+    }
+    hit_target
+}
+
+fn miss_target(w: &mut ZoneWorld, m: usize, reason: u32) {
+    let t = w.monsters.ai[m].target;
+    if t != NONE && avatar_fair(w, t as usize) {
+        combat::miss_avatar(w, t as usize, reason);
+    }
+}
+
+/// One tick of the special. Returns the monster's displacement and whether it ended.
+pub(crate) fn update(w: &mut ZoneWorld, m: usize, def: &MonsterDef) -> (f32, f32, bool) {
+    let dt = w.dt;
+    let k = w.keys.p;
+    let mult = def.special.mult;
+    let el = def.special.element.unwrap_or(Element::Physical);
+    let mut sp = w.monsters.sp[m];
+    if sp.done {
+        return (0.0, 0.0, true);
+    }
+    sp.t += dt;
+    let p = w.monsters.pos[m];
+    let mut out = (0.0, 0.0);
+    // Phase 2 is the recovery after the effect, shared by every kind.
+    if sp.phase == 2 {
+        let recover = match def.special.kind {
+            SpecialKind::Leap => 0.35,
+            SpecialKind::Charge | SpecialKind::Cloud => 0.4,
+            SpecialKind::Shot => 0.3,
+            SpecialKind::Slam => param(def, k.recover, 1.0),
+            SpecialKind::Guard => 0.45,
+        };
+        sp.done = sp.t >= recover;
+        w.monsters.sp[m] = sp;
+        return (0.0, 0.0, sp.done);
+    }
+    match def.special.kind {
+        SpecialKind::Leap => {
+            let air = param(def, k.air, 0.42);
+            if sp.phase == 0 {
+                if sp.t >= sp.wind {
+                    sp.phase = 1;
+                    sp.t = 0.0;
+                    sp.vx = (sp.lx - p.x) / air;
+                    sp.vz = (sp.lz - p.z) / air;
+                }
+            } else {
+                out = (sp.vx * dt, sp.vz * dt);
+                let kf = (sp.t / air).min(1.0);
+                w.monsters.pos[m].lift = sin(kf * PI) * 1.5;
+                if sp.t >= air {
+                    w.monsters.pos[m].lift = 0.0;
+                    if !area_hit(w, m, sp.lx, sp.lz, sp.r + 0.2, mult, el) {
+                        miss_target(w, m, miss::DODGED);
+                    }
+                    sp.phase = 2;
+                    sp.t = 0.0;
+                }
+            }
+        }
+        SpecialKind::Charge => {
+            let speed = param(def, k.speed, 13.0);
+            if sp.phase == 0 {
+                if sp.t >= sp.wind {
+                    sp.phase = 1;
+                    sp.t = 0.0;
+                    sp.lx = p.x;
+                    sp.lz = p.z;
+                }
+            } else {
+                let went = sqrt(len2(p.x - sp.lx, p.z - sp.lz));
+                if sp.t > 1.5 * dt && went < speed * dt * 0.35 {
+                    sp.stuck += dt;
+                }
+                sp.lx = p.x;
+                sp.lz = p.z;
+                let s = combat::striker(w, m);
+                let mut hit = false;
+                for a in 0..w.avatars.used.len() {
+                    if !avatar_fair(w, a) {
+                        continue;
+                    }
+                    let v = &w.avatars.mv[a];
+                    let reach = sp.r + v.radius + 0.3;
+                    if len2(v.x - p.x, v.z - p.z) < reach * reach {
+                        combat::hurt_avatar(w, s, a, mult, false, el);
+                        hit = true;
+                        break;
+                    }
+                }
+                if hit {
+                    sp.phase = 2;
+                    sp.t = 0.0;
+                } else if sp.left <= 0.0 || sp.stuck > 0.08 {
+                    // Winded: the charge missed and the monster is open.
+                    w.monsters.ai[m].stun = param(def, k.winded, 1.4);
+                    w.events.push(
+                        ZoneEvent::new(ZoneEventKind::Miss, NONE, m as u16)
+                            .at(p.x, p.z)
+                            .value(miss::WINDED)
+                            .flags(crate::zone::world::event_flags::TO_MONSTER),
+                    );
+                    sp.done = true;
+                } else {
+                    let step = (speed * dt).min(sp.left);
+                    sp.left -= step;
+                    out = (sp.vx * step, sp.vz * step);
+                    w.monsters.pos[m].yaw = yaw_from_dir(sp.vx, sp.vz);
+                }
+            }
+        }
+        SpecialKind::Cloud => {
+            if sp.t >= sp.wind {
+                let el = def.special.element.unwrap_or(Element::Poison);
+                let tick = param(def, k.tick, 0.55);
+                let life = param(def, k.life, 4.0);
+                cloud(w, m, sp.lx, sp.lz, sp.r, life, tick, mult, el);
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+        SpecialKind::Shot => {
+            if sp.t >= sp.wind {
+                // Aim at where the target is now.
+                let t = w.monsters.ai[m].target;
+                let (mut ux, mut uz) = (sp.vx, sp.vz);
+                if t != NONE {
+                    let v = w.avatars.mv[t as usize];
+                    let (dx, dz) = (v.x - p.x, v.z - p.z);
+                    let d = sqrt(len2(dx, dz));
+                    if d > 1.0e-4 {
+                        ux = dx / d;
+                        uz = dz / d;
+                    }
+                }
+                shot(w, m, def, ux, uz, mult, el);
+                if w.monsters.info[m].boss() {
+                    for side in [-0.3_f32, 0.3] {
+                        let (s, c) = (sin(side), cos(side));
+                        shot(w, m, def, ux * c - uz * s, ux * s + uz * c, mult, el);
+                    }
+                }
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+        SpecialKind::Slam => {
+            if sp.t >= sp.wind {
+                if !area_hit(w, m, p.x, p.z, sp.r, mult, el) {
+                    let t = w.monsters.ai[m].target;
+                    if t != NONE {
+                        let v = &w.avatars.mv[t as usize];
+                        let near = sp.r + 3.0;
+                        if len2(v.x - p.x, v.z - p.z) < near * near {
+                            miss_target(w, m, miss::DODGED);
+                        }
+                    }
+                }
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+        SpecialKind::Guard => {
+            let hold = sp.left;
+            if !sp.warned && sp.t >= hold - sp.wind {
+                sp.warned = true;
+                telegraph(w, m, p.x, p.z, sp.r, sp.wind, telegraph_shape::CIRCLE);
+            }
+            if sp.t >= hold {
+                w.monsters.life[m].guard = false;
+                if !area_hit(w, m, p.x, p.z, sp.r, mult, el) {
+                    miss_target(w, m, miss::SNAPPED);
+                }
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+    }
+    w.monsters.sp[m] = sp;
+    (out.0, out.1, sp.done)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hazards
+
+fn push_hazard(w: &mut ZoneWorld, h: Hazard) {
+    if w.hazards.list.len() < MAX_HAZARDS {
+        w.hazards.list.push(h);
+    } else {
+        w.hazards.dropped = w.hazards.dropped.saturating_add(1);
+        w.events
+            .push(ZoneEvent::new(ZoneEventKind::HazardDropped, h.src.slot, NONE).at(h.x, h.z));
+    }
+}
+
+fn hazard_from(w: &ZoneWorld, m: usize, kind: HazardKind, el: Element) -> Hazard {
+    let info = &w.monsters.info[m];
+    let p = &w.monsters.pos[m];
+    Hazard {
+        kind,
+        src: MonsterRef {
+            slot: m as u16,
+            generation: w.monsters.generation[m],
+        },
+        atk: info.atk,
+        level: info.level,
+        affix_mask: info.affix_mask,
+        x: p.x,
+        y: 0.0,
+        z: p.z,
+        vx: 0.0,
+        vz: 0.0,
+        r: 0.0,
+        left: 0.0,
+        mult: 0.0,
+        tick: 0.5,
+        next: 0.25,
+        element: el,
+    }
+}
+
+/// A lingering cloud at `(x, z)` that hurts every `tick` seconds.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn cloud(
+    w: &mut ZoneWorld,
+    m: usize,
+    x: f32,
+    z: f32,
+    r: f32,
+    life: f32,
+    tick: f32,
+    mult: f32,
+    el: Element,
+) {
+    let mut h = hazard_from(w, m, HazardKind::Cloud, el);
+    h.x = x;
+    h.z = z;
+    h.r = r;
+    h.left = life;
+    h.tick = tick.max(0.05);
+    h.next = h.tick * 0.5;
+    h.mult = mult;
+    push_hazard(w, h);
+}
+
+/// A patch under the monster (blazing affix): a cloud with a 0.5 s tick.
+pub(crate) fn patch(w: &mut ZoneWorld, m: usize, r: f32, life: f32, mult: f32, el: Element) {
+    let p = w.monsters.pos[m];
+    cloud(w, m, p.x, p.z, r, life, 0.5, mult, el);
+}
+
+/// A shot along `(ux, uz)`.
+fn shot(w: &mut ZoneWorld, m: usize, def: &MonsterDef, ux: f32, uz: f32, mult: f32, el: Element) {
+    let k = w.keys.p;
+    let speed = param(def, k.speed, 8.5);
+    let mut h = hazard_from(w, m, HazardKind::Shot, el);
+    h.x += ux * 0.5;
+    h.z += uz * 0.5;
+    h.y = w.terrain.surface_at(h.x, h.z) + 0.9;
+    h.vx = ux * speed;
+    h.vz = uz * speed;
+    h.r = param(def, k.r, 0.4);
+    h.left = param(def, k.life, 1.7);
+    h.mult = mult;
+    push_hazard(w, h);
+}
+
+fn hazard_striker(w: &ZoneWorld, h: &Hazard) -> Striker {
+    let live = monster_ref_live(w, h.src);
+    Striker {
+        slot: if live { h.src.slot } else { NONE },
+        atk: h.atk,
+        level: h.level,
+        affix_mask: h.affix_mask,
+        hp_frac: 1.0,
+        x: h.x,
+        z: h.z,
+    }
+}
+
+/// Moves and resolves hazards; finished ones are compacted out in place.
+pub fn run_hazards(w: &mut ZoneWorld) {
+    let dt = w.dt;
+    let mut write = 0;
+    let mut i = 0;
+    while i < w.hazards.list.len() {
+        let mut h = w.hazards.list[i];
+        i += 1;
+        let alive = match h.kind {
+            HazardKind::Cloud => {
+                h.left -= dt;
+                h.next -= dt;
+                if h.next <= 0.0 {
+                    h.next += h.tick;
+                    let s = hazard_striker(w, &h);
+                    for a in 0..w.avatars.used.len() {
+                        if !avatar_fair(w, a) {
+                            continue;
+                        }
+                        let v = &w.avatars.mv[a];
+                        if len2(v.x - h.x, v.z - h.z) < h.r * h.r {
+                            combat::hurt_avatar(w, s, a, h.mult, true, h.element);
+                        }
+                    }
+                }
+                h.left > 0.0
+            }
+            HazardKind::Shot => {
+                h.x += h.vx * dt;
+                h.z += h.vz * dt;
+                h.left -= dt;
+                let ground = w.terrain.surface_at(h.x, h.z);
+                let mut alive =
+                    h.left > 0.0 && ground <= h.y - 0.1 && w.terrain.is_walkable(h.x, h.z);
+                if alive {
+                    for a in 0..w.avatars.used.len() {
+                        if !avatar_fair(w, a) {
+                            continue;
+                        }
+                        let v = &w.avatars.mv[a];
+                        let reach = h.r + AVATAR_RADIUS;
+                        if len2(v.x - h.x, v.z - h.z) < reach * reach {
+                            let s = hazard_striker(w, &h);
+                            combat::hurt_avatar(w, s, a, h.mult, false, h.element);
+                            alive = false;
+                            break;
+                        }
+                    }
+                }
+                alive
+            }
+        };
+        if alive {
+            w.hazards.list[write] = h;
+            write += 1;
+        }
+    }
+    w.hazards.list.truncate(write);
+}

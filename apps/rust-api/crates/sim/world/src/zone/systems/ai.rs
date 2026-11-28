@@ -1,0 +1,481 @@
+// Ported from Brushwild (MIT) src/game/systems/ai.ts — see THIRD_PARTY_NOTICES.md
+//! Monster AI (`docs/specs/mmo.md` §8.3 step 4, §8.4): idle wander, notice, chase with a threat
+//! table and leash, the basic attack, specials, return home, push and separation.
+
+use rb_sim_content::common::Element;
+use rb_sim_math::{TAU, cos, exp, len2, sin, sqrt};
+
+use crate::rpg::rng_chance;
+use crate::zone::state::{AiState, NONE, THREAT_SLOTS};
+use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
+use crate::zone::systems::{avatar_fair, combat, spawner, specials, status};
+use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, telegraph_shape};
+
+/// When the basic attack lands, as a fraction of its action (`HIT_AT`).
+pub const HIT_AT: f32 = 0.5;
+/// Notice range bonus at full night (`NIGHT_AGGRO`).
+pub const NIGHT_AGGRO: f32 = 0.45;
+/// Buckets of the separation hash; a power of two.
+pub const CELL_BUCKETS: usize = 4096;
+/// Side of a separation cell, in units.
+const CELL: f32 = 4.0;
+
+#[inline]
+fn bucket(x: f32, z: f32) -> usize {
+    let cx = (x / CELL).floor() as i32;
+    let cz = (z / CELL).floor() as i32;
+    (cx.wrapping_mul(73_856_093) ^ cz.wrapping_mul(19_349_663)) as u32 as usize & (CELL_BUCKETS - 1)
+}
+
+/// The AI system.
+pub fn run(w: &mut ZoneWorld) {
+    let dt = w.dt;
+    rebuild_cells(w);
+    for m in 0..w.monsters.used.len() {
+        if !w.monsters.used[m] {
+            continue;
+        }
+        if w.monsters.life[m].dead {
+            w.monsters.life[m].death_t += dt;
+            continue;
+        }
+        step(w, m);
+    }
+}
+
+fn rebuild_cells(w: &mut ZoneWorld) {
+    let ms = &mut w.monsters;
+    ms.cell_head.fill(NONE);
+    for m in 0..ms.used.len() {
+        if !ms.used[m] || ms.life[m].dead {
+            continue;
+        }
+        let b = bucket(ms.pos[m].x, ms.pos[m].z);
+        ms.cell_of[m] = b as u32;
+        ms.cell_next[m] = ms.cell_head[b];
+        ms.cell_head[b] = m as u16;
+    }
+}
+
+/// Distance from monster `m` to avatar `a`.
+#[inline]
+fn dist_to(w: &ZoneWorld, m: usize, a: usize) -> f32 {
+    let p = &w.monsters.pos[m];
+    let v = &w.avatars.mv[a];
+    sqrt(len2(v.x - p.x, v.z - p.z))
+}
+
+/// May monster `m` fight avatar `a`?
+#[inline]
+fn can_fight(w: &ZoneWorld, m: usize, a: usize) -> bool {
+    let personal = w.monsters.info[m].personal_to;
+    avatar_fair(w, a) && (personal == NONE || personal as usize == a)
+}
+
+/// The top threat among avatars inside the leash, ties broken by distance (§8.4).
+fn pick_target(w: &ZoneWorld, m: usize) -> u16 {
+    let ai = &w.monsters.ai[m];
+    let leash = w.cfg.leash();
+    let t = &w.monsters.threat[m];
+    let mut best = NONE;
+    let mut best_t = -1.0;
+    let mut best_d = f32::MAX;
+    for i in 0..THREAT_SLOTS {
+        let (a, v) = t.entries[i];
+        if a == NONE || !can_fight(w, m, a as usize) {
+            continue;
+        }
+        let mv = &w.avatars.mv[a as usize];
+        if len2(mv.x - ai.hx, mv.z - ai.hz) > leash * leash {
+            continue;
+        }
+        let d = dist_to(w, m, a as usize);
+        if v > best_t || (v == best_t && d < best_d) {
+            best = a;
+            best_t = v;
+            best_d = d;
+        }
+    }
+    best
+}
+
+/// Leaves the fight: threat and target dropped, back to the spawn point.
+fn go_home(w: &mut ZoneWorld, m: usize) {
+    w.monsters.threat[m].clear();
+    let ai = &mut w.monsters.ai[m];
+    ai.state = AiState::Home;
+    ai.target = NONE;
+    ai.action = false;
+    ai.provoked = false;
+    w.monsters.life[m].guard = false;
+    w.monsters.pos[m].lift = 0.0;
+}
+
+fn step(w: &mut ZoneWorld, m: usize) {
+    let dt = w.dt;
+    let Some(def) = w.db.monsters.get(w.monsters.info[m].def.index()) else {
+        return;
+    };
+    let info = w.monsters.info[m];
+    affixes(w, m);
+    if info.boss() && w.monsters.ai[m].phase == 0 {
+        let l = w.monsters.life[m];
+        if l.hp < l.max_hp * 0.5 {
+            w.monsters.ai[m].phase = 1;
+            let p = w.monsters.pos[m];
+            w.events
+                .push(ZoneEvent::new(ZoneEventKind::Enraged, m as u16, NONE).at(p.x, p.z));
+            spawner::summon_around(w, m, 3);
+        }
+    }
+
+    let held = status::stopped(&w.monsters.statuses[m], &w.keys) || w.monsters.ai[m].stun > 0.0;
+    {
+        let ai = &mut w.monsters.ai[m];
+        ai.stun = (ai.stun - dt).max(0.0);
+        ai.cd -= dt;
+        ai.scd -= dt;
+    }
+    let phase2 = if w.monsters.ai[m].phase > 0 {
+        1.25
+    } else {
+        1.0
+    };
+    let speed =
+        def.speed * info.speed_mul * status::speed_mul(&w.monsters.statuses[m], &w.keys) * phase2;
+    let leash = w.cfg.leash();
+
+    let mut dx = 0.0;
+    let mut dz = 0.0;
+    let mut face: Option<(f32, f32, f32)> = None;
+    if held {
+        let ai = &mut w.monsters.ai[m];
+        if matches!(ai.state, AiState::Attack | AiState::Special) {
+            ai.state = AiState::Chase;
+            ai.action = false;
+            w.monsters.life[m].guard = false;
+            w.monsters.pos[m].lift = 0.0;
+            w.monsters.sp[m].done = true;
+        }
+    } else {
+        match w.monsters.ai[m].state {
+            AiState::Idle => idle(w, m, def.aggro, speed, &mut dx, &mut dz),
+            AiState::Chase => {
+                let target = pick_target(w, m);
+                w.monsters.ai[m].target = target;
+                let p = w.monsters.pos[m];
+                let ai = w.monsters.ai[m];
+                let from_home = sqrt(len2(p.x - ai.hx, p.z - ai.hz));
+                if target == NONE || from_home > leash {
+                    go_home(w, m);
+                } else {
+                    let a = target as usize;
+                    let mv = w.avatars.mv[a];
+                    let (tx, tz) = (mv.x - p.x, mv.z - p.z);
+                    let to_p = sqrt(len2(tx, tz));
+                    let reach = def.range + info.radius * 0.5 + AVATAR_RADIUS;
+                    let (ux, uz) = if to_p > 1.0e-4 {
+                        (tx / to_p, tz / to_p)
+                    } else {
+                        (0.0, 0.0)
+                    };
+                    if let Some([near, _]) = def.keep {
+                        let away = if to_p < near { -0.75 } else { 0.0 };
+                        let side = if m % 2 == 1 { 0.35 } else { -0.35 };
+                        let mx = ux * away - uz * side;
+                        let mz = uz * away + ux * side;
+                        dx = mx * speed * dt;
+                        dz = mz * speed * dt;
+                    } else if to_p > reach * 0.9 {
+                        dx = ux * speed * dt;
+                        dz = uz * speed * dt;
+                    }
+                    face = Some((tx, tz, 9.0));
+                    let sp = &def.special;
+                    let below = sp.params.get(w.keys.p.below);
+                    let l = w.monsters.life[m];
+                    let below_ok = below.is_none_or(|b| l.hp < l.max_hp * b);
+                    if ai.scd <= 0.0 && to_p >= sp.min && to_p <= sp.max && below_ok {
+                        w.monsters.ai[m].state = AiState::Special;
+                        specials::begin(w, m, def);
+                        dx = 0.0;
+                        dz = 0.0;
+                    } else if to_p <= reach && ai.cd <= 0.0 {
+                        let tele = w.scales.telegraph;
+                        let ai = &mut w.monsters.ai[m];
+                        ai.state = AiState::Attack;
+                        ai.action = true;
+                        ai.action_t = 0.0;
+                        ai.action_dur = (def.attack_time * tele).max(0.05);
+                        ai.struck = false;
+                        w.events.push(
+                            ZoneEvent::new(ZoneEventKind::Telegraph, m as u16, target)
+                                .at(p.x, p.z)
+                                .ab(def.range + info.radius + 0.4, def.attack_time * tele * 0.5)
+                                .value(telegraph_shape::CIRCLE),
+                        );
+                    }
+                }
+            }
+            AiState::Attack => {
+                let target = w.monsters.ai[m].target;
+                if target != NONE {
+                    let p = w.monsters.pos[m];
+                    let mv = w.avatars.mv[target as usize];
+                    face = Some((mv.x - p.x, mv.z - p.z, 9.0));
+                }
+                let ai = &mut w.monsters.ai[m];
+                ai.action_t += dt / ai.action_dur;
+                let strike = !ai.struck && ai.action_t >= HIT_AT;
+                if strike {
+                    ai.struck = true;
+                }
+                let end = ai.action_t >= 1.0;
+                if strike {
+                    combat::maul(w, m);
+                }
+                if end {
+                    let roll = 0.8 + w.rng_ai.next_f32() * 0.4;
+                    let ai = &mut w.monsters.ai[m];
+                    ai.action = false;
+                    ai.action_t = 0.0;
+                    ai.cd = def.cooldown * info.cd_mul * roll;
+                    if ai.state == AiState::Attack {
+                        ai.state = AiState::Chase;
+                    }
+                }
+            }
+            AiState::Special => {
+                let (sx, sz, done) = specials::update(w, m, def);
+                dx = sx;
+                dz = sz;
+                if done {
+                    let mul = if info.boss() {
+                        0.45
+                    } else if info.elite() {
+                        0.6
+                    } else {
+                        1.0
+                    } * if w.monsters.ai[m].phase > 0 { 0.7 } else { 1.0 };
+                    let roll = 0.85 + w.rng_ai.next_f32() * 0.3;
+                    let ai = &mut w.monsters.ai[m];
+                    if ai.state == AiState::Special {
+                        ai.state = AiState::Chase;
+                    }
+                    ai.scd = def.special.every * mul * roll;
+                    ai.cd = ai.cd.max(0.6);
+                    w.monsters.life[m].guard = false;
+                    w.monsters.pos[m].lift = 0.0;
+                }
+            }
+            AiState::Home => {
+                let p = w.monsters.pos[m];
+                let ai = w.monsters.ai[m];
+                let (hx, hz) = (ai.hx - p.x, ai.hz - p.z);
+                let d = sqrt(len2(hx, hz));
+                let l = &mut w.monsters.life[m];
+                l.hp = l.max_hp.min(l.hp + l.max_hp * 0.25 * dt);
+                if d < 1.2 {
+                    // A reset heals to full (§8.4).
+                    l.hp = l.max_hp;
+                    w.monsters.statuses[m].clear();
+                    let ai = &mut w.monsters.ai[m];
+                    ai.state = AiState::Idle;
+                    ai.timer = 1.0;
+                    ai.going = false;
+                } else {
+                    dx = hx / d * speed * dt;
+                    dz = hz / d * speed * dt;
+                }
+            }
+        }
+    }
+    finish_move(w, m, dx, dz, face, held);
+}
+
+/// Idle: wander near home; notice the nearest avatar in range.
+fn idle(w: &mut ZoneWorld, m: usize, aggro: f32, speed: f32, dx: &mut f32, dz: &mut f32) {
+    let dt = w.dt;
+    let info = w.monsters.info[m];
+    // Provoked from range: chase whoever hit it.
+    let ai = w.monsters.ai[m];
+    if ai.provoked && ai.target != NONE && can_fight(w, m, ai.target as usize) {
+        w.monsters.ai[m].state = AiState::Chase;
+        return;
+    }
+    let range = aggro
+        * if info.elite() { 1.3 } else { 1.0 }
+        * (1.0 + NIGHT_AGGRO * w.night)
+        * if info.resident { 1.6 } else { 1.0 };
+    let mut best = NONE;
+    let mut best_d = range;
+    for a in 0..w.avatars.used.len() {
+        if !can_fight(w, m, a) {
+            continue;
+        }
+        let d = dist_to(w, m, a);
+        if d < best_d {
+            best_d = d;
+            best = a as u16;
+        }
+    }
+    if best != NONE {
+        w.monsters.threat[m].add(best, 1.0);
+        let ai = &mut w.monsters.ai[m];
+        ai.target = best;
+        ai.state = AiState::Chase;
+        ai.going = false;
+        let p = w.monsters.pos[m];
+        w.events
+            .push(ZoneEvent::new(ZoneEventKind::Alert, m as u16, best).at(p.x, p.z));
+        return;
+    }
+    let ai = &mut w.monsters.ai[m];
+    ai.timer -= dt;
+    if ai.timer <= 0.0 {
+        let rng = &mut w.rng_ai;
+        ai.timer = 2.0 + rng.next_f32() * 5.0;
+        if rng_chance(rng, 0.7) {
+            let ang = rng.next_f32() * TAU;
+            let r = 1.5 + rng.next_f32() * 5.0;
+            ai.gx = ai.hx + cos(ang) * r;
+            ai.gz = ai.hz + sin(ang) * r;
+            ai.going = true;
+        } else {
+            ai.going = false;
+        }
+    }
+    if ai.going {
+        let p = w.monsters.pos[m];
+        let (gx, gz) = (ai.gx - p.x, ai.gz - p.z);
+        let d = sqrt(len2(gx, gz));
+        if d < 0.3 {
+            ai.going = false;
+        } else {
+            *dx = gx / d * speed * 0.4 * dt;
+            *dz = gz / d * speed * 0.4 * dt;
+        }
+    }
+}
+
+/// Push, separation, collision and facing.
+fn finish_move(
+    w: &mut ZoneWorld,
+    m: usize,
+    mut dx: f32,
+    mut dz: f32,
+    face: Option<(f32, f32, f32)>,
+    held: bool,
+) {
+    let dt = w.dt;
+    let p = w.monsters.pos[m];
+    let r = w.monsters.info[m].radius;
+    let pushed = {
+        let ai = &mut w.monsters.ai[m];
+        let pushed = ai.push_x != 0.0 || ai.push_z != 0.0;
+        dx += ai.push_x * dt;
+        dz += ai.push_z * dt;
+        let k = exp(-9.0 * dt);
+        ai.push_x *= k;
+        ai.push_z *= k;
+        if ai.push_x.abs() + ai.push_z.abs() < 0.05 {
+            ai.push_x = 0.0;
+            ai.push_z = 0.0;
+        }
+        pushed
+    };
+    let walking = dx != 0.0 || dz != 0.0;
+
+    // Monster separation over the 3×3 cells around it.
+    let mut seen = [usize::MAX; 9];
+    let mut n_seen = 0;
+    for oz in -1..=1 {
+        for ox in -1..=1 {
+            let b = bucket(p.x + ox as f32 * CELL, p.z + oz as f32 * CELL);
+            if seen[..n_seen].contains(&b) {
+                continue;
+            }
+            seen[n_seen] = b;
+            n_seen += 1;
+            let mut j = w.monsters.cell_head[b];
+            while j != NONE {
+                let o = j as usize;
+                j = w.monsters.cell_next[o];
+                if o == m || w.monsters.life[o].dead {
+                    continue;
+                }
+                let q = &w.monsters.pos[o];
+                let (sx, sz) = (p.x - q.x, p.z - q.z);
+                let min = r + w.monsters.info[o].radius;
+                let d2 = len2(sx, sz);
+                if d2 < min * min && d2 > 1.0e-8 {
+                    let d = sqrt(d2);
+                    let f = (min - d) * 4.0 * dt / d;
+                    dx += sx * f;
+                    dz += sz * f;
+                }
+            }
+        }
+    }
+    // Keep off the target avatar's body.
+    let t = w.monsters.ai[m].target;
+    if t != NONE && w.avatars.used[t as usize] {
+        let v = &w.avatars.mv[t as usize];
+        let (sx, sz) = (p.x - v.x, p.z - v.z);
+        let pd = r + v.radius;
+        let d2 = len2(sx, sz);
+        if d2 < pd * pd && d2 > 1.0e-8 {
+            let d = sqrt(d2);
+            let f = (pd - d) * 6.0 * dt / d;
+            dx += sx * f;
+            dz += sz * f;
+        }
+    }
+    if dx != 0.0 || dz != 0.0 {
+        let (nx, nz) = w.terrain.move_circle(p.x, p.z, dx, dz, r);
+        let pos = &mut w.monsters.pos[m];
+        pos.x = nx;
+        pos.z = nz;
+    }
+    let pos = &mut w.monsters.pos[m];
+    if let Some((fx, fz, rate)) = face {
+        if !held && (fx != 0.0 || fz != 0.0) {
+            pos.yaw = damp_angle(pos.yaw, yaw_from_dir(fx, fz), rate, dt);
+        }
+    } else if walking && !pushed && !held {
+        pos.yaw = damp_angle(pos.yaw, yaw_from_dir(dx, dz), 8.0, dt);
+    }
+}
+
+/// Elite affix effects (`affixes()`): blazing patches, warded barriers.
+fn affixes(w: &mut ZoneWorld, m: usize) {
+    let dt = w.dt;
+    let k = w.keys.a;
+    let info = w.monsters.info[m];
+    w.monsters.life[m].calm_t += dt;
+    if info.affix_mask == 0 {
+        return;
+    }
+    let ai = &mut w.monsters.ai[m];
+    ai.affix_t -= dt;
+    if ai.affix_t > 0.0 {
+        return;
+    }
+    ai.affix_t = 3.5;
+    let fighting = matches!(
+        ai.state,
+        AiState::Chase | AiState::Attack | AiState::Special
+    );
+    let target = ai.target;
+    if info.affix_mask & k.blazing != 0
+        && fighting
+        && target != NONE
+        && dist_to(w, m, target as usize) < 14.0
+    {
+        specials::patch(w, m, 1.6, 4.0, 0.3, Element::Fire);
+    }
+    let l = &mut w.monsters.life[m];
+    if info.affix_mask & k.warded != 0 && l.barrier <= 0.0 && l.calm_t > 6.0 {
+        l.barrier = l.max_hp * 0.3;
+    }
+}

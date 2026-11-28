@@ -1,0 +1,965 @@
+// Ported from Brushwild (MIT) src/game/systems/combat.ts — see THIRD_PARTY_NOTICES.md
+//! Combat (`docs/specs/mmo.md` §8.3 step 5, §8.4): the basic attack, hits both ways through
+//! [`resolve_hit`], barriers, threat, kill credit, party xp, level-ups and deaths.
+
+use rb_sim_content::combat::{Anim, SkillDef};
+use rb_sim_content::common::{Element, SkillTag};
+use rb_sim_content::ids::{ParamId, SkillId};
+use rb_sim_math::{len2, sqrt};
+
+use crate::rpg::build::{BuildInput, WhenState, compile_build_with_tree, conds_changed};
+use crate::rpg::damage::{AttackerView, DefenderView, HitSpec, resolve_hit};
+use crate::rpg::rng_chance;
+use crate::rpg::stats::{ElementResists, LEVEL_CAP, xp_factor, xp_to_next};
+use crate::zone::state::{AiState, Cast, MonsterRef, NONE};
+use crate::zone::systems::movement::yaw_from_dir;
+use crate::zone::systems::{avatar_fair, monster_ref_live, specials, status};
+use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
+use rb_sim_content::combat::When;
+
+/// Respawn delay (`fall`).
+pub const RESPAWN_DELAY: f32 = 3.2;
+/// Party members this close to a kill share its xp (§8.4).
+pub const PARTY_RANGE: f32 = 50.0;
+/// `NIGHT_BONUS.xp` of `rules/loot.ts`.
+pub const NIGHT_XP: f32 = 0.3;
+/// Default melee reach (`meleeStrike`).
+const MELEE_REACH: f32 = 1.9;
+
+#[inline]
+pub(crate) fn element_index(el: Element) -> f32 {
+    el as u32 as f32
+}
+
+// ---------------------------------------------------------------------------------------------
+// Builds
+
+/// The avatar's basic skill: bar slot 0, else the class's first starting skill.
+pub(crate) fn basic_skill(w: &ZoneWorld, a: usize) -> Option<(SkillId, &'static SkillDef)> {
+    let db = w.db;
+    let sheet = &w.avatars.sheet[a];
+    let id = sheet.bar[0].or_else(|| {
+        db.classes
+            .get(sheet.class_id.index())
+            .and_then(|c| c.start.first().copied())
+    })?;
+    db.skills.get(id.index()).map(|d| (id, d))
+}
+
+/// Range at which the avatar stops and swings (`reach` in `player.ts`, without the radius).
+pub(crate) fn basic_range(w: &ZoneWorld, a: usize) -> f32 {
+    basic_skill(w, a).map_or(1.6, |(_, d)| d.range.max(1.4))
+}
+
+/// A skill param: the compiled value, else the content value.
+fn param(w: &ZoneWorld, a: usize, skill: SkillId, def: &SkillDef, key: ParamId) -> Option<f32> {
+    w.avatars.build[a]
+        .skill(skill)
+        .and_then(|s| s.params.get(key))
+        .or_else(|| def.params.get(key))
+}
+
+/// Compiles the build again when it is dirty or a `when` condition flipped (`recompile`).
+pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
+    let life = w.avatars.life[a];
+    let max_res = w.avatars.build[a].derived.max_resource as f32;
+    let mut when = WhenState::default();
+    when.set(When::ResourceHigh, life.resource >= max_res * 0.5);
+    when.set(When::ResourceLow, life.resource < max_res * 0.25);
+    when.set(When::Healthy, life.hp > life.max_hp * 0.8);
+    when.set(When::Injured, life.hp < life.max_hp * 0.35);
+    when.set(When::Barrier, life.barrier > 0.0);
+    if !force && !w.avatars.dirty[a] && !conds_changed(&w.avatars.build[a], when) {
+        return;
+    }
+    let sheet = &w.avatars.sheet[a];
+    let tree = &w.trees[sheet.class_id.index().min(w.trees.len() - 1)];
+    let input = BuildInput {
+        statuses: w.avatars.statuses[a].as_slice(),
+        when,
+        ..sheet.build_input()
+    };
+    let build = compile_build_with_tree(w.db, tree, &input);
+    w.avatars.build[a] = build;
+    w.avatars.dirty[a] = false;
+    let l = &mut w.avatars.life[a];
+    let before = l.max_hp;
+    l.max_hp = build.derived.max_life as f32;
+    // First compile: full. A higher max adds the difference; a lower one clamps.
+    l.hp = if before <= 1.0 {
+        l.max_hp
+    } else if l.max_hp > before {
+        l.max_hp.min(l.hp + (l.max_hp - before))
+    } else {
+        l.max_hp.min(l.hp)
+    };
+    l.resource = l.resource.min(build.derived.max_resource as f32);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The avatar step: basic attack, regen
+
+/// Avatar casts, auto-attacks and regen (`skills.update`, the target block of `player.update`).
+pub fn run(w: &mut ZoneWorld) {
+    let dt = w.dt;
+    for a in 0..w.avatars.used.len() {
+        if !w.avatars.used[a] || w.avatars.life[a].dead {
+            continue;
+        }
+        {
+            let l = &mut w.avatars.life[a];
+            l.invuln = (l.invuln - dt).max(0.0);
+        }
+        advance_cast(w, a);
+        if w.avatars.life[a].dead {
+            continue;
+        }
+        start_basic(w, a);
+        regen(w, a);
+    }
+}
+
+fn advance_cast(w: &mut ZoneWorld, a: usize) {
+    let Some(mut c) = w.avatars.act[a].cast else {
+        return;
+    };
+    c.t += w.dt;
+    let fire = !c.struck && c.t >= c.hit_at;
+    if fire {
+        c.struck = true;
+    }
+    w.avatars.act[a].cast = if c.t >= c.dur { None } else { Some(c) };
+    if fire {
+        fire_basic(w, a, c.target);
+    }
+}
+
+/// Starts a basic attack on the target when it is in reach (`useSlot(0)`).
+fn start_basic(w: &mut ZoneWorld, a: usize) {
+    let act = w.avatars.act[a];
+    if act.cast.is_some() {
+        return;
+    }
+    let Some(t) = act.target else {
+        return;
+    };
+    if !monster_ref_live(w, t) {
+        w.avatars.act[a].target = None;
+        w.avatars.act[a].pursue = false;
+        return;
+    }
+    if status::stopped(&w.avatars.statuses[a], &w.keys) {
+        return;
+    }
+    if act.input.moving() && !act.pursue {
+        return;
+    }
+    let m = t.slot as usize;
+    let personal = w.monsters.info[m].personal_to;
+    if personal != NONE && personal != a as u16 {
+        return;
+    }
+    let Some((skill, def)) = basic_skill(w, a) else {
+        return;
+    };
+    let mv = w.avatars.mv[a];
+    let mp = w.monsters.pos[m];
+    let reach = def.range.max(1.4) + w.monsters.info[m].radius + 0.15;
+    if len2(mp.x - mv.x, mp.z - mv.z) > reach * reach {
+        return;
+    }
+    let k = w.keys.p;
+    if let Some(g) = param(w, a, skill, def, k.generate) {
+        gain(w, a, g, true);
+    }
+    {
+        let l = &mut w.avatars.life[a];
+        l.calm = l.calm.min(2.0);
+    }
+    let d = &w.avatars.build[a].derived;
+    let speed = d.attack_speed * d.weapon.speed / 1.2;
+    let dur = param(w, a, skill, def, k.cast_time).unwrap_or(0.4) / speed.max(0.3);
+    let hit_frac = param(w, a, skill, def, k.hit_at).unwrap_or(if def.anim == Anim::Shoot {
+        0.56
+    } else {
+        0.45
+    });
+    w.avatars.mv[a].yaw = yaw_from_dir(mp.x - mv.x, mp.z - mv.z);
+    w.avatars.act[a].cast = Some(Cast {
+        t: 0.0,
+        dur,
+        hit_at: dur * hit_frac,
+        struck: false,
+        target: t,
+    });
+}
+
+/// The hit of a basic attack. P5 resolves melee by reach and ranged as hitscan; P6 brings the
+/// skill behaviours and missiles (`docs/decisions.md`).
+fn fire_basic(w: &mut ZoneWorld, a: usize, t: MonsterRef) {
+    if !monster_ref_live(w, t) {
+        return;
+    }
+    let Some((skill, def)) = basic_skill(w, a) else {
+        return;
+    };
+    let m = t.slot as usize;
+    let mv = w.avatars.mv[a];
+    let mp = w.monsters.pos[m];
+    let radius = w.monsters.info[m].radius;
+    let d = sqrt(len2(mp.x - mv.x, mp.z - mv.z));
+    let melee = def.tags.contains(&SkillTag::Melee);
+    let reach = if melee {
+        param(w, a, skill, def, w.keys.p.reach).unwrap_or(MELEE_REACH) + radius
+    } else {
+        def.range.max(1.4) + radius + 1.0
+    };
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Strike, a as u16, t.slot)
+            .at(mv.x, mv.z)
+            .value(u32::from(skill.0)),
+    );
+    if d > reach {
+        return;
+    }
+    let coef = param(w, a, skill, def, w.keys.p.coef).unwrap_or(1.0);
+    let base = weapon_roll(w, a) * coef;
+    hero_hit(w, a, m, skill, def, base, mv.x, mv.z);
+}
+
+/// `weaponRoll`.
+fn weapon_roll(w: &mut ZoneWorld, a: usize) -> f32 {
+    let wp = w.avatars.build[a].derived.weapon;
+    w.rng_combat.range_f32(wp.min, wp.max + 1.0)
+}
+
+fn regen(w: &mut ZoneWorld, a: usize) {
+    let dt = w.dt;
+    let d = w.avatars.build[a].derived;
+    let res =
+        w.db.classes
+            .get(w.avatars.sheet[a].class_id.index())
+            .map(|c| (c.resource.regen, c.resource.decay));
+    let l = &mut w.avatars.life[a];
+    l.calm += dt;
+    let calm = l.calm > 5.0;
+    l.hp = l
+        .max_hp
+        .min(l.hp + d.life_regen * if calm { 4.0 } else { 1.0 } * dt);
+    if let Some((regen, decay)) = res {
+        if regen != 0.0 {
+            l.resource = (d.max_resource as f32)
+                .min(l.resource + d.resource_regen * if calm { 1.6 } else { 1.0 } * dt);
+        }
+        if let Some([after, per]) = decay
+            && l.calm > after
+        {
+            l.resource = (l.resource - per * dt).max(0.0);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Avatar → monster
+
+/// `heroHit`: one hit of avatar `a` on monster `m`, with its statuses, on-hit rules and knock.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn hero_hit(
+    w: &mut ZoneWorld,
+    a: usize,
+    m: usize,
+    skill: SkillId,
+    def: &'static SkillDef,
+    base: f32,
+    from_x: f32,
+    from_z: f32,
+) {
+    if w.monsters.life[m].dead {
+        return;
+    }
+    let k = w.keys;
+    let p = |key| param(w, a, skill, def, key).unwrap_or(0.0);
+    let (knock, pull, gph) = (p(k.p.knock), p(k.p.pull), p(k.p.gen_per_hit));
+    let st = &w.monsters.statuses[m];
+    let mut more = 0.0;
+    if st.has(k.s.stun) || st.has(k.s.freeze) {
+        more += p(k.p.more_vs_cc);
+    }
+    if st.has(k.s.chill) || st.has(k.s.freeze) {
+        more += p(k.p.more_vs_chilled);
+    }
+    if st.has(k.s.vulnerable) {
+        more += p(k.p.more_vs_vulnerable);
+    }
+    more += p(k.p.more);
+    let crit_bonus = p(k.p.crit);
+    let was_chilled = st.has(k.s.chill);
+
+    let mv = w.avatars.mv[a];
+    let mp = w.monsters.pos[m];
+    let distance = sqrt(len2(mp.x - mv.x, mp.z - mv.z));
+    let res = {
+        let b = &w.avatars.build[a];
+        let l = &w.avatars.life[a];
+        let att = AttackerView {
+            level: w.avatars.sheet[a].level,
+            totals: Some(&b.totals),
+            main_mult: b.derived.main_mult,
+            crit_chance: b.derived.crit_chance,
+            crit_mult: b.derived.crit_mult,
+            hp_frac: hp_frac(l.hp, l.max_hp),
+            is_player: true,
+        };
+        let info = &w.monsters.info[m];
+        let ml = &w.monsters.life[m];
+        let dv = DefenderView {
+            level: info.level,
+            armor: info.armor,
+            resist: monster_resists(w, m),
+            taken: 1.0 - info.dr,
+            dodge: 0.0,
+            block: 0.0,
+            statuses: w.monsters.statuses[m].as_slice(),
+            hp_frac: hp_frac(ml.hp, ml.max_hp),
+            elite: info.elite(),
+            is_player: false,
+            distance,
+        };
+        let spec = HitSpec {
+            crit_bonus,
+            more,
+            ..HitSpec::new(base, def.element, &def.tags, true)
+        };
+        resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
+    };
+    let mut flags = 0;
+    if res.crit {
+        flags |= event_flags::CRIT;
+    }
+    if res.blocked {
+        flags |= event_flags::BLOCKED;
+    }
+    damage_monster(w, m, res.amount, Some(a as u16), def.element, flags);
+    let amount = res.amount as f32;
+    leave_statuses(w, a, m, skill, def, amount, was_chilled);
+    on_hit_rules(w, a, m, skill, def, amount);
+
+    let info = w.monsters.info[m];
+    let ai = w.monsters.ai[m];
+    if (knock != 0.0 || pull != 0.0)
+        && !w.monsters.life[m].dead
+        && ai.state != AiState::Special
+        && !w.monsters.life[m].guard
+        && info.affix_mask & k.a.stonehide == 0
+        && !info.boss()
+    {
+        let (dx, dz) = (mp.x - from_x, mp.z - from_z);
+        let d = sqrt(len2(dx, dz));
+        let d = if d > 0.0 { d } else { 1.0 };
+        let f = if pull != 0.0 {
+            -(d * 3.0).min(6.0)
+        } else {
+            knock * if res.crit { 1.6 } else { 1.0 }
+        };
+        let ai = &mut w.monsters.ai[m];
+        ai.push_x = dx / d * f;
+        ai.push_z = dz / d * f;
+    }
+    let loh = w.avatars.build[a].derived.life_on_hit;
+    if loh > 0.0 {
+        heal_avatar(w, a, loh, true);
+    }
+    if gph != 0.0 {
+        gain(w, a, gph, true);
+    }
+}
+
+#[inline]
+fn hp_frac(hp: f32, max: f32) -> f32 {
+    if max > 0.0 { hp / max } else { 0.0 }
+}
+
+fn monster_resists(w: &ZoneWorld, m: usize) -> ElementResists {
+    let mut r = ElementResists::default();
+    if let Some(d) = w.db.monsters.get(w.monsters.info[m].def.index()) {
+        for &(el, v) in &d.resist {
+            r.set(el, v);
+        }
+    }
+    r
+}
+
+/// `leaveStatuses`.
+fn leave_statuses(
+    w: &mut ZoneWorld,
+    a: usize,
+    m: usize,
+    skill: SkillId,
+    def: &'static SkillDef,
+    amount: f32,
+    was_chilled: bool,
+) {
+    if w.monsters.life[m].dead {
+        return;
+    }
+    let k = w.keys;
+    let src = Some(a as u16);
+    let d = w.avatars.build[a].derived.status_duration;
+    let p = |w: &ZoneWorld, key| param(w, a, skill, def, key);
+    if let Some(v) = p(w, k.p.stun).filter(|v| *v != 0.0) {
+        let chance = p(w, k.p.stun_chance).unwrap_or(1.0);
+        if rng_chance(&mut w.rng_combat, chance) {
+            status::apply_monster(w, m, k.s.stun, v * d, 0.0, 1, src);
+        }
+    }
+    if let Some(v) = p(w, k.p.freeze).filter(|v| *v != 0.0) {
+        status::apply_monster(w, m, k.s.freeze, v * d, 0.0, 1, src);
+    }
+    if let Some(v) = p(w, k.p.freeze_chilled).filter(|v| *v != 0.0)
+        && was_chilled
+    {
+        status::apply_monster(w, m, k.s.freeze, v * d, 0.0, 1, src);
+    }
+    if let Some(v) = p(w, k.p.vuln).filter(|v| *v != 0.0) {
+        status::apply_monster(w, m, k.s.vulnerable, v * d, 0.0, 1, src);
+    }
+    for (frac_key, dur_key, id, dur0) in [
+        (k.p.burn, k.p.burn_dur, k.s.burn, 3.0),
+        (k.p.bleed, k.p.bleed_dur, k.s.bleed, 4.0),
+        (k.p.poison, k.p.poison_dur, k.s.poison, 4.0),
+    ] {
+        if let Some(f) = p(w, frac_key).filter(|v| *v != 0.0) {
+            let dur = p(w, dur_key).unwrap_or(dur0) * d;
+            status::apply_dot_monster(w, m, a, id, amount, f, dur);
+        }
+    }
+    if let Some(v) = p(w, k.p.chill).filter(|v| *v != 0.0) {
+        status::apply_monster(w, m, k.s.chill, 3.0 * d, v, 1, src);
+    }
+    if let Some(v) = p(w, k.p.slow).filter(|v| *v != 0.0) {
+        let dur = p(w, k.p.slow_dur).unwrap_or(2.0) * d;
+        status::apply_monster(w, m, k.s.slow, dur, v, 1, src);
+    }
+}
+
+/// `applyOnHitRules`.
+fn on_hit_rules(
+    w: &mut ZoneWorld,
+    a: usize,
+    m: usize,
+    skill: SkillId,
+    def: &'static SkillDef,
+    amount: f32,
+) {
+    let k = w.keys;
+    let d = w.avatars.build[a].derived.status_duration;
+    let n = w.avatars.build[a].on_hit().len();
+    for i in 0..n {
+        if w.monsters.life[m].dead {
+            return;
+        }
+        let r = w.avatars.build[a].on_hit()[i];
+        if r.skill.is_some_and(|s| s != skill) {
+            continue;
+        }
+        if r.tag.is_some_and(|t| !def.tags.contains(&t)) {
+            continue;
+        }
+        if !rng_chance(&mut w.rng_combat, r.chance) {
+            continue;
+        }
+        if r.status == k.s.burn || r.status == k.s.bleed || r.status == k.s.poison {
+            status::apply_dot_monster(w, m, a, r.status, amount, r.potency, r.duration * d);
+        } else {
+            status::apply_monster(
+                w,
+                m,
+                r.status,
+                r.duration * d,
+                r.potency,
+                r.stacks,
+                Some(a as u16),
+            );
+        }
+    }
+    if def.tags.contains(&SkillTag::Melee) && w.avatars.statuses[a].has(k.s.brand) {
+        status::apply_dot_monster(w, m, a, k.s.burn, amount, 0.5, 3.0 * d);
+    }
+}
+
+/// `damage` on a monster. `src` is the avatar that dealt it (threat and kill credit).
+pub(crate) fn damage_monster(
+    w: &mut ZoneWorld,
+    m: usize,
+    amount: u32,
+    src: Option<u16>,
+    el: Element,
+    flags: u8,
+) {
+    if w.monsters.life[m].dead {
+        return;
+    }
+    let k = w.keys;
+    let l = &mut w.monsters.life[m];
+    let mut amount = amount as f32;
+    if l.guard {
+        amount = (amount * 0.2).round().max(1.0);
+    }
+    let mut barrier_gone = false;
+    if l.barrier > 0.0 {
+        let soak = l.barrier.min(amount);
+        l.barrier -= soak;
+        amount -= soak;
+        barrier_gone = l.barrier <= 0.0;
+    }
+    l.hp = (l.hp - amount).max(0.0);
+    l.calm_t = 0.0;
+    let fell = l.hp <= 0.0;
+    if barrier_gone {
+        w.monsters.statuses[m].remove(k.s.warded);
+    }
+    let p = w.monsters.pos[m];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Damage, src.unwrap_or(NONE), m as u16)
+            .at(p.x, p.z)
+            .value(amount as u32)
+            .ab(element_index(el), 0.0)
+            .flags(flags | event_flags::TO_MONSTER),
+    );
+    let ai = &mut w.monsters.ai[m];
+    ai.provoked = true;
+    if let Some(s) = src {
+        let t = &mut w.monsters.threat[m];
+        t.add(s, amount.max(1.0));
+        t.credit(s);
+        if ai.target == NONE {
+            ai.target = s;
+        }
+    }
+    if fell {
+        slay(w, m, src);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Monster → avatar
+
+/// What a monster hit needs from its source, which may be gone (a cloud outlives it).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Striker {
+    /// The live monster slot, or [`NONE`].
+    pub slot: u16,
+    pub atk: f32,
+    pub level: u8,
+    pub affix_mask: u8,
+    pub hp_frac: f32,
+    pub x: f32,
+    pub z: f32,
+}
+
+pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
+    let info = &w.monsters.info[m];
+    let l = &w.monsters.life[m];
+    let p = &w.monsters.pos[m];
+    Striker {
+        slot: m as u16,
+        atk: info.atk,
+        level: info.level,
+        affix_mask: info.affix_mask,
+        hp_frac: hp_frac(l.hp, l.max_hp),
+        x: p.x,
+        z: p.z,
+    }
+}
+
+/// `maul`: the basic monster attack on its target.
+pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
+    let a = w.monsters.ai[m].target as usize;
+    if !avatar_fair(w, a) || w.avatars.life[a].invuln > 0.0 {
+        return;
+    }
+    let mp = w.monsters.pos[m];
+    let mv = w.avatars.mv[a];
+    let range =
+        w.db.monsters
+            .get(w.monsters.info[m].def.index())
+            .map_or(1.0, |d| d.range);
+    let reach = range + w.monsters.info[m].radius + 0.55;
+    if len2(mv.x - mp.x, mv.z - mp.z) > reach * reach {
+        miss_avatar(w, a, miss::DODGED);
+        return;
+    }
+    hurt_avatar(w, striker(w, m), a, 1.0, false, Element::Physical);
+}
+
+pub(crate) fn miss_avatar(w: &mut ZoneWorld, a: usize, reason: u32) {
+    let mv = w.avatars.mv[a];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Miss, NONE, a as u16)
+            .at(mv.x, mv.z)
+            .value(reason),
+    );
+}
+
+/// `hurtHero`. Returns true when the hit landed.
+pub(crate) fn hurt_avatar(
+    w: &mut ZoneWorld,
+    s: Striker,
+    a: usize,
+    mult: f32,
+    quiet: bool,
+    el: Element,
+) -> bool {
+    if !w.avatars.used[a] || w.avatars.life[a].dead {
+        return false;
+    }
+    if w.avatars.life[a].invuln > 0.0 {
+        if !quiet {
+            miss_avatar(w, a, miss::UNTOUCHED);
+        }
+        return false;
+    }
+    let night = 1.0 + 0.2 * w.night;
+    let roll = 0.85 + w.rng_combat.next_f32() * 0.3;
+    let mv = w.avatars.mv[a];
+    let distance = sqrt(len2(mv.x - s.x, mv.z - s.z));
+    let res = {
+        let att = AttackerView {
+            level: s.level,
+            totals: None,
+            main_mult: 1.0,
+            crit_chance: 0.0,
+            crit_mult: 1.0,
+            hp_frac: s.hp_frac,
+            is_player: false,
+        };
+        let d = &w.avatars.build[a].derived;
+        let l = &w.avatars.life[a];
+        let dv = DefenderView {
+            level: w.avatars.sheet[a].level,
+            armor: d.armor,
+            resist: d.resist,
+            taken: d.taken,
+            dodge: d.dodge,
+            block: d.block,
+            statuses: w.avatars.statuses[a].as_slice(),
+            hp_frac: hp_frac(l.hp, l.max_hp),
+            elite: false,
+            is_player: true,
+            distance,
+        };
+        let spec = HitSpec::new(s.atk * mult * night * roll, el, &[], false);
+        resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
+    };
+    if res.dodged {
+        if !quiet {
+            miss_avatar(w, a, miss::DODGED);
+        }
+        return false;
+    }
+    let mut flags = if res.blocked { event_flags::BLOCKED } else { 0 };
+    if quiet {
+        flags |= event_flags::QUIET;
+    }
+    damage_avatar(w, a, res.amount, s.slot, el, flags);
+    let k = w.keys;
+    if s.affix_mask & k.a.frostbound != 0 {
+        status::apply_avatar(w, a, k.s.chill, 2.0, 0.3, 1);
+    }
+    let live = (s.slot as usize) < w.monsters.used.len()
+        && w.monsters.used[s.slot as usize]
+        && !w.monsters.life[s.slot as usize].dead;
+    if live && s.affix_mask & k.a.vampiric != 0 {
+        let l = &mut w.monsters.life[s.slot as usize];
+        l.hp = l.max_hp.min(l.hp + res.amount as f32 * 1.5);
+    }
+    let barbs = w.avatars.statuses[a]
+        .get(k.s.thorns)
+        .map_or(0.0, |st| res.amount as f32 * st.potency);
+    let thorns = w.avatars.build[a].derived.thorns + barbs;
+    if live && thorns > 0.0 {
+        let mp = w.monsters.pos[s.slot as usize];
+        if len2(mv.x - mp.x, mv.z - mp.z) < 16.0 {
+            damage_monster(
+                w,
+                s.slot as usize,
+                thorns.round() as u32,
+                Some(a as u16),
+                Element::Physical,
+                0,
+            );
+        }
+    }
+    true
+}
+
+/// `damage` on an avatar. `src` is the monster slot, or [`NONE`] for a DoT.
+pub(crate) fn damage_avatar(
+    w: &mut ZoneWorld,
+    a: usize,
+    amount: u32,
+    src: u16,
+    el: Element,
+    flags: u8,
+) {
+    if w.avatars.life[a].dead {
+        return;
+    }
+    let k = w.keys;
+    let on_hurt =
+        w.db.classes
+            .get(w.avatars.sheet[a].class_id.index())
+            .and_then(|c| c.resource.on_hurt);
+    let l = &mut w.avatars.life[a];
+    let mut amount = amount as f32;
+    let mut barrier_gone = false;
+    if l.barrier > 0.0 {
+        let soak = l.barrier.min(amount);
+        l.barrier -= soak;
+        amount -= soak;
+        barrier_gone = l.barrier <= 0.0;
+    }
+    l.hp = (l.hp - amount).max(0.0);
+    l.calm = 0.0;
+    let fell = l.hp <= 0.0;
+    let max_hp = l.max_hp;
+    if barrier_gone {
+        w.avatars.statuses[a].remove(k.s.warded);
+    }
+    let mv = w.avatars.mv[a];
+    let from = if src == NONE {
+        0
+    } else {
+        event_flags::FROM_MONSTER
+    };
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Damage, src, a as u16)
+            .at(mv.x, mv.z)
+            .value(amount as u32)
+            .ab(element_index(el), 0.0)
+            .flags(flags | from),
+    );
+    if flags & event_flags::DOT == 0
+        && let Some(per) = on_hurt
+        && max_hp > 0.0
+    {
+        gain(w, a, amount / max_hp * 100.0 * per, false);
+    }
+    if fell {
+        fall(w, a, src);
+    }
+}
+
+/// `healHero`; healing draws half its amount as threat on monsters fighting the avatar (§8.4).
+pub(crate) fn heal_avatar(w: &mut ZoneWorld, a: usize, amount: f32, threat: bool) {
+    if w.avatars.life[a].dead || amount <= 0.0 {
+        return;
+    }
+    let healing = w.avatars.build[a].derived.healing;
+    let l = &mut w.avatars.life[a];
+    let before = l.hp;
+    l.hp = l.max_hp.min(l.hp + amount * healing);
+    let healed = l.hp - before;
+    if threat && healed > 0.0 {
+        let s = a as u16;
+        for m in 0..w.monsters.used.len() {
+            if w.monsters.used[m] && w.monsters.ai[m].target == s {
+                w.monsters.threat[m].add(s, healed * 0.5);
+            }
+        }
+    }
+}
+
+/// `gain`: resource, scaled by `gen_mul` unless `scaled` is false.
+pub(crate) fn gain(w: &mut ZoneWorld, a: usize, amount: f32, scaled: bool) {
+    let d = &w.avatars.build[a].derived;
+    let mul = if scaled { d.gen_mul } else { 1.0 };
+    let max = d.max_resource as f32;
+    let l = &mut w.avatars.life[a];
+    l.resource = max.min(l.resource + amount * mul).max(0.0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Deaths and xp
+
+/// `slay`: monster `m` died; `killer` landed the blow.
+pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
+    let k = w.keys;
+    {
+        let l = &mut w.monsters.life[m];
+        l.dead = true;
+        l.death_t = 0.0;
+        l.guard = false;
+    }
+    w.monsters.statuses[m].clear();
+    let info = w.monsters.info[m];
+    let pos = w.monsters.pos[m];
+    let generation = w.monsters.generation[m];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::MonsterDied, m as u16, killer.unwrap_or(NONE))
+            .at(pos.x, pos.z)
+            .value(u32::from(info.def.0)),
+    );
+    for a in 0..w.avatars.used.len() {
+        if w.avatars.used[a]
+            && w.avatars.act[a]
+                .target
+                .is_some_and(|t| t.slot == m as u16 && t.generation == generation)
+        {
+            let act = &mut w.avatars.act[a];
+            act.target = None;
+            act.pursue = false;
+        }
+    }
+    grant_kill(w, m);
+    if let Some(s) = killer {
+        let a = s as usize;
+        let d = w.avatars.build[a].derived;
+        if d.life_on_kill > 0.0 {
+            heal_avatar(w, a, d.life_on_kill, false);
+        }
+        if d.resource_on_kill != 0.0 {
+            gain(w, a, d.resource_on_kill, false);
+        }
+    }
+    if info.affix_mask & k.a.blazing != 0 {
+        specials::patch(w, m, 2.2, 3.0, 0.35, Element::Fire);
+    }
+}
+
+/// Kill credit and party xp (§8.4): every avatar that damaged the monster gets the kill; party
+/// members within [`PARTY_RANGE`] of the kill share its xp as `xp·(1 + 0.1·min(4, n − 1))/n`.
+fn grant_kill(w: &mut ZoneWorld, m: usize) {
+    let threat = w.monsters.threat[m];
+    let info = w.monsters.info[m];
+    let pos = w.monsters.pos[m];
+    let r2 = PARTY_RANGE * PARTY_RANGE;
+    let n = w.avatars.used.len();
+    let eligible = |w: &ZoneWorld, b: usize| -> bool {
+        if !w.avatars.used[b] || w.avatars.life[b].dead {
+            return false;
+        }
+        let s = b as u16;
+        if threat.has_credit(s) {
+            return true;
+        }
+        let party = w.avatars.party[b];
+        if party == 0 {
+            return false;
+        }
+        let mv = &w.avatars.mv[b];
+        if len2(mv.x - pos.x, mv.z - pos.z) > r2 {
+            return false;
+        }
+        (0..w.avatars.used.len()).any(|c| {
+            w.avatars.used[c] && w.avatars.party[c] == party && threat.has_credit(c as u16)
+        })
+    };
+    for b in 0..n {
+        if !eligible(w, b) {
+            continue;
+        }
+        let party = w.avatars.party[b];
+        let share = if party == 0 {
+            1.0
+        } else {
+            let members = (0..n)
+                .filter(|&c| w.avatars.party[c] == party && eligible(w, c))
+                .count() as f32;
+            (1.0 + 0.1 * (members - 1.0).min(4.0)) / members
+        };
+        let level = w.avatars.sheet[b].level;
+        let xp_mul = w.avatars.build[b].derived.xp_mul;
+        let raw = info.xp as f32
+            * xp_factor(level, info.level)
+            * (1.0 + NIGHT_XP * w.night)
+            * xp_mul
+            * share;
+        let gained = raw.round().max(1.0) as u32;
+        let s = b as u16;
+        if threat.has_credit(s) {
+            w.avatars.progress[b].kills += 1;
+        }
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::Kill, s, m as u16)
+                .at(pos.x, pos.z)
+                .value(u32::from(info.def.0)),
+        );
+        grant_xp(w, b, gained);
+    }
+}
+
+/// `grantXp`.
+pub(crate) fn grant_xp(w: &mut ZoneWorld, a: usize, n: u32) {
+    if w.avatars.sheet[a].level >= LEVEL_CAP {
+        return;
+    }
+    w.avatars.progress[a].xp = w.avatars.progress[a].xp.saturating_add(n);
+    let mv = w.avatars.mv[a];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Xp, a as u16, NONE)
+            .at(mv.x, mv.z)
+            .value(n),
+    );
+    while w.avatars.sheet[a].level < LEVEL_CAP
+        && w.avatars.progress[a].xp >= xp_to_next(w.avatars.sheet[a].level)
+    {
+        let need = xp_to_next(w.avatars.sheet[a].level);
+        w.avatars.progress[a].xp -= need;
+        w.avatars.sheet[a].level += 1;
+        recompile(w, a, true);
+        let start_full =
+            w.db.classes
+                .get(w.avatars.sheet[a].class_id.index())
+                .is_some_and(|c| c.resource.start_full);
+        let max_res = w.avatars.build[a].derived.max_resource as f32;
+        let l = &mut w.avatars.life[a];
+        l.hp = l.max_hp;
+        l.resource = l.resource.max(if start_full { max_res } else { 0.0 });
+        let level = w.avatars.sheet[a].level;
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::LevelUp, a as u16, NONE)
+                .at(mv.x, mv.z)
+                .value(u32::from(level)),
+        );
+    }
+    if w.avatars.sheet[a].level >= LEVEL_CAP {
+        w.avatars.progress[a].xp = 0;
+    }
+}
+
+/// `fall`: avatar `a` died; monsters drop it from their threat tables.
+pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16) {
+    if w.avatars.life[a].dead {
+        return;
+    }
+    {
+        let l = &mut w.avatars.life[a];
+        l.dead = true;
+        l.respawn = RESPAWN_DELAY;
+        l.hp = 0.0;
+    }
+    let act = &mut w.avatars.act[a];
+    act.target = None;
+    act.pursue = false;
+    act.cast = None;
+    act.input = Default::default();
+    w.avatars.progress[a].deaths += 1;
+    let mv = w.avatars.mv[a];
+    w.events
+        .push(ZoneEvent::new(ZoneEventKind::AvatarDied, a as u16, src).at(mv.x, mv.z));
+    forget_avatar(w, a as u16);
+}
+
+/// Drops avatar `s` from every threat table and target.
+pub(crate) fn forget_avatar(w: &mut ZoneWorld, s: u16) {
+    for m in 0..w.monsters.used.len() {
+        if !w.monsters.used[m] {
+            continue;
+        }
+        w.monsters.threat[m].forget(s);
+        if w.monsters.ai[m].target == s {
+            w.monsters.ai[m].target = NONE;
+        }
+    }
+}
