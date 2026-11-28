@@ -405,26 +405,41 @@ void detail(vec3 q, float mat, inout Surf s) {
 figure(
   'undermarker',
   0.5,
-  1.5,
+  1.9,
   glsl`
 float body(vec3 p, out float mat) {
-  float d = sdEllipsoid(p - vec3(0.0, 0.52, -0.2), vec3(0.55, 0.46, 0.8)); mat = 0.0;
-  ADD(sdTaper(p, vec3(0.0, 0.46, 0.5), vec3(0.0, 0.4, 1.08), 0.23, 0.035), 2.0)
-  ADD(sdTaper(p, vec3(0.0, 0.4, 1.02), vec3(0.0, 0.38, 1.28), 0.07, 0.008), 3.0)
+  // A pencil that learned to crawl: four overlapping carapace plates, a ferrule collar, a wooden cone and a graphite tip.
+  float d = sdEllipsoid(p - vec3(0.0, 0.44, 0.45), vec3(0.5, 0.36, 0.36)); mat = 0.0;
+  ADD(sdEllipsoid(p - vec3(0.0, 0.42, -0.1), vec3(0.47, 0.34, 0.34)), 0.0)
+  ADD(sdEllipsoid(p - vec3(0.0, 0.4, -0.62), vec3(0.4, 0.3, 0.32)), 0.0)
+  ADD(sdEllipsoid(p - vec3(0.0, 0.37, -1.1), vec3(0.3, 0.25, 0.3)), 0.0)
+  ADD(sdTaper(p, vec3(0.0, 0.3, -1.3), vec3(0.0, 0.18, -1.8), 0.14, 0.02), 3.0)
+  ADD(sdTaper(p, vec3(0.0, 0.42, 0.8), vec3(0.0, 0.42, 1.0), 0.27, 0.27), 1.0)
+  ADD(sdTaper(p, vec3(0.0, 0.42, 0.98), vec3(0.0, 0.4, 1.38), 0.27, 0.07), 2.0)
+  ADD(sdTaper(p, vec3(0.0, 0.4, 1.34), vec3(0.0, 0.38, 1.62), 0.07, 0.006), 3.0)
+  for (int k = 0; k < 4; k++) {
+    float f = float(k);
+    ADD(sdConeUp(p - vec3(0.0, 0.7 - f * 0.05, 0.4 - f * 0.5), 0.07, 0.26 - f * 0.03), 1.0)
+  }
   vec3 m = vec3(abs(p.x), p.yz);
-  ADD(sdEllipsoid(m - vec3(0.66, 0.3 + qCast * 0.1, 0.5), vec3(0.26, 0.08, 0.36)), 1.0)
+  float jaw = qCast * 0.12;
+  ADD(min(sdCapsule(m, vec3(0.26, 0.34, 0.86), vec3(0.58 + jaw, 0.3, 1.16), 0.045), sdCapsule(m, vec3(0.58 + jaw, 0.3, 1.16), vec3(0.4, 0.24, 1.5), 0.03)), 3.0)
   for (int j = 0; j < 3; j++) {
     float f = float(j);
-    ADD(sdCapsule(m, vec3(0.5 + f * 0.17, 0.26, 0.8), vec3(0.54 + f * 0.17, 0.2, 1.08), 0.035), 2.0)
+    float ph = (p.x < 0.0 ? PI : 0.0) + f * 2.1;
+    float z0 = 0.55 - f * 0.55;
+    vec3 knee = vec3(0.86, 0.66, z0 + 0.06);
+    vec3 foot = vec3(1.04 + f * 0.04, 0.0, z0 + 0.12 + sin(ePose.x + ph) * ePose.w * 0.1);
+    ADD(min(sdCapsule(m, vec3(0.38, 0.32, z0), knee, 0.04), sdCapsule(m, knee, foot, 0.028)), 2.0)
   }
-  ADD(sdBox(p - vec3(0.0, 0.015, -1.35), vec3(0.14, 0.015, 1.0)), 3.0)
-  ADD(eyes(p, vec3(0.0, 0.62, 0.52), 0.12, 0.03), 3.0)
+  ADD(eyes(p, vec3(0.0, 0.66, 0.74), 0.13, 0.035), 3.0)
   return d;
 }`,
   glsl`
 void detail(vec3 q, float mat, inout Surf s) {
-  if (mat < 0.5) s.ink = max(scribble(q, 11.0, 0.9) * 0.6, rings(q.z, 6.0) * 0.25);
-  if (mat > 1.5 && mat < 2.5) s.ink = penLine(fract(atan(q.z - 0.5, q.x) * 1.9) - 0.5) * 0.4;
+  if (mat < 0.5) s.ink = max(rings(q.z * 1.0 + 0.15 * q.y, 9.0) * 0.55, scribble(q, 11.0, 0.9) * 0.45);
+  if (mat > 0.5 && mat < 1.5) s.ink = rings(q.z, 40.0) * 0.45;
+  if (mat > 1.5 && mat < 2.5) s.ink = penLine(fract(atan(q.y - 0.4, q.x) * 1.9) - 0.5) * 0.5;
 }`,
 );
 
@@ -678,7 +693,17 @@ float body(vec3 p, out float mat) {
   float lift = qLunge * 2.0;
   ADD(sdCapsule(m, vec3(0.58, 1.75, 0.0), vec3(0.76, 1.0 + lift, 0.18 + lift * 0.5), 0.17), 0.0)
   ADD(length(m - vec3(0.78, 0.78 + lift, 0.3 + lift * 0.5)) - 0.27, 1.0)
-  ADD(abs(sdRoundBox(p - vec3(0.08, 1.5, 0.05), vec3(0.5, 0.5, 0.3), 0.08)) - 0.012, 3.0)
+  // Pauldrons, a belt and a collar of the lighter trim, so the torso is not one slab.
+  ADD(sdRoundBox(m - vec3(0.64, 1.93, 0.0), vec3(0.2, 0.13, 0.25), 0.05), 1.0)
+  ADD(sdRoundBox(p - vec3(0.0, 1.0, 0.0), vec3(0.5, 0.07, 0.3), 0.03), 1.0)
+  ADD(sdRoundBox(p - vec3(0.0, 1.9, 0.02), vec3(0.3, 0.05, 0.26), 0.02), 1.0)
+  // The outline drawn a hand's width off the chest: a thin frame, misregistered, floating in front.
+  vec2 fq = abs(p.xy - vec2(0.09, 1.52)) - vec2(0.46, 0.4);
+  float fr = length(max(fq, 0.0)) + min(max(fq.x, fq.y), 0.0);
+  ADD(max(abs(fr) - 0.014, abs(p.z - 0.42) - 0.012), 3.0)
+  ADD(sdCapsule(p, vec3(-0.12, 1.86, 0.385), vec3(0.04, 1.66, 0.39), 0.016), 3.0)
+  ADD(sdCapsule(p, vec3(0.04, 1.66, 0.39), vec3(-0.06, 1.46, 0.39), 0.016), 3.0)
+  ADD(sdCapsule(p, vec3(-0.06, 1.46, 0.39), vec3(0.08, 1.25, 0.39), 0.016), 3.0)
   ADD(abs(sdCapsule(m, vec3(0.7, 0.4, 0.0), vec3(0.74, 0.04, 0.0), 0.2)) - 0.012, 3.0)
   ADD(eyes(p, vec3(0.0, 2.1, 0.22), 0.07, 0.025), 3.0)
   return d;
@@ -686,6 +711,7 @@ float body(vec3 p, out float mat) {
   glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = max(scribble(q, 8.0, 0.8) * 0.5, scribble(q, 6.0, -0.5) * 0.35);
+  if (mat > 0.5 && mat < 1.5) s.ink = scribble(q, 14.0, 0.4) * 0.5;
 }`,
 );
 

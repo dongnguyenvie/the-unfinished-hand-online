@@ -2,7 +2,7 @@
 // screenshot sheet (docs/content/bosses-sheet.png) and for a look at a silhouette while it is being drawn.
 // URL options: `set=families|new|older|all` (default all), `cols=n`, `sp=n` spacing, `dist=n` camera distance,
 // `pitch=r`, `yaw=r`, `act=0..5` plays that action in a loop, `guard=1` raises shields, `under=1` buries them,
-// `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`. Dev tool: it allocates per frame where it likes.
+// `only=a,b` just those archetypes, `x`, `z` the grid centre, `look` the camera's z offset, `face` the yaw of the figures, `hour=h`, `lite`. Dev tool: it allocates per frame where it likes.
 import '@fontsource/patrick-hand/400.css';
 
 import { content } from '@repo/contract';
@@ -39,9 +39,11 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
   };
   const view = new PencilView(canvas, { lite: q.has('lite') });
   const set = q.get('set') ?? 'all';
+  const only = q.get('only')?.split(',');
   const wanted = (id: string): boolean => {
     const i = VARIETY_ARCHETYPES.indexOf(id);
     if (i < 0) return false;
+    if (only) return only.includes(id);
     if (set === 'families') return i < FAMILIES;
     if (set === 'new') return i >= FAMILIES && i < FAMILIES + NEW_BOSSES;
     if (set === 'older') return i >= FAMILIES + NEW_BOSSES;
