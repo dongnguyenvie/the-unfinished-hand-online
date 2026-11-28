@@ -20,6 +20,8 @@ pub enum SocialError {
     HouseLevelTooLow,
     HouseChangeCooldown,
     HouseMismatch,
+    /// A seasonal and an eternal character (M16).
+    RealmMismatch,
     InsufficientGold,
     Validation(&'static str, &'static str),
 }
@@ -78,6 +80,10 @@ impl From<SocialError> for AppError {
             SocialError::HouseMismatch => AppError::conflict(
                 codes::HOUSE_MISMATCH,
                 "character belongs to a different academy house",
+            ),
+            SocialError::RealmMismatch => AppError::conflict(
+                codes::REALM_MISMATCH,
+                "seasonal and eternal characters cannot party together",
             ),
             SocialError::InsufficientGold => AppError::conflict(
                 codes::INSUFFICIENT_GOLD,

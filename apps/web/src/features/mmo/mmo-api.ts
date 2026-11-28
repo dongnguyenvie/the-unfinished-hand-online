@@ -25,6 +25,35 @@ export interface CreateCharacterInput {
   name: string;
   class: string;
   look: CharacterLook;
+  /** A character of the live season's realm (P26); refused when no season runs. */
+  seasonal?: boolean;
+}
+
+/** A season (§14.5): realm `number`, text `season.<key>.name`. */
+export interface SeasonInfo {
+  key: string;
+  number: number;
+  startsAt: string;
+  endsAt: string;
+}
+
+/** One goal of a season journey; its text is `season.<season key>.goal.<id>`. */
+export interface SeasonGoal {
+  id: string;
+  kind: string;
+  target: number;
+  progress: number;
+  gold: number;
+  /** A `titles` key (text `title.<key>.name`), or null. */
+  title: string | null;
+  claimed: boolean;
+}
+
+export interface CharacterSeason {
+  season: SeasonInfo;
+  /** Over: nothing more can be claimed. */
+  ended: boolean;
+  goals: SeasonGoal[];
 }
 
 export interface ZoneTicket {
@@ -89,6 +118,30 @@ export class MmoApi {
   async createCharacter(input: CreateCharacterInput): Promise<CharacterSummary> {
     const res = await this.call<CharacterSummary>('POST', '/mmo/characters', input);
     return res as CharacterSummary;
+  }
+
+  /** The live season, or null between seasons. */
+  async currentSeason(signal?: AbortSignal): Promise<SeasonInfo | null> {
+    const res = await this.call<{ season: SeasonInfo | null }>('GET', '/mmo/seasons/current', undefined, signal);
+    return res?.season ?? null;
+  }
+
+  async characterSeason(id: string, signal?: AbortSignal): Promise<CharacterSeason> {
+    const res = await this.call<CharacterSeason>(
+      'GET',
+      `/mmo/characters/${encodeURIComponent(id)}/season`,
+      undefined,
+      signal,
+    );
+    return res as CharacterSeason;
+  }
+
+  /** Takes a reached goal's reward: it arrives by mail. */
+  async claimSeasonGoal(id: string, goal: string): Promise<CharacterSeason> {
+    const res = await this.call<CharacterSeason>('POST', `/mmo/characters/${encodeURIComponent(id)}/season/claim`, {
+      goal,
+    });
+    return res as CharacterSeason;
   }
 
   async deleteCharacter(id: string): Promise<void> {

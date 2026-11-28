@@ -23,9 +23,9 @@ pub use self::overview::{
 };
 pub use self::party::PartyDetails;
 pub use self::ports::{
-    Audit, CharacterDirectory, CharacterHouseRow, CharacterSummary, GuildInviteRow, GuildMemberRow,
-    GuildRow, HouseCupRow, MuteCache, PartyInviteRow, PartyMemberRow, PartyRow, ReportRow,
-    SanctionRow, SessionRevoker, SocialBus, SocialStore, StaffAction,
+    Audit, CharacterDirectory, CharacterHouseRow, CharacterSummary, CupClose, GuildInviteRow,
+    GuildMemberRow, GuildRow, HouseCupRow, MuteCache, PartyInviteRow, PartyMemberRow, PartyRow,
+    ReportRow, SanctionRow, SessionRevoker, SocialBus, SocialStore, StaffAction,
 };
 use crate::domain::SocialError;
 

@@ -359,6 +359,59 @@ async fn party_lifecycle_and_pubsub() {
     );
 }
 
+/// M16 (P26): a seasonal character and an eternal one never share a party, by invite or by an
+/// invite accepted after the inviter's realm changed.
+#[tokio::test]
+async fn a_seasonal_character_cannot_party_with_an_eternal_one() {
+    let Some(rig) = Rig::new().await else { return };
+    let (u1, u2, u3) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let (eternal, _) = rig.insert_character(u1, 10, 0).await;
+    let (seasonal, seasonal_name) = rig.insert_character(u2, 10, 0).await;
+    let (other, other_name) = rig.insert_character(u3, 10, 0).await;
+    let set_realm = |id: Uuid, realm: i16| {
+        let db = rig.db.clone();
+        async move {
+            let mut g = db.conn().acquire().await.unwrap();
+            sqlx::query("UPDATE characters SET realm = $2 WHERE id = $1")
+                .bind(id)
+                .bind(realm)
+                .execute(&mut *g)
+                .await
+                .unwrap();
+        }
+    };
+    set_realm(seasonal, 1).await;
+    let s = |u: Uuid| u.hyphenated().to_string();
+    let party = rig
+        .cases
+        .create_party(&s(u1), &s(eternal), 0, 0)
+        .await
+        .unwrap();
+    let pid = s(party.party.id);
+    let err = rig
+        .cases
+        .invite_to_party(&s(u1), &pid, &s(eternal), &seasonal_name)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), rb_kernel_core::codes::REALM_MISMATCH, "{err:?}");
+
+    // An invite of the same realm, then the invited one becomes seasonal: the accept refuses.
+    let invite = rig
+        .cases
+        .invite_to_party(&s(u1), &pid, &s(eternal), &other_name)
+        .await
+        .unwrap();
+    set_realm(other, 1).await;
+    let err = rig
+        .cases
+        .accept_party_invite(&s(u3), &s(invite))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), rb_kernel_core::codes::REALM_MISMATCH, "{err:?}");
+    let members = rig.cases.get_party(&pid).await.unwrap().members;
+    assert_eq!(members.len(), 1, "only the eternal leader");
+}
+
 #[tokio::test]
 async fn guild_and_house_constraints() {
     let Some(rig) = Rig::new().await else { return };

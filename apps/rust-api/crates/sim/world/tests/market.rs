@@ -331,3 +331,29 @@ fn market_and_mail_ticks_do_not_allocate() {
     assert_eq!(info.count_total, 0, "market tick allocated: {info:?}");
     assert_eq!(result_of(&r.w, r.a, OP_MAIL_TAKE).0, OpResult::Ok as u8);
 }
+
+/// A season reward mail (P26) grants its title when taken, once.
+#[test]
+fn a_title_mail_grants_its_title_when_taken() {
+    let mut r = setup(10);
+    let title = db().titles.find("walker").unwrap();
+    let m = MailDelivery {
+        id: [7; 16],
+        kind: 4,
+        title: title as u16,
+        ..MailDelivery::EMPTY
+    };
+    assert!(!r.w.quests(r.a).unwrap().titles.has(title));
+    assert!(r.w.deliver_mail(r.a, &m));
+    r.w.tick();
+    let take = MailOp::Take {
+        npc: r.clerk,
+        mail: [7; 16],
+    };
+    let (res, got) = run(&mut r.w, r.a, ZoneCommandKind::Mail(take), OP_MAIL_TAKE);
+    assert_eq!((res, got), (OpResult::Ok as u8, 0));
+    assert!(r.w.quests(r.a).unwrap().titles.has(title));
+    let mut out = [MailClaim::default(); 8];
+    assert_eq!(r.w.drain_mail_claims(r.a, &mut out), 1);
+    assert_eq!(out[0].id, [7; 16]);
+}

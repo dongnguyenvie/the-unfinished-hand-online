@@ -98,6 +98,18 @@ pub(super) fn i64_of(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
 
+/// An item uid → `bigint`: the same 64 bits (two's complement, P26). Uid blocks from 2^23
+/// make uids from 2^63, which are stored as negative bigints and read back exactly
+/// (migration `characters_item_uids`); [`i64_of`] would clamp them all to one value.
+pub fn uid_db(v: u64) -> i64 {
+    i64::from_ne_bytes(v.to_ne_bytes())
+}
+
+/// `bigint` → item uid, the inverse of [`uid_db`].
+pub fn uid_of(v: i64) -> u64 {
+    u64::from_ne_bytes(v.to_ne_bytes())
+}
+
 impl From<CharacterDbRow> for CharacterRow {
     fn from(r: CharacterDbRow) -> Self {
         Self {
@@ -185,7 +197,7 @@ impl TryFrom<ItemDbRow> for ItemDto {
 
     fn try_from(r: ItemDbRow) -> Result<Self, DbError> {
         Ok(Self {
-            uid: u64_of(r.uid),
+            uid: uid_of(r.uid),
             place: Place::from_code(r.place).ok_or_else(|| decode_err("place", r.place))?,
             slot: u16_of(r.slot),
             base: r.base,
@@ -222,7 +234,7 @@ fn items_from(rows: Vec<ItemDbRow>) -> Result<Vec<ItemDto>, DbError> {
 /// One `jsonb_to_recordset` row of an item.
 pub(super) fn item_json(owner_kind: OwnerKind, owner_id: Uuid, it: &ItemDto) -> Value {
     json!({
-        "uid": i64_of(it.uid),
+        "uid": uid_db(it.uid),
         "owner_kind": owner_kind.code(),
         "owner_id": owner_id,
         "place": it.place.code(),
@@ -321,7 +333,7 @@ struct LeaseRow {
 }
 
 pub(super) fn uids(v: &[u64]) -> Vec<i64> {
-    v.iter().copied().map(i64_of).collect()
+    v.iter().copied().map(uid_db).collect()
 }
 
 #[async_trait]
@@ -631,7 +643,7 @@ impl CharacterStore for PgStore {
             .fetch_all(tx.executor())
             .await
             .map_err(DbError::from_sqlx)?;
-        Ok(written.into_iter().map(|(u,)| u64_of(u)).collect())
+        Ok(written.into_iter().map(|(u,)| uid_of(u)).collect())
     }
 
     async fn delete_missing_items(
@@ -740,7 +752,7 @@ impl CharacterStore for PgStore {
                 json!({
                     "kind": e.kind.code(),
                     "amount": e.amount,
-                    "item_uid": e.item_uid.map(i64_of),
+                    "item_uid": e.item_uid.map(uid_db),
                     "ref": e.reference,
                 })
             })
@@ -943,7 +955,7 @@ impl CharacterStore for PgStore {
                 epoch,
                 trade_seq: u64_of(seq),
                 trade_id: u64_of(id),
-                strip: strip.into_iter().map(u64_of).collect(),
+                strip: strip.into_iter().map(uid_of).collect(),
                 gold_in: u64_of(gold),
             })
             .collect())
@@ -1021,7 +1033,7 @@ impl CharacterStore for PgStore {
         .fetch_all(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
-        Ok(rows.into_iter().map(|(u,)| u64_of(u)).collect())
+        Ok(rows.into_iter().map(|(u,)| uid_of(u)).collect())
     }
 
     async fn flag(
@@ -1312,5 +1324,37 @@ impl CharacterStore for PgStore {
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(res.rows_affected() > 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rb_game_ticket::mmo::{UID_BLOCK_MAX, UID_COUNTER_MAX, item_uid};
+
+    /// Uids on both sides of 2^63 map to distinct bigints and back (P26).
+    #[test]
+    fn uids_round_trip_through_bigint() {
+        let edge = [
+            item_uid(1, 1),
+            item_uid((1 << 23) - 1, UID_COUNTER_MAX),
+            item_uid(1 << 23, 0),
+            item_uid(1 << 23, 1),
+            item_uid(UID_BLOCK_MAX, UID_COUNTER_MAX),
+        ]
+        .map(Option::unwrap_or_default);
+        assert_eq!(edge[1], i64::MAX as u64);
+        assert_eq!(edge[2], 1 << 63);
+        assert_eq!(edge[4], u64::MAX);
+        let db = edge.map(uid_db);
+        assert_eq!(db[1], i64::MAX);
+        assert_eq!(db[2], i64::MIN);
+        assert_eq!(db[4], -1);
+        assert_eq!(db.map(uid_of), edge);
+        // Old rows, all below 2^63, keep their value.
+        assert_eq!(uid_db(edge[0]), (1 << 40) | 1);
+        // The clamp the uids used to go through collapses them.
+        assert_eq!(i64_of(edge[2]), i64_of(edge[3]));
+        assert_ne!(uid_db(edge[2]), uid_db(edge[3]));
     }
 }

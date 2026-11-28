@@ -37,7 +37,7 @@ struct HourDbRow {
 #[async_trait]
 impl OpsStore for PgStore {
     async fn count_items(&self, tx: &mut Tx<'_>, uids: &[u64]) -> Result<u64, DbError> {
-        let uids: Vec<i64> = uids.iter().map(|u| i64_of(*u)).collect();
+        let uids = super::store::uids(uids);
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE uid = ANY($1)")
             .bind(uids)
             .fetch_one(tx.executor())
