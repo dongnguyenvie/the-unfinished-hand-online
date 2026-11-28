@@ -5,6 +5,8 @@ mod admit;
 mod build;
 pub(crate) mod convert;
 mod effects;
+#[cfg(test)]
+mod failed_tests;
 mod quests;
 
 use std::collections::HashMap;

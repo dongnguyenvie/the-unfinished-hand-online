@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, SaveReason, ZoneEffect, ZoneJoin, ZoneRoom, ZoneRoomConfig,
+    AvatarRecord, EntryPoint, SaveReason, SocialCtl, ZoneEffect, ZoneJoin, ZoneRoom, ZoneRoomConfig,
 };
 use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind};
 use rb_game_shard::{
@@ -18,7 +18,9 @@ use rb_game_shard::{
 };
 use rb_sim_content::ids::ClassId;
 use rb_sim_content::{Content, ContentDb};
-use rb_sim_netcode::{Inbound, MatchId, MsgTag, NetMode, SessionId, TickTimeline, peek_tag};
+use rb_sim_netcode::{
+    Inbound, KickReason, MatchId, MsgTag, NetMode, SessionId, TickTimeline, peek_tag,
+};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::WorldConfig;
 use rb_sim_world::rpg::build::CharacterSheet;
@@ -236,11 +238,16 @@ impl Rig {
         let tl = Arc::new(TickTimeline::new(self.clock.now_us(), 20));
         let room = Box::new(ZoneRoom::new(zc, db(), tl).unwrap());
         self.ctl.send(ShardCtl::AdoptZone(room)).unwrap();
+        self.join(id, character, outbox);
+    }
+
+    /// `character` joins room `id` on `outbox`.
+    fn join(&mut self, id: u8, character: Box<AvatarRecord>, outbox: Box<dyn Outbox>) {
         let (tx, rx) = rtrb::RingBuffer::new(16);
         self.inputs.push(tx);
         self.ctl
             .send(ShardCtl::JoinZone {
-                instance,
+                instance: MatchId([id; 16]),
                 join: ZoneJoin {
                     session: SessionId(u64::from(id)),
                     character,
@@ -442,4 +449,75 @@ fn a_room_that_panics_in_abort_costs_no_other_room_its_saves() {
     assert!(!reasons.contains(&SaveReason::Drain), "{reasons:?}");
     // The rows went out with the periodic saves before the panic, and once.
     assert_eq!(rows, Rows::ONCE);
+}
+
+/// A room whose `trigger` runs into a panic, beside a healthy one: the shard lives, the broken
+/// room comes back failed with only what its completed steps queued, the other drains as usual.
+fn a_control_panic_fails_its_room_alone(trigger: impl FnOnce(&mut Rig)) {
+    // No pooled record: what the completed steps queued is still in the rooms.
+    let mut r = shard(1024, 0);
+    let mut other = blank();
+    other.character_id = [5; 16];
+    r.room(1, other, Box::new(Null));
+    // Only a kick reaches the broken part, and only the trigger sends one.
+    let outbox = Breaking {
+        on: MsgTag::Kick,
+        armed: Arc::new(AtomicBool::new(true)),
+    };
+    r.room(9, owing(), Box::new(outbox));
+    r.ticks(20);
+    trigger(&mut r);
+    let mut room = loop {
+        match r.next() {
+            Effect::ZoneFailed {
+                instance,
+                tick,
+                room,
+                ..
+            } => {
+                assert_eq!(instance, MatchId([9; 16]));
+                assert!(tick > 0);
+                break room;
+            }
+            Effect::ZoneSave { .. } => panic!("no record, no save"),
+            _ => {}
+        }
+    };
+    let mut rows = Rows::default();
+    let reasons = flush(&mut room, &mut rows);
+    assert!(!reasons.is_empty());
+    assert!(
+        reasons.iter().all(|r| *r == SaveReason::Periodic),
+        "{reasons:?}"
+    );
+    assert_eq!(rows, Rows::ONCE);
+
+    // The shard still runs the other room.
+    r.ticks(40);
+    r.ctl.send(ShardCtl::Shutdown).unwrap();
+    let (_, other) = r.drain(&mut Rows::default());
+    assert_eq!(other.instance_id(), MatchId([1; 16]));
+    r.thread.join().unwrap();
+}
+
+#[test]
+fn a_panic_in_a_join_fails_that_room_alone() {
+    // The same lease again takes the avatar back and kicks the old session.
+    a_control_panic_fails_its_room_alone(|r| r.join(9, owing(), Box::new(Null)));
+}
+
+#[test]
+fn a_panic_in_a_social_message_fails_that_room_alone() {
+    a_control_panic_fails_its_room_alone(|r| {
+        r.ctl
+            .send(ShardCtl::Social {
+                instance: MatchId([9; 16]),
+                msg: SocialCtl::Kick {
+                    character_id: [3; 16],
+                    max_epoch: 6,
+                    reason: KickReason::Banned,
+                },
+            })
+            .unwrap();
+    });
 }
