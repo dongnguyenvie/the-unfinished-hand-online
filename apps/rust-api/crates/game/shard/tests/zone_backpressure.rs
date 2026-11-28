@@ -1,15 +1,16 @@
-//! A full effect queue loses nothing of a save: `write_save` moves the ledger, market, mail,
-//! gold, kill and cup rows into the record it fills, so that record must reach the side runtime.
-//! The queue here holds one effect and the tests read it when they choose.
+//! Nothing of a save is lost, to a full effect queue or to a panic: `write_save` moves the
+//! ledger, market, mail, gold, kill and cup rows into the record it fills, so that record must
+//! reach the side runtime. Most tests use a queue of one effect and read it when they choose.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, SaveReason, ZoneJoin, ZoneRoom, ZoneRoomConfig,
+    AvatarRecord, EntryPoint, SaveReason, ZoneEffect, ZoneJoin, ZoneRoom, ZoneRoomConfig,
 };
 use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind};
 use rb_game_shard::{
@@ -17,7 +18,7 @@ use rb_game_shard::{
 };
 use rb_sim_content::ids::ClassId;
 use rb_sim_content::{Content, ContentDb};
-use rb_sim_netcode::{Inbound, MatchId, NetMode, SessionId, TickTimeline};
+use rb_sim_netcode::{Inbound, MatchId, MsgTag, NetMode, SessionId, TickTimeline, peek_tag};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::WorldConfig;
 use rb_sim_world::rpg::build::CharacterSheet;
@@ -67,6 +68,23 @@ struct Null;
 
 impl Outbox for Null {
     fn try_send(&mut self, _: Bytes) -> Result<(), OutboxError> {
+        Ok(())
+    }
+}
+
+/// Panics on a frame tagged `on` once armed: a bug in a room's publish or abort path.
+struct Breaking {
+    on: MsgTag,
+    armed: Arc<AtomicBool>,
+}
+
+impl Outbox for Breaking {
+    fn try_send(&mut self, frame: Bytes) -> Result<(), OutboxError> {
+        assert!(
+            !(self.armed.load(Ordering::Relaxed) && peek_tag(&frame) == Ok(self.on)),
+            "injected panic on {:?}",
+            self.on
+        );
         Ok(())
     }
 }
@@ -160,14 +178,23 @@ struct Rig {
     empty: Sender<Box<ShardMetrics>>,
     ctl: Sender<ShardCtl>,
     thread: std::thread::JoinHandle<()>,
-    _input: rtrb::Producer<Inbound>,
+    clock: TickClock,
+    /// Kept so the rooms' input rings stay connected.
+    inputs: Vec<rtrb::Producer<Inbound>>,
 }
 
 /// A zone room with [`owing`] joined, saving every 2 ticks, on an effect queue of one. The
 /// `ZoneStarted` in it is not read yet.
 fn rig(pooled: usize) -> Rig {
+    let mut r = shard(1, pooled);
+    r.room(9, owing(), Box::new(Null));
+    r
+}
+
+/// A shard with no room yet.
+fn shard(effect_cap: usize, pooled: usize) -> Rig {
     let clock = TickClock::new(Instant::now());
-    let (etx, erx) = bounded(1);
+    let (etx, erx) = bounded(effect_cap);
     let (full_tx, full_rx) = bounded(8);
     let (empty_tx, empty_rx) = bounded(8);
     for i in 0..8 {
@@ -183,30 +210,6 @@ fn rig(pooled: usize) -> Rig {
         ..ShardConfig::new(0)
     };
     let h = spawn_shard(cfg, clock, etx, MetricsPipe { full_tx, empty_rx }).unwrap();
-    let mut zc = ZoneRoomConfig::new(
-        MatchId([9; 16]),
-        &ZONE,
-        ZoneConfig::dungeon(3),
-        ZoneTerrain::generate_overworld_rect(DEFAULT_WORLD_SEED, 0, 0, -64, -64, 128, 128),
-    );
-    zc.save_every_ticks = 2;
-    let tl = Arc::new(TickTimeline::new(clock.now_us(), 20));
-    let room = Box::new(ZoneRoom::new(zc, db(), tl).unwrap());
-    h.ctl.send(ShardCtl::AdoptZone(room)).unwrap();
-    let (tx, rx) = rtrb::RingBuffer::new(16);
-    h.ctl
-        .send(ShardCtl::JoinZone {
-            instance: MatchId([9; 16]),
-            join: ZoneJoin {
-                session: SessionId(1),
-                character: owing(),
-                epoch: 6,
-                entry: EntryPoint::Saved,
-                input: rx,
-                outbox: Box::new(Null),
-            },
-        })
-        .unwrap();
     Rig {
         effects: erx,
         pool: pool_tx,
@@ -214,11 +217,42 @@ fn rig(pooled: usize) -> Rig {
         empty: empty_tx,
         ctl: h.ctl,
         thread: h.thread,
-        _input: tx,
+        clock,
+        inputs: Vec::new(),
     }
 }
 
 impl Rig {
+    /// A zone room named `id` with `character` joined on `outbox`.
+    fn room(&mut self, id: u8, character: Box<AvatarRecord>, outbox: Box<dyn Outbox>) {
+        let instance = MatchId([id; 16]);
+        let mut zc = ZoneRoomConfig::new(
+            instance,
+            &ZONE,
+            ZoneConfig::dungeon(3),
+            ZoneTerrain::generate_overworld_rect(DEFAULT_WORLD_SEED, 0, 0, -64, -64, 128, 128),
+        );
+        zc.save_every_ticks = 2;
+        let tl = Arc::new(TickTimeline::new(self.clock.now_us(), 20));
+        let room = Box::new(ZoneRoom::new(zc, db(), tl).unwrap());
+        self.ctl.send(ShardCtl::AdoptZone(room)).unwrap();
+        let (tx, rx) = rtrb::RingBuffer::new(16);
+        self.inputs.push(tx);
+        self.ctl
+            .send(ShardCtl::JoinZone {
+                instance,
+                join: ZoneJoin {
+                    session: SessionId(u64::from(id)),
+                    character,
+                    epoch: 6,
+                    entry: EntryPoint::Saved,
+                    input: rx,
+                    outbox,
+                },
+            })
+            .unwrap();
+    }
+
     fn next(&self) -> Effect {
         self.effects.recv_timeout(Duration::from_secs(30)).unwrap()
     }
@@ -310,7 +344,7 @@ fn a_shutdown_without_a_pooled_record_hands_the_saves_back_in_the_room() {
     // As the host does with a room that comes back.
     let mut reasons = Vec::new();
     while let Some(&effect) = room.peek_effect() {
-        if let rb_game_room::zone::ZoneEffect::Save(ticket) = effect {
+        if let ZoneEffect::Save(ticket) = effect {
             let mut record = blank();
             assert!(room.write_save(&ticket, &mut record));
             reasons.push(ticket.reason);
@@ -319,5 +353,86 @@ fn a_shutdown_without_a_pooled_record_hands_the_saves_back_in_the_room() {
         room.effect_sent();
     }
     assert!(reasons.contains(&SaveReason::Drain), "{reasons:?}");
+    assert_eq!(rows, Rows::ONCE);
+}
+
+/// As the host does with a room it is handed: what the room still owes, added to `rows`.
+fn finish(room: &mut ZoneRoom, rows: &mut Rows) -> Vec<SaveReason> {
+    let mut buf = blank();
+    let mut reasons = Vec::new();
+    let lost = room.drain_final(&mut buf, |effect, record| {
+        if let (ZoneEffect::Save(ticket), Some(record)) = (effect, record) {
+            reasons.push(ticket.reason);
+            rows.add(record);
+        }
+    });
+    assert_eq!(lost, 0);
+    reasons
+}
+
+#[test]
+fn a_room_that_panics_comes_back_with_everything_it_owes() {
+    // No pooled record: the rows are still in the room when it panics.
+    let mut r = shard(1024, 0);
+    let armed = Arc::new(AtomicBool::new(false));
+    let outbox = Breaking {
+        on: MsgTag::ZoneDelta,
+        armed: armed.clone(),
+    };
+    r.room(9, owing(), Box::new(outbox));
+    r.ticks(20);
+    armed.store(true, Ordering::Relaxed);
+    let mut room = loop {
+        match r.next() {
+            Effect::ZoneFailed { room, .. } => break room,
+            Effect::ZoneSave { .. } => panic!("no record, no save"),
+            _ => {}
+        }
+    };
+    let mut rows = Rows::default();
+    let reasons = finish(&mut room, &mut rows);
+    assert!(reasons.contains(&SaveReason::Drain), "{reasons:?}");
+    assert_eq!(rows, Rows::ONCE);
+    r.ctl.send(ShardCtl::Shutdown).unwrap();
+    r.thread.join().unwrap();
+}
+
+#[test]
+fn a_room_that_panics_in_abort_costs_no_other_room_its_saves() {
+    let mut r = shard(1024, 4);
+    let mut other = blank();
+    other.character_id = [5; 16];
+    r.room(1, other, Box::new(Null));
+    // Added last, so shut down first.
+    let outbox = Breaking {
+        on: MsgTag::Kick,
+        armed: Arc::new(AtomicBool::new(true)),
+    };
+    r.room(2, owing(), Box::new(outbox));
+    r.ticks(10);
+    r.ctl.send(ShardCtl::Shutdown).unwrap();
+    let (mut rows, mut failed, mut other_drained) = (Rows::default(), None, false);
+    loop {
+        match r.next() {
+            Effect::ZoneSave { ticket, record, .. } => {
+                if ticket.character_id == [5; 16] {
+                    other_drained |= ticket.reason == SaveReason::Drain;
+                } else {
+                    rows.add(&record);
+                }
+                let _ = r.pool.try_send(record);
+            }
+            Effect::ZoneFailed { instance, room, .. } => failed = Some((instance, room)),
+            Effect::Stopped { .. } => break,
+            _ => {}
+        }
+    }
+    r.thread.join().unwrap();
+    assert!(other_drained, "the other room was saved");
+    let (instance, mut room) = failed.expect("the broken room came back");
+    assert_eq!(instance, MatchId([2; 16]));
+    let reasons = finish(&mut room, &mut rows);
+    assert!(reasons.contains(&SaveReason::Drain), "{reasons:?}");
+    // Its periodic saves and the final drain together carried the rows once.
     assert_eq!(rows, Rows::ONCE);
 }

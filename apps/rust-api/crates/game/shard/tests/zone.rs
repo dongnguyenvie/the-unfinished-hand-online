@@ -198,22 +198,35 @@ fn a_zone_room_saves_through_the_pool_and_drains_at_shutdown() {
         assert_eq!(*seq, k as u64 + 1);
         assert_eq!(*epoch, 6);
     }
+    // Shut down with a periodic save unread: it holds the only pooled record.
+    let until = Instant::now() + Duration::from_secs(30);
+    while r.effects.is_empty() {
+        assert!(Instant::now() < until, "no further save");
+        std::thread::sleep(Duration::from_millis(2));
+    }
     r.ctl.send(ShardCtl::Shutdown).unwrap();
-    r.thread.join().unwrap();
-    let rest: Vec<Effect> = r.effects.try_iter().collect();
-    let drained = rest.iter().any(
-        |e| matches!(e, Effect::ZoneSave { ticket, .. } if ticket.reason == SaveReason::Drain),
-    );
-    assert!(drained, "a Drain save at shutdown");
-    assert!(rest.iter().any(|e| matches!(
-        e,
-        Effect::Zone {
-            effect: ZoneEffect::Closed,
-            ..
+    // Read while the shard stops, as the host does: the Drain save waits for the record.
+    let (mut drained, mut closed, mut handed_back) = (false, false, false);
+    loop {
+        match r.effects.recv_timeout(Duration::from_secs(30)).unwrap() {
+            Effect::ZoneSave { ticket, record, .. } => {
+                drained |= ticket.reason == SaveReason::Drain;
+                // The last one finds no shard left to take it.
+                let _ = r.pool.try_send(record);
+            }
+            Effect::Zone {
+                effect: ZoneEffect::Closed,
+                ..
+            } => closed = true,
+            Effect::ZoneClosed { .. } => handed_back = true,
+            Effect::Stopped { .. } => break,
+            _ => {}
         }
-    )));
-    assert!(rest.iter().any(|e| matches!(e, Effect::ZoneClosed { .. })));
-    assert!(matches!(rest.last(), Some(Effect::Stopped { .. })));
+    }
+    r.thread.join().unwrap();
+    assert!(drained, "a Drain save at shutdown");
+    assert!(closed && handed_back, "the room closed and came back");
+    assert!(r.effects.is_empty(), "Stopped is the last effect");
 }
 
 #[test]

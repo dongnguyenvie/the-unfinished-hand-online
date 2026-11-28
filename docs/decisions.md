@@ -1,5 +1,19 @@
 # Decisions
 
+## Zone saves from rooms that panic or cannot finish their abort
+
+- **A panicked room is saved, not rolled back.** Its saves used to be dropped with it, which put its characters back
+  at their last save, as after a node crash. Now what can be read is written (mmo.md §4.4). The cost: a step that
+  panicked half way through a change to the world is saved half done. Rolling back is the alternative if that proves
+  worse than losing up to 30 s.
+- **The final drain is on the side runtime**, in the room that comes back, with its own record: it needs neither the
+  save pool nor the effect queue, and may allocate.
+- **It leaves avatars in the world.** Only their records are read; removing them from a broken world could panic
+  again and the room is dropped right after.
+- **The zone protocol is numbered apart** (high bit of `Hello.proto`). `NET_PROTO_VERSION + 1` was the zone version,
+  so the next match bump would have made the node read match clients as zone clients. Zone clients built before this
+  are refused with `ProtoMismatch`.
+
 ## Broken tests on main, and zone saves under a full effect queue
 
 - **The shard holds a refused save instead of rebuilding it.** `ZoneRoom::write_save` clears the once-only rows, and
@@ -8,8 +22,6 @@
   avatar leaves while its record is still full. So the written record is the retry (mmo.md §4.4).
 - **Shutdown has no time limit on saves, zone effects or zone rooms** (it was 2 s, then dropped). The side runtime
   reads while the shard threads are joined. A side runtime that stops reading now holds the node until it is killed.
-- **Not covered:** a room's own effect list (512) still has to have room for the `Drain` saves of `abort`, and a
-  panicked room is dropped with its queued saves, as before.
 - **`story_chapter1` set the clock by search** for world hour 18 at UTC midnights, where the world hour is always 0
   (a world day is 2 h). It ended only when the multiplication overflowed: a panic in debug builds, minutes of
   spinning and then a clock near 1970 in release. It now computes the time.

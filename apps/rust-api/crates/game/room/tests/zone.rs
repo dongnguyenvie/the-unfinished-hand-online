@@ -1022,3 +1022,53 @@ fn an_arena_room_saves_nothing_and_reports_its_result() {
         .count();
     assert_eq!(left, 2, "both are offline again");
 }
+
+#[test]
+fn drain_final_saves_everyone_when_abort_found_the_effect_list_full() {
+    // A save of every avatar each tick, and nobody forwards them.
+    let mut r = room(1, 100, 0);
+    let mut keep = Vec::new();
+    for id in 1..=3 {
+        let (mut j, tx, o) = join(id, 4, u64::from(id));
+        j.character.cup_points = u32::from(id);
+        j.character.market_len = 1;
+        o.discard();
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        keep.push(tx);
+    }
+    for _ in 0..200 {
+        r.step(0, 1_000);
+        r.publish();
+    }
+    r.abort();
+    assert_eq!(r.status(), ZoneStatus::Running, "no room to close yet");
+
+    let mut buf = *record(0, 0);
+    let mut all = Vec::new();
+    let lost = r.drain_final(&mut buf, |e, rec| all.push((e, rec.copied())));
+    assert_eq!(lost, 0);
+    assert_eq!(r.status(), ZoneStatus::Closed);
+    assert!(r.peek_effect().is_none());
+    let saves = saves(&all);
+    for id in 1..=3_u8 {
+        let of: Vec<_> = saves
+            .iter()
+            .filter(|(_, _, rec)| rec.character_id == [id; 16])
+            .collect();
+        let drains = of.iter().filter(|s| s.0 == SaveReason::Drain).count();
+        assert_eq!(drains, 1, "character {id}");
+        assert_eq!(of.last().unwrap().0, SaveReason::Drain);
+        // The once-only rows went out, and once.
+        let cup: u32 = of.iter().map(|s| s.2.cup_points).sum();
+        let market: u32 = of.iter().map(|s| u32::from(s.2.market_len)).sum();
+        assert_eq!((cup, market), (u32::from(id), 1), "character {id}");
+    }
+    let count = |f: fn(&ZoneEffect) -> bool| all.iter().filter(|(e, _)| f(e)).count();
+    assert_eq!(count(|e| matches!(e, ZoneEffect::Left { .. })), 3);
+    assert_eq!(count(|e| matches!(e, ZoneEffect::ZoneStateSave { .. })), 1);
+    assert!(matches!(all.last(), Some((ZoneEffect::Closed, _))));
+
+    let mut again = 0;
+    assert_eq!(r.drain_final(&mut buf, |_, _| again += 1), 0);
+    assert_eq!(again, 0, "a finished room owes nothing");
+}

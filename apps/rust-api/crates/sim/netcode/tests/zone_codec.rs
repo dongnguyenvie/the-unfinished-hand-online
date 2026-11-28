@@ -11,12 +11,14 @@ use rb_sim_content::{Content, ContentDb};
 use rb_sim_netcode::zone::{
     ENTITY_INFO_MAX, EntityInfo, EntityInfoReader, EntityInfoWriter, IdMap, NAME_MAX,
     OWNER_STATE_MAX, OwnerState, TerrainKey, WireEvent, ZDeltaReader, ZDeltaWriter, ZEntity,
-    ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_VERSION, ZRecord, ZReplica, ZoneClient,
-    ZoneClientState, ZoneClientSync, ZoneEncoder, ZoneEventsReader, ZoneEventsWriter, ZoneFrame,
-    ZoneSyncConfig, ZoneWelcome, avatar_wire, owner_sections, zone_fingerprint, zone_input,
+    ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_BIT, ZONE_PROTO_VERSION, ZRecord, ZReplica,
+    ZoneClient, ZoneClientState, ZoneClientSync, ZoneEncoder, ZoneEventsReader, ZoneEventsWriter,
+    ZoneFrame, ZoneSyncConfig, ZoneWelcome, avatar_wire, owner_sections, zone_fingerprint,
+    zone_input,
 };
 use rb_sim_netcode::{
-    DeltaHeader, InputFrame, MsgTag, NO_OWN_ID, decode_input, encode_control, peek_tag,
+    DeltaHeader, InputFrame, MsgTag, NET_PROTO_VERSION, NO_OWN_ID, decode_input, encode_control,
+    peek_tag,
 };
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
@@ -731,4 +733,12 @@ fn trade_and_progress_actions_round_trip_and_map() {
         cmd(ActionOp::Progress(ProgressAction::RespecStats { npc: 5 })).err(),
         Some(ActionCode::Invalid)
     );
+}
+
+#[test]
+fn match_and_zone_protocol_versions_cannot_collide() {
+    assert_ne!(NET_PROTO_VERSION, ZONE_PROTO_VERSION);
+    // Not by this bump either: each stays in its own half.
+    assert_eq!(NET_PROTO_VERSION & ZONE_PROTO_BIT, 0);
+    assert_eq!(ZONE_PROTO_VERSION & ZONE_PROTO_BIT, ZONE_PROTO_BIT);
 }

@@ -15,7 +15,6 @@ use rb_game_room::{MatchResult, RoomDefaults};
 use rb_game_shard::ShardConfig;
 use rb_game_ticket::{JoinClaims, TICKET_EXPIRY_MS, TicketSigner, TicketVerifier};
 use rb_sim_netcode::client::{ClientConfig, ClientSession, ClientState, CloseCause};
-use rb_sim_netcode::zone::ZONE_PROTO_VERSION;
 use rb_sim_netcode::{
     Hello, InputFrame, Kick, KickReason, MsgTag, NET_PROTO_VERSION, Reject, RejectCode,
     ResyncReason, ResyncRequest, decode_control, encode_control, net_fingerprint, peek_tag,
@@ -377,9 +376,9 @@ fn bad_hellos_are_rejected_with_their_code() {
         let good = node.good_ticket(2, 0);
         let cases: [(&str, Bytes, RejectCode); 6] = [
             (
-                // Past both protocols: `NET_PROTO_VERSION + 1` is the zone one.
+                // The next match protocol, which is not the zone one.
                 "proto",
-                hello(&good, ZONE_PROTO_VERSION.max(NET_PROTO_VERSION) + 1, fp),
+                hello(&good, NET_PROTO_VERSION + 1, fp),
                 RejectCode::ProtoMismatch,
             ),
             (

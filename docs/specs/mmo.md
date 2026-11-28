@@ -409,8 +409,13 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 - A full effect queue loses no save. Filling a record moves the rows that travel once (ledger, market, mail
   claims, gold flows, kills, cup points) out of the room, so the shard holds a refused record until it is sent and
   sends no other zone effect before it (counted in `zone_save_deferred_total`). A closed room stays on its shard
-  until its effects are out. At shutdown the shard waits for the queue; without a pooled record the room goes back
-  with its saves still queued and the side runtime writes them.
+  until its effects are out. At shutdown the shard waits for the queue.
+- A room its shard gives up still owes its saves: one handed back at shutdown (no pooled record, or an effect list
+  too full for `abort`) and one that panicked (in a step, a publish, a write or the abort). The side runtime runs
+  `ZoneRoom::drain_final` on it: queued saves are written, every avatar still in the world gets a `Drain` save, and
+  a trade the room had not taken goes out as a pair. Each avatar and save is under `catch_unwind`; one that cannot
+  be read is logged and given up, and its last sent save stands. A panicked room's state is saved as it is, so a
+  step that stopped half way may be kept.
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
   one transaction, so an item can never be in both or neither. Both rows are locked in id order; a stale epoch on
   either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing
@@ -739,8 +744,9 @@ same counter. The API mints starter items with blocks from the same counter.
 
 ## 9. Zone netcode (`rb_sim_netcode::zone`)
 
-`NET_PROTO_VERSION` → 2 for zone modes (arena modes keep speaking 1; `Hello.proto` picks). The fingerprint adds
-`CONTENT_HASH` and `ZONE_RULES_VERSION`.
+Zone modes speak `ZONE_PROTO_VERSION`, arena modes `NET_PROTO_VERSION`; `Hello.proto` picks. The two are numbered
+apart: every zone version has the high bit `ZONE_PROTO_BIT` (0x8000) and no match version may (a compile-time
+assert), so a bump of either cannot reach the other. The fingerprint adds `CONTENT_HASH` and `ZONE_RULES_VERSION`.
 
 ### 9.1 New message tags
 

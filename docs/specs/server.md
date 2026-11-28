@@ -199,7 +199,8 @@ little-endian. No `usize`/`isize` anywhere on the wire (§8).
 Tags `0x0B..=0x3F` and `0x43..=0x7F` are reserved; unknown tag → `Kick{Protocol}`. The session enforces the per-tag max
 size before decoding. Inbound limit for the socket: `max_message_size = max_frame_size = 1024`.
 
-`NET_PROTO_VERSION: u16 = 1` in `rb_sim_netcode`; bump on any wire change. `Hello.fingerprint` is
+`NET_PROTO_VERSION: u16 = 1` in `rb_sim_netcode`; bump on any wire change. It stays below 0x8000: that half is the
+zone protocol's ([mmo.md §9](mmo.md)). `Hello.fingerprint` is
 `net_fingerprint() = mix(rb_sim_contract::CONTRACT_FINGERPRINT, rb_sim_netcode::WIRE_FINGERPRINT,
 rb_sim_world::RULES_VERSION)`. `WIRE_FINGERPRINT` is a hand-maintained const that changes with every layout change
 and is checked by golden vectors in T1. `RULES_VERSION: u32` is a const bumped on any gameplay change (addition A-4,

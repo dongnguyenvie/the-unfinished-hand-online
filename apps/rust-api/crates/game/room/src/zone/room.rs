@@ -1,6 +1,7 @@
 //! `ZoneRoom`: lifecycle, join/leave, `step`, saves (§6.2, §4.4) and the zone wire protocol
 //! (§9, §10; per-slot wire state in [`super::net`]). Alloc-free after `new`.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
@@ -44,6 +45,8 @@ const DRAIN_MAX: usize = 64;
 const ACTIONS_MAX: usize = 256;
 /// Effects kept until the shard forwards them: a drain of a full channel queues two per avatar.
 const EFFECTS: usize = 512;
+/// What closing queues: a war score, the zone state and `Closed`.
+const CLOSE_EFFECTS: usize = 3;
 /// Seconds between two score reports of a running war.
 pub const WAR_REPORT_S: u32 = 10;
 /// Seconds an arena match stays open after its end, for the players to see it.
@@ -157,6 +160,8 @@ pub struct ZoneRoom {
     /// Actions for the next step (trade, inventory, vendor…), in arrival order.
     actions: Vec<ZoneCommand>,
     effects: Fifo<ZoneEffect, EFFECTS>,
+    /// The highest trade commit taken from the world (ids only grow).
+    last_trade: u64,
     retired: Vec<Option<Retired>>,
     arena: FrameArena,
     /// Per room slot: inputs, lead, what the client holds and is owed.
@@ -254,6 +259,7 @@ impl ZoneRoom {
             cmds: Vec::with_capacity(slots * (1 + usize::from(ACTIONS_PER_TICK)) + ACTIONS_MAX),
             actions: Vec::with_capacity(ACTIONS_MAX),
             effects: Fifo::new(ZoneEffect::Closed),
+            last_trade: 0,
             retired: (0..2 * slots + 8).map(|_| None).collect(),
             arena: FrameArena::new(KICK_BYTES + CHATS * CHAT_MAX + slots * SLOT_BYTES),
             nets: (0..slots).map(|_| SlotNet::new(&sync)).collect(),
@@ -681,12 +687,7 @@ impl ZoneRoom {
         self.world.tick();
 
         // 3. Trade commits: both characters save as one pair, before any other save of theirs.
-        for k in 0..self.world.trade_commits().len() {
-            let c = self.world.trade_commits()[k];
-            if let Some(i) = self.room_slot(c.a.avatar) {
-                self.slots[i].pending_trade = Some(c);
-            }
-        }
+        self.take_trade_commits();
         for i in 0..self.slots.len() {
             self.push_trade(i);
         }
@@ -1026,8 +1027,7 @@ impl ZoneRoom {
             }
             self.leave_world(i, SaveReason::Leave);
         }
-        self.close(KickReason::MatchEnded);
-        true
+        self.close(KickReason::MatchEnded)
     }
 
     fn push_save(&mut self, i: usize, reason: SaveReason) -> bool {
@@ -1069,6 +1069,20 @@ impl ZoneRoom {
     fn room_slot(&self, avatar: u16) -> Option<usize> {
         let i = usize::from(*self.by_avatar.get(usize::from(avatar))?);
         (self.slots.get(i)?.state == SlotState::Live).then_some(i)
+    }
+
+    /// Marks the trades the last tick committed, once each, for [`Self::push_trade`].
+    fn take_trade_commits(&mut self) {
+        for k in 0..self.world.trade_commits().len() {
+            let c = self.world.trade_commits()[k];
+            if c.id <= self.last_trade {
+                continue;
+            }
+            if let Some(i) = self.room_slot(c.a.avatar) {
+                self.slots[i].pending_trade = Some(c);
+                self.last_trade = c.id;
+            }
+        }
     }
 
     /// Queues the two saves of slot `i`'s pending trade back to back (the side runtime joins
@@ -1729,6 +1743,8 @@ impl ZoneRoom {
     }
 
     /// Every avatar is saved (`Drain`) and leaves; the zone state is saved; the room closes.
+    /// With a full effect list some of it does not fit: the room then stays `Running`, and
+    /// [`Self::drain_final`] finishes the job.
     pub fn abort(&mut self) {
         if self.status == ZoneStatus::Closed {
             return;
@@ -1740,20 +1756,116 @@ impl ZoneRoom {
             }
             self.leave_world(i, SaveReason::Drain);
         }
-        self.close(KickReason::ServerShutdown);
+        if self.slots.iter().all(|s| s.state != SlotState::Live) {
+            self.close(KickReason::ServerShutdown);
+        }
+    }
+
+    /// The last drain of a room its shard has given up (handed back at shutdown, or after a
+    /// panic): every avatar still in the world gets a `Drain` save, the room closes, and `sink`
+    /// takes every effect in order, a save with its record in `record`. It does not depend on
+    /// the effect list having room, kicks nobody (dropping the room closes the sockets) and may
+    /// be called on any room, a finished one included.
+    ///
+    /// Each avatar, each save and each `sink` call runs under `catch_unwind`, so one broken
+    /// avatar does not take the others' saves with it. Returns how many of them panicked.
+    /// Side runtime only.
+    pub fn drain_final(
+        &mut self,
+        record: &mut AvatarRecord,
+        mut sink: impl FnMut(ZoneEffect, Option<&AvatarRecord>),
+    ) -> u32 {
+        let mut lost = 0;
+        // A step that panicked after the world's tick left its trades unmarked: without this
+        // each side would be saved alone, and an item could end up in neither.
+        guarded(&mut lost, || self.take_trade_commits());
+        loop {
+            // Trades first: no other save of their two slots may go out before the pair.
+            for i in 0..self.slots.len() {
+                guarded(&mut lost, || self.push_trade(i));
+            }
+            for i in 0..self.slots.len() {
+                if self.slots[i].state == SlotState::Live
+                    && !guarded(&mut lost, || self.save_out(i))
+                {
+                    // Its values cannot be read: the last save that went out stands.
+                    self.slots[i] = Slot::free();
+                }
+            }
+            let live = self.slots.iter().any(|s| s.state == SlotState::Live);
+            if self.status != ZoneStatus::Closed && (!live || self.effects.len() == 0) {
+                if !guarded(&mut lost, || self.queue_close()) {
+                    self.status = ZoneStatus::Closed;
+                }
+            }
+            if self.effects.len() == 0 {
+                return lost;
+            }
+            while let Some(&effect) = self.effects.peek() {
+                if let ZoneEffect::Save(ticket) = effect {
+                    let mut written = false;
+                    guarded(&mut lost, || written = self.write_save(&ticket, record));
+                    if written {
+                        guarded(&mut lost, || sink(effect, Some(record)));
+                    }
+                } else {
+                    guarded(&mut lost, || sink(effect, None));
+                }
+                self.effect_sent();
+            }
+        }
+    }
+
+    /// [`Self::leave_world`] for the final drain: the avatar stays in the world, which may be
+    /// broken and is dropped with the room. Nothing happens while the effect list is full or a
+    /// trade of the slot still waits.
+    fn save_out(&mut self, i: usize) {
+        let avatar = self.slots[i].avatar;
+        let trading = self.slots.iter().any(|s| {
+            s.pending_trade
+                .is_some_and(|c| c.a.avatar == avatar || c.b.avatar == avatar)
+        });
+        if trading || self.effects.len() + 2 > EFFECTS {
+            return;
+        }
+        self.snapshot(i);
+        self.push_save_with(i, SaveReason::Drain, None);
+        let s = &mut self.slots[i];
+        s.state = SlotState::Leaving;
+        s.link = Link::Empty;
+        if let Some(rec) = s.record.as_ref() {
+            let (character_id, epoch) = (rec.character_id, rec.epoch);
+            self.effects.push(ZoneEffect::Left {
+                character_id,
+                epoch,
+            });
+        }
+        if self.roster.is_some() {
+            self.free_slot(i);
+        }
     }
 
     fn sync_zone_state(&mut self) {
         self.state.world = self.world.world_state();
     }
 
-    fn close(&mut self, reason: KickReason) {
+    /// Closes the room. False while the effect list has no room for what closing queues: the
+    /// room stays as it is, and the next step tries again.
+    fn close(&mut self, reason: KickReason) -> bool {
+        if self.effects.len() + CLOSE_EFFECTS > EFFECTS {
+            return false;
+        }
         for i in 0..self.slots.len() {
             if let Some(mut parts) = self.slots[i].session.take() {
                 self.kick(&mut parts, reason);
                 self.retire(Retired::Session(parts));
             }
         }
+        self.queue_close();
+        true
+    }
+
+    fn queue_close(&mut self) {
         // A war's last score from a channel closing during it (or just after).
         if let Some(war) = self.world.war_report()
             && war.version != self.war_sent
@@ -1834,6 +1946,13 @@ impl ZoneRoom {
     }
 }
 
+/// Runs `f`; a panic is counted in `lost` and stops here.
+fn guarded(lost: &mut u32, f: impl FnOnce()) -> bool {
+    let ok = catch_unwind(AssertUnwindSafe(f)).is_ok();
+    *lost += u32::from(!ok);
+    ok
+}
+
 /// Counts one refusal: the room's metric and the slot's flag window.
 fn refuse(guard: &mut Guard, rejects: &mut RejectCounts, reason: Reject, tick: u32, hz: u32) {
     let c = &mut rejects[reason as usize];
@@ -1847,3 +1966,7 @@ fn prefix8(id: &[u8; 16]) -> [u8; 8] {
     b.copy_from_slice(&id[..8]);
     b
 }
+
+#[cfg(test)]
+#[path = "room_tests.rs"]
+mod tests;

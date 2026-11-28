@@ -2,8 +2,8 @@
 //! codec, the per-client interest encoder, and the client's replica and own-avatar prediction.
 //!
 //! Zone modes speak `ZONE_PROTO_VERSION` (`Hello.proto` picks); arena modes keep
-//! `NET_PROTO_VERSION`. Every buffer is sized in a constructor: encode, publish and the client
-//! frame do not allocate.
+//! `NET_PROTO_VERSION`. The two are numbered apart (`ZONE_PROTO_BIT`). Every buffer is sized in a
+//! constructor: encode, publish and the client frame do not allocate.
 
 mod client;
 mod delta;
@@ -48,8 +48,15 @@ pub use owner::{
 pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
 
+/// Set in every zone protocol version and in no match one, so that a bump of either number
+/// cannot reach the other: `Hello.proto` alone tells the node which protocol a client speaks.
+pub const ZONE_PROTO_BIT: u16 = 0x8000;
 /// `Hello.proto` of a zone mode.
-pub const ZONE_PROTO_VERSION: u16 = 2;
+pub const ZONE_PROTO_VERSION: u16 = ZONE_PROTO_BIT | 2;
+const _: () = assert!(
+    crate::NET_PROTO_VERSION & ZONE_PROTO_BIT == 0,
+    "NET_PROTO_VERSION is in the zone range"
+);
 /// The zone wire layout (tags, records, field widths, flag bits, event kinds). Bump with any
 /// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`;
 /// P29: `ActionOp::Shop` and `OwnerGear`; P24: the world tier, key and summon actions, the key and

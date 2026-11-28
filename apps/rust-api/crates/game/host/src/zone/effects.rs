@@ -52,7 +52,7 @@ pub(crate) fn handle(host: &Arc<HostState>, e: Effect) -> Option<Effect> {
             let id = room.instance_id();
             tracing::info!(shard, instance = ?id.0, "zone room closed");
             // Before `closed`, which forgets the characters the saves are built from.
-            unsent(host, id, &mut room);
+            finish(host, id, &mut room);
             closed(host, id);
             drop(room);
         }
@@ -60,10 +60,11 @@ pub(crate) fn handle(host: &Arc<HostState>, e: Effect) -> Option<Effect> {
             shard,
             instance,
             tick,
-            room,
+            mut room,
             panic,
         } => {
             tracing::error!(shard, instance = ?instance.0, tick, panic = %panic_text(&*panic), "zone room panicked");
+            finish(host, instance, &mut room);
             closed(host, instance);
             drop(room);
         }
@@ -73,20 +74,21 @@ pub(crate) fn handle(host: &Arc<HostState>, e: Effect) -> Option<Effect> {
     None
 }
 
-/// A shard that stopped with no pooled record hands the room back with saves still queued (and
-/// what follows them): they are written here, where allocating is fine.
-fn unsent(host: &Arc<HostState>, instance: MatchId, room: &mut ZoneRoom) {
-    while let Some(&effect) = room.peek_effect() {
-        match effect {
-            ZoneEffect::Save(ticket) => {
-                let mut record = Box::new(super::empty_record());
-                if room.write_save(&ticket, &mut record) {
-                    save(host, instance, ticket, record);
-                }
-            }
-            other => zone_effect(host, instance, other),
+/// What a room its shard gave up still owes: saves queued but not sent (a shard that stopped
+/// with no pooled record), and the avatars of a room that panicked or could not take them all
+/// out. They are written here, where allocating is fine.
+fn finish(host: &Arc<HostState>, instance: MatchId, room: &mut ZoneRoom) {
+    let mut record = Box::new(super::empty_record());
+    let lost = room.drain_final(&mut record, |effect, record| match (effect, record) {
+        (ZoneEffect::Save(ticket), Some(record)) => {
+            save(host, instance, ticket, Box::new(*record));
         }
-        room.effect_sent();
+        // Presence would only have to be taken back by `closed`.
+        (ZoneEffect::Entered { .. }, _) => {}
+        (other, _) => zone_effect(host, instance, other),
+    });
+    if lost > 0 {
+        tracing::error!(instance = ?instance.0, lost, "zone saves given up after a panic");
     }
 }
 
