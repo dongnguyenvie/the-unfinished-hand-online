@@ -19,6 +19,11 @@
   walked the wrong way on the north-south axis. Click-to-move (the playtest fix PR) already sent it unflipped.
 - **The under-figure's name** (`{under_name}`, `{under_trade}` in dialogue) is picked from six web strings by the
   character id until the content gives it.
+- **The HUD clock is the world clock** (M15). The zone ran its own day timer, so the clock could read Midday while a
+  night-only quest was open. It now derives the hour from the device's wall clock; a wrong device clock still shows a
+  wrong hour, since no server time is on the wire.
+- **Entity info is asked for again** until it arrives: an NPC whose first answer was lost had no name, no mark and
+  could not be talked to.
 - **Left out:** the bounty board's offers (not on the wire), ally NPCs and cutscene cues (no art), and loadouts and
   meditation.
 
