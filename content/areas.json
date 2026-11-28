@@ -867,5 +867,95 @@
         "r": 8
       }
     }
+  },
+  {
+    "id": "wall_withy_fens",
+    "zone": "withy_fens",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_tidestones",
+    "zone": "tidestones",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_the_hush",
+    "zone": "the_hush",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_the_rooting",
+    "zone": "the_rooting",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_the_amber",
+    "zone": "the_amber",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_the_ashfall",
+    "zone": "the_ashfall",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_old_court",
+    "zone": "old_court",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_redfield",
+    "zone": "redfield",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_sanguine_keep",
+    "zone": "sanguine_keep",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_the_studies",
+    "zone": "the_studies",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_hands_stair",
+    "zone": "hands_stair",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_the_rick",
+    "zone": "the_rick",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_the_hips",
+    "zone": "the_hips",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_ring_hollow",
+    "zone": "ring_hollow",
+    "kind": "war",
+    "shape": "zone"
+  },
+  {
+    "id": "wall_last_fold",
+    "zone": "last_fold",
+    "kind": "war",
+    "shape": "zone"
   }
 ]

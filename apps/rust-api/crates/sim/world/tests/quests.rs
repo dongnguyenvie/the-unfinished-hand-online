@@ -1284,6 +1284,7 @@ fn world_event_runs_its_phases_and_pays_by_score_and_rank() {
         pvp: None,
         success_flag: Some(won),
         memory: false,
+        war: None,
     });
     let (db, zone) = lab.build();
     let mut h = H::new(db, zone);
@@ -1364,6 +1365,7 @@ fn scheduled_event_starts_on_its_minute_and_ends_in_time() {
         pvp: None,
         success_flag: None,
         memory: false,
+        war: None,
     });
     let (db, zone) = lab.build();
     let mut h = H::new(db, zone);

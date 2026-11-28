@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 use allocation_counter::measure;
 use bytes::Bytes;
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, InlineStr, LocalChat, Retired, SAY_RANGE, SaveReason, SocialCtl,
-    TransferCtl, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom, ZoneRoomConfig,
-    ZoneStatus,
+    ArenaRoster, AvatarRecord, EntryPoint, FlagKind, InlineStr, LocalChat, Reject, RejectCounts,
+    Retired, SAY_RANGE, SaveReason, SocialCtl, TransferCtl, TransferTo, ZoneEffect, ZoneJoin,
+    ZoneJoinError, ZoneRoom, ZoneRoomConfig, ZoneStatus,
 };
 use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind, SessionId};
 use rb_sim_content::ids::ClassId;
 use rb_sim_content::{Content, ContentDb};
-use rb_sim_netcode::zone::ZoneTransfer;
+use rb_sim_netcode::zone::{Action, ActionCode, ActionOp, ActionResult, ZoneTransfer};
 use rb_sim_netcode::{
     Chat, ChatChannel, Inbound, InputFrame, InputPacket, Kick, KickReason, MatchId, MsgTag,
     NetMode, TickTimeline, decode_control, peek_tag,
@@ -134,6 +134,7 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         craft: Default::default(),
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        gold_flows: Default::default(),
         mailbox: rb_sim_world::zone::systems::mail::Mailbox::EMPTY,
         market_open: 0,
         market: [Default::default(); rb_sim_world::zone::systems::market::MAX_MARKET_PENDING],
@@ -142,6 +143,7 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         mail_claims_len: 0,
         ways: 0,
         pk: Default::default(),
+        cup_points: 0,
     })
 }
 
@@ -230,6 +232,108 @@ fn saves(es: &[(ZoneEffect, Option<AvatarRecord>)]) -> Vec<(SaveReason, u64, Ava
             _ => None,
         })
         .collect()
+}
+
+fn evade(seq: u16) -> Inbound {
+    Inbound::Action(Action {
+        seq,
+        op: ActionOp::Evade {
+            dir_x: 1.0,
+            dir_z: 0.0,
+        },
+    })
+}
+
+/// The flags among the effects, as (character, epoch, kind, counts).
+fn flags(
+    es: &[(ZoneEffect, Option<AvatarRecord>)],
+) -> Vec<([u8; 16], u64, FlagKind, RejectCounts)> {
+    es.iter()
+        .filter_map(|(e, _)| match *e {
+            ZoneEffect::Flag {
+                character_id,
+                epoch,
+                kind,
+                counts,
+            } => Some((character_id, epoch, kind, counts)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// P31 (§16.3, §16.4): a client that spams actions gets `RateLimited`, every refusal is
+/// counted for the metric, and the character is flagged once in the window.
+#[test]
+fn an_action_spamming_client_is_rejected_and_flagged() {
+    let mut r = room(1000, 100, 0);
+    let (j, mut tx, out) = join(1, 6, 1);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    run(&mut r, 2);
+    let mut es = Vec::new();
+    let mut seq = 0;
+    for _ in 0..20 {
+        for _ in 0..4 {
+            seq += 1;
+            tx.push(evade(seq)).unwrap();
+        }
+        es.extend(run(&mut r, 1));
+    }
+    let codes: Vec<ActionCode> = out
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|f| peek_tag(f) == Ok(MsgTag::ActionResult))
+        .map(|f| decode_control::<ActionResult>(f).unwrap().code)
+        .collect();
+    assert_eq!(codes.len(), 80, "every action is answered");
+    let limited = codes
+        .iter()
+        .filter(|&&c| c == ActionCode::RateLimited)
+        .count();
+    // Evade: a burst of 5, then 3 a second over the one second the spam lasts.
+    assert!((70..=75).contains(&limited), "{limited} of 80");
+    let counted = r.take_rejects();
+    assert_eq!(counted[Reject::RateEvade as usize] as usize, limited);
+    assert_eq!(r.take_rejects(), [0; Reject::ALL.len()], "taken once");
+    let f = flags(&es);
+    assert_eq!(f.len(), 1, "one flag a window: {f:?}");
+    let (cid, epoch, kind, counts) = f[0];
+    assert_eq!((cid, epoch, kind), ([1; 16], 6, FlagKind::ActionSpam));
+    assert!(counts[Reject::RateEvade as usize] >= 30, "{counts:?}");
+}
+
+/// P31: a sped-up client (two ticks of input for each server tick) gains no ground, since the
+/// server applies one frame a tick; its inputs run ahead, are refused and flag it.
+#[test]
+fn a_speed_hacking_client_gains_nothing_and_is_flagged() {
+    const TICKS: u32 = 160;
+    let play = |per_tick: u32| {
+        let mut r = room(TICKS, 100, 0);
+        let (j, mut tx, _out) = join(1, 6, 1);
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        run(&mut r, 1);
+        let base = r.tick();
+        let mut sent = 0;
+        let mut es = Vec::new();
+        for _ in 0..TICKS {
+            for _ in 0..per_tick {
+                sent += 1;
+                tx.push(stick(i16::MAX, base + sent)).unwrap();
+            }
+            es.extend(run(&mut r, 1));
+        }
+        let x = saves(&es).last().expect("a periodic save").2.x;
+        (x, flags(&es), r.take_rejects())
+    };
+    let (honest_x, honest_flags, honest_counts) = play(1);
+    assert!(honest_flags.is_empty(), "{honest_flags:?}");
+    assert_eq!(honest_counts[Reject::InputFlood as usize], 0);
+    let (cheat_x, cheat_flags, cheat_counts) = play(2);
+    assert!(cheat_x <= honest_x + 0.5, "{cheat_x} against {honest_x}");
+    assert!(cheat_counts[Reject::InputFlood as usize] >= 100);
+    assert_eq!(cheat_flags.len(), 1, "{cheat_flags:?}");
+    assert_eq!(cheat_flags[0].2, FlagKind::InputFlood);
 }
 
 #[test]
@@ -540,9 +644,14 @@ fn a_full_channel_steps_without_allocating() {
         for k in 1..=20 {
             let _ = tx.push(stick(1000, t + k));
         }
+        // P31: enough spam to be rate limited and flagged inside the measured ticks.
+        for seq in 0..40 {
+            let _ = tx.push(evade(seq));
+        }
     }
     let info = measure(|| step(&mut r, 40));
     assert_eq!(info.count_total, 0, "{info:?}");
+    assert!(r.take_rejects()[Reject::RateEvade as usize] >= 90);
 }
 
 /// P20: a trade commit leaves the room as two saves back to back, each with its trade ticket
@@ -831,4 +940,85 @@ fn local_chat_steps_without_allocating() {
     // Clearing frees on this thread; the room frees nothing itself.
     let info = measure(|| step(&mut r, 1));
     assert_eq!(info.count_total, 0, "{info:?}");
+}
+
+/// An arena room (§15.8, P28): only its roster joins, nothing is ever saved, a rated result
+/// leaves it once and the room closes after it.
+#[test]
+fn an_arena_room_saves_nothing_and_reports_its_result() {
+    static ARENA: ModeSpec = ModeSpec {
+        id: 8,
+        name: "arena1",
+        kind: RoomKind::Zone,
+        net: NetMode::StateSync,
+        world: WorldConfig {
+            seed: 0,
+            tick_hz: 20,
+            deco_count: 0,
+            projectile_cap: 256,
+            bot_mask: 0,
+            connected_mask: 0,
+        },
+        slots: 2,
+        match_ticks: 0,
+        byte_budget: 800,
+        view_radius_cells: 8,
+        open: false,
+    };
+    let mut cfg = ZoneRoomConfig::new(
+        MatchId([8; 16]),
+        &ARENA,
+        ZoneConfig::arena(7, 2),
+        ZoneTerrain::generate_dungeon(
+            0x4152_454E,
+            rb_sim_world::zone::terrain::DungeonTheme::from_u8(0),
+        ),
+    );
+    cfg.save_every_ticks = 20;
+    let mut roster = ArenaRoster {
+        len: 2,
+        ..ArenaRoster::default()
+    };
+    roster.users[0] = [101; 16];
+    roster.users[1] = [102; 16];
+    cfg.arena = Some(roster);
+    let mut r = ZoneRoom::new(cfg, db(), Arc::new(TickTimeline::new(0, 20))).unwrap();
+
+    // Account 103 is not in this match.
+    let (stranger, _tx, _out) = join(3, 1, 3);
+    assert!(matches!(
+        r.join(stranger),
+        Err((ZoneJoinError::NotInMatch, _))
+    ));
+    let (a, _atx, _aout) = join(1, 1, 1);
+    let (b, _btx, _bout) = join(2, 1, 2);
+    r.join(a).map_err(|e| e.0).unwrap();
+    r.join(b).map_err(|e| e.0).unwrap();
+    // 5 s of countdown and 300 s of fight with nobody hitting: a draw on time.
+    let mut effects = Vec::new();
+    for _ in 0..(5 + 300 + 10) * 20 {
+        effects.extend(run(&mut r, 1));
+        if r.status() == ZoneStatus::Closed {
+            break;
+        }
+    }
+    assert_eq!(r.status(), ZoneStatus::Closed);
+    assert!(saves(&effects).is_empty(), "an arena saves nothing");
+    let results: Vec<_> = effects
+        .iter()
+        .filter_map(|(e, _)| match e {
+            ZoneEffect::ArenaResult(o) => Some(*o),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(results.len(), 1);
+    let o = results[0];
+    assert_eq!((o.winner, o.team_size, o.len), (None, 1, 2));
+    assert_eq!(o.players[0], ([1; 16], 0));
+    assert_eq!(o.players[1], ([2; 16], 1));
+    let left = effects
+        .iter()
+        .filter(|(e, _)| matches!(e, ZoneEffect::Left { .. }))
+        .count();
+    assert_eq!(left, 2, "both are offline again");
 }

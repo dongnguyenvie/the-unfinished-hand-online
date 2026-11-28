@@ -120,6 +120,7 @@ impl UseCases {
             vendettas,
             party_id: social.party_id,
             guild_id: social.guild_id,
+            guild_house: social.guild_house,
             reputation: social.reputation,
             guild_rank: social.guild_rank,
             mail,

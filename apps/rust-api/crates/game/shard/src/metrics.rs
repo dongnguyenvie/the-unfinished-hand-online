@@ -1,5 +1,6 @@
 use crossbeam_channel::{Receiver, Sender};
 use hdrhistogram::Histogram;
+use rb_game_room::zone::REJECT_REASONS;
 
 /// The two queues of the metric swap: the shard sends a full set and takes back an empty one.
 pub struct MetricsPipe {
@@ -24,6 +25,9 @@ pub struct Counters {
     pub zone_saves: u64,
     /// Saves that waited a loop for a pooled record (`zone_save_deferred_total`).
     pub zone_save_deferred: u64,
+    /// Refused zone actions and inputs by `rb_game_room::zone::Reject`
+    /// (`zone_action_rejected_total{reason}`, §16.3).
+    pub zone_rejected: [u64; REJECT_REASONS],
     /// Gauges, set at the swap.
     pub rooms: u32,
     pub players: u32,

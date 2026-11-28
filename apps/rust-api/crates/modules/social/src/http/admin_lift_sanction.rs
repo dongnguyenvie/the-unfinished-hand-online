@@ -29,9 +29,9 @@ pub struct AdminLiftSanctionPath {
 )]
 pub(super) async fn admin_lift_sanction(
     State(cases): State<Arc<UseCases>>,
-    AdminAuth(_admin): AdminAuth,
+    AdminAuth(admin): AdminAuth,
     Path(path): Path<AdminLiftSanctionPath>,
 ) -> HttpResult<StatusCode> {
-    cases.lift_sanction(&path.id).await?;
+    cases.lift_sanction(&admin.admin_id, &path.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

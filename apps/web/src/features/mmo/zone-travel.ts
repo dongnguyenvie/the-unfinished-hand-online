@@ -35,12 +35,16 @@ const REFUSED: readonly MessageKey[] = [
   'zone.refused.edge',
   'zone.refused.sentence',
   'zone.refused.outlaw',
+  'zone.refused.tierLocked',
+  'zone.refused.noStatue',
+  'zone.refused.badKey',
+  'zone.refused.noMaterial',
 ];
 
 /** The line for a `TransferRefused` event: `flags` the reason, `value` the level, chapter or PK points. */
 export function refusedLine(flags: number, value: number): string {
   const key = REFUSED[flags] ?? 'zone.refused.edge';
-  return t(key, { level: value, chapter: value, points: value });
+  return t(key, { level: value, chapter: value, points: value, tier: value });
 }
 
 /** The wait between `/mmo/transfer` tries while a save is pending. */

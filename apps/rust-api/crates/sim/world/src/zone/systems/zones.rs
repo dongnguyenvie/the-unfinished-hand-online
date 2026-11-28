@@ -36,8 +36,14 @@ const FIND_RADIUS: i32 = 32;
 pub enum ZoneTarget {
     /// The overworld zone `ow:<zx>:<zz>` (a gate or a waystone jump).
     Overworld { zx: i8, zz: i8 },
-    /// A dungeon behind the door of site `site` of this zone (`raid`: the raid instance).
-    Dungeon { site: u16, theme: u8, raid: bool },
+    /// A dungeon behind the door of site `site` of this zone (`raid`: the raid instance;
+    /// `affixes`: the key that opened it, bit = `keys.json` row, 0 without).
+    Dungeon {
+        site: u16,
+        theme: u8,
+        raid: bool,
+        affixes: u16,
+    },
     /// An instanced world event (`ev:<zx>:<zz>:<event>:<bucket>:<theme>:<cap>`, P23).
     Event {
         event: u16,
@@ -49,17 +55,22 @@ pub enum ZoneTarget {
     Exit,
     /// The jail (P27): a guard killed a dark red name.
     Jail,
+    /// This overworld zone on world tier `tier` (the town statue, §14.1).
+    Tier { tier: u8 },
+    /// The lair of `bosses.json` row `boss` (§5.2); `nonce` names this summon's instance.
+    Lair { boss: u16, nonce: u32 },
 }
 
 impl ZoneTarget {
-    /// The instance kind of the target (§5.2): 0 overworld, 1 dungeon, 2 raid, 4 jail, 7 event
-    /// (`zone_instances.kind`).
+    /// The instance kind of the target (§5.2): 0 overworld, 1 dungeon, 2 raid, 4 jail, 6 boss
+    /// lair, 7 event (`zone_instances.kind`).
     pub const fn kind(self) -> u8 {
         match self {
-            Self::Overworld { .. } | Self::Exit => 0,
+            Self::Overworld { .. } | Self::Exit | Self::Tier { .. } => 0,
             Self::Dungeon { raid: false, .. } => 1,
             Self::Dungeon { raid: true, .. } => 2,
             Self::Jail => 4,
+            Self::Lair { .. } => 6,
             Self::Event { .. } => 7,
         }
     }
@@ -103,6 +114,15 @@ pub mod refused {
     pub const SENTENCE: u8 = 5;
     /// Waystones turn red names of 3 points or more away (`value` the points, §15.3).
     pub const OUTLAW: u8 = 6;
+    /// The world tier is not open here: the statue's pick is locked, or a lair asks for a
+    /// higher one (`value` that tier).
+    pub const TIER_LOCKED: u8 = 7;
+    /// The tier statue and the lair summons are in a town.
+    pub const NO_STATUE: u8 = 8;
+    /// No key in that slot, or the zone's world tier is below III.
+    pub const BAD_KEY: u8 = 9;
+    /// Not enough of the summoning material (`value` its id).
+    pub const NO_MATERIAL: u8 = 10;
 }
 
 /// Transfer state of one avatar.
@@ -242,6 +262,10 @@ pub(crate) fn request_event(
 /// Gates, doors, exits and jumps, after movement.
 pub fn run(w: &mut ZoneWorld) {
     w.zones.outs.clear();
+    // No door, gate or waystone leaves an arena match (§15.8): it ends first.
+    if w.cfg.arena {
+        return;
+    }
     for a in 0..w.avatars.used.len() {
         if !w.avatars.used[a] {
             continue;
@@ -252,6 +276,7 @@ pub fn run(w: &mut ZoneWorld) {
         }
         let travel = w.zones.per[a].travel.take();
         if w.avatars.life[a].dead {
+            super::endgame::drop_op(w, a);
             continue;
         }
         note_attuned(w, a);
@@ -260,6 +285,10 @@ pub fn run(w: &mut ZoneWorld) {
             if w.zones.per[a].leaving {
                 continue;
             }
+        }
+        super::endgame::run_op(w, a);
+        if w.zones.per[a].leaving {
+            continue;
         }
         let (x, z) = (w.avatars.mv[a].x, w.avatars.mv[a].z);
         let at = trigger_at(w, x, z);
@@ -390,6 +419,7 @@ fn door(w: &mut ZoneWorld, a: usize, site: u16) {
             .filter(|&b| w.avatars.used[b] && w.avatars.party[b] == party)
             .count() as u16
     };
+    let affixes = super::endgame::keys::take_for_door(w, a, theme);
     leave(
         w,
         a,
@@ -397,6 +427,7 @@ fn door(w: &mut ZoneWorld, a: usize, site: u16) {
             site,
             theme,
             raid: members >= RAID_MIN,
+            affixes,
         },
         ZoneEntry::Start,
     );
@@ -478,7 +509,7 @@ fn note_attuned(w: &mut ZoneWorld, a: usize) {
     }
 }
 
-fn refuse(w: &mut ZoneWorld, a: usize, why: u8, value: u32) {
+pub(crate) fn refuse(w: &mut ZoneWorld, a: usize, why: u8, value: u32) {
     w.zones.per[a].armed = false;
     let mv = w.avatars.mv[a];
     w.events.push(
@@ -489,7 +520,7 @@ fn refuse(w: &mut ZoneWorld, a: usize, why: u8, value: u32) {
     );
 }
 
-fn leave(w: &mut ZoneWorld, a: usize, target: ZoneTarget, entry: ZoneEntry) {
+pub(crate) fn leave(w: &mut ZoneWorld, a: usize, target: ZoneTarget, entry: ZoneEntry) {
     let t = &mut w.zones.per[a];
     t.leaving = true;
     t.travel = None;
@@ -526,6 +557,29 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         h.u64(t.ways);
         h.u32(u32::from(t.armed) | u32::from(t.leaving) << 1);
     }
+}
+
+/// A GM move (§16.4, P31): avatar `a` to the walkable point nearest `(x, z)`. A gate it lands
+/// in stays shut until it steps out. False for a point with no walkable ground near it, or an
+/// avatar that is not in the world, is dead or is leaving the zone.
+pub(crate) fn relocate(w: &mut ZoneWorld, a: usize, x: f32, z: f32) -> bool {
+    let here = w.avatars.used.get(a).copied().unwrap_or(false)
+        && !w.avatars.life[a].dead
+        && !w.zones.per[a].leaving;
+    if !here || !x.is_finite() || !z.is_finite() {
+        return false;
+    }
+    let (x, z) = walkable_near(&w.terrain, x, z);
+    if !w.terrain.is_circle_walkable(x, z, AVATAR_RADIUS) {
+        return false;
+    }
+    let mv = &mut w.avatars.mv[a];
+    mv.x = x;
+    mv.z = z;
+    let transit = &mut w.zones.per[a];
+    transit.armed = false;
+    transit.travel = None;
+    true
 }
 
 /// The point an arrival appears at in `t` (§7.2), on walkable ground. `attuned` is the site

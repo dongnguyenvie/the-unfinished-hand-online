@@ -2,6 +2,7 @@
 //! `ZoneWorld` (`docs/specs/mmo.md` §8): config, pools, `apply`, `tick`, the read side and
 //! `state_hash`. Only [`ZoneWorld::new`] allocates; `apply` and `tick` are heap-free.
 
+use crate::zone::systems::economy::GoldFlows;
 use core::fmt;
 
 use rb_sim_content::ContentDb;
@@ -18,6 +19,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::crafting::{CraftLedgerEntry, CraftOp, CraftProgress, CraftState};
+use crate::zone::systems::endgame::{self, EndgameOp};
 pub use crate::zone::systems::mail::{MailClaim, MailDelivery, MailOp, Mailbox};
 pub use crate::zone::systems::market::{MarketEntry, MarketKind, MarketOp};
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
@@ -30,7 +32,7 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, combat, crafting, discover, loot, mail, market, movement, progression, pvp, respawn,
+    ai, arena, combat, crafting, discover, loot, mail, market, movement, progression, pvp, respawn,
     spawner, specials, spots, stakes, status, trade, vendors, zones,
 };
 
@@ -76,6 +78,14 @@ pub struct ZoneConfig {
     /// The jail (P27, `zones.json` `jail`): no PvP, points decay faster, the exit asks for a
     /// spent sentence.
     pub jail: bool,
+    /// An arena match (P28, §15.8): two sides, one life each, nothing saved.
+    pub arena: bool,
+    /// The instance's world tier, 1..=4 (§14.1).
+    pub world_tier: u8,
+    /// The affixes of the key this dungeon was opened with (bit: `keys.json` row), 0 without.
+    pub key_affixes: u16,
+    /// The `bosses.json` row of a boss lair instance, or [`NONE`].
+    pub lair: u16,
 }
 
 impl ZoneConfig {
@@ -93,6 +103,10 @@ impl ZoneConfig {
             ambient_cap: 26,
             afk_xp: false,
             jail: false,
+            arena: false,
+            world_tier: 1,
+            key_affixes: 0,
+            lair: NONE,
         }
     }
 
@@ -101,6 +115,15 @@ impl ZoneConfig {
             kind: ZoneKind::Dungeon,
             spawning: false,
             ..Self::overworld(seed)
+        }
+    }
+
+    /// An arena match of `players` in all (§15.8): a dungeon's rooms, no monsters.
+    pub const fn arena(seed: u64, players: u16) -> Self {
+        Self {
+            arena: true,
+            max_avatars: players,
+            ..Self::dungeon(seed)
         }
     }
 
@@ -399,6 +422,8 @@ pub enum ZoneCommandKind {
     Travel { zx: i8, zz: i8 },
     /// A PK mode switch, a duel step or a vendetta (P27).
     Pvp(pvp::PvpOp),
+    /// The tier statue, a dungeon key or a lair summon (P24), run by the zone step.
+    Endgame(EndgameOp),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -708,6 +733,8 @@ pub struct ZoneWorld {
     pub(crate) trade: trade::TradeState,
     /// Crafting unlocks, aspect codex and ledger (P19).
     pub(crate) crafting: CraftState,
+    /// Gold by reason since the last save, per avatar (P22).
+    pub(crate) gold_flows: Vec<GoldFlows>,
     /// The quest engine (P15).
     pub(crate) quests: quests::Quests,
     /// Gates, doors and waystone jumps (P12).
@@ -718,6 +745,10 @@ pub struct ZoneWorld {
     pub(crate) mail: mail::MailState,
     /// PK modes, points, duels, vendettas and guards (P27).
     pub(crate) pvp: pvp::PvpState,
+    /// The match of an arena world (P28).
+    pub(crate) arena: arena::ArenaState,
+    /// World tier, keys, world bosses and lairs (P24).
+    pub(crate) endgame: endgame::EndgameState,
 }
 
 impl ZoneWorld {
@@ -833,11 +864,14 @@ impl ZoneWorld {
             skills,
             trade: trade::TradeState::new(na),
             crafting: CraftState::new(na),
+            gold_flows: vec![GoldFlows::default(); na],
             quests: quests::Quests::new(db, &cfg, na),
             zones: zones::ZonesState::new(na),
             market: market::MarketState::new(na),
             mail: mail::MailState::new(na),
             pvp: pvp::PvpState::new(na),
+            arena: arena::ArenaState::new(db.progression.arena, na),
+            endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -869,6 +903,7 @@ impl ZoneWorld {
         progression::reset(self, slot);
         vendors::reset(self, slot);
         self.crafting.reset(slot);
+        self.gold_flows[slot] = GoldFlows::default();
         self.market.reset(slot);
         self.mail.reset(slot);
         combat::recompile(self, slot, true);
@@ -879,6 +914,8 @@ impl ZoneWorld {
         quests::reset(self, slot);
         zones::reset(self, slot);
         pvp::reset(self, slot);
+        arena::forget(self, slot);
+        endgame::reset(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -940,6 +977,14 @@ impl ZoneWorld {
         self.crafting.drain_ledger(slot, out)
     }
 
+    /// Takes the gold avatar `slot` gained and lost by reason since the last take (P22).
+    pub fn take_gold_flows(&mut self, slot: u16) -> GoldFlows {
+        self.gold_flows
+            .get_mut(usize::from(slot))
+            .map(core::mem::take)
+            .unwrap_or_default()
+    }
+
     /// Sets the open market listings of a joined avatar (its record, §13.7).
     pub fn set_market_open(&mut self, slot: u16, open: u16) {
         self.market.set_open(usize::from(slot), open);
@@ -981,6 +1026,19 @@ impl ZoneWorld {
     /// false when it is there already, was taken in this room or does not fit.
     pub fn deliver_mail(&mut self, slot: u16, m: &MailDelivery) -> bool {
         mail::deliver(self, usize::from(slot), m)
+    }
+
+    /// Moves avatar `slot` for a GM (P31): it stops what it does and appears at the walkable
+    /// point nearest `(x, z)`. False when it cannot be moved.
+    pub fn gm_teleport(&mut self, slot: u16, x: f32, z: f32) -> bool {
+        if !zones::relocate(self, usize::from(slot), x, z) {
+            return false;
+        }
+        self.apply(&[ZoneCommand {
+            avatar: slot,
+            kind: ZoneCommandKind::Stop,
+        }]);
+        true
     }
 
     /// The mailbox of avatar `slot`.
@@ -1030,6 +1088,7 @@ impl ZoneWorld {
         skills::leave(self, slot);
         quests::forget(self, i);
         pvp::forget(self, i);
+        arena::forget(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -1163,6 +1222,50 @@ impl ZoneWorld {
         }
     }
 
+    // -- house wars and arena (P28) ------------------------------------------------------
+
+    /// The house holding this territory (§15.7), as the API decided it; `None` unheld.
+    pub fn set_territory_owner(&mut self, owner: Option<u8>) {
+        quests::set_territory_owner(self, owner);
+    }
+
+    /// The house holding this territory.
+    pub fn territory_owner(&self) -> Option<u8> {
+        quests::territory_owner(self)
+    }
+
+    /// This channel's score of the war running or last run here.
+    pub fn war_report(&self) -> Option<quests::WarReport> {
+        quests::war_report(self)
+    }
+
+    /// The capture points of this territory.
+    pub fn war_points(&self) -> &[quests::Hook] {
+        quests::war_points(self)
+    }
+
+    /// The house cup points avatar `slot` earned since the last call (§11.4): the room adds
+    /// them to the next save.
+    pub fn take_cup_points(&mut self, slot: u16) -> u32 {
+        quests::take_cup_points(self, slot)
+    }
+
+    /// Puts avatar `slot` on side `team` of an arena match (§15.8), after its state was
+    /// restored.
+    pub fn set_arena_team(&mut self, slot: u16, team: u8) {
+        arena::enlist(self, slot as usize, team);
+    }
+
+    /// The phase of an arena world's match.
+    pub fn arena_phase(&self) -> Option<arena::ArenaPhase> {
+        arena::phase(self)
+    }
+
+    /// How the arena match ended, once it has.
+    pub fn arena_result(&self) -> Option<arena::ArenaResult> {
+        arena::result(self)
+    }
+
     // -- quests (P15) --------------------------------------------------------------------
 
     /// Places this world in content zone `zone`: its areas, content NPCs, world events and
@@ -1187,6 +1290,14 @@ impl ZoneWorld {
     #[inline]
     pub fn quests(&self, slot: u16) -> Option<&QuestLog> {
         quests::log(self, slot)
+    }
+
+    /// The highest world tier avatar `slot` may pick (§14.1), for its save.
+    pub fn tier_allowed(&self, slot: u16) -> u8 {
+        if self.quests(slot).is_none() {
+            return 1;
+        }
+        endgame::allowed_tier(self, usize::from(slot))
     }
 
     /// The dialogue avatar `slot` has open.
@@ -1327,6 +1438,7 @@ impl ZoneWorld {
                 ZoneCommandKind::Quest(op) => quests::latch(self, c.avatar, op),
                 ZoneCommandKind::Travel { zx, zz } => zones::want_travel(self, i, zx, zz),
                 ZoneCommandKind::Pvp(op) => pvp::latch(self, i, op),
+                ZoneCommandKind::Endgame(op) => endgame::latch(self, i, op),
             }
         }
     }
@@ -1343,6 +1455,7 @@ impl ZoneWorld {
         combat::run(self);
         status::run(self);
         pvp::run(self);
+        arena::run(self);
         loot::run(self);
         vendors::run(self);
         trade::run(self);
@@ -1350,6 +1463,7 @@ impl ZoneWorld {
         stakes::run(self);
         progression::run(self);
         spawner::run(self);
+        endgame::run(self);
         quests::run(self);
         respawn::run(self);
         self.tick += 1;
@@ -1559,6 +1673,8 @@ impl ZoneWorld {
         zones::hash_state(&mut h, self);
         spots::hash_state(&mut h, self);
         pvp::hash_state(&mut h, self);
+        arena::hash_state(&mut h, self);
+        endgame::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

@@ -833,6 +833,94 @@ impl CharacterStore for PgStore {
         Ok(())
     }
 
+    async fn insert_arena_result(
+        &self,
+        tx: &mut Tx<'_>,
+        match_id: Uuid,
+        bracket: u8,
+        winner: Option<u8>,
+    ) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "INSERT INTO arena_results (match_id, bracket, winner) VALUES ($1, $2, $3) \
+             ON CONFLICT (match_id) DO NOTHING",
+        )
+        .bind(match_id)
+        .bind(i16::from(bracket))
+        .bind(winner.map(i16::from))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    async fn lock_arena_rating(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        bracket: u8,
+    ) -> Result<Option<i32>, DbError> {
+        sqlx::query(
+            "INSERT INTO arena_ratings (character_id, bracket) \
+             SELECT id, $2 FROM characters WHERE id = $1 AND deleted_at IS NULL \
+             ON CONFLICT (character_id, bracket) DO NOTHING",
+        )
+        .bind(character)
+        .bind(i16::from(bracket))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        let row: Option<(i32,)> = sqlx::query_as(
+            "SELECT rating FROM arena_ratings WHERE character_id = $1 AND bracket = $2 FOR UPDATE",
+        )
+        .bind(character)
+        .bind(i16::from(bracket))
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(|r| r.0))
+    }
+
+    async fn write_arena_rating(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        bracket: u8,
+        rating: i32,
+        won: Option<bool>,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE arena_ratings SET rating = $3, wins = wins + $4, losses = losses + $5 \
+             WHERE character_id = $1 AND bracket = $2",
+        )
+        .bind(character)
+        .bind(i16::from(bracket))
+        .bind(rating)
+        .bind(i32::from(won == Some(true)))
+        .bind(i32::from(won == Some(false)))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn arena_rating(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+        bracket: u8,
+    ) -> Result<Option<(i32, i32, i32)>, DbError> {
+        let mut g = conn.acquire().await?;
+        sqlx::query_as(
+            "SELECT rating, wins, losses FROM arena_ratings \
+             WHERE character_id = $1 AND bracket = $2",
+        )
+        .bind(character)
+        .bind(i16::from(bracket))
+        .fetch_optional(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)
+    }
+
     async fn trade_aborts(
         &self,
         tx: &mut Tx<'_>,
@@ -1149,6 +1237,7 @@ impl CharacterStore for PgStore {
             "DELETE FROM ladder_entries WHERE character_id = ANY($1)",
             "DELETE FROM character_ledger WHERE character_id = ANY($1)",
             "DELETE FROM character_flags WHERE character_id = ANY($1)",
+            "DELETE FROM character_hourly WHERE character_id = ANY($1)",
             "DELETE FROM pk_kills WHERE killer = ANY($1) OR victim = ANY($1)",
             "DELETE FROM pk_vendettas WHERE hunter = ANY($1) OR target = ANY($1)",
             "DELETE FROM arena_ratings WHERE character_id = ANY($1)",

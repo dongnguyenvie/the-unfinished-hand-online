@@ -1,14 +1,19 @@
 //! The use cases, one per file, on the ports of [`ports`].
 
 mod apply_save;
+mod arena;
 mod create;
 mod delete;
+mod economy;
 mod export;
+mod gm;
 mod lease;
 mod market;
 pub mod ports;
 mod purge;
 mod reads;
+mod review;
+mod staff;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,10 +27,13 @@ pub use self::apply_save::SaveOutcome;
 pub use self::create::CreateCharacter;
 pub use self::market::{BrowseCache, ExpiryRun};
 pub use self::ports::{
-    CharacterRow, CharacterStore, Expired, Lease, ListingRow, ListingView, MailBus, MarketQuery,
-    MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NoMailBus, NoopSocialMembership,
-    OwnedItem, Presence, Purged, SocialMembership, TradeAbort, UidSource,
+    Audit, CharacterRow, CharacterStore, EconomyStore, Expired, FlagRow, FlaggedRow, GmBus,
+    HourRow, KillRow, Lease, ListingRow, ListingView, MailBus, MarketQuery, MarketSort,
+    MarketStore, NewCharacter, NewListing, NewMail, NoGmBus, NoMailBus, NoopSocialMembership,
+    OpsStore, OwnedItem, Presence, Purged, SocialMembership, StaffAction, TradeAbort, UidSource,
 };
+pub use self::review::ReviewRun;
+pub use self::staff::{ENTITY_CHARACTER, Staff};
 use crate::domain::CharactersError;
 
 /// Save counters of this process (mmo.md §18.2 `characters_save_*`); also logged per save.
@@ -63,6 +71,10 @@ pub struct UseCases {
     pub(crate) mail_bus: Arc<dyn MailBus>,
     /// Market pages of the last 5 s (P21).
     pub(crate) browse: BrowseCache,
+    /// `mmo:gm:<id>` and `mmo:kick:<id>` (P31).
+    pub(crate) gm_bus: Arc<dyn GmBus>,
+    /// The audit log; without one the staff writes are refused (P31).
+    pub(crate) audit: Option<Arc<dyn Audit>>,
     pub counters: SaveCounters,
 }
 
@@ -97,6 +109,8 @@ impl UseCases {
             guards,
             mail_bus: Arc::new(NoMailBus),
             browse: BrowseCache::default(),
+            gm_bus: Arc::new(NoGmBus),
+            audit: None,
             counters: SaveCounters::default(),
         }
     }
@@ -104,6 +118,18 @@ impl UseCases {
     /// With the mail notices of P21 (`mmo:mail:<character_id>`).
     pub fn with_mail_bus(mut self, bus: Arc<dyn MailBus>) -> Self {
         self.mail_bus = bus;
+        self
+    }
+
+    /// With the GM commands of P31.
+    pub fn with_gm_bus(mut self, bus: Arc<dyn GmBus>) -> Self {
+        self.gm_bus = bus;
+        self
+    }
+
+    /// With the audit log of P31.
+    pub fn with_audit(mut self, audit: Arc<dyn Audit>) -> Self {
+        self.audit = Some(audit);
         self
     }
 

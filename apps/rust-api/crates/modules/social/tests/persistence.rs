@@ -13,7 +13,9 @@ use rb_infra_pubsub::memory::MemoryPubSub;
 use rb_kernel_core::{AppError, FixedClock};
 use rb_kernel_db::{Conn, Db, Tx};
 use rb_kernel_http::Guards;
-use rb_mod_social::app::{CharacterDirectory, CharacterSummary, SessionRevoker, UseCases};
+use rb_mod_social::app::{
+    Audit, CharacterDirectory, CharacterSummary, SessionRevoker, StaffAction, UseCases,
+};
 use rb_mod_social::domain::{HOUSE_CHANGE_COST, RepTier};
 use rb_mod_social::infra::{CacheMute, PgStore, PubSubBus};
 use rb_mod_social_port::{
@@ -194,6 +196,15 @@ struct Rig {
     db: Db,
 }
 
+struct NoAudit;
+
+#[async_trait]
+impl Audit for NoAudit {
+    async fn record(&self, _tx: &mut Tx<'_>, _action: StaffAction) -> Result<(), AppError> {
+        Ok(())
+    }
+}
+
 impl Rig {
     async fn new() -> Option<Self> {
         let db = rb_kernel_testkit::migrated_db().await?;
@@ -209,7 +220,8 @@ impl Rig {
             db.clone(),
             Arc::new(FixedClock::new(Utc::now())),
             Arc::new(Guards::new()),
-        );
+        )
+        .with_audit(Arc::new(NoAudit));
         Some(Self {
             cases,
             cache,
@@ -451,6 +463,28 @@ async fn academy_house_sorting_change_and_reputation() {
     let cup = rig.cases.house_cup_standings().await.unwrap();
     assert!(cup.iter().any(|r| r.house == 1 && r.points >= 250));
 
+    // A won war and a character's own points both count for the house, the war once (P28).
+    let points = |rows: &[rb_mod_social::app::HouseCupRow]| {
+        rows.iter().find(|r| r.house == 1).map_or(0, |r| r.points)
+    };
+    let before = points(&cup);
+    let provider = rb_mod_social::SocialMembershipProvider::new();
+    let source = format!("war:test:{c}");
+    for _ in 0..2 {
+        let mut tx = rig.db.begin().await.unwrap();
+        provider
+            .award_cup(&mut tx, 1, 500, &source, Utc::now())
+            .await
+            .unwrap();
+        provider
+            .add_cup_points(&mut tx, c, 7, Utc::now())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let cup = rig.cases.house_cup_standings().await.unwrap();
+    assert!(points(&cup) >= before + 500 + 14, "{cup:?}");
+
     // Change house: deducts gold, resets reputation
     let changed = rig
         .cases
@@ -553,7 +587,10 @@ async fn reports_sanctions_and_chat_archive() {
             .is_some()
     );
     rig.cases
-        .lift_sanction(&mute.id.hyphenated().to_string())
+        .lift_sanction(
+            &Uuid::now_v7().hyphenated().to_string(),
+            &mute.id.hyphenated().to_string(),
+        )
         .await
         .unwrap();
     assert!(

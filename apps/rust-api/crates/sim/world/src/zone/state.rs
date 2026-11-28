@@ -302,6 +302,10 @@ pub struct MonsterAi {
     pub action: bool,
     pub action_t: f32,
     pub action_dur: f32,
+    /// The world tier's own boss phase began (§14.1).
+    pub tier_phase: bool,
+    /// The grudge key affix already raised this elite (§14.2).
+    pub grudge: bool,
 }
 
 /// One state for every special (`LeapState`, `ChargeState`, `TimedState`, `GuardState`).

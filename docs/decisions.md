@@ -1,5 +1,124 @@
 # Decisions
 
+## Broken tests on main, and zone saves under a full effect queue
+
+- **The shard holds a refused save instead of rebuilding it.** `ZoneRoom::write_save` clears the once-only rows, and
+  the shard used to put the record back in the pool when the queue refused it, so the rows were gone (gold, items).
+  Clearing them only after the send was not enough: market and mail rows left in the sim have nowhere to go when an
+  avatar leaves while its record is still full. So the written record is the retry (mmo.md §4.4).
+- **Shutdown has no time limit on saves, zone effects or zone rooms** (it was 2 s, then dropped). The side runtime
+  reads while the shard threads are joined. A side runtime that stops reading now holds the node until it is killed.
+- **Not covered:** a room's own effect list (512) still has to have room for the `Drain` saves of `abort`, and a
+  panicked room is dropped with its queued saves, as before.
+- **`story_chapter1` set the clock by search** for world hour 18 at UTC midnights, where the world hour is always 0
+  (a world day is 2 h). It ended only when the multiplication overflowed: a panic in debug builds, minutes of
+  spinning and then a clock near 1970 in release. It now computes the time.
+- **`users_auth_flows` reads rows with sqlx**, not the `psql` program.
+- **Ring 1 needs level 10** (P18), so the gate test's character has it.
+
+## MMO phase P24: world tiers, dungeon keys, world bosses, boss lairs
+
+What was built and what is left is [mmo.md §14.7](specs/mmo.md); these are the reasons.
+
+- **A tier is a property of the instance, never of a monster or a player.** `ZoneConfig.world_tier` replaces the
+  difficulty that the host derived from the tier. Rooms run the reference's Normal difficulty and `tiers.json`
+  multiplies it, so II is the spec's +20 % and not the reference Veteran's ×1.6. The old mapping and mmo.md's "Story ≈ I …
+  Nightmare ≈ III" sentence disagreed with the table; the table won. The reference's per-difficulty magic find and shorter
+  Nightmare telegraphs are gone with it: the tier's rarity weights do the loot's job.
+- **Loot rules are code, tier numbers are content.** The rarity, quality and XP rules per tier already existed in
+  `rpg::items::WorldTier` (P3) with parity tests, so `tiers.json` does not repeat them.
+- **III needs the capstone's flag.** The story's Gutter sets `chapter_5` one term after `chapter_4`, and mmo.md §13.9
+  and §14.1 put tier III after the capstone. `chapters.json` (P18) also names `chapter_5` as the 70–99 chapter's done
+  flag; nothing sets either flag yet, so P24 leaves it for the capstone's quests.
+- **The statue is a transfer, not a switch.** The save carries the tier and placement reads it, so a tier change uses
+  the handoff path that gates use and needs no new API call.
+- **A spent key picks its instance by exact affixes.** Without that, a keyed door could drop a party into an unkeyed
+  channel of the same site and waste the key. A member who walks in without a key takes the row's affixes from the
+  spec, so the room is the same whoever causes it to be built.
+- **The lair key carries a nonce** (the summon's second): a second summon never lands in the first fight's room.
+- **Keys name a theme.** A site-bound key would be useless outside one overworld zone and needs a site picker the
+  client does not have.
+- **World boss loot is damage and a saved daily claim,** not the 12 s kill credit; the claim is per UTC day, as daily
+  resets are.
+- **The boss warning stays in the zone.** `mmo:world` carries raw chat lines, and sending prose through it would
+  hard-code English. A server-wide notice needs a typed message there and a client that renders quest notes; the web
+  client renders none today. The text (`boss.<id>.warn`) is in content.
+- **Content format 11, zone wire …0007, quest codes 23 and 24.** P28 and P29 landed first and took format 10, wire
+  …0006 and quest codes 21 and 22. `ZONE_RULES_VERSION` stays: avatar prediction did not change, and the
+  fingerprint already moves with the wire constant and the content hash.
+
+## MMO phase P31: anti-cheat and ops
+
+Numbers and routes are in mmo.md §16 ("As built (P31)").
+
+- **Buckets live in the room, not in each zone system.** The room is where every client action enters and is answered,
+  so one fixed array per slot covers all systems; the sim stays the judge of the game rules. Rates sit far above what
+  the web client sends. Silent sim refusals (cooldown, range) are not counted.
+- **A speed hack needs no movement check.** The server moves the avatar and applies one input a tick. A sped-up client
+  only runs its inputs ahead, which is what gets counted and flagged.
+- **Flags never punish.** A flag is a row for an admin; thresholds are untuned first guesses. `refused` (a sim
+  `OpResult`) is counted but cannot flag, because honest play produces it.
+- **Kill trading only flags.** mmo.md said "rewards withheld"; no reward is tied to the check, so nothing is withheld.
+- **Hourly sums are written by `apply_save`**, not recomputed from the ledger by the worker: the ledger is not kept
+  whole, and the save transaction has the old and new state. The cost is one count query and one upsert per save with
+  gains. Xp across a level up is a lower bound.
+- **GM commands are admin REST calls on the characters module**, with a small `Audit` port per module (characters,
+  social) that `rb_app` adapts to the admin module's recorder. Writes fail closed without it.
+- **Teleport is in-zone and at most once** (pub/sub to the holding node). A character changing zones at that moment
+  misses it; the admin repeats it. Cross-zone moves would need a transfer and were left out.
+- **GM give is gold and plain items only**: the worker and API have no content, so the allowed bases are a list that a
+  test compares with `content/item_bases.json`.
+- **Kick reuses the social kick channel**, so the client shows the ban text and the player may enter again.
+- **Left as it was:** the existing social sanction routes ask only for an admin session, not a permission key.
+
+## MMO phase P22: economy rollup
+
+- **Gold by reason, not per action.** The ledger had no rows for loot, quest, vendor, repair, respec, vendetta or
+  satchel gold, so a rollup of it would have shown no faucets. The sim now adds each change to a fixed per-avatar
+  array, and a save writes at most one `gold` row per reason (no allocation, bounded ledger growth).
+- **The job lives in `rb_mod_characters`** (it owns the tables) and `bins/worker` runs it, like the market expiry.
+  It deletes and rebuilds a whole day, so a rerun or a late save needs no cursor. A worker down for more than a day
+  leaves older days unbuilt; `roll_up_day` rebuilds any one of them.
+- **Market tax comes from `market_listings`**, as no ledger row carries it.
+- **Metrics are log fields** (`metric = "economy_gold_net"`), as for the other worker metrics. `market_listings_open`
+  and `mail_unclaimed` (mmo.md §18.2) are not added here.
+- **Shard timing tests.** The lateness p99 and the strict room turn order are measurements of an idle machine: they
+  moved to an `#[ignore]` test. The drain test queues `Drain` and `Adopt` before the loop runs, because on a running
+  shard the empty draining loop could exit after the send succeeded and before it read the room. The other shard
+  tests wait for what they assert instead of sleeping a fixed time.
+  The allocation test required equal counts for its short and long runs; under load either run could make 2 more
+  one-off blocks (144 bytes), so it now allows a difference of 4 blocks.
+
+
+## MMO phase P28: house wars and territory, house cup, arena
+
+- **One war event, many places.** The story asks for one event row per territory because of the level windows; the
+  window sits on the zone instead (`territory.window`), so `the_hanging` is one row with 15 places and one quest.
+  It replaces the P23 placeholder in Hoarwood (not a territory), whose `stones_held` flag nothing read.
+- **War by membership.** `war` policy follows the run's members, not the area, so visitors and characters outside
+  the window are never drawn in (critique-log G-8). The story's separate war and `pve` channels are not built.
+- **Totals, not deltas.** The spec said each channel saves its score delta. Cumulative totals with a per-room `seq`
+  are idempotent and reorder-safe with an at-least-once queue.
+- **Settlement is by the clock** (90 s after the end), not by counting channels: a channel that closed or crashed
+  cannot hold the war open. A report later than that is dropped.
+- **A tie among challengers changes nothing.** "Ties go to the holder" does not say what happens when the holder is
+  behind a tie; nobody beat the others, so the holder stays and earns no cup points.
+- **The owner row is its own `zone_state` key** (`territory`), not a field of the rooms' `world` row, which every
+  state save of channel 1 would overwrite with what that room last knew. `ZoneStateDto.war_score` stays unused.
+- **The cup award goes through the zones module's own transaction** (a consumer trait adapted in `rb_app`), so the
+  owner and the points commit together; no outbox event.
+- **An arena saves nothing.** The room takes a copy of the character, so normalised gear, damage, trades and market
+  or mail ops made inside can never reach the database, and "comes back to the same spot" needs no return transfer.
+- **Arena gear is one item level for all brackets** (60): the spec's bracket is the team size, and a level bracket
+  is not designed. Ratings are per team size.
+- **A dodger is not rated.** The room knows only the characters that joined, so a match with an empty side moves no
+  rating. A leaver penalty needs the character at queue time (not designed).
+- **Matchmaking's v1 ticket is unused for arena queues**; the node refuses it for a zone room.
+- **Holding buffs are small statuses** (one per house, the spec's boon flavours). None gives xp or loot, so no house
+  is a required pick.
+- **No tax share yet.** The market (P21) burns its tax realm-wide and there is no house treasury to pay into.
+- **Content format 10.**
+
 ## MMO phase P29: economy UI
 
 - **One PR.** The wire work (`OwnerGear`, calls through wasm and the engine) is in its own first commits, the UI and
@@ -17,7 +136,7 @@
 - **Not built:** ladders (no endpoint exists), training-spot marks, and a surface for rejected actions: the zone
   answers a refused vendor, craft or market op with an `OpResult` event, and the UI shows nothing for it yet.
 
-
+## MMO phase P16: story content (tutorial, chapter 1, side chains, Long Walk)
 
 Content only, from `docs/story/saga.md` and `docs/story/quests/*`: the tutorial chain, chapter 1 to the Mending,
 m3.01, the Long Walk, Hearthmere's side quests and the first two steps of the Under chain.
@@ -47,6 +166,7 @@ choice. Where the engine or the world cannot yet do what the story says:
 - **Not yet ported:** Under steps 3 and later. Side quests have only the lines their beats need. The client must fill
   the `{player_name}`, `{under_name}` and `{under_trade}` slots.
 - **Engine fix:** `place_npcs` no longer places an NPC that belongs to a spawn group, which would stand it twice.
+
 ## MMO phase P21: mail and marketplace
 
 - **Market ops and claims ride the save as structured lists, not only ledger refs.** `CharacterSaveDto.market`

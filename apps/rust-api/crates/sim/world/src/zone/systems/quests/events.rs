@@ -3,6 +3,7 @@
 //! the quest's stages are the event's phases (shared by everyone in it), contributions earn
 //! score, and the score tiers pay at the end.
 
+use rb_sim_content::endgame::BossRule;
 use rb_sim_content::events::{EventDef, Schedule, ScoreOn, Weekday, ZonePick};
 use rb_sim_content::ids::EventId;
 use rb_sim_content::quests::{Next, Objective, StageMode};
@@ -14,8 +15,8 @@ use crate::zone::world::{MAX_AVATARS, ZoneEventKind, ZoneWorld, event_flags};
 
 use super::log::{AvatarBits, OBJECTIVES, QuestSlot};
 use super::{
-    EVADED, Ev, FELL, QuestEvent, act, areas, cond, engine, instances, note, now_ms, push,
-    quest_code,
+    EVADED, Ev, FELL, QuestEvent, act, areas, cond, earn_cup, engine, instances, note, now_ms,
+    push, quest_code, war,
 };
 
 /// A world event of this zone and its run.
@@ -293,6 +294,14 @@ fn begin(w: &mut ZoneWorld, r: usize, d: &EventDef, started_ms: u64) {
         ..EventRun::with_place(event, quest, area, place_idx, place_count)
     };
     note(w, NONE, quest_code::EVENT_START, event, 0, 0);
+    if d.war.is_some() {
+        war::begin(
+            w,
+            r,
+            started_ms,
+            started_ms + u64::from(d.duration_s) * 1000,
+        );
+    }
     enter(w, r, 0);
 }
 
@@ -393,12 +402,17 @@ fn end(w: &mut ZoneWorld, r: usize, success: bool) {
         if success || tier.is_some() {
             push(w, QuestEvent::new(Ev::QuestDone, a as u16, kind));
         }
+        if tier.is_some() {
+            let pts = w.db.progression.cup.event;
+            earn_cup(w, a, pts);
+        }
         if let Some(s) = w.quests.logs[a].slot_of(run.quest) {
             let l = &mut w.quests.logs[a];
             l.slots[s] = QuestSlot::EMPTY;
             l.version = l.version.wrapping_add(1);
         }
-        let code = if success {
+        // A war always ends at its time: that is its normal end, not a failure.
+        let code = if success || d.war.is_some() {
             quest_code::DONE
         } else {
             quest_code::FAILED
@@ -416,6 +430,7 @@ fn end(w: &mut ZoneWorld, r: usize, success: bool) {
         w.quests.world_flags.set(f.index());
         w.quests.world_version = w.quests.world_version.wrapping_add(1);
     }
+    war::end(w, r);
     instances::end_run(w, r);
     act::despawn_quest(w, NONE, run.quest);
     let ev = run.event;
@@ -479,7 +494,16 @@ pub(crate) fn run(w: &mut ZoneWorld, from: usize, to: usize) {
                 continue;
             }
             if e.kind == Ev::PvpKill && e.subject != NONE {
-                score(w, r, a, ScoreOn::PlayerKill, 1.0);
+                if def(w, r).is_some_and(|d| d.war.is_some()) {
+                    // War kills score for the house too, once per victim per window; each one
+                    // that counts is cup points (§11.4).
+                    if war::kill(w, a, usize::from(e.a)) {
+                        let pts = w.db.progression.cup.war_kill;
+                        earn_cup(w, a, pts);
+                    }
+                } else {
+                    score(w, r, a, ScoreOn::PlayerKill, 1.0);
+                }
             }
             for (o, obj) in st.objectives.iter().enumerate().take(OBJECTIVES) {
                 let cur = w.quests.runs[r];
@@ -551,6 +575,11 @@ pub(crate) fn run(w: &mut ZoneWorld, from: usize, to: usize) {
 
 fn advance(w: &mut ZoneWorld, r: usize) {
     let run = w.quests.runs[r];
+    // A war has one phase and ends at its time, whatever the score.
+    if def(w, r).is_some_and(|d| d.war.is_some()) {
+        mirror(w, r);
+        return;
+    }
     let Some(q) = engine::def(w, run.quest) else {
         return;
     };
@@ -593,6 +622,33 @@ fn zone_active_for_minute(d: &EventDef, run: &EventRun, minute: u64) -> bool {
         ZonePick::ByHour => {
             let n = u64::from(run.place_count.max(1));
             (minute / 60) % n == u64::from(run.place_idx)
+        }
+    }
+}
+
+/// A world boss's warning (§14.4): `warn_min` before a scheduled start of its event here.
+fn warn_boss(w: &mut ZoneWorld, d: &EventDef, run: &EventRun, minute: u64) {
+    let db = w.db;
+    for (row, boss) in db.bosses.rows().iter().enumerate() {
+        let BossRule::World {
+            event, warn_min, ..
+        } = boss.rule
+        else {
+            continue;
+        };
+        let starts = minute + u64::from(warn_min);
+        if event.0 == run.event
+            && minute_due(d.schedule, starts)
+            && zone_active_for_minute(d, run, starts)
+        {
+            note(
+                w,
+                NONE,
+                quest_code::BOSS_WARN,
+                run.quest,
+                row as u16,
+                u32::from(warn_min),
+            );
         }
     }
 }
@@ -657,6 +713,9 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
             continue;
         };
         let run = w.quests.runs[r];
+        if new_minute && !in_event_instance {
+            warn_boss(w, d, &run, minute);
+        }
         if is_overworld_portal(w, d) {
             if let Some(bucket) = gate_bucket(d, &run, now) {
                 portal_second(w, r, d, bucket);
@@ -682,6 +741,23 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
                     begin(w, r, d, opens_ms);
                 } else {
                     w.quests.runs[r].opens_min = 0;
+                }
+            }
+            continue;
+        }
+        // A channel made while a war is on takes it up at its scheduled start (§15.7: wars run
+        // on every channel of the zone).
+        if d.war.is_some() && !matches!(d.schedule, Schedule::Trigger) {
+            if new_minute {
+                let back = u64::from(d.duration_s.div_ceil(60));
+                let due = (minute.saturating_sub(back)..=minute)
+                    .rev()
+                    .find(|m| minute_due(d.schedule, *m));
+                if let Some(m) = due
+                    && run.last_start != m
+                    && now < m * 60_000 + u64::from(d.duration_s) * 1000
+                {
+                    begin(w, r, d, m * 60_000);
                 }
             }
             continue;
@@ -725,6 +801,7 @@ fn second(w: &mut ZoneWorld, r: usize, d: &'static EventDef) {
             continue;
         }
         if !inside_run_area(w, a, &run)
+            || (d.war.is_some() && !war::may_join(w, a))
             || !cond::eval(w, a, &d.requires, None)
             || !cond::eval(w, a, &q.requires, None)
         {
@@ -772,6 +849,9 @@ fn second(w: &mut ZoneWorld, r: usize, d: &'static EventDef) {
     let Some(st) = q.stages.get(usize::from(run.stage)) else {
         return;
     };
+    if d.war.is_some() {
+        war::second(w);
+    }
     let total: f32 = w.quests.runs[r].score.iter().sum();
     for (o, obj) in st.objectives.iter().enumerate().take(OBJECTIVES) {
         // A contribute phase counts the score earned so far (phases before it too).

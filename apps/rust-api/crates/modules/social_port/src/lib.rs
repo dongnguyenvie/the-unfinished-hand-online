@@ -144,4 +144,7 @@ pub struct CharacterSocial {
     pub reputation: i32,
     #[serde(default)]
     pub guild_rank: u8,
+    /// The house the guild declared (§11.3), if any.
+    #[serde(default)]
+    pub guild_house: Option<u8>,
 }

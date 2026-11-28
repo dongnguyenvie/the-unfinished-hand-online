@@ -2,6 +2,7 @@
 //! timers, story flags, titles, counters and the social facts conditions read. Fixed size and
 //! `Copy`: it lives in the avatar's record and the world's per-avatar table without a heap.
 
+use rb_sim_content::endgame::MAX_WORLD_BOSSES;
 use rb_sim_content::quests::{MAX_COUNTERS, MAX_FLAGS, MAX_QUESTS, MAX_TITLES};
 use rb_sim_content::world::CounterReset;
 
@@ -237,6 +238,81 @@ impl RepeatTimer {
     };
 }
 
+/// Dungeon keys one character holds (§14.2); a full ring loses further drops.
+pub const KEY_SLOTS: usize = 24;
+/// Keys of one kind that stack in a slot.
+pub const KEY_STACK: u8 = 99;
+
+/// One stack of equal keys: the dungeon theme it opens and its affixes (bit `n` is row `n` of
+/// `keys.json`). `count` 0 is an empty slot.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct KeySlot {
+    pub theme: u8,
+    pub affixes: u16,
+    pub count: u8,
+}
+
+/// The account-bound keys of a character.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct KeyRing {
+    pub slots: [KeySlot; KEY_SLOTS],
+}
+
+impl KeyRing {
+    pub const EMPTY: Self = Self {
+        slots: [KeySlot {
+            theme: 0,
+            affixes: 0,
+            count: 0,
+        }; KEY_SLOTS],
+    };
+
+    /// Adds one key; the slot it went to, or `None` when the ring is full.
+    pub fn add(&mut self, theme: u8, affixes: u16) -> Option<usize> {
+        let same = |s: &KeySlot| {
+            s.count > 0 && s.count < KEY_STACK && s.theme == theme && s.affixes == affixes
+        };
+        let i = self
+            .slots
+            .iter()
+            .position(same)
+            .or_else(|| self.slots.iter().position(|s| s.count == 0))?;
+        let s = &mut self.slots[i];
+        s.theme = theme;
+        s.affixes = affixes;
+        s.count += 1;
+        Some(i)
+    }
+
+    /// The key stack in slot `i`, if it holds any.
+    #[inline]
+    pub fn get(&self, i: usize) -> Option<KeySlot> {
+        self.slots.get(i).copied().filter(|s| s.count > 0)
+    }
+
+    /// Spends one key of slot `i`.
+    pub fn spend(&mut self, i: usize) -> Option<KeySlot> {
+        let key = self.get(i)?;
+        self.slots[i].count -= 1;
+        Some(key)
+    }
+}
+
+/// World bosses a character remembers having looted.
+pub const BOSS_CLAIMS: usize = MAX_WORLD_BOSSES;
+
+/// The day (UTC, [`day_of`]) a world boss last paid out to a character (§14.4: once a day).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BossClaim {
+    /// A `bosses.json` row, or [`NONE`].
+    pub boss: u16,
+    pub day: u32,
+}
+
+impl BossClaim {
+    pub const EMPTY: Self = Self { boss: NONE, day: 0 };
+}
+
 /// Everything the quest engine keeps per character. The side runtime loads and saves it
 /// (`ZoneWorld::set_quests`, `ZoneWorld::quests`); the sim never allocates for it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -260,6 +336,10 @@ pub struct QuestLog {
     pub guild_rank: u8,
     pub realm: u16,
     pub world_tier: u8,
+    /// The highest world tier the character ever unlocked (0: only tier I so far).
+    pub tier_unlocked: u8,
+    pub keys: KeyRing,
+    pub boss_claims: [BossClaim; BOSS_CLAIMS],
     /// Bounties turned in (the board's rotation, §12.6).
     pub bounties_done: u32,
     /// A stable number per character (seeded puzzles, daily picks): the side runtime sets it.
@@ -294,9 +374,32 @@ impl QuestLog {
             guild_rank: 0,
             realm: 0,
             world_tier: 0,
+            tier_unlocked: 0,
+            keys: KeyRing::EMPTY,
+            boss_claims: [BossClaim::EMPTY; BOSS_CLAIMS],
             bounties_done: 0,
             seed: 0,
             version: 0,
+        }
+    }
+
+    /// Whether `boss` already paid out on `day`.
+    pub fn boss_claimed(&self, boss: u16, day: u32) -> bool {
+        self.boss_claims
+            .iter()
+            .any(|c| c.boss == boss && c.day == day)
+    }
+
+    /// Records the payout of `boss` on `day`. A full table gives up its oldest entry.
+    pub fn claim_boss(&mut self, boss: u16, day: u32) {
+        let at = self
+            .boss_claims
+            .iter()
+            .position(|c| c.boss == boss)
+            .or_else(|| self.boss_claims.iter().position(|c| c.boss == NONE))
+            .or_else(|| (0..BOSS_CLAIMS).min_by_key(|&i| self.boss_claims[i].day));
+        if let Some(i) = at {
+            self.boss_claims[i] = BossClaim { boss, day };
         }
     }
 

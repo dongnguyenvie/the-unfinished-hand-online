@@ -160,6 +160,19 @@ Tests, benches and load tools are not part of `pnpm check`. [docs/performance.md
 run the benches, the Playwright suites (`test:e2e`, `test:perf`, `test:online` in `apps/web`) and the load bot
 (`rb_bin_loadbot --help`). Fuzz targets run locally ([README](apps/rust-api/fuzz/README.md)).
 
+### Tests that need Postgres and Redis
+
+`cargo test` skips them unless the variables below are set (and passes). No Postgres client tools are needed. With the
+[test containers](#local-online-stack) up, in `apps/rust-api`:
+
+```sh
+eval "$(bash scripts/test-stack.sh env)"
+export TEST_DATABASE_URL="$DATABASE_URL"
+cargo test --workspace
+```
+
+Run `pnpm generate:content` first: tests read `content/gen/content.bin`.
+
 ## Start a new game from this
 
 Follow the fork guide, [docs/new-project.md](docs/new-project.md). `pnpm check:strip` looks for leftovers of this

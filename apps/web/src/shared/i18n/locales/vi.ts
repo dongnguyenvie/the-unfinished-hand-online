@@ -243,6 +243,10 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'map.spot.level': 'Cấp {lo}–{hi}',
   'map.you': 'Bạn',
   'map.none': 'Vùng này chưa có bãi luyện.',
+  'zone.refused.tierLocked': 'Bạn chưa dùng được bậc thế giới {tier} ở đây.',
+  'zone.refused.noStatue': 'Hãy đứng trong thị trấn để làm việc này.',
+  'zone.refused.badKey': 'Không dùng được chìa khóa đó ở đây. Chìa khóa dùng từ bậc thế giới III.',
+  'zone.refused.noMaterial': 'Bạn không đủ nguyên liệu để triệu hồi.',
   // PK
   'pk.mode.peace': 'Luyện công',
   'pk.mode.party': 'Tổ đội',

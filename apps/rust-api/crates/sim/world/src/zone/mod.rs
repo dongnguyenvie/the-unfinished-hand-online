@@ -14,6 +14,7 @@ pub use systems::behaviors::{Area, Blast, DashMove, Shot, Trap, step_dash};
 pub use systems::crafting::{
     CodexBitset, CraftLedgerEntry, CraftOp, CraftProgress, FlagBitset, MAX_CRAFT_LEDGER,
 };
+pub use systems::economy::{GoldFlows, GoldReason};
 pub use systems::movement::{AvatarMove, InputFrame, step_avatar};
 pub use systems::progression::{Loadout, ProgressOp, ProgressState};
 pub use systems::skills::{

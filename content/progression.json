@@ -22,5 +22,7 @@
     "chunk_s": 600,
     "daily_cap_s": 14400,
     "below_account_max": 5
-  }
+  },
+  "cup": { "quest": 5, "event": 10, "rift": 20, "war_kill": 1 },
+  "arena": { "ilvl": 60, "wait_s": 30, "countdown_s": 5, "fight_s": 300 }
 }

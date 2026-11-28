@@ -48,11 +48,36 @@ pub const UID_COUNTER_MAX: u64 = (1 << UID_COUNTER_BITS) - 1;
 pub const SAVE_JOB: &str = "characters.save";
 /// Job `characters.save-pair`: a trade commit, two saves in one transaction (§4.4, phase P20).
 pub const SAVE_PAIR_JOB: &str = "characters.save-pair";
+/// Job `characters.flag`: one [`CharacterFlagDto`], what a zone node saw (§16.3, P31).
+pub const FLAG_JOB: &str = "characters.flag";
 /// `mmo:zone:<realm>:<zone_key>:state`: persistent state of an overworld zone (§5.4, P23).
 pub const ZONE_STATE_KEY_PREFIX: &str = "mmo:zone:";
 pub const ZONE_STATE_TTL_S: u64 = 24 * 60 * 60;
 /// Job `zones.save`: fenced write of [`ZoneStateDto`] to `zone_state` (§5.4, P23).
 pub const ZONE_STATE_JOB: &str = "zones.save";
+
+/// A GM's teleport, in metres, inside the zone the character is in (P31).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GmTeleportDto {
+    pub x: i32,
+    pub z: i32,
+}
+
+/// A character a zone room flagged: repeated rejected actions or inputs (§16.3, P31).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterFlagDto {
+    pub character_id: String,
+    pub epoch: u64,
+    /// `action_spam` or `input_flood` (`character_flags.reason`).
+    pub reason: String,
+    /// The window the counts are of.
+    pub window_s: u32,
+    /// Rejections by reason in the window.
+    pub counts: BTreeMap<String, u32>,
+    pub at_unix_ms: u64,
+}
 
 pub fn zone_state_key(realm: u16, zone_key: &str) -> String {
     format!("{ZONE_STATE_KEY_PREFIX}{realm}:{zone_key}:state")
@@ -105,6 +130,11 @@ pub fn mail_channel(character_id: &str) -> String {
     format!("mmo:mail:{character_id}")
 }
 
+/// `mmo:gm:<character_id>`: a GM command for an online character (P31), a [`GmTeleportDto`].
+pub fn gm_channel(character_id: &str) -> String {
+    format!("mmo:gm:{character_id}")
+}
+
 /// `mmo:chat:zone:<zone_key>`: zone chat across the zone's channels.
 pub fn zone_chat_channel(zone_key: &str) -> String {
     format!("mmo:chat:zone:{zone_key}")
@@ -129,6 +159,73 @@ pub const KICK_REPLACED: &[u8] = b"replaced";
 
 /// Job `chat.log`: a batch of chat lines for reports (§11.1), run by `rb_mod_social`.
 pub const CHAT_LOG_JOB: &str = "chat.log";
+
+// House wars (§15.7) and the arena (§15.8), P28.
+
+/// Job `zones.war-score`: one channel's score of a war, applied by `rb_mod_zones`.
+pub const WAR_SCORE_JOB: &str = "zones.war-score";
+/// Job `arena.result`: a rated match, applied to `arena_ratings` by `rb_mod_characters`.
+pub const ARENA_RESULT_JOB: &str = "arena.result";
+/// `mmo:territory:<realm>:<zone_key>`: who holds a territory, written when a war is settled and
+/// at placement; a node reads it at each join.
+pub fn territory_key(realm: u16, zone_key: &str) -> String {
+    format!("mmo:territory:{realm}:{zone_key}")
+}
+/// Longer than a week: the next war is seven days away.
+pub const TERRITORY_TTL_S: u64 = 8 * 24 * 60 * 60;
+
+/// The totals of one room's war so far. A later report of the same room replaces an earlier
+/// one (`seq`), so a lost or repeated job changes nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WarScoreDto {
+    pub zone_key: String,
+    pub realm: u16,
+    /// The event's content key.
+    pub event: String,
+    /// The war's start minute (unix ms / 60 000): the same on every channel.
+    pub war: u32,
+    pub ends_unix_ms: u64,
+    /// The room that scored.
+    pub instance: String,
+    pub seq: u32,
+    /// Per house: sepia, graphite, chalk.
+    pub score: [u32; 3],
+    /// House cup points the winner of the war gets (content).
+    pub cup_points: u32,
+}
+
+/// Who holds a territory: the cache entry and the `mmo:world` notice.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerritoryDto {
+    pub zone_key: String,
+    pub realm: u16,
+    /// 0 sepia, 1 graphite, 2 chalk; none: unheld.
+    pub owner: Option<u8>,
+    /// The war that decided it (its start minute); 0 before any war.
+    pub war: u32,
+    pub score: [u64; 3],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArenaPlayerDto {
+    pub character_id: String,
+    /// 0 or 1.
+    pub team: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArenaResultDto {
+    pub match_id: String,
+    /// Players per side (1..=3): the rating bracket.
+    pub bracket: u8,
+    /// The winning side; none: a draw.
+    pub winner: Option<u8>,
+    pub players: Vec<ArenaPlayerDto>,
+}
 
 /// A chat line on the bus (party, guild, house, zone, whisper, world). `channel` is the
 /// lower-case channel name (`say`, `party`, `whisper`, `system`, …).
@@ -457,6 +554,15 @@ pub struct StockDto {
     pub sold: Vec<u8>,
 }
 
+/// One stack of equal dungeon keys (§14.2): the dungeon theme it opens and its affixes
+/// (`content/keys.json` keys).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyDto {
+    pub theme: u8,
+    pub affixes: Vec<String>,
+    pub count: u8,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DungeonDto {
     pub key: String,
@@ -489,6 +595,12 @@ pub struct JourneyDto {
     pub counters: BTreeMap<String, (u16, u32)>,
     /// Earned title keys (P23).
     pub titles: Vec<String>,
+    /// The dungeon keys held (P24).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<KeyDto>,
+    /// World bosses that paid out: `content/bosses.json` key -> the UTC day (P24, §14.4).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub boss_claims: BTreeMap<String, u32>,
     /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
     #[serde(default)]
     pub codex: Vec<String>,
@@ -725,6 +837,9 @@ pub struct CharacterDto {
     pub vendettas: Vec<VendettaDto>,
     pub party_id: Option<String>,
     pub guild_id: Option<String>,
+    /// The house the guild declared (§11.3), for the Guild PK mode (§15.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guild_house: Option<u8>,
     /// Academy house reputation points (`character_houses.reputation`, P23).
     #[serde(default)]
     pub reputation: i32,
@@ -742,7 +857,8 @@ pub struct CharacterDto {
 }
 
 /// A parsed zone key (§5.1): `ow:<zx>:<zz>`, a dungeon `dg:<zx>:<zz>:<site>:<theme>`, a raid
-/// `rd:<zx>:<zz>:<site>:<theme>`, or an instanced event `ev:<zx>:<zz>:<event>:<bucket>:<theme>:<cap>`.
+/// `rd:<zx>:<zz>:<site>:<theme>`, an instanced event `ev:<zx>:<zz>:<event>:<bucket>:<theme>:<cap>`,
+/// or a boss lair `lr:<zx>:<zz>:<boss>:<nonce>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoneKey {
     Overworld {
@@ -766,7 +882,24 @@ pub enum ZoneKey {
     },
     /// The jail (P27, mmo.md §15.5): one zone for the whole world, key `jail`.
     Jail,
+    /// An arena match (P28, §15.8): `ar:<players per side>`.
+    Arena {
+        team_size: u8,
+    },
+    /// A boss lair (P24, mmo.md §14.4) summoned from the town of `(zx, zz)`: `boss` is a
+    /// `content/bosses.json` row and `nonce` tells one summon from the next.
+    Lair {
+        zx: i32,
+        zz: i32,
+        boss: u16,
+        nonce: u32,
+    },
 }
+
+/// Players per side of the arena queues (`arena1`, `arena2`, `arena3`).
+pub const ARENA_TEAM_MAX: u8 = 3;
+/// Mixed into the world seed for the arena's one layout.
+const ARENA_SEED: u32 = 0x4152_454E;
 
 /// Mixed into the world seed for the jail's one layout.
 const JAIL_SEED: u32 = 0x4A41_494C;
@@ -775,6 +908,12 @@ impl ZoneKey {
     pub fn parse(key: &str) -> Option<Self> {
         if key == "jail" {
             return Some(Self::Jail);
+        }
+        if let Some(n) = key.strip_prefix("ar:") {
+            let team_size: u8 = n.parse().ok()?;
+            return (1..=ARENA_TEAM_MAX)
+                .contains(&team_size)
+                .then_some(Self::Arena { team_size });
         }
         let mut it = key.split(':');
         let tag = it.next()?;
@@ -788,6 +927,12 @@ impl ZoneKey {
                 site: it.next()?.parse().ok()?,
                 theme: it.next()?.parse().ok()?,
                 raid: tag == "rd",
+            },
+            "lr" => Self::Lair {
+                zx,
+                zz,
+                boss: it.next()?.parse().ok()?,
+                nonce: it.next()?.parse().ok()?,
             },
             "ev" => {
                 let event = it.next()?.parse().ok()?;
@@ -811,8 +956,8 @@ impl ZoneKey {
         it.next().is_none().then_some(k)
     }
 
-    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 4 jail, 7 event (3, 5 and 6 are
-    /// arena, rift and boss lair).
+    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 6 boss lair,
+    /// 7 event (5 is rift).
     pub const fn kind(self) -> u8 {
         match self {
             Self::Overworld { .. } => 0,
@@ -820,6 +965,8 @@ impl ZoneKey {
             Self::Dungeon { raid: true, .. } => 2,
             Self::Event { .. } => 7,
             Self::Jail => 4,
+            Self::Arena { .. } => 3,
+            Self::Lair { .. } => 6,
         }
     }
 
@@ -828,8 +975,9 @@ impl ZoneKey {
         match self {
             Self::Overworld { zx, zz }
             | Self::Dungeon { zx, zz, .. }
-            | Self::Event { zx, zz, .. } => (zx, zz),
-            Self::Jail => (0, 0),
+            | Self::Event { zx, zz, .. }
+            | Self::Lair { zx, zz, .. } => (zx, zz),
+            Self::Jail | Self::Arena { .. } => (0, 0),
         }
     }
 
@@ -861,6 +1009,21 @@ impl ZoneKey {
                 (h ^ (h >> 15)) as i32 & i32::MAX
             }
             Self::Jail => (world_seed as u32 ^ JAIL_SEED) as i32 & i32::MAX,
+            Self::Arena { .. } => (world_seed as u32 ^ ARENA_SEED) as i32 & i32::MAX,
+            Self::Lair {
+                zx,
+                zz,
+                boss,
+                nonce,
+            } => {
+                let h = (world_seed as u32)
+                    .wrapping_mul(0x9E37_79B1)
+                    .wrapping_add((zx as u32).wrapping_mul(0x85EB_CA77))
+                    .wrapping_add((zz as u32).wrapping_mul(0xC2B2_AE3D))
+                    .wrapping_add((boss as u32).wrapping_mul(0x27D4_EB2F))
+                    .wrapping_add(nonce);
+                (h ^ (h >> 15)) as i32 & i32::MAX
+            }
         }
     }
 }
@@ -887,7 +1050,14 @@ impl std::fmt::Display for ZoneKey {
                 theme,
                 max_players,
             } => write!(f, "ev:{zx}:{zz}:{event}:{bucket}:{theme}:{max_players}"),
+            Self::Arena { team_size } => write!(f, "ar:{team_size}"),
             Self::Jail => f.write_str("jail"),
+            Self::Lair {
+                zx,
+                zz,
+                boss,
+                nonce,
+            } => write!(f, "lr:{zx}:{zz}:{boss}:{nonce}"),
         }
     }
 }
@@ -923,7 +1093,7 @@ pub struct TransferDto {
     pub from_zone: String,
     /// The target zone key (§5.1).
     pub zone_key: String,
-    /// `zone_instances.kind` of the target: 0 overworld, 1 dungeon, 2 raid.
+    /// `zone_instances.kind` of the target ([`ZoneKey::kind`]).
     pub kind: u8,
     pub entry: ZoneEntryDto,
     /// The target's minimum level (§13.9); the API checks it again.
@@ -934,6 +1104,10 @@ pub struct TransferDto {
     /// The drain: never place on this instance (§7.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip_instance: Option<String>,
+    /// The affixes of the dungeon key this door spent (`content/keys.json` keys, §14.2).
+    /// Empty: no key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub key_affixes: Vec<String>,
 }
 
 /// A full save of one character (§4.4): job [`SAVE_JOB`] and the handoff record. Applied only
@@ -960,6 +1134,10 @@ pub struct CharacterSaveDto {
     /// The changes since the previous save, appended to `character_ledger`.
     pub ledger: Vec<LedgerEntryDto>,
     pub pk_kills: Vec<PkKillDto>,
+    /// House cup points earned since the previous save (§11.4), added to
+    /// `character_houses.points`.
+    #[serde(default)]
+    pub cup_points: u32,
     /// Updated academy house reputation when it changed during the session (`character_houses`, P23).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reputation: Option<i32>,
@@ -1019,6 +1197,7 @@ mod tests {
             "rd:0:0:3:1",
             "ev:0:0:2:30000:0:10",
             "jail",
+            "lr:0:0:2:30000",
         ] {
             assert_eq!(ZoneKey::parse(k).map(|z| z.to_string()).as_deref(), Some(k));
         }
@@ -1029,6 +1208,7 @@ mod tests {
             Some(7)
         );
         assert_eq!(ZoneKey::parse("jail").map(ZoneKey::kind), Some(4));
+        assert_eq!(ZoneKey::parse("lr:0:0:2:30000").map(ZoneKey::kind), Some(6));
         assert_eq!(zone_state_key(1, "ow:0:0"), "mmo:zone:1:ow:0:0:state");
         for k in [
             "ow:1",

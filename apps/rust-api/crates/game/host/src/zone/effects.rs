@@ -6,21 +6,24 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, SaveReason, SaveTicket, TransferCtl, TransferTicket, TransferTo,
-    ZoneEffect, ZoneJoin, ZoneJoinError,
+    AvatarRecord, EntryPoint, FLAG_WINDOW_S, FlagKind, Reject as ActionReject, RejectCounts,
+    SaveReason, SaveTicket, TransferCtl, TransferTicket, TransferTo, ZoneEffect, ZoneJoin,
+    ZoneJoinError, ZoneRoom,
 };
 use rb_game_shard::{Effect, ShardCtl};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S,
-    TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S, TransferDto, ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
+    ArenaPlayerDto, ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto,
+    CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S, TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S,
+    TransferDto, WarScoreDto, ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
 };
 use rb_sim_content::ContentDb;
+use rb_sim_content::endgame::KEY_AFFIX_ROWS;
 use rb_sim_netcode::{MatchId, Reject, RejectCode, encode_control};
 use rb_sim_world::zone::ZoneTarget;
 use rb_sim_world::zone::systems::zones::min_level;
 
 use super::admit::ZONE_FULL;
-use super::convert::save_of;
+use super::convert::{id_string, save_of};
 use crate::state::HostState;
 
 /// Retry backoff of the save path, as for match results.
@@ -45,9 +48,11 @@ pub(crate) fn handle(host: &Arc<HostState>, e: Effect) -> Option<Effect> {
             ..
         } => save(host, instance, ticket, record),
         Effect::DropRecord(rec) => host.return_record(rec),
-        Effect::ZoneClosed { shard, room } => {
+        Effect::ZoneClosed { shard, mut room } => {
             let id = room.instance_id();
             tracing::info!(shard, instance = ?id.0, "zone room closed");
+            // Before `closed`, which forgets the characters the saves are built from.
+            unsent(host, id, &mut room);
             closed(host, id);
             drop(room);
         }
@@ -66,6 +71,23 @@ pub(crate) fn handle(host: &Arc<HostState>, e: Effect) -> Option<Effect> {
         other => return Some(other),
     }
     None
+}
+
+/// A shard that stopped with no pooled record hands the room back with saves still queued (and
+/// what follows them): they are written here, where allocating is fine.
+fn unsent(host: &Arc<HostState>, instance: MatchId, room: &mut ZoneRoom) {
+    while let Some(&effect) = room.peek_effect() {
+        match effect {
+            ZoneEffect::Save(ticket) => {
+                let mut record = Box::new(super::empty_record());
+                if room.write_save(&ticket, &mut record) {
+                    save(host, instance, ticket, record);
+                }
+            }
+            other => zone_effect(host, instance, other),
+        }
+        room.effect_sent();
+    }
 }
 
 fn panic_text(p: &(dyn Any + Send)) -> String {
@@ -143,9 +165,124 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
                 h.zones.save_done();
             });
         }
+        ZoneEffect::WarScore { war, seq } => {
+            let Some((zone_key, realm)) = host.zones.zone_meta(instance) else {
+                return;
+            };
+            let Some(event) = z.content.events.get(usize::from(war.event)) else {
+                return;
+            };
+            let dto = WarScoreDto {
+                zone_key,
+                realm,
+                event: event.key.clone(),
+                war: war.key,
+                ends_unix_ms: war.ends_ms,
+                instance: uuid::Uuid::from_bytes(instance.0).hyphenated().to_string(),
+                seq,
+                score: war.score,
+                cup_points: event.war.map_or(0, |w| w.cup_points),
+            };
+            host.zones.save_started();
+            let h = host.clone();
+            tokio::spawn(async move {
+                let mut wait = RETRY_FIRST;
+                for _ in 0..TRANSFER_TRIES {
+                    match z.saves.save_war_score(&dto).await {
+                        Ok(()) => break,
+                        Err(e) => {
+                            tracing::warn!(error = %e, zone = %dto.zone_key, war = dto.war, "war score not queued");
+                            tokio::time::sleep(wait).await;
+                            wait = (wait * 2).min(RETRY_MAX);
+                        }
+                    }
+                }
+                h.zones.save_done();
+            });
+        }
+        ZoneEffect::ArenaResult(r) => {
+            let dto = ArenaResultDto {
+                match_id: uuid::Uuid::from_bytes(instance.0).hyphenated().to_string(),
+                bracket: r.team_size,
+                winner: r.winner,
+                players: r.players[..usize::from(r.len).min(r.players.len())]
+                    .iter()
+                    .map(|(c, team)| ArenaPlayerDto {
+                        character_id: uuid::Uuid::from_bytes(*c).hyphenated().to_string(),
+                        team: *team,
+                    })
+                    .collect(),
+            };
+            host.zones.save_started();
+            let h = host.clone();
+            tokio::spawn(async move {
+                let mut wait = RETRY_FIRST;
+                loop {
+                    match z.saves.save_arena_result(&dto).await {
+                        Ok(()) => break,
+                        Err(e) => {
+                            tracing::warn!(error = %e, match_id = %dto.match_id, "arena result not queued");
+                            tokio::time::sleep(wait).await;
+                            wait = (wait * 2).min(RETRY_MAX);
+                        }
+                    }
+                }
+                h.zones.save_done();
+            });
+        }
+        ZoneEffect::Flag {
+            character_id,
+            epoch,
+            kind,
+            counts,
+        } => flag(host, &character_id, epoch, kind, counts),
         // Saves travel as `Effect::ZoneSave`; the close as `Effect::ZoneClosed`.
         ZoneEffect::Save(_) | ZoneEffect::Closed => {}
     }
+}
+
+/// One `characters.flag` job (§16.3). A few tries: a lost flag costs nothing a later window
+/// does not raise again.
+fn flag(
+    host: &Arc<HostState>,
+    character_id: &[u8; 16],
+    epoch: u64,
+    kind: FlagKind,
+    counts: RejectCounts,
+) {
+    let Some(z) = host.providers.zones.clone() else {
+        return;
+    };
+    let dto = CharacterFlagDto {
+        character_id: id_string(character_id),
+        epoch,
+        reason: kind.name().to_owned(),
+        window_s: FLAG_WINDOW_S,
+        counts: ActionReject::ALL
+            .iter()
+            .zip(counts)
+            .filter(|(_, n)| *n > 0)
+            .map(|(r, n)| (r.name().to_owned(), n))
+            .collect(),
+        at_unix_ms: (host.providers.unix_ms)(),
+    };
+    tracing::warn!(character = %dto.character_id, epoch, reason = %dto.reason, "character flagged");
+    host.zones.save_started();
+    let h = host.clone();
+    tokio::spawn(async move {
+        let mut wait = RETRY_FIRST;
+        for _ in 0..TRANSFER_TRIES {
+            match z.saves.flag(&dto).await {
+                Ok(()) => break,
+                Err(e) => {
+                    tracing::warn!(error = %e, character = %dto.character_id, "character flag not queued");
+                    tokio::time::sleep(wait).await;
+                    wait = (wait * 2).min(RETRY_MAX);
+                }
+            }
+        }
+        h.zones.save_done();
+    });
 }
 
 fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<AvatarRecord>) {
@@ -261,6 +398,7 @@ fn transfer_of(
         EntryPoint::Start => ZoneEntryDto::Start,
     };
     let from_instance = uuid::Uuid::from_bytes(instance.0).hyphenated().to_string();
+    let mut key_affixes = Vec::new();
     let (target, entry, min, skip, party) = match tr.to {
         TransferTo::Channel => (
             here,
@@ -279,7 +417,12 @@ fn transfer_of(
                 party,
             )
         }
-        TransferTo::Zone(ZoneTarget::Dungeon { site, theme, raid }) => {
+        TransferTo::Zone(ZoneTarget::Dungeon {
+            site,
+            theme,
+            raid,
+            affixes,
+        }) => {
             let ZoneKey::Overworld { .. } = here else {
                 return None;
             };
@@ -290,7 +433,27 @@ fn transfer_of(
                 theme,
                 raid,
             };
+            key_affixes = (db.key_affixes.rows().iter().enumerate())
+                .filter(|(i, _)| *i < KEY_AFFIX_ROWS && affixes & (1 << i) != 0)
+                .map(|(_, a)| a.key.clone())
+                .collect();
             (key, entry, min_level(db, zx, zz), None, party)
+        }
+        // The town statue (§14.1): the same zone, where the avatar stood. The handoff save
+        // carries the new tier, which placement reads.
+        TransferTo::Zone(ZoneTarget::Tier { .. }) => (here, entry, 1, None, party),
+        TransferTo::Zone(ZoneTarget::Lair { boss, nonce }) => {
+            let ZoneKey::Overworld { .. } = here else {
+                return None;
+            };
+            let need = db.bosses.get(usize::from(boss))?.level;
+            let key = ZoneKey::Lair {
+                zx,
+                zz,
+                boss,
+                nonce,
+            };
+            (key, ZoneEntryDto::Start, need, None, party)
         }
         TransferTo::Zone(ZoneTarget::Event {
             event,
@@ -320,8 +483,12 @@ fn transfer_of(
         TransferTo::Zone(ZoneTarget::Exit) => {
             let entry = match here {
                 ZoneKey::Dungeon { site, .. } => ZoneEntryDto::Door { site },
-                // An event instance, and the jail's way out (P27: Hearthmere's waystone).
-                ZoneKey::Event { .. } | ZoneKey::Jail => ZoneEntryDto::Waystone,
+                // An event instance, a boss lair, an arena, and the jail's way out (P27:
+                // Hearthmere's waystone).
+                ZoneKey::Event { .. }
+                | ZoneKey::Lair { .. }
+                | ZoneKey::Jail
+                | ZoneKey::Arena { .. } => ZoneEntryDto::Waystone,
                 ZoneKey::Overworld { .. } => return None,
             };
             (ZoneKey::Overworld { zx, zz }, entry, 1, None, party)
@@ -342,6 +509,7 @@ fn transfer_of(
         min_level: u16::from(min),
         party,
         skip_instance: skip,
+        key_affixes,
     })
 }
 
@@ -468,7 +636,7 @@ fn join_failed(host: &Arc<HostState>, why: ZoneJoinError, join: ZoneJoin) {
     let (code, retry_after_ms) = match why {
         ZoneJoinError::Full => (ZONE_FULL, FULL_RETRY_MS),
         ZoneJoinError::Duplicate => (RejectCode::BadTicket, 0),
-        ZoneJoinError::Closed => (RejectCode::MatchEnded, 0),
+        ZoneJoinError::Closed | ZoneJoinError::NotInMatch => (RejectCode::MatchEnded, 0),
     };
     host.metrics.reject(code);
     host.zones

@@ -240,6 +240,15 @@ impl ZoneBook {
         self.instances().get(&id).map(|i| i.zone_key.clone())
     }
 
+    /// Every room of `(zone_key, realm)` here: (instance, shard).
+    pub(crate) fn rooms_of(&self, zone_key: &str, realm: u16) -> Vec<(MatchId, u16)> {
+        self.instances()
+            .iter()
+            .filter(|(_, i)| i.zone_key == zone_key && i.realm == realm)
+            .map(|(id, i)| (*id, i.shard))
+            .collect()
+    }
+
     pub(crate) fn zone_meta(&self, id: MatchId) -> Option<(String, u16)> {
         self.instances()
             .get(&id)
@@ -294,7 +303,7 @@ fn soft_cap_for(zone_key: &str, capacity: u32) -> u32 {
         Some(ZoneKey::Event { max_players, .. }) => {
             u32::from(max_players).clamp(1, capacity.max(1))
         }
-        Some(ZoneKey::Dungeon { .. }) => capacity.max(1),
+        Some(ZoneKey::Dungeon { .. } | ZoneKey::Lair { .. }) => capacity.max(1),
         _ => soft_cap(capacity),
     }
 }
@@ -395,6 +404,7 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         craft: Default::default(),
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        gold_flows: Default::default(),
         mailbox: rb_sim_world::zone::systems::mail::Mailbox::EMPTY,
         market_open: 0,
         market: [Default::default(); rb_sim_world::zone::systems::market::MAX_MARKET_PENDING],
@@ -403,6 +413,7 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         mail_claims_len: 0,
         ways: 0,
         pk: Default::default(),
+        cup_points: 0,
     }
 }
 

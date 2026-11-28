@@ -3,6 +3,7 @@
 //! earns a kill, the drop pool, magnets, pickups and despawn. A drop is visible to its owner
 //! only (`owner`, or [`NONE`] for a public drop).
 
+use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::ids::MaterialId;
 use rb_sim_math::{len2, sin_cos};
 
@@ -12,7 +13,7 @@ use crate::rpg::loot::{DropContext, DropList, LootPayload, roll_drops};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::movement::AVATAR_RADIUS;
-use crate::zone::systems::{combat, stakes, vendors};
+use crate::zone::systems::{combat, endgame, stakes, vendors};
 use crate::zone::world::{MAX_AVATARS, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Drop pool size (§0: drops 1024).
@@ -112,11 +113,10 @@ impl Drops {
     }
 }
 
-/// World tier of this instance's drops. P24 (M14) gives each channel a tier; until then every
-/// instance is tier I.
+/// World tier of this instance's drops (M14: each channel has one tier).
 #[inline]
-pub(crate) fn world_tier(_w: &ZoneWorld) -> WorldTier {
-    WorldTier::I
+pub(crate) fn world_tier(w: &ZoneWorld) -> WorldTier {
+    endgame::tier_of(w.cfg.world_tier)
 }
 
 /// Draws the next item uid from the world counter.
@@ -140,8 +140,16 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
     let (x, z) = (p.x, p.z);
     let tier = world_tier(w);
     let night = stakes::night(w);
+    let key_loot = endgame::keys::loot_mul(w);
+    // A world boss pays by damage dealt, once a day, not by the kill credit.
+    let world_boss = endgame::bosses::is_world_boss(w, m);
     for b in 0..w.avatars.used.len() {
-        if !combat::earns_kill(w, &threat, (x, z), b) {
+        let earns = if world_boss {
+            endgame::bosses::claim_loot(w, m, b)
+        } else {
+            combat::earns_kill(w, &threat, (x, z), b)
+        };
+        if !earns {
             continue;
         }
         let d = &w.avatars.build[b];
@@ -153,7 +161,7 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
                 rank: DropRank::from(info.rank),
                 level: u16::from(info.level),
                 class_id: w.avatars.sheet[b].class_id,
-                magic_find: d.derived.magic_find,
+                magic_find: d.derived.magic_find * key_loot,
                 gold_find: d.derived.gold_find,
                 difficulty: w.cfg.difficulty,
                 tier,
@@ -165,6 +173,8 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
         for loot in list.as_slice() {
             scatter_one_spread(w, (*loot).into(), b as u16, x, z, spread);
         }
+        endgame::keys::tier_drops(w, b, info.rank, x, z);
+        endgame::bosses::lair_unique(w, m, b, x, z);
     }
 }
 
@@ -230,6 +240,7 @@ pub fn chest(w: &mut ZoneWorld, owner: u16, x: f32, z: f32, level: u16, rank: Dr
     if !w.avatars.used.get(a).copied().unwrap_or(false) {
         return 0;
     }
+    let key_loot = endgame::keys::loot_mul(w);
     let d = &w.avatars.build[a];
     let tier = world_tier(w);
     let list: DropList = roll_drops(
@@ -240,7 +251,7 @@ pub fn chest(w: &mut ZoneWorld, owner: u16, x: f32, z: f32, level: u16, rank: Dr
             rank,
             level,
             class_id: w.avatars.sheet[a].class_id,
-            magic_find: d.derived.magic_find,
+            magic_find: d.derived.magic_find * key_loot,
             gold_find: d.derived.gold_find,
             difficulty: w.cfg.difficulty,
             tier,
@@ -371,7 +382,15 @@ fn take(w: &mut ZoneWorld, d: &Drop, a: usize) -> Take {
     match d.payload {
         DropPayload::Gold(n) => {
             let g = vendors::goods_mut(w, a);
+            let before = g.gold;
             g.gold = g.gold.saturating_add(n);
+            let got = i64::from(g.gold - before);
+            let reason = if d.satchel {
+                GoldReason::Satchel
+            } else {
+                GoldReason::Loot
+            };
+            economy::note(w, a, reason, got);
             if d.satchel {
                 stakes::recovered(w, a);
             }

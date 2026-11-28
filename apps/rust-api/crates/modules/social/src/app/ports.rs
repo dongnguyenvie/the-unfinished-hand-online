@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
+pub use rb_mod_admin_port::StaffAction;
 use rb_mod_social_port::{
     ChatLogEntry, GuildChanged, GuildInviteNotice, KickNotice, PartyChanged, PartyInviteNotice,
 };
@@ -383,6 +384,15 @@ pub trait SocialStore: Send + Sync {
         now: DateTime<Utc>,
     ) -> Result<(), DbError>;
     async fn house_cup_standings(&self, conn: Conn<'_>) -> Result<Vec<HouseCupRow>, DbError>;
+    /// A cup award of a house; a repeated `source` changes nothing.
+    async fn insert_cup_award(
+        &self,
+        tx: &mut Tx<'_>,
+        house: i16,
+        points: i64,
+        source: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError>;
 
     // ---- Reports & Sanctions & Chat Log
     async fn insert_report(&self, tx: &mut Tx<'_>, r: &ReportRow) -> Result<(), DbError>;
@@ -422,4 +432,11 @@ pub trait SocialStore: Send + Sync {
         character_id: Uuid,
     ) -> Result<(), DbError>;
     async fn purge_user_social(&self, tx: &mut Tx<'_>, user_id: Uuid) -> Result<u64, DbError>;
+}
+
+/// The audit log (`admin_audit_events`), in the caller's transaction; `rb_app` adapts the
+/// admin module's recorder to it.
+#[async_trait]
+pub trait Audit: Send + Sync {
+    async fn record(&self, tx: &mut Tx<'_>, action: StaffAction) -> Result<(), AppError>;
 }

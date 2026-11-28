@@ -238,5 +238,23 @@
       "crit": 1,
       "consume": true
     }
+  },
+  {
+    "id": "holding_sepia",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "damageTaken", "value": -0.05, "more": true }]
+  },
+  {
+    "id": "holding_graphite",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "critChance", "value": 0.03 }]
+  },
+  {
+    "id": "holding_chalk",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "moveSpeed", "value": 0.05 }]
   }
 ]

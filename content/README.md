@@ -52,6 +52,8 @@ compiler names a typo where it is written. This file is the summary. The sample 
   | `mastery_board`, `mastery_node`, `spot`                                                                                            | `name`                                                               |
   | `quest`                                                                                                                            | `title`, `summary`                                                   |
   | `bounty`                                                                                                                           | `title`, `track` (slots `{n}`, `{name}`, `{place}`)                  |
+  | `world_tier`, `key_affix`                                                                                                          | `name`, `desc`                                                       |
+  | `boss`                                                                                                                             | `name`, and `warn` for a world boss                                  |
 
   Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names).
   Dialogue names its text keys explicitly (`dlg.<npc>.<line>`). A `TextId` is the key's index in the sorted bundle.
@@ -93,7 +95,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                      |
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                   |
-| Endgame    | `mastery_boards`, `mastery_nodes`                                                                                                                                                         |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`                                                                                                                              |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -101,7 +103,13 @@ actions). A skill's behaviour is one of 14 coded behaviours (`melee` … `beam`)
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
-`xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3.
+`xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3. `cup` is
+`{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is
+`{ilvl, wait_s, countdown_s, fight_s}` (§15.8).
+
+There are three `houses`: `{id, color, min_level, holding}`, where `holding` is the status a member carries in a
+territory the house holds (§15.7). A **territory** is a placed zone with `territory: {window: [min, max], hooks:
+[[x, z]]}`: the levels that join its war and 1–3 capture points, from the zone's centre.
 
 `xp_scale.json` is a list of `{levels: [lo, hi], scale: [at_lo, at_hi]}` rows covering `1..=level_cap` in order: the
 multiplier on a monster's kill xp by its level, linear inside a row. It is the knob for the grind's pace
@@ -128,9 +136,34 @@ potion_tiers: [{gold, needs: [{material, count}]}] }` (mmo.md §13.5). A zone's 
 rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and something for every class at every tier;
 `refill_per_charge` and `potion_tiers` have 5 rows.
 
+`monster_rules.delves` is `[{theme, trash, boss}]`, one row per dungeon theme (0 crypt, 1 cave): the monsters of a
+keyed dungeon and of a boss lair of that theme.
+
 A mastery node is `{ id, board, kind: small | rare, max, requires_points?, effects }`: one point per rank, only
 unconditional `stat` effects, `requires_points` counts points on other nodes of the same board, at most 64 nodes in
 all. Saves name nodes by key.
+
+## Endgame
+
+`tiers.json`, `keys.json` and `bosses.json` hold the numbers of [mmo.md](../docs/specs/mmo.md) §14. What a tier
+number does to loot and XP is code, not content (`rb_sim_world::rpg::items::WorldTier`): item quality, rarity
+weights, greater affixes and the XP multiplier.
+
+- **World tiers** (`tiers.json`, exactly 4 rows with `tier` 1–4 in order): `{id, tier, level?, flags?, monster_hp?,
+monster_atk?, level_floor?, elite_chance?, elite_affix_mul?, boss_phase?, drops?}`. `level` and every one of `flags`
+  unlock the tier at the town statue, and tiers open in order. `boss_phase` is a boss phase (below) every boss of the
+  tier gets besides its own. `drops` is `{key_elite, key_boss, scrap_elite, scrap_boss}`: chances per elite or boss
+  kill of a dungeon key, and of one `study_scrap` material.
+- **Key affixes** (`keys.json`, at most 16 rows): `{id, loot_bonus, effect}`. A saved key names its affixes by key;
+  in the sim, row `i` is bit `i`, and the `loot_bonus` of a key's affixes add up. `effect` is one of
+  `{"overdraw": {hp_mul, affixes}}`, `{"death_patch": {on (elite | any), r, life_s, mult, element}}`,
+  `{"grudge": {r, atk_mul, speed_mul}}`, `{"floor_bursts": {every_s, warn_s, count, r, mult, element}}` or
+  `{"erasure": {heal_cut}}`.
+- **Bosses** (`bosses.json`): `{id, monster, level, rule}`, at most one row per monster. `rule` is
+  `{"world": {event, contribution, hp_per_player, max_players, warn_min, level_below, level_above}}` (at most 8 rows;
+  `contribution` is the share of its max HP a player deals to get loot, once a day per boss) or
+  `{"lair": {tier_min, material, count, unique_chance, theme}}` (`level` is the character level that may summon it).
+  A boss's phases are on its monster row.
 
 ## Quests
 
@@ -205,9 +238,13 @@ scoring, tiers, pvp?, success_flag?, memory?}`. `zones` adds extra `{zone, area}
   An instanced event needs an `every`, `daily` or `weekly` schedule, `gate_s` 1..=1800, `max_players` 1..=20, no
   extra `zones` and no `success_flag`; give its quest's areas a `site` or `"zone"` shape (circles are overworld
   coordinates). `heal` scores nothing yet. At most 64 world flags and 16 world counters.
+- **House wars**: an event with `war: {radius, capture_s, retake_s, cooldown_s, victim_s, capture_pts, hold_pts,
+kill_pts, full_pts, cup_points}` (mmo.md §15.7, §15.11). Every place is a territory, the schedule is `daily` or
+  `weekly`, `pvp` is `"war"`, there is no `instance`, and a territory has one war. Its quest's one phase never
+  completes by itself (a `contribute` objective): a war ends at its time.
 - **Boss phases** (`monsters` `phases?`): up to 4 phases descending by `hp_pct`, each `{hp_pct, special?, speed_mul?,
 atk_mul?, summon?, summon_count?, hazard_r?, hazard_s?, hazard_element?, enrage_s?}`. When absent, bosses use the
-  default half-health enrage and summon.
+  default half-health enrage and summon. A world tier's `boss_phase` takes the same shape and the same checks.
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
   and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.
@@ -235,8 +272,15 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
 - Dialogue: 1–255 nodes, every node reachable, the last entry unconditional, and every choice that grants something
   (items, gold, xp, boons, PK points, reputation) has a `show_if` the server can check. A `quest_giver` NPC has a
   dialogue.
+- Houses and wars: exactly three houses; a territory is a placed zone with a `window` within the level cap and 1–3
+  `hooks` inside the zone; the war rules above; `arena` has positive `ilvl`, `wait_s` and `fight_s`.
 - Events: one per quest, area inside the zone, tiers by `min`, at most 16 per zone, a `counter` schedule names a
   world counter. Bounties, puzzles (a quiz has `bell_s`, a fixed answer and its question texts), pools and item
   rules: ranges and sizes. `chance` is 1–100 and `per_counter` scales an amount (counted at the counter's `max` in
   the xp budget). At most 4 096 quests and flags, 64 counters and 256 titles (the sim's bitsets); zones' `at` are
   unique. An `escort`'s `alone_s` is at least 1.
+- Endgame: the tier rows are 1–4 in order and tier 1 has no unlock; multipliers and chances are in range
+  (`elite_affix_mul` ≥ 1, `level` and `level_floor` ≤ 99); scrap drops need the `study_scrap` material; at most 16
+  key affixes with effect values in range (`loot_bonus` 0–2); a boss's `level` is 1–99, no two bosses share a
+  monster, at most 8 world bosses (`warn_min` 1–1439), a lair has `count` ≥ 1; every dungeon theme has exactly one
+  delve roster with some trash.

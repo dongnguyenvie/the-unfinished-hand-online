@@ -4,17 +4,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rb_sim_content::combat::Effect;
-use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank};
+use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
+use rb_sim_content::endgame::{
+    BossRule, KEY_AFFIX_ROWS, KeyEffect, MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
+};
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, QuestId};
+use rb_sim_content::items::BossPhaseDef;
 use rb_sim_content::quests::{
     Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
     MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_WORLD_COUNTERS, MAX_WORLD_FLAGS, MAX_ZONE_EVENTS, Next,
     Objective, QuestDef, QuestKind, Repeat, Reward,
 };
 use rb_sim_content::world::{
-    FlagScope, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
+    FlagScope, HOUSES, MAX_HOOKS, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
 };
 use rb_sim_content::{ContentDb, Keyed};
 
@@ -60,7 +64,9 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     prerequisites(&mut cx);
     dialogues(&mut cx);
     events(&mut cx);
+    wars(&mut cx);
     monsters(&mut cx);
+    endgame(&mut cx);
     world_state(&mut cx);
     bounties(&mut cx);
     puzzles(&mut cx);
@@ -859,6 +865,88 @@ fn dialogue(cx: &mut Ctx, di: usize, d: &DialogueDef) {
     }
 }
 
+/// House wars and territories (mmo.md §15.7, §15.8, P28).
+fn wars(cx: &mut Ctx) {
+    let db = cx.db;
+    let p = &db.progression;
+    if db.houses.len() != HOUSES {
+        cx.errs.push(format!(
+            "content/houses.json: {} houses, the game has {HOUSES}",
+            db.houses.len()
+        ));
+    }
+    let a = p.arena;
+    if a.ilvl == 0 || a.wait_s == 0 || a.fight_s == 0 {
+        cx.errs
+            .push("content/progression.json: arena needs ilvl, wait_s and fight_s".to_owned());
+    }
+    for (i, z) in db.zones.rows().iter().enumerate() {
+        let Some(t) = &z.territory else {
+            continue;
+        };
+        let [min, max] = t.window;
+        if z.at.is_none() || min > max || max > p.level_cap {
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                "a territory is a placed zone with a `window` [min, max] within the level cap",
+            );
+        }
+        let half = ZONE_SIDE / 2.0;
+        if !(1..=MAX_HOOKS).contains(&t.hooks.len())
+            || t.hooks.iter().flatten().any(|v| v.abs() >= half)
+        {
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                format!("a territory has 1..={MAX_HOOKS} hooks inside the zone"),
+            );
+        }
+    }
+    let mut at_war = BTreeSet::new();
+    for (i, e) in db.events.rows().iter().enumerate() {
+        let Some(war) = e.war else {
+            continue;
+        };
+        let clocked = matches!(e.schedule, Schedule::Daily { .. } | Schedule::Weekly { .. });
+        if !clocked || e.instance.is_some() || e.pvp != Some(PvpPolicy::War) || e.duration_s < 60 {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "a war needs a `daily` or `weekly` schedule, `pvp: war`, no instance and at least 60 s",
+            );
+        }
+        if war.radius <= 0.0 || war.capture_s == 0 {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "`war` needs a radius and a capture_s",
+            );
+        }
+        for place in e.places() {
+            if db
+                .zones
+                .get(place.zone.index())
+                .is_some_and(|z| z.territory.is_none())
+            {
+                cx.err(
+                    Kind::Event,
+                    i,
+                    &e.key,
+                    "a war runs only in territories (`zones.json` `territory`)",
+                );
+            }
+            if !at_war.insert(place.zone.index()) {
+                cx.err(Kind::Event, i, &e.key, "a territory has one war event");
+            }
+        }
+    }
+}
+
 fn events(cx: &mut Ctx) {
     let db = cx.db;
     let mut owner = BTreeMap::new();
@@ -1015,25 +1103,189 @@ fn monsters(cx: &mut Ctx) {
                 "boss `phases` descend strictly by `hp_pct`",
             );
         }
-        for p in &m.phases {
-            if !(p.hp_pct > 0.0 && p.hp_pct < 1.0)
-                || p.speed_mul <= 0.0
-                || p.atk_mul <= 0.0
-                || p.hazard_r < 0.0
-                || p.hazard_s < 0.0
-                || p.enrage_s < 0.0
-                || (p.hazard_r > 0.0) != (p.hazard_s > 0.0)
-            {
-                cx.err(
-                    Kind::Monster,
-                    i,
-                    &m.key,
-                    "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration",
-                );
-                break;
+        if !m.phases.iter().all(phase_ok) {
+            cx.err(Kind::Monster, i, &m.key, PHASE_RULE);
+        }
+    }
+}
+
+/// World tiers, key affixes, bosses and keyed-dungeon rosters (mmo.md §14).
+fn endgame(cx: &mut Ctx) {
+    let db = cx.db;
+    let tiers = db.world_tiers.rows();
+    if tiers.len() != usize::from(TIERS)
+        || tiers
+            .iter()
+            .enumerate()
+            .any(|(i, t)| usize::from(t.tier) != i + 1)
+    {
+        cx.errs.push(format!(
+            "tiers: exactly {TIERS} rows, `tier` 1..={TIERS} in order"
+        ));
+    }
+    for (i, t) in tiers.iter().enumerate() {
+        let drops = [
+            t.drops.key_elite,
+            t.drops.key_boss,
+            t.drops.scrap_elite,
+            t.drops.scrap_boss,
+        ];
+        if t.monster_hp <= 0.0
+            || t.monster_atk <= 0.0
+            || t.elite_affix_mul < 1.0
+            || !(0.0..=1.0).contains(&t.elite_chance)
+            || t.level > 99
+            || t.level_floor > 99
+            || drops.iter().any(|d| !(0.0..=1.0).contains(d))
+        {
+            cx.err(
+                Kind::WorldTier,
+                i,
+                &t.key,
+                "a multiplier or chance is out of range",
+            );
+        }
+        if let Some(p) = &t.boss_phase
+            && !phase_ok(p)
+        {
+            cx.err(Kind::WorldTier, i, &t.key, PHASE_RULE);
+        }
+    }
+    if tiers
+        .first()
+        .is_some_and(|t| t.level != 0 || !t.flags.is_empty())
+    {
+        cx.errs.push("tiers: tier 1 has no unlock".to_owned());
+    }
+    if tiers
+        .iter()
+        .any(|t| t.drops.scrap_elite > 0.0 || t.drops.scrap_boss > 0.0)
+        && db.materials.find(SCRAP_MATERIAL).is_none()
+    {
+        cx.errs.push(format!(
+            "tiers: no `{SCRAP_MATERIAL}` material for the scrap drops"
+        ));
+    }
+    if db.key_affixes.len() > KEY_AFFIX_ROWS {
+        cx.errs
+            .push(format!("keys: at most {KEY_AFFIX_ROWS} key affixes"));
+    }
+    for (i, k) in db.key_affixes.rows().iter().enumerate() {
+        let ok = match k.effect {
+            KeyEffect::Overdraw { hp_mul, .. } => hp_mul > 0.0,
+            KeyEffect::DeathPatch {
+                r, life_s, mult, ..
+            } => r > 0.0 && life_s > 0.0 && mult > 0.0,
+            KeyEffect::Grudge {
+                r,
+                atk_mul,
+                speed_mul,
+            } => r > 0.0 && atk_mul >= 1.0 && speed_mul >= 1.0,
+            KeyEffect::FloorBursts {
+                every_s,
+                warn_s,
+                count,
+                r,
+                mult,
+                ..
+            } => {
+                every_s > warn_s
+                    && warn_s > 0.0
+                    && (1..=8).contains(&count)
+                    && r > 0.0
+                    && mult > 0.0
+            }
+            KeyEffect::Erasure { heal_cut } => heal_cut > 0.0 && heal_cut < 1.0,
+        };
+        if !ok || !(0.0..=2.0).contains(&k.loot_bonus) {
+            cx.err(
+                Kind::KeyAffix,
+                i,
+                &k.key,
+                "a key affix value is out of range",
+            );
+        }
+    }
+    let mut met = BTreeSet::new();
+    let mut world = 0;
+    for (i, b) in db.bosses.rows().iter().enumerate() {
+        if !(1..=99).contains(&b.level) {
+            cx.err(Kind::Boss, i, &b.key, "`level` is 1..=99");
+        }
+        if !met.insert(b.monster) {
+            cx.err(Kind::Boss, i, &b.key, "two bosses use one monster");
+        }
+        match b.rule {
+            BossRule::World {
+                contribution,
+                hp_per_player,
+                max_players,
+                warn_min,
+                ..
+            } => {
+                world += 1;
+                if !(contribution > 0.0 && contribution <= 1.0)
+                    || hp_per_player < 0.0
+                    || max_players == 0
+                    || !(1..1440).contains(&warn_min)
+                {
+                    cx.err(Kind::Boss, i, &b.key, "a world boss value is out of range");
+                }
+            }
+            BossRule::Lair {
+                tier_min,
+                count,
+                unique_chance,
+                theme,
+                ..
+            } => {
+                if !(1..=TIERS).contains(&tier_min)
+                    || count == 0
+                    || !(0.0..=1.0).contains(&unique_chance)
+                    || theme > 1
+                {
+                    cx.err(Kind::Boss, i, &b.key, "a lair value is out of range");
+                }
             }
         }
     }
+    if world > MAX_WORLD_BOSSES {
+        cx.errs
+            .push(format!("bosses: at most {MAX_WORLD_BOSSES} world bosses"));
+    }
+    for r in &db.monster_rules.delves {
+        if r.theme > 1 || r.trash.is_empty() {
+            cx.errs.push(
+                "content/monster_rules.json: a delve roster has a theme 0..=1 and trash".to_owned(),
+            );
+        }
+    }
+    for theme in 0..2 {
+        let n = db
+            .monster_rules
+            .delves
+            .iter()
+            .filter(|r| r.theme == theme)
+            .count();
+        if n != 1 {
+            cx.errs.push(format!(
+                "content/monster_rules.json: dungeon theme {theme} needs exactly one delve roster"
+            ));
+        }
+    }
+}
+
+const PHASE_RULE: &str = "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration";
+
+fn phase_ok(p: &BossPhaseDef) -> bool {
+    p.hp_pct > 0.0
+        && p.hp_pct < 1.0
+        && p.speed_mul > 0.0
+        && p.atk_mul > 0.0
+        && p.hazard_r >= 0.0
+        && p.hazard_s >= 0.0
+        && p.enrage_s >= 0.0
+        && (p.hazard_r > 0.0) == (p.hazard_s > 0.0)
 }
 
 fn bounties(cx: &mut Ctx) {

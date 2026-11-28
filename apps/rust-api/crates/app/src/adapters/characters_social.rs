@@ -48,4 +48,16 @@ impl SocialMembership for CharactersSocial {
             .set_reputation(tx, character_id, reputation, now)
             .await
     }
+
+    async fn add_cup_points(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+        points: u32,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        self.provider
+            .add_cup_points(tx, character_id, points, now)
+            .await
+    }
 }

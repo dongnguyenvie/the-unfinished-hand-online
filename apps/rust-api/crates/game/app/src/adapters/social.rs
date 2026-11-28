@@ -9,9 +9,9 @@ use rb_game_host::{
     SocialTopic,
 };
 use rb_game_ticket::mmo::{
-    CHAT_LOG_JOB, ChatBusDto, KICK_REPLACED, MailNoticeDto, WORLD_CHANNEL, faction_channel,
-    guild_channel, kick_channel, mail_channel, mute_key, party_channel, whisper_channel,
-    zone_chat_channel,
+    CHAT_LOG_JOB, ChatBusDto, GmTeleportDto, KICK_REPLACED, MailNoticeDto, TerritoryDto,
+    WORLD_CHANNEL, faction_channel, gm_channel, guild_channel, kick_channel, mail_channel,
+    mute_key, party_channel, whisper_channel, zone_chat_channel,
 };
 use rb_infra_cache::Cache;
 use rb_infra_pubsub::{PubSub, Subscription};
@@ -31,6 +31,7 @@ pub fn topic_name(t: &SocialTopic) -> String {
         SocialTopic::Whisper(id) => whisper_channel(id),
         SocialTopic::Kick(id) => kick_channel(id),
         SocialTopic::Mail(id) => mail_channel(id),
+        SocialTopic::Gm(id) => gm_channel(id),
         SocialTopic::ZoneChat(key) => zone_chat_channel(key),
         SocialTopic::Faction(h) => faction_channel(*h),
         SocialTopic::World => WORLD_CHANNEL.to_owned(),
@@ -116,11 +117,21 @@ pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
                 Err(_) => SocialEvent::Other,
             }
         }
+        SocialTopic::Gm(_) => {
+            serde_json::from_slice::<GmTeleportDto>(payload).map_or(SocialEvent::Other, |t| {
+                SocialEvent::Teleport { x: t.x, z: t.z }
+            })
+        }
         SocialTopic::Mail(_) => serde_json::from_slice::<MailNoticeDto>(payload)
             .ok()
             .and_then(|m| m.mail)
             .map_or(SocialEvent::Other, |m| SocialEvent::Mail(Box::new(m))),
         _ => {
+            if matches!(topic, SocialTopic::World)
+                && let Ok(t) = serde_json::from_slice::<TerritoryDto>(payload)
+            {
+                return SocialEvent::Territory(t);
+            }
             if let Ok(c) = serde_json::from_slice::<ChatBusDto>(payload) {
                 return match channel_of(&c.channel) {
                     Some(channel) => SocialEvent::Chat(BusChat {
@@ -313,6 +324,11 @@ mod tests {
         let invite = br#"{"inviteId":"i","partyId":"p","inviterId":"c","inviterName":"W"}"#;
         assert_eq!(
             decode(&SocialTopic::Whisper("c2".into()), invite),
+            SocialEvent::Invite
+        );
+        // A notice the node does not know.
+        assert_eq!(
+            decode(&SocialTopic::Whisper("c2".into()), br#"{"newThing":1}"#),
             SocialEvent::Other
         );
         // `/enter` (replaced) and a ban (`KickNotice`).
@@ -346,6 +362,12 @@ mod tests {
         assert_eq!(
             decode(&SocialTopic::Whisper("b".into()), &encode(&c)),
             SocialEvent::Chat(c)
+        );
+        // A GM teleport as `rb_mod_characters` publishes it (P31).
+        assert_eq!(topic_name(&SocialTopic::Gm("c".into())), "mmo:gm:c");
+        assert_eq!(
+            decode(&SocialTopic::Gm("c".into()), br#"{"x":12,"z":-3}"#),
+            SocialEvent::Teleport { x: 12, z: -3 }
         );
         assert_eq!(topic_name(&SocialTopic::World), "mmo:world");
         assert_eq!(topic_name(&SocialTopic::Mail("c".into())), "mmo:mail:c");

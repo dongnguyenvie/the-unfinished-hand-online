@@ -14,7 +14,7 @@ use crate::zone::world::{ZoneWorld, rank_index};
 use super::log::{Fill, OBJECTIVES, QUEST_SLOTS, QuestSlot, SlotState, next_day_ms, next_week_ms};
 use super::{
     EV_KINDS, Ev, Listener, QuestEvent, QuestOp, SHARE_RANGE, act, areas, bounty, cond, dialogue,
-    instances, item_count, note, now_ms, push, quest_code, refuse, refused,
+    earn_cup, instances, item_count, note, now_ms, push, quest_code, refuse, refused, war,
 };
 
 #[inline]
@@ -820,6 +820,8 @@ pub(crate) fn finish(w: &mut ZoneWorld, a: usize, s: usize, pick: u8) {
         w,
         QuestEvent::new(Ev::QuestDone, a as u16, kind_index(d.kind) as u16),
     );
+    let cup = w.db.progression.cup.quest;
+    earn_cup(w, a, cup);
     act::despawn_quest(w, a as u16, slot.quest);
     touch_all(w, a);
 }
@@ -968,6 +970,10 @@ pub(crate) fn op(w: &mut ZoneWorld, a: usize, op: QuestOp) {
         QuestOp::Choose { node, choice } => dialogue::choose(w, a, node, choice),
         QuestOp::CloseDialogue => dialogue::close(w, a),
         QuestOp::Use { object, element } => {
+            // A war's capture points are banners (§15.7).
+            if object == rb_sim_content::quests::ObjectKind::Banner {
+                war::use_point(w, a);
+            }
             push(
                 w,
                 QuestEvent {

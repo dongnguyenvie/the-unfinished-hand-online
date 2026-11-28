@@ -51,7 +51,7 @@ pub(crate) fn parse_id(s: &str) -> Result<[u8; 16], String> {
         .map_err(|_| format!("bad uuid {s:?}"))
 }
 
-fn id_string(id: &[u8; 16]) -> String {
+pub(super) fn id_string(id: &[u8; 16]) -> String {
     uuid::Uuid::from_bytes(*id).hyphenated().to_string()
 }
 
@@ -536,6 +536,7 @@ pub(crate) fn record_of(
         craft,
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        gold_flows: Default::default(),
         ways: ways_of(&st.journey),
         mailbox: mailbox_of(&c.mail, db),
         market_open: c.market_open,
@@ -544,6 +545,7 @@ pub(crate) fn record_of(
         mail_claims: [Default::default(); rb_sim_world::zone::systems::mail::MAX_MAIL_PENDING],
         mail_claims_len: 0,
         pk: pk_of(c, now_unix_ms),
+        cup_points: 0,
     })
 }
 
@@ -692,7 +694,7 @@ fn stable_key(s: &str) -> u64 {
 }
 
 /// The PK record of a loaded character (P27): mode, decay, the character and guild numbers,
-/// and the live vendettas. A guild's house is not known to the node yet (`NONE`).
+/// and the live vendettas.
 fn pk_of(c: &CharacterDto, now_ms: u64) -> PkRecord {
     let mut pk = PkRecord {
         restore: PvpRestore {
@@ -703,7 +705,7 @@ fn pk_of(c: &CharacterDto, now_ms: u64) -> PkRecord {
                 .guild_id
                 .as_deref()
                 .map_or(0, |g| (stable_key(g) as u32).max(1)),
-            guild_house: NONE,
+            guild_house: c.guild_house.map_or(NONE, u16::from),
             vendettas: [Vendetta::EMPTY; VENDETTAS],
         },
         ..PkRecord::default()
@@ -850,6 +852,8 @@ pub(crate) fn save_of(
     let mut state = base.state.clone();
     state.flags = super::quests::flag_bytes(&rec.quests, db);
     state.pk_points = rec.quests.pk_points;
+    // The statue changes the tier just before the transfer's handoff save (§14.1).
+    state.world_tier = rec.quests.world_tier.max(1);
     state.pk_mode = rec.pk.restore.mode;
     state.pk_decay_s = rec.pk.restore.decay_s;
     let sh = &rec.sheet;
@@ -1019,6 +1023,14 @@ pub(crate) fn save_of(
         .collect();
 
     let mut ledger = Vec::new();
+    for (reason, amount) in rec.gold_flows.moved() {
+        ledger.push(LedgerEntryDto {
+            kind: LedgerKind::Gold,
+            amount,
+            item_uid: None,
+            reference: Some(reason.key().to_owned()),
+        });
+    }
     for e in rec
         .craft_ledger
         .iter()
@@ -1093,6 +1105,7 @@ pub(crate) fn save_of(
             .collect(),
         vendettas: vendettas_of(base, &rec.pk, now_unix_ms),
         reputation,
+        cup_points: rec.cup_points,
         saved_unix_ms: now_unix_ms,
         market,
         mail_claims,
@@ -1174,6 +1187,7 @@ mod tests {
             vendettas: Vec::new(),
             party_id: None,
             guild_id: None,
+            guild_house: None,
             reputation: 0,
             guild_rank: 0,
             mail: Vec::new(),
@@ -1440,6 +1454,7 @@ mod item_tests {
             vendettas: Vec::new(),
             party_id: None,
             guild_id: None,
+            guild_house: None,
             reputation: 0,
             guild_rank: 0,
             mail: Vec::new(),
@@ -1607,6 +1622,29 @@ mod item_tests {
         );
         assert_eq!(save.state.gold, 34);
         assert!(save.state.journey.satchel.is_none());
+    }
+
+    /// The gold the sim counted by reason becomes one `Gold` ledger row each (P22).
+    #[test]
+    fn gold_flows_become_ledger_rows() {
+        use rb_sim_world::zone::GoldReason;
+        let c = character();
+        let mut rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        rec.gold_flows.add(GoldReason::Loot, 40);
+        rec.gold_flows.add(GoldReason::Repair, -7);
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let rows: Vec<_> = save
+            .ledger
+            .iter()
+            .map(|e| (e.kind, e.amount, e.reference.as_deref()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (LedgerKind::Gold, 40, Some("loot")),
+                (LedgerKind::Gold, -7, Some("repair")),
+            ]
+        );
     }
 
     /// A trade half: the items it got are rows of the partner (their columns kept), and the

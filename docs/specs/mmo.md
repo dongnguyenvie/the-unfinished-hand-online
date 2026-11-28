@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P27 (PK) and P30 (PK and social UI) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P24 (world tiers, keys, bosses, §14.7), P27 (PK), P28 (house wars, house cup, arena, §15.11), P30 (PK and social UI) and P31 (anti-cheat and ops, §16) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -406,6 +406,11 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   Postgres; batched items upsert (`UNNEST`) keeps it to ~6 statements per save.
 - The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
   counts `zone_save_deferred_total`; a defer of more than 5 s is a warn.
+- A full effect queue loses no save. Filling a record moves the rows that travel once (ledger, market, mail
+  claims, gold flows, kills, cup points) out of the room, so the shard holds a refused record until it is sent and
+  sends no other zone effect before it (counted in `zone_save_deferred_total`). A closed room stays on its shard
+  until its effects are out. At shutdown the shard waits for the queue; without a pooled record the room goes back
+  with its saves still queued and the side runtime writes them.
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
   one transaction, so an item can never be in both or neither. Both rows are locked in id order; a stale epoch on
   either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing
@@ -800,6 +805,13 @@ u32`) and progress (76 bytes: 8 attributes, stat points left, mastery level, one
 0..33, worn 33..43, buy-back 43..55, vendor stock 64..80. Invites also arrive as a marker chat frame (`guild_tag
 \u{1}invite`, empty text); the client polls only every 30 s as a fallback. Party and guild invites can be declined.
 
+**As built (P24).** `Action` gains, appended: `WorldTier{tier}` (the design's `SetWorldTier`), `UseKey{slot}` (a key
+ring slot; 255 puts the key away) and `Summon{boss}` (a `bosses.json` row), run by `ZoneCommandKind::Endgame`.
+`TransferRefused` gains `TIER_LOCKED` (7; `value` the tier asked for), `NO_STATUE` (8), `BAD_KEY` (9; `value` the
+slot) and `NO_MATERIAL` (10; `value` the material id). `quest_code` gains `KEY` (23: a key dropped into the owner's
+ring; `other` the dungeon theme, `value` the affix mask) and `BOSS_WARN` (24, zone-wide: `other` the boss row,
+`value` the minutes left). `ZONE_WIRE_FINGERPRINT` …0007. Keys are not in `OwnerState` yet (P29).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1126,7 +1138,8 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 - **Rooms.** A zone room's content zone is the `zones.json` row whose `at` is its `ow:<zx>:<zz>` (host
   `build::content_zone`); `ZoneWorld::set_zone` places that zone's areas, its content NPCs and its events. Zone
   teleports are `ZoneWorld::quest_requests` for P12.
-- Not yet: the quiz picks no questions from a pool (one puzzle row per pool), house wars' per-house scores (P28),
+- Not yet: the quiz picks no questions from a pool (one puzzle row per pool); house wars' per-house scores came with
+  P28 (§15.11),
   PK modes (P27 reads `pk_points` from the log).
 
 ### 12.6c As built (P23)
@@ -1343,6 +1356,16 @@ Every op writes ledger entries (gold out, item changed) and is a priority save w
 - The worker rolls `character_ledger` into `economy_daily` (gold in and out by reason, per realm). Targets: sinks ≥
   85 % of sources per week at level 60+; total gold per active character grows ≤ 10 % per week. Tuning knobs are
   content (prices, tax rate in `economy.json`); a miss is reported in `docs/performance.md`'s economy table.
+- **Ledger rows (P22).** The sim counts the gold of each avatar by reason between saves (`zone/systems/economy.rs`:
+  `loot`, `quest` (with bounty pay), `vendor_sell`, `vendor_buy`, `buy_back`, `repair`, `potions`, `gamble`,
+  `respec`, `vendetta`, `satchel`), and a save writes one `gold` row per reason that moved. Crafting, market, mail
+  and trade gold keep their own rows. The starter purse is not in the ledger.
+- **Rollup (P22).** Job `characters.economy-daily` (minute 10 of every hour, on the worker) rebuilds yesterday and
+  today (UTC, by the time the save was applied) from the ledger, plus a `market_tax` row from the day's sold
+  listings. Faucets: `loot`, `quest`, `vendor_sell`, `mail_season`, `mail_gm`, `mail_event`. Transfers, in neither
+  total: `trade`, `market_buy`, `market_cancel`, `mail_sale`, `mail_purchase`, `mail_refund`, `mail`. Every other
+  reason is a sink. It logs `economy_gold_net` per realm for yesterday. The rollup has no level, so the
+  "at level 60+" form of the first target is not measured, and neither is gold per active character.
 
 ### 13.9 Level gates and story chapters
 
@@ -1376,8 +1399,8 @@ Chapters give the progression its shape. Each chapter is a main-quest arc (§12.
 | III Nightmare | campaign done (capstone, level 70+) | level max(band, 75), elite affixes × 2 | + 100 % xp, **sacred** items, greater affixes, aspects × 2 |
 | IV Torment | level 99 + capstone on tier III | level 99+, bosses' extra phase | + 200 % xp to mastery, **ancestral** items, uniques × 2 |
 
-The reference's difficulty multipliers map onto the tiers (Story ≈ I … Nightmare ≈ III) so the ported numbers are
-used as they are. A character changes tier at a town statue (only in a safe area); the change is a transfer to the
+Every zone room runs the reference's Normal difficulty and the tier's multipliers (`content/tiers.json`) apply on top;
+III uses the reference Nightmare's HP and damage factors. A character changes tier at a town statue (only in a safe area); the change is a transfer to the
 same zone on that tier (§7). Party members must share a tier to share an instance.
 
 ### 14.2 Dungeons and keys
@@ -1430,6 +1453,52 @@ Boards in `ladder_entries`: level race (first to 99 per class), rift solo per cl
 arena per bracket (rating), house cup (sum of house points), mastery. Written by worker jobs from the save ledger
 (`level`, `mastery`), `rift.result`, the arena result sink and house points. `GET /v1/mmo/ladders/{board}?class=`
 serves the top 1 000 (cached 60 s). Ladder rewards are titles and cosmetics only.
+
+### 14.7 As built (P24)
+
+The sim code is `zone/systems/endgame/`; the numbers are `content/{tiers,keys,bosses}.json`
+([format](../../content/README.md#endgame)). Reasons are in `docs/decisions.md`.
+
+- **Tiers.** An instance has one tier (`zone_instances.tier`); placement keeps separate channels per tier, each
+  counted from 1. The tier sets monster HP, attack, level floor, elite chance, elite affix count and XP, the rules'
+  loot tier (item quality, rarity weights, greater affixes, legendary and unique weights), and on IV an extra boss
+  phase. Unlocks: II flag `chapter_3`; III flag `chapter_5` (the story's capstone, the Gutter, sets it) and level 70;
+  IV the same flag and level 99. Tiers open in order. The "capstone on tier III" condition of IV is not checked. No
+  authored quest sets `chapter_3` or `chapter_5` yet, so only tier I opens in play. `chapters.json` still names
+  `chapter_5` as the done flag of the 70–99 chapter, which the story opens after the capstone: the quests that
+  author the capstone have to settle that.
+- **Statue.** `WorldTier{tier}` anywhere in a town's safe area (the statue prop and the tier panel are not built; P29 shows the saved tier read-only). It is a transfer
+  to the same zone and position; the saved `world_tier` places the character. A saved `tier_unlocked` high-water mark,
+  written when the statue is used, keeps a tier open.
+- **Keys** (III+). Each avatar that earns an elite or boss kill rolls its tier's `key_*` and `scrap_*` chances. A key
+  names a dungeon **theme** (crypt or cave), not a site, has no level and 1–3 affixes, and sits in the character's
+  key ring (24 stacks of 99, saved in `journey`; a key that does not fit is lost). `UseKey` arms one; the next door
+  of that theme on tier III+ spends it and carries its affixes through the transfer to
+  `zone_instances.key_affixes`. A keyed door never joins an instance with other affixes or none; a party member
+  without a key joins any of the party's instances on its tier. A keyed dungeon fills 3 s after the first player:
+  4 monsters in each hall (`monster_rules.delves`) and the theme's boss. Its affixes add monster HP and elite
+  affixes, death patches, a grudge among elites, floor bursts or less healing, and `loot_bonus` raises magic find.
+  The key is spent when the door is used, so a transfer that fails loses it. Unkeyed dungeons are as before.
+- **Boss phases** are monster data (P23). `bosses.json` says which monsters are world or lair bosses. A boss kill in
+  a dungeon now raises `ClearDungeon` with the tier and the number of key affixes; it names no site, so an objective
+  that asks for one does not count it.
+- **World bosses.** The boss spawned by its event starts at one player's HP and grows by `hp_per_player` for each
+  player of its level range within 40 units, up to `max_players`; it never shrinks. A player who dealt
+  `contribution` of its final max HP gets loot, once per UTC day per boss (saved in `journey`); healing counts for
+  nothing. Every channel's zone runs the schedule, so each gets its own boss. `warn_min` before a scheduled start the
+  zone sends `BOSS_WARN` to everyone in it. **Not built:** the warning on `mmo:world` (that topic carries chat text
+  only, so a server-wide notice needs its own message type) and any on-screen notice in the web client. A boss
+  spawned for one player's quest is a plain boss. Levels follow the authored monsters (Inkwell 10, Grandmother Blot
+  22).
+- **Lairs.** `Summon{boss}` in town, on `tier_min` or higher, at the boss's level and with its materials (the
+  summoner pays). The summoner and up to 19 party members within 30 units who are in town too and meet the level go to
+  `lr:<zx>:<zz>:<boss>:<nonce>` (`zone_instances.kind` 6, mode 7, owned by the party): a dungeon terrain with the
+  boss alone. A minute after it dies everyone alive is sent to the overworld waystone, as `/enter` does for a
+  character saved inside. Each eligible player also rolls `unique_chance` for one more unique.
+- **Not authored or built:** the story's per-Study scrap kinds and sources (one `study_scrap` serves all four; the
+  Pumice takes four `sealed_corner`s of any Study and no Fair Hand's Nail), the named chase uniques and dyes, the
+  key affixes Bleed-Through, Fold and Ghost-Line, Damp's slow (Tide Line is a plain floor burst), and raid-boss role
+  checks.
 
 ---
 
@@ -1502,15 +1571,19 @@ Bound items (`items.bound`) never drop. A dropped item keeps its uid; its owner 
 
 ### 15.7 House wars and territory
 
-- Some zones are **territories** (`zones.json` `territory: true`): owner house stored in `zone_state`
-  (`territory.owner`, `territory.score`).
-- A weekly **war** world event per territory (schedule in content): the territory's areas switch to `war` policy,
-  capture points (`Interact` + hold) and kills give `EventScore` per house; the highest score at the end takes the
-  territory. The owner house gets a buff in that zone, house points for the cup (§11.4) and a share of the zone's
-  vendor and market tax (taken out of circulation otherwise, §13.8).
-- Wars run on every channel of the zone; scores are summed by the API from `zone.save` events (each channel saves
-  its score delta; the zone with `owner` election is done by the worker at the event end and published on
-  `mmo:world`).
+- Some zones are **territories** (`zones.json` `territory: {window, hooks}`): a level window of their own and up
+  to three capture points. The owner house is stored in `zone_state` under the key `territory`
+  (`owner`, summed `score`, the war that decided it).
+- A weekly **war** world event (`events.json` `war`) runs in every territory at once: its members (a house, a level
+  inside the window) fight under `war` policy across the whole territory, everyone else keeps the zone's own rules.
+  Capture points (`Interact` + hold), points held and kills score for the member's house; members also earn personal
+  `EventScore` tiers. The highest summed score takes the territory; a tie at the top goes to the holder when it is
+  one of the tied, and otherwise nobody takes it. The owner house gets a buff in that zone, house points for the cup
+  (§11.4) and a share of the zone's vendor and market tax (taken out of circulation otherwise, §13.8; **not built**:
+  §15.11).
+- Wars run on every channel of the zone; scores are summed by the API. Each channel reports **its totals so far**
+  (not deltas, so a lost or repeated job changes nothing) with the job `zones.war-score`; after the war a scheduled
+  worker job sums them, writes the owner and publishes it on `mmo:world`.
 
 ### 15.8 Duels and arena
 
@@ -1518,8 +1591,9 @@ Bound items (`items.bound`) never drop. A dropped item keeps its uid; its owner 
   countdown, ring of 20 units (leaving it loses), ends at 1 hp (no death, no penalty, no PK points).
 - **Arena**: matchmaking modes `arena1` (1v1), `arena2`, `arena3` in `rb_mod_matchmaking::domain::mode::MODES`
   (and the other mode tables). The match runs in an arena `ZoneRoom` (mode 8–10) with gear normalised to the
-  bracket's ilvl; result → `MatchResultSink` → `arena_ratings` (Elo, K = 32). The character leaves its zone with a
-  transfer and comes back to the same spot after the match.
+  arena's item level (`progression.json`); result → `arena.result` job → `arena_ratings` per team size (Elo,
+  K = 32). A matched player takes a character in with `POST /v1/mmo/arena/enter {characterId, matchId}`; the room
+  saves nothing, so `/enter` afterwards finds the character where it left.
 
 ### 15.9 Persistence of PK data
 
@@ -1537,9 +1611,9 @@ zone, lawful, reason) through the save job (§4.4).
   waystone ring, a `safe` content area) is `safe`; then a running event's area, a content area's `pvp`, the content
   zone's `pvp`; else `normal`. Hearthmere (`ow:0:0`) is `safe`; Hoarwood's `standing_stones` area is `war`.
 - **War:** two players of different houses can always hurt each other, Peace included, and their kills give no
-  points and no death penalty. Arena pairs by the same rule until P28 builds arena teams.
+  points and no death penalty. Arena matches pair the two sides (P28, §15.11).
 - **Faction mode** needs a house (`QuestLog::house`); the guild table uses the guild id the ticket gives
-  (`guild_house` is `NONE` until guilds pick a house, P28).
+  (`guild_house` is the guild's declared house since P28).
 - **Mode switches:** in a safe area every switch is instant and skips the cooldown. Peace → combat channels 10 s
   (`PkMode` event flags 1; taking damage cancels it, flags 2); combat → Peace is refused (`ENGAGED`) inside 60 s of
   the last PvP hit or while flagged. Below level 20 a saved combat mode loads as Peace.
@@ -1566,6 +1640,50 @@ zone, lawful, reason) through the save job (§4.4).
   either side. Saved in `pk_vendettas` (`VendettaDto`), restored through `PvpRestore`.
 - **Heal gate (P7):** a recompile that raises max life adds the difference to hp only when the avatar is not engaged
   (aggressor, a PvP hit in the last 60 s, or a duel fight), so a gear swap is no free heal in PvP.
+
+### 15.11 As built (P28)
+
+- **Content (format 10).** `zones.json` `territory {window [min, max], hooks [[x, z] from the zone centre]}` on the
+  story's 15 territories; one `events.json` row `the_hanging` (`war`, Sunday 13:00 UTC, one hour, all 15 places,
+  each on a zone-shaped `wall_<zone>` area); `houses.json` `holding` (a status per house); `progression.json` `cup`
+  (points per quest, event tier, rift, war kill) and `arena` (item level, wait, countdown, fight).
+- **War (`zone::systems::quests::war`).** It is the P23 run of a `war` event. A channel made while the war is on
+  starts it at its scheduled minute, so every channel has the same war key. A capture is `Quest(Use {object:
+  banner})` within `radius` of a point, then `capture_s` standing there; any hit breaks it. A capture scores
+  `capture_pts` only when the point was unheld or held `retake_s`, and at most once per `cooldown_s`; a point held a
+  full minute scores `hold_pts`; a kill of another house scores `kill_pts` unless that victim scored within
+  `victim_s`; all points at the end score `full_pts`. Personal tiers use the event's `scoring`. Quest events
+  `CAPTURE` (21) and `CAPTURED` (22) report the steps.
+- **Policy** is by membership, not place: `pvp::policy` is `war` for a member of a running war (outside safe
+  spots), so P27's rules apply to them alone.
+- **Reports.** A room sends `ZoneEffect::WarScore` at most every 10 s, when the war ends and when it closes. The
+  node queues `zones.war-score` (`territory_wars`, `territory_war_scores`, one row per room, replaced by a higher
+  `seq`). `zones.war-settle` (every 30 s) settles wars 90 s after their end in one transaction: the `zone_state`
+  `territory` row (fenced by the war's minute) and the cup award (`house_cup_awards`, once per war). Then it writes
+  `mmo:territory:<realm>:<zone_key>` and publishes the same `TerritoryDto` on `mmo:world`. A report that arrives
+  after settlement is dropped.
+- **Owner in the rooms.** A node subscribed to `mmo:world` passes a new owner to its rooms
+  (`SocialCtl::Territory`); each join also reads the cache key, which placement rewrites from the database. In the
+  territory, members of the owner house carry its `holding` status (Sepia 5 % less damage taken, Graphite +3 %
+  critical chance, Chalk +5 % move speed). Status ids above 15 are not on the entity wire, so others do not see an
+  icon. `GET /v1/mmo/territories?realm=` lists the holders.
+- **House cup.** A finished quest, an event tier, a cleared rift and a scoring war kill add to the character's own
+  points: the save carries `cup_points`, applied to `character_houses.points`. Standings add the war awards. A rise
+  of reputation still adds its amount (P23).
+- **Guild house.** The lease carries the guild's declared house (`CharacterDto.guild_house`), so §15.1's Guild mode
+  clause is in force.
+- **Arena.** Matchmaking writes a zone spec (`ar:<players per side>`, kind 3) for a formed match; roster slot `i`
+  plays on side `i % 2`. The room (`ZoneConfig::arena`, a dungeon layout) admits only the roster, and nobody anew
+  once the fight is on. It waits 30 s (a side missing then: no match, no rating), counts down 5 s, and fights until a
+  side has nobody standing or 300 s pass (then more standing, then more life, else a draw). One life; no doors; worn
+  items at item level 60 without upgrades. **Nothing is saved**: no save, trade pair or handoff leaves the room. A
+  rated result is queued as `arena.result` (idempotent by match id); a side is rated at its mean.
+  `/mmo/arena/enter` asks for level 20.
+- **Not built:** the vendor and market tax share (the market's tax is a realm-wide sink with no house treasury, and
+  vendors levy none: it needs a design); the season-end cup reward and reset (P26); arena and war UI, and a war
+  score on screen (a later UI task: `ZoneWorld::war_report` and `war_points` are not on the wire); the story's
+  Keeper, war channels with a `pve` channel for the rest, respawn outside the zone, the winner's extra reputation
+  and title, per-Studio holding flavours (spawns, repair, ghost-shops) and Circle emblems.
 
 ---
 
@@ -1611,12 +1729,43 @@ overflow forces a save).
 
 The worker computes per character per hour: xp/h, gold/h, items/h, kills/h, PvP kills per victim pair, gold
 received from trades. Thresholds (per level band) raise admin flags; `pk_kills` pairs that repeat ≥ 5 times in 24 h
-with alternating winners mark kill trading (rewards withheld). The audit log (`rb_infra_audit`) gets GM actions,
-legendary drops, trades above a value, sanctions.
+with alternating winners mark kill trading (flagged for an admin; nothing is withheld automatically). The audit log
+(`rb_infra_audit`) gets GM actions, legendary drops, trades above a value, sanctions.
 
 ### 16.5 Bots and automation
 
 Out of scope for detection beyond rate limits and the hourly stats; captcha-like checks are not planned.
+
+**As built (P31, rate buckets and flags).** `crates/game/room/src/zone/guard.rs` keeps one GCRA bucket per action
+class and avatar slot, counted in ticks and kept across a reconnect (rate per second / burst): cast 10/15, evade 3/5,
+potion 3/5, pick up 10/15, move-target-stop 12/24, interact (and any other op) 6/12, items (inventory, vendor, craft,
+progression, mail) 10/30, social (trade, PK, market) 6/18. The cap of 4 actions a tick stays. These bound how often
+a client may ask; cooldowns, range and ownership stay in the sim. `zone_action_rejected_total{shard,reason}` has
+`rate_cast`, `rate_evade`, `rate_potion`, `rate_pickup`, `rate_move`, `rate_interact`, `rate_items`, `rate_social`,
+`rate_tick`, `invalid`, `unsupported`, `input_flood` (inputs more than 60 ticks ahead, one per packet, or more than a
+tick drains) and `refused` (a sim `OpResult` other than ok; the sim's silent refusals, such as a cast on cooldown, are
+not counted). In one 60 s window, 30 refused actions raise `action_spam` and 100 refused inputs raise `input_flood`,
+each once a window; `refused` never counts toward a flag. The room sends the flag as job `characters.flag`.
+
+**As built (P31, hourly stats).** `apply_save` adds each save's gains to `character_hourly` (migration
+`20261129000400_characters_anticheat.sql`) in the save's transaction, by the hour of `saved_unix_ms`: xp and mastery
+xp (across a level up only the new level's xp, so a lower bound; levels are counted beside it), levels, gold without
+trade and mail gold, new item uids, kills, PvP kills and gold received in trades. Job `characters.hourly-review`
+(cron `10 * * * *`) checks finished hours (limits in `domain/review.rs`; xp, levels and gold by level band 1–19,
+20–39, 40+), flags `hourly_{xp,levels,gold,items,kills,pvp,trade_gold}`, flags both sides `kill_trading` (once a day
+per pair) and deletes rows older than 30 days. PvP kills per victim pair come from `pk_kills`, in the kill-trading
+check. Legendary drops (`character.legendary`) and saves with ≥ 10 000 trade gold (`character.trade_high`) are
+audit rows without an actor.
+
+**As built (P31, admin and GM).** Under `/v1/admin/characters` (`UserRead` to read, `AdminWrite` to change):
+`GET /flagged`, `GET /{id}/flags`, `POST /{id}/flags/review {upToId}`, `POST /{id}/gm/give {gold, items:[{base,
+ilvl}], reason}`, `POST /{id}/gm/teleport {x, z, reason}`, `POST /{id}/gm/kick {reason}`. Every change needs a reason
+(except review) and writes its audit row in the same transaction; with no audit log it is refused. Give sends one
+`gm` mail with gold (≤ 10 000 000) and up to a mail's worth of common items without affixes. Teleport needs an online
+character (409 `CHARACTER_OFFLINE`), moves it inside its current zone (the sim finds open ground) over pub/sub
+`mmo:gm:<character_id>`, and is delivered at most once. Kick closes the session with the `Banned` kick reason and
+does not block re-entry. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now
+audited (`social.sanction_created`, `social.sanction_lifted`). There is no admin UI.
 
 ---
 
@@ -1725,7 +1874,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
 | **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
 | **P21** | Mail and marketplace (done): sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
-| **P22** | Economy rollup: `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
+| **P22** | Economy rollup (done: §13.8): `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
 | **P23** | World events, dailies/weeklies, co-op and raid quests (done: §12.6c) | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |
 | **P24** | Endgame I: world tiers (statue, channels per tier, tier loot rules), dungeon keys and key affixes, boss phases as data, world bosses, boss lairs | `zone/systems/{zones,loot}.rs`, `content/{bosses,keys,tiers}.json`, `rb_mod_zones` | P19, P23 | sonnet / high |
 | **P25** | Rifts and ladders: rift instances, timer, progress, guardian, keystones, `rift.result` job, `ladder_entries`, ladder REST | `zone/systems/rift.rs`, `crates/modules/{zones,characters}`, `bins/worker` | P24 | sonnet / high |

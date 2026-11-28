@@ -15,6 +15,7 @@ mod engine;
 mod events;
 mod instances;
 pub mod log;
+mod war;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::ids::{EventId, ItemBaseId, QuestId, ZoneId};
@@ -33,8 +34,8 @@ pub use dialogue::DialogueView;
 pub use events::EventRun;
 pub use instances::{INSTANCES, Instance, InstanceKind};
 pub use log::{
-    AvatarBits, Fill, FlagBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
-    SlotState, TitleBits,
+    AvatarBits, BOSS_CLAIMS, BossClaim, Fill, FlagBits, KEY_SLOTS, KEY_STACK, KeyRing, KeySlot,
+    QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer, SlotState, TitleBits, day_of,
 };
 
 /// Quest events kept per tick (§12.5); more are counted in [`Quests::dropped`].
@@ -126,6 +127,15 @@ pub mod quest_code {
     pub const FLAG: u32 = 19;
     /// A puzzle step: `a` the step, `b` 1 if right.
     pub const PUZZLE: u32 = 20;
+    /// A war capture began (`other` the war's quest, `a` the point).
+    pub const CAPTURE: u32 = 21;
+    /// A point was taken (`a` the point, `b` 1 when the capture scored).
+    pub const CAPTURED: u32 = 22;
+    /// A dungeon key dropped (§14.2): `a` its theme, `b` its affix mask.
+    pub const KEY: u32 = 23;
+    /// A world boss starts soon (`actor` NONE, `other` its event's quest): `a` its
+    /// `bosses.json` row, `b` the minutes left.
+    pub const BOSS_WARN: u32 = 24;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).
@@ -299,6 +309,10 @@ pub struct Quests {
     pub(crate) bases_by_slot: Vec<Vec<ItemBaseId>>,
     /// Per avatar this tick: [`FELL`] and [`EVADED`] (cargo).
     pub(crate) fell: Vec<u8>,
+    /// The territory of this zone and its war (P28).
+    pub(crate) war: war::WarState,
+    /// Per avatar: house cup points not yet taken by a save (§11.4).
+    pub(crate) cup: Vec<u32>,
 }
 
 pub(crate) const FELL: u8 = 1;
@@ -370,6 +384,8 @@ impl Quests {
             bounty_quest,
             bases_by_slot,
             fell: vec![0; na],
+            war: war::WarState::new(),
+            cup: vec![0; na],
         }
     }
 
@@ -432,6 +448,9 @@ pub(crate) fn pvp_policy(
             continue;
         }
         if let Some(d) = w.db.events.get(usize::from(r.event))
+            // A war fights by membership (`war_fighting`), not by place: a visitor to the
+            // territory keeps the zone's own rules.
+            && d.war.is_none()
             && let Some(p) = d.pvp
             // The run's own area in this zone (P23); an event instance has none and is the
             // event's from wall to wall.
@@ -454,6 +473,56 @@ pub(crate) fn pvp_policy(
         .zone
         .and_then(|z| w.db.zones.get(z.index()))
         .map(|d| d.pvp)
+}
+
+pub use war::{Hook, NO_HOUSE, WarReport};
+
+/// Avatar `a` fights in the house war on this territory (P28).
+pub(crate) fn war_fighting(w: &ZoneWorld, a: usize) -> bool {
+    war::fighting(w, a)
+}
+
+/// A hit on avatar `a` breaks its war captures.
+pub(crate) fn war_damaged(w: &mut ZoneWorld, a: usize) {
+    war::damaged(w, a);
+}
+
+pub(crate) fn set_territory_owner(w: &mut ZoneWorld, owner: Option<u8>) {
+    w.quests.war.owner = owner.unwrap_or(NO_HOUSE);
+}
+
+pub(crate) fn territory_owner(w: &ZoneWorld) -> Option<u8> {
+    Some(w.quests.war.owner).filter(|o| *o != NO_HOUSE)
+}
+
+pub(crate) fn war_report(w: &ZoneWorld) -> Option<WarReport> {
+    war::report(w)
+}
+
+pub(crate) fn war_points(w: &ZoneWorld) -> &[Hook] {
+    war::points(w)
+}
+
+/// `points` house cup points for avatar `a`'s house (§11.4); a character without a house earns
+/// none.
+pub(crate) fn earn_cup(w: &mut ZoneWorld, a: usize, points: u16) {
+    if war::house(w, a) != NO_HOUSE
+        && let Some(c) = w.quests.cup.get_mut(a)
+    {
+        *c = c.saturating_add(u32::from(points));
+    }
+}
+
+pub(crate) fn take_cup_points(w: &mut ZoneWorld, slot: u16) -> u32 {
+    w.quests
+        .cup
+        .get_mut(usize::from(slot))
+        .map_or(0, core::mem::take)
+}
+
+/// This world is a world event's instance, whose bosses are not a dungeon's (P23).
+pub(crate) fn in_event_instance(w: &ZoneWorld) -> bool {
+    w.quests.event_instance.is_some()
 }
 
 /// This world is the instance of an `arena` event whose run is on.
@@ -507,11 +576,16 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
     q.last_pos[a] = (f32::MAX, f32::MAX);
     q.touched[a] = 0;
     q.fell[a] = 0;
+    q.cup[a] = 0;
     q.listen_dirty = true;
 }
 
 /// The avatar left: its instances end, its world-event scores go, its quest spawns despawn.
 pub(crate) fn forget(w: &mut ZoneWorld, a: usize) {
+    war::damaged(w, a);
+    if let Some(c) = w.quests.cup.get_mut(a) {
+        *c = 0;
+    }
     instances::forget_owner(w, a as u16);
     events::forget(w, a);
     act::despawn_owned(w, a as u16, NONE);
@@ -555,6 +629,7 @@ pub(crate) fn set_zone(w: &mut ZoneWorld, zone: ZoneId) {
     areas::resolve(w, zone);
     act::place_npcs(w, zone);
     events::load(w, zone);
+    war::set_zone(w, zone);
     for a in 0..w.quests.last_pos.len() {
         w.quests.last_pos[a] = (f32::MAX, f32::MAX);
     }
@@ -636,6 +711,10 @@ pub(crate) fn set_event_instance(w: &mut ZoneWorld, event: EventId, opens_min: u
 
 /// A quest event from another system (dungeon or rift cleared, crafted, PvP kill).
 pub(crate) fn external(w: &mut ZoneWorld, e: QuestEvent) {
+    if e.kind == Ev::RiftCleared {
+        let pts = w.db.progression.cup.rift;
+        earn_cup(w, usize::from(e.subject), pts);
+    }
     if e.kind != Ev::Second {
         push(w, e);
     }
@@ -655,8 +734,9 @@ pub fn run(w: &mut ZoneWorld) {
         engine::op(w, a as usize, op);
     }
     w.quests.ops.clear();
-    // 3. Instances: escorts walk, plates and quizzes, defend waves.
+    // 3. Instances: escorts walk, plates and quizzes, defend waves; war captures.
     instances::run(w);
+    war::tick(w);
     // 4. Once a second: timers, fail conditions, the event scheduler.
     w.quests.second += 1;
     let second = w.quests.second >= w.cfg.tick_hz;
@@ -664,6 +744,7 @@ pub fn run(w: &mut ZoneWorld) {
         w.quests.second = 0;
         engine::each_second(w);
         events::schedule(w);
+        war::holding(w);
     }
     // 5. Events × listeners, then the touched stages. Finishing a stage writes events of its
     //    own (a turn-in, goods taken): a few rounds settle them in the same tick.
@@ -716,6 +797,7 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
     for r in &q.runs {
         h.u32(u32::from(r.running) | u32::from(r.stage) << 8);
     }
+    war::hash_state(h, w);
     h.u32(q.world_flags.count());
     for c in q.world_counters {
         h.u32(u32::from(c));

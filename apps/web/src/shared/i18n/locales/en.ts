@@ -243,6 +243,10 @@ export const en = {
   'map.spot.level': 'Level {lo}–{hi}',
   'map.you': 'You',
   'map.none': 'No training spots here.',
+  'zone.refused.tierLocked': 'World tier {tier} is not open to you here.',
+  'zone.refused.noStatue': 'Stand in a town to do that.',
+  'zone.refused.badKey': 'You cannot use that key here. Keys work from world tier III.',
+  'zone.refused.noMaterial': 'You lack the materials to summon it.',
   // PK (mmo.md §15, P27)
   'pk.mode.peace': 'Training',
   'pk.mode.party': 'Party',

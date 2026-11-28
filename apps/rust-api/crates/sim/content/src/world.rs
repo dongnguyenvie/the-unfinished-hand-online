@@ -51,6 +51,24 @@ pub struct ZoneDef {
     /// points decay faster and the way out waits for the sentence. At most one zone sets it.
     #[serde(default)]
     pub jail: bool,
+    /// The zone is a territory the houses fight over (mmo.md §15.7, P28).
+    #[serde(default)]
+    pub territory: Option<TerritoryDef>,
+}
+
+/// Academy houses (mmo.md §11.4, §20.2): the rows of `houses.json`, in id order.
+pub const HOUSES: usize = 3;
+/// Capture points a territory can hold.
+pub const MAX_HOOKS: usize = 3;
+
+/// What makes a zone a territory (mmo.md §15.7).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TerritoryDef {
+    /// `[min, max]` character level that joins its war: each territory has its own bracket.
+    pub window: [u8; 2],
+    /// The capture points of its war (the story's Hooks), `[x, z]` from the zone's centre.
+    pub hooks: Vec<[f32; 2]>,
 }
 
 /// One row of `xp_scale.json` (mmo.md §13.1, the grind's tuning knob): monsters of levels
@@ -338,6 +356,8 @@ pub struct HouseDef {
     pub color: crate::common::Rgb,
     /// The faction-mode level that opens the choice.
     pub min_level: u8,
+    /// The status a member of the house carries in a territory the house holds (§15.7).
+    pub holding: crate::ids::StatusId,
 }
 
 /// A story chapter (mmo.md §13.9). Finishing it sets its flag, which opens the next ring.
@@ -412,6 +432,8 @@ pub struct Progression {
     pub rested: RestedRules,
     pub respec: RespecRules,
     pub meditation: MeditationRules,
+    pub cup: CupRules,
+    pub arena: ArenaRules,
     /// Filled by the compiler: index `m` is the xp from mastery level `m` to `m + 1`
     /// (`round(xp_to_next(level_cap) · growth^m)`), for `m < mastery.cap`.
     #[serde(default)]
@@ -420,6 +442,35 @@ pub struct Progression {
     /// level-`l` monster (index 0 unused).
     #[serde(default)]
     pub monster_xp_scale: Vec<f32>,
+}
+
+/// House cup points a character earns for its house (mmo.md §11.4). Reputation rises add their
+/// own amount on top.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CupRules {
+    /// A finished quest.
+    pub quest: u16,
+    /// A world event in which the member reached a score tier.
+    pub event: u16,
+    /// A cleared rift.
+    pub rift: u16,
+    /// A lawful kill of another house during a war.
+    pub war_kill: u16,
+}
+
+/// Arena matches (mmo.md §15.8).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ArenaRules {
+    /// Every worn item fights at this item level, without upgrades.
+    pub ilvl: u16,
+    /// How long the room waits for the rostered players.
+    pub wait_s: u16,
+    pub countdown_s: u16,
+    /// A fight undecided after this long goes to the side with more standing, else with more
+    /// life left.
+    pub fight_s: u16,
 }
 
 impl Progression {

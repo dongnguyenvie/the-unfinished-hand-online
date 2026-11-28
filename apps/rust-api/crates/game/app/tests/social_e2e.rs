@@ -225,6 +225,7 @@ impl RoomDirectory for ZoneDirectory {
                 channel: 1,
                 kind: 0,
                 world_seed: WORLD_SEED,
+                key_affixes: Vec::new(),
             }),
         }))
     }
@@ -429,6 +430,7 @@ fn character(id: &str, user: &str, name: &str, epoch: u64) -> CharacterDto {
         vendettas: Vec::new(),
         party_id: None,
         guild_id: None,
+        guild_house: None,
         reputation: 0,
         guild_rank: 0,
         mail: Vec::new(),

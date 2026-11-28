@@ -1,0 +1,59 @@
+[
+  {
+    "id": "overdraw",
+    "loot_bonus": 0.2,
+    "effect": { "overdraw": { "hp_mul": 1.25, "affixes": 1 } }
+  },
+  {
+    "id": "scorch",
+    "loot_bonus": 0.15,
+    "effect": {
+      "death_patch": { "on": "elite", "r": 2.4, "life_s": 4.0, "mult": 0.35, "element": "fire" }
+    }
+  },
+  {
+    "id": "damp",
+    "loot_bonus": 0.1,
+    "effect": {
+      "death_patch": { "on": "any", "r": 1.6, "life_s": 5.0, "mult": 0.2, "element": "shadow" }
+    }
+  },
+  {
+    "id": "grudge",
+    "loot_bonus": 0.15,
+    "effect": { "grudge": { "r": 12.0, "atk_mul": 1.25, "speed_mul": 1.2 } }
+  },
+  {
+    "id": "foxing",
+    "loot_bonus": 0.15,
+    "effect": {
+      "floor_bursts": {
+        "every_s": 9.0,
+        "warn_s": 3.0,
+        "count": 2,
+        "r": 2.2,
+        "mult": 1.2,
+        "element": "poison"
+      }
+    }
+  },
+  {
+    "id": "tide_line",
+    "loot_bonus": 0.15,
+    "effect": {
+      "floor_bursts": {
+        "every_s": 60.0,
+        "warn_s": 3.0,
+        "count": 6,
+        "r": 4.5,
+        "mult": 1.6,
+        "element": "frost"
+      }
+    }
+  },
+  {
+    "id": "erasure",
+    "loot_bonus": 0.2,
+    "effect": { "erasure": { "heal_cut": 0.4 } }
+  }
+]

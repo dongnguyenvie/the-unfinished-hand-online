@@ -4,19 +4,22 @@
 //!
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
 //! vendor, trade, progress); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in,
-//! board) and `Interact` on an NPC (a talk); P12 adds `Travel`, P27 `Pvp`. `MoveTo`, `Respawn`, `Emote` and
-//! `Interact` on anything else answer `Unsupported` until their phases (P11).
+//! board) and `Interact` on an NPC (a talk); P12 adds `Travel`, P27 `Pvp`, P24 `WorldTier`, `UseKey` and
+//! `Summon`. `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else answer `Unsupported` until their
+//! phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
+use rb_sim_content::endgame::TIERS;
 use rb_sim_content::ids::{AspectId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::tree::NodeIndex;
 use rb_sim_world::zone::systems::crafting::CraftOp;
+use rb_sim_world::zone::systems::endgame::{EndgameOp, NO_KEY};
 use rb_sim_world::zone::systems::mail::MailOp;
 use rb_sim_world::zone::systems::market::MarketOp;
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
-use rb_sim_world::zone::systems::quests::QuestOp;
+use rb_sim_world::zone::systems::quests::{KEY_SLOTS, QuestOp};
 use rb_sim_world::zone::systems::trade::TradeOp;
 use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
 use rb_sim_world::zone::{
@@ -227,6 +230,18 @@ pub enum ActionOp {
     /// Open the stock of the vendor `npc` (wire id) in the gear messages; `0xFFFF` closes it (P29).
     Shop {
         npc: u16,
+    },
+    /// Pick world tier 1..4 at a town statue: a transfer to the same zone on it (P24).
+    WorldTier {
+        tier: u8,
+    },
+    /// Arm key `slot` of the key ring for the next dungeon door, or 255 to put it away (P24).
+    UseKey {
+        slot: u8,
+    },
+    /// Summon the lair of boss row `boss` (`content/bosses.json`) in a town (P24).
+    Summon {
+        boss: u16,
     },
 }
 
@@ -756,6 +771,19 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 },
             })
         }
+        ActionOp::WorldTier { tier } => {
+            if !(1..=TIERS).contains(&tier) {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Endgame(EndgameOp::Tier(tier))
+        }
+        ActionOp::UseKey { slot } => {
+            if slot != NO_KEY && usize::from(slot) >= KEY_SLOTS {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Endgame(EndgameOp::UseKey(slot))
+        }
+        ActionOp::Summon { boss } => ZoneCommandKind::Endgame(EndgameOp::Summon(boss)),
         ActionOp::Shop { .. }
         | ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }

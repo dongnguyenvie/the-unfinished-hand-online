@@ -11,9 +11,9 @@ use rb_game_ticket::directory::{
     zone_pending_key, zone_skip_key,
 };
 use rb_game_ticket::mmo::{
-    CHAR_TTL_S, CharacterDto, CharacterSaveDto, KICK_REPLACED, TRANSFER_TTL_S, TransferDto,
-    ZONE_STATE_TTL_S, ZoneStateDto, char_key, hand_key, kick_channel, online_account_key,
-    transfer_key, zone_state_key,
+    CHAR_TTL_S, CharacterDto, CharacterSaveDto, KICK_REPLACED, TERRITORY_TTL_S, TRANSFER_TTL_S,
+    TerritoryDto, TransferDto, WORLD_CHANNEL, ZONE_STATE_TTL_S, ZoneStateDto, char_key, hand_key,
+    kick_channel, online_account_key, territory_key, transfer_key, zone_state_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_pubsub::PubSub;
@@ -164,6 +164,23 @@ impl ZoneDirectory for CacheZoneDirectory {
         self.put(&transfer_key(token), t, TRANSFER_TTL_S).await
     }
 
+    async fn spec(&self, match_id: &str) -> Result<Option<MatchSpecDto>, AppError> {
+        self.json(&match_key(match_id)).await
+    }
+
+    async fn put_territory(&self, t: &TerritoryDto) -> Result<(), AppError> {
+        self.put(&territory_key(t.realm, &t.zone_key), t, TERRITORY_TTL_S)
+            .await
+    }
+
+    async fn publish_territory(&self, t: &TerritoryDto) -> Result<(), AppError> {
+        let json = serde_json::to_vec(t).map_err(AppError::internal)?;
+        self.pubsub
+            .publish(WORLD_CHANNEL, &json)
+            .await
+            .map_err(AppError::internal)
+    }
+
     async fn put_zone_state(&self, state: &ZoneStateDto) -> Result<(), AppError> {
         self.put(
             &zone_state_key(state.realm, &state.zone_key),
@@ -247,6 +264,15 @@ impl ServerPicker for CacheServerPicker {
             public_url: s.public_url.clone(),
         }))
     }
+
+    async fn url_of(&self, server_id: &str) -> Result<Option<String>, AppError> {
+        Ok(self
+            .statuses()
+            .await?
+            .iter()
+            .find(|s| s.server_id == server_id)
+            .map(|s| s.public_url.clone()))
+    }
 }
 
 #[cfg(test)]
@@ -314,6 +340,7 @@ mod tests {
             min_level: 1,
             party: None,
             skip_instance: None,
+            key_affixes: Vec::new(),
         };
         let tok = "ab".repeat(16);
         assert_eq!(d.take_transfer(&tok).await.unwrap(), None);

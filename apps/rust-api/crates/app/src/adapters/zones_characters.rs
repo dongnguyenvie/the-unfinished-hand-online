@@ -11,7 +11,7 @@ use rb_mod_characters::app::SaveOutcome;
 use rb_mod_zones::app::{CharacterLeases, CharacterSaveDto, Lease};
 use uuid::Uuid;
 
-use super::CharactersSocial;
+use super::{CharactersAdmin, CharactersSocial};
 
 pub struct ZonesCharacters {
     provider: CharactersProvider,
@@ -20,7 +20,11 @@ pub struct ZonesCharacters {
 impl ZonesCharacters {
     pub fn new(deps: &Deps) -> Self {
         Self {
-            provider: CharactersProvider::with_social(deps, Arc::new(CharactersSocial::new())),
+            provider: CharactersProvider::with_social(
+                deps,
+                Arc::new(CharactersSocial::new()),
+                Arc::new(CharactersAdmin::new(deps)),
+            ),
         }
     }
 }

@@ -3,10 +3,12 @@
 
 mod errors;
 mod place;
+mod war;
 
 pub use errors::ZonesError;
 pub use place::{Candidate, pick};
 use rb_game_ticket::mmo::{TRANSFER_TOKEN_BYTES, ZoneEntryDto, ZoneKey};
+pub use war::{HOUSE_KEYS, SCORE_MAX, SETTLE_GRACE_S, cup_winner, winner};
 
 /// Game mode ids of the zone rooms (mmo.md §6.1): overworld, dungeon, raid.
 pub const ZONE_MODE: u16 = 5;
@@ -16,7 +18,11 @@ pub const RAID_MODE: u16 = 7;
 pub const KIND_OVERWORLD: u8 = 0;
 pub const KIND_DUNGEON: u8 = 1;
 pub const KIND_RAID: u8 = 2;
+pub const KIND_ARENA: u8 = 3;
+/// The level an arena asks for (PvP opens at 20, §15.2).
+pub const ARENA_MIN_LEVEL: u16 = 20;
 pub const KIND_JAIL: u8 = 4;
+pub const KIND_LAIR: u8 = 6;
 pub const KIND_EVENT: u8 = 7;
 
 /// The instance whose world flags and counters are saved (§5.4): channel 1 of world tier 1.
@@ -64,6 +70,10 @@ pub fn class_of(key: &str) -> Option<ZoneClass> {
         }
         // The jail reuses dungeon mode 6 (P27): instances of five, as many as it takes.
         ZoneKey::Jail => (KIND_JAIL, DUNGEON_MODE, DUNGEON_SOFT_CAP),
+        // Matchmaking makes arena rooms; placement never does.
+        ZoneKey::Arena { .. } => return None,
+        // A boss lair takes a party or a raid group (§5.2).
+        ZoneKey::Lair { .. } => (KIND_LAIR, RAID_MODE, RAID_SOFT_CAP),
     };
     Some(ZoneClass {
         kind,
@@ -74,7 +84,8 @@ pub fn class_of(key: &str) -> Option<ZoneClass> {
 
 /// Where `/enter` puts a character saved in `saved`, and where in it: an overworld zone as
 /// saved (`None`: the saved position); a dungeon or raid at the door of its overworld site
-/// (an instance belongs to its party and does not outlive it, §7.1); an event instance at the
+/// (an instance belongs to its party and does not outlive it, §7.1); an event instance or a
+/// boss lair at the
 /// waystone of its overworld zone; the jail at its entrance (P27); any other key at the start
 /// zone's waystone.
 pub fn enter_target(saved: &str) -> (String, Option<ZoneEntryDto>) {
@@ -84,12 +95,14 @@ pub fn enter_target(saved: &str) -> (String, Option<ZoneEntryDto>) {
             ZoneKey::Overworld { zx, zz }.to_string(),
             Some(ZoneEntryDto::Door { site }),
         ),
-        Some(ZoneKey::Event { zx, zz, .. }) => (
+        Some(ZoneKey::Event { zx, zz, .. } | ZoneKey::Lair { zx, zz, .. }) => (
             ZoneKey::Overworld { zx, zz }.to_string(),
             Some(ZoneEntryDto::Waystone),
         ),
         // A sentence outlives the session (mmo.md §15.6): back into the jail's entrance.
         Some(ZoneKey::Jail) => (saved.to_owned(), Some(ZoneEntryDto::Start)),
+        // Never saved: an arena room saves nothing.
+        Some(ZoneKey::Arena { .. }) => (START_ZONE.to_owned(), Some(ZoneEntryDto::Waystone)),
         None => (START_ZONE.to_owned(), Some(ZoneEntryDto::Waystone)),
     }
 }
@@ -99,6 +112,20 @@ pub fn valid_token(t: &str) -> bool {
     t.len() == TRANSFER_TOKEN_BYTES
         && t.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// The most affixes one dungeon key carries (§14.2).
+const KEY_AFFIX_MAX: usize = 3;
+
+/// The key affixes of a transfer into `zone_key`: only a dungeon or raid takes a key, of one
+/// to [`KEY_AFFIX_MAX`] content keys. Anything else is no key.
+pub fn key_affixes_of<'a>(zone_key: &str, keys: &'a [String]) -> &'a [String] {
+    let dungeon = matches!(ZoneKey::parse(zone_key), Some(ZoneKey::Dungeon { .. }));
+    let ok = keys.len() <= KEY_AFFIX_MAX
+        && keys.iter().all(|k| {
+            (1..=32).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        });
+    if dungeon && ok { keys } else { &[] }
 }
 
 /// World tier 1..=4 from the saved value (0 is a fresh character: tier 1).
@@ -124,6 +151,10 @@ mod tests {
         assert_eq!(
             class_of("rd:1:0:2:0").map(|c| c.soft_cap),
             Some(RAID_SOFT_CAP)
+        );
+        assert_eq!(
+            class_of("lr:0:0:2:30000").map(|c| (c.kind, c.mode)),
+            Some((KIND_LAIR, RAID_MODE))
         );
         assert_eq!(class_of("ow:1"), None);
         assert_eq!(class_of("dg:crypt:1"), None);

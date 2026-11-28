@@ -1,14 +1,23 @@
-//! Character rules without IO: names, the starter kit, save validation and errors.
+//! Character rules without IO: names, the starter kit, save validation, GM gifts, the hourly
+//! review's thresholds and errors.
 
+pub mod arena;
+pub mod economy;
 pub mod errors;
+pub mod gm;
 pub mod market;
 pub mod name;
+pub mod review;
 pub mod save;
 pub mod starter;
 
+pub use arena::{START_RATING, elo_change};
+pub use economy::{EconomyRow, Flow, RealmTotals, flow_of, totals};
 pub use errors::CharactersError;
+pub use gm::{GiftItem, gift_items, validate_gift};
 pub use market::{claim_matches, listing_fee, strip_claims, validate_market};
 pub use name::{NameError, name_key, normalize_name};
+pub use review::{HourGain, KILL_TRADE_RUN, TRADE_AUDIT_GOLD, alternating_run, over_limits};
 pub use save::{SaveError, strip_aborted, trade_entries, validate_pair, validate_save};
 pub use starter::{CLASSES, LOOKS, StarterClass, starter_items, starter_state};
 

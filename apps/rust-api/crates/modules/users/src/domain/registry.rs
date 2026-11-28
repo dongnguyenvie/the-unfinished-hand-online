@@ -88,6 +88,10 @@ pub const REGISTRY: &[DataFate] = &[
         fate: Fate::Purge("characters"),
     },
     DataFate {
+        table: "character_hourly",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
         table: "pk_kills",
         fate: Fate::Purge("characters"),
     },
