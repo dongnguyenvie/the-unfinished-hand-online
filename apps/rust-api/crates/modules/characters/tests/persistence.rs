@@ -1173,3 +1173,56 @@ async fn saves_enter_the_level_race_and_the_mastery_board() {
         assert_eq!((rows[0].character_id, rows[0].score), (id, score));
     }
 }
+
+/// P26: item uids from block 2^23 on are 2^63 or more and do not fit bigint. They are stored as
+/// their 64 bits and read back exactly: the starter kit of a new character at the boundary blocks
+/// (2^23 and the last block, 2^24 - 1) round-trips through the insert, the export, a save that
+/// moves the items and the ledger, and `item_uid_u64` reads the stored value.
+#[tokio::test]
+async fn item_uids_at_the_bigint_boundary_round_trip() {
+    use rb_game_ticket::mmo::{UID_BLOCK_MAX, item_uid};
+    for block in [1u64 << 23, UID_BLOCK_MAX] {
+        let Some(rig) = Rig::new().await else { return };
+        let want = [item_uid(block, 1).unwrap(), item_uid(block, 2).unwrap()];
+        assert!(want[0] > i64::MAX as u64);
+        // These uids are fixed: drop the rows of an earlier run of this test.
+        for u in want {
+            let sql = format!("DELETE FROM items WHERE uid = {}", rb_mod_characters::infra::uid_db(u));
+            rb_kernel_testkit::exec(&rig.db, &sql, &[]).await;
+        }
+        rig.cache
+            .set(UID_BLOCK_KEY, (block - 1).to_string().as_bytes(), Duration::ZERO)
+            .await
+            .unwrap();
+        let id = rig.warden().await;
+        let (items, _) = rig.cases.lease_view(rig.user, id).await;
+        let mut got: Vec<u64> = items.iter().map(|i| i.uid).collect();
+        got.sort_unstable();
+        assert_eq!(got, want, "block {block}");
+        let stored = rb_kernel_testkit::fetch_string(
+            &rig.db,
+            "SELECT string_agg(item_uid_u64(uid)::text, ',' ORDER BY item_uid_u64(uid)) \
+             FROM items WHERE owner_id = $1::uuid",
+            &[(&id.to_string()).into()],
+        )
+        .await;
+        assert_eq!(stored, format!("{},{}", want[0], want[1]));
+
+        // A save that moves both items to the bag and drops one into the stash keeps the uids.
+        let (e, _) = rig.lease(id, None).await;
+        let mut s = rig.save(id, e, 1).await;
+        for (k, it) in s.items.iter_mut().enumerate() {
+            it.place = Place::Bag;
+            it.slot = k as u16;
+        }
+        let mut j = s.items.remove(0);
+        j.place = Place::Stash;
+        j.slot = 3;
+        s.stash.push(j.clone());
+        assert_eq!(rig.cases.apply_save(&s).await.unwrap(), SaveOutcome::Applied);
+        let (items, stash) = rig.cases.lease_view(rig.user, id).await;
+        assert_eq!(stash.iter().map(|i| i.uid).collect::<Vec<_>>(), [j.uid]);
+        assert_eq!(items.len(), 1);
+        assert!(want.contains(&items[0].uid) && items[0].uid != j.uid);
+    }
+}
