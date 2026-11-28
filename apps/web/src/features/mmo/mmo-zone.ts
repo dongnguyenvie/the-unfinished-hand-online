@@ -972,6 +972,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       z: scene.player.z,
       entities: activeEntities.length,
       dead,
+      // Monsters and other players in view, for headless runs: slot, generation, where.
+      mobs: activeEntities
+        .filter((e) => e.kind === 'monster' || e.kind === 'player')
+        .map((e) => {
+          const s = entityToSlot.get(e) ?? -1;
+          return { slot: s, gen: Math.max(0, slotGen[s] ?? 0), kind: e.kind, x: e.x, z: e.z };
+        }),
       // The town folk in view, for headless runs: where each stands and what it is.
       npcs: activeEntities
         .filter((e) => e.kind === 'npc')
