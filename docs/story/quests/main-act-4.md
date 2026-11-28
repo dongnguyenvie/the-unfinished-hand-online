@@ -775,7 +775,7 @@ exists in both drafts.
 | --- | -------------------------- | ---------------------------- | ----- | ---------------------------- | ---------------------------------- | ----- |
 | 21  | `m7.21.last_light`         | Last Light                   | 63–64 | Last Light (the Scree)       | town intro; the masters argue      | 0.20L |
 | 22  | `m7.22.the_scree`          | Anchors                      | 64–65 | the Scree                    | interact under hazard              | 0.30L |
-| 23  | `m7.23.the_hands_stair`    | Both Drafts                  | 65–67 | the Hand's Stair             | explore, hold                      | 0.35L |
+| 23  | `m7.23.the_hands_stair`    | One Stair, Two Drafts        | 65–67 | the Hand's Stair             | explore, hold                      | 0.35L |
 | 24  | `m7.24.linnet_on_the_stair` | Linnet on the Stair         | 67–68 | the top flight (instance)    | Act IV first boss: the duel        | 0.60L |
 | 25  | `m7.25.the_margin`         | The Edge of the Page         | 68–69 | the Margin                   | the reveal                         | 0.45L |
 | 26  | `m7.26.aldo`               | Aldo                         | 70    | the Margin                   | cliffhanger; sets `chapter_4`      | 0.10L |
@@ -821,7 +821,7 @@ interrupted by damage) under telegraphed rockfalls while Scraper cairn-teams try
   rewards: { xp: 0.30L, glint: 600, items: [mat.lampblack ×2] }
 ```
 
-### m7.23 Both Drafts
+### m7.23 One Stair, Two Drafts
 
 The Hand's Stair (`ow:0:-3`, a territory): a staircase that was there in both drafts, so every step shows both,
 pencil over sanguine, and on some steps the two disagree (a step that is there in one and missing in the other: the
