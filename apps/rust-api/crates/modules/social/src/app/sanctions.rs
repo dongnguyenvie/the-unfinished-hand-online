@@ -3,16 +3,60 @@
 use std::time::Duration;
 
 use rb_kernel_core::AppError;
+use rb_kernel_db::Tx;
 use rb_mod_social_port::KickNotice;
+use serde_json::json;
 use uuid::Uuid;
 
-use super::{SanctionRow, UseCases, uuid_of};
+use super::{SanctionRow, StaffAction, UseCases, uuid_of};
 use crate::domain::{SanctionKind, SocialError};
 
 /// Default TTL for permanent mutes (365 days).
 const PERM_MUTE_TTL: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
+fn kind_name(kind: i16) -> &'static str {
+    if kind == SanctionKind::Mute as i16 {
+        "mute"
+    } else {
+        "ban"
+    }
+}
+
 impl UseCases {
+    /// The audit row of a sanction change, in its transaction: an error fails the change.
+    async fn audit_sanction(
+        &self,
+        tx: &mut Tx<'_>,
+        admin: Uuid,
+        action: &str,
+        row: &SanctionRow,
+    ) -> Result<(), AppError> {
+        let Some(audit) = &self.audit else {
+            return Err(AppError::internal("social: no audit log"));
+        };
+        let state = json!({
+            "kind": kind_name(row.kind),
+            "until": row.until.map(|t| t.to_rfc3339()),
+            "reason": row.reason,
+        });
+        let lifted = action.ends_with("lifted");
+        audit
+            .record(
+                tx,
+                StaffAction {
+                    actor_id: admin.hyphenated().to_string(),
+                    action: action.to_owned(),
+                    entity_type: "SocialSanction".to_owned(),
+                    entity_id: Some(row.id.hyphenated().to_string()),
+                    target_user_id: Some(row.user_id.hyphenated().to_string()),
+                    before: lifted.then(|| state.clone()),
+                    after: (!lifted).then_some(state),
+                    ..StaffAction::default()
+                },
+            )
+            .await
+    }
+
     pub async fn create_sanction(
         &self,
         admin_id: &str,
@@ -45,6 +89,8 @@ impl UseCases {
 
         let mut tx = self.db.begin().await?;
         self.store.insert_sanction(&mut tx, &row).await?;
+        self.audit_sanction(&mut tx, admin, "social.sanction_created", &row)
+            .await?;
         let char_ids = if kind_enum == SanctionKind::Ban {
             self.chars.list_user_character_ids(tx.conn(), user).await?
         } else {
@@ -95,12 +141,15 @@ impl UseCases {
         Ok(rows)
     }
 
-    pub async fn lift_sanction(&self, sanction_id: &str) -> Result<(), AppError> {
+    pub async fn lift_sanction(&self, admin_id: &str, sanction_id: &str) -> Result<(), AppError> {
+        let admin = uuid_of(admin_id, "admin")?;
         let id = uuid_of(sanction_id, "no such sanction")?;
         let mut tx = self.db.begin().await?;
         let Some(row) = self.store.delete_sanction(&mut tx, id).await? else {
             return Err(SocialError::NotFound("no such sanction").into());
         };
+        self.audit_sanction(&mut tx, admin, "social.sanction_lifted", &row)
+            .await?;
         tx.commit().await?;
         if row.kind == SanctionKind::Mute as i16 {
             let _ = self

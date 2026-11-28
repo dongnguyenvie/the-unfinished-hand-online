@@ -20,6 +20,7 @@ use crate::config::ModeSpec;
 use crate::outbox::Outbox;
 use crate::player::SessionParts;
 use crate::zone::config::{ARENA_PLAYERS, ZoneStateRecord};
+use crate::zone::guard::{FlagKind, RejectCounts};
 
 /// What a zone room knows of a character (§8.2): the sheet the rules run on (with the bag,
 /// the gear and the materials) and the saved values the zone changes. Built from a
@@ -253,6 +254,15 @@ pub enum ZoneEffect {
     },
     /// A rated arena match ended (§15.8).
     ArenaResult(ArenaOutcome),
+    /// A character whose client keeps sending what the room refuses (§16.3, P31): the node
+    /// files it as a `character_flags` row. At most once per kind and window.
+    Flag {
+        character_id: [u8; 16],
+        epoch: u64,
+        kind: FlagKind,
+        /// The rejections of the window so far, by [`Reject`](super::Reject).
+        counts: RejectCounts,
+    },
     /// The room closed (empty, or aborted); the last effect of a room.
     Closed,
 }
@@ -350,6 +360,12 @@ pub enum SocialCtl {
     /// The house holding this territory (§15.7), from `mmo:world` and at each join; `None`
     /// unheld.
     Territory { owner: Option<u8> },
+    /// `mmo:gm:<character_id>` (P31): a GM moves the character within this zone.
+    Teleport {
+        character_id: [u8; 16],
+        x: f32,
+        z: f32,
+    },
     /// `mmo:mail:<character_id>`: new mail for an online character, with its gold and items
     /// (P21): the room puts it into the avatar's mailbox.
     Mail {

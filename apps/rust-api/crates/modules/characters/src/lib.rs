@@ -3,8 +3,10 @@
 //! `characters.save`; `apply_save_pair` for trade commits, job `characters.save-pair`), the lease at zone entry for `rb_mod_zones`, the data export
 //! (`characters.json`), the account purge (`users.purged`), and the marketplace and mail (P21:
 //! settled by `apply_save`, browse REST, job `characters.market-expiry` every minute on the
-//! worker, `mmo:mail:<character_id>` notices), and the economy rollup (P22: job
-//! `characters.economy-daily` hourly on the worker, `economy_daily`).
+//! worker, `mmo:mail:<character_id>` notices), the economy rollup (P22: job
+//! `characters.economy-daily` hourly on the worker, `economy_daily`), and anti-cheat and ops
+//! (P31: job `characters.flag` from zone nodes, the hourly sums of `apply_save` and job
+//! `characters.hourly-review`, the admin's flagged list and the GM commands, all audited).
 //!
 //! Layout as every module: [`domain`] (no IO), [`app`] (one use case per file, ports),
 //! [`infra`] (sqlx, cache), [`http`] (one file per operation).
@@ -18,8 +20,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rb_game_ticket::mmo::{
-    ARENA_RESULT_JOB, ArenaResultDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB,
-    SAVE_PAIR_JOB,
+    ARENA_RESULT_JOB, ArenaResultDto, CharacterFlagDto, CharacterSaveDto, CharacterSavePairDto,
+    FLAG_JOB, SAVE_JOB, SAVE_PAIR_JOB,
 };
 use rb_infra_queue::{HandlerOptions, JobError};
 use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, QueueError};
@@ -32,6 +34,8 @@ pub const NAME: &str = "characters";
 
 /// Job and schedule of the market expiry (listings past 48 h, mail past 30 days).
 pub const MARKET_EXPIRY_JOB: &str = "characters.market-expiry";
+/// Job and schedule of the anti-cheat review (§16.4, P31).
+pub const HOURLY_REVIEW_JOB: &str = "characters.hourly-review";
 
 /// Job and schedule of the economy rollup (`economy_daily`, hourly).
 pub const ECONOMY_DAILY_JOB: &str = "characters.economy-daily";
@@ -71,6 +75,7 @@ pub fn use_cases(deps: &Deps) -> UseCases {
         deps.guards.clone(),
     )
     .with_mail_bus(Arc::new(infra::PubSubMailBus(deps.pubsub.clone())))
+    .with_gm_bus(Arc::new(infra::PubSubGmBus(deps.pubsub.clone())))
 }
 
 /// What other modules get from this one through `rb_app` adapters: the data export and the
@@ -87,10 +92,15 @@ impl CharactersProvider {
         }
     }
 
-    /// With party and guild membership: the lease of a zone entry needs them (P9).
-    pub fn with_social(deps: &Deps, social: Arc<dyn app::SocialMembership>) -> Self {
+    /// With party and guild membership: the lease of a zone entry needs them (P9). A lease
+    /// applies the handoff save, which writes the audit log (P31).
+    pub fn with_social(
+        deps: &Deps,
+        social: Arc<dyn app::SocialMembership>,
+        audit: Arc<dyn app::Audit>,
+    ) -> Self {
         Self {
-            cases: Arc::new(use_cases(deps).with_social(social)),
+            cases: Arc::new(use_cases(deps).with_social(social).with_audit(audit)),
         }
     }
 }
@@ -106,9 +116,13 @@ impl CharactersModule {
         }
     }
 
-    pub fn with_social(deps: &Deps, social: Arc<dyn app::SocialMembership>) -> Self {
+    pub fn with_social(
+        deps: &Deps,
+        social: Arc<dyn app::SocialMembership>,
+        audit: Arc<dyn app::Audit>,
+    ) -> Self {
         Self {
-            cases: Arc::new(use_cases(deps).with_social(social)),
+            cases: Arc::new(use_cases(deps).with_social(social).with_audit(audit)),
         }
     }
 }
@@ -198,6 +212,47 @@ impl Module for CharactersModule {
             &serde_json::json!({}),
         )?;
         let cases = self.cases.clone();
+        jobs.register_typed(
+            FLAG_JOB,
+            HandlerOptions::default(),
+            move |flag: CharacterFlagDto, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .flag_from_node(&flag)
+                        .await
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        let cases = self.cases.clone();
+        jobs.register_typed(
+            HOURLY_REVIEW_JOB,
+            HandlerOptions::default(),
+            move |_payload: serde_json::Value, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .hourly_review()
+                        .await
+                        .map(|run| {
+                            tracing::info!(
+                                hours = run.hours,
+                                flags = run.flags,
+                                "characters_hourly_review"
+                            );
+                        })
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        jobs.schedule(
+            HOURLY_REVIEW_JOB,
+            "10 * * * *",
+            HOURLY_REVIEW_JOB,
+            &serde_json::json!({}),
+        )?;
+        let cases = self.cases.clone();
         rb_infra_events::listen(jobs, outbox, NAME, PURGED, move |p: Purged, _delivery| {
             let cases = cases.clone();
             async move {
@@ -247,6 +302,8 @@ mod tests {
         assert!(names.contains(SAVE_PAIR_JOB), "{names}");
         assert!(names.contains(MARKET_EXPIRY_JOB), "{names}");
         assert!(names.contains(ECONOMY_DAILY_JOB), "{names}");
+        assert!(names.contains(FLAG_JOB), "{names}");
+        assert!(names.contains(HOURLY_REVIEW_JOB), "{names}");
         assert!(names.contains("characters.on-users-purged"), "{names}");
     }
 }

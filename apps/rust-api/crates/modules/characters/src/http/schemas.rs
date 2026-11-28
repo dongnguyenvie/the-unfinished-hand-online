@@ -125,3 +125,18 @@ impl From<&ItemDto> for ItemBody {
         }
     }
 }
+
+// ---- Staff operations (P31) -----------------------------------------------------------------
+
+/// The admin and the client of a staff request, for the permission check and the audit log.
+pub(super) fn staff(
+    admin: &rb_kernel_http::AdminPrincipal,
+    ctx: rb_kernel_http::RequestContext,
+) -> crate::app::Staff {
+    crate::app::Staff {
+        admin_id: admin.admin_id.clone(),
+        ip: ctx.client.ip,
+        user_agent: ctx.client.user_agent,
+        request_id: ctx.request_id,
+    }
+}

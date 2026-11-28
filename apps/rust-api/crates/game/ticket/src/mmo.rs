@@ -48,11 +48,36 @@ pub const UID_COUNTER_MAX: u64 = (1 << UID_COUNTER_BITS) - 1;
 pub const SAVE_JOB: &str = "characters.save";
 /// Job `characters.save-pair`: a trade commit, two saves in one transaction (§4.4, phase P20).
 pub const SAVE_PAIR_JOB: &str = "characters.save-pair";
+/// Job `characters.flag`: one [`CharacterFlagDto`], what a zone node saw (§16.3, P31).
+pub const FLAG_JOB: &str = "characters.flag";
 /// `mmo:zone:<realm>:<zone_key>:state`: persistent state of an overworld zone (§5.4, P23).
 pub const ZONE_STATE_KEY_PREFIX: &str = "mmo:zone:";
 pub const ZONE_STATE_TTL_S: u64 = 24 * 60 * 60;
 /// Job `zones.save`: fenced write of [`ZoneStateDto`] to `zone_state` (§5.4, P23).
 pub const ZONE_STATE_JOB: &str = "zones.save";
+
+/// A GM's teleport, in metres, inside the zone the character is in (P31).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GmTeleportDto {
+    pub x: i32,
+    pub z: i32,
+}
+
+/// A character a zone room flagged: repeated rejected actions or inputs (§16.3, P31).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterFlagDto {
+    pub character_id: String,
+    pub epoch: u64,
+    /// `action_spam` or `input_flood` (`character_flags.reason`).
+    pub reason: String,
+    /// The window the counts are of.
+    pub window_s: u32,
+    /// Rejections by reason in the window.
+    pub counts: BTreeMap<String, u32>,
+    pub at_unix_ms: u64,
+}
 
 pub fn zone_state_key(realm: u16, zone_key: &str) -> String {
     format!("{ZONE_STATE_KEY_PREFIX}{realm}:{zone_key}:state")
@@ -103,6 +128,11 @@ pub fn whisper_channel(character_id: &str) -> String {
 /// `mmo:mail:<character_id>`: new mail for an online character (§13.7), a [`MailNoticeDto`].
 pub fn mail_channel(character_id: &str) -> String {
     format!("mmo:mail:{character_id}")
+}
+
+/// `mmo:gm:<character_id>`: a GM command for an online character (P31), a [`GmTeleportDto`].
+pub fn gm_channel(character_id: &str) -> String {
+    format!("mmo:gm:{character_id}")
 }
 
 /// `mmo:chat:zone:<zone_key>`: zone chat across the zone's channels.

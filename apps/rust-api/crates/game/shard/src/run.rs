@@ -354,6 +354,12 @@ impl Shard {
                         m.c.outbox_drops += u64::from(p.drops);
                         m.c.kicks += u64::from(p.kicks);
                         m.c.arena_grew += u64::from(p.arena_grew);
+                        if let RoomSlot::Zone(z) = &mut self.rooms[i] {
+                            let rejected = z.take_rejects();
+                            for (total, n) in m.c.zone_rejected.iter_mut().zip(rejected) {
+                                *total += u64::from(n);
+                            }
+                        }
                     }
                     Err(panic) => {
                         self.metrics.c.panics += 1;

@@ -16,6 +16,7 @@ use crate::outbox::OutboxError;
 use crate::player::SessionParts;
 use crate::relay_mode::Sent;
 use crate::room::{Fifo, PublishReport};
+use crate::zone::guard::Guard;
 
 /// Actions taken from one session per tick; more answer `RateLimited` (the session's own bucket
 /// drops floods before they reach the room).
@@ -57,6 +58,8 @@ pub(crate) struct SlotNet {
     /// `DialogueView::seq` last sent.
     pub dialogue_seq: u32,
     pub actions: u8,
+    /// Rate buckets and the flag window of the slot's occupant: kept across a reconnect.
+    pub guard: Guard,
     pub drop_since: Option<u32>,
 }
 
@@ -75,6 +78,7 @@ impl SlotNet {
             results: Fifo::new(ActionResult::default()),
             dialogue_seq: 0,
             actions: 0,
+            guard: Guard::NEW,
             drop_since: None,
         }
     }

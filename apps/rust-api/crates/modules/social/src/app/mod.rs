@@ -23,9 +23,9 @@ pub use self::overview::{
 };
 pub use self::party::PartyDetails;
 pub use self::ports::{
-    CharacterDirectory, CharacterHouseRow, CharacterSummary, GuildInviteRow, GuildMemberRow,
+    Audit, CharacterDirectory, CharacterHouseRow, CharacterSummary, GuildInviteRow, GuildMemberRow,
     GuildRow, HouseCupRow, MuteCache, PartyInviteRow, PartyMemberRow, PartyRow, ReportRow,
-    SanctionRow, SessionRevoker, SocialBus, SocialStore,
+    SanctionRow, SessionRevoker, SocialBus, SocialStore, StaffAction,
 };
 use crate::domain::SocialError;
 
@@ -39,6 +39,8 @@ pub struct UseCases {
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) guards: Arc<Guards>,
+    /// The audit log; without one sanctions are refused (§16.4).
+    pub(crate) audit: Option<Arc<dyn Audit>>,
 }
 
 impl GuardState for UseCases {
@@ -72,6 +74,13 @@ impl UseCases {
             db,
             clock,
             guards,
+            audit: None,
         }
+    }
+
+    /// With the audit log of staff sanctions.
+    pub fn with_audit(mut self, audit: Arc<dyn Audit>) -> Self {
+        self.audit = Some(audit);
+        self
     }
 }

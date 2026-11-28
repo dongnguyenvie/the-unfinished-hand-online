@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 use allocation_counter::measure;
 use bytes::Bytes;
 use rb_game_room::zone::{
-    ArenaRoster, AvatarRecord, EntryPoint, InlineStr, LocalChat, Retired, SAY_RANGE, SaveReason,
-    SocialCtl, TransferCtl, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom,
-    ZoneRoomConfig, ZoneStatus,
+    ArenaRoster, AvatarRecord, EntryPoint, FlagKind, InlineStr, LocalChat, Reject, RejectCounts,
+    Retired, SAY_RANGE, SaveReason, SocialCtl, TransferCtl, TransferTo, ZoneEffect, ZoneJoin,
+    ZoneJoinError, ZoneRoom, ZoneRoomConfig, ZoneStatus,
 };
 use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind, SessionId};
 use rb_sim_content::ids::ClassId;
 use rb_sim_content::{Content, ContentDb};
-use rb_sim_netcode::zone::ZoneTransfer;
+use rb_sim_netcode::zone::{Action, ActionCode, ActionOp, ActionResult, ZoneTransfer};
 use rb_sim_netcode::{
     Chat, ChatChannel, Inbound, InputFrame, InputPacket, Kick, KickReason, MatchId, MsgTag,
     NetMode, TickTimeline, decode_control, peek_tag,
@@ -232,6 +232,108 @@ fn saves(es: &[(ZoneEffect, Option<AvatarRecord>)]) -> Vec<(SaveReason, u64, Ava
             _ => None,
         })
         .collect()
+}
+
+fn evade(seq: u16) -> Inbound {
+    Inbound::Action(Action {
+        seq,
+        op: ActionOp::Evade {
+            dir_x: 1.0,
+            dir_z: 0.0,
+        },
+    })
+}
+
+/// The flags among the effects, as (character, epoch, kind, counts).
+fn flags(
+    es: &[(ZoneEffect, Option<AvatarRecord>)],
+) -> Vec<([u8; 16], u64, FlagKind, RejectCounts)> {
+    es.iter()
+        .filter_map(|(e, _)| match *e {
+            ZoneEffect::Flag {
+                character_id,
+                epoch,
+                kind,
+                counts,
+            } => Some((character_id, epoch, kind, counts)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// P31 (§16.3, §16.4): a client that spams actions gets `RateLimited`, every refusal is
+/// counted for the metric, and the character is flagged once in the window.
+#[test]
+fn an_action_spamming_client_is_rejected_and_flagged() {
+    let mut r = room(1000, 100, 0);
+    let (j, mut tx, out) = join(1, 6, 1);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    run(&mut r, 2);
+    let mut es = Vec::new();
+    let mut seq = 0;
+    for _ in 0..20 {
+        for _ in 0..4 {
+            seq += 1;
+            tx.push(evade(seq)).unwrap();
+        }
+        es.extend(run(&mut r, 1));
+    }
+    let codes: Vec<ActionCode> = out
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|f| peek_tag(f) == Ok(MsgTag::ActionResult))
+        .map(|f| decode_control::<ActionResult>(f).unwrap().code)
+        .collect();
+    assert_eq!(codes.len(), 80, "every action is answered");
+    let limited = codes
+        .iter()
+        .filter(|&&c| c == ActionCode::RateLimited)
+        .count();
+    // Evade: a burst of 5, then 3 a second over the one second the spam lasts.
+    assert!((70..=75).contains(&limited), "{limited} of 80");
+    let counted = r.take_rejects();
+    assert_eq!(counted[Reject::RateEvade as usize] as usize, limited);
+    assert_eq!(r.take_rejects(), [0; Reject::ALL.len()], "taken once");
+    let f = flags(&es);
+    assert_eq!(f.len(), 1, "one flag a window: {f:?}");
+    let (cid, epoch, kind, counts) = f[0];
+    assert_eq!((cid, epoch, kind), ([1; 16], 6, FlagKind::ActionSpam));
+    assert!(counts[Reject::RateEvade as usize] >= 30, "{counts:?}");
+}
+
+/// P31: a sped-up client (two ticks of input for each server tick) gains no ground, since the
+/// server applies one frame a tick; its inputs run ahead, are refused and flag it.
+#[test]
+fn a_speed_hacking_client_gains_nothing_and_is_flagged() {
+    const TICKS: u32 = 160;
+    let play = |per_tick: u32| {
+        let mut r = room(TICKS, 100, 0);
+        let (j, mut tx, _out) = join(1, 6, 1);
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        run(&mut r, 1);
+        let base = r.tick();
+        let mut sent = 0;
+        let mut es = Vec::new();
+        for _ in 0..TICKS {
+            for _ in 0..per_tick {
+                sent += 1;
+                tx.push(stick(i16::MAX, base + sent)).unwrap();
+            }
+            es.extend(run(&mut r, 1));
+        }
+        let x = saves(&es).last().expect("a periodic save").2.x;
+        (x, flags(&es), r.take_rejects())
+    };
+    let (honest_x, honest_flags, honest_counts) = play(1);
+    assert!(honest_flags.is_empty(), "{honest_flags:?}");
+    assert_eq!(honest_counts[Reject::InputFlood as usize], 0);
+    let (cheat_x, cheat_flags, cheat_counts) = play(2);
+    assert!(cheat_x <= honest_x + 0.5, "{cheat_x} against {honest_x}");
+    assert!(cheat_counts[Reject::InputFlood as usize] >= 100);
+    assert_eq!(cheat_flags.len(), 1, "{cheat_flags:?}");
+    assert_eq!(cheat_flags[0].2, FlagKind::InputFlood);
 }
 
 #[test]
@@ -542,9 +644,14 @@ fn a_full_channel_steps_without_allocating() {
         for k in 1..=20 {
             let _ = tx.push(stick(1000, t + k));
         }
+        // P31: enough spam to be rate limited and flagged inside the measured ticks.
+        for seq in 0..40 {
+            let _ = tx.push(evade(seq));
+        }
     }
     let info = measure(|| step(&mut r, 40));
     assert_eq!(info.count_total, 0, "{info:?}");
+    assert!(r.take_rejects()[Reject::RateEvade as usize] >= 90);
 }
 
 /// P20: a trade commit leaves the room as two saves back to back, each with its trade ticket
