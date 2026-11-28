@@ -1,5 +1,36 @@
 # Decisions
 
+## MMO phase P10: zone netcode, `ZoneSim` and render contract v2
+
+- **Zone frame slot = wire id.** `ZoneSim` writes each replicated entity at instance slot `id` of
+  `zone_slot_layout()` (`ZONE_INSTANCE_CAP` 2 240 = `ZONE_MAX_IDS`), so the static ranges are the wire id blocks and
+  no slot map is kept. A removed id is hidden by a per-frame `seen` counter. Missiles and areas share the hazard
+  block, so their two ranges overlap: the renderer's shader also checks `Meta.kind` against the range kind (every
+  arena path already writes `Meta.kind` per slot, so arena modes are unchanged).
+- **`ZoneMeta` instead of new pose fields.** The per-entity fields renderers need (archetype, look, action and phase,
+  hp and flags) are four packed `u32`s at `FrameHeader.zone_offset` (the former `reserved`); arena frames leave it 0.
+  `RENDER_CONTRACT_VERSION` 2.
+- **Pose mapping.** x = zone x, y = −zone z, z = `terrain.height_at`, rot = −yaw − π/2: the arena's renderer
+  convention, with no change in `renderer-three`. The statics have `arena_half` 0 and no walls; P11 draws the
+  terrain from `ZoneChunks`.
+- **Events and owner state as flat words.** `ZoneSim` copies `ZoneEvents` into 8 words per event and `OwnerState`
+  into 28 words each advance, for the page to read without a decoder in JS. The worker ↔ page protocol for these
+  and for actions is left to P11; `SimRunner.zone` exposes the handle in the worker or inline host.
+- **Not replicated yet.** Avatar skill missiles, areas and traps are local to the sim in P10 (monster hazards are
+  sent). `FIRE` held is "stand still" (`input_flags::STAND`).
+- **`NetClient` over a `NetPort`.** The arena and zone sims differ in method names and stats; `arenaPort` and
+  `zonePort` adapt them, so one `NetClient` drives both.
+- **Placeholder geometries.** The zone kinds draw as simple bodies (capsule-like for avatars and monsters, cylinder
+  NPCs, octahedron drops, icosahedron missiles, flat disc areas) until the pencil look port takes them.
+- **Fit around P14, P17 and P20 (merged first).** P14 took tags `0x0B` and `0x0C` for `Chat` and `ChatSend`, so the
+  zone control tags moved to `0x0D..=0x11` and P10's placeholder chat structs were dropped for `rb_sim_netcode::chat`.
+  `Action` gained `Trade` (P20 `TradeOp`, the partner as a wire id) and `Progress` (P17 `ProgressOp`), appended so
+  older variants keep their numbers. A `Trade` event goes only to the two traders (`Scope::Pair`), `MasteryUp` to its
+  owner and `Meditation` to the interest set. `ZoneRoom::act` stays for host-side callers; client actions come
+  through the session inbox (`Inbound::Action`).
+- **Spec fix.** The `mmo.md` P10 row named `crates/game/room/src/zone/publish.rs`; the publish code is in
+  `zone/net.rs` and `zone/room.rs`.
+
 ## MMO phase P14: the social bus on game nodes
 
 - **`rb_infra_pubsub` is in `GAME_SAFE_API`** (M11). `rb_game_app` adapts it (`PubSubSocial`, Redis driver on the

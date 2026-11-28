@@ -340,7 +340,7 @@ pub struct FrameHeader {      // 16 words = 64 B, at byte 0 of a slot
     pub static_version: u32,
     pub flags: u32,           // header_flags::*
     pub slot_bytes: u32,      // whole slot incl. trailer, multiple of SLOT_ALIGN
-    pub reserved: u32,
+    pub zone_offset: u32,     // contract v2: bytes to the ZoneMeta array (zone frames), else 0 (mmo.md §9.4)
 }
 pub struct Pose { pub x: f32, pub y: f32, pub z: f32, pub rot: f32 }      // sim x/y = ground plane, z = height
 pub struct Meta { pub kind: u32, pub anim: u32, pub tint: u32, pub flags: u32 } // tint = 0xRRGGBBAA
@@ -360,7 +360,9 @@ pub mod player_flags { pub const CONNECTED: u32 = 1; pub const BOT: u32 = 2; pub
 
 // ---- kinds.rs
 #[repr(u32)] #[derive(ContractEnum)]
-pub enum Kind { Player = 0, Projectile = 1, DecoRock = 2, DecoTree = 3, DecoCrate = 4, DecoCrystal = 5 }
+pub enum Kind { Player = 0, Projectile = 1, DecoRock = 2, DecoTree = 3, DecoCrate = 4, DecoCrystal = 5,
+                // contract v2, zone frames only (mmo.md §9.4)
+                ZoneAvatar = 6, ZoneMonster = 7, ZoneNpc = 8, ZoneDrop = 9, ZoneMissile = 10, ZoneArea = 11 }
 
 // ---- events.rs (ring element, 6 words = 24 B)
 pub struct Event { pub kind: u32, pub tick: u32, pub x: f32, pub y: f32, pub a: u32, pub b: u32 }
@@ -501,7 +503,8 @@ export const Pose = { WORDS: 4, X: 0, Y: 1, Z: 2, ROT: 3 } as const;
 export const Meta = { WORDS: 4, KIND: 0, ANIM: 1, TINT: 2, FLAGS: 3 } as const;
 // … one object per struct in REGISTRY order, same pattern (StatsHead, PlayerStats, Trailer, Event, Command,
 //   StaticHeader, Wall, SpawnPoint, RangeDesc)
-export const Kind = { Player: 0, Projectile: 1, DecoRock: 2, DecoTree: 3, DecoCrate: 4, DecoCrystal: 5 } as const;
+export const Kind = { Player: 0, Projectile: 1, DecoRock: 2, DecoTree: 3, DecoCrate: 4, DecoCrystal: 5,
+  ZoneAvatar: 6, ZoneMonster: 7, ZoneNpc: 8, ZoneDrop: 9, ZoneMissile: 10, ZoneArea: 11 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 // … EventKind, CommandKind the same way
 export const C = { META_VISIBLE: 1, META_TELEPORT: 2, META_GEN_SHIFT: 16, /* every ConstDesc */ } as const;

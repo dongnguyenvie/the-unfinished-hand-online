@@ -7,16 +7,16 @@ Read the [root CLAUDE.md](../../CLAUDE.md) first. Design: [client spec](../../do
 
 input → input ring → sim (WASM) → frame snapshot → frame source → `RendererAdapter.draw(prev, curr, alpha)`
 
-| Path (`src/`)       | Role                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `engine.ts`         | `createEngine`: tier choice, frame loop                                              |
-| `host/`             | runs the sim in a worker (`worker-host.ts`) or on the page thread (`inline-host.ts`) |
-| `worker/`           | the worker entry and the buffer-pool pipeline                                        |
-| `shared/`           | rings, memory layouts, worker protocol, tick loop, `SimRunner`                       |
-| `frame/`, `clock/`  | frame sources and the interpolation clock                                            |
-| `input/`            | keyboard, mouse and touch to commands                                                |
-| `net/`              | `NetClient`: the WebSocket of online play, on the sim's thread                       |
-| `render/adapter.ts` | the interface both renderers implement                                               |
+| Path (`src/`)       | Role                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| `engine.ts`         | `createEngine`: tier choice, frame loop                                                  |
+| `host/`             | runs the sim in a worker (`worker-host.ts`) or on the page thread (`inline-host.ts`)     |
+| `worker/`           | the worker entry and the buffer-pool pipeline                                            |
+| `shared/`           | rings, memory layouts, worker protocol, tick loop, `SimRunner`                           |
+| `frame/`, `clock/`  | frame sources and the interpolation clock                                                |
+| `input/`            | keyboard, mouse and touch to commands                                                    |
+| `net/`              | `NetClient`: the WebSocket of online play, on the sim's thread (arena or zone `NetPort`) |
+| `render/adapter.ts` | the interface both renderers implement                                                   |
 
 ## Tiers
 
