@@ -837,6 +837,10 @@ loop {
 }
 ```
 
+The shard's control calls on a room (join, leave, social, transfer, drain) run under `catch_unwind` too: a panic
+fails that room alone, as a step panic does. A join request that panicked is gone with it; its session's channels
+close.
+
 `catch_unwind` requires `panic = "unwind"` (`game-release`). The panic hook (`bins/game`) logs and reports to Sentry;
 it must not abort. `Room` must be dropped on the side runtime even after a panic (moved in `RoomFailed`).
 
@@ -1336,8 +1340,8 @@ or any `ticks_dropped` (the same 500 µs limits in every scenario). Rooms/core =
 6. The tick log records what was **applied** (`AppliedRing`), never what was received (§16.6 trap 4).
 7. A room lives on one shard for its whole life; no migration.
 8. Every channel is bounded; there is no unbounded queue anywhere in the server.
-9. Panics: each room `step`/`publish` runs under `catch_unwind`; the panic hook never aborts; profile `game-release`
-   has `panic = "unwind"`.
+9. Panics: each room `step`/`publish` and each control call on a room runs under `catch_unwind`; the panic hook never
+   aborts; profile `game-release` has `panic = "unwind"`.
 10. The API never calls a game node synchronously; only through the directory (§16.5).
 
 ---
