@@ -238,6 +238,10 @@ pub fn mute_key(user_id: &str) -> String {
 /// `KickNotice` instead (§11.5).
 pub const KICK_REPLACED: &[u8] = b"replaced";
 
+/// `KickNotice.reason` of the season end (§14.5, P26): the node kicks with `MatchEnded`, not as a
+/// ban.
+pub const KICK_SEASON_ENDED: &str = "season_ended";
+
 /// Job `chat.log`: a batch of chat lines for reports (§11.1), run by `rb_mod_social`.
 pub const CHAT_LOG_JOB: &str = "chat.log";
 
@@ -384,6 +388,8 @@ pub const LISTING_TTL_HOURS: i64 = 48;
 pub const MAIL_TTL_DAYS: i64 = 30;
 /// Items one mail carries (the sim mailbox, `mail::MAIL_ITEMS`).
 pub const MAIL_ITEMS_MAX: usize = 8;
+/// `ref` of a mail that grants a title when taken: `title:<titles key>` (season rewards, P26).
+pub const MAIL_TITLE_REF: &str = "title:";
 
 /// What the seller gets for a sale at `price`: the price minus the tax.
 pub const fn sale_proceeds(price: u64) -> u64 {

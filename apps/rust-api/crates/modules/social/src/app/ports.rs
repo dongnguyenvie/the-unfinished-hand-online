@@ -188,6 +188,14 @@ pub struct HouseCupRow {
     pub members: i64,
 }
 
+/// A closed house cup (P26): its winner (`None` when nobody scored) and the winner's characters
+/// that earned points that season.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CupClose {
+    pub winner: Option<i16>,
+    pub members: Vec<Uuid>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportRow {
     pub id: Uuid,
@@ -384,6 +392,15 @@ pub trait SocialStore: Send + Sync {
         now: DateTime<Utc>,
     ) -> Result<(), DbError>;
     async fn house_cup_standings(&self, conn: Conn<'_>) -> Result<Vec<HouseCupRow>, DbError>;
+    /// Closes the cup of `season` (§14.5, P26) in the caller's transaction: the final standings
+    /// go to `house_cup_seasons`, every character's points go back to 0 and the counted awards
+    /// are tagged with the season. `None` when the season's cup was closed before.
+    async fn close_cup(
+        &self,
+        tx: &mut Tx<'_>,
+        season: i16,
+        now: DateTime<Utc>,
+    ) -> Result<Option<CupClose>, DbError>;
     /// A cup award of a house; a repeated `source` changes nothing.
     async fn insert_cup_award(
         &self,

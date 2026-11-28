@@ -9,7 +9,7 @@ use rb_kernel_db::{Conn, Tx};
 use uuid::Uuid;
 
 use super::{CharacterRow, SaveOutcome, UseCases};
-use crate::domain::CharactersError;
+use crate::domain::{CharactersError, ETERNAL_REALM};
 
 /// A lease: the record for the node and what happened to the handoff save.
 #[derive(Debug, Clone)]
@@ -31,6 +31,15 @@ impl UseCases {
         let Some(row) = self.store.lock(tx, id, user).await? else {
             return Err(CharactersError::NotFound.into());
         };
+        if row.realm != ETERNAL_REALM {
+            // A season past its end takes no one in (§14.5, P26): its characters wait for
+            // `season.merge`, which needs them out of the world.
+            let season = self.store.season(tx.conn(), row.realm).await?;
+            let now = self.clock.now();
+            if season.is_some_and(|s| s.ends_at <= now || s.merged_at.is_some()) {
+                return Err(CharactersError::SeasonEnded.into());
+            }
+        }
         let handoff = match handoff.filter(|h| h.character_id == row.id.hyphenated().to_string()) {
             Some(h) if h.epoch == row.lease_epoch && h.seq > row.save_seq => {
                 let out = self.apply_in(tx, h).await?;

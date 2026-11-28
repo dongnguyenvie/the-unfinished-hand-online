@@ -25,6 +25,8 @@ use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld};
 pub const MAILBOX: usize = 32;
 /// Items one mail carries (a trade refund gives back at most `trade::TRADE_ITEMS`).
 pub const MAIL_ITEMS: usize = 8;
+/// [`MailDelivery::title`] of a mail that grants no title.
+pub const NO_TITLE: u16 = u16::MAX;
 /// Item slots shared by the mails of one mailbox.
 pub const MAIL_POOL: usize = 16;
 /// Recently taken mail ids remembered against a late notice of the same mail.
@@ -71,6 +73,9 @@ pub struct MailDelivery {
     pub kind: u8,
     pub gold: u32,
     pub items: [Option<ItemInstance>; MAIL_ITEMS],
+    /// A title the mail grants when taken (season rewards, P26): a `titles` row, [`NO_TITLE`]
+    /// for none.
+    pub title: u16,
 }
 
 impl MailDelivery {
@@ -79,6 +84,7 @@ impl MailDelivery {
         kind: 0,
         gold: 0,
         items: [None; MAIL_ITEMS],
+        title: NO_TITLE,
     };
 
     /// Items carried.
@@ -95,6 +101,7 @@ pub struct MailHead {
     pub gold: u32,
     /// Pool indices of its items, `u8::MAX` for none.
     pub items: [u8; MAIL_ITEMS],
+    pub title: u16,
     pub used: bool,
 }
 
@@ -104,6 +111,7 @@ impl MailHead {
         kind: 0,
         gold: 0,
         items: [u8::MAX; MAIL_ITEMS],
+        title: NO_TITLE,
         used: false,
     };
 
@@ -164,6 +172,7 @@ impl Mailbox {
             id: m.id,
             kind: m.kind,
             gold: m.gold,
+            title: m.title,
             used: true,
             ..MailHead::EMPTY
         };
@@ -342,6 +351,9 @@ fn try_op(w: &mut ZoneWorld, a: usize, op: MailOp) -> Result<u32, OpResult> {
         }
     }
     w.goods[a].gold = gold;
+    if head.title != NO_TITLE {
+        crate::zone::systems::quests::grant_title(w, a, head.title);
+    }
     let n = usize::from(w.mail.pending_len[a]);
     w.mail.pending[a][n] = claim;
     w.mail.pending_len[a] += 1;

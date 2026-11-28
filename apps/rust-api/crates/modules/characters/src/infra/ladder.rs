@@ -61,6 +61,8 @@ impl LadderStore for PgStore {
              detail, at) \
              SELECT $1, $2, class, id, $4, $5, $6, $7 FROM characters \
              WHERE id = $3 AND realm = $1 AND deleted_at IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM seasons s WHERE s.id = $1 AND $1 > 0 \
+                             AND (s.frozen_at IS NOT NULL OR s.ends_at <= $7)) \
              ON CONFLICT (realm, board, character_id) DO UPDATE SET \
              class = EXCLUDED.class, score = EXCLUDED.score, time_ms = EXCLUDED.time_ms, \
              detail = EXCLUDED.detail, at = EXCLUDED.at \

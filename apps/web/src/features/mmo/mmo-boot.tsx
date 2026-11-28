@@ -22,7 +22,7 @@ import { App, type HudActions } from '../world/hud';
 import { ZoneMap } from './zone-map';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
-import { MmoApi, type CharacterSummary } from './mmo-api';
+import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
 import { MmoAuth } from './mmo-auth';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
@@ -71,6 +71,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const otpEmail = signal(auth.savedEmail);
   const selectedRealm = signal(0);
   const characters = signal<CharacterSummary[]>([]);
+  const season = signal<SeasonInfo | null>(null);
+  const journey = signal<CharacterSeason | null>(null);
+  const journeyHero = signal<CharacterSummary | null>(null);
   const dead = signal(false);
   const menuOpen = signal(false);
   const mapOpen = signal(false);
@@ -169,6 +172,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     error.value = '';
     try {
       characters.value = await api.listCharacters();
+      // Between seasons, or an older server: the season card stays locked.
+      season.value = await api.currentSeason().catch(() => null);
     } catch (e) {
       error.value = errorLine(e);
       if ((e as { status?: number })?.status === 401) {
@@ -349,6 +354,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             busy={busy.value}
             error={error.value}
             cyborgUnlocked={cyborgUnlocked}
+            season={season.value}
+            journey={journey.value}
+            journeyHero={journeyHero.value}
             onRequestOtp={async (rawEmail) => {
               const email = normalizeEmail(rawEmail);
               if (!email) {
@@ -416,6 +424,34 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                 busy.value = false;
               }
             }}
+            onOpenJourney={async (c) => {
+              if (!api) return;
+              journeyHero.value = c;
+              journey.value = null;
+              error.value = '';
+              step.value = 'journey';
+              busy.value = true;
+              try {
+                journey.value = await api.characterSeason(c.id);
+              } catch (e) {
+                error.value = errorLine(e);
+              } finally {
+                busy.value = false;
+              }
+            }}
+            onClaimGoal={async (goal) => {
+              const c = journeyHero.value;
+              if (!api || !c) return;
+              busy.value = true;
+              error.value = '';
+              try {
+                journey.value = await api.claimSeasonGoal(c.id, goal);
+              } catch (e) {
+                error.value = errorLine(e);
+              } finally {
+                busy.value = false;
+              }
+            }}
             onGoCreate={() => {
               error.value = '';
               step.value = 'create';
@@ -447,7 +483,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                   busy.value = false;
                   return;
                 }
-                const created = await api.createCharacter({ name: avail.name, class: cls, look: { tunic, hair } });
+                const created = await api.createCharacter({
+                  name: avail.name,
+                  class: cls,
+                  look: { tunic, hair },
+                  seasonal: selectedRealm.value > 0,
+                });
                 characters.value = [...characters.value, created];
                 await enterCharacter(created);
               } catch (e) {

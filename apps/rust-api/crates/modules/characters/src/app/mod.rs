@@ -14,6 +14,7 @@ pub mod ports;
 mod purge;
 mod reads;
 mod review;
+mod season;
 mod staff;
 
 use std::sync::Arc;
@@ -31,11 +32,12 @@ pub use self::market::{BrowseCache, ExpiryRun};
 pub use self::ports::{
     Audit, CharacterRow, CharacterStore, EconomyStore, Expired, FlagRow, FlaggedRow, GmBus,
     HourRow, KillRow, LadderRow, LadderStore, LadderWrite, Lease, ListingRow, ListingView, MailBus,
-    MarketQuery, MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NoGmBus, NoMailBus,
-    NoopSocialMembership, OpsStore, OwnedItem, Presence, Purged, SocialMembership, StaffAction,
-    TradeAbort, UidSource,
+    MarketQuery, MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NewSeasonReward,
+    NoGmBus, NoMailBus, NoopSocialMembership, OpsStore, OwnedItem, Presence, Purged,
+    RealmCharacter, SeasonRow, SeasonStore, SocialMembership, StaffAction, TradeAbort, UidSource,
 };
 pub use self::review::ReviewRun;
+pub use self::season::{GoalView, MergeRun, SeasonInfo, SeasonJourney};
 pub use self::staff::{ENTITY_CHARACTER, Staff};
 use crate::domain::CharactersError;
 

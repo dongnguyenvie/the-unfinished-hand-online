@@ -9,10 +9,11 @@ mod ladder;
 mod market;
 mod ops;
 mod presence;
+mod season;
 mod store;
 mod uids;
 
 pub use bus::{PubSubGmBus, PubSubMailBus};
 pub use presence::CachePresence;
-pub use store::PgStore;
+pub use store::{PgStore, uid_db, uid_of};
 pub use uids::CacheUids;

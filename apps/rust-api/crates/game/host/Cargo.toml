@@ -30,3 +30,6 @@ thiserror = { workspace = true }
 uuid = { workspace = true }
 rand = { workspace = true }
 unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+tracing-subscriber = { workspace = true }

@@ -516,4 +516,35 @@ mod tests {
         assert_ne!(second.id, keyed.id, "another key");
         assert_eq!(second.channel, 2);
     }
+
+    /// M16, P26: a seasonal character and an eternal one never share an instance, not even
+    /// the shared overworld or a dungeon of the same owner.
+    #[tokio::test]
+    async fn seasonal_and_eternal_characters_never_share_an_instance() {
+        let c = cases();
+        let in_realm = |zone_key: &'static str, owner: Option<Uuid>, realm: u16| Target {
+            realm,
+            ..target(zone_key, 1, owner, &[])
+        };
+        let eternal = c
+            .place("c1", &in_realm("ow:0:0", None, 0), "local")
+            .await
+            .unwrap();
+        let seasonal = c
+            .place("c2", &in_realm("ow:0:0", None, 1), "local")
+            .await
+            .unwrap();
+        assert_ne!(eternal.id, seasonal.id);
+        assert_eq!((eternal.channel, seasonal.channel), (1, 1));
+        let party = Some(Uuid::from_u128(9));
+        let a = c
+            .place("c3", &in_realm("dg:0:0:3:1", party, 0), "local")
+            .await
+            .unwrap();
+        let b = c
+            .place("c4", &in_realm("dg:0:0:3:1", party, 1), "local")
+            .await
+            .unwrap();
+        assert_ne!(a.id, b.id);
+    }
 }
