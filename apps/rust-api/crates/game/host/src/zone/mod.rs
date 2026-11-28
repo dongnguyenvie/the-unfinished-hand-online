@@ -404,6 +404,7 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         craft: Default::default(),
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        gold_flows: Default::default(),
         mailbox: rb_sim_world::zone::systems::mail::Mailbox::EMPTY,
         market_open: 0,
         market: [Default::default(); rb_sim_world::zone::systems::market::MAX_MARKET_PENDING],

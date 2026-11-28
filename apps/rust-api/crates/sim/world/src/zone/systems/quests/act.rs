@@ -2,6 +2,7 @@
 //! choice runs, and what a turn-in pays. `a` is the avatar the action runs for, or [`NONE`] for
 //! a zone event's own actions (only zone-wide ones apply then).
 
+use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::common::{BaseSlot, Rarity, SlotGroup};
 use rb_sim_content::ids::{ItemBaseId, ZoneId};
 use rb_sim_content::quests::{Action, ItemRef, Reward, SpawnAt, TeleportTo};
@@ -227,7 +228,10 @@ fn rep(w: &mut ZoneWorld, a: usize, d: i16) {
 
 pub(crate) fn gold(w: &mut ZoneWorld, a: usize, n: u32) {
     if let Some(g) = w.goods.get_mut(a) {
+        let before = g.gold;
         g.gold = g.gold.saturating_add(n);
+        let got = i64::from(g.gold - before);
+        economy::note(w, a, GoldReason::Quest, got);
     }
 }
 

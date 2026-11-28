@@ -1344,6 +1344,16 @@ Every op writes ledger entries (gold out, item changed) and is a priority save w
 - The worker rolls `character_ledger` into `economy_daily` (gold in and out by reason, per realm). Targets: sinks ≥
   85 % of sources per week at level 60+; total gold per active character grows ≤ 10 % per week. Tuning knobs are
   content (prices, tax rate in `economy.json`); a miss is reported in `docs/performance.md`'s economy table.
+- **Ledger rows (P22).** The sim counts the gold of each avatar by reason between saves (`zone/systems/economy.rs`:
+  `loot`, `quest` (with bounty pay), `vendor_sell`, `vendor_buy`, `buy_back`, `repair`, `potions`, `gamble`,
+  `respec`, `vendetta`, `satchel`), and a save writes one `gold` row per reason that moved. Crafting, market, mail
+  and trade gold keep their own rows. The starter purse is not in the ledger.
+- **Rollup (P22).** Job `characters.economy-daily` (minute 10 of every hour, on the worker) rebuilds yesterday and
+  today (UTC, by the time the save was applied) from the ledger, plus a `market_tax` row from the day's sold
+  listings. Faucets: `loot`, `quest`, `vendor_sell`, `mail_season`, `mail_gm`, `mail_event`. Transfers, in neither
+  total: `trade`, `market_buy`, `market_cancel`, `mail_sale`, `mail_purchase`, `mail_refund`, `mail`. Every other
+  reason is a sink. It logs `economy_gold_net` per realm for yesterday. The rollup has no level, so the
+  "at level 60+" form of the first target is not measured, and neither is gold per active character.
 
 ### 13.9 Level gates and story chapters
 
@@ -1775,7 +1785,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
 | **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
 | **P21** | Mail and marketplace (done): sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
-| **P22** | Economy rollup: `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
+| **P22** | Economy rollup (done: §13.8): `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
 | **P23** | World events, dailies/weeklies, co-op and raid quests (done: §12.6c) | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |
 | **P24** | Endgame I: world tiers (statue, channels per tier, tier loot rules), dungeon keys and key affixes, boss phases as data, world bosses, boss lairs | `zone/systems/{zones,loot}.rs`, `content/{bosses,keys,tiers}.json`, `rb_mod_zones` | P19, P23 | sonnet / high |
 | **P25** | Rifts and ladders: rift instances, timer, progress, guardian, keystones, `rift.result` job, `ladder_entries`, ladder REST | `zone/systems/rift.rs`, `crates/modules/{zones,characters}`, `bins/worker` | P24 | sonnet / high |

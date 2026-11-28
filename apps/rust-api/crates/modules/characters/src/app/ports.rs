@@ -1,7 +1,7 @@
 //! What the use cases need from the outside; `infra` implements them.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rb_game_ticket::mmo::{
     CharacterStateDto, ItemDto, LedgerEntryDto, ListingStatus, LookDto, MailDto, MailKind,
     MailNoticeDto, OwnerKind, PkKillDto, QuestDto, VendettaDto,
@@ -9,6 +9,8 @@ use rb_game_ticket::mmo::{
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
 use uuid::Uuid;
+
+use crate::domain::EconomyRow;
 
 /// A `characters` row.
 #[derive(Debug, Clone, PartialEq)]
@@ -64,8 +66,20 @@ pub struct Purged {
     pub items: u64,
 }
 
+/// `economy_daily` (P22).
 #[async_trait]
-pub trait CharacterStore: MarketStore + Send + Sync {
+pub trait EconomyStore: Send + Sync {
+    /// Replaces the rows of `day` (UTC) with the sums of its ledger and market sales; the new
+    /// rows.
+    async fn roll_up_economy(
+        &self,
+        tx: &mut Tx<'_>,
+        day: NaiveDate,
+    ) -> Result<Vec<EconomyRow>, DbError>;
+}
+
+#[async_trait]
+pub trait CharacterStore: MarketStore + EconomyStore + Send + Sync {
     /// Live characters of the account in the realm.
     async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError>;
     /// The highest level among the account's live characters of the realm; 0 with none.

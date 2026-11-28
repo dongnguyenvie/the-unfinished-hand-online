@@ -97,6 +97,7 @@ fn record() -> Box<AvatarRecord> {
         craft: Default::default(),
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        gold_flows: Default::default(),
         mailbox: rb_sim_world::zone::systems::mail::Mailbox::EMPTY,
         market_open: 0,
         market: [Default::default(); rb_sim_world::zone::systems::market::MAX_MARKET_PENDING],
@@ -171,11 +172,12 @@ fn rig(pooled: usize) -> Rig {
     }
 }
 
-/// Saves seen in `ms`; each record goes back to the pool.
-fn saves(r: &Rig, ms: u64) -> Vec<(SaveReason, u64, u64)> {
-    let until = Instant::now() + Duration::from_millis(ms);
+/// The next `n` saves; each record goes back to the pool. The timeout only bounds a hang.
+fn saves(r: &Rig, n: usize) -> Vec<(SaveReason, u64, u64)> {
+    let until = Instant::now() + Duration::from_secs(30);
     let mut out = Vec::new();
-    while Instant::now() < until {
+    while out.len() < n {
+        assert!(Instant::now() < until, "timed out with saves {out:?}");
         if let Ok(e) = r.effects.recv_timeout(Duration::from_millis(10))
             && let Effect::ZoneSave { ticket, record, .. } = e
         {
@@ -190,47 +192,44 @@ fn saves(r: &Rig, ms: u64) -> Vec<(SaveReason, u64, u64)> {
 #[test]
 fn a_zone_room_saves_through_the_pool_and_drains_at_shutdown() {
     let r = rig(1);
-    let s = saves(&r, 700);
-    assert!(s.len() >= 3, "{s:?}");
+    let s = saves(&r, 3);
     for (k, (reason, seq, epoch)) in s.iter().enumerate() {
         assert_eq!(*reason, SaveReason::Periodic);
         assert_eq!(*seq, k as u64 + 1);
         assert_eq!(*epoch, 6);
     }
     r.ctl.send(ShardCtl::Shutdown).unwrap();
-    // Read while the shard stops, as the host does: a periodic save still queued holds the only
-    // pooled record, and the Drain save waits for it.
-    let (mut drained, mut closed, mut handed_back) = (false, false, false);
-    loop {
-        match r.effects.recv_timeout(Duration::from_secs(10)).unwrap() {
-            Effect::ZoneSave { ticket, record, .. } => {
-                drained |= ticket.reason == SaveReason::Drain;
-                r.pool.send(record).unwrap();
-            }
-            Effect::Zone {
-                effect: ZoneEffect::Closed,
-                ..
-            } => closed = true,
-            Effect::ZoneClosed { .. } => handed_back = true,
-            Effect::Stopped { .. } => break,
-            _ => {}
-        }
-    }
     r.thread.join().unwrap();
+    let rest: Vec<Effect> = r.effects.try_iter().collect();
+    let drained = rest.iter().any(
+        |e| matches!(e, Effect::ZoneSave { ticket, .. } if ticket.reason == SaveReason::Drain),
+    );
     assert!(drained, "a Drain save at shutdown");
-    assert!(closed && handed_back, "the room closed and came back");
-    assert!(r.effects.is_empty(), "Stopped is the last effect");
+    assert!(rest.iter().any(|e| matches!(
+        e,
+        Effect::Zone {
+            effect: ZoneEffect::Closed,
+            ..
+        }
+    )));
+    assert!(rest.iter().any(|e| matches!(e, Effect::ZoneClosed { .. })));
+    assert!(matches!(rest.last(), Some(Effect::Stopped { .. })));
 }
 
 #[test]
 fn an_empty_pool_defers_saves_until_a_record_comes_back() {
     let r = rig(0);
-    assert!(saves(&r, 400).is_empty());
-    let deferred: u64 = r.full_rx.try_iter().map(|m| m.c.zone_save_deferred).sum();
-    assert!(deferred > 0);
+    // Wait for a deferral, handing each metric set's count over as it arrives.
+    let deferred = std::iter::from_fn(|| r.full_rx.recv_timeout(Duration::from_secs(30)).ok())
+        .any(|m| m.c.zone_save_deferred > 0);
+    assert!(deferred);
+    assert!(
+        !r.effects
+            .try_iter()
+            .any(|e| matches!(e, Effect::ZoneSave { .. }))
+    );
     r.pool.send(record()).unwrap();
-    let s = saves(&r, 400);
-    assert!(!s.is_empty());
+    let s = saves(&r, 1);
     assert_eq!(s[0].1, 1, "the deferred save keeps its seq");
     r.ctl.send(ShardCtl::Shutdown).unwrap();
     r.thread.join().unwrap();

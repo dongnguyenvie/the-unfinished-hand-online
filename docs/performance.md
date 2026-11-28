@@ -727,3 +727,24 @@ Machine: Apple M4, macOS 26.1. Method: `pnpm --filter rust-api build:wasm` (wasm
 | Allocations in the zone server → client loop (encode, apply, predict; `netcode/tests/zone_codec.rs`) | 0 | 0 | **met** |
 
 The room's zone publish times (server.md §8 encode budget with 100 clients) were not measured: that is a bench task.
+
+## Economy (mmo.md §13.8, P22)
+
+Targets per realm and week. **Not measured yet**: there is no player ledger to roll up.
+
+| Measure | Target | Measured |
+| ------- | ------ | -------- |
+| Sinks / sources, level 60+ | ≥ 85 % | not measured (`economy_daily` has no level) |
+| Sinks / sources, whole realm | no target set | not measured |
+| Total gold per active character, growth | ≤ 10 % per week | not measured (not in the rollup) |
+
+Net gold of the last 7 full days by realm and reason (the faucet, sink and transfer reasons are listed in mmo.md §13.8):
+
+```sql
+SELECT realm, reason, sum(gold_in) AS gold_in, sum(gold_out) AS gold_out, sum(items) AS items
+FROM economy_daily
+WHERE day >= (now() AT TIME ZONE 'UTC')::date - 7 AND day < (now() AT TIME ZONE 'UTC')::date
+GROUP BY realm, reason
+ORDER BY realm, reason;
+```
+

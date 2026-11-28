@@ -3,6 +3,7 @@
 //! ([`PubSubMailBus`]).
 
 mod bus;
+mod economy;
 mod market;
 mod presence;
 mod store;
