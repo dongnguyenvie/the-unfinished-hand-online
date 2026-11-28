@@ -1,5 +1,26 @@
 # Decisions
 
+## Item variety
+
+The design is [content/variety.md](content/variety.md); these are the reasons.
+
+- **One part list per item, read by the shader and the icon.** Two hand-made drawings of 400 looks would drift. The
+  cost is that icons are flat front views.
+- **The parts are texture data, not generated GLSL.** One program stays small and content can add looks without a
+  longer shader compile. Each look is a row of a float texture; a figure reads a part only near that piece.
+- **Worn gear is inside the humanoid's raymarch,** so it shares its pose, depth and lighting. It needed small edits
+  to two vendored files, marked `brushwild-online`: `archetypes/humanoid.js` (hooks; the class kit's weapon and
+  hood give way; the face id is read modulo 8) and `passes/entities.js` (an outline weight per part, for rarity).
+- **`shape` on item bases is gone** (nothing read it) in favour of `form`, `tint`, `levels` and `zones`. Content
+  format 14.
+- **Appearance travels in `EntityInfo`, not in frames.** It changes rarely. `EntityInfo.look` now holds tunic and
+  hair as bytes and a digest of the gear, so the render contract stays v2 and the page sees a change in the frame.
+  Zone wire fingerprint bumped.
+- **Set pieces are uniques that name a set,** so saves, trade, mail and the market need nothing new.
+- **Regional bases have an open top level** because world tiers III and IV raise every zone to 75 and 99.
+- **Uniques without sources keep dropping anywhere,** as before. A unique roll is now weighted, so loot sequences
+  for one seed differ from earlier builds.
+
 ## MMO phase P26: seasons
 
 What was built and what is left is [mmo.md §14.9](specs/mmo.md); these are the reasons.

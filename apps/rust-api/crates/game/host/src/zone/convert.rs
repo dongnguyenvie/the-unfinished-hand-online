@@ -205,7 +205,11 @@ pub(crate) fn item_dto(
         unique_id: it
             .unique
             .and_then(|u| db.uniques.get(u.index()).map(|d| d.key.clone())),
-        set_id: prior.and_then(|p| key(p.set_id.as_ref())),
+        set_id: it
+            .unique
+            .and_then(|u| db.uniques.get(u.index())?.set)
+            .and_then(|s| db.item_sets.get(s.index()).map(|d| d.key.clone()))
+            .or_else(|| prior.and_then(|p| key(p.set_id.as_ref()))),
         class: it
             .class_id
             .and_then(|c| db.classes.get(c.index()).map(|d| d.key.clone())),
@@ -532,7 +536,7 @@ pub(crate) fn record_of(
         quests: super::quests::log_of(c, db),
         name,
         name_len,
-        look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 16,
+        look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 8,
         craft,
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,

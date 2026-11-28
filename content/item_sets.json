@@ -1,0 +1,153 @@
+[
+  {
+    "id": "long_walk",
+    "color": [94, 140, 78],
+    "bonuses": [
+      {
+        "pieces": 2,
+        "effects": [
+          {
+            "stat": {
+              "stat": "moveSpeed",
+              "value": 0.08
+            }
+          }
+        ]
+      },
+      {
+        "pieces": 3,
+        "effects": [
+          {
+            "trigger": {
+              "on": "evade",
+              "actions": [
+                {
+                  "status": {
+                    "status": "haste",
+                    "duration": 3,
+                    "potency": 0.25,
+                    "stacks": 1,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sepia_oath",
+    "house": "sepia",
+    "color": [140, 96, 52],
+    "bonuses": [
+      {
+        "pieces": 2,
+        "effects": [
+          {
+            "stat": {
+              "stat": "armorPct",
+              "value": 0.2
+            }
+          }
+        ]
+      },
+      {
+        "pieces": 3,
+        "effects": [
+          {
+            "trigger": {
+              "on": "hurt",
+              "when": "injured",
+              "icd": 20,
+              "actions": [
+                {
+                  "barrier": {
+                    "pct": 0.2,
+                    "duration": 6
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "graphite_layers",
+    "house": "graphite",
+    "color": [96, 100, 116],
+    "bonuses": [
+      {
+        "pieces": 2,
+        "effects": [
+          {
+            "stat": {
+              "stat": "critChance",
+              "value": 0.06
+            }
+          }
+        ]
+      },
+      {
+        "pieces": 3,
+        "effects": [
+          {
+            "trigger": {
+              "on": "crit",
+              "icd": 0.5,
+              "actions": [
+                {
+                  "cooldowns": {
+                    "seconds": 0.5
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "chalk_slate",
+    "house": "chalk",
+    "color": [190, 200, 220],
+    "bonuses": [
+      {
+        "pieces": 2,
+        "effects": [
+          {
+            "stat": {
+              "stat": "resourceRegen",
+              "value": 0.2
+            }
+          }
+        ]
+      },
+      {
+        "pieces": 3,
+        "effects": [
+          {
+            "trigger": {
+              "on": "kill",
+              "actions": [
+                {
+                  "status": {
+                    "status": "haste",
+                    "duration": 3,
+                    "potency": 0.2,
+                    "stacks": 1,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
