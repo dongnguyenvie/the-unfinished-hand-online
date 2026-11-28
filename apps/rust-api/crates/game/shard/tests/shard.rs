@@ -398,16 +398,18 @@ fn metric_sets_ping_pong_and_count_ticks() {
 fn drain_refuses_new_rooms_and_exits_when_empty() {
     let (mut rig, etx, pipe) = Rig::new(1024);
     let log = Arc::new(Mutex::new(Vec::new()));
-    let h = spawn_shard(cfg(8), rig.clock, etx, pipe).unwrap();
-    h.ctl.send(ShardCtl::Drain).unwrap();
+    let (shard, ctl, rooms) = build_shard(cfg(8), rig.clock, etx, pipe);
     let (p, _) = rig.probe(0, &log);
     let room = rig.room(1, rig.clock.now_us(), Box::new(p));
-    // An empty draining shard may exit before the Adopt arrives: the send then hands the room back.
-    let refused_by_exit = h.ctl.send(ShardCtl::Adopt(room)).is_err();
-    h.thread.join().unwrap();
+    // Both are queued before the loop starts: an empty draining shard exits after its first
+    // control pass, and a message sent later would race that exit.
+    ctl.send(ShardCtl::Drain).unwrap();
+    ctl.send(ShardCtl::Adopt(room)).unwrap();
+    std::thread::spawn(move || shard.run()).join().unwrap();
+    assert_eq!(rooms.load(Ordering::Relaxed), 0);
     let e = rig.drain_effects();
     assert!(
-        refused_by_exit || matches!(e[0], Effect::RoomClosed { .. }),
+        matches!(e[0], Effect::RoomClosed { .. }),
         "the room came back unadopted"
     );
     assert!(matches!(e.last(), Some(Effect::Stopped { shard: 0 })));

@@ -318,6 +318,11 @@ mod tests {
         let invite = br#"{"inviteId":"i","partyId":"p","inviterId":"c","inviterName":"W"}"#;
         assert_eq!(
             decode(&SocialTopic::Whisper("c2".into()), invite),
+            SocialEvent::Invite
+        );
+        // A notice the node does not know.
+        assert_eq!(
+            decode(&SocialTopic::Whisper("c2".into()), br#"{"newThing":1}"#),
             SocialEvent::Other
         );
         // `/enter` (replaced) and a ban (`KickNotice`).
