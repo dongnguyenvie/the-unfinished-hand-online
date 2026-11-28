@@ -1,0 +1,25 @@
+[
+  {
+    "id": "walk_cairn",
+    "entries": [
+      {
+        "node": "walk_line"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "walk_line",
+        "speaker": {
+          "npc": "farrow"
+        },
+        "text": "dlg.walk_cairn.walk_line",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

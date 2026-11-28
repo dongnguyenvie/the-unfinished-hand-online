@@ -1,74 +1,39 @@
 [
   {
-    "id": "odette_fading_1",
+    "id": "under_01_the_name",
     "kind": "chain",
-    "level": 3,
+    "level": 8,
     "giver": {
-      "npc": "odette"
-    },
-    "requires": {
-      "quest_state": {
-        "quest": "first_lesson",
-        "state": "done"
+      "auto": {
+        "all": [
+          {
+            "flag": "heard_under_name"
+          },
+          {
+            "quest_state": {
+              "quest": "m1_10_the_cellar",
+              "state": "done"
+            }
+          },
+          {
+            "level_ge": 8
+          }
+        ]
       }
     },
     "stages": [
       {
-        "id": "hear",
+        "id": "name",
         "objectives": [
           {
-            "kind": {
-              "talk": "odette"
-            }
-          }
-        ],
-        "next": {
-          "by_choice": [
-            {
-              "choice": 0,
-              "stage": "keep"
-            },
-            {
-              "choice": 1,
-              "stage": "let_go"
-            }
-          ]
-        }
-      },
-      {
-        "id": "keep",
-        "objectives": [
-          {
-            "kind": {
-              "collect": {
-                "item": {
-                  "material": "puff_spore"
-                },
-                "consume": true
-              }
-            },
-            "count": 3
+            "kind": "reach",
+            "area": "cellar_steps",
+            "show_on_map": true
           }
         ],
         "on_complete": [
           {
-            "set_flag": "odette_kept"
-          }
-        ],
-        "next": "done"
-      },
-      {
-        "id": "let_go",
-        "objectives": [
-          {
-            "kind": {
-              "deliver": {
-                "item": {
-                  "material": "sprout_leaf"
-                },
-                "npc": "pell"
-              }
-            }
+            "start_dialogue": "under_name"
           }
         ],
         "next": "done"
@@ -76,37 +41,60 @@
     ],
     "rewards": [
       {
-        "xp": 30
+        "xp_pct": 0.05
       }
     ]
   },
   {
-    "id": "odette_fading_2",
+    "id": "under_02_the_trade",
     "kind": "chain",
-    "level": 6,
+    "level": 10,
     "giver": {
-      "npc": "odette"
-    },
-    "requires": {
-      "quest_state": {
-        "quest": "odette_fading_1",
-        "state": "done"
+      "auto": {
+        "all": [
+          {
+            "quest_state": {
+              "quest": "under_01_the_name",
+              "state": "done"
+            }
+          },
+          {
+            "level_ge": 10
+          }
+        ]
       }
     },
     "stages": [
       {
-        "id": "fix",
+        "id": "scrap",
         "objectives": [
           {
             "kind": {
               "collect": {
                 "item": {
-                  "material": "wisp_ember"
+                  "material": "under_trade_scrap"
                 },
                 "consume": true
               }
             },
-            "count": 2
+            "area": "old_orchard",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "orchard_blots",
+              "at": {
+                "area": "old_orchard"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "start_dialogue": "under_trade"
           }
         ],
         "next": "done"
@@ -114,10 +102,7 @@
     ],
     "rewards": [
       {
-        "xp": 120
-      },
-      {
-        "faction_rep": 10
+        "xp_pct": 0.05
       }
     ]
   }

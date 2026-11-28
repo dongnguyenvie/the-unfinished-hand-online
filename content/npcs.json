@@ -36,7 +36,7 @@
   {
     "id": "corvin",
     "role": "townsfolk",
-    "area": "larkmeadow_waystone",
+    "area": "south_road",
     "dialogue": "corvin",
     "look": "corvin"
   },
@@ -69,5 +69,124 @@
     "role": "guard",
     "area": "hearthmere_square",
     "look": "guard"
+  },
+  {
+    "id": "linnet",
+    "role": "quest_giver",
+    "area": "practice_yard",
+    "dialogue": "linnet",
+    "look": "rowan"
+  },
+  {
+    "id": "hale",
+    "role": "quest_giver",
+    "area": "wardens_yard",
+    "dialogue": "hale",
+    "look": "guard"
+  },
+  {
+    "id": "coale",
+    "role": "quest_giver",
+    "area": "atelier_hearth",
+    "dialogue": "coale",
+    "look": "tamsin"
+  },
+  {
+    "id": "farrow",
+    "role": "quest_giver",
+    "area": "atelier_roof",
+    "dialogue": "farrow",
+    "look": "sage"
+  },
+  {
+    "id": "hask",
+    "role": "quest_giver",
+    "area": "cellar_steps",
+    "dialogue": "hask",
+    "look": "tamsin"
+  },
+  {
+    "id": "gall",
+    "role": "quest_giver",
+    "area": "cellar_seal",
+    "dialogue": "gall",
+    "look": "grisaille"
+  },
+  {
+    "id": "plumb",
+    "role": "quest_giver",
+    "area": "tracing_loft",
+    "dialogue": "plumb",
+    "look": "jeweller"
+  },
+  {
+    "id": "whiting",
+    "role": "quest_giver",
+    "area": "plaza_new_bench",
+    "dialogue": "whiting",
+    "look": "sage"
+  },
+  {
+    "id": "dunstan",
+    "role": "quest_giver",
+    "area": "cellar_red_stair",
+    "dialogue": "dunstan",
+    "look": "guard"
+  },
+  {
+    "id": "marl",
+    "role": "quest_giver",
+    "area": "inn_cellar",
+    "dialogue": "marl",
+    "look": "pell"
+  },
+  {
+    "id": "miller",
+    "role": "quest_giver",
+    "area": "millwheel",
+    "dialogue": "miller",
+    "look": "pell"
+  },
+  {
+    "id": "linnet_gate",
+    "role": "quest_giver",
+    "area": "north_gate",
+    "dialogue": "linnet_gate",
+    "look": "rowan"
+  },
+  {
+    "id": "odette_gathering",
+    "role": "quest_giver",
+    "area": "commons_stone",
+    "dialogue": "odette_gathering",
+    "look": "odette"
+  },
+  {
+    "id": "blot_that_speaks",
+    "role": "townsfolk",
+    "area": "cellar_door",
+    "dialogue": "blot_that_speaks",
+    "look": "tinker"
+  },
+  {
+    "id": "corvin_waiting",
+    "role": "quest_giver",
+    "area": "swept_step",
+    "dialogue": "corvin_waiting",
+    "look": "corvin"
+  },
+  {
+    "id": "corvin_at_pen",
+    "role": "quest_giver",
+    "area": "south_road_pen",
+    "dialogue": "corvin_at_pen",
+    "look": "corvin"
+  },
+  {
+    "id": "mending_choice",
+    "role": "townsfolk",
+    "area": "torn_lines",
+    "dialogue": "mending_choice",
+    "look": "grisaille"
   }
 ]

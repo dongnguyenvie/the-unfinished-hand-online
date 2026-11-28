@@ -3,6 +3,87 @@
     "id": "bram",
     "entries": [
       {
+        "if": {
+          "quest_state": {
+            "quest": "m1_01_wet_ink",
+            "state": "active"
+          }
+        },
+        "node": "m101_start"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m1_05_the_board",
+            "state": "active"
+          }
+        },
+        "node": "m105_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m1_05_the_board",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "board_after"
+              }
+            }
+          ]
+        },
+        "node": "m105after_done"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_01_blots",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "found_scraps"
+              }
+            }
+          ]
+        },
+        "node": "m201_start"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "hearthmere_brams_first_board",
+            "state": "active"
+          }
+        },
+        "node": "s_board_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "hearthmere_brams_first_board",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "s_board_after"
+              }
+            }
+          ]
+        },
+        "node": "s_boardafter_end"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -41,16 +122,89 @@
             }
           },
           {
-            "text": "dlg.bram.escort",
+            "text": "dlg.bram.offer_m1_05_the_board",
             "show_if": {
-              "quest_state": {
-                "quest": "corvins_walk",
-                "state": "not_started"
-              }
+              "all": [
+                {
+                  "any": [
+                    {
+                      "quest_state": {
+                        "quest": "m1_04_first_line_warden",
+                        "state": "done"
+                      }
+                    },
+                    {
+                      "quest_state": {
+                        "quest": "m1_04_first_line_emberwright",
+                        "state": "done"
+                      }
+                    },
+                    {
+                      "quest_state": {
+                        "quest": "m1_04_first_line_strider",
+                        "state": "done"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_05_the_board",
+                    "state": "not_started"
+                  }
+                }
+              ]
             },
             "actions": [
               {
-                "offer_quest": "corvins_walk"
+                "offer_quest": "m1_05_the_board"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bram.offer_m2_01_blots",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_10_the_cellar",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m2_01_blots",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m2_01_blots"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bram.offer_hearthmere_brams_first_board",
+            "show_if": {
+              "all": [
+                {
+                  "level_ge": 4
+                },
+                {
+                  "quest_state": {
+                    "quest": "hearthmere_brams_first_board",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "hearthmere_brams_first_board"
               }
             ],
             "goto": "end"
@@ -67,6 +221,168 @@
           "npc": "bram"
         },
         "text": "dlg.bram.kit_reply",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m101_start",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.m101_start",
+        "choices": [
+          {
+            "text": "dlg.bram.m101_start_c1",
+            "goto": {
+              "node": "m101_wet"
+            }
+          },
+          {
+            "text": "dlg.bram.m101_start_c2",
+            "goto": {
+              "node": "m101_where"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m101_wet",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.m101_wet",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m101_where"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m101_where",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.m101_where",
+        "choices": [
+          {
+            "text": "dlg.bram.m101_where_c1",
+            "goto": {
+              "node": "m101_who"
+            }
+          },
+          {
+            "text": "dlg.bram.m101_where_c2",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m101_who",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.m101_who",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m105_start",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.m105_start",
+        "choices": [
+          {
+            "text": "dlg.bram.m105_start_c1",
+            "goto": {
+              "node": "m105_bucket"
+            }
+          },
+          {
+            "text": "dlg.bram.m105_start_c2",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m105_bucket",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.m105_bucket",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m105after_done",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.m105after_done",
+        "actions": [
+          {
+            "set_flag": "board_after"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m201_start",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.m201_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "s_board_start",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.s_board_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "s_boardafter_end",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.s_boardafter_end",
+        "actions": [
+          {
+            "set_flag": "s_board_after"
+          }
+        ],
         "choices": [
           {
             "text": "dlg.bye",

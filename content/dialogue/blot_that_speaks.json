@@ -1,0 +1,74 @@
+[
+  {
+    "id": "blot_that_speaks",
+    "entries": [
+      {
+        "node": "m110_blot"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "m110_blot",
+        "speaker": {
+          "npc": "blot_that_speaks"
+        },
+        "text": "dlg.blot_that_speaks.m110_blot",
+        "choices": [
+          {
+            "text": "dlg.blot_that_speaks.m110_blot_c1",
+            "goto": {
+              "node": "m110_notname"
+            }
+          },
+          {
+            "text": "dlg.blot_that_speaks.m110_blot_c2",
+            "goto": {
+              "node": "m110_nothing"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m110_notname",
+        "speaker": {
+          "npc": "blot_that_speaks"
+        },
+        "text": "dlg.blot_that_speaks.m110_notname",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m110_cut"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m110_nothing",
+        "speaker": {
+          "npc": "blot_that_speaks"
+        },
+        "text": "dlg.blot_that_speaks.m110_nothing",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m110_cut"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m110_cut",
+        "speaker": "player",
+        "text": "dlg.blot_that_speaks.m110_cut",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

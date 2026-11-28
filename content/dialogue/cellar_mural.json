@@ -1,0 +1,59 @@
+[
+  {
+    "id": "cellar_mural",
+    "entries": [
+      {
+        "node": "m207_mural"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "m207_mural",
+        "speaker": {
+          "npc": "linnet"
+        },
+        "text": "dlg.cellar_mural.m207_mural",
+        "choices": [
+          {
+            "text": "dlg.cellar_mural.m207_mural_c1",
+            "goto": {
+              "node": "m207_right"
+            }
+          },
+          {
+            "text": "dlg.cellar_mural.m207_mural_c2",
+            "goto": {
+              "node": "m207_back"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m207_right",
+        "speaker": {
+          "npc": "linnet"
+        },
+        "text": "dlg.cellar_mural.m207_right",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m207_back",
+        "speaker": {
+          "npc": "dunstan"
+        },
+        "text": "dlg.cellar_mural.m207_back",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

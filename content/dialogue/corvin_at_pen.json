@@ -1,0 +1,83 @@
+[
+  {
+    "id": "corvin_at_pen",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m2_10_ask_your_master",
+            "state": "active"
+          }
+        },
+        "node": "m210_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "corvin_at_pen"
+        },
+        "text": "dlg.corvin_at_pen.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m210_start",
+        "speaker": {
+          "npc": "corvin_at_pen"
+        },
+        "text": "dlg.corvin_at_pen.m210_start",
+        "choices": [
+          {
+            "text": "dlg.corvin_at_pen.m210_start_c1",
+            "goto": {
+              "node": "m210_hit"
+            }
+          },
+          {
+            "text": "dlg.corvin_at_pen.m210_start_c2",
+            "goto": {
+              "node": "m210_tell"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m210_hit",
+        "speaker": {
+          "npc": "corvin_at_pen"
+        },
+        "text": "dlg.corvin_at_pen.m210_hit",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m210_tell"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m210_tell",
+        "speaker": {
+          "npc": "corvin_at_pen"
+        },
+        "text": "dlg.corvin_at_pen.m210_tell",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

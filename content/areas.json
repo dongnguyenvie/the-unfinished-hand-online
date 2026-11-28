@@ -60,7 +60,7 @@
     "shape": {
       "circle": {
         "x": 120,
-        "z": 40,
+        "z": -984,
         "r": 160
       }
     }
@@ -72,7 +72,7 @@
     "shape": {
       "circle": {
         "x": 420,
-        "z": -60,
+        "z": -1084,
         "r": 10
       }
     }
@@ -84,9 +84,9 @@
     "shape": {
       "rect": {
         "x0": 200,
-        "z0": 80,
+        "z0": -944,
         "x1": 360,
-        "z1": 120
+        "z1": -904
       }
     }
   },
@@ -102,25 +102,13 @@
     }
   },
   {
-    "id": "heat_wall",
-    "zone": "larkmeadow",
-    "kind": "story",
-    "shape": {
-      "circle": {
-        "x": 260,
-        "z": 210,
-        "r": 6
-      }
-    }
-  },
-  {
     "id": "folio_dig",
     "zone": "larkmeadow",
     "kind": "spot",
     "shape": {
       "circle": {
         "x": -140,
-        "z": 300,
+        "z": -724,
         "r": 4
       }
     }
@@ -131,8 +119,8 @@
     "kind": "war",
     "shape": {
       "circle": {
-        "x": 0,
-        "z": 0,
+        "x": 2048,
+        "z": -1024,
         "r": 60
       }
     },
@@ -149,5 +137,725 @@
       }
     },
     "pvp": "pve"
+  },
+  {
+    "id": "atelier_steps",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 30,
+        "z": -20,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "stash_counter",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -6,
+        "z": 4,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "bram_board",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 6,
+        "z": 4,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "odette_counter",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -24,
+        "z": 24,
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "masters_door",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 40,
+        "z": -24,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "great_hall",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 46,
+        "z": -16,
+        "r": 5
+      }
+    }
+  },
+  {
+    "id": "wardens_yard",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 38,
+        "z": -6,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "atelier_hearth",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 24,
+        "z": -34,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "atelier_roof",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 14,
+        "z": -26,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "practice_yard",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 40,
+        "z": 40,
+        "r": 10
+      }
+    }
+  },
+  {
+    "id": "scriptorium",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 60,
+        "z": -40,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "tracing_loft",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 68,
+        "z": -48,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "slate_yard",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 60,
+        "z": -56,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "cellar_seal",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 36,
+        "z": -40,
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "plaza_ink_stain",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 10,
+        "z": 10,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "plaza_new_bench",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -10,
+        "z": -8,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "torn_lines",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 12,
+        "z": 18,
+        "r": 10
+      }
+    }
+  },
+  {
+    "id": "torn_line_ink",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 6,
+        "z": 22,
+        "r": 2
+      }
+    }
+  },
+  {
+    "id": "torn_line_beside",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 12,
+        "z": 22,
+        "r": 2
+      }
+    }
+  },
+  {
+    "id": "torn_line_wipe",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 18,
+        "z": 22,
+        "r": 2
+      }
+    }
+  },
+  {
+    "id": "ghost_fountain",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -14,
+        "z": -16,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "ghost_well",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 22,
+        "z": 12,
+        "r": 2
+      }
+    }
+  },
+  {
+    "id": "ghost_cross",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -18,
+        "z": 6,
+        "r": 2
+      }
+    }
+  },
+  {
+    "id": "ghost_footprint",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -6,
+        "z": -22,
+        "r": 2
+      }
+    }
+  },
+  {
+    "id": "ghost_doorframes",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -2,
+        "z": -14,
+        "r": 5
+      }
+    }
+  },
+  {
+    "id": "inn_cellar",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -36,
+        "z": -8,
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "south_road",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 0,
+        "z": 70,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "south_road_pen",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -20,
+        "z": 80,
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "north_gate",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 0,
+        "z": -70,
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "commons",
+    "zone": "hearthmere",
+    "kind": "wild",
+    "shape": {
+      "circle": {
+        "x": -80,
+        "z": -16,
+        "r": 48
+      }
+    }
+  },
+  {
+    "id": "commons_hedges",
+    "zone": "hearthmere",
+    "kind": "wild",
+    "shape": {
+      "circle": {
+        "x": -96,
+        "z": -32,
+        "r": 16
+      }
+    }
+  },
+  {
+    "id": "commons_stone",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -56,
+        "z": 8,
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "swept_step",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -52,
+        "z": -36,
+        "r": 5
+      }
+    }
+  },
+  {
+    "id": "swept_step_tracing",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -44,
+        "z": -42,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "millrace",
+    "zone": "hearthmere",
+    "kind": "wild",
+    "shape": {
+      "circle": {
+        "x": 96,
+        "z": 32,
+        "r": 18
+      }
+    }
+  },
+  {
+    "id": "millwheel",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 80,
+        "z": 24,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "old_orchard",
+    "zone": "hearthmere",
+    "kind": "wild",
+    "shape": {
+      "circle": {
+        "x": -32,
+        "z": 192,
+        "r": 20
+      }
+    }
+  },
+  {
+    "id": "cellar_steps",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -224,
+        "z": -192,
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "cellar_door",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -232,
+        "z": -198,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "cellar_foot",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -246,
+        "z": -214,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "cellar_red_stair",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -254,
+        "z": -228,
+        "r": 5
+      }
+    }
+  },
+  {
+    "id": "cellar_mural",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -262,
+        "z": -242,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "cellar_heart_door",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -270,
+        "z": -256,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "cellar_heart",
+    "zone": "hearthmere",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": -280,
+        "z": -274,
+        "r": 10
+      }
+    }
+  },
+  {
+    "id": "lea_walk_cairn",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -96,
+        "z": -1056,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "pressing_walk_cairn",
+    "zone": "the_pressing",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 928,
+        "z": 992,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "withy_walk_cairn",
+    "zone": "withy_fens",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -1120,
+        "z": 992,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "tidestones_walk_cairn",
+    "zone": "tidestones",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -1120,
+        "z": -1056,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "coldframe_walk_cairn",
+    "zone": "coldframe",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 992,
+        "z": -1856,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "lantern_walk_cairn",
+    "zone": "lantern_hollow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 2016,
+        "z": 832,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "overdraw_walk_cairn",
+    "zone": "the_overdraw",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -2144,
+        "z": 2016,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "clinker_walk_cairn",
+    "zone": "the_clinker",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -2080,
+        "z": -2240,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "old_court_walk_cairn",
+    "zone": "old_court",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 2976,
+        "z": -32,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "muster_walk_cairn",
+    "zone": "the_muster",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -32,
+        "z": 3168,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "studies_walk_cairn",
+    "zone": "the_studies",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -3168,
+        "z": -32,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "margin_walk_cairn",
+    "zone": "the_margin",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 928,
+        "z": -3104,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "rick_walk_cairn",
+    "zone": "the_rick",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 2976,
+        "z": -3104,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "hips_walk_cairn",
+    "zone": "the_hips",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 3168,
+        "z": 3040,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "ring_hollow_walk_cairn",
+    "zone": "ring_hollow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -3104,
+        "z": 2976,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "paperbark_walk_cairn",
+    "zone": "paperbark",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -3168,
+        "z": -2080,
+        "r": 8
+      }
+    }
   }
 ]

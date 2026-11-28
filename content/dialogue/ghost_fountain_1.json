@@ -1,0 +1,23 @@
+[
+  {
+    "id": "ghost_fountain_1",
+    "entries": [
+      {
+        "node": "f_coin"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "f_coin",
+        "speaker": "player",
+        "text": "dlg.ghost_fountain_1.f_coin",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

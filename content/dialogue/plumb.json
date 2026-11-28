@@ -1,0 +1,148 @@
+[
+  {
+    "id": "plumb",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_06_plumb_tracing",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "any": [
+                  {
+                    "flag": "sort_q2_sepia"
+                  },
+                  {
+                    "flag": "sort_q2_graphite"
+                  },
+                  {
+                    "flag": "sort_q2_chalk"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "node": "m206_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "plumb"
+        },
+        "text": "dlg.plumb.hello",
+        "choices": [
+          {
+            "text": "dlg.plumb.offer_m2_06_plumb_tracing",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m2_05_heat_writing",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m2_06_plumb_tracing",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m2_06_plumb_tracing"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m206_start",
+        "speaker": {
+          "npc": "plumb"
+        },
+        "text": "dlg.plumb.m206_start",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m206_q"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m206_q",
+        "speaker": {
+          "npc": "plumb"
+        },
+        "text": "dlg.plumb.m206_q",
+        "choices": [
+          {
+            "text": "dlg.plumb.m206_q_c1",
+            "actions": [
+              {
+                "set_flag": "sort_q2_sepia"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          },
+          {
+            "text": "dlg.plumb.m206_q_c2",
+            "actions": [
+              {
+                "set_flag": "sort_q2_graphite"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          },
+          {
+            "text": "dlg.plumb.m206_q_c3",
+            "actions": [
+              {
+                "set_flag": "sort_q2_chalk"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m206_end",
+        "speaker": {
+          "npc": "plumb"
+        },
+        "text": "dlg.plumb.m206_end",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

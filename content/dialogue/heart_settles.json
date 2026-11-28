@@ -1,0 +1,23 @@
+[
+  {
+    "id": "heart_settles",
+    "entries": [
+      {
+        "node": "m208_names"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "m208_names",
+        "speaker": "player",
+        "text": "dlg.heart_settles.m208_names",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

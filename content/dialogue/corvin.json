@@ -3,6 +3,49 @@
     "id": "corvin",
     "entries": [
       {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_02_the_herald",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "herald_arrived"
+              }
+            }
+          ]
+        },
+        "node": "m202_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_02_the_herald",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "herald_arrived"
+            }
+          ]
+        },
+        "node": "m202b_steps"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m2_03_through_the_keyhole",
+            "state": "active"
+          }
+        },
+        "node": "m203_start"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -16,6 +59,115 @@
         "choices": [
           {
             "text": "dlg.corvin.go",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m202_start",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.corvin.m202_start",
+        "choices": [
+          {
+            "text": "dlg.corvin.m202_start_c1",
+            "goto": {
+              "node": "m202_what"
+            }
+          },
+          {
+            "text": "dlg.corvin.m202_start_c2",
+            "goto": {
+              "node": "m202_follow"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m202_what",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.corvin.m202_what",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m202_follow"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m202_follow",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.corvin.m202_follow",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m202b_steps",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.corvin.m202b_steps",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m203_start",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.corvin.m203_start",
+        "choices": [
+          {
+            "text": "dlg.corvin.m203_start_c1",
+            "goto": {
+              "node": "m203_who"
+            }
+          },
+          {
+            "text": "dlg.corvin.m203_start_c2",
+            "goto": {
+              "node": "m203_for"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m203_who",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.corvin.m203_who",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m203_for",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.corvin.m203_for",
+        "choices": [
+          {
+            "text": "dlg.bye",
             "goto": "end"
           }
         ]

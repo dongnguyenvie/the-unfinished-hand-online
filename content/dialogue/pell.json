@@ -3,6 +3,24 @@
     "id": "pell",
     "entries": [
       {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m1_03_pells_page",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "has_page"
+              }
+            }
+          ]
+        },
+        "node": "m103_start"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -23,6 +41,159 @@
             ],
             "goto": "end"
           },
+          {
+            "text": "dlg.pell.offer_m1_03_pells_page",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_02_swept_step",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_03_pells_page",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m1_03_pells_page"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m103_start",
+        "speaker": {
+          "npc": "pell"
+        },
+        "text": "dlg.pell.m103_start",
+        "choices": [
+          {
+            "text": "dlg.pell.m103_start_c1",
+            "goto": {
+              "node": "m103_oh"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m103_oh",
+        "speaker": {
+          "npc": "pell"
+        },
+        "text": "dlg.pell.m103_oh",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m103_read"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m103_read",
+        "speaker": "player",
+        "text": "dlg.pell.m103_read",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m103_pell2"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m103_pell2",
+        "speaker": {
+          "npc": "pell"
+        },
+        "text": "dlg.pell.m103_pell2",
+        "choices": [
+          {
+            "text": "dlg.pell.m103_pell2_c1",
+            "goto": {
+              "node": "m103_her"
+            }
+          },
+          {
+            "text": "dlg.pell.m103_pell2_c2",
+            "goto": {
+              "node": "m103_wrote"
+            }
+          },
+          {
+            "text": "dlg.pell.m103_pell2_c3",
+            "goto": {
+              "node": "m103_second"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m103_her",
+        "speaker": {
+          "npc": "pell"
+        },
+        "text": "dlg.pell.m103_her",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m103_end"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m103_wrote",
+        "speaker": {
+          "npc": "pell"
+        },
+        "text": "dlg.pell.m103_wrote",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m103_end"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m103_second",
+        "speaker": {
+          "npc": "pell"
+        },
+        "text": "dlg.pell.m103_second",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m103_end"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m103_end",
+        "speaker": {
+          "npc": "pell"
+        },
+        "text": "dlg.pell.m103_end",
+        "choices": [
           {
             "text": "dlg.bye",
             "goto": "end"

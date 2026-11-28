@@ -4,12 +4,91 @@
     "entries": [
       {
         "if": {
-          "quest_state": {
-            "quest": "first_lesson",
-            "state": "active"
-          }
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m1_02_swept_step",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "swept_step"
+              }
+            }
+          ]
         },
-        "node": "lesson"
+        "node": "m102_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m1_02_swept_step",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "swept_step_after"
+              }
+            }
+          ]
+        },
+        "node": "m102after_after"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m1_09_lines_in_the_plaza",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "found_footprint"
+            }
+          ]
+        },
+        "node": "m109_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_09_the_mending",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "mending_ready"
+              }
+            }
+          ]
+        },
+        "node": "m209_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m3_01_field_term",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "paired_linnet"
+              }
+            }
+          ]
+        },
+        "node": "m301_start"
       },
       {
         "node": "hello"
@@ -30,20 +109,163 @@
             }
           },
           {
-            "text": "dlg.bye",
+            "text": "dlg.grisaille.offer_m1_02_swept_step",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_01_wet_ink",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_02_swept_step",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m1_02_swept_step"
+              }
+            ],
             "goto": "end"
-          }
-        ]
-      },
-      {
-        "id": "lesson",
-        "speaker": {
-          "npc": "grisaille"
-        },
-        "text": "dlg.grisaille.lesson",
-        "choices": [
+          },
           {
-            "text": "dlg.grisaille.ready",
+            "text": "dlg.grisaille.offer_m1_09_lines_in_the_plaza",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_08_the_stone",
+                    "state": "done"
+                  }
+                },
+                {
+                  "level_ge": 5
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_09_lines_in_the_plaza",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m1_09_lines_in_the_plaza"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.grisaille.offer_m2_07_into_the_cellar",
+            "show_if": {
+              "all": [
+                {
+                  "all": [
+                    {
+                      "quest_state": {
+                        "quest": "m2_06_gall_night_watch",
+                        "state": "done"
+                      }
+                    },
+                    {
+                      "quest_state": {
+                        "quest": "m2_06_plumb_tracing",
+                        "state": "done"
+                      }
+                    },
+                    {
+                      "quest_state": {
+                        "quest": "m2_06_whiting_bench",
+                        "state": "done"
+                      }
+                    },
+                    {
+                      "level_ge": 9
+                    }
+                  ]
+                },
+                {
+                  "quest_state": {
+                    "quest": "m2_07_into_the_cellar",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m2_07_into_the_cellar"
+              }
+            ],
+            "goto": {
+              "node": "m207_send"
+            }
+          },
+          {
+            "text": "dlg.grisaille.offer_m2_09_the_mending",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m2_08_heart_of_the_cellar",
+                    "state": "done"
+                  }
+                },
+                {
+                  "level_ge": 10
+                },
+                {
+                  "quest_state": {
+                    "quest": "m2_09_the_mending",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m2_09_the_mending"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.grisaille.offer_m3_01_field_term",
+            "show_if": {
+              "all": [
+                {
+                  "all": [
+                    {
+                      "flag": "first_term_done"
+                    },
+                    {
+                      "level_ge": 10
+                    }
+                  ]
+                },
+                {
+                  "quest_state": {
+                    "quest": "m3_01_field_term",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m3_01_field_term"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
             "goto": "end"
           }
         ]
@@ -56,20 +278,273 @@
         "text": "dlg.grisaille.work",
         "choices": [
           {
-            "text": "dlg.grisaille.take_hands",
-            "show_if": {
-              "quest_state": {
-                "quest": "apprentice_hands",
-                "state": "not_started"
-              }
-            },
-            "actions": [
-              {
-                "offer_quest": "apprentice_hands"
-              }
-            ],
+            "text": "dlg.bye",
             "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m102_start",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m102_start",
+        "choices": [
+          {
+            "text": "dlg.grisaille.m102_start_c1",
+            "goto": {
+              "node": "m102_who"
+            }
           },
+          {
+            "text": "dlg.grisaille.m102_start_c2",
+            "goto": {
+              "node": "m102_matter"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m102_who",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m102_who",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m102_lesson"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m102_matter",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m102_matter",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m102_lesson"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m102_lesson",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m102_lesson",
+        "actions": [
+          {
+            "set_flag": "swept_step"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m102after_after",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m102after_after",
+        "actions": [
+          {
+            "set_flag": "swept_step_after"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.grisaille.m102after_after_c1",
+            "goto": {
+              "node": "m102after_show"
+            }
+          },
+          {
+            "text": "dlg.grisaille.m102after_after_c2",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m102after_show",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m102after_show",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m109_start",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m109_start",
+        "choices": [
+          {
+            "text": "dlg.grisaille.m109_start_c1",
+            "goto": {
+              "node": "m109_foot"
+            }
+          },
+          {
+            "text": "dlg.grisaille.m109_start_c2",
+            "goto": {
+              "node": "m109_fountain"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m109_fountain",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m109_fountain",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m109_foot"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m109_foot",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m109_foot",
+        "choices": [
+          {
+            "text": "dlg.grisaille.m109_foot_c1",
+            "goto": {
+              "node": "m109_under"
+            }
+          },
+          {
+            "text": "dlg.grisaille.m109_foot_c2",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m109_under",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m109_under",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m207_send",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m207_send",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m209_start",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m209_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m301_start",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m301_start",
+        "choices": [
+          {
+            "text": "dlg.grisaille.m301_start_c1",
+            "goto": {
+              "node": "m301_linnet"
+            }
+          },
+          {
+            "text": "dlg.grisaille.m301_start_c2",
+            "goto": {
+              "node": "m301_bring"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m301_linnet",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m301_linnet",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m301_bring"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m301_bring",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m301_bring",
+        "choices": [
+          {
+            "text": "dlg.grisaille.m301_bring_c1",
+            "goto": {
+              "node": "m301_line"
+            }
+          },
+          {
+            "text": "dlg.grisaille.m301_bring_c2",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m301_line",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m301_line",
+        "choices": [
           {
             "text": "dlg.bye",
             "goto": "end"

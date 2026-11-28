@@ -5,7 +5,7 @@
 use rb_sim_content::common::{BaseSlot, Rarity, SlotGroup};
 use rb_sim_content::ids::{ItemBaseId, ZoneId};
 use rb_sim_content::quests::{Action, ItemRef, Reward, SpawnAt, TeleportTo};
-use rb_sim_content::world::{FlagScope, Visibility};
+use rb_sim_content::world::{FlagScope, SpawnWho, Visibility};
 
 use crate::rpg::inventory::{add_material, add_to_bag, material_count, spend_material};
 use crate::rpg::items::{ItemOrigin, RollOptions, generate_item};
@@ -558,7 +558,8 @@ pub(crate) fn despawn_quest(w: &mut ZoneWorld, a: u16, q: u16) {
     }
 }
 
-/// Places the content NPCs that stand in this zone (givers, turn-ins), once.
+/// Places the content NPCs that stand in this zone (givers, turn-ins), once. An NPC that a
+/// spawn group brings on stands only where a quest spawns it.
 pub(crate) fn place_npcs(w: &mut ZoneWorld, zone: ZoneId) {
     for (i, def) in w.db.npcs.rows().iter().enumerate() {
         if w.db
@@ -566,6 +567,14 @@ pub(crate) fn place_npcs(w: &mut ZoneWorld, zone: ZoneId) {
             .get(def.area.index())
             .is_none_or(|ar| ar.zone != zone)
         {
+            continue;
+        }
+        let spawned = w.db.spawn_groups.rows().iter().any(|g| {
+            g.members
+                .iter()
+                .any(|m| matches!(m.who, SpawnWho::Npc { npc, .. } if npc.index() == i))
+        });
+        if spawned {
             continue;
         }
         if w.npcs
