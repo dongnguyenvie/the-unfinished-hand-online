@@ -9,6 +9,7 @@ use rb_sim_content::common::{Element, PvpPolicy};
 use rb_sim_content::ids::{ClassId, ZoneId};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_content::{Content, ContentDb};
+use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
 
 use crate::rpg::build::CharacterSheet;
@@ -243,4 +244,80 @@ fn the_holding_house_carries_its_status_in_the_territory() {
     ticks(&mut w, 100);
     assert!(!w.avatars.statuses[chalk].has(status("holding_chalk")));
     assert!(w.avatars.statuses[sepia].has(status("holding_sepia")));
+}
+
+/// Every territory's points are where content put them: on walkable ground near the authored
+/// spot, apart from one another, and not inside a safe ring (nobody could contest them there).
+#[test]
+#[ignore = "generates 15 terrains; run with --release -- --ignored after moving a territory's hooks"]
+fn every_territory_has_points_that_can_be_fought_over() {
+    let mut territories = 0;
+    for (i, def) in db().zones.rows().iter().enumerate() {
+        let (Some(t), Some([zx, zz])) = (&def.territory, def.at) else {
+            continue;
+        };
+        territories += 1;
+        let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, zx.into(), zz.into());
+        let (ox, oz) = terrain.origin();
+        let half = crate::zone::terrain::ZONE_HALF;
+        let (cx, cz) = ((ox + half) as f32, (oz + half) as f32);
+        let cfg = ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(7)
+        };
+        let mut w = ZoneWorld::new(cfg, db(), terrain).unwrap();
+        w.set_zone(ZoneId(i as u16));
+        let points: Vec<(f32, f32)> = (0..w.war_points().len()).map(|k| point(&w, k)).collect();
+        assert_eq!(points.len(), t.hooks.len(), "{}", def.key);
+        for (k, (&(x, z), at)) in points.iter().zip(&t.hooks).enumerate() {
+            assert!(w.terrain().is_walkable(x, z), "{} point {k}", def.key);
+            let off = len2(x - (cx + at[0]), z - (cz + at[1]));
+            assert!(off < 24.0 * 24.0, "{} point {k} moved", def.key);
+            let a = join(&mut w, 99, None, (x, z));
+            w.tick();
+            assert!(!w.avatars.life[a].safe, "{} point {k} is safe", def.key);
+            w.leave(a as u16);
+        }
+        for (a, p) in points.iter().enumerate() {
+            for q in &points[a + 1..] {
+                assert!(len2(p.0 - q.0, p.1 - q.1) > 50.0 * 50.0, "{}", def.key);
+            }
+        }
+    }
+    assert_eq!(territories, 15, "the story's territories");
+}
+
+/// The war step allocates nothing (`docs/specs/server.md` §7): joined members, a capture, held
+/// points past a minute, a kill, the holder's status and the end of the war.
+#[test]
+fn a_war_ticks_without_allocating() {
+    let mut w = world(START_MS + 2_000);
+    let home = point_of_zone();
+    let sepia = join(&mut w, 25, Some(0), home);
+    let graphite = join(&mut w, 25, Some(1), home);
+    w.set_territory_owner(Some(1));
+    ticks(&mut w, 45);
+    let at = point(&w, 0);
+    let info = allocation_counter::measure(|| {
+        stand(&mut w, sepia, at);
+        interact(&mut w, sepia);
+        ticks(&mut w, 5 * 20 + 2);
+        ticks(&mut w, 61 * 20);
+        hit_avatar(
+            &mut w,
+            sepia,
+            graphite,
+            1.0e6,
+            Element::Physical,
+            &[],
+            1.0,
+            0.0,
+        );
+        ticks(&mut w, 100);
+        w.set_clock(START_MS + 3_600_000 + 1_000);
+        ticks(&mut w, 60);
+    });
+    assert!(w.war_report().unwrap().over);
+    assert!(score(&w)[0] >= 25, "{:?}", score(&w));
+    assert_eq!(info.count_total, 0, "{info:?}");
 }

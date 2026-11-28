@@ -107,3 +107,19 @@ fn a_side_that_never_comes_is_no_match() {
         })
     );
 }
+
+#[test]
+fn a_match_ticks_without_allocating() {
+    let mut w = world();
+    let a = join(&mut w, 25);
+    let b = join(&mut w, 25);
+    w.set_arena_team(a as u16, 0);
+    w.set_arena_team(b as u16, 1);
+    w.tick();
+    let info = allocation_counter::measure(|| {
+        ticks(&mut w, 8.0);
+        hit_avatar(&mut w, a, b, 1.0e7, Element::Physical, &[], 1.0, 0.0);
+        ticks(&mut w, 2.0);
+    });
+    assert_eq!(info.count_total, 0, "{info:?}");
+}
