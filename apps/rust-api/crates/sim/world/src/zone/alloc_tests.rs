@@ -13,7 +13,8 @@ use std::sync::LazyLock;
 use allocation_counter::measure;
 use rb_sim_content::common::{Attr, BaseSlot, Element, MonsterRank, NpcRole, Rarity};
 use rb_sim_content::ids::{
-    ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, MonsterId, NpcId, RecipeId, ZoneId,
+    ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, MonsterId, NpcId, RecipeId, SkillId,
+    ZoneId,
 };
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_content::{Content, ContentDb};
@@ -137,7 +138,7 @@ fn caster(class_key: &str, level: u8) -> CharacterSheet {
             skill.key
         );
         if next < BAR_SIZE {
-            bar[next] = Some(rb_sim_content::ids::SkillId(i as u16));
+            bar[next] = Some(SkillId(i as u16));
             next += 1;
         }
     }
@@ -1623,6 +1624,121 @@ fn an_event_instance_run_does_not_allocate() {
     step(&mut m, &mut w, 20 * 5);
     assert!(m.seen.quest[quest_code::DONE as usize], "delivered");
     m.saw(&[ZoneEventKind::Quest, ZoneEventKind::MonsterSpawned]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Every skill of every class, read from the content table: a new one is covered with no edit
+// here (the other scenarios cast only the first bar of a class).
+
+/// The skills of every class in table order, a bar at a time.
+fn bar_loads() -> Vec<(&'static str, Vec<SkillId>)> {
+    let mut loads = Vec::new();
+    for (c, class) in db().classes.rows().iter().enumerate() {
+        let skills: Vec<SkillId> = (0..db().skills.rows().len())
+            .filter(|&i| db().skills.rows()[i].class.index() == c)
+            .map(|i| SkillId(i as u16))
+            .collect();
+        loads.extend(
+            skills
+                .chunks(BAR_SIZE)
+                .map(|load| (class.key.as_str(), load.to_vec())),
+        );
+    }
+    loads
+}
+
+#[test]
+fn every_skill_of_every_class_does_not_allocate() {
+    const BEAT: u32 = 40;
+    const ROUNDS: u32 = 4;
+    let loads = bar_loads();
+    assert_eq!(
+        loads.iter().map(|(_, load)| load.len()).sum::<usize>(),
+        db().skills.rows().len(),
+        "every skill belongs to a class"
+    );
+    let (mut hurt_players, mut hurt_monsters) = (false, false);
+    for (class_key, load) in &loads {
+        let mut s = caster(class_key, 99);
+        s.bar = [None; BAR_SIZE];
+        for (slot, &skill) in s.bar.iter_mut().zip(load) {
+            *slot = Some(skill);
+        }
+        let mut w = ZoneWorld::new(quiet(13), db(), EAST.clone()).expect("zone");
+        w.set_clock(NOON_MS);
+        let (x, z) = open_ground(w.terrain(), ZONE_SIZE as f32, 0.0);
+        let me = join(&mut w, &s, (x, z));
+        // A hurt party member for the heals and rallies, and a player to hit.
+        let ally = join(&mut w, &sheet("warden", 99), (x - 1.5, z));
+        let rival = join(&mut w, &sheet("warden", 99), (x + 3.0, z + 1.0));
+        w.set_party(me, 1);
+        w.set_party(ally, 1);
+        for p in [me, rival] {
+            w.set_pvp(p, &pvp_restore(p, PkMode::FreeKill));
+            give_gold(&mut w, p, VENDETTA_GOLD * 2);
+        }
+        let mut m = Meter::new("every skill");
+        m.run(&mut w, 20 * 12);
+        let mut cast = [false; BAR_SIZE];
+        for tick in 0..BEAT * ROUNDS * load.len() as u32 + 200 {
+            let near = (0..w.monsters.used.len())
+                .filter(|&i| w.monsters.used[i] && !w.monsters.life[i].dead)
+                .count();
+            if near < 3 {
+                for k in 0..4 {
+                    let (mx, mz) = (x + 4.0 + (k % 2) as f32, z - 1.5 + k as f32);
+                    w.spawn_monster(monster("bristlehog"), MonsterRank::Elite, 99, mx, mz);
+                }
+            }
+            heal(&mut w, me);
+            heal(&mut w, rival);
+            w.set_vitals(me, w.avatars.life[usize::from(me)].hp, 1.0e9);
+            let half = w.avatars.life[usize::from(ally)].max_hp * 0.5;
+            w.set_vitals(ally, half, 0.0);
+            // Rounds aim at a monster and at the other player in turn.
+            let at_player = (tick / (BEAT * load.len() as u32)) % 2 == 1;
+            let foe = nearest(&w, me, 40.0);
+            let point = if at_player {
+                let v = w.avatars.mv[usize::from(rival)];
+                Some((v.x, v.z))
+            } else {
+                foe.map(|t| (w.monsters.pos[t].x, w.monsters.pos[t].z))
+            };
+            let kind = if tick % BEAT == 0 {
+                ZoneCommandKind::Cast(CastRequest {
+                    slot: ((tick / BEAT) % load.len() as u32) as u8,
+                    target: foe
+                        .filter(|_| !at_player)
+                        .and_then(|t| w.monster_ref(t as u16)),
+                    point,
+                })
+            } else if let Some(t) = foe {
+                ZoneCommandKind::Target {
+                    target: w.monster_ref(t as u16),
+                    pursue: true,
+                }
+            } else {
+                ZoneCommandKind::Stop
+            };
+            let before = w.avatars.life[usize::from(rival)].hp;
+            m.tick(&mut w, &[ZoneCommand { avatar: me, kind }]);
+            hurt_players |= w.avatars.life[usize::from(rival)].hp < before;
+            for e in w.events() {
+                if e.kind == ZoneEventKind::SkillCast && e.actor == me {
+                    for (done, skill) in cast.iter_mut().zip(load) {
+                        *done |= e.value == u32::from(skill.0);
+                    }
+                }
+            }
+        }
+        for (done, skill) in cast.iter().zip(load) {
+            let key = &db().skills.rows()[skill.index()].key;
+            assert!(done, "{class_key}: {key} was never cast");
+        }
+        hurt_monsters |= m.events(ZoneEventKind::Damage) > 0;
+    }
+    assert!(hurt_players, "no skill or blow reached the other player");
+    assert!(hurt_monsters, "nothing was hurt");
 }
 
 // ---------------------------------------------------------------------------------------------

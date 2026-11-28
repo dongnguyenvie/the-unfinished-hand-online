@@ -510,7 +510,8 @@ overworld and dungeon chunks in native and wasm, compare 64-bit hashes, and chec
 demo generator. The zone rules have the same kind of check (T1): `scripts/check-rules-parity.mjs` builds the scripted
 runs of the wasm bin's test-only `parity` feature natively (`game-release`) and for wasm32 (as the shipped sim) and
 compares their traces line by line: the server's movement against the client's own-avatar prediction (equal to the
-bit on every tick), and a state hash per tick of overworld and rift fights with every playable class.
+bit on every tick), and a state hash per tick of overworld and rift fights with every playable class and of runs
+that cast every skill of every class, a bar at a time.
 
 ### 5.4 Persistent zone state
 

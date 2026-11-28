@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Zone rules parity, server against wasm32 (docs/specs/mmo.md §19 T1). Compiles the scripted
 // runs of `rb_bin_wasm`'s `parity` feature (movement against client prediction, fights, a
-// rift) natively with the game server's profile and to wasm the way the shipped sim is built,
+// rift, every skill) natively with the game server's profile and to wasm the way the shipped sim is built,
 // runs both over content/gen/content.bin, and compares the traces line by line. Nothing is
 // committed to compare against: a content change moves both sides together.
 //

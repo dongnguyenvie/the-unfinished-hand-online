@@ -8,6 +8,8 @@
 //!   agree to the bit on every tick, on each build and so across builds.
 //! - `open` and `rift`: fights with every playable class (casts, statuses, damage, deaths,
 //!   loot, levels, spawns, a rift), as one state hash per tick.
+//! - `skills`: every skill of the content table, a bar at a time against monsters, as one
+//!   state hash per tick (`open` and `rift` cast only the first bar of each class).
 //!
 //! This is a test tool: it allocates freely and panics on a broken setup.
 
@@ -38,6 +40,11 @@ const WALK_TICKS: u32 = 1_600;
 const LATE: u32 = 5;
 const OPEN_TICKS: u32 = 1_200;
 const RIFT_TICKS: u32 = 1_500;
+/// The `skills` runs: ticks between two casts, ticks left after the last one, and the most one
+/// bar may take.
+const SKILL_BEAT: u32 = 20;
+const SKILL_TAIL: u32 = 100;
+const SKILL_LIMIT: u32 = 2_000;
 const MIDNIGHT_MS: u64 = 1_700_006_400_000;
 
 /// Runs every scenario over `content.bin` bytes and returns the trace. `Err` when the predictor
@@ -49,6 +56,7 @@ pub fn zone_rules_trace(content: &[u8]) -> Result<String, String> {
     walk(db, &mut out)?;
     open(db, &mut out)?;
     rift(db, &mut out)?;
+    skills(db, &mut out)?;
     Ok(out)
 }
 
@@ -554,4 +562,100 @@ fn rift(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
         &[K::SkillCast, K::Damage, K::MonsterDied, K::LootDropped],
         out,
     )
+}
+
+/// Each class's skills, a bar at a time: every slot is cast, then what the bar left behind
+/// (zones, traps, statuses, companions) plays out.
+fn skills(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
+    let mut cover = Cover::default();
+    for class in classes(db) {
+        let all: Vec<SkillId> = (0..db.skills.rows().len())
+            .filter(|&i| db.skills.rows()[i].class == class)
+            .map(|i| SkillId(i as u16))
+            .collect();
+        for (n, load) in all.chunks(BAR_SIZE).enumerate() {
+            let mut w = ZoneWorld::new(ZoneConfig::overworld(5), db, town_terrain())
+                .map_err(|e| format!("{e:?}"))?;
+            w.set_zone(ZoneId(db.zones.find("hearthmere").ok_or("no zone")? as u16));
+            w.set_clock(MIDNIGHT_MS);
+            w.set_night(1.0);
+            let home = walkable_near(w.terrain(), 120.0, 120.0);
+            let mut sheet = caster(db, class, 99);
+            sheet.bar = [None; BAR_SIZE];
+            for (slot, &skill) in sheet.bar.iter_mut().zip(load) {
+                *slot = Some(skill);
+            }
+            let a = w
+                .join_avatar(&sheet, home.0, home.1)
+                .ok_or("skills: no slot")?;
+            for k in 0..8 {
+                let (x, z) = walkable_near(
+                    w.terrain(),
+                    home.0 + 4.0 + (k % 4) as f32,
+                    home.1 - 1.0 + (k / 4) as f32 * 2.0,
+                );
+                // Every other one is weak, so that kills happen too.
+                let (rank, level) = if k % 2 == 0 {
+                    (MonsterRank::Elite, 99)
+                } else {
+                    (MonsterRank::Normal, 1)
+                };
+                w.spawn_monster(
+                    MonsterId(db.monsters.find("bristlehog").ok_or("no monster")? as u16),
+                    rank,
+                    level,
+                    x,
+                    z,
+                );
+            }
+            // The bar in order, each slot tried until it casts: a dash or a stun refuses one.
+            let (mut slot, mut next, mut end, mut t) = (0, 0, SKILL_LIMIT, 0);
+            while t < end {
+                let max = w.avatars().life[usize::from(a)].max_hp;
+                w.set_vitals(a, max, 1.0e9);
+                let foe = nearest(&w, a, 60.0);
+                let at = foe.and_then(|m| w.monster_ref(m as u16));
+                let kind = if slot < load.len() && t >= next && t % 4 == 0 {
+                    ZoneCommandKind::Cast(CastRequest {
+                        slot: slot as u8,
+                        target: at,
+                        point: foe.map(|m| (w.monsters().pos[m].x, w.monsters().pos[m].z)),
+                    })
+                } else if at.is_some() {
+                    ZoneCommandKind::Target {
+                        target: at,
+                        pursue: true,
+                    }
+                } else {
+                    ZoneCommandKind::Stop
+                };
+                w.apply(&[command(a, kind)]);
+                w.tick();
+                cover.add(&w);
+                let landed = load.get(slot).is_some_and(|skill| {
+                    w.events().iter().any(|e| {
+                        e.kind == ZoneEventKind::SkillCast
+                            && e.actor == a
+                            && e.value == u32::from(skill.0)
+                    })
+                });
+                if landed {
+                    slot += 1;
+                    next = t + SKILL_BEAT;
+                    if slot == load.len() {
+                        end = t + SKILL_TAIL;
+                    }
+                }
+                writeln!(out, "skills {} {n} {t} {:016x}", class.0, w.state_hash())
+                    .map_err(|e| e.to_string())?;
+                t += 1;
+            }
+            if let Some(skill) = load.get(slot) {
+                let key = &db.skills.rows()[skill.index()].key;
+                return Err(format!("skills: {key} was never cast"));
+            }
+        }
+    }
+    use ZoneEventKind as K;
+    cover.finish("skills", &[K::SkillCast, K::Damage, K::MonsterDied], out)
 }
