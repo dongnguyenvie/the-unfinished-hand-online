@@ -156,6 +156,36 @@ Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, run(ctx)}` with `ctx.n
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.
 
+## The zone load test: `pnpm load:zone`
+
+```sh
+pnpm load:zone -- --bots 100                                     # one instance of 100 avatars, 120 s
+pnpm load:zone --label t2-400x4 -- --bots 400 --zones 0:0,0:-1,1:0,-1:0 --duration 120s --warmup 15s
+pnpm load:zone --reuse-build -- --bots 20 --duration 20s         # skip cargo when the optimized binaries are built
+```
+
+`scripts/load/zone.mjs` starts the same throwaway stack as `pnpm e2e` (`scripts/e2e/lib/stack.mjs`) with optimized
+builds (the API with `--release`, the game server with `--profile game-release`, both with `debug-tools`) and no
+vite, then runs `rb_bin_loadbot --scenario zone` (mmo.md T2) against it. Every bot signs in through the e-mail code
+(read from `/debug/otp`) with its own `X-Forwarded-For` (`TRUST_PROXY_HOPS=1`, so the per-address limits apply per
+bot), creates a warden, enters through `/v1/mmo/enter` and plays on the zone wire: it wanders, fights
+(`--fight`, default 50 %), says chat lines, travels between zones (`--transfer`, through `/v1/mmo/transfer`) or trades
+at the market clerk (`--market`, half list, half browse and buy). Setup uses the kit: the `ch1-done` preset (level 10), `god`
+(nobody dies), `setGold` for the buyers, `zone` to the bot's home zone, `giveItem` for each listing, and
+`teleportArea` when the market fence stalls a bot's walk to the clerk.
+
+Around the bots' measuring window the script samples the game node's `/metrics`, `ps` (game, API, bots) and
+`docker stats` (Postgres, Redis), Redis `INFO commandstats` and Postgres `pg_stat_*`, and writes
+`docs/playtest/runs/load-zone/<label>/{report.md,report.json,loadbot.json}`. The service logs stay in
+`node_modules/.cache/load-zone/<run id>/`. Results and budgets are in
+[performance.md](performance.md#mmo-t2-zone-load-test-2026-11-29).
+
+- **`GAME_DEBUG_ZONE_SOFT_CAP`** (debug-tools build only, the script sets 100): the soft cap every overworld zone
+  instance reports, so placement packs 100 bots into one instance instead of opening a new one at two thirds of the
+  slots. Unset keeps the two-thirds rule.
+- On macOS the script sets `GAME_SPIN_US=6000` (the timer is coarse there); the spin is most of the game server's
+  CPU in the report.
+
 ## Adding to the kit
 
 - A new op: `DebugOp` and `apply` in `systems/debug.rs`, `DebugOpDto` in `crates/game/ticket/src/mmo.rs`, the

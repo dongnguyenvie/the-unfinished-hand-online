@@ -29,7 +29,7 @@ const control = has('--control');
 // dependency uses.
 const WEB_MARKERS = ['__debug', 'debug-overlay', 'installDebugKit', 'VITE_DEBUG_TOOLS', '__mmo'];
 const API_MARKERS = ['/debug/characters', '/debug/otp', 'debug_kit'];
-const GAME_MARKERS = ['debug op delivered', 'DEBUG_TOOLS'];
+const GAME_MARKERS = ['debug op delivered', 'DEBUG_TOOLS', 'DEBUG_ZONE_SOFT_CAP'];
 
 let failed = false;
 const fail = (msg) => {

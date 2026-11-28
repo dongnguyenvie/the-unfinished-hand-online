@@ -1,5 +1,41 @@
 # Decisions
 
+## Zone load test (mmo T2): what it changed and why
+
+The numbers are in [performance.md](performance.md#mmo-t2-zone-load-test-2026-11-29); how to run it is in
+[debug-kit.md](debug-kit.md#the-zone-load-test-pnpm-loadzone).
+
+- **A ready cooldown is 0, not the current tick.** `OwnerState` stamped a ready bar slot, evade and tonic with
+  `tick + 0`, so its bytes changed every tick and the owner's state went out every tick (92 B a client a tick, 11 % of
+  the zone budget) instead of on change (mmo.md §9.1). 0 means ready; the client already tests `readyTick > tick`.
+  `owner_state_of_an_idle_avatar_does_not_change_between_ticks` and the crowd test (`OwnerState` < 8 B a client a tick)
+  pin it.
+- **A zone session's outbox holds 16 frames, not 4.** A zone tick sends one client up to 5 frames when steady and 7
+  while it joins (delta, entity info, events, owner state, gear, dialogue, action results), so the match depth of 4
+  dropped frames inside one tick on the busiest shard (19 drops/s at 400 bots). Events are not resent, so a dropped
+  frame is lost game information, not just a late one. `ZONE_OUTBOX_DEPTH` is 16; match sessions keep 4. The cost:
+  a slow writer can hold two ticks of frames, which keeps the room's frame arena from reclaiming its buffer
+  (`game_arena_grew_total`, watched by `pnpm load:zone`). A client that stays behind is still kicked after
+  `kick_after_drop_ticks`. The crowd test asserts a tick's frames fit in half of it.
+- **Redis without a connection pool.** deadpool-redis sends `UNWATCH` + `PING` on every checkout (its `recycle`), which
+  was 224 of 522 Redis commands a second at 400 bots. A redis-rs multiplexed connection is shared by design, so the
+  cache and the pub/sub publisher now hold one `ConnectionManager` each (reconnects on its own; the pub/sub subscribe
+  connection is unchanged). `deadpool-redis` is gone from the workspace. `a_call_sends_no_checkout_commands` pins it.
+- **Not fixed: prediction corrections while fighting.** About 6 a second per fighting bot; a wandering run without
+  fights has 4 in 20 s for 20 bots. The server walks an avatar toward its target and the client does not predict that
+  walk (`predict.rs` predicts the stick and dashes). A correction folds into a decaying visual offset, so a player sees a short glide, not a jump; worth a
+  look when the prediction of pursuit is designed.
+- **The load bot talks REST.** The zone scenario signs in, creates characters and enters through `/v1/mmo/enter` like
+  a player, so the structure rule for `bins/loadbot` now allows serde_json and the reqwest client (still no server
+  framework). Its match scenarios still sign their own tickets. `--origin` sets the socket's `Origin`, since the game
+  node checks `GAME_ALLOWED_ORIGINS`.
+- **`GAME_DEBUG_ZONE_SOFT_CAP`** (debug-tools only) lets placement put 100 bots in one instance: the shipping soft cap is
+  80 (two thirds of the slots), and T2 asks for 100 per instance. It is read once at start and cannot exist in a
+  production binary.
+- **Bots walk with the stick and the kit fixes the fence.** The zone wire has no `MoveTo` (click-to-move is
+  client-side), so a market bot steers toward the clerk; when the market fence stops it for 2 s, it asks the kit's
+  `teleportArea` for the market. Respawn is automatic, so a dead bot only waits.
+
 ## T1: test hardening (mmo.md §19)
 
 Tests only, plus the bugs they exposed. The GM edit fix is in the GM bullet below, the panic fixes in "A panic in a

@@ -172,6 +172,7 @@ Run from the repository root.
 | `pnpm gates:game`                    | **slow:** Rust tests, quest content fuzz (`scripts/fuzz-quests.mjs`), wasm build, native ↔ wasm hash and zone rules (`scripts/check-rules-parity.mjs`), bench gate                |
 | `pnpm gates:web`                     | web checks, wasm parity, web build                                                                                                                                                |
 | `pnpm e2e <flow>`                    | an end-to-end run on a throwaway local stack with the debug kit; report and screenshots in `docs/playtest/runs/<flow>/` ([docs/debug-kit.md](docs/debug-kit.md)); `pnpm e2e list` |
+| `pnpm load:zone`                     | **slow:** the zone load test (mmo.md T2) on a throwaway stack; report in `docs/playtest/runs/load-zone/` ([debug-kit](docs/debug-kit.md#the-zone-load-test-pnpm-loadzone))        |
 | `pnpm check:prod-build`              | **slow:** builds the production web bundle and the release servers and fails if any debug-kit code is in them (`--web`, `--server`, `--control`, `--profile dev`)                 |
 
 Tests, benches and load tools are not part of `pnpm check`. [docs/performance.md](docs/performance.md) says how to

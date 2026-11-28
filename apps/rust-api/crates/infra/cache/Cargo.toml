@@ -7,7 +7,7 @@ publish = false
 [features]
 default = ["memory"]
 memory = ["dep:moka"]
-redis = ["dep:redis", "dep:deadpool-redis"]
+redis = ["dep:redis"]
 # Shared driver suite (`contract`), run by both drivers.
 contract = []
 
@@ -17,7 +17,6 @@ thiserror.workspace = true
 tokio.workspace = true
 moka = { workspace = true, optional = true }
 redis = { workspace = true, optional = true, features = ["script"] }
-deadpool-redis = { workspace = true, optional = true, features = ["script"] }
 
 [dev-dependencies]
 # The shared suite and both drivers are always compiled for this crate's own tests.

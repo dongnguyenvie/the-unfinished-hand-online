@@ -81,3 +81,19 @@ pub fn to_op(dto: &DebugOpDto) -> Option<DebugOp> {
         DebugOpDto::Heal => DebugOp::Heal,
     })
 }
+
+/// `GAME_DEBUG_ZONE_SOFT_CAP` (load tests, `docs/debug-kit.md`): the soft cap every overworld
+/// zone instance reports, so placement packs 100 bots into one instance (mmo.md T2). 0 keeps the
+/// two-thirds rule. Set once at start, before any room exists.
+static ZONE_SOFT_CAP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn set_zone_soft_cap(cap: u32) {
+    ZONE_SOFT_CAP.store(cap, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn zone_soft_cap() -> Option<u32> {
+    match ZONE_SOFT_CAP.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        c => Some(c),
+    }
+}
