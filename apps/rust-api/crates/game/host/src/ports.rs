@@ -257,6 +257,9 @@ pub enum SocialEvent {
         x: i32,
         z: i32,
     },
+    /// A debug-kit op for the character (`docs/debug-kit.md`).
+    #[cfg(feature = "debug-tools")]
+    Debug(Box<rb_game_ticket::mmo::DebugOpDto>),
     /// `PartyChanged`: the whole member list at `version`.
     Party {
         party_id: String,

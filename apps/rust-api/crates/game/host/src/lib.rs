@@ -5,6 +5,8 @@
 mod admin;
 mod admission;
 mod builder;
+#[cfg(feature = "debug-tools")]
+mod debug;
 mod drain;
 mod effects;
 mod heartbeat;

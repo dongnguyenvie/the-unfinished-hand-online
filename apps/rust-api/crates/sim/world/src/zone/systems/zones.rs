@@ -148,6 +148,9 @@ pub struct Transit {
 pub struct ZonesState {
     per: Vec<Transit>,
     outs: Vec<TransferOut>,
+    /// Debug-kit transfers raised between two steps: `run` clears `outs` first, so they wait here for it.
+    #[cfg(feature = "debug-tools")]
+    pending: Vec<TransferOut>,
 }
 
 impl ZonesState {
@@ -155,6 +158,8 @@ impl ZonesState {
         Self {
             per: vec![Transit::default(); avatars],
             outs: Vec::with_capacity(avatars),
+            #[cfg(feature = "debug-tools")]
+            pending: Vec::with_capacity(avatars),
         }
     }
 }
@@ -268,6 +273,11 @@ pub(crate) fn request_event(
 /// Gates, doors, exits and jumps, after movement.
 pub fn run(w: &mut ZoneWorld) {
     w.zones.outs.clear();
+    #[cfg(feature = "debug-tools")]
+    {
+        let waiting = &mut w.zones.pending;
+        w.zones.outs.append(waiting);
+    }
     // No door, gate or waystone leaves an arena match (§15.8): it ends first.
     if w.cfg.arena {
         return;
@@ -439,6 +449,38 @@ fn door(w: &mut ZoneWorld, a: usize, site: u16) {
     );
 }
 
+/// Debug kit: avatar `a` into the dungeon behind the nearest door of this zone, past the level
+/// and chapter checks. False when the zone has no door.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_enter_dungeon(w: &mut ZoneWorld, a: usize) -> bool {
+    let mv = w.avatars.mv[a];
+    let best = w
+        .terrain
+        .sites()
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.delve.is_some())
+        .min_by(|(_, p), (_, q)| {
+            len2(p.x - mv.x, p.z - mv.z).total_cmp(&len2(q.x - mv.x, q.z - mv.z))
+        })
+        .map(|(i, s)| (i as u16, s.delve.map_or(0, |d| d as u8)));
+    let Some((site, theme)) = best else {
+        return false;
+    };
+    debug_leave(
+        w,
+        a,
+        ZoneTarget::Dungeon {
+            site,
+            theme,
+            raid: false,
+            affixes: 0,
+        },
+        ZoneEntry::Start,
+    );
+    true
+}
+
 fn exit(w: &mut ZoneWorld, a: usize) {
     let points = pvp::points(w, a);
     if w.cfg.jail && points > 0 {
@@ -542,6 +584,15 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: usize, target: ZoneTarget, entry: Zone
             .at(mv.x, mv.z)
             .value(u32::from(target.kind())),
     );
+}
+
+/// [`leave`] for a debug op, which runs between two steps: the transfer is held for the next `run`.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_leave(w: &mut ZoneWorld, a: usize, target: ZoneTarget, entry: ZoneEntry) {
+    leave(w, a, target, entry);
+    if let Some(out) = w.zones.outs.pop() {
+        w.zones.pending.push(out);
+    }
 }
 
 /// No walking, no target, no casts; monsters cannot hurt it (§7.2).
