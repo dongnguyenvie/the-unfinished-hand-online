@@ -896,7 +896,8 @@ pub struct Admitted { pub session: SessionId, pub input: rtrb::Producer<Inbound>
                       pub outbox: tokio::sync::mpsc::Receiver<Bytes>, pub timeline: Arc<TickTimeline> }
 pub struct SessionConfig { pub hello_timeout: Duration /*5 s*/, pub write_timeout: Duration /*2 s*/,
                            pub idle_timeout: Duration /*10 s without any message*/,
-                           pub input_rate: (u32, u32) /*refill 120/s, burst 30*/, pub ctrl_rate: (u32, u32) /*10/s, 10*/ }
+                           pub input_rate: (u32, u32) /*refill 120/s, burst 30*/, pub ctrl_rate: (u32, u32) /*10/s, 10*/,
+                           pub chat_rate: (u32, u32) /*ChatSend, zone sessions: 1/s, 5 (mmo.md §11.1)*/ }
 pub async fn serve<L: Listener, A: Admission>(listener: L, adm: Arc<A>, cfg: SessionConfig, epoch: Instant,
                                               shutdown: CancellationToken /* or watch::Receiver<bool> */);
 ```
@@ -1003,7 +1004,8 @@ Prometheus metrics (labels: `shard` only, never room): `game_tick_step_us` and `
 `game_tick_lateness_us` (summary p50/p90/p99/p999), `game_ticks_total`, `game_ticks_dropped_total`,
 `game_outbox_drops_total`, `game_input_late_total`, `game_input_missing_total`, `game_input_overflow_total`,
 `game_room_panics_total`, `game_kicks_total`, `game_arena_grew_total`, `game_rooms`, `game_players`,
-`game_sessions` (host), `game_rejects_total{code}`, `game_bytes_out_total`.
+`game_sessions` (host), `game_rejects_total{code}`, `game_bytes_out_total`, `game_chat_dropped_total` and
+`game_chat_delivered_total` (host, zone chat, mmo.md §11.1).
 
 **Concurrency:** router map lock only on the io runtime, never held across `.await`, never touched by a shard. All
 calls into shards are `try_send`.

@@ -16,12 +16,13 @@ use crate::rpg::inventory::{
     first_free, material_count, sort_bag, spend_material, unequip,
 };
 use crate::rpg::items::{
-    DropRank, ItemInstance, MAX_DURABILITY, RarityOdds, RollOptions, generate_item, roll_rarity,
-    salvage_yield, sell_value, usable_by,
+    DropRank, ItemInstance, ItemOrigin, MAX_DURABILITY, RarityOdds, RollOptions, generate_item,
+    roll_rarity, salvage_yield, sell_value, usable_by,
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::discover;
 use crate::zone::systems::loot::{self, DropPayload};
+use crate::zone::systems::progression::{self, ProgressOp};
 use crate::zone::world::{
     MAX_AVATARS, MAX_NPCS, ZoneCommand, ZoneCommandKind, ZoneEvent, ZoneEventKind, ZoneWorld,
     event_flags,
@@ -44,9 +45,16 @@ pub const MAX_OPS: usize = 256;
 /// One vendor stock day: stock refreshes at 00:00 UTC (§13.5).
 const STOCK_DAY_MS: u64 = 86_400_000;
 
-/// Op code groups: `group << 8 | index`.
-pub const OP_INVENTORY: u16 = 0x00;
-pub const OP_VENDOR: u16 = 0x01;
+// The op code of `Outcome::op` is `range | index`: each system that reports outcomes owns one
+// range of 256 codes, listed here so two never share one. The next system takes `0x0400`.
+/// [`InvOp`] codes: `0x0000..=0x00FF`.
+pub const OP_INVENTORY: u16 = 0x0000;
+/// [`VendorOp`] codes: `0x0100..=0x01FF`.
+pub const OP_VENDOR: u16 = 0x0100;
+/// `ProgressOp` codes (`progression`): `0x0200..=0x02FF`.
+pub const OP_PROGRESS: u16 = 0x0200;
+/// `TradeOp` codes (`trade`): `0x0300..=0x03FF`.
+pub const OP_TRADE: u16 = 0x0300;
 
 /// One tonic tier (`TONIC_TIERS`): what the alchemist charges and takes to brew the next one.
 pub struct PotionTier {
@@ -103,6 +111,19 @@ pub enum OpResult {
     BoonActive,
     Bound,
     NoRoom,
+    // Progression (P17).
+    NoPoints,
+    MaxRank,
+    /// A tree or board rule is in the way.
+    Locked,
+    NothingToRefund,
+    NotSafe,
+    Disabled,
+    /// Meditation is for characters well under the account's highest level.
+    TooHigh,
+    DailyCap,
+    /// Damage was dealt or taken too recently.
+    InCombat,
 }
 
 /// `Action::Inventory{op}`: bag and equipment operations, valid anywhere.
@@ -222,6 +243,7 @@ pub struct Outcome {
 #[derive(Clone, Copy, Debug)]
 enum Op {
     Inventory(InvOp),
+    Progress(ProgressOp),
     Vendor { npc: u16, op: VendorOp },
 }
 
@@ -311,6 +333,21 @@ impl Goods {
     #[inline]
     pub fn buy_back(&self, i: u8) -> Option<&ItemInstance> {
         self.buy_back.get(i as usize).and_then(Option::as_ref)
+    }
+
+    /// The stock day and the per-NPC bought bits of that day (saved, so a rejoin does not
+    /// restock what was bought).
+    pub fn stock_marks(&self) -> (u32, &[u8; MAX_NPCS]) {
+        (self.stock_day, &self.sold)
+    }
+
+    /// Restores [`Self::stock_marks`] from a save; missing NPCs stay unbought.
+    pub fn set_stock_marks(&mut self, day: u32, sold: &[u8]) {
+        self.stock_day = day;
+        self.sold = [0; MAX_NPCS];
+        for (d, s) in self.sold.iter_mut().zip(sold) {
+            *d = *s;
+        }
     }
 
     fn push_buy_back(&mut self, item: ItemInstance) {
@@ -579,6 +616,7 @@ pub(crate) fn latch(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
                 continue;
             }
             ZoneCommandKind::Inventory(op) => Op::Inventory(op),
+            ZoneCommandKind::Progress(op) => Op::Progress(op),
             ZoneCommandKind::Vendor { npc, op } => Op::Vendor { npc, op },
             _ => continue,
         };
@@ -603,6 +641,7 @@ fn run_ops(w: &mut ZoneWorld) {
         }
         let (code, (result, value)) = match op {
             Op::Inventory(op) => (op.code(), run_inventory(w, a, op)),
+            Op::Progress(op) => (op.code(), progression::run_op(w, a, op)),
             Op::Vendor { npc, op } => (op.code(), run_vendor(w, a, npc, op)),
         };
         w.ops.results.push(Outcome {
@@ -788,6 +827,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             w.goods[a].gold -= price;
             let mut it = it;
             it.uid = loot::take_uid(w);
+            it.origin = ItemOrigin::Vendor;
             let day = stock_day(w);
             w.goods[a].sync_day(day);
             w.goods[a].sold[npc as usize] |= 1 << (item & 7);
@@ -1039,6 +1079,8 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 },
             );
             w.goods[a].gold -= price;
+            let mut item = item;
+            item.origin = ItemOrigin::Vendor;
             let bag = &mut w.avatars.sheet[a].inventory.bag;
             let _ = add_to_bag(bag, item);
             (Ok, price)

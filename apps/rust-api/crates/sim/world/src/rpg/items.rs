@@ -231,6 +231,20 @@ pub struct RolledAspect {
 /// Durability points of a new item (§13.5).
 pub const MAX_DURABILITY: u8 = 100;
 
+/// Where an item came from (`items.source`, `mmo.md` §4.2). Set when the sim makes the item;
+/// a stored row keeps its own source.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[repr(u8)]
+pub enum ItemOrigin {
+    #[default]
+    Drop = 0,
+    /// Bought from vendor stock or gambled at the tinker.
+    Vendor = 1,
+    Quest = 2,
+    Starter = 3,
+    Craft = 7,
+}
+
 /// Fixed-size, heap-free item instance (`mmo.md` §8.1, §8.2).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ItemInstance {
@@ -254,6 +268,7 @@ pub struct ItemInstance {
     /// Durability left (§13.5), [`MAX_DURABILITY`] when new; at 0 the item gives no stats
     /// while worn, until repaired.
     pub durability: u8,
+    pub origin: ItemOrigin,
 }
 
 impl ItemInstance {
@@ -276,6 +291,7 @@ impl ItemInstance {
             fresh: false,
             bound: false,
             durability: MAX_DURABILITY,
+            origin: ItemOrigin::Drop,
         }
     }
 
@@ -1324,5 +1340,6 @@ pub fn generate_item(
 pub const fn starter_item(uid: u64, base: ItemBaseId, class_id: ClassId) -> ItemInstance {
     let mut item = ItemInstance::new(uid, base, Rarity::Common, 1);
     item.class_id = Some(class_id);
+    item.origin = ItemOrigin::Starter;
     item
 }

@@ -764,6 +764,8 @@ fn vendor_stock_is_rolled_per_character_and_day() {
         .find(|it| it.uid >> 40 == 5)
         .expect("a bought item takes the next uid of the zone's block");
     assert_eq!((bought.base, bought.ilvl), (first.base, first.ilvl));
+    // Saved as `items.source = vendor` (P20).
+    assert_eq!(bought.origin, rb_sim_world::rpg::items::ItemOrigin::Vendor);
 
     // The stock belongs to the character, not to the avatar slot.
     let mut g = *w.goods(a).unwrap();

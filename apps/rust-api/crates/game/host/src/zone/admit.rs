@@ -53,6 +53,7 @@ impl HostAdmission {
             seed: spec.seed,
             zone,
             uid_block,
+            afk_xp: z.afk_xp,
         };
         let clock = h.clock;
         let content = z.content;
@@ -103,28 +104,33 @@ impl HostAdmission {
                 return Err(RejectCode::Internal);
             }
         };
+        let route = self.route(id).await?;
+        if !route.zone {
+            return Err(RejectCode::BadTicket);
+        }
+        let zone_key = h.zones.zone_key(id);
         let base = dto.clone();
         let content = z.content;
-        let record = h
-            .side
-            .spawn(async move { record_of(&base, content).map(Box::new) })
-            .await
-            .map_err(|_| RejectCode::Internal)?
-            .map_err(|e| {
-                tracing::warn!(error = %e, "bad character record");
-                RejectCode::Internal
-            })?;
+        let here = zone_key.clone();
+        let now_unix_ms = (h.providers.unix_ms)();
+        let record =
+            h.side
+                .spawn(async move {
+                    record_of(&base, content, now_unix_ms, here.as_deref()).map(Box::new)
+                })
+                .await
+                .map_err(|_| RejectCode::Internal)?
+                .map_err(|e| {
+                    tracing::warn!(error = %e, "bad character record");
+                    RejectCode::Internal
+                })?;
         if record.character_id != claims.character_id
             || record.user_id != user_id
             || record.epoch != claims.lease_epoch
         {
             return Err(RejectCode::BadTicket);
         }
-        let route = self.route(id).await?;
-        if !route.zone {
-            return Err(RejectCode::BadTicket);
-        }
-        let entry = if h.zones.zone_key(id).as_deref() == Some(dto.state.zone_key.as_str()) {
+        let entry = if zone_key.as_deref() == Some(dto.state.zone_key.as_str()) {
             EntryPoint::Saved
         } else {
             // Saved in another zone (a transfer the API placed here): the zone's centre until
@@ -132,10 +138,19 @@ impl HostAdmission {
             EntryPoint::At { x: 0.0, z: 0.0 }
         };
         let key = (claims.character_id, claims.lease_epoch);
-        h.zones.loaded(key, dto, id);
+        h.zones.loaded(key, dto.clone(), id);
         let (producer, consumer) = rtrb::RingBuffer::new(INPUT_RING);
         let (tx, rx) = tokio::sync::mpsc::channel(OUTBOX_DEPTH);
         let session = SessionId(h.next_session.fetch_add(1, Ordering::Relaxed));
+        let social = h.social.session(
+            &h,
+            session,
+            &dto,
+            claims.character_id,
+            claims.lease_epoch,
+            id,
+            zone_key.as_deref().unwrap_or(""),
+        );
         let join = ZoneJoin {
             session,
             character: record,
@@ -150,6 +165,7 @@ impl HostAdmission {
                 h.return_record(join.character);
             }
             h.zones.join_failed(&key);
+            h.social.join_failed(session);
             return Err(RejectCode::Busy);
         }
         self.sessions
@@ -173,6 +189,7 @@ impl HostAdmission {
             input: producer,
             outbox: rx,
             timeline: route.timeline,
+            social,
         })
     }
 }

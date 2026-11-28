@@ -1,16 +1,22 @@
 use rb_sim_netcode::zone::NAME_MAX;
-use rb_sim_netcode::{Inbound, SessionId};
+use rb_sim_netcode::{
+    CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, ChatChannel, Inbound, KickReason, SessionId,
+};
 use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::zone::ProgressState;
+use rb_sim_world::zone::systems::discover::Journey;
+use rb_sim_world::zone::systems::trade::TradeSide;
+use rb_sim_world::zone::systems::vendors::Goods;
 
 use crate::config::ModeSpec;
 use crate::outbox::Outbox;
 use crate::player::SessionParts;
 use crate::zone::config::ZoneStateRecord;
 
-/// What a zone room knows of a character (§8.2): the sheet the rules run on and the saved
-/// values the zone changes. Built from a `CharacterDto` on the side runtime; everything the
-/// zone does not simulate yet (stash, quests, journey, mail) stays on the side runtime and is
-/// merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
+/// What a zone room knows of a character (§8.2): the sheet the rules run on (with the bag,
+/// the gear and the materials) and the saved values the zone changes. Built from a
+/// `CharacterDto` on the side runtime; everything the zone does not simulate yet (stash,
+/// quests, mail) stays on the side runtime and is merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
 /// save pool, never allocated or freed on a shard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AvatarRecord {
@@ -37,10 +43,15 @@ pub struct AvatarRecord {
     /// Tonics carried and their tier (`ZoneWorld::set_potions`).
     pub potions: u16,
     pub potion_tier: u8,
-    /// The purse (`Goods::gold`; the sim counts in `u32`).
-    pub gold: u32,
-    /// Vendor stock is rolled from it (`Goods::stock_key`): stable per character.
-    pub stock_key: u32,
+    /// Purse (`gold`, the sim counts in `u32`), vendor `stock_key` (stable per character),
+    /// today's stock purchases and the buy-back list.
+    pub goods: Goods,
+    /// What the avatar found in this zone (site and find indices of this zone's terrain).
+    pub journey: Journey,
+    /// The satchel on the ground in this zone, if any.
+    pub satchel: Option<SatchelSpot>,
+    /// Mastery xp, the rested pool, loadouts and meditation counters (`ZoneWorld::progression`).
+    pub progress: ProgressState,
     /// The display name, UTF-8, `name_len` bytes cut on a char boundary (`EntityInfo`).
     pub name: [u8; NAME_MAX],
     pub name_len: u8,
@@ -52,6 +63,27 @@ impl AvatarRecord {
     pub fn name(&self) -> &[u8] {
         &self.name[..usize::from(self.name_len).min(NAME_MAX)]
     }
+}
+
+/// Gold a death dropped (`stakes::Satchel` without its drop id).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SatchelSpot {
+    pub x: f32,
+    pub z: f32,
+    pub n: u32,
+}
+
+/// The trade half of a save (P20): the side runtime joins the two halves with the same `id`
+/// into one `characters.save-pair` job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TradeTicket {
+    /// The commit id (unique: from the zone's uid counter).
+    pub id: u64,
+    /// The other character.
+    pub partner: [u8; 16],
+    /// What this side gave and what it got (`avatar` is the world slot at the commit).
+    pub gave: TradeSide,
+    pub got: TradeSide,
 }
 
 /// Why a save was taken (`rb_game_ticket::mmo::SaveReason`).
@@ -79,6 +111,12 @@ pub struct SaveTicket {
     /// 1, 2, … within the epoch.
     pub seq: u64,
     pub reason: SaveReason,
+    /// The seq of this character's last trade save (0 = none this lease): the worker applies
+    /// this save only once that one is applied, so a later save can never land without the
+    /// trade it builds on (`docs/decisions.md`, P20).
+    pub requires_seq: u64,
+    /// Set on the two saves of a trade commit.
+    pub trade: Option<TradeTicket>,
 }
 
 /// What a zone room hands the side runtime (besides retired boxes).
@@ -143,12 +181,84 @@ pub enum Retired {
     Record(Box<AvatarRecord>),
 }
 
-/// Party, guild, faction and mute changes from the social bus (M11). P9 applies parties; the
-/// rest comes with chat (phase P13 wires the bus).
+/// What the node's social bus hands a zone room (M11, P14): party changes, kicks, local chat
+/// and mail notices. Plain data with inline text, so it crosses the shard queue without an
+/// allocation. Guild, house and mute live on the node (chat routing and the mute check).
+// Inline text keeps it off the heap: a box built on the side runtime would be freed on the
+// shard (D1). The shard queue holds `CTL_QUEUE` of them (about 0.9 MB per shard).
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SocialCtl {
-    /// 0 = no party.
+    /// 0 = no party. The id is the node's local number for the party (`mmo:party:<id>`).
     Party { character_id: [u8; 16], party: u16 },
+    /// `mmo:kick:<character_id>`: every lease of the character up to `max_epoch` is kicked
+    /// with `reason`, saved (`Leave`, handoff) and leaves the world at the next step.
+    Kick {
+        character_id: [u8; 16],
+        max_epoch: u64,
+        reason: KickReason,
+    },
+    /// A say or yell line, checked by the node (length, normalised, mute, rate).
+    Chat(LocalChat),
+    /// `mmo:mail:<character_id>`: new mail for an online character. The sim mailbox is P21;
+    /// until then the room counts it.
+    Mail {
+        character_id: [u8; 16],
+        mail_id: [u8; 16],
+    },
+}
+
+/// A say (30 units) or yell (the instance) line for the room to fan out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LocalChat {
+    /// Say or Yell; anything else is dropped.
+    pub channel: ChatChannel,
+    pub from_character: [u8; 16],
+    pub from: InlineStr<CHAT_FROM_MAX>,
+    pub guild_tag: InlineStr<CHAT_TAG_MAX>,
+    pub text: InlineStr<CHAT_TEXT_BYTES>,
+}
+
+impl LocalChat {
+    pub const EMPTY: LocalChat = LocalChat {
+        channel: ChatChannel::Say,
+        from_character: [0; 16],
+        from: InlineStr::EMPTY,
+        guild_tag: InlineStr::EMPTY,
+        text: InlineStr::EMPTY,
+    };
+}
+
+/// A string of at most `N` bytes stored inline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InlineStr<const N: usize> {
+    len: u16,
+    bytes: [u8; N],
+}
+
+impl<const N: usize> InlineStr<N> {
+    pub const EMPTY: Self = Self {
+        len: 0,
+        bytes: [0; N],
+    };
+
+    /// `s` cut to at most `N` bytes at a character boundary.
+    pub fn new(s: &str) -> Self {
+        let mut end = s.len().min(N);
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut bytes = [0; N];
+        bytes[..end].copy_from_slice(&s.as_bytes()[..end]);
+        Self {
+            len: end as u16,
+            bytes,
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or("")
+    }
 }
 
 /// Is `mode` a zone mode (`RoomKind::Zone`)?

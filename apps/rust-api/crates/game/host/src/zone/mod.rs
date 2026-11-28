@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use rb_game_ticket::directory::{SERVER_TTL_S, ZoneInstanceDto};
-use rb_game_ticket::mmo::{CharacterDto, ONLINE_REFRESH_S, ONLINE_TTL_S};
+use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, ONLINE_REFRESH_S, ONLINE_TTL_S};
 use rb_sim_netcode::MatchId;
 
 pub(crate) use self::effects::handle;
@@ -44,6 +44,19 @@ pub(crate) struct ZoneBook {
     instances: Mutex<HashMap<MatchId, Instance>>,
     /// Saves spawned and not yet queued: the node waits for them before it stops.
     saves_in_flight: AtomicU32,
+    /// The first half of a trade's pair of saves, by trade id, until the second arrives (the
+    /// room sends them back to back).
+    pairs: Mutex<HashMap<u64, CharacterSaveDto>>,
+    /// Leases whose `Leave`/`Drain` handoff is being written: their presence goes offline only
+    /// after it (P14), so a `/enter` that waits for the kick finds the handoff (M18).
+    handoffs: Mutex<HashMap<([u8; 16], u64), Handoff>>,
+}
+
+/// Handoff writes of a lease in flight, and the presence ids to clear after the last.
+#[derive(Default)]
+struct Handoff {
+    writing: u32,
+    offline: Option<Ids>,
 }
 
 type Ids = (String, String);
@@ -71,6 +84,31 @@ impl ZoneBook {
 
     fn base(&self, key: &([u8; 16], u64)) -> Option<Arc<CharacterDto>> {
         self.chars().get(key).map(|l| l.dto.clone())
+    }
+
+    /// The loaded base of `character` in `instance` (a trade partner, any lease).
+    fn base_in(&self, character: &[u8; 16], instance: MatchId) -> Option<Arc<CharacterDto>> {
+        self.chars()
+            .iter()
+            .filter(|((c, _), l)| c == character && l.instance == instance)
+            .max_by_key(|((_, e), _)| *e)
+            .map(|(_, l)| l.dto.clone())
+    }
+
+    /// Parks the first half of trade `id`, or returns both halves (first, second).
+    fn pair_half(
+        &self,
+        id: u64,
+        half: CharacterSaveDto,
+    ) -> Option<(CharacterSaveDto, CharacterSaveDto)> {
+        let mut pairs = self.pairs.lock().unwrap_or_else(PoisonError::into_inner);
+        match pairs.remove(&id) {
+            Some(first) => Some((first, half)),
+            None => {
+                pairs.insert(id, half);
+                None
+            }
+        }
     }
 
     /// Marks the character online; its ids for the presence keys.
@@ -103,6 +141,53 @@ impl ZoneBook {
         (!other && l.online).then(|| (l.dto.character_id.clone(), l.dto.user_id.clone()))
     }
 
+    /// A `Leave`/`Drain` handoff of the lease is being written.
+    pub(crate) fn handoff_started(&self, key: ([u8; 16], u64)) {
+        let mut h = self.handoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        h.entry(key).or_default().writing += 1;
+    }
+
+    /// The handoff is written: the presence ids to clear now, when the lease left meanwhile.
+    fn handoff_done(&self, key: &([u8; 16], u64)) -> Option<Ids> {
+        let mut h = self.handoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        let e = h.get_mut(key)?;
+        e.writing = e.writing.saturating_sub(1);
+        if e.writing > 0 {
+            return None;
+        }
+        h.remove(key).and_then(|e| e.offline)
+    }
+
+    /// [`Self::left`], but presence waits for a handoff still being written: `None` then, and
+    /// [`Self::handoff_done`] hands the ids back.
+    fn left_after_handoff(&self, key: &([u8; 16], u64)) -> Option<Ids> {
+        let ids = self.left(key)?;
+        let mut h = self.handoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        match h.get_mut(key) {
+            Some(e) => {
+                e.offline = Some(ids);
+                None
+            }
+            None => Some(ids),
+        }
+    }
+
+    /// Every lease of `character` loaded here: (epoch, instance, shard).
+    pub(crate) fn leases_of(&self, character: &[u8; 16]) -> Vec<(u64, MatchId, u16)> {
+        let chars = self.chars();
+        let instances = self.instances();
+        chars
+            .iter()
+            .filter(|((c, _), _)| c == character)
+            .filter_map(|((_, e), l)| Some((*e, l.instance, instances.get(&l.instance)?.shard)))
+            .collect()
+    }
+
+    /// The shard of `instance`.
+    pub(crate) fn shard_of(&self, instance: MatchId) -> Option<u16> {
+        self.instances().get(&instance).map(|i| i.shard)
+    }
+
     /// A join that never reached the world: forget the lease unless it is live.
     fn join_failed(&self, key: &([u8; 16], u64)) {
         let mut chars = self.chars();
@@ -124,23 +209,29 @@ impl ZoneBook {
         );
     }
 
-    /// The room is gone: every lease loaded for it, for presence.
+    /// The room is gone: every lease loaded for it, for presence (a lease whose handoff is
+    /// still being written goes offline after it).
     fn closed(&self, id: MatchId) -> Vec<Ids> {
         self.instances().remove(&id);
         let mut out = Vec::new();
-        self.chars().retain(|_, l| {
+        let mut handoffs = self.handoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        self.chars().retain(|key, l| {
             if l.instance != id {
                 return true;
             }
             if l.online {
-                out.push((l.dto.character_id.clone(), l.dto.user_id.clone()));
+                let ids = (l.dto.character_id.clone(), l.dto.user_id.clone());
+                match handoffs.get_mut(key) {
+                    Some(h) => h.offline = Some(ids),
+                    None => out.push(ids),
+                }
             }
             false
         });
         out
     }
 
-    fn zone_key(&self, id: MatchId) -> Option<String> {
+    pub(crate) fn zone_key(&self, id: MatchId) -> Option<String> {
         self.instances().get(&id).map(|i| i.zone_key.clone())
     }
 
@@ -246,6 +337,8 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
             bonus_points: 0,
             stat_points: 0,
             attributes: Attributes::default(),
+            mastery_level: 0,
+            mastery: Default::default(),
             tree: TreeAllocation::new(),
             bar: [None; BAR_SIZE],
             inventory: Inventory::new(),
@@ -262,8 +355,10 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         party: 0,
         potions: 0,
         potion_tier: 0,
-        gold: 0,
-        stock_key: 0,
+        goods: rb_sim_world::zone::systems::vendors::Goods::new(),
+        journey: rb_sim_world::zone::systems::discover::Journey::new(),
+        satchel: None,
+        progress: Default::default(),
         name: [0; rb_sim_netcode::zone::NAME_MAX],
         name_len: 0,
         look: 0,

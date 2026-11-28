@@ -47,6 +47,8 @@ pub enum Scope {
     Interest(u16, u16),
     /// Only the avatar slot.
     Owner(u16),
+    /// Only these two avatar slots (a trade step); `u16::MAX` is nobody.
+    Pair(u16, u16),
     Global,
     Skip,
 }
@@ -140,7 +142,8 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Evade
         | K::Tonic
         | K::Blast
-        | K::Pickup => {
+        | K::Pickup
+        | K::Meditation => {
             w.actor = avatar(e.actor);
             Scope::Interest(w.actor, w.other)
         }
@@ -158,9 +161,21 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
             w.other = monster(e.other);
             Scope::Owner(e.actor)
         }
-        K::Xp | K::Attuned | K::BagFull | K::OpResult | K::Found | K::Boon | K::Recovered => {
+        K::Xp
+        | K::Attuned
+        | K::BagFull
+        | K::OpResult
+        | K::Found
+        | K::Boon
+        | K::Recovered
+        | K::MasteryUp => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
+        }
+        K::Trade => {
+            w.actor = avatar(e.actor);
+            w.other = avatar(e.other);
+            Scope::Pair(e.actor, e.other)
         }
         K::Nightfall | K::Daybreak => Scope::Global,
         K::HazardDropped => Scope::Skip,

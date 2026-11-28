@@ -9,15 +9,17 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::mmo::{
     AffixDto, AspectDto, CharacterStateDto, ItemDto, ItemSource, JourneyDto, LedgerEntryDto,
-    LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place, QuestDto, QuestState, TallyDto,
-    VendettaDto,
+    LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place, QuestDto, QuestState, RestDto,
+    TallyDto, VendettaDto,
 };
 use rb_kernel_db::{Conn, DbError, Tx, first};
 use serde_json::{Value, json};
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use crate::app::{CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Purged};
+use crate::app::{
+    CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Purged, TradeAbort,
+};
 use crate::domain::DATA_VERSION;
 
 /// Stateless: the connection comes in as a [`Conn`] or a [`Tx`].
@@ -25,12 +27,13 @@ pub struct PgStore;
 
 const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold, skill_ranks, \
      bonus_points, stat_points, attributes, mastery_level, mastery_xp, mastery_board, loadouts, \
-     realm, world_tier, rested_xp, bar, materials, potions, potion_tier, journey, flags, tally, \
-     faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
+     realm, world_tier, rested_xp, rest, bar, materials, potions, potion_tier, journey, flags, \
+     tally, faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
      lease_epoch, save_seq, created_at, updated_at, deleted_at";
 
 const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
-     unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source";
+     unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source, \
+     power_roll, rare_name";
 
 #[derive(sqlx::FromRow)]
 struct CharacterDbRow {
@@ -53,6 +56,7 @@ struct CharacterDbRow {
     realm: i16,
     world_tier: i16,
     rested_xp: i64,
+    rest: Json<RestDto>,
     bar: Json<Vec<Option<String>>>,
     materials: Json<BTreeMap<String, u32>>,
     potions: i16,
@@ -117,6 +121,7 @@ impl From<CharacterDbRow> for CharacterRow {
                 loadouts: r.loadouts.0,
                 world_tier: u8_of(r.world_tier),
                 rested_xp: u64_of(r.rested_xp),
+                rest: r.rest.0,
                 bar: r.bar.0,
                 materials: r.materials.0,
                 potions: u16_of(r.potions),
@@ -164,6 +169,8 @@ struct ItemDbRow {
     durability_max: i16,
     bound: bool,
     source: i16,
+    power_roll: Option<i32>,
+    rare_name: Option<Vec<i16>>,
 }
 
 fn decode_err(what: &str, v: i16) -> DbError {
@@ -196,6 +203,11 @@ impl TryFrom<ItemDbRow> for ItemDto {
             bound: r.bound,
             source: ItemSource::from_code(r.source)
                 .ok_or_else(|| decode_err("source", r.source))?,
+            power_roll: r.power_roll.and_then(|v| u16::try_from(v).ok()),
+            rare_name: r
+                .rare_name
+                .filter(|v| v.len() == 2)
+                .map(|v| [u16_of(v[0]), u16_of(v[1])]),
         })
     }
 }
@@ -227,21 +239,24 @@ fn item_json(owner_kind: OwnerKind, owner_id: Uuid, it: &ItemDto) -> Value {
         "durability_max": it.durability_max,
         "bound": it.bound,
         "source": it.source.code(),
+        "power_roll": it.power_roll,
+        "rare_name": it.rare_name,
     })
 }
 
 const ITEM_RECORD: &str = "r(uid bigint, owner_kind smallint, owner_id uuid, place smallint, \
      slot smallint, base text, rarity smallint, ilvl smallint, quality smallint, affixes jsonb, \
      aspect jsonb, unique_id text, set_id text, class text, sockets jsonb, upgrade smallint, \
-     durability smallint, durability_max smallint, bound boolean, source smallint)";
+     durability smallint, durability_max smallint, bound boolean, source smallint, \
+     power_roll integer, rare_name smallint[])";
 
 const ITEM_SELECT: &str = "r.uid, $1, r.owner_kind, r.owner_id, r.place, r.slot, r.base, \
      r.rarity, r.ilvl, r.quality, r.affixes, r.aspect, r.unique_id, r.set_id, r.class, r.sockets, \
-     r.upgrade, r.durability, r.durability_max, r.bound, r.source";
+     r.upgrade, r.durability, r.durability_max, r.bound, r.source, r.power_roll, r.rare_name";
 
 const ITEM_INSERT: &str = "INSERT INTO items AS i (uid, realm, owner_kind, owner_id, place, \
      slot, base, rarity, ilvl, quality, affixes, aspect, unique_id, set_id, class, sockets, \
-     upgrade, durability, durability_max, bound, source)";
+     upgrade, durability, durability_max, bound, source, power_roll, rare_name)";
 
 fn ms_time(ms: u64) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_millis(i64_of(ms))
@@ -322,6 +337,20 @@ impl CharacterStore for PgStore {
         Ok(n)
     }
 
+    async fn max_level(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<u16, DbError> {
+        let mut g = conn.acquire().await?;
+        let (n,): (i16,) = sqlx::query_as(
+            "SELECT COALESCE(MAX(level), 0)::smallint FROM characters WHERE user_id = $1 \
+             AND realm = $2 AND deleted_at IS NULL",
+        )
+        .bind(user)
+        .bind(realm as i16)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(u16_of(n))
+    }
+
     async fn insert(&self, tx: &mut Tx<'_>, c: &NewCharacter<'_>) -> Result<(), DbError> {
         let s = c.state;
         sqlx::query(
@@ -329,9 +358,9 @@ impl CharacterStore for PgStore {
              skill_ranks, bonus_points, stat_points, attributes, mastery_level, mastery_xp, \
              mastery_board, loadouts, realm, world_tier, rested_xp, bar, materials, potions, \
              potion_tier, journey, flags, tally, faction, pk_mode, pk_points, pk_decay_s, \
-             zone_key, pos_x, pos_z, hp, resource, played_s, data_version) VALUES ($1, $2, $3, \
+             zone_key, pos_x, pos_z, hp, resource, played_s, data_version, rest) VALUES ($1, $2, $3, \
              $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, \
-             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)",
+             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39)",
         )
         .bind(c.id)
         .bind(c.user_id)
@@ -371,6 +400,7 @@ impl CharacterStore for PgStore {
         .bind(s.resource)
         .bind(i64_of(s.played_s))
         .bind(DATA_VERSION)
+        .bind(Json(&s.rest))
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
@@ -499,7 +529,7 @@ impl CharacterStore for PgStore {
              rested_xp = $16, bar = $17, materials = $18, potions = $19, potion_tier = $20, \
              journey = $21, flags = $22, tally = $23, faction = $24, pk_mode = $25, \
              pk_points = $26, pk_decay_s = $27, zone_key = $28, pos_x = $29, pos_z = $30, \
-             hp = $31, resource = $32, played_s = $33, save_seq = $3, updated_at = now() \
+             hp = $31, resource = $32, played_s = $33, rest = $34, save_seq = $3, updated_at = now() \
              WHERE id = $1 AND lease_epoch = $2 AND save_seq < $3 AND deleted_at IS NULL",
         )
         .bind(id)
@@ -535,6 +565,7 @@ impl CharacterStore for PgStore {
         .bind(s.hp)
         .bind(s.resource)
         .bind(i64_of(s.played_s))
+        .bind(Json(&s.rest))
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
@@ -581,7 +612,8 @@ impl CharacterStore for PgStore {
              unique_id = EXCLUDED.unique_id, set_id = EXCLUDED.set_id, class = EXCLUDED.class, \
              sockets = EXCLUDED.sockets, upgrade = EXCLUDED.upgrade, \
              durability = EXCLUDED.durability, durability_max = EXCLUDED.durability_max, \
-             bound = EXCLUDED.bound \
+             bound = EXCLUDED.bound, \
+             power_roll = EXCLUDED.power_roll, rare_name = EXCLUDED.rare_name \
              WHERE i.realm = EXCLUDED.realm AND ((i.owner_kind = 0 AND i.owner_id = $3) \
              OR (i.owner_kind = 1 AND i.owner_id = $4) \
              OR (i.uid = ANY($5) AND i.owner_kind IN (0, 1) AND NOT i.bound)) \
@@ -753,6 +785,109 @@ impl CharacterStore for PgStore {
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(())
+    }
+
+    async fn trade_aborts(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        epoch: u64,
+    ) -> Result<Vec<TradeAbort>, DbError> {
+        let rows: Vec<(i64, i64, Vec<i64>, i64)> = sqlx::query_as(
+            "SELECT trade_seq, trade_id, strip, gold_in FROM trade_aborts \
+             WHERE character_id = $1 AND epoch = $2",
+        )
+        .bind(character)
+        .bind(i64_of(epoch))
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows
+            .into_iter()
+            .map(|(seq, id, strip, gold)| TradeAbort {
+                character,
+                epoch,
+                trade_seq: u64_of(seq),
+                trade_id: u64_of(id),
+                strip: strip.into_iter().map(u64_of).collect(),
+                gold_in: u64_of(gold),
+            })
+            .collect())
+    }
+
+    async fn abort_trade(
+        &self,
+        tx: &mut Tx<'_>,
+        a: &TradeAbort,
+        realm: u16,
+        gave: &[u64],
+        gold_out: u64,
+        reason: &str,
+    ) -> Result<bool, DbError> {
+        let mail = (!gave.is_empty() || gold_out > 0).then(Uuid::now_v7);
+        let r = sqlx::query(
+            "INSERT INTO trade_aborts (character_id, epoch, trade_seq, trade_id, strip, gold_in, \
+             mail_id, reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING",
+        )
+        .bind(a.character)
+        .bind(i64_of(a.epoch))
+        .bind(i64_of(a.trade_seq))
+        .bind(i64_of(a.trade_id))
+        .bind(uids(&a.strip))
+        .bind(i64_of(a.gold_in))
+        .bind(mail)
+        .bind(reason)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        if r.rows_affected() == 0 {
+            return Ok(false);
+        }
+        if let Some(mail) = mail {
+            // Kind 3 (refund), 30 days like every mail (§13.7).
+            sqlx::query(
+                "INSERT INTO mail (id, realm, character_id, kind, gold, ref, expires_at) \
+                 VALUES ($1, $2, $3, 3, $4, $5, now() + interval '30 days')",
+            )
+            .bind(mail)
+            .bind(realm as i16)
+            .bind(a.character)
+            .bind(i64_of(gold_out))
+            .bind(format!("trade:{}", a.trade_id))
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+            sqlx::query(
+                "UPDATE items i SET owner_kind = 3, owner_id = $2, place = 0, slot = n.k \
+                 FROM (SELECT uid, (row_number() OVER (ORDER BY uid) - 1)::smallint AS k \
+                 FROM items WHERE owner_kind = 0 AND owner_id = $1 AND uid = ANY($3)) n \
+                 WHERE i.uid = n.uid",
+            )
+            .bind(a.character)
+            .bind(mail)
+            .bind(uids(gave))
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        }
+        Ok(true)
+    }
+
+    async fn owned_of(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        list: &[u64],
+    ) -> Result<Vec<u64>, DbError> {
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT uid FROM items WHERE owner_kind = 0 AND owner_id = $1 AND uid = ANY($2)",
+        )
+        .bind(character)
+        .bind(uids(list))
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(|(u,)| u64_of(u)).collect())
     }
 
     async fn flag(

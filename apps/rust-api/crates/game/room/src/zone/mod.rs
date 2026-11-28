@@ -1,7 +1,8 @@
 //! `ZoneRoom` (`docs/specs/mmo.md` §6.2): one zone instance on a `ZoneWorld`. Same rules as
 //! [`crate::Room`]: synchronous, clockless, alloc-free after `new`, built and freed on the side
-//! runtime. It runs the world, the sessions, the saves and the lifecycle (P9) and the zone wire
-//! protocol: tick inputs, actions, interest and `ZEntity` records (P10).
+//! runtime. It runs the world, the sessions, the saves and the lifecycle (P9), the zone wire
+//! protocol: tick inputs, actions, interest and `ZEntity` records (P10), and kicks and local chat
+//! (say, yell) from P14.
 
 mod config;
 mod net;
@@ -10,7 +11,7 @@ mod room;
 
 pub use config::{ZoneRoomConfig, ZoneStateRecord};
 pub use record::{
-    AvatarRecord, EntryPoint, Retired, SaveReason, SaveTicket, SocialCtl, ZoneEffect, ZoneJoin,
-    ZoneJoinError,
+    AvatarRecord, EntryPoint, InlineStr, LocalChat, Retired, SatchelSpot, SaveReason, SaveTicket,
+    SocialCtl, TradeTicket, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
-pub use room::{ZoneRoom, ZoneStatus};
+pub use room::{SAY_RANGE, ZoneRoom, ZoneStatus};

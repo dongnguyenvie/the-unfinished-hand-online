@@ -619,3 +619,72 @@ fn server_to_client_loopback_replicates_predicts_and_does_not_allocate() {
     assert_eq!(alloc.count_total, 0, "{alloc:?}");
     assert_eq!(c.state(), &ZoneClientState::Running);
 }
+
+/// P17 and P20 actions ride the zone `Action` message: they fit its size, round-trip, and map to
+/// the sim's `ProgressOp` and `TradeOp` (wire ids become slots; bad ones are refused).
+#[test]
+fn trade_and_progress_actions_round_trip_and_map() {
+    use rb_sim_netcode::decode_control;
+    use rb_sim_netcode::zone::{
+        Action, ActionCode, ActionOp, NPC_BASE, ProgressAction, TradeAction, action_command,
+    };
+    use rb_sim_world::zone::ProgressOp;
+    use rb_sim_world::zone::systems::trade::TradeOp;
+
+    let server = Server::new();
+    let w = &server.world;
+    let ops = [
+        ActionOp::Trade(TradeAction::Open { with: 3 }),
+        ActionOp::Trade(TradeAction::Gold { amount: u32::MAX }),
+        ActionOp::Trade(TradeAction::Confirm),
+        ActionOp::Progress(ProgressAction::SetBar {
+            slot: 5,
+            skill: Some(u16::MAX - 1),
+        }),
+        ActionOp::Progress(ProgressAction::SpendStat { attr: 0, points: 3 }),
+        ActionOp::Progress(ProgressAction::RespecMastery { npc: NPC_BASE + 1 }),
+        ActionOp::Progress(ProgressAction::Meditate { on: true }),
+    ];
+    let mut buf = [0u8; 256];
+    for (k, op) in ops.iter().enumerate() {
+        let a = Action {
+            seq: k as u16,
+            op: *op,
+        };
+        let n = encode_control(&a, &mut buf).unwrap();
+        assert!(n <= MsgTag::Action.max_size(), "{op:?}: {n} bytes");
+        assert_eq!(decode_control::<Action>(&buf[..n]).unwrap(), a);
+    }
+    let cmd = |op| action_command(&op, w);
+    assert!(matches!(
+        cmd(ops[0]),
+        Ok(ZoneCommandKind::Trade(TradeOp::Open { with: 3 }))
+    ));
+    assert!(matches!(
+        cmd(ops[5]),
+        Ok(ZoneCommandKind::Progress(ProgressOp::RespecMastery {
+            npc: 1
+        }))
+    ));
+    assert!(matches!(
+        cmd(ops[6]),
+        Ok(ZoneCommandKind::Progress(ProgressOp::Meditate { on: true }))
+    ));
+    // A monster's wire id is not a trade partner; an unknown attribute is invalid.
+    assert_eq!(
+        cmd(ActionOp::Trade(TradeAction::Open { with: 200 })).err(),
+        Some(ActionCode::Invalid)
+    );
+    assert_eq!(
+        cmd(ActionOp::Progress(ProgressAction::SpendStat {
+            attr: 200,
+            points: 1
+        }))
+        .err(),
+        Some(ActionCode::Invalid)
+    );
+    assert_eq!(
+        cmd(ActionOp::Progress(ProgressAction::RespecStats { npc: 5 })).err(),
+        Some(ActionCode::Invalid)
+    );
+}

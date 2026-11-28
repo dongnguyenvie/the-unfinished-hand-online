@@ -13,6 +13,7 @@ mod open_rooms;
 mod outbox;
 mod ports;
 mod router;
+mod social;
 mod state;
 mod zone;
 
@@ -34,10 +35,12 @@ pub use drain::Draining;
 pub use metrics::HostMetrics;
 pub use outbox::TokioOutbox;
 pub use ports::{
-    CharacterSource, HandoffStore, JoinVerifier, MatchResultSink, MatchSpec, OpenRoom, PortError,
-    Presence, Providers, ReplayStore, RoomDirectory, SaveSink, ServerStatus, UidBlocks,
-    ZoneProviders,
+    BusChat, CharacterSource, ChatLog, ChatLogLine, HandoffStore, JoinVerifier, MatchResultSink,
+    MatchSpec, Mutes, OpenRoom, PortError, Presence, Providers, ReplayStore, RoomDirectory,
+    SaveSink, ServerStatus, SocialBus, SocialEvent, SocialProviders, SocialSubscription,
+    SocialTopic, UidBlocks, ZoneProviders,
 };
+pub use social::{CHAT_LOG_EVERY, clean_text};
 
 use crate::state::{HostState, ShardRef};
 
@@ -162,6 +165,7 @@ pub async fn run(
         directory_ok: AtomicBool::new(false),
         open_rooms,
         zones: zone::ZoneBook::default(),
+        social: social::SocialHub::default(),
         save_pool: save_pool.map(|(tx, _)| tx),
     });
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
@@ -174,6 +178,9 @@ pub async fn run(
     let dispatcher = rt
         .side
         .spawn(effects::dispatch(host.clone(), pump_rx, empties));
+
+    // The social bus: `ChatSend` routing and the `chat.log` batch (side).
+    social::SocialHub::start(&host, stop_rx.clone());
 
     // Heartbeat and admin (side).
     heartbeat::beat_once(&host).await;

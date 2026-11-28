@@ -11,7 +11,7 @@ use rb_game_ticket::directory::{
     zone_pending_key, zone_skip_key,
 };
 use rb_game_ticket::mmo::{
-    CHAR_TTL_S, CharacterDto, CharacterSaveDto, char_key, hand_key, kick_channel,
+    CHAR_TTL_S, CharacterDto, CharacterSaveDto, KICK_REPLACED, char_key, hand_key, kick_channel,
     online_account_key,
 };
 use rb_infra_cache::Cache;
@@ -80,7 +80,7 @@ impl ZoneDirectory for CacheZoneDirectory {
 
     async fn kick(&self, character_id: &str) -> Result<(), AppError> {
         self.pubsub
-            .publish(&kick_channel(character_id), b"replaced")
+            .publish(&kick_channel(character_id), KICK_REPLACED)
             .await
             .map_err(AppError::internal)
     }

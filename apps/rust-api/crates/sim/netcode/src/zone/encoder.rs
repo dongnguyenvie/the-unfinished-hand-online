@@ -423,6 +423,7 @@ impl ZoneEncoder {
             let send = match *scope {
                 Scope::Interest(a, b) => sees(a) || sees(b),
                 Scope::Owner(s) => s == slot,
+                Scope::Pair(a, b) => a == slot || b == slot,
                 Scope::Global => true,
                 Scope::Skip => false,
             };

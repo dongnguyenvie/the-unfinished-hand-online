@@ -1,5 +1,131 @@
 # Decisions
 
+## MMO phase P14: the social bus on game nodes
+
+- **`rb_infra_pubsub` is in `GAME_SAFE_API`** (M11). `rb_game_app` adapts it (`PubSubSocial`, Redis driver on the
+  node's `REDIS_URL` and prefix, the same as the API's pubsub); `rb_game_host` sees typed topics and events only
+  (`SocialBus`, `SocialTopic`, `SocialEvent`), since it may not use `serde_json`. No new variable: a zone node
+  (`GAME_ZONES=1`) always runs the bus.
+- **Topics and payloads are spelled twice.** Game crates may not use `rb_mod_social_port`, so the channel names and
+  `ChatBusDto` / `MailNoticeDto` live in `rb_game_ticket::mmo`, and the adapter reads `PartyChanged`, `GuildChanged`
+  and `KickNotice` with its own serde structs. Tests on each side pin the names and shapes.
+- **Subscriptions per character, counted per node.** At `Entered` a character holds its kick, whisper and mail
+  topics, its party, guild and house, its zone's chat and `mmo:world`; a topic is subscribed once per node and
+  dropped with its last character. A lost subscription is tried again every second.
+- **Joining a party or guild.** The node is not subscribed to a party none of its characters is in, so
+  `rb_mod_social` now also publishes `PartyChanged` on every member's whisper channel (parties have at most 20) and
+  `GuildChanged` on the creator's or joiner's whisper channel (`SocialBus::publish_guild_to`). Changes after that
+  arrive on the party and guild channels. Older versions are ignored.
+- **Party ids in the sim are node-local `u16`s** (the sim's `party` field), given on first use and forgotten with the
+  party's last member here. Two nodes may number one party differently; nothing compares them.
+- **Kick delivery and the P20 kick window.** A kick reaches every lease of the character on the node (`max_epoch` =
+  the newest loaded when the kick arrived, so a kick that is late never hits a newer lease). The room kicks the
+  session, saves the avatar with a `Leave` save (a pending trade pair first) and takes it out at the next step. Two
+  orderings close the window: presence is written only after the kick topic is subscribed (or after 2 s), and
+  presence is cleared only after the `Leave` handoff is written (`ZoneBook::left_after_handoff`). `/enter` therefore
+  ends its kick wait with the handoff in place; a handoff that still waits on a queued trade pair answers
+  `SavePending` (P20) instead of bumping the epoch, so the pair commits instead of being aborted as
+  `lease_replaced`. `/enter` now also kicks **the same character** when it is still online (a reconnect, a second
+  tab), which before went ahead at once and left the old lease playing; the cost is one save round trip on such a
+  re-entry, or the 3 s wait against a node without P14. `trade_aborts` stays for crashes and old nodes.
+- **`Kick{Banned}`** is a new `KickReason` (appended) for `KickNotice` (a ban); `/enter`'s raw `replaced` stays
+  `Kick{Replaced}`.
+- **Wire.** `Chat` (`0x0B`, S→C) and `ChatSend` (`0x0C`, C→S) are postcard control messages; `WIRE_FINGERPRINT`
+  bumped, goldens remade. `Chat` carries `from_character` (a reply target) besides the name and guild tag, and an
+  `Offline` channel answers a whisper to a character with no `mmo:online` key: the client words it, so no prose
+  leaves the server. The arena client ignores `Chat`; the zone chat UI is P30.
+- **Rate limits.** `ChatSend` is limited in the session reader (`SessionConfig::chat_rate`, 1/s burst 5) instead of
+  `rb_infra_ratelimit` per user: one online character per account makes the session the user, and the reader drops
+  the line before it costs the node anything. House chat adds 1 per 10 s on the node. Lines past a limit, from a
+  muted user (`mmo:mute:<user_id>`), empty or too long after NFC and control stripping, or on `System`/`World` are
+  dropped (`game_chat_dropped_total`); a mute-check outage lets chat through (logged).
+- **Local chat in the room.** Say (30 units, `SAY_RANGE`) and yell (the instance) come in as `SocialCtl::Chat` with
+  inline text (no box: it would be freed on the shard, D1) and are fanned out in `ZoneRoom::publish`: one frame per
+  line from the room's arena, shared by every reader; at most 64 lines a tick. `ShardCtl` grows to about 900 bytes
+  (about 0.9 MB of queue per shard). The counting-allocator test covers say, yell and kicks.
+- **Mail notices** (`mmo:mail:<character_id>`, `MailNoticeDto`) reach the room as `SocialCtl::Mail`, which only
+  counts them: the sim mailbox is P21. Invite notices on the whisper channel are not forwarded to the client yet (P30
+  adds a notice message); the client can list invites over REST.
+- **`chat.log`.** Every accepted line (whispers under their target, say and yell under the instance, others under the
+  party, guild, house or zone key) is batched and enqueued every 2 s; the channel number is the `ChatChannel`
+  order (say 0 … world 9). Bus lines from other nodes are logged by their own node.
+
+## MMO phase P20: item saves and direct trade
+
+- **Items are saved** (the P9 gap): `convert.rs` maps `ItemDto` ⇄ `ItemInstance` by content key (M5). Bag, gear,
+  materials, purse, buy-back, today's vendor purchases, the journey and the satchel ride `AvatarRecord` and every
+  save. Columns the sim does not carry (sockets, upgrade, set, source, the stored `durability_max`) are kept from the
+  last stored row of the same uid (the character's, a trade partner's, or the buy-back list). A row whose base left
+  the content is kept as it was. New uids take their source from the sim (see item source below).
+- **Durability scale.** The sim counts 0..=100; a stored row keeps its own `durability_max` and the save scales
+  back (rounded up), so 37/80 loads as 46/100 and saves as 37/80.
+- **Two item columns** (`20261128100700_items_rolls.sql`): `power_roll` (a unique's power) and `rare_name` (a rare's
+  name indices). Both are gameplay or display state the P8 table had no place for.
+- **Journey keys.** Sites and finds are indices of a zone's terrain (stable per content version), stored per zone key
+  in `journey.zones` (`ZoneMarksDto`); lands are biome keys; the boon is its key and seconds left. The satchel and the
+  vendor marks name the zone they belong to and are restored only there.
+- **Buy-back** lives in `journey.buy_back`: a sold item's row left `items` with the sale; buying it back writes it
+  again. The save rejects a uid that is both in buy-back and a bag.
+- **Loadout gear** (P17) names uids: a save clears a uid the character no longer owns (sold, traded, dropped).
+- **Trade** (`zone/systems/trade.rs`, spec §16.2): mutual `Open` instead of an invite message (the zone messages are
+  P10); 8 items a side; a commit id from the room's uid counter. `ZoneRoom::act` queues actions (256 a step) for
+  P10 to call; it is also what the tests use.
+- **No dupe, no loss on crash.** A trade is saved as one pair job (both or neither) and later saves wait on it
+  (`requires_seq`, spec §4.4). A crash before the pair reaches the queue loses the trade and everything after it for
+  both (their later saves wait and then go stale with the next lease): both load as before the trade.
+- **Aborted trades** (`20261128100800_trade_aborts.sql`). A pair that will never commit (the other side's lease was
+  replaced, e.g. an `/enter` elsewhere inside the 3 s kick wait before P14 delivered kicks, or on a node without
+  P14; or the pair was refused)
+  is aborted at once, without waiting for kicks: each side that still holds its lease gets a `trade_aborts` row, and
+  its later saves that require the trade save apply right away. They apply without the trade: the uids it got are
+  dropped from the save (they stay with their owner), the gold it got comes off the purse (not below 0), and what
+  it gave (items still its rows, gold) comes back in a refund mail (kind 3). The replaced side loaded the state
+  before the trade. A pair also checks that every given uid is the giver's row right now (`not_owned`), so an item
+  stripped by an abort cannot be passed on. Residual: gold the side got and spent before the abort is not taken
+  back below 0, and an item it got and sold to a vendor in that session pays its sell value; refund mail is claimed
+  in the zone once P21 lands.
+- **Item source.** `ItemInstance::origin` (`ItemOrigin`) is set by the sim: vendor stock and tinker gambles are
+  `Vendor`, starters `Starter`, everything else `Drop`. A new uid saves with it (`items.source = vendor`); a traded-in
+  uid with no stored row saves as `trade`; a stored row keeps its own source.
+- **Full effect queue.** A room whose effect queue is full holds one pending trade per slot (the commit is saved next
+  tick; no other save of the pair goes first).
+
+## MMO phase P17: progression
+
+- **One place for xp.** `zone::systems::progression::grant_xp` replaces `combat::grant_xp`. Only kill xp draws on the
+  rested pool; discovery, meditation and (later) quest xp never do. Xp left over from level 99 starts the mastery bar.
+- **Mastery content** is two tables, `mastery_boards` and `mastery_nodes` (`CONTENT_FORMAT_VERSION` 3), with a point
+  gate (`requires_points` on the same board) instead of a paragon adjacency graph. The compiler writes
+  `mastery_xp_to_next`, so the sim never calls `powf` for it. The four boards (Edge, Binding, Wellspring, Wayfarer)
+  and their numbers are a first pass and hold 368 points against the cap of 300.
+- **Respec prices.** The spec's "gold × level² / 10" is read as `level² / 10` gold (90 at level 30, 980 at 99), and
+  "a single node for less" as a tenth of that. Both are free below level 20. The reference's `refundCost` is not used:
+  from level 20 it costs more than a full respec. The mastery boards can be reset too, at the same full price; the
+  spec did not say. All the numbers are in `content/progression.json`.
+- **The sage.** Respecs need an NPC with the `sage` role. Generated towns have none until content NPCs are placed, so
+  a town's warden stands in.
+- **Meditation** needs a safe town: the house common rooms and town shrines are not in the terrain yet. "Below the
+  max level reached minus 5" is the account's highest live character in the realm (`CharacterDto.account_max_level`,
+  read at lease time).
+- **Rested xp** is computed by the node at load from `rest.saved_unix_ms`, the time of the last save (new
+  `characters.rest` column). Any time without a save counts as offline, so a node crash also counts as rest from the
+  last periodic save.
+- **Derived points.** Unspent stat points are recomputed at join (`5 · (level − 1) − spent`), so characters levelled
+  before P17 get theirs. A save with more points than its level earned is rejected by `rb_mod_characters`.
+- **Loadouts hold the skill bar and gear only** (owner decision, replacing "tree, attributes, bar, gear"). With
+  points in a loadout, a build saved early or right after a respec was a free respec on every switch. Skill ranks,
+  stat points and mastery are shared; respec keeps its gold price.
+- **Switching needs 5 s out of combat** (`OUT_OF_COMBAT_S`: no damage dealt or taken), instead of a safe area. The
+  clock is its own per-avatar tick, not `AvatarLife::calm`, which only counts damage taken and which casting resets.
+  Gear is stored by uid in `EQUIP_SLOTS` order; 0, a missing item or one that cannot be worn leaves that slot as it
+  is, and a bag with no room changes nothing.
+- **Outcome op codes** are `range | index`, one range of 256 per system, listed in `vendors.rs`: inventory
+  `0x0000`, vendor `0x0100`, progression `0x0200`; the next takes `0x0300`. `OP_VENDOR` was `0x01`, so vendor codes
+  collided with inventory ones. No client reads the codes yet.
+- **Not here yet.** `Action::Progress` has no wire message until P10, and items do not reach the zone sheet yet, so
+  loadout gear only takes effect once they do. Season resets of mastery are P26. North Light, Strong Tea and the
+  repeatable xp cap (`docs/story/quests/grind.md` gaps G4–G6) belong to P15/P23.
+
 ## MMO phase P9: zone rooms, saves, ticket v2, `rb_mod_zones`
 
 - **Room kinds.** A shard holds a `RoomSlot` enum (M1): match rooms and `ZoneRoom`s side by side. Zone rooms are
@@ -27,9 +153,9 @@
   the text from `zone.<key>.name` (P10).
 - **Reject codes.** P9 has no zone messages: a missing `mmo:char` answers `MatchNotFound` (the client calls
   `/enter` again) and a full room `Busy` with a retry. P10 adds the zone codes.
-- **The kick is published, not received.** Nodes subscribe to `mmo:kick:*` with the social bus (P14); until then
-  the 3 s wait ends at the timeout when the old character is on a node, and its saves are fenced by the epoch
-  (M7).
+- **The kick is published, not received** (until P14, which delivers it). Nodes subscribe to `mmo:kick:*` with the
+  social bus (P14); until then the 3 s wait ends at the timeout when the old character is on a node, and its saves
+  are fenced by the epoch (M7).
 - **Zone state** (`ZoneEffect::ZoneStateSave`) is dropped: `mmo:zone:<key>:state` lands with world events.
 - **Only overworld keys** (`ow:<x>:<z>`) are built and placed; dungeon, raid and rift keys come with P12.
 - **From P7:** the room sets its item uid block (`set_uid_block`) and carries gold and the vendor `stock_key`
@@ -38,7 +164,7 @@
 
 Left for later phases:
 
-- **Items in the zone.** The sheet starts with an empty `Inventory` and the save copies the loaded item rows, so
+- **Items in the zone** (done in P20). The sheet starts with an empty `Inventory` and the save copies the loaded item rows, so
   loot, purchases, durability and sales are in no save yet; the journey (`set_journey`), the satchel
   (`restore_satchel`, read `satchel()` before `leave`) and buy-back are not saved either. Mapping `ItemDto` ⇄
   `ItemInstance` (with `durability` and uids from the block) is the next persistence step (P10/P11 owner to pick

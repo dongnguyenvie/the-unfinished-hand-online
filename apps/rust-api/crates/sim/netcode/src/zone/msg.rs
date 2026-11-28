@@ -1,19 +1,24 @@
 //! The postcard zone messages (`docs/specs/mmo.md` §9.1): `ZoneWelcome`, `Action`,
-//! `ActionResult`, `Dialogue`, `Chat`, `ChatSend`, `ZoneTransfer`. Every message is a fixed-size
+//! `ActionResult`, `Dialogue`, `ZoneTransfer` (chat is `crate::chat`, P14). Every message is a fixed-size
 //! `Copy` value (text is a byte array) so the room and the client decode without allocating.
 //!
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
 //! vendor); `MoveTo`, `Interact`, `Respawn` and `Emote` answer `Unsupported` until their phases
 //! (P11, P15).
 
-use rb_sim_content::common::BaseSlot;
+use rb_sim_content::common::{Attr, BaseSlot};
+use rb_sim_content::ids::{MasteryNodeId, SkillId};
 use rb_sim_world::rpg::inventory::EquipSlot;
+use rb_sim_world::rpg::tree::NodeIndex;
+use rb_sim_world::zone::systems::trade::TradeOp;
 use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
-use rb_sim_world::zone::{CastRequest, MonsterRef, Tonic, ZoneCommandKind, ZoneWorld};
+use rb_sim_world::zone::{
+    CastRequest, MAX_AVATARS, MonsterRef, ProgressOp, Tonic, ZoneCommandKind, ZoneWorld,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::msg::{Control, MsgTag};
-use crate::zone::entity::{MONSTER_BASE, NPC_BASE};
+use crate::zone::entity::{AVATAR_BASE, MONSTER_BASE, NPC_BASE};
 
 /// The terrain the client generates (it has the same generator as the server).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +167,40 @@ pub enum ActionOp {
     Emote {
         id: u8,
     },
+    /// A direct trade step (P20, `TradeOp`).
+    Trade(TradeAction),
+    /// Skill tree, stats, bar, mastery, sage, loadouts and meditation (P17, `ProgressOp`).
+    Progress(ProgressAction),
+}
+
+/// `TradeOp` on the wire: `with` is the other avatar's wire id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TradeAction {
+    Open { with: u16 },
+    Offer { bag: u16 },
+    Withdraw { bag: u16 },
+    Gold { amount: u32 },
+    Lock,
+    Unlock,
+    Confirm,
+    Cancel,
+}
+
+/// `ProgressOp` on the wire: `npc` is the sage's wire id, `attr` an `Attr` index, `skill` and
+/// `node` (mastery) content indices, `node` (tree) a `NodeIndex`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProgressAction {
+    LearnSkill { node: u8 },
+    SpendStat { attr: u8, points: u16 },
+    SetBar { slot: u8, skill: Option<u16> },
+    SpendMastery { node: u16 },
+    RefundSkill { npc: u16, node: u8 },
+    RespecSkills { npc: u16 },
+    RespecStats { npc: u16 },
+    RespecMastery { npc: u16 },
+    SaveLoadout { slot: u8 },
+    SwitchLoadout { slot: u8 },
+    Meditate { on: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -188,32 +227,6 @@ pub struct ActionResult {
     pub code: ActionCode,
 }
 
-/// `Chat` and `ChatSend` text: at most 200 characters (§11), UTF-8.
-pub const CHAT_BYTES: usize = 800;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChatText {
-    pub len: u16,
-    #[serde(with = "serde_big_array")]
-    pub bytes: [u8; CHAT_BYTES],
-}
-
-/// A chat line from the client. Defined in P10, routed in P14.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChatSend {
-    pub channel: u8,
-    pub text: ChatText,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Chat {
-    pub channel: u8,
-    pub from: [u8; 24],
-    pub from_len: u8,
-    pub guild: [u8; 5],
-    pub text: ChatText,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Dialogue {
     pub npc: u16,
@@ -238,54 +251,11 @@ impl Control for Action {
 impl Control for ActionResult {
     const TAG: MsgTag = MsgTag::ActionResult;
 }
-impl Control for ChatSend {
-    const TAG: MsgTag = MsgTag::ChatSend;
-}
-impl Control for Chat {
-    const TAG: MsgTag = MsgTag::Chat;
-}
 impl Control for Dialogue {
     const TAG: MsgTag = MsgTag::Dialogue;
 }
 impl Control for ZoneTransfer {
     const TAG: MsgTag = MsgTag::ZoneTransfer;
-}
-
-/// Byte arrays past 32 entries for serde (no extra crate: a tuple of chunks).
-mod serde_big_array {
-    use serde::de::{Error, SeqAccess, Visitor};
-    use serde::ser::SerializeTuple;
-    use serde::{Deserializer, Serializer};
-
-    use super::CHAT_BYTES;
-
-    pub fn serialize<S: Serializer>(v: &[u8; CHAT_BYTES], s: S) -> Result<S::Ok, S::Error> {
-        let mut t = s.serialize_tuple(CHAT_BYTES)?;
-        for b in v {
-            t.serialize_element(b)?;
-        }
-        t.end()
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[u8; CHAT_BYTES], D::Error> {
-        struct V;
-        impl<'de> Visitor<'de> for V {
-            type Value = [u8; CHAT_BYTES];
-            fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                f.write_str("chat bytes")
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-                let mut out = [0u8; CHAT_BYTES];
-                for (i, b) in out.iter_mut().enumerate() {
-                    *b = seq
-                        .next_element()?
-                        .ok_or_else(|| A::Error::invalid_length(i, &self))?;
-                }
-                Ok(out)
-            }
-        }
-        d.deserialize_tuple(CHAT_BYTES, V)
-    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -403,6 +373,59 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                     VendorAction::Tonic { boon } => VendorOp::Tonic { boon },
                 },
             }
+        }
+        ActionOp::Trade(t) => ZoneCommandKind::Trade(match t {
+            TradeAction::Open { with } => {
+                if with.wrapping_sub(AVATAR_BASE) >= MAX_AVATARS as u16 {
+                    return Err(ActionCode::Invalid);
+                }
+                TradeOp::Open {
+                    with: with - AVATAR_BASE,
+                }
+            }
+            TradeAction::Offer { bag } => TradeOp::Offer { bag },
+            TradeAction::Withdraw { bag } => TradeOp::Withdraw { bag },
+            TradeAction::Gold { amount } => TradeOp::Gold { amount },
+            TradeAction::Lock => TradeOp::Lock,
+            TradeAction::Unlock => TradeOp::Unlock,
+            TradeAction::Confirm => TradeOp::Confirm,
+            TradeAction::Cancel => TradeOp::Cancel,
+        }),
+        ActionOp::Progress(p) => {
+            let sage = |npc: u16| npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid);
+            ZoneCommandKind::Progress(match p {
+                ProgressAction::LearnSkill { node } => ProgressOp::LearnSkill {
+                    node: NodeIndex(node),
+                },
+                ProgressAction::SpendStat { attr, points } => ProgressOp::SpendStat {
+                    attr: Attr::ALL
+                        .get(usize::from(attr))
+                        .copied()
+                        .ok_or(ActionCode::Invalid)?,
+                    points,
+                },
+                ProgressAction::SetBar { slot, skill } => ProgressOp::SetBar {
+                    slot,
+                    skill: skill.map(SkillId),
+                },
+                ProgressAction::SpendMastery { node } => ProgressOp::SpendMastery {
+                    node: MasteryNodeId(node),
+                },
+                ProgressAction::RefundSkill { npc, node } => ProgressOp::RefundSkill {
+                    npc: sage(npc)?,
+                    node: NodeIndex(node),
+                },
+                ProgressAction::RespecSkills { npc } => {
+                    ProgressOp::RespecSkills { npc: sage(npc)? }
+                }
+                ProgressAction::RespecStats { npc } => ProgressOp::RespecStats { npc: sage(npc)? },
+                ProgressAction::RespecMastery { npc } => {
+                    ProgressOp::RespecMastery { npc: sage(npc)? }
+                }
+                ProgressAction::SaveLoadout { slot } => ProgressOp::SaveLoadout { slot },
+                ProgressAction::SwitchLoadout { slot } => ProgressOp::SwitchLoadout { slot },
+                ProgressAction::Meditate { on } => ProgressOp::Meditate { on },
+            })
         }
         ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }

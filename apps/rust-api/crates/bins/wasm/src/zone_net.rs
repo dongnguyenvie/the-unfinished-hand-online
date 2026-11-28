@@ -14,8 +14,8 @@ use rb_sim_contract::{
 };
 use rb_sim_netcode::InputFrame;
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, NPC_BASE, ZKind, ZONE_EVENTS_KEPT,
-    ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, NPC_BASE, ProgressAction,
+    TradeAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
 };
 use wasm_bindgen::prelude::*;
 
@@ -430,6 +430,62 @@ impl ZoneSim {
 
     pub fn zone_emote(&mut self, id: u8) -> u32 {
         self.act(ActionOp::Emote { id })
+    }
+
+    /// A trade step (P20): `op` 0 open (`value` the other avatar's wire id), 1 offer and
+    /// 2 withdraw (`value` a bag slot), 3 gold (`value` the amount), 4 lock, 5 unlock, 6 confirm,
+    /// 7 cancel. Unknown ops return `u32::MAX` (nothing sent).
+    pub fn zone_trade(&mut self, op: u8, value: u32) -> u32 {
+        let v16 = u16::try_from(value).unwrap_or(u16::MAX);
+        let t = match op {
+            0 => TradeAction::Open { with: v16 },
+            1 => TradeAction::Offer { bag: v16 },
+            2 => TradeAction::Withdraw { bag: v16 },
+            3 => TradeAction::Gold { amount: value },
+            4 => TradeAction::Lock,
+            5 => TradeAction::Unlock,
+            6 => TradeAction::Confirm,
+            7 => TradeAction::Cancel,
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Trade(t))
+    }
+
+    /// A progression step (P17), `ProgressOp` order: 0 learn skill (`a` tree node), 1 spend stat
+    /// (`a` attribute, `b` points), 2 set bar (`a` slot, `b` skill index or `0xFFFF` to clear),
+    /// 3 spend mastery (`a` node), 4 refund skill (`a` sage wire id, `b` tree node), 5..=7 respec
+    /// skills, stats, mastery (`a` sage wire id), 8 save and 9 switch loadout (`a` slot),
+    /// 10 meditate (`a` 1 on, 0 off). Unknown ops return `u32::MAX` (nothing sent).
+    pub fn zone_progress(&mut self, op: u8, a: u32, b: u32) -> u32 {
+        let (a8, a16) = (
+            u8::try_from(a).unwrap_or(u8::MAX),
+            u16::try_from(a).unwrap_or(u16::MAX),
+        );
+        let (b8, b16) = (
+            u8::try_from(b).unwrap_or(u8::MAX),
+            u16::try_from(b).unwrap_or(u16::MAX),
+        );
+        let p = match op {
+            0 => ProgressAction::LearnSkill { node: a8 },
+            1 => ProgressAction::SpendStat {
+                attr: a8,
+                points: b16,
+            },
+            2 => ProgressAction::SetBar {
+                slot: a8,
+                skill: (b16 != u16::MAX).then_some(b16),
+            },
+            3 => ProgressAction::SpendMastery { node: a16 },
+            4 => ProgressAction::RefundSkill { npc: a16, node: b8 },
+            5 => ProgressAction::RespecSkills { npc: a16 },
+            6 => ProgressAction::RespecStats { npc: a16 },
+            7 => ProgressAction::RespecMastery { npc: a16 },
+            8 => ProgressAction::SaveLoadout { slot: a8 },
+            9 => ProgressAction::SwitchLoadout { slot: a8 },
+            10 => ProgressAction::Meditate { on: a != 0 },
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Progress(p))
     }
 
     // ---- The `Sim` surface the engine's SimRunner uses ----

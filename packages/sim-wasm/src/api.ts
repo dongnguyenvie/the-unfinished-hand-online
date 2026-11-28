@@ -151,6 +151,10 @@ export interface ZoneSimHandle extends SimHandle {
   zone_interact(entity: number): number;
   zone_respawn(): number;
   zone_emote(id: number): number;
+  /** Trade step (P20): op 0 open (value = other avatar wire id) … 7 cancel; see `ZoneSim::zone_trade`. */
+  zone_trade(op: number, value: number): number;
+  /** Progression step (P17), `ProgressOp` order; see `ZoneSim::zone_progress`. */
+  zone_progress(op: number, a: number, b: number): number;
 }
 
 /** Typed wrapper over `ZoneChunksHandle` that copies wasm buffers into caller-owned `ZoneChunkOut`. */

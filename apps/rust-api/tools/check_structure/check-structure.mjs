@@ -74,6 +74,7 @@ const ASYNC = ['tokio', 'async-trait', 'futures', 'futures-util', 'async-std', '
 const JSON_CRATES = ['serde_json'];
 const WEB = ['axum', 'sqlx', 'utoipa', 'utoipa-axum', 'hyper', 'tower', 'tower-http'];
 // Infra the game server may reuse (§16.4); rb_infra_queue with the Redis driver only.
+// rb_infra_pubsub carries the social bus on game nodes (mmo.md M11, phase P14).
 const GAME_SAFE_API = [
   'rb_kernel_core',
   'rb_infra_security',
@@ -81,6 +82,7 @@ const GAME_SAFE_API = [
   'rb_infra_cache',
   'rb_infra_storage',
   'rb_infra_queue',
+  'rb_infra_pubsub',
 ];
 const GAME_RULES = {
   ticket: { to: [], deny: [...ASYNC, ...JSON_CRATES, ...WEB], src: 'clockless' },

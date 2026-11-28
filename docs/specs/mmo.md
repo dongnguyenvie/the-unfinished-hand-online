@@ -168,10 +168,11 @@ CREATE TABLE characters (
   attributes jsonb NOT NULL DEFAULT '{}', -- allocated stat points {"might":12,…} (§13.3)
   mastery_level smallint NOT NULL DEFAULT 0, mastery_xp bigint NOT NULL DEFAULT 0,
   mastery_board jsonb NOT NULL DEFAULT '{}',
-  loadouts jsonb NOT NULL DEFAULT '[]',   -- ≤ 2 saved builds (tree, attributes, bar, gear uids)
+  loadouts jsonb NOT NULL DEFAULT '[]',   -- ≤ 2 saved loadouts (bar, gear uids), §13.3
   realm smallint NOT NULL DEFAULT 0,      -- M16: 0 eternal, n season n
   world_tier smallint NOT NULL DEFAULT 1, -- §14.1; ≤ highest unlocked (journey)
   rested_xp bigint NOT NULL DEFAULT 0,    -- §13.2
+  rest jsonb NOT NULL DEFAULT '{}',       -- added by 20261128100600: {saved_unix_ms, meditation_day, meditation_s}
   bar jsonb NOT NULL,                     -- 6 skill ids or null
   materials jsonb NOT NULL DEFAULT '{}',
   potions smallint NOT NULL, potion_tier smallint NOT NULL DEFAULT 0,
@@ -367,8 +368,9 @@ CREATE TABLE arena_ratings (character_id uuid NOT NULL, bracket smallint NOT NUL
 `POST /v1/mmo/enter { characterId }` (`rb_mod_zones::app::enter`), one transaction:
 
 1. `SELECT … FROM characters WHERE id = $1 AND user_id = $member AND deleted_at IS NULL FOR UPDATE`.
-2. One online character per account (M8): `mmo:online:acct:<user_id>` names another character that is live →
-   publish `mmo:kick:<that character>` (`Kick{Replaced}`), wait ≤ 3 s for its final save (§7.2 handoff record), go on.
+2. One online character per account (M8): `mmo:online:acct:<user_id>` names a character that is live (another
+   one, or this one still on a node) → publish `mmo:kick:<that character>` (`Kick{Replaced}`), wait ≤ 3 s for its
+   final save (§7.2 handoff record, §11.1 kicks), go on.
 3. If the handoff record `mmo:hand:<id>` has `epoch = lease_epoch` and `seq > save_seq` (a save still in the queue),
    **apply it now** with the save handler of §4.4, in this transaction (M18). Then `lease_epoch += 1`,
    `save_seq = 0`.
@@ -404,7 +406,19 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 - The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
   counts `zone_save_deferred_total`; a defer of more than 5 s is a warn.
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
-  one transaction, so an item can never be in both or neither.
+  one transaction, so an item can never be in both or neither. Both rows are locked in id order; a stale epoch on
+  either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing
+  half (`validate_pair`: the two `Trade` ledgers must mirror, a given uid must be in the receiver's save only)
+  rejects both and flags both characters (`trade_rejected`).
+- **Ordering after a trade** (P20): every later save of either character carries `requires_seq` = its trade save's
+  seq. `apply_save` answers `Waiting` (the job retries: 0.5 s backoff, 10 attempts) until that seq is applied, so no
+  later save can land before the trade and leave an item in neither or both. A handoff save that waits makes
+  `/enter` answer `409 OPERATION_IN_PROGRESS` without bumping the epoch (the client retries); if the trade save
+  never reached the queue (a node crash), the handoff record expires (`HAND_TTL_S`) and both characters load as they
+  were before the trade.
+- **Aborted trades** (P20): a pair whose other lease was replaced, or that is refused, never commits. Each side
+  still on its lease gets a `trade_aborts` row: its waiting saves apply at once, with the uids and gold it got taken
+  out, and what it gave comes back by refund mail. Both sides end with their state before the trade.
 - **Market and mail** need no extra job: their ledger entries ride the save (M17) and are settled by `apply_save`.
   Each entry is idempotent by id (listing id, hold id, mail id), so a save applied by the API at a handoff and
   then again from the queue changes nothing the second time (the `save_seq` guard already drops it).
@@ -716,10 +730,10 @@ same counter. The API mints starter items with blocks from the same counter.
 | `OwnerState` | S→C | diff of private state: inventory slots, gold, xp, resource, cooldowns, bar, quest log, PK points, buffs | reliable, on change, ≤ 4 per second batched |
 | `Dialogue` | S→C | npc, node id, allowed choices (bit mask) | text comes from the client content bundle |
 | `ActionResult` | S→C | action seq, ok or reason code | answers every `Action` |
-| `Chat` | S→C | channel, from (name, guild tag), text | from the room (say) or the social bus |
+| `Chat` | S→C | channel, from character id, from (name, guild tag), text | from the room (say, yell) or the social bus; channel `Offline` answers a whisper to a character not online (tag `0x0B`) |
 | `ZoneTransfer` | S→C | token, target zone name, kind | §7 |
 | `Action` | C→S | seq u16 + one of: Cast{slot, target, point}, Evade{dir}, Potion, PickUp{drop}, Interact{entity}, Inventory{op}, Vendor{op: buy, sell, buyback, repair, salvage, craft, imprint, reroll, upgrade, socket, unsocket, combine, gamble}, Market{List, Buy, Cancel}, MailTake{id}, AllocateStats{[u8; 4]}, Respec{kind}, Loadout{n}, MasteryNode{id}, SetWorldTier{t}, OpenRift{key}, Talk{npc}, Choose{node, choice}, QuestAbandon{id}, SetPkMode{mode}, Vendetta{target}, DuelInvite/Answer, Trade{step}, Respawn{at}, Emote | reliable, ≤ 20 per second (rate-limited) |
-| `ChatSend` | C→S | channel, target (whisper), text ≤ 200 chars | ≤ 1 per second burst 5 |
+| `ChatSend` | C→S | channel, target character id (whisper), text ≤ 200 chars | ≤ 1 per second burst 5 (tag `0x0C`) |
 
 `Input` (C→S) is unchanged in layout: `move_xy` = stick or click-to-move direction, `aim` = facing, buttons =
 attack-move / stand-still. Click-to-move destination goes in an `Action::MoveTo{x, z}` (server pathing).
@@ -794,9 +808,19 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
 | System, World | everyone | `mmo:world` (API/GM announcements, world events) |
 
 - The node side runtime handles `ChatSend`: length ≤ 200, NFC normalise, strip control chars, check mute
-  (`mmo:mute:<user_id>` cache key written by `rb_mod_social`), rate limit (`rb_infra_ratelimit` token bucket per
-  user), then either inject into the room (say, yell) or publish. Every message also goes to a `chat.log` batch job
-  (every 2 s) for reports.
+  (`mmo:mute:<user_id>` cache key written by `rb_mod_social`), rate limit (a token bucket in the session reader, 1 per
+  second burst 5; one online character per account makes it per user), then either inject into the room (say, yell:
+  `SocialCtl::Chat`, fanned out in `ZoneRoom::publish`) or publish. Every accepted message also goes to a `chat.log`
+  batch job (every 2 s) for reports.
+- Bus chat payloads are `ChatBusDto` JSON (`rb_game_ticket::mmo`: channel name, from character, name, guild tag,
+  text, whisper target); `PartyChanged` and `GuildChanged` share the party and guild channels with chat. A node
+  learns of a party or guild its character just joined from the same message on that character's whisper channel
+  (`rb_mod_social` publishes `PartyChanged` to every member's whisper channel, `GuildChanged` to the joiner's).
+- **Kicks** (`mmo:kick:<character_id>`, raw `replaced` from `/enter` or a `KickNotice` from a ban): the node sends
+  `SocialCtl::Kick` for every lease of the character it holds; the room sends `Kick{Replaced|Banned}`, saves the avatar
+  (`Leave`, after any pending trade pair) and takes it out at the next step. Presence names a node only once its kick
+  channel is subscribed, and is cleared only after the `Leave` handoff is written, so `/enter`'s kick wait (§4.3) ends
+  with the handoff in place.
 - Delivery to sessions bypasses the shard: the host keeps a clone of each session's social sender
   (`mpsc::channel::<Bytes>(32)`, a second queue the writer task selects on). A full queue drops chat (counted).
 - Client-side profanity masking is a setting; moderation works on reports (`POST /v1/mmo/reports`).
@@ -1011,7 +1035,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   level in the 80–99 band ≈ 2 h. The table, not the curve, is the tuning knob.
 - Party share (§8.4): party in 50 units splits xp with a bonus of +10 % per extra member (max +40 %).
 - **Rested xp**: offline time in a safe area (or logged out) fills `rested_xp` at 5 % of the level's xp per 8 h
-  (cap 150 % of a level); while rested, kill xp is doubled and the doubling is drawn from the pool.
+  (cap 150 % of a level); while rested, kill xp is doubled and the doubling is drawn from the pool. "The level" is
+  the current level or, at 99, the current mastery level. Offline is the time since the character's last save.
 - Death in PvE: no xp loss (reference rule); a durability hit (§13.5) and the gold satchel.
 - Endgame xp after 99 goes into **mastery** (§13.3).
 
@@ -1026,8 +1051,9 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - Elites and elders roam between spots (reference spawner), dropping better loot.
 - **AFK and offline grind (optional, off by default: `MMO_AFK_XP=false`)**: no auto-combat, ever. If enabled,
   "meditation" in a house common room or a town shrine gives 1 % of a level per 10 min online, capped at 4 h per day,
-  only below the character's max-level-reached minus 5 (it helps alts catch up, not the race). Offline training
-  beyond rested xp is not designed.
+  only below the account's highest level in the realm minus 5 (it helps alts catch up, not the race). Walking,
+  fighting or casting ends it. Until common rooms and shrines are in the terrain, any safe town counts. Offline
+  training beyond rested xp is not designed.
 
 ### 13.3 Points and builds
 
@@ -1038,9 +1064,15 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - The skill tree, skill bar of 6, and skill behaviours are the reference's; legendary **aspects** and **uniques**
   change skills (reference `Build` on-hit rules and triggers). Sets (`set_id`) are a content extension: a set is a
   list of uniques with 2/4/6-piece bonuses expressed as `Mod` lists and trigger rules.
-- **Respec**: skill points free at levels < 20, then gold × level² / 10 per full respec; single-node refund at the
-  sage for less. Stat respec at the sage, same cost formula. Both are gold sinks.
-- **Loadouts**: 2 saved builds (tree, attributes, bar, gear uids); switching costs nothing inside a safe area.
+- **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
+  per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
+  gold sinks. A full skill respec keeps the class's starting skills.
+- **Loadouts**: 2 saved loadouts of **skill bar + gear** (gear uids per slot) only. Skill ranks, stat points and the
+  mastery boards belong to the character and are the same in every loadout, so switching is never a free respec:
+  respec stays a paid operation at the sage. Switching costs nothing and works anywhere **out of combat**: no damage
+  dealt or taken in the last 5 s (damage over time and hits a barrier absorbs count). A saved skill that is no longer
+  learned leaves its bar slot empty; a saved item that is gone leaves its gear slot as it is; with no bag room for
+  what comes off, nothing changes.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: 4 boards of small stat nodes and a few rare nodes, Diablo-style
   paragon). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
@@ -1328,8 +1360,13 @@ overflow forces a save).
 - Gold and items change only inside the zone sim (drops, vendors, crafting, quests, trades, PK loot) or through
   mail (§13.7: market, season merge, GM). The API never edits a live character (it would race the sim); it refuses
   writes while `mmo:online:<id>` is live and sends mail instead.
-- **Trade** (phase P20): both avatars in one zone room, both within 6 units; offer → lock → confirm (both) →
-  commit inside one tick → `characters.save-pair` (§4.4). Bound items cannot be offered.
+- **Trade** (phase P20, `zone/systems/trade.rs`): both avatars in one zone room, both within 6 units; `Open{with}`
+  from both sides → `Offer{bag}` (≤ 8 items) / `Gold` → `Lock` (both) → `Confirm` (both) → commit inside one tick →
+  `characters.save-pair` (§4.4). Bound items cannot be offered. Any offer change unlocks both sides. At the commit
+  every offered item must still be in its bag slot with the same uid, purses must cover the gold and bags must have
+  room, or the trade is cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
+  The room queues both saves back to back before any other save of either character; the side runtime joins them
+  by trade id into one job.
 - Sinks and the weekly sink target: §13.8.
 
 ### 16.3 Server authority and validation
@@ -1425,7 +1462,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P17** | Progression systems: level-up points, stat allocation, respec, loadouts, mastery levels and board, rested xp, optional AFK meditation (`MMO_AFK_XP`) | `zone/systems/progression.rs`, `rb_sim_content` (mastery boards), `rb_mod_characters` DTO fields | P6, P8 | sonnet / medium |
 | **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town | `content/{zones,spots,xp_scale,vendors}.json` | P7, P15 | sonnet / medium |
 | **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
-| **P20** | Direct trade (in-zone, `save_pair`) | `zone/systems/trade.rs`, `rb_mod_characters` job | P9 | opus / medium |
+| **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
 | **P21** | Mail and marketplace: sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
 | **P22** | Economy rollup: `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
 | **P23** | World events, dailies/weeklies, co-op and raid quests | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |

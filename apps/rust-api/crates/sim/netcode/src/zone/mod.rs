@@ -30,8 +30,8 @@ pub use events::{
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use msg::{
-    Action, ActionCode, ActionOp, ActionResult, CHAT_BYTES, Chat, ChatSend, ChatText, Dialogue,
-    InvAction, TerrainKey, VendorAction, ZoneTransfer, ZoneWelcome, action_command,
+    Action, ActionCode, ActionOp, ActionResult, Dialogue, InvAction, ProgressAction, TerrainKey,
+    TradeAction, VendorAction, ZoneTransfer, ZoneWelcome, action_command,
 };
 pub use owner::{BAR_SLOTS, OWNER_STATUSES, OwnerState, OwnerStatus, owner_sections};
 pub use predict::{OwnPredictor, PREDICT_RING, zone_input};

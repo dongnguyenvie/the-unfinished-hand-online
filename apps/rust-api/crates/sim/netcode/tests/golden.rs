@@ -8,10 +8,10 @@
 use std::path::PathBuf;
 
 use rb_sim_netcode::{
-    DeltaHeader, DeltaWriter, EncodedBlock, Hello, InputFrame, Kick, KickReason, MatchEvent,
-    NetMode, Ping, Pong, QEntity, RELAY_MAX, RelayHeader, ResyncReason, ResyncRequest, RosterEntry,
-    StateChunk, SysCmd, TickInputs, WIRE_FINGERPRINT, Welcome, encode_control, encode_input,
-    encode_tick_block, write_relay,
+    Chat, ChatChannel, ChatSend, DeltaHeader, DeltaWriter, EncodedBlock, Hello, InputFrame, Kick,
+    KickReason, MatchEvent, NetMode, Ping, Pong, QEntity, RELAY_MAX, RelayHeader, ResyncReason,
+    ResyncRequest, RosterEntry, StateChunk, SysCmd, TickInputs, WIRE_FINGERPRINT, Welcome,
+    encode_control, encode_input, encode_tick_block, write_relay,
 };
 
 fn vectors() -> Vec<(&'static str, Vec<u8>)> {
@@ -210,6 +210,28 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
     )
     .unwrap();
     ctl("match_ended", n, &buf);
+    let n = encode_control(
+        &ChatSend {
+            channel: ChatChannel::Whisper,
+            target: Some([7; 16]),
+            text: "hi \u{00e9}",
+        },
+        &mut buf,
+    )
+    .unwrap();
+    ctl("chat_send", n, &buf);
+    let n = encode_control(
+        &Chat {
+            channel: ChatChannel::Say,
+            from_character: [3; 16],
+            from: "Wren",
+            guild_tag: "INK",
+            text: "well met",
+        },
+        &mut buf,
+    )
+    .unwrap();
+    ctl("chat", n, &buf);
     v
 }
 

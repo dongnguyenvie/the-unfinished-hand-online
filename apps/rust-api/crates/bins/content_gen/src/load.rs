@@ -66,6 +66,8 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::Bounty => "bounties",
         Kind::Puzzle => "puzzles",
         Kind::DailyPool => "daily_pools",
+        Kind::MasteryBoard => "mastery_boards",
+        Kind::MasteryNode => "mastery_nodes",
         Kind::Local => "",
     }
 }
@@ -286,6 +288,8 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             bounties: table(Kind::Bounty, r(Kind::Bounty), None, e),
             puzzles: table(Kind::Puzzle, r(Kind::Puzzle), None, e),
             daily_pools: table(Kind::DailyPool, r(Kind::DailyPool), None, e),
+            mastery_boards: table(Kind::MasteryBoard, r(Kind::MasteryBoard), None, e),
+            mastery_nodes: table(Kind::MasteryNode, r(Kind::MasteryNode), None, e),
             clusters: single(root, SINGLES[0], e),
             item_rules: single(root, SINGLES[1], e),
             monster_rules: single(root, SINGLES[2], e),
@@ -372,5 +376,10 @@ fn fill_xp(db: &mut ContentDb) {
                 (base * f64::from(l).powf(exp)).round() as u32
             }
         })
+        .collect();
+    let at_cap = f64::from(p.xp_to_next.last().copied().unwrap_or(0));
+    let growth = f64::from(p.mastery.growth);
+    p.mastery_xp_to_next = (0..p.mastery.cap)
+        .map(|m| (at_cap * growth.powi(i32::from(m))).round() as u64)
         .collect();
 }

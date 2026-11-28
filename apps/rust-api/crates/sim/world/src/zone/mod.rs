@@ -12,6 +12,7 @@ pub use state::{AiState, HazardKind, MonsterRef, NONE};
 pub const ZONE_RULES_VERSION: u32 = 1;
 pub use systems::behaviors::{Area, Blast, DashMove, Shot, Trap, step_dash};
 pub use systems::movement::{AvatarMove, InputFrame, step_avatar};
+pub use systems::progression::{Loadout, ProgressOp, ProgressState};
 pub use systems::skills::{
     AvatarMotion, CastRequest, EVADE_COOLDOWN, EVADE_DISTANCE, EVADE_SPEED, SKILL_SLOTS, Skills,
     Tonic,

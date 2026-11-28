@@ -22,8 +22,8 @@ use rb_game_room::{MatchResult, RoomDefaults};
 use rb_game_shard::ShardConfig;
 use rb_game_ticket::directory::{WORLD_SEED, ZoneSpecDto};
 use rb_game_ticket::mmo::{
-    BAR_SIZE, CharacterDto, CharacterSaveDto, CharacterStateDto, FILL_AT_LOAD, JourneyDto, LookDto,
-    SaveReason, TallyDto,
+    BAR_SIZE, CharacterDto, CharacterSaveDto, CharacterSavePairDto, CharacterStateDto,
+    FILL_AT_LOAD, JourneyDto, LookDto, SaveReason, TallyDto,
 };
 use rb_game_ticket::{
     JoinClaims, TICKET_EXPIRY_MS, TicketSigner, TicketVerifier, ZONE_SLOT, ZoneClaims,
@@ -121,6 +121,13 @@ impl CharacterSource for Fake {
 impl SaveSink for Fake {
     async fn save(&self, save: &CharacterSaveDto) -> Result<(), PortError> {
         self.0.saves.lock().unwrap().push(save.clone());
+        Ok(())
+    }
+
+    async fn save_pair(&self, pair: &CharacterSavePairDto) -> Result<(), PortError> {
+        let mut s = self.0.saves.lock().unwrap();
+        s.push(pair.a.clone());
+        s.push(pair.b.clone());
         Ok(())
     }
 }
@@ -228,6 +235,8 @@ impl Node {
                 uids: fake(),
                 content: content(),
                 content_hash: bundle().hash,
+                afk_xp: false,
+                social: None,
             }),
         };
         let cfg = HostConfig {
@@ -334,6 +343,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         class,
         look: LookDto::default(),
         realm: 1,
+        account_max_level: 3,
         lease_epoch: epoch,
         state: CharacterStateDto {
             level: 3,
@@ -341,7 +351,8 @@ fn new_character(epoch: u64) -> CharacterDto {
             gold: 1234,
             skill_ranks: BTreeMap::new(),
             bonus_points: 0,
-            stat_points: 2,
+            // Every point of two levels, unspent.
+            stat_points: 10,
             attributes: BTreeMap::new(),
             mastery_level: 0,
             mastery_xp: 0,
@@ -349,6 +360,7 @@ fn new_character(epoch: u64) -> CharacterDto {
             loadouts: Vec::new(),
             world_tier: 1,
             rested_xp: 0,
+            rest: Default::default(),
             bar: vec![None; BAR_SIZE],
             materials: BTreeMap::new(),
             potions: 3,

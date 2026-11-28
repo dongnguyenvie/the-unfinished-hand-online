@@ -63,6 +63,80 @@ pub fn kick_channel(character_id: &str) -> String {
     format!("{KICK_CHANNEL_PREFIX}{character_id}")
 }
 
+// The social bus (M11, P14). The API side names the same topics in `rb_mod_social_port`; the
+// game crates may not use a module crate, so both spell them (checked by tests on each side).
+
+/// `mmo:party:<party_id>`: `PartyChanged` and party chat.
+pub fn party_channel(party_id: &str) -> String {
+    format!("mmo:party:{party_id}")
+}
+
+/// `mmo:guild:<guild_id>`: `GuildChanged` and guild chat.
+pub fn guild_channel(guild_id: &str) -> String {
+    format!("mmo:guild:{guild_id}")
+}
+
+/// `mmo:whisper:<character_id>`: whispers and invite notices.
+pub fn whisper_channel(character_id: &str) -> String {
+    format!("mmo:whisper:{character_id}")
+}
+
+/// `mmo:mail:<character_id>`: new mail for an online character (§13.7), a [`MailNoticeDto`].
+pub fn mail_channel(character_id: &str) -> String {
+    format!("mmo:mail:{character_id}")
+}
+
+/// `mmo:chat:zone:<zone_key>`: zone chat across the zone's channels.
+pub fn zone_chat_channel(zone_key: &str) -> String {
+    format!("mmo:chat:zone:{zone_key}")
+}
+
+/// `mmo:faction:<house>`: house chat.
+pub fn faction_channel(house: u8) -> String {
+    format!("mmo:faction:{house}")
+}
+
+/// `mmo:world`: API and GM announcements, world events.
+pub const WORLD_CHANNEL: &str = "mmo:world";
+
+/// `mmo:mute:<user_id>`: set by `rb_mod_social` while the user is muted (TTL = time left).
+pub fn mute_key(user_id: &str) -> String {
+    format!("mmo:mute:{user_id}")
+}
+
+/// The raw kick payload of `/enter` (§4.3 step 2): `Kick{Replaced}`. A ban publishes a JSON
+/// `KickNotice` instead (§11.5).
+pub const KICK_REPLACED: &[u8] = b"replaced";
+
+/// Job `chat.log`: a batch of chat lines for reports (§11.1), run by `rb_mod_social`.
+pub const CHAT_LOG_JOB: &str = "chat.log";
+
+/// A chat line on the bus (party, guild, house, zone, whisper, world). `channel` is the
+/// lower-case channel name (`say`, `party`, `whisper`, `system`, …).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatBusDto {
+    pub channel: String,
+    /// Empty for system lines.
+    #[serde(default)]
+    pub from_character: String,
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub guild_tag: String,
+    pub text: String,
+    /// The whisper target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+/// `mmo:mail:<character_id>`, published by the worker after the mail's commit (§13.7, P21).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailNoticeDto {
+    pub mail_id: String,
+}
+
 /// The item uid of `counter` in `block`; `None` when either is out of range.
 pub fn item_uid(block: u64, counter: u64) -> Option<u64> {
     (block <= UID_BLOCK_MAX && counter <= UID_COUNTER_MAX)
@@ -239,6 +313,33 @@ pub struct SatchelDto {
     pub x: f32,
     pub z: f32,
     pub n: u32,
+    /// The zone it lies in; restored only there. Empty in saves before P20.
+    #[serde(default)]
+    pub zone: String,
+}
+
+/// What a character found in one zone (§8.2 bitsets): site and find indices of that zone's
+/// terrain, which the terrain generator keeps stable for a content version.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ZoneMarksDto {
+    pub sites: Vec<u16>,
+    pub finds: Vec<u16>,
+    pub known_sites: Vec<u16>,
+    pub known_finds: Vec<u16>,
+    /// The site whose waystone was attuned last.
+    pub attuned: Option<u16>,
+}
+
+/// Today's vendor purchases (§13.5): bit `i` of `sold[npc]` = stock row `i` bought on `day`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StockDto {
+    /// UTC day number (`unix_ms / 86 400 000`).
+    pub day: u32,
+    /// Zone key the NPC indices belong to.
+    pub zone: String,
+    pub sold: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -263,6 +364,12 @@ pub struct JourneyDto {
     pub dungeons: Vec<DungeonDto>,
     /// The highest world tier unlocked (§14.1), 1..=4.
     pub tier_unlocked: u8,
+    /// Per zone key: what was found there (P20).
+    pub zones: BTreeMap<String, ZoneMarksDto>,
+    pub stock: Option<StockDto>,
+    /// The last sold items, newest first (§13.5). Their rows left `items` with the sale; a
+    /// buy-back writes them again.
+    pub buy_back: Vec<ItemDto>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -278,14 +385,33 @@ pub struct TallyDto {
     pub pvp_deaths: u64,
 }
 
-/// A saved build (§13.3).
+/// Saved builds per character (§13.3).
+pub const LOADOUT_SLOTS: usize = 2;
+/// The highest mastery level a save may carry (§13.3: 300 per season).
+pub const MASTERY_LEVEL_MAX: u16 = 300;
+
+/// A saved skill bar and gear set (§13.3); points are the character's, not a loadout's. An empty
+/// slot has an empty `bar`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LoadoutDto {
-    pub skill_ranks: BTreeMap<String, u8>,
-    pub attributes: BTreeMap<String, u16>,
+    /// [`BAR_SIZE`] skill keys or null.
     pub bar: Vec<Option<String>>,
+    /// The item uid worn in each [`EQUIP_SLOTS`] slot, by index; 0 leaves the slot as it is.
     pub gear: Vec<u64>,
+}
+
+/// Rested xp and meditation bookkeeping (§13.1, §13.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RestDto {
+    /// When the node last saved the character: the offline time rested xp fills from. 0 for a
+    /// character that never played.
+    pub saved_unix_ms: u64,
+    /// The UTC day (days since the Unix epoch) of `meditation_s`.
+    pub meditation_day: u32,
+    /// Seconds meditated that day.
+    pub meditation_s: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -338,6 +464,12 @@ pub struct ItemDto {
     #[serde(default)]
     pub bound: bool,
     pub source: ItemSource,
+    /// A unique's power roll (0..=65535); `None` = the default middle roll.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_roll: Option<u16>,
+    /// A rare's two name indices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rare_name: Option<[u16; 2]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -412,6 +544,8 @@ pub struct CharacterStateDto {
     pub loadouts: Vec<LoadoutDto>,
     pub world_tier: u8,
     pub rested_xp: u64,
+    #[serde(default)]
+    pub rest: RestDto,
     /// [`BAR_SIZE`] skill keys or null.
     pub bar: Vec<Option<String>>,
     pub materials: BTreeMap<String, u32>,
@@ -442,6 +576,10 @@ pub struct CharacterDto {
     pub class: String,
     pub look: LookDto,
     pub realm: u16,
+    /// The highest level among the account's live characters of the realm (§13.2: meditation
+    /// is for characters catching up).
+    #[serde(default)]
+    pub account_max_level: u16,
     /// The lease this record belongs to: every save of the node carries it (M7).
     pub lease_epoch: u64,
     pub state: CharacterStateDto,
@@ -467,6 +605,10 @@ pub struct CharacterSaveDto {
     pub epoch: u64,
     /// 1, 2, … within the epoch.
     pub seq: u64,
+    /// Apply only once the save with this seq (the character's last trade save, P20) is
+    /// applied: until then the worker retries. 0 = no condition.
+    #[serde(default)]
+    pub requires_seq: u64,
     pub reason: SaveReason,
     pub state: CharacterStateDto,
     /// Bag and equipment: every item the character owns. Rows of the character not listed are
@@ -482,9 +624,12 @@ pub struct CharacterSaveDto {
     pub saved_unix_ms: u64,
 }
 
-/// Job [`SAVE_PAIR_JOB`]: a trade commit (§16.2).
+/// Job [`SAVE_PAIR_JOB`]: a trade commit (§16.2). Both saves are applied in one transaction,
+/// or neither: each carries `Trade` ledger entries for the uids and gold it got and gave.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CharacterSavePairDto {
+    /// The commit id (unique, from the room's uid space).
+    pub trade_id: u64,
     pub a: CharacterSaveDto,
     pub b: CharacterSaveDto,
 }
@@ -500,6 +645,13 @@ mod tests {
         assert_eq!(online_key("c"), "mmo:online:c");
         assert_eq!(online_account_key("u"), "mmo:online:acct:u");
         assert_eq!(kick_channel("c"), "mmo:kick:c");
+        // The same topics as `rb_mod_social_port` (P13).
+        assert_eq!(party_channel("p"), "mmo:party:p");
+        assert_eq!(guild_channel("g"), "mmo:guild:g");
+        assert_eq!(whisper_channel("c"), "mmo:whisper:c");
+        assert_eq!(zone_chat_channel("ow:0:0"), "mmo:chat:zone:ow:0:0");
+        assert_eq!(faction_channel(2), "mmo:faction:2");
+        assert_eq!(mute_key("u"), "mmo:mute:u");
         assert_eq!(item_uid(1, 5), Some((1 << 40) | 5));
         assert_eq!(item_uid(UID_BLOCK_MAX + 1, 0), None);
         assert_eq!(item_uid(0, UID_COUNTER_MAX + 1), None);

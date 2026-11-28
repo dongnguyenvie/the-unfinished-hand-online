@@ -383,6 +383,8 @@ impl ClientSession {
                 }
                 Ok(())
             }
+            // Chat lines reach the zone client's chat UI (P30); the arena client has none.
+            MsgTag::Chat => Ok(()),
             // Client-to-server tags.
             _ => Err(DecodeError::BadTag),
         };

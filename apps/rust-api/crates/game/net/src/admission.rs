@@ -11,6 +11,18 @@ pub struct Admitted {
     pub input: rtrb::Producer<Inbound>,
     pub outbox: tokio::sync::mpsc::Receiver<Bytes>,
     pub timeline: Arc<TickTimeline>,
+    /// Zone sessions (mmo.md §11.1): the social queue and the way out for `ChatSend`.
+    pub social: Option<SocialLink>,
+}
+
+/// A zone session's chat path, beside the room's outbox.
+pub struct SocialLink {
+    /// Chat frames from the node's social bus: a second queue the writer selects on
+    /// ([`SOCIAL_DEPTH`](crate::SOCIAL_DEPTH)); the node drops chat when it is full.
+    pub rx: tokio::sync::mpsc::Receiver<Bytes>,
+    /// `ChatSend` messages past the session's chat rate, for the node to check and route. A
+    /// full queue drops the line.
+    pub chat: tokio::sync::mpsc::Sender<(SessionId, Bytes)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

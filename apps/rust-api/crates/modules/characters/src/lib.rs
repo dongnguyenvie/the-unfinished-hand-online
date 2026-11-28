@@ -1,6 +1,6 @@
 //! `rb_mod_characters` (`docs/specs/mmo.md` §4, §16): characters (create, list, delete, names,
 //! starter kit), the save path (`apply_save` with lease-epoch fencing and the ledger, job
-//! `characters.save`), the lease at zone entry for `rb_mod_zones`, the data export
+//! `characters.save`; `apply_save_pair` for trade commits, job `characters.save-pair`), the lease at zone entry for `rb_mod_zones`, the data export
 //! (`characters.json`) and the account purge (`users.purged`).
 //!
 //! Layout as every module: [`domain`] (no IO), [`app`] (one use case per file, ports),
@@ -12,8 +12,9 @@ pub mod http;
 pub mod infra;
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use rb_game_ticket::mmo::{CharacterSaveDto, SAVE_JOB};
+use rb_game_ticket::mmo::{CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB};
 use rb_infra_queue::{HandlerOptions, JobError};
 use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, QueueError};
 use rb_mod_users_port::{PURGED, Purged};
@@ -22,6 +23,29 @@ use crate::app::{SaveOutcome, UseCases};
 
 /// The module name: the tag of its operations and its job lane.
 pub const NAME: &str = "characters";
+
+/// Saves retry fast and long: a save that waits for its trade save (`SaveOutcome::Waiting`)
+/// normally runs again within a second (0.5 s, 1 s, 2 s, … about 8 minutes in all).
+fn save_options() -> HandlerOptions {
+    HandlerOptions::default()
+        .attempts(10)
+        .backoff(Duration::from_millis(500))
+}
+
+/// A job's answer to a save outcome.
+fn job_result(out: Result<SaveOutcome, rb_kernel_core::AppError>) -> Result<(), JobError> {
+    match out {
+        // A rejected save is flagged for review; running it again changes nothing.
+        Ok(
+            SaveOutcome::Applied
+            | SaveOutcome::Stale
+            | SaveOutcome::Rejected(_)
+            | SaveOutcome::Aborted(_),
+        ) => Ok(()),
+        Ok(SaveOutcome::Waiting) => Err(JobError::retry("waiting for the trade save")),
+        Err(e) => Err(JobError::retry(e.to_string())),
+    }
+}
 
 /// The use cases on the shared components; no query, no dial.
 pub fn use_cases(deps: &Deps) -> UseCases {
@@ -89,19 +113,19 @@ impl Module for CharactersModule {
         let cases = self.cases.clone();
         jobs.register_typed(
             SAVE_JOB,
-            HandlerOptions::default(),
+            save_options(),
             move |save: CharacterSaveDto, _job| {
                 let cases = cases.clone();
-                async move {
-                    match cases.apply_save(&save).await {
-                        // A rejected save is flagged for review; running it again changes
-                        // nothing.
-                        Ok(
-                            SaveOutcome::Applied | SaveOutcome::Stale | SaveOutcome::Rejected(_),
-                        ) => Ok(()),
-                        Err(e) => Err(JobError::retry(e.to_string())),
-                    }
-                }
+                async move { job_result(cases.apply_save(&save).await) }
+            },
+        )?;
+        let cases = self.cases.clone();
+        jobs.register_typed(
+            SAVE_PAIR_JOB,
+            save_options(),
+            move |pair: CharacterSavePairDto, _job| {
+                let cases = cases.clone();
+                async move { job_result(cases.apply_save_pair(&pair).await) }
             },
         )?;
         let cases = self.cases.clone();
@@ -151,6 +175,7 @@ mod tests {
         m.jobs(&mut reg, &MemoryOutbox::new(None)).unwrap();
         let names = format!("{reg:?}");
         assert!(names.contains(SAVE_JOB), "{names}");
+        assert!(names.contains(SAVE_PAIR_JOB), "{names}");
         assert!(names.contains("characters.on-users-purged"), "{names}");
     }
 }

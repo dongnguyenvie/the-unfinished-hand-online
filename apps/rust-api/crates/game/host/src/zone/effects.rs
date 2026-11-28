@@ -9,7 +9,7 @@ use rb_game_room::zone::{
     AvatarRecord, SaveReason, SaveTicket, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
 use rb_game_shard::Effect;
-use rb_game_ticket::mmo::{CharacterSaveDto, HAND_TTL_S, ONLINE_TTL_S};
+use rb_game_ticket::mmo::{CharacterSaveDto, CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S};
 use rb_sim_netcode::{MatchId, Reject, RejectCode, encode_control};
 
 use super::admit::ZONE_FULL;
@@ -79,7 +79,10 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
             ..
         } => {
             if let Some((c, u)) = host.zones.entered(&(character_id, epoch)) {
+                // The kick channel is live before presence names this node (P14).
+                let ready = host.social.entered(host, character_id, epoch, instance);
                 tokio::spawn(async move {
+                    ready.await;
                     let ttl = Duration::from_secs(ONLINE_TTL_S);
                     if let Err(e) = z.presence.online(&c, &u, ttl).await {
                         tracing::warn!(error = %e, "presence online failed");
@@ -91,7 +94,8 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
             character_id,
             epoch,
         } => {
-            if let Some((c, u)) = host.zones.left(&(character_id, epoch)) {
+            host.social.left(character_id, epoch);
+            if let Some((c, u)) = host.zones.left_after_handoff(&(character_id, epoch)) {
                 tokio::spawn(async move {
                     if let Err(e) = z.presence.offline(&c, &u).await {
                         tracing::warn!(error = %e, "presence offline failed");
@@ -117,9 +121,44 @@ fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<Avatar
         host.return_record(rec);
         return;
     };
-    let dto = save_of(&base, &rec, &t, z.content, (host.providers.unix_ms)());
+    let zone_key = host.zones.zone_key(instance);
+    let partner = t
+        .trade
+        .and_then(|tr| host.zones.base_in(&tr.partner, instance));
+    let dto = save_of(
+        &base,
+        &rec,
+        &t,
+        z.content,
+        (host.providers.unix_ms)(),
+        zone_key.as_deref(),
+        partner.as_deref(),
+    );
     host.return_record(rec);
+    if let Some(tr) = t.trade {
+        // A trade commit: both halves go out as one `characters.save-pair` job (§16.2).
+        let Some((a, b)) = host.zones.pair_half(tr.id, dto) else {
+            return;
+        };
+        let pair = CharacterSavePairDto {
+            trade_id: tr.id,
+            a,
+            b,
+        };
+        host.zones.save_started();
+        let h = host.clone();
+        tokio::spawn(async move {
+            retry("save-pair", &pair.a, || z.saves.save_pair(&pair)).await;
+            h.zones.save_done();
+        });
+        return;
+    }
     let handoff = matches!(t.reason, SaveReason::Leave | SaveReason::Drain);
+    let key = (t.character_id, t.epoch);
+    if handoff {
+        // Presence stays online until this is written (`ZoneBook::left_after_handoff`).
+        host.zones.handoff_started(key);
+    }
     host.zones.save_started();
     let h = host.clone();
     tokio::spawn(async move {
@@ -127,6 +166,11 @@ fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<Avatar
             // The next `/enter` applies this even before the job runs (§4.3, M18).
             let ttl = Duration::from_secs(HAND_TTL_S);
             retry("handoff", &dto, || z.handoff.put(&dto, ttl)).await;
+            if let Some((c, u)) = h.zones.handoff_done(&key)
+                && let Err(e) = z.presence.offline(&c, &u).await
+            {
+                tracing::warn!(error = %e, "presence offline failed");
+            }
         }
         retry("save", &dto, || z.saves.save(&dto)).await;
         h.zones.save_done();
@@ -155,6 +199,7 @@ where
 fn closed(host: &Arc<HostState>, id: MatchId) {
     host.router.closed(id);
     let gone = host.zones.closed(id);
+    host.social.closed(id);
     let directory = host.providers.directory.clone();
     let zones = host.providers.zones.clone();
     tokio::spawn(async move {
@@ -179,6 +224,7 @@ fn join_failed(host: &Arc<HostState>, why: ZoneJoinError, join: ZoneJoin) {
     host.metrics.reject(code);
     host.zones
         .join_failed(&(join.character.character_id, join.epoch));
+    host.social.join_failed(join.session);
     let ZoneJoin {
         character,
         mut outbox,

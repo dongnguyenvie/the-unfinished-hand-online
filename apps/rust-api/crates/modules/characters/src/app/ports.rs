@@ -68,6 +68,8 @@ pub struct Purged {
 pub trait CharacterStore: Send + Sync {
     /// Live characters of the account in the realm.
     async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError>;
+    /// The highest level among the account's live characters of the realm; 0 with none.
+    async fn max_level(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<u16, DbError>;
     /// A unique violation on `characters_name` means the name is taken.
     async fn insert(&self, tx: &mut Tx<'_>, c: &NewCharacter<'_>) -> Result<(), DbError>;
     /// The live characters of the account, oldest first.
@@ -157,6 +159,31 @@ pub trait CharacterStore: Send + Sync {
         entries: &[LedgerEntryDto],
     ) -> Result<(), DbError>;
     async fn insert_pk_kills(&self, tx: &mut Tx<'_>, kills: &[PkKillDto]) -> Result<(), DbError>;
+    /// The trade aborts of `character`'s lease `epoch` (P20).
+    async fn trade_aborts(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        epoch: u64,
+    ) -> Result<Vec<TradeAbort>, DbError>;
+    /// Records `abort`, and gives back what the side gave (`gave` uids it still owns, `gold_out`)
+    /// in one refund mail. False when the abort was already recorded (a replayed job).
+    async fn abort_trade(
+        &self,
+        tx: &mut Tx<'_>,
+        abort: &TradeAbort,
+        realm: u16,
+        gave: &[u64],
+        gold_out: u64,
+        reason: &str,
+    ) -> Result<bool, DbError>;
+    /// Which of `uids` are rows of `character` (bag or gear) right now.
+    async fn owned_of(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        uids: &[u64],
+    ) -> Result<Vec<u64>, DbError>;
     /// A `character_flags` row.
     async fn flag(
         &self,
@@ -238,4 +265,18 @@ impl SocialMembership for NoopSocialMembership {
     ) -> Result<rb_mod_social_port::CharacterSocial, AppError> {
         Ok(rb_mod_social_port::CharacterSocial::default())
     }
+}
+
+/// A trade of a lease that will never commit (`trade_aborts`, P20).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TradeAbort {
+    pub character: Uuid,
+    pub epoch: u64,
+    /// The seq of this side's trade save: later saves that require it apply anyway.
+    pub trade_seq: u64,
+    pub trade_id: u64,
+    /// Uids this side got: taken out of its later saves.
+    pub strip: Vec<u64>,
+    /// Gold this side got: taken off its later saves.
+    pub gold_in: u64,
 }

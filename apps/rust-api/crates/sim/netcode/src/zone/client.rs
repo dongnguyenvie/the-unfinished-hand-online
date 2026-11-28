@@ -17,8 +17,7 @@ use crate::msg::{
 };
 use crate::zone::events::{NO_WIRE, WireEvent, ZoneEventsReader};
 use crate::zone::msg::{
-    Action, ActionCode, ActionOp, ActionResult, Chat, Dialogue, TerrainKey, ZoneTransfer,
-    ZoneWelcome,
+    Action, ActionCode, ActionOp, ActionResult, Dialogue, TerrainKey, ZoneTransfer, ZoneWelcome,
 };
 use crate::zone::owner::OwnerState;
 use crate::zone::predict::OwnPredictor;
@@ -337,8 +336,8 @@ impl ZoneClient {
                 self.dialogue = Some(decode_control(msg)?);
                 Ok(())
             }
-            // Chat is routed in P14; decoded so a bad one is caught.
-            MsgTag::Chat => decode_control::<Chat>(msg).map(|_| ()),
+            // Chat (P14) goes to the page as the raw message; decoded here so a bad one is caught.
+            MsgTag::Chat => decode_control::<crate::chat::Chat<'_>>(msg).map(|_| ()),
             MsgTag::ZoneTransfer => {
                 self.transfer = Some(decode_control(msg)?);
                 self.close(ZoneCloseCause::Transfer);

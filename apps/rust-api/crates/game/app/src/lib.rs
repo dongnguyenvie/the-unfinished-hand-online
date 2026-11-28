@@ -9,7 +9,7 @@ pub mod observe;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rb_game_host::{HostConfig, Providers, RoomDirectory, ZoneProviders};
+use rb_game_host::{HostConfig, Providers, RoomDirectory, SocialProviders, ZoneProviders};
 use rb_game_net::{SessionConfig, WsConfig};
 use rb_game_room::RoomDefaults;
 use rb_game_shard::ShardConfig;
@@ -18,8 +18,9 @@ use rb_game_ticket::TicketVerifier;
 pub use config::{DirectoryKind, GameConfig, LOADBOT_KIDS, parse_ticket_keys};
 
 use crate::adapters::{
-    CacheCharacters, CacheDirectory, CacheHandoff, CachePresence, CacheUidBlocks, DevDirectory,
-    LogResultSink, NoopReplayStore, QueueSaves, TicketJoinVerifier,
+    CacheCharacters, CacheDirectory, CacheHandoff, CacheMutes, CachePresence, CacheUidBlocks,
+    DevDirectory, LogResultSink, NoopReplayStore, PubSubSocial, QueueChatLog, QueueSaves,
+    TicketJoinVerifier,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +35,8 @@ pub enum AppError {
     Content(String),
     #[error("queue: {0}")]
     Queue(String),
+    #[error("pubsub: {0}")]
+    PubSub(String),
 }
 
 fn unix_ms() -> u64 {
@@ -59,9 +62,20 @@ async fn zones(
     ))
     .await
     .map_err(|e| AppError::Queue(e.to_string()))?;
+    let queue: Arc<dyn rb_infra_queue::Queue> = Arc::new(queue);
+    // The social bus (M11): the API's pubsub, same Redis and prefix.
+    let pubsub =
+        rb_infra_pubsub::redis_driver::RedisPubSub::connect(&cfg.redis_url, &cfg.redis_prefix, 0)
+            .await
+            .map_err(|e| AppError::PubSub(e.to_string()))?;
+    let social = SocialProviders {
+        bus: Arc::new(PubSubSocial(Arc::new(pubsub))),
+        mutes: Arc::new(CacheMutes(cache.clone())),
+        log: Arc::new(QueueChatLog(queue.clone())),
+    };
     Ok(ZoneProviders {
         characters: Arc::new(CacheCharacters(cache.clone())),
-        saves: Arc::new(QueueSaves(Arc::new(queue))),
+        saves: Arc::new(QueueSaves(queue)),
         handoff: Arc::new(CacheHandoff(cache.clone())),
         presence: Arc::new(CachePresence {
             cache: cache.clone(),
@@ -70,6 +84,8 @@ async fn zones(
         uids: Arc::new(CacheUidBlocks(cache)),
         content: &content.db,
         content_hash: content.hash,
+        afk_xp: cfg.afk_xp,
+        social: Some(social),
     })
 }
 

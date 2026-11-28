@@ -2,5 +2,25 @@
   "level_cap": 99,
   "xp_base": 36,
   "xp_exp": 1.55,
-  "quest_xp_k": 0.6
+  "quest_xp_k": 0.6,
+  "mastery": {
+    "cap": 300,
+    "growth": 1.05
+  },
+  "rested": {
+    "pct_per_period": 5,
+    "period_s": 28800,
+    "cap_pct": 150
+  },
+  "respec": {
+    "free_below_level": 20,
+    "level_sq_div": 10,
+    "node_div": 10
+  },
+  "meditation": {
+    "pct": 1,
+    "chunk_s": 600,
+    "daily_cap_s": 14400,
+    "below_account_max": 5
+  }
 }

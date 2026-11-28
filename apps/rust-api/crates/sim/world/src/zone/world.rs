@@ -18,11 +18,14 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
+use crate::zone::systems::progression::{ProgressOp, ProgressState};
 use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
+pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSlot};
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::{
-    ai, combat, discover, loot, movement, respawn, spawner, specials, stakes, status, vendors,
+    ai, combat, discover, loot, movement, progression, respawn, spawner, specials, stakes, status,
+    trade, vendors,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -61,6 +64,8 @@ pub struct ZoneConfig {
     pub ambient_cap: u16,
     /// Zone vendor tier 1..=3 (`zones.json` `vendor_tier`): the rarity mix of vendor stock.
     pub vendor_tier: u8,
+    /// AFK meditation xp (§13.2, `MMO_AFK_XP`); off unless the node turns it on.
+    pub afk_xp: bool,
 }
 
 impl ZoneConfig {
@@ -76,6 +81,7 @@ impl ZoneConfig {
             max_monsters: MAX_MONSTERS as u16,
             vendor_tier: 1,
             ambient_cap: 26,
+            afk_xp: false,
         }
     }
 
@@ -175,6 +181,13 @@ pub enum ZoneEventKind {
     Fallen = 24,
     /// Avatar `actor` picked its satchel back up: `value` gold.
     Recovered = 25,
+    /// Avatar `actor` reached mastery level `value`.
+    MasteryUp = 26,
+    /// Avatar `actor` sat down to meditate (`value` 1) or got up (0).
+    Meditation = 27,
+    /// A direct trade step of `actor` with `other`: `value` a `trade::trade_event`, `flags` a
+    /// [`trade::TradeResult`], `a` the op code of a refused operation.
+    Trade = 28,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
     SkillCast = 32,
@@ -321,6 +334,9 @@ pub enum ZoneCommandKind {
     PickUp { drop: u32 },
     /// A bag or equipment operation, run by the vendor step of the next tick.
     Inventory(InvOp),
+    /// A progression operation (points, respec, loadouts, mastery, meditation), run by the
+    /// vendor step of the next tick.
+    Progress(ProgressOp),
     /// A vendor operation at NPC `npc`, run by the vendor step of the next tick.
     Vendor { npc: u16, op: VendorOp },
     /// Cast a bar slot; an enemy skill out of reach walks to its target first.
@@ -329,6 +345,8 @@ pub enum ZoneCommandKind {
     Evade { dir_x: f32, dir_z: f32 },
     /// Drink a tonic.
     Tonic(Tonic),
+    /// A direct trade operation, run by the trade step of the next tick.
+    Trade(TradeOp),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -623,12 +641,15 @@ pub struct ZoneWorld {
     pub(crate) ops: vendors::Ops,
     pub(crate) discover: discover::DiscoverState,
     pub(crate) stakes: stakes::Stakes,
+    pub(crate) progress: progression::Progress,
     pub(crate) rng_loot: Pcg32,
     /// Item uid counter of the zone.
     pub(crate) next_uid: u64,
     /// The shared world clock (M15); set by [`ZoneWorld::set_clock`].
     pub(crate) unix_ms: u64,
     pub(crate) skills: Skills,
+    /// Direct trade tables (P20).
+    pub(crate) trade: trade::TradeState,
 }
 
 impl ZoneWorld {
@@ -736,10 +757,12 @@ impl ZoneWorld {
             ops: vendors::Ops::new(),
             discover: discover::DiscoverState::new(&cfg, na),
             stakes: stakes::Stakes::new(na),
+            progress: progression::Progress::new(na),
             rng_loot: Pcg32::new(cfg.seed, stream::LOOT),
             next_uid: 1,
             unix_ms: 0,
             skills,
+            trade: trade::TradeState::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -768,6 +791,7 @@ impl ZoneWorld {
         a.dirty[slot] = true;
         a.life[slot] = AvatarLife::default();
         a.count += 1;
+        progression::reset(self, slot);
         vendors::reset(self, slot);
         combat::recompile(self, slot, true);
         respawn::fill_up(self, slot);
@@ -807,6 +831,18 @@ impl ZoneWorld {
         }
     }
 
+    /// Restores the progression state of a joined avatar (§4.3): mastery xp, the rested pool,
+    /// loadouts and the meditation counters.
+    pub fn set_progression(&mut self, slot: u16, state: &ProgressState) {
+        progression::restore(self, slot, state);
+    }
+
+    /// The progression state of avatar `slot`.
+    #[inline]
+    pub fn progression(&self, slot: u16) -> Option<&ProgressState> {
+        progression::state(self, slot)
+    }
+
     /// Removes avatar `slot` (left the zone or disconnected).
     pub fn leave(&mut self, slot: u16) {
         let i = slot as usize;
@@ -817,6 +853,7 @@ impl ZoneWorld {
         self.avatars.count -= 1;
         loot::forget(self, slot);
         vendors::forget(self, slot);
+        trade::forget(self, slot);
         stakes::reset(self, i);
         skills::leave(self, slot);
         for m in 0..self.monsters.used.len() {
@@ -864,6 +901,16 @@ impl ZoneWorld {
         self.next_uid = (u64::from(block) << 40) | 1;
     }
 
+    /// Trades committed by the last tick (both sides moved; the room saves them as a pair).
+    pub fn trade_commits(&self) -> &[TradeCommit] {
+        &self.trade.commits
+    }
+
+    /// The trade table of avatar `slot`.
+    pub fn trade_table(&self, slot: u16) -> Option<&TradeSlot> {
+        trade::table(self, slot)
+    }
+
     /// Replaces what avatar `slot` found (a save was applied).
     pub fn set_journey(&mut self, slot: u16, journey: &discover::Journey) {
         discover::set_journey(self, slot, journey);
@@ -900,6 +947,7 @@ impl ZoneWorld {
     /// Latches commands. Invalid ones (free slot, dead avatar, stale target) are ignored.
     pub fn apply(&mut self, cmds: &[ZoneCommand]) {
         vendors::latch(self, cmds);
+        trade::latch(self, cmds);
         for c in cmds {
             let i = c.avatar as usize;
             if !self.avatars.used.get(i).copied().unwrap_or(false) || self.avatars.life[i].dead {
@@ -928,6 +976,7 @@ impl ZoneWorld {
                     }
                 },
                 ZoneCommandKind::Stop => {
+                    progression::want_stand(self, i);
                     let act = &mut self.avatars.act[i];
                     act.input = InputFrame::default();
                     act.target = None;
@@ -937,9 +986,15 @@ impl ZoneWorld {
                 // Latched by `vendors::latch`.
                 ZoneCommandKind::PickUp { .. }
                 | ZoneCommandKind::Inventory(_)
-                | ZoneCommandKind::Vendor { .. } => {}
-                ZoneCommandKind::Cast(req) => skills::want_cast(self, i, req),
+                | ZoneCommandKind::Progress(_)
+                | ZoneCommandKind::Vendor { .. }
+                | ZoneCommandKind::Trade(_) => {}
+                ZoneCommandKind::Cast(req) => {
+                    progression::want_stand(self, i);
+                    skills::want_cast(self, i, req);
+                }
                 ZoneCommandKind::Evade { dir_x, dir_z } => {
+                    progression::want_stand(self, i);
                     skills::want_evade(self, i, dir_x, dir_z);
                 }
                 ZoneCommandKind::Tonic(tonic) => skills::want_tonic(self, i, tonic),
@@ -959,8 +1014,10 @@ impl ZoneWorld {
         status::run(self);
         loot::run(self);
         vendors::run(self);
+        trade::run(self);
         discover::run(self);
         stakes::run(self);
+        progression::run(self);
         spawner::run(self);
         respawn::run(self);
         self.tick += 1;
@@ -1150,6 +1207,7 @@ impl ZoneWorld {
         vendors::hash_state(&mut h, self);
         discover::hash_state(&mut h, self);
         stakes::hash_state(&mut h, self);
+        progression::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }
