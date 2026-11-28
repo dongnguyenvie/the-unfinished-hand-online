@@ -354,7 +354,9 @@ pub(crate) fn spawn_monster(
         .round()
         .max(1.0);
     let atk = def.atk * (1.0 + sc.atk_per_level * k) * rs[1] * sc.diff_atk;
-    let xp = (def.xp as f32 * (1.0 + sc.xp_per_level * k) * rs[2] * sc.diff_xp).round() as u32;
+    let xp_scale = w.db.progression.monster_xp_scale(level);
+    let xp = (def.xp as f32 * (1.0 + sc.xp_per_level * k) * rs[2] * sc.diff_xp * xp_scale).round()
+        as u32;
     let elite = rank != MonsterRank::Normal;
     let radius = def.radius * if elite { 1.4 } else { 1.0 } * if boss { 1.25 } else { 1.0 };
 

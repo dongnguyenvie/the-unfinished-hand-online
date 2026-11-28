@@ -64,7 +64,8 @@ pub struct ZoneConfig {
     pub max_monsters: u16,
     /// Ambient monsters kept around each avatar (`MAX_MONSTERS = 26` in `spawner.ts`).
     pub ambient_cap: u16,
-    /// Zone vendor tier 1..=3 (`zones.json` `vendor_tier`): the rarity mix of vendor stock.
+    /// The vendor tier of a zone without a content zone (`vendors.json`); a content zone's own
+    /// `vendor_tier` wins.
     pub vendor_tier: u8,
     /// AFK meditation xp (§13.2, `MMO_AFK_XP`); off unless the node turns it on.
     pub afk_xp: bool,

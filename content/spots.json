@@ -1,0 +1,3459 @@
+[
+  {
+    "id": "commons_hedges",
+    "zone": "hearthmere",
+    "level": [1, 3],
+    "at": [-96, -32],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "millrace_weir",
+    "zone": "hearthmere",
+    "level": [2, 4],
+    "at": [96, 32],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "old_orchard",
+    "zone": "hearthmere",
+    "level": [3, 5],
+    "at": [-32, 192],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "orchard_wall",
+    "zone": "hearthmere",
+    "level": [4, 6],
+    "at": [-224, 128],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "commons_barrow",
+    "zone": "hearthmere",
+    "level": [6, 8],
+    "at": [224, -128],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "cellar_steps",
+    "zone": "hearthmere",
+    "level": [7, 10],
+    "at": [-224, -192],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "millpond_lights",
+    "zone": "hearthmere",
+    "level": [8, 10],
+    "at": [192, 224],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "lea_kite_hill",
+    "zone": "larkmeadow",
+    "level": [10, 11],
+    "at": [-96, -1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "lea_stone_ring",
+    "zone": "larkmeadow",
+    "level": [11, 12],
+    "at": [32, -1216],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "lea_millstream",
+    "zone": "larkmeadow",
+    "level": [11, 13],
+    "at": [-224, -1216],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "lea_haystacks",
+    "zone": "larkmeadow",
+    "level": [12, 13],
+    "at": [0, -704],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "kite_barrows",
+    "zone": "kitefield",
+    "level": [12, 14],
+    "at": [928, -1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "kite_gorse",
+    "zone": "kitefield",
+    "level": [13, 14],
+    "at": [1056, -1216],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "kite_spill_edge",
+    "zone": "kitefield",
+    "level": [14, 15],
+    "at": [1376, -992],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "kite_high_wind",
+    "zone": "kitefield",
+    "level": [13, 15],
+    "at": [832, -1248],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "verge_bellflowers",
+    "zone": "petalwood_verge",
+    "level": [13, 14],
+    "at": [928, -32],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "verge_presses",
+    "zone": "petalwood_verge",
+    "level": [14, 15],
+    "at": [1152, -128],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "verge_brook",
+    "zone": "petalwood_verge",
+    "level": [14, 16],
+    "at": [864, -224],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "verge_hollow_oak",
+    "zone": "petalwood_verge",
+    "level": [15, 16],
+    "at": [704, 0],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "pressing_dried_beds",
+    "zone": "the_pressing",
+    "level": [15, 16],
+    "at": [928, 992],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "pressing_sheaves",
+    "zone": "the_pressing",
+    "level": [16, 17],
+    "at": [992, 1216],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "pressing_seams",
+    "zone": "the_pressing",
+    "level": [16, 18],
+    "at": [1248, 896],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "pressing_gloam",
+    "zone": "the_pressing",
+    "level": [17, 18],
+    "at": [1184, 1280],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "shallows_reeds",
+    "zone": "shallows",
+    "level": [17, 18],
+    "at": [-96, 992],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "shallows_weirs",
+    "zone": "shallows",
+    "level": [18, 19],
+    "at": [64, 832],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "shallows_bog",
+    "zone": "shallows",
+    "level": [18, 20],
+    "at": [-160, 800],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "shallows_stilts",
+    "zone": "shallows",
+    "level": [19, 20],
+    "at": [-320, 928],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "withy_willows",
+    "zone": "withy_fens",
+    "level": [19, 20],
+    "at": [-1120, 992],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "withy_peat",
+    "zone": "withy_fens",
+    "level": [20, 21],
+    "at": [-1056, 1216],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "withy_marshlights",
+    "zone": "withy_fens",
+    "level": [20, 22],
+    "at": [-800, 896],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "withy_drowned_lane",
+    "zone": "withy_fens",
+    "level": [21, 22],
+    "at": [-768, 1184],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "strand_dunes",
+    "zone": "strand",
+    "level": [21, 22],
+    "at": [-1120, 32],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "strand_wrack",
+    "zone": "strand",
+    "level": [22, 23],
+    "at": [-1056, -192],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "strand_gull_cliffs",
+    "zone": "strand",
+    "level": [22, 24],
+    "at": [-832, -224],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "strand_tidepools",
+    "zone": "strand",
+    "level": [23, 24],
+    "at": [-1312, -224],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "tide_outer_ring",
+    "zone": "tidestones",
+    "level": [22, 23],
+    "at": [-1120, -1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "tide_kelp",
+    "zone": "tidestones",
+    "level": [23, 24],
+    "at": [-992, -1216],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "tide_brinewick_gate",
+    "zone": "tidestones",
+    "level": [24, 25],
+    "at": [-736, -928],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "tide_reef",
+    "zone": "tidestones",
+    "level": [24, 25],
+    "at": [-800, -1280],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "firstsnow_drifts",
+    "zone": "firstsnow",
+    "level": [25, 26],
+    "at": [-1056, -2144],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "firstsnow_icefall",
+    "zone": "firstsnow",
+    "level": [25, 27],
+    "at": [-1184, -1984],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "firstsnow_hobs_wood",
+    "zone": "firstsnow",
+    "level": [26, 27],
+    "at": [-1216, -2272],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "firstsnow_white_lanes",
+    "zone": "firstsnow",
+    "level": [26, 27],
+    "at": [-768, -1824],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hush_old_firs",
+    "zone": "the_hush",
+    "level": [26, 27],
+    "at": [-96, -2080],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hush_owl_hollow",
+    "zone": "the_hush",
+    "level": [27, 28],
+    "at": [64, -1760],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "hush_posed_glade",
+    "zone": "the_hush",
+    "level": [27, 28],
+    "at": [192, -2400],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "sproutling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hush_frozen_mere",
+    "zone": "the_hush",
+    "level": [26, 28],
+    "at": [32, -2240],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "coldframe_glasshouses",
+    "zone": "coldframe",
+    "level": [27, 29],
+    "at": [992, -1856],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "coldframe_potting",
+    "zone": "coldframe",
+    "level": [27, 28],
+    "at": [928, -2080],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "coldframe_boiler",
+    "zone": "coldframe",
+    "level": [28, 29],
+    "at": [1248, -2176],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "coldframe_vines",
+    "zone": "coldframe",
+    "level": [28, 29],
+    "at": [1216, -1824],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ws_snowfield",
+    "zone": "winter_studio",
+    "level": [28, 30],
+    "at": [1952, -2080],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ws_easel_ridge",
+    "zone": "winter_studio",
+    "level": [29, 30],
+    "at": [1824, -2240],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ws_woodpile",
+    "zone": "winter_studio",
+    "level": [28, 30],
+    "at": [2016, -1856],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ws_long_shadow",
+    "zone": "winter_studio",
+    "level": [29, 30],
+    "at": [1952, -2400],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "rime_frost_wood",
+    "zone": "hoarwood",
+    "level": [30, 31],
+    "at": [1952, -1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rime_hoar_pools",
+    "zone": "hoarwood",
+    "level": [30, 32],
+    "at": [2016, -832],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rime_rime_stones",
+    "zone": "hoarwood",
+    "level": [31, 32],
+    "at": [1760, -992],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rime_charcoal_burners",
+    "zone": "hoarwood",
+    "level": [31, 32],
+    "at": [1792, -1216],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rooting_wallows",
+    "zone": "the_rooting",
+    "level": [31, 33],
+    "at": [1888, -192],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rooting_truffle_dells",
+    "zone": "the_rooting",
+    "level": [31, 32],
+    "at": [2080, -96],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rooting_old_sty",
+    "zone": "the_rooting",
+    "level": [32, 33],
+    "at": [2144, 320],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "rank": "elite",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rooting_spill_edge",
+    "zone": "the_rooting",
+    "level": [32, 33],
+    "at": [2368, 160],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "lantern_wisp_ring",
+    "zone": "lantern_hollow",
+    "level": [32, 34],
+    "at": [2016, 832],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "lantern_mossbanks",
+    "zone": "lantern_hollow",
+    "level": [32, 33],
+    "at": [1952, 1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "lantern_deep_hollow",
+    "zone": "lantern_hollow",
+    "level": [33, 34],
+    "at": [1920, 1280],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "lantern_caves",
+    "zone": "lantern_hollow",
+    "level": [33, 34],
+    "at": [1728, 1120],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "thaw_meltwater",
+    "zone": "the_thaw",
+    "level": [33, 35],
+    "at": [2080, 1856],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "thaw_slush_fields",
+    "zone": "the_thaw",
+    "level": [33, 34],
+    "at": [1952, 2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "thaw_amber_edge",
+    "zone": "the_thaw",
+    "level": [34, 35],
+    "at": [2016, 2336],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "thaw_floes",
+    "zone": "the_thaw",
+    "level": [34, 35],
+    "at": [2368, 2112],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "toll_river_meadow",
+    "zone": "tollbridge",
+    "level": [35, 36],
+    "at": [928, 2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "toll_millrace",
+    "zone": "tollbridge",
+    "level": [35, 37],
+    "at": [1056, 1856],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "toll_overdrawn_lane",
+    "zone": "tollbridge",
+    "level": [36, 37],
+    "at": [1024, 2336],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "toll_gallows_hill",
+    "zone": "tollbridge",
+    "level": [36, 37],
+    "at": [1280, 2208],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "amber_resin_trees",
+    "zone": "the_amber",
+    "level": [36, 38],
+    "at": [-32, 2240],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "sproutling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "amber_sap_pools",
+    "zone": "the_amber",
+    "level": [36, 37],
+    "at": [-96, 2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "amber_hives",
+    "zone": "the_amber",
+    "level": [37, 38],
+    "at": [224, 1920],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "amber_burls",
+    "zone": "the_amber",
+    "level": [37, 38],
+    "at": [192, 2272],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "mould_puffcap_fields",
+    "zone": "leafmould",
+    "level": [37, 39],
+    "at": [-896, 1984],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "mould_rot_hollows",
+    "zone": "leafmould",
+    "level": [37, 38],
+    "at": [-1120, 2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "mould_badger_sett",
+    "zone": "leafmould",
+    "level": [38, 39],
+    "at": [-1024, 1728],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "mould_sanguine_creep",
+    "zone": "leafmould",
+    "level": [38, 39],
+    "at": [-1056, 2368],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "overdraw_front",
+    "zone": "the_overdraw",
+    "level": [38, 40],
+    "at": [-2144, 2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "overdraw_double_wood",
+    "zone": "the_overdraw",
+    "level": [38, 40],
+    "at": [-1984, 1888],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "overdraw_scraper_lanes",
+    "zone": "the_overdraw",
+    "level": [39, 40],
+    "at": [-2208, 1824],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "overdraw_red_field",
+    "zone": "the_overdraw",
+    "level": [39, 40],
+    "at": [-2048, 1696],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "kiln_ash_yards",
+    "zone": "kilnside",
+    "level": [40, 41],
+    "at": [-2144, 992],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "kiln_clay_pits",
+    "zone": "kilnside",
+    "level": [40, 42],
+    "at": [-2272, 1152],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "kiln_old_fires",
+    "zone": "kilnside",
+    "level": [41, 42],
+    "at": [-1696, 1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "kiln_slag_wood",
+    "zone": "kilnside",
+    "level": [41, 42],
+    "at": [-1952, 1408],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ashfall_grey_wood",
+    "zone": "the_ashfall",
+    "level": [41, 43],
+    "at": [-2144, -32],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ashfall_cinder_flats",
+    "zone": "the_ashfall",
+    "level": [42, 43],
+    "at": [-2016, -192],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ashfall_bridge_road",
+    "zone": "the_ashfall",
+    "level": [42, 43],
+    "at": [-2240, -224],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ashfall_ember_drifts",
+    "zone": "the_ashfall",
+    "level": [42, 43],
+    "at": [-2368, 0],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "wall_breaches",
+    "zone": "cinder_wall",
+    "level": [42, 44],
+    "at": [-2240, -992],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "wall_ditch",
+    "zone": "cinder_wall",
+    "level": [42, 43],
+    "at": [-2080, -1120],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "wall_towers",
+    "zone": "cinder_wall",
+    "level": [43, 44],
+    "at": [-2400, -1120],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "wall_far_side",
+    "zone": "cinder_wall",
+    "level": [43, 44],
+    "at": [-2112, -608],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      },
+      {
+        "monster": "inkblot",
+        "rank": "elite",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "clinker_slag_hills",
+    "zone": "the_clinker",
+    "level": [43, 45],
+    "at": [-2080, -2240],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "clinker_furnace_mouths",
+    "zone": "the_clinker",
+    "level": [44, 45],
+    "at": [-2240, -1824],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "clinker_tailings",
+    "zone": "the_clinker",
+    "level": [43, 44],
+    "at": [-2144, -2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "clinker_black_sty",
+    "zone": "the_clinker",
+    "level": [44, 45],
+    "at": [-1728, -2112],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "qroad_hedgerows",
+    "zone": "queens_road",
+    "level": [45, 46],
+    "at": [2976, -1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "qroad_milestones",
+    "zone": "queens_road",
+    "level": [45, 47],
+    "at": [3040, -832],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "qroad_goose_commons",
+    "zone": "queens_road",
+    "level": [46, 47],
+    "at": [3360, -1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "qroad_toll_wood",
+    "zone": "queens_road",
+    "level": [47, 48],
+    "at": [2912, -1312],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "court_gardens",
+    "zone": "old_court",
+    "level": [47, 48],
+    "at": [2976, -32],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "sproutling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "court_moat",
+    "zone": "old_court",
+    "level": [47, 49],
+    "at": [3168, -96],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "court_long_gallery",
+    "zone": "old_court",
+    "level": [48, 50],
+    "at": [3328, 128],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "court_kennels",
+    "zone": "old_court",
+    "level": [49, 50],
+    "at": [3232, -288],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "rank": "elite",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "orch_windfalls",
+    "zone": "umber_orchards",
+    "level": [49, 50],
+    "at": [3104, 928],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "orch_hives",
+    "zone": "umber_orchards",
+    "level": [50, 51],
+    "at": [3328, 992],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "orch_cider_barns",
+    "zone": "umber_orchards",
+    "level": [50, 52],
+    "at": [2880, 1344],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "orch_far_rows",
+    "zone": "umber_orchards",
+    "level": [51, 52],
+    "at": [3072, 640],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "red_trenches",
+    "zone": "redfield",
+    "level": [51, 52],
+    "at": [992, 3168],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "red_crosshatch_edge",
+    "zone": "redfield",
+    "level": [52, 53],
+    "at": [832, 3040],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "red_horse_lines",
+    "zone": "redfield",
+    "level": [52, 54],
+    "at": [800, 3264],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "red_poppy_banks",
+    "zone": "redfield",
+    "level": [53, 54],
+    "at": [1024, 3392],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "muster_parade",
+    "zone": "the_muster",
+    "level": [53, 54],
+    "at": [-32, 3168],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "muster_armoury",
+    "zone": "the_muster",
+    "level": [54, 55],
+    "at": [-160, 3008],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "muster_camp_fires",
+    "zone": "the_muster",
+    "level": [54, 56],
+    "at": [0, 3392],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "muster_drill_yard",
+    "zone": "the_muster",
+    "level": [55, 56],
+    "at": [288, 2848],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "keep_outer_bailey",
+    "zone": "sanguine_keep",
+    "level": [55, 56],
+    "at": [-1120, 3104],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "keep_well",
+    "zone": "sanguine_keep",
+    "level": [55, 57],
+    "at": [-928, 3200],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "keep_kneelers_yard",
+    "zone": "sanguine_keep",
+    "level": [56, 58],
+    "at": [-1280, 3232],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "keep_battlements",
+    "zone": "sanguine_keep",
+    "level": [57, 58],
+    "at": [-1024, 2720],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "washes_thin_wood",
+    "zone": "the_washes",
+    "level": [57, 58],
+    "at": [-3104, 1120],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "washes_brown_pools",
+    "zone": "the_washes",
+    "level": [57, 59],
+    "at": [-3232, 960],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "washes_drips",
+    "zone": "the_washes",
+    "level": [58, 60],
+    "at": [-3296, 1184],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "washes_quillon_road",
+    "zone": "the_washes",
+    "level": [59, 60],
+    "at": [-3168, 1344],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "studies_horse_field",
+    "zone": "the_studies",
+    "level": [59, 60],
+    "at": [-3168, -32],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "studies_hand_glade",
+    "zone": "the_studies",
+    "level": [60, 61],
+    "at": [-3296, 128],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "studies_figure_ring",
+    "zone": "the_studies",
+    "level": [60, 62],
+    "at": [-2752, 96],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "sproutling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "studies_scrapings",
+    "zone": "the_studies",
+    "level": [61, 62],
+    "at": [-3040, 384],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hatch_thicket",
+    "zone": "hatchwood",
+    "level": [61, 62],
+    "at": [-3168, -1056],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hatch_harts",
+    "zone": "hatchwood",
+    "level": [62, 63],
+    "at": [-3104, -832],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hatch_dark_heart",
+    "zone": "hatchwood",
+    "level": [62, 64],
+    "at": [-3328, -896],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "hatch_charcoal",
+    "zone": "hatchwood",
+    "level": [63, 64],
+    "at": [-3360, -1152],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "scree_slides",
+    "zone": "the_scree",
+    "level": [63, 64],
+    "at": [-1056, -3168],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "scree_goat_ledges",
+    "zone": "the_scree",
+    "level": [64, 65],
+    "at": [-832, -3104],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "scree_cloud_shelf",
+    "zone": "the_scree",
+    "level": [64, 66],
+    "at": [-832, -2848],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "scree_cairns",
+    "zone": "the_scree",
+    "level": [65, 66],
+    "at": [-1376, -3072],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "stair_landings",
+    "zone": "hands_stair",
+    "level": [65, 66],
+    "at": [-96, -3040],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "stair_double_steps",
+    "zone": "hands_stair",
+    "level": [66, 67],
+    "at": [32, -2880],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "stair_wind_gap",
+    "zone": "hands_stair",
+    "level": [66, 68],
+    "at": [-192, -2848],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "stair_top_flight",
+    "zone": "hands_stair",
+    "level": [67, 68],
+    "at": [32, -3456],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      },
+      {
+        "monster": "inkblot",
+        "rank": "elite",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "margin_white_edge",
+    "zone": "the_margin",
+    "level": [67, 68],
+    "at": [928, -3104],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "sproutling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "margin_last_grass",
+    "zone": "the_margin",
+    "level": [68, 69],
+    "at": [1024, -2912],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "margin_fold_mouth",
+    "zone": "the_margin",
+    "level": [69, 70],
+    "at": [864, -3296],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "margin_overhang",
+    "zone": "the_margin",
+    "level": [69, 70],
+    "at": [1312, -3200],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "stubble_furrows",
+    "zone": "strawmere_stubble",
+    "level": [70, 71],
+    "at": [1952, -3104],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "stubble_scarecrows",
+    "zone": "strawmere_stubble",
+    "level": [71, 72],
+    "at": [2080, -3264],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "sproutling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "stubble_ditches",
+    "zone": "strawmere_stubble",
+    "level": [71, 73],
+    "at": [2272, -3360],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "stubble_boar_run",
+    "zone": "strawmere_stubble",
+    "level": [72, 73],
+    "at": [1664, -2976],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rick_yards",
+    "zone": "the_rick",
+    "level": [73, 74],
+    "at": [2976, -3104],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rick_threshing_floor",
+    "zone": "the_rick",
+    "level": [73, 75],
+    "at": [3040, -2880],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rick_chaff",
+    "zone": "the_rick",
+    "level": [74, 76],
+    "at": [2848, -3264],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "rick_tracer_rows",
+    "zone": "the_rick",
+    "level": [75, 76],
+    "at": [3392, -3008],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "glean_rows",
+    "zone": "gleaning",
+    "level": [75, 76],
+    "at": [2976, -2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "glean_pond",
+    "zone": "gleaning",
+    "level": [75, 77],
+    "at": [3168, -1856],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "glean_lanterns",
+    "zone": "gleaning",
+    "level": [76, 78],
+    "at": [3360, -2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "glean_hail_field",
+    "zone": "gleaning",
+    "level": [77, 78],
+    "at": [3296, -2240],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "briar_thickets",
+    "zone": "briar",
+    "level": [77, 78],
+    "at": [2976, 2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "briar_gardeners_walk",
+    "zone": "briar",
+    "level": [78, 79],
+    "at": [3040, 2240],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "bristlehog",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "briar_dew_pools",
+    "zone": "briar",
+    "level": [78, 80],
+    "at": [2848, 1856],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "briar_stone_beds",
+    "zone": "briar",
+    "level": [79, 80],
+    "at": [3328, 1888],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hips_rosebanks",
+    "zone": "the_hips",
+    "level": [79, 80],
+    "at": [3168, 3040],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hips_hedgehog_lanes",
+    "zone": "the_hips",
+    "level": [80, 81],
+    "at": [2880, 2976],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hips_lamp_walk",
+    "zone": "the_hips",
+    "level": [81, 82],
+    "at": [2976, 2784],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "hips_trellis",
+    "zone": "the_hips",
+    "level": [81, 83],
+    "at": [2752, 3136],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "hips_old_wall",
+    "zone": "the_hips",
+    "level": [82, 83],
+    "at": [2688, 2912],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "still_lawns",
+    "zone": "stillgarden",
+    "level": [82, 83],
+    "at": [1952, 3040],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "still_fountains",
+    "zone": "stillgarden",
+    "level": [82, 84],
+    "at": [2016, 3264],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "still_topiary",
+    "zone": "stillgarden",
+    "level": [83, 85],
+    "at": [2304, 2976],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "still_orangery",
+    "zone": "stillgarden",
+    "level": [84, 85],
+    "at": [2240, 3296],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "gills_spore_beds",
+    "zone": "the_gills",
+    "level": [84, 85],
+    "at": [-2144, 3040],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "gills_seeps",
+    "zone": "the_gills",
+    "level": [84, 86],
+    "at": [-2080, 3264],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "gills_root_stairs",
+    "zone": "the_gills",
+    "level": [85, 87],
+    "at": [-2304, 3168],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "gills_spore_lights",
+    "zone": "the_gills",
+    "level": [86, 87],
+    "at": [-1856, 3296],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "ring_outer_caps",
+    "zone": "ring_hollow",
+    "level": [86, 87],
+    "at": [-3104, 2976],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ring_footprint_loop",
+    "zone": "ring_hollow",
+    "level": [87, 88],
+    "at": [-3296, 3040],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "sproutling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ring_burrows",
+    "zone": "ring_hollow",
+    "level": [87, 89],
+    "at": [-2976, 2816],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ring_dancing_green",
+    "zone": "ring_hollow",
+    "level": [88, 90],
+    "at": [-3296, 3264],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "ring_capstones",
+    "zone": "ring_hollow",
+    "level": [89, 90],
+    "at": [-3072, 3424],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "spores_drifts",
+    "zone": "the_spores",
+    "level": [88, 89],
+    "at": [-3168, 2016],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "puffcap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "spores_hyphae",
+    "zone": "the_spores",
+    "level": [89, 90],
+    "at": [-3008, 1856],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "spores_black_water",
+    "zone": "the_spores",
+    "level": [89, 91],
+    "at": [-3232, 1824],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "spores_fold_crease",
+    "zone": "the_spores",
+    "level": [91, 92],
+    "at": [-3104, 2368],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "bark_peel_grove",
+    "zone": "paperbark",
+    "level": [91, 92],
+    "at": [-3168, -2080],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "bark_birch_streams",
+    "zone": "paperbark",
+    "level": [91, 93],
+    "at": [-3104, -1856],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "bark_antler_walk",
+    "zone": "paperbark",
+    "level": [92, 94],
+    "at": [-2816, -2144],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "bark_letter_stumps",
+    "zone": "paperbark",
+    "level": [93, 94],
+    "at": [-2880, -1824],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "white_trunks",
+    "zone": "whitewood",
+    "level": [93, 94],
+    "at": [-2016, -3168],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "sproutling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "white_tracer_line",
+    "zone": "whitewood",
+    "level": [93, 95],
+    "at": [-1824, -3104],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "white_blank_pools",
+    "zone": "whitewood",
+    "level": [94, 96],
+    "at": [-1888, -3328],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "shellsnap",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "white_last_lights",
+    "zone": "whitewood",
+    "level": [95, 96],
+    "at": [-1760, -2912],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "wisp",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30,
+    "night": true
+  },
+  {
+    "id": "fold_threshold",
+    "zone": "last_fold",
+    "level": [95, 96],
+    "at": [-3168, -3104],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "sproutling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "fold_pressed_dark",
+    "zone": "last_fold",
+    "level": [96, 97],
+    "at": [-3104, -2880],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "fold_boot_trail",
+    "zone": "last_fold",
+    "level": [96, 98],
+    "at": [-2848, -3200],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "bristlehog",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "fold_corner_stones",
+    "zone": "last_fold",
+    "level": [97, 99],
+    "at": [-3360, -3040],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "cragling",
+        "weight": 3
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  },
+  {
+    "id": "fold_long_crease",
+    "zone": "last_fold",
+    "level": [98, 99],
+    "at": [-3296, -2784],
+    "r": 16,
+    "pack": [
+      {
+        "monster": "inkblot",
+        "weight": 3
+      },
+      {
+        "monster": "cragling",
+        "weight": 1
+      }
+    ],
+    "pack_size": [3, 5],
+    "packs": 5,
+    "respawn_s": 30
+  }
+]

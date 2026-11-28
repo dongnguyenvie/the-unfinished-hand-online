@@ -35,12 +35,13 @@ use items::{
 use quests::QuestDef;
 use world::{
     AreaDef, ChapterDef, CounterDef, CueDef, FlagDef, HouseDef, MasteryBoardDef, MasteryNodeDef,
-    NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef, TitleDef, ZoneDef,
+    NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef, SpotDef, TitleDef, VendorRules,
+    ZoneDef,
 };
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 4;
+pub const CONTENT_FORMAT_VERSION: u32 = 5;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -102,6 +103,7 @@ keyed!(
     MasteryBoardDef,
     MasteryNodeDef,
     CounterDef,
+    SpotDef,
 );
 
 impl Keyed for String {
@@ -238,12 +240,15 @@ pub struct ContentDb {
     pub mastery_boards: Table<MasteryBoardDef>,
     pub mastery_nodes: Table<MasteryNodeDef>,
     pub counters: Table<CounterDef>,
+    pub spots: Table<SpotDef>,
     pub clusters: Vec<ClusterDef>,
     pub item_rules: ItemRules,
     pub monster_rules: MonsterRules,
     pub progression: Progression,
     /// The warden's board: one entry per offer slot.
     pub board: Vec<BoardSlot>,
+    /// Vendor stock and prices.
+    pub vendors: VendorRules,
 }
 
 /// What went wrong loading `content.bin`.

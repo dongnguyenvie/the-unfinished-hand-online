@@ -446,8 +446,10 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   altering the shared heightfield (since `±512` sits on `2 × ROAD_L` road and site lines and chunks must match
   `packages/renderer-three/src/pencil`). A gate is an area that starts a transfer (§7).
 - Zone metadata (name, level band, minimum level, story chapter, PvP policy, house owner, music, which towns are
-  safe, training spots, vendor tier) is content (`content/zones.json`), keyed by `zone_key`. Level band = reference
-  `levelAt(dist)` at the zone centre ± 3. The **level gate** (§13.9) is checked at the gate and at `/enter`.
+  safe, training spots, vendor tier) is content (`content/zones.json`, spots in `content/spots.json`), keyed by
+  `zone_key` (`at`). The level band is content too, from the story's zone table (`docs/story/saga.md`): the reference
+  `levelAt(dist)` stops near 37 and chapters run to 99. `min_level` is the level at which the zone's chapter opens
+  its ring (1, 10, 25, 45, 70). The **level gate** (§13.9) is checked at the gate and at `/enter`.
 - Placement keys are `(zone_key, realm, tier)`: the same zone runs separate channels per realm (M16) and per world
   tier (§14.1).
 
@@ -1135,9 +1137,9 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 ### 13.2 Grinding: training spots
 
 - A **training spot** is content: an area in a zone with a level range, monster pack table, density, respawn time
-  (fast: 20–40 s per pack) and a map mark. Each zone has 4–8 spots covering its band; spots are placed by the
-  content author on generated sites (camps, ruins, groves), the spawner (§8.3) keeps their packs filled while any
-  avatar is within 60 units. Spots with fixed respawns are what makes the "go to the spot for your level" loop.
+  (fast: 20–40 s per pack) and a map mark (`content/spots.json`). Each zone has 4–8 spots covering its band; the
+  content author places them at fixed coordinates on open ground of the world seed, clear of safe sites. The spawner
+  (§8.3) is to keep their packs filled while any avatar is within 60 units (not built yet). Spots with fixed respawns are what makes the "go to the spot for your level" loop.
 - Contested spots: personal loot (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
   spot density scales with avatars in it (× 1 + 0.5 per extra party, cap × 3).
 - Elites and elders roam between spots (reference spawner), dropping better loot.
@@ -1192,7 +1194,8 @@ Items render on the client from content (the reference draws every item in code)
 - **Vendors per town** (reference roles): smith (weapons, armour, repair, salvage, upgrade, sockets), alchemist
   (potions, tonics, potion tier upgrade), tinker (gamble), sage (respec, identify-free lore), stash, warden (bounty
   board), plus the **jeweller** (gems, socket removal) and **market clerk** (§13.7). Stock comes from
-  `vendors.json`: per town vendor tier (chapter, §13.9), item bases and rarity weights; stock is rolled per character
+  `vendors.json`: per town vendor tier (chapter, §13.9), item bases, rarity weights and a cap on the stock's item
+  level (the chapter's top level); the file also holds the prices. Stock is rolled per character
   by hash `(character, vendor, world_day)` and refreshes at 00:00 UTC (no shared stock, no sell-out races).
 - Vendor prices: buy = item value × 4 (common to rare only), sell = item value (reference `sell` factors). Buy-back of
   the last 12 sold items within the session.
@@ -1266,7 +1269,8 @@ Chapters give the progression its shape. Each chapter is a main-quest arc (§12.
 | Endgame | 99 + mastery | tier IV, boss lairs, ladders, seasons (§14) |
 
 - **Hard gates**: a gate to a zone with `min_level` refuses lower characters (message from the gate warden);
-  dungeons need level + chapter flag. **Soft gates**: monster levels of the zone band.
+  dungeons need level + chapter flag (the flag of the chapter before the zone's own; in chapter 1 zones, chapter
+  1's). **Soft gates**: monster levels of the zone band.
 - Side quests, bounties and training spots fill each band so a player who skips side content still levels at spots.
 - Story beats, names and text come from the story task; the chapter table above is the progression contract.
 
@@ -1579,7 +1583,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P15** | Quest engine in the sim: defs, listener index, conditions, actions, dialogue, visibility, escorts, puzzles, events buffer; `OwnerState` quest diffs (done: also world event runs, the bounty board, daily pools, counters, quest log saves) | `zone/systems/quests/`, `rb_sim_content` quest types, content validator rules | P5, P10 | opus / high |
 | **P16** | Quest content: tutorial chain, bounty templates (port `bounties.ts`), Long Walk, chapter 1 main arc with the sorting quest, side chains (story task supplies the premises) | `content/quests/`, `content/dialogue/`, `text/en.json` | P15 | sonnet / medium; copy polish haiku / low |
 | **P17** | Progression systems: level-up points, stat allocation, respec, loadouts, mastery levels and board, rested xp, optional AFK meditation (`MMO_AFK_XP`) | `zone/systems/progression.rs`, `rb_sim_content` (mastery boards), `rb_mod_characters` DTO fields | P6, P8 | sonnet / medium |
-| **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town | `content/{zones,spots,xp_scale,vendors}.json` | P7, P15 | sonnet / medium |
+| **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town (done; the spot spawner is not part of it) | `content/{zones,spots,xp_scale,vendors,chapters,flags}.json`, `rb_sim_content`, `rb_bin_content_gen`, `zone/systems/{spawner,vendors}.rs` | P7, P15 | sonnet / medium |
 | **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
 | **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
 | **P21** | Mail and marketplace: sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
