@@ -14,6 +14,8 @@ mod snapshot;
 mod statics;
 #[cfg(feature = "zone")]
 mod zone;
+#[cfg(all(feature = "zone", feature = "net"))]
+mod zone_net;
 
 use rb_sim_contract::{Command, EVENT_CAP, Event, Layout, MAX_PLAYERS, registry, slot_layout};
 use rb_sim_world::{World, WorldConfig};
@@ -26,6 +28,10 @@ pub use snapshot::{CullRect, SnapshotWriter};
 pub use statics::{STATIC_BYTES, write_static};
 #[cfg(feature = "zone")]
 pub use zone::ZoneChunks;
+#[cfg(all(feature = "zone", feature = "net"))]
+pub use zone_net::{
+    ZONE_EVENT_WORDS, ZONE_INBOX_BYTES, ZONE_INFO_WORDS, ZONE_OWNER_WORDS, ZoneSim,
+};
 
 /// Commands JS may stage per `push_inputs` call (the input ring's size).
 pub const INPUT_STAGE: u32 = 256;

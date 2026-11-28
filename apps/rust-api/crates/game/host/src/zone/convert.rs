@@ -19,6 +19,7 @@ use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{
     AffixId, AspectId, BoonId, ClassId, ItemBaseId, MasteryNodeId, MaterialId, SkillId, UniqueId,
 };
+use rb_sim_netcode::zone::NAME_MAX;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, Inventory};
 use rb_sim_world::rpg::items::{
@@ -429,6 +430,7 @@ pub(crate) fn record_of(
     progression::reconcile(db, &mut sheet);
     let progress = progress_of(c, db, &sheet, now_unix_ms);
     let id = parse_id(&c.character_id)?;
+    let (name, name_len) = name_bytes(&c.name);
     let mut goods = Goods::new();
     goods.gold = purse(st.gold);
     goods.stock_key = u32::from_le_bytes([id[0], id[1], id[2], id[3]]);
@@ -477,7 +479,26 @@ pub(crate) fn record_of(
         journey,
         satchel,
         progress,
+        name,
+        name_len,
+        look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 16,
     })
+}
+
+/// A `looks` key's id (0 for an unknown key: the default look).
+fn look_of(db: &ContentDb, key: &str) -> u32 {
+    db.looks.find(key).map_or(0, |i| i as u32 & 0xFFFF)
+}
+
+/// `name` cut at `NAME_MAX` bytes on a char boundary.
+fn name_bytes(name: &str) -> ([u8; NAME_MAX], u8) {
+    let mut n = name.len().min(NAME_MAX);
+    while !name.is_char_boundary(n) {
+        n -= 1;
+    }
+    let mut out = [0; NAME_MAX];
+    out[..n].copy_from_slice(&name.as_bytes()[..n]);
+    (out, n as u8)
 }
 
 /// The part of the saved gold the zone carries.

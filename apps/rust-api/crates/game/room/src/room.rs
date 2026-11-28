@@ -541,6 +541,8 @@ impl Room {
                         }
                     }
                 }
+                // Zone only; an arena room ignores it.
+                Inbound::Action(_) => {}
                 Inbound::Leave => {
                     disconnect = true;
                     left = true;

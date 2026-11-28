@@ -90,6 +90,9 @@ fn record() -> Box<AvatarRecord> {
         journey: rb_sim_world::zone::systems::discover::Journey::new(),
         satchel: None,
         progress: Default::default(),
+        name: [0; rb_sim_netcode::zone::NAME_MAX],
+        name_len: 0,
+        look: 0,
     })
 }
 

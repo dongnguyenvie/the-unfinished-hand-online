@@ -39,6 +39,7 @@ pub(crate) struct ZoneBuild {
 pub(crate) fn build_zone(
     b: ZoneBuild,
     content: &'static ContentDb,
+    content_hash: u64,
     clock: TickClock,
 ) -> Result<(Box<ZoneRoom>, Arc<TickTimeline>), String> {
     let mut zone = online_zone(b.mode.id).ok_or("not a zone mode")?;
@@ -51,6 +52,7 @@ pub(crate) fn build_zone(
     let terrain = ZoneTerrain::generate_overworld(b.zone.world_seed, zx, zz);
     let mut cfg = ZoneRoomConfig::new(b.instance, b.mode, zone, terrain);
     cfg.uid_block = b.uid_block;
+    cfg.content_hash = content_hash;
     let timeline = Arc::new(TickTimeline::new(clock.now_us(), ZONE_TICK_HZ));
     let room = ZoneRoom::new(cfg, content, timeline.clone()).map_err(|e| e.to_string())?;
     Ok((Box::new(room), timeline))

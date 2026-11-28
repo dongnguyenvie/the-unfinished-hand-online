@@ -99,6 +99,8 @@ pub struct InputPacket {
 pub enum Inbound {
     Input(InputPacket),
     Resync(ResyncRequest),
+    /// A zone `Action` (`docs/specs/mmo.md` §9.1); the room rate-limits and answers it.
+    Action(crate::zone::Action),
     Leave,
 }
 

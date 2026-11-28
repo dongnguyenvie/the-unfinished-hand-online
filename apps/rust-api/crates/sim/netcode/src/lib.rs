@@ -22,6 +22,7 @@ pub mod testkit;
 mod timeline;
 
 pub mod client;
+pub mod zone;
 
 pub use bits::{BitReader, BitWriter};
 pub use chat::{
@@ -72,7 +73,7 @@ pub const fn net_fingerprint() -> u64 {
     h
 }
 
-const fn mix(mut h: u64, v: u64) -> u64 {
+pub(crate) const fn mix(mut h: u64, v: u64) -> u64 {
     let mut i = 0;
     while i < 8 {
         h ^= (v >> (i * 8)) & 0xFF;

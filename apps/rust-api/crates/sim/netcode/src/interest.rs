@@ -3,6 +3,24 @@
 
 use crate::quant::QEntity;
 
+/// Something the grid can sort: a quantized position and an id.
+pub trait GridItem {
+    fn grid_pos(&self) -> [u32; 2];
+    fn grid_id(&self) -> u16;
+}
+
+impl GridItem for QEntity {
+    #[inline]
+    fn grid_pos(&self) -> [u32; 2] {
+        [self.x, self.y]
+    }
+
+    #[inline]
+    fn grid_id(&self) -> u16 {
+        self.id
+    }
+}
+
 /// All lengths are in quantized position units (`QEntity::x`/`y`). Items outside the covered
 /// area land in its edge cells.
 pub struct Grid {
@@ -42,12 +60,13 @@ impl Grid {
     }
 
     #[inline]
-    fn cell_of(&self, e: &QEntity) -> usize {
-        (self.coord(e.y, 1) * self.dims[0] + self.coord(e.x, 0)) as usize
+    fn cell_of(&self, e: &impl GridItem) -> usize {
+        let [x, y] = e.grid_pos();
+        (self.coord(y, 1) * self.dims[0] + self.coord(x, 0)) as usize
     }
 
     /// Counting sort of the ids by cell; items past `max_items` are ignored.
-    pub fn rebuild(&mut self, items: &[QEntity]) {
+    pub fn rebuild<T: GridItem>(&mut self, items: &[T]) {
         let items = &items[..items.len().min(self.max_items)];
         self.cell_start.fill(0);
         for e in items {
@@ -63,7 +82,7 @@ impl Grid {
         for e in items.iter().rev() {
             let c = self.cell_of(e);
             self.cell_start[c] -= 1;
-            self.items[self.cell_start[c] as usize] = e.id;
+            self.items[self.cell_start[c] as usize] = e.grid_id();
         }
     }
 

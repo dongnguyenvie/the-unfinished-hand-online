@@ -2,6 +2,7 @@
 //! reconnect grace, lease fencing, empty close, drain, and no allocation per tick.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use allocation_counter::measure;
@@ -123,15 +124,33 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         journey: rb_sim_world::zone::systems::discover::Journey::new(),
         satchel: None,
         progress: Default::default(),
+        name: [0; rb_sim_netcode::zone::NAME_MAX],
+        name_len: 0,
+        look: 0,
     })
 }
 
 #[derive(Clone, Default)]
-struct Out(Arc<Mutex<Vec<Bytes>>>);
+struct Out(Arc<Mutex<Vec<Bytes>>>, Arc<AtomicBool>);
+
+impl Out {
+    /// From now on frames are counted out and dropped, as a socket writer would (a kept frame
+    /// pins the room's arena, which then grows).
+    fn discard(&self) {
+        self.0.lock().unwrap().clear();
+        self.1.store(true, Ordering::Relaxed);
+    }
+
+    fn tags(&self) -> Vec<u8> {
+        self.0.lock().unwrap().iter().map(|b| b[0]).collect()
+    }
+}
 
 impl Outbox for Out {
     fn try_send(&mut self, frame: Bytes) -> Result<(), OutboxError> {
-        self.0.lock().unwrap().push(frame);
+        if !self.1.load(Ordering::Relaxed) {
+            self.0.lock().unwrap().push(frame);
+        }
         Ok(())
     }
 }
@@ -150,11 +169,12 @@ fn join(id: u8, epoch: u64, session: u64) -> (ZoneJoin, rtrb::Producer<Inbound>,
     (j, tx, out)
 }
 
-fn stick(x: i16) -> Inbound {
+/// The stick for room tick `tick` (the room applies each frame at its tick).
+fn stick(x: i16, tick: u32) -> Inbound {
     let mut frames = [InputFrame::default(); 8];
     frames[0].move_x = x;
     Inbound::Input(InputPacket {
-        newest_tick: 0,
+        newest_tick: tick,
         ack_tick: 0,
         count: 1,
         frames,
@@ -217,8 +237,8 @@ fn join_play_and_periodic_saves_carry_the_epoch_and_a_rising_seq() {
     let start = (j.character.x, j.character.z);
     r.join(j).map_err(|(e, _)| e).unwrap();
     assert_eq!(r.players(), 1);
-    for _ in 0..30 {
-        tx.push(stick(i16::MAX)).unwrap();
+    for k in 1..=30 {
+        tx.push(stick(i16::MAX, k)).unwrap();
     }
     let es = run(&mut r, 30);
     assert!(matches!(es[0].0, ZoneEffect::Entered { epoch: 9, .. }));
@@ -367,6 +387,9 @@ fn abort_drains_every_avatar() {
         keep.push((tx, o));
     }
     run(&mut r, 3);
+    for (_, o) in &keep {
+        o.0.lock().unwrap().clear();
+    }
     r.abort();
     let mut es = Vec::new();
     drain_effects(&mut r, &mut es);
@@ -375,7 +398,7 @@ fn abort_drains_every_avatar() {
     assert!(s.iter().all(|(reason, _, _)| *reason == SaveReason::Drain));
     assert!(matches!(es.last().unwrap().0, ZoneEffect::Closed));
     for (_, o) in &keep {
-        assert_eq!(o.0.lock().unwrap().len(), 1, "a ServerShutdown kick");
+        assert_eq!(o.tags(), [MsgTag::Kick as u8], "a ServerShutdown kick");
     }
 }
 
@@ -402,9 +425,16 @@ fn a_full_channel_steps_without_allocating() {
         }
     };
     step(&mut r, 40);
-    for (tx, _) in keep.iter_mut() {
-        for _ in 0..20 {
-            let _ = tx.push(stick(1000));
+    let t = r.tick();
+    for (tx, o) in keep.iter_mut() {
+        // The room streamed the zone to every session: welcome, deltas, owner state.
+        let tags = o.tags();
+        for tag in [MsgTag::ZoneWelcome, MsgTag::ZoneDelta, MsgTag::OwnerState] {
+            assert!(tags.contains(&(tag as u8)), "{tag:?} missing in {tags:?}");
+        }
+        o.discard();
+        for k in 1..=20 {
+            let _ = tx.push(stick(1000, t + k));
         }
     }
     let info = measure(|| step(&mut r, 40));
@@ -586,7 +616,10 @@ fn say_reaches_30_units_and_yell_the_room() {
         r.step(0, 1_000);
         r.publish()
     };
-    assert_eq!(rep.frames, 5, "say to 2, yell to 3");
+    // The publish also sends the zone frames (P10): count the chat lines only.
+    let sent = lines(&oa).len() + lines(&ob).len() + lines(&oc).len();
+    assert_eq!(sent, 5, "say to 2, yell to 3");
+    assert!(rep.frames >= 5);
     let say = (ChatChannel::Say, [1; 16], "near".to_owned());
     let yell = (ChatChannel::Yell, [1; 16], "all".to_owned());
     assert_eq!(lines(&oa), vec![say.clone(), yell.clone()]);

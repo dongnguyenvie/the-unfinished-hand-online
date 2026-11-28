@@ -714,3 +714,16 @@ E2E_ISOLATED_URL=http://localhost:4273 E2E_NOT_ISOLATED_URL=http://localhost:427
 ```
 
 For "before", run the same spec against the API, the game node and the web `dist` built from the old commit.
+
+## MMO P10: zone client in the wasm (2026-11-28)
+
+Machine: Apple M4, macOS 26.1. Method: `pnpm --filter rust-api build:wasm` (wasm-release, wasm-bindgen, `wasm-opt
+-O3`), size as the build script prints it. P10 is merged on top of P14, P17 and P20.
+
+| Measure | Budget | Result | Status |
+| --- | --- | --- | --- |
+| wasm size, brotli (with `ZoneSim`: zone codec, replica, own prediction) | < 300 KB (cap 1 MB) | 93.2 KB (303.4 KB raw) | **met** |
+| Allocations in `ZoneSim::advance` + `write_snapshot`, steady state (native, `bins/wasm/tests/zone_sim.rs`) | 0 | 0 | **met** |
+| Allocations in the zone server → client loop (encode, apply, predict; `netcode/tests/zone_codec.rs`) | 0 | 0 | **met** |
+
+The room's zone publish times (server.md §8 encode budget with 100 clients) were not measured: that is a bench task.

@@ -1,0 +1,66 @@
+//! Zone netcode (`docs/specs/mmo.md` §9, §10): the messages of the zone modes, the `ZEntity`
+//! codec, the per-client interest encoder, and the client's replica and own-avatar prediction.
+//!
+//! Zone modes speak `ZONE_PROTO_VERSION` (`Hello.proto` picks); arena modes keep
+//! `NET_PROTO_VERSION`. Every buffer is sized in a constructor: encode, publish and the client
+//! frame do not allocate.
+
+mod client;
+mod delta;
+mod encoder;
+mod entity;
+mod events;
+mod info;
+mod msg;
+mod owner;
+mod predict;
+mod replica;
+
+pub use client::{
+    ZONE_EVENTS_KEPT, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneStats, action_code,
+};
+pub use delta::{ZDeltaReader, ZDeltaWriter, ZRecord};
+pub use encoder::{ZoneClientSync, ZoneEncoder, ZoneSyncConfig};
+pub use entity::{
+    AVATAR_BASE, DROP_BASE, HAZARD_BASE, IdMap, MONSTER_BASE, NAME_MAX, NPC_BASE, ZEntity, ZKind,
+    ZONE_MAX_IDS, ZoneFrame, ZoneQuant, avatar_wire, monster_wire, zaction, zflags,
+};
+pub use events::{
+    EVENT_BYTES, NO_WIRE, Scope, WireEvent, ZoneEventsReader, ZoneEventsWriter, event_scope,
+};
+pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
+pub use msg::{
+    Action, ActionCode, ActionOp, ActionResult, Dialogue, InvAction, ProgressAction, TerrainKey,
+    TradeAction, VendorAction, ZoneTransfer, ZoneWelcome, action_command,
+};
+pub use owner::{BAR_SLOTS, OWNER_STATUSES, OwnerState, OwnerStatus, owner_sections};
+pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
+pub use replica::{INTERP_TICKS, ZReplica, ZView};
+
+/// `Hello.proto` of a zone mode.
+pub const ZONE_PROTO_VERSION: u16 = 2;
+/// The zone wire layout (tags, records, field widths). Bump with any layout change.
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0001;
+
+/// `ZoneDelta` size: the byte budget plus slack for the header.
+pub const ZONE_DELTA_MAX: usize = 1024;
+/// The per-tick `ZoneDelta` byte budget (§9.1).
+pub const ZONE_DELTA_BUDGET: u32 = 800;
+pub const ENTITY_INFO_MAX: usize = 2048;
+pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
+pub const OWNER_STATE_MAX: usize = 256;
+/// `ZoneEvents` per tick per client (§9.1).
+pub const MAX_EVENTS_PER_TICK: usize = 64;
+
+/// The `Hello.fingerprint` of a zone mode: render contract, zone wire layout, the arena and zone
+/// rules, and the content bundle (`rb_sim_content::Content::hash`). A client with other content
+/// is refused at admission.
+pub const fn zone_fingerprint(content_hash: u64) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    h = crate::mix(h, rb_sim_contract::CONTRACT_FINGERPRINT);
+    h = crate::mix(h, ZONE_WIRE_FINGERPRINT);
+    h = crate::mix(h, rb_sim_world::RULES_VERSION as u64);
+    h = crate::mix(h, rb_sim_world::zone::ZONE_RULES_VERSION as u64);
+    h = crate::mix(h, content_hash);
+    h
+}

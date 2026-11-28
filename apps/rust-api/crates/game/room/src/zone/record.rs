@@ -1,3 +1,4 @@
+use rb_sim_netcode::zone::NAME_MAX;
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, ChatChannel, Inbound, KickReason, SessionId,
 };
@@ -51,6 +52,17 @@ pub struct AvatarRecord {
     pub satchel: Option<SatchelSpot>,
     /// Mastery xp, the rested pool, loadouts and meditation counters (`ZoneWorld::progression`).
     pub progress: ProgressState,
+    /// The display name, UTF-8, `name_len` bytes cut on a char boundary (`EntityInfo`).
+    pub name: [u8; NAME_MAX],
+    pub name_len: u8,
+    /// Tunic and hair `LookId`s: `tunic | hair << 16` (`EntityInfo.look`).
+    pub look: u32,
+}
+
+impl AvatarRecord {
+    pub fn name(&self) -> &[u8] {
+        &self.name[..usize::from(self.name_len).min(NAME_MAX)]
+    }
 }
 
 /// Gold a death dropped (`stakes::Satchel` without its drop id).

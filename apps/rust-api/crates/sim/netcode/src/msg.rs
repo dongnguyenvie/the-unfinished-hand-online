@@ -23,9 +23,19 @@ pub enum MsgTag {
     Chat = 0x0B,
     /// C→S chat line.
     ChatSend = 0x0C,
+    // Zone modes (proto 2, `docs/specs/mmo.md` §9.1).
+    ZoneWelcome = 0x0D,
+    Dialogue = 0x0E,
+    ActionResult = 0x0F,
+    ZoneTransfer = 0x10,
+    Action = 0x11,
     Input = 0x40,
     Relay = 0x41,
     StateDelta = 0x42,
+    ZoneDelta = 0x43,
+    EntityInfo = 0x44,
+    ZoneEvents = 0x45,
+    OwnerState = 0x46,
 }
 
 impl MsgTag {
@@ -43,9 +53,18 @@ impl MsgTag {
             0x0A => Self::MatchEvent,
             0x0B => Self::Chat,
             0x0C => Self::ChatSend,
+            0x0D => Self::ZoneWelcome,
+            0x0E => Self::Dialogue,
+            0x0F => Self::ActionResult,
+            0x10 => Self::ZoneTransfer,
+            0x11 => Self::Action,
             0x40 => Self::Input,
             0x41 => Self::Relay,
             0x42 => Self::StateDelta,
+            0x43 => Self::ZoneDelta,
+            0x44 => Self::EntityInfo,
+            0x45 => Self::ZoneEvents,
+            0x46 => Self::OwnerState,
             _ => return None,
         })
     }
@@ -69,6 +88,15 @@ impl MsgTag {
             Self::Input => crate::input::INPUT_HEADER + 8 * crate::input::MAX_REDUNDANCY,
             Self::Relay => crate::relay::RELAY_MAX,
             Self::StateDelta => 4096,
+            Self::ZoneWelcome => 256,
+            Self::Dialogue => 64,
+            Self::ActionResult => 16,
+            Self::ZoneTransfer => 256,
+            Self::Action => 128,
+            Self::ZoneDelta => crate::zone::ZONE_DELTA_MAX,
+            Self::EntityInfo => crate::zone::ENTITY_INFO_MAX,
+            Self::ZoneEvents => crate::zone::ZONE_EVENTS_MAX,
+            Self::OwnerState => crate::zone::OWNER_STATE_MAX,
         }
     }
 }

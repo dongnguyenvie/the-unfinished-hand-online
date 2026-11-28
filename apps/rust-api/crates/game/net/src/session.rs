@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bytes::{Bytes, BytesMut};
+use rb_sim_netcode::zone::Action;
 use rb_sim_netcode::{
     ChatSend, Control, Inbound, Kick, KickReason, MsgTag, Pong, ResyncRequest, SessionId,
     TickTimeline, decode_control, decode_input, encode_control, peek_tag,
@@ -156,6 +157,7 @@ async fn reader<R: ConnRx>(
     let start = now_us(epoch);
     let mut input_rate = TokenBucket::new(cfg.input_rate, start);
     let mut ctrl_rate = TokenBucket::new(cfg.ctrl_rate, start);
+    let mut action_rate = TokenBucket::new(cfg.action_rate, start);
     let mut chat_rate = TokenBucket::new(cfg.chat_rate, start);
     let mut pong_buf = BytesMut::with_capacity(PONG_BUF);
     let protocol = |ctrl: &mpsc::Sender<Bytes>| {
@@ -220,6 +222,15 @@ async fn reader<R: ConnRx>(
                     return protocol(ctrl);
                 };
                 let _ = input.push(Inbound::Resync(r));
+            }
+            MsgTag::Action => {
+                if !action_rate.take(now) {
+                    continue;
+                }
+                let Ok(a) = decode_control::<Action>(&msg) else {
+                    return protocol(ctrl);
+                };
+                let _ = input.push(Inbound::Action(a));
             }
             MsgTag::ChatSend => {
                 // Only zone sessions chat; elsewhere the line is ignored.

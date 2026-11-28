@@ -23,7 +23,7 @@ const EXPECTED: &[(&str, &[&str])] = &[
             "static_version",
             "flags",
             "slot_bytes",
-            "reserved",
+            "zone_offset",
         ],
     ),
     ("Pose", &["x", "y", "z", "rot"]),
@@ -69,6 +69,7 @@ const EXPECTED: &[(&str, &[&str])] = &[
     ("Wall", &["min_x", "min_y", "max_x", "max_y"]),
     ("SpawnPoint", &["x", "y", "rot", "reserved"]),
     ("RangeDesc", &["kind", "start", "count", "reserved"]),
+    ("ZoneMeta", &["archetype", "look", "action", "state"]),
 ];
 
 #[test]
@@ -114,7 +115,7 @@ fn enums_round_trip_and_reject_unknown_values() {
     for v in 0..32 {
         assert_eq!(
             Kind::from_u32(v).map(ContractEnum::to_u32),
-            (v <= 5).then_some(v)
+            (v <= 11).then_some(v)
         );
         assert_eq!(
             EventKind::from_u32(v).map(ContractEnum::to_u32),
@@ -146,7 +147,17 @@ fn slot_layout_blocks_do_not_overlap() {
         );
         assert_eq!(l.trailer_offset + Trailer::SIZE, l.slot_bytes);
         assert_eq!(l.slot_bytes % SLOT_ALIGN, 0);
+        assert_eq!(l.zone_offset, 0);
     }
+    let z = zone_slot_layout();
+    assert_eq!(z.instance_cap, ZONE_INSTANCE_CAP);
+    assert_eq!(z.zone_offset, z.meta_offset + z.instance_cap * Meta::SIZE);
+    assert_eq!(
+        z.stats_offset,
+        z.zone_offset + z.instance_cap * ZoneMeta::SIZE
+    );
+    assert_eq!(z.trailer_offset + Trailer::SIZE, z.slot_bytes);
+    assert_eq!(z.slot_bytes % SLOT_ALIGN, 0);
 }
 
 #[test]

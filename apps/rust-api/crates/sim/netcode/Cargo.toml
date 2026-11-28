@@ -13,11 +13,14 @@ testkit = []
 
 [dependencies]
 rb_sim_contract = { path = "../contract" }
+rb_sim_content = { path = "../content" }
+rb_sim_math = { path = "../math" }
 rb_sim_world = { path = "../world" }
 serde = { workspace = true }
 postcard = { workspace = true }
 
 [dev-dependencies]
+rb_sim_rng = { path = "../rng" }
 allocation-counter.workspace = true
 criterion.workspace = true
 proptest.workspace = true

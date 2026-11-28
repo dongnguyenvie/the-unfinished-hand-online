@@ -13,6 +13,35 @@ export const ZONE_MAX_CHUNK_PROPS = 128;
 
 export type DungeonThemeName = 'crypt' | 'cave';
 
+/** Words per `ZoneSim.zone_events_ptr` entry: `[kind | flags << 8, actor | other << 16, x (f32),
+ * z (f32), a (f32), b (f32), value, tick]`. */
+export const ZONE_EVENT_WORDS = 8;
+/** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), then `(skill, ready tick)` per bar slot. */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6;
+/** Word index of each `zone_owner_ptr` field (`f` = f32 bits). */
+export const ZONE_OWNER = {
+  TICK: 0,
+  HP_F: 1,
+  MAX_HP_F: 2,
+  RESOURCE_F: 3,
+  MAX_RESOURCE_F: 4,
+  BARRIER_F: 5,
+  GOLD: 6,
+  XP: 7,
+  LEVEL: 8,
+  POTIONS: 9,
+  POTION_TIER: 10,
+  EVADE_READY_TICK: 11,
+  TONIC_READY_TICK: 12,
+  STAT_POINTS: 13,
+  MOVE_SPEED_F: 14,
+  RADIUS_F: 15,
+  BAR: 16,
+} as const;
+/** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, then
+ * the UTF-8 name (24 bytes). */
+export const ZONE_INFO_WORDS = 8 + 6;
+
 /** One `Sim` in wasm memory. Pointers are byte addresses into `memory().buffer`. */
 export interface SimHandle {
   input_ptr(): number;
@@ -90,6 +119,44 @@ export interface ZoneChunkOut {
   props: Float32Array;
 }
 
+/** The MMO zone client (`ZoneSim`, `mmo.md` §9.4): the `Sim` surface (a zone frame) plus the
+ * `zone_*` calls. Actions return their `seq` (0 when not running). */
+export interface ZoneSimHandle extends SimHandle {
+  zone_fingerprint_lo(): number;
+  zone_fingerprint_hi(): number;
+  zone_inbox_ptr(): number;
+  zone_inbox_cap(): number;
+  zone_hello(len: number, nowMs: number): void;
+  zone_on_message(len: number, nowMs: number): number;
+  zone_advance(nowMs: number): number;
+  zone_outbox_ptr(): number;
+  zone_outbox_len(): number;
+  zone_outbox_clear(): void;
+  zone_next_wakeup_ms(): number;
+  zone_stats_ptr(): number;
+  zone_state(): number;
+  zone_own_id(): number;
+  zone_events_ptr(): number;
+  zone_event_count(): number;
+  zone_owner_ptr(): number;
+  zone_info_ptr(): number;
+  zone_info(id: number): boolean;
+  zone_cast(slot: number, target: number, generation: number, hasPoint: boolean, x: number, z: number): number;
+  zone_evade(dirX: number, dirZ: number): number;
+  zone_potion(tonic: number): number;
+  zone_pick_up(drop: number): number;
+  zone_target(entity: number, generation: number, pursue: boolean): number;
+  zone_stop(): number;
+  zone_move_to(x: number, z: number): number;
+  zone_interact(entity: number): number;
+  zone_respawn(): number;
+  zone_emote(id: number): number;
+  /** Trade step (P20): op 0 open (value = other avatar wire id) … 7 cancel; see `ZoneSim::zone_trade`. */
+  zone_trade(op: number, value: number): number;
+  /** Progression step (P17), `ProgressOp` order; see `ZoneSim::zone_progress`. */
+  zone_progress(op: number, a: number, b: number): number;
+}
+
 /** Typed wrapper over `ZoneChunksHandle` that copies wasm buffers into caller-owned `ZoneChunkOut`. */
 export interface ZoneChunkGenerator {
   readonly raw: ZoneChunksHandle;
@@ -108,6 +175,8 @@ export interface SimWasmModule {
   createSim(seed: number, tickHz: number, decoCount: number, botMask: number): SimHandle;
   /** `maxPredict` caps the prediction window; 0 = the default (48). */
   createNetSim(maxPredict: number): NetSimHandle;
+  /** The zone client; `contentHash` is `CONTENT_HASH` (16 hex digits) of `@repo/contract`. */
+  createZoneSim(contentHash: string): ZoneSimHandle;
   /** Overworld chunk generator (`mmo.md` §5.3). `seed` is signed 32-bit (e.g. `20261123`). */
   createZoneChunks(seed: number): ZoneChunkGenerator;
   /** Dungeon chunk generator (`crypt` or `cave`). */
@@ -131,6 +200,7 @@ export interface SimWasmRaw {
     net_fingerprint_lo(): number;
     net_fingerprint_hi(): number;
   };
+  ZoneSim: new (contentHashLo: number, contentHashHi: number) => ZoneSimHandle;
   ZoneChunks: {
     new (seed: number): ZoneChunksHandle;
     new_dungeon(seed: number, theme: number): ZoneChunksHandle;

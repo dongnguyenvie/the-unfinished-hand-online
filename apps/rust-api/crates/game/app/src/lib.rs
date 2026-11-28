@@ -83,6 +83,7 @@ async fn zones(
         }),
         uids: Arc::new(CacheUidBlocks(cache)),
         content: &content.db,
+        content_hash: content.hash,
         afk_xp: cfg.afk_xp,
         social: Some(social),
     })

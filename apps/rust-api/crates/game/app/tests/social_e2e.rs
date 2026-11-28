@@ -62,19 +62,21 @@ fn free_addr() -> SocketAddr {
     l.local_addr().unwrap()
 }
 
-fn content() -> &'static ContentDb {
+fn bundle() -> &'static Content {
     static CONTENT: OnceLock<Content> = OnceLock::new();
-    &CONTENT
-        .get_or_init(|| {
-            let path = concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../../../../content/gen/content.bin"
-            );
-            let bytes = std::fs::read(path)
-                .expect("content/gen/content.bin missing; run `pnpm generate:content` first");
-            Content::decode(&bytes).expect("valid content.bin")
-        })
-        .db
+    CONTENT.get_or_init(|| {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../content/gen/content.bin"
+        );
+        let bytes = std::fs::read(path)
+            .expect("content/gen/content.bin missing; run `pnpm generate:content` first");
+        Content::decode(&bytes).expect("valid content.bin")
+    })
+}
+
+fn content() -> &'static ContentDb {
+    &bundle().db
 }
 
 /// Open ground in `ow:0:0` (as the node builds that zone).
@@ -262,6 +264,7 @@ impl Node {
                 presence: fake(),
                 uids: fake(),
                 content: content(),
+                content_hash: bundle().hash,
                 afk_xp: false,
                 social: Some(SocialProviders {
                     bus: Arc::new(PubSubSocial(bus)),

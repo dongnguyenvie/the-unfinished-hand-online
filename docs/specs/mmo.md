@@ -738,6 +738,17 @@ same counter. The API mints starter items with blocks from the same counter.
 `Input` (C→S) is unchanged in layout: `move_xy` = stick or click-to-move direction, `aim` = facing, buttons =
 attack-move / stand-still. Click-to-move destination goes in an `Action::MoveTo{x, z}` (server pathing).
 
+**As built (P10).** Tag values: control `Chat` `0x0B`, `ChatSend` `0x0C` (P14, `rb_sim_netcode::chat`),
+`ZoneWelcome` `0x0D`, `Dialogue` `0x0E`, `ActionResult` `0x0F`, `ZoneTransfer` `0x10`, `Action` `0x11`; stream
+`ZoneDelta` `0x43`, `EntityInfo` `0x44`, `ZoneEvents` `0x45`, `OwnerState` `0x46`. `Action` ops built so far: `Cast`,
+`Evade`, `Potion`, `PickUp`, `Target`, `Stop`, `Inventory`, `Vendor`, `Trade` (P20 `TradeOp`, partner by wire id) and
+`Progress` (P17 `ProgressOp`: tree, stats, bar, mastery, sage respecs, loadouts, meditation); `MoveTo`, `Interact`,
+`Respawn` and `Emote` are on the wire and answer `Unsupported` until their systems land; the rest of the list comes
+with its phase (variants are appended: postcard numbers them in order). The session drops `Action`s past 40 per
+second (burst 40) and the room answers `RateLimited` past `ACTIONS_PER_TICK`. A `Trade` event goes only to its two
+sides. The room publishes the zone frames first, then the say and yell lines, and sends no `Chat` before
+`ZoneWelcome`.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -770,6 +781,25 @@ which the encoder already is.
 `bins/wasm` exports `zone_*` (connect, push bytes, read replica into the snapshot slot, chunk generation) behind
 feature `zone`. `@repo/engine` `NetClient` gains a zone mode. The render contract gains the zone kinds and the
 per-entity fields renderers need (archetype, colours, action) with a `RENDER_CONTRACT_VERSION` bump (phase P10).
+
+**As built (P10, contract v2).**
+
+- Kinds `ZoneAvatar` 6, `ZoneMonster` 7, `ZoneNpc` 8, `ZoneDrop` 9, `ZoneMissile` 10, `ZoneArea` 11.
+  `FrameHeader.zone_offset` (was `reserved`) points at a `ZoneMeta` array, one entry per instance slot:
+  `archetype` = def | level << 16 | rank << 24, `look`, `action` = action | (phase × 255) << 8 | status << 16,
+  `state` = hp × 255 | flags << 16.
+- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 2 240) uses the wire id as the instance slot. The static
+  ranges are the wire id blocks: avatars 0..128, monsters 128..896, NPCs 896..960, drops 960..1984, hazards 1984..2240.
+  `ZoneMissile` and `ZoneArea` both cover the hazard block, and the renderer draws an instance only when its
+  `Meta.kind` is the range's kind.
+- Pose: x = zone x, y = −zone z, z = terrain height, rot = −yaw − π/2. The statics carry no walls (the terrain comes
+  from `ZoneChunks`).
+- `ZoneSim` (wasm) exports `zone_*`: hello, messages, advance, outbox, stats, events (8 words each: kind | flags << 8,
+  actor | other << 16, x, z as f32, a, b, value, tick), owner words (16 vitals, then skill and ready for the 6 bar
+  slots), `zone_info(id)` (8 words and 6 name words), and one call per action. It also implements the `Sim` surface
+  `SimRunner` uses, so the worker draws a zone like an arena. `FIRE` held means stand still.
+- `NetClient` talks to a `NetPort` (`arenaPort` or `zonePort`). `NetConfig.zone` picks `ZoneSim`, built with
+  `content.CONTENT_HASH`, and `NetInfo.zone` carries the zone stats.
 
 ---
 
@@ -1452,7 +1482,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P7** | Loot, drops, pickups, inventory ops, vendors (smith, alchemist, gamble, tonics, buy-back), durability and repair, discover, hazards, stakes (night) (done) | `zone/systems/{loot,vendors,discover,hazards,stakes}` | P5 | sonnet / medium |
 | **P8** | Persistence: every migration of §4.2 (realm and tier columns included), `rb_mod_characters` (CRUD, names, starter kit, `apply_save` with fencing and ledger, data export, purge), `rb_game_ticket::mmo` DTOs | `migrations/*`, `crates/modules/characters{,_port}`, `crates/game/ticket`, `crates/app` wiring, `bins/worker` jobs | P1 | opus / high |
 | **P9** | Zone rooms: `ZoneRoom`, `RoomSlot` enum, `SavePipe`, ticket v2, host ports (`CharacterSource`, `SaveSink`, `HandoffStore`, `Presence`), zone modes in all mode tables, `rb_mod_zones` (enter with handoff apply, placement by zone/realm/tier, instances, ticket mint) | `crates/game/{room,shard,host,app,ticket}`, `crates/modules/zones`, `crates/sim/netcode/src/lib.rs`, `bins/loadbot/src/args.rs`, `apps/web/.../lobby.ts`, check-structure (`MODULE_GAME_EDGES.zones`) (done) | P5, P8 | opus / high |
-| **P10** | Zone netcode: messages (§9.1), `ZEntity` codec, interest config (§10), `EntityInfo`/`ZoneEvents`/`OwnerState`, client replica + own prediction, wasm `zone_*`, engine `NetClient` zone mode, render contract zone kinds (+ version bump) | `crates/sim/netcode/src/zone/`, `crates/game/room/src/zone/publish.rs`, `crates/bins/wasm`, `packages/{engine,contract,renderer-three}` | P9 | opus / high |
+| **P10** | Zone netcode: messages (§9.1), `ZEntity` codec, interest config (§10), `EntityInfo`/`ZoneEvents`/`OwnerState`, client replica + own prediction, wasm `zone_*`, engine `NetClient` zone mode, render contract zone kinds (+ version bump) (done) | `crates/sim/netcode/src/zone/`, `crates/game/room/src/zone/{net,room}.rs`, `crates/bins/wasm`, `packages/{engine,contract,renderer-three}` | P9 | opus / high |
 | **P11** | MMO client shell: character select/create, enter, zone view wiring, transfer page-turn, death/respawn, basic HUD bindings (the pencil HUD port is the UI task) | `apps/web/src/features/mmo/`, `apps/web/src/features/mmo/mmo-api.ts` | P10 (+ UI task) | sonnet / medium |
 | **P12** | Zone transfer, gates and level gates, dungeon and raid instances, waystones across zones, drain handoff | `zone/systems/zones.rs`, `crates/game/{room,host}`, `rb_mod_zones` (`/transfer`), web transfer flow | P9, P10 | opus / high |
 | **P13** | `rb_mod_social`: parties, guilds, academy houses (sorting, house change, reputation), reports, sanctions, chat archive job, REST | `crates/modules/social{,_port}`, migrations, `crates/app` | P8 | sonnet / medium |

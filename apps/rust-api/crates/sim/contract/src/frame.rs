@@ -1,5 +1,6 @@
 //! One snapshot slot: `[FrameHeader][Pose; cap][Meta; cap][StatsHead][PlayerStats; 8][pad][Trailer]`.
-//! `pose[i]` and `meta[i]` describe the same stable instance slot.
+//! A zone frame (`docs/specs/mmo.md` §9.4) has a `[ZoneMeta; cap]` block after the meta block.
+//! `pose[i]`, `meta[i]` and `zone[i]` describe the same stable instance slot.
 
 use crate::Layout;
 
@@ -27,7 +28,8 @@ pub struct FrameHeader {
     pub flags: u32,
     /// The whole slot with its trailer, a multiple of `SLOT_ALIGN`.
     pub slot_bytes: u32,
-    pub reserved: u32,
+    /// The `ZoneMeta` block of a zone frame; 0 when the slot has none.
+    pub zone_offset: u32,
 }
 
 /// Sim x/y is the ground plane, z the height.
@@ -72,6 +74,22 @@ pub struct PlayerStats {
     pub reserved0: u32,
     pub reserved1: u32,
     pub reserved2: u32,
+}
+
+/// What a renderer needs of a zone entity beyond its pose (`docs/specs/mmo.md` §9.4). In a zone
+/// frame the instance slot is the entity's wire id.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, Layout)]
+pub struct ZoneMeta {
+    /// Bits 0..15 the archetype (`EntityInfo.def`: monster, NPC, item or avatar class row),
+    /// bits 16..23 the level, bits 24..31 the rank. 0 until the entity's `EntityInfo` came.
+    pub archetype: u32,
+    /// `EntityInfo.look`: avatar colours and gear, a monster's palette (`0` = the default).
+    pub look: u32,
+    /// Bits 0..7 the action, bits 8..15 its progress (`0..=255`), bits 16..31 the statuses.
+    pub action: u32,
+    /// Bits 0..7 the health (`0..=255` of max), bits 16..31 the `ZEntity` flags.
+    pub state: u32,
 }
 
 /// The last 4 bytes of a slot, written after the body.

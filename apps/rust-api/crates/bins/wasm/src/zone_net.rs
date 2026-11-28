@@ -1,0 +1,661 @@
+//! The MMO zone client in the browser (`docs/specs/mmo.md` §9.3, §9.4): a `ZoneClient` (replica,
+//! own-avatar prediction) behind the `Sim` surface the engine's runner uses, plus the `zone_*`
+//! calls of the TS `NetClient` zone mode. Every buffer is allocated in `new`; `write_snapshot`,
+//! `zone_on_message` and `zone_advance` do not allocate (the terrain is built once per welcome).
+//!
+//! A zone frame uses `zone_slot_layout()`: the instance slot is the entity's wire id, so the
+//! static ranges are the wire id blocks. Monster shots and clouds share the hazard block; both
+//! ranges cover it and the renderer draws an instance only in the range of its `Meta.kind`.
+
+use rb_sim_contract::{
+    Command, CommandKind, EVENT_CAP, FrameHeader, Kind, Layout, Meta, Pose,
+    RENDER_CONTRACT_VERSION, SlotLayout, StatsHead, ZONE_INSTANCE_CAP, ZoneMeta, meta_flags,
+    registry, zone_slot_layout,
+};
+use rb_sim_netcode::InputFrame;
+use rb_sim_netcode::zone::{
+    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, NPC_BASE, ProgressAction,
+    TradeAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+};
+use wasm_bindgen::prelude::*;
+
+use crate::statics::{word, write_ranges};
+use crate::{CMD_WORDS, CullRect, EVENT_WORDS, INPUT_STAGE, STATIC_BYTES, ptr};
+
+/// Received messages are copied here by JS before `zone_on_message` / `zone_hello`.
+pub const ZONE_INBOX_BYTES: u32 = 16 * 1024;
+/// Words per entry of `zone_events_ptr`: `[kind | flags << 8, actor | other << 16, x, z, a, b,
+/// value, tick]` (x, z world units as f32 bits).
+pub const ZONE_EVENT_WORDS: u32 = 8;
+/// Words of `zone_owner_ptr`: 16 vitals words, then `(skill, ready tick)` per bar slot.
+pub const ZONE_OWNER_WORDS: u32 = 16 + 2 * BAR_SLOTS as u32;
+/// Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`,
+/// then the name bytes (UTF-8, up to 24).
+pub const ZONE_INFO_WORDS: u32 = 8 + 6;
+
+const _: () = assert!(ZONE_MAX_IDS as u32 <= ZONE_INSTANCE_CAP);
+
+const N: usize = ZONE_INSTANCE_CAP as usize;
+const POSE: usize = Pose::WORDS as usize;
+const META: usize = Meta::WORDS as usize;
+const ZMETA: usize = ZoneMeta::WORDS as usize;
+/// The own avatar's tint, then the tint per `ZKind`.
+const OWN_TINT: u32 = 0xF2C1_4EFF;
+const KIND_TINT: [u32; 6] = [
+    0x4C9B_E8FF,
+    0xE457_2EFF,
+    0x76B0_41FF,
+    0xB45E_E8FF,
+    0xF776_8EFF,
+    0xA0A4_ABFF,
+];
+const KIND_OF: [Kind; 6] = [
+    Kind::ZoneAvatar,
+    Kind::ZoneMonster,
+    Kind::ZoneNpc,
+    Kind::ZoneDrop,
+    Kind::ZoneMissile,
+    Kind::ZoneArea,
+];
+
+fn us(ms: f64) -> u64 {
+    if ms <= 0.0 { 0 } else { (ms * 1000.0) as u64 }
+}
+
+/// Zone yaw (facing `(-sin, cos)` in x/z) to the contract's rotation (CCW in sim x/y, y = -z).
+#[inline]
+fn rot_of(yaw: f32) -> f32 {
+    -yaw - core::f32::consts::FRAC_PI_2
+}
+
+/// The slot ranges of a zone frame, by wire id block.
+fn zone_ranges() -> [(u32, u32, u32); 6] {
+    let (m, n, d, h) = (
+        u32::from(MONSTER_BASE),
+        u32::from(NPC_BASE),
+        u32::from(DROP_BASE),
+        u32::from(HAZARD_BASE),
+    );
+    let end = u32::from(ZONE_MAX_IDS);
+    [
+        (Kind::ZoneAvatar as u32, 0, m),
+        (Kind::ZoneMonster as u32, m, n - m),
+        (Kind::ZoneNpc as u32, n, d - n),
+        (Kind::ZoneDrop as u32, d, h - d),
+        (Kind::ZoneMissile as u32, h, end - h),
+        (Kind::ZoneArea as u32, h, end - h),
+    ]
+}
+
+#[wasm_bindgen]
+pub struct ZoneSim {
+    client: ZoneClient,
+    inbox: Vec<u8>,
+    input_words: Vec<u32>,
+    /// Input for the next `zone_advance`: the last `Input` command, plus the buttons pressed
+    /// since a tick last carried them (as `NetSim`).
+    latched: InputFrame,
+    held_buttons: u16,
+    pressed: u16,
+    layout: SlotLayout,
+    snap: Vec<u32>,
+    statics: Vec<u32>,
+    /// The arena `Event` block of the `Sim` surface: always empty in a zone.
+    events: Vec<u32>,
+    zone_events: Vec<u32>,
+    zone_event_count: u32,
+    owner: Vec<u32>,
+    info: Vec<u32>,
+    /// Per slot: the generation drawn by the last `write_snapshot` plus 1 (0: not drawn).
+    shown: Vec<u16>,
+    /// Per slot: the `frame` that last drew it.
+    seen: Vec<u32>,
+    frame: u32,
+    /// The slots drawn by the last `write_snapshot` (to hide the ones gone since), and the
+    /// ones of this one.
+    drawn: Vec<u16>,
+    drawing: Vec<u16>,
+}
+
+impl ZoneSim {
+    pub fn client(&self) -> &ZoneClient {
+        &self.client
+    }
+
+    pub fn snapshot(&self) -> &[u32] {
+        &self.snap
+    }
+
+    pub fn layout(&self) -> SlotLayout {
+        self.layout
+    }
+
+    /// The inbox, for native callers (JS writes it at `zone_inbox_ptr`).
+    pub fn inbox_mut(&mut self) -> &mut [u8] {
+        &mut self.inbox
+    }
+
+    pub fn statics(&self) -> &[u32] {
+        &self.statics
+    }
+
+    fn copy_events(&mut self) {
+        let origin = self.client.welcome().origin;
+        let (ox, oz) = (origin.0 as f32, origin.1 as f32);
+        let evs = self.client.events();
+        let n = evs.len().min(ZONE_EVENTS_KEPT);
+        let w = ZONE_EVENT_WORDS as usize;
+        for (i, e) in evs[..n].iter().enumerate() {
+            let (lx, lz) = e.local_pos();
+            let at = i * w;
+            self.zone_events[at] = u32::from(e.kind) | (u32::from(e.flags) << 8);
+            self.zone_events[at + 1] = u32::from(e.actor) | (u32::from(e.other) << 16);
+            self.zone_events[at + 2] = (ox + lx).to_bits();
+            self.zone_events[at + 3] = (oz + lz).to_bits();
+            self.zone_events[at + 4] = e.a.to_bits();
+            self.zone_events[at + 5] = e.b.to_bits();
+            self.zone_events[at + 6] = e.value;
+            self.zone_events[at + 7] = self.client.event_tick(i);
+        }
+        self.zone_event_count = n as u32;
+        self.client.clear_events();
+    }
+
+    fn copy_owner(&mut self) {
+        let o = self.client.owner();
+        let w = &mut self.owner;
+        w[0] = o.tick;
+        w[1] = o.hp.to_bits();
+        w[2] = o.max_hp.to_bits();
+        w[3] = o.resource.to_bits();
+        w[4] = o.max_resource.to_bits();
+        w[5] = o.barrier.to_bits();
+        w[6] = o.gold;
+        w[7] = o.xp;
+        w[8] = u32::from(o.level);
+        w[9] = u32::from(o.potions);
+        w[10] = u32::from(o.potion_tier);
+        w[11] = o.evade_ready_tick;
+        w[12] = o.tonic_ready_tick;
+        w[13] = u32::from(o.stat_points);
+        w[14] = o.move_speed.to_bits();
+        w[15] = o.radius.to_bits();
+        for (i, (skill, ready)) in o.bar.iter().enumerate() {
+            w[16 + i * 2] = u32::from(*skill);
+            w[17 + i * 2] = *ready;
+        }
+    }
+
+    fn act(&mut self, op: ActionOp) -> u32 {
+        u32::from(self.client.send_action(op))
+    }
+}
+
+#[wasm_bindgen]
+impl ZoneSim {
+    /// `content_hash` (in u32 halves) is the client's content bundle hash (`CONTENT_HASH`): the
+    /// zone server must run the same.
+    #[wasm_bindgen(constructor)]
+    pub fn new(content_hash_lo: u32, content_hash_hi: u32) -> ZoneSim {
+        let hash = u64::from(content_hash_lo) | (u64::from(content_hash_hi) << 32);
+        let layout = zone_slot_layout();
+        let mut snap = vec![0u32; (layout.slot_bytes / 4) as usize];
+        snap[word!(FrameHeader, contract_version)] = RENDER_CONTRACT_VERSION;
+        snap[word!(FrameHeader, fingerprint_lo)] = registry::fingerprint_lo();
+        snap[word!(FrameHeader, fingerprint_hi)] = registry::fingerprint_hi();
+        snap[word!(FrameHeader, tick_hz)] = 20;
+        snap[word!(FrameHeader, instance_cap)] = layout.instance_cap;
+        snap[word!(FrameHeader, pose_offset)] = layout.pose_offset;
+        snap[word!(FrameHeader, meta_offset)] = layout.meta_offset;
+        snap[word!(FrameHeader, stats_offset)] = layout.stats_offset;
+        snap[word!(FrameHeader, slot_bytes)] = layout.slot_bytes;
+        snap[word!(FrameHeader, zone_offset)] = layout.zone_offset;
+        snap[word!(FrameHeader, static_version)] = 1;
+        // Every slot's kind and tint from its wire id block (hazards are set per frame).
+        let meta_at = (layout.meta_offset / 4) as usize;
+        for (kind, start, count) in zone_ranges() {
+            let z = KIND_OF.iter().position(|k| *k as u32 == kind).unwrap_or(0);
+            for s in start..start + count {
+                let at = meta_at + s as usize * META;
+                snap[at + word!(Meta, kind)] = kind;
+                snap[at + word!(Meta, tint)] = KIND_TINT[z];
+            }
+        }
+        let mut statics = vec![0u32; (STATIC_BYTES / 4) as usize];
+        write_ranges(&mut statics, 1, 0.0, &zone_ranges());
+        ZoneSim {
+            client: ZoneClient::new(hash),
+            inbox: vec![0; ZONE_INBOX_BYTES as usize],
+            input_words: vec![0; INPUT_STAGE as usize * CMD_WORDS],
+            latched: InputFrame::default(),
+            held_buttons: 0,
+            pressed: 0,
+            layout,
+            snap,
+            statics,
+            events: vec![0; EVENT_CAP as usize * EVENT_WORDS],
+            zone_events: vec![0; ZONE_EVENTS_KEPT * ZONE_EVENT_WORDS as usize],
+            zone_event_count: 0,
+            owner: vec![0; ZONE_OWNER_WORDS as usize],
+            info: vec![0; ZONE_INFO_WORDS as usize],
+            shown: vec![0; N],
+            seen: vec![0; N],
+            frame: 0,
+            drawn: Vec::with_capacity(N),
+            drawing: Vec::with_capacity(N),
+        }
+    }
+
+    /// The `Hello` fingerprint (wire layout, render contract, content hash), in u32 halves.
+    pub fn zone_fingerprint_lo(&self) -> u32 {
+        self.client.fingerprint() as u32
+    }
+
+    pub fn zone_fingerprint_hi(&self) -> u32 {
+        (self.client.fingerprint() >> 32) as u32
+    }
+
+    pub fn zone_inbox_ptr(&self) -> u32 {
+        ptr(&self.inbox)
+    }
+
+    pub fn zone_inbox_cap(&self) -> u32 {
+        ZONE_INBOX_BYTES
+    }
+
+    /// The ticket bytes are in the inbox.
+    pub fn zone_hello(&mut self, len: u32, now_ms: f64) {
+        let n = len.min(ZONE_INBOX_BYTES) as usize;
+        self.client.hello(&self.inbox[..n], us(now_ms));
+    }
+
+    /// The message bytes are in the inbox. Returns the state code (0 Idle, 1 AwaitWelcome,
+    /// 3 Running, 4 Resyncing, 5 Closed); a decode error is handled by the client.
+    pub fn zone_on_message(&mut self, len: u32, now_ms: f64) -> u32 {
+        let n = len.min(ZONE_INBOX_BYTES) as usize;
+        let _ = self.client.on_message(&self.inbox[..n], us(now_ms));
+        self.client.state().code()
+    }
+
+    /// Runs the due local ticks with the latched input (own prediction, `Input` messages).
+    /// Returns ticks run; the events received since the last call are in `zone_events_ptr`.
+    pub fn zone_advance(&mut self, now_ms: f64) -> u32 {
+        let sent = self.client.stats().input_tick;
+        let ran = self.client.advance(us(now_ms), self.latched);
+        if self.client.stats().input_tick != sent {
+            self.latched.buttons = self.held_buttons;
+            self.pressed = 0;
+        }
+        self.copy_events();
+        self.copy_owner();
+        ran
+    }
+
+    pub fn zone_outbox_ptr(&self) -> u32 {
+        ptr(self.client.outgoing())
+    }
+
+    pub fn zone_outbox_len(&self) -> u32 {
+        self.client.outgoing().len() as u32
+    }
+
+    pub fn zone_outbox_clear(&mut self) {
+        self.client.clear_outgoing();
+    }
+
+    pub fn zone_next_wakeup_ms(&self) -> f64 {
+        self.client.next_wakeup_us() as f64 / 1000.0
+    }
+
+    /// `ZoneStats` (`#[repr(C)]`, every field 4 bytes).
+    pub fn zone_stats_ptr(&self) -> u32 {
+        self.client.stats() as *const _ as usize as u32
+    }
+
+    pub fn zone_state(&self) -> u32 {
+        self.client.state().code()
+    }
+
+    pub fn zone_own_id(&self) -> u32 {
+        u32::from(self.client.welcome().own_id)
+    }
+
+    pub fn zone_events_ptr(&self) -> u32 {
+        ptr(&self.zone_events)
+    }
+
+    pub fn zone_event_count(&self) -> u32 {
+        self.zone_event_count
+    }
+
+    pub fn zone_owner_ptr(&self) -> u32 {
+        ptr(&self.owner)
+    }
+
+    pub fn zone_info_ptr(&self) -> u32 {
+        ptr(&self.info)
+    }
+
+    /// Fills `zone_info_ptr` with the `EntityInfo` of wire id `id`; false when none is held.
+    pub fn zone_info(&mut self, id: u32) -> bool {
+        let Ok(id) = u16::try_from(id) else {
+            return false;
+        };
+        let Some(e) = self.client.replica().info(id) else {
+            return false;
+        };
+        let w = &mut self.info;
+        w[0] = u32::from(e.def);
+        w[1] = u32::from(e.level);
+        w[2] = u32::from(e.rank);
+        w[3] = u32::from(e.affix_mask);
+        w[4] = e.look;
+        w[5] = e.value;
+        w[6] = u32::from(e.radius_q);
+        let name = e.name();
+        w[7] = name.len() as u32;
+        for (i, c) in w[8..].chunks_mut(1).enumerate() {
+            let mut b = [0u8; 4];
+            for (k, v) in b.iter_mut().enumerate() {
+                *v = name.get(i * 4 + k).copied().unwrap_or(0);
+            }
+            c[0] = u32::from_le_bytes(b);
+        }
+        true
+    }
+
+    // ---- Actions (`mmo.md` §9.1). Each returns its `seq` (0 when not running). ----
+
+    /// Bar slot `slot` at monster `target` (`0xFFFF` = none) and/or a world point (`has_point`).
+    pub fn zone_cast(
+        &mut self,
+        slot: u8,
+        target: u32,
+        generation: u8,
+        has_point: bool,
+        x: f32,
+        z: f32,
+    ) -> u32 {
+        let target = u16::try_from(target)
+            .ok()
+            .filter(|t| *t != u16::MAX)
+            .map(|t| (t, generation));
+        let point = has_point.then_some((x, z));
+        self.act(ActionOp::Cast {
+            slot,
+            target,
+            point,
+        })
+    }
+
+    pub fn zone_evade(&mut self, dir_x: f32, dir_z: f32) -> u32 {
+        self.act(ActionOp::Evade { dir_x, dir_z })
+    }
+
+    pub fn zone_potion(&mut self, tonic: u8) -> u32 {
+        self.act(ActionOp::Potion { tonic })
+    }
+
+    /// `drop` is the drop's `EntityInfo.value`.
+    pub fn zone_pick_up(&mut self, drop: u32) -> u32 {
+        self.act(ActionOp::PickUp { drop })
+    }
+
+    /// `entity` `0xFFFF` clears the target.
+    pub fn zone_target(&mut self, entity: u32, generation: u8, pursue: bool) -> u32 {
+        let entity = u16::try_from(entity).unwrap_or(u16::MAX);
+        self.act(ActionOp::Target {
+            entity,
+            generation,
+            pursue,
+        })
+    }
+
+    pub fn zone_stop(&mut self) -> u32 {
+        self.act(ActionOp::Stop)
+    }
+
+    pub fn zone_move_to(&mut self, x: f32, z: f32) -> u32 {
+        self.act(ActionOp::MoveTo { x, z })
+    }
+
+    pub fn zone_interact(&mut self, entity: u32) -> u32 {
+        let entity = u16::try_from(entity).unwrap_or(u16::MAX);
+        self.act(ActionOp::Interact { entity })
+    }
+
+    pub fn zone_respawn(&mut self) -> u32 {
+        self.act(ActionOp::Respawn)
+    }
+
+    pub fn zone_emote(&mut self, id: u8) -> u32 {
+        self.act(ActionOp::Emote { id })
+    }
+
+    /// A trade step (P20): `op` 0 open (`value` the other avatar's wire id), 1 offer and
+    /// 2 withdraw (`value` a bag slot), 3 gold (`value` the amount), 4 lock, 5 unlock, 6 confirm,
+    /// 7 cancel. Unknown ops return `u32::MAX` (nothing sent).
+    pub fn zone_trade(&mut self, op: u8, value: u32) -> u32 {
+        let v16 = u16::try_from(value).unwrap_or(u16::MAX);
+        let t = match op {
+            0 => TradeAction::Open { with: v16 },
+            1 => TradeAction::Offer { bag: v16 },
+            2 => TradeAction::Withdraw { bag: v16 },
+            3 => TradeAction::Gold { amount: value },
+            4 => TradeAction::Lock,
+            5 => TradeAction::Unlock,
+            6 => TradeAction::Confirm,
+            7 => TradeAction::Cancel,
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Trade(t))
+    }
+
+    /// A progression step (P17), `ProgressOp` order: 0 learn skill (`a` tree node), 1 spend stat
+    /// (`a` attribute, `b` points), 2 set bar (`a` slot, `b` skill index or `0xFFFF` to clear),
+    /// 3 spend mastery (`a` node), 4 refund skill (`a` sage wire id, `b` tree node), 5..=7 respec
+    /// skills, stats, mastery (`a` sage wire id), 8 save and 9 switch loadout (`a` slot),
+    /// 10 meditate (`a` 1 on, 0 off). Unknown ops return `u32::MAX` (nothing sent).
+    pub fn zone_progress(&mut self, op: u8, a: u32, b: u32) -> u32 {
+        let (a8, a16) = (
+            u8::try_from(a).unwrap_or(u8::MAX),
+            u16::try_from(a).unwrap_or(u16::MAX),
+        );
+        let (b8, b16) = (
+            u8::try_from(b).unwrap_or(u8::MAX),
+            u16::try_from(b).unwrap_or(u16::MAX),
+        );
+        let p = match op {
+            0 => ProgressAction::LearnSkill { node: a8 },
+            1 => ProgressAction::SpendStat {
+                attr: a8,
+                points: b16,
+            },
+            2 => ProgressAction::SetBar {
+                slot: a8,
+                skill: (b16 != u16::MAX).then_some(b16),
+            },
+            3 => ProgressAction::SpendMastery { node: a16 },
+            4 => ProgressAction::RefundSkill { npc: a16, node: b8 },
+            5 => ProgressAction::RespecSkills { npc: a16 },
+            6 => ProgressAction::RespecStats { npc: a16 },
+            7 => ProgressAction::RespecMastery { npc: a16 },
+            8 => ProgressAction::SaveLoadout { slot: a8 },
+            9 => ProgressAction::SwitchLoadout { slot: a8 },
+            10 => ProgressAction::Meditate { on: a != 0 },
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Progress(p))
+    }
+
+    // ---- The `Sim` surface the engine's SimRunner uses ----
+
+    pub fn input_ptr(&self) -> u32 {
+        ptr(&self.input_words)
+    }
+
+    pub fn input_cap(&self) -> u32 {
+        INPUT_STAGE
+    }
+
+    /// Latches the newest `Input` command of the `n` staged ones (buttons OR-ed until a tick
+    /// carried them).
+    pub fn push_inputs(&mut self, n: u32) {
+        let n = n.min(INPUT_STAGE) as usize;
+        for c in self.input_words[..n * CMD_WORDS].as_chunks::<CMD_WORDS>().0 {
+            let cmd = Command {
+                head: c[0],
+                buttons: c[1],
+                move_xy: c[2],
+                aim: c[3],
+            };
+            if cmd.kind() == Some(CommandKind::Input) {
+                let f = InputFrame::from_command(&cmd);
+                self.held_buttons = f.buttons;
+                self.pressed |= f.buttons;
+                self.latched = InputFrame {
+                    buttons: self.pressed,
+                    ..f
+                };
+            }
+        }
+    }
+
+    /// No-op: zone ticks run in `zone_advance`.
+    pub fn step(&mut self) {}
+
+    /// Packs the replica at the render tick, the own avatar at its prediction. Cull rect in the
+    /// contract's ground plane (x, y = -z). Nothing before the first `ZoneDelta`.
+    pub fn write_snapshot(&mut self, cam_x: f32, cam_y: f32, half_w: f32, half_h: f32, flags: u32) {
+        let cull = CullRect {
+            cx: cam_x,
+            cy: cam_y,
+            half_w,
+            half_h,
+        };
+        let own = self.client.welcome().own_id;
+        let tick_hz = self.client.stats().tick_hz.max(1);
+        let tick = self.client.stats().input_tick;
+        self.client.sample();
+        let l = self.layout;
+        let (pose_at, meta_at, zone_at) = (
+            (l.pose_offset / 4) as usize,
+            (l.meta_offset / 4) as usize,
+            (l.zone_offset / 4) as usize,
+        );
+        let mf = word!(Meta, flags);
+        self.frame = self.frame.wrapping_add(1).max(1);
+        let frame = self.frame;
+        self.drawing.clear();
+        let client = &self.client;
+        let terrain = client.terrain();
+        let views = client.replica().views();
+        let mut visible = 0u32;
+        for v in views {
+            let slot = usize::from(v.id);
+            if slot >= N {
+                continue;
+            }
+            let (x, y) = (v.x, -v.z);
+            let h = terrain.map_or(0.0, |t| t.height_at(v.x, v.z));
+            let p = pose_at + slot * POSE;
+            self.snap[p] = x.to_bits();
+            self.snap[p + 1] = y.to_bits();
+            self.snap[p + 2] = h.to_bits();
+            self.snap[p + 3] = rot_of(v.yaw).to_bits();
+            let m = meta_at + slot * META;
+            let zk = usize::from(v.kind).min(KIND_OF.len() - 1);
+            if v.id >= HAZARD_BASE {
+                self.snap[m + word!(Meta, kind)] = KIND_OF[zk] as u32;
+                self.snap[m + word!(Meta, tint)] = KIND_TINT[zk];
+            } else if v.id == own {
+                self.snap[m + word!(Meta, tint)] = OWN_TINT;
+            } else if v.kind == ZKind::Avatar as u8 {
+                self.snap[m + word!(Meta, tint)] = KIND_TINT[0];
+            }
+            self.snap[m + word!(Meta, anim)] = u32::from(v.action);
+            self.seen[slot] = frame;
+            let spawned = self.shown[slot] != u16::from(v.generation) + 1;
+            self.shown[slot] = u16::from(v.generation) + 1;
+            let on = cull.contains(x, y);
+            visible += u32::from(on);
+            let tp = if spawned { meta_flags::TELEPORT } else { 0 };
+            let vis = if on { meta_flags::VISIBLE } else { 0 };
+            self.snap[m + mf] = vis | tp | (u32::from(v.generation) << meta_flags::GEN_SHIFT);
+            let z = zone_at + slot * ZMETA;
+            let (archetype, look) = client.replica().info(v.id).map_or((0, 0), |i| {
+                (
+                    u32::from(i.def) | (u32::from(i.level) << 16) | (u32::from(i.rank) << 24),
+                    i.look,
+                )
+            });
+            self.snap[z + word!(ZoneMeta, archetype)] = archetype;
+            self.snap[z + word!(ZoneMeta, look)] = look;
+            self.snap[z + word!(ZoneMeta, action)] = u32::from(v.action)
+                | (((v.action_t * 255.0) as u32).min(255) << 8)
+                | (u32::from(v.status) << 16);
+            self.snap[z + word!(ZoneMeta, state)] =
+                ((v.hp * 255.0) as u32).min(255) | (u32::from(v.flags) << 16);
+            self.drawing.push(v.id);
+        }
+        // Slots drawn last time and gone now: hidden, and a later reuse is a teleport.
+        for &id in &self.drawn {
+            let slot = usize::from(id);
+            if self.seen[slot] != frame {
+                self.snap[meta_at + slot * META + mf] = 0;
+                self.shown[slot] = 0;
+            }
+        }
+        core::mem::swap(&mut self.drawn, &mut self.drawing);
+        let s = &mut self.snap;
+        s[word!(FrameHeader, tick)] = tick;
+        s[word!(FrameHeader, sim_time)] = (tick as f32 / tick_hz as f32).to_bits();
+        s[word!(FrameHeader, tick_hz)] = tick_hz;
+        s[word!(FrameHeader, visible_count)] = visible;
+        s[word!(FrameHeader, flags)] = flags;
+        let st = (l.stats_offset / 4) as usize;
+        s[st + word!(StatsHead, entity_total)] = views.len() as u32;
+    }
+
+    pub fn snapshot_ptr(&self) -> u32 {
+        ptr(&self.snap)
+    }
+
+    pub fn snapshot_len(&self) -> u32 {
+        (self.snap.len() * 4) as u32
+    }
+
+    pub fn static_ptr(&self) -> u32 {
+        ptr(&self.statics)
+    }
+
+    pub fn static_len(&self) -> u32 {
+        STATIC_BYTES
+    }
+
+    pub fn static_version(&self) -> u32 {
+        1
+    }
+
+    pub fn events_ptr(&self) -> u32 {
+        ptr(&self.events)
+    }
+
+    pub fn event_count(&self) -> u32 {
+        0
+    }
+
+    /// The local (input) tick.
+    pub fn tick(&self) -> u32 {
+        self.client.stats().input_tick
+    }
+
+    /// No world state hash on the client: the zone is not lockstep.
+    pub fn state_hash_lo(&self) -> u32 {
+        0
+    }
+
+    pub fn state_hash_hi(&self) -> u32 {
+        0
+    }
+}

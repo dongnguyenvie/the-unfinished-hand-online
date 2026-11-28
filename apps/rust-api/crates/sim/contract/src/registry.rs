@@ -9,11 +9,12 @@ use crate::{
     Command, CommandKind, DECO_CAP_MAX, EVENT_CAP, Event, EventKind, FrameHeader, Kind,
     MAX_PLAYERS, Meta, PROJECTILE_CAP, PROJECTILE_CAP_MAX, PlayerStats, Pose, RangeDesc,
     SLOT_ALIGN, STATIC_RANGE_CAP, STATIC_SPAWN_CAP, STATIC_WALL_CAP, SpawnPoint, StaticHeader,
-    StatsHead, Trailer, Wall, buttons, header_flags, meta_flags, player_flags,
+    StatsHead, Trailer, Wall, ZONE_INSTANCE_CAP, ZoneMeta, buttons, header_flags, meta_flags,
+    player_flags,
 };
 
 /// Bump when the layout changes, then `pnpm generate:contract`.
-pub const RENDER_CONTRACT_VERSION: u32 = 1;
+pub const RENDER_CONTRACT_VERSION: u32 = 2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct StructDesc {
@@ -69,6 +70,7 @@ const STRUCTS: &[StructDesc] = &[
     struct_desc::<Wall>(),
     struct_desc::<SpawnPoint>(),
     struct_desc::<RangeDesc>(),
+    struct_desc::<ZoneMeta>(),
 ];
 
 const ENUMS: &[EnumDesc] = &[
@@ -103,6 +105,7 @@ pub const CONSTS: &[ConstDesc] = &[
     constant("STATIC_WALL_CAP", STATIC_WALL_CAP),
     constant("STATIC_SPAWN_CAP", STATIC_SPAWN_CAP),
     constant("STATIC_RANGE_CAP", STATIC_RANGE_CAP),
+    constant("ZONE_INSTANCE_CAP", ZONE_INSTANCE_CAP),
 ];
 
 /// version, every struct fingerprint, every enum fingerprint, the consts fingerprint.
@@ -151,6 +154,8 @@ pub struct SlotLayout {
     pub pose_offset: u32,
     pub meta_offset: u32,
     pub stats_offset: u32,
+    /// 0 when the slot has no `ZoneMeta` block.
+    pub zone_offset: u32,
     pub trailer_offset: u32,
     pub slot_bytes: u32,
 }
@@ -158,9 +163,23 @@ pub struct SlotLayout {
 /// `instance_cap` is at most `MAX_PLAYERS + PROJECTILE_CAP_MAX + DECO_CAP_MAX`, far below any
 /// u32 overflow.
 pub const fn slot_layout(instance_cap: u32) -> SlotLayout {
+    layout_with(instance_cap, false)
+}
+
+/// A zone frame (`docs/specs/mmo.md` §9.4): `[ZoneMeta; cap]` after the meta block.
+pub const fn zone_slot_layout() -> SlotLayout {
+    layout_with(ZONE_INSTANCE_CAP, true)
+}
+
+const fn layout_with(instance_cap: u32, zone: bool) -> SlotLayout {
     let pose_offset = FrameHeader::SIZE;
     let meta_offset = pose_offset + instance_cap * Pose::SIZE;
-    let stats_offset = meta_offset + instance_cap * Meta::SIZE;
+    let meta_end = meta_offset + instance_cap * Meta::SIZE;
+    let (zone_offset, stats_offset) = if zone {
+        (meta_end, meta_end + instance_cap * ZoneMeta::SIZE)
+    } else {
+        (0, meta_end)
+    };
     let stats_end = stats_offset + StatsHead::SIZE + MAX_PLAYERS * PlayerStats::SIZE;
     let slot_bytes = (stats_end + Trailer::SIZE).next_multiple_of(SLOT_ALIGN);
     SlotLayout {
@@ -168,6 +187,7 @@ pub const fn slot_layout(instance_cap: u32) -> SlotLayout {
         pose_offset,
         meta_offset,
         stats_offset,
+        zone_offset,
         trailer_offset: slot_bytes - Trailer::SIZE,
         slot_bytes,
     }

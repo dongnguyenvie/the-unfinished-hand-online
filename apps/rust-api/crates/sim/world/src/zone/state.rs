@@ -454,6 +454,8 @@ pub enum HazardKind {
 /// A monster cloud, fire patch or shot (`hazards.ts`; the missiles + areas pool of §8.2).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Hazard {
+    /// Stable while the hazard lives (set by [`Hazards::push`]); the wire maps it to an entity id.
+    pub id: u32,
     pub kind: HazardKind,
     pub src: MonsterRef,
     /// The source's attack, level and affixes when it was made (the source may die first).
@@ -477,4 +479,14 @@ pub struct Hazard {
 pub struct Hazards {
     pub list: Vec<Hazard>,
     pub dropped: u32,
+    pub(crate) next_id: u32,
+}
+
+impl Hazards {
+    /// Appends `h` with the next id (the caller checked the capacity).
+    pub(crate) fn push(&mut self, mut h: Hazard) {
+        self.next_id = self.next_id.wrapping_add(1);
+        h.id = self.next_id;
+        self.list.push(h);
+    }
 }

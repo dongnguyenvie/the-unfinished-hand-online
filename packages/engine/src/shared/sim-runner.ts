@@ -1,9 +1,9 @@
 // One tick of the worker pipeline over the wasm `Sim` (§8.4). Used by the worker (A/B) and the
 // inline host (D).
-import { C, Event } from '@repo/contract';
-import { loadSimWasm, type SimHandle, type SimWasmModule } from '@repo/sim-wasm';
+import { C, Event, content } from '@repo/contract';
+import { loadSimWasm, type SimHandle, type SimWasmModule, type ZoneSimHandle } from '@repo/sim-wasm';
 
-import { NetClient } from '../net/net-client';
+import { NetClient, arenaPort, zonePort, type NetPort } from '../net/net-client';
 import type { NetConfig, NetListener } from '../net/net-types';
 
 export interface SimConfig {
@@ -11,7 +11,8 @@ export interface SimConfig {
   tickHz: 30 | 60;
   decoCount: number;
   botMask: number;
-  /** Online (server spec §5.10): the sim is a predicted `NetSim` fed by a room over WebSocket. */
+  /** Online (server spec §5.10): the sim is a predicted `NetSim` fed by a room over WebSocket;
+   *  with `net.zone`, a `ZoneSim` fed by a zone room (`mmo.md` §9.4). */
   net?: NetConfig;
 }
 
@@ -27,11 +28,14 @@ export class SimRunner {
   private events!: Uint32Array;
   private statics!: Uint8Array;
   private readonly net: NetClient | null;
+  /** The zone client in zone mode: its `zone_*` calls (actions, events, owner state). */
+  readonly zone: ZoneSimHandle | null;
 
-  private constructor(module: SimWasmModule, sim: SimHandle, net: NetClient | null) {
+  private constructor(module: SimWasmModule, sim: SimHandle, net: NetClient | null, zone: ZoneSimHandle | null) {
     this.module = module;
     this.sim = sim;
     this.net = net;
+    this.zone = zone;
     this.memory = module.memory();
     this.slotBytes = sim.snapshot_len();
     this.staticBytes = sim.static_len();
@@ -42,16 +46,22 @@ export class SimRunner {
   static async create(cfg: SimConfig, onNet?: NetListener): Promise<SimRunner> {
     const module = await loadSimWasm();
     if (!cfg.net) {
-      return new SimRunner(module, module.createSim(cfg.seed, cfg.tickHz, cfg.decoCount, cfg.botMask), null);
+      return new SimRunner(module, module.createSim(cfg.seed, cfg.tickHz, cfg.decoCount, cfg.botMask), null, null);
     }
-    const sim = module.createNetSim(cfg.net.maxPredict ?? 0);
-    const net = new NetClient(sim, module.memory(), {
-      ...cfg.net,
-      fingerprintLo: module.netFingerprintLo(),
-      fingerprintHi: module.netFingerprintHi(),
-      onInfo: onNet ?? ((): void => {}),
-    });
-    const runner = new SimRunner(module, sim, net);
+    let sim: SimHandle;
+    let port: NetPort;
+    let zone: ZoneSimHandle | null = null;
+    if (cfg.net.zone) {
+      zone = module.createZoneSim(content.CONTENT_HASH);
+      sim = zone;
+      port = zonePort(zone);
+    } else {
+      const s = module.createNetSim(cfg.net.maxPredict ?? 0);
+      sim = s;
+      port = arenaPort(s, module.netFingerprintLo(), module.netFingerprintHi());
+    }
+    const net = new NetClient(port, module.memory(), { ...cfg.net, onInfo: onNet ?? ((): void => {}) });
+    const runner = new SimRunner(module, sim, net, zone);
     net.connect();
     return runner;
   }

@@ -155,6 +155,8 @@ pub struct ZoneProviders {
     pub uids: Arc<dyn UidBlocks>,
     /// Loaded once at start (`GAME_CONTENT_PATH`, §6.3).
     pub content: &'static ContentDb,
+    /// `Content::hash` of the same bundle: zone clients must run it (`zone_fingerprint`).
+    pub content_hash: u64,
     /// `MMO_AFK_XP` (§13.2): rooms allow AFK meditation. Off by default.
     pub afk_xp: bool,
     /// The social bus (M11, P14); `None` runs zones without chat, parties or kicks.

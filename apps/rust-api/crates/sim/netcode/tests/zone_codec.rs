@@ -1,0 +1,690 @@
+//! Zone wire (`docs/specs/mmo.md` §9, §10): `ZEntity` delta, `ZoneEvents`, `EntityInfo` and
+//! `OwnerState` round trips, `IdMap` slots, the client replica, and a server → client loopback
+//! (a real `ZoneWorld`, the encoder, `ZoneClient` with its prediction) that must not allocate.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::OnceLock;
+
+use allocation_counter::measure;
+use rb_sim_content::ids::ClassId;
+use rb_sim_content::{Content, ContentDb};
+use rb_sim_netcode::zone::{
+    ENTITY_INFO_MAX, EntityInfo, EntityInfoReader, EntityInfoWriter, IdMap, NAME_MAX,
+    OWNER_STATE_MAX, OwnerState, TerrainKey, WireEvent, ZDeltaReader, ZDeltaWriter, ZEntity,
+    ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_VERSION, ZRecord, ZReplica, ZoneClient,
+    ZoneClientState, ZoneClientSync, ZoneEncoder, ZoneEventsReader, ZoneEventsWriter, ZoneFrame,
+    ZoneSyncConfig, ZoneWelcome, avatar_wire, owner_sections, zone_fingerprint, zone_input,
+};
+use rb_sim_netcode::{
+    DeltaHeader, InputFrame, MsgTag, NO_OWN_ID, decode_input, encode_control, peek_tag,
+};
+use rb_sim_rng::Pcg32;
+use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+use rb_sim_world::zone::{ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneWorld};
+
+fn header(tick: u32) -> DeltaHeader {
+    DeltaHeader {
+        tick,
+        ack_input_tick: 0,
+        lead_100us: 0,
+        own_id: NO_OWN_ID,
+        count: 0,
+    }
+}
+
+fn entity(id: u16, x: u32, y: u32) -> ZEntity {
+    ZEntity {
+        id,
+        generation: 1,
+        kind: 1,
+        x,
+        y,
+        vx: -40,
+        vy: 13,
+        yaw: 700,
+        hp: 200,
+        flags: 0b101,
+        action: 2,
+        action_t: 99,
+        status: 0x8001,
+    }
+}
+
+/// Writes `cur` against `base` (by id), reads it back against the same base.
+fn round_trip(cur: &[ZEntity], base: &[ZEntity], removed: &[u16]) -> Vec<ZRecord> {
+    let mut buf = [0u8; ZONE_DELTA_MAX];
+    let mut w = ZDeltaWriter::new(&mut buf, &header(9), ZONE_DELTA_MAX as u32);
+    for e in cur {
+        assert!(w.entity(e, base.iter().find(|b| b.id == e.id)));
+    }
+    for &id in removed {
+        assert!(w.remove(id));
+    }
+    let n = w.finish().unwrap();
+    let (h, mut r) = ZDeltaReader::new(&buf[..n]).unwrap();
+    assert_eq!(h.tick, 9);
+    assert_eq!(usize::from(h.count), cur.len() + removed.len());
+    let mut out = Vec::new();
+    while let Some(rec) = r
+        .next(|id| base.iter().find(|b| b.id == id).copied())
+        .unwrap()
+    {
+        out.push(rec);
+    }
+    out
+}
+
+#[test]
+fn zentity_full_delta_and_remove_round_trip() {
+    let base = [entity(3, 1000, 2000), entity(700, 262_000, 5)];
+    // Full records (no base).
+    let got = round_trip(&base, &[], &[]);
+    assert_eq!(got, base.map(ZRecord::Upsert));
+
+    // Deltas: a small move, a far move, a changed field, and an unchanged-but-sent record.
+    let mut cur = base;
+    cur[0].x += 50;
+    cur[0].y -= 100;
+    cur[0].hp = 0;
+    cur[1].x = 10;
+    cur[1].status = 0;
+    let got = round_trip(&cur, &base, &[44]);
+    assert_eq!(
+        got,
+        vec![
+            ZRecord::Upsert(cur[0]),
+            ZRecord::Upsert(cur[1]),
+            ZRecord::Remove(44)
+        ]
+    );
+    assert!(
+        ZDeltaWriter::cost_bits(&cur[0], Some(&base[0])) < ZDeltaWriter::cost_bits(&cur[0], None)
+    );
+
+    // Another generation in the same id is a full record, not a delta on a stale base.
+    let mut reborn = base[0];
+    reborn.generation = 2;
+    reborn.x = 5;
+    assert_eq!(
+        round_trip(&[reborn], &base, &[]),
+        vec![ZRecord::Upsert(reborn)]
+    );
+    assert!(!ZDeltaWriter::changed(&base[0], Some(&base[0])));
+}
+
+#[test]
+fn zone_delta_respects_the_byte_budget() {
+    let mut buf = [0u8; ZONE_DELTA_MAX];
+    let mut w = ZDeltaWriter::new(&mut buf, &header(1), 200);
+    let mut n = 0;
+    while w.entity(&entity(n, 100, 100), None) {
+        n += 1;
+    }
+    let len = w.finish().unwrap();
+    assert!(len <= 200, "{len}");
+    assert!(n > 0);
+    let (h, _) = ZDeltaReader::new(&buf[..len]).unwrap();
+    assert_eq!(h.count, n);
+}
+
+#[test]
+fn a_delta_without_its_base_is_refused() {
+    let base = entity(3, 1000, 2000);
+    let mut cur = base;
+    cur.x += 1;
+    let mut buf = [0u8; ZONE_DELTA_MAX];
+    let mut w = ZDeltaWriter::new(&mut buf, &header(2), ZONE_DELTA_MAX as u32);
+    assert!(w.entity(&cur, Some(&base)));
+    let n = w.finish().unwrap();
+    let (_, mut r) = ZDeltaReader::new(&buf[..n]).unwrap();
+    assert!(r.next(|_| None).is_err());
+}
+
+#[test]
+fn zone_events_round_trip() {
+    let events: Vec<WireEvent> = (0..5)
+        .map(|i| WireEvent {
+            kind: i as u8,
+            flags: 1,
+            actor: 10 + i,
+            other: 0xFFFF,
+            x: 320 * i,
+            z: 7,
+            a: 1.5,
+            b: -f32::from(i),
+            value: 1000 + u32::from(i),
+        })
+        .collect();
+    let mut buf = [0u8; ZONE_EVENTS_MAX];
+    let mut w = ZoneEventsWriter::new(&mut buf, 77);
+    for e in &events {
+        assert!(w.push(e));
+    }
+    let n = w.finish().unwrap();
+    let r = ZoneEventsReader::new(&buf[..n]).unwrap();
+    assert_eq!(r.tick, 77);
+    assert_eq!(r.collect::<Vec<_>>(), events);
+    assert!(ZoneEventsReader::new(&buf[..n - 1]).is_err());
+    // Nothing to send is no message.
+    let mut buf2 = [0u8; ZONE_EVENTS_MAX];
+    assert!(ZoneEventsWriter::new(&mut buf2, 1).finish().is_err());
+}
+
+#[test]
+fn entity_info_round_trip() {
+    let mut name = [0u8; NAME_MAX];
+    name[..4].copy_from_slice(b"Wren");
+    let infos = [
+        EntityInfo {
+            id: 0,
+            generation: 3,
+            kind: 0,
+            def: 2,
+            level: 12,
+            rank: 0,
+            affix_mask: 0,
+            look: 0x0003_0001,
+            value: 0,
+            radius_q: 32,
+            name,
+            name_len: 4,
+        },
+        EntityInfo {
+            id: 200,
+            generation: 1,
+            kind: 1,
+            def: 17,
+            level: 9,
+            rank: 2,
+            affix_mask: 0b101,
+            look: 0,
+            value: 0,
+            radius_q: 48,
+            name: [0; NAME_MAX],
+            name_len: 0,
+        },
+    ];
+    let mut buf = [0u8; ENTITY_INFO_MAX];
+    let mut w = EntityInfoWriter::new(&mut buf);
+    for i in &infos {
+        assert!(w.push(i));
+    }
+    let n = w.finish().unwrap();
+    let mut r = EntityInfoReader::new(&buf[..n]).unwrap();
+    let mut got = Vec::new();
+    while let Some(i) = r.next_info().unwrap() {
+        got.push(i);
+    }
+    assert_eq!(got, infos);
+    assert_eq!(got[0].name(), b"Wren");
+}
+
+#[test]
+fn owner_state_sends_only_changed_sections() {
+    let mut a = OwnerState {
+        tick: 5,
+        hp: 80.0,
+        max_hp: 100.0,
+        gold: 12,
+        level: 3,
+        move_speed: 6.5,
+        radius: 0.5,
+        ..OwnerState::default()
+    };
+    a.bar[1] = (42, 300);
+    a.statuses[0].status = 4;
+    a.statuses[0].end_tick = 900;
+    a.statuses[0].stacks = 2;
+    a.status_len = 1;
+
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::ALL, &mut buf).unwrap();
+    let mut client = OwnerState::default();
+    assert_eq!(client.apply(&buf[..n]).unwrap(), owner_sections::ALL);
+    assert_eq!(client, a);
+
+    // Regeneration only: the vitals section, smaller, and the bar is kept.
+    let mut b = a;
+    b.tick = 6;
+    b.hp = 81.0;
+    let sections = b.changed(&a);
+    assert_eq!(sections, owner_sections::VITALS);
+    let m = b.encode(sections, &mut buf).unwrap();
+    assert!(m < n);
+    assert_eq!(client.apply(&buf[..m]).unwrap(), owner_sections::VITALS);
+    assert_eq!(client, b);
+
+    // A bad message leaves the state as it was.
+    assert!(client.apply(&buf[..m - 1]).is_err());
+    assert_eq!(client, b);
+}
+
+#[test]
+fn id_map_keeps_slots_and_bumps_the_generation_on_reuse() {
+    let mut m = IdMap::new(4);
+    m.begin();
+    for k in [100, 7, 55] {
+        m.keep(k);
+    }
+    m.end();
+    let s7 = m.slot(7).unwrap();
+    let s55 = m.slot(55).unwrap();
+    let s100 = m.slot(100).unwrap();
+    assert_eq!(m.len(), 3);
+
+    // 55 goes, 9 comes: the others keep their slots.
+    m.begin();
+    for k in [9, 100, 7] {
+        m.keep(k);
+    }
+    m.end();
+    assert_eq!(m.slot(7), Some(s7));
+    assert_eq!(m.slot(100), Some(s100));
+    assert_eq!(m.slot(55), None);
+    let s9 = m.slot(9).unwrap();
+    assert_ne!(s9.0, s7.0);
+    assert_ne!(s9.0, s100.0);
+    if s9.0 == s55.0 {
+        assert_ne!(s9.1, s55.1, "a reused slot is a new generation");
+    }
+
+    // Past the capacity keys are not replicated.
+    m.begin();
+    for k in 0..10 {
+        m.keep(k);
+    }
+    m.end();
+    assert_eq!(m.len(), 4);
+}
+
+/// A `ZoneDelta` of `cur` written against what the replica holds.
+fn delta_msg(tick: u32, cur: &[ZEntity], held: &[ZEntity], removed: &[u16]) -> Vec<u8> {
+    let mut buf = vec![0u8; ZONE_DELTA_MAX];
+    let mut w = ZDeltaWriter::new(&mut buf, &header(tick), ZONE_DELTA_MAX as u32);
+    for e in cur {
+        w.entity(e, held.iter().find(|b| b.id == e.id));
+    }
+    for &id in removed {
+        w.remove(id);
+    }
+    let n = w.finish().unwrap();
+    buf.truncate(n);
+    buf
+}
+
+#[test]
+fn the_replica_interpolates_between_frames_and_drops_removed_ids() {
+    let mut r = ZReplica::new();
+    r.reset((-100, -100));
+    let a0 = entity(5, 64 * 10, 64 * 20);
+    let b0 = entity(300, 64 * 50, 64 * 50);
+    r.apply_delta(&delta_msg(10, &[a0, b0], &[], &[])).unwrap();
+    let mut a1 = a0;
+    a1.x += 64 * 2;
+    r.apply_delta(&delta_msg(11, &[a1], &[a0, b0], &[300]))
+        .unwrap();
+    assert_eq!(r.newest_tick(), Some(11));
+    assert_eq!(r.get(5), Some(&a1));
+    assert_eq!(r.get(300), None);
+
+    // Half way between tick 10 and 11: x = 10 + 1 world units, minus the origin.
+    let views = r.sample(10.5);
+    assert_eq!(views.len(), 1);
+    assert!((views[0].x - (11.0 - 100.0)).abs() < 1e-4, "{:?}", views[0]);
+    assert!((views[0].z - (20.0 - 100.0)).abs() < 1e-4);
+    // Before the oldest frame: clamped to it.
+    let x = r.sample(0.0)[0].x;
+    assert!((x - (10.0 - 100.0)).abs() < 1e-4, "{x}");
+
+    // An old or repeated tick is refused and changes nothing.
+    assert!(r.apply_delta(&delta_msg(11, &[a0], &[a1], &[])).is_err());
+    assert_eq!(r.get(5), Some(&a1));
+    // Info matches only the generation held.
+    let mut buf = [0u8; ENTITY_INFO_MAX];
+    let mut w = EntityInfoWriter::new(&mut buf);
+    w.push(&EntityInfo {
+        id: 5,
+        generation: 1,
+        kind: 1,
+        level: 4,
+        ..EntityInfo::default()
+    });
+    let n = w.finish().unwrap();
+    assert_eq!(r.apply_info(&buf[..n]).unwrap(), 1);
+    assert_eq!(r.info(5).map(|i| i.level), Some(4));
+    let mut reborn = a1;
+    reborn.generation = 2;
+    r.apply_delta(&delta_msg(12, &[reborn], &[a1], &[]))
+        .unwrap();
+    assert!(r.info(5).is_none());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Loopback
+
+fn content() -> &'static Content {
+    static CONTENT: OnceLock<Content> = OnceLock::new();
+    CONTENT.get_or_init(|| {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../content/gen/content.bin"
+        );
+        let bytes = std::fs::read(path)
+            .expect("content/gen/content.bin missing; run `pnpm generate:content` first");
+        Content::decode(&bytes).expect("valid content.bin")
+    })
+}
+
+fn db() -> &'static ContentDb {
+    &content().db
+}
+
+/// Open ground in `ow:0:0` with room to walk east.
+fn spawn(t: &ZoneTerrain) -> (f32, f32) {
+    for r in 0..200 {
+        for k in 0..8 {
+            let x = (k as f32 - 4.0) * r as f32 * 0.5;
+            let z = r as f32 * 0.5;
+            if (-3..=12).all(|i| (-3..=3).all(|j| t.is_walkable(x + i as f32, z + j as f32))) {
+                return (x, z);
+            }
+        }
+    }
+    panic!("no open ground");
+}
+
+const TICKS: usize = 64;
+
+/// The server half: a zone, one avatar, its sync state and the input ring.
+struct Server {
+    world: ZoneWorld,
+    frame: ZoneFrame,
+    encoder: ZoneEncoder,
+    sync: ZoneClientSync,
+    slot: u16,
+    inputs: [(u32, InputFrame); TICKS],
+    last: InputFrame,
+    newest_input: u32,
+    owner: OwnerState,
+    buf: Vec<u8>,
+    cmds: Vec<ZoneCommand>,
+}
+
+impl Server {
+    fn new() -> Self {
+        let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+        let (x, z) = spawn(&terrain);
+        let (w, d) = terrain.collision().dimensions();
+        let mut world = ZoneWorld::new(
+            ZoneConfig {
+                max_avatars: 4,
+                ..ZoneConfig::overworld(7)
+            },
+            db(),
+            terrain,
+        )
+        .unwrap();
+        let cid = ClassId(db().classes.find("warrior").unwrap_or(0) as u16);
+        let mut uid = 1;
+        let sheet = CharacterSheet::new_starter(db(), cid, &mut Pcg32::new(3, 1), &mut uid);
+        let slot = world.join_avatar(&sheet, x, z).unwrap();
+        let cfg = ZoneSyncConfig {
+            zone_size: w.max(d) as f32,
+            ..ZoneSyncConfig::default()
+        };
+        let mut frame = ZoneFrame::new();
+        frame.bump_avatar(slot);
+        frame.set_avatar_ident(slot, b"Wren", 0);
+        Self {
+            world,
+            frame,
+            encoder: ZoneEncoder::new(cfg),
+            sync: ZoneClientSync::new(&cfg),
+            slot,
+            inputs: [(0, InputFrame::default()); TICKS],
+            last: InputFrame::default(),
+            newest_input: 0,
+            owner: OwnerState::default(),
+            buf: vec![0; ZONE_DELTA_MAX + ENTITY_INFO_MAX],
+            cmds: Vec::with_capacity(4),
+        }
+    }
+
+    fn welcome(&mut self) -> Vec<u8> {
+        let t = self.world.tick_count() as u32;
+        self.frame.fill(&self.world);
+        let own_id = avatar_wire(self.slot);
+        let terrain = self.world.terrain();
+        let (zx, zz) = terrain.zone_coords();
+        let w = ZoneWelcome {
+            proto: ZONE_PROTO_VERSION,
+            session: 1,
+            instance: 2,
+            mode: 5,
+            channel: 0,
+            own_id,
+            own_gen: self.frame.get(own_id).map_or(0, |e| e.generation),
+            world_seed: terrain.seed(),
+            terrain: TerrainKey::Overworld { zx, zz },
+            origin: terrain.origin(),
+            tick_hz: self.world.config().tick_hz,
+            server_tick: t,
+            unix_ms: 0,
+            input_redundancy: 2,
+            content_hash: content().hash,
+        };
+        let mut b = vec![0; MsgTag::ZoneWelcome.max_size()];
+        let n = encode_control(&w, &mut b).unwrap();
+        b.truncate(n);
+        b
+    }
+
+    /// Takes the client's outgoing messages (`u16` length + message).
+    fn receive(&mut self, mut out: &[u8]) {
+        while out.len() >= 2 {
+            let n = usize::from(u16::from_le_bytes([out[0], out[1]]));
+            let msg = &out[2..2 + n];
+            out = &out[2 + n..];
+            if peek_tag(msg) != Ok(MsgTag::Input) {
+                continue;
+            }
+            let pk = decode_input(msg, 0).unwrap();
+            self.newest_input = self.newest_input.max(pk.newest_tick);
+            for (k, f) in pk.frames[..usize::from(pk.count)].iter().enumerate() {
+                let t = pk.newest_tick - k as u32;
+                self.inputs[t as usize % TICKS] = (t, *f);
+            }
+        }
+    }
+
+    /// One tick, then each message for the client to `deliver`.
+    fn tick(&mut self, mut deliver: impl FnMut(&[u8])) -> u32 {
+        let t = self.world.tick_count() as u32 + 1;
+        let (at, f) = self.inputs[t as usize % TICKS];
+        let f = if at == t { f } else { self.last };
+        self.last = f;
+        self.cmds.clear();
+        self.cmds.push(ZoneCommand {
+            avatar: self.slot,
+            kind: ZoneCommandKind::Input(zone_input(&f)),
+        });
+        self.world.apply(&self.cmds);
+        self.world.tick();
+        self.frame.fill(&self.world);
+        self.encoder.prepare(&self.frame, self.world.events());
+        let own = avatar_wire(self.slot);
+        let h = DeltaHeader {
+            tick: t,
+            ack_input_tick: self.newest_input,
+            lead_100us: ((self.newest_input as i32 - t as i32) * 500) as i16,
+            own_id: own,
+            count: 0,
+        };
+        let n = self
+            .encoder
+            .encode(&self.frame, &mut self.sync, self.slot, &h, &mut self.buf)
+            .unwrap();
+        self.sync.commit();
+        deliver(&self.buf[..n]);
+        if let Some((n, covered)) =
+            self.encoder
+                .encode_info(&self.frame, &self.world, &self.sync, &mut self.buf)
+        {
+            if n > 0 {
+                deliver(&self.buf[..n]);
+            }
+            self.sync.info_sent(covered);
+        }
+        if let Some(n) = self
+            .encoder
+            .encode_events(&self.sync, self.slot, &mut self.buf)
+        {
+            deliver(&self.buf[..n]);
+        }
+        let mut cur = OwnerState::default();
+        assert!(cur.fill(&self.world, self.slot));
+        let sections = if t == 1 || self.owner.tick == 0 {
+            owner_sections::ALL
+        } else {
+            cur.changed(&self.owner)
+        };
+        if sections != 0 {
+            let n = cur.encode(sections, &mut self.buf).unwrap();
+            deliver(&self.buf[..n]);
+            self.owner = cur;
+        }
+        t
+    }
+}
+
+/// Runs `n` ticks of client and server in step (50 ms each), the client holding `stick`.
+fn run(s: &mut Server, c: &mut ZoneClient, now: &mut u64, n: u32, stick: i16) {
+    let input = InputFrame {
+        buttons: 0,
+        move_x: stick,
+        move_y: 0,
+        aim: 0,
+    };
+    for _ in 0..n {
+        *now += 50_000;
+        c.advance(*now, input);
+        s.receive(c.outgoing());
+        c.clear_outgoing();
+        s.tick(|m| c.on_message(m, *now).unwrap());
+        // The replica holds exactly what the server's sync state holds.
+        c.sample();
+        for v in c.replica().views() {
+            assert_eq!(c.replica().get(v.id), s.sync.holds(v.id), "id {}", v.id);
+        }
+    }
+}
+
+#[test]
+fn server_to_client_loopback_replicates_predicts_and_does_not_allocate() {
+    let mut s = Server::new();
+    let mut c = ZoneClient::new(content().hash);
+    assert_eq!(c.fingerprint(), zone_fingerprint(content().hash));
+    let mut now = 1_000_000;
+    c.hello(b"ticket", now);
+    assert_eq!(c.state(), &ZoneClientState::AwaitWelcome);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    assert_eq!(c.state(), &ZoneClientState::Running);
+    let own = avatar_wire(s.slot);
+
+    // Standing still, then walking east.
+    run(&mut s, &mut c, &mut now, 20, 0);
+    assert!(c.predictor().started());
+    assert!(c.owner().max_hp > 0.0 && c.owner().move_speed > 0.0);
+    let info = c.replica().info(own).copied().expect("own EntityInfo");
+    assert_eq!(info.name(), b"Wren");
+    let x0 = c.replica().get(own).map(|e| e.x).unwrap();
+    run(&mut s, &mut c, &mut now, 20, i16::MAX);
+    let x1 = c.replica().get(own).map(|e| e.x).unwrap();
+    assert!(x1 > x0 + 64 * 3, "walked east: {x0} → {x1}");
+
+    // The prediction runs the server's rules on the same inputs: what it shows agrees with
+    // the server (ahead by the lead), and no correction was needed.
+    let q = *c.replica().quant();
+    let server_x = q.world(x1, 0);
+    let (px, _, _) = c.predictor().drawn();
+    assert!(px >= server_x - 0.05, "predicted {px}, server {server_x}");
+    assert!(px - server_x < 8.0, "predicted {px}, server {server_x}");
+    assert_eq!(c.stats().corrections, 0, "{:?}", c.stats());
+    assert!(c.stats().entities > 0);
+
+    // Steady state allocates nothing on either side.
+    let alloc = measure(|| run(&mut s, &mut c, &mut now, 40, i16::MIN));
+    assert_eq!(alloc.count_total, 0, "{alloc:?}");
+    assert_eq!(c.state(), &ZoneClientState::Running);
+}
+
+/// P17 and P20 actions ride the zone `Action` message: they fit its size, round-trip, and map to
+/// the sim's `ProgressOp` and `TradeOp` (wire ids become slots; bad ones are refused).
+#[test]
+fn trade_and_progress_actions_round_trip_and_map() {
+    use rb_sim_netcode::decode_control;
+    use rb_sim_netcode::zone::{
+        Action, ActionCode, ActionOp, NPC_BASE, ProgressAction, TradeAction, action_command,
+    };
+    use rb_sim_world::zone::ProgressOp;
+    use rb_sim_world::zone::systems::trade::TradeOp;
+
+    let server = Server::new();
+    let w = &server.world;
+    let ops = [
+        ActionOp::Trade(TradeAction::Open { with: 3 }),
+        ActionOp::Trade(TradeAction::Gold { amount: u32::MAX }),
+        ActionOp::Trade(TradeAction::Confirm),
+        ActionOp::Progress(ProgressAction::SetBar {
+            slot: 5,
+            skill: Some(u16::MAX - 1),
+        }),
+        ActionOp::Progress(ProgressAction::SpendStat { attr: 0, points: 3 }),
+        ActionOp::Progress(ProgressAction::RespecMastery { npc: NPC_BASE + 1 }),
+        ActionOp::Progress(ProgressAction::Meditate { on: true }),
+    ];
+    let mut buf = [0u8; 256];
+    for (k, op) in ops.iter().enumerate() {
+        let a = Action {
+            seq: k as u16,
+            op: *op,
+        };
+        let n = encode_control(&a, &mut buf).unwrap();
+        assert!(n <= MsgTag::Action.max_size(), "{op:?}: {n} bytes");
+        assert_eq!(decode_control::<Action>(&buf[..n]).unwrap(), a);
+    }
+    let cmd = |op| action_command(&op, w);
+    assert!(matches!(
+        cmd(ops[0]),
+        Ok(ZoneCommandKind::Trade(TradeOp::Open { with: 3 }))
+    ));
+    assert!(matches!(
+        cmd(ops[5]),
+        Ok(ZoneCommandKind::Progress(ProgressOp::RespecMastery {
+            npc: 1
+        }))
+    ));
+    assert!(matches!(
+        cmd(ops[6]),
+        Ok(ZoneCommandKind::Progress(ProgressOp::Meditate { on: true }))
+    ));
+    // A monster's wire id is not a trade partner; an unknown attribute is invalid.
+    assert_eq!(
+        cmd(ActionOp::Trade(TradeAction::Open { with: 200 })).err(),
+        Some(ActionCode::Invalid)
+    );
+    assert_eq!(
+        cmd(ActionOp::Progress(ProgressAction::SpendStat {
+            attr: 200,
+            points: 1
+        }))
+        .err(),
+        Some(ActionCode::Invalid)
+    );
+    assert_eq!(
+        cmd(ActionOp::Progress(ProgressAction::RespecStats { npc: 5 })).err(),
+        Some(ActionCode::Invalid)
+    );
+}

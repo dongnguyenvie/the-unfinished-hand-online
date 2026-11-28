@@ -38,6 +38,16 @@ function player(): BufferGeometry {
   return merge([body, nose]);
 }
 
+/** Zone avatar or monster: a capsule-ish body with a nose along +x (P11 replaces these with the
+ *  pencil look's models). */
+function zoneBody(radius: number, height: number): BufferGeometry {
+  const body = new CylinderGeometry(radius, radius, height, 10, 1, false).translate(0, height / 2, 0);
+  const nose = new ConeGeometry(radius * 0.44, radius, 6)
+    .rotateZ(-Math.PI / 2)
+    .translate(radius * 1.24, height * 0.6, 0);
+  return merge([body, nose]);
+}
+
 export function geometryFor(kind: number): BufferGeometry {
   switch (kind) {
     case Kind.Player:
@@ -52,6 +62,18 @@ export function geometryFor(kind: number): BufferGeometry {
       return new BoxGeometry(0.6, 0.6, 0.6).translate(0, 0.3, 0);
     case Kind.DecoCrystal:
       return new OctahedronGeometry(0.35, 0).scale(1, 1.6, 1).translate(0, 0.55, 0);
+    case Kind.ZoneAvatar:
+      return zoneBody(0.5, 1.8);
+    case Kind.ZoneMonster:
+      return zoneBody(0.6, 1.4);
+    case Kind.ZoneNpc:
+      return new CylinderGeometry(0.45, 0.55, 1.8, 8).translate(0, 0.9, 0);
+    case Kind.ZoneDrop:
+      return new OctahedronGeometry(0.3, 0).translate(0, 0.35, 0);
+    case Kind.ZoneMissile:
+      return new IcosahedronGeometry(0.25, 0).translate(0, 1, 0);
+    case Kind.ZoneArea:
+      return new CylinderGeometry(2, 2, 0.08, 16).translate(0, 0.04, 0);
     default:
       return new BoxGeometry(0.3, 0.3, 0.3);
   }
