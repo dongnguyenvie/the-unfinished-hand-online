@@ -18,6 +18,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
+use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
 use crate::zone::systems::{ai, combat, movement, respawn, spawner, specials, status};
 use crate::zone::terrain::ZoneTerrain;
@@ -145,6 +146,17 @@ pub enum ZoneEventKind {
     Attuned = 14,
     /// Hazard pool full: a cloud or shot was dropped.
     HazardDropped = 15,
+    // 32 and up: skills (16..32 are left for the systems before them).
+    /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
+    SkillCast = 32,
+    /// Avatar `actor` evaded toward `a, b`.
+    Evade = 33,
+    /// Avatar `actor` drank tonic `value` ([`Tonic`] index).
+    Tonic = 34,
+    /// A blow of avatar `actor` over radius `a` at `x, z`; `value` is the element index.
+    Blast = 35,
+    /// Avatar `actor` arced from `x, z` to `a, b`; `other` is the monster or `NONE`.
+    Chain = 36,
 }
 
 pub mod event_flags {
@@ -276,6 +288,12 @@ pub enum ZoneCommandKind {
     },
     /// Drop the target and the stick.
     Stop,
+    /// Cast a bar slot; an enemy skill out of reach walks to its target first.
+    Cast(CastRequest),
+    /// Dash toward `dir_x, dir_z`; both 0 evades the way the avatar faces.
+    Evade { dir_x: f32, dir_z: f32 },
+    /// Drink a tonic.
+    Tonic(Tonic),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -309,11 +327,7 @@ pub(crate) struct StatusKeys {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ParamKeys {
-    pub coef: ParamId,
-    pub generate: ParamId,
-    pub cast_time: ParamId,
     pub reach: ParamId,
-    pub hit_at: ParamId,
     pub knock: ParamId,
     pub pull: ParamId,
     pub gen_per_hit: ParamId,
@@ -401,11 +415,7 @@ impl Keys {
             warded: status_key(db, "warded")?,
         };
         let p = ParamKeys {
-            coef: param_key(db, "coef"),
-            generate: param_key(db, "generate"),
-            cast_time: param_key(db, "castTime"),
             reach: param_key(db, "reach"),
-            hit_at: param_key(db, "hitAt"),
             knock: param_key(db, "knock"),
             pull: param_key(db, "pull"),
             gen_per_hit: param_key(db, "genPerHit"),
@@ -570,6 +580,7 @@ pub struct ZoneWorld {
     pub(crate) rng_combat: Pcg32,
     pub(crate) rng_spawn: Pcg32,
     pub(crate) spawner: SpawnerState,
+    pub(crate) skills: Skills,
 }
 
 impl ZoneWorld {
@@ -648,6 +659,7 @@ impl ZoneWorld {
         hazards.list.clear();
 
         let spawner = SpawnerState::new(db, &cfg, &terrain);
+        let skills = Skills::new(db, na)?;
         let scales = Scales::resolve(db, cfg.difficulty);
         let mut w = Self {
             db,
@@ -670,6 +682,7 @@ impl ZoneWorld {
             rng_combat: Pcg32::new(cfg.seed, stream::COMBAT),
             rng_spawn: Pcg32::new(cfg.seed, stream::SPAWN),
             spawner,
+            skills,
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -700,6 +713,7 @@ impl ZoneWorld {
         a.count += 1;
         combat::recompile(self, slot, true);
         respawn::fill_up(self, slot);
+        skills::join(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -741,6 +755,7 @@ impl ZoneWorld {
         }
         self.avatars.used[i] = false;
         self.avatars.count -= 1;
+        skills::leave(self, slot);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -811,12 +826,14 @@ impl ZoneWorld {
                         let act = &mut self.avatars.act[i];
                         act.target = Some(t);
                         act.pursue = pursue;
+                        skills::clear_queue(self, i);
                     }
                     Some(_) => {}
                     None => {
                         let act = &mut self.avatars.act[i];
                         act.target = None;
                         act.pursue = false;
+                        skills::clear_queue(self, i);
                     }
                 },
                 ZoneCommandKind::Stop => {
@@ -824,17 +841,25 @@ impl ZoneWorld {
                     act.input = InputFrame::default();
                     act.target = None;
                     act.pursue = false;
+                    skills::clear_queue(self, i);
                 }
+                ZoneCommandKind::Cast(req) => skills::want_cast(self, i, req),
+                ZoneCommandKind::Evade { dir_x, dir_z } => {
+                    skills::want_evade(self, i, dir_x, dir_z);
+                }
+                ZoneCommandKind::Tonic(tonic) => skills::want_tonic(self, i, tonic),
             }
         }
     }
 
-    /// Runs one tick (§8.3). P6 and P7 add skills, loot, hazards, quests, pvp and zones.
+    /// Runs one tick (§8.3). P7 and later add loot, hazards, quests, pvp and zones.
     pub fn tick(&mut self) {
         self.events.clear();
+        skills::run_actions(self);
         movement::run(self);
         ai::run(self);
         specials::run_hazards(self);
+        skills::run(self);
         combat::run(self);
         status::run(self);
         spawner::run(self);
@@ -990,6 +1015,7 @@ impl ZoneWorld {
             h.f32(z.z);
             h.f32(z.left);
         }
+        self.skills.hash(&mut h, &self.avatars.used);
         h.u32(self.npcs.list.len() as u32);
         h.finish()
     }
