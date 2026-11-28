@@ -4265,6 +4265,7 @@ dependencies = [
  "rb_game_ticket",
  "rb_infra_cache",
  "rb_infra_pubsub",
+ "rb_infra_queue",
  "rb_kernel_core",
  "rb_kernel_db",
  "rb_kernel_http",

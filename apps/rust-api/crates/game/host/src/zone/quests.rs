@@ -7,13 +7,18 @@
 //! a bounty's fill (target, site, need, xp and gold as 16-bit halves) and the chosen branch;
 //! an active quest's `available_unix_ms` is its fail time.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use rb_game_ticket::mmo::{CharacterDto, QuestDto, QuestState};
+use rb_game_room::zone::ZoneStateRecord;
+use rb_game_ticket::mmo::{CharacterDto, JourneyDto, QuestDto, QuestState, ZoneStateDto};
 use rb_sim_content::ContentDb;
-use rb_sim_content::quests::MAX_FLAGS;
+use rb_sim_content::quests::{MAX_COUNTERS, MAX_FLAGS, MAX_TITLES};
+use rb_sim_content::world::FlagScope;
 use rb_sim_world::zone::NONE;
-use rb_sim_world::zone::systems::quests::{Fill, QUEST_SLOTS, QuestLog, QuestSlot, SlotState};
+use rb_sim_world::zone::systems::quests::{
+    Fill, QUEST_SLOTS, QuestLog, QuestSlot, SlotState, WorldState, world_counter_ids,
+    world_flag_ids,
+};
 
 /// `QuestDto.stage` bit of a quest every stage of which is done (it waits for its turn-in).
 pub(crate) const READY_BIT: u16 = 0x8000;
@@ -124,9 +129,27 @@ pub(crate) fn log_of(c: &CharacterDto, db: &ContentDb) -> QuestLog {
         }
     }
     log.house = st.faction.map_or(NONE, u16::from);
+    log.rep = c.reputation;
     log.pk_points = st.pk_points;
+    log.guild_rank = c.guild_rank;
     log.realm = c.realm;
     log.world_tier = st.world_tier;
+    log.bounties_done = st.journey.bounties_done;
+    for (key, &(val, period)) in &st.journey.counters {
+        if let Some(i) = db.counters.find(key)
+            && i < MAX_COUNTERS
+        {
+            log.counters[i] = val;
+            log.counter_period[i] = period;
+        }
+    }
+    for key in &st.journey.titles {
+        if let Some(i) = db.titles.find(key)
+            && i < MAX_TITLES
+        {
+            log.titles.set(i);
+        }
+    }
     let id = super::convert::parse_id(&c.character_id).unwrap_or([0; 16]);
     log.seed = u64::from_le_bytes([id[0], id[1], id[2], id[3], id[4], id[5], id[6], id[7]]);
     log
@@ -249,4 +272,192 @@ pub(crate) fn flag_bytes(log: &QuestLog, db: &ContentDb) -> Vec<u8> {
         out.pop();
     }
     out
+}
+
+/// Writes quest counters, earned titles and bounty tally into `out` while keeping unknown keys
+/// from `prior` (M5).
+pub(crate) fn write_journey(
+    log: &QuestLog,
+    prior: &JourneyDto,
+    out: &mut JourneyDto,
+    db: &ContentDb,
+) {
+    out.bounties_done = log.bounties_done;
+    let mut counters = BTreeMap::new();
+    for (k, &v) in &prior.counters {
+        if db.counters.find(k).is_none() {
+            counters.insert(k.clone(), v);
+        }
+    }
+    for i in 0..db.counters.len().min(MAX_COUNTERS) {
+        if let Some(d) = db.counters.get(i)
+            && d.scope != FlagScope::World
+            && log.counters[i] > 0
+        {
+            counters.insert(d.key.clone(), (log.counters[i], log.counter_period[i]));
+        }
+    }
+    out.counters = counters;
+
+    let mut titles = Vec::new();
+    for i in 0..db.titles.len().min(MAX_TITLES) {
+        if log.titles.has(i)
+            && let Some(d) = db.titles.get(i)
+        {
+            titles.push(d.key.clone());
+        }
+    }
+    for k in &prior.titles {
+        if db.titles.find(k).is_none() && !titles.contains(k) {
+            titles.push(k.clone());
+        }
+    }
+    out.titles = titles;
+}
+
+/// Builds the room's [`ZoneStateRecord`] from a stored [`ZoneStateDto`] (P23). A key this
+/// build does not know, or that is no longer world-scoped, is skipped.
+pub(crate) fn zone_state_record(dto: &ZoneStateDto, db: &ContentDb) -> ZoneStateRecord {
+    let mut world = WorldState::default();
+    for (n, id) in world_flag_ids(db).enumerate() {
+        if db
+            .flags
+            .get(id)
+            .is_some_and(|d| dto.world_flags.contains(&d.key))
+        {
+            world.flags |= 1 << n;
+        }
+    }
+    for (n, id) in world_counter_ids(db).enumerate() {
+        if let Some(&(value, period)) = db
+            .counters
+            .get(id)
+            .and_then(|d| dto.world_counters.get(&d.key))
+        {
+            world.counters[n] = value;
+            world.periods[n] = period;
+        }
+    }
+    ZoneStateRecord {
+        epoch: dto.epoch,
+        owner_house: dto.owner_house,
+        war_score: dto.war_score,
+        flags: dto.flags,
+        world,
+    }
+}
+
+/// Builds the stored [`ZoneStateDto`] from the room's [`ZoneStateRecord`] (P23).
+pub(crate) fn zone_state_dto(
+    zone_key: &str,
+    realm: u16,
+    state: &ZoneStateRecord,
+    seq: u64,
+    db: &ContentDb,
+) -> ZoneStateDto {
+    let world_flags = world_flag_ids(db)
+        .enumerate()
+        .filter(|(n, _)| state.world.flags & (1 << n) != 0)
+        .filter_map(|(_, id)| db.flags.get(id).map(|d| d.key.clone()))
+        .collect();
+    let world_counters = world_counter_ids(db)
+        .enumerate()
+        .filter(|(n, _)| state.world.counters[*n] > 0)
+        .filter_map(|(n, id)| {
+            let value = (state.world.counters[n], state.world.periods[n]);
+            db.counters.get(id).map(|d| (d.key.clone(), value))
+        })
+        .collect();
+    ZoneStateDto {
+        zone_key: zone_key.to_owned(),
+        realm,
+        epoch: state.epoch,
+        seq,
+        owner_house: state.owner_house,
+        war_score: state.war_score,
+        flags: state.flags,
+        world_flags,
+        world_counters,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use rb_sim_content::Content;
+    use rb_sim_content::world::CounterReset;
+
+    use super::*;
+
+    fn content() -> Content {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../content/gen/content.bin"
+        );
+        Content::decode(&std::fs::read(path).expect("run `pnpm generate` first")).unwrap()
+    }
+
+    /// A daily counter and a title survive the journey record (P23): the same day it reads
+    /// back, after 00:00 UTC it reads 0. Keys this build does not know are kept (M5).
+    #[test]
+    fn counters_and_titles_survive_a_save_and_the_daily_reset() {
+        const DAY_MS: u64 = 86_400_000;
+        let content = content();
+        let db = &content.db;
+        let kit = db.counters.find("mottram_kit_today").unwrap();
+        let title = db.titles.find("errand_runner").unwrap();
+        let noon = 20_005 * DAY_MS + DAY_MS / 2;
+        let mut log = QuestLog::new();
+        log.counter_add(kit, 1, CounterReset::Daily, 1, noon);
+        log.titles.set(title);
+
+        let mut prior = JourneyDto::default();
+        prior.counters.insert("a_later_counter".into(), (4, 7));
+        prior.titles.push("a_later_title".into());
+        let mut saved = JourneyDto::default();
+        write_journey(&log, &prior, &mut saved, db);
+        assert_eq!(saved.counters["a_later_counter"], (4, 7));
+        assert_eq!(saved.titles, ["errand_runner", "a_later_title"]);
+
+        let (value, period) = saved.counters["mottram_kit_today"];
+        let mut loaded = QuestLog::new();
+        loaded.counters[kit] = value;
+        loaded.counter_period[kit] = period;
+        assert_eq!(loaded.counter(kit, CounterReset::Daily, noon), 1);
+        let next_day = 20_006 * DAY_MS;
+        assert_eq!(loaded.counter(kit, CounterReset::Daily, next_day - 1), 1);
+        assert_eq!(loaded.counter(kit, CounterReset::Daily, next_day), 0);
+    }
+
+    /// World flags and counters go to the zone state by key and come back (§5.4); character
+    /// flags and counters never do.
+    #[test]
+    fn the_zone_state_keeps_world_flags_and_counters_by_key() {
+        let content = content();
+        let db = &content.db;
+        let wall = db.flags.find("wall_held").unwrap();
+        let spills = db.counters.find("open_spills").unwrap();
+        let wall_bit = world_flag_ids(db).position(|i| i == wall).unwrap();
+        let spill_slot = world_counter_ids(db).position(|i| i == spills).unwrap();
+        let mut record = ZoneStateRecord {
+            epoch: 3,
+            ..ZoneStateRecord::default()
+        };
+        record.world.flags = 1 << wall_bit;
+        record.world.counters[spill_slot] = 9;
+
+        let dto = zone_state_dto("ow:0:-1", 0, &record, 2, db);
+        assert_eq!(dto.world_flags, ["wall_held"]);
+        assert_eq!(
+            dto.world_counters.keys().collect::<Vec<_>>(),
+            ["open_spills"]
+        );
+        assert_eq!(zone_state_record(&dto, db), record);
+
+        // A key from another build, or a character flag, is not loaded.
+        let mut other = dto.clone();
+        other.world_flags = vec!["gone".into(), "met_the_clerk".into()];
+        assert_eq!(zone_state_record(&other, db).world.flags, 0);
+    }
 }

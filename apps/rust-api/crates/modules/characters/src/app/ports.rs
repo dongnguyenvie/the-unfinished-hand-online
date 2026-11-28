@@ -250,7 +250,7 @@ pub trait Presence: Send + Sync {
     async fn online(&self, character: Uuid) -> Result<bool, AppError>;
 }
 
-/// Party and guild membership for zone lease (`rb_mod_social`, P13).
+/// Party, guild and house reputation access for zone lease and saves (`rb_mod_social`, P13/P23).
 #[async_trait]
 pub trait SocialMembership: Send + Sync {
     async fn membership(
@@ -258,6 +258,16 @@ pub trait SocialMembership: Send + Sync {
         conn: Conn<'_>,
         character_id: Uuid,
     ) -> Result<rb_mod_social_port::CharacterSocial, AppError>;
+
+    async fn set_reputation(
+        &self,
+        _tx: &mut Tx<'_>,
+        _character_id: Uuid,
+        _reputation: i32,
+        _now: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        Ok(())
+    }
 }
 
 /// Default no-op social membership when `characters` is constructed standalone.

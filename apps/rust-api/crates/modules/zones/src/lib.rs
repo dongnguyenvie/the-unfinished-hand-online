@@ -13,7 +13,9 @@ pub mod infra;
 
 use std::sync::Arc;
 
-use rb_kernel_platform::{Deps, Module, ModuleRouter};
+use rb_game_ticket::mmo::{ZONE_STATE_JOB, ZoneStateDto};
+use rb_infra_queue::{HandlerOptions, JobError};
+use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, QueueError};
 
 use crate::app::{CharacterLeases, Ports, UseCases};
 
@@ -85,5 +87,24 @@ impl Module for ZonesModule {
 
     fn router(&self) -> ModuleRouter {
         http::router(self.cases.clone())
+    }
+
+    fn jobs(&self, jobs: &mut JobRegistry, _outbox: &dyn EventRouter) -> Result<(), QueueError> {
+        let cases = self.cases.clone();
+        jobs.register_typed(
+            ZONE_STATE_JOB,
+            HandlerOptions::default(),
+            move |state: ZoneStateDto, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .apply_zone_state(&state)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        Ok(())
     }
 }

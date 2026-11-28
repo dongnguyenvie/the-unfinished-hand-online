@@ -54,7 +54,7 @@ pub struct ZoneSpecDto {
     pub tier: u8,
     /// 1.. per `(zone_key, realm, tier)`.
     pub channel: u16,
-    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 5 rift, 6 boss.
+    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 5 rift, 6 boss, 7 event.
     pub kind: u8,
     /// The terrain seed (`MMO_WORLD_SEED`, §5.1); the same for every zone.
     pub world_seed: i32,

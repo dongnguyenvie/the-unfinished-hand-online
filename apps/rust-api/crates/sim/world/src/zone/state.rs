@@ -292,6 +292,7 @@ pub struct MonsterAi {
     pub provoked: bool,
     pub struck: bool,
     pub phase: u8,
+    pub phase_t: f32,
     pub push_x: f32,
     pub push_z: f32,
     pub affix_t: f32,

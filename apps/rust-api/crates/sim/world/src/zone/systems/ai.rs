@@ -3,6 +3,7 @@
 //! table and leash, the basic attack, specials, return home, push and separation.
 
 use rb_sim_content::common::Element;
+use rb_sim_content::items::{BossPhaseDef, MonsterDef, SpecialDef};
 use rb_sim_math::{TAU, cos, exp, len2, sin, sqrt};
 
 use crate::rpg::rng_chance;
@@ -110,6 +111,122 @@ fn go_home(w: &mut ZoneWorld, m: usize) {
     w.monsters.pos[m].lift = 0.0;
 }
 
+/// Active data-driven boss phase (`phases[phase - 1]`), if any (§8.4, §14.4).
+#[inline]
+pub(crate) fn active_phase<'a>(
+    w: &ZoneWorld,
+    m: usize,
+    def: &'a MonsterDef,
+) -> Option<&'a BossPhaseDef> {
+    let p = w.monsters.ai[m].phase;
+    if p == 0 {
+        None
+    } else {
+        def.phases.get(usize::from(p - 1))
+    }
+}
+
+#[inline]
+fn active_special<'a>(w: &ZoneWorld, m: usize, def: &'a MonsterDef) -> &'a SpecialDef {
+    active_phase(w, m, def)
+        .and_then(|p| p.special.as_ref())
+        .unwrap_or(&def.special)
+}
+
+fn boss_phases(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
+    let info = w.monsters.info[m];
+    if !info.boss() {
+        return;
+    }
+    if def.phases.is_empty() {
+        if w.monsters.ai[m].phase == 0 {
+            let l = w.monsters.life[m];
+            if l.hp < l.max_hp * 0.5 {
+                w.monsters.ai[m].phase = 1;
+                let p = w.monsters.pos[m];
+                w.events
+                    .push(ZoneEvent::new(ZoneEventKind::Enraged, m as u16, NONE).at(p.x, p.z));
+                spawner::summon_around(w, m, 3);
+            }
+        }
+        return;
+    }
+    if w.monsters.ai[m].phase > 0
+        && matches!(
+            w.monsters.ai[m].state,
+            AiState::Chase | AiState::Attack | AiState::Special
+        )
+    {
+        w.monsters.ai[m].phase_t += w.dt;
+    }
+    while usize::from(w.monsters.ai[m].phase) < def.phases.len() {
+        let idx = usize::from(w.monsters.ai[m].phase);
+        let ph = &def.phases[idx];
+        let l = w.monsters.life[m];
+        if l.hp > l.max_hp * ph.hp_pct {
+            break;
+        }
+        let next_phase = (idx + 1) as u8;
+        {
+            let ai = &mut w.monsters.ai[m];
+            ai.phase = next_phase;
+            ai.phase_t = 0.0;
+            ai.scd = 0.0;
+            // The new phase may bring another special: one under way is dropped, not
+            // finished as the other kind.
+            if ai.state == AiState::Special {
+                ai.state = AiState::Chase;
+            }
+        }
+        w.monsters.life[m].guard = false;
+        w.monsters.pos[m].lift = 0.0;
+        let p = w.monsters.pos[m];
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::Enraged, m as u16, NONE)
+                .at(p.x, p.z)
+                .value(u32::from(next_phase)),
+        );
+        if let Some(group) = ph.summon {
+            let target = w.monsters.ai[m].target;
+            spawner::spawn_group_owned(
+                w,
+                group.index(),
+                p.x,
+                p.z,
+                info.level,
+                info.personal_to,
+                info.party_to,
+            );
+            if target != NONE {
+                for s in 0..w.monsters.used.len() {
+                    if w.monsters.used[s]
+                        && !w.monsters.life[s].dead
+                        && w.monsters.info[s].group == group.0
+                        && w.monsters.info[s].personal_to == info.personal_to
+                        && w.monsters.ai[s].target == NONE
+                    {
+                        w.monsters.ai[s].provoked = true;
+                        w.monsters.ai[s].state = AiState::Chase;
+                        w.monsters.ai[s].target = target;
+                        w.monsters.threat[s].add(target, 1.0);
+                    }
+                }
+            }
+        }
+        if ph.summon_count > 0 {
+            spawner::summon_around(w, m, u32::from(ph.summon_count));
+        }
+        if ph.hazard_r > 0.0 && ph.hazard_s > 0.0 {
+            let el = ph
+                .hazard_element
+                .or_else(|| ph.special.as_ref().and_then(|s| s.element))
+                .or(def.special.element)
+                .unwrap_or(Element::Poison);
+            specials::cloud(w, m, p.x, p.z, ph.hazard_r, ph.hazard_s, 0.5, 0.45, el);
+        }
+    }
+}
+
 fn step(w: &mut ZoneWorld, m: usize) {
     let dt = w.dt;
     let Some(def) = w.db.monsters.get(w.monsters.info[m].def.index()) else {
@@ -117,16 +234,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
     };
     let info = w.monsters.info[m];
     affixes(w, m);
-    if info.boss() && w.monsters.ai[m].phase == 0 {
-        let l = w.monsters.life[m];
-        if l.hp < l.max_hp * 0.5 {
-            w.monsters.ai[m].phase = 1;
-            let p = w.monsters.pos[m];
-            w.events
-                .push(ZoneEvent::new(ZoneEventKind::Enraged, m as u16, NONE).at(p.x, p.z));
-            spawner::summon_around(w, m, 3);
-        }
-    }
+    boss_phases(w, m, def);
 
     let held = status::stopped(&w.monsters.statuses[m], &w.keys) || w.monsters.ai[m].stun > 0.0;
     {
@@ -135,10 +243,21 @@ fn step(w: &mut ZoneWorld, m: usize) {
         ai.cd -= dt;
         ai.scd -= dt;
     }
-    let phase2 = if w.monsters.ai[m].phase > 0 {
-        1.25
+    let phase2 = if def.phases.is_empty() {
+        if w.monsters.ai[m].phase > 0 {
+            1.25
+        } else {
+            1.0
+        }
     } else {
-        1.0
+        active_phase(w, m, def).map_or(1.0, |p| {
+            p.speed_mul
+                * if p.enrage_s > 0.0 && w.monsters.ai[m].phase_t >= p.enrage_s {
+                    1.5
+                } else {
+                    1.0
+                }
+        })
     };
     let speed =
         def.speed * info.speed_mul * status::speed_mul(&w.monsters.statuses[m], &w.keys) * phase2;
@@ -190,13 +309,13 @@ fn step(w: &mut ZoneWorld, m: usize) {
                         dz = uz * speed * dt;
                     }
                     face = Some((tx, tz, 9.0));
-                    let sp = &def.special;
+                    let sp = active_special(w, m, def);
                     let below = sp.params.get(w.keys.p.below);
                     let l = w.monsters.life[m];
                     let below_ok = below.is_none_or(|b| l.hp < l.max_hp * b);
                     if ai.scd <= 0.0 && to_p >= sp.min && to_p <= sp.max && below_ok {
                         w.monsters.ai[m].state = AiState::Special;
-                        specials::begin(w, m, def);
+                        specials::begin(w, m, sp);
                         dx = 0.0;
                         dz = 0.0;
                     } else if to_p <= reach && ai.cd <= 0.0 {
@@ -245,7 +364,8 @@ fn step(w: &mut ZoneWorld, m: usize) {
                 }
             }
             AiState::Special => {
-                let (sx, sz, done) = specials::update(w, m, def);
+                let sp = active_special(w, m, def);
+                let (sx, sz, done) = specials::update(w, m, sp);
                 dx = sx;
                 dz = sz;
                 if done {
@@ -261,7 +381,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                     if ai.state == AiState::Special {
                         ai.state = AiState::Chase;
                     }
-                    ai.scd = def.special.every * mul * roll;
+                    ai.scd = sp.every * mul * roll;
                     ai.cd = ai.cd.max(0.6);
                     w.monsters.life[m].guard = false;
                     w.monsters.pos[m].lift = 0.0;
@@ -282,6 +402,10 @@ fn step(w: &mut ZoneWorld, m: usize) {
                     ai.state = AiState::Idle;
                     ai.timer = 1.0;
                     ai.going = false;
+                    if !def.phases.is_empty() {
+                        ai.phase = 0;
+                        ai.phase_t = 0.0;
+                    }
                 } else {
                     dx = hx / d * speed * dt;
                     dz = hz / d * speed * dt;

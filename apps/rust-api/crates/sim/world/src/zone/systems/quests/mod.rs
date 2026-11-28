@@ -18,7 +18,10 @@ pub mod log;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::ids::{EventId, ItemBaseId, QuestId, ZoneId};
-use rb_sim_content::quests::{ItemRef, MAX_COUNTERS, ObjectKind};
+use rb_sim_content::quests::{
+    ItemRef, MAX_COUNTERS, MAX_FLAGS, MAX_WORLD_COUNTERS, MAX_WORLD_FLAGS, ObjectKind,
+};
+use rb_sim_content::world::FlagScope;
 use rb_sim_rng::{Pcg32, stream};
 
 use crate::zone::state::NONE;
@@ -273,9 +276,11 @@ pub struct Quests {
     pub(crate) area_local: Vec<u16>,
     pub(crate) sites: Vec<SiteMatch>,
     pub(crate) zone: Option<ZoneId>,
+    pub(crate) event_instance: Option<EventId>,
     pub(crate) world_flags: FlagBits,
     pub(crate) world_counters: [u16; MAX_COUNTERS],
     pub(crate) world_counter_period: [u32; MAX_COUNTERS],
+    pub(crate) world_version: u32,
     pub(crate) runs: Vec<EventRun>,
     pub(crate) requests: Vec<QuestRequest>,
     pub(crate) rng: Pcg32,
@@ -351,9 +356,11 @@ impl Quests {
             area_local: vec![NONE; db.areas.len()],
             sites: areas::site_matches(db),
             zone: None,
+            event_instance: None,
             world_flags: FlagBits::new(),
             world_counters: [0; MAX_COUNTERS],
             world_counter_period: [0; MAX_COUNTERS],
+            world_version: 0,
             runs: Vec::with_capacity(rb_sim_content::quests::MAX_ZONE_EVENTS),
             requests: Vec::with_capacity(MAX_REQUESTS),
             rng: Pcg32::new(cfg.seed, stream::QUEST),
@@ -426,7 +433,9 @@ pub(crate) fn pvp_policy(
         }
         if let Some(d) = w.db.events.get(usize::from(r.event))
             && let Some(p) = d.pvp
-            && areas::contains(w, d.area.0, x, z)
+            // The run's own area in this zone (P23); an event instance has none and is the
+            // event's from wall to wall.
+            && (r.area == NONE || areas::contains(w, r.area, x, z))
         {
             return Some(p);
         }
@@ -445,6 +454,18 @@ pub(crate) fn pvp_policy(
         .zone
         .and_then(|z| w.db.zones.get(z.index()))
         .map(|d| d.pvp)
+}
+
+/// This world is the instance of an `arena` event whose run is on.
+pub(crate) fn arena_instance(w: &ZoneWorld) -> bool {
+    w.quests.event_instance.is_some()
+        && w.quests.runs.iter().any(|r| {
+            r.running
+                && w.db
+                    .events
+                    .get(usize::from(r.event))
+                    .is_some_and(|d| d.pvp == Some(rb_sim_content::common::PvpPolicy::Arena))
+        })
 }
 
 /// Adds `d` PK points to avatar `a` (never below 0) for the PvP system.
@@ -530,9 +551,84 @@ pub(crate) fn latch(w: &mut ZoneWorld, avatar: u16, op: QuestOp) {
 /// world events. Allocation-free after `new` (the tables are sized there).
 pub(crate) fn set_zone(w: &mut ZoneWorld, zone: ZoneId) {
     w.quests.zone = Some(zone);
+    w.quests.event_instance = None;
     areas::resolve(w, zone);
     act::place_npcs(w, zone);
     events::load(w, zone);
+    for a in 0..w.quests.last_pos.len() {
+        w.quests.last_pos[a] = (f32::MAX, f32::MAX);
+    }
+}
+
+/// What a zone saves of its world flags and counters (§5.4). Bit and slot `n` are the `n`-th
+/// world-scoped row of the content table (`world_flag_ids`, `world_counter_ids`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldState {
+    pub flags: u64,
+    pub counters: [u16; MAX_WORLD_COUNTERS],
+    /// The reset period each counter's value belongs to.
+    pub periods: [u32; MAX_WORLD_COUNTERS],
+}
+
+/// The content ids of the world flags, in [`WorldState`] bit order.
+pub fn world_flag_ids(db: &ContentDb) -> impl Iterator<Item = usize> + '_ {
+    db.flags
+        .rows()
+        .iter()
+        .enumerate()
+        .take(MAX_FLAGS)
+        .filter(|(_, f)| f.scope == FlagScope::World)
+        .map(|(i, _)| i)
+        .take(MAX_WORLD_FLAGS)
+}
+
+/// The content ids of the world counters, in [`WorldState`] slot order.
+pub fn world_counter_ids(db: &ContentDb) -> impl Iterator<Item = usize> + '_ {
+    db.counters
+        .rows()
+        .iter()
+        .enumerate()
+        .take(MAX_COUNTERS)
+        .filter(|(_, c)| c.scope == FlagScope::World)
+        .map(|(i, _)| i)
+        .take(MAX_WORLD_COUNTERS)
+}
+
+pub(crate) fn world_state(w: &ZoneWorld) -> WorldState {
+    let mut s = WorldState::default();
+    for (n, f) in world_flag_ids(w.db).enumerate() {
+        if w.quests.world_flags.has(f) {
+            s.flags |= 1 << n;
+        }
+    }
+    for (n, c) in world_counter_ids(w.db).enumerate() {
+        s.counters[n] = w.quests.world_counters[c];
+        s.periods[n] = w.quests.world_counter_period[c];
+    }
+    s
+}
+
+pub(crate) fn set_world_state(w: &mut ZoneWorld, s: &WorldState) {
+    for (n, f) in world_flag_ids(w.db).enumerate() {
+        w.quests.world_flags.put(f, s.flags & (1 << n) != 0);
+    }
+    for (n, c) in world_counter_ids(w.db).enumerate() {
+        w.quests.world_counters[c] = s.counters[n];
+        w.quests.world_counter_period[c] = s.periods[n];
+    }
+}
+
+/// Configures this world as an instanced room of event `event` (`ev:<zx>:<zz>:…`, P23): resolves
+/// the site-shaped areas of the event's zone onto the dungeon rooms (circles and rectangles are
+/// overworld coordinates) and arms the one run for minute `opens_min`.
+pub(crate) fn set_event_instance(w: &mut ZoneWorld, event: EventId, opens_min: u32) {
+    let Some(d) = w.db.events.get(event.index()) else {
+        return;
+    };
+    w.quests.zone = Some(d.zone);
+    w.quests.event_instance = Some(event);
+    areas::resolve(w, d.zone);
+    events::load_instance(w, event, opens_min);
     for a in 0..w.quests.last_pos.len() {
         w.quests.last_pos[a] = (f32::MAX, f32::MAX);
     }
@@ -619,6 +715,10 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
     }
     for r in &q.runs {
         h.u32(u32::from(r.running) | u32::from(r.stage) << 8);
+    }
+    h.u32(q.world_flags.count());
+    for c in q.world_counters {
+        h.u32(u32::from(c));
     }
     for s in q.rng.state() {
         h.u32(s);

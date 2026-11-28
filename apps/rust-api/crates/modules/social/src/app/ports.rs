@@ -265,6 +265,11 @@ pub trait SocialStore: Send + Sync {
         conn: Conn<'_>,
         character_id: Uuid,
     ) -> Result<Option<Uuid>, DbError>;
+    async fn character_guild_member(
+        &self,
+        conn: Conn<'_>,
+        character_id: Uuid,
+    ) -> Result<Option<(Uuid, i16)>, DbError>;
     async fn insert_guild(&self, tx: &mut Tx<'_>, g: &GuildRow) -> Result<(), DbError>;
     async fn lock_guild(
         &self,
@@ -351,6 +356,13 @@ pub trait SocialStore: Send + Sync {
         points_delta: i64,
         now: DateTime<Utc>,
     ) -> Result<Option<CharacterHouseRow>, DbError>;
+    async fn set_house_reputation(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+        reputation: i32,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError>;
     async fn house_cup_standings(&self, conn: Conn<'_>) -> Result<Vec<HouseCupRow>, DbError>;
 
     // ---- Reports & Sanctions & Chat Log

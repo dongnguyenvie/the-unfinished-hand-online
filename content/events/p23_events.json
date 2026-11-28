@@ -1,0 +1,663 @@
+[
+  {
+    "id": "unfinished_gallery_i",
+    "zone": "hearthmere",
+    "area": "long_gallery_door",
+    "instance": {
+      "theme": 0,
+      "max_players": 10
+    },
+    "gate_s": 300,
+    "schedule": {
+      "every": {
+        "minutes": 120,
+        "offset": 30
+      }
+    },
+    "duration_s": 900,
+    "quest": "unfinished_gallery_i",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 15
+        },
+        {
+          "item_count_ge": {
+            "item": {
+              "material": "gallery_pass_i"
+            },
+            "count": 1
+          }
+        },
+        {
+          "pk_points_le": 0
+        }
+      ]
+    },
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 5
+      },
+      {
+        "on": "damage",
+        "points": 0.01
+      },
+      {
+        "on": "deliver",
+        "points": 500
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "time_left_mul": 0.5,
+        "rewards": [
+          {
+            "xp_pct": 0.12
+          },
+          {
+            "gold": 80
+          }
+        ]
+      },
+      {
+        "min": 450,
+        "time_left_mul": 0.5,
+        "rewards": [
+          {
+            "xp_pct": 0.2
+          },
+          {
+            "gold": 160
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          }
+        ]
+      }
+    ],
+    "pvp": "pve"
+  },
+  {
+    "id": "spill_square_i",
+    "zone": "hearthmere",
+    "area": "spill_square_cellar",
+    "instance": {
+      "theme": 0,
+      "max_players": 15
+    },
+    "gate_s": 300,
+    "schedule": {
+      "every": {
+        "minutes": 120,
+        "offset": 90
+      }
+    },
+    "duration_s": 900,
+    "quest": "spill_square_i",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 15
+        },
+        {
+          "item_count_ge": {
+            "item": {
+              "material": "square_ticket_i"
+            },
+            "count": 1
+          }
+        },
+        {
+          "pk_points_le": 0
+        }
+      ]
+    },
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 4
+      },
+      {
+        "on": "damage",
+        "points": 0.02
+      },
+      {
+        "on": "defend",
+        "points": 1
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "rewards": [
+          {
+            "xp_pct": 0.12
+          },
+          {
+            "gold": 80
+          }
+        ]
+      },
+      {
+        "min": 100,
+        "rank_le": 3,
+        "rewards": [
+          {
+            "xp_pct": 0.16
+          },
+          {
+            "gold": 120
+          },
+          {
+            "roll": {
+              "rarity": "magic"
+            }
+          }
+        ]
+      },
+      {
+        "min": 180,
+        "rank_le": 1,
+        "rewards": [
+          {
+            "xp_pct": 0.2
+          },
+          {
+            "gold": 180
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          }
+        ]
+      }
+    ],
+    "pvp": "pve"
+  },
+  {
+    "id": "the_rub_out",
+    "zone": "hearthmere",
+    "area": "slate_yard_cellar",
+    "instance": {
+      "theme": 1,
+      "max_players": 20
+    },
+    "gate_s": 300,
+    "schedule": {
+      "every": {
+        "minutes": 240,
+        "offset": 60
+      }
+    },
+    "duration_s": 1200,
+    "quest": "the_rub_out",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 20
+        },
+        {
+          "item_count_ge": {
+            "item": {
+              "material": "eraser_stub"
+            },
+            "count": 1
+          }
+        }
+      ]
+    },
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 5
+      },
+      {
+        "on": "player_kill",
+        "points": 40
+      },
+      {
+        "on": "damage",
+        "points": 0.02
+      }
+    ],
+    "tiers": [
+      {
+        "min": 15,
+        "rewards": [
+          {
+            "xp_pct": 0.1
+          },
+          {
+            "gold": 100
+          }
+        ]
+      },
+      {
+        "min": 80,
+        "rank_le": 5,
+        "rewards": [
+          {
+            "xp_pct": 0.14
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          }
+        ]
+      },
+      {
+        "min": 120,
+        "rank_le": 1,
+        "rewards": [
+          {
+            "xp_pct": 0.18
+          },
+          {
+            "roll": {
+              "rarity": "legendary"
+            }
+          },
+          {
+            "title": "last_line"
+          }
+        ]
+      }
+    ],
+    "pvp": "arena"
+  },
+  {
+    "id": "the_gilding",
+    "zone": "kitefield",
+    "area": "kite_gilt_field",
+    "zones": [
+      {
+        "zone": "larkmeadow",
+        "area": "lark_gilt_field"
+      }
+    ],
+    "zone_pick": "all",
+    "schedule": {
+      "every": {
+        "minutes": 720,
+        "offset": 0
+      }
+    },
+    "duration_s": 1200,
+    "quest": "the_gilding",
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 25
+      },
+      {
+        "on": "damage",
+        "points": 0.02
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "rewards": [
+          {
+            "xp_pct": 0.08
+          },
+          {
+            "item": {
+              "item": {
+                "material": "gilt_casket"
+              },
+              "count": 1
+            }
+          }
+        ]
+      },
+      {
+        "min": 75,
+        "rewards": [
+          {
+            "xp_pct": 0.14
+          },
+          {
+            "item": {
+              "item": {
+                "material": "gilt_casket"
+              },
+              "count": 3
+            }
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "scraper_sweep",
+    "zone": "larkmeadow",
+    "area": "lark_sweep_green",
+    "zones": [
+      {
+        "zone": "hoarwood",
+        "area": "hoar_sweep_clearing"
+      }
+    ],
+    "zone_pick": "by_hour",
+    "schedule": {
+      "every": {
+        "minutes": 150,
+        "offset": 0
+      }
+    },
+    "duration_s": 900,
+    "quest": "scraper_sweep",
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 8
+      },
+      {
+        "on": "defend",
+        "points": 1
+      }
+    ],
+    "tiers": [
+      {
+        "min": 30,
+        "rewards": [
+          {
+            "xp_pct": 0.08
+          },
+          {
+            "gold": 60
+          }
+        ]
+      },
+      {
+        "min": 120,
+        "rewards": [
+          {
+            "xp_pct": 0.14
+          },
+          {
+            "gold": 120
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          }
+        ]
+      }
+    ],
+    "pvp": "pve"
+  },
+  {
+    "id": "spill_night",
+    "zone": "larkmeadow",
+    "area": "odette_spill_mouth",
+    "schedule": {
+      "counter": {
+        "counter": "open_spills",
+        "at": 15
+      }
+    },
+    "duration_s": 1200,
+    "quest": "spill_night",
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 10
+      },
+      {
+        "on": "defend",
+        "points": 2
+      },
+      {
+        "on": "damage",
+        "points": 0.02
+      }
+    ],
+    "tiers": [
+      {
+        "min": 40,
+        "rewards": [
+          {
+            "xp_pct": 0.15
+          },
+          {
+            "gold": 120
+          }
+        ]
+      },
+      {
+        "min": 200,
+        "rewards": [
+          {
+            "xp_pct": 0.25
+          },
+          {
+            "gold": 250
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          }
+        ]
+      }
+    ],
+    "success_flag": "spill_night_held",
+    "memory": true
+  },
+  {
+    "id": "oral_exam",
+    "zone": "hearthmere",
+    "area": "town_plaza",
+    "schedule": {
+      "daily": {
+        "at": 660
+      }
+    },
+    "duration_s": 900,
+    "quest": "oral_exam",
+    "requires": {
+      "level_ge": 10
+    },
+    "scoring": [
+      {
+        "on": "objective",
+        "points": 100
+      }
+    ],
+    "tiers": [
+      {
+        "min": 50,
+        "rewards": [
+          {
+            "xp_pct": 0.1
+          },
+          {
+            "gold": 50
+          },
+          {
+            "title": "top_of_the_class"
+          }
+        ]
+      }
+    ],
+    "pvp": "safe"
+  },
+  {
+    "id": "the_wall_holds",
+    "zone": "cinder_wall",
+    "area": "cinder_wall_gate",
+    "schedule": {
+      "weekly": {
+        "day": "sat",
+        "at": 780
+      }
+    },
+    "duration_s": 1800,
+    "quest": "the_wall_holds",
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 6
+      },
+      {
+        "on": "defend",
+        "points": 1
+      },
+      {
+        "on": "damage",
+        "points": 0.02
+      }
+    ],
+    "tiers": [
+      {
+        "min": 50,
+        "rewards": [
+          {
+            "xp_pct": 0.1
+          },
+          {
+            "faction_rep": 25
+          }
+        ]
+      },
+      {
+        "min": 250,
+        "rewards": [
+          {
+            "xp_pct": 0.2
+          },
+          {
+            "faction_rep": 60
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          },
+          {
+            "chance": {
+              "pct": 10,
+              "reward": {
+                "roll": {
+                  "rarity": "legendary"
+                }
+              }
+            }
+          },
+          {
+            "title": "wall_warden"
+          }
+        ]
+      }
+    ],
+    "pvp": "pve",
+    "success_flag": "wall_held",
+    "memory": true
+  },
+  {
+    "id": "grandmother_blot_event",
+    "zone": "shallows",
+    "area": "reed_shallows",
+    "schedule": {
+      "daily": {
+        "at": 960
+      }
+    },
+    "duration_s": 1800,
+    "quest": "grandmother_blot_event",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 15
+        },
+        {
+          "not": {
+            "level_ge": 31
+          }
+        }
+      ]
+    },
+    "scoring": [
+      {
+        "on": "damage",
+        "points": 0.02
+      }
+    ],
+    "tiers": [
+      {
+        "min": 10,
+        "rewards": [
+          {
+            "xp_pct": 0.12
+          },
+          {
+            "gold": 90
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          }
+        ]
+      }
+    ],
+    "pvp": "safe",
+    "success_flag": "blot_felled",
+    "memory": true
+  },
+  {
+    "id": "open_spill",
+    "zone": "larkmeadow",
+    "area": "odette_spill_mouth",
+    "schedule": {
+      "every": {
+        "minutes": 180,
+        "offset": 150
+      }
+    },
+    "duration_s": 900,
+    "quest": "open_spill",
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 10
+      },
+      {
+        "on": "defend",
+        "points": 1
+      },
+      {
+        "on": "damage",
+        "points": 0.01
+      }
+    ],
+    "tiers": [
+      {
+        "min": 30,
+        "rewards": [
+          {
+            "xp_pct": 0.05
+          },
+          {
+            "gold": 40
+          }
+        ]
+      }
+    ],
+    "pvp": "pve"
+  }
+]

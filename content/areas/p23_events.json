@@ -1,0 +1,260 @@
+[
+  {
+    "id": "front_hall",
+    "zone": "hearthmere",
+    "kind": "town",
+    "shape": {
+      "circle": {
+        "x": 10,
+        "z": -6,
+        "r": 10
+      }
+    },
+    "pvp": "safe"
+  },
+  {
+    "id": "ink_post",
+    "zone": "hearthmere",
+    "kind": "town",
+    "shape": {
+      "circle": {
+        "x": -14,
+        "z": -8,
+        "r": 10
+      }
+    },
+    "pvp": "safe"
+  },
+  {
+    "id": "long_gallery_door",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 26,
+        "z": -16,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "gallery_hall",
+    "zone": "hearthmere",
+    "kind": "dungeon",
+    "shape": {
+      "site": {
+        "kind": "shrine",
+        "r": 18
+      }
+    },
+    "pvp": "pve"
+  },
+  {
+    "id": "gallery_boss_room",
+    "zone": "hearthmere",
+    "kind": "dungeon",
+    "shape": {
+      "site": {
+        "kind": "dungeon",
+        "r": 18
+      }
+    },
+    "pvp": "pve"
+  },
+  {
+    "id": "gallery_exit",
+    "zone": "hearthmere",
+    "kind": "waystone",
+    "shape": {
+      "site": {
+        "kind": "waystone",
+        "r": 12
+      }
+    },
+    "pvp": "pve"
+  },
+  {
+    "id": "spill_square_cellar",
+    "zone": "hearthmere",
+    "kind": "dungeon",
+    "shape": {
+      "circle": {
+        "x": -22,
+        "z": 22,
+        "r": 10
+      }
+    }
+  },
+  {
+    "id": "square_arena",
+    "zone": "hearthmere",
+    "kind": "dungeon",
+    "shape": {
+      "site": {
+        "kind": "dungeon",
+        "r": 22
+      }
+    },
+    "pvp": "pve"
+  },
+  {
+    "id": "slate_yard_cellar",
+    "zone": "hearthmere",
+    "kind": "arena",
+    "shape": {
+      "circle": {
+        "x": 28,
+        "z": 18,
+        "r": 10
+      }
+    }
+  },
+  {
+    "id": "rub_out_slate",
+    "zone": "hearthmere",
+    "kind": "arena",
+    "shape": {
+      "site": {
+        "kind": "dungeon",
+        "r": 24
+      }
+    },
+    "pvp": "arena"
+  },
+  {
+    "id": "town_plaza",
+    "zone": "hearthmere",
+    "kind": "town",
+    "shape": {
+      "circle": {
+        "x": 0,
+        "z": 14,
+        "r": 18
+      }
+    },
+    "pvp": "safe"
+  },
+  {
+    "id": "life_room",
+    "zone": "hearthmere",
+    "kind": "dungeon",
+    "shape": {
+      "circle": {
+        "x": 20,
+        "z": -24,
+        "r": 16
+      }
+    },
+    "pvp": "pve"
+  },
+  {
+    "id": "lark_gilt_field",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 20,
+        "z": -1064,
+        "r": 28
+      }
+    }
+  },
+  {
+    "id": "lark_sweep_green",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 240,
+        "z": -1104,
+        "r": 24
+      }
+    }
+  },
+  {
+    "id": "reed_shallows",
+    "zone": "shallows",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -90,
+        "z": 1154,
+        "r": 28
+      }
+    },
+    "pvp": "safe"
+  },
+  {
+    "id": "hoar_sweep_clearing",
+    "zone": "hoarwood",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 1968,
+        "z": -964,
+        "r": 24
+      }
+    }
+  },
+  {
+    "id": "cinder_wall_gate",
+    "zone": "cinder_wall",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -1958,
+        "z": -1114,
+        "r": 30
+      }
+    },
+    "pvp": "pve"
+  },
+  {
+    "id": "slate_cellar_deep",
+    "zone": "hoarwood",
+    "kind": "dungeon",
+    "shape": {
+      "site": {
+        "kind": "dungeon",
+        "r": 20
+      }
+    },
+    "pvp": "pve"
+  },
+  {
+    "id": "lark_barrows",
+    "zone": "larkmeadow",
+    "kind": "wild",
+    "shape": {
+      "circle": {
+        "x": 40,
+        "z": -950,
+        "r": 40
+      }
+    }
+  },
+  {
+    "id": "odette_spill_mouth",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -60,
+        "z": -980,
+        "r": 28
+      }
+    }
+  },
+  {
+    "id": "kite_gilt_field",
+    "zone": "kitefield",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 1100,
+        "z": -1060,
+        "r": 28
+      }
+    }
+  }
+]

@@ -440,6 +440,10 @@ pub(crate) fn engaged(w: &ZoneWorld, a: usize) -> bool {
 /// The PvP policy where avatar `a` stands (§15.4): dungeons and raids are `pve`, safe spots
 /// (towns, waystone rings) `safe`, then a running event's, an area's or the zone's policy.
 pub fn policy(w: &ZoneWorld, a: usize) -> PvpPolicy {
+    // An arena event's instance (the Rub-Out, P23) is a dungeon that fights while its run is on.
+    if quests::arena_instance(w) {
+        return PvpPolicy::Arena;
+    }
     if w.cfg.kind == ZoneKind::Dungeon || w.cfg.jail {
         return PvpPolicy::Pve;
     }

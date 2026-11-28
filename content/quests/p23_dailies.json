@@ -1,0 +1,498 @@
+[
+  {
+    "id": "errand_cull",
+    "kind": "chain",
+    "level": 20,
+    "giver": {
+      "npc": "mags_ferrule"
+    },
+    "turn_in": "mags_ferrule",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 15
+        },
+        {
+          "counter_lt": {
+            "counter": "errand_today",
+            "n": 10
+          }
+        }
+      ]
+    },
+    "repeat": {
+      "cooldown": 0
+    },
+    "stages": [
+      {
+        "id": "errand",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "tag": "beast"
+              }
+            },
+            "count": 12
+          }
+        ],
+        "on_complete": [
+          {
+            "counter_add": {
+              "counter": "errand_today",
+              "n": 1
+            }
+          },
+          {
+            "counter_add": {
+              "counter": "errand_week",
+              "n": 1
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "per_counter": {
+          "counter": "errand_today",
+          "pct": 10,
+          "reward": {
+            "xp_pct": 0.02
+          }
+        }
+      },
+      {
+        "per_counter": {
+          "counter": "errand_today",
+          "pct": 10,
+          "reward": {
+            "gold": 30
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "errand_gather",
+    "kind": "chain",
+    "level": 20,
+    "giver": {
+      "npc": "mags_ferrule"
+    },
+    "turn_in": "mags_ferrule",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 15
+        },
+        {
+          "counter_lt": {
+            "counter": "errand_today",
+            "n": 10
+          }
+        }
+      ]
+    },
+    "repeat": {
+      "cooldown": 0
+    },
+    "stages": [
+      {
+        "id": "errand",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "thread"
+                },
+                "consume": true
+              }
+            },
+            "count": 4
+          }
+        ],
+        "on_complete": [
+          {
+            "counter_add": {
+              "counter": "errand_today",
+              "n": 1
+            }
+          },
+          {
+            "counter_add": {
+              "counter": "errand_week",
+              "n": 1
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "per_counter": {
+          "counter": "errand_today",
+          "pct": 10,
+          "reward": {
+            "xp_pct": 0.02
+          }
+        }
+      },
+      {
+        "per_counter": {
+          "counter": "errand_today",
+          "pct": 10,
+          "reward": {
+            "gold": 30
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "lark_kites",
+    "kind": "daily",
+    "level": 10,
+    "giver": {
+      "npc": "corvin"
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "mend",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "thread"
+                },
+                "consume": true
+              }
+            },
+            "count": 3
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.06
+      },
+      {
+        "gold": 35
+      }
+    ]
+  },
+  {
+    "id": "lark_stones",
+    "kind": "daily",
+    "level": 10,
+    "giver": {
+      "npc": "corvin"
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "read",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "stone"
+              }
+            },
+            "count": 4,
+            "area": "lark_gilt_field"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.06
+      },
+      {
+        "gold": 35
+      }
+    ]
+  },
+  {
+    "id": "lark_blots",
+    "kind": "daily",
+    "level": 10,
+    "giver": {
+      "npc": "corvin"
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "chase",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "tag": "beast"
+              }
+            },
+            "count": 6,
+            "area": "lark_barrows"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.06
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "sepia_study",
+    "kind": "daily",
+    "level": 12,
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "house_is": "sepia"
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "ink",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "stone"
+              }
+            },
+            "count": 4,
+            "area": "lark_barrows"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.06
+      },
+      {
+        "faction_rep": 35
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "graphite_study",
+    "kind": "daily",
+    "level": 12,
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "house_is": "graphite"
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "trace",
+        "objectives": [
+          {
+            "kind": {
+              "discover": "shrine"
+            },
+            "count": 1
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.06
+      },
+      {
+        "faction_rep": 35
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "chalk_study",
+    "kind": "daily",
+    "level": 12,
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "house_is": "chalk"
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "wipe",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "tag": "spill"
+              }
+            },
+            "count": 4,
+            "area": "odette_spill_mouth"
+          }
+        ],
+        "next": "done",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "pourer_splits",
+              "at": {
+                "area": "odette_spill_mouth"
+              },
+              "visibility": "personal"
+            }
+          }
+        ]
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.06
+      },
+      {
+        "faction_rep": 35
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "mottram_week",
+    "kind": "weekly",
+    "level": 12,
+    "giver": {
+      "npc": "clerk_mottram"
+    },
+    "turn_in": "clerk_mottram",
+    "requires": {
+      "level_ge": 10
+    },
+    "repeat": "weekly",
+    "stages": [
+      {
+        "id": "ledger",
+        "objectives": [
+          {
+            "kind": {
+              "quests_done": {
+                "kind": "daily"
+              }
+            },
+            "count": 5
+          },
+          {
+            "kind": {
+              "quests_done": {
+                "kind": "event"
+              }
+            },
+            "count": 1
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.3
+      },
+      {
+        "faction_rep": 50
+      },
+      {
+        "item": {
+          "item": {
+            "material": "sitting_slip"
+          },
+          "count": 2
+        }
+      },
+      {
+        "roll": {
+          "rarity": "rare"
+        }
+      }
+    ]
+  },
+  {
+    "id": "errand_week_milestone",
+    "kind": "weekly",
+    "level": 20,
+    "giver": {
+      "npc": "mags_ferrule"
+    },
+    "turn_in": "mags_ferrule",
+    "requires": {
+      "counter_ge": {
+        "counter": "errand_week",
+        "n": 20
+      }
+    },
+    "repeat": "weekly",
+    "stages": [
+      {
+        "id": "claim",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "mags_ferrule"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.25
+      },
+      {
+        "item": {
+          "item": {
+            "material": "gilt_casket"
+          },
+          "count": 2
+        }
+      },
+      {
+        "item": {
+          "item": {
+            "material": "blotter"
+          },
+          "count": 1
+        }
+      },
+      {
+        "title": "errand_runner"
+      }
+    ]
+  }
+]

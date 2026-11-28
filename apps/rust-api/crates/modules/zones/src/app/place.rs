@@ -10,7 +10,9 @@ use rb_kernel_core::AppError;
 use uuid::Uuid;
 
 use super::{InstanceRow, NewInstance, UseCases};
-use crate::domain::{Candidate, UNSEEN_GONE_S, ZoneClass, ZonesError, pick};
+use crate::domain::{
+    Candidate, KIND_OVERWORLD, UNSEEN_GONE_S, ZoneClass, ZonesError, owns_zone_state, pick,
+};
 
 /// The zone a character is placed in.
 #[derive(Debug, Clone, Copy)]
@@ -137,6 +139,23 @@ impl UseCases {
         let mut channel = 1u16;
         while live.iter().any(|r| r.channel == channel) {
             channel = channel.saturating_add(1);
+        }
+        if t.class.kind == KIND_OVERWORLD {
+            // One instance owns the zone's state (`owns_zone_state`): its new epoch fences
+            // the saves of an older one. The others read it.
+            if owns_zone_state(channel, tier) {
+                let st = self
+                    .instances
+                    .bump_zone_state_epoch(self.db.conn(), zone_key, realm)
+                    .await?;
+                self.directory.put_zone_state(&st).await?;
+            } else if let Some(st) = self
+                .instances
+                .load_zone_state(self.db.conn(), zone_key, realm)
+                .await?
+            {
+                self.directory.put_zone_state(&st).await?;
+            }
         }
         let row = InstanceRow {
             id: Uuid::now_v7(),

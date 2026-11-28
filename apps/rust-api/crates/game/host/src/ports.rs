@@ -7,7 +7,9 @@ use bytes::Bytes;
 use rb_game_room::MatchResult;
 use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
-use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, CharacterSavePairDto, TransferDto};
+use rb_game_ticket::mmo::{
+    CharacterDto, CharacterSaveDto, CharacterSavePairDto, TransferDto, ZoneStateDto,
+};
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{ChatChannel, KickReason, MatchId, RejectCode};
 
@@ -112,6 +114,10 @@ pub trait SaveSink: Send + Sync {
     async fn save(&self, save: &CharacterSaveDto) -> Result<(), PortError>;
     /// A trade commit (§16.2): both saves in one job, applied in one transaction.
     async fn save_pair(&self, pair: &CharacterSavePairDto) -> Result<(), PortError>;
+    /// Persistent zone state (`zones.save`, §5.4, P23).
+    async fn save_zone_state(&self, _state: &ZoneStateDto) -> Result<(), PortError> {
+        Ok(())
+    }
 }
 
 /// `mmo:hand:<id>` (§4.4, M18): the last save of a character that left, read by the next
@@ -126,6 +132,18 @@ pub trait HandoffStore: Send + Sync {
         transfer: &TransferDto,
         ttl: Duration,
     ) -> Result<(), PortError>;
+    /// `mmo:zone:<realm>:<zone_key>:state` (§5.4, P23): loaded when a zone room boots.
+    async fn load_zone_state(
+        &self,
+        _realm: u16,
+        _zone_key: &str,
+    ) -> Result<Option<ZoneStateDto>, PortError> {
+        Ok(None)
+    }
+    /// Updates `mmo:zone:<realm>:<zone_key>:state` before the worker job runs.
+    async fn put_zone_state(&self, _state: &ZoneStateDto, _ttl: Duration) -> Result<(), PortError> {
+        Ok(())
+    }
 }
 
 /// `mmo:online:<character>` and `mmo:online:acct:<user>` (§4.5), ids as hyphenated uuids.

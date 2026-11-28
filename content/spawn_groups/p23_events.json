@@ -1,0 +1,364 @@
+[
+  {
+    "id": "gallery_hangers",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_hanger"
+          }
+        },
+        "count": 8
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "gallery_adds",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_hanger"
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 6
+  },
+  {
+    "id": "shroud_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "shroud_of_varnam",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_hanger"
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 8
+  },
+  {
+    "id": "square_wave_1",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 6
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_hanger"
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "square_wave_2",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 6
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_hanger",
+            "rank": "elite",
+            "level": 1
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "pourer_splits",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 6
+  },
+  {
+    "id": "pourer_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "the_pourer",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "wiper_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "rank": "elite",
+            "level": 2
+          }
+        },
+        "count": 6
+      }
+    ],
+    "spread": 14
+  },
+  {
+    "id": "gilding_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "gilt_kite"
+          }
+        },
+        "count": 3
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "gilt_kite",
+            "rank": "elite",
+            "level": 2
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 16
+  },
+  {
+    "id": "scraper_wave_1",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_hanger"
+          }
+        },
+        "count": 5
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "scraper_wave_2",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_hanger"
+          }
+        },
+        "count": 4
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "cragling",
+            "rank": "elite",
+            "level": 1
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "wall_wave_1",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "bristlehog"
+          }
+        },
+        "count": 4
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "rank": "elite",
+            "level": 1
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "wall_wave_2",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "cragling"
+          }
+        },
+        "count": 4
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_hanger",
+            "rank": "elite",
+            "level": 2
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 14
+  },
+  {
+    "id": "colossus_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "overdrawn_colossus",
+            "rank": "boss",
+            "level": 3
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 6
+  },
+  {
+    "id": "blot_brood",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 8
+  },
+  {
+    "id": "blot_boss_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "grandmother_blot",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "life_room_wave_1",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "sproutling"
+          }
+        },
+        "count": 5
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "puffcap"
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "life_room_wave_2",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "bristlehog"
+          }
+        },
+        "count": 4
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "shellsnap",
+            "rank": "elite",
+            "level": 1
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 10
+  }
+]
