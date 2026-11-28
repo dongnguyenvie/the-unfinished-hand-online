@@ -195,6 +195,8 @@ export interface MmoZoneHandle {
   layout(): void;
   dispose(): void;
   probe(): object;
+  /** The same as clicking the town folk in slot `slot` (headless runs). */
+  touch(slot: number): void;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
@@ -924,6 +926,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       avatarPlates.dispose();
       engine?.dispose();
     },
+    touch: (slot) => {
+      sendAction({ kind: 'interact', entity: slot });
+      economy.openNpc(slot);
+    },
     probe: () => ({
       tier: engine?.tier ?? '',
       netState,
@@ -935,6 +941,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       z: scene.player.z,
       entities: activeEntities.length,
       dead,
+      // The town folk in view, for headless runs: where each stands and what it is.
+      npcs: activeEntities
+        .filter((e) => e.kind === 'npc')
+        .map((e) => {
+          const s = entityToSlot.get(e) ?? -1;
+          const def = slotDefs[s] ?? -1;
+          return { slot: s, name: slotNames[s] ?? '', def, role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1, x: e.x, z: e.z };
+        }),
     }),
   };
 }

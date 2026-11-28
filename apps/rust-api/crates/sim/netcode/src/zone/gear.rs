@@ -37,8 +37,8 @@ pub const GEAR_COUNTS_PER_MSG: usize = 24;
 /// Material counts, then gem counts.
 pub const COUNT_SLOTS: usize = MATERIAL_CAP + GEM_CAP;
 const COUNT_BYTES: usize = 6;
-/// Attributes, stat points left, mastery level, then one rank per mastery node.
-const PROGRESS_BYTES: usize = 4 * 2 + 2 + MAX_MASTERY_NODES;
+/// Attributes, stat points left, mastery level (u16 each), then one rank per mastery node.
+const PROGRESS_BYTES: usize = 4 * 2 + 2 + 2 + MAX_MASTERY_NODES;
 pub const GEAR_MAX: usize = 6
     + 1
     + GEAR_ITEMS_PER_MSG * (1 + ITEM_BYTES)
@@ -478,5 +478,37 @@ impl GearView {
         }
         self.seq = self.seq.wrapping_add(1);
         Ok(sections)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the room writes, the client reads: every section, at the size `GEAR_MAX` allows.
+    #[test]
+    fn writer_and_view_agree() {
+        let mut item = EMPTY_ITEM;
+        item[item_at::FLAGS] = item_flags::PRESENT;
+        let mut progress = GearProgress::default();
+        progress.attrs = [1, 2, 3, 4];
+        progress.stat_points = 5;
+        progress.mastery_level = 6;
+        progress.ranks[63] = 7;
+        let mut buf = [0u8; GEAR_MAX];
+        let mut w = GearWriter::new(&mut buf, 9).expect("header");
+        w.items(&[(34, &item)]).expect("items");
+        w.counts(&[(9, 3)]).expect("counts");
+        w.progress(&progress).expect("progress");
+        let n = w.finish();
+        assert!(n > 0 && n <= GEAR_MAX);
+        let mut view = GearView::default();
+        view.apply(&buf[..n]).expect("apply");
+        assert_eq!(view.seq, 1);
+        assert_eq!(view.touched, 1u128 << 34);
+        assert_eq!(view.counts[9], 3);
+        assert_eq!(view.progress.attrs, [1, 2, 3, 4]);
+        assert_eq!(view.progress.mastery_level, 6);
+        assert_eq!(view.progress.ranks[63], 7);
     }
 }
