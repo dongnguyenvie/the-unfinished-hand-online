@@ -1,9 +1,11 @@
 //! Zone tick systems (`docs/specs/mmo.md` §8.1, §8.3), each a function over `&mut ZoneWorld`.
 
 pub mod ai;
+pub mod behaviors;
 pub mod combat;
 pub mod movement;
 pub mod respawn;
+pub mod skills;
 pub mod spawner;
 pub mod specials;
 pub mod status;
