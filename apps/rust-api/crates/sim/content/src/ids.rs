@@ -48,13 +48,15 @@ pub enum Kind {
     Bounty,
     Puzzle,
     DailyPool,
+    MasteryBoard,
+    MasteryNode,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
     Local,
 }
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 35] = [
+    pub const TABLES: [Kind; 37] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -90,6 +92,8 @@ impl Kind {
         Kind::Bounty,
         Kind::Puzzle,
         Kind::DailyPool,
+        Kind::MasteryBoard,
+        Kind::MasteryNode,
     ];
 
     /// snake_case name: error messages, the text-key prefix and the generated TS table name.
@@ -130,6 +134,8 @@ impl Kind {
             Kind::Bounty => "bounty",
             Kind::Puzzle => "puzzle",
             Kind::DailyPool => "daily_pool",
+            Kind::MasteryBoard => "mastery_board",
+            Kind::MasteryNode => "mastery_node",
             Kind::Local => "local",
         }
     }
@@ -255,6 +261,8 @@ content_id!(EventId(u16) = Kind::Event);
 content_id!(BountyId(u16) = Kind::Bounty);
 content_id!(PuzzleId(u16) = Kind::Puzzle);
 content_id!(DailyPoolId(u16) = Kind::DailyPool);
+content_id!(MasteryBoardId(u16) = Kind::MasteryBoard);
+content_id!(MasteryNodeId(u16) = Kind::MasteryNode);
 content_id!(
     /// A quest stage or dialogue node, by its index in its row (≤ 255).
     LocalId(u8) = Kind::Local

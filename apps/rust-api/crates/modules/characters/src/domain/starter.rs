@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use rb_game_ticket::mmo::{
     BAR_SIZE, CharacterStateDto, EQUIP_SLOTS, FILL_AT_LOAD, ItemDto, ItemSource, JourneyDto, Place,
-    TallyDto, WaypointDto,
+    RestDto, TallyDto, WaypointDto,
 };
 
 /// One creatable class. Cyborg (starts at 99) is not creatable at launch (§20).
@@ -109,6 +109,7 @@ pub fn starter_state(c: &StarterClass) -> CharacterStateDto {
         loadouts: Vec::new(),
         world_tier: 1,
         rested_xp: 0,
+        rest: RestDto::default(),
         bar,
         materials: BTreeMap::new(),
         potions: START_POTIONS,

@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rb_sim_content::combat::Effect;
 use rb_sim_content::common::BaseSlot;
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::events::{BountyTarget, Solution};
@@ -15,6 +16,8 @@ use rb_sim_content::{ContentDb, Keyed};
 
 use crate::load::Loaded;
 use crate::text;
+
+use rb_sim_content::world::MAX_MASTERY_NODES;
 
 struct Ctx<'a> {
     db: &'a ContentDb,
@@ -45,6 +48,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     texts(&mut cx);
     classes(&mut cx);
     progression(&mut cx);
+    mastery(&mut cx);
     quests(&mut cx);
     prerequisites(&mut cx);
     dialogues(&mut cx);
@@ -119,6 +123,71 @@ fn progression(cx: &mut Ctx) {
                 i,
                 &z.key,
                 "band is [min, max] within the level cap",
+            );
+        }
+    }
+}
+
+/// Mastery boards (mmo.md §13.3): what the sim's fixed allocation can hold and apply.
+fn mastery(cx: &mut Ctx) {
+    let db = cx.db;
+    let p = &db.progression;
+    if !(p.mastery.growth >= 1.0 && p.mastery.cap <= 999) {
+        cx.errs.push(
+            "content/progression.json: mastery.growth is at least 1 and mastery.cap at most 999"
+                .to_owned(),
+        );
+    }
+    if p.rested.period_s == 0
+        || p.respec.level_sq_div == 0
+        || p.respec.node_div == 0
+        || p.meditation.chunk_s == 0
+    {
+        cx.errs.push(
+            "content/progression.json: rested.period_s, respec.level_sq_div, respec.node_div and meditation.chunk_s must be positive"
+                .to_owned(),
+        );
+    }
+    if db.mastery_nodes.len() > MAX_MASTERY_NODES {
+        cx.errs.push(format!(
+            "content/mastery_nodes.json: at most {MAX_MASTERY_NODES} nodes"
+        ));
+    }
+    for (i, n) in db.mastery_nodes.rows().iter().enumerate() {
+        if n.max == 0 || n.effects.is_empty() {
+            cx.err(
+                Kind::MasteryNode,
+                i,
+                &n.key,
+                "needs `max` of at least 1 and an effect",
+            );
+        }
+        if !n
+            .effects
+            .iter()
+            .all(|e| matches!(e, Effect::Stat { when: None, .. }))
+        {
+            cx.err(
+                Kind::MasteryNode,
+                i,
+                &n.key,
+                "only unconditional `stat` effects",
+            );
+        }
+        // The points the gate asks for must exist elsewhere on the board.
+        let others: u32 = db
+            .mastery_nodes
+            .rows()
+            .iter()
+            .filter(|o| o.board == n.board && o.key != n.key && o.requires_points == 0)
+            .map(|o| u32::from(o.max))
+            .sum();
+        if u32::from(n.requires_points) > others {
+            cx.err(
+                Kind::MasteryNode,
+                i,
+                &n.key,
+                "`requires_points` is more than the board's open nodes hold",
             );
         }
     }

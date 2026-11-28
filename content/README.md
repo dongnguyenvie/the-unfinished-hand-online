@@ -48,6 +48,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
   | `affix`                                                                                                                  | `text`, `adj`                                                        |
   | `unique`                                                                                                                 | `name`, `flavor`, `power`                                            |
   | `house`                                                                                                                  | `name`, `motto`                                                      |
+  | `mastery_board`, `mastery_node`                                                                                          | `name`                                                               |
   | `quest`                                                                                                                  | `title`, `summary`                                                   |
   | `bounty`                                                                                                                 | `title`, `track` (slots `{n}`, `{name}`, `{place}`)                  |
 
@@ -75,13 +76,19 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | World      | `site_kinds`, `zones`, `areas`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `titles`, `cues`, `progression` |
 | Story      | `quests`, `dialogue`                                                                                                            |
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                         |
+| Endgame    | `mastery_boards`, `mastery_nodes`                                                                                               |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
 actions). A skill's behaviour is one of 14 coded behaviours (`melee` … `beam`) with data parameters.
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
-calls `powf`.
+calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
+`xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3.
+
+A mastery node is `{ id, board, kind: small | rare, max, requires_points?, effects }`: one point per rank, only
+unconditional `stat` effects, `requires_points` counts points on other nodes of the same board, at most 64 nodes in
+all. Saves name nodes by key.
 
 ## Quests
 

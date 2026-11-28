@@ -1,0 +1,483 @@
+[
+  {
+    "id": "keen_point",
+    "board": "edge",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.005
+        }
+      }
+    ]
+  },
+  {
+    "id": "fine_nib",
+    "board": "edge",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.001
+        }
+      }
+    ]
+  },
+  {
+    "id": "deep_stroke",
+    "board": "edge",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critDamage",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "swift_hand",
+    "board": "edge",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "attackSpeed",
+          "value": 0.003
+        }
+      }
+    ]
+  },
+  {
+    "id": "bold_line",
+    "board": "edge",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsElite",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "lingering_ink",
+    "board": "edge",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgDot",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "final_draft",
+    "board": "edge",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 30,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.08,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "red_correction",
+    "board": "edge",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 60,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.03
+        }
+      },
+      {
+        "stat": {
+          "stat": "critDamage",
+          "value": 0.2
+        }
+      }
+    ]
+  },
+  {
+    "id": "thick_paper",
+    "board": "binding",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifePct",
+          "value": 0.006
+        }
+      }
+    ]
+  },
+  {
+    "id": "stiff_cover",
+    "board": "binding",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "armorPct",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "sealed_page",
+    "board": "binding",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resistAll",
+          "value": 0.002
+        }
+      }
+    ]
+  },
+  {
+    "id": "mending_thread",
+    "board": "binding",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifeRegen",
+          "value": 0.6
+        }
+      }
+    ]
+  },
+  {
+    "id": "spare_leaf",
+    "board": "binding",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "barrierGen",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "steady_wrist",
+    "board": "binding",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "healing",
+          "value": 0.006
+        }
+      }
+    ]
+  },
+  {
+    "id": "hardback",
+    "board": "binding",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 30,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damageTaken",
+          "value": -0.06
+        }
+      }
+    ]
+  },
+  {
+    "id": "second_edition",
+    "board": "binding",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 60,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifePct",
+          "value": 0.1
+        }
+      },
+      {
+        "stat": {
+          "stat": "resistAll",
+          "value": 0.04
+        }
+      }
+    ]
+  },
+  {
+    "id": "full_well",
+    "board": "wellspring",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceMax",
+          "value": 1.0
+        }
+      }
+    ]
+  },
+  {
+    "id": "slow_drip",
+    "board": "wellspring",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceRegen",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "quick_dip",
+    "board": "wellspring",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceGen",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "thrifty_brush",
+    "board": "wellspring",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "costReduction",
+          "value": 0.003
+        }
+      }
+    ]
+  },
+  {
+    "id": "short_dry",
+    "board": "wellspring",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "cdr",
+          "value": 0.002
+        }
+      }
+    ]
+  },
+  {
+    "id": "long_wash",
+    "board": "wellspring",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "statusDuration",
+          "value": 0.006
+        }
+      }
+    ]
+  },
+  {
+    "id": "endless_ink",
+    "board": "wellspring",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 30,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceMax",
+          "value": 20.0
+        }
+      },
+      {
+        "stat": {
+          "stat": "resourceRegen",
+          "value": 0.1
+        }
+      }
+    ]
+  },
+  {
+    "id": "clean_slate",
+    "board": "wellspring",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 60,
+    "effects": [
+      {
+        "stat": {
+          "stat": "cdr",
+          "value": 0.06
+        }
+      }
+    ]
+  },
+  {
+    "id": "light_pack",
+    "board": "wayfarer",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.002
+        }
+      }
+    ]
+  },
+  {
+    "id": "coin_eye",
+    "board": "wayfarer",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "goldFind",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "lucky_smudge",
+    "board": "wayfarer",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "magicFind",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "field_notes",
+    "board": "wayfarer",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "xpPct",
+          "value": 0.003
+        }
+      }
+    ]
+  },
+  {
+    "id": "strong_brew",
+    "board": "wayfarer",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "potionHeal",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "life_drawing",
+    "board": "wayfarer",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifeOnKill",
+          "value": 1.0
+        }
+      }
+    ]
+  },
+  {
+    "id": "seven_leagues",
+    "board": "wayfarer",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 30,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.06
+        }
+      }
+    ]
+  },
+  {
+    "id": "gilt_edges",
+    "board": "wayfarer",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 60,
+    "effects": [
+      {
+        "stat": {
+          "stat": "magicFind",
+          "value": 0.15
+        }
+      },
+      {
+        "stat": {
+          "stat": "goldFind",
+          "value": 0.15
+        }
+      }
+    ]
+  }
+]

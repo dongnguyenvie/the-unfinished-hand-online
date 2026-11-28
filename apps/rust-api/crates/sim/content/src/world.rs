@@ -6,7 +6,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::common::{MonsterRank, NpcRole, PvpPolicy, closed};
-use crate::ids::{AreaId, ChapterId, DialogueId, MonsterId, NpcId, SiteKindId, ZoneId};
+use crate::ids::{
+    AreaId, ChapterId, DialogueId, MasteryBoardId, MonsterId, NpcId, SiteKindId, ZoneId,
+};
 use crate::quests::Condition;
 
 /// A site kind the world generator places (`cache`, `stones`, `beacon`, `waystone`, `dungeon`,
@@ -237,6 +239,14 @@ pub struct Progression {
     /// Filled by the compiler: index `l` is the xp from level `l` to `l + 1` (index 0 unused).
     #[serde(default)]
     pub xp_to_next: Vec<u32>,
+    pub mastery: MasteryRules,
+    pub rested: RestedRules,
+    pub respec: RespecRules,
+    pub meditation: MeditationRules,
+    /// Filled by the compiler: index `m` is the xp from mastery level `m` to `m + 1`
+    /// (`round(xp_to_next(level_cap) · growth^m)`), for `m < mastery.cap`.
+    #[serde(default)]
+    pub mastery_xp_to_next: Vec<u64>,
 }
 
 impl Progression {
@@ -244,4 +254,84 @@ impl Progression {
     pub fn xp_to_next(&self, level: u8) -> u32 {
         self.xp_to_next.get(level as usize).copied().unwrap_or(0)
     }
+
+    /// Xp from mastery level `m` to `m + 1`; 0 at the mastery cap.
+    #[inline]
+    pub fn mastery_xp_to_next(&self, m: u16) -> u64 {
+        self.mastery_xp_to_next
+            .get(m as usize)
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+/// Mastery after the level cap (mmo.md §13.3).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct MasteryRules {
+    /// The highest mastery level (per season).
+    pub cap: u16,
+    pub growth: f32,
+}
+
+/// Rested xp (§13.1): every `period_s` offline fills `pct_per_period` % of the level's xp, up to
+/// `cap_pct` %.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RestedRules {
+    pub pct_per_period: u16,
+    pub period_s: u32,
+    pub cap_pct: u16,
+}
+
+/// Respec prices (§13.3): free below `free_below_level`, then `level² / level_sq_div` gold for a
+/// full respec; one tree node costs that divided by `node_div`.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RespecRules {
+    pub free_below_level: u8,
+    pub level_sq_div: u32,
+    pub node_div: u32,
+}
+
+/// AFK meditation (§13.2, only with `MMO_AFK_XP`): `pct` % of a level per `chunk_s`, at most
+/// `daily_cap_s` a day, for characters more than `below_account_max` levels under the account's
+/// highest.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct MeditationRules {
+    pub pct: u16,
+    pub chunk_s: u32,
+    pub daily_cap_s: u32,
+    pub below_account_max: u8,
+}
+
+/// One paragon-style board of the mastery tree (§13.3).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MasteryBoardDef {
+    #[serde(rename = "id")]
+    pub key: String,
+}
+
+/// The most mastery nodes all boards hold together (the sim's allocation is a fixed array).
+pub const MAX_MASTERY_NODES: usize = 64;
+
+closed!(MasteryNodeKind { Small, Rare });
+
+/// One node of a mastery board. Saves name it by key, which is unique across boards.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MasteryNodeDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub board: MasteryBoardId,
+    pub kind: MasteryNodeKind,
+    /// Ranks; each costs one point and applies the effects once more.
+    pub max: u8,
+    /// Points to spend elsewhere on the same board first.
+    #[serde(default)]
+    pub requires_points: u16,
+    /// Unconditional stat effects.
+    pub effects: Vec<crate::combat::Effect>,
 }

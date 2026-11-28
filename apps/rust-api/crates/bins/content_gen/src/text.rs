@@ -89,6 +89,8 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.events, "event", &["name"]);
     each(o, &db.bounties, "bounty", &["title", "track"]);
     each(o, &db.puzzles, "puzzle", &["name"]);
+    each(o, &db.mastery_boards, "mastery_board", &["name"]);
+    each(o, &db.mastery_nodes, "mastery_node", &["name"]);
     for c in &db.clusters {
         o.push(format!("cluster.{}.name", cluster_name(c.id)));
     }

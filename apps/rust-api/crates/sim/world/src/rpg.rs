@@ -10,6 +10,7 @@ pub mod damage;
 pub mod inventory;
 pub mod items;
 pub mod loot;
+pub mod mastery;
 pub mod stats;
 pub mod tree;
 
