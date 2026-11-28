@@ -220,8 +220,8 @@ void main() {
     vec3 page = paperSheet(gl_FragCoord.xy);
     float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, vLook.x), step(0.02, cover), s.solid);
     col = layOn(page, pig, m1);
-    float m2 = mix(pencilLay(uv, lod, shade * 0.8, 0.0, SLANT - 0.105, vLook.x + 5.0),
-                   pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, vLook.x + 5.0), 0.5) * (1.0 - s.solid);
+    // One shadow stroke layer, where a figure averages two: gear pieces are small.
+    float m2 = pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, vLook.x + 5.0) * (1.0 - s.solid);
     col = shadeOn(col, shadowPencil(pig), m2);
     line = smoothstep(0.25, 0.5, s.ink) * 0.85;
     col = inkOn(col, ink, line);

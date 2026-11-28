@@ -205,14 +205,16 @@ float entMap(vec3 p, out float mat) {
     vec3 ta = neck + vec3(0.06, 0.0, -0.13);
     vec3 tb = ta + vec3(0.05 + 0.05 * sway, -0.14 + 0.1 * ePose.w, -0.26 - 0.14 * ePose.w);
     accent = smin(accent, sdTaper(p, ta, tb, 0.055, 0.035), 0.05);
-    float big = gearBit(2.0);
-    metal = sdTaper(p, hHandR + hBlade * 0.1, hHandR + hBlade * mix(0.82, 1.16, big), mix(0.042, 0.056, big), 0.014);
-    vec3 side = normalize(cross(hBlade, vec3(0.0, 0.0, 1.0)) + 1e-3);
-    wood = min(sdCapsule(p, hHandR - hBlade * mix(0.07, 0.2, big), hHandR + hBlade * 0.08, 0.03),
-               sdCapsule(p, hHandR + hBlade * 0.1 - side * 0.1, hHandR + hBlade * 0.1 + side * 0.1, 0.028));
-    if (gearBit(1.0) > 0.5) {
-      vec3 sq = p - hHandL - vec3(-0.05, 0.02, 0.07);
-      shield = max(length(sq.xy * vec2(1.0, 0.86)) - 0.23, abs(sq.z) - 0.028) - 0.008;
+    if (!gGeared) {
+      float big = gearBit(2.0);
+      metal = sdTaper(p, hHandR + hBlade * 0.1, hHandR + hBlade * mix(0.82, 1.16, big), mix(0.042, 0.056, big), 0.014);
+      vec3 side = normalize(cross(hBlade, vec3(0.0, 0.0, 1.0)) + 1e-3);
+      wood = min(sdCapsule(p, hHandR - hBlade * mix(0.07, 0.2, big), hHandR + hBlade * 0.08, 0.03),
+                 sdCapsule(p, hHandR + hBlade * 0.1 - side * 0.1, hHandR + hBlade * 0.1 + side * 0.1, 0.028));
+      if (gearBit(1.0) > 0.5) {
+        vec3 sq = p - hHandL - vec3(-0.05, 0.02, 0.07);
+        shield = max(length(sq.xy * vec2(1.0, 0.86)) - 0.23, abs(sq.z) - 0.028) - 0.008;
+      }
     }
   } else if (eExtra < 1.5) {
     // brushwild-online: townsfolk flags: 1 bare head, 2 a small cap, 4 no apron.
@@ -228,7 +230,7 @@ float entMap(vec3 p, out float mat) {
     if (gHelm) hood = 1e3;
     accent = smin(hood, sdTaper(p, hChest + vec3(0.0, 0.12, -0.08), hHip + vec3(0.0, -0.2, -0.16), 0.2, 0.26), 0.1);
     // brushwild-online: robed townsfolk flag 1: no staff.
-    if (gearBit(1.0) < 0.5) {
+    if (gearBit(1.0) < 0.5 && !gGeared) {
       vec3 st = hHandR + vec3(0.02, 0.0, 0.05);
       wood = sdCapsule(p, st - vec3(0.0, 0.62, 0.0), st + vec3(0.0, 0.85, 0.0), 0.03);
       glow = length(p - st - vec3(0.0, 0.95, 0.0)) - 0.09;
@@ -278,7 +280,9 @@ float entMap(vec3 p, out float mat) {
     hood = max(hood, hp.z * 0.9 - hp.y * 0.35 - 0.2);
     if (gHelm) hood = 1e3;
     accent = smin(hood, sdTaper(p, hChest + vec3(0.0, 0.12, -0.08), hChest + vec3(0.0, -0.16, -0.22), 0.17, 0.12), 0.08);
-    if (gearBit(4.0) > 0.5) {
+    if (gGeared) {
+      // Worn gear is the weapon: nothing of the kit to march.
+    } else if (gearBit(4.0) > 0.5) {
       metal = sdTaper(p, hHandR + hBlade * 0.08, hHandR + hBlade * 0.44, 0.032, 0.008);
       wood = sdCapsule(p, hHandR - hBlade * 0.05, hHandR + hBlade * 0.07, 0.028);
     } else {
@@ -292,8 +296,6 @@ float entMap(vec3 p, out float mat) {
       if (hDraw > 0.05) metal = min(metal, sdCapsule(p, hHandR, hHandL + normalize(hHandL - hHandR) * 0.18, 0.011));
     }
   }
-  // The Glossator and the Tamer keep their satchels: their branches put away the rest themselves.
-  if (gGeared && eExtra < 4.5) { metal = 1e3; wood = 1e3; glow = 1e3; shield = 1e3; }
   if (hair < d) { d = hair; mat = 1.0; }
 
   float torso = sdTaper(p, hHip + vec3(0.0, 0.1, 0.0), hChest + vec3(0.0, 0.04, 0.0), 0.162, 0.15);
