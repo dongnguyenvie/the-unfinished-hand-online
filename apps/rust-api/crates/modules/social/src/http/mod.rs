@@ -13,6 +13,8 @@ mod character_social;
 mod create_guild;
 mod create_party;
 mod create_report;
+mod decline_guild_invite;
+mod decline_party_invite;
 mod get_guild;
 mod get_party;
 mod house_cup;
@@ -42,12 +44,14 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(get_party::get_party, update_party::update_party))
         .routes(routes!(invite_party::invite_party))
         .routes(routes!(accept_party_invite::accept_party_invite))
+        .routes(routes!(decline_party_invite::decline_party_invite))
         .routes(routes!(leave_party::leave_party))
         .routes(routes!(kick_party::kick_party))
         .routes(routes!(create_guild::create_guild))
         .routes(routes!(get_guild::get_guild, update_guild::update_guild))
         .routes(routes!(invite_guild::invite_guild))
         .routes(routes!(accept_guild_invite::accept_guild_invite))
+        .routes(routes!(decline_guild_invite::decline_guild_invite))
         .routes(routes!(leave_guild::leave_guild))
         .routes(routes!(kick_guild::kick_guild))
         .routes(routes!(set_guild_rank::set_guild_rank))

@@ -2,10 +2,11 @@
 
 use std::fmt::Write as _;
 
+use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
 use rb_sim_content::ids::Kind;
 
-pub fn emit(keys: &Keys, hash: u64, version: u32) -> String {
+pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     let mut s = String::new();
     let _ = writeln!(
         s,
@@ -54,5 +55,35 @@ pub fn emit(keys: &Keys, hash: u64, version: u32) -> String {
         }
         let _ = writeln!(s, "}};");
     }
+    // Per-row facts the UI needs next to the ids (the wasm has no ContentDb).
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** `NpcRole` index of each `NPC_KEYS` row: 0 smith, 1 alchemist, 2 warden, 3 stash, 4 tinker, 5 sage, 6 jeweller, 7 market clerk, 8 guard, 9 quest giver, 10 townsfolk. */"
+    );
+    let _ = writeln!(s, "export const NPC_ROLE: readonly number[] = [");
+    for n in db.npcs.rows() {
+        let _ = writeln!(s, "  {},", n.role as u8);
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Per `MASTERY_NODE_KEYS` row: `[board, max ranks, points needed on the board first, rare (1)]`. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const MASTERY_NODE_INFO: readonly (readonly [number, number, number, number])[] = ["
+    );
+    for n in db.mastery_nodes.rows() {
+        let _ = writeln!(
+            s,
+            "  [{}, {}, {}, {}],",
+            n.board.index(),
+            n.max,
+            n.requires_points,
+            n.kind as u8
+        );
+    }
+    let _ = writeln!(s, "];");
     s
 }

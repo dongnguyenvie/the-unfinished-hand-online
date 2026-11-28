@@ -84,6 +84,14 @@ struct Changed {
     tag: Option<String>,
 }
 
+/// A party or guild invite notice (only its id matters here).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InviteNotice {
+    #[allow(dead_code)]
+    invite_id: String,
+}
+
 /// `KickNotice` (a ban).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,7 +135,10 @@ pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
                 };
             }
             let Ok(ch) = serde_json::from_slice::<Changed>(payload) else {
-                // Invite notices and anything newer.
+                if serde_json::from_slice::<InviteNotice>(payload).is_ok() {
+                    return SocialEvent::Invite;
+                }
+                // Anything newer.
                 return SocialEvent::Other;
             };
             let members = ch.members.into_iter().map(|m| m.character_id).collect();

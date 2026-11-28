@@ -187,6 +187,31 @@ impl UseCases {
         Ok(invite_id)
     }
 
+    /// The invited character's account turns the invite down: it is deleted, nothing else changes.
+    pub async fn decline_guild_invite(
+        &self,
+        user_id: &str,
+        invite_id: &str,
+    ) -> Result<(), AppError> {
+        let user = uuid_of(user_id, "user")?;
+        let iid = uuid_of(invite_id, "no such invite")?;
+        let mut tx = self.db.begin().await?;
+        let Some(inv) = self.store.take_guild_invite(&mut tx, iid).await? else {
+            return Err(SocialError::NotFound("no such guild invite").into());
+        };
+        if self
+            .chars
+            .find_owned(tx.conn(), inv.target_character, user)
+            .await?
+            .is_none()
+        {
+            // Dropping the transaction keeps the invite.
+            return Err(SocialError::Forbidden("invite belongs to another account").into());
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn accept_guild_invite(
         &self,
         user_id: &str,
