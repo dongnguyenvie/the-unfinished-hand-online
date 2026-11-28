@@ -981,11 +981,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.grow = 1;
         e.flash = 0;
       }
-      // The info can arrive after the entity does: a player still without a name is asked for again.
-      const nameless = kind === 6 && !slotNames[slot] && scene.time - (infoAskedAt[slot] ?? 0) > 1;
+      // The info can arrive after the entity does: a player still without a name, or anyone else still without a
+      // def (an NPC then has no name and cannot be talked to), is asked for again.
+      const told = kind === 6 ? !!slotNames[slot] : (slotDefs[slot] ?? -1) >= 0;
       if (
-        nameless ||
-        (infoReqGen[slot] !== gen && (kind === 6 || kind === 7 || kind === 8 || kind === 9 || kind === KIND_PET))
+        (kind === 6 || kind === 7 || kind === 8 || kind === 9 || kind === KIND_PET) &&
+        (infoReqGen[slot] !== gen || (!told && scene.time - (infoAskedAt[slot] ?? 0) > 1))
       ) {
         infoReqGen[slot] = gen;
         infoAskedAt[slot] = scene.time;
