@@ -840,3 +840,25 @@ GROUP BY realm, reason
 ORDER BY realm, reason;
 ```
 
+
+## Capacity estimate: 1000 players (extrapolated, not measured)
+
+Extrapolated on 2026-11-29 from the T2 zone load test above (Apple M4, 400 bots in 8 instances: game RSS 322 MB,
+9.1 KB/s down and 387 B/s up per client, Postgres 13.8 commits/s, Redis 296 cmd/s). These numbers are an estimate
+for sizing only; a measured 1000-bot run (bots on a separate machine) is a queued ticket and replaces this table.
+
+| Part | 1000 players (estimate) | Basis |
+|---|---|---|
+| Game server | ~0.8–1 GB RAM, ~13 zone instances (soft cap 80 per instance) | 322 MB at 400, mostly per instance |
+| CPU | ~4 cores | 4 zone instances per shard thread (mmo.md §1) |
+| API | ~200–300 MB RAM | not measured under load |
+| Postgres | ~1–2 GB RAM, ~35 commits/s | 13.8 commits/s at 400, linear |
+| Redis | ~100–200 MB RAM, ~750 cmd/s | 296 cmd/s at 400, linear |
+| Egress | ~9 MB/s (~75 Mbps) sustained | 9.1 KB/s per client |
+| Ingress | ~0.4 MB/s | 387 B/s per client |
+
+**Sizing:** one 4 vCPU / 6 GB RAM host runs 1000 players with headroom; **bandwidth is the first limit, not RAM**.
+Check the host's port speed and monthly traffic: 75 Mbps sustained is about 24 TB/month at full load.
+
+**The measured run will check:** where tick time and publish time start missing budget, Postgres/Redis latency at
+that load, per-client bytes as instance density grows, and sizing for 1000 / 2000 / 5000 players.
