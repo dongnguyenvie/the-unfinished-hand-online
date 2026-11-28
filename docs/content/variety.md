@@ -306,6 +306,8 @@ The `tamer` class and its companions are another worker’s ([The Tamer](#the-ta
 ### Shared limits this work changes
 
 - `CONTENT_FORMAT_VERSION` 17.
+- `ZONE_WIRE_FINGERPRINT` ends in `000b`: `OwnerGear` carries 128 mastery ranks, and an avatar uses `rank` and
+  `affix_mask` for its look ([Looks](#looks)).
 - `MasteryBoardDef` gains an optional `class`: a board with it belongs to that class only. The Tamer's Bestiary uses
   the same field.
 - `MAX_MASTERY_NODES` goes from 64 to 128. The four shared boards, the Bestiary and the four boards here use 73.
@@ -515,7 +517,7 @@ Creation offers a tunic colour, a hair colour, a hair style, a face and a cloak.
   look, so saved characters and older requests still load.
 - On the wire an avatar's `EntityInfo.look` keeps tunic and hair in its low half; the high half is the gear digest
   (see [Worn on the figure](#worn-on-the-figure)). The cloak travels in `rank` and the face and hair style in
-  `affix_mask`, two fields an avatar did not use. The wire layout does not change.
+  `affix_mask`, two fields an avatar did not use, so the layout of `EntityInfo` does not change.
 - In the figure shader, face, hair style, cloak, rarity class and outfit row share the one spare instance float
   (20 bits, exact).
 - The Emberwright's and the Strider's hoods cover most of the hair. The hoods are part of how those classes read, so
