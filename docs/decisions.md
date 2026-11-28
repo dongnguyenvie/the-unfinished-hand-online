@@ -30,6 +30,33 @@ What was built is [docs/content/bosses.md](content/bosses.md); these are the rea
 - **A world boss needs no new rule.** The Old Hog and the Amber Matron are `bosses` rows with the existing world rule
   and an event with a daily schedule; the zone bosses are events without it.
 
+## Dungeon doors off the zone edge, saved spots snap to free ground
+
+- **A dungeon site exactly on a zone edge moves 24 m inside** (`edge_inset` in `terrain/sites.rs`). Sites sit on a
+  256 m grid and zone borders are at 512 mod 1024, so the Hoarwood door (`ow:2:-1`, x=1536) sat under the zone gate.
+  The grid and the JS demo port are untouched; the height sample stays at the grid point.
+- **The zone join snaps `EntryPoint::Saved` with `walkable_near`**, like the teleport and the entry point already did,
+  so `gm/zone` and a stale save never land inside a prop or water.
+
+## Playtest fixes: GM level and zone, click-to-move on the client, zone names
+
+- **`gm/level` and `gm/zone` edit the saved character, offline only.** `gm/teleport` can reach a live room over
+  pub/sub, but a level or a zone change of a live avatar would need new room commands and a hand-off of the avatar's
+  zone. Writing the fenced save (next `save_seq` of the lease epoch, under the row lock, audited in the same
+  transaction) needs none of that and cannot race a node save. The cost: the GM kicks the character first (409
+  `CHARACTER_ONLINE` otherwise). Zone is limited to overworld keys, so `enter_target` takes the saved position. `x` and `z` are world metres (a zone is 1024 m wide, centred on `zone * 1024`) and default to the zone centre, which can lie
+  inside a prop; the room join snaps the saved spot to the nearest free walkable point (`walkable_near`, 32 m).
+- **Click-to-move is client-side.** The server answers `MoveTo` with `Unsupported` by design (movement is the input
+  stick, which is rate-checked and predicted). The client now steers the stick at the clicked point and stops on
+  arrival, on a key press, or after a second without getting closer (a wall). The sim already slides along walls
+  (`move_circle`); a head-on push into a wall stops, a diagonal one slides.
+- **NPCs get an `at` offset** (`content/npcs.json`, `CONTENT_FORMAT_VERSION` 13), so the NPCs of one area (the market,
+  the square) do not stand on one point and can each be picked.
+- **The client names a zone from content text.** `content_gen` writes `ZONE_BY_INSTANCE` (`ow:x:z` to zone key) into
+  `content-ids.ts`; `zone.<key>.name` does the rest. Unmapped keys (dungeons, rifts) show as before.
+- **The level race is for the cap** (level 99, `RACE_LEVEL`), so it is empty for a fresh character by design (not the
+  hourly snapshot). The ladder now opens on it and says how to get on a board.
+
 ## Item variety
 
 The design is [content/variety.md](content/variety.md); these are the reasons.

@@ -1,7 +1,8 @@
-//! GM commands on one character (§16.4, P31): give by mail, teleport and kick. Each is
+//! GM commands on one character (§16.4, P31): give by mail, teleport and kick; and, on a character
+//! that is not in the world, set its level and its saved zone (playtest follow-up). Each is
 //! audited with the admin's reason. A mute is the social module's sanction.
 
-use rb_game_ticket::mmo::{GmTeleportDto, MailKind, OwnerKind};
+use rb_game_ticket::mmo::{CharacterStateDto, GmTeleportDto, MailKind, OwnerKind, ZoneKey};
 use rb_kernel_core::{AppError, FieldError};
 use rb_mod_social_port::KickNotice;
 use serde_json::json;
@@ -15,6 +16,12 @@ use crate::domain::{CharactersError, GiftItem, gift_items, validate_gift};
 const REASON_MAX: usize = 500;
 /// The farthest coordinate a teleport may name, in metres; the room clamps to its zone.
 const COORD_MAX: i32 = 100_000;
+/// Metres across one overworld zone (`ZONE_SIZE` of the sim).
+const ZONE_SPAN: i32 = 1024;
+/// The level cap (`validate_save`: 1 to 99).
+const LEVEL_MAX: u16 = 99;
+/// Stat points a level gives (§13.3).
+const POINTS_PER_LEVEL: u16 = 5;
 
 fn invalid(field: &str, message: &str) -> AppError {
     AppError::validation([FieldError::new(field, message)])
@@ -143,5 +150,120 @@ impl UseCases {
             reason: reason.to_owned(),
         };
         self.gm_bus.kick(row.id, &notice).await
+    }
+
+    /// Sets the saved level of a character that is not in the world: xp restarts at 0 and a
+    /// raise gives the stat points of the new levels. Its next entry loads it.
+    pub async fn gm_set_level(
+        &self,
+        staff: &Staff,
+        character: &str,
+        level: u16,
+        reason: &str,
+    ) -> Result<(), AppError> {
+        if !(1..=LEVEL_MAX).contains(&level) {
+            return Err(invalid("body.level", "1 to 99"));
+        }
+        let row = self.gm_target(character, reason).await?;
+        let before = row.state.level;
+        let after = json!({ "level": level, "reason": reason });
+        let change = move |s: &mut CharacterStateDto| {
+            if level > s.level {
+                s.stat_points = s
+                    .stat_points
+                    .saturating_add((level - s.level) * POINTS_PER_LEVEL);
+            } else {
+                // A lowered level keeps what it can pay for: the points go back to the pool.
+                s.attributes.clear();
+                s.stat_points = (level - 1) * POINTS_PER_LEVEL;
+            }
+            s.level = level;
+            s.xp = 0;
+        };
+        self.gm_edit_state(
+            staff,
+            &row,
+            "character.gm_level",
+            json!({ "level": before }),
+            after,
+            change,
+        )
+        .await
+    }
+
+    /// Sets the overworld zone a character that is not in the world enters in, at `(x, z)`
+    /// world metres. Dungeons, rifts and the like are not placed this way.
+    pub async fn gm_set_zone(
+        &self,
+        staff: &Staff,
+        character: &str,
+        zone: &str,
+        x: Option<i32>,
+        z: Option<i32>,
+        reason: &str,
+    ) -> Result<(), AppError> {
+        let Some(ZoneKey::Overworld { zx, zz }) = ZoneKey::parse(zone) else {
+            return Err(invalid("body.zone", "an overworld zone key, ow:<zx>:<zz>"));
+        };
+        // World metres (a zone is `ZONE_SPAN` wide, centred on `zone * ZONE_SPAN`); the default is the centre.
+        let (cx, cz) = (zx.saturating_mul(ZONE_SPAN), zz.saturating_mul(ZONE_SPAN));
+        let (x, z) = (x.unwrap_or(cx), z.unwrap_or(cz));
+        if x.abs_diff(cx) > ZONE_SPAN as u32 / 2 {
+            return Err(invalid("body.x", "outside the zone"));
+        }
+        if z.abs_diff(cz) > ZONE_SPAN as u32 / 2 {
+            return Err(invalid("body.z", "outside the zone"));
+        }
+        let row = self.gm_target(character, reason).await?;
+        let before =
+            json!({ "zone": row.state.zone_key, "x": row.state.pos_x, "z": row.state.pos_z });
+        let after = json!({ "zone": zone, "x": x, "z": z, "reason": reason });
+        let zone = zone.to_owned();
+        let change = move |s: &mut CharacterStateDto| {
+            s.zone_key.clone_from(&zone);
+            s.pos_x = x as f32;
+            s.pos_z = z as f32;
+        };
+        self.gm_edit_state(staff, &row, "character.gm_zone", before, after, change)
+            .await
+    }
+
+    /// One audited edit of the saved state of a character no node holds: under the lease's row
+    /// lock, as the next save of its epoch, with the audit row in the same transaction.
+    async fn gm_edit_state(
+        &self,
+        staff: &Staff,
+        row: &CharacterRow,
+        action: &str,
+        before: serde_json::Value,
+        after: serde_json::Value,
+        change: impl FnOnce(&mut CharacterStateDto),
+    ) -> Result<(), AppError> {
+        if self.presence.online(row.id).await? {
+            return Err(CharactersError::Online.into());
+        }
+        let mut tx = self.db.begin().await?;
+        let lease = self
+            .store
+            .lock_lease(&mut tx, row.id)
+            .await?
+            .ok_or(CharactersError::NotFound)?;
+        let mut state = row.state.clone();
+        change(&mut state);
+        let seq = lease.save_seq + 1;
+        if !self
+            .store
+            .write_state(&mut tx, row.id, lease.lease_epoch, seq, &state)
+            .await?
+        {
+            return Err(CharactersError::SavePending.into());
+        }
+        let mut audit = staff.action(action, ENTITY_CHARACTER, &row.id.hyphenated().to_string());
+        audit.target_user_id = Some(row.user_id.hyphenated().to_string());
+        audit.before = Some(before);
+        audit.after = Some(after);
+        self.audit_required(&mut tx, audit).await?;
+        tx.commit().await?;
+        Ok(())
     }
 }

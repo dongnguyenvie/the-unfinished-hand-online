@@ -15,7 +15,7 @@ import { render } from 'preact';
 import { signal } from '@preact/signals';
 
 import { chooseLang, lang, t } from '../../shared/i18n';
-import { loadContentText } from '../../shared/i18n/content-text';
+import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
 import { errorLine, normalizeEmail } from '../match/email-sign-in';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
@@ -211,20 +211,20 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     Object.assign(window, { __mmo: { zone: zoneHandle } });
     zoneKey = ticket.zone.key;
     mapOpen.value = false;
-    showToast(ticket.zone.name, '', 2.5);
+    showToast(zoneLabel(content, ticket.zone.key, ticket.zone.name), '', 2.5);
     requestAnimationFrame(() => zoneHandle?.layout());
   };
 
   const handleTransfer = async (tr: ZoneTransferInfo): Promise<void> => {
     if (!zoneApi || !activeCharacter) return;
     const lines = travelLines();
-    showToast(lines.going, tr.zoneKey, 3);
+    showToast(lines.going, zoneLabel(content, tr.zoneKey), 3);
     try {
       const res = await zoneApi.travel(activeCharacter.id, tr, region);
       zoneHandle?.dispose();
       zoneHandle = null;
       await launchTicket(activeCharacter, res.ticket);
-      if (res.via === 'enter') showToast(lines.back, res.ticket.zone.name, 3);
+      if (res.via === 'enter') showToast(lines.back, zoneLabel(content, res.ticket.zone.key, res.ticket.zone.name), 3);
     } catch (e) {
       showToast(errorLine(e), '', 4);
       zoneHandle?.dispose();

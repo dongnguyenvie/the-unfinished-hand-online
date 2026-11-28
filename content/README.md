@@ -246,6 +246,9 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
   `per_counter` (`{counter, pct, reward}`: the amount of an `xp`, `xp_pct`, `gold` or `item` reward times
   `1 + pct / 100 × counter`).
 
+**NPCs** (`npcs.json`) stand at the centre of their `area`; `at: [dx, dz]` moves one off that centre so the NPCs of
+one area (the market's smith, alchemist, jeweller and clerk) do not share a point.
+
 **Counters** (`counters.json`): `{id, scope (character | account | world), reset (never | daily | weekly | season), max}`.
 A character counter lives in the character's quest log (account counters too, for now), a world counter in the zone.
 Daily and weekly counters read 0 in a new day or week (00:00 UTC, Monday).

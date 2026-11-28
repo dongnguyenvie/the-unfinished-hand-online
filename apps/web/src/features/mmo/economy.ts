@@ -377,6 +377,8 @@ export class Economy {
   }
 
   buy(l: ListingView): void {
+    // Browse must not keep showing what was just bought (a refused buy comes back with the refresh).
+    this.listings.value = this.listings.value.filter((x) => x.id !== l.id);
     this.send({ kind: 'market', op: 1, npc: this.npc.value, a: 0, price: l.price, id: uuidWords(l.id) });
     this.refreshSoon();
   }
