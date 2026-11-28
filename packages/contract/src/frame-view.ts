@@ -7,6 +7,7 @@ import {
   Pose,
   RENDER_CONTRACT_VERSION,
   StatsHead,
+  ZoneMeta,
 } from './gen/layout';
 
 /** The wasm build and this TypeScript were generated from different contracts. */
@@ -41,6 +42,8 @@ export class FrameView {
   readonly pose: Float32Array;
   /** `instanceCap * 4` words. */
   readonly meta: Uint32Array;
+  /** `instanceCap * 4` words in zone mode, else `null`. */
+  readonly zone: Uint32Array | null;
   readonly instanceCap: number;
   /** Of the slot in its buffer. */
   readonly byteOffset: number;
@@ -53,8 +56,11 @@ export class FrameView {
     this.instanceCap = this.word(FrameHeader.INSTANCE_CAP);
     const poseAt = this.word(FrameHeader.POSE_OFFSET) >>> 2;
     const metaAt = this.word(FrameHeader.META_OFFSET) >>> 2;
+    const zoneOff = this.word(FrameHeader.ZONE_OFFSET);
     this.pose = this.f32.subarray(poseAt, poseAt + this.instanceCap * Pose.WORDS);
     this.meta = this.u32.subarray(metaAt, metaAt + this.instanceCap * Meta.WORDS);
+    this.zone =
+      zoneOff > 0 ? this.u32.subarray(zoneOff >>> 2, (zoneOff >>> 2) + this.instanceCap * ZoneMeta.WORDS) : null;
     this.statsAt = this.word(FrameHeader.STATS_OFFSET) >>> 2;
   }
 

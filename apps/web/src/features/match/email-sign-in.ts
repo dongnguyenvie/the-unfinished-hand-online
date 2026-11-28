@@ -29,8 +29,12 @@ export class ApiError extends Error {
 }
 
 /** What was being asked of the API, as the message names it. */
-export type ApiOp = 'signIn' | 'matchmaking';
-const OP_NAMES: Record<ApiOp, MessageKey> = { signIn: 'error.what.signIn', matchmaking: 'error.what.matchmaking' };
+export type ApiOp = 'signIn' | 'matchmaking' | 'mmo';
+const OP_NAMES: Record<ApiOp, MessageKey> = {
+  signIn: 'error.what.signIn',
+  matchmaking: 'error.what.matchmaking',
+  mmo: 'error.what.mmo',
+};
 
 /** Reads a failed response into one line: the problem's detail (or field error), code and status. */
 export async function apiError(res: Response, op: ApiOp): Promise<ApiError> {

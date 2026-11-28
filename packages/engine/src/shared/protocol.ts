@@ -9,12 +9,25 @@ export interface ContractInfo {
   hi: number;
 }
 
+export type ZoneAction =
+  | { kind: 'cast'; slot: number; target: number; generation: number; hasPoint: boolean; x: number; z: number }
+  | { kind: 'evade'; dirX: number; dirZ: number }
+  | { kind: 'potion'; tonic: number }
+  | { kind: 'pickUp'; drop: number }
+  | { kind: 'target'; entity: number; generation: number; pursue: boolean }
+  | { kind: 'stop' }
+  | { kind: 'moveTo'; x: number; z: number }
+  | { kind: 'interact'; entity: number }
+  | { kind: 'respawn' }
+  | { kind: 'emote'; id: number }
+  | { kind: 'info'; id: number };
+
 export type ToWorker =
   | {
       t: 'init';
       tier: 'A' | 'B';
       seed: number;
-      tickHz: 30 | 60;
+      tickHz: 20 | 30 | 60;
       decoCount: number;
       botMask: number;
       net?: NetConfig;
@@ -22,6 +35,7 @@ export type ToWorker =
   | { t: 'visibility'; hidden: boolean }
   /** Online: a new socket and ticket for the same `NetSim` (session resume). */
   | { t: 'net-reconnect'; url: string; ticket: Uint8Array }
+  | { t: 'zone-action'; action: ZoneAction }
   | { t: 'input'; words: Uint32Array; count: number; cam: Float32Array }
   | { t: 'return'; buf: ArrayBuffer }
   | { t: 'stop' };
@@ -39,4 +53,7 @@ export type FromWorker =
   | { t: 'frame'; buf: ArrayBuffer; tick: number; eventCount: number }
   | { t: 'epoch'; epochMs: number; epochTick: number }
   | { t: 'net'; info: NetInfo }
+  | { t: 'zone-owner'; words: Uint32Array }
+  | { t: 'zone-events'; words: Uint32Array; count: number }
+  | { t: 'zone-info'; id: number; words: Uint32Array }
   | { t: 'fatal'; message: string; stack: string };

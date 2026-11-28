@@ -217,7 +217,7 @@ function Menu({ act }: { act: HudActions }) {
   );
 }
 
-export function App({ act }: { act: HudActions }) {
+export function App({ act, showTitle = true }: { act: HudActions; showTitle?: boolean }) {
   return (
     <>
       <div id="ui">
@@ -240,7 +240,7 @@ export function App({ act }: { act: HudActions }) {
           </div>
         </div>
       </div>
-      {hud.screen.value === 'title' && <Title onBegin={act.begin} />}
+      {showTitle && hud.screen.value === 'title' && <Title onBegin={act.begin} />}
     </>
   );
 }

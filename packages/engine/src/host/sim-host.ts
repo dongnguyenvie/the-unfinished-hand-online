@@ -3,7 +3,7 @@ import type { FrameView, StaticView } from '@repo/contract';
 
 import type { FrameSource } from '../frame/frame-source';
 import type { CommandSink } from '../input/input-sampler';
-import type { ContractInfo } from '../shared/protocol';
+import type { ContractInfo, ZoneAction } from '../shared/protocol';
 
 export interface InputSink extends CommandSink {
   readonly dropped: number;
@@ -27,5 +27,7 @@ export interface SimHost {
   stepTicks?(n: number): void;
   /** Online: a new socket and ticket for the running session. */
   netReconnect(url: string, ticket: Uint8Array): void;
+  /** Zone: sends an action or info request to `ZoneSim`. */
+  sendZoneAction(action: ZoneAction): void;
   dispose(): void;
 }
