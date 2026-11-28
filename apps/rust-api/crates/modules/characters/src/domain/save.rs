@@ -199,6 +199,8 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
     if save.pk_kills.len() > MAX_PK_KILLS {
         return Err(SaveError::TooLong("pk_kills"));
     }
+    // Far above what one save interval can earn.
+    range(save.cup_points <= 100_000, "cup_points")?;
     if save.vendettas.len() > MAX_VENDETTAS {
         return Err(SaveError::TooLong("vendettas"));
     }
@@ -354,6 +356,7 @@ pub(crate) mod tests {
             quests: Vec::new(),
             ledger: Vec::new(),
             pk_kills: Vec::new(),
+            cup_points: 0,
             reputation: None,
             vendettas: Vec::new(),
             saved_unix_ms: 0,

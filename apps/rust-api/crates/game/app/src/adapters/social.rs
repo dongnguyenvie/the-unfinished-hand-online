@@ -9,9 +9,9 @@ use rb_game_host::{
     SocialTopic,
 };
 use rb_game_ticket::mmo::{
-    CHAT_LOG_JOB, ChatBusDto, KICK_REPLACED, MailNoticeDto, WORLD_CHANNEL, faction_channel,
-    guild_channel, kick_channel, mail_channel, mute_key, party_channel, whisper_channel,
-    zone_chat_channel,
+    CHAT_LOG_JOB, ChatBusDto, KICK_REPLACED, MailNoticeDto, TerritoryDto, WORLD_CHANNEL,
+    faction_channel, guild_channel, kick_channel, mail_channel, mute_key, party_channel,
+    whisper_channel, zone_chat_channel,
 };
 use rb_infra_cache::Cache;
 use rb_infra_pubsub::{PubSub, Subscription};
@@ -121,6 +121,11 @@ pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
             .and_then(|m| m.mail)
             .map_or(SocialEvent::Other, |m| SocialEvent::Mail(Box::new(m))),
         _ => {
+            if matches!(topic, SocialTopic::World)
+                && let Ok(t) = serde_json::from_slice::<TerritoryDto>(payload)
+            {
+                return SocialEvent::Territory(t);
+            }
             if let Ok(c) = serde_json::from_slice::<ChatBusDto>(payload) {
                 return match channel_of(&c.channel) {
                     Some(channel) => SocialEvent::Chat(BusChat {

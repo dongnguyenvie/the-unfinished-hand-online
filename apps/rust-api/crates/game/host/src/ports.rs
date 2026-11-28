@@ -8,7 +8,8 @@ use rb_game_room::MatchResult;
 use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, CharacterSavePairDto, TransferDto, ZoneStateDto,
+    ArenaResultDto, CharacterDto, CharacterSaveDto, CharacterSavePairDto, TerritoryDto,
+    TransferDto, WarScoreDto, ZoneStateDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{ChatChannel, KickReason, MatchId, RejectCode};
@@ -118,6 +119,14 @@ pub trait SaveSink: Send + Sync {
     async fn save_zone_state(&self, _state: &ZoneStateDto) -> Result<(), PortError> {
         Ok(())
     }
+    /// One room's war score (`zones.war-score`, §15.7, P28).
+    async fn save_war_score(&self, _score: &WarScoreDto) -> Result<(), PortError> {
+        Ok(())
+    }
+    /// A rated arena match (`arena.result`, §15.8, P28).
+    async fn save_arena_result(&self, _result: &ArenaResultDto) -> Result<(), PortError> {
+        Ok(())
+    }
 }
 
 /// `mmo:hand:<id>` (§4.4, M18): the last save of a character that left, read by the next
@@ -138,6 +147,14 @@ pub trait HandoffStore: Send + Sync {
         _realm: u16,
         _zone_key: &str,
     ) -> Result<Option<ZoneStateDto>, PortError> {
+        Ok(None)
+    }
+    /// `mmo:territory:<realm>:<zone_key>` (§15.7, P28): who holds the territory now.
+    async fn load_territory(
+        &self,
+        _realm: u16,
+        _zone_key: &str,
+    ) -> Result<Option<TerritoryDto>, PortError> {
         Ok(None)
     }
     /// Updates `mmo:zone:<realm>:<zone_key>:state` before the worker job runs.
@@ -246,6 +263,8 @@ pub enum SocialEvent {
     /// An invite notice (party or guild) for the character of a whisper topic: the client is told to read its
     /// social overview now (mmo.md §11, P29).
     Invite,
+    /// `mmo:world`: a war was settled (§15.7).
+    Territory(TerritoryDto),
     /// A message the node does not act on.
     Other,
 }

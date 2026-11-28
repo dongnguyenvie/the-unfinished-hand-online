@@ -804,8 +804,11 @@ impl SocialStore for PgStore {
     async fn house_cup_standings(&self, conn: Conn<'_>) -> Result<Vec<HouseCupRow>, DbError> {
         let mut g = conn.acquire().await?;
         let rows: Vec<HouseCupDb> = sqlx::query_as(
-            "SELECT house, COALESCE(SUM(points), 0)::bigint AS points, COUNT(*)::bigint AS members \
-             FROM character_houses GROUP BY house ORDER BY points DESC, house ASC",
+            "SELECT house, COALESCE(SUM(points), 0)::bigint AS points, \
+             COALESCE(SUM(members), 0)::bigint AS members FROM ( \
+               SELECT house, points, 1 AS members FROM character_houses \
+               UNION ALL SELECT house, points, 0 AS members FROM house_cup_awards \
+             ) AS cup GROUP BY house ORDER BY points DESC, house ASC",
         )
         .fetch_all(&mut *g)
         .await
@@ -818,6 +821,28 @@ impl SocialStore for PgStore {
                 members: r.members,
             })
             .collect())
+    }
+
+    async fn insert_cup_award(
+        &self,
+        tx: &mut Tx<'_>,
+        house: i16,
+        points: i64,
+        source: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO house_cup_awards (source, house, points, at) VALUES ($1, $2, $3, $4) \
+             ON CONFLICT (source) DO NOTHING",
+        )
+        .bind(source)
+        .bind(house)
+        .bind(points.max(0))
+        .bind(now)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
     }
 
     async fn insert_report(&self, tx: &mut Tx<'_>, r: &ReportRow) -> Result<(), DbError> {

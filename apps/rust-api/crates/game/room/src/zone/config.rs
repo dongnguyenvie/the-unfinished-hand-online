@@ -21,6 +21,26 @@ pub struct ZoneStateRecord {
     pub world: WorldState,
 }
 
+/// The most players an arena match has (3v3, §15.8).
+pub const ARENA_PLAYERS: usize = 6;
+
+/// Who plays an arena match: the accounts of the matchmaking roster in slot order. Slot `i`
+/// plays on side `i % 2`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ArenaRoster {
+    pub users: [[u8; 16]; ARENA_PLAYERS],
+    pub len: u8,
+}
+
+impl ArenaRoster {
+    /// The roster slot of `user`.
+    pub fn slot_of(&self, user: [u8; 16]) -> Option<usize> {
+        self.users[..usize::from(self.len).min(ARENA_PLAYERS)]
+            .iter()
+            .position(|u| *u == user)
+    }
+}
+
 pub struct ZoneRoomConfig {
     pub instance_id: MatchId,
     pub mode: &'static ModeSpec,
@@ -46,6 +66,9 @@ pub struct ZoneRoomConfig {
     /// Dedicated event instance (`ev:<zx>:<zz>:…`, P23): the event and the minute
     /// (unix ms / 60 000) its one run starts.
     pub event_instance: Option<(rb_sim_content::ids::EventId, u32)>,
+    /// An arena match (§15.8, P28; `zone.arena` is set): only these accounts join, nothing is
+    /// saved and the room ends with the result.
+    pub arena: Option<ArenaRoster>,
 }
 
 impl ZoneRoomConfig {
@@ -69,6 +92,7 @@ impl ZoneRoomConfig {
             content_hash: 0,
             content_zone: None,
             event_instance: None,
+            arena: None,
         }
     }
 }

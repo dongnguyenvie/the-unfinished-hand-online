@@ -451,6 +451,28 @@ async fn academy_house_sorting_change_and_reputation() {
     let cup = rig.cases.house_cup_standings().await.unwrap();
     assert!(cup.iter().any(|r| r.house == 1 && r.points >= 250));
 
+    // A won war and a character's own points both count for the house, the war once (P28).
+    let points = |rows: &[rb_mod_social::app::HouseCupRow]| {
+        rows.iter().find(|r| r.house == 1).map_or(0, |r| r.points)
+    };
+    let before = points(&cup);
+    let provider = rb_mod_social::SocialMembershipProvider::new();
+    let source = format!("war:test:{c}");
+    for _ in 0..2 {
+        let mut tx = rig.db.begin().await.unwrap();
+        provider
+            .award_cup(&mut tx, 1, 500, &source, Utc::now())
+            .await
+            .unwrap();
+        provider
+            .add_cup_points(&mut tx, c, 7, Utc::now())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let cup = rig.cases.house_cup_standings().await.unwrap();
+    assert!(points(&cup) >= before + 500 + 14, "{cup:?}");
+
     // Change house: deducts gold, resets reputation
     let changed = rig
         .cases

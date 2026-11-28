@@ -33,7 +33,8 @@ pub(crate) fn fill_up(w: &mut ZoneWorld, a: usize) {
 pub fn run(w: &mut ZoneWorld) {
     let dt = w.dt;
     for a in 0..w.avatars.used.len() {
-        if !w.avatars.used[a] || !w.avatars.life[a].dead {
+        // One life in an arena match (§15.8).
+        if !w.avatars.used[a] || !w.avatars.life[a].dead || w.cfg.arena {
             continue;
         }
         w.avatars.life[a].respawn -= dt;

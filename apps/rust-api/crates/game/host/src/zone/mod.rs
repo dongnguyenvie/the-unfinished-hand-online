@@ -240,6 +240,15 @@ impl ZoneBook {
         self.instances().get(&id).map(|i| i.zone_key.clone())
     }
 
+    /// Every room of `(zone_key, realm)` here: (instance, shard).
+    pub(crate) fn rooms_of(&self, zone_key: &str, realm: u16) -> Vec<(MatchId, u16)> {
+        self.instances()
+            .iter()
+            .filter(|(_, i)| i.zone_key == zone_key && i.realm == realm)
+            .map(|(id, i)| (*id, i.shard))
+            .collect()
+    }
+
     pub(crate) fn zone_meta(&self, id: MatchId) -> Option<(String, u16)> {
         self.instances()
             .get(&id)
@@ -403,6 +412,7 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         mail_claims_len: 0,
         ways: 0,
         pk: Default::default(),
+        cup_points: 0,
     }
 }
 

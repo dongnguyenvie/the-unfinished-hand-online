@@ -77,7 +77,15 @@
     "chapter": "low_tide",
     "pvp": "normal",
     "ring": 1,
-    "vendor_tier": 2
+    "vendor_tier": 2,
+    "territory": {
+      "window": [20, 35],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "strand",
@@ -97,7 +105,15 @@
     "chapter": "low_tide",
     "pvp": "normal",
     "ring": 1,
-    "vendor_tier": 2
+    "vendor_tier": 2,
+    "territory": {
+      "window": [20, 35],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "firstsnow",
@@ -117,7 +133,15 @@
     "chapter": "overdrawn",
     "pvp": "normal",
     "ring": 2,
-    "vendor_tier": 3
+    "vendor_tier": 3,
+    "territory": {
+      "window": [25, 40],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "coldframe",
@@ -147,7 +171,15 @@
     "chapter": "overdrawn",
     "pvp": "normal",
     "ring": 2,
-    "vendor_tier": 3
+    "vendor_tier": 3,
+    "territory": {
+      "window": [28, 43],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "lantern_hollow",
@@ -187,7 +219,15 @@
     "chapter": "overdrawn",
     "pvp": "normal",
     "ring": 2,
-    "vendor_tier": 3
+    "vendor_tier": 3,
+    "territory": {
+      "window": [33, 48],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "leafmould",
@@ -227,7 +267,15 @@
     "chapter": "overdrawn",
     "pvp": "normal",
     "ring": 2,
-    "vendor_tier": 3
+    "vendor_tier": 3,
+    "territory": {
+      "window": [38, 53],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "cinder_wall",
@@ -267,7 +315,15 @@
     "chapter": "margin",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 4
+    "vendor_tier": 4,
+    "territory": {
+      "window": [45, 60],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "umber_orchards",
@@ -287,7 +343,15 @@
     "chapter": "margin",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 4
+    "vendor_tier": 4,
+    "territory": {
+      "window": [48, 63],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "the_muster",
@@ -307,7 +371,15 @@
     "chapter": "margin",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 4
+    "vendor_tier": 4,
+    "territory": {
+      "window": [52, 67],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "the_washes",
@@ -327,7 +399,15 @@
     "chapter": "margin",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 4
+    "vendor_tier": 4,
+    "territory": {
+      "window": [56, 71],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "hatchwood",
@@ -357,7 +437,15 @@
     "chapter": "margin",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 4
+    "vendor_tier": 4,
+    "territory": {
+      "window": [62, 77],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "the_margin",
@@ -387,7 +475,15 @@
     "chapter": "dog_ears",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 5
+    "vendor_tier": 5,
+    "territory": {
+      "window": [70, 85],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "gleaning",
@@ -417,7 +513,15 @@
     "chapter": "dog_ears",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 5
+    "vendor_tier": 5,
+    "territory": {
+      "window": [77, 92],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "stillgarden",
@@ -447,7 +551,15 @@
     "chapter": "dog_ears",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 5
+    "vendor_tier": 5,
+    "territory": {
+      "window": [84, 99],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "the_spores",
@@ -487,7 +599,15 @@
     "chapter": "dog_ears",
     "pvp": "normal",
     "ring": 3,
-    "vendor_tier": 5
+    "vendor_tier": 5,
+    "territory": {
+      "window": [91, 99],
+      "hooks": [
+        [-120, -60],
+        [110, -90],
+        [10, 130]
+      ]
+    }
   },
   {
     "id": "lockup",

@@ -427,6 +427,12 @@ impl UseCases {
                 .set_reputation(&mut sp, id, rep, self.clock.now())
                 .await?;
         }
+        // After the reputation: both add to the character's cup points.
+        if save.cup_points > 0 {
+            self.social
+                .add_cup_points(&mut sp, id, save.cup_points, self.clock.now())
+                .await?;
+        }
         self.store
             .put_vendettas(&mut sp, id, &save.vendettas)
             .await?;

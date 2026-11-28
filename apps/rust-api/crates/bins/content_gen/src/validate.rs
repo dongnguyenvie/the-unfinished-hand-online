@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rb_sim_content::combat::Effect;
-use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank};
+use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, QuestId};
@@ -14,7 +14,7 @@ use rb_sim_content::quests::{
     Objective, QuestDef, QuestKind, Repeat, Reward,
 };
 use rb_sim_content::world::{
-    FlagScope, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
+    FlagScope, HOUSES, MAX_HOOKS, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
 };
 use rb_sim_content::{ContentDb, Keyed};
 
@@ -60,6 +60,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     prerequisites(&mut cx);
     dialogues(&mut cx);
     events(&mut cx);
+    wars(&mut cx);
     monsters(&mut cx);
     world_state(&mut cx);
     bounties(&mut cx);
@@ -854,6 +855,88 @@ fn dialogue(cx: &mut Ctx, di: usize, d: &DialogueDef) {
                         node.key
                     ),
                 );
+            }
+        }
+    }
+}
+
+/// House wars and territories (mmo.md §15.7, §15.8, P28).
+fn wars(cx: &mut Ctx) {
+    let db = cx.db;
+    let p = &db.progression;
+    if db.houses.len() != HOUSES {
+        cx.errs.push(format!(
+            "content/houses.json: {} houses, the game has {HOUSES}",
+            db.houses.len()
+        ));
+    }
+    let a = p.arena;
+    if a.ilvl == 0 || a.wait_s == 0 || a.fight_s == 0 {
+        cx.errs
+            .push("content/progression.json: arena needs ilvl, wait_s and fight_s".to_owned());
+    }
+    for (i, z) in db.zones.rows().iter().enumerate() {
+        let Some(t) = &z.territory else {
+            continue;
+        };
+        let [min, max] = t.window;
+        if z.at.is_none() || min > max || max > p.level_cap {
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                "a territory is a placed zone with a `window` [min, max] within the level cap",
+            );
+        }
+        let half = ZONE_SIDE / 2.0;
+        if !(1..=MAX_HOOKS).contains(&t.hooks.len())
+            || t.hooks.iter().flatten().any(|v| v.abs() >= half)
+        {
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                format!("a territory has 1..={MAX_HOOKS} hooks inside the zone"),
+            );
+        }
+    }
+    let mut at_war = BTreeSet::new();
+    for (i, e) in db.events.rows().iter().enumerate() {
+        let Some(war) = e.war else {
+            continue;
+        };
+        let clocked = matches!(e.schedule, Schedule::Daily { .. } | Schedule::Weekly { .. });
+        if !clocked || e.instance.is_some() || e.pvp != Some(PvpPolicy::War) || e.duration_s < 60 {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "a war needs a `daily` or `weekly` schedule, `pvp: war`, no instance and at least 60 s",
+            );
+        }
+        if war.radius <= 0.0 || war.capture_s == 0 {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "`war` needs a radius and a capture_s",
+            );
+        }
+        for place in e.places() {
+            if db
+                .zones
+                .get(place.zone.index())
+                .is_some_and(|z| z.territory.is_none())
+            {
+                cx.err(
+                    Kind::Event,
+                    i,
+                    &e.key,
+                    "a war runs only in territories (`zones.json` `territory`)",
+                );
+            }
+            if !at_war.insert(place.zone.index()) {
+                cx.err(Kind::Event, i, &e.key, "a territory has one war event");
             }
         }
     }

@@ -416,6 +416,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         vendettas: Vec::new(),
         party_id: None,
         guild_id: None,
+        guild_house: None,
         reputation: 0,
         guild_rank: 0,
         mail: Vec::new(),

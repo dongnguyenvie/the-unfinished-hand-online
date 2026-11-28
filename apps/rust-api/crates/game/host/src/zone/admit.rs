@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use rb_game_net::{Admitted, INPUT_RING, OUTBOX_DEPTH};
 use rb_game_room::RoomKind;
-use rb_game_room::zone::{EntryPoint, ZoneJoin, ZoneStateRecord};
+use rb_game_room::zone::{EntryPoint, SocialCtl, ZoneJoin, ZoneStateRecord};
 use rb_game_shard::ShardCtl;
 use rb_game_ticket::ZoneClaims;
 use rb_game_ticket::mmo::{CharacterDto, ZoneEntryDto, ZoneKey};
@@ -39,7 +39,9 @@ fn entry_of(here: Option<&str>, dto: &CharacterDto) -> EntryPoint {
         };
     }
     match here.and_then(ZoneKey::parse) {
-        Some(ZoneKey::Dungeon { .. } | ZoneKey::Event { .. } | ZoneKey::Jail) => EntryPoint::Start,
+        Some(
+            ZoneKey::Dungeon { .. } | ZoneKey::Event { .. } | ZoneKey::Jail | ZoneKey::Arena { .. },
+        ) => EntryPoint::Start,
         _ => EntryPoint::Waystone,
     }
 }
@@ -94,6 +96,7 @@ impl HostAdmission {
             uid_block,
             afk_xp: z.afk_xp,
             state,
+            roster: spec.roster.clone(),
         };
         let clock = h.clock;
         let content = z.content;
@@ -213,6 +216,26 @@ impl HostAdmission {
                 },
             );
         h.metrics.sessions.fetch_add(1, Ordering::Relaxed);
+        // The territory may have changed hands while this room ran with nobody to hear
+        // `mmo:world`: each join reads the current owner (§15.7).
+        if let Some(key) = zone_key.as_deref()
+            && matches!(ZoneKey::parse(key), Some(ZoneKey::Overworld { .. }))
+            && let Some((_, realm)) = h.zones.zone_meta(id)
+        {
+            match z.handoff.load_territory(realm, key).await {
+                Ok(Some(t)) => {
+                    let msg = SocialCtl::Territory { owner: t.owner };
+                    if ctl
+                        .try_send(ShardCtl::Social { instance: id, msg })
+                        .is_err()
+                    {
+                        tracing::warn!(zone = %key, "territory owner not delivered");
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => tracing::warn!(error = %e, zone = %key, "territory read failed"),
+            }
+        }
         tracing::debug!(
             session = session.0,
             admit_us = started.elapsed().as_micros() as u64,

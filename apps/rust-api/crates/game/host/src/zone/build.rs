@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rb_game_room::ModeSpec;
-use rb_game_room::zone::{ZoneRoom, ZoneRoomConfig, ZoneStateRecord};
+use rb_game_room::zone::{ArenaRoster, ZoneRoom, ZoneRoomConfig, ZoneStateRecord};
 use rb_game_shard::TickClock;
 use rb_game_ticket::directory::ZoneSpecDto;
 use rb_game_ticket::mmo::ZoneKey;
@@ -18,7 +18,9 @@ use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 pub(crate) fn overworld_coords(zone_key: &str) -> Option<(i32, i32)> {
     match ZoneKey::parse(zone_key)? {
         ZoneKey::Overworld { zx, zz } => Some((zx, zz)),
-        ZoneKey::Dungeon { .. } | ZoneKey::Event { .. } | ZoneKey::Jail => None,
+        ZoneKey::Dungeon { .. } | ZoneKey::Event { .. } | ZoneKey::Jail | ZoneKey::Arena { .. } => {
+            None
+        }
     }
 }
 
@@ -65,6 +67,8 @@ pub(crate) struct ZoneBuild {
     pub uid_block: u64,
     pub afk_xp: bool,
     pub state: ZoneStateRecord,
+    /// The matchmaking roster in slot order (arena rooms).
+    pub roster: Vec<(u8, [u8; 16])>,
 }
 
 pub(crate) fn build_zone(
@@ -129,6 +133,15 @@ pub(crate) fn build_zone(
                 None,
             )
         }
+        // An arena match (P28, mmo.md §15.8): modes 8–10 for 1..=3 players a side.
+        ZoneKey::Arena { team_size } if b.mode.id == 7 + u16::from(team_size) && zone.arena => (
+            ZoneTerrain::generate_dungeon(
+                key.dungeon_seed(b.zone.world_seed),
+                DungeonTheme::from_u8(0),
+            ),
+            None,
+            None,
+        ),
         _ => {
             return Err(format!(
                 "zone key {:?} does not fit mode {}",
@@ -142,6 +155,16 @@ pub(crate) fn build_zone(
     cfg.content_hash = content_hash;
     cfg.content_zone = zone_row;
     cfg.event_instance = event_row;
+    if zone.arena {
+        let mut roster = ArenaRoster::default();
+        for (slot, user) in b.roster {
+            if let Some(u) = roster.users.get_mut(usize::from(slot)) {
+                *u = user;
+                roster.len = roster.len.max(slot + 1);
+            }
+        }
+        cfg.arena = Some(roster);
+    }
     let timeline = Arc::new(TickTimeline::new(clock.now_us(), ZONE_TICK_HZ));
     let room = ZoneRoom::new(cfg, content, timeline.clone()).map_err(|e| e.to_string())?;
     Ok((Box::new(room), timeline))

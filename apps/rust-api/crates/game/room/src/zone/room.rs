@@ -13,7 +13,9 @@ use rb_sim_netcode::{
     CHAT_MAX, Chat, ChatChannel, DeltaHeader, Inbound, KickReason, MatchId, MsgTag, NO_OWN_ID,
     SessionId, TickTimeline, encode_control, sanitize,
 };
+use rb_sim_world::zone::systems::arena::ArenaPhase;
 use rb_sim_world::zone::systems::pvp::vendetta_code;
+use rb_sim_world::zone::systems::quests::WarReport;
 use rb_sim_world::zone::systems::trade::TradeCommit;
 use rb_sim_world::zone::systems::zones::{entry_point, walkable_near};
 use rb_sim_world::zone::{
@@ -25,14 +27,14 @@ use crate::config::ModeSpec;
 use crate::player::{Link, SessionParts};
 use crate::relay_mode::Sent;
 use crate::room::{Fifo, PublishReport, StepReport};
-use crate::zone::config::{ZoneRoomConfig, ZoneStateRecord};
+use crate::zone::config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
 use crate::zone::net::{
     ACTIONS_PER_TICK, EARLY_MAX, KICK_AFTER_DROP_TICKS, SLOT_BYTES, SlotNet, or_empty, send,
 };
 use crate::zone::record::{
-    AvatarRecord, EntryPoint, LocalChat, PK_KILLS_KEPT, PkKillRow, Retired, SatchelSpot,
-    SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl, TransferTicket, TransferTo,
-    ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
+    ArenaOutcome, AvatarRecord, EntryPoint, LocalChat, PK_KILLS_KEPT, PkKillRow, Retired,
+    SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl, TransferTicket,
+    TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
 };
 
 /// Inputs drained per session per tick.
@@ -41,6 +43,10 @@ const DRAIN_MAX: usize = 64;
 const ACTIONS_MAX: usize = 256;
 /// Effects kept until the shard forwards them: a drain of a full channel queues two per avatar.
 const EFFECTS: usize = 512;
+/// Seconds between two score reports of a running war.
+pub const WAR_REPORT_S: u32 = 10;
+/// Seconds an arena match stays open after its end, for the players to see it.
+const ARENA_LINGER_S: u32 = 5;
 /// `Kick` frames outside a publish.
 const KICK_BYTES: usize = 1024;
 /// Local chat lines (say, yell) waiting for the next publish; more are dropped.
@@ -132,6 +138,15 @@ pub struct ZoneRoom {
     state: ZoneStateRecord,
     state_seq: u64,
     world_state_ver: u32,
+    /// The war report last sent: its version, the tick and the effect's seq.
+    war_sent: u32,
+    war_tick: u32,
+    war_seq: u32,
+    /// An arena match's roster, the character of each roster slot that joined, and the tick
+    /// the match ended.
+    roster: Option<ArenaRoster>,
+    played: [[u8; 16]; ARENA_PLAYERS],
+    ended: Option<u32>,
     world: ZoneWorld,
     timeline: Arc<TickTimeline>,
     slots: Vec<Slot>,
@@ -193,6 +208,7 @@ impl ZoneRoom {
         if let Some((ev, opens_min)) = cfg.event_instance {
             world.set_event_instance(ev, opens_min);
         }
+        world.set_territory_owner(cfg.state.owner_house);
         let world_state_ver = world.world_state_version();
         let avatars = usize::from(zone.max_avatars);
         let terrain = world.terrain();
@@ -222,6 +238,12 @@ impl ZoneRoom {
             state: cfg.state,
             state_seq: 0,
             world_state_ver,
+            war_sent: 0,
+            war_tick: 0,
+            war_seq: 0,
+            roster: cfg.arena,
+            played: [[0; 16]; ARENA_PLAYERS],
+            ended: None,
             world,
             timeline,
             slots: (0..slots).map(|_| Slot::free()).collect(),
@@ -338,6 +360,29 @@ impl ZoneRoom {
         }
         let t = self.tick();
         let cid = j.character.character_id;
+        // An arena takes its rostered accounts only, and nobody twice once the fight is on
+        // (a fallen player cannot come back with a fresh lease).
+        let side = match &self.roster {
+            None => None,
+            Some(roster) => {
+                let Some(k) = roster.slot_of(j.character.user_id) else {
+                    return Err((ZoneJoinError::NotInMatch, j));
+                };
+                let started = matches!(
+                    self.world.arena_phase(),
+                    Some(ArenaPhase::Fight | ArenaPhase::Done)
+                );
+                let same_lease = self.slots.iter().any(|s| {
+                    s.state == SlotState::Live
+                        && s.character() == Some(cid)
+                        && s.record.as_ref().is_some_and(|r| r.epoch == j.epoch)
+                });
+                if started && !same_lease {
+                    return Err((ZoneJoinError::NotInMatch, j));
+                }
+                Some((k, (k % 2) as u8))
+            }
+        };
         if let Some(i) = self.slots.iter().position(|s| s.character() == Some(cid)) {
             let cur = self.slots[i].record.as_ref().map_or(0, |r| r.epoch);
             if self.slots[i].state != SlotState::Live || j.epoch < cur || self.slots[i].kicked {
@@ -379,6 +424,10 @@ impl ZoneRoom {
         self.world.set_pvp(avatar, &rec.pk.restore);
         if let Some(sp) = rec.satchel {
             self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
+        }
+        if let Some((k, team)) = side {
+            self.world.set_arena_team(avatar, team);
+            self.played[k] = cid;
         }
         let ZoneJoin {
             session,
@@ -512,6 +561,10 @@ impl ZoneRoom {
                 character_id,
                 party,
             } => {
+                // In an arena the side is the party.
+                if self.roster.is_some() {
+                    return;
+                }
                 if let Some(s) = self
                     .slots
                     .iter_mut()
@@ -536,6 +589,10 @@ impl ZoneRoom {
                 } else {
                     self.chat_dropped += 1;
                 }
+            }
+            SocialCtl::Territory { owner } => {
+                self.world.set_territory_owner(owner);
+                self.state.owner_house = owner;
             }
             SocialCtl::Mail {
                 character_id,
@@ -635,7 +692,8 @@ impl ZoneRoom {
                 });
             }
         }
-        if self.draining {
+        // An arena match plays out; the drain moves nobody out of it.
+        if self.draining && self.roster.is_none() {
             self.drain_some();
         }
 
@@ -722,6 +780,23 @@ impl ZoneRoom {
                 state: self.state,
                 seq: self.state_seq,
             });
+        }
+
+        // 5c. This channel's war score (P28).
+        if let Some(war) = self.world.war_report()
+            && war.version != self.war_sent
+            && (war.over
+                || self.war_seq == 0
+                || t.wrapping_sub(self.war_tick)
+                    >= WAR_REPORT_S * u32::from(self.world.config().tick_hz))
+        {
+            self.send_war(war, t);
+        }
+
+        // 5d. The arena's result, then the room closes (§15.8).
+        if self.roster.is_some() && self.arena_over(t) {
+            rep.tick = t;
+            return rep;
         }
 
         // 6. Empty close (the zone state is saved first); a drained room closes at once.
@@ -832,6 +907,63 @@ impl ZoneRoom {
     }
 
     /// Queues a save of slot `i`. False when the effect queue is full (retried next tick).
+    fn send_war(&mut self, war: WarReport, t: u32) {
+        if self.effects.len() >= EFFECTS {
+            return;
+        }
+        self.war_seq += 1;
+        if self.effects.push(ZoneEffect::WarScore {
+            war,
+            seq: self.war_seq,
+        }) {
+            self.war_sent = war.version;
+            self.war_tick = t;
+        }
+    }
+
+    /// Sends the result of a match once it ends, and closes the room a little later. True
+    /// when the room closed.
+    fn arena_over(&mut self, t: u32) -> bool {
+        let Some(result) = self.world.arena_result() else {
+            return false;
+        };
+        let Some(ended) = self.ended else {
+            if result.rated {
+                if self.effects.len() >= EFFECTS {
+                    return false;
+                }
+                let mut players = [([0; 16], 0); ARENA_PLAYERS];
+                let mut len = 0;
+                for (k, c) in self.played.iter().enumerate() {
+                    if *c != [0; 16] {
+                        players[len] = (*c, (k % 2) as u8);
+                        len += 1;
+                    }
+                }
+                self.effects.push(ZoneEffect::ArenaResult(ArenaOutcome {
+                    winner: result.winner,
+                    team_size: (self.world.config().max_avatars / 2) as u8,
+                    players,
+                    len: len as u8,
+                }));
+            }
+            self.ended = Some(t);
+            return false;
+        };
+        if t.wrapping_sub(ended) < ARENA_LINGER_S * u32::from(self.world.config().tick_hz) {
+            return false;
+        }
+        for i in 0..self.slots.len() {
+            if let Some(mut parts) = self.slots[i].session.take() {
+                self.kick(&mut parts, KickReason::MatchEnded);
+                self.retire(Retired::Session(parts));
+            }
+            self.leave_world(i, SaveReason::Leave);
+        }
+        self.close(KickReason::MatchEnded);
+        true
+    }
+
     fn push_save(&mut self, i: usize, reason: SaveReason) -> bool {
         self.push_save_with(i, reason, None)
     }
@@ -842,6 +974,10 @@ impl ZoneRoom {
         reason: SaveReason,
         transfer: Option<TransferTicket>,
     ) -> bool {
+        // An arena fights with a copy of the character: nothing of it is ever saved.
+        if self.roster.is_some() {
+            return true;
+        }
         if self.effects.len() >= EFFECTS {
             return false;
         }
@@ -877,6 +1013,10 @@ impl ZoneRoom {
         let Some(c) = self.slots[i].pending_trade else {
             return;
         };
+        if self.roster.is_some() {
+            self.slots[i].pending_trade = None;
+            return;
+        }
         let Some(j) = self.room_slot(c.b.avatar) else {
             // The partner slot is gone (cannot happen: `leave_world` waits); drop it.
             self.slots[i].pending_trade = None;
@@ -976,6 +1116,10 @@ impl ZoneRoom {
                 character_id,
                 epoch,
             });
+        }
+        // No save will come to free the slot of an arena player.
+        if self.roster.is_some() {
+            self.free_slot(i);
         }
         true
     }
@@ -1082,6 +1226,9 @@ impl ZoneRoom {
         if let Some(q) = self.world.quests(s.avatar) {
             rec.quests = *q;
         }
+        rec.cup_points = rec
+            .cup_points
+            .saturating_add(self.world.take_cup_points(s.avatar));
         if let Some(p) = self.world.pvp(s.avatar) {
             rec.pk.restore.mode = p.mode as u8;
             rec.pk.restore.vendettas = p.vendettas;
@@ -1115,6 +1262,7 @@ impl ZoneRoom {
                 rec.mail_claims_len = 0;
                 // The kills travel with this save once.
                 rec.pk.kill_count = 0;
+                rec.cup_points = 0;
                 true
             }
             None => false,
@@ -1537,6 +1685,13 @@ impl ZoneRoom {
                 self.kick(&mut parts, reason);
                 self.retire(Retired::Session(parts));
             }
+        }
+        // A war's last score from a channel closing during it (or just after).
+        if let Some(war) = self.world.war_report()
+            && war.version != self.war_sent
+        {
+            let t = self.tick();
+            self.send_war(war, t);
         }
         self.sync_zone_state();
         self.state_seq += 1;

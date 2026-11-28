@@ -20,6 +20,9 @@ pub struct Mode {
     pub open: bool,
     /// Refused in production.
     pub dev_only: bool,
+    /// Players per side of an arena queue (mmo.md §15.8): its match is a zone room that the
+    /// players enter with a character (`/v1/mmo/arena/enter`). 0: not an arena.
+    pub team_size: u8,
 }
 
 pub const MODES: &[Mode] = &[
@@ -32,6 +35,7 @@ pub const MODES: &[Mode] = &[
         fill_bots: true,
         open: false,
         dev_only: false,
+        team_size: 0,
     },
     Mode {
         name: "duel-dev",
@@ -41,6 +45,7 @@ pub const MODES: &[Mode] = &[
         fill_bots: false,
         open: false,
         dev_only: true,
+        team_size: 0,
     },
     Mode {
         name: "arena8-sync",
@@ -51,6 +56,7 @@ pub const MODES: &[Mode] = &[
         fill_bots: true,
         open: false,
         dev_only: false,
+        team_size: 0,
     },
     Mode {
         name: "open",
@@ -61,12 +67,46 @@ pub const MODES: &[Mode] = &[
         fill_bots: true,
         open: true,
         dev_only: false,
+        team_size: 0,
+    },
+    Mode {
+        name: "arena1",
+        id: 8,
+        size: 2,
+        // Ranked: only humans, in the order they queued; odd slots are side 1.
+        min_players: 2,
+        fill_bots: false,
+        open: false,
+        dev_only: false,
+        team_size: 1,
+    },
+    Mode {
+        name: "arena2",
+        id: 9,
+        size: 4,
+        // Ranked: only humans, in the order they queued; odd slots are side 1.
+        min_players: 4,
+        fill_bots: false,
+        open: false,
+        dev_only: false,
+        team_size: 2,
+    },
+    Mode {
+        name: "arena3",
+        id: 10,
+        size: 6,
+        // Ranked: only humans, in the order they queued; odd slots are side 1.
+        min_players: 6,
+        fill_bots: false,
+        open: false,
+        dev_only: false,
+        team_size: 3,
     },
 ];
 
 /// Game mode ids of zone rooms (mmo.md §6.1: 5 `zone`, 6 `dungeon`, 7 `raid`, 11 `rift`).
-/// `rb_mod_zones` places them; no queue may start one. The arena modes 8–10 are matchmaking
-/// modes and join [`MODES`] with phase P28 (§15.8).
+/// `rb_mod_zones` places them; no queue may start one. The arena modes 8–10 are zone rooms
+/// too, but matchmaking modes (`arena1`..`arena3` in [`MODES`], §15.8).
 pub const ZONE_GAME_MODES: &[u16] = &[5, 6, 7, 11];
 
 /// The mode of `name`, if this environment serves it.

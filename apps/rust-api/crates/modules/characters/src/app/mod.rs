@@ -1,6 +1,7 @@
 //! The use cases, one per file, on the ports of [`ports`].
 
 mod apply_save;
+mod arena;
 mod create;
 mod delete;
 mod export;

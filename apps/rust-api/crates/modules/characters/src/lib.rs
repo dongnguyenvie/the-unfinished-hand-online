@@ -16,7 +16,10 @@ pub mod infra;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rb_game_ticket::mmo::{CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB};
+use rb_game_ticket::mmo::{
+    ARENA_RESULT_JOB, ArenaResultDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB,
+    SAVE_PAIR_JOB,
+};
 use rb_infra_queue::{HandlerOptions, JobError};
 use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, QueueError};
 use rb_mod_users_port::{PURGED, Purged};
@@ -154,6 +157,21 @@ impl Module for CharactersModule {
             "* * * * *",
             MARKET_EXPIRY_JOB,
             &serde_json::json!({}),
+        )?;
+        let cases = self.cases.clone();
+        jobs.register_typed(
+            ARENA_RESULT_JOB,
+            save_options(),
+            move |result: ArenaResultDto, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .apply_arena_result(&result)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
         )?;
         let cases = self.cases.clone();
         rb_infra_events::listen(jobs, outbox, NAME, PURGED, move |p: Purged, _delivery| {

@@ -28,10 +28,6 @@
     "scope": "world"
   },
   {
-    "id": "stones_held",
-    "scope": "world"
-  },
-  {
     "id": "saw_atelier",
     "scope": "account"
   },

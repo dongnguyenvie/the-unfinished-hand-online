@@ -10,10 +10,11 @@ mod net;
 mod record;
 mod room;
 
-pub use config::{ZoneRoomConfig, ZoneStateRecord};
+pub use config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
+pub use rb_sim_world::zone::systems::quests::WarReport;
 pub use record::{
-    AvatarRecord, EntryPoint, InlineStr, LocalChat, PK_KILLS_KEPT, PkKillRow, PkRecord, Retired,
-    SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl, TransferTicket,
-    TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
+    ArenaOutcome, AvatarRecord, EntryPoint, InlineStr, LocalChat, PK_KILLS_KEPT, PkKillRow,
+    PkRecord, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl,
+    TransferTicket, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
-pub use room::{DRAIN_PER_TICK, SAY_RANGE, TRANSFER_WAIT_S, ZoneRoom, ZoneStatus};
+pub use room::{DRAIN_PER_TICK, SAY_RANGE, TRANSFER_WAIT_S, WAR_REPORT_S, ZoneRoom, ZoneStatus};

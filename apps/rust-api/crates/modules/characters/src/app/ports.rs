@@ -221,6 +221,38 @@ pub trait CharacterStore: MarketStore + Send + Sync {
     ) -> Result<Vec<VendettaDto>, DbError>;
     /// The character's PK kills, as killer or victim, oldest first (the data export).
     async fn pk_history(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<PkKillDto>, DbError>;
+    /// Marks an arena match applied; false when it already was (§15.8).
+    async fn insert_arena_result(
+        &self,
+        tx: &mut Tx<'_>,
+        match_id: Uuid,
+        bracket: u8,
+        winner: Option<u8>,
+    ) -> Result<bool, DbError>;
+    /// The character's rating in `bracket`, creating the row at [`crate::domain::START_RATING`]
+    /// and locking it; `None` for no live character.
+    async fn lock_arena_rating(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        bracket: u8,
+    ) -> Result<Option<i32>, DbError>;
+    /// Writes the rating and counts the match: `won` is `None` for a draw.
+    async fn write_arena_rating(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        bracket: u8,
+        rating: i32,
+        won: Option<bool>,
+    ) -> Result<(), DbError>;
+    /// `(rating, wins, losses)` of the character in `bracket`.
+    async fn arena_rating(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+        bracket: u8,
+    ) -> Result<Option<(i32, i32, i32)>, DbError>;
     /// Deletes every row of the account and its characters (§3 purge).
     async fn purge_user(&self, tx: &mut Tx<'_>, user: Uuid) -> Result<Purged, DbError>;
     /// A live character by id (for social lookups).
@@ -268,6 +300,17 @@ pub trait SocialMembership: Send + Sync {
         _tx: &mut Tx<'_>,
         _character_id: Uuid,
         _reputation: i32,
+        _now: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    /// House cup points of one save (§11.4, P28).
+    async fn add_cup_points(
+        &self,
+        _tx: &mut Tx<'_>,
+        _character_id: Uuid,
+        _points: u32,
         _now: DateTime<Utc>,
     ) -> Result<(), AppError> {
         Ok(())

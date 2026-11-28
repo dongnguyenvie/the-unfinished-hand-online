@@ -14,6 +14,8 @@ pub enum ZonesError {
     TransferGone,
     /// The character changed lease since the node wrote the transfer (another entry won).
     TransferStale,
+    /// No arena match of that id has the member on its roster (§15.8).
+    NoMatch,
     /// The target zone needs a higher level (§13.9).
     LevelGate {
         min_level: u16,
@@ -35,6 +37,7 @@ impl From<ZonesError> for AppError {
             )
             .with_extra("retryAfterSeconds", 1),
             ZonesError::TransferGone => AppError::not_found("no such transfer"),
+            ZonesError::NoMatch => AppError::not_found("no such arena match"),
             ZonesError::TransferStale => AppError::new(
                 409,
                 codes::RESOURCE_VERSION_CONFLICT,

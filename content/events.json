@@ -117,50 +117,50 @@
   },
   {
     "id": "the_hanging",
-    "zone": "hoarwood",
-    "area": "standing_stones",
-    "schedule": {
-      "weekly": {
-        "day": "sat",
-        "at": 1200
-      }
-    },
+    "zone": "withy_fens",
+    "area": "wall_withy_fens",
+    "zones": [
+      { "zone": "tidestones", "area": "wall_tidestones" },
+      { "zone": "the_hush", "area": "wall_the_hush" },
+      { "zone": "the_rooting", "area": "wall_the_rooting" },
+      { "zone": "the_amber", "area": "wall_the_amber" },
+      { "zone": "the_ashfall", "area": "wall_the_ashfall" },
+      { "zone": "old_court", "area": "wall_old_court" },
+      { "zone": "redfield", "area": "wall_redfield" },
+      { "zone": "sanguine_keep", "area": "wall_sanguine_keep" },
+      { "zone": "the_studies", "area": "wall_the_studies" },
+      { "zone": "hands_stair", "area": "wall_hands_stair" },
+      { "zone": "the_rick", "area": "wall_the_rick" },
+      { "zone": "the_hips", "area": "wall_the_hips" },
+      { "zone": "ring_hollow", "area": "wall_ring_hollow" },
+      { "zone": "last_fold", "area": "wall_last_fold" }
+    ],
+    "schedule": { "weekly": { "day": "sun", "at": 780 } },
     "duration_s": 3600,
     "quest": "the_hanging",
     "scoring": [
-      {
-        "on": "capture",
-        "points": 1
-      },
-      {
-        "on": "player_kill",
-        "points": 25
-      }
+      { "on": "capture", "points": 20 },
+      { "on": "defend", "points": 5 },
+      { "on": "player_kill", "points": 2 },
+      { "on": "kill", "points": 1 }
     ],
     "tiers": [
-      {
-        "min": 100,
-        "rewards": [
-          {
-            "faction_rep": 20
-          }
-        ]
-      },
-      {
-        "min": 1000,
-        "rewards": [
-          {
-            "faction_rep": 80
-          },
-          {
-            "roll": {
-              "rarity": "rare"
-            }
-          }
-        ]
-      }
+      { "min": 20, "rewards": [{ "xp_pct": 0.1 }, { "faction_rep": 50 }] },
+      { "min": 120, "rewards": [{ "xp_pct": 0.2 }, { "faction_rep": 150 }] },
+      { "min": 300, "rewards": [{ "xp_pct": 0.3 }, { "faction_rep": 300 }, { "roll": { "rarity": "rare" } }] }
     ],
     "pvp": "war",
-    "success_flag": "stones_held"
+    "war": {
+      "radius": 5,
+      "capture_s": 5,
+      "retake_s": 120,
+      "cooldown_s": 300,
+      "victim_s": 120,
+      "capture_pts": 20,
+      "hold_pts": 5,
+      "kill_pts": 2,
+      "full_pts": 100,
+      "cup_points": 500
+    }
   }
 ]

@@ -14,7 +14,7 @@ use crate::rpg::inventory::EquipSlot;
 use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
-use crate::zone::systems::{combat, quests, zones};
+use crate::zone::systems::{arena, combat, quests, zones};
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 
@@ -328,6 +328,18 @@ pub struct PvpState {
 }
 
 impl PvpState {
+    /// The character key of avatar `a` (0: none): stable over a relog.
+    #[inline]
+    pub(crate) fn key_of(&self, a: usize) -> u64 {
+        self.per.get(a).map_or(0, |s| s.key)
+    }
+
+    /// Drops respawn protection (tests strike a fallen and revived avatar again).
+    #[cfg(test)]
+    pub(crate) fn clear_protection(&mut self, a: usize) {
+        self.per[a].protect = 0.0;
+    }
+
     pub(crate) fn new(avatars: usize) -> Self {
         Self {
             per: vec![PvpSlot::EMPTY; avatars],
@@ -440,8 +452,9 @@ pub(crate) fn engaged(w: &ZoneWorld, a: usize) -> bool {
 /// The PvP policy where avatar `a` stands (§15.4): dungeons and raids are `pve`, safe spots
 /// (towns, waystone rings) `safe`, then a running event's, an area's or the zone's policy.
 pub fn policy(w: &ZoneWorld, a: usize) -> PvpPolicy {
-    // An arena event's instance (the Rub-Out, P23) is a dungeon that fights while its run is on.
-    if quests::arena_instance(w) {
+    // An arena match, and an arena event's instance (the Rub-Out, P23): a dungeon that fights
+    // while its run is on.
+    if w.cfg.arena || quests::arena_instance(w) {
         return PvpPolicy::Arena;
     }
     if w.cfg.kind == ZoneKind::Dungeon || w.cfg.jail {
@@ -449,6 +462,10 @@ pub fn policy(w: &ZoneWorld, a: usize) -> PvpPolicy {
     }
     if w.avatars.life[a].safe {
         return PvpPolicy::Safe;
+    }
+    // A house war (§15.7): its members fight under `war` across the whole territory.
+    if quests::war_fighting(w, a) {
+        return PvpPolicy::War;
     }
     let mv = &w.avatars.mv[a];
     quests::pvp_policy(w, mv.x, mv.z).unwrap_or(PvpPolicy::Normal)
@@ -531,6 +548,10 @@ pub fn can_damage(w: &ZoneWorld, a: usize, b: usize) -> bool {
         || w.pvp.per[b].protect > 0.0
     {
         return false;
+    }
+    // An arena match: only the other side, only while the fight is on.
+    if w.cfg.arena {
+        return arena::opponents(w, a, b);
     }
     let (pa, pb) = (policy(w, a), policy(w, b));
     if matches!(pa, PvpPolicy::Safe | PvpPolicy::Pve)

@@ -3,9 +3,10 @@
 //! (`MatchSpec::bots`, set by matchmaking for `arena8`, `arena8-sync` and `open`) and are spawned in
 //! the room's world of tick 0 (`RoomConfig::with_bots`); `duel` matches have none.
 //!
-//! Zone modes (mmo.md §6.1, ids 5, 6, 7, 11) run a `ZoneRoom`: state sync at 20 Hz, `slots` is
-//! the hard cap, the zone world comes from `rb_sim_netcode::online_zone`. `rb_mod_zones` places
-//! them; they are not matchmaking modes. The arena modes 8–10 join with phase P28.
+//! Zone modes (mmo.md §6.1, ids 5..=11) run a `ZoneRoom`: state sync at 20 Hz, `slots` is the
+//! hard cap, the zone world comes from `rb_sim_netcode::online_zone`. `rb_mod_zones` places
+//! them, except the arena modes 8–10 (`arena1`..`arena3`, P28, §15.8): those are matchmaking
+//! modes, and a match's players enter through `POST /v1/mmo/arena/enter`.
 
 use rb_game_room::{ModeSpec, RoomKind};
 use rb_sim_netcode::NetMode;
@@ -105,6 +106,42 @@ pub static MODES: &[ModeSpec] = &[
         net: NetMode::StateSync,
         world: world(20),
         slots: 20,
+        match_ticks: 0,
+        byte_budget: 800,
+        view_radius_cells: 8,
+        open: false,
+    },
+    ModeSpec {
+        id: 8,
+        name: "arena1",
+        kind: RoomKind::Zone,
+        net: NetMode::StateSync,
+        world: world(20),
+        slots: 2,
+        match_ticks: 0,
+        byte_budget: 800,
+        view_radius_cells: 8,
+        open: false,
+    },
+    ModeSpec {
+        id: 9,
+        name: "arena2",
+        kind: RoomKind::Zone,
+        net: NetMode::StateSync,
+        world: world(20),
+        slots: 4,
+        match_ticks: 0,
+        byte_budget: 800,
+        view_radius_cells: 8,
+        open: false,
+    },
+    ModeSpec {
+        id: 10,
+        name: "arena3",
+        kind: RoomKind::Zone,
+        net: NetMode::StateSync,
+        world: world(20),
+        slots: 6,
         match_ticks: 0,
         byte_budget: 800,
         view_radius_cells: 8,

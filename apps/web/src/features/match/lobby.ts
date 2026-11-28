@@ -18,8 +18,18 @@ export const MODE_HZ: Record<string, 30 | 60> = { arena8: 60, 'duel-dev': 60, 'a
 /**
  * Zone modes (mmo.md §6.1, rb_sim_netcode::online_zone): state sync at 20 Hz. They are entered
  * through `/v1/mmo/enter`, never from this lobby; the MMO client (phase P11) reads this table.
+ * The arena queues (`arena1`..`arena3`, §15.8) are matched by matchmaking and then entered with a
+ * character through `/v1/mmo/arena/enter`, so this lobby does not offer them either.
  */
-export const ZONE_MODE_HZ: Record<string, 20> = { zone: 20, dungeon: 20, raid: 20, rift: 20 };
+export const ZONE_MODE_HZ: Record<string, 20> = {
+  zone: 20,
+  dungeon: 20,
+  raid: 20,
+  rift: 20,
+  arena1: 20,
+  arena2: 20,
+  arena3: 20,
+};
 
 export interface LobbyResult {
   api: MatchApi;

@@ -105,6 +105,7 @@ fn record() -> Box<AvatarRecord> {
         mail_claims_len: 0,
         ways: 0,
         pk: Default::default(),
+        cup_points: 0,
     })
 }
 

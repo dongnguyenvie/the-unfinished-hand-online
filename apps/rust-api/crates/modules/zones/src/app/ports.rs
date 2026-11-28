@@ -3,7 +3,9 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::directory::{MatchSpecDto, ZoneInstanceDto};
-use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, TransferDto, ZoneStateDto};
+use rb_game_ticket::mmo::{
+    CharacterDto, CharacterSaveDto, TerritoryDto, TransferDto, WarScoreDto, ZoneStateDto,
+};
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
 use uuid::Uuid;
@@ -93,6 +95,75 @@ pub trait InstanceStore: Send + Sync {
     async fn save_zone_state(&self, conn: Conn<'_>, state: &ZoneStateDto) -> Result<bool, DbError>;
 }
 
+/// A war whose end is past and that is not settled yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DueWar {
+    pub zone_key: String,
+    pub realm: u16,
+    /// Its start minute.
+    pub war: u32,
+}
+
+/// A due war this transaction holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LockedWar {
+    pub cup_points: u32,
+    /// Summed over the channels, per house.
+    pub score: [u64; 3],
+}
+
+/// `territory_wars`, `territory_war_scores` and the territory rows of `zone_state` (§15.7).
+#[async_trait]
+pub trait TerritoryStore: Send + Sync {
+    /// Upserts one room's totals under its war; false when not newer, or the war is settled.
+    async fn record_score(
+        &self,
+        tx: &mut Tx<'_>,
+        score: &WarScoreDto,
+        instance: Uuid,
+        ends: DateTime<Utc>,
+    ) -> Result<bool, DbError>;
+    /// Unsettled wars that ended before `before`, oldest first.
+    async fn due(
+        &self,
+        conn: Conn<'_>,
+        before: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<DueWar>, DbError>;
+    /// Locks the war for settlement and sums its scores; `None` when settled or locked.
+    async fn lock_due(&self, tx: &mut Tx<'_>, war: &DueWar) -> Result<Option<LockedWar>, DbError>;
+    async fn territory(
+        &self,
+        conn: Conn<'_>,
+        zone_key: &str,
+        realm: u16,
+    ) -> Result<Option<TerritoryDto>, DbError>;
+    /// Writes the holder, unless a later war already decided it.
+    async fn put_territory(&self, tx: &mut Tx<'_>, t: &TerritoryDto) -> Result<(), DbError>;
+    async fn mark_settled(
+        &self,
+        tx: &mut Tx<'_>,
+        war: &DueWar,
+        winner: Option<u8>,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError>;
+    async fn territories(&self, conn: Conn<'_>, realm: u16) -> Result<Vec<TerritoryDto>, DbError>;
+}
+
+/// The house cup of `rb_mod_social` (§11.4), adapted in `rb_app`.
+#[async_trait]
+pub trait HouseCup: Send + Sync {
+    /// `points` for `house`, once per `source`, in the caller's transaction.
+    async fn award(
+        &self,
+        tx: &mut Tx<'_>,
+        house: u8,
+        points: i64,
+        source: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError>;
+}
+
 /// The MMO keys of the shared cache (mmo.md §4.3, §6.4).
 #[async_trait]
 pub trait ZoneDirectory: Send + Sync {
@@ -126,6 +197,12 @@ pub trait ZoneDirectory: Send + Sync {
     /// Writes the transfer back (TTL [`rb_game_ticket::mmo::TRANSFER_TTL_S`]) after a lease
     /// that can be retried failed.
     async fn restore_transfer(&self, token: &str, t: &TransferDto) -> Result<(), AppError>;
+    /// `game:match:<id>`: the spec of an arena match matchmaking formed.
+    async fn spec(&self, match_id: &str) -> Result<Option<MatchSpecDto>, AppError>;
+    /// `mmo:territory:<realm>:<zone_key>`: what a node reads at each join (§15.7).
+    async fn put_territory(&self, t: &TerritoryDto) -> Result<(), AppError>;
+    /// `mmo:world`: the nodes' rooms take the new owner at once.
+    async fn publish_territory(&self, t: &TerritoryDto) -> Result<(), AppError>;
     /// `mmo:zone:<realm>:<zone_key>:state`: what the game node loads when building the zone room.
     async fn put_zone_state(&self, state: &ZoneStateDto) -> Result<(), AppError>;
 }
@@ -141,6 +218,8 @@ pub struct PickedServer {
 pub trait ServerPicker: Send + Sync {
     /// Same region, same proto, not draining, the lowest load; `None` when none fits.
     async fn pick(&self, region: &str) -> Result<Option<PickedServer>, AppError>;
+    /// The public URL of a server that is up.
+    async fn url_of(&self, server_id: &str) -> Result<Option<String>, AppError>;
 }
 
 /// Mints a v2 (zone) join ticket.

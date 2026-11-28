@@ -242,6 +242,10 @@ pub(crate) fn request_event(
 /// Gates, doors, exits and jumps, after movement.
 pub fn run(w: &mut ZoneWorld) {
     w.zones.outs.clear();
+    // No door, gate or waystone leaves an arena match (§15.8): it ends first.
+    if w.cfg.arena {
+        return;
+    }
     for a in 0..w.avatars.used.len() {
         if !w.avatars.used[a] {
             continue;
