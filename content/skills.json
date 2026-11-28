@@ -102,7 +102,6 @@
       "stunChance": 0.25,
       "knock": 1.5
     },
-    "status": "stun",
     "enhance": {
       "effects": [
         {
@@ -164,7 +163,7 @@
       "cost": 30,
       "castTime": 0.48,
       "hitAt": 0.5,
-      "reach": 3.0,
+      "reach": 3,
       "arc": 0,
       "targets": 12,
       "hits": 1,
@@ -220,6 +219,3001 @@
               "key": "coef",
               "op": "mul",
               "value": 0.9
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "whirl",
+    "class": "warden",
+    "category": "core",
+    "tags": ["core", "melee", "area", "physical"],
+    "element": "physical",
+    "icon": "spiral",
+    "behavior": "nova",
+    "anim": "swing",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "coef": 1.25,
+      "cost": 32,
+      "castTime": 0.5,
+      "hitAt": 0.5,
+      "radius": 2.7,
+      "knock": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "whirl",
+            "key": "radius",
+            "op": "mul",
+            "value": 1.25
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "whirl",
+              "key": "pull",
+              "op": "set",
+              "value": 1
+            }
+          },
+          {
+            "param": {
+              "skill": "whirl",
+              "key": "knock",
+              "op": "set",
+              "value": 0
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "whirl",
+              "key": "genPerHit",
+              "op": "add",
+              "value": 4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rally",
+    "class": "warden",
+    "category": "defensive",
+    "tags": ["defensive", "shout", "buff"],
+    "element": "physical",
+    "icon": "horn",
+    "behavior": "buff",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 18,
+      "castTime": 0.4,
+      "duration": 6,
+      "potency": 0.2
+    },
+    "status": "rally",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "rally",
+            "key": "cooldown",
+            "op": "add",
+            "value": -4
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "rally",
+              "actions": [
+                {
+                  "heal": {
+                    "pct": 0.15
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "rally",
+              "actions": [
+                {
+                  "status": {
+                    "status": "haste",
+                    "duration": 6,
+                    "potency": 0.2,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ironhide",
+    "class": "warden",
+    "category": "defensive",
+    "tags": ["defensive", "buff"],
+    "element": "physical",
+    "icon": "armor",
+    "behavior": "barrier",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 16,
+      "castTime": 0.35,
+      "pct": 0.25,
+      "duration": 5
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "ironhide",
+            "key": "pct",
+            "op": "add",
+            "value": 0.1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "ironhide",
+              "actions": [
+                {
+                  "status": {
+                    "status": "thorns",
+                    "duration": 5,
+                    "potency": 0.5,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "ironhide",
+              "actions": [
+                {
+                  "status": {
+                    "status": "unstoppable",
+                    "duration": 5,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "leap",
+    "class": "warden",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "area", "physical"],
+    "element": "physical",
+    "icon": "leap",
+    "behavior": "leap",
+    "anim": "lunge",
+    "targeting": "ground",
+    "range": 8,
+    "params": {
+      "cooldown": 12,
+      "castTime": 0.55,
+      "distance": 8,
+      "radius": 2.6,
+      "coef": 1.1,
+      "knock": 2
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "leap",
+            "key": "cooldown",
+            "op": "add",
+            "value": -3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "leap",
+              "key": "stun",
+              "op": "set",
+              "value": 1.5
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "leap",
+              "key": "vuln",
+              "op": "set",
+              "value": 3
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "charge",
+    "class": "warden",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "physical"],
+    "element": "physical",
+    "icon": "charge",
+    "behavior": "dash",
+    "anim": "lunge",
+    "targeting": "direction",
+    "range": 9,
+    "params": {
+      "cooldown": 10,
+      "distance": 9,
+      "speed": 24,
+      "width": 1.3,
+      "coef": 0.8,
+      "knock": 4,
+      "invuln": 0.3
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "charge",
+            "key": "cooldown",
+            "op": "add",
+            "value": -2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "charge",
+              "key": "generate",
+              "op": "add",
+              "value": 20
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "charge",
+              "key": "coef",
+              "op": "mul",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "earthsplitter",
+    "class": "warden",
+    "category": "mastery",
+    "tags": ["mastery", "area", "physical"],
+    "element": "physical",
+    "icon": "quake",
+    "behavior": "blast",
+    "anim": "swing",
+    "targeting": "ground",
+    "range": 7,
+    "params": {
+      "cooldown": 9,
+      "castTime": 0.5,
+      "radius": 3,
+      "delay": 0.45,
+      "coef": 2.4,
+      "knock": 2,
+      "heavy": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "earthsplitter",
+            "key": "radius",
+            "op": "mul",
+            "value": 1.2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "earthsplitter",
+              "key": "zoneDur",
+              "op": "set",
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "earthsplitter",
+              "key": "zoneSlow",
+              "op": "set",
+              "value": 0.4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "earthsplitter",
+              "key": "echo",
+              "op": "set",
+              "value": 0.6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "brand",
+    "class": "warden",
+    "category": "mastery",
+    "tags": ["mastery", "buff", "fire"],
+    "element": "fire",
+    "icon": "flame",
+    "behavior": "buff",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 20,
+      "castTime": 0.4,
+      "duration": 8,
+      "potency": 0.2
+    },
+    "status": "brand",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "brand",
+            "key": "duration",
+            "op": "add",
+            "value": 4
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "stat": {
+              "stat": "dmgVsBurning",
+              "value": 0.15,
+              "more": true
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "brand",
+              "actions": [
+                {
+                  "status": {
+                    "status": "hawkeye",
+                    "duration": 10,
+                    "potency": 0.1,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "laststand",
+    "class": "warden",
+    "category": "ultimate",
+    "tags": ["ultimate", "buff"],
+    "element": "physical",
+    "icon": "banner",
+    "behavior": "buff",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 60,
+      "castTime": 0.5,
+      "duration": 10,
+      "potency": 1
+    },
+    "status": "laststand",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "laststand",
+            "key": "cooldown",
+            "op": "add",
+            "value": -15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "laststand",
+              "actions": [
+                {
+                  "heal": {
+                    "pct": 0.3
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "laststand",
+              "key": "duration",
+              "op": "add",
+              "value": 5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "avalanche",
+    "class": "warden",
+    "category": "ultimate",
+    "tags": ["ultimate", "area", "physical"],
+    "element": "physical",
+    "icon": "meteor",
+    "behavior": "blast",
+    "anim": "swing",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 50,
+      "castTime": 0.55,
+      "radius": 2.5,
+      "delay": 0.5,
+      "coef": 2.6,
+      "count": 6,
+      "scatter": 5,
+      "stagger": 0.22,
+      "knock": 2,
+      "heavy": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "avalanche",
+            "key": "count",
+            "op": "add",
+            "value": 2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "avalanche",
+              "key": "stun",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "avalanche",
+              "key": "vuln",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "spark",
+    "class": "emberwright",
+    "category": "basic",
+    "tags": ["basic", "ranged", "projectile", "storm"],
+    "element": "storm",
+    "icon": "spark",
+    "behavior": "projectile",
+    "anim": "cast",
+    "targeting": "direction",
+    "range": 14,
+    "params": {
+      "coef": 1,
+      "generate": 10,
+      "castTime": 0.6,
+      "speed": 24,
+      "radius": 0.35,
+      "life": 0.7,
+      "count": 1,
+      "spread": 0.18,
+      "pierce": 0
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "spark",
+            "key": "pierce",
+            "op": "add",
+            "value": 1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "spark",
+              "key": "count",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "spark",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.6
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "spark",
+              "key": "chain",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "frostshard",
+    "class": "emberwright",
+    "category": "basic",
+    "tags": ["basic", "ranged", "projectile", "frost"],
+    "element": "frost",
+    "icon": "shard",
+    "behavior": "projectile",
+    "anim": "cast",
+    "targeting": "direction",
+    "range": 14,
+    "params": {
+      "coef": 1.02,
+      "generate": 10,
+      "castTime": 0.64,
+      "speed": 18,
+      "radius": 0.4,
+      "life": 0.8,
+      "count": 1,
+      "spread": 0.15,
+      "pierce": 0,
+      "chill": 0.22
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "frostshard",
+            "key": "chill",
+            "op": "add",
+            "value": 0.15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "frostshard",
+              "key": "moreVsCC",
+              "op": "set",
+              "value": 0.4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "frostshard",
+              "key": "explode",
+              "op": "set",
+              "value": 1.5
+            }
+          },
+          {
+            "param": {
+              "skill": "frostshard",
+              "key": "explodeCoef",
+              "op": "set",
+              "value": 0.4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "emberbolt",
+    "class": "emberwright",
+    "category": "core",
+    "tags": ["core", "ranged", "projectile", "fire"],
+    "element": "fire",
+    "icon": "bolt",
+    "behavior": "projectile",
+    "anim": "cast",
+    "targeting": "direction",
+    "range": 14,
+    "params": {
+      "coef": 2.3,
+      "cost": 26,
+      "castTime": 0.72,
+      "speed": 17,
+      "radius": 0.5,
+      "life": 0.85,
+      "count": 1,
+      "spread": 0.13,
+      "pierce": 0,
+      "explode": 1.6,
+      "explodeCoef": 0.5,
+      "burn": 0.4,
+      "burnDur": 3
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "emberbolt",
+            "key": "explode",
+            "op": "mul",
+            "value": 1.3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "emberbolt",
+              "key": "count",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "emberbolt",
+              "key": "burn",
+              "op": "mul",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "emberbolt",
+              "key": "burnDur",
+              "op": "add",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "icelance",
+    "class": "emberwright",
+    "category": "core",
+    "tags": ["core", "ranged", "projectile", "frost"],
+    "element": "frost",
+    "icon": "lance",
+    "behavior": "projectile",
+    "anim": "cast",
+    "targeting": "direction",
+    "range": 16,
+    "params": {
+      "coef": 2.15,
+      "cost": 28,
+      "castTime": 0.74,
+      "speed": 26,
+      "radius": 0.45,
+      "life": 0.9,
+      "count": 1,
+      "spread": 0.2,
+      "pierce": 99,
+      "chill": 0.3
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "icelance",
+            "key": "moreVsChilled",
+            "op": "set",
+            "value": 0.3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "count",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.7
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "icelance",
+              "key": "freezeChilled",
+              "op": "set",
+              "value": 1.2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "chainlightning",
+    "class": "emberwright",
+    "category": "core",
+    "tags": ["core", "ranged", "storm"],
+    "element": "storm",
+    "icon": "chain",
+    "behavior": "chain",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 11,
+    "params": {
+      "coef": 1.75,
+      "cost": 30,
+      "castTime": 0.7,
+      "jumps": 4,
+      "jumpRange": 6,
+      "falloff": 0.9
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "chainlightning",
+            "key": "jumps",
+            "op": "add",
+            "value": 2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "chainlightning",
+              "key": "falloff",
+              "op": "set",
+              "value": 1.15
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "chainlightning",
+              "key": "vuln",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mend",
+    "class": "emberwright",
+    "category": "defensive",
+    "tags": ["defensive", "heal"],
+    "element": "poison",
+    "icon": "heart",
+    "behavior": "heal",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 14,
+      "cost": 16,
+      "castTime": 0.5,
+      "pct": 0.34,
+      "duration": 3
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "mend",
+            "key": "pct",
+            "op": "mul",
+            "value": 1.33
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "mend",
+              "actions": [
+                {
+                  "status": {
+                    "status": "unstoppable",
+                    "duration": 2,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "mend",
+              "actions": [
+                {
+                  "resource": {
+                    "amount": 30
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "frostward",
+    "class": "emberwright",
+    "category": "defensive",
+    "tags": ["defensive", "area", "frost"],
+    "element": "frost",
+    "icon": "snow",
+    "behavior": "nova",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 16,
+      "castTime": 0.4,
+      "radius": 3.2,
+      "coef": 0.7,
+      "freeze": 1.2,
+      "barrierPct": 0.2,
+      "barrierDur": 5
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "frostward",
+            "key": "radius",
+            "op": "mul",
+            "value": 1.25
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "frostward",
+              "key": "barrierPct",
+              "op": "add",
+              "value": 0.15
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "frostward",
+              "key": "vuln",
+              "op": "set",
+              "value": 3
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "galestep",
+    "class": "emberwright",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "storm"],
+    "element": "storm",
+    "icon": "step",
+    "behavior": "dash",
+    "anim": "lunge",
+    "targeting": "direction",
+    "range": 6,
+    "params": {
+      "cooldown": 6,
+      "distance": 6,
+      "speed": 30,
+      "width": 1.3,
+      "coef": 0,
+      "invuln": 0.35
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "galestep",
+            "key": "distance",
+            "op": "mul",
+            "value": 1.25
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "galestep",
+              "key": "coef",
+              "op": "set",
+              "value": 1.2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "galestep",
+              "actions": [
+                {
+                  "resource": {
+                    "amount": 15
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "inkfall",
+    "class": "emberwright",
+    "category": "mastery",
+    "tags": ["mastery", "area", "fire"],
+    "element": "fire",
+    "icon": "meteor",
+    "behavior": "blast",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 12,
+    "params": {
+      "cost": 40,
+      "castTime": 0.45,
+      "radius": 3,
+      "delay": 0.9,
+      "coef": 3,
+      "burn": 0.5,
+      "burnDur": 3,
+      "zoneDur": 3,
+      "zoneCoef": 0.25,
+      "heavy": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "inkfall",
+            "key": "delay",
+            "op": "add",
+            "value": -0.3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "inkfall",
+              "key": "count",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "inkfall",
+              "key": "scatter",
+              "op": "set",
+              "value": 2.5
+            }
+          },
+          {
+            "param": {
+              "skill": "inkfall",
+              "key": "radius",
+              "op": "mul",
+              "value": 0.7
+            }
+          },
+          {
+            "param": {
+              "skill": "inkfall",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.55
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "inkfall",
+              "key": "zoneDur",
+              "op": "add",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "inkfall",
+              "key": "zoneCoef",
+              "op": "mul",
+              "value": 1.5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "blizzard",
+    "class": "emberwright",
+    "category": "mastery",
+    "tags": ["mastery", "area", "frost"],
+    "element": "frost",
+    "icon": "cloud",
+    "behavior": "zone",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 12,
+    "params": {
+      "cost": 40,
+      "castTime": 0.4,
+      "radius": 4,
+      "duration": 6,
+      "tick": 0.5,
+      "coef": 0.3,
+      "chill": 0.12
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "blizzard",
+            "key": "duration",
+            "op": "add",
+            "value": 2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "blizzard",
+              "key": "follow",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "blizzard",
+              "key": "chill",
+              "op": "mul",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "firestorm",
+    "class": "emberwright",
+    "category": "ultimate",
+    "tags": ["ultimate", "area", "fire"],
+    "element": "fire",
+    "icon": "flame",
+    "behavior": "zone",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 60,
+      "castTime": 0.5,
+      "radius": 5.5,
+      "duration": 8,
+      "tick": 0.5,
+      "coef": 0.55,
+      "burn": 0.3,
+      "burnDur": 2,
+      "follow": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "firestorm",
+            "key": "cooldown",
+            "op": "add",
+            "value": -15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "firestorm",
+              "key": "radius",
+              "op": "mul",
+              "value": 1.3
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "firestorm",
+              "key": "more",
+              "op": "add",
+              "value": 0.4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "deepfreeze",
+    "class": "emberwright",
+    "category": "ultimate",
+    "tags": ["ultimate", "area", "frost"],
+    "element": "frost",
+    "icon": "snow",
+    "behavior": "nova",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 55,
+      "castTime": 0.55,
+      "radius": 7,
+      "coef": 3.2,
+      "freeze": 2.5,
+      "heavy": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "deepfreeze",
+            "key": "cooldown",
+            "op": "add",
+            "value": -12
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "deepfreeze",
+              "actions": [
+                {
+                  "barrier": {
+                    "pct": 0.4,
+                    "duration": 6
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "deepfreeze",
+              "key": "vuln",
+              "op": "set",
+              "value": 6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "quickshot",
+    "class": "strider",
+    "category": "basic",
+    "tags": ["basic", "ranged", "projectile", "physical"],
+    "element": "physical",
+    "icon": "arrow",
+    "behavior": "projectile",
+    "anim": "shoot",
+    "targeting": "direction",
+    "range": 15,
+    "params": {
+      "coef": 0.95,
+      "generate": 10,
+      "castTime": 0.62,
+      "speed": 28,
+      "radius": 0.35,
+      "life": 0.75,
+      "count": 1,
+      "spread": 0.07,
+      "pierce": 0
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "quickshot",
+            "key": "pierce",
+            "op": "add",
+            "value": 1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "quickshot",
+              "key": "count",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "quickshot",
+              "key": "crit",
+              "op": "add",
+              "value": 0.25
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "twincut",
+    "class": "strider",
+    "category": "basic",
+    "tags": ["basic", "melee", "physical"],
+    "element": "physical",
+    "icon": "daggers",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "enemy",
+    "range": 1.7,
+    "params": {
+      "coef": 0.52,
+      "generate": 12,
+      "castTime": 0.4,
+      "reach": 1.9,
+      "arc": 0.3,
+      "targets": 1,
+      "hits": 2
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "twincut",
+            "key": "generate",
+            "op": "add",
+            "value": 6
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "twincut",
+              "key": "poison",
+              "op": "set",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "twincut",
+              "key": "poisonDur",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "twincut",
+              "key": "lunge",
+              "op": "set",
+              "value": 5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "arrowfan",
+    "class": "strider",
+    "category": "core",
+    "tags": ["core", "ranged", "projectile", "physical"],
+    "element": "physical",
+    "icon": "fan",
+    "behavior": "projectile",
+    "anim": "shoot",
+    "targeting": "direction",
+    "range": 13,
+    "params": {
+      "coef": 0.62,
+      "cost": 26,
+      "castTime": 0.7,
+      "speed": 24,
+      "radius": 0.35,
+      "life": 0.62,
+      "count": 5,
+      "spread": 0.16,
+      "pierce": 0
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "arrowfan",
+            "key": "count",
+            "op": "add",
+            "value": 2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "arrowfan",
+              "key": "pierce",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "arrowfan",
+              "key": "slow",
+              "op": "set",
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "arrowfan",
+              "key": "slowDur",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "piercingshot",
+    "class": "strider",
+    "category": "core",
+    "tags": ["core", "ranged", "projectile", "physical"],
+    "element": "physical",
+    "icon": "lance",
+    "behavior": "projectile",
+    "anim": "shoot",
+    "targeting": "direction",
+    "range": 18,
+    "params": {
+      "coef": 1.8,
+      "cost": 26,
+      "castTime": 0.76,
+      "speed": 32,
+      "radius": 0.5,
+      "life": 0.8,
+      "count": 1,
+      "spread": 0.1,
+      "pierce": 99
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "piercingshot",
+            "key": "moreVsVulnerable",
+            "op": "set",
+            "value": 0.3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "piercingshot",
+              "key": "vuln",
+              "op": "set",
+              "value": 3
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "piercingshot",
+              "key": "echo",
+              "op": "set",
+              "value": 0.6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "flurry",
+    "class": "strider",
+    "category": "core",
+    "tags": ["core", "melee", "physical"],
+    "element": "physical",
+    "icon": "daggers",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "enemy",
+    "range": 2,
+    "params": {
+      "coef": 0.38,
+      "cost": 24,
+      "castTime": 0.6,
+      "reach": 2.3,
+      "arc": 0.1,
+      "targets": 4,
+      "hits": 4
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "flurry",
+            "key": "hits",
+            "op": "add",
+            "value": 1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "flurry",
+              "key": "poison",
+              "op": "set",
+              "value": 0.25
+            }
+          },
+          {
+            "param": {
+              "skill": "flurry",
+              "key": "poisonDur",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "flurry",
+              "key": "bleed",
+              "op": "set",
+              "value": 0.4
+            }
+          },
+          {
+            "param": {
+              "skill": "flurry",
+              "key": "bleedDur",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "smokepouch",
+    "class": "strider",
+    "category": "defensive",
+    "tags": ["defensive", "area", "shadow"],
+    "element": "shadow",
+    "icon": "smoke",
+    "behavior": "nova",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 14,
+      "castTime": 0.3,
+      "radius": 3.2,
+      "coef": 0,
+      "stun": 1.5,
+      "invuln": 0.8,
+      "hasteSelf": 0.25,
+      "hasteDur": 3
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "smokepouch",
+            "key": "cooldown",
+            "op": "add",
+            "value": -3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "smokepouch",
+              "key": "vuln",
+              "op": "set",
+              "value": 3
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "smokepouch",
+              "actions": [
+                {
+                  "heal": {
+                    "pct": 0.12
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "snaretrap",
+    "class": "strider",
+    "category": "defensive",
+    "tags": ["defensive", "trap", "area", "physical"],
+    "element": "physical",
+    "icon": "trap",
+    "behavior": "trap",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 9,
+    "params": {
+      "cooldown": 10,
+      "castTime": 0.35,
+      "radius": 2.4,
+      "arm": 0.6,
+      "duration": 15,
+      "coef": 1.2,
+      "stun": 2
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "snaretrap",
+            "key": "radius",
+            "op": "mul",
+            "value": 1.25
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "snaretrap",
+              "key": "poison",
+              "op": "set",
+              "value": 0.8
+            }
+          },
+          {
+            "param": {
+              "skill": "snaretrap",
+              "key": "poisonDur",
+              "op": "set",
+              "value": 5
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "snaretrap",
+              "key": "cooldown",
+              "op": "add",
+              "value": -4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tumble",
+    "class": "strider",
+    "category": "mobility",
+    "tags": ["mobility", "movement"],
+    "element": "physical",
+    "icon": "step",
+    "behavior": "dash",
+    "anim": "lunge",
+    "targeting": "direction",
+    "range": 5.5,
+    "params": {
+      "cooldown": 5,
+      "distance": 5.5,
+      "speed": 28,
+      "width": 1,
+      "coef": 0,
+      "invuln": 0.3
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "tumble",
+            "key": "cooldown",
+            "op": "add",
+            "value": -1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "tumble",
+              "actions": [
+                {
+                  "status": {
+                    "status": "poised",
+                    "duration": 4,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "tumble",
+              "key": "zoneDur",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "tumble",
+              "key": "zoneSlow",
+              "op": "set",
+              "value": 0.4
+            }
+          },
+          {
+            "param": {
+              "skill": "tumble",
+              "key": "radius",
+              "op": "set",
+              "value": 2.2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rainofarrows",
+    "class": "strider",
+    "category": "mastery",
+    "tags": ["mastery", "ranged", "area", "physical"],
+    "element": "physical",
+    "icon": "rain",
+    "behavior": "zone",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 13,
+    "params": {
+      "cost": 40,
+      "castTime": 0.4,
+      "radius": 3.4,
+      "duration": 3,
+      "tick": 0.25,
+      "coef": 0.32
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "rainofarrows",
+            "key": "duration",
+            "op": "add",
+            "value": 1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rainofarrows",
+              "key": "radius",
+              "op": "mul",
+              "value": 1.3
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rainofarrows",
+              "key": "burn",
+              "op": "set",
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "rainofarrows",
+              "key": "burnDur",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "huntersmark",
+    "class": "strider",
+    "category": "mastery",
+    "tags": ["mastery", "shadow"],
+    "element": "shadow",
+    "icon": "eye",
+    "behavior": "mark",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 14,
+    "params": {
+      "cooldown": 14,
+      "castTime": 0.3,
+      "duration": 8,
+      "potency": 0.3,
+      "radius": 0
+    },
+    "status": "marked",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "huntersmark",
+            "key": "duration",
+            "op": "add",
+            "value": 4
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "huntersmark",
+              "key": "radius",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "huntersmark",
+              "key": "potency",
+              "op": "add",
+              "value": 0.15
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hundredarrows",
+    "class": "strider",
+    "category": "ultimate",
+    "tags": ["ultimate", "ranged", "projectile", "physical"],
+    "element": "physical",
+    "icon": "rain",
+    "behavior": "zone",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 50,
+      "castTime": 0.4,
+      "radius": 10,
+      "duration": 3,
+      "tick": 0.12,
+      "coef": 0.5,
+      "follow": 1,
+      "volley": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "hundredarrows",
+            "key": "duration",
+            "op": "add",
+            "value": 1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "hundredarrows",
+              "key": "coef",
+              "op": "mul",
+              "value": 1.3
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "hundredarrows",
+              "key": "cooldown",
+              "op": "add",
+              "value": -12
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hawkseye",
+    "class": "strider",
+    "category": "ultimate",
+    "tags": ["ultimate", "buff"],
+    "element": "physical",
+    "icon": "eye",
+    "behavior": "buff",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 45,
+      "castTime": 0.3,
+      "duration": 8,
+      "potency": 0.35
+    },
+    "status": "hawkeye",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "hawkseye",
+            "key": "duration",
+            "op": "add",
+            "value": 3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "hawkseye",
+              "actions": [
+                {
+                  "status": {
+                    "status": "ambush",
+                    "duration": 8,
+                    "stacks": 3,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "hawkseye",
+              "actions": [
+                {
+                  "resource": {
+                    "amount": 50
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pulselaser",
+    "class": "cyborg",
+    "category": "basic",
+    "tags": ["basic", "ranged", "projectile", "storm"],
+    "element": "storm",
+    "icon": "spark",
+    "behavior": "projectile",
+    "anim": "shoot",
+    "targeting": "direction",
+    "range": 18,
+    "params": {
+      "coef": 2.2,
+      "generate": 30,
+      "castTime": 0.32,
+      "hitAt": 0.34,
+      "speed": 62,
+      "radius": 0.5,
+      "life": 0.36,
+      "count": 3,
+      "spread": 0.06,
+      "pierce": 99,
+      "laser": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "pulselaser",
+            "key": "count",
+            "op": "add",
+            "value": 2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "pulselaser",
+              "key": "explode",
+              "op": "set",
+              "value": 2.2
+            }
+          },
+          {
+            "param": {
+              "skill": "pulselaser",
+              "key": "explodeCoef",
+              "op": "set",
+              "value": 1.2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "pulselaser",
+              "key": "chain",
+              "op": "set",
+              "value": 3
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rocketfist",
+    "class": "cyborg",
+    "category": "basic",
+    "tags": ["basic", "melee", "area", "physical"],
+    "element": "physical",
+    "icon": "fist",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "enemy",
+    "range": 3,
+    "params": {
+      "coef": 3.5,
+      "generate": 40,
+      "castTime": 0.36,
+      "reach": 3.4,
+      "arc": -1,
+      "targets": 12,
+      "hits": 2,
+      "heavy": 1,
+      "shock": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "rocketfist",
+            "key": "stun",
+            "op": "set",
+            "value": 1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rocketfist",
+              "key": "hits",
+              "op": "add",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "hit",
+              "skill": "rocketfist",
+              "actions": [
+                {
+                  "heal": {
+                    "pct": 0.02
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "attentionbeam",
+    "class": "cyborg",
+    "category": "core",
+    "tags": ["core", "ranged", "area", "storm"],
+    "element": "storm",
+    "icon": "lance",
+    "behavior": "beam",
+    "anim": "shoot",
+    "targeting": "direction",
+    "range": 22,
+    "params": {
+      "coef": 9,
+      "cost": 40,
+      "castTime": 0.55,
+      "hitAt": 0.34,
+      "length": 22,
+      "width": 1.1,
+      "ticks": 4,
+      "gap": 0.08
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "attentionbeam",
+            "key": "width",
+            "op": "mul",
+            "value": 2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "attentionbeam",
+              "key": "heads",
+              "op": "set",
+              "value": 3
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "attentionbeam",
+              "key": "vuln",
+              "op": "set",
+              "value": 6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "gradientdescent",
+    "class": "cyborg",
+    "category": "core",
+    "tags": ["core", "ranged", "area", "storm"],
+    "element": "storm",
+    "icon": "rain",
+    "behavior": "blast",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 16,
+    "params": {
+      "coef": 7,
+      "cost": 45,
+      "castTime": 0.42,
+      "radius": 2.6,
+      "delay": 0.35,
+      "count": 9,
+      "scatter": 5.5,
+      "stagger": 0.06,
+      "orbital": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "gradientdescent",
+            "key": "count",
+            "op": "add",
+            "value": 4
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "gradientdescent",
+              "key": "delay",
+              "op": "mul",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "gradientdescent",
+              "key": "stagger",
+              "op": "mul",
+              "value": 0.5
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "gradientdescent",
+              "key": "zoneDur",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "gradientdescent",
+              "key": "zoneFire",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tokenstorm",
+    "class": "cyborg",
+    "category": "core",
+    "tags": ["core", "ranged", "storm"],
+    "element": "storm",
+    "icon": "chain",
+    "behavior": "chain",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 16,
+    "params": {
+      "coef": 6,
+      "cost": 35,
+      "castTime": 0.38,
+      "jumps": 16,
+      "jumpRange": 9,
+      "falloff": 1,
+      "arcs": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "tokenstorm",
+            "key": "jumps",
+            "op": "add",
+            "value": 8
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "tokenstorm",
+              "key": "stun",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "tokenstorm",
+              "key": "jumpRange",
+              "op": "mul",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "firewall",
+    "class": "cyborg",
+    "category": "defensive",
+    "tags": ["defensive", "area", "physical"],
+    "element": "physical",
+    "icon": "shield",
+    "behavior": "barrier",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 6,
+      "castTime": 0.25,
+      "pct": 1,
+      "duration": 8,
+      "coef": 3,
+      "radius": 4.5,
+      "hex": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "firewall",
+            "key": "cooldown",
+            "op": "add",
+            "value": -2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "firewall",
+              "actions": [
+                {
+                  "status": {
+                    "status": "unstoppable",
+                    "duration": 8,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "firewall",
+              "actions": [
+                {
+                  "heal": {
+                    "pct": 0.3
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hallucination",
+    "class": "cyborg",
+    "category": "defensive",
+    "tags": ["defensive", "area", "shadow"],
+    "element": "shadow",
+    "icon": "eye",
+    "behavior": "nova",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 8,
+      "castTime": 0.3,
+      "radius": 9,
+      "coef": 2.5,
+      "stun": 3,
+      "vuln": 6,
+      "glitch": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "hallucination",
+            "key": "radius",
+            "op": "add",
+            "value": 4
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "hallucination",
+              "key": "echo",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "hallucination",
+              "actions": [
+                {
+                  "resource": {
+                    "amount": 100
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "phaseshift",
+    "class": "cyborg",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "area", "storm"],
+    "element": "storm",
+    "icon": "leap",
+    "behavior": "leap",
+    "anim": "lunge",
+    "targeting": "ground",
+    "range": 14,
+    "params": {
+      "cooldown": 2.5,
+      "distance": 14,
+      "air": 0.24,
+      "radius": 4.5,
+      "coef": 6,
+      "pillar": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "phaseshift",
+            "key": "cooldown",
+            "op": "add",
+            "value": -1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "phaseshift",
+              "actions": [
+                {
+                  "status": {
+                    "status": "haste",
+                    "duration": 4,
+                    "potency": 0.5,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "phaseshift",
+              "key": "coef",
+              "op": "mul",
+              "value": 1.5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "droneswarm",
+    "class": "cyborg",
+    "category": "mastery",
+    "tags": ["mastery", "ranged", "projectile", "storm"],
+    "element": "storm",
+    "icon": "orb",
+    "behavior": "zone",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 12,
+      "castTime": 0.3,
+      "radius": 14,
+      "duration": 8,
+      "tick": 0.07,
+      "coef": 1.8,
+      "follow": 1,
+      "volley": 1,
+      "laser": 1,
+      "drones": 4,
+      "speed": 55,
+      "life": 0.45,
+      "pierce": 2
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "droneswarm",
+            "key": "duration",
+            "op": "add",
+            "value": 4
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "droneswarm",
+              "key": "tick",
+              "op": "mul",
+              "value": 0.5
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "droneswarm",
+              "key": "explode",
+              "op": "set",
+              "value": 1.8
+            }
+          },
+          {
+            "param": {
+              "skill": "droneswarm",
+              "key": "explodeCoef",
+              "op": "set",
+              "value": 0.8
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "overclock",
+    "class": "cyborg",
+    "category": "mastery",
+    "tags": ["mastery", "buff", "storm"],
+    "element": "storm",
+    "icon": "charge",
+    "behavior": "buff",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 15,
+      "castTime": 0.25,
+      "duration": 10,
+      "potency": 0.5,
+      "sigil": 1
+    },
+    "status": "hawkeye",
+    "enhance": {
+      "effects": [
+        {
+          "trigger": {
+            "on": "cast",
+            "skill": "overclock",
+            "actions": [
+              {
+                "status": {
+                  "status": "haste",
+                  "duration": 10,
+                  "potency": 0.4,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "overclock",
+              "actions": [
+                {
+                  "cooldowns": {
+                    "seconds": 99
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "overclock",
+              "actions": [
+                {
+                  "status": {
+                    "status": "ambush",
+                    "duration": 10,
+                    "stacks": 3,
+                    "to": "self"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "singularity",
+    "class": "cyborg",
+    "category": "mastery",
+    "tags": ["mastery", "area", "shadow"],
+    "element": "shadow",
+    "icon": "spiral",
+    "behavior": "zone",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 14,
+    "params": {
+      "cooldown": 10,
+      "castTime": 0.4,
+      "radius": 7,
+      "duration": 3.5,
+      "tick": 0.15,
+      "coef": 1.6,
+      "pull": 7,
+      "implode": 1,
+      "implodeCoef": 30
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "singularity",
+            "key": "radius",
+            "op": "add",
+            "value": 3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "singularity",
+              "key": "stun",
+              "op": "set",
+              "value": 0.3
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "singularity",
+              "key": "implodeCoef",
+              "op": "mul",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "scalinglaw",
+    "class": "cyborg",
+    "category": "ultimate",
+    "tags": ["ultimate", "ranged", "area", "storm"],
+    "element": "storm",
+    "icon": "meteor",
+    "behavior": "blast",
+    "anim": "cast",
+    "targeting": "ground",
+    "range": 18,
+    "params": {
+      "cooldown": 12,
+      "castTime": 0.5,
+      "radius": 11,
+      "delay": 1.1,
+      "count": 1,
+      "coef": 80,
+      "heavy": 1,
+      "orbital": 2
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "scalinglaw",
+            "key": "cooldown",
+            "op": "add",
+            "value": -4
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "scalinglaw",
+              "key": "echo",
+              "op": "set",
+              "value": 0.5
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "scalinglaw",
+              "key": "coef",
+              "op": "mul",
+              "value": 1.5
             }
           }
         ]

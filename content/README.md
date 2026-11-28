@@ -77,7 +77,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                         |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
-`hit`, `crit`, `kill`, `hurt`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
+`hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
 actions). A skill's behaviour is one of 14 coded behaviours (`melee` … `beam`) with data parameters.
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never

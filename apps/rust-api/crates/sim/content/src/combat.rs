@@ -14,7 +14,8 @@ closed!(TriggerOn {
     Hit,
     Crit,
     Kill,
-    Hurt
+    Hurt,
+    Evade
 });
 closed!(When {
     ResourceHigh,

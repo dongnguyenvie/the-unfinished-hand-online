@@ -21,5 +21,70 @@
     "start": ["strike", "cleave"],
     "gear": ["sword", "jerkin"],
     "bar": ["strike", "bash", "cleave"]
+  },
+  {
+    "id": "emberwright",
+    "primary": "mind",
+    "resource": {
+      "max": 100,
+      "regen": 8,
+      "start_full": true,
+      "color": [72, 96, 143]
+    },
+    "weapons": ["staff", "wand"],
+    "offhands": ["focus"],
+    "kit": 2,
+    "pencils": [
+      [84, 108, 156],
+      [214, 70, 52],
+      [226, 188, 130]
+    ],
+    "start": ["spark", "emberbolt"],
+    "gear": ["staff", "robe"]
+  },
+  {
+    "id": "strider",
+    "primary": "grace",
+    "resource": {
+      "max": 100,
+      "regen": 12,
+      "start_full": true,
+      "color": [61, 115, 50]
+    },
+    "weapons": ["bow", "dagger"],
+    "offhands": ["quiver"],
+    "kit": 3,
+    "pencils": [
+      [94, 140, 78],
+      [214, 70, 52],
+      [74, 77, 94]
+    ],
+    "start": ["quickshot", "arrowfan"],
+    "gear": ["shortbow", "jerkin"]
+  },
+  {
+    "id": "cyborg",
+    "primary": "mind",
+    "resource": {
+      "max": 400,
+      "regen": 80,
+      "start_full": true,
+      "color": [47, 168, 200]
+    },
+    "weapons": ["cannon"],
+    "offhands": [],
+    "kit": 4,
+    "pencils": [
+      [70, 150, 150],
+      [74, 77, 94],
+      [54, 52, 60]
+    ],
+    "start": ["pulselaser", "attentionbeam"],
+    "gear": ["armcannon", "plating"],
+    "unlock": {
+      "flag": "cyborg_unlocked"
+    },
+    "start_level": 99,
+    "bar": ["pulselaser", "attentionbeam", "gradientdescent", "firewall", "phaseshift", "scalinglaw"]
   }
 ]

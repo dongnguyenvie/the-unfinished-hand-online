@@ -27,11 +27,225 @@
               "status": {
                 "status": "bloodrage",
                 "duration": 6,
-                "stacks": 1,
                 "to": "self"
               }
             }
           ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "wrath",
+    "class": "warden",
+    "icon": "flame",
+    "effects": [
+      {
+        "trigger": {
+          "on": "kill",
+          "actions": [
+            {
+              "resource": {
+                "amount": 6
+              }
+            }
+          ]
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgCore",
+          "value": 0.2,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "conflagration",
+    "class": "emberwright",
+    "icon": "flame",
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsBurning",
+          "value": 0.2,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "overflow",
+    "class": "emberwright",
+    "icon": "orb",
+    "effects": [
+      {
+        "trigger": {
+          "on": "cast",
+          "tag": "core",
+          "chance": 0.25,
+          "actions": [
+            "refund",
+            {
+              "status": {
+                "status": "overflow",
+                "duration": 8,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "shatter",
+    "class": "emberwright",
+    "icon": "snow",
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsCC",
+          "value": 0.25,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "precision",
+    "class": "strider",
+    "icon": "eye",
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsVulnerable",
+          "value": 0.2,
+          "more": true
+        }
+      },
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.05
+        }
+      }
+    ]
+  },
+  {
+    "id": "ambusher",
+    "class": "strider",
+    "icon": "smoke",
+    "effects": [
+      {
+        "trigger": {
+          "on": "cast",
+          "skill": "tumble",
+          "actions": [
+            {
+              "status": {
+                "status": "ambush",
+                "duration": 6,
+                "stacks": 3,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "trigger": {
+          "on": "cast",
+          "skill": "smokepouch",
+          "actions": [
+            {
+              "status": {
+                "status": "ambush",
+                "duration": 6,
+                "stacks": 3,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "venomous",
+    "class": "strider",
+    "icon": "drop",
+    "effects": [
+      {
+        "on_hit": {
+          "status": "poison",
+          "duration": 4,
+          "potency": 0.15
+        }
+      },
+      {
+        "trigger": {
+          "on": "kill",
+          "actions": [
+            {
+              "resource": {
+                "amount": 3
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "emergent",
+    "class": "cyborg",
+    "icon": "star",
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.5,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "experts",
+    "class": "cyborg",
+    "icon": "burst",
+    "effects": [
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.15
+        }
+      },
+      {
+        "stat": {
+          "stat": "critDamage",
+          "value": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "context",
+    "class": "cyborg",
+    "icon": "hourglass",
+    "effects": [
+      {
+        "stat": {
+          "stat": "cdr",
+          "value": 0.3
+        }
+      },
+      {
+        "stat": {
+          "stat": "resourceMax",
+          "value": 200
         }
       }
     ]

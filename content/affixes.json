@@ -9,6 +9,42 @@
     "whole": true
   },
   {
+    "id": "grace",
+    "stat": "grace",
+    "range": [3, 6],
+    "scale": "attr",
+    "slots": ["any"],
+    "weight": 10,
+    "whole": true
+  },
+  {
+    "id": "vigor",
+    "stat": "vigor",
+    "range": [3, 6],
+    "scale": "attr",
+    "slots": ["any"],
+    "weight": 10,
+    "whole": true
+  },
+  {
+    "id": "mind",
+    "stat": "mind",
+    "range": [3, 6],
+    "scale": "attr",
+    "slots": ["any"],
+    "weight": 10,
+    "whole": true
+  },
+  {
+    "id": "allAttrs",
+    "stat": "allAttrs",
+    "range": [2, 3],
+    "scale": "attr",
+    "slots": ["amulet"],
+    "weight": 3,
+    "whole": true
+  },
+  {
     "id": "life",
     "stat": "life",
     "range": [10, 20],
@@ -26,12 +62,21 @@
     "weight": 5
   },
   {
-    "id": "armorPct",
-    "stat": "armorPct",
-    "range": [0.06, 0.12],
-    "scale": "pct",
-    "slots": ["armor", "offhand"],
+    "id": "lifeRegen",
+    "stat": "lifeRegen",
+    "range": [0.6, 1.2],
+    "scale": "flat",
+    "slots": ["armor", "amulet"],
     "weight": 5
+  },
+  {
+    "id": "lifeOnHit",
+    "stat": "lifeOnHit",
+    "range": [1, 3],
+    "scale": "flat",
+    "slots": ["weapon", "gloves", "ring"],
+    "weight": 5,
+    "whole": true
   },
   {
     "id": "lifeOnKill",
@@ -41,5 +86,399 @@
     "slots": ["weapon", "ring"],
     "weight": 4,
     "whole": true
+  },
+  {
+    "id": "armor",
+    "stat": "armor",
+    "range": [6, 12],
+    "scale": "flat",
+    "slots": ["armor", "offhand"],
+    "weight": 8,
+    "whole": true
+  },
+  {
+    "id": "armorPct",
+    "stat": "armorPct",
+    "range": [0.06, 0.12],
+    "scale": "pct",
+    "slots": ["armor", "offhand"],
+    "weight": 5
+  },
+  {
+    "id": "resistAll",
+    "stat": "resistAll",
+    "range": [0.03, 0.06],
+    "scale": "pct",
+    "slots": ["jewelry", "chest", "helm", "legs"],
+    "weight": 4,
+    "group": "resist"
+  },
+  {
+    "id": "resistFire",
+    "stat": "resistFire",
+    "range": [0.06, 0.12],
+    "scale": "pct",
+    "slots": ["armor", "jewelry"],
+    "weight": 4,
+    "group": "resist"
+  },
+  {
+    "id": "resistFrost",
+    "stat": "resistFrost",
+    "range": [0.06, 0.12],
+    "scale": "pct",
+    "slots": ["armor", "jewelry"],
+    "weight": 4,
+    "group": "resist"
+  },
+  {
+    "id": "resistStorm",
+    "stat": "resistStorm",
+    "range": [0.06, 0.12],
+    "scale": "pct",
+    "slots": ["armor", "jewelry"],
+    "weight": 4,
+    "group": "resist"
+  },
+  {
+    "id": "resistPoison",
+    "stat": "resistPoison",
+    "range": [0.06, 0.12],
+    "scale": "pct",
+    "slots": ["armor", "jewelry"],
+    "weight": 4,
+    "group": "resist"
+  },
+  {
+    "id": "resistShadow",
+    "stat": "resistShadow",
+    "range": [0.06, 0.12],
+    "scale": "pct",
+    "slots": ["armor", "jewelry"],
+    "weight": 3,
+    "group": "resist"
+  },
+  {
+    "id": "dodge",
+    "stat": "dodge",
+    "range": [0.02, 0.04],
+    "scale": "pct",
+    "slots": ["boots", "legs", "amulet"],
+    "weight": 3
+  },
+  {
+    "id": "block",
+    "stat": "block",
+    "range": [0.05, 0.1],
+    "scale": "pct",
+    "slots": ["offhand"],
+    "weight": 3,
+    "classes": ["warden"]
+  },
+  {
+    "id": "thorns",
+    "stat": "thorns",
+    "range": [4, 8],
+    "scale": "flat",
+    "slots": ["chest", "legs", "offhand"],
+    "weight": 3,
+    "whole": true
+  },
+  {
+    "id": "damage",
+    "stat": "damage",
+    "range": [0.05, 0.1],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "ring"],
+    "weight": 6
+  },
+  {
+    "id": "dmgPhysical",
+    "stat": "dmgPhysical",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "gloves", "ring"],
+    "weight": 4,
+    "classes": ["warden", "strider"]
+  },
+  {
+    "id": "dmgFire",
+    "stat": "dmgFire",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "gloves", "ring"],
+    "weight": 4,
+    "classes": ["emberwright", "warden"]
+  },
+  {
+    "id": "dmgFrost",
+    "stat": "dmgFrost",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "gloves", "ring"],
+    "weight": 4,
+    "classes": ["emberwright"]
+  },
+  {
+    "id": "dmgStorm",
+    "stat": "dmgStorm",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "gloves", "ring"],
+    "weight": 4,
+    "classes": ["emberwright"]
+  },
+  {
+    "id": "dmgPoison",
+    "stat": "dmgPoison",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "gloves", "ring"],
+    "weight": 4,
+    "classes": ["strider"]
+  },
+  {
+    "id": "dmgShadow",
+    "stat": "dmgShadow",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "gloves", "ring"],
+    "weight": 3,
+    "classes": ["strider"]
+  },
+  {
+    "id": "dmgBasic",
+    "stat": "dmgBasic",
+    "range": [0.1, 0.18],
+    "scale": "pct",
+    "slots": ["weapon", "gloves"],
+    "weight": 3
+  },
+  {
+    "id": "dmgCore",
+    "stat": "dmgCore",
+    "range": [0.1, 0.18],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "gloves"],
+    "weight": 3
+  },
+  {
+    "id": "dmgMastery",
+    "stat": "dmgMastery",
+    "range": [0.1, 0.18],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "helm"],
+    "weight": 3
+  },
+  {
+    "id": "dmgDot",
+    "stat": "dmgDot",
+    "range": [0.1, 0.18],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "legs"],
+    "weight": 3
+  },
+  {
+    "id": "dmgVsElite",
+    "stat": "dmgVsElite",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "ring"],
+    "weight": 4
+  },
+  {
+    "id": "dmgVsVulnerable",
+    "stat": "dmgVsVulnerable",
+    "range": [0.1, 0.18],
+    "scale": "pct",
+    "slots": ["weapon", "gloves", "ring"],
+    "weight": 3
+  },
+  {
+    "id": "dmgVsCC",
+    "stat": "dmgVsCC",
+    "range": [0.1, 0.18],
+    "scale": "pct",
+    "slots": ["weapon", "gloves"],
+    "weight": 3
+  },
+  {
+    "id": "dmgVsClose",
+    "stat": "dmgVsClose",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "legs"],
+    "weight": 3
+  },
+  {
+    "id": "dmgVsDistant",
+    "stat": "dmgVsDistant",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "amulet", "legs"],
+    "weight": 3
+  },
+  {
+    "id": "dmgVsInjured",
+    "stat": "dmgVsInjured",
+    "range": [0.1, 0.18],
+    "scale": "pct",
+    "slots": ["weapon", "ring"],
+    "weight": 3
+  },
+  {
+    "id": "critChance",
+    "stat": "critChance",
+    "range": [0.02, 0.05],
+    "scale": "pct",
+    "slots": ["gloves", "ring", "amulet", "weapon"],
+    "weight": 6
+  },
+  {
+    "id": "critDamage",
+    "stat": "critDamage",
+    "range": [0.08, 0.18],
+    "scale": "pct",
+    "slots": ["weapon", "gloves", "ring"],
+    "weight": 6
+  },
+  {
+    "id": "attackSpeed",
+    "stat": "attackSpeed",
+    "range": [0.03, 0.07],
+    "scale": "pct",
+    "slots": ["gloves", "ring", "weapon", "amulet"],
+    "weight": 6
+  },
+  {
+    "id": "moveSpeed",
+    "stat": "moveSpeed",
+    "range": [0.04, 0.09],
+    "scale": "pct",
+    "slots": ["boots", "amulet"],
+    "weight": 6
+  },
+  {
+    "id": "cdr",
+    "stat": "cdr",
+    "range": [0.03, 0.06],
+    "scale": "pct",
+    "slots": ["helm", "amulet", "ring"],
+    "weight": 5
+  },
+  {
+    "id": "costReduction",
+    "stat": "costReduction",
+    "range": [0.04, 0.08],
+    "scale": "pct",
+    "slots": ["amulet", "helm", "offhand"],
+    "weight": 4
+  },
+  {
+    "id": "resourceGen",
+    "stat": "resourceGen",
+    "range": [0.05, 0.1],
+    "scale": "pct",
+    "slots": ["ring", "amulet", "weapon"],
+    "weight": 4
+  },
+  {
+    "id": "resourceMax",
+    "stat": "resourceMax",
+    "range": [5, 12],
+    "scale": "none",
+    "slots": ["helm", "amulet", "offhand"],
+    "weight": 3,
+    "whole": true
+  },
+  {
+    "id": "resourceOnKill",
+    "stat": "resourceOnKill",
+    "range": [2, 4],
+    "scale": "none",
+    "slots": ["weapon", "ring"],
+    "weight": 3,
+    "whole": true
+  },
+  {
+    "id": "potionHeal",
+    "stat": "potionHeal",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["chest", "legs", "amulet"],
+    "weight": 3
+  },
+  {
+    "id": "potionCharges",
+    "stat": "potionCharges",
+    "range": [1, 1],
+    "scale": "none",
+    "slots": ["legs"],
+    "weight": 1,
+    "min_ilvl": 15,
+    "whole": true
+  },
+  {
+    "id": "goldFind",
+    "stat": "goldFind",
+    "range": [0.1, 0.2],
+    "scale": "pct",
+    "slots": ["helm", "ring", "amulet"],
+    "weight": 3
+  },
+  {
+    "id": "magicFind",
+    "stat": "magicFind",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["helm", "ring", "amulet"],
+    "weight": 3
+  },
+  {
+    "id": "xpPct",
+    "stat": "xpPct",
+    "range": [0.04, 0.08],
+    "scale": "pct",
+    "slots": ["helm", "amulet"],
+    "weight": 2
+  },
+  {
+    "id": "statusDuration",
+    "stat": "statusDuration",
+    "range": [0.06, 0.12],
+    "scale": "pct",
+    "slots": ["weapon", "gloves", "amulet"],
+    "weight": 2
+  },
+  {
+    "id": "rank",
+    "stat": "ranks",
+    "range": [1, 2],
+    "scale": "none",
+    "slots": ["helm", "amulet", "gloves", "weapon"],
+    "weight": 5,
+    "whole": true
+  },
+  {
+    "id": "rankCore",
+    "stat": "ranks",
+    "range": [1, 1],
+    "scale": "none",
+    "slots": ["amulet"],
+    "weight": 2,
+    "min_ilvl": 20,
+    "whole": true,
+    "category": "core"
+  },
+  {
+    "id": "rankBasic",
+    "stat": "ranks",
+    "range": [1, 1],
+    "scale": "none",
+    "slots": ["amulet", "gloves"],
+    "weight": 2,
+    "min_ilvl": 10,
+    "whole": true,
+    "category": "basic"
   }
 ]
