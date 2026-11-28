@@ -3551,6 +3551,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rb_bin_content_gen"
+version = "0.0.0"
+dependencies = [
+ "postcard",
+ "rb_sim_content",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rb_bin_contract_gen"
 version = "0.0.0"
 dependencies = [
@@ -4149,6 +4159,14 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "rb_kernel_core",
+ "serde",
+]
+
+[[package]]
+name = "rb_sim_content"
+version = "0.0.0"
+dependencies = [
+ "postcard",
  "serde",
 ]
 

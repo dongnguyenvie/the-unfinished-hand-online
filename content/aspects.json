@@ -1,0 +1,36 @@
+[
+  {
+    "id": "bulwark",
+    "range": [0.1, 0.2],
+    "format": "pct",
+    "slots": ["chest", "offhand", "amulet", "helm"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": {
+            "x": 1
+          },
+          "more": true,
+          "when": "barrier"
+        }
+      }
+    ]
+  },
+  {
+    "id": "wayfarer",
+    "range": [0.1, 0.18],
+    "format": "pct",
+    "slots": ["boots", "amulet", "legs"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  }
+]

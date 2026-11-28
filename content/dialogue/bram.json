@@ -1,0 +1,79 @@
+[
+  {
+    "id": "bram",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.hello",
+        "choices": [
+          {
+            "text": "dlg.bram.kit",
+            "show_if": {
+              "not": {
+                "flag": "met_bram"
+              }
+            },
+            "actions": [
+              {
+                "give_item": {
+                  "item": {
+                    "base": "sword"
+                  }
+                }
+              },
+              {
+                "give_gold": 5
+              },
+              {
+                "set_flag": "met_bram"
+              }
+            ],
+            "goto": {
+              "node": "kit"
+            }
+          },
+          {
+            "text": "dlg.bram.escort",
+            "show_if": {
+              "quest_state": {
+                "quest": "corvins_walk",
+                "state": "not_started"
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "corvins_walk"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "kit",
+        "speaker": {
+          "npc": "bram"
+        },
+        "text": "dlg.bram.kit_reply",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,61 @@
+[
+  {
+    "id": "ink_barrels",
+    "kind": "cargo",
+    "level": 8,
+    "giver": {
+      "npc": "tamsin"
+    },
+    "timer_s": 1200,
+    "requires": {
+      "flag": "spill_closed"
+    },
+    "stages": [
+      {
+        "id": "haul",
+        "objectives": [
+          {
+            "kind": {
+              "carry": {
+                "cargo": {
+                  "material": "raw_ink"
+                }
+              }
+            },
+            "area": "atelier",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "give_item": {
+              "item": {
+                "material": "raw_ink"
+              },
+              "count": 3
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "take_item": {
+              "item": {
+                "material": "raw_ink"
+              },
+              "count": 3
+            }
+          },
+          {
+            "give_gold": 120
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 200
+      }
+    ]
+  }
+]

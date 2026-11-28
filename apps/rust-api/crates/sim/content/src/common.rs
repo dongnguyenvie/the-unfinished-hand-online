@@ -1,0 +1,98 @@
+//! Closed sets shared by many tables. Code matches on these, so they are enums, not tables.
+
+use serde::{Deserialize, Serialize};
+
+macro_rules! closed {
+    ($(#[$m:meta])* $name:ident { $($v:ident),+ $(,)? }) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum $name { $($v),+ }
+
+        impl $name {
+            pub const ALL: &'static [$name] = &[$($name::$v),+];
+        }
+    };
+}
+pub(crate) use closed;
+
+closed!(Attr {
+    Might,
+    Grace,
+    Vigor,
+    Mind
+});
+closed!(Element {
+    Physical,
+    Fire,
+    Frost,
+    Storm,
+    Poison,
+    Shadow
+});
+closed!(Rarity {
+    Common,
+    Magic,
+    Rare,
+    Legendary,
+    Unique
+});
+closed!(
+    /// Item base slot (the reference's `BaseSlot`).
+    BaseSlot { Helm, Chest, Gloves, Legs, Boots, Amulet, Ring, Weapon, Offhand }
+);
+closed!(
+    /// Slot groups an affix or aspect can roll on.
+    SlotGroup { Helm, Chest, Gloves, Legs, Boots, Amulet, Ring, Weapon, Offhand, Armor, Jewelry, Any }
+);
+closed!(ItemKind {
+    Weapon,
+    Offhand,
+    Armor,
+    Jewelry
+});
+closed!(SkillCategory {
+    Basic,
+    Core,
+    Defensive,
+    Mobility,
+    Mastery,
+    Ultimate
+});
+closed!(
+    /// Passive-tree clusters: the categories plus the key passives.
+    Cluster { Basic, Core, Defensive, Mobility, Mastery, Ultimate, Key }
+);
+closed!(
+    /// The reference's `SkillTag`: categories, delivery kinds and elements.
+    SkillTag {
+        Basic, Core, Defensive, Mobility, Mastery, Ultimate,
+        Melee, Ranged, Projectile, Area, Movement, Shout, Trap, Buff, Heal,
+        Physical, Fire, Frost, Storm, Poison, Shadow,
+    }
+);
+closed!(Difficulty {
+    Story,
+    Normal,
+    Veteran,
+    Nightmare
+});
+closed!(MonsterRank {
+    Normal,
+    Elite,
+    Boss
+});
+closed!(
+    /// NPC roles (mmo.md §14): what an NPC's interaction opens.
+    NpcRole { Smith, Alchemist, Warden, Stash, Tinker, Sage, Jeweller, MarketClerk, Guard, QuestGiver, Townsfolk }
+);
+closed!(
+    /// PvP policy of a zone or area (mmo.md §15.2).
+    PvpPolicy { Safe, Normal, War, Pve, Arena }
+);
+
+/// sRGB colour, 0..=255 per channel, as the reference writes pencils.
+pub type Rgb = [u8; 3];
+
+/// A closed `[lo, hi]` range.
+pub type Range = [f32; 2];

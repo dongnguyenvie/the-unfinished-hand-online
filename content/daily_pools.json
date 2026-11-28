@@ -1,0 +1,11 @@
+[
+  {
+    "id": "pell_dailies",
+    "quests": ["reink_near", "reink_lanes"],
+    "pick": 1,
+    "period": "daily",
+    "requires": {
+      "level_ge": 2
+    }
+  }
+]

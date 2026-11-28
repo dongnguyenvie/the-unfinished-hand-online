@@ -1,0 +1,46 @@
+[
+  {
+    "id": "ghost_roads",
+    "kind": "explore",
+    "level": 4,
+    "giver": {
+      "auto": {
+        "world_hour_in": [18, 21]
+      }
+    },
+    "requires": {
+      "chapter_ge": "first_term"
+    },
+    "stages": [
+      {
+        "id": "walk",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "ghost_road",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "discover": "shrine"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "mark_map": "ghost_road"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 60
+      },
+      {
+        "boon": "fresh_ink"
+      }
+    ]
+  }
+]

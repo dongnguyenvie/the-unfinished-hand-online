@@ -1,0 +1,116 @@
+[
+  {
+    "id": "blot_nest",
+    "kind": "coop",
+    "level": 6,
+    "giver": {
+      "npc": "bram"
+    },
+    "group": {
+      "party": {
+        "min": 2,
+        "max": 5,
+        "shared_credit": true
+      }
+    },
+    "stages": [
+      {
+        "id": "cull",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "tag": "inkbound"
+              }
+            },
+            "count": 20,
+            "area": "spill_basin"
+          },
+          {
+            "kind": {
+              "kill": {
+                "rank": "elite"
+              }
+            },
+            "count": 1,
+            "area": "spill_basin"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 160
+      },
+      {
+        "gold": 50
+      }
+    ]
+  },
+  {
+    "id": "the_gutter",
+    "kind": "raid",
+    "level": 20,
+    "giver": {
+      "npc": "grisaille"
+    },
+    "group": {
+      "raid": {
+        "min": 10
+      }
+    },
+    "requires": {
+      "flag": "first_term_done"
+    },
+    "repeat": "weekly",
+    "stages": [
+      {
+        "id": "hold",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["gutter_wave", "gutter_wave", "spill_wave_2"]
+              }
+            },
+            "area": "hoarwood_dungeon"
+          },
+          {
+            "kind": "survive",
+            "count": 300,
+            "area": "hoarwood_dungeon"
+          }
+        ],
+        "next": {
+          "stage": "boss"
+        }
+      },
+      {
+        "id": "boss",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "inkwell"
+              }
+            },
+            "area": "hoarwood_dungeon"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 2000
+      },
+      {
+        "roll": {
+          "rarity": "legendary",
+          "count": 1
+        }
+      }
+    ]
+  }
+]

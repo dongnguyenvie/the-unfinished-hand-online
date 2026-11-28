@@ -1,0 +1,366 @@
+[
+  {
+    "id": "sproutling",
+    "archetype": "sproutling",
+    "scale": 1.0,
+    "radius": 0.36,
+    "height": 0.95,
+    "hp": 26,
+    "atk": 5,
+    "speed": 2.5,
+    "range": 1.15,
+    "attack_time": 0.8,
+    "cooldown": 1.7,
+    "aggro": 0,
+    "xp": 9,
+    "stride": 2.0,
+    "special": {
+      "kind": "leap",
+      "every": 5.5,
+      "min": 2.2,
+      "max": 6.5,
+      "windup": 0.6,
+      "mult": 1.3,
+      "params": {
+        "air": 0.42,
+        "r": 1.3
+      }
+    },
+    "colors": [
+      [150, 178, 120],
+      [116, 168, 90],
+      [226, 176, 52]
+    ],
+    "gold": [1, 4],
+    "mats": [
+      {
+        "material": "sprout_leaf",
+        "chance": 0.55,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.05,
+    "tags": ["beast"]
+  },
+  {
+    "id": "puffcap",
+    "archetype": "puffcap",
+    "scale": 1.05,
+    "radius": 0.4,
+    "height": 1.05,
+    "hp": 40,
+    "atk": 7,
+    "speed": 2.0,
+    "range": 1.2,
+    "attack_time": 0.9,
+    "cooldown": 1.9,
+    "aggro": 5.5,
+    "xp": 14,
+    "stride": 5.5,
+    "special": {
+      "kind": "cloud",
+      "every": 9,
+      "min": 0,
+      "max": 3.2,
+      "windup": 0.75,
+      "mult": 0.45,
+      "element": "poison",
+      "params": {
+        "r": 2.5,
+        "life": 4.2,
+        "tick": 0.55
+      }
+    },
+    "colors": [
+      [224, 92, 70],
+      [226, 176, 52],
+      [248, 232, 190]
+    ],
+    "gold": [2, 6],
+    "mats": [
+      {
+        "material": "puff_spore",
+        "chance": 0.5,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.06,
+    "resist": [["poison", 0.5]],
+    "tags": ["beast"]
+  },
+  {
+    "id": "bristlehog",
+    "archetype": "bristlehog",
+    "scale": 1.1,
+    "radius": 0.48,
+    "height": 1.0,
+    "hp": 68,
+    "atk": 10,
+    "speed": 3.5,
+    "range": 1.35,
+    "attack_time": 0.7,
+    "cooldown": 1.8,
+    "aggro": 7.5,
+    "xp": 23,
+    "stride": 3.1,
+    "special": {
+      "kind": "charge",
+      "every": 7,
+      "min": 3.5,
+      "max": 10,
+      "windup": 0.8,
+      "mult": 1.9,
+      "params": {
+        "speed": 13,
+        "dist": 11,
+        "winded": 1.4
+      }
+    },
+    "colors": [
+      [74, 77, 94],
+      [226, 176, 52],
+      [226, 188, 130]
+    ],
+    "gold": [4, 9],
+    "mats": [
+      {
+        "material": "hog_bristle",
+        "chance": 0.5,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.08,
+    "tags": ["beast"]
+  },
+  {
+    "id": "wisp",
+    "archetype": "wisp",
+    "scale": 1.0,
+    "radius": 0.36,
+    "height": 1.45,
+    "hp": 32,
+    "atk": 9,
+    "speed": 3.0,
+    "range": 1.5,
+    "attack_time": 0.7,
+    "cooldown": 1.6,
+    "aggro": 7,
+    "xp": 18,
+    "stride": 1.0,
+    "glow": true,
+    "keep": [4.2, 7],
+    "special": {
+      "kind": "shot",
+      "every": 2.6,
+      "min": 2.5,
+      "max": 10.5,
+      "windup": 0.6,
+      "mult": 1.0,
+      "element": "storm",
+      "params": {
+        "speed": 8.5,
+        "r": 0.4,
+        "life": 1.7
+      }
+    },
+    "colors": [
+      [136, 180, 216],
+      [70, 150, 150],
+      [226, 176, 52]
+    ],
+    "gold": [3, 8],
+    "mats": [
+      {
+        "material": "wisp_ember",
+        "chance": 0.5,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["storm", 0.5]],
+    "tags": ["beast"]
+  },
+  {
+    "id": "shellsnap",
+    "archetype": "shellsnap",
+    "scale": 1.05,
+    "radius": 0.48,
+    "height": 0.75,
+    "hp": 50,
+    "atk": 8,
+    "speed": 2.9,
+    "range": 1.25,
+    "attack_time": 0.6,
+    "cooldown": 1.5,
+    "aggro": 5,
+    "xp": 17,
+    "stride": 2.2,
+    "special": {
+      "kind": "guard",
+      "every": 8,
+      "min": 0,
+      "max": 2.4,
+      "windup": 0.55,
+      "mult": 1.4,
+      "params": {
+        "below": 0.8,
+        "hold": 1.5,
+        "r": 2.3
+      }
+    },
+    "colors": [
+      [188, 84, 60],
+      [226, 176, 52],
+      [226, 188, 130]
+    ],
+    "gold": [3, 7],
+    "mats": [
+      {
+        "material": "snap_claw",
+        "chance": 0.5,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.07,
+    "resist": [["frost", 0.3]],
+    "tags": ["beast"]
+  },
+  {
+    "id": "cragling",
+    "archetype": "cragling",
+    "scale": 1.0,
+    "radius": 0.55,
+    "height": 1.5,
+    "hp": 125,
+    "atk": 15,
+    "speed": 1.9,
+    "range": 1.5,
+    "attack_time": 1.15,
+    "cooldown": 2.4,
+    "aggro": 6,
+    "xp": 40,
+    "stride": 5.0,
+    "special": {
+      "kind": "slam",
+      "every": 6.5,
+      "min": 0,
+      "max": 3.2,
+      "windup": 1.1,
+      "mult": 1.7,
+      "params": {
+        "r": 3.3,
+        "recover": 1.0
+      }
+    },
+    "colors": [
+      [150, 142, 132],
+      [226, 176, 52],
+      [84, 108, 156]
+    ],
+    "gold": [8, 16],
+    "mats": [
+      {
+        "material": "crag_shard",
+        "chance": 0.55,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.12,
+    "tags": ["beast"]
+  },
+  {
+    "id": "inkblot",
+    "archetype": "puffcap",
+    "scale": 0.9,
+    "radius": 0.38,
+    "height": 0.9,
+    "hp": 34,
+    "atk": 7,
+    "speed": 2.6,
+    "range": 1.2,
+    "attack_time": 0.8,
+    "cooldown": 1.7,
+    "aggro": 8,
+    "xp": 12,
+    "stride": 2.5,
+    "special": {
+      "kind": "cloud",
+      "every": 8,
+      "min": 0,
+      "max": 3.0,
+      "windup": 0.7,
+      "mult": 0.4,
+      "element": "shadow",
+      "params": {
+        "r": 2.2,
+        "life": 3.5,
+        "tick": 0.5
+      }
+    },
+    "colors": [
+      [40, 38, 52],
+      [74, 77, 94],
+      [226, 176, 52]
+    ],
+    "gold": [2, 5],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 0.2,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.05,
+    "resist": [["shadow", 0.5]],
+    "tags": ["inkbound", "spill"]
+  },
+  {
+    "id": "inkwell",
+    "archetype": "cragling",
+    "scale": 2.6,
+    "radius": 1.4,
+    "height": 3.8,
+    "hp": 900,
+    "atk": 28,
+    "speed": 1.6,
+    "range": 2.6,
+    "attack_time": 1.3,
+    "cooldown": 2.8,
+    "aggro": 14,
+    "xp": 400,
+    "stride": 6.0,
+    "glow": true,
+    "special": {
+      "kind": "slam",
+      "every": 5.5,
+      "min": 0,
+      "max": 5.0,
+      "windup": 1.2,
+      "mult": 2.2,
+      "element": "shadow",
+      "params": {
+        "r": 5.5,
+        "recover": 1.2
+      }
+    },
+    "colors": [
+      [40, 38, 52],
+      [20, 20, 28],
+      [226, 176, 52]
+    ],
+    "gold": [60, 120],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [3, 6]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["shadow", 0.6],
+      ["physical", 0.1]
+    ],
+    "tags": ["inkbound"]
+  }
+]

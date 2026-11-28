@@ -1,0 +1,107 @@
+[
+  {
+    "id": "odette",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "swept_step",
+            "state": "active"
+          }
+        },
+        "node": "step"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "odette_fading_1",
+            "state": "active"
+          }
+        },
+        "node": "fading"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "step",
+        "speaker": "player",
+        "text": "dlg.odette.step_q",
+        "choices": [
+          {
+            "text": "dlg.odette.step_a",
+            "goto": {
+              "node": "step_answer"
+            }
+          }
+        ]
+      },
+      {
+        "id": "step_answer",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.step_answer",
+        "actions": [
+          {
+            "signal": "swept_step"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.odette.thanks",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "fading",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.fading",
+        "choices": [
+          {
+            "text": "dlg.odette.keep",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "odette_fading_1",
+                  "choice": 0
+                }
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.odette.let_go",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "odette_fading_1",
+                  "choice": 1
+                }
+              }
+            ],
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,62 @@
+{
+  "ranks": [
+    {
+      "rank": "normal",
+      "hp": 1,
+      "atk": 1,
+      "xp": 1,
+      "size": 1
+    },
+    {
+      "rank": "elite",
+      "hp": 2.8,
+      "atk": 1.45,
+      "xp": 4,
+      "size": 1.45
+    },
+    {
+      "rank": "boss",
+      "hp": 6.5,
+      "atk": 1.7,
+      "xp": 14,
+      "size": 1.9
+    }
+  ],
+  "difficulties": [
+    {
+      "difficulty": "story",
+      "hp": 0.6,
+      "atk": 0.5,
+      "xp": 0.8,
+      "find": 0.8,
+      "telegraph": 1.35
+    },
+    {
+      "difficulty": "normal",
+      "hp": 1,
+      "atk": 1,
+      "xp": 1,
+      "find": 1,
+      "telegraph": 1
+    },
+    {
+      "difficulty": "veteran",
+      "hp": 1.6,
+      "atk": 1.45,
+      "xp": 1.3,
+      "find": 1.3,
+      "telegraph": 1
+    },
+    {
+      "difficulty": "nightmare",
+      "hp": 2.8,
+      "atk": 2.1,
+      "xp": 1.7,
+      "find": 1.8,
+      "telegraph": 0.9
+    }
+  ],
+  "hp_per_level": 0.32,
+  "atk_per_level": 0.21,
+  "xp_per_level": 0.38
+}

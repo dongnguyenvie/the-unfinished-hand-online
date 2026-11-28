@@ -1,0 +1,38 @@
+[
+  {
+    "id": "first_term_done",
+    "scope": "character"
+  },
+  {
+    "id": "met_bram",
+    "scope": "character"
+  },
+  {
+    "id": "corvin_safe",
+    "scope": "character"
+  },
+  {
+    "id": "odette_kept",
+    "scope": "character"
+  },
+  {
+    "id": "folio_read",
+    "scope": "character"
+  },
+  {
+    "id": "spill_closed",
+    "scope": "world"
+  },
+  {
+    "id": "inkwell_felled",
+    "scope": "world"
+  },
+  {
+    "id": "stones_held",
+    "scope": "world"
+  },
+  {
+    "id": "saw_atelier",
+    "scope": "account"
+  }
+]

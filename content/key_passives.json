@@ -1,0 +1,39 @@
+[
+  {
+    "id": "unbroken",
+    "class": "warden",
+    "icon": "shield",
+    "effects": [
+      {
+        "stat": {
+          "stat": "damageTaken",
+          "value": -0.15,
+          "more": true,
+          "when": "resource_high"
+        }
+      }
+    ]
+  },
+  {
+    "id": "bloodrage",
+    "class": "warden",
+    "icon": "drop",
+    "effects": [
+      {
+        "trigger": {
+          "on": "kill",
+          "actions": [
+            {
+              "status": {
+                "status": "bloodrage",
+                "duration": 6,
+                "stacks": 1,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

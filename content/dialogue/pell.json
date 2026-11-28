@@ -1,0 +1,34 @@
+[
+  {
+    "id": "pell",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "pell"
+        },
+        "text": "dlg.pell.hello",
+        "choices": [
+          {
+            "text": "dlg.pell.daily",
+            "actions": [
+              {
+                "offer_quest": "reink_near"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

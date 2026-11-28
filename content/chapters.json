@@ -1,0 +1,9 @@
+[
+  {
+    "id": "first_term",
+    "number": 1,
+    "level": [1, 10],
+    "zones": ["hearthmere", "larkmeadow"],
+    "done_flag": "first_term_done"
+  }
+]

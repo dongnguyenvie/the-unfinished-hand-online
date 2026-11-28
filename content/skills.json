@@ -1,0 +1,229 @@
+[
+  {
+    "id": "strike",
+    "class": "warden",
+    "category": "basic",
+    "tags": ["basic", "melee", "physical"],
+    "element": "physical",
+    "icon": "slash",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "enemy",
+    "range": 1.7,
+    "params": {
+      "coef": 0.95,
+      "generate": 12,
+      "castTime": 0.42,
+      "reach": 1.9,
+      "arc": 0.3,
+      "targets": 1,
+      "hits": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "strike",
+            "key": "generate",
+            "op": "add",
+            "value": 4
+          }
+        },
+        {
+          "trigger": {
+            "on": "hit",
+            "skill": "strike",
+            "actions": [
+              {
+                "heal": {
+                  "pct": 0.01
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "strike",
+              "key": "vuln",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "strike",
+              "key": "targets",
+              "op": "set",
+              "value": 8
+            }
+          },
+          {
+            "param": {
+              "skill": "strike",
+              "key": "arc",
+              "op": "set",
+              "value": -0.2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bash",
+    "class": "warden",
+    "category": "basic",
+    "tags": ["basic", "melee", "physical"],
+    "element": "physical",
+    "icon": "shield",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "enemy",
+    "range": 1.6,
+    "params": {
+      "coef": 0.75,
+      "generate": 10,
+      "castTime": 0.46,
+      "reach": 1.8,
+      "arc": 0.3,
+      "targets": 1,
+      "hits": 1,
+      "stun": 1,
+      "stunChance": 0.25,
+      "knock": 1.5
+    },
+    "status": "stun",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "bash",
+            "key": "stunChance",
+            "op": "add",
+            "value": 0.2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "bash",
+              "key": "knock",
+              "op": "set",
+              "value": 7
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "trigger": {
+              "on": "cast",
+              "skill": "bash",
+              "actions": [
+                {
+                  "barrier": {
+                    "pct": 0.04,
+                    "duration": 3
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cleave",
+    "class": "warden",
+    "category": "core",
+    "tags": ["core", "melee", "area", "physical"],
+    "element": "physical",
+    "icon": "cleave",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "direction",
+    "range": 2.6,
+    "params": {
+      "coef": 1.6,
+      "cost": 30,
+      "castTime": 0.48,
+      "hitAt": 0.5,
+      "reach": 3.0,
+      "arc": 0,
+      "targets": 12,
+      "hits": 1,
+      "knock": 1.8,
+      "heavy": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "cleave",
+            "key": "reach",
+            "op": "mul",
+            "value": 1.2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "cleave",
+              "key": "bleed",
+              "op": "set",
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "cleave",
+              "key": "bleedDur",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "cleave",
+              "key": "arc",
+              "op": "set",
+              "value": -1
+            }
+          },
+          {
+            "param": {
+              "skill": "cleave",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.9
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,61 @@
+[
+  {
+    "id": "heat_writing",
+    "kind": "order",
+    "area": "heat_wall",
+    "elements": [
+      {
+        "object": "rune",
+        "at": [-2, 0]
+      },
+      {
+        "object": "rune",
+        "at": [-1, 0]
+      },
+      {
+        "object": "rune",
+        "at": [0, 0]
+      },
+      {
+        "object": "rune",
+        "at": [1, 0]
+      },
+      {
+        "object": "rune",
+        "at": [2, 0]
+      }
+    ],
+    "solution": {
+      "fixed": [2, 0, 4, 1, 3]
+    },
+    "reset_on_fail": true
+  },
+  {
+    "id": "folio_cipher",
+    "kind": "toggle",
+    "area": "folio_dig",
+    "elements": [
+      {
+        "object": "stone",
+        "at": [-1, -1]
+      },
+      {
+        "object": "stone",
+        "at": [1, -1]
+      },
+      {
+        "object": "stone",
+        "at": [-1, 1]
+      },
+      {
+        "object": "stone",
+        "at": [1, 1]
+      }
+    ],
+    "solution": {
+      "seeded": {
+        "len": 3
+      }
+    }
+  }
+]

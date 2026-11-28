@@ -103,6 +103,8 @@ const GAME_BINS = {
   wasm: { to: ['sim'], deny: [...ASYNC.filter((c) => c !== 'futures'), ...JSON_CRATES, ...WEB] },
   loadbot: { to: ['sim', 'game/ticket'], deny: [...JSON_CRATES, ...WEB] },
   contract_gen: { to: ['sim'], deny: [...ASYNC, ...JSON_CRATES, ...WEB] },
+  // Reads the content/*.json sources (mmo.md M4), so serde_json is allowed here and only here.
+  content_gen: { to: ['rb_sim_content'], deny: [...ASYNC, ...WEB] },
 };
 // An API module that may use a game crate (§3.2 last row).
 const MODULE_GAME_EDGES = { matchmaking: ['game/ticket'] };
@@ -225,7 +227,7 @@ function edgeTarget(from, to) {
 
 // sim/* layers (§3.5): a sim crate depends on sim crates of a lower layer only; the base layer
 // may use itself (contract uses contract_derive). A folder not listed is layer 1, like world.
-const SIM_LAYERS = { math: 0, rng: 0, contract_derive: 0, contract: 0, world: 1, netcode: 2 };
+const SIM_LAYERS = { math: 0, rng: 0, contract_derive: 0, contract: 0, content: 0, world: 1, netcode: 2 };
 const simLayer = (c) => SIM_LAYERS[c.folder] ?? 1;
 
 // The game-side profile of a crate (sim/*, game/*, bins/{game,wasm,loadbot}), or null for the API.
