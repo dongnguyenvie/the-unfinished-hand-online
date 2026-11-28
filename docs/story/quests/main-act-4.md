@@ -588,7 +588,7 @@ A wood of the Hand's early studies, in bistre, washed thin, walking about. Grisa
 | 16  | `m7.16.pells_inventory`      | Inventory                   | 58–59 | Quillon                  | talk (Pell's confession)      | 0.15L |
 | 17  | `m7.17.the_walking_studies`  | The Walking Studies         | 59–60 | the Studies              | collect, kill                 | 0.30L |
 | 18  | `m7.18.the_first_sketch`     | The First Sketch            | 60–61 | the Studies (glade)      | puzzle (toggle)               | 0.30L |
-| 19  | `m7.19.hatchwood`            | Bring a Coat                | 61–63 | Hatchwood                | explore, track                | 0.30L |
+| 19  | `m7.19.hatchwood`            | Don't Follow                | 61–63 | Hatchwood                | explore, track                | 0.30L |
 | 20  | `m7.20.the_young_hand`       | The Young Hand              | 63–64 | Hatchwood (dark heart)   | 7c boss: a self-portrait      | 0.55L |
 
 Sum: 1.85 L.
@@ -708,7 +708,7 @@ d.m7.18 (Pell, looking at the face in the raking light)
                      never got further down.
 ```
 
-### m7.19 Bring a Coat
+### m7.19 Don't Follow
 
 Hatchwood (`ow:-3:-1`): trees drawn in crosshatch so dense the light comes through in grids. The player loses the
 path (the minimap fills with hatching; `discover` caches restore it), tracks Grisaille by his tea cups, and finds his
