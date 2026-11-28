@@ -79,7 +79,10 @@ function main(): void {
 
   // ---- Figures wearing gear --------------------------------------------------------------------------------------
   if (!only || only === 'worn') {
-    const grid = section('Worn on the figure: class kit, then Rough to Inkbound gear, then the four sets', 'heroes');
+    const grid = section(
+      'Worn on the figure: class kit, then Rough to Inkbound gear, then the sets (the Tamer has none)',
+      'heroes',
+    );
     const baseId = content.ITEM_BASE as Readonly<Record<string, number>>;
     const uniqueId = content.UNIQUE as Readonly<Record<string, number>>;
     const piece = (key: string, tier: number, rarity: number): number => {
@@ -115,6 +118,16 @@ function main(): void {
         ['shortbow', 'graphite_case', 'graphite_brim', 'road_coat', 'graphite_wraps', 'breeches', 'road_sandals'],
       ],
     };
+    // The Tamer's own two bases, then dressed from the rest.
+    outfits['tamer'] = [0, 1, 2, 3, 4, 5].map((i) => [
+      'rawhide_lash',
+      'bone_whistle',
+      ['cap', 'brim_hat', 'hood', 'fisher_cap', 'thorn_circlet', 'brim_hat'][i] as string,
+      i < 3 ? 'jerkin' : 'needle_mail',
+      'gloves',
+      'breeches',
+      'boots',
+    ]);
     let row = 1;
     for (const [cls, list] of Object.entries(outfits)) {
       const look = CLASS_LOOKS[cls]!;
@@ -131,12 +144,13 @@ function main(): void {
           });
           outfit = gear.outfit(row++, pieces);
           label =
-            i === 6
+            i === 6 && cls !== 'tamer'
               ? `${cls}: set pieces`
               : `${cls}: tier ${tier + 1}, ${content.ITEM_BASE_KEYS[decodePiece(pieces[0]!)!.base] ?? ''}`;
         }
         el(box, 'label', label);
-        const kit = look.kit === 0 ? 1 : look.kit === 2 ? 2 : 4;
+        // The humanoid's gear flags of the class kit, as the zone sets them (mmo-zone.ts `classKitGear`).
+        const kit = look.kit === 0 ? 1 : look.kit === 2 ? 2 : look.kit === 3 ? 4 : 0;
         figures.push({
           box,
           archetype: 'humanoid',
