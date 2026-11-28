@@ -6,6 +6,7 @@
 
 use rb_sim_contract::Layout;
 use rb_sim_world::zone::ZoneEventKind;
+use rb_sim_world::zone::systems::stakes;
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 
 use crate::chat::{CHAT_TEXT_BYTES, ChatChannel, ChatSend};
@@ -115,6 +116,8 @@ pub struct ZoneStats {
     pub action_seq: u32,
     /// `ActionCode` of `action_seq`.
     pub action_code: u32,
+    /// The realm's world clock at the last welcome, in ms into its day (`stakes::DAY_SECONDS`, M15).
+    pub world_day_ms: u32,
 }
 
 pub struct ZoneClient {
@@ -422,6 +425,7 @@ impl ZoneClient {
         let resync = self.state == ZoneClientState::Resyncing;
         self.welcome = w;
         self.welcome_at_us = now_us;
+        self.stats.world_day_ms = (w.unix_ms % (stakes::DAY_SECONDS * 1000)) as u32;
         self.dt_us = 1_000_000 / u32::from(w.tick_hz);
         self.replica.reset(w.origin);
         self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);

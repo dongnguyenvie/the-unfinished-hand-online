@@ -64,7 +64,7 @@ const KIND_PET = 12;
 /** One world day in ms (`stakes::DAY_SECONDS`, mmo.md M15). */
 const WORLD_DAY_MS = 7_200_000;
 /** The hour the whole realm shares, which night rules and night-only quests go by (mmo.md M15). */
-const worldHour = (unixMs: number): number => ((unixMs % WORLD_DAY_MS) * 24) / WORLD_DAY_MS;
+const worldHour = (ms: number): number => ((ms % WORLD_DAY_MS) * 24) / WORLD_DAY_MS;
 
 /** `ZEntity.flags` bits (rb_sim_netcode::zone::zflags). */
 const ZFLAG_DEAD = 1 << 0;
@@ -320,6 +320,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let dead = false;
   let currentTick = 0;
   let serverTickHz: number = ZONE_MODE_HZ[ticket.zone.key] ?? 20;
+  let welcomeDayMs = 0;
+  // Added to `performance.now()` it gives ms into the world day.
+  let dayOffset = (Date.now() % WORLD_DAY_MS) - performance.now() + WORLD_DAY_MS;
   let netState: NetInfo['state'] = NetState.Idle;
   let netClose = 0;
   let transferHandled = false;
@@ -863,7 +866,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const dt = Math.min(0.1, Math.max(0.001, ctx.frameMs / 1000));
     adapter.setFrameDt(dt);
     scene.time += dt;
-    scene.hour = worldHour(Date.now());
+    scene.hour = worldHour(performance.now() + dayOffset);
     scene.fade = damp(scene.fade, fadeGoal, 3.5, dt);
     scene.hurt = Math.max(hud.low.value ? 0.25 : 0, scene.hurt - dt * 2.2);
 
@@ -1136,6 +1139,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       if (info.zone) {
         ownId = info.zone.ownId;
         serverTickHz = info.zone.tickHz || tickHz;
+        // The server's clock rules the night; the device's only stands in until the welcome.
+        if (info.zone.worldDayMs !== welcomeDayMs) {
+          welcomeDayMs = info.zone.worldDayMs;
+          dayOffset = welcomeDayMs - performance.now() + WORLD_DAY_MS;
+        }
         social.tickRate(serverTickHz);
       }
       if (info.transfer && !transferHandled) {

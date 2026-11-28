@@ -1,11 +1,35 @@
 // Chapter 1 ("first_term") from a new account: arrive, click-to-move, the quest giver and their dialogue, a fight,
-// then the rest of the chapter through the debug kit.
+// then every chapter quest to its end through the quest UI (lib/story.mjs).
 import { sleep } from '../lib/stack.mjs';
+import { Story } from '../lib/story.mjs';
 
-const CH1_DONE_QUEST = 'm1_01_wet_ink';
+const CHAPTER = [
+  'm1_01_wet_ink',
+  'm1_02_swept_step',
+  'm1_03_pells_page',
+  'm1_04_first_line_warden',
+  'm1_05_the_board',
+  'm1_06_odettes_tonics',
+  'm1_07_linnets_critique',
+  'm1_08_the_stone',
+  'm1_09_lines_in_the_plaza',
+  'm1_10_the_cellar',
+  'm2_01_blots',
+  'm2_02_the_herald',
+  'm2_03_through_the_keyhole',
+  'm2_04_what_the_inkbound_are',
+  'm2_05_heat_writing',
+  'm2_06_gall_night_watch',
+  'm2_06_plumb_tracing',
+  'm2_06_whiting_bench',
+  'm2_07_into_the_cellar',
+  'm2_08_heart_of_the_cellar',
+  'm2_09_the_mending',
+  'm2_10_ask_your_master',
+];
 
 export default {
-  title: 'A new warden walks chapter 1: arrival, click-to-move, the quest giver, a fight, and the chapter preset.',
+  title: 'A new warden plays the tutorial and chapter 1 to its end through the quest UI.',
   async run(c) {
     let a;
     let open; // open ground from the click-to-move step: the fight happens there, not beside a house
@@ -84,25 +108,66 @@ export default {
       return `killed ${mob.name || 'a monster'} in ${((Date.now() - t0) / 1000).toFixed(1)} s; xp ${xp0} to ${s.hud.xp}`;
     });
 
-    await c.step('Preset ch1-done: level 10, every chapter 1 quest done', async ({ shot }) => {
-      await c.applyPreset(a, 'ch1-done');
-      const s = await a.snap();
-      await shot(a, 'ch1-done');
-      return `level ${s.hud.level}, gold ${s.hud.gold}`;
+    const story = new Story(c, a, CHAPTER);
+
+    await c.step('A strong hero for the fights (kit: level 20, no deaths); the quests stay unplayed', async () => {
+      await c.debug.op(a.id, 'setLevel', { level: 20 });
+      await c.debug.op(a.id, 'god', { on: true });
+      await a.waitFor('s.hud.level === 20', 15_000);
+      return 'level 20, god mode';
     });
 
-    await c.step('The save lands: the database holds chapter 1 quests as done', async () => {
+    for (const [i, quest] of CHAPTER.entries()) {
+      await c.step(`Quest ${i + 1}/${CHAPTER.length} \`${quest}\` through the quest UI`, async ({ shot }) => {
+        const detail = await story.play(quest);
+        await shot(a, quest);
+        return detail;
+      });
+    }
+    for (const gap of story.gaps) c.gap('Objective finished by the kit', gap);
+
+    await c.step(
+      'Journal, skill tree and character sheet: one button each, a point spent by clicks',
+      async ({ shot }) => {
+        const page = a.page;
+        await page.keyboard.press('j');
+        await page.locator('[data-testid=panel-journal] [data-tab=story]').click();
+        await sleep(400);
+        await shot(a, 'journal');
+        await page.keyboard.press('j');
+        await page.keyboard.press('k');
+        await sleep(600);
+        const left = () => page.locator('[data-testid=skill-points]').getAttribute('data-left');
+        const before = Number(await left());
+        await page.locator('.skilltree .node.can').first().click();
+        const learn = page.locator('[data-testid=node-detail] [data-act=learn]');
+        if (await learn.count()) await learn.click();
+        await sleep(800);
+        const after = Number(await left());
+        c.assert(after === before - 1, `skill points ${before} to ${after}`);
+        await shot(a, 'skills');
+        await page.keyboard.press('k');
+        await page.keyboard.press('c');
+        await sleep(400);
+        await page.locator('[data-testid=panel-character] [data-act=stat]').first().click();
+        await sleep(600);
+        await shot(a, 'character');
+        await page.keyboard.press('c');
+        return `skill points ${before} to ${after}; one stat point spent`;
+      },
+    );
+
+    await c.step('The save lands: the database holds the whole chapter as done', async () => {
       const email = a.account.email;
-      let quests = [];
+      let done = [];
       for (let i = 0; i < 40; i += 1) {
         const [row] = (await c.debug.characters(email)).characters;
-        quests = row?.quests ?? [];
-        if (quests.some((q) => q.quest === CH1_DONE_QUEST && q.state === 1) && row.level >= 10) {
-          return `${quests.filter((q) => q.state === 1).length} quests done, level ${row.level}, after ${i * 2} s`;
-        }
+        done = (row?.quests ?? []).filter((q) => q.state === 1).map((q) => q.quest);
+        const missing = CHAPTER.filter((q) => !done.includes(q));
+        if (missing.length === 0) return `${CHAPTER.length} chapter quests saved as done, after ${i * 2} s`;
         await sleep(2000);
       }
-      throw new Error(`no saved ${CH1_DONE_QUEST} done after 80 s; quests: ${JSON.stringify(quests)}`);
+      throw new Error(`not saved as done: ${CHAPTER.filter((q) => !done.includes(q)).join(', ')}`);
     });
 
     await c.step('Chapter 2 land: the debug zone op puts the hero in larkmeadow', async ({ shot }) => {
