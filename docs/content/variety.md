@@ -305,6 +305,7 @@ The `tamer` class and its companions are another worker’s ([The Tamer](#the-ta
 
 ### Shared limits this work changes
 
+- `CONTENT_FORMAT_VERSION` 17.
 - `MasteryBoardDef` gains an optional `class`: a board with it belongs to that class only. The Tamer's Bestiary uses
   the same field.
 - `MAX_MASTERY_NODES` goes from 64 to 128. The four shared boards, the Bestiary and the four boards here use 73.

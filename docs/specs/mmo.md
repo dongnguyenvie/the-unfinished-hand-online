@@ -708,7 +708,8 @@ bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `
    dialogue choice, PK mode, trade step); each one validated (§16.3)
 3. `movement` (avatars from input + click-to-move path, collision grid; dashes; knockback)
 4. `ai` (monster states idle/chase/attack/special/home, threat, leash, night aggro) and `specials` (leap, charge,
-   cloud, shot, slam, guard: telegraph event at windup start, hit at the end)
+   cloud, shot, slam, guard, and the P26 volley, summon, burrow, frenzy, bulwark: telegraph event at windup start,
+   hit at the end)
 5. `skills` (cast progress, pending actions, behaviours) and `combat` (hits through `rpg::damage::resolve_hit`,
    PvP gate `pvp::can_damage`, on-hit rules, triggers, xp and kill credit)
 6. `status` (ticks, expiry, DoT by the reference formula: potency × tick × (1 − resist) × vulnerability, no crit,
@@ -1200,7 +1201,9 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   heals another player yet.
 - **Boss phases** (data, `monsters[].phases`, ≤ 4, falling `hp_pct`; boss rank only): each is entered once as
   health falls to it, may replace the special (one under way is dropped), multiply speed and attack, summon a spawn
-  group or copies, leave a hazard and enrage after `enrage_s` in combat (× 1.5 speed, × 2 attack). An `Enraged`
+  group or copies, leave a hazard, put up a barrier (`barrier_pct`), drop timed floor bursts round the boss (`bursts`,
+  each drawn first as a Telegraph event) and enrage after `enrage_s` in combat (× 1.5 speed, × 2 attack). A new phase
+  drops a held stance (shield, burrow, guard). An `Enraged`
   event carries the phase number. A boss that leashes home starts over. A boss without `phases` keeps the single
   half-health enrage.
 - **Daily and weekly.** Resets are periods, not jobs (P15). P23 saves character counters and titles in

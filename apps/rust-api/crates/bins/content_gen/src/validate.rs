@@ -14,7 +14,7 @@ use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZoneP
 use rb_sim_content::ids::{Kind, QuestId, ZoneId};
 use rb_sim_content::items::{
     BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, ItemForm, LookKind,
-    MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS,
+    MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS, SpecialKind,
 };
 use rb_sim_content::quests::{
     Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
@@ -1146,6 +1146,28 @@ fn world_state(cx: &mut Ctx) {
 fn monsters(cx: &mut Ctx) {
     let db = cx.db;
     for (i, m) in db.monsters.rows().iter().enumerate() {
+        let specials =
+            std::iter::once(&m.special).chain(m.phases.iter().filter_map(|p| p.special.as_ref()));
+        for sp in specials {
+            if sp.kind == SpecialKind::Summon && sp.group.is_none() {
+                cx.err(
+                    Kind::Monster,
+                    i,
+                    &m.key,
+                    "a `summon` special needs a `group`",
+                );
+            }
+        }
+        if let Some(d) = &m.drop_unique
+            && (!(d.chance > 0.0 && d.chance <= 1.0) || d.unique.index() >= db.uniques.len())
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "`drop_unique` needs an existing unique and a `chance` in (0, 1]",
+            );
+        }
         if m.phases.is_empty() {
             continue;
         }
@@ -1374,7 +1396,7 @@ fn endgame(cx: &mut Ctx) {
     }
 }
 
-const PHASE_RULE: &str = "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration";
+const PHASE_RULE: &str = "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration, `barrier_pct` in [0, 1], and bursts with a radius and a multiplier";
 
 fn phase_ok(p: &BossPhaseDef) -> bool {
     p.hp_pct > 0.0
@@ -1385,6 +1407,9 @@ fn phase_ok(p: &BossPhaseDef) -> bool {
         && p.hazard_s >= 0.0
         && p.enrage_s >= 0.0
         && (p.hazard_r > 0.0) == (p.hazard_s > 0.0)
+        && (0.0..=1.0).contains(&p.barrier_pct)
+        && (p.bursts == 0 || (p.burst_r > 0.0 && p.burst_warn >= 0.0 && p.burst_mult > 0.0))
+        && p.burst_every >= 0.0
 }
 
 fn bounties(cx: &mut Ctx) {

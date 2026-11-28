@@ -1,0 +1,287 @@
+[
+  {
+    "id": "old_hog",
+    "zone": "the_rooting",
+    "area": "old_hog_arena",
+    "schedule": {
+      "daily": {
+        "at": 1140
+      }
+    },
+    "duration_s": 1200,
+    "quest": "old_hog",
+    "requires": {
+      "level_ge": 26
+    },
+    "scoring": [
+      {
+        "on": "damage",
+        "points": 0.05
+      },
+      {
+        "on": "heal",
+        "points": 0.05
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "rewards": [
+          {
+            "xp_pct": 0.05
+          },
+          {
+            "gold": 96
+          }
+        ]
+      },
+      {
+        "min": 200,
+        "rewards": [
+          {
+            "xp_pct": 0.12
+          },
+          {
+            "gold": 192
+          },
+          {
+            "roll": {
+              "rarity": "legendary"
+            }
+          },
+          {
+            "title": "hog_ender"
+          }
+        ]
+      }
+    ],
+    "pvp": "normal",
+    "success_flag": "old_hog_felled",
+    "memory": true
+  },
+  {
+    "id": "amber_matron",
+    "zone": "the_amber",
+    "area": "amber_matron_arena",
+    "schedule": {
+      "daily": {
+        "at": 1260
+      }
+    },
+    "duration_s": 1200,
+    "quest": "amber_matron",
+    "requires": {
+      "level_ge": 32
+    },
+    "scoring": [
+      {
+        "on": "damage",
+        "points": 0.05
+      },
+      {
+        "on": "heal",
+        "points": 0.05
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "rewards": [
+          {
+            "xp_pct": 0.05
+          },
+          {
+            "gold": 114
+          }
+        ]
+      },
+      {
+        "min": 200,
+        "rewards": [
+          {
+            "xp_pct": 0.12
+          },
+          {
+            "gold": 228
+          },
+          {
+            "roll": {
+              "rarity": "legendary"
+            }
+          },
+          {
+            "title": "resin_cutter"
+          }
+        ]
+      }
+    ],
+    "pvp": "normal",
+    "success_flag": "amber_matron_felled",
+    "memory": true
+  },
+  {
+    "id": "hush_poser",
+    "zone": "the_hush",
+    "area": "hush_poser_arena",
+    "schedule": {
+      "every": {
+        "minutes": 150,
+        "offset": 40
+      }
+    },
+    "duration_s": 900,
+    "quest": "hush_poser",
+    "requires": {
+      "level_ge": 22
+    },
+    "scoring": [
+      {
+        "on": "damage",
+        "points": 0.05
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "rewards": [
+          {
+            "xp_pct": 0.05
+          },
+          {
+            "gold": 84
+          }
+        ]
+      },
+      {
+        "min": 120,
+        "rewards": [
+          {
+            "xp_pct": 0.12
+          },
+          {
+            "gold": 168
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          },
+          {
+            "title": "unposed"
+          }
+        ]
+      }
+    ],
+    "pvp": "pve"
+  },
+  {
+    "id": "lantern_mother",
+    "zone": "lantern_hollow",
+    "area": "lantern_mother_arena",
+    "schedule": {
+      "every": {
+        "minutes": 150,
+        "offset": 100
+      }
+    },
+    "duration_s": 900,
+    "quest": "lantern_mother",
+    "requires": {
+      "level_ge": 28
+    },
+    "scoring": [
+      {
+        "on": "damage",
+        "points": 0.05
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "rewards": [
+          {
+            "xp_pct": 0.05
+          },
+          {
+            "gold": 102
+          }
+        ]
+      },
+      {
+        "min": 120,
+        "rewards": [
+          {
+            "xp_pct": 0.12
+          },
+          {
+            "gold": 204
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          },
+          {
+            "title": "wick_snuffer"
+          }
+        ]
+      }
+    ],
+    "pvp": "pve"
+  },
+  {
+    "id": "gall_the_unwashed",
+    "zone": "the_clinker",
+    "area": "gall_the_unwashed_arena",
+    "schedule": {
+      "every": {
+        "minutes": 180,
+        "offset": 20
+      }
+    },
+    "duration_s": 900,
+    "quest": "gall_the_unwashed",
+    "requires": {
+      "level_ge": 38
+    },
+    "scoring": [
+      {
+        "on": "damage",
+        "points": 0.05
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "rewards": [
+          {
+            "xp_pct": 0.05
+          },
+          {
+            "gold": 132
+          }
+        ]
+      },
+      {
+        "min": 120,
+        "rewards": [
+          {
+            "xp_pct": 0.12
+          },
+          {
+            "gold": 264
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          },
+          {
+            "title": "gall_scourer"
+          }
+        ]
+      }
+    ],
+    "pvp": "pve"
+  }
+]

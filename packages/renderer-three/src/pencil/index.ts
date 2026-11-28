@@ -14,14 +14,17 @@ export { createEnv, hourName, updateEnv, type PencilEnv } from './pencil-env';
 export {
   CLASS_LOOKS,
   CREATURES,
+  FLYING_ARCHETYPES,
   HAIRS,
   NAMED_NPC_LOOKS,
   NPC_LOOKS,
   TUNICS,
+  creatureFromRow,
   pencilOf,
   type ClassLook,
   type CreatureLook,
   type FigureLook,
+  type MonsterLookRow,
   type NpcLook,
   type Pencil,
 } from './pencil-looks';
@@ -36,3 +39,4 @@ export {
 export * from './gear';
 export { GearAtlas } from './gear/atlas';
 export { GAME as PENCIL_GAME, VIEWS as PENCIL_VIEWS } from './vendor/config.js';
+export { VARIETY_ARCHETYPES } from './variety-archetypes.js';

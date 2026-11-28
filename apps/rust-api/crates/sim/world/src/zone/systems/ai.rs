@@ -110,7 +110,7 @@ fn go_home(w: &mut ZoneWorld, m: usize) {
     ai.on_pet = false;
     ai.action = false;
     ai.provoked = false;
-    w.monsters.life[m].guard = false;
+    w.monsters.life[m].drop_stances();
     w.monsters.pos[m].lift = 0.0;
 }
 
@@ -215,7 +215,7 @@ fn boss_phases(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
                 ai.state = AiState::Chase;
             }
         }
-        w.monsters.life[m].guard = false;
+        w.monsters.life[m].drop_stances();
         w.monsters.pos[m].lift = 0.0;
         let p = w.monsters.pos[m];
         w.events.push(
@@ -253,6 +253,11 @@ fn boss_phases(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
         if ph.summon_count > 0 {
             spawner::summon_around(w, m, u32::from(ph.summon_count));
         }
+        if ph.barrier_pct > 0.0 {
+            let l = &mut w.monsters.life[m];
+            l.barrier = l.barrier.max(l.max_hp * ph.barrier_pct);
+        }
+        w.monsters.ai[m].burst_t = 0.4;
         if ph.hazard_r > 0.0 && ph.hazard_s > 0.0 {
             let el = ph
                 .hazard_element
@@ -264,6 +269,68 @@ fn boss_phases(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
     }
 }
 
+/// The arena bursts of the active boss phase: `bursts` circles land around the boss, the first
+/// under its target, each showing `burst_warn` seconds first (variety.md).
+fn phase_bursts(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
+    let Some(ph) = active_phase(w, m, def) else {
+        return;
+    };
+    if ph.bursts == 0 || ph.burst_r <= 0.0 {
+        return;
+    }
+    let ai = w.monsters.ai[m];
+    if !matches!(
+        ai.state,
+        AiState::Chase | AiState::Attack | AiState::Special
+    ) {
+        return;
+    }
+    let t = ai.burst_t - w.dt;
+    w.monsters.ai[m].burst_t = t;
+    if t > 0.0 {
+        return;
+    }
+    w.monsters.ai[m].burst_t = if ph.burst_every > 0.0 {
+        ph.burst_every
+    } else {
+        f32::MAX
+    };
+    let el = ph
+        .burst_element
+        .or(def.special.element)
+        .unwrap_or(Element::Physical);
+    let s = combat::striker(w, m);
+    let level = w.monsters.info[m].level;
+    let p = w.monsters.pos[m];
+    for i in 0..ph.bursts {
+        let (x, z) = if i == 0 && ai.target != NONE {
+            let v = &w.avatars.mv[ai.target as usize];
+            (v.x, v.z)
+        } else {
+            let ang = w.rng_ai.next_f32() * TAU;
+            let r = 2.0 + w.rng_ai.next_f32() * 7.0;
+            (p.x + cos(ang) * r, p.z + sin(ang) * r)
+        };
+        specials::floor_burst(
+            w,
+            x,
+            z,
+            ph.burst_r,
+            ph.burst_warn.max(0.4),
+            ph.burst_mult,
+            el,
+            s.atk,
+            level,
+        );
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::Telegraph, m as u16, ai.target)
+                .at(x, z)
+                .ab(ph.burst_r, ph.burst_warn.max(0.4))
+                .value(telegraph_shape::CIRCLE),
+        );
+    }
+}
+
 fn step(w: &mut ZoneWorld, m: usize) {
     let dt = w.dt;
     let Some(def) = w.db.monsters.get(w.monsters.info[m].def.index()) else {
@@ -272,6 +339,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
     let info = w.monsters.info[m];
     affixes(w, m);
     boss_phases(w, m, def);
+    phase_bursts(w, m, def);
     tier_phase(w, m, def);
 
     let held = status::stopped(&w.monsters.statuses[m], &w.keys) || w.monsters.ai[m].stun > 0.0;
@@ -281,6 +349,11 @@ fn step(w: &mut ZoneWorld, m: usize) {
         ai.cd -= dt;
         ai.scd -= dt;
     }
+    let frenzy = {
+        let l = &mut w.monsters.life[m];
+        l.frenzy = (l.frenzy - dt).max(0.0);
+        l.frenzy > 0.0
+    };
     let phase2 = if def.phases.is_empty() {
         if w.monsters.ai[m].phase > 0 {
             1.25
@@ -302,7 +375,12 @@ fn step(w: &mut ZoneWorld, m: usize) {
         * info.speed_mul
         * status::speed_mul(&w.monsters.statuses[m], &w.keys)
         * phase2
-        * tier_speed;
+        * tier_speed
+        * if frenzy {
+            def.special.params.get(w.keys.p.haste).unwrap_or(1.6)
+        } else {
+            1.0
+        };
     let leash = w.cfg.leash();
 
     let mut dx = 0.0;
@@ -313,7 +391,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
         if matches!(ai.state, AiState::Attack | AiState::Special) {
             ai.state = AiState::Chase;
             ai.action = false;
-            w.monsters.life[m].guard = false;
+            w.monsters.life[m].drop_stances();
             w.monsters.pos[m].lift = 0.0;
             w.monsters.sp[m].done = true;
         }
@@ -417,7 +495,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                     let ai = &mut w.monsters.ai[m];
                     ai.action = false;
                     ai.action_t = 0.0;
-                    ai.cd = def.cooldown * info.cd_mul * roll;
+                    ai.cd = def.cooldown * info.cd_mul * roll * if frenzy { 0.5 } else { 1.0 };
                     if ai.state == AiState::Attack {
                         ai.state = AiState::Chase;
                     }
@@ -443,7 +521,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                     }
                     ai.scd = sp.every * mul * roll;
                     ai.cd = ai.cd.max(0.6);
-                    w.monsters.life[m].guard = false;
+                    w.monsters.life[m].drop_stances();
                     w.monsters.pos[m].lift = 0.0;
                 }
             }

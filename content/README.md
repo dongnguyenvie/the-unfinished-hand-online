@@ -309,8 +309,18 @@ kill_pts, full_pts, cup_points}` (mmo.md §15.7, §15.11). Every place is a terr
   `weekly`, `pvp` is `"war"`, there is no `instance`, and a territory has one war. Its quest's one phase never
   completes by itself (a `contribute` objective): a war ends at its time.
 - **Boss phases** (`monsters` `phases?`): up to 4 phases descending by `hp_pct`, each `{hp_pct, special?, speed_mul?,
-atk_mul?, summon?, summon_count?, hazard_r?, hazard_s?, hazard_element?, enrage_s?}`. When absent, bosses use the
-  default half-health enrage and summon. A world tier's `boss_phase` takes the same shape and the same checks.
+atk_mul?, summon?, summon_count?, hazard_r?, hazard_s?, hazard_element?, enrage_s?, barrier_pct?, bursts?, burst_every?,
+burst_r?, burst_warn?, burst_mult?, burst_element?}`. `barrier_pct` is a barrier (share of max HP) put up on entering
+  the phase. `bursts` circles of radius `burst_r` land on the floor round the boss (the first under its target) on
+  entering the phase and every `burst_every` seconds (0: once), each drawn `burst_warn` seconds ahead and then hitting
+  for `burst_mult` of the boss's attack. When absent, bosses use the default half-health enrage and summon. A world
+  tier's `boss_phase` takes the same shape and the same checks.
+- **Monster variety** ([docs/content/bosses.md](../docs/content/bosses.md)): a monster's `special.kind` is one of
+  `leap`, `charge`, `cloud`, `shot`, `slam`, `guard` and the newer `volley` (params `count`, `spread`, `speed`, `r`,
+  `life`), `summon` (special `group`, param `cap`), `burrow` (`r`), `frenzy` (`r`, `hold`, `haste`) and `bulwark` (`r`,
+  `hold`, `block`). `archetype` names the pencil silhouette (28 more were added, see `variety-archetypes.js`; the
+  compiler writes `MONSTER_LOOK` for the client from it). `drop_unique: {unique, chance}` is a boss's own unique: each
+  eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore.
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
   and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.

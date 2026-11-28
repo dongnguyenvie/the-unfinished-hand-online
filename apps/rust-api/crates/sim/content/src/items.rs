@@ -14,7 +14,7 @@ use crate::common::{
 };
 use crate::ids::{
     AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, ItemSetId, MaterialId, MonsterId,
-    SpawnGroupId, StatId, TagId, ZoneId,
+    SpawnGroupId, StatId, TagId, UniqueId, ZoneId,
 };
 use crate::num::Params;
 
@@ -365,7 +365,7 @@ pub struct ItemRules {
 
 closed!(
     /// Monster specials (mmo.md M4): code, with data parameters.
-    SpecialKind { Leap, Charge, Cloud, Shot, Slam, Guard }
+    SpecialKind { Leap, Charge, Cloud, Shot, Slam, Guard, Volley, Summon, Burrow, Frenzy, Bulwark }
 );
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -382,6 +382,9 @@ pub struct SpecialDef {
     /// The rest of the reference's open fields (`air`, `r`, `life`, `tick`, …).
     #[serde(default)]
     pub params: Params,
+    /// The spawn group a `summon` special calls (variety.md).
+    #[serde(default)]
+    pub group: Option<SpawnGroupId>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -420,6 +423,32 @@ pub struct BossPhaseDef {
     pub hazard_element: Option<Element>,
     #[serde(default)]
     pub enrage_s: f32,
+    /// Barrier the phase puts on the boss, as a share of its max HP.
+    #[serde(default)]
+    pub barrier_pct: f32,
+    /// Arena floor bursts (variety.md): `bursts` circles of radius `burst_r` land around the
+    /// boss on entering the phase, then every `burst_every` seconds (0: once), each showing
+    /// `burst_warn` seconds before it hits for `burst_mult` of the boss's attack.
+    #[serde(default)]
+    pub bursts: u8,
+    #[serde(default)]
+    pub burst_every: f32,
+    #[serde(default)]
+    pub burst_r: f32,
+    #[serde(default)]
+    pub burst_warn: f32,
+    #[serde(default)]
+    pub burst_mult: f32,
+    #[serde(default)]
+    pub burst_element: Option<Element>,
+}
+
+/// A boss's own unique (variety.md): each eligible player's roll on the kill.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DropUnique {
+    pub unique: UniqueId,
+    pub chance: f32,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -458,6 +487,10 @@ pub struct MonsterDef {
     /// Families and roles quests can target: `kill: { tag }`.
     #[serde(default)]
     pub tags: Vec<TagId>,
+    /// The boss's signature unique, rolled once for each player who earns the kill. Needs the
+    /// text `monster.<id>.lore`.
+    #[serde(default)]
+    pub drop_unique: Option<DropUnique>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]

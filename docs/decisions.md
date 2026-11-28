@@ -4,6 +4,8 @@
 
 The design and the numbers are in [content/variety.md](content/variety.md); these are the reasons.
 
+- **`CONTENT_FORMAT_VERSION` 17** (16 went to Monster and boss variety, which landed first).
+
 - **Skills are data on the existing 14 behaviours.** 42 skills, one of them the whole kit of a new class, need no
   new sim code, so the tick order, the wire and the allocation rules stay as they were.
 - **A mastery board may belong to a class** (`MasteryBoardDef.class`). One list of shared stat nodes could not tell
@@ -24,6 +26,44 @@ The design and the numbers are in [content/variety.md](content/variety.md); thes
   without taking their burn or bleed away.
 - **Scattered ultimates are judged by expected damage.** Palimpsest and Call the Storm have higher upper bounds than
   Avalanche but land less on one target, so they were not lowered.
+
+## Monster and boss variety
+
+What was built is [docs/content/bosses.md](content/bosses.md); these are the reasons.
+
+- **Five new specials in code, everything else in data.** `volley`, `summon`, `burrow`, `frenzy` and `bulwark` are
+  coded because each needs a rule the six reference specials do not have (a fan of shots, a capped add count, being
+  untouchable, a pack-wide haste, a facing-based block). Which monster uses which, with what numbers, and every boss
+  phase stay in `content/`. Boss phases gained `barrier_pct` and the `bursts` fields instead of a new system: an
+  arena hazard that a player can read is a Telegraph event followed by the existing floor-hazard pool, so no new
+  wire event and no new render path.
+- **No wire change for shields and burrows.** `GUARD` and `INVULN` already existed in the zone entity flags, so a
+  shield up sets `GUARD` and a burrow sets `INVULN`; the client turns them into `entity.extra` bits. `ZONE_RULES_VERSION`
+  stays, since no existing rule changed for old content (a monster without the new kinds plays as before).
+- **A shield blocks by facing, not by chance.** The block applies to blows from the half plane in front of the monster
+  and not to those from behind, so the answer to a shield-bearer is positional and readable in the pencil look.
+  The shield lowers into a slam that is telegraphed, so the window to hit it is also the window it is dangerous in.
+- **Archetypes are keyed by the monster row, not by a client table.** `archetype` is a field of the monster row and
+  the compiler writes `MONSTER_LOOK`, so adding a monster needs no client change. The cost is that the content
+  compiler cannot tell whether the renderer knows an archetype id; the `?bestiary` page (every id in use, drawn) is
+  the check, and `variety-archetypes.js` exports the list (`VARIETY_ARCHETYPES`).
+- **Original silhouettes, not ports.** The 28 figures are new code, so they carry no credit line. They reuse the
+  reference's shader conventions only (see look-port.md §7).
+- **Uniques sit on existing bases.** Another worker adds item bases in parallel, so each of the 20 boss uniques names
+  a base that exists on main; their effects use existing trigger and stat vocabulary.
+- **`CONTENT_FORMAT_VERSION` 16 (14 went to item variety, 15 to the Tamer).** The monster row gained `drop_unique`, the special row `group`, and the boss phase
+  row `barrier_pct` and the `bursts` fields; the new special kinds are appended to `SpecialKind`, so old `content.bin`
+  files fail to load instead of decoding wrongly.
+- **Spots sit on clear ground and the xp is set by the pace test.** The first 38 spots were placed on a grid without
+  looking at the terrain, so 23 stood in water or on blocked ground and `every_spot_fills_inside_its_band` found them
+  empty; each now uses the grid point nearest the old rule that `spawner::clear` accepts all round. Six caster and
+  summoner families paid 1.5 to 1.8 times too much xp for their hp (`a_level_takes_its_bands_time_at_a_spot`), so their
+  xp was cut by that ratio; the Inkmidge spots no longer straddle the level 19/20 band edge.
+- **Pumice Thumb starts at item level 97, not 99.** Only the last zone band (95-99) rolls level 99, so the
+  `random_drops_keep_to_level_bands_zones_and_sources` sweep dropped it only by luck of the seed, and the Tamer's new
+  bases moved the seed. At 97 it still drops only in the last zone and is a late chase.
+- **A world boss needs no new rule.** The Old Hog and the Amber Matron are `bosses` rows with the existing world rule
+  and an event with a daily schedule; the zone bosses are events without it.
 
 ## The Tamer and its companions
 
