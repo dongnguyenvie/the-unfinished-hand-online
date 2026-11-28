@@ -475,7 +475,7 @@ fn apply_and_tick_do_not_allocate() {
         avatar: 0,
         kind: ZoneCommandKind::Stop,
     }; 8];
-    let mut seen = [0u32; 32];
+    let mut seen = [0u32; 64];
     let info = measure(|| {
         for tick in 0..20 * 60 {
             for (k, c) in cmds.iter_mut().enumerate() {

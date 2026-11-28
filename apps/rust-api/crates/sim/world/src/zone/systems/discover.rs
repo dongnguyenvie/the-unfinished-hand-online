@@ -1,6 +1,7 @@
 // Ported from Brushwild (MIT) src/game/systems/discover.ts — see THIRD_PARTY_NOTICES.md
 //! Discovery (`docs/specs/mmo.md` §8.3 step 9): sites, lands, caches, standing stones and their
-//! boons, beacons and waystone attunement. What an avatar found lives in its [`Journey`].
+//! boons, beacons and waystone attunement. What an avatar found lives in its [`Journey`]. The
+//! waystone's free tonics are given by `movement` and `respawn` (`skills::waystone_refill`).
 
 use core::fmt;
 
@@ -124,6 +125,12 @@ pub struct Journey {
     /// The nearest site not found yet, or [`NONE`] (the map's lead).
     pub lead: u16,
     timer: f32,
+}
+
+impl Default for Journey {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Journey {
@@ -288,8 +295,8 @@ pub fn run(w: &mut ZoneWorld) {
 fn visit(w: &mut ZoneWorld, a: usize, x: f32, z: f32) {
     let biome = w.discover.biome_at(x, z);
     let def = biome.def();
-    if !def.hidden {
-        let bit = 1u16 << (biome as u8 & 15);
+    let bit = 1u16 << (biome as u8 & 15);
+    if !def.hidden && w.discover.list[a].lands & bit == 0 {
         let first = w.discover.list[a].lands == 0;
         w.discover.list[a].lands |= bit;
         if !first {
@@ -347,12 +354,6 @@ fn visit(w: &mut ZoneWorld, a: usize, x: f32, z: f32) {
         }
         if len2(s.x - x, s.z - z) < ATTUNE_RANGE * ATTUNE_RANGE {
             w.discover.list[a].attuned = i as u16;
-            // A waystone refills the tonics up to half the charges, free (§13.5).
-            let charges = w.avatars.build[a].derived.potion_charges.max(0) as u8;
-            let half = (charges / 2).max(u8::from(charges > 0));
-            if w.goods[a].potions < half {
-                w.goods[a].potions = half;
-            }
             w.events.push(
                 ZoneEvent::new(ZoneEventKind::Attuned, a as u16, NONE)
                     .at(s.x, s.z)
@@ -367,7 +368,7 @@ fn open(w: &mut ZoneWorld, a: usize, i: usize) {
     let f = w.terrain.finds()[i];
     let lvl = level_at(sqrt(len2(f.x, f.z)));
     let roll = |k: u32| {
-        let v = sin(f.i as f32 * 127.1 + f.j as f32 * 311.7 + k as f32 * 74.7) * 43758.5453;
+        let v = sin(f.i as f32 * 127.1 + f.j as f32 * 311.7 + k as f32 * 74.7) * 43_758.547;
         v - v.floor()
     };
     loot::scatter_one(
@@ -438,7 +439,7 @@ fn bless(w: &mut ZoneWorld, a: usize, i: usize) {
     grant_boon(w, a, BoonId(k as u16));
 }
 
-/// `survey`: a beacon marks the `LEADS` nearest unfound places on the map.
+/// `survey`: a beacon marks the `LEADS` nearest places not found yet on the map.
 fn survey(w: &mut ZoneWorld, a: usize, i: usize) {
     let f = w.terrain.finds()[i];
     w.discover.list[a].finds.set(i);
@@ -450,7 +451,7 @@ fn survey(w: &mut ZoneWorld, a: usize, i: usize) {
         let mut best = u32::MAX;
         let mut best_d2 = f32::MAX;
         for (k, s) in w.terrain.sites().iter().enumerate() {
-            if k >= BITS || j.sites.has(k) || j.known_sites.has(k) || picked.contains(&(k as u32)) {
+            if k >= BITS || j.sites.has(k) || picked.contains(&(k as u32)) {
                 continue;
             }
             let d2 = len2(s.x - f.x, s.z - f.z);
@@ -460,12 +461,7 @@ fn survey(w: &mut ZoneWorld, a: usize, i: usize) {
             }
         }
         for (k, o) in w.terrain.finds().iter().enumerate() {
-            if k == i
-                || k >= BITS
-                || j.finds.has(k)
-                || j.known_finds.has(k)
-                || picked.contains(&(0x8000_0000 | k as u32))
-            {
+            if k == i || k >= BITS || j.finds.has(k) || picked.contains(&(0x8000_0000 | k as u32)) {
                 continue;
             }
             let d2 = len2(o.x - f.x, o.z - f.z);

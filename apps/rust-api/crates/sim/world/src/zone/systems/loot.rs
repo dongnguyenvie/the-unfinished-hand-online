@@ -10,9 +10,9 @@ use crate::rpg::inventory::add_material;
 use crate::rpg::items::{DropRank, ItemInstance, WorldTier};
 use crate::rpg::loot::{DropContext, DropList, LootPayload, roll_drops};
 
-use crate::zone::state::{NONE, Threat};
+use crate::zone::state::NONE;
 use crate::zone::systems::movement::AVATAR_RADIUS;
-use crate::zone::systems::{stakes, vendors};
+use crate::zone::systems::{combat, stakes, vendors};
 use crate::zone::world::{MAX_AVATARS, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Drop pool size (§0: drops 1024).
@@ -26,8 +26,6 @@ pub const ITEM_RANGE: f32 = 2.0;
 /// Items stay this long; everything else half of it (600 s and 120 s in `loot.ts`).
 pub const ITEM_LIFE: f32 = 600.0;
 pub const LIFE: f32 = 120.0;
-/// Party members this close to a kill share its loot, as its xp (§8.4).
-const PARTY_RANGE: f32 = 50.0;
 
 /// What a drop holds (`LootPayload` of `rules/loot.ts`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -132,30 +130,9 @@ pub(crate) fn take_uid(w: &mut ZoneWorld) -> u64 {
 // ---------------------------------------------------------------------------------------------
 // Rolling and spawning
 
-/// Whether `b` earns a share of monster `m`'s loot: the kill-credit rule of `combat.rs`
-/// (`grant_kill`): credited, or in a party with a credited member, and alive.
-fn eligible(w: &ZoneWorld, threat: &Threat, pos: (f32, f32), b: usize) -> bool {
-    if !w.avatars.used[b] || w.avatars.life[b].dead {
-        return false;
-    }
-    let s = b as u16;
-    if threat.has_credit(s) {
-        return true;
-    }
-    let party = w.avatars.party[b];
-    if party == 0 {
-        return false;
-    }
-    let mv = &w.avatars.mv[b];
-    if len2(mv.x - pos.0, mv.z - pos.1) > PARTY_RANGE * PARTY_RANGE {
-        return false;
-    }
-    (0..w.avatars.used.len())
-        .any(|c| w.avatars.used[c] && w.avatars.party[c] == party && threat.has_credit(c as u16))
-}
-
 /// `dropFrom` for every eligible avatar: one `rollDrops` each (M9), scattered around the kill.
-/// Runs while the monster's slot still holds its rank, level and threat table.
+/// `combat::slay` calls it, while the monster's slot still holds its rank, level and threat
+/// table.
 pub fn drop_from(w: &mut ZoneWorld, m: usize) {
     let info = w.monsters.info[m];
     let p = w.monsters.pos[m];
@@ -164,7 +141,7 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
     let tier = world_tier(w);
     let night = stakes::night(w);
     for b in 0..w.avatars.used.len() {
-        if !eligible(w, &threat, (x, z), b) {
+        if !combat::earns_kill(w, &threat, (x, z), b) {
             continue;
         }
         let d = &w.avatars.build[b];
@@ -281,7 +258,7 @@ pub fn chest(w: &mut ZoneWorld, owner: u16, x: f32, z: f32, level: u16, rank: Dr
 fn loot_event(kind: ZoneEventKind, owner: u16, id: u32, payload: &DropPayload) -> ZoneEvent {
     let (n, extra, other) = match payload {
         DropPayload::Gold(n) => (*n as f32, 0.0, NONE),
-        DropPayload::Item(it) => (1.0, it.rarity as u8 as f32, u16::from(it.base.0)),
+        DropPayload::Item(it) => (1.0, it.rarity as u8 as f32, it.base.0),
         DropPayload::Material { id, count } => (f32::from(*count), f32::from(id.0), NONE),
         DropPayload::Potion(n) => (f32::from(*n), 0.0, NONE),
     };
@@ -294,17 +271,8 @@ fn loot_event(kind: ZoneEventKind, owner: u16, id: u32, payload: &DropPayload) -
 // ---------------------------------------------------------------------------------------------
 // The step
 
-/// The loot step: rolls drops for the monsters that died this tick, then moves, takes and
-/// expires drops (`Loot.update`).
+/// The loot step: moves, takes and expires drops (`Loot.update`).
 pub fn run(w: &mut ZoneWorld) {
-    let n = w.events.as_slice().len();
-    for i in 0..n {
-        let e = w.events.as_slice()[i];
-        if e.kind == ZoneEventKind::MonsterDied {
-            drop_from(w, e.actor as usize);
-        }
-    }
-
     let dt = w.dt;
     let glide = (dt * 8.0).min(1.0);
     let mut write = 0;
@@ -322,10 +290,14 @@ pub fn run(w: &mut ZoneWorld) {
                 let owner = d.owner;
                 gone = attract(w, &mut d, owner as usize, item);
             } else {
-                // Public: the nearest live avatar within the magnet range draws it.
+                // Public: the nearest live avatar within the magnet range draws it; an item,
+                // the nearest one that asked for it.
                 let (mut best, mut best_d2) = (NONE, MAGNET * MAGNET);
                 for a in 0..w.avatars.used.len() {
-                    if !w.avatars.used[a] || w.avatars.life[a].dead {
+                    if !w.avatars.used[a]
+                        || w.avatars.life[a].dead
+                        || (item && w.drops.wanted[a] != d.id)
+                    {
                         continue;
                     }
                     let v = &w.avatars.mv[a];
@@ -336,7 +308,7 @@ pub fn run(w: &mut ZoneWorld) {
                     }
                 }
                 if best != NONE {
-                    gone = attract(w, &mut d, best as usize, false);
+                    gone = attract(w, &mut d, best as usize, item);
                 }
             }
         }
@@ -405,12 +377,9 @@ fn take(w: &mut ZoneWorld, d: &Drop, a: usize) -> Take {
             }
         }
         DropPayload::Potion(_) => {
-            let full = w.avatars.build[a].derived.potion_charges.max(0) as u8;
-            let g = vendors::goods_mut(w, a);
-            if g.potions >= full {
+            if !w.add_potion(a as u16) {
                 return Take::No;
             }
-            g.potions += 1;
         }
         DropPayload::Material { id, count } => {
             add_material(

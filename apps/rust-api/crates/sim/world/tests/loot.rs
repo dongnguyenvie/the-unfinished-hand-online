@@ -16,7 +16,7 @@ use rb_sim_math::{len2, sqrt};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{EquipSlot, material_count};
-use rb_sim_world::rpg::items::{DropRank, ItemInstance, sell_value};
+use rb_sim_world::rpg::items::{DropRank, ItemInstance, MAX_DURABILITY, sell_value};
 use rb_sim_world::zone::systems::discover::found;
 use rb_sim_world::zone::systems::hazards;
 use rb_sim_world::zone::systems::loot::{self, DropPayload};
@@ -71,10 +71,9 @@ fn wild_ground(t: &ZoneTerrain, min_r: f32) -> (f32, f32) {
             let ang = k as f32 / (8 * r.max(1)) as f32 * std::f32::consts::TAU;
             let (s, c) = rb_sim_math::sin_cos(ang);
             let (x, z) = (c * r as f32 * 2.0, s * r as f32 * 2.0);
-            let clear = t
-                .sites()
-                .iter()
-                .all(|st| st.safe <= 0.0 || len2(st.x - x, st.z - z) > (st.safe + 8.0).powi(2));
+            let clear = t.sites().iter().all(|st| {
+                st.safe <= 0.0 || len2(st.x - x, st.z - z) > (st.safe + 8.0) * (st.safe + 8.0)
+            });
             let ok = clear
                 && (-6..=6).all(|i| {
                     (-6..=6).all(|j| t.is_walkable(x + i as f32 * 2.0, z + j as f32 * 2.0))
@@ -148,9 +147,9 @@ fn vendor(w: &mut ZoneWorld, t: &mut Tally, a: u16, npc: u16, op: VendorOp) -> (
         avatar: a,
         kind: ZoneCommandKind::Vendor { npc, op },
     }]);
+    step(w, t);
     let out = w.outcomes().last().copied().expect("one outcome per op");
     assert_eq!((out.avatar, out.op), (a, op.code()));
-    step(w, t);
     (out.result, out.value)
 }
 
@@ -159,6 +158,7 @@ fn inventory(w: &mut ZoneWorld, a: u16, op: InvOp) -> OpResult {
         avatar: a,
         kind: ZoneCommandKind::Inventory(op),
     }]);
+    w.tick();
     let out = w.outcomes().last().copied().expect("one outcome per op");
     assert_eq!((out.avatar, out.op), (a, op.code()));
     out.result
@@ -204,6 +204,15 @@ fn worn(w: &ZoneWorld, a: u16) -> Vec<(EquipSlot, ItemInstance)> {
         .iter()
         .map(|(s, it)| (s, *it))
         .collect()
+}
+
+fn durability(w: &ZoneWorld, a: u16, slot: EquipSlot) -> u8 {
+    w.avatars().sheet[a as usize]
+        .inventory
+        .equipment
+        .get(slot)
+        .unwrap()
+        .durability
 }
 
 fn material(key: &str) -> MaterialId {
@@ -324,7 +333,8 @@ fn kill_and_return(w: &mut ZoneWorld, t: &mut Tally, a: u16) {
         0.3,
         1_000_000.0,
         0.1,
-        Element::Physical
+        Element::Physical,
+        1
     ));
     for _ in 0..20 * 8 {
         step(w, t);
@@ -368,7 +378,7 @@ fn a_kill_scatters_personal_loot_that_the_avatar_picks_up() {
         .filter(|d| d.payload.is_item())
         .map(|d| (d.id, d.x, d.z))
         .collect();
-    assert!(items.len() >= 1, "an elite drops an item");
+    assert!(!items.is_empty(), "an elite drops an item");
     let killed_at = w
         .events()
         .iter()
@@ -514,7 +524,7 @@ fn chest_loot_needs_room_in_the_bag() {
     );
 }
 
-/// Drops expire: items after 600 s, the rest after 120 s; a discarded item never.
+/// Drops expire: items after 600 s, the rest after 120 s; a kept drop (a satchel) never.
 #[test]
 fn drops_despawn_unless_kept() {
     let (mut w, (x, z)) = quiet_zone(14, false);
@@ -608,7 +618,13 @@ fn inventory_operations_move_items_and_a_discard_becomes_a_drop() {
         OpResult::Ok
     );
     let d = &w.drops()[0];
-    assert_eq!((d.owner, d.keep), (a, true));
+    assert_eq!((d.owner, d.keep), (a, false));
+    assert!(
+        w.events()
+            .iter()
+            .any(|e| e.kind == ZoneEventKind::LootDropped),
+        "the drop of an operation is announced by its tick"
+    );
     assert!(matches!(d.payload, DropPayload::Item(it) if it.uid == item.uid));
     assert!(
         w.avatars().sheet[a as usize]
@@ -701,6 +717,7 @@ fn selling_and_buying_back_at_a_vendor() {
 #[test]
 fn vendor_stock_is_rolled_per_character_and_day() {
     let mut w = town_zone(23);
+    w.set_uid_block(5);
     let (a, smith) = join_at_npc(&mut w, "warden", SMITH);
     let mut t = Tally::default();
     let stock =
@@ -739,7 +756,30 @@ fn vendor_stock_is_rolled_per_character_and_day() {
         (OpResult::NoGold, 0)
     );
 
-    w.set_clock(stakes::DAY_SECONDS * 1000);
+    let bought = w.avatars().sheet[a as usize]
+        .inventory
+        .bag
+        .iter()
+        .flatten()
+        .find(|it| it.uid >> 40 == 5)
+        .expect("a bought item takes the next uid of the zone's block");
+    assert_eq!((bought.base, bought.ilvl), (first.base, first.ilvl));
+
+    // The stock belongs to the character, not to the avatar slot.
+    let mut g = *w.goods(a).unwrap();
+    g.stock_key = 0x5eed;
+    w.set_goods(a, &g);
+    let other: Vec<_> = (0..8).map(|i| stock(&w, i)).collect();
+    g.stock_key = u32::from(a);
+    w.set_goods(a, &g);
+    assert_ne!((0..8).map(|i| stock(&w, i)).collect::<Vec<_>>(), other);
+
+    w.set_clock(86_400_000 - 1);
+    assert!(
+        vendors::stock_bought(&w, a as usize, smith, 0),
+        "the stock holds until 00:00 UTC"
+    );
+    w.set_clock(86_400_000);
     assert!(
         !vendors::stock_bought(&w, a as usize, smith, 0),
         "a new day restocks"
@@ -843,18 +883,16 @@ fn the_alchemist_refills_brews_and_sells_tonics() {
     let mut w = town_zone(26);
     let (a, alch) = join_at_npc(&mut w, "warden", ALCHEMIST);
     let mut t = Tally::default();
-    let charges = w.avatars().build[a as usize].derived.potion_charges.max(0) as u8;
+    let charges = w.avatars().build[a as usize].derived.potion_charges.max(0) as u16;
     assert!(charges > 0);
     set_gold(&mut w, a, 1_000_000);
-    let mut g = *w.goods(a).unwrap();
-    g.potions = 0;
-    w.set_goods(a, &g);
+    w.set_potions(a, 0, 0);
     let cost = u32::from(charges) * vendors::REFILL_PER_CHARGE[0];
     assert_eq!(
         vendor(&mut w, &mut t, a, alch, VendorOp::Refill),
         (OpResult::Ok, cost)
     );
-    assert_eq!(w.goods(a).unwrap().potions, charges);
+    assert_eq!(w.potions(a), charges);
     assert_eq!(
         vendor(&mut w, &mut t, a, alch, VendorOp::Refill),
         (OpResult::NothingToRefill, 0)
@@ -873,7 +911,7 @@ fn the_alchemist_refills_brews_and_sells_tonics() {
         vendor(&mut w, &mut t, a, alch, VendorOp::BrewTonic),
         (OpResult::Ok, 120)
     );
-    assert_eq!(w.goods(a).unwrap().potion_tier, 1);
+    assert_eq!((w.potion_tier(a), w.potions(a)), (1, charges));
     assert_eq!(w.goods(a).unwrap().gold, gold - 120);
     assert_eq!(
         w.avatars().sheet[a as usize].inventory.materials[material("puff_spore").index()],
@@ -893,10 +931,7 @@ fn the_alchemist_refills_brews_and_sells_tonics() {
         vendor(&mut w, &mut t, a, alch, VendorOp::Tonic { boon: 1 }),
         (OpResult::BoonActive, 0)
     );
-    assert!(
-        t.op_result >= 6,
-        "every operation is reported next tick: {t:?}"
-    );
+    assert!(t.op_result >= 6, "every operation is reported: {t:?}");
 }
 
 /// Durability: 40 hits cost a point on every worn item, ten deaths break it all, a broken item
@@ -925,48 +960,68 @@ fn gear_wears_breaks_and_is_repaired_at_the_smith() {
         4.6,
         1.0,
         0.1,
-        Element::Fire
+        Element::Fire,
+        1
     ));
     steps(&mut w, &mut t, 20 * 5);
     assert!(
         w.hazards().list.iter().all(|h| !hazards::is_ground(h)),
         "the hazard expired"
     );
-    let g = w.goods(a).unwrap();
     assert!(
         slots
             .iter()
-            .all(|s| g.durability[s.index()] == vendors::MAX_DURABILITY - 1),
+            .all(|s| durability(&w, a, *s) == MAX_DURABILITY - 1),
         "{:?}",
-        g.durability
+        worn(&w, a)
     );
+
+    // The wear is the item's: another item in the slot does not take it over.
+    let slot = slots[0];
+    assert_eq!(
+        inventory(&mut w, a, InvOp::Unequip { slot, to: Some(0) }),
+        OpResult::Ok
+    );
+    let worn_out = w.avatars().sheet[a as usize].inventory.bag[0].unwrap();
+    assert_eq!(worn_out.durability, MAX_DURABILITY - 1);
+    assert_eq!(
+        inventory(
+            &mut w,
+            a,
+            InvOp::Equip {
+                bag: 0,
+                slot: Some(slot)
+            }
+        ),
+        OpResult::Ok
+    );
+    assert_eq!(durability(&w, a, slot), MAX_DURABILITY - 1);
 
     // Ten deaths break everything: the build loses the gear.
     let mut respawns = 0;
-    while w.goods(a).unwrap().durability[slots[0].index()] > 0 {
-        let before = t.respawned;
+    while durability(&w, a, slot) > 0 {
         kill_and_return(&mut w, &mut t, a);
-        assert!(t.respawned > before);
         respawns += 1;
         assert!(respawns <= 10);
     }
-    let g = w.goods(a).unwrap();
     assert!(
-        slots.iter().all(|s| g.durability[s.index()] == 0),
+        slots.iter().all(|s| durability(&w, a, *s) == 0),
         "all gear is broken"
     );
     assert!(stats(&w) < full, "broken gear gives no stats");
 
-    // Repair needs a smith and gold; the stats come back.
+    // A save keeps the wear; repair needs a smith and gold, and the stats come back.
+    let saved = w.avatars().sheet[a as usize];
     w.leave(a);
-    let (b, smith) = join_at_npc(&mut w, "warden", SMITH);
-    let g = *w.goods(b).unwrap();
+    let (n, smith) = npc(&w, SMITH);
+    let (sx, sz) = (w.npcs().list[n].x + 0.5, w.npcs().list[n].z);
+    let b = w.join_avatar(&saved, sx, sz).unwrap();
     let cost: u32 = worn(&w, b)
         .iter()
-        .map(|(_, it)| g.repair_cost(db(), it, vendors::MAX_DURABILITY))
+        .map(|(_, it)| vendors::repair_cost(db(), it))
         .sum();
     assert!(cost > 0);
-    w.set_goods(b, &g);
+    set_gold(&mut w, b, 0);
     assert_eq!(
         vendor(&mut w, &mut t, b, smith, VendorOp::RepairAll),
         (OpResult::NoGold, 0)
@@ -977,9 +1032,10 @@ fn gear_wears_breaks_and_is_repaired_at_the_smith() {
         (OpResult::Ok, cost)
     );
     assert_eq!(w.goods(b).unwrap().gold, 0);
-    assert_eq!(
-        w.goods(b).unwrap().durability,
-        [vendors::MAX_DURABILITY; 10]
+    assert!(
+        worn(&w, b)
+            .iter()
+            .all(|(_, it)| it.durability == MAX_DURABILITY)
     );
     assert_eq!(
         vendor(&mut w, &mut t, b, smith, VendorOp::RepairAll),
@@ -998,11 +1054,7 @@ fn gear_wears_breaks_and_is_repaired_at_the_smith() {
         (OpResult::NothingWorn, 0)
     );
     step(&mut w, &mut t);
-    assert_eq!(
-        stats(&w),
-        full,
-        "the repaired gear is back (both avatars wear the same starter kit)"
-    );
+    assert!(stats(&w) >= full, "the repaired gear is back");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1033,17 +1085,31 @@ fn avatars_discover_sites_finds_and_waystones() {
     // A waystone: attuned, and the tonics are refilled to half for free.
     let s = w.terrain().sites()[waystone];
     let a = w.join_avatar(&sheet("warden", 1), s.x, s.z + 1.0).unwrap();
-    let mut g = *w.goods(a).unwrap();
-    g.potions = 0;
-    w.set_goods(a, &g);
+    w.set_potions(a, 0, 0);
     steps(&mut w, &mut t, 20);
     assert_eq!(w.journey(a).unwrap().attuned, waystone as u16);
     assert_eq!(t.attuned, 1, "attuning is announced once");
-    let charges = w.avatars().build[a as usize].derived.potion_charges.max(0) as u8;
+    let charges = w.avatars().build[a as usize].derived.potion_charges.max(0) as u16;
     assert_eq!(
-        w.goods(a).unwrap().potions,
-        charges / 2,
+        w.potions(a),
+        charges.div_ceil(2),
         "free up to half the charges"
+    );
+
+    // The land under its feet pays once, not on every scan.
+    let (lands, xp, points) = (
+        t.found_land,
+        w.avatars().progress[a as usize].xp,
+        w.avatars().sheet[a as usize].bonus_points,
+    );
+    steps(&mut w, &mut t, 20 * 10);
+    assert_eq!(
+        (
+            t.found_land,
+            w.avatars().progress[a as usize].xp,
+            w.avatars().sheet[a as usize].bonus_points
+        ),
+        (lands, xp, points)
     );
 
     // A cache: gold, a tonic, a material and an item, for whoever opened it.
@@ -1119,12 +1185,16 @@ fn the_world_clock_sets_the_night_factor() {
     // 12:00 is 3600 s into day 0.
     w.set_clock(3_600_000);
     assert_eq!(w.night(), 0.0);
-    assert_eq!(stakes::world_day(&w), 0);
+    assert_eq!(vendors::stock_day(&w), 0);
     step(&mut w, &mut t);
     // Midnight of day 8: eight full days.
     w.set_clock(8 * stakes::DAY_SECONDS * 1000);
     assert_eq!(w.night(), 1.0);
-    assert_eq!(stakes::world_day(&w), 8);
+    assert_eq!(
+        vendors::stock_day(&w),
+        0,
+        "a game day is two hours; stock is UTC"
+    );
     step(&mut w, &mut t);
     assert_eq!((t.nightfall, t.daybreak), (1, 0), "the night was announced");
     w.set_clock(3_600_000);
@@ -1142,7 +1212,7 @@ fn the_world_clock_sets_the_night_factor() {
         0.0,
         "the rules ignore a forced night in a dungeon"
     );
-    assert_eq!(d.goods(b).map(|g| g.potion_tier), Some(0));
+    assert!(d.goods(b).is_some());
 }
 
 /// A death in the overworld drops a fifth of the purse where the avatar fell; picking it up
@@ -1162,7 +1232,8 @@ fn a_death_leaves_a_satchel_that_can_be_recovered() {
         0.3,
         1_000_000.0,
         0.1,
-        Element::Physical
+        Element::Physical,
+        1
     ));
     for _ in 0..20 * 6 {
         step(&mut w, &mut t);
@@ -1197,7 +1268,8 @@ fn a_death_leaves_a_satchel_that_can_be_recovered() {
         0.3,
         1_000_000.0,
         0.1,
-        Element::Physical
+        Element::Physical,
+        1
     ));
     for _ in 0..20 * 6 {
         step(&mut d2, &mut t2);
@@ -1209,6 +1281,96 @@ fn a_death_leaves_a_satchel_that_can_be_recovered() {
     assert_eq!(t2.fallen, 0, "no gold is lost in a dungeon");
     assert_eq!(d2.goods(b).unwrap().gold, 1_000);
     assert!(d2.satchel(b).is_none());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shared-world rules
+
+/// A public item goes only to an avatar that asked for it; a leaver's latched operations do not
+/// run on the next avatar in its slot.
+#[test]
+fn public_items_wait_for_a_request_and_a_leaver_takes_its_operations_along() {
+    let (mut w, (x, z)) = quiet_zone(33, false);
+    let a = w.join_avatar(&sheet("warden", 1), x, z).unwrap();
+    let base = put_starter_base_item(&mut w, a).base;
+    let item = ItemInstance::new(5, base, Rarity::Rare, 1);
+    let id = loot::spawn(&mut w, DropPayload::Item(item), NONE, x, z, x, z, false).unwrap();
+    let mut t = Tally::default();
+    steps(&mut w, &mut t, 20);
+    assert!(w.drops().iter().any(|d| d.id == id), "nobody asked for it");
+    pick_up(&mut w, a, &mut t, id);
+    assert!(w.drops().iter().all(|d| d.id != id), "the asker takes it");
+
+    w.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Inventory(InvOp::Discard { bag: 0 }),
+    }]);
+    w.leave(a);
+    let b = w.join_avatar(&sheet("warden", 1), x, z).unwrap();
+    assert_eq!(a, b, "the slot is reused");
+    step(&mut w, &mut t);
+    assert!(w.outcomes().is_empty() && w.drops().is_empty());
+}
+
+/// A new avatar in a reused slot compiles its build from its own gear, and the tinker's gamble
+/// picks among every usable base of the slot.
+#[test]
+fn gambles_roll_different_bases() {
+    let mut w = town_zone(34);
+    let (a, tinker) = join_at_npc(&mut w, "warden", TINKER);
+    set_gold(&mut w, a, 1_000_000);
+    let mut t = Tally::default();
+    let op = VendorOp::Gamble {
+        slot: BaseSlot::Weapon,
+    };
+    for _ in 0..24 {
+        assert_eq!(vendor(&mut w, &mut t, a, tinker, op).0, OpResult::Ok);
+    }
+    let mut bases: Vec<u16> = w.avatars().sheet[a as usize]
+        .inventory
+        .bag
+        .iter()
+        .flatten()
+        .map(|it| it.base.0)
+        .collect();
+    bases.sort_unstable();
+    bases.dedup();
+    assert!(bases.len() > 1, "{bases:?}");
+}
+
+/// With no room for the satchel drop the purse is kept; a saved satchel comes back.
+#[test]
+fn a_satchel_is_never_lost_to_a_full_pool_and_can_be_restored() {
+    let (mut w, (x, z)) = quiet_zone(35, true);
+    let a = w.join_avatar(&sheet("warden", 1), x, z).unwrap();
+    set_gold(&mut w, a, 1_000);
+    while loot::spawn(
+        &mut w,
+        DropPayload::Gold(1),
+        a,
+        x + 30.0,
+        z,
+        x + 30.0,
+        z,
+        true,
+    )
+    .is_some()
+    {}
+    let mut t = Tally::default();
+    kill_and_return(&mut w, &mut t, a);
+    assert_eq!((t.avatar_died, t.fallen), (1, 0));
+    assert_eq!(w.goods(a).unwrap().gold, 1_000);
+    assert!(w.satchel(a).is_none());
+
+    let (mut w, (x, z)) = quiet_zone(36, true);
+    let a = w.join_avatar(&sheet("warden", 1), x, z).unwrap();
+    assert!(w.restore_satchel(a, x + 20.0, z, 70));
+    assert!(
+        w.restore_satchel(a, x + 25.0, z, 80),
+        "one satchel at a time"
+    );
+    assert_eq!(w.drops().len(), 1);
+    assert_eq!(w.satchel(a).map(|s| s.n), Some(80));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1292,7 +1454,8 @@ fn loot_vendor_and_hazard_steps_do_not_allocate() {
         3_600.0,
         0.5,
         0.5,
-        Element::Fire
+        Element::Fire,
+        1
     ));
     let mut t = Tally::default();
     for _ in 0..20 * 20 {

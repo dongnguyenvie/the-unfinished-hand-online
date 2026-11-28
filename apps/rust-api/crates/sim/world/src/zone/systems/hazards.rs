@@ -22,8 +22,8 @@ pub fn is_ground(h: &Hazard) -> bool {
 }
 
 /// Spawns a ground hazard of radius `r` at `(x, z)` for `life` seconds. Every `tick` seconds it
-/// hits each avatar inside for `damage` (before armour and the night factor), as `element`.
-/// `false` when the hazard pool is full.
+/// hits each avatar inside for `damage` (before armour and the night factor), as an attacker of
+/// `level` with `element`. `false` when the hazard pool is full.
 #[allow(clippy::too_many_arguments)]
 pub fn ground(
     w: &mut ZoneWorld,
@@ -34,6 +34,7 @@ pub fn ground(
     damage: f32,
     tick: f32,
     element: Element,
+    level: u8,
 ) -> bool {
     if w.hazards.list.len() >= MAX_HAZARDS {
         w.hazards.dropped = w.hazards.dropped.saturating_add(1);
@@ -49,7 +50,7 @@ pub fn ground(
             generation: 0,
         },
         atk: damage,
-        level: level_of(w),
+        level,
         affix_mask: 0,
         x,
         y: w.terrain.surface_at(x, z),
@@ -64,18 +65,6 @@ pub fn ground(
         element,
     });
     true
-}
-
-/// The level a ground hazard hits with: the highest avatar level in the zone, so its damage is
-/// not shrunk by the level gap for a low-level party.
-fn level_of(w: &ZoneWorld) -> u8 {
-    let mut level = 1;
-    for a in 0..w.avatars.used.len() {
-        if w.avatars.used[a] {
-            level = level.max(w.avatars.sheet[a].level);
-        }
-    }
-    level
 }
 
 /// Removes every ground hazard (a zone change, `g.hazards.clear()`).

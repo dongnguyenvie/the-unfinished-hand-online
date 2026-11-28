@@ -228,6 +228,9 @@ pub struct RolledAspect {
     pub roll: u16,
 }
 
+/// Durability points of a new item (§13.5).
+pub const MAX_DURABILITY: u8 = 100;
+
 /// Fixed-size, heap-free item instance (`mmo.md` §8.1, §8.2).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ItemInstance {
@@ -248,6 +251,9 @@ pub struct ItemInstance {
     pub junk: bool,
     pub fresh: bool,
     pub bound: bool,
+    /// Durability left (§13.5), [`MAX_DURABILITY`] when new; at 0 the item gives no stats
+    /// while worn, until repaired.
+    pub durability: u8,
 }
 
 impl ItemInstance {
@@ -269,6 +275,7 @@ impl ItemInstance {
             junk: false,
             fresh: false,
             bound: false,
+            durability: MAX_DURABILITY,
         }
     }
 

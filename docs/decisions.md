@@ -1,5 +1,92 @@
 # Decisions
 
+## MMO phase P7: loot, vendors, durability, discovery, stakes
+
+- **Files.** `zone/systems/{loot,vendors,discover,hazards,stakes}.rs`. Hooks outside them: `world.rs`; `combat.rs`
+  (`slay` rolls the loot, `fall` takes the death wear and drops the satchel, a build skips broken items, and loot
+  shares the kill-credit rule); `skills.rs` (a `potion_tier` getter); `rpg/items.rs` (`ItemInstance::durability`).
+  Loot and death costs are direct calls, not reads of the capped event buffer, so a full buffer cannot lose them.
+- **Durability belongs to the item**, as the `items.durability` column does. A per-slot counter would not survive a
+  save, and would let a cheap item stand in for a costly one at the smith.
+- **Operations are latched.** `apply` queues inventory and vendor operations (256 per tick) and the vendor step runs
+  them, so their events are not cleared by the tick. `outcomes()` holds the last tick's results.
+- **Tonics** (count and tier) stay in the P6 skill state; respawns and waystones refill them as P6 does.
+- **Ground hazards** share the monster hazard pool and its step (before `combat`). Nothing spawns one yet.
+
+Not in the reference or the spec (tune with the vendor content, P18):
+
+- Vendor stock: 8 smith rows, 4 alchemist rows (amulets and rings), none for the tinker; common/magic/rare weights
+  by `ZoneConfig::vendor_tier`. It is rolled from `Goods::stock_key` (the room sets one per character), the NPC and
+  the UTC day, at the character's level, so a level-up also rerolls it.
+- Alchemist refill: 3, 9, 27, 81 or 243 gold per charge by tonic tier. A timed boon costs 1 gold per 10 s.
+- Tonic tier costs are constants in `vendors.rs` (the reference's `TONIC_TIERS`), not content yet.
+- A discarded item despawns after 600 s like any item (the reference keeps it): the 1024-drop pool is shared.
+- A full drop pool refuses new drops. A satchel that does not fit leaves the gold in the purse.
+
+Left for later phases:
+
+- **P9 (rooms and saves)** calls `set_uid_block`, `set_goods` (gold, `stock_key`), `set_potions`, `set_journey` and
+  `restore_satchel`, and maps `ItemInstance::durability` to the item rows. A leaving avatar's drops and satchel
+  are removed, so the room must read `satchel()` before `leave`. Today's stock purchases are in no save, so a
+  rejoin restocks them. `Journey` holds this zone's site and find indices; the save stores keys.
+- Equipping and unequipping `+maximum life` gear adds the difference to current life each time (the P5 recompile
+  rule), so swapping gear heals. Inventory operations work in combat. Gate this before PvP (P27).
+
+## MMO phase P6: skills and behaviours
+
+- **Files.** `zone/systems/skills.rs` (actions, the cast, aim, evade, tonics, triggers) and `behaviors.rs` (the 14
+  behaviours, the pending queue, missiles, blasts, areas, traps, dashes). Their state is one `Skills` field of
+  `ZoneWorld`, defined there and not in `zone/state.rs`. The hooks outside them are in `world.rs`, `combat.rs`
+  (the P5 basic attack is gone; a hit is now a `HeroHit` and fires triggers), `movement.rs` (dashes, waystone
+  tonics) and `respawn.rs`.
+- **Tick order.** Latched casts, evades and tonics run before `movement`; dashes move in `movement`; `skills` (casts,
+  pending actions, missiles, areas) runs before `combat`, which keeps regeneration and hit resolution.
+- **Volley missiles keep the reference's hit radius (parity).** `launch` reads the skill's `radius`, which for
+  `hundredarrows` and `droneswarm` is the area's (10 and 14). A missile therefore hits what is already that close
+  when it is fired, in list order (here: slot order, which is spawn order until slots are reused), whichever foe it
+  was aimed at: the random pick sets only its direction. A drone laser (`pierce` 2) reaches three foes anywhere in
+  the radius, and its `explode` upgrade bursts where the laser is at the hit, which can be beside the caster.
+- **Hit order of a swept missile.** A missile takes foes in the order its path first comes within reach of them;
+  those in reach at the same moment go in slot order. This is the reference's per-frame list order with no frame
+  length.
+
+### Deviations from Brushwild
+
+Timing and motion (20 Hz server):
+
+- Delayed actions, cooldowns and trigger cooldowns last whole ticks, rounded up (a 0.08 s beam gap is 0.1 s).
+- Missiles sweep their path: at 20 Hz a laser moves 3 units a tick. They check the ground every unit, and in a
+  dungeon a blocked cell also stops them.
+- A dash moves in steps of at most 0.4 and stops exactly at its distance (the reference moves a whole last frame).
+  Its contact hits cover the whole path, the last tick included.
+- `singularity`'s pull moves monsters through the collision grid; the reference sets their position directly.
+
+Rules:
+
+- **Two tonics share one count.** The HUD has R and F (look-port spec); the reference has one healing tonic and the
+  save has one `potions` column. F is new: it restores `potion_heal × tier` of the maximum resource. Both share the
+  count and the 1.2 s cooldown.
+- **Waystones and a respawn refill up to half the full count** (mmo.md §13.5); the reference refills all. A join
+  starts full until the caller sets the saved count (`set_potions`).
+- **`on: evade` triggers fire.** The reference fires evading only as a cast, so the one rule on `evade` (the
+  `wayboots` unique) never ran. Evading now fires both.
+- **A queued skill gets one try.** An enemy skill cast out of range walks in first (`controls.useSlot`); after that
+  try the basic attack resumes. The reference keeps it queued, which stops auto-attack while it cools down.
+- **A fallen caster stops acting.** Its pending swings, volleys, nova pulses and beam ticks are dropped and its
+  following areas end; in the reference all but the beam go on. Missiles, blasts, traps, fixed areas and chain
+  jumps go on here too. A caster who leaves the zone takes all of them along.
+
+Server (§16.3) and limits:
+
+- A named target must be within 40 units, `mark` within its range (+2 and the target's radius), points within ±10⁶.
+- Aim assist uses the reference default (0.6); it is not a per-player setting.
+- The pools are fixed (2 048 pending actions; 512 missiles, 256 blasts, 128 areas, 128 traps) and one missile takes
+  at most 48 foes a tick; a full pool drops the new entry and counts it (`Skills::dropped`).
+
+Not ported:
+
+- The Twin Cut `lunge` upgrade. The content sets the parameter and the reference never reads it.
+
 ## MMO phase P5: `ZoneWorld` core
 
 - **Tick order.** `movement`, `ai` (with `specials`), monster hazards, `combat`, `status`, `spawner`, `respawn`

@@ -1,8 +1,9 @@
 // Ported from Brushwild (MIT) src/game/systems/vendors.ts — see THIRD_PARTY_NOTICES.md
 //! Vendors, inventory operations and durability (`docs/specs/mmo.md` §8.3 step 7, §13.5): what an
-//! avatar owns beyond its sheet (gold, tonics, worn-slot durability, buy-back), vendor stock
-//! rolled per character and day, and every `Inventory{op}` / `Vendor{op}` command. Results are
-//! queued as outcomes and emitted as events at the start of the next tick.
+//! avatar owns beyond its sheet (gold and buy-back), vendor stock rolled per character and UTC
+//! day, item durability, and every `Inventory{op}` / `Vendor{op}` command. `apply` latches the
+//! commands; the vendor step of the next tick runs them and reports one [`Outcome`] each. Tonic
+//! counts and the tonic tier live in `skills` (`ZoneWorld::potions`).
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{BaseSlot, NpcRole, Rarity};
@@ -11,16 +12,16 @@ use rb_sim_math::len2;
 use rb_sim_rng::{Pcg32, hash_int, stream};
 
 use crate::rpg::inventory::{
-    BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, Equipment, InventoryError, add_material, add_to_bag,
-    equip_from_bag, first_free, material_count, sort_bag, spend_material, unequip,
+    BAG_SIZE, EquipSlot, Equipment, InventoryError, add_material, add_to_bag, equip_from_bag,
+    first_free, material_count, sort_bag, spend_material, unequip,
 };
 use crate::rpg::items::{
-    DropRank, ItemInstance, RarityOdds, RollOptions, generate_item, roll_rarity, salvage_yield,
-    sell_value, usable_by,
+    DropRank, ItemInstance, MAX_DURABILITY, RarityOdds, RollOptions, generate_item, roll_rarity,
+    salvage_yield, sell_value, usable_by,
 };
 use crate::zone::state::NONE;
+use crate::zone::systems::discover;
 use crate::zone::systems::loot::{self, DropPayload};
-use crate::zone::systems::stakes;
 use crate::zone::world::{
     MAX_AVATARS, MAX_NPCS, ZoneCommand, ZoneCommandKind, ZoneEvent, ZoneEventKind, ZoneWorld,
     event_flags,
@@ -28,8 +29,6 @@ use crate::zone::world::{
 
 /// Items kept for buy-back (§13.5: the last 12 sold in the session).
 pub const BUY_BACK: usize = 12;
-/// Durability points of a fresh item.
-pub const MAX_DURABILITY: u8 = 100;
 /// Hits dealt or taken per durability point (§13.5).
 pub const HITS_PER_POINT: u8 = 40;
 /// Durability lost on a death (10 % of [`MAX_DURABILITY`]).
@@ -38,11 +37,12 @@ pub const DEATH_LOSS: u8 = 10;
 pub const VENDOR_RANGE: f32 = 2.6;
 /// Vendor price = item value × 4 (§13.5).
 pub const BUY_MARKUP: u32 = 4;
-/// Starting purse and tonics (`newCharacter`: 20 glint, 4 potions).
+/// Starting purse (`newCharacter`: 20 glint).
 pub const START_GOLD: u32 = 20;
-pub const START_POTIONS: u8 = 4;
-/// Outcomes kept between two ticks; more are counted in `dropped`.
-pub const MAX_OUTCOMES: usize = 256;
+/// Operations latched between two ticks; more are counted in `dropped`.
+pub const MAX_OPS: usize = 256;
+/// One vendor stock day: stock refreshes at 00:00 UTC (§13.5).
+const STOCK_DAY_MS: u64 = 86_400_000;
 
 /// Op code groups: `group << 8 | index`.
 pub const OP_INVENTORY: u16 = 0x00;
@@ -80,12 +80,6 @@ pub const POTION_TIERS: [PotionTier; 5] = [
 
 /// Gold per missing charge of an alchemist refill, by potion tier (§13.5 "cost by tier").
 pub const REFILL_PER_CHARGE: [u32; 5] = [3, 9, 27, 81, 243];
-
-/// `tier = 1 + potionTier * 0.25` scales the potion heal (`drink` in `player.ts`).
-#[inline]
-pub const fn potion_heal_mul(potion_tier: u8) -> f32 {
-    1.0 + 0.25 * potion_tier as f32
-}
 
 /// Why an operation was refused (`Outcome.reason`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -129,6 +123,11 @@ pub enum InvOp {
         to: u16,
     },
     Sort,
+    /// Marks or unmarks the bag item as junk (`Sell junk` sells the marked ones).
+    Junk {
+        bag: u16,
+        junk: bool,
+    },
     /// Drops the bag item as a personal drop that never despawns.
     Discard {
         bag: u16,
@@ -145,6 +144,7 @@ pub enum VendorOp {
     Sell {
         bag: u16,
     },
+    /// Sells every unbound item marked as junk.
     SellJunk,
     SellMaterials,
     /// Buys back entry `item` of the buy-back list (0 = most recent).
@@ -182,6 +182,7 @@ impl InvOp {
                 Self::Move { .. } => 2,
                 Self::Sort => 3,
                 Self::Discard { .. } => 4,
+                Self::Junk { .. } => 5,
             }
     }
 }
@@ -217,17 +218,27 @@ pub struct Outcome {
     pub value: u32,
 }
 
-/// Outcomes queued since the last tick.
+/// An operation waiting for the vendor step.
+#[derive(Clone, Copy, Debug)]
+enum Op {
+    Inventory(InvOp),
+    Vendor { npc: u16, op: VendorOp },
+}
+
+/// The latched operations, and the results of those the last tick ran.
 #[derive(Clone, Debug)]
-pub struct Outcomes {
-    pub list: Vec<Outcome>,
+pub struct Ops {
+    queue: Vec<(u16, Op)>,
+    pub results: Vec<Outcome>,
+    /// Operations refused because the queue was full.
     pub dropped: u32,
 }
 
-impl Outcomes {
+impl Ops {
     pub(crate) fn new() -> Self {
         Self {
-            list: Vec::with_capacity(MAX_OUTCOMES),
+            queue: Vec::with_capacity(MAX_OPS),
+            results: Vec::with_capacity(MAX_OPS),
             dropped: 0,
         }
     }
@@ -265,10 +276,9 @@ const KEEP_MATERIALS: [&str; 3] = ["scrap", "thread", "inkstone"];
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Goods {
     pub gold: u32,
-    pub potions: u8,
-    pub potion_tier: u8,
-    /// Durability left in each equipped slot; 0 is broken (no stats until repaired).
-    pub durability: [u8; EQUIP_SLOT_COUNT],
+    /// A stable id of the character: vendor stock is rolled from it. The room sets it with the
+    /// save; until then it is the avatar slot.
+    pub stock_key: u32,
     /// Hits dealt or taken since the last durability point.
     wear: u8,
     /// The last 12 sold items; `[0]` is the most recent.
@@ -285,13 +295,11 @@ impl Default for Goods {
 }
 
 impl Goods {
-    /// A new character's purse, tonics and fresh gear.
+    /// A new character's purse.
     pub const fn new() -> Self {
         Self {
             gold: START_GOLD,
-            potions: START_POTIONS,
-            potion_tier: 0,
-            durability: [MAX_DURABILITY; EQUIP_SLOT_COUNT],
+            stock_key: 0,
             wear: 0,
             buy_back: [None; BUY_BACK],
             sold: [0; MAX_NPCS],
@@ -305,19 +313,6 @@ impl Goods {
         self.buy_back.get(i as usize).and_then(Option::as_ref)
     }
 
-    /// Repair price of `item` with `missing` durability: `ilvl × rarity factor × missing / max`
-    /// (§13.5); the factor is the rarity's sell factor (`RARITY_INFO.sell`).
-    pub fn repair_cost(&self, db: &ContentDb, item: &ItemInstance, missing: u8) -> u32 {
-        let factor = db
-            .item_rules
-            .rarities
-            .iter()
-            .find(|r| r.rarity == item.rarity)
-            .map_or(1.0, |r| r.sell);
-        ((f32::from(item.ilvl) * factor * f32::from(missing)) / f32::from(MAX_DURABILITY)).ceil()
-            as u32
-    }
-
     fn push_buy_back(&mut self, item: ItemInstance) {
         for k in (1..BUY_BACK).rev() {
             self.buy_back[k] = self.buy_back[k - 1];
@@ -325,13 +320,32 @@ impl Goods {
         self.buy_back[0] = Some(item);
     }
 
-    /// Starts a new stock day when the world day changed.
+    /// Starts a new stock day when the day changed.
     fn sync_day(&mut self, day: u32) {
         if self.stock_day != day {
             self.stock_day = day;
             self.sold = [0; MAX_NPCS];
         }
     }
+}
+
+/// Repair price of `item`: `ilvl × rarity factor × missing / max` (§13.5); the factor is the
+/// rarity's sell factor (`RARITY_INFO.sell`).
+pub fn repair_cost(db: &ContentDb, item: &ItemInstance) -> u32 {
+    let factor = db
+        .item_rules
+        .rarities
+        .iter()
+        .find(|r| r.rarity == item.rarity)
+        .map_or(1.0, |r| r.sell);
+    let missing = MAX_DURABILITY.saturating_sub(item.durability);
+    ((f32::from(item.ilvl) * factor * f32::from(missing)) / f32::from(MAX_DURABILITY)).ceil() as u32
+}
+
+/// The stock day of the shared clock.
+#[inline]
+pub fn stock_day(w: &ZoneWorld) -> u32 {
+    (w.unix_ms / STOCK_DAY_MS) as u32
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -353,27 +367,19 @@ fn alive(w: &ZoneWorld, a: usize) -> bool {
     w.avatars.used.get(a).copied().unwrap_or(false) && !w.avatars.life[a].dead
 }
 
-fn record(w: &mut ZoneWorld, a: usize, code: u16, result: OpResult, value: u32) {
-    if w.outcomes.list.len() >= MAX_OUTCOMES {
-        w.outcomes.dropped = w.outcomes.dropped.saturating_add(1);
-        return;
-    }
-    w.outcomes.list.push(Outcome {
-        avatar: a as u16,
-        op: code,
-        result,
-        value,
-    });
-}
-
 /// The worn item of `slot`, if any.
 fn worn(w: &ZoneWorld, a: usize, slot: EquipSlot) -> Option<ItemInstance> {
     w.avatars.sheet[a].inventory.equipment.get(slot).copied()
 }
 
 /// Charges of the avatar's tonic belt.
-fn charges(w: &ZoneWorld, a: usize) -> u8 {
-    w.avatars.build[a].derived.potion_charges.max(0) as u8
+fn charges(w: &ZoneWorld, a: usize) -> u16 {
+    w.avatars.build[a].derived.potion_charges.max(0) as u16
+}
+
+/// The tonic tier of avatar `a`, within [`POTION_TIERS`].
+fn tonic_tier(w: &ZoneWorld, a: usize) -> u8 {
+    w.potion_tier(a as u16).min(POTION_TIERS.len() as u8 - 1)
 }
 
 /// The `n`-th base of `slots` that `cls` can use.
@@ -462,16 +468,17 @@ fn stock_slots(vendor: Vendor) -> &'static [BaseSlot] {
     STOCK_SLOTS[(vendor as usize).min(1)]
 }
 
-fn stock_seed(a: usize, npc: u16, i: u8, day: u32) -> u32 {
+fn stock_seed(key: u32, npc: u16, i: u8, day: u32) -> u32 {
     hash_int(
-        a as i32,
+        key as i32,
         i32::from(npc),
-        (day as i32) ^ (i32::from(i).wrapping_mul(0x45d9_f3b)),
+        (day as i32) ^ (i32::from(i).wrapping_mul(0x045d_9f3b)),
     )
 }
 
-/// The `i`-th stock item of `npc` for avatar `a`: rolled from `hash(avatar, npc, world day, i)`
-/// (§13.5), so it is the same on every lookup of the day and changes at the day rollover.
+/// The `i`-th stock item of `npc` for avatar `a`: rolled from `hash(character, npc, day, i)`
+/// (§13.5), so it is the same on every lookup of the day (at one character level) and changes at
+/// 00:00 UTC. It has no uid until it is bought.
 pub fn stock_item(
     w: &ZoneWorld,
     a: usize,
@@ -485,7 +492,7 @@ pub fn stock_item(
     let db = w.db;
     let sheet = &w.avatars.sheet[a];
     let cls = db.classes.get(sheet.class_id.index())?;
-    let seed = stock_seed(a, npc, i, stakes::world_day(w));
+    let seed = stock_seed(w.goods[a].stock_key, npc, i, stock_day(w));
     let mut rng = Pcg32::new(u64::from(seed), stream::LOOT);
     let slots = stock_slots(vendor);
     let count = usable_count(db, cls, slots);
@@ -509,7 +516,7 @@ pub fn stock_item(
     Some(generate_item(
         db,
         &mut rng,
-        (1 << 63) | u64::from(seed),
+        0,
         &RollOptions {
             ilvl: level,
             rarity: Some(rarity),
@@ -524,7 +531,7 @@ pub fn stock_item(
 /// Whether stock item `i` of `npc` was bought by avatar `a` today.
 pub fn stock_bought(w: &ZoneWorld, a: usize, npc: u16, i: u8) -> bool {
     let g = &w.goods[a];
-    g.stock_day == stakes::world_day(w)
+    g.stock_day == stock_day(w)
         && (npc as usize) < MAX_NPCS
         && g.sold[npc as usize] & (1 << (i & 7)) != 0
 }
@@ -544,15 +551,12 @@ pub fn tonic_price(seconds: u32) -> u32 {
     (seconds / 10).max(1)
 }
 
-/// The gear that gives stats: worn items whose slot is not broken.
+/// The gear that gives stats: worn items that are not broken.
 pub(crate) fn effective_gear(w: &ZoneWorld, a: usize) -> Equipment {
     let mut gear = w.avatars.sheet[a].inventory.equipment;
-    let Some(g) = w.goods.get(a) else {
-        return gear;
-    };
-    for (i, slot) in EquipSlot::ALL.iter().enumerate() {
-        if g.durability[i] == 0 && gear.get(*slot).is_some() {
-            gear.set(*slot, None);
+    for slot in EquipSlot::ALL {
+        if gear.get(slot).is_some_and(|it| it.durability == 0) {
+            gear.set(slot, None);
         }
     }
     gear
@@ -561,33 +565,75 @@ pub(crate) fn effective_gear(w: &ZoneWorld, a: usize) -> Equipment {
 // ---------------------------------------------------------------------------------------------
 // Commands
 
-/// `PickUp`, `Inventory{op}` and `Vendor{op}`: applied at once, between ticks.
-pub fn apply_goods(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
+/// `PickUp`, `Inventory{op}` and `Vendor{op}` of `apply`: pickups are latched in `loot`, the
+/// operations here until the vendor step.
+pub(crate) fn latch(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
     for c in cmds {
         let i = c.avatar as usize;
         if !alive(w, i) {
             continue;
         }
-        match c.kind {
-            ZoneCommandKind::PickUp { drop } => loot::want(w, i, drop),
-            ZoneCommandKind::Inventory(op) => {
-                let (result, value) = run_inventory(w, i, op);
-                record(w, i, op.code(), result, value);
+        let op = match c.kind {
+            ZoneCommandKind::PickUp { drop } => {
+                loot::want(w, i, drop);
+                continue;
             }
-            ZoneCommandKind::Vendor { npc, op } => {
-                let (result, value) = run_vendor(w, i, npc, op);
-                record(w, i, op.code(), result, value);
-            }
-            _ => {}
+            ZoneCommandKind::Inventory(op) => Op::Inventory(op),
+            ZoneCommandKind::Vendor { npc, op } => Op::Vendor { npc, op },
+            _ => continue,
+        };
+        if w.ops.queue.len() < MAX_OPS {
+            w.ops.queue.push((c.avatar, op));
+        } else {
+            w.ops.dropped = w.ops.dropped.saturating_add(1);
         }
     }
 }
 
-/// A fresh purse for avatar `a` (it joined).
+/// Runs the latched operations in order; each gives one outcome and one event.
+fn run_ops(w: &mut ZoneWorld) {
+    w.ops.results.clear();
+    let mut k = 0;
+    while k < w.ops.queue.len() {
+        let (avatar, op) = w.ops.queue[k];
+        k += 1;
+        let a = avatar as usize;
+        if !alive(w, a) {
+            continue;
+        }
+        let (code, (result, value)) = match op {
+            Op::Inventory(op) => (op.code(), run_inventory(w, a, op)),
+            Op::Vendor { npc, op } => (op.code(), run_vendor(w, a, npc, op)),
+        };
+        w.ops.results.push(Outcome {
+            avatar,
+            op: code,
+            result,
+            value,
+        });
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::OpResult, avatar, NONE)
+                .value(u32::from(code))
+                .ab(value as f32, 0.0)
+                .flags(result as u8),
+        );
+    }
+    w.ops.queue.clear();
+}
+
+/// A fresh purse for avatar `a` (it joins). Call before the first build compile.
 pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
     if let Some(g) = w.goods.get_mut(a) {
-        *g = Goods::new();
+        *g = Goods {
+            stock_key: a as u32,
+            ..Goods::new()
+        };
     }
+}
+
+/// Avatar `a` left: its latched operations must not run on the next avatar in the slot.
+pub(crate) fn forget(w: &mut ZoneWorld, a: u16) {
+    w.ops.queue.retain(|(owner, _)| *owner != a);
 }
 
 /// Restores the purse of avatar `a` from a save (P8 handoff).
@@ -636,6 +682,13 @@ fn run_inventory(w: &mut ZoneWorld, a: usize, op: InvOp) -> (OpResult, u32) {
             sort_bag(w.db, bag);
             (OpResult::Ok, 0)
         }
+        InvOp::Junk { bag, junk } => match w.avatars.sheet[a].inventory.bag.get_mut(bag as usize) {
+            Some(Some(item)) => {
+                item.junk = junk;
+                (OpResult::Ok, 0)
+            }
+            _ => (OpResult::NothingThere, 0),
+        },
         InvOp::Discard { bag } => {
             let Some(item) = w.avatars.sheet[a]
                 .inventory
@@ -655,7 +708,8 @@ fn run_inventory(w: &mut ZoneWorld, a: usize, op: InvOp) -> (OpResult, u32) {
                 v.z,
                 v.x + 0.8,
                 v.z + 0.4,
-                true,
+                // Unlike the reference it despawns like any item: the pool is shared.
+                false,
             )
             .is_none()
             {
@@ -675,20 +729,39 @@ fn need_vendor(w: &ZoneWorld, a: usize, npc: u16, want: Vendor) -> Result<(), Op
     }
 }
 
-/// Every worn item loses `n` durability; `true` when one broke.
-fn wear_all(w: &mut ZoneWorld, a: usize, n: u8) -> bool {
+/// Every worn item loses `n` durability; the build is recompiled when one broke.
+fn wear_all(w: &mut ZoneWorld, a: usize, n: u8) {
+    let gear = &mut w.avatars.sheet[a].inventory.equipment;
     let mut broke = false;
-    for (i, slot) in EquipSlot::ALL.iter().enumerate() {
-        if worn(w, a, *slot).is_none() {
-            continue;
-        }
-        let d = &mut w.goods[a].durability[i];
-        if *d > 0 {
-            *d = d.saturating_sub(n);
-            broke |= *d == 0;
+    for slot in EquipSlot::ALL {
+        if let Some(mut item) = gear.get(slot).copied()
+            && item.durability > 0
+        {
+            item.durability = item.durability.saturating_sub(n);
+            broke |= item.durability == 0;
+            gear.set(slot, Some(item));
         }
     }
-    broke
+    if broke {
+        w.avatars.dirty[a] = true;
+    }
+}
+
+/// A death costs 10 % durability (§13.5). Called from `combat::fall`.
+pub(crate) fn wear_death(w: &mut ZoneWorld, a: usize) {
+    wear_all(w, a, DEATH_LOSS);
+}
+
+/// Repairs the item in `slot` to full; the build is recompiled when it was broken.
+fn mend(w: &mut ZoneWorld, a: usize, slot: EquipSlot) {
+    let gear = &mut w.avatars.sheet[a].inventory.equipment;
+    if let Some(mut item) = gear.get(slot).copied() {
+        if item.durability == 0 {
+            w.avatars.dirty[a] = true;
+        }
+        item.durability = MAX_DURABILITY;
+        gear.set(slot, Some(item));
+    }
 }
 
 fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult, u32) {
@@ -713,7 +786,9 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 return (BagFull, 0);
             }
             w.goods[a].gold -= price;
-            let day = stakes::world_day(w);
+            let mut it = it;
+            it.uid = loot::take_uid(w);
+            let day = stock_day(w);
             w.goods[a].sync_day(day);
             w.goods[a].sold[npc as usize] |= 1 << (item & 7);
             let bag = &mut w.avatars.sheet[a].inventory.bag;
@@ -745,7 +820,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 let Some(item) = w.avatars.sheet[a].inventory.bag[i] else {
                     continue;
                 };
-                if item.junk {
+                if item.junk && !item.bound {
                     total = total.saturating_add(sell_value(w.db, &item));
                     w.avatars.sheet[a].inventory.bag[i] = None;
                 }
@@ -802,21 +877,15 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             let Some(item) = worn(w, a, slot) else {
                 return (NothingWorn, 0);
             };
-            let i = slot.index();
-            let missing = MAX_DURABILITY - w.goods[a].durability[i];
-            if missing == 0 {
+            if item.durability >= MAX_DURABILITY {
                 return (NothingToRepair, 0);
             }
-            let cost = w.goods[a].repair_cost(w.db, &item, missing);
+            let cost = repair_cost(w.db, &item);
             if w.goods[a].gold < cost {
                 return (NoGold, 0);
             }
             w.goods[a].gold -= cost;
-            let was_broken = w.goods[a].durability[i] == 0;
-            w.goods[a].durability[i] = MAX_DURABILITY;
-            if was_broken {
-                w.avatars.dirty[a] = true;
-            }
+            mend(w, a, slot);
             (Ok, cost)
         }
         VendorOp::RepairAll => {
@@ -824,28 +893,24 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 return (e, 0);
             }
             let mut total = 0u32;
-            let mut broken = false;
-            for (i, slot) in EquipSlot::ALL.iter().enumerate() {
-                let Some(item) = worn(w, a, *slot) else {
-                    continue;
-                };
-                let missing = MAX_DURABILITY - w.goods[a].durability[i];
-                if missing == 0 {
-                    continue;
+            let mut damaged = false;
+            for slot in EquipSlot::ALL {
+                if let Some(item) = worn(w, a, slot)
+                    && item.durability < MAX_DURABILITY
+                {
+                    damaged = true;
+                    total = total.saturating_add(repair_cost(w.db, &item));
                 }
-                total = total.saturating_add(w.goods[a].repair_cost(w.db, &item, missing));
-                broken |= missing == MAX_DURABILITY;
             }
-            if total == 0 {
+            if !damaged {
                 return (NothingToRepair, 0);
             }
             if w.goods[a].gold < total {
                 return (NoGold, 0);
             }
             w.goods[a].gold -= total;
-            w.goods[a].durability = [MAX_DURABILITY; EQUIP_SLOT_COUNT];
-            if broken {
-                w.avatars.dirty[a] = true;
+            for slot in EquipSlot::ALL {
+                mend(w, a, slot);
             }
             (Ok, total)
         }
@@ -875,24 +940,25 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 return (e, 0);
             }
             let full = charges(w, a);
-            let missing = full.saturating_sub(w.goods[a].potions);
+            let missing = full.saturating_sub(w.potions(a as u16));
             if missing == 0 {
                 return (NothingToRefill, 0);
             }
-            let tier = w.goods[a].potion_tier.min(4) as usize;
-            let cost = u32::from(missing) * REFILL_PER_CHARGE[tier];
+            let tier = tonic_tier(w, a);
+            let cost = u32::from(missing) * REFILL_PER_CHARGE[tier as usize];
             if w.goods[a].gold < cost {
                 return (NoGold, 0);
             }
             w.goods[a].gold -= cost;
-            w.goods[a].potions = full;
+            w.set_potions(a as u16, full, tier);
             (Ok, cost)
         }
         VendorOp::BrewTonic => {
             if let Err(e) = need_vendor(w, a, npc, Vendor::Alchemist) {
                 return (e, 0);
             }
-            let Some(next) = POTION_TIERS.get(w.goods[a].potion_tier as usize + 1) else {
+            let tier = tonic_tier(w, a);
+            let Some(next) = POTION_TIERS.get(tier as usize + 1) else {
                 return (AtMaxTier, 0);
             };
             if w.goods[a].gold < next.glint {
@@ -918,8 +984,8 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 }
             }
             w.goods[a].gold -= next.glint;
-            w.goods[a].potion_tier += 1;
-            w.goods[a].potions = charges(w, a);
+            let full = charges(w, a);
+            w.set_potions(a as u16, full, tier + 1);
             (Ok, next.glint)
         }
         VendorOp::Gamble { slot } => {
@@ -938,12 +1004,22 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 Some(c) => c,
                 None => return (NoStock, 0),
             };
-            let Some(base) = nth_usable(w.db, cls, core::slice::from_ref(&slot), 0) else {
+            let slots = core::slice::from_ref(&slot);
+            let count = usable_count(w.db, cls, slots);
+            if count == 0 {
+                return (NoStock, 0);
+            }
+            let pick = w.rng_loot.below(count);
+            let Some(base) = nth_usable(w.db, cls, slots, pick) else {
                 return (NoStock, 0);
             };
+            let tier = loot::world_tier(w);
             let mut rarity = roll_rarity(
                 &mut w.rng_loot,
-                &RarityOdds::new(1.4, DropRank::Chest, u16::from(level.max(1))),
+                &RarityOdds {
+                    tier,
+                    ..RarityOdds::new(1.4, DropRank::Chest, u16::from(level.max(1)))
+                },
             );
             if rarity == Rarity::Common {
                 rarity = Rarity::Magic;
@@ -958,6 +1034,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                     rarity: Some(rarity),
                     base: Some(base),
                     class_id: Some(w.avatars.sheet[a].class_id),
+                    tier,
                     ..RollOptions::default()
                 },
             );
@@ -973,7 +1050,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             let Some(def) = w.db.boons.get(boon as usize) else {
                 return (NothingThere, 0);
             };
-            if crate::zone::systems::discover::has_boon(w, a) {
+            if discover::has_boon(w, a) {
                 return (BoonActive, 0);
             }
             let price = tonic_price(def.seconds);
@@ -981,65 +1058,41 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 return (NoGold, 0);
             }
             w.goods[a].gold -= price;
-            crate::zone::systems::discover::grant_boon(w, a, BoonId(u16::from(boon)));
+            discover::grant_boon(w, a, BoonId(u16::from(boon)));
             (Ok, price)
         }
     }
 }
 
-/// The tick step: emits last tick's outcomes, then wears the gear of avatars that fought or died.
+/// The vendor step: runs the latched operations, then wears the gear of avatars that dealt or
+/// took a hit this tick (one point per [`HITS_PER_POINT`] hits; damage over time is no hit).
 pub fn run(w: &mut ZoneWorld) {
-    for o in w.outcomes.list.drain(..) {
-        w.events.push(
-            ZoneEvent::new(ZoneEventKind::OpResult, o.avatar, NONE)
-                .value(u32::from(o.op))
-                .ab(o.value as f32, 0.0)
-                .flags(o.result as u8),
-        );
-    }
     let n = w.events.as_slice().len();
     for i in 0..n {
         let e = w.events.as_slice()[i];
-        match e.kind {
-            ZoneEventKind::Damage => {
-                let who = if e.flags & event_flags::TO_MONSTER != 0 {
-                    e.actor
-                } else {
-                    e.other
-                };
-                if who == NONE {
-                    continue;
-                }
-                let a = who as usize;
-                if a >= w.goods.len() {
-                    continue;
-                }
-                let due = {
-                    let g = &mut w.goods[a];
-                    g.wear = g.wear.wrapping_add(1);
-                    if g.wear >= HITS_PER_POINT {
-                        g.wear = 0;
-                        true
-                    } else {
-                        false
-                    }
-                };
-                if due && wear_all(w, a, 1) {
-                    w.avatars.dirty[a] = true;
-                }
-            }
-            ZoneEventKind::AvatarDied => {
-                let a = e.actor as usize;
-                if a < w.goods.len() && wear_all(w, a, DEATH_LOSS) {
-                    w.avatars.dirty[a] = true;
-                }
-            }
-            _ => {}
+        if e.kind != ZoneEventKind::Damage || e.flags & event_flags::DOT != 0 {
+            continue;
+        }
+        let who = if e.flags & event_flags::TO_MONSTER != 0 {
+            e.actor
+        } else {
+            e.other
+        };
+        let a = who as usize;
+        if who == NONE || a >= w.goods.len() || !w.avatars.used[a] {
+            continue;
+        }
+        let g = &mut w.goods[a];
+        g.wear += 1;
+        if g.wear >= HITS_PER_POINT {
+            g.wear = 0;
+            wear_all(w, a, 1);
         }
     }
+    run_ops(w);
 }
 
-/// Hashes what the avatars own.
+/// Hashes what the avatars own, the durability of their worn items included.
 pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
     for a in 0..w.avatars.used.len() {
         if !w.avatars.used[a] {
@@ -1047,17 +1100,19 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         }
         let g = &w.goods[a];
         h.u32(g.gold);
-        h.u32(u32::from(g.potions));
-        h.u32(u32::from(g.potion_tier));
-        for d in g.durability {
-            h.u32(u32::from(d));
+        h.u32(u32::from(g.wear));
+        h.u32(g.stock_day);
+        for (_, item) in w.avatars.sheet[a].inventory.equipment.iter() {
+            h.u64(item.uid);
+            h.u32(u32::from(item.durability));
         }
         for b in g.buy_back {
-            h.u32(b.map_or(0, |it| it.uid as u32));
+            h.u64(b.map_or(0, |it| it.uid));
         }
         for s in g.sold {
             h.u32(u32::from(s));
         }
     }
-    h.u32(w.outcomes.dropped);
+    h.u32(w.ops.queue.len() as u32);
+    h.u32(w.ops.dropped);
 }

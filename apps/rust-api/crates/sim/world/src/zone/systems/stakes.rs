@@ -57,12 +57,6 @@ pub fn night(w: &ZoneWorld) -> f32 {
     }
 }
 
-/// The world day of the clock (one per 7200 s): vendor stock refreshes when it changes.
-#[inline]
-pub fn world_day(w: &ZoneWorld) -> u32 {
-    (w.unix_ms / 1000 / DAY_SECONDS) as u32
-}
-
 /// `world_hour = ((unix_ms / 1000) % 7200) / 300` (M15).
 #[inline]
 pub fn world_hour(unix_ms: u64) -> f32 {
@@ -133,30 +127,52 @@ pub(crate) fn recovered(w: &mut ZoneWorld, a: usize) {
     );
 }
 
-/// `fall`: a death in the overworld drops `LOSS` of the purse where the avatar fell. A second
-/// death while a satchel is out loses the first one for good.
-fn fall(w: &mut ZoneWorld, a: usize, x: f32, z: f32) {
+/// Drops `n` gold of avatar `a` at `(x, z)` as its satchel. `false` when the drop pool is full.
+fn leave_satchel(w: &mut ZoneWorld, a: usize, x: f32, z: f32, n: u32) -> bool {
+    let payload = DropPayload::Gold(n);
+    let Some(id) = loot::spawn(w, payload, a as u16, x, z, x, z, true) else {
+        return false;
+    };
+    if let Some(d) = w.drops.list.last_mut() {
+        d.satchel = true;
+    }
+    w.stakes.satchels[a] = Some(Satchel { x, z, n, drop: id });
+    true
+}
+
+/// Puts the satchel of a loaded save back on the ground (the reference's `reset`). Replaces the
+/// one avatar `slot` has out; `false` when there is no such avatar or no room.
+pub fn restore_satchel(w: &mut ZoneWorld, slot: u16, x: f32, z: f32, n: u32) -> bool {
+    let a = slot as usize;
+    if !w.avatars.used.get(a).copied().unwrap_or(false) || n == 0 {
+        return false;
+    }
+    discard_satchel(w, a);
+    leave_satchel(w, a, x, z, n)
+}
+
+fn discard_satchel(w: &mut ZoneWorld, a: usize) {
     if let Some(old) = w.stakes.satchels[a].take() {
         w.drops.list.retain(|d| d.id != old.drop);
     }
-    let lost = if w.cfg.kind == ZoneKind::Overworld {
+}
+
+/// `fall`: a death in the overworld drops `LOSS` of the purse where the avatar fell. A second
+/// death while a satchel is out loses the first one for good. With no room for the drop the
+/// purse is kept. Called from `combat::fall`.
+pub(crate) fn fall(w: &mut ZoneWorld, a: usize) {
+    let v = w.avatars.mv[a];
+    let (x, z) = (v.x, v.z);
+    discard_satchel(w, a);
+    let mut lost = if w.cfg.kind == ZoneKind::Overworld {
         (w.goods[a].gold as f32 * LOSS).floor() as u32
     } else {
         0
     };
-    if lost >= 1 {
+    if lost >= 1 && leave_satchel(w, a, x, z, lost) {
         w.goods[a].gold -= lost;
-        if let Some(id) = loot::spawn(w, DropPayload::Gold(lost), a as u16, x, z, x, z, true)
-            && let Some(d) = w.drops.list.last_mut()
-        {
-            d.satchel = true;
-            w.stakes.satchels[a] = Some(Satchel {
-                x,
-                z,
-                n: lost,
-                drop: id,
-            });
-        }
+    } else {
+        lost = 0;
     }
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Fallen, a as u16, NONE)
@@ -165,7 +181,7 @@ fn fall(w: &mut ZoneWorld, a: usize, x: f32, z: f32) {
     );
 }
 
-/// The stakes step: day and night, deaths, respawns, lost satchels.
+/// The stakes step: day and night, and satchels that are gone.
 pub fn run(w: &mut ZoneWorld) {
     let dark = night(w) > DARK;
     if w.stakes.dark != Some(dark) {
@@ -178,22 +194,6 @@ pub fn run(w: &mut ZoneWorld) {
                 ZoneEventKind::Daybreak
             };
             w.events.push(ZoneEvent::new(kind, NONE, NONE));
-        }
-    }
-    let n = w.events.as_slice().len();
-    for i in 0..n {
-        let e = w.events.as_slice()[i];
-        match e.kind {
-            ZoneEventKind::AvatarDied => fall(w, e.actor as usize, e.x, e.z),
-            // A respawn brings the tonics back to full (`updateDead`).
-            ZoneEventKind::AvatarRespawned => {
-                let a = e.actor as usize;
-                let full = w.avatars.build[a].derived.potion_charges.max(0) as u8;
-                if w.goods[a].potions < full {
-                    w.goods[a].potions = full;
-                }
-            }
-            _ => {}
         }
     }
     for a in 0..w.stakes.satchels.len() {

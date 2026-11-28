@@ -34,9 +34,16 @@ reference file to its copy.
 | `apps/rust-api/crates/sim/world/src/zone/systems/movement.rs`, `respawn.rs` | `src/game/systems/player.ts`                                                                                        |
 | `apps/rust-api/crates/sim/world/src/zone/systems/ai.rs`                     | `src/game/systems/ai.ts`                                                                                            |
 | `apps/rust-api/crates/sim/world/src/zone/systems/specials.rs`               | `src/game/systems/specials.ts`, `hazards.ts`                                                                        |
-| `apps/rust-api/crates/sim/world/src/zone/systems/combat.rs`                 | `src/game/systems/combat.ts`, `skills.ts` (basic attack)                                                            |
+| `apps/rust-api/crates/sim/world/src/zone/systems/combat.rs`                 | `src/game/systems/combat.ts`                                                                                        |
+| `apps/rust-api/crates/sim/world/src/zone/systems/skills.rs`                 | `src/game/systems/skills.ts`, `controls.ts` (`useSlot`), `player.ts` (`drink`)                                      |
+| `apps/rust-api/crates/sim/world/src/zone/systems/behaviors.rs`              | `src/game/systems/behaviors.ts`, `skills.ts` (missiles, blasts, areas, traps)                                       |
 | `apps/rust-api/crates/sim/world/src/zone/systems/status.rs`                 | `src/game/systems/status.ts`                                                                                        |
 | `apps/rust-api/crates/sim/world/src/zone/systems/spawner.rs`                | `src/game/systems/spawner.ts`                                                                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/loot.rs`                   | `src/game/systems/loot.ts`                                                                                          |
+| `apps/rust-api/crates/sim/world/src/zone/systems/vendors.rs`                | `src/game/systems/vendors.ts`                                                                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/discover.rs`               | `src/game/systems/discover.ts`                                                                                      |
+| `apps/rust-api/crates/sim/world/src/zone/systems/stakes.rs`                 | `src/game/systems/stakes.ts`, `src/game/environment.ts`                                                             |
+| `apps/rust-api/crates/sim/world/src/zone/systems/hazards.rs`                | `src/game/systems/hazards.ts`                                                                                       |
 
 ```text
 MIT License

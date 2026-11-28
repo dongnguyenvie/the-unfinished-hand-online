@@ -18,6 +18,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
+use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::{
@@ -159,7 +160,7 @@ pub enum ZoneEventKind {
     Pickup = 17,
     /// Avatar `actor` cannot take item drop `value`: the bag is full (once per drop).
     BagFull = 18,
-    /// An inventory or vendor operation finished: `actor`, `value` the op code, `a` the gold
+    /// An inventory or vendor operation ran: `actor`, `value` the op code, `a` the gold
     /// spent or gained, `flags` the [`OpResult`].
     OpResult = 19,
     /// Avatar `actor` found something: `value` a `discover::found` kind, `a` how many it found.
@@ -174,6 +175,17 @@ pub enum ZoneEventKind {
     Fallen = 24,
     /// Avatar `actor` picked its satchel back up: `value` gold.
     Recovered = 25,
+    // 32 and up: skills (16..32 are left for the systems before them).
+    /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
+    SkillCast = 32,
+    /// Avatar `actor` evaded toward `a, b`.
+    Evade = 33,
+    /// Avatar `actor` drank tonic `value` ([`Tonic`] index).
+    Tonic = 34,
+    /// A blow of avatar `actor` over radius `a` at `x, z`; `value` is the element index.
+    Blast = 35,
+    /// Avatar `actor` arced from `x, z` to `a, b`; `other` is the monster or `NONE`.
+    Chain = 36,
 }
 
 pub mod event_flags {
@@ -307,10 +319,16 @@ pub enum ZoneCommandKind {
     Stop,
     /// Ask for a drop (items are taken only on request); invalid ids are ignored.
     PickUp { drop: u32 },
-    /// A bag or equipment operation, applied at once.
+    /// A bag or equipment operation, run by the vendor step of the next tick.
     Inventory(InvOp),
-    /// A vendor operation at NPC `npc`, applied at once.
+    /// A vendor operation at NPC `npc`, run by the vendor step of the next tick.
     Vendor { npc: u16, op: VendorOp },
+    /// Cast a bar slot; an enemy skill out of reach walks to its target first.
+    Cast(CastRequest),
+    /// Dash toward `dir_x, dir_z`; both 0 evades the way the avatar faces.
+    Evade { dir_x: f32, dir_z: f32 },
+    /// Drink a tonic.
+    Tonic(Tonic),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -344,11 +362,7 @@ pub(crate) struct StatusKeys {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ParamKeys {
-    pub coef: ParamId,
-    pub generate: ParamId,
-    pub cast_time: ParamId,
     pub reach: ParamId,
-    pub hit_at: ParamId,
     pub knock: ParamId,
     pub pull: ParamId,
     pub gen_per_hit: ParamId,
@@ -436,11 +450,7 @@ impl Keys {
             warded: status_key(db, "warded")?,
         };
         let p = ParamKeys {
-            coef: param_key(db, "coef"),
-            generate: param_key(db, "generate"),
-            cast_time: param_key(db, "castTime"),
             reach: param_key(db, "reach"),
-            hit_at: param_key(db, "hitAt"),
             knock: param_key(db, "knock"),
             pull: param_key(db, "pull"),
             gen_per_hit: param_key(db, "genPerHit"),
@@ -608,8 +618,8 @@ pub struct ZoneWorld {
     pub(crate) drops: loot::Drops,
     /// Purse, tonics, durability and buy-back per avatar (`vendors`).
     pub(crate) goods: Vec<vendors::Goods>,
-    /// Operation results waiting for the next tick.
-    pub(crate) outcomes: vendors::Outcomes,
+    /// Latched inventory and vendor operations, and the results of the last tick's.
+    pub(crate) ops: vendors::Ops,
     pub(crate) discover: discover::DiscoverState,
     pub(crate) stakes: stakes::Stakes,
     pub(crate) rng_loot: Pcg32,
@@ -617,6 +627,7 @@ pub struct ZoneWorld {
     pub(crate) next_uid: u64,
     /// The shared world clock (M15); set by [`ZoneWorld::set_clock`].
     pub(crate) unix_ms: u64,
+    pub(crate) skills: Skills,
 }
 
 impl ZoneWorld {
@@ -695,6 +706,7 @@ impl ZoneWorld {
         hazards.list.clear();
 
         let spawner = SpawnerState::new(db, &cfg, &terrain);
+        let skills = Skills::new(db, na)?;
         let scales = Scales::resolve(db, cfg.difficulty);
         let mut w = Self {
             db,
@@ -719,12 +731,13 @@ impl ZoneWorld {
             spawner,
             drops: loot::Drops::new(),
             goods: vec![vendors::Goods::new(); na],
-            outcomes: vendors::Outcomes::new(),
+            ops: vendors::Ops::new(),
             discover: discover::DiscoverState::new(&cfg, na),
             stakes: stakes::Stakes::new(na),
             rng_loot: Pcg32::new(cfg.seed, stream::LOOT),
             next_uid: 1,
             unix_ms: 0,
+            skills,
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -753,11 +766,12 @@ impl ZoneWorld {
         a.dirty[slot] = true;
         a.life[slot] = AvatarLife::default();
         a.count += 1;
+        vendors::reset(self, slot);
         combat::recompile(self, slot, true);
         respawn::fill_up(self, slot);
-        vendors::reset(self, slot);
         discover::reset(self, slot);
         stakes::reset(self, slot);
+        skills::join(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -778,7 +792,9 @@ impl ZoneWorld {
         self.avatars.used[i] = false;
         self.avatars.count -= 1;
         loot::forget(self, slot);
+        vendors::forget(self, slot);
         stakes::reset(self, i);
+        skills::leave(self, slot);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -811,6 +827,17 @@ impl ZoneWorld {
     /// Replaces what avatar `slot` owns beyond its sheet (a save was applied).
     pub fn set_goods(&mut self, slot: u16, goods: &vendors::Goods) {
         vendors::set_goods(self, slot, goods);
+    }
+
+    /// Puts the satchel of a loaded save back on the ground.
+    pub fn restore_satchel(&mut self, slot: u16, x: f32, z: f32, n: u32) -> bool {
+        stakes::restore_satchel(self, slot, x, z, n)
+    }
+
+    /// Starts the item uid counter of this zone at `uid = block << 40` (§8.6). The room calls it
+    /// once, with its own block, before the first tick.
+    pub fn set_uid_block(&mut self, block: u32) {
+        self.next_uid = (u64::from(block) << 40) | 1;
     }
 
     /// Replaces what avatar `slot` found (a save was applied).
@@ -848,7 +875,7 @@ impl ZoneWorld {
 
     /// Latches commands. Invalid ones (free slot, dead avatar, stale target) are ignored.
     pub fn apply(&mut self, cmds: &[ZoneCommand]) {
-        vendors::apply_goods(self, cmds);
+        vendors::latch(self, cmds);
         for c in cmds {
             let i = c.avatar as usize;
             if !self.avatars.used.get(i).copied().unwrap_or(false) || self.avatars.life[i].dead {
@@ -866,12 +893,14 @@ impl ZoneWorld {
                         let act = &mut self.avatars.act[i];
                         act.target = Some(t);
                         act.pursue = pursue;
+                        skills::clear_queue(self, i);
                     }
                     Some(_) => {}
                     None => {
                         let act = &mut self.avatars.act[i];
                         act.target = None;
                         act.pursue = false;
+                        skills::clear_queue(self, i);
                     }
                 },
                 ZoneCommandKind::Stop => {
@@ -879,21 +908,29 @@ impl ZoneWorld {
                     act.input = InputFrame::default();
                     act.target = None;
                     act.pursue = false;
+                    skills::clear_queue(self, i);
                 }
-                // Pickups, inventory and vendor operations were applied by `apply_goods`.
+                // Latched by `vendors::latch`.
                 ZoneCommandKind::PickUp { .. }
                 | ZoneCommandKind::Inventory(_)
                 | ZoneCommandKind::Vendor { .. } => {}
+                ZoneCommandKind::Cast(req) => skills::want_cast(self, i, req),
+                ZoneCommandKind::Evade { dir_x, dir_z } => {
+                    skills::want_evade(self, i, dir_x, dir_z);
+                }
+                ZoneCommandKind::Tonic(tonic) => skills::want_tonic(self, i, tonic),
             }
         }
     }
 
-    /// Runs one tick (§8.3). P6 and later phases add skills, quests, pvp and zones.
+    /// Runs one tick (§8.3). P8 and later add quests, pvp and zones.
     pub fn tick(&mut self) {
         self.events.clear();
+        skills::run_actions(self);
         movement::run(self);
         ai::run(self);
         specials::run_hazards(self);
+        skills::run(self);
         combat::run(self);
         status::run(self);
         loot::run(self);
@@ -958,7 +995,7 @@ impl ZoneWorld {
         &self.drops.list
     }
 
-    /// The purse, tonics and durability of avatar `slot`.
+    /// The purse and buy-back list of avatar `slot`.
     #[inline]
     pub fn goods(&self, slot: u16) -> Option<&vendors::Goods> {
         vendors::goods(self, slot)
@@ -976,10 +1013,10 @@ impl ZoneWorld {
         stakes::satchel(self, slot)
     }
 
-    /// Operation results of the commands since the last tick.
+    /// Results of the inventory and vendor operations the last tick ran.
     #[inline]
     pub fn outcomes(&self) -> &[Outcome] {
-        &self.outcomes.list
+        &self.ops.results
     }
 
     /// Events of the last tick.
@@ -1083,6 +1120,7 @@ impl ZoneWorld {
             h.f32(z.z);
             h.f32(z.left);
         }
+        self.skills.hash(&mut h, &self.avatars.used);
         h.u32(self.npcs.list.len() as u32);
         loot::hash_state(&mut h, self);
         vendors::hash_state(&mut h, self);
