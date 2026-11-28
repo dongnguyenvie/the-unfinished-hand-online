@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::store::{
     ITEM_COLUMNS, ITEM_INSERT, ITEM_RECORD, ITEM_SELECT, ItemDbRow, PgStore, i64_of, item_json,
-    time_ms, u8_of, u16_of, u64_of, uids,
+    time_ms, u8_of, u16_of, u64_of, uid_db, uid_of, uids,
 };
 use crate::app::{
     Expired, ListingRow, ListingView, MarketQuery, MarketSort, MarketStore, NewListing, NewMail,
@@ -100,7 +100,7 @@ impl MarketStore for PgStore {
         .map_err(DbError::from_sqlx)?;
         Ok(Some((
             u64_of(gold),
-            moved.into_iter().map(|(u,)| u64_of(u)).collect(),
+            moved.into_iter().map(|(u,)| uid_of(u)).collect(),
         )))
     }
 
@@ -196,7 +196,7 @@ impl MarketStore for PgStore {
         .bind(l.id)
         .bind(l.realm as i16)
         .bind(l.seller)
-        .bind(i64_of(l.item.uid))
+        .bind(uid_db(l.item.uid))
         .bind(i64_of(l.price))
         .bind(i64_of(l.fee))
         .bind(&l.item.base)
@@ -226,7 +226,7 @@ impl MarketStore for PgStore {
             id: r.id,
             realm: u16_of(r.realm),
             seller: r.seller,
-            item_uid: u64_of(r.item_uid),
+            item_uid: uid_of(r.item_uid),
             price: u64_of(r.price),
             status: ListingStatus::from_code(r.status).unwrap_or(ListingStatus::Cancelled),
             expires_at: r.expires_at,
@@ -260,7 +260,7 @@ impl MarketStore for PgStore {
         .fetch_optional(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
-        Ok(r.map(|(realm, uid)| (u16_of(realm), u64_of(uid))))
+        Ok(r.map(|(realm, uid)| (u16_of(realm), uid_of(uid))))
     }
 
     async fn expire_listings(
@@ -286,7 +286,7 @@ impl MarketStore for PgStore {
                 id,
                 realm: u16_of(realm),
                 seller,
-                item_uid: u64_of(uid),
+                item_uid: uid_of(uid),
             })
             .collect())
     }

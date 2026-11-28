@@ -140,6 +140,18 @@ cargo run -p rb_bin_game
 Then run `pnpm --filter web dev` in a third terminal and open <http://localhost:5173/?online>. A dev build also has
 a **Dev duel** button (two players, no bots). `bash scripts/test-stack.sh down` removes the containers.
 
+**MMO client (`?mmo`).** It needs more than the lines above (found in the [playtest](docs/playtest/README.md)):
+
+- `GAME_ZONES=1 GAME_DIRECTORY=redis` for the game server. With `GAME_ZONES=0` the zone socket is refused with
+  `FingerprintMismatch` and the hero never enters.
+- `AUTH_OTP_SECRET` (any long string) and a catch-all inbox such as Mailpit on SMTP 1025. Sign in with the real
+  e-mail code, not `AUTH_EMAIL_BYPASS`; read it from the inbox at <http://localhost:8025>.
+- **The worker**, `cargo run -p rb_bin_worker`: it sends the mail. Without it no code arrives.
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `APP_ENCRYPTION_KEY` (base64 of 32 bytes) for the admin API and its TOTP
+  (`/v1/admin/...`, GM commands).
+- If port 7001 is taken, run the API on another `PORT` and `PUBLIC_API_URL`, and open
+  `http://localhost:5173/?mmo&api=http://localhost:<port>/v1`.
+
 To run the production images instead, see [Run the stack locally](docs/deploy.md#run-the-stack-locally).
 
 ## Commands

@@ -64,10 +64,14 @@ float entMap(vec3 p0, out float mat) {
     float mound = sdEllipsoid(p0 - vec3(0.0, 0.0, 0.0), vec3(uBound.y * 0.5, 0.15, uBound.y * 0.5));
     ADD(mound, 2.0)
   }
-  ${selfGuard ? '' : `if (qGuard > 0.5) {
+  ${
+    selfGuard
+      ? ''
+      : `if (qGuard > 0.5) {
     float plate = sdRoundBox(p - vec3(0.0, uBound.x * 0.95, uBound.y * 0.62), vec3(uBound.y * 0.45, uBound.x * 0.75, 0.05), 0.03);
     ADD(plate, 1.0)
-  }`}
+  }`
+  }
   return d * 0.9;
 }
 void entSurf(vec3 p, float mat, inout Surf s) {
@@ -86,7 +90,11 @@ const figure = (id, y, r, body, detail = '', selfGuard = false) => FIGURES.push(
 
 // ---- families ------------------------------------------------------------------------------------------------
 
-figure('scrawlhorn', 0.6, 0.95, glsl`
+figure(
+  'scrawlhorn',
+  0.6,
+  0.95,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.62, -0.05), vec3(0.34, 0.3, 0.52)); mat = 0.0;
   vec3 hc = vec3(0.0, 0.68 - qLunge * 0.4, 0.58);
@@ -98,13 +106,19 @@ float body(vec3 p, out float mat) {
   ADD(sdCapsule(p, vec3(0.0, 0.7, -0.5), vec3(0.0, 0.86, -0.64), 0.03), 0.0)
   ADD(eyes(p, hc + vec3(0.0, 0.04, 0.17), 0.09, 0.028), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = max(scribble(q, 12.0, 0.7) * 0.6, scribble(q, 9.0, -0.6) * 0.35);
   if (mat > 0.5 && mat < 1.5) s.ink = rings(q.y * 1.0 + length(q.xz), 14.0) * 0.6;
-}`);
+}`,
+);
 
-figure('wickmoth', 0.85, 0.95, glsl`
+figure(
+  'wickmoth',
+  0.85,
+  0.95,
+  glsl`
 float body(vec3 p, out float mat) {
   float fl = sin(uTime * 16.0 + eLook.x * 9.0);
   p.y -= 0.3 * (1.0 - qUnder);
@@ -119,13 +133,19 @@ float body(vec3 p, out float mat) {
   ADD(eyes(p, vec3(0.0, 0.78, 0.3), 0.06, 0.03), 3.0)
   ADD(sdCapsule(m, vec3(0.06, 0.5, 0.05), vec3(0.14, 0.18, 0.14), 0.014), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat > 0.5 && mat < 1.5) { s.cover = 0.4; s.ink = rings(length(q.xz - vec2(0.1, 0.0)), 12.0) * 0.55; }
   if (mat < 0.5) s.ink = rings(q.z, 11.0) * 0.45;
-}`);
+}`,
+);
 
-figure('needlewife', 0.75, 1.0, glsl`
+figure(
+  'needlewife',
+  0.75,
+  1.0,
+  glsl`
 float body(vec3 p, out float mat) {
   p.z -= p.y * 0.14;
   float d = sdTaper(p, vec3(0.0, 0.02, 0.0), vec3(0.0, 0.95, 0.0), 0.3, 0.13); mat = 0.0;
@@ -137,12 +157,18 @@ float body(vec3 p, out float mat) {
   ADD(sdCapsule(p, vec3(0.2, 0.78, 0.38), vec3(0.2 + 0.05 * sin(uTime * 2.0), 0.4, 0.46), 0.008), 1.0)
   ADD(eyes(p, vec3(0.0, 1.15, 0.2), 0.045, 0.02), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = rings(atan(q.z, q.x), 4.0) * 0.5 + scribble(q, 10.0, 1.2) * 0.25;
-}`);
+}`,
+);
 
-figure('rubworm', 0.35, 0.85, glsl`
+figure(
+  'rubworm',
+  0.35,
+  0.85,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = 1e3; mat = 0.0;
   for (int i = 0; i < 5; i++) {
@@ -153,13 +179,19 @@ float body(vec3 p, out float mat) {
   ADD(sdCapsule(p, vec3(0.0, 0.3, 0.7), vec3(0.0, 0.3, 0.82), 0.17), 2.0)
   ADD(eyes(p, vec3(0.0, 0.42, 0.6), 0.1, 0.032), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = rings(q.z, 5.0) * 0.65;
   else if (mat > 1.5) { s.ink = scribble(q, 16.0, 0.3) * 0.4; }
-}`);
+}`,
+);
 
-figure('midge', 0.6, 0.6, glsl`
+figure(
+  'midge',
+  0.6,
+  0.6,
+  glsl`
 float body(vec3 p, out float mat) {
   float fl = sin(uTime * 22.0 + eLook.x * 11.0);
   p.y -= 0.12 * (1.0 - qUnder);
@@ -176,13 +208,19 @@ float body(vec3 p, out float mat) {
     ADD(sdCapsule(m, vec3(0.05, 0.62, z), vec3(0.14, 0.42, z + 0.07), 0.01), 3.0)
   }
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat > 0.5 && mat < 1.5) s.ink = rings(q.z, 18.0) * 0.8;
   if (mat > 1.5) s.cover = 0.3;
-}`);
+}`,
+);
 
-figure('mantlet', 0.75, 0.9, glsl`
+figure(
+  'mantlet',
+  0.75,
+  0.9,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = legs2(p, vec3(0.1, 0.45, 0.0), 0.42, 0.06); mat = 2.0;
   ADD(sdRoundBox(p - vec3(0.0, 0.72, 0.0), vec3(0.2, 0.27, 0.14), 0.06), 0.0)
@@ -194,7 +232,8 @@ float body(vec3 p, out float mat) {
   ADD(sdRoundBox((p - vec3(0.0, 0.72 + up, 0.34 + qGuard * 0.06)) / sc, vec3(0.32, 0.4, 0.04), 0.03) * sc, 1.0)
   ADD(eyes(p, vec3(0.0, 1.13, 0.14), 0.05, 0.022), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat > 0.5 && mat < 1.5) {
     vec2 u = abs(q.xy - vec2(0.0, 0.8));
@@ -203,11 +242,17 @@ void detail(vec3 q, float mat, inout Surf s) {
     s.ink = max(bord, cross * 0.6);
     s.cover = 0.9;
   }
-}`, true);
+}`,
+  true,
+);
 
 // ---- new bosses ------------------------------------------------------------------------------------------------
 
-figure('old_hog', 0.85, 1.4, glsl`
+figure(
+  'old_hog',
+  0.85,
+  1.4,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.82, -0.05), vec3(0.5, 0.46, 0.72)); mat = 0.0;
   vec3 hc = vec3(0.0, 0.78 - qLunge * 0.3, 0.74);
@@ -224,12 +269,18 @@ float body(vec3 p, out float mat) {
   ADD(legs4(p, 0.3, 0.55, 0.42, -0.45, 0.5, 0.1), 0.0)
   ADD(eyes(p, hc + vec3(0.0, 0.08, 0.28), 0.12, 0.035), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = max(scribble(q, 10.0, 0.5) * 0.7, scribble(q, 8.0, -0.8) * 0.5);
-}`);
+}`,
+);
 
-figure('amber_matron', 0.8, 1.45, glsl`
+figure(
+  'amber_matron',
+  0.8,
+  1.45,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.95, -0.5), vec3(0.55, 0.55, 0.8)); mat = 1.0;
   ADD(sdEllipsoid(p - vec3(0.0, 0.9, 0.25), vec3(0.3, 0.28, 0.3)), 0.0)
@@ -250,7 +301,8 @@ float body(vec3 p, out float mat) {
   }
   ADD(eyes(p, vec3(0.0, 1.05, 0.8), 0.08, 0.035), 4.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat > 0.5 && mat < 1.5) {
     vec2 v = voronoi(q.xz * 3.0 + q.y * 1.7);
@@ -259,9 +311,14 @@ void detail(vec3 q, float mat, inout Surf s) {
     s.albedo = mix(eColB, INK_BLACK, blob * 0.8);
     s.ink = penLine((v.x - 0.14) / 3.0) * 0.5;
   }
-}`);
+}`,
+);
 
-figure('hush_poser', 0.9, 1.0, glsl`
+figure(
+  'hush_poser',
+  0.9,
+  1.0,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdCylinder(p, 0.36, 0.05); mat = 2.0;
   float sw = ePose.w * 0.05 * sin(ePose.x);
@@ -275,13 +332,19 @@ float body(vec3 p, out float mat) {
   ADD(min(sdCapsule(p, vec3(-0.19, 1.2, 0.0), vec3(-0.42, 1.0, 0.04), 0.045),
           sdCapsule(p, vec3(-0.42, 1.0, 0.04), vec3(-0.2, 0.86, 0.06), 0.04)), 0.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) { s.cover = 0.55; s.ink = max(scribble(q, 7.0, 1.5) * 0.35, penLine(q.y - 1.0) * 0.6); }
   if (mat > 1.5 && q.y > 1.2) s.ink = penLine(q.y - 1.38) * step(abs(q.x - 0.02), 0.07) * 0.6;
-}`);
+}`,
+);
 
-figure('lantern_mother', 1.0, 1.4, glsl`
+figure(
+  'lantern_mother',
+  1.0,
+  1.4,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdTaper(p, vec3(0.0, 0.02, 0.0), vec3(0.0, 1.2, 0.0), 0.42, 0.17); mat = 0.0;
   ADD(sdConeUp(p - vec3(0.0, 1.12, 0.0), 0.22, 0.46), 1.0)
@@ -300,13 +363,19 @@ float body(vec3 p, out float mat) {
     ADD(length(p - vec3(0.58 * cos(a2), 1.15 + 0.1 * sin(a2 * 2.0), 0.58 * sin(a2))) - 0.07, 4.0)
   }
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = rings(atan(q.z, q.x), 5.0) * 0.5 + scribble(q, 9.0, 1.3) * 0.25;
   if (mat > 0.5 && mat < 1.5) s.ink = rings(q.y, 12.0) * 0.5;
-}`);
+}`,
+);
 
-figure('gall', 0.9, 1.35, glsl`
+figure(
+  'gall',
+  0.9,
+  1.35,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.7, 0.0), vec3(0.62, 0.5, 0.58)); mat = 0.0;
   vec3 m = vec3(abs(p.x), p.yz);
@@ -321,7 +390,8 @@ float body(vec3 p, out float mat) {
   ADD(sdRoundBox(p - vec3(0.8, 1.55 - sw, 0.6 + sw * 0.5), vec3(0.23, 0.17, 0.17), 0.03), 2.0)
   ADD(eyes(p, vec3(0.0, 1.26, 0.38), 0.08, 0.035), 4.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) {
     vec2 v = voronoi(q.xy * 3.5 + q.z * 2.0);
@@ -329,9 +399,14 @@ void detail(vec3 q, float mat, inout Surf s) {
     s.cover = mix(0.88, 0.5, smoothstep(0.13, 0.05, v.x));
   }
   if (mat > 1.5) s.ink = rings(q.y, 10.0) * 0.4;
-}`);
+}`,
+);
 
-figure('undermarker', 0.5, 1.5, glsl`
+figure(
+  'undermarker',
+  0.5,
+  1.5,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.52, -0.2), vec3(0.55, 0.46, 0.8)); mat = 0.0;
   ADD(sdTaper(p, vec3(0.0, 0.46, 0.5), vec3(0.0, 0.4, 1.08), 0.23, 0.035), 2.0)
@@ -345,13 +420,19 @@ float body(vec3 p, out float mat) {
   ADD(sdBox(p - vec3(0.0, 0.015, -1.35), vec3(0.14, 0.015, 1.0)), 3.0)
   ADD(eyes(p, vec3(0.0, 0.62, 0.52), 0.12, 0.03), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = max(scribble(q, 11.0, 0.9) * 0.6, rings(q.z, 6.0) * 0.25);
   if (mat > 1.5 && mat < 2.5) s.ink = penLine(fract(atan(q.z - 0.5, q.x) * 1.9) - 0.5) * 0.4;
-}`);
+}`,
+);
 
-figure('thread_widow', 0.6, 1.5, glsl`
+figure(
+  'thread_widow',
+  0.6,
+  1.5,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.72, -0.5), vec3(0.5, 0.46, 0.66)); mat = 0.0;
   ADD(sdEllipsoid(p - vec3(0.0, 0.66, 0.2), vec3(0.3, 0.25, 0.3)), 1.0)
@@ -371,16 +452,22 @@ float body(vec3 p, out float mat) {
   }
   ADD(sdCapsule(p, vec3(0.0, 0.5, -1.12), vec3(0.0, 0.0 + sin(uTime * 1.3) * 0.03, -1.55), 0.01), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) {
     float hg = penLine(abs(q.x) - 0.12 * abs(q.z + 0.5) * 1.6) * step(0.0, q.y - 0.7);
     s.ink = max(hg * 0.8, rings(q.z, 7.0) * 0.3);
     s.albedo = mix(eColA, eColC, smoothstep(0.1, 0.0, abs(q.x) - 0.1 * abs(q.z + 0.5)) * step(0.0, q.y - 0.8) * 0.0);
   }
-}`);
+}`,
+);
 
-figure('last_frame', 1.1, 1.6, glsl`
+figure(
+  'last_frame',
+  1.1,
+  1.6,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = legs2(p, vec3(0.26, 0.74, 0.0), 0.72, 0.12); mat = 0.0;
   float outer = sdRoundBox(p - vec3(0.0, 1.55, 0.0), vec3(0.72, 0.86, 0.12), 0.05);
@@ -394,7 +481,8 @@ float body(vec3 p, out float mat) {
   ADD(sdCapsule(m, vec3(0.78, 1.8, 0.0), vec3(0.98, 1.05 + lift, 0.3 + lift * 0.4), 0.09), 0.0)
   ADD(length(m - vec3(0.98, 0.92 + lift, 0.34 + lift * 0.4)) - 0.15, 1.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat > 0.5 && mat < 1.5) s.ink = max(penLine(max(abs(q.x) - 0.6, abs(q.y - 1.55) - 0.76)) * 0.8, rings(q.y + q.x, 6.0) * 0.2);
   if (mat > 1.5 && mat < 2.5) {
@@ -402,11 +490,17 @@ void detail(vec3 q, float mat, inout Surf s) {
     float hill = penLine(q.y - 1.5 - 0.1 * sin(q.x * 6.0)) * 0.7;
     s.ink = max(sky, hill); s.cover = 0.55;
   }
-}`, true);
+}`,
+  true,
+);
 
 // ---- the older bosses --------------------------------------------------------------------------------------------
 
-figure('inkwell', 1.0, 1.4, glsl`
+figure(
+  'inkwell',
+  1.0,
+  1.4,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.78, 0.0), vec3(0.7, 0.72, 0.7)); mat = 0.0;
   ADD(sdCylinder(p - vec3(0.0, 1.35, 0.0), 0.3, 0.3), 1.0)
@@ -420,16 +514,22 @@ float body(vec3 p, out float mat) {
   ADD(eyes(p, vec3(0.0, 1.0, 0.64), 0.2, 0.1), 4.0)
   ADD(eyes(p, vec3(0.0, 1.0, 0.72), 0.2, 0.045), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) {
     float lab = step(0.0, q.z) * smoothstep(0.55, 0.45, abs(q.x)) * step(abs(q.y - 0.65), 0.28);
     s.albedo = mix(eColA, P_CREAM, lab); s.cover = mix(0.85, 0.15, lab);
     s.ink = max(scribble(q, 12.0, 1.3) * 0.35, lab * rings(q.y, 20.0) * 0.5);
   }
-}`);
+}`,
+);
 
-figure('cellar_heart', 0.6, 0.9, glsl`
+figure(
+  'cellar_heart',
+  0.6,
+  0.9,
+  glsl`
 float body(vec3 p, out float mat) {
   float pu = 1.0 + 0.06 * sin(uTime * 5.0);
   vec3 q = p / pu;
@@ -442,12 +542,18 @@ float body(vec3 p, out float mat) {
   ADD(eyes(p, vec3(0.0, 0.8, 0.34), 0.0, 0.07), 4.0)
   ADD(eyes(p, vec3(0.0, 0.8, 0.4), 0.0, 0.032), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = max(scribble(q, 9.0, 1.0) * 0.6, penLine(abs(q.x) - 0.04 * sin(q.y * 9.0)) * 0.5);
-}`);
+}`,
+);
 
-figure('varnam_shroud', 0.85, 0.95, glsl`
+figure(
+  'varnam_shroud',
+  0.85,
+  0.95,
+  glsl`
 float body(vec3 p, out float mat) {
   float a = atan(p.z, p.x);
   float d = sdTaper(p, vec3(0.0, 0.0, 0.0), vec3(0.0, 1.5, 0.0), 0.6, 0.2); mat = 0.0;
@@ -460,7 +566,8 @@ float body(vec3 p, out float mat) {
   ADD(max(fr, -fi), 1.0)
   ADD(sdBox(p - vec3(0.0, 1.02, 0.39), vec3(0.17, 0.25, 0.01)), 2.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) { s.cover = 0.6; s.ink = max(rings(q.y + 0.1 * sin(atan(q.z, q.x) * 6.0), 8.0) * 0.4, scribble(q, 6.0, 1.5) * 0.3); }
   if (mat > 1.5) {
@@ -469,9 +576,14 @@ void detail(vec3 q, float mat, inout Surf s) {
     s.ink = max(eye, penLine(f.y + 0.07 + f.x * f.x * 2.0) * 0.5 * step(abs(f.x), 0.07));
     s.cover = 0.35;
   }
-}`);
+}`,
+);
 
-figure('pourer', 0.9, 1.2, glsl`
+figure(
+  'pourer',
+  0.9,
+  1.2,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.82, 0.0), vec3(0.55, 0.76, 0.5)); mat = 0.0;
   ADD(sdTaper(p, vec3(0.0, 1.45, 0.0), vec3(0.0, 1.8, 0.0), 0.24, 0.22), 0.0)
@@ -484,7 +596,8 @@ float body(vec3 p, out float mat) {
   ADD(eyes(p, vec3(0.0, 1.05, 0.46), 0.17, 0.065), 4.0)
   ADD(eyes(p, vec3(0.0, 1.05, 0.52), 0.17, 0.028), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) {
     float band = penLine(q.y - 0.55) + penLine(q.y - 1.35);
@@ -492,9 +605,14 @@ void detail(vec3 q, float mat, inout Surf s) {
     float mouth = penLine(q.y - 0.8 - 0.08 * q.x * q.x * 6.0) * step(abs(q.x), 0.18) * step(0.0, q.z);
     s.ink = max(s.ink, mouth);
   }
-}`);
+}`,
+);
 
-figure('gilt_kite', 0.9, 1.0, glsl`
+figure(
+  'gilt_kite',
+  0.9,
+  1.0,
+  glsl`
 float body(vec3 p, out float mat) {
   vec3 q = p - vec3(0.0, 1.05, 0.0);
   q.yz = rot2(-0.25) * q.yz;
@@ -510,12 +628,18 @@ float body(vec3 p, out float mat) {
   }
   ADD(eyes(q, vec3(0.0, 0.12, 0.03), 0.08, 0.03), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) { s.glow = 0.22; s.ink = max(rings(abs(q.x) + abs(q.y * 0.6), 9.0) * 0.45, 0.0); }
-}`);
+}`,
+);
 
-figure('blot_grandmother', 0.8, 1.2, glsl`
+figure(
+  'blot_grandmother',
+  0.8,
+  1.2,
+  glsl`
 float body(vec3 p, out float mat) {
   float w = 0.03 * sin(p.y * 9.0 + uTime * 2.0);
   float d = length(p - vec3(0.0, 0.55, 0.0)) - 0.62; mat = 0.0;
@@ -531,15 +655,21 @@ float body(vec3 p, out float mat) {
   }
   ADD(eyes(p, vec3(0.0, 1.1, 0.44), 0.13, 0.03), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) {
     s.ink = max(scribble(q, 8.0, 0.8) * 0.4, penLine(q.y - 0.95 - 0.1 * q.x * q.x * 4.0) * step(abs(q.x), 0.18) * step(0.0, q.z) * 0.8);
   }
   if (mat > 0.5) s.ink = rings(length(q.xz), 10.0) * 0.4;
-}`);
+}`,
+);
 
-figure('colossus', 1.1, 1.7, glsl`
+figure(
+  'colossus',
+  1.1,
+  1.7,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = legs2(p, vec3(0.3, 0.95, 0.0), 0.95, 0.2); mat = 0.0;
   ADD(sdRoundBox(p - vec3(0.0, 1.45, 0.0), vec3(0.5, 0.5, 0.3), 0.08), 0.0)
@@ -552,12 +682,18 @@ float body(vec3 p, out float mat) {
   ADD(abs(sdCapsule(m, vec3(0.7, 0.4, 0.0), vec3(0.74, 0.04, 0.0), 0.2)) - 0.012, 3.0)
   ADD(eyes(p, vec3(0.0, 2.1, 0.22), 0.07, 0.025), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = max(scribble(q, 8.0, 0.8) * 0.5, scribble(q, 6.0, -0.5) * 0.35);
-}`);
+}`,
+);
 
-figure('rasp_mother', 0.8, 1.1, glsl`
+figure(
+  'rasp_mother',
+  0.8,
+  1.1,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdTaper(p, vec3(0.0, 0.02, 0.0), vec3(0.0, 1.35, 0.0), 0.45, 0.15); mat = 0.0;
   p.z -= (p.y > 1.1 ? (p.y - 1.1) * 0.5 : 0.0);
@@ -572,12 +708,18 @@ float body(vec3 p, out float mat) {
     ADD(sdCapsule(m, vec3(0.3 + f * 0.05, 0.88, reach), vec3(0.3 + f * 0.065, 0.5, reach + 0.2), 0.014), 3.0)
   }
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = max(rings(atan(q.z, q.x), 5.0) * 0.45, scribble(q, 12.0, 1.2) * 0.35);
-}`);
+}`,
+);
 
-figure('pumice_gutter', 0.8, 1.3, glsl`
+figure(
+  'pumice_gutter',
+  0.8,
+  1.3,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.7, 0.0), vec3(0.75, 0.68, 0.68)); mat = 0.0;
   d += (vnoise3(p * 5.0) - 0.5) * 0.12;
@@ -590,7 +732,8 @@ float body(vec3 p, out float mat) {
   ADD(eyes(p, vec3(0.0, 0.95, 0.62), 0.2, 0.065), 3.0)
   ADD(eyes(p, vec3(0.0, 0.95, 0.66), 0.2, 0.025), 4.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) {
     vec2 v = voronoi(q.xy * 6.0 + q.z * 3.0);
@@ -598,9 +741,14 @@ void detail(vec3 q, float mat, inout Surf s) {
     s.cover = mix(0.86, 0.3, pore); s.ink = penLine((v.x - 0.2) / 6.0) * 0.7;
   }
   if (mat > 1.5) s.ink = rings(q.y, 12.0) * 0.5;
-}`);
+}`,
+);
 
-figure('study_flood', 0.75, 1.3, glsl`
+figure(
+  'study_flood',
+  0.75,
+  1.3,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdEllipsoid(p - vec3(0.0, 0.7, -0.1), vec3(0.82, 0.7, 0.5)); mat = 0.0;
   d = max(d, -sdEllipsoid(p - vec3(0.0, 0.85 + 0.06 * sin(uTime * 2.0), 0.5), vec3(0.95, 0.55, 0.42)));
@@ -611,13 +759,19 @@ float body(vec3 p, out float mat) {
   }
   ADD(eyes(p, vec3(0.0, 0.72, 0.28), 0.18, 0.045), 4.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = rings(q.y + 0.07 * sin(q.x * 6.0 + uTime * 1.5), 9.0) * 0.6;
   if (mat > 0.5 && mat < 1.5) s.ink = rings(length(q.xz), 8.0) * 0.5;
-}`);
+}`,
+);
 
-figure('study_fire', 0.8, 1.0, glsl`
+figure(
+  'study_fire',
+  0.8,
+  1.0,
+  glsl`
 float body(vec3 p, out float mat) {
   p.x += sin(uTime * 6.0 + p.y * 4.0) * 0.05 * p.y;
   float d = sdTaper(p, vec3(0.0, 0.1, 0.0), vec3(0.0, 0.72, 0.0), 0.5, 0.3); mat = 0.0;
@@ -632,12 +786,18 @@ float body(vec3 p, out float mat) {
     ADD(length(p - vec3(0.4 * sin(f * 2.3), 0.9 + t * 1.2, 0.4 * cos(f * 2.3))) - 0.04 * (1.0 - t), 4.0)
   }
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) { s.glow = 0.3; s.ink = scribble(q, 10.0, 1.5) * 0.55; }
-}`);
+}`,
+);
 
-figure('study_grief', 0.8, 1.0, glsl`
+figure(
+  'study_grief',
+  0.8,
+  1.0,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdTaper(p, vec3(0.0, 0.02, 0.0), vec3(0.0, 1.3, 0.05), 0.36, 0.14); mat = 0.0;
   ADD(length(p - vec3(0.0, 1.4, 0.14)) - 0.13, 2.0)
@@ -650,13 +810,19 @@ float body(vec3 p, out float mat) {
     ADD(length(p - vec3(0.05 * (float(k) - 1.0), 1.32 - t * 0.9, 0.27)) - 0.028 * (1.0 - t * 0.5), 4.0)
   }
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) s.ink = max(rings(atan(q.z, q.x), 3.0) * 0.4, scribble(q, 7.0, 1.4) * 0.3);
   if (mat > 0.5 && mat < 1.5) { s.cover = 0.5; s.ink = rings(q.x + 0.1 * sin(q.y * 6.0), 12.0) * 0.45; }
-}`);
+}`,
+);
 
-figure('study_road', 0.9, 1.1, glsl`
+figure(
+  'study_road',
+  0.9,
+  1.1,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = legs2(p, vec3(0.14, 0.58, 0.0), 0.56, 0.065); mat = 3.0;
   ADD(sdCapsule(p, vec3(0.0, 0.5, 0.0), vec3(0.0, 1.62, 0.0), 0.1), 3.0)
@@ -666,7 +832,8 @@ float body(vec3 p, out float mat) {
   ADD(length(p - vec3(0.0, 1.78, 0.0)) - 0.15, 4.0)
   ADD(eyes(p, vec3(0.0, 1.78, 0.13), 0.06, 0.028), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat > 0.5 && mat < 1.5) {
     s.albedo = mix(eColB, INK_DARK, 0.3);
@@ -674,9 +841,14 @@ void detail(vec3 q, float mat, inout Surf s) {
     s.albedo = mix(s.albedo, P_CREAM, dash); s.ink = rings(length(q.xz), 7.0) * 0.3;
   }
   if (mat < 0.5) s.ink = penLine(abs(fract(q.x * 6.0) - 0.5) / 6.0) * 0.5;
-}`);
+}`,
+);
 
-figure('study_pumice', 0.9, 1.2, glsl`
+figure(
+  'study_pumice',
+  0.9,
+  1.2,
+  glsl`
 float body(vec3 p, out float mat) {
   float d = sdCapsule(p, vec3(0.0, 0.35, 0.0), vec3(0.0, 1.3, 0.0), 0.4); mat = 0.0;
   d = smin(d, sdEllipsoid(p - vec3(0.0, 1.5, 0.06), vec3(0.4, 0.34, 0.42)), 0.15);
@@ -687,7 +859,8 @@ float body(vec3 p, out float mat) {
   ADD(sdCapsule(m, vec3(0.34, 1.0, 0.1), vec3(0.5, 0.45, 0.3 + qLunge * 1.6), 0.09), 0.0)
   ADD(eyes(p, vec3(0.0, 1.0, 0.38), 0.14, 0.04), 3.0)
   return d;
-}`, glsl`
+}`,
+  glsl`
 void detail(vec3 q, float mat, inout Surf s) {
   if (mat < 0.5) {
     vec2 f = q.xy * vec2(1.0, 0.8) - vec2(0.0, 0.7);
@@ -696,7 +869,8 @@ void detail(vec3 q, float mat, inout Surf s) {
     vec2 v = voronoi(q.xy * 7.0 + q.z * 3.0);
     s.cover = mix(0.88, 0.45, smoothstep(0.14, 0.06, v.x));
   }
-}`);
+}`,
+);
 
 for (const f of FIGURES) {
   registerArchetype({

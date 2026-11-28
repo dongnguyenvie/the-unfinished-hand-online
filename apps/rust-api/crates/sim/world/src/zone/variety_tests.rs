@@ -118,7 +118,7 @@ impl Arena {
 
 fn dist(w: &ZoneWorld, m: usize, x: f32, z: f32) -> f32 {
     let p = w.monsters.pos[m];
-    ((p.x - x).powi(2) + (p.z - z).powi(2)).sqrt()
+    rb_sim_math::sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z))
 }
 
 #[test]
@@ -167,7 +167,10 @@ fn bulwark_blocks_the_front_and_not_the_back() {
     assert!(front < 30.0, "front blow {front} is blocked");
     // Walk the avatar round to its back.
     let p = s.w.monsters.pos[m];
-    let (bx, bz) = (p.x + p.yaw.sin() * 3.0, p.z - p.yaw.cos() * 3.0);
+    let (bx, bz) = (
+        p.x + rb_sim_math::sin(p.yaw) * 3.0,
+        p.z - rb_sim_math::cos(p.yaw) * 3.0,
+    );
     let v = &mut s.w.avatars.mv[usize::from(s.a)];
     v.x = bx;
     v.z = bz;

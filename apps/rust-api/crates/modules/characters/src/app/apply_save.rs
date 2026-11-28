@@ -133,7 +133,10 @@ impl UseCases {
             return Ok(SaveOutcome::Waiting);
         }
         let mut why = None;
-        if cur_a != cur_b {
+        if la.realm != lb.realm {
+            // M16: realms never meet, so no node builds this pair (they share no instance).
+            why = Some("realm_mismatch".to_owned());
+        } else if cur_a != cur_b {
             // A later save of one side landed first: `requires_seq` forbids that, so this
             // pair was not built by a node.
             why = Some("pair_split".to_owned());

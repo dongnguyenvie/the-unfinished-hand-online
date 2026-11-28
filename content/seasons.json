@@ -1,0 +1,24 @@
+[
+  {
+    "id": "season_embers",
+    "number": 1,
+    "starts": "2027-01-04T00:00:00Z",
+    "ends": "2027-04-05T00:00:00Z",
+    "journey": [
+      { "id": "reach_20", "goal": { "level": 20 }, "gold": 500 },
+      { "id": "reach_40", "goal": { "level": 40 }, "gold": 2000 },
+      { "id": "tier_2", "goal": { "world_tier": 2 }, "gold": 1500 },
+      { "id": "tier_3", "goal": { "world_tier": 3 }, "gold": 4000 },
+      { "id": "mastery_10", "goal": { "mastery": 10 }, "gold": 3000 },
+      { "id": "keystone_5", "goal": { "keystone": 5 }, "gold": 2500 },
+      { "id": "keystone_15", "goal": { "keystone": 15 }, "title": "ember_pathfinder" }
+    ],
+    "ladder": [
+      { "board": "level_race", "top": 10, "title": "ember_racer" },
+      { "board": "rift_solo", "top": 10, "title": "ember_riftwalker" },
+      { "board": "rift_party", "top": 10, "title": "ember_riftband" },
+      { "board": "mastery", "top": 10, "title": "ember_scholar" }
+    ],
+    "cup_title": "ember_cup"
+  }
+]

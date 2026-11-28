@@ -66,7 +66,8 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
   const act = Math.round(num('act', 0));
   const ents: PencilEntity[] = [];
   const labels: HTMLDivElement[] = [];
-  hudRoot.style.cssText = 'position:fixed;inset:0;pointer-events:none;font:700 15px "Patrick Hand",sans-serif;color:#2b2a33';
+  hudRoot.style.cssText =
+    'position:fixed;inset:0;pointer-events:none;font:700 15px "Patrick Hand",sans-serif;color:#2b2a33';
   picked.forEach((p, i) => {
     const look = creatureFromRow(p.key, p.row);
     const e = makeEntity('monster', look.archetype);
