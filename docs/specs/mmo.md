@@ -406,6 +406,11 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   Postgres; batched items upsert (`UNNEST`) keeps it to ~6 statements per save.
 - The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
   counts `zone_save_deferred_total`; a defer of more than 5 s is a warn.
+- A full effect queue loses no save. Filling a record moves the rows that travel once (ledger, market, mail
+  claims, gold flows, kills, cup points) out of the room, so the shard holds a refused record until it is sent and
+  sends no other zone effect before it (counted in `zone_save_deferred_total`). A closed room stays on its shard
+  until its effects are out. At shutdown the shard waits for the queue; without a pooled record the room goes back
+  with its saves still queued and the side runtime writes them.
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
   one transaction, so an item can never be in both or neither. Both rows are locked in id order; a stale epoch on
   either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing

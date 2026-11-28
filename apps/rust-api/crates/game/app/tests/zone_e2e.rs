@@ -46,6 +46,7 @@ const ZONE_MODE: u16 = 5;
 const INSTANCE: [u8; 16] = [0x5A; 16];
 /// `ow:1:0`, channel 1: east of `ow:0:0`.
 const INSTANCE_EAST: [u8; 16] = [0x5B; 16];
+const RING_1_LEVEL: u16 = 10;
 const CHARACTER: &str = "00000000-0000-4000-8000-0000000000c1";
 const USER: &str = "00000000-0000-4000-8000-0000000000a1";
 
@@ -784,6 +785,9 @@ fn gate_transfer_round_trip_and_drain() {
     let (gx, gz) = east_gate_approach();
 
     let mut first = new_character(1);
+    // The level ring 1 opens at (`min_level` of `ow:1:0`).
+    first.state.level = RING_1_LEVEL;
+    first.account_max_level = RING_1_LEVEL;
     first.state.pos_x = gx;
     first.state.pos_z = gz;
     first.items.push(sword(11));
@@ -816,7 +820,7 @@ fn gate_transfer_round_trip_and_drain() {
     assert_eq!(t.from_zone, "ow:0:0");
     assert_eq!(t.kind, 0);
     assert_eq!(t.skip_instance, None);
-    assert_eq!(t.min_level, 1, "ring 1 opens at level 1");
+    assert_eq!(t.min_level, RING_1_LEVEL, "ring 1 opens at level 10");
     let ZoneEntryDto::Point { x: ex, z: ez } = t.entry else {
         panic!("a gate enters at a point, got {:?}", t.entry);
     };
