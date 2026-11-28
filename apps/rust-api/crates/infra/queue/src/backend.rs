@@ -11,6 +11,15 @@ use crate::job::{Envelope, HandlerOptions, JobError};
 use crate::registry::{JobRegistry, ScheduleEntry};
 use crate::{BoxFuture, QueueError, WorkerConfig};
 
+/// Aborts the task when dropped: a dropped `JoinHandle` alone detaches it.
+struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// How an enqueue dedupes on its id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Dedupe {
@@ -93,9 +102,11 @@ impl Dispatcher {
             Some(reg) => {
                 let opts = reg.opts;
                 let fut = (reg.handler)(env.job());
-                // A spawned task turns a panic into an error instead of killing the worker.
-                let run = tokio::spawn(tokio::time::timeout(opts.timeout, fut));
-                let outcome = match run.await {
+                // A spawned task turns a panic into an error instead of killing the worker. It is
+                // aborted with this dispatch: a worker that cancels its running jobs at shutdown
+                // must not leave their handlers running (holding database connections) behind.
+                let mut run = AbortOnDrop(tokio::spawn(tokio::time::timeout(opts.timeout, fut)));
+                let outcome = match (&mut run.0).await {
                     Ok(Ok(res)) => res,
                     Ok(Err(_)) => Err(JobError::retry(format!(
                         "timed out after {:?}",
