@@ -38,6 +38,8 @@ function startWorker<H extends WorkerSide>(
         onNet?.(m.info);
       } else if (m.t === 'zone-owner') {
         zoneCb?.onOwner?.(m.words);
+      } else if (m.t === 'zone-gear') {
+        zoneCb?.onGear?.(m.words, m.items);
       } else if (m.t === 'zone-events') {
         zoneCb?.onEvents?.(m.words, m.count);
       } else if (m.t === 'zone-info') {

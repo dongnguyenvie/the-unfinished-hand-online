@@ -10,6 +10,7 @@ mod delta;
 mod encoder;
 mod entity;
 mod events;
+mod gear;
 mod info;
 mod msg;
 mod owner;
@@ -28,6 +29,12 @@ pub use entity::{
 pub use events::{
     EVENT_BYTES, NO_WIRE, Scope, WireEvent, ZoneEventsReader, ZoneEventsWriter, event_scope,
 };
+pub use gear::{
+    BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_COUNTS_PER_MSG, GEAR_ITEMS_PER_MSG, GEAR_MAX,
+    GEAR_RANKS, GEAR_SLOTS, GearProgress, GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS,
+    SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP, SLOT_SHOP, counts_of, gear_sections, item_at, item_block,
+    item_flags, own_slot,
+};
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
@@ -45,7 +52,7 @@ pub use replica::{INTERP_TICKS, ZReplica, ZView};
 pub const ZONE_PROTO_VERSION: u16 = 2;
 /// The zone wire layout (tags, records, field widths, flag bits, event kinds). Bump with any
 /// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0005;
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0006;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

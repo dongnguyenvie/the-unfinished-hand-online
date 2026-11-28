@@ -5,6 +5,7 @@
 //! (say, yell) from P14.
 
 mod config;
+mod gear;
 mod net;
 mod record;
 mod room;

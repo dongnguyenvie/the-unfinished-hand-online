@@ -99,7 +99,12 @@ fn run() -> Result<(), Vec<String>> {
             text::bundle(&merged.text).as_bytes(),
         ))?;
     }
-    let ids = ts::emit(&loaded.keys, decoded.hash, CONTENT_FORMAT_VERSION);
+    let ids = ts::emit(
+        &loaded.keys,
+        &decoded.db,
+        decoded.hash,
+        CONTENT_FORMAT_VERSION,
+    );
     one(write_if_changed(
         &args.out_ts.join("content-ids.ts"),
         ids.as_bytes(),

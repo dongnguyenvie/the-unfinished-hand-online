@@ -26,7 +26,20 @@ export type ZoneAction =
   /** A chat line (§11.1). `channel` is the `ChatChannel` number; `target` is the whisper
    *  target's character id. */
   | { kind: 'chat'; channel: number; target: string | null; text: string }
-  | { kind: 'info'; id: number };
+  | { kind: 'info'; id: number }
+  /** Inventory (P29): 0 equip, 1 unequip, 2 move, 3 sort, 4 junk, 5 discard (`ZoneSim::zone_inventory`). */
+  | { kind: 'inventory'; op: number; a: number; b: number }
+  /** Vendor at `npc` (wire id) (P29), `ZoneSim::zone_vendor`. */
+  | { kind: 'vendor'; npc: number; op: number; a: number }
+  /** Crafting at `npc` (P29), `ZoneSim::zone_craft`. */
+  | { kind: 'craft'; npc: number; op: number; a: number; b: number; c: number }
+  /** Opens the vendor stock in the gear stream (0xFFFF closes). */
+  | { kind: 'shop'; npc: number }
+  /** Progression (P17), `ZoneSim::zone_progress`. */
+  | { kind: 'progress'; op: number; a: number; b: number }
+  /** Market (P21): `id` is the listing's uuid as four LE words. */
+  | { kind: 'market'; op: number; npc: number; a: number; price: number; id: readonly [number, number, number, number] }
+  | { kind: 'mailTake'; npc: number; id: readonly [number, number, number, number] };
 
 export type ToWorker =
   | {
@@ -60,6 +73,7 @@ export type FromWorker =
   | { t: 'epoch'; epochMs: number; epochTick: number }
   | { t: 'net'; info: NetInfo }
   | { t: 'zone-owner'; words: Uint32Array }
+  | { t: 'zone-gear'; words: Uint32Array; items: Uint8Array }
   | { t: 'zone-events'; words: Uint32Array; count: number }
   | { t: 'zone-info'; id: number; words: Uint32Array }
   | { t: 'zone-chat'; line: ZoneChatLine }

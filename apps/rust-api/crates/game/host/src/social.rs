@@ -30,6 +30,8 @@ use unicode_normalization::UnicodeNormalization;
 use crate::ports::{BusChat, ChatLogLine, SocialEvent, SocialProviders, SocialTopic};
 use crate::state::HostState;
 
+/// The tag of the marker frame that tells a client an invite arrived (a control character: no player can type it).
+pub const INVITE_TAG: &str = "\u{1}invite";
 /// The `chat.log` batch period (§11.1).
 pub const CHAT_LOG_EVERY: Duration = Duration::from_secs(2);
 /// A lost subscription is tried again after this.
@@ -405,8 +407,31 @@ impl SocialHub {
                     members,
                 },
             ) => self.guild_changed(host, &guild_id, version, tag, &members),
+            (SocialTopic::Whisper(id), SocialEvent::Invite) => self.invite_in(id),
             (topic, SocialEvent::Chat(c)) => self.chat_in(host, topic, &c),
             _ => {}
+        }
+    }
+
+    /// An invite arrived for character `id`: a marker frame (a system line tagged [`INVITE_TAG`], no text) tells its
+    /// session to read the social overview. The client does not show it.
+    fn invite_in(&self, id: &str) {
+        let marker = BusChat {
+            channel: ChatChannel::System,
+            from_character: String::new(),
+            from: String::new(),
+            guild_tag: INVITE_TAG.to_owned(),
+            text: String::new(),
+            to: None,
+        };
+        let Some(frame) = chat_frame(&marker) else {
+            return;
+        };
+        let hub = self.hub();
+        if let Some(m) = hub.members.values().find(|m| m.id == id)
+            && let Some((_, tx)) = m.session.as_ref()
+        {
+            let _ = tx.try_send(frame);
         }
     }
 

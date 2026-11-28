@@ -1,0 +1,516 @@
+//! `OwnerGear` (S→C, `docs/specs/mmo.md` §9.1, P29): the private goods of the client's own avatar
+//! that do not fit `OwnerState`: bag, worn gear, buy-back, the open vendor's stock, material and
+//! gem counts, attributes and mastery ranks. It is sent only when something changed (the room
+//! compares against what the session was last sent), a few items per message.
+//!
+//! `tag · tick u32 · sections u8 · sections…`. An item is a fixed [`ITEM_BYTES`] block (byte 0 bit 0
+//! is "present"; an empty slot is sent as its index and one zero byte) so the client keeps the
+//! bytes as they come and the web reads them with a `DataView`: no decoding allocates.
+
+use rb_sim_content::ContentDb;
+use rb_sim_content::world::MAX_MASTERY_NODES;
+use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::rpg::inventory::{
+    BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, GEM_CAP, Inventory, MATERIAL_CAP,
+};
+use rb_sim_world::rpg::items::{
+    ItemInstance, MAX_DURABILITY, MAX_SOCKETS, affix_value, aspect_value,
+};
+
+use crate::error::{DecodeError, EncodeError};
+use crate::msg::MsgTag;
+
+/// Bytes of one item block.
+pub const ITEM_BYTES: usize = 96;
+/// Slot numbers of the item table: the bag, then worn gear, buy-back and the open stock.
+pub const SLOT_BAG: usize = 0;
+pub const SLOT_EQUIP: usize = BAG_SIZE;
+pub const SLOT_BUYBACK: usize = SLOT_EQUIP + EQUIP_SLOT_COUNT;
+pub const BUYBACK_SLOTS: usize = 12;
+pub const SLOT_SHOP: usize = 64;
+pub const SHOP_SLOTS: usize = 16;
+pub const GEAR_SLOTS: usize = SLOT_SHOP + SHOP_SLOTS;
+/// Items in one message.
+pub const GEAR_ITEMS_PER_MSG: usize = 8;
+/// Count entries (`kind u8 · index u8 · count u32`) in one message.
+pub const GEAR_COUNTS_PER_MSG: usize = 24;
+/// Material counts, then gem counts.
+pub const COUNT_SLOTS: usize = MATERIAL_CAP + GEM_CAP;
+const COUNT_BYTES: usize = 6;
+/// Attributes, stat points left, mastery level (u16 each), then one rank per mastery node.
+const PROGRESS_BYTES: usize = 4 * 2 + 2 + 2 + MAX_MASTERY_NODES;
+pub const GEAR_MAX: usize = 6
+    + 1
+    + GEAR_ITEMS_PER_MSG * (1 + ITEM_BYTES)
+    + 1
+    + GEAR_COUNTS_PER_MSG * COUNT_BYTES
+    + PROGRESS_BYTES
+    + 16;
+
+pub mod gear_sections {
+    pub const ITEMS: u8 = 1 << 0;
+    pub const COUNTS: u8 = 1 << 1;
+    pub const PROGRESS: u8 = 1 << 2;
+    pub const ALL: u8 = ITEMS | COUNTS | PROGRESS;
+}
+
+/// Byte offsets inside an item block (the web reads the same, `packages/sim-wasm/src/api.ts`).
+pub mod item_at {
+    pub const FLAGS: usize = 0;
+    pub const RARITY: usize = 1;
+    pub const QUALITY: usize = 2;
+    pub const UPGRADE: usize = 3;
+    pub const UID: usize = 4;
+    pub const BASE: usize = 12;
+    pub const ILVL: usize = 14;
+    pub const DURABILITY: usize = 16;
+    pub const SOCKET_COUNT: usize = 17;
+    pub const AFFIX_LEN: usize = 18;
+    pub const REROLL_SLOT: usize = 19;
+    pub const ASPECT: usize = 20;
+    pub const ASPECT_ROLL: usize = 22;
+    pub const ASPECT_VALUE: usize = 24;
+    pub const UNIQUE: usize = 28;
+    pub const CLASS: usize = 30;
+    /// Four affixes of 10 bytes: `id u16 · roll u16 · flags u8 · pad u8 · value f32`.
+    pub const AFFIXES: usize = 32;
+    pub const AFFIX_BYTES: usize = 10;
+    /// Three gems, `u16` each, [`super::NONE16`] for an empty socket.
+    pub const GEMS: usize = 72;
+    pub const RARE_NAME: usize = 78;
+    pub const REROLL_COUNT: usize = 82;
+    pub const ASPECT_FORMAT: usize = 83;
+    /// The vendor's price (stock) or what it pays (own items); the repair price.
+    pub const PRICE: usize = 84;
+    pub const REPAIR: usize = 88;
+    pub const POWER_ROLL: usize = 92;
+}
+
+/// `ITEM flags`.
+pub mod item_flags {
+    pub const PRESENT: u8 = 1 << 0;
+    pub const JUNK: u8 = 1 << 1;
+    pub const BOUND: u8 = 1 << 2;
+    pub const FRESH: u8 = 1 << 3;
+    /// A stock item already bought today.
+    pub const BOUGHT: u8 = 1 << 4;
+    pub const ASPECT: u8 = 1 << 5;
+    pub const UNIQUE: u8 = 1 << 6;
+    pub const CLASS: u8 = 1 << 7;
+}
+
+pub const NONE16: u16 = 0xFFFF;
+
+/// One item block; all zero is an empty slot.
+/// Mastery nodes a progress block carries.
+pub const GEAR_RANKS: usize = MAX_MASTERY_NODES;
+pub type ItemBlock = [u8; ITEM_BYTES];
+pub const EMPTY_ITEM: ItemBlock = [0; ITEM_BYTES];
+
+#[inline]
+fn put16(b: &mut ItemBlock, at: usize, v: u16) {
+    b[at..at + 2].copy_from_slice(&v.to_le_bytes());
+}
+#[inline]
+fn put32(b: &mut ItemBlock, at: usize, v: u32) {
+    b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+}
+
+/// The block of `it`, with the prices the caller computed.
+pub fn item_block(
+    db: &ContentDb,
+    it: &ItemInstance,
+    price: u32,
+    repair: u32,
+    bought: bool,
+) -> ItemBlock {
+    use item_at as at;
+    let mut b = EMPTY_ITEM;
+    let mut f = item_flags::PRESENT;
+    if it.junk {
+        f |= item_flags::JUNK;
+    }
+    if it.bound {
+        f |= item_flags::BOUND;
+    }
+    if it.fresh {
+        f |= item_flags::FRESH;
+    }
+    if bought {
+        f |= item_flags::BOUGHT;
+    }
+    b[at::RARITY] = it.rarity as u8;
+    b[at::QUALITY] = it.quality as u8;
+    b[at::UPGRADE] = it.upgrade;
+    b[at::UID..at::UID + 8].copy_from_slice(&it.uid.to_le_bytes());
+    put16(&mut b, at::BASE, it.base.0);
+    put16(&mut b, at::ILVL, it.ilvl);
+    b[at::DURABILITY] = it.durability.min(MAX_DURABILITY);
+    b[at::SOCKET_COUNT] = it.socket_count.min(MAX_SOCKETS as u8);
+    let affixes = it.affixes();
+    b[at::AFFIX_LEN] = affixes.len().min(4) as u8;
+    b[at::REROLL_SLOT] = it.reroll_slot.unwrap_or(0xFF);
+    put16(&mut b, at::ASPECT, NONE16);
+    if let Some(a) = it.aspect {
+        f |= item_flags::ASPECT;
+        put16(&mut b, at::ASPECT, a.id.0);
+        put16(&mut b, at::ASPECT_ROLL, a.roll);
+        if let Some(def) = db.aspects.get(a.id.index()) {
+            put32(
+                &mut b,
+                at::ASPECT_VALUE,
+                aspect_value(def.range, def.format, a.roll, it.ilvl).to_bits(),
+            );
+            b[at::ASPECT_FORMAT] = def.format as u8;
+        }
+    }
+    put16(&mut b, at::UNIQUE, NONE16);
+    if let Some(u) = it.unique {
+        f |= item_flags::UNIQUE;
+        put16(&mut b, at::UNIQUE, u.0);
+    }
+    put16(&mut b, at::CLASS, NONE16);
+    if let Some(c) = it.class_id {
+        f |= item_flags::CLASS;
+        put16(&mut b, at::CLASS, c.0);
+    }
+    for (i, a) in affixes.iter().take(4).enumerate() {
+        let o = at::AFFIXES + i * at::AFFIX_BYTES;
+        put16(&mut b, o, a.id.0);
+        put16(&mut b, o + 2, a.roll);
+        let (value, whole) = match db.affixes.get(a.id.index()) {
+            Some(def) => (affix_value(def, a.roll, it.ilvl, a.greater), def.whole),
+            None => (0.0, false),
+        };
+        b[o + 4] = u8::from(a.greater) | (u8::from(whole) << 1);
+        b[o + 6..o + 10].copy_from_slice(&value.to_bits().to_le_bytes());
+    }
+    for i in 0..MAX_SOCKETS {
+        let g = it.sockets[i].map_or(NONE16, |g| g.0);
+        put16(&mut b, at::GEMS + i * 2, g);
+    }
+    let (r0, r1) = it.rare_name.map_or((NONE16, NONE16), |[a, c]| (a, c));
+    put16(&mut b, at::RARE_NAME, r0);
+    put16(&mut b, at::RARE_NAME + 2, r1);
+    b[at::REROLL_COUNT] = it.reroll_count;
+    put32(&mut b, at::PRICE, price);
+    put32(&mut b, at::REPAIR, repair);
+    put16(&mut b, at::POWER_ROLL, it.power_roll);
+    b[at::FLAGS] = f;
+    b
+}
+
+/// Attributes, mastery and the counts of one avatar, as the client shows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GearProgress {
+    /// Might, grace, vigor, mind.
+    pub attrs: [u16; 4],
+    pub stat_points: u16,
+    pub mastery_level: u16,
+    pub ranks: [u8; MAX_MASTERY_NODES],
+}
+
+impl Default for GearProgress {
+    fn default() -> Self {
+        Self {
+            attrs: [0; 4],
+            stat_points: 0,
+            mastery_level: 0,
+            ranks: [0; MAX_MASTERY_NODES],
+        }
+    }
+}
+
+impl GearProgress {
+    pub fn of(sheet: &CharacterSheet) -> Self {
+        let a = sheet.attributes;
+        Self {
+            attrs: [a.might, a.grace, a.vigor, a.mind],
+            stat_points: sheet.stat_points,
+            mastery_level: sheet.mastery_level,
+            ranks: sheet.mastery.ranks,
+        }
+    }
+}
+
+/// The material and gem counts of `inv` in [`COUNT_SLOTS`] order.
+pub fn counts_of(inv: &Inventory, out: &mut [u32; COUNT_SLOTS]) {
+    out[..MATERIAL_CAP].copy_from_slice(&inv.materials);
+    out[MATERIAL_CAP..].copy_from_slice(&inv.gems);
+}
+
+/// The block of item table slot `slot` for `sheet`'s bag and worn gear, or `None` past them.
+pub fn own_slot(
+    db: &ContentDb,
+    sheet: &CharacterSheet,
+    slot: usize,
+    sell: impl Fn(&ItemInstance) -> u32,
+    repair: impl Fn(&ItemInstance) -> u32,
+) -> Option<ItemBlock> {
+    let it = if slot < SLOT_EQUIP {
+        sheet.inventory.bag[slot].as_ref()
+    } else {
+        sheet
+            .inventory
+            .equipment
+            .get(*EquipSlot::ALL.get(slot - SLOT_EQUIP)?)
+    };
+    Some(it.map_or(EMPTY_ITEM, |i| item_block(db, i, sell(i), repair(i), false)))
+}
+
+/// What a gear message sets; built by the room, applied by the client.
+pub struct GearWriter<'a> {
+    out: &'a mut [u8],
+    at: usize,
+    sections: u8,
+}
+
+impl<'a> GearWriter<'a> {
+    pub fn new(out: &'a mut [u8], tick: u32) -> Result<Self, EncodeError> {
+        if out.len() < 6 {
+            return Err(EncodeError::Overflow);
+        }
+        out[0] = MsgTag::OwnerGear as u8;
+        out[1..5].copy_from_slice(&tick.to_le_bytes());
+        out[5] = 0;
+        Ok(Self {
+            out,
+            at: 6,
+            sections: 0,
+        })
+    }
+
+    fn room(&self, n: usize) -> Result<(), EncodeError> {
+        if self.at + n > self.out.len() {
+            Err(EncodeError::Overflow)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// The items section: `(slot, block)` pairs (at most [`GEAR_ITEMS_PER_MSG`]).
+    pub fn items(&mut self, items: &[(u8, &ItemBlock)]) -> Result<(), EncodeError> {
+        if items.is_empty() {
+            return Ok(());
+        }
+        let n = items.len().min(GEAR_ITEMS_PER_MSG);
+        self.room(1 + n * (1 + ITEM_BYTES))?;
+        self.sections |= gear_sections::ITEMS;
+        self.out[self.at] = n as u8;
+        self.at += 1;
+        for (slot, b) in &items[..n] {
+            self.out[self.at] = *slot;
+            self.at += 1;
+            if b[item_at::FLAGS] & item_flags::PRESENT == 0 {
+                self.out[self.at] = 0;
+                self.at += 1;
+            } else {
+                self.out[self.at..self.at + ITEM_BYTES].copy_from_slice(&b[..]);
+                self.at += ITEM_BYTES;
+            }
+        }
+        Ok(())
+    }
+
+    /// The counts section: `(index in COUNT_SLOTS, count)`.
+    pub fn counts(&mut self, counts: &[(u8, u32)]) -> Result<(), EncodeError> {
+        if counts.is_empty() {
+            return Ok(());
+        }
+        let n = counts.len().min(GEAR_COUNTS_PER_MSG);
+        self.room(1 + n * 5)?;
+        self.sections |= gear_sections::COUNTS;
+        self.out[self.at] = n as u8;
+        self.at += 1;
+        for (i, c) in &counts[..n] {
+            self.out[self.at] = *i;
+            self.out[self.at + 1..self.at + 5].copy_from_slice(&c.to_le_bytes());
+            self.at += 5;
+        }
+        Ok(())
+    }
+
+    pub fn progress(&mut self, p: &GearProgress) -> Result<(), EncodeError> {
+        self.room(PROGRESS_BYTES)?;
+        self.sections |= gear_sections::PROGRESS;
+        for a in p.attrs {
+            self.out[self.at..self.at + 2].copy_from_slice(&a.to_le_bytes());
+            self.at += 2;
+        }
+        self.out[self.at..self.at + 2].copy_from_slice(&p.stat_points.to_le_bytes());
+        self.out[self.at + 2..self.at + 4].copy_from_slice(&p.mastery_level.to_le_bytes());
+        self.at += 4;
+        self.out[self.at..self.at + MAX_MASTERY_NODES].copy_from_slice(&p.ranks);
+        self.at += MAX_MASTERY_NODES;
+        Ok(())
+    }
+
+    /// The length of the message, or 0 when no section was written.
+    pub fn finish(self) -> usize {
+        if self.sections == 0 {
+            return 0;
+        }
+        self.out[5] = self.sections;
+        self.at
+    }
+}
+
+/// The client's copy of [`GearWriter`]'s messages. Fixed-size; `seq` counts applied messages.
+#[derive(Clone)]
+pub struct GearView {
+    pub items: [ItemBlock; GEAR_SLOTS],
+    pub counts: [u32; COUNT_SLOTS],
+    pub progress: GearProgress,
+    /// Applied messages (wraps).
+    pub seq: u32,
+    /// Bit `n` of `touched`: item slot `n` changed since the web last cleared it (`GEAR_SLOTS ≤ 128`).
+    pub touched: u128,
+}
+
+impl Default for GearView {
+    fn default() -> Self {
+        Self {
+            items: [EMPTY_ITEM; GEAR_SLOTS],
+            counts: [0; COUNT_SLOTS],
+            progress: GearProgress::default(),
+            seq: 0,
+            touched: 0,
+        }
+    }
+}
+
+impl GearView {
+    /// Applies a gear message; a bad message leaves the view as it was.
+    pub fn apply(&mut self, msg: &[u8]) -> Result<u8, DecodeError> {
+        if msg.len() > GEAR_MAX {
+            return Err(DecodeError::BadLength);
+        }
+        if msg.len() < 6 {
+            return Err(DecodeError::Truncated);
+        }
+        if msg[0] != MsgTag::OwnerGear as u8 {
+            return Err(DecodeError::BadTag);
+        }
+        let sections = msg[5];
+        if sections & !gear_sections::ALL != 0 {
+            return Err(DecodeError::BadValue);
+        }
+        let mut at = 6;
+        let take = |at: &mut usize, n: usize| -> Result<&[u8], DecodeError> {
+            let s = msg.get(*at..*at + n).ok_or(DecodeError::Truncated)?;
+            *at += n;
+            Ok(s)
+        };
+        // Validate first (and remember where each part is), then write.
+        let mut item_at_pos = [(0usize, 0u8, false); GEAR_ITEMS_PER_MSG];
+        let mut item_n = 0;
+        if sections & gear_sections::ITEMS != 0 {
+            let n = take(&mut at, 1)?[0] as usize;
+            if n > GEAR_ITEMS_PER_MSG {
+                return Err(DecodeError::BadValue);
+            }
+            for e in item_at_pos.iter_mut().take(n) {
+                let slot = take(&mut at, 1)?[0];
+                if slot as usize >= GEAR_SLOTS {
+                    return Err(DecodeError::BadValue);
+                }
+                let present = take(&mut at, 1)?[0] & item_flags::PRESENT != 0;
+                let start = at - 1;
+                if present {
+                    take(&mut at, ITEM_BYTES - 1)?;
+                }
+                *e = (start, slot, present);
+            }
+            item_n = n;
+        }
+        let mut count_pos = 0;
+        let mut count_n = 0;
+        if sections & gear_sections::COUNTS != 0 {
+            count_n = take(&mut at, 1)?[0] as usize;
+            if count_n > GEAR_COUNTS_PER_MSG {
+                return Err(DecodeError::BadValue);
+            }
+            count_pos = at;
+            for _ in 0..count_n {
+                let e = take(&mut at, 5)?;
+                if e[0] as usize >= COUNT_SLOTS {
+                    return Err(DecodeError::BadValue);
+                }
+            }
+        }
+        let mut prog_pos = 0;
+        if sections & gear_sections::PROGRESS != 0 {
+            prog_pos = at;
+            take(&mut at, PROGRESS_BYTES)?;
+        }
+        if at != msg.len() {
+            return Err(DecodeError::BadLength);
+        }
+        for &(start, slot, present) in &item_at_pos[..item_n] {
+            let b = &mut self.items[slot as usize];
+            if present {
+                b.copy_from_slice(&msg[start..start + ITEM_BYTES]);
+            } else {
+                *b = EMPTY_ITEM;
+            }
+            self.touched |= 1u128 << slot;
+        }
+        for i in 0..count_n {
+            let p = count_pos + i * 5;
+            self.counts[msg[p] as usize] =
+                u32::from_le_bytes([msg[p + 1], msg[p + 2], msg[p + 3], msg[p + 4]]);
+        }
+        if sections & gear_sections::PROGRESS != 0 {
+            let mut p = prog_pos;
+            let w = |p: &mut usize| {
+                let v = u16::from_le_bytes([msg[*p], msg[*p + 1]]);
+                *p += 2;
+                v
+            };
+            for a in &mut self.progress.attrs {
+                *a = w(&mut p);
+            }
+            self.progress.stat_points = w(&mut p);
+            self.progress.mastery_level = w(&mut p);
+            self.progress
+                .ranks
+                .copy_from_slice(&msg[p..p + MAX_MASTERY_NODES]);
+        }
+        self.seq = self.seq.wrapping_add(1);
+        Ok(sections)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the room writes, the client reads: every section, at the size `GEAR_MAX` allows.
+    #[test]
+    fn writer_and_view_agree() {
+        let mut item = EMPTY_ITEM;
+        item[item_at::FLAGS] = item_flags::PRESENT;
+        let mut progress = GearProgress {
+            attrs: [1, 2, 3, 4],
+            stat_points: 5,
+            mastery_level: 6,
+            ..GearProgress::default()
+        };
+        progress.ranks[63] = 7;
+        let mut buf = [0u8; GEAR_MAX];
+        let mut w = GearWriter::new(&mut buf, 9).expect("header");
+        w.items(&[(34, &item)]).expect("items");
+        w.counts(&[(9, 3)]).expect("counts");
+        w.progress(&progress).expect("progress");
+        let n = w.finish();
+        assert!(n > 0 && n <= GEAR_MAX);
+        let mut view = GearView::default();
+        view.apply(&buf[..n]).expect("apply");
+        assert_eq!(view.seq, 1);
+        assert_eq!(view.touched, 1u128 << 34);
+        assert_eq!(view.counts[9], 3);
+        assert_eq!(view.progress.attrs, [1, 2, 3, 4]);
+        assert_eq!(view.progress.mastery_level, 6);
+        assert_eq!(view.progress.ranks[63], 7);
+    }
+}

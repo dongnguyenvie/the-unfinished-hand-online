@@ -1,5 +1,23 @@
 # Decisions
 
+## MMO phase P29: economy UI
+
+- **One PR.** The wire work (`OwnerGear`, calls through wasm and the engine) is in its own first commits, the UI and
+  the P30 follow-ups come after. Splitting would have left a server message with no reader.
+- **`OwnerGear` (tag 0x47) is sent on change only.** The room's `GearSync` compares the avatar's gear sequence and
+  touched bits; the engine posts `zone-gear` to the page only when they move. Layout: tag, tick, section mask, then
+  items (slot + 96-byte block), counts, progress. No allocation on the hot path. Progress is 76 bytes (8 attributes,
+  stat points, mastery level as u16, one rank byte per mastery node); an earlier constant said 74, `apply` returned
+  `BadLength` and the client never got its gear. `writer_and_view_agree` in `netcode/src/zone/gear.rs` round-trips it.
+- **Invite push.** The host sends a marker chat frame (`guild_tag "\u{1}invite"`, empty text) when an invite arrives;
+  the client fetches the list on it. Polling stays only as a 30 s fallback. Party and guild invites got decline routes.
+- **Content ids for the UI.** `content_gen` also writes `NPC_ROLE` and `MASTERY_NODE_INFO` to `content-ids.ts`, so the
+  client knows which NPC opens which panel without a content table.
+- **Tier field is minimal.** A read-only world tier line in the character panel; no statue (P24 runs elsewhere).
+- **Not built:** ladders (no endpoint exists), training-spot marks, and a surface for rejected actions: the zone
+  answers a refused vendor, craft or market op with an `OpResult` event, and the UI shows nothing for it yet.
+
+
 
 Content only, from `docs/story/saga.md` and `docs/story/quests/*`: the tutorial chain, chapter 1 to the Mending,
 m3.01, the Long Walk, Hearthmere's side quests and the first two steps of the Under chain.

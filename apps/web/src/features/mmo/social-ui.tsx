@@ -274,6 +274,9 @@ function InviteNotice({ s, invite }: { s: Social; invite: SocialInvite }) {
         <Btn class="btn small primary" data-act="accept" disabled={s.busy.value} onClick={() => void s.accept(invite)}>
           {t('social.invite.join')}
         </Btn>
+        <Btn class="btn small" data-act="decline" onClick={() => void s.decline(invite)}>
+          {t('social.invite.decline')}
+        </Btn>
         <Btn class="btn small" onClick={() => s.dismiss(invite)}>
           {t('social.invite.dismiss')}
         </Btn>

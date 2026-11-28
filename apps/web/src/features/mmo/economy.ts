@@ -1,0 +1,415 @@
+// The economy state of the open zone (mmo.md §9, §13; P29): the bag, worn gear, buy-back, vendor stock, material and
+// gem counts, attributes and mastery ranks, decoded from the `OwnerGear` stream, and the calls that change them.
+// `onGear` runs only when the server sent something new (never per frame), so decoding may allocate.
+import { signal, batch } from '@preact/signals';
+import { content } from '@repo/contract';
+import type { ZoneAction } from '@repo/engine';
+
+import { t } from '../../shared/i18n';
+import { showToast } from '../world/hud-store';
+import { EconomyApi, economyErrorLine, type ListingView, type MailView } from './economy-api';
+
+export const BAG_SLOTS = 33;
+export const WORN_SLOTS = 10;
+const WORN_AT = BAG_SLOTS;
+const BUYBACK_AT = 43;
+const BUYBACK_SLOTS = 12;
+const SHOP_AT = 64;
+const SHOP_SLOTS = 16;
+const ITEM_BYTES = 96;
+const COUNT_AT = 5;
+const MATERIALS = 64;
+const GEMS = 64;
+const ATTR_AT = COUNT_AT + MATERIALS + GEMS;
+const POINTS_AT = ATTR_AT + 4;
+const LEVEL_AT = POINTS_AT + 1;
+const RANK_AT = LEVEL_AT + 1;
+const NONE16 = 0xffff;
+
+/** `NpcRole` index order of content-ids `NPC_ROLE`. */
+export const ROLE = {
+  smith: 0,
+  alchemist: 1,
+  warden: 2,
+  stash: 3,
+  tinker: 4,
+  sage: 5,
+  jeweller: 6,
+  clerk: 7,
+} as const;
+
+export const RARITY_CLASS = ['common', 'magic', 'rare', 'legendary', 'unique'] as const;
+export const ATTR_KEYS = ['might', 'grace', 'vigor', 'mind'] as const;
+
+export interface GearAffix {
+  id: number;
+  greater: boolean;
+  value: number;
+}
+
+export interface GearItem {
+  /** The bag, worn, buy-back or stock index the server uses. */
+  slot: number;
+  uid: string;
+  flags: number;
+  rarity: number;
+  quality: number;
+  upgrade: number;
+  base: number;
+  ilvl: number;
+  durability: number;
+  sockets: number;
+  gems: readonly number[];
+  affixes: readonly GearAffix[];
+  aspect: number;
+  aspectValue: number;
+  unique: number;
+  price: number;
+  repair: number;
+}
+
+export type Panel = '' | 'bag' | 'character' | 'shop' | 'market';
+export type ShopTab = 'buy' | 'sell' | 'craft';
+export type MarketTab = 'browse' | 'sell' | 'mine' | 'mail';
+
+export interface Counts {
+  materials: readonly number[];
+  gems: readonly number[];
+}
+
+const f32 = new Float32Array(1);
+const u32 = new Uint32Array(f32.buffer);
+
+/** Uuid text (hyphenated) to the four LE words the wire carries. */
+export function uuidWords(id: string): [number, number, number, number] {
+  const hex = id.replace(/-/g, '');
+  const out: [number, number, number, number] = [0, 0, 0, 0];
+  for (let w = 0; w < 4; w++) {
+    let v = 0;
+    for (let b = 3; b >= 0; b--) v = v * 256 + Number.parseInt(hex.slice((w * 4 + b) * 2, (w * 4 + b) * 2 + 2), 16);
+    out[w] = v >>> 0;
+  }
+  return out;
+}
+
+function decodeItem(items: Uint8Array, slot: number): GearItem | null {
+  const at = slot * ITEM_BYTES;
+  if (at + ITEM_BYTES > items.length) return null;
+  const flags = items[at] as number;
+  if ((flags & 1) === 0) return null;
+  const dv = new DataView(items.buffer, items.byteOffset + at, ITEM_BYTES);
+  const affixes: GearAffix[] = [];
+  const n = Math.min(4, dv.getUint8(18));
+  for (let i = 0; i < n; i++) {
+    const o = 32 + i * 10;
+    const id = dv.getUint16(o, true);
+    if (id === NONE16) continue;
+    affixes.push({ id, greater: (dv.getUint8(o + 4) & 1) !== 0, value: dv.getFloat32(o + 6, true) });
+  }
+  const gems: number[] = [];
+  const sockets = Math.min(3, dv.getUint8(17));
+  for (let i = 0; i < sockets; i++) gems.push(dv.getUint16(72 + i * 2, true));
+  let uid = '';
+  for (let i = 0; i < 8; i++)
+    uid += dv
+      .getUint8(4 + i)
+      .toString(16)
+      .padStart(2, '0');
+  return {
+    slot,
+    uid,
+    flags,
+    rarity: dv.getUint8(1),
+    quality: dv.getUint8(2),
+    upgrade: dv.getUint8(3),
+    base: dv.getUint16(12, true),
+    ilvl: dv.getUint16(14, true),
+    durability: dv.getUint8(16),
+    sockets,
+    gems,
+    affixes,
+    aspect: (flags & 32) !== 0 ? dv.getUint16(20, true) : NONE16,
+    aspectValue: dv.getFloat32(24, true),
+    unique: (flags & 64) !== 0 ? dv.getUint16(28, true) : NONE16,
+    price: dv.getUint32(84, true),
+    repair: dv.getUint32(88, true),
+  };
+}
+
+function range(items: Uint8Array, from: number, len: number): (GearItem | null)[] {
+  const out: (GearItem | null)[] = [];
+  for (let i = 0; i < len; i++) out.push(decodeItem(items, from + i));
+  return out;
+}
+
+export interface EconomyZone {
+  send(action: ZoneAction): void;
+  /** The NPC's content id (`NPC_KEYS` index), -1 before its info came. */
+  npcDef(slot: number): number;
+  npcName(slot: number): string;
+}
+
+export class Economy {
+  readonly panel = signal<Panel>('');
+  readonly bag = signal<readonly (GearItem | null)[]>([]);
+  readonly worn = signal<readonly (GearItem | null)[]>([]);
+  readonly buyback = signal<readonly (GearItem | null)[]>([]);
+  readonly stock = signal<readonly (GearItem | null)[]>([]);
+  readonly counts = signal<Counts>({ materials: [], gems: [] });
+  readonly attrs = signal<readonly number[]>([0, 0, 0, 0]);
+  readonly points = signal(0);
+  readonly masteryLevel = signal(0);
+  readonly ranks = signal<readonly number[]>([]);
+  readonly gold = signal(0);
+  readonly worldTier = signal(0);
+  /** The bag or worn slot picked for the detail line, -1 none. */
+  readonly picked = signal(-1);
+  readonly npc = signal(-1);
+  readonly role = signal(-1);
+  readonly shopTab = signal<ShopTab>('buy');
+  readonly marketTab = signal<MarketTab>('browse');
+  readonly listings = signal<readonly ListingView[]>([]);
+  readonly mail = signal<readonly MailView[]>([]);
+  readonly busy = signal(false);
+  readonly price = signal('');
+  readonly sage = signal(false);
+  readonly mailCount = signal(0);
+
+  private zone: EconomyZone | null = null;
+  private seq = -1;
+
+  constructor(
+    private readonly api: EconomyApi,
+    readonly characterId: string,
+    readonly ownName: string,
+  ) {}
+
+  bind(zone: EconomyZone): void {
+    this.zone = zone;
+    this.seq = -1;
+  }
+
+  dispose(): void {
+    this.zone = null;
+  }
+
+  /** Called for every `zone-gear` message; the engine posts one only after the server changed something. */
+  onGear(words: Uint32Array, items: Uint8Array): void {
+    const touched = (words[1] ?? 0) | (words[2] ?? 0) | (words[3] ?? 0) | (words[4] ?? 0);
+    const seq = words[0] ?? 0;
+    if (seq === this.seq && touched === 0) return;
+    this.seq = seq;
+    const materials: number[] = [];
+    const gems: number[] = [];
+    for (let i = 0; i < MATERIALS; i++) materials.push(words[COUNT_AT + i] ?? 0);
+    for (let i = 0; i < GEMS; i++) gems.push(words[COUNT_AT + MATERIALS + i] ?? 0);
+    const attrs: number[] = [];
+    for (let i = 0; i < 4; i++) attrs.push(words[ATTR_AT + i] ?? 0);
+    const ranks: number[] = [];
+    for (let i = 0; i < content.MASTERY_NODE_INFO.length; i++) ranks.push(words[RANK_AT + i] ?? 0);
+    batch(() => {
+      this.bag.value = range(items, 0, BAG_SLOTS);
+      this.worn.value = range(items, WORN_AT, WORN_SLOTS);
+      this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);
+      this.stock.value = range(items, SHOP_AT, SHOP_SLOTS);
+      this.counts.value = { materials, gems };
+      this.attrs.value = attrs;
+      this.points.value = words[POINTS_AT] ?? 0;
+      this.masteryLevel.value = words[LEVEL_AT] ?? 0;
+      this.ranks.value = ranks;
+    });
+  }
+
+  /** Gold and the world tier come with the owner state and the character list. */
+  setGold(gold: number): void {
+    if (this.gold.value !== gold) this.gold.value = gold;
+  }
+
+  // ---- Panels ---------------------------------------------------------------------------------
+
+  toggle(panel: Panel): void {
+    if (this.panel.value === panel) this.close();
+    else {
+      this.close();
+      this.picked.value = -1;
+      this.panel.value = panel;
+    }
+  }
+
+  close(): void {
+    if (this.panel.value === 'shop') this.zone?.send({ kind: 'shop', npc: 0xffff });
+    this.panel.value = '';
+    this.npc.value = -1;
+    this.role.value = -1;
+  }
+
+  /** A click on NPC `slot`. Opens the panel its role asks for; true when it did. */
+  openNpc(slot: number): boolean {
+    const zone = this.zone;
+    if (!zone) return false;
+    const def = zone.npcDef(slot);
+    const role = def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1;
+    if (role === ROLE.clerk || role === ROLE.stash) {
+      this.beginNpc(slot, role);
+      this.marketTab.value = 'browse';
+      this.panel.value = 'market';
+      void this.loadMarket();
+      void this.loadMail();
+      return true;
+    }
+    if (role === ROLE.smith || role === ROLE.alchemist || role === ROLE.tinker || role === ROLE.jeweller) {
+      this.beginNpc(slot, role);
+      this.shopTab.value = role === ROLE.jeweller ? 'craft' : 'buy';
+      this.panel.value = 'shop';
+      if (role !== ROLE.jeweller) zone.send({ kind: 'shop', npc: slot });
+      return true;
+    }
+    if (role === ROLE.sage) {
+      this.beginNpc(slot, role);
+      this.panel.value = 'character';
+      return true;
+    }
+    return false;
+  }
+
+  private beginNpc(slot: number, role: number): void {
+    if (this.panel.value === 'shop') this.zone?.send({ kind: 'shop', npc: 0xffff });
+    batch(() => {
+      this.npc.value = slot;
+      this.role.value = role;
+      this.sage.value = role === ROLE.sage;
+      this.picked.value = -1;
+    });
+  }
+
+  npcName(): string {
+    return this.zone?.npcName(this.npc.value) ?? '';
+  }
+
+  // ---- Inventory ------------------------------------------------------------------------------
+
+  private send(action: ZoneAction): void {
+    this.zone?.send(action);
+  }
+
+  equip(bag: number): void {
+    this.send({ kind: 'inventory', op: 0, a: bag, b: 0xff });
+    this.picked.value = -1;
+  }
+
+  unequip(slot: number): void {
+    this.send({ kind: 'inventory', op: 1, a: slot - WORN_AT, b: 0xffff });
+    this.picked.value = -1;
+  }
+
+  sort(): void {
+    this.send({ kind: 'inventory', op: 3, a: 0, b: 0 });
+  }
+
+  junk(bag: number, on: boolean): void {
+    this.send({ kind: 'inventory', op: 4, a: bag, b: on ? 1 : 0 });
+  }
+
+  discard(bag: number): void {
+    this.send({ kind: 'inventory', op: 5, a: bag, b: 0 });
+    this.picked.value = -1;
+  }
+
+  // ---- Vendor and crafting --------------------------------------------------------------------
+
+  vendor(op: number, a = 0): void {
+    this.send({ kind: 'vendor', npc: this.npc.value, op, a });
+  }
+
+  craft(op: number, a = 0, b = 0, c = 0): void {
+    this.send({ kind: 'craft', npc: this.npc.value, op, a, b, c });
+  }
+
+  // ---- Progression ----------------------------------------------------------------------------
+
+  spendStat(attr: number, points = 1): void {
+    this.send({ kind: 'progress', op: 1, a: attr, b: points });
+  }
+
+  spendMastery(node: number): void {
+    this.send({ kind: 'progress', op: 3, a: node, b: 0 });
+  }
+
+  respec(kind: 'stats' | 'mastery'): void {
+    this.send({ kind: 'progress', op: kind === 'stats' ? 6 : 7, a: this.npc.value, b: 0 });
+  }
+
+  // ---- Market and mail ------------------------------------------------------------------------
+
+  async loadMarket(): Promise<void> {
+    try {
+      this.listings.value = await this.api.market();
+    } catch (e) {
+      showToast(economyErrorLine(e), '', 4);
+    }
+  }
+
+  async loadMail(): Promise<void> {
+    try {
+      const mail = await this.api.mail(this.characterId);
+      batch(() => {
+        this.mail.value = mail;
+        this.mailCount.value = mail.length;
+      });
+    } catch (e) {
+      showToast(economyErrorLine(e), '', 4);
+    }
+  }
+
+  list(bag: number): void {
+    const price = Math.floor(Number(this.price.value));
+    if (!Number.isFinite(price) || price < 1) {
+      showToast(t('economy.market.priceHint'), '', 3);
+      return;
+    }
+    this.send({ kind: 'market', op: 0, npc: this.npc.value, a: bag, price, id: [0, 0, 0, 0] });
+    this.price.value = '';
+    this.refreshSoon();
+  }
+
+  buy(l: ListingView): void {
+    this.send({ kind: 'market', op: 1, npc: this.npc.value, a: 0, price: l.price, id: uuidWords(l.id) });
+    this.refreshSoon();
+  }
+
+  cancel(l: ListingView): void {
+    this.send({ kind: 'market', op: 2, npc: this.npc.value, a: 0, price: 0, id: uuidWords(l.id) });
+    this.refreshSoon();
+  }
+
+  claim(m: MailView): void {
+    this.send({ kind: 'mailTake', npc: this.npc.value, id: uuidWords(m.id) });
+    this.refreshSoon();
+  }
+
+  private refreshSoon(): void {
+    // The save that settles a market step or a claim lands a moment after the action.
+    for (const ms of [1500, 4000]) {
+      window.setTimeout(() => {
+        if (this.zone && this.panel.value === 'market') {
+          void this.loadMarket();
+          void this.loadMail();
+        }
+      }, ms);
+    }
+  }
+
+  /** Mail waiting, for the HUD badge (the social overview counts it too). */
+  async refreshMailCount(): Promise<void> {
+    try {
+      this.mailCount.value = (await this.api.mail(this.characterId)).length;
+    } catch {
+      // The badge stays as it was.
+    }
+  }
+}
+
+export function f32Of(bits: number): number {
+  u32[0] = bits >>> 0;
+  return f32[0] as number;
+}

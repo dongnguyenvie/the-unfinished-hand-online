@@ -115,6 +115,11 @@ export class SocialApi {
     await this.post(`/mmo/${kind}/invites/${seg(invite.id)}/accept`);
   }
 
+  async declineInvite(invite: SocialInvite): Promise<void> {
+    const kind = invite.kind === 'party' ? 'parties' : 'guilds';
+    await this.post(`/mmo/${kind}/invites/${seg(invite.id)}/decline`);
+  }
+
   /** The character's house, or null before the sorting. */
   async house(characterId: string): Promise<CharacterHouse | null> {
     try {

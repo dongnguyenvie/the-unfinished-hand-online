@@ -17,6 +17,7 @@ use crate::msg::{
     ResyncRequest, decode_control, encode_control, peek_tag,
 };
 use crate::zone::events::{NO_WIRE, WireEvent, ZoneEventsReader};
+use crate::zone::gear::GearView;
 use crate::zone::msg::{
     Action, ActionCode, ActionOp, ActionResult, Dialogue, TerrainKey, ZoneTransfer, ZoneWelcome,
 };
@@ -132,6 +133,7 @@ pub struct ZoneClient {
     render_q8: u32,
     replica: ZReplica,
     owner: OwnerState,
+    gear: Box<GearView>,
     predictor: OwnPredictor,
     /// The terrain of `terrain_key`.
     terrain: Option<Box<ZoneTerrain>>,
@@ -168,6 +170,7 @@ impl ZoneClient {
             render_q8: 0,
             replica: ZReplica::new(),
             owner: OwnerState::default(),
+            gear: Box::default(),
             predictor: OwnPredictor::new(0.05),
             terrain: None,
             terrain_key: None,
@@ -220,6 +223,14 @@ impl ZoneClient {
 
     pub fn replica(&self) -> &ZReplica {
         &self.replica
+    }
+
+    pub fn gear(&self) -> &GearView {
+        &self.gear
+    }
+
+    pub fn gear_mut(&mut self) -> &mut GearView {
+        &mut self.gear
     }
 
     pub fn owner(&self) -> &OwnerState {
@@ -327,6 +338,7 @@ impl ZoneClient {
                 self.stats.owner_seq = self.stats.owner_seq.wrapping_add(1);
                 Ok(())
             }
+            MsgTag::OwnerGear => self.gear.apply(msg).map(|_| ()),
             MsgTag::ActionResult => {
                 let a: ActionResult = decode_control(msg)?;
                 self.stats.action_seq = u32::from(a.seq);
@@ -406,6 +418,7 @@ impl ZoneClient {
             return Ok(());
         }
         self.owner = OwnerState::default();
+        *self.gear = GearView::default();
         if !self.clock.has_rate(w.tick_hz) {
             self.clock = ClockSync::new(w.tick_hz);
         }

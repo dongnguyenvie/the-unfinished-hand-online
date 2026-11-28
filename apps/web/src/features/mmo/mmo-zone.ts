@@ -42,6 +42,7 @@ import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
+import type { Economy } from './economy';
 import { ZEV, type Social } from './social';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
@@ -177,6 +178,7 @@ export interface MmoZoneOptions {
   plates: Plates;
   plateRoot: HTMLElement;
   social: Social;
+  economy: Economy;
   content: ContentText;
   ticket: ZoneTicket;
   heroName: string;
@@ -193,16 +195,19 @@ export interface MmoZoneHandle {
   layout(): void;
   dispose(): void;
   probe(): object;
+  /** The same as clicking the town folk in slot `slot` (headless runs). */
+  touch(slot: number): void;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
-  const { canvas, view, plates, content: contentText, ticket, social } = opts;
+  const { canvas, view, plates, content: contentText, ticket, social, economy } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
   const slots: (PencilEntity | null)[] = new Array(2240).fill(null);
   const slotGen = new Int16Array(2240).fill(-1);
   const infoReqGen = new Int16Array(2240).fill(-1);
   const slotNames: string[] = new Array(2240).fill('');
   const slotValues = new Uint32Array(2240);
+  const slotDefs = new Int32Array(2240).fill(-1);
   const slotLevels = new Uint8Array(2240);
   const infoAskedAt = new Float64Array(2240);
   const activeEntities: PencilEntity[] = [];
@@ -359,6 +364,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const onZoneOwner = (w: Uint32Array): void => {
     currentTick = w[ZONE_OWNER.TICK] ?? 0;
     social.onOwner(w);
+    economy.setGold(w[ZONE_OWNER.GOLD] ?? 0);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
@@ -455,6 +461,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const onZoneInfo = (id: number, w: Uint32Array): void => {
     slotValues[id] = w[5] ?? 0;
+    slotDefs[id] = w[0] ?? -1;
     const len = Math.min(24, w[7] ?? 0);
     for (let i = 0; i < len; i++) {
       const word = w[8 + (i >>> 2)] ?? 0;
@@ -466,6 +473,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const sendAction = (action: ZoneAction): void => {
     engine?.sendZoneAction(action);
   };
+  economy.bind({ send: sendAction, npcDef: (slot) => slotDefs[slot] ?? -1, npcName: (slot) => slotNames[slot] ?? '' });
   social.bind({ send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId }, serverTickHz);
 
   const useSlot = (i: number): void => {
@@ -522,6 +530,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           }
           if (picked.kind === 'npc') {
             sendAction({ kind: 'interact', entity: s });
+            economy.openNpc(s);
             return;
           }
           targetSlot = s;
@@ -620,7 +629,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const p = scene.player;
         sendAction({ kind: 'evade', dirX: -Math.sin(p.yaw), dirZ: Math.cos(p.yaw) });
       }
+    } else if (e.code === 'KeyI') {
+      economy.toggle('bag');
+    } else if (e.code === 'KeyC') {
+      economy.toggle('character');
     } else if (e.code === 'Escape') {
+      if (economy.panel.value !== '') {
+        economy.close();
+        return;
+      }
       e.preventDefault();
       opts.onToggleMenu();
     }
@@ -867,6 +884,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onOwner: onZoneOwner,
       onEvents: onZoneEvents,
       onInfo: onZoneInfo,
+      onGear: (words, items) => economy.onGear(words, items),
       onChat: (line: ZoneChatLine) => social.onChat(line),
     },
   });
@@ -904,8 +922,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      economy.dispose();
       avatarPlates.dispose();
       engine?.dispose();
+    },
+    touch: (slot) => {
+      sendAction({ kind: 'interact', entity: slot });
+      economy.openNpc(slot);
     },
     probe: () => ({
       tier: engine?.tier ?? '',
@@ -918,6 +941,21 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       z: scene.player.z,
       entities: activeEntities.length,
       dead,
+      // The town folk in view, for headless runs: where each stands and what it is.
+      npcs: activeEntities
+        .filter((e) => e.kind === 'npc')
+        .map((e) => {
+          const s = entityToSlot.get(e) ?? -1;
+          const def = slotDefs[s] ?? -1;
+          return {
+            slot: s,
+            name: slotNames[s] ?? '',
+            def,
+            role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
+            x: e.x,
+            z: e.z,
+          };
+        }),
     }),
   };
 }

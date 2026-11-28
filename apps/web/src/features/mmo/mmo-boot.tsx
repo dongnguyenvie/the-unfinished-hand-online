@@ -23,6 +23,9 @@ import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
 import { MmoApi, type CharacterSummary } from './mmo-api';
 import { MmoAuth } from './mmo-auth';
+import { Economy } from './economy';
+import { EconomyApi } from './economy-api';
+import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
 import { SocialApi } from './social-api';
 import { SocialCentre, SocialLeft, SocialOverlays, SocialRight } from './social-ui';
@@ -81,7 +84,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const dropSocial = (): void => {
     social.value?.dispose();
     social.value = null;
+    economy.value?.dispose();
+    economy.value = null;
   };
+  /** The character's bag, gear and economy panels; it outlives zone transfers too. */
+  const economy = signal<Economy | null>(null);
 
   const titlePlayer = makeEntity('player', 'humanoid');
   titlePlayer.x = 3.5;
@@ -158,7 +165,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     if (social.value?.characterId !== c.id) {
       dropSocial();
       social.value = new Social(new SocialApi(api), c.id, c.name);
+      economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name);
     }
+    if (economy.value) economy.value.worldTier.value = c.worldTier;
     const plates = new Plates(view, plateRoot, floatRoot);
     zoneHandle = await startMmoZone({
       canvas,
@@ -166,6 +175,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       plates,
       plateRoot,
       social: social.value as Social,
+      economy: economy.value as Economy,
       content,
       ticket,
       heroName: c.name,
@@ -260,16 +270,29 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   function MmoShell() {
     const s = social.value;
+    const eco = economy.value;
     return (
       <>
         <App
           act={act}
           showTitle={false}
           extras={
-            s ? { left: <SocialLeft s={s} />, center: <SocialCentre s={s} />, right: <SocialRight s={s} /> } : undefined
+            s
+              ? {
+                  left: <SocialLeft s={s} />,
+                  center: <SocialCentre s={s} />,
+                  right: (
+                    <>
+                      <SocialRight s={s} />
+                      {eco && <EconomyBar e={eco} />}
+                    </>
+                  ),
+                }
+              : undefined
           }
         />
         {s && <SocialOverlays s={s} content={content} />}
+        {eco && <EconomyOverlays e={eco} content={content} />}
         {hud.screen.value === 'title' && (
           <MmoTitle
             step={step.value}

@@ -362,3 +362,74 @@ body:not(.touch) .hud-left #chat #log {
 .mmo-dialog .plate {
   pointer-events: auto;
 }
+
+/* Economy panels (P29) */
+.mmo-panel.wide {
+  width: min(560px, calc(100vw - 32px));
+}
+.mmo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 5px;
+}
+.mmo-cell {
+  position: relative;
+  min-height: 40px;
+  padding: 2px;
+}
+.mmo-cell.empty {
+  min-height: 40px;
+  border: 1.2px dashed var(--faint);
+  border-radius: var(--wobble);
+}
+.mmo-pip,
+.mmo-junk {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 12px;
+  font-style: normal;
+}
+.mmo-junk {
+  left: 3px;
+  right: auto;
+  color: var(--red-ink);
+}
+.mmo-item {
+  display: grid;
+  gap: 1px;
+  grid-column: 1;
+}
+.mmo-item small {
+  color: var(--dim);
+  font-size: 15px;
+}
+.mmo-item small.greater {
+  color: var(--red-ink);
+}
+.mmo-detail {
+  grid-template-columns: 1fr;
+}
+.mmo-detail .btn {
+  grid-row: auto;
+  grid-column: auto;
+}
+.mmo-hint {
+  color: var(--dim);
+  font-size: 16px;
+}
+.mmo-form input.price {
+  flex: 1;
+  min-width: 0;
+}
+.rar-magic {
+  color: var(--blue-ink);
+}
+.rar-rare,
+.rar-legendary,
+.rar-unique {
+  color: var(--red-ink);
+}
+#economy-bar {
+  pointer-events: auto;
+}

@@ -794,6 +794,12 @@ phase, end tick). It is sent when it changes, so a client counts the timers down
 hands received `Chat` lines to the host (`zone_chat_ptr`/`zone_chat_len`); the engine forwards them as `zone-chat`
 messages in every tier. The 35 owner words end with the PK words (`ZONE_OWNER.PK_*`).
 
+**As built (P29).** `OwnerGear` (`0x47`, S→C, on change only) carries the bag and gear: `tag · tick u32 · sections u8`,
+then items (`n`, per item `slot u8` and a 96-byte block, or one zero byte when the slot is empty), counts (`n`, `idx u8 ·
+u32`) and progress (76 bytes: 8 attributes, stat points left, mastery level, one rank per mastery node). Slots: bag
+0..33, worn 33..43, buy-back 43..55, vendor stock 64..80. Invites also arrive as a marker chat frame (`guild_tag
+\u{1}invite`, empty text); the client polls only every 30 s as a fallback. Party and guild invites can be declined.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1204,7 +1210,7 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   content author places them at fixed coordinates on open ground of the world seed, clear of safe sites. The spot
   system (`zone/systems/spots.rs`, part of the spawner step of §8.3) keeps `packs` packs of the spot's level range
   filled while an avatar is within 60 units; a pack's respawn time starts when it is cleared. Idle packs are removed
-  once nobody is within 82 units. `night` spots fill only after dark. The map mark is not built yet (P29). Spots with fixed
+  once nobody is within 82 units. `night` spots fill only after dark. The map mark is not built (P29 skipped it). Spots with fixed
   respawns are what makes the "go to the spot for your level" loop.
 - Contested spots: personal loot (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
   spot density scales with the parties in it (× 1 + 0.5 per extra party, cap × 3). Each channel has its own spots, and
@@ -1726,7 +1732,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P26** | Seasons: realm checks in placement, party, trade and market; seasonal character creation; season journey; `season.merge` job; ladder freeze and rewards by mail | `crates/modules/{characters,zones,social}`, `bins/worker`, content | P21, P25 | opus / high |
 | **P27** | PK system: modes, `can_damage`, aggressor flags, PK points and decay, name colours, safe/war/pve areas, death penalties, guards, jail zone, penance quests, vendettas, duels (done) | `zone/systems/pvp.rs`, content (`zones.json` policies, jail, guards), `rb_mod_characters` (`pk_kills`, `pk_vendettas`) | P12, P15 | opus / high |
 | **P28** | House wars and territory (event, score aggregation, ownership), house cup, arena modes through matchmaking + ratings | `zone/systems/quests/events.rs`, `rb_mod_matchmaking` mode tables (all five, CLAUDE.md), `rb_mod_zones`, worker job | P13, P23, P27 | sonnet / high |
-| **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` | P11, P17, P19, P21, UI task | sonnet / medium |
+| **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` (done, except ladders, tier statue and spot marks) | P11, P17, P19, P21, UI task | sonnet / medium |
 | **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` (done) | P14, P27, UI task | sonnet / medium |
 | **P31** | Anti-cheat and ops: per-action buckets, rejection metrics, worker hourly stats and flags, admin list of flagged characters, GM commands (teleport, give by mail, mute, kick) with audit | `zone/systems/*` checks, `crates/modules/{characters,admin}`, `bins/worker` | P9, P20, P21 | sonnet / medium |
 | **T1** | Test tickets: zone sim alloc test, rules parity, quest validator fuzz, save fencing tests (stale, reorder, crash, handoff apply), market and mail settlement under crash and replay, season merge, transfer end-to-end on the local stack | tests only | P12, P15, P21, P26 | sonnet / high |

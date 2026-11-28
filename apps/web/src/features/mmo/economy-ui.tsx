@@ -1,0 +1,626 @@
+// The progression and economy panels (mmo.md §13, §17; P29), drawn with the vendored pencil sheets (`.plate`, `.btn`,
+// `.offer`) and the `mmo-*` rules of mmo.css. They read only `Economy` signals; item words come from `content` text.
+import { content } from '@repo/contract';
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
+
+import { t } from '../../shared/i18n';
+import type { ContentText } from '../../shared/i18n/content-text';
+import { hud } from '../world/hud-store';
+import {
+  ATTR_KEYS,
+  BAG_SLOTS,
+  Economy,
+  RARITY_CLASS,
+  ROLE,
+  type GearItem,
+  type MarketTab,
+  type ShopTab,
+} from './economy';
+import type { ItemView, ListingView, MailView } from './economy-api';
+
+const NONE16 = 0xffff;
+const MATERIAL_ROWS = 24;
+const WORN_AT = BAG_SLOTS;
+
+const blurAfterClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
+  // A focused button would take the next Space or Enter meant for the game.
+  if (e.detail) e.currentTarget.blur();
+};
+
+function Btn({ children, onClick, ...rest }: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { onClick(): void }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      onClick={(e) => {
+        blurAfterClick(e);
+        onClick();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ---- Words --------------------------------------------------------------------------------------
+
+function text(c: ContentText, key: string): string {
+  return c[key] ?? key;
+}
+
+function fmt(v: number): string {
+  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+}
+
+function itemName(i: GearItem, c: ContentText): string {
+  const unique = i.unique !== NONE16 ? content.UNIQUE_KEYS[i.unique] : undefined;
+  if (unique) return text(c, `unique.${unique}.name`);
+  const base = text(c, `item_base.${content.ITEM_BASE_KEYS[i.base] ?? ''}.name`);
+  return i.upgrade > 0 ? `${base} +${i.upgrade}` : base;
+}
+
+function affixLine(a: { id: number; value: number }, c: ContentText): string {
+  const key = content.AFFIX_KEYS[a.id] ?? '';
+  return text(c, `affix.${key}.text`).replace('{v}', fmt(a.value));
+}
+
+function gemName(id: number, c: ContentText): string {
+  return id === NONE16 ? t('economy.socket.empty') : text(c, `gem.${content.GEM_KEYS[id] ?? ''}.name`);
+}
+
+function rarityName(r: number): string {
+  return t(`economy.rarity.${Math.min(4, r)}` as 'economy.rarity.0');
+}
+
+// ---- Items ----------------------------------------------------------------------------------------
+
+function ItemLines({ item, c }: { item: GearItem; c: ContentText }) {
+  return (
+    <div class="mmo-item">
+      <strong class={`rar-${RARITY_CLASS[Math.min(4, item.rarity)]}`}>{itemName(item, c)}</strong>
+      <small>
+        {rarityName(item.rarity)} · {t('economy.item.level', { n: item.ilvl })}
+        {item.quality > 0 ? ` · ${t(`economy.quality.${item.quality}` as 'economy.quality.1')}` : ''}
+      </small>
+      {item.affixes.map((a, i) => (
+        <small key={i} class={a.greater ? 'greater' : ''}>
+          {affixLine(a, c)}
+        </small>
+      ))}
+      {item.aspect !== NONE16 && <small>{text(c, `aspect.${content.ASPECT_KEYS[item.aspect] ?? ''}.name`)}</small>}
+      {item.sockets > 0 && (
+        <small>
+          {t('economy.item.sockets')}: {item.gems.map((g) => gemName(g, c)).join(' · ')}
+        </small>
+      )}
+      <small>{t('economy.item.durability', { n: item.durability })}</small>
+    </div>
+  );
+}
+
+function Cell({ item, c, on, onClick }: { item: GearItem | null; c: ContentText; on: boolean; onClick(): void }) {
+  if (!item) return <span class="mmo-cell empty" aria-hidden="true" />;
+  return (
+    <Btn
+      class={`btn small mmo-cell rar-${RARITY_CLASS[Math.min(4, item.rarity)]} ${on ? 'on' : ''}`}
+      aria-pressed={on}
+      title={itemName(item, c)}
+      onClick={onClick}
+    >
+      {itemName(item, c).slice(0, 3)}
+      {item.sockets > 0 && <i class="mmo-pip">{item.sockets}</i>}
+      {(item.flags & 2) !== 0 && <i class="mmo-junk">✕</i>}
+    </Btn>
+  );
+}
+
+function EPanel({ e, title, children }: { e: Economy; title: string; children: ComponentChildren }) {
+  return (
+    <section class="plate mmo-panel wide" role="dialog" aria-label={title}>
+      <header>
+        <h2>{title}</h2>
+        <Btn class="btn small" aria-label={t('social.close')} onClick={() => e.close()}>
+          ✕
+        </Btn>
+      </header>
+      <div class="body">{children}</div>
+    </section>
+  );
+}
+
+// ---- Bag --------------------------------------------------------------------------------------------
+
+function Detail({ e, c, shop }: { e: Economy; c: ContentText; shop: boolean }) {
+  const slot = e.picked.value;
+  const item = slot < 0 ? null : slot < WORN_AT ? e.bag.value[slot] : e.worn.value[slot - WORN_AT];
+  if (!item) return <p class="mmo-hint">{t('economy.bag.pick')}</p>;
+  const inBag = slot < WORN_AT;
+  return (
+    <div class="offer mmo-detail">
+      <ItemLines item={item} c={c} />
+      <div class="mmo-actions">
+        {inBag ? (
+          <>
+            <Btn class="btn small primary" data-act="equip" onClick={() => e.equip(slot)}>
+              {t('economy.equip')}
+            </Btn>
+            {!shop && (
+              <>
+                <Btn class="btn small" onClick={() => e.junk(slot, (item.flags & 2) === 0)}>
+                  {t((item.flags & 2) === 0 ? 'economy.junk' : 'economy.unjunk')}
+                </Btn>
+                <Btn class="btn small" onClick={() => e.discard(slot)}>
+                  {t('economy.discard')}
+                </Btn>
+              </>
+            )}
+            {shop && e.role.value !== ROLE.jeweller && (
+              <Btn class="btn small" data-act="sell" onClick={() => e.vendor(1, slot)}>
+                {t('economy.sell', { gold: item.price })}
+              </Btn>
+            )}
+          </>
+        ) : (
+          <Btn class="btn small" data-act="unequip" onClick={() => e.unequip(slot)}>
+            {t('economy.unequip')}
+          </Btn>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BagGrid({ e, c }: { e: Economy; c: ContentText }) {
+  const bag = e.bag.value;
+  const worn = e.worn.value;
+  const picked = e.picked.value;
+  return (
+    <>
+      <h3>{t('economy.worn')}</h3>
+      <div class="mmo-grid">
+        {worn.map((it, i) => (
+          <Cell key={i} item={it} c={c} on={picked === WORN_AT + i} onClick={() => (e.picked.value = WORN_AT + i)} />
+        ))}
+      </div>
+      <h3>{t('economy.bag')}</h3>
+      <div class="mmo-grid">
+        {bag.map((it, i) => (
+          <Cell key={i} item={it} c={c} on={picked === i} onClick={() => (e.picked.value = i)} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function BagPanel({ e, c }: { e: Economy; c: ContentText }) {
+  return (
+    <EPanel e={e} title={t('economy.bag.title')}>
+      <p class="mmo-hint" id="gold-line">
+        {t('economy.gold', { gold: e.gold.value })}
+      </p>
+      <BagGrid e={e} c={c} />
+      <Detail e={e} c={c} shop={false} />
+      <div class="mmo-actions">
+        <Btn class="btn small" data-act="sort" onClick={() => e.sort()}>
+          {t('economy.sort')}
+        </Btn>
+      </div>
+    </EPanel>
+  );
+}
+
+// ---- Vendor and crafting ------------------------------------------------------------------------------
+
+const SHOP_TABS: ShopTab[] = ['buy', 'sell', 'craft'];
+
+function Stock({ e, c }: { e: Economy; c: ContentText }) {
+  const stock = e.stock.value;
+  const back = e.buyback.value;
+  const rows = stock.flatMap((it, i) => (it ? [{ it, i }] : []));
+  return (
+    <>
+      {rows.length === 0 && <p class="mmo-hint">{t('economy.shop.empty')}</p>}
+      {rows.map(({ it, i }) => (
+        <div class="offer" key={i}>
+          <ItemLines item={it} c={c} />
+          <Btn class="btn small primary" data-act="buy" data-slot={i} onClick={() => e.vendor(0, i)}>
+            {t('economy.buy', { gold: it.price })}
+          </Btn>
+        </div>
+      ))}
+      {back.some(Boolean) && <h3>{t('economy.buyback')}</h3>}
+      {back.flatMap((it, i) =>
+        it
+          ? [
+              <div class="offer" key={`b${i}`}>
+                <ItemLines item={it} c={c} />
+                <Btn class="btn small" onClick={() => e.vendor(4, i)}>
+                  {t('economy.buy', { gold: it.price })}
+                </Btn>
+              </div>,
+            ]
+          : [],
+      )}
+    </>
+  );
+}
+
+function SellTab({ e, c }: { e: Economy; c: ContentText }) {
+  return (
+    <>
+      <BagGrid e={e} c={c} />
+      <Detail e={e} c={c} shop />
+      <div class="mmo-actions">
+        <Btn class="btn small" data-act="sell-junk" onClick={() => e.vendor(2)}>
+          {t('economy.sellJunk')}
+        </Btn>
+        <Btn class="btn small" onClick={() => e.vendor(3)}>
+          {t('economy.sellMaterials')}
+        </Btn>
+        <Btn class="btn small" data-act="repair-all" onClick={() => e.vendor(6)}>
+          {t('economy.repairAll')}
+        </Btn>
+      </div>
+    </>
+  );
+}
+
+function CraftTab({ e, c }: { e: Economy; c: ContentText }) {
+  const slot = e.picked.value;
+  const item = slot >= 0 && slot < WORN_AT ? e.bag.value[slot] : null;
+  const gems = e.counts.value.gems;
+  const owned = gems.flatMap((n, id) => (n > 0 ? [{ id, n }] : []));
+  const mats = e.counts.value.materials.flatMap((n, id) => (n > 0 ? [{ id, n }] : [])).slice(0, MATERIAL_ROWS);
+  return (
+    <>
+      <BagGrid e={e} c={c} />
+      {item ? (
+        <div class="offer mmo-detail">
+          <ItemLines item={item} c={c} />
+          <div class="mmo-actions">
+            <Btn class="btn small primary" data-act="upgrade" onClick={() => e.craft(4, slot, 0)}>
+              {t('economy.upgrade')}
+            </Btn>
+            <Btn class="btn small" onClick={() => e.craft(4, slot, 1)}>
+              {t('economy.upgradeWard')}
+            </Btn>
+            <Btn class="btn small" data-act="add-socket" onClick={() => e.craft(5, slot)}>
+              {t('economy.addSocket')}
+            </Btn>
+            <Btn class="btn small" onClick={() => e.craft(0, slot)}>
+              {t('economy.salvage')}
+            </Btn>
+          </div>
+          {item.gems.map((g, s) => (
+            <div class="mmo-actions" key={s}>
+              <span>
+                {t('economy.socket.n', { n: s + 1 })}: {gemName(g, c)}
+              </span>
+              {g !== NONE16 ? (
+                <Btn class="btn small" onClick={() => e.craft(7, slot, s)}>
+                  {t('economy.unsocket')}
+                </Btn>
+              ) : (
+                owned.map((o) => (
+                  <Btn class="btn small" key={o.id} data-act="socket" onClick={() => e.craft(6, slot, s, o.id)}>
+                    {gemName(o.id, c)} ×{o.n}
+                  </Btn>
+                ))
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p class="mmo-hint">{t('economy.bag.pick')}</p>
+      )}
+      <h3>{t('economy.recipes')}</h3>
+      <div class="mmo-list">
+        {content.RECIPE_KEYS.map((key, id) => (
+          <div class="offer" key={key}>
+            <strong>{text(c, `recipe.${key}.name`)}</strong>
+            <Btn class="btn small" data-act="craft" onClick={() => e.craft(1, id, NONE16)}>
+              {t('economy.craft')}
+            </Btn>
+          </div>
+        ))}
+      </div>
+      <h3>{t('economy.materials')}</h3>
+      <p class="mmo-hint">
+        {mats.length === 0
+          ? t('economy.none')
+          : mats.map((m) => `${text(c, `material.${content.MATERIAL_KEYS[m.id] ?? ''}.name`)} ×${m.n}`).join(' · ')}
+      </p>
+    </>
+  );
+}
+
+function ShopPanel({ e, c }: { e: Economy; c: ContentText }) {
+  const tab = e.shopTab.value;
+  const role = e.role.value;
+  const tabs = SHOP_TABS.filter((k) =>
+    k === 'buy' ? role !== ROLE.jeweller : role !== ROLE.alchemist || k !== 'craft',
+  );
+  return (
+    <EPanel e={e} title={e.npcName() || t('economy.shop.title')}>
+      <p class="mmo-hint">{t('economy.gold', { gold: e.gold.value })}</p>
+      <div class="mmo-tabs">
+        {tabs.map((k) => (
+          <Btn key={k} class={`btn small ${k === tab ? 'on' : ''}`} data-tab={k} onClick={() => (e.shopTab.value = k)}>
+            {t(`economy.tab.${k}` as 'economy.tab.buy')}
+          </Btn>
+        ))}
+      </div>
+      {tab === 'buy' && <Stock e={e} c={c} />}
+      {tab === 'sell' && <SellTab e={e} c={c} />}
+      {tab === 'craft' && <CraftTab e={e} c={c} />}
+      {role === ROLE.alchemist && (
+        <div class="mmo-actions">
+          <Btn class="btn small" onClick={() => e.vendor(8)}>
+            {t('economy.refill')}
+          </Btn>
+          <Btn class="btn small" onClick={() => e.vendor(9)}>
+            {t('economy.brew')}
+          </Btn>
+        </div>
+      )}
+    </EPanel>
+  );
+}
+
+// ---- Character: attributes and mastery --------------------------------------------------------------------
+
+function CharacterPanel({ e, c }: { e: Economy; c: ContentText }) {
+  const attrs = e.attrs.value;
+  const points = e.points.value;
+  const ranks = e.ranks.value;
+  const info = content.MASTERY_NODE_INFO;
+  const boards = content.MASTERY_BOARD_KEYS;
+  return (
+    <EPanel e={e} title={t('economy.character.title')}>
+      <p class="mmo-hint">{t('economy.tier.line', { n: e.worldTier.value })}</p>
+      <h3>{t('economy.stats.title')}</h3>
+      <p class="mmo-hint" id="stat-points">
+        {t('economy.stats.points', { n: points })}
+      </p>
+      <div class="mmo-list">
+        {ATTR_KEYS.map((key, i) => (
+          <div class="offer" key={key}>
+            <strong>{text(c, `stat.${key}.name`)}</strong>
+            <small>{attrs[i] ?? 0}</small>
+            <Btn class="btn small" data-act="stat" data-attr={i} disabled={points < 1} onClick={() => e.spendStat(i)}>
+              +1
+            </Btn>
+          </div>
+        ))}
+      </div>
+      <h3>{t('economy.mastery.title', { n: e.masteryLevel.value })}</h3>
+      {boards.map((board, b) => (
+        <div class="mmo-list" key={board}>
+          <strong>{text(c, `mastery_board.${board}.name`)}</strong>
+          {content.MASTERY_NODE_KEYS.flatMap((key, node) => {
+            const row = info[node];
+            if (!row || row[0] !== b) return [];
+            const rank = ranks[node] ?? 0;
+            return [
+              <div class="offer" key={key}>
+                <strong>{text(c, `mastery_node.${key}.name`)}</strong>
+                <small>
+                  {rank}/{row[1]}
+                  {row[2] > 0 ? ` · ${t('economy.mastery.needs', { n: row[2] })}` : ''}
+                </small>
+                <Btn
+                  class="btn small"
+                  data-act="mastery"
+                  data-node={node}
+                  disabled={rank >= row[1]}
+                  onClick={() => e.spendMastery(node)}
+                >
+                  +
+                </Btn>
+              </div>,
+            ];
+          })}
+        </div>
+      ))}
+      {e.sage.value && (
+        <div class="mmo-actions">
+          <Btn class="btn small" onClick={() => e.respec('stats')}>
+            {t('economy.respec.stats')}
+          </Btn>
+          <Btn class="btn small" onClick={() => e.respec('mastery')}>
+            {t('economy.respec.mastery')}
+          </Btn>
+        </div>
+      )}
+    </EPanel>
+  );
+}
+
+// ---- Market and mail ------------------------------------------------------------------------------------------
+
+function viewName(i: ItemView, c: ContentText): string {
+  const base = i.uniqueId ? text(c, `unique.${i.uniqueId}.name`) : text(c, `item_base.${i.base}.name`);
+  return i.upgrade > 0 ? `${base} +${i.upgrade}` : base;
+}
+
+function ViewLines({ item, c }: { item: ItemView; c: ContentText }) {
+  return (
+    <div class="mmo-item">
+      <strong class={`rar-${RARITY_CLASS[Math.min(4, item.rarity)]}`}>{viewName(item, c)}</strong>
+      <small>
+        {rarityName(item.rarity)} · {t('economy.item.level', { n: item.ilvl })}
+      </small>
+      {item.affixes.map((a, i) => (
+        <small key={i}>{text(c, `affix.${a.id}.adj`)}</small>
+      ))}
+      {item.sockets.length > 0 && (
+        <small>
+          {t('economy.item.sockets')}:{' '}
+          {item.sockets.map((g) => (g ? text(c, `gem.${g}.name`) : t('economy.socket.empty'))).join(' · ')}
+        </small>
+      )}
+    </div>
+  );
+}
+
+function Browse({ e, c }: { e: Economy; c: ContentText }) {
+  const rows = e.listings.value.filter((l) => l.seller !== e.ownName);
+  return (
+    <>
+      {rows.length === 0 && <p class="mmo-hint">{t('economy.market.empty')}</p>}
+      {rows.map((l: ListingView) => (
+        <div class="offer" key={l.id}>
+          <ViewLines item={l.item} c={c} />
+          <small>{t('economy.market.seller', { name: l.seller })}</small>
+          <Btn class="btn small primary" data-act="buy-listing" data-id={l.id} onClick={() => e.buy(l)}>
+            {t('economy.buy', { gold: l.price })}
+          </Btn>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Mine({ e, c }: { e: Economy; c: ContentText }) {
+  const rows = e.listings.value.filter((l) => l.seller === e.ownName);
+  return (
+    <>
+      {rows.length === 0 && <p class="mmo-hint">{t('economy.market.noneMine')}</p>}
+      {rows.map((l) => (
+        <div class="offer" key={l.id}>
+          <ViewLines item={l.item} c={c} />
+          <small>{t('economy.market.price', { gold: l.price })}</small>
+          <Btn class="btn small" data-act="cancel-listing" onClick={() => e.cancel(l)}>
+            {t('economy.market.cancel')}
+          </Btn>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function ListTab({ e, c }: { e: Economy; c: ContentText }) {
+  const slot = e.picked.value;
+  const item = slot >= 0 && slot < WORN_AT ? e.bag.value[slot] : null;
+  return (
+    <>
+      <BagGrid e={e} c={c} />
+      {item ? (
+        <div class="offer mmo-detail">
+          <ItemLines item={item} c={c} />
+          <div class="mmo-form">
+            <input
+              type="number"
+              min="1"
+              class="price"
+              aria-label={t('economy.market.price', { gold: '' })}
+              placeholder={t('economy.market.pricePlaceholder')}
+              value={e.price.value}
+              onInput={(ev) => (e.price.value = (ev.currentTarget as HTMLInputElement).value)}
+            />
+            <Btn class="btn small primary" data-act="list" onClick={() => e.list(slot)}>
+              {t('economy.market.list')}
+            </Btn>
+          </div>
+        </div>
+      ) : (
+        <p class="mmo-hint">{t('economy.bag.pick')}</p>
+      )}
+    </>
+  );
+}
+
+function MailTab({ e, c }: { e: Economy; c: ContentText }) {
+  const mail = e.mail.value;
+  return (
+    <>
+      {mail.length === 0 && <p class="mmo-hint">{t('mmo.mail.none')}</p>}
+      {mail.map((m: MailView) => (
+        <div class="offer" key={m.id}>
+          <strong>{t(`mmo.mail.kind.${m.kind}` as 'mmo.mail.kind.gm')}</strong>
+          <small>
+            {m.gold > 0 ? t('economy.gold', { gold: m.gold }) : ''}
+            {m.items.map((i) => viewName(i, c)).join(' · ')}
+          </small>
+          <Btn class="btn small primary" data-act="claim" data-id={m.id} onClick={() => e.claim(m)}>
+            {t('mmo.mail.take')}
+          </Btn>
+        </div>
+      ))}
+    </>
+  );
+}
+
+const MARKET_TABS: MarketTab[] = ['browse', 'sell', 'mine', 'mail'];
+
+function MarketPanel({ e, c }: { e: Economy; c: ContentText }) {
+  const tab = e.marketTab.value;
+  return (
+    <EPanel e={e} title={e.npcName() || t('economy.market.title')}>
+      <p class="mmo-hint">{t('economy.gold', { gold: e.gold.value })}</p>
+      <div class="mmo-tabs">
+        {MARKET_TABS.map((k) => (
+          <Btn
+            key={k}
+            class={`btn small ${k === tab ? 'on' : ''}`}
+            data-tab={k}
+            onClick={() => {
+              e.marketTab.value = k;
+              void e.loadMarket();
+              void e.loadMail();
+            }}
+          >
+            {t(`economy.market.tab.${k}` as 'economy.market.tab.browse')}
+            {k === 'mail' && e.mailCount.value > 0 && <b class="mmo-badge">{e.mailCount.value}</b>}
+          </Btn>
+        ))}
+      </div>
+      {tab === 'browse' && <Browse e={e} c={c} />}
+      {tab === 'sell' && <ListTab e={e} c={c} />}
+      {tab === 'mine' && <Mine e={e} c={c} />}
+      {tab === 'mail' && <MailTab e={e} c={c} />}
+    </EPanel>
+  );
+}
+
+// ---- Entry points ---------------------------------------------------------------------------------------------
+
+/** The buttons under the social bar: bag and character. */
+export function EconomyBar({ e }: { e: Economy }) {
+  return (
+    <section id="economy-bar" class="mmo-actions" aria-label={t('economy.bar')}>
+      <Btn class="btn small" id="bag-button" aria-expanded={e.panel.value === 'bag'} onClick={() => e.toggle('bag')}>
+        {t('economy.bag.title')}
+      </Btn>
+      <Btn
+        class="btn small"
+        id="character-button"
+        aria-expanded={e.panel.value === 'character'}
+        onClick={() => e.toggle('character')}
+      >
+        {t('economy.character.title')}
+      </Btn>
+    </section>
+  );
+}
+
+/** The panels over the HUD, while a zone is on screen. */
+export function EconomyOverlays({ e, content: c }: { e: Economy; content: ContentText }) {
+  const panel = e.panel.value;
+  useEffect(() => {
+    if (panel === 'market') {
+      void e.loadMarket();
+      void e.loadMail();
+    }
+  }, [panel, e]);
+  if (hud.screen.value !== 'game') return null;
+  return (
+    <>
+      {panel === 'bag' && <BagPanel e={e} c={c} />}
+      {panel === 'shop' && <ShopPanel e={e} c={c} />}
+      {panel === 'character' && <CharacterPanel e={e} c={c} />}
+      {panel === 'market' && <MarketPanel e={e} c={c} />}
+    </>
+  );
+}
