@@ -861,6 +861,93 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize, p: usize) {
     );
 }
 
+/// A companion monsters may hit: alive, its owner outside a safe area, and the monster (when it
+/// is still alive) not another avatar's quest spawn.
+pub(crate) fn fair(w: &ZoneWorld, p: usize, m: u16) -> bool {
+    let Some(x) = w.pets.list.get(p).filter(|x| x.live()) else {
+        return false;
+    };
+    let o = x.owner as usize;
+    o < w.avatars.used.len()
+        && !w.avatars.life[o].safe
+        && (m == NONE
+            || (usize::from(m) < w.monsters.used.len()
+                && w.monsters.used[usize::from(m)]
+                && crate::zone::systems::may_engage(w, usize::from(m), o)))
+}
+
+/// A monster hit on pet `p` from striker `s` (a special's area or charge, a cloud tick, a shot):
+/// resolved against the companion's armor. True when it landed.
+pub(crate) fn hurt_by_monster(
+    w: &mut ZoneWorld,
+    s: combat::Striker,
+    p: usize,
+    mult: f32,
+    quiet: bool,
+    el: Element,
+) -> bool {
+    if !fair(w, p, s.slot) {
+        return false;
+    }
+    let pet = w.pets.list[p];
+    let distance = sqrt(len2(pet.x - s.x, pet.z - s.z));
+    let night = 1.0 + 0.2 * w.night;
+    let roll = 0.85 + w.rng_combat.next_f32() * 0.3;
+    let res = {
+        let att = AttackerView {
+            level: s.level,
+            totals: None,
+            main_mult: 1.0,
+            crit_chance: 0.0,
+            crit_mult: 1.0,
+            hp_frac: s.hp_frac,
+            is_player: false,
+        };
+        let dv = defender(w, p, distance);
+        let spec = HitSpec::new(s.atk * mult * night * roll, el, &[], false);
+        resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
+    };
+    let mut flags = event_flags::FROM_MONSTER;
+    if quiet {
+        flags |= event_flags::QUIET;
+    }
+    hurt(w, p, res.amount, s.slot, flags, el);
+    true
+}
+
+/// Every companion monsters may hit within `r` of `(x, z)` (a special's area, a cloud tick).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn area_hit(
+    w: &mut ZoneWorld,
+    s: combat::Striker,
+    x: f32,
+    z: f32,
+    r: f32,
+    mult: f32,
+    quiet: bool,
+    el: Element,
+) {
+    for p in 0..w.pets.list.len() {
+        let pet = &w.pets.list[p];
+        if !pet.live() {
+            continue;
+        }
+        let reach = r + pet.radius;
+        if len2(pet.x - x, pet.z - z) < reach * reach {
+            hurt_by_monster(w, s, p, mult, quiet, el);
+        }
+    }
+}
+
+/// The first companion monsters may hit within `r` of `(x, z)` (a charge, a shot), or `None`.
+pub(crate) fn first_within(w: &ZoneWorld, x: f32, z: f32, r: f32, m: u16) -> Option<usize> {
+    (0..w.pets.list.len()).find(|&p| {
+        let pet = &w.pets.list[p];
+        let reach = r + pet.radius;
+        pet.live() && len2(pet.x - x, pet.z - z) < reach * reach && fair(w, p, m)
+    })
+}
+
 /// One hit of avatar `a`'s skill on enemy companion `p` (PvP): damage only.
 pub(crate) fn hit_by_avatar(w: &mut ZoneWorld, a: usize, p: usize, base: f32, el: Element) {
     let pet = w.pets.list[p];
@@ -1529,3 +1616,6 @@ pub(crate) fn hash(h: &mut StateHasher, w: &ZoneWorld) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

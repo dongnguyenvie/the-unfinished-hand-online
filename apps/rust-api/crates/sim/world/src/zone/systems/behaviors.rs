@@ -28,8 +28,12 @@ const SHOT_STEP: f32 = 1.0;
 const SHOT_RADIUS: f32 = 0.45;
 /// Monsters one missile can reach in one tick.
 const SHOT_CONTACTS: usize = 48;
+/// Words of a shot's companion bitset: every pet slot of a full zone.
+const PET_WORDS: usize = crate::zone::world::MAX_AVATARS * pets::PET_SLOTS / 64;
 /// A missile contact that is an avatar slot, not a monster (monster slots stay below it).
 const AVATAR_CONTACT: u16 = 0x8000;
+/// A shot contact on an enemy tamer companion: `PET_CONTACT | pet slot` (PvP).
+const PET_CONTACT: u16 = 0x4000;
 /// How far a missile's chain jumps (`chain` upgrades).
 const SHOT_CHAIN_RANGE: f32 = 6.0;
 /// A chain with no target under the cursor takes the nearest foe this close to it.
@@ -235,6 +239,8 @@ pub struct Shot {
     hit: MonsterSet,
     /// Avatars it already hit (PvP, P27), by slot bit.
     hit_av: u128,
+    /// Enemy companions it already hit (PvP), by pet slot bit.
+    hit_pet: [u64; PET_WORDS],
     pub(crate) ctx: CastCtx,
 }
 
@@ -886,6 +892,7 @@ fn launch(
         plain: false,
         hit: MonsterSet::EMPTY,
         hit_av: 0,
+        hit_pet: [0; PET_WORDS],
         ctx: *ctx,
     };
     let s = &mut w.skills;
@@ -1617,7 +1624,49 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         contacts[i] = (t, AVATAR_CONTACT | b as u16);
         n = (n + 1).min(SHOT_CONTACTS);
     }
+    // Enemy companions (PvP): only when the owner may hurt their owner.
+    for q in 0..w.pets.list.len().min(PET_WORDS * 64) {
+        let pet = w.pets.list[q];
+        if !pet.live()
+            || usize::from(pet.owner) == owner
+            || shot.hit_pet[q / 64] & (1 << (q % 64)) != 0
+        {
+            continue;
+        }
+        let Some(t) = entry_time(from, to, (pet.x, pet.z), pet.radius + shot.radius) else {
+            continue;
+        };
+        if !pvp::can_damage(w, owner, usize::from(pet.owner)) {
+            continue;
+        }
+        let mut i = n.min(SHOT_CONTACTS - 1);
+        if n == SHOT_CONTACTS && contacts[i].0 <= t {
+            continue;
+        }
+        while i > 0 && contacts[i - 1].0 > t {
+            contacts[i] = contacts[i - 1];
+            i -= 1;
+        }
+        contacts[i] = (t, PET_CONTACT | q as u16);
+        n = (n + 1).min(SHOT_CONTACTS);
+    }
     for &(t, m) in &contacts[..n] {
+        if m & PET_CONTACT != 0 {
+            let q = usize::from(m & !PET_CONTACT);
+            if !w.pets.list[q].live() {
+                continue;
+            }
+            shot.hit_pet[q / 64] |= 1 << (q % 64);
+            shot.x = from.0 + (to.0 - from.0) * t;
+            shot.z = from.1 + (to.1 - from.1) * t;
+            hit_pet(w, &shot.ctx, q, w.skills.keys.coef, shot.mult);
+            let through = shot.pierce > 0;
+            shot.pierce -= 1;
+            if !through {
+                return false;
+            }
+            continue;
+        }
         if m & AVATAR_CONTACT != 0 {
             let b = usize::from(m & !AVATAR_CONTACT);
             if w.avatars.life[b].dead {

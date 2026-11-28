@@ -10,7 +10,7 @@ use rb_sim_math::{PI, cos, len2, sin, sqrt};
 use crate::zone::state::{Hazard, HazardKind, MonsterRef, NONE, SpecialState};
 use crate::zone::systems::combat::{self, Striker};
 use crate::zone::systems::movement::{AVATAR_RADIUS, yaw_from_dir};
-use crate::zone::systems::{avatar_fair, monster_ref_live};
+use crate::zone::systems::{avatar_fair, monster_ref_live, pets};
 use crate::zone::world::{MAX_HAZARDS, ZoneEvent, ZoneEventKind, ZoneWorld, miss, telegraph_shape};
 
 #[inline]
@@ -128,6 +128,8 @@ fn area_hit(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, mult: f32, el: 
             hit_target |= a as u16 == target && landed;
         }
     }
+    // Tamer companions in the area are hit too.
+    pets::area_hit(w, s, x, z, r, mult, false, el);
     hit_target
 }
 
@@ -217,6 +219,10 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                         hit = true;
                         break;
                     }
+                }
+                // A companion in the way stops the charge as well.
+                if !hit && let Some(q) = pets::first_within(w, p.x, p.z, sp.r + 0.3, m as u16) {
+                    hit = pets::hurt_by_monster(w, s, q, mult, false, el);
                 }
                 if hit {
                     sp.phase = 2;
@@ -482,6 +488,7 @@ pub fn run_hazards(w: &mut ZoneWorld) {
                             combat::hurt_avatar(w, s, a, h.mult, true, h.element);
                         }
                     }
+                    pets::area_hit(w, s, h.x, h.z, h.r, h.mult, true, h.element);
                 }
                 h.left > 0.0
             }
@@ -506,6 +513,11 @@ pub fn run_hazards(w: &mut ZoneWorld) {
                             break;
                         }
                     }
+                }
+                let s = hazard_striker(w, &h);
+                if alive && let Some(q) = pets::first_within(w, h.x, h.z, h.r, s.slot) {
+                    pets::hurt_by_monster(w, s, q, h.mult, false, h.element);
+                    alive = false;
                 }
                 alive
             }

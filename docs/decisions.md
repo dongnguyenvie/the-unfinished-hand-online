@@ -24,8 +24,10 @@ What was built is [variety.md](content/variety.md) (Tamer); these are the reason
   through; the drawn size stays.
 - **The humanoid kit 6 is a marked branch in the vendored `humanoid.js`.** The skeleton is private to that file, so a
   separate archetype would copy it; the branch only adds shapes for `eExtra > 5.5` (hat, quill, satchel, lash).
-- **Gaps kept on purpose:** monster missiles, clouds and specials and player missiles do not hit companions (only
-  basic monster attacks, player areas and swings do); pet gear is bond levels, not items.
+- **Everything that hits an avatar hits a companion in its place:** special rings, charges, clouds and monster
+  shots (`pets::area_hit`, `pets::first_within`, `pets::hurt_by_monster` from `specials`), and players' missiles
+  (`PET_CONTACT` contacts in a shot's sweep, a per-shot bitset of companions already hit). A charge and a shot still
+  test avatars first, as before. Pet gear is bond levels, not items.
 ## Item variety
 
 The design is [content/variety.md](content/variety.md); these are the reasons.

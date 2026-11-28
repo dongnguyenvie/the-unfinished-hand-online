@@ -855,3 +855,64 @@ fn a_starter_tamer_does_not_out_duel_a_starter_warden() {
     // a tamer and its hound are an even match for a warden at most, never the favourite.
     assert!(wins <= 6, "the tamer won {wins} of 12: {report:?}");
 }
+
+/// A strider (quickshot) four units past the hound on the line from its owner, aiming at it:
+/// the companion is the first thing the arrow meets.
+fn arrow_at_hound(seed: u64, strider_mode: PkMode) -> usize {
+    let mut w = world_on(&OW_1_0, seed);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
+    let mut rng = Pcg32::new(13, 1);
+    let mut uid = 1;
+    let mut s = CharacterSheet::new_starter(db(), class("strider"), &mut rng, &mut uid);
+    s.level = 30;
+    let b = w.join_avatar(&s, x, z - 12.0).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 20);
+    set_mode(&mut w, a, PkMode::Peace);
+    set_mode(&mut w, b, strider_mode);
+    cmd(&mut w, a, ZoneCommandKind::Pet(PetOrder::Guard));
+    ticks(&mut w, 30);
+    let hound = live(&w, a)[0].0;
+    let mut hits = 0;
+    for _ in 0..4 {
+        let p = *w.pets().get(hound).unwrap();
+        let o = w.avatars().mv[a as usize];
+        let (dx, dz) = (p.x - o.x, p.z - o.z);
+        let d = sqrt(len2(dx, dz)).max(0.1);
+        assert!(w.gm_teleport(b, p.x + dx / d * 4.0, p.z + dz / d * 4.0));
+        w.tick();
+        cast(&mut w, b, 0, None, Some((p.x, p.z)));
+        for _ in 0..25 {
+            w.tick();
+            hits += w
+                .events()
+                .iter()
+                .filter(|e| {
+                    e.kind == ZoneEventKind::PetHurt
+                        && e.other as usize == hound
+                        && e.flags & event_flags::FROM_AVATAR != 0
+                        && e.actor == b
+                })
+                .count();
+        }
+        if w.pets().get(hound).is_none_or(|p| !p.live()) {
+            break;
+        }
+    }
+    hits
+}
+
+#[test]
+fn a_players_arrow_hits_an_enemy_companion_only_under_the_pk_rules() {
+    assert_eq!(
+        arrow_at_hound(40, PkMode::Peace),
+        0,
+        "Peace: the arrow passes"
+    );
+    assert!(
+        arrow_at_hound(41, PkMode::FreeKill) > 0,
+        "FreeKill: the arrow lands"
+    );
+}

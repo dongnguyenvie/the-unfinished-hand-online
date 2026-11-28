@@ -273,8 +273,15 @@ real weapons move the warden up. The test fails if the tamer wins more than half
   (field hat with a quill, satchel, lash).
 - Clicking a companion walks there; companions are never a target.
 
+### What hits a companion
+
+- Monsters: the basic attack (when the companion has the monster's attention), and every special and hazard on its
+  area or path: slam, leap and guard rings, a charge (it stops on the first companion in its lane), cloud ticks
+  (quiet) and shots (a companion in the flight takes the shot for its owner). Not while its owner stands in a safe
+  area, and a quest spawn only hits the companions of the avatars it may fight.
+- Players: area skills, melee swings and missiles (a missile stops on, or pierces through, the first enemy companion in
+  its path), only when the shooter may hurt the companion's owner (`pvp::can_damage`).
+
 ### Known gaps
 
-- Monster missiles, clouds and specials (leaps, charges) do not hit companions; only the basic attack does.
-- Player missiles pass through enemy companions (areas and melee swings hit them).
 - Pet gear is not built: bond levels are the upgrade path.
