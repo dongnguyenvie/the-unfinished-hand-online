@@ -758,7 +758,7 @@ holds 3 rooms, 60 room ticks a second).
 | Zone room step p99 (median of periods, per shard) | sim ≤ 4 ms (mmo.md §0) | 44–124 µs, worst 390 µs | 25–107 µs, worst 286 µs | **met** |
 | Zone room publish p99 (busiest shard) | encode ≤ 5 ms for 100 clients (§0, B3) | 931 µs, worst 2177 µs | 843 µs, worst 1753 µs | **met** |
 | Zone room per tick, step + publish | ≤ 10 ms (§10) | about 1.1 ms | about 1.0 ms | **met** |
-| Encode per client (crowd test, 100 in one view) | ≤ 50 µs (server.md §8) | not recorded | 6.3 µs (p50 631 µs, p99 677 µs) | **met** |
+| Encode per client (crowd test, 100 in one view) | ≤ 50 µs (server.md §8) | not recorded | 6.3 µs (p50 631 µs, p99 677 µs; a rerun after rebasing on T1: p50 615, p99 1431 µs, so ≤ 14.3 µs at p99) | **met** |
 | Rooms per shard thread | 4 × (≤ 4 + ≤ 5 ms) < 50 ms | 3 rooms on one shard: ≈ 3 ms of 50 | ≈ 2.5 ms of 50 (3 × (76 + 739 µs)) | **met** |
 | Tick lateness p99 | ≤ 100 µs (server.md §8) | median 1–3 µs, worst period 6–18 ms | median 1–2 µs, worst period 24 µs | **met** after; the baseline's bad periods were macOS timer noise, not tied to a fix |
 | Allocations in zone step and publish | 0 | 0 (crowd test) | 0 (crowd test); `game_arena_grew_total` 0 | **met** |

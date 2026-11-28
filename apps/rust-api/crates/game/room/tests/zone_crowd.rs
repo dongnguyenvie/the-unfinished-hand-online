@@ -301,8 +301,8 @@ fn a_hundred_avatars_step_and_publish_without_allocating() {
             let t2 = Instant::now();
             seen.next_tick();
             while let Some(e) = r.peek_effect().copied() {
-                if let ZoneEffect::Save(t) = e {
-                    r.write_save(&t, &mut pooled);
+                if let ZoneEffect::Save(mut t) = e {
+                    r.write_save(&mut t, &mut pooled);
                 }
                 r.effect_sent();
             }
