@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/core/rng.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 export function hashInt(x, y, seed) {
   let h = (Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(seed | 0, 0x9e3779b1)) | 0;
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);

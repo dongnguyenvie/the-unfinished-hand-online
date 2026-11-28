@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/core/math.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 export const TAU = Math.PI * 2;
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const saturate = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);

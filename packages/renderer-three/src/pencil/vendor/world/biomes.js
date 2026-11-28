@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/world/biomes.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { smoothstep } from '../core/math.js';
 
 export const BIOMES = [];

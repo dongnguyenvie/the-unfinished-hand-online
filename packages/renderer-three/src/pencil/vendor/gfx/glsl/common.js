@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/gfx/glsl/common.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { glsl, registerChunk } from '../shaderlib.js';
 
 registerChunk('common', glsl`

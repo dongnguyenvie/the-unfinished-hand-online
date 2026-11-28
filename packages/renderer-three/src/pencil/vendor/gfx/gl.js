@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/gfx/gl.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { assemble } from './shaderlib.js';
 
 export function createContext(canvas) {

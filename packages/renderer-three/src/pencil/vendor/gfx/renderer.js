@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/gfx/renderer.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { RENDER } from '../config.js';
 import { clamp } from '../core/math.js';
 

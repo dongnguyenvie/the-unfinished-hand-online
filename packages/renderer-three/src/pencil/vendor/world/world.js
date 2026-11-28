@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/world/world.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { WORLD } from '../config.js';
 import { BIOMES } from './biomes.js';
 import { createWorldGen } from './worldgen.js';

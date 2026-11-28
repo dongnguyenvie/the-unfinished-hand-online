@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/gfx/shaderlib.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { WORLD, RENDER } from '../config.js';
 
 export const glsl = (strings, ...values) => strings.reduce((out, s, i) => out + s + (i < values.length ? values[i] : ''), '');

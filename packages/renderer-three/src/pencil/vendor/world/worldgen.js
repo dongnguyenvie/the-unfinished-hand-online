@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/world/worldgen.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { WORLD } from '../config.js';
 import { noise2, fbm2, ridged2, hash01 } from '../core/rng.js';
 import { clamp, lerp, smoothstep } from '../core/math.js';

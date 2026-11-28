@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/gfx/passes/entities.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { Program } from '../gl.js';
 import '../glsl/lighting.js';
 import { glsl } from '../shaderlib.js';

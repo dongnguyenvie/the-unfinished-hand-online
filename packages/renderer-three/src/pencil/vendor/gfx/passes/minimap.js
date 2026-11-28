@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/gfx/passes/minimap.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { glsl, registerChunk } from '../shaderlib.js';
 import { RENDER } from '../../config.js';
 

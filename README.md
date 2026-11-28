@@ -54,7 +54,8 @@ flowchart LR
 - The API does matchmaking and signs a join ticket. The ticket names the game server, which verifies it. Redis holds
   the game server directory.
 
-Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md). The original design,
+Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md), [MMO-lite spec](docs/specs/mmo.md)
+(design, not built yet). The original design,
 [docs/web-game-boilerplate.md](docs/web-game-boilerplate.md) (Vietnamese), is read together with
 [docs/decisions.md](docs/decisions.md), which records where the code differs.
 

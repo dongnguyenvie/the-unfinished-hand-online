@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/world/finds.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { WORLD } from '../config.js';
 import { hash01 } from '../core/rng.js';
 import { placeName } from './sites.js';

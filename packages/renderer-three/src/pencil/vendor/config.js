@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/config.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 export const WORLD = {
   TEX: 256,
   CHUNK: 32,

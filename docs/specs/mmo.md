@@ -1,0 +1,1433 @@
+# MMO-lite spec: accounts, characters, zones, combat, quests, progression, endgame, social, PK, saves
+
+> Design for implementation tasks. Builds on `docs/specs/server.md` (rooms, shards, tickets, state sync),
+> `docs/specs/client.md` (sim rules, allocation) and `docs/specs/open-room.md` (slot claims through the cache).
+> Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
+> `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
+> credit in `THIRD_PARTY_NOTICES.md` (§18.3).
+> Status: **design only, no code yet**. Types, tables and wire layouts below are the contract implementation tasks
+> follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
+> `docs/decisions.md` ("MMO-lite spec").
+
+Contents: §0 scope and numbers · §1 decisions · §2 big picture · §3 accounts and auth · §4 characters and
+persistence · §5 world layout · §6 zone rooms on rooms/shards · §7 zone transfer · §8 zone sim and the rules port ·
+§9 zone netcode · §10 interest management · §11 chat, party, guild, faction · §12 quest engine and dialogue ·
+§13 progression, loot and economy · §14 endgame: dungeons, rifts, bosses, tiers, seasons · §15 PvP and PK · §16 saves and anti-cheat · §17 client · §18 ops, config, notices · §19 phase plan · §20 open questions.
+
+---
+
+## 0. Scope and numbers
+
+**MMO-lite** here means: one shared persistent world of a few thousand concurrent players, split into zones;
+server-authoritative action combat in the Brushwild style (click-to-move or WASD, skills on a bar, telegraphed
+monster specials); persistent characters; a Diablo-style loot and build game (rarities, affixes, aspects, uniques,
+sockets) on a classic grind loop (kill monsters at training spots, level, spend skill and stat points, buy and
+upgrade gear, §13); dungeons, rifts, bosses, world tiers and seasons (§14); a magic academy whose houses are the
+factions (§11.4); parties, guilds, chat; quests tied to story chapters; a marketplace; switchable PK modes (§15).
+Not in scope: seamless borders (a zone change is a short transition, §7), player housing, voice, mobile-native
+apps, bots that play for the player (§13.2 covers the optional AFK rule).
+
+Renderer: **3D only** (`packages/renderer-three`). The 2D renderer is removed with `pnpm gen renderer --keep 3d`
+before the first render-contract change (phase P0), so contract changes touch one renderer.
+
+| Number | Value | Why |
+|---|---|---|
+| Zone | 1024 × 1024 units = 4 × 4 reference site cells (`ROAD_L` 256) | a market town every ~5 cells in the reference; a zone holds 1–2 towns and their roads |
+| World at launch | 7 × 7 zones, zone coords `zx, zz ∈ −3..=3`, Hearthmere at (0, 0) | ≈ 7 km across; monster level `levelAt(dist)` reaches ≈ 37 at the rim; more rings later |
+| Zone tick | 20 Hz (`tick_hz` 20, new; the arena world keeps 30/60) | the 100p @ 20 Hz row of server.md §8 |
+| Players per zone instance (channel) | soft cap 80 (placement), hard cap 120 (node rejects) | encoder budget ≤ 5 ms for 100 clients (B3); 20 % headroom |
+| Entities per zone instance | avatars 128, monsters 768, NPCs 64, drops 1024, missiles + areas 1024 | wire id is 12 bits (4096, server.md §4.6) |
+| Dungeon and rift instance | 1–5 players (one party); raid and boss lair 6–20 (raid group) | reference dungeons are solo; party size of common ARPGs |
+| World tiers | I–IV (§14.1); realms: eternal + the live season (M16) | each `(zone, realm, tier)` has its own channels |
+| Rooms per shard thread | 4 zone instances, or 40 arena matches | 4 × (≤ 4 ms sim + ≤ 5 ms encode) < 50 ms tick |
+| Interest radius | 64 units (8 cells of 8 units), hysteresis 1 s | reference monsters spawn at 26–58 units, render view 108 |
+| Byte budget | 800 B per client per tick (128 kbit/s) | 600 B arena default, RPG entities carry more fields |
+| Periodic save | every 30 s of play, plus on events (§16.1) | ≤ 30 s of progress lost on a node crash |
+
+---
+
+## 1. Decisions this spec makes
+
+Each is also in `docs/decisions.md` ("MMO-lite spec").
+
+| # | Decision | Why |
+|---|---|---|
+| M1 | A zone instance is a **new room kind, `ZoneRoom`**, beside `Room` in `rb_game_room`; the shard holds `enum RoomSlot { Match(Box<Room>), Zone(Box<ZoneRoom>) }`. Arena modes are unchanged. | The arena `World` is fixed at 8 players (server.md F3) and relay-first. A second world type behind one shard loop keeps every existing mode and test as is. |
+| M2 | The zone world is **`rb_sim_world::zone::ZoneWorld`**, a second hand-written SoA world in the same crate, with the rules in `rb_sim_world::rpg`. It keeps the sim rules (no clock, no threads, no `HashMap`, `rb_sim_math`, PCG streams). | The task puts the rules in `crates/sim/world`. Determinism makes server tests replayable and lets the client predict its own avatar with the same code (§9.3). |
+| M3 | **State sync + interest** only, for every zone room. No relay, no rollback. The client predicts its own movement and evade, and interpolates everything else. | Relay needs ≤ 8 players and every input on every peer; an MMO zone has 100. |
+| M4 | **Content is data** in `content/` (JSON, one file per table), compiled by `rb_bin_content_gen` into `content.bin` (postcard) plus generated id tables for Rust and TS. Sim code reads a `&'static ContentDb`. Skill and monster *behaviours* stay code (a closed enum of behaviours, each with data parameters). | Quests, dialogue, items and monsters are authored without code changes. Closures in the reference (`fire: () => void`) cannot be data; the behaviour enum keeps them typed. |
+| M5 | **Persistence keys are stable string ids**, sim keys are dense `u16` ids. The side runtime converts at load and save. | A content rebuild may renumber; a save must not break. |
+| M6 | Game nodes still have **no database access** (check-structure denies `sqlx` for game crates). Loads come from the cache (written by the API), saves go through the queue to `bins/worker`. | Keeps server.md's split. The API and worker are the only Postgres writers. |
+| M7 | **Lease epoch fencing.** `characters.lease_epoch` is bumped by the API every time a character enters a zone; every save carries `(epoch, seq)` and is applied only if `epoch = lease_epoch AND seq > save_seq`. | A zombie node or a reordered job can never overwrite newer progress or duplicate items. |
+| M8 | **One online character per account.** The account's stash is loaded with that character and saved with it. | The reference stash is shared by every hero; one holder at a time removes a cross-zone stash race. |
+| M9 | **Personal loot**: each eligible player gets their own rolls and drops, visible only to them. Exception: items a red-named player drops on death are public (§15.5). | Removes loot stealing, the main MMO grief for a Diablo-style drop rain; matches the reference's per-player drops. |
+| M10 | **Zone borders are transitions**, not seamless. Borders sit on roads at gates; crossing shows a short pencil page-turn while the client reconnects (≤ 1 s target). | Seamless borders need cross-node ghosting; out of scope for MMO-lite. The transfer path is also the drain path (§7.4). |
+| M11 | `rb_infra_pubsub` joins `GAME_SAFE_API` (check-structure). Game nodes subscribe to party, guild, whisper and kick channels and publish chat. | Cross-zone chat and party updates must reach players on other nodes with sub-second latency. |
+| M12 | Zone DTOs between API and nodes go in **`rb_game_ticket::mmo`** (serde derives only), next to `directory` (D9). Ticket **version 2** adds `character_id` and `lease_epoch`. | `rb_game_ticket` is the only game crate the API may use. |
+| M13 | **No scripting language** in quests: a closed set of objective, condition and action kinds (§12). | Deterministic, alloc-free, validated at build time, safe to run on the shard thread. |
+| M14 | The reference's per-hero **difficulty** (Story … Nightmare) becomes a **world tier** per instance (§14.1): every overworld channel, dungeon and rift has one tier, and a character picks the tier it plays in. | A shared overworld cannot have per-player monster stats; per-channel tiers keep the Diablo endgame ladder. |
+| M15 | The world clock is shared: `world_hour = ((unix_ms / 1000) % 7200) / 300` (one game day = 2 real hours). The room passes `unix_ms` into each tick; the client derives the same hour from its synced clock. | Night rules (reference `stakes.ts`: aggro, damage, pay) must be the same for everyone in a zone. |
+| M16 | **Seasons are realms** (§14.5). `realm` 0 is eternal, `realm` n is season n. Characters, stash, market, ladders and zone instances carry a realm; realms never meet (no shared channel, party, trade or market). At season end the worker moves seasonal characters to realm 0. | Fresh starts without wiping anyone; one column, not a second world. |
+| M17 | **Mail and marketplace settle inside the save transaction** (§13.7). An item or gold leaves a character only through a save that carries the ledger entry; the same transaction creates the listing, buys it or writes the mail. Mail enters a character only through a save that claims it. | Gives escrow without the node touching Postgres, and the epoch fence (M7) then covers the market too: no dupes on a crash. |
+| M18 | **The API applies the handoff save** at `/transfer` and `/enter` (§7.2), in the transaction that bumps the epoch. The queued copy of that save is then a no-op. | The final save of the old zone, and the side effects in its ledger, are applied exactly once even when the old epoch is fenced off right after. |
+
+---
+
+## 2. Big picture
+
+```
+ browser ──HTTPS──► bins/api  (auth, users, characters, zones, social, matchmaking)  ──► Postgres
+    │                  │  writes mmo:char:*, game:match:*        reads game:zone:*, game:srv:*
+    │                  ▼                                                     ▲
+    │              Redis (cache + pubsub + queue) ◄───── jobs: character.save, chat.log, pk.log ─── bins/worker ──► Postgres
+    │                  ▲   ▲ pubsub mmo:party:* mmo:guild:* mmo:whisper:* mmo:kick:*
+    │                  │   │
+    └──WS binary──► bins/game (one or more nodes)
+                       io runtime: sessions ── side runtime: admission, CharacterSource, SavePipe, pubsub, heartbeat
+                       shard threads: RoomSlot::Zone(ZoneRoom{ ZoneWorld }) … RoomSlot::Match(Room{ World }) …
+```
+
+| Concern | Owner |
+|---|---|
+| Sign-in, sessions, member tokens | `rb_mod_auth` (unchanged) |
+| Account profile, deletion, export | `rb_mod_users` (export gains characters, §3) |
+| Characters, items, quests, PK data: CRUD, leases, save jobs; mail, marketplace, seasons, ladders (one transaction boundary with items, M17) | **new `rb_mod_characters`** |
+| Zone instances, placement, enter, transfer, tickets | **new `rb_mod_zones`** (ticket edge like matchmaking) |
+| Chat archive, reports, mutes, parties, guilds, academy houses (factions) | **new `rb_mod_social`** |
+| Arena and duel queues | `rb_mod_matchmaking` (new modes, §15.8) |
+| Live zone state: avatars, monsters, combat, loot, quests | `ZoneRoom` / `ZoneWorld` on a shard thread |
+
+---
+
+## 3. Accounts and auth
+
+Reuse the boilerplate as is: sign-in methods, member tokens (`MemberAuth`), sessions, consent, deletion. Nothing
+new to sign in. Rules:
+
+- Every MMO REST route is member-authenticated. A route that acts on a character checks `characters.user_id =
+  member.id` in the same query (no separate ownership lookup).
+- `AUTH_EMAIL_BYPASS` stays temporary and off by default (CLAUDE.md). Nothing in this spec depends on it.
+- The game node never sees member tokens. It trusts only tickets (server.md §4.7), now v2:
+
+```
+TicketBody v2 { match_id: [u8;16], user_id: [u8;16], slot: u8 /* 0xFF in zones */, server_id: &str,
+                exp_unix_ms: u64, nonce: u64,
+                kind: u8 /* 0 match, 1 zone */, character_id: [u8;16], lease_epoch: u64 }
+```
+
+  Header `version = 2`, same signature scheme, still ≤ 256 bytes. Nodes accept v1 (arena) and v2. `match_id` is
+  the zone instance id. Expiry 30 s.
+- **Account deletion** (`rb_mod_users` purge flow) also purges the account's characters, items and social rows:
+  `rb_mod_characters` and `rb_mod_social` subscribe to the existing account-purged event. The data export adds
+  `characters.json` (characters, items, quest log, PK history).
+- **Bans and mutes** are `rb_mod_social` rows (§11.5); a ban also revokes sessions through the auth port and kicks
+  the online character (`mmo:kick:<character_id>`).
+
+---
+
+## 4. Characters and persistence
+
+### 4.1 What a character is (from reference `state/character.ts`)
+
+| Reference field | MMO field | Notes |
+|---|---|---|
+| `classId`, `name`, `look` | `class`, `name` (unique, case-folded), `look` | Cyborg (starts at 99, all maxed) is not creatable at launch (§20) |
+| `level`, `xp`, `gold` (glint) | same, `gold` is `bigint` | xp curve `xpToNext` ported, cap 99; mastery levels after 99 (§13.3) |
+| `tree`, `bonusPoints`, `bar` | `skill_ranks`, `bonus_points`, `bar` | respec cost rule kept (§13.3) |
+| — | `stat_points`, `attributes` (allocated points), `mastery_level`, `mastery_xp`, `mastery_board`, `loadouts` | new: stat points and the post-99 board (§13.3) |
+| `equipment`, `bag` (33), stash (3 × 50, account) | `items` rows (§4.3) | every item has a server-issued `uid` |
+| `materials`, `potions`, `potionTier` | `materials` (jsonb map), `potions`, `potion_tier` | |
+| `journey` (found, known, ways, lands, boon, satchel, bounty, dungeons) | `journey` jsonb, bounded bitsets in the sim (§8.2) | `bounty` becomes a quest (§12.6) |
+| `quests` (unused in the reference) | `character_quests` rows | §12 |
+| `zone`, `pos`, `hp`, `resource` | `zone_key`, `pos_x`, `pos_z`, `hp`, `resource` | position restored only in the overworld; in a dungeon the character returns to the dungeon door |
+| `tally` | `tally` jsonb | kills, deaths, elites, bosses, dungeons, legendaries, plus PvP kills |
+| `difficulty`, `hour`, `view` | `world_tier` (M14, §14.1); `hour` dropped (M15); `view` is a client setting | |
+| — | `realm` (M16), `rested_xp` (§13.2), `durability` on items (§13.5) | |
+| — | `faction` (the academy house), `pk_mode`, `pk_points`, `pk_decay_s`, `guild_id` (copy), `flags` (story flags bitset) | §11, §15 |
+
+### 4.2 Migrations (Postgres, `apps/rust-api/migrations`)
+
+New files only (applied files are never edited). `pnpm db:new <name>` creates each. User ids are bare `uuid`
+(no cross-module foreign keys, as in `matchmaking_requests`).
+
+```sql
+-- <ts>_characters.sql  (rb_mod_characters)
+CREATE TABLE characters (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL,
+  name text NOT NULL,
+  name_key text NOT NULL,                 -- lower(NFKC(name)); unique among live characters
+  class text NOT NULL,
+  look jsonb NOT NULL,
+  level smallint NOT NULL DEFAULT 1,
+  xp bigint NOT NULL DEFAULT 0,
+  gold bigint NOT NULL DEFAULT 0 CHECK (gold >= 0),
+  skill_ranks jsonb NOT NULL,             -- {"strike":1,…}
+  bonus_points smallint NOT NULL DEFAULT 0,
+  stat_points smallint NOT NULL DEFAULT 0,
+  attributes jsonb NOT NULL DEFAULT '{}', -- allocated stat points {"might":12,…} (§13.3)
+  mastery_level smallint NOT NULL DEFAULT 0, mastery_xp bigint NOT NULL DEFAULT 0,
+  mastery_board jsonb NOT NULL DEFAULT '{}',
+  loadouts jsonb NOT NULL DEFAULT '[]',   -- ≤ 2 saved builds (tree, attributes, bar, gear uids)
+  realm smallint NOT NULL DEFAULT 0,      -- M16: 0 eternal, n season n
+  world_tier smallint NOT NULL DEFAULT 1, -- §14.1; ≤ highest unlocked (journey)
+  rested_xp bigint NOT NULL DEFAULT 0,    -- §13.2
+  bar jsonb NOT NULL,                     -- 6 skill ids or null
+  materials jsonb NOT NULL DEFAULT '{}',
+  potions smallint NOT NULL, potion_tier smallint NOT NULL DEFAULT 0,
+  journey jsonb NOT NULL,                 -- found/known/ways/lands/boon/satchel/dungeons (string keys)
+  flags bytea NOT NULL DEFAULT '\x',      -- story flags bitset, index = content flag id order (stable: append-only list)
+  tally jsonb NOT NULL,
+  faction smallint,                       -- academy house, null until sorted (§11.4)
+  pk_mode smallint NOT NULL DEFAULT 0, pk_points smallint NOT NULL DEFAULT 0, pk_decay_s integer NOT NULL DEFAULT 0,
+  zone_key text NOT NULL DEFAULT 'ow:0:0', pos_x real NOT NULL, pos_z real NOT NULL,
+  hp integer NOT NULL, resource integer NOT NULL,
+  played_s bigint NOT NULL DEFAULT 0,
+  lease_epoch bigint NOT NULL DEFAULT 0,  -- M7: bumped by zones.enter
+  save_seq bigint NOT NULL DEFAULT 0,     -- last applied seq within lease_epoch
+  data_version smallint NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz
+);
+CREATE UNIQUE INDEX characters_name ON characters (name_key) WHERE deleted_at IS NULL;
+CREATE INDEX characters_user ON characters (user_id, realm) WHERE deleted_at IS NULL;
+
+-- Every item that exists. uid is issued by the zone sim (§8.6); owner moves only through a save (M17) or a trade commit.
+CREATE TABLE items (
+  uid bigint PRIMARY KEY,
+  realm smallint NOT NULL,                -- M16; an item never changes realm except at season end (§14.5)
+  owner_kind smallint NOT NULL,           -- 0 character, 1 account (stash), 2 market listing, 3 mail
+  owner_id uuid NOT NULL,                 -- character id, user id, listing id or mail id
+  place smallint NOT NULL,                -- 0 bag, 1 equip, 2 stash, 3 escrow
+  slot smallint NOT NULL,                 -- bag index, equip slot index, stash tab*50+index, 0 in escrow
+  base text NOT NULL, rarity smallint NOT NULL, ilvl smallint NOT NULL,
+  quality smallint NOT NULL DEFAULT 0,    -- 0 normal, 1 sacred (tier III), 2 ancestral (tier IV) (§14.1)
+  affixes jsonb NOT NULL,                 -- [{"id":…,"roll":0..65535,"greater":bool,"skill":…}]
+  aspect jsonb, unique_id text, set_id text, class text,
+  sockets jsonb NOT NULL DEFAULT '[]',    -- [gem id | null] × 0..3 (§13.6)
+  upgrade smallint NOT NULL DEFAULT 0,    -- +0..+10 (§13.6)
+  durability smallint NOT NULL, durability_max smallint NOT NULL,
+  bound boolean NOT NULL DEFAULT false,   -- soulbound: never drops on PK death, never trades or lists
+  source smallint NOT NULL,               -- 0 drop, 1 vendor, 2 quest, 3 starter, 4 pk-loot, 5 trade, 6 gm, 7 craft, 8 market
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (owner_kind, owner_id, realm, place, slot)
+);
+
+CREATE TABLE character_quests (
+  character_id uuid NOT NULL REFERENCES characters (id) ON DELETE CASCADE,
+  quest text NOT NULL,
+  state smallint NOT NULL,                -- 0 active, 1 done, 2 failed, 3 abandoned
+  stage smallint NOT NULL DEFAULT 0,
+  counters smallint[] NOT NULL DEFAULT '{}',   -- one per objective of the stage
+  completions integer NOT NULL DEFAULT 0,
+  available_at timestamptz,               -- repeatables: next time it may be taken
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (character_id, quest)
+);
+
+-- Append-only economy and audit trail, written by the save job from the save's ledger (§16.1).
+CREATE TABLE character_ledger (
+  id bigserial PRIMARY KEY,
+  character_id uuid NOT NULL,
+  epoch bigint NOT NULL, seq bigint NOT NULL,
+  kind smallint NOT NULL,                 -- gold, item_in, item_out, xp, level, pk_kill, pk_death, quest_reward, vendor, …
+  amount bigint NOT NULL, item_uid bigint, ref text,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX character_ledger_char ON character_ledger (character_id, at);
+```
+
+```sql
+-- <ts>_economy.sql  (rb_mod_characters: mail, market, seasons, ladders; §13.7, §14.5, §14.6)
+CREATE TABLE mail (
+  id uuid PRIMARY KEY,
+  realm smallint NOT NULL,
+  character_id uuid NOT NULL,             -- recipient
+  kind smallint NOT NULL,                 -- 0 market sale, 1 market purchase, 2 market return, 3 refund, 4 season, 5 gm, 6 event reward
+  gold bigint NOT NULL DEFAULT 0 CHECK (gold >= 0),   -- items of this mail: items.owner_kind = 3, owner_id = mail.id
+  ref text,                               -- listing id, event id …
+  claimed_epoch bigint, claimed_seq bigint, claimed_at timestamptz,   -- set by the save that takes it (M17)
+  expires_at timestamptz NOT NULL,        -- 30 days, then the worker returns it (sales) or deletes it
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX mail_open ON mail (character_id) WHERE claimed_at IS NULL;
+
+CREATE TABLE market_listings (
+  id uuid PRIMARY KEY,                    -- chosen by the sim (uid space), so the save is idempotent
+  realm smallint NOT NULL,
+  seller uuid NOT NULL,                   -- character id
+  item_uid bigint NOT NULL UNIQUE,        -- items row with owner_kind 2, owner_id = id
+  price bigint NOT NULL CHECK (price > 0),
+  fee bigint NOT NULL,                    -- listing fee taken at listing (sink, kept on cancel)
+  -- search columns copied from the item at listing time
+  base text NOT NULL, slot_kind smallint NOT NULL, rarity smallint NOT NULL, ilvl smallint NOT NULL,
+  class text, power integer NOT NULL, affix_ids text[] NOT NULL,
+  status smallint NOT NULL DEFAULT 0,     -- 0 open, 1 sold, 2 cancelled, 3 expired
+  buyer uuid, sold_at timestamptz,
+  expires_at timestamptz NOT NULL,        -- 48 h
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX market_search ON market_listings (realm, slot_kind, rarity, ilvl) WHERE status = 0;
+CREATE INDEX market_affix ON market_listings USING gin (affix_ids) WHERE status = 0;
+CREATE INDEX market_seller ON market_listings (seller) WHERE status = 0;
+
+CREATE TABLE seasons (id smallint PRIMARY KEY, name text NOT NULL, theme text NOT NULL,     -- theme = content mechanic id
+                      starts_at timestamptz NOT NULL, ends_at timestamptz NOT NULL, merged_at timestamptz);
+
+CREATE TABLE ladder_entries (           -- §14.6; one best row per (board, character)
+  realm smallint NOT NULL, board smallint NOT NULL,   -- 0 level race, 1 rift solo per class, 2 rift party, 3 arena, 4 house cup, 5 mastery
+  class text, character_id uuid NOT NULL, score bigint NOT NULL, time_ms integer, detail jsonb NOT NULL,
+  at timestamptz NOT NULL, PRIMARY KEY (realm, board, character_id)
+);
+CREATE INDEX ladder_top ON ladder_entries (realm, board, class, score DESC, time_ms);
+
+CREATE TABLE rift_runs (id uuid PRIMARY KEY, realm smallint NOT NULL, instance uuid NOT NULL, level smallint NOT NULL,
+                        members uuid[] NOT NULL, classes text[] NOT NULL, time_ms integer NOT NULL, success boolean NOT NULL,
+                        at timestamptz NOT NULL);
+
+CREATE TABLE economy_daily (            -- worker rollup of character_ledger, for the sink dashboard (§13.8)
+  day date NOT NULL, realm smallint NOT NULL, kind smallint NOT NULL, reason text NOT NULL,
+  gold_in bigint NOT NULL, gold_out bigint NOT NULL, items integer NOT NULL, PRIMARY KEY (day, realm, kind, reason)
+);
+```
+
+```sql
+-- <ts>_zones.sql  (rb_mod_zones)
+CREATE TABLE zone_instances (            -- like matchmaking_matches: one live room a node runs
+  id uuid PRIMARY KEY,
+  zone_key text NOT NULL,                 -- 'ow:<zx>:<zz>' | 'dg:<site>:<n>' | 'rift' | 'raid:<id>' | 'boss:<id>' | 'arena:<mode>' | 'jail'
+  realm smallint NOT NULL,                -- M16
+  tier smallint NOT NULL,                 -- world tier (§14.1)
+  channel smallint NOT NULL,              -- 1.. per (zone_key, realm, tier) ("Ashford Vale 2")
+  kind smallint NOT NULL,                 -- 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 5 rift, 6 boss lair
+  rift_level smallint,                    -- rifts only (§14.3)
+  key_affixes text[],                     -- dungeon keys and rifts (§14.2)
+  server_id text NOT NULL, server_url text NOT NULL,
+  seed bigint NOT NULL,
+  owner_party uuid,                       -- dungeon/raid instances
+  status smallint NOT NULL,               -- 0 live, 1 closed
+  created_at timestamptz NOT NULL DEFAULT now(), closed_at timestamptz
+);
+CREATE INDEX zone_instances_live ON zone_instances (zone_key, realm, tier, channel) WHERE status = 0;
+
+CREATE TABLE zone_state (                -- the few things a zone keeps across restarts (§5.4)
+  zone_key text NOT NULL, key text NOT NULL, value jsonb NOT NULL, epoch bigint NOT NULL, seq bigint NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (zone_key, key)
+);
+```
+
+```sql
+-- <ts>_social.sql  (rb_mod_social)
+CREATE TABLE parties (id uuid PRIMARY KEY, leader uuid NOT NULL, kind smallint NOT NULL /*0 party 1 raid*/,
+                      loot_rule smallint NOT NULL DEFAULT 0, version integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE party_members (party_id uuid NOT NULL REFERENCES parties (id) ON DELETE CASCADE,
+                            character_id uuid NOT NULL UNIQUE, slot smallint NOT NULL, joined_at timestamptz NOT NULL DEFAULT now(),
+                            PRIMARY KEY (party_id, character_id));
+CREATE TABLE guilds (id uuid PRIMARY KEY, name text NOT NULL, name_key text NOT NULL UNIQUE, tag text NOT NULL,
+                     faction smallint, leader uuid NOT NULL, version integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE guild_members (guild_id uuid NOT NULL REFERENCES guilds (id) ON DELETE CASCADE, character_id uuid NOT NULL UNIQUE,
+                            rank smallint NOT NULL, joined_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (guild_id, character_id));
+CREATE TABLE chat_log (id bigserial PRIMARY KEY, channel smallint NOT NULL, scope text NOT NULL, from_character uuid NOT NULL,
+                       text text NOT NULL, at timestamptz NOT NULL);   -- kept 14 days (worker schedule), for reports
+CREATE INDEX chat_log_at ON chat_log (at);
+CREATE TABLE social_reports (id uuid PRIMARY KEY, reporter uuid NOT NULL, target_character uuid NOT NULL, reason smallint NOT NULL,
+                             chat_ids bigint[] NOT NULL DEFAULT '{}', status smallint NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE social_sanctions (id uuid PRIMARY KEY, user_id uuid NOT NULL, kind smallint NOT NULL /*0 mute 1 ban*/,
+                               until timestamptz, reason text NOT NULL, by_admin uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX social_sanctions_user ON social_sanctions (user_id);
+```
+
+```sql
+-- <ts>_pvp.sql  (rb_mod_characters: PK data belongs to the character)
+CREATE TABLE pk_kills (id bigserial PRIMARY KEY, killer uuid NOT NULL, victim uuid NOT NULL, zone_key text NOT NULL,
+                       lawful boolean NOT NULL, reason smallint NOT NULL, at timestamptz NOT NULL);
+CREATE INDEX pk_kills_pair ON pk_kills (killer, victim, at);
+CREATE TABLE pk_vendettas (id uuid PRIMARY KEY, hunter uuid NOT NULL, target uuid NOT NULL,
+                           until timestamptz NOT NULL, done boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX pk_vendettas_live ON pk_vendettas (hunter) WHERE done = false;
+CREATE TABLE arena_ratings (character_id uuid NOT NULL, bracket smallint NOT NULL, rating integer NOT NULL DEFAULT 1500,
+                            wins integer NOT NULL DEFAULT 0, losses integer NOT NULL DEFAULT 0, PRIMARY KEY (character_id, bracket));
+```
+
+### 4.3 Load at zone entry
+
+`POST /v1/mmo/enter { characterId }` (`rb_mod_zones::app::enter`), one transaction:
+
+1. `SELECT … FROM characters WHERE id = $1 AND user_id = $member AND deleted_at IS NULL FOR UPDATE`.
+2. One online character per account (M8): `mmo:online:acct:<user_id>` names another character that is live →
+   publish `mmo:kick:<that character>` (`Kick{Replaced}`), wait ≤ 3 s for its final save (§7.2 handoff record), go on.
+3. If the handoff record `mmo:hand:<id>` has `epoch = lease_epoch` and `seq > save_seq` (a save still in the queue),
+   **apply it now** with the save handler of §4.4, in this transaction (M18). Then `lease_epoch += 1`,
+   `save_seq = 0`.
+4. Build `CharacterDto` (character + items + realm stash + active quests + done-quest list + PK data + party and
+   guild ids + unclaimed mail, §13.7) and write `mmo:char:<id>:<epoch>` (TTL 120 s).
+5. Place (§6.4), insert or reuse the `zone_instances` row, write `game:match:<instance>` if the room is new, mint a
+   v2 ticket. Answer `{ serverUrl, ticket, zone: { key, channel, name }, epoch }`.
+
+The node's admission reads `mmo:char:<character_id>:<lease_epoch>` through the new port `CharacterSource`
+(`rb_game_host::ports`, adapter over `rb_infra_cache` in `rb_game_app`), converts it to an `AvatarRecord` (§8.2) on
+the side runtime and sends it with `ShardCtl::Join`. A missing record → `Reject{CharacterNotFound}`; the client asks
+`/enter` again.
+
+### 4.4 Save path
+
+```
+ZoneWorld (shard)  ──SavePipe (pool of 256 Box<AvatarRecord>, bounded(256) full ⇄ bounded(256) empty)──►  side runtime
+side: AvatarRecord → CharacterSaveDto (string ids, ledger) → rb_infra_queue job "character.save" (JSON, Redis driver)
+      + for handoff/leave: also cache set mmo:hand:<id> (TTL 120 s) BEFORE the client is told to move (§7)
+bins/worker: rb_mod_characters::app::apply_save (also called by the API for handoffs, M18) → one transaction:
+      UPDATE characters SET … , save_seq = $seq WHERE id = $id AND lease_epoch = $epoch AND save_seq < $seq
+      0 rows → stale save: drop, count `characters_save_stale_total` (normal after a transfer or a crash)
+      else upsert items of this owner (delete rows of this owner not in the save, insert/update the rest),
+           upsert character_quests, append ledger rows, insert pk_kills,
+           settle the ledger's side effects in order (§13.7): market_list, market_cancel, market_buy, mail_claim
+      unique violation on items.uid owned by someone else → reject the whole save, flag for review (§16.3)
+```
+
+- `seq` increases per save within an epoch; the queue may reorder, the `save_seq < $seq` guard keeps the newest.
+- A save is a **full** character (≈ 10–40 KB JSON). At 30 s cadence and 3 000 players: 100 jobs/s, ≈ 3 MB/s into
+  Postgres; batched items upsert (`UNNEST`) keeps it to ~6 statements per save.
+- The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
+  counts `zone_save_deferred_total`; a defer of more than 5 s is a warn.
+- **Trade commit** (two characters in one zone, §16.2) is one job `character.save_pair` with both saves, written in
+  one transaction, so an item can never be in both or neither.
+- **Market and mail** need no extra job: their ledger entries ride the save (M17) and are settled by `apply_save`.
+  Each entry is idempotent by id (listing id, hold id, mail id), so a save applied by the API at a handoff and
+  then again from the queue changes nothing the second time (the `save_seq` guard already drops it).
+
+### 4.5 Crash and recovery
+
+- Node crash: the zone's characters lose up to 30 s. Their `mmo:online:*` keys (TTL 30 s, refreshed every 10 s by
+  the node) expire. The next `/enter` bumps the epoch; any save of the dead node still in the queue is stale.
+- Worker down: jobs wait in Redis; nodes keep playing. Handoff records cover transfers in the meantime (TTL 120 s;
+  a transfer after that reads Postgres and may lose the queued saves: alert on queue age > 60 s).
+- API down: players in zones keep playing; transfers and entry fail until it is back.
+
+---
+
+## 5. World layout
+
+### 5.1 Zones
+
+- `zone_key`: `ow:<zx>:<zz>` covers world x in `[zx·1024 − 512, zx·1024 + 512)`, same for z. Zone (0, 0) is centred
+  on Hearthmere (reference site (0, 0)).
+- **Terrain is generated, not stored.** One world seed (`MMO_WORLD_SEED`, never changed after launch) drives the
+  ported generator (§5.3). Server and client generate the same heightfield, biomes, sites, props and collision.
+- **Borders** follow the 256-unit site grid. Each zone side has 2–4 **gates** where roads cross it (the generator
+  already lays roads on `ROAD_L`); elsewhere the border is impassable scenery (cliffs, deep water, thick wood)
+  stamped by the generator in a 24-unit band. A gate is an area that starts a transfer (§7).
+- Zone metadata (name, level band, minimum level, story chapter, PvP policy, house owner, music, which towns are
+  safe, training spots, vendor tier) is content (`content/zones.json`), keyed by `zone_key`. Level band = reference
+  `levelAt(dist)` at the zone centre ± 3. The **level gate** (§13.9) is checked at the gate and at `/enter`.
+- Placement keys are `(zone_key, realm, tier)`: the same zone runs separate channels per realm (M16) and per world
+  tier (§14.1).
+
+### 5.2 Instances
+
+| Kind | Created | Closed | Who is placed |
+|---|---|---|---|
+| Overworld channel | when every live channel of the zone is at soft cap, or none exists | 10 min with no player (zone state saved first) | anyone; party members together (§6.4) |
+| Dungeon | `enter` at a dungeon door (reference `dungeon.js` sites) | 5 min empty, or 2 h | the party (owner_party); solo = party of one |
+| Raid | raid door + raid group of ≥ 6 | as dungeon | the raid group |
+| Rift | rift obelisk in a town + a rift key or keystone (§14.3) | run end + 60 s, or 30 min | the party |
+| Boss lair | summoning altar + the summoning materials (§14.4) | fight end + 60 s | the party or raid group |
+| Arena | matchmaking (§15.8) | match end | the matched teams |
+| Jail | PK sentence (§15.6) | never (one channel per node region, ≥ 1) | sentenced characters |
+
+### 5.3 Terrain port
+
+`src/world/{worldgen,biomes,sites,finds,props,dungeon,world}.js` → `rb_sim_world::zone::terrain` (Rust, `rb_sim_math`,
+`rb_sim_rng` hashing in place of `hash01`). Output per 32-unit chunk: height (f32), biome weights, ground
+material, props (type, pos, rot, scale, collision radius), and per-zone site list. The wasm exports chunk
+generation to the client worker (`zone_chunk(cx, cz, out)`), and the renderer packs it into textures as the
+reference's `worldTextures.js` does. Server-side the zone keeps only what movement and AI need: a walkability /
+collision grid (1-unit cells, 1024² bits = 128 KiB per zone), the height (for line of sight, 4-unit grid), site and
+area lists. Parity rule: a test generates N chunks in both native and wasm and compares hashes.
+
+### 5.4 Persistent zone state
+
+Most of the world is regenerated from the seed. `zone_state` keeps only: territory owner and war score (§15.7),
+world-event progress that spans restarts (§12.6), and GM flags. The zone room loads it from
+`mmo:zone:<zone_key>:state` (written by the API at instance creation from `zone_state`) and saves through the
+queue (`zone.save`, same fencing with an instance epoch).
+
+---
+
+## 6. Zone rooms on the rooms/shards system
+
+### 6.1 Mode table
+
+One game mode per room kind (CLAUDE.md "Tables that must stay in step"; every row is checked):
+
+| id | name | NetMode | tick | slots | notes |
+|---|---|---|---|---|---|
+| 5 | `zone` | `StateSync` | 20 | 120 | overworld channel and jail |
+| 6 | `dungeon` | `StateSync` | 20 | 5 | |
+| 7 | `raid` | `StateSync` | 20 | 20 | also boss lairs |
+| 11 | `rift` | `StateSync` | 20 | 5 | §14.3 |
+| 8 | `arena1`, 9 `arena2`, 10 `arena3` | `StateSync` | 20 | 2/4/6 | via `rb_mod_matchmaking` (§15.8) |
+
+`ModeSpec` gains `kind: RoomKind { Match, Zone }`. `online_world` in `rb_sim_netcode` gains a zone branch that
+returns a `ZoneConfig` instead of a `WorldConfig` (two functions: `online_world`, `online_zone`). Zone modes are not
+matchmaking modes (`rb_mod_zones` places them); arena modes are.
+
+### 6.2 `ZoneRoom` (`crates/game/room/src/zone/`)
+
+Same rules as `Room` (server.md §5.3): synchronous, clockless, alloc-free after `new`, built on the side runtime.
+
+```rust
+pub struct ZoneRoomConfig {
+    pub instance_id: MatchId, pub mode: &'static ModeSpec, pub zone: ZoneConfig,     // zone key, seed, kind, bounds, content
+    pub uid_block: u64,              // high 24 bits of every item uid this room issues (§8.6)
+    pub state: ZoneStateRecord,      // §5.4
+    pub save_every_ticks: u32,       // 600 (30 s)
+    pub reconnect_grace_ticks: u32,  // 200 (10 s): the avatar stays in the world, standing still, then is saved and removed
+    pub empty_close_ticks: u32,      // 12 000 (10 min), 0 = never (jail)
+}
+pub struct ZoneJoin { pub session: SessionId, pub character: Box<AvatarRecord>, pub epoch: u64,
+                      pub entry: EntryPoint, pub input: rtrb::Consumer<Inbound>, pub outbox: Box<dyn Outbox> }
+impl ZoneRoom {
+    pub fn new(cfg: ZoneRoomConfig, content: &'static ContentDb, timeline: Arc<TickTimeline>) -> Result<Self, ZoneError>;
+    pub fn join(&mut self, j: ZoneJoin) -> Result<(), (ZoneJoinError, ZoneJoin)>;   // Full, Duplicate, Closed
+    pub fn leave(&mut self, session: SessionId);
+    pub fn social(&mut self, msg: &SocialCtl);    // party/guild/faction/mute changes, injected chat for "say"
+    pub fn step(&mut self, now_us: u64, unix_ms: u64) -> StepReport;
+    pub fn publish(&mut self) -> PublishReport;
+    pub fn peek_effect(&mut self) -> Option<&ZoneEffect>; pub fn effect_sent(&mut self);
+    pub fn retired(&mut self) -> Option<Retired>;        // sessions and returned AvatarRecord boxes
+}
+pub enum ZoneEffect { Save(SaveTicket /* pooled record, epoch, seq, reason */), TransferOut(TransferOut),
+                      ZoneStateSave(…), PkKill(PkKillRecord), ChatOut(ChatOut), Audit(AuditRecord), Closed }
+```
+
+Avatar slots are separate from sessions: a slot keeps its avatar during the reconnect grace and a reconnecting
+ticket of the same character and epoch takes it back (no reload). The `step` order: drain inputs and actions →
+`ZoneWorld::apply` → `ZoneWorld::tick(unix_ms)` → collect world events into effects (saves due, transfers, PK
+kills, chat) → interest + encode in `publish`.
+
+### 6.3 Shard and host changes
+
+- `rb_game_shard`: `RoomSlot` enum (M1); `ShardCtl::{AdoptZone, JoinZone, Social}`; the `SavePipe` pool next to the
+  metrics pipe; per-room cost metric so the host can see a hot zone (`game_room_step_us{kind}` summary, label is the
+  kind, never the room).
+- `rb_game_host`: ports `CharacterSource` (load `AvatarRecord`), `SaveSink` (`character.save`, `character.save_pair`,
+  `zone.save` jobs), `HandoffStore` (`mmo:hand:*`, `mmo:transfer:*`), `SocialBus` (pubsub, M11), `Presence`
+  (`mmo:online:*` refresh); the router keys zone rooms by instance id like matches.
+- `rb_game_app`: adapters for those ports, the zone mode rows, `ContentDb` loaded once at start
+  (`GAME_CONTENT_PATH`, default the `content.bin` baked into the image; its hash is checked against the one the
+  client sends in `Hello`).
+
+### 6.4 Placement (`rb_mod_zones::app::place`)
+
+Node heartbeats already give `game:srv:<id>`. Zone rooms add `game:zone:<instance_id>` → `ZoneInstanceDto {
+players, capacity, soft_cap, accepting, step_p99_us, updated_unix_ms }` (TTL 6 s, every 2 s).
+
+1. Live instances of the target `(zone_key, realm, tier)` come from `zone_instances` (Postgres), as open rooms do.
+2. Prefer, in order: the channel where the most members of the character's party are; the channel of the
+   character's guild majority; the fullest channel under soft cap (keeps zones lively).
+3. Claims: `incr game:zone:<id>:pending` (TTL 10 s) counts tickets not yet connected; `players + pending <
+   soft_cap` admits. The node enforces the hard cap (`Reject{Full}` → the client calls `/enter` again, and the API
+   skips that instance for 10 s).
+4. No instance fits: create one on the server with the lowest `rooms × step_p99` among non-draining servers of the
+   region (one creator at a time with `incr game:zone:new:<zone_key>`, the open-room lock pattern).
+
+---
+
+## 7. Zone transfer
+
+### 7.1 Triggers
+
+A gate area, a dungeon door, a waystone jump (reference `Zones`/waystones, now cross-zone), a portal from a quest
+action, a jail sentence, an arena match, or a drain. The sim raises `TransferOut { avatar, target: ZoneTarget,
+entry: EntryPoint }`; gates map to the neighbour zone and the mirrored gate point.
+
+### 7.2 Sequence
+
+```
+client          zone A node (room + side)                 API (rb_mod_zones)                zone B node
+  │ walks into gate ─►
+  │                 sim: TransferOut; avatar frozen, invulnerable, removed at once from others' interest
+  │                 room: final save (reason=handoff, seq n) through SavePipe
+  │                 side: SET mmo:hand:<char> {epoch e, seq n, CharacterSaveDto}   ┐ both before the client
+  │                       SET mmo:transfer:<token> {char, from, target, entry, party} ┘ hears of the transfer
+  │                       enqueue character.save (e, n)
+  │ ◄─ ZoneTransfer{token, target name, hint} (then room retires the session)
+  │ ── POST /v1/mmo/transfer {token} ───────────────────────►  read token (single use: delete), check member owns char
+  │                                                           enter() steps 3–5: apply handoff save (e, n), epoch e+1
+  │ ◄──────────────────────────── {serverUrl, ticket, zone} ─┘  writes mmo:char:<char>:<e+1>
+  │ ── WS Hello(ticket v2) ─────────────────────────────────────────────────────────────────────► admission: CharacterSource
+  │ ◄── Welcome + first deltas (own entity first) ◄──────────────────────────────────────────────  join; first save (e+1, 1)
+```
+
+- The API applies A's final save `(e, n)` from the handoff record in the transaction that bumps the epoch (M18), so
+  its ledger side effects (market, mail, PK kills) land exactly once. The queued copy reaches the worker after the
+  epoch moved to `e+1` and is dropped as stale. B's state starts from the handoff record and B saves `(e+1, 1)`
+  right after the join.
+- The client keeps rendering zone A's terrain and starts generating zone B's chunks around the entry point while
+  the API call and connect run (the page-turn hides ≤ 1 s). It prefetches B's chunks as soon as the avatar is
+  within 96 units of a gate.
+- The party travels separately; placement puts members in the same channel (§6.4). A dungeon door sends the party
+  leader's choice (world tier, key or rift level) in the token.
+- Failure: the token expires (60 s) or B rejects → the client calls `/v1/mmo/enter` with the character, which
+  places it back from the handoff record. No item or gold can be lost: the handoff record is the newest state and
+  the epoch fence blocks every older write.
+
+### 7.3 Same node
+
+When B is on the same node the flow is identical (new session). An in-process move is a later optimisation.
+
+### 7.4 Drain
+
+SIGTERM on a node: `draining = true`; for each zone room the host sends `TransferOut { target: same zone_key,
+any channel elsewhere }` to every avatar, a few per tick, then closes the room. Players see a channel change.
+Arena matches drain as in server.md.
+
+---
+
+## 8. Zone sim and the rules port
+
+### 8.1 Crates and files
+
+| New code | Holds | Ported from (reference `src/`) |
+|---|---|---|
+| `crates/sim/content` (`rb_sim_content`) | `ContentDb` types, postcard decode, id newtypes, `CONTENT_HASH` | `game/content/*.ts` (as data) |
+| `crates/bins/content_gen` (`rb_bin_content_gen`) | reads `content/*.json`, validates, writes `content.bin`, `packages/contract/src/gen/content-ids.ts`, text bundle for the web | — |
+| `rb_sim_world::rpg::stats` | `STAT_IDS` as `enum StatId`, `Totals` (`[f32; N]` add + more), `derive`, `xp_to_next`, `xp_factor`, `level_at` | `game/rules/stats.ts` |
+| `rpg::damage` | `AttackerView`, `DefenderView`, `HitSpec`, `resolve_hit`, `armor_mitigation`, `circumstance` | `game/rules/damage.ts` |
+| `rpg::items`, `rpg::loot`, `rpg::inventory` | `ItemInstance` (fixed size), `generate_item`, `roll_rarity`, `roll_drops`, equip/unequip/move/salvage rules | `game/rules/{items,loot,inventory}.ts` |
+| `rpg::tree`, `rpg::build` | skill tree nodes, rank rules, `Build` (totals, derived, skill params, on-hit rules, triggers) | `game/rules/{tree,build}.ts` |
+| `zone::world` | `ZoneWorld`, `ZoneConfig`, SoA state, `apply`, `tick`, read side | `game/game.ts`, `entities.ts`, `types.ts` |
+| `zone::systems::{movement, ai, specials, skills, behaviors, combat, status, spawner, loot, hazards, stakes, discover, vendors, zones, quests, pvp, chat_local}` | the tick systems | `game/systems/*.ts` of the same names; `quests`, `pvp` are new |
+| `zone::systems::{progression, crafting, market, mail, rift}` | xp, rested, points, respec, mastery, durability (§13.1–13.3, §13.5); craft, upgrade, sockets (§13.6); listing, holds, mailbox (§13.7); rift timer and progress (§14.3) | new; `crafting` extends the reference `vendors.ts` ops |
+| `zone::terrain` | §5.3 | `world/*.js` |
+
+Client-only reference code is **not** ported to the sim: `controls.ts`, `faces.ts`, `tutorial.ts` hints, `fx.ts`,
+`view.ts`, the camera and every `gfx/`, `ui/` file (those belong to the client and HUD tasks). `tutorial.ts`'s
+steps become a starter quest chain (§12.6).
+
+Port rules:
+- Numbers and formulas are kept exactly (parity tests port `rules/rules.test.ts` and add golden values computed by
+  the reference); `Math.random`/`Rng` become `Pcg32` streams (`LOOT`, `AI`, `COMBAT`, `SPAWN`, `QUEST`), so the
+  same seed gives the same fight.
+- f64 → f32 for positions and timers; gold, xp and item values are integers (`u32`/`u64`), rounding where the
+  reference calls `Math.round`.
+- `Record<string, …>` → dense arrays indexed by content id; `Set`/`Map` → bitsets and fixed slot arrays;
+  `statuses: StatusInstance[]` → `[StatusInstance; 8]` per actor (the reference rarely stacks more; a 9th replaces
+  the shortest).
+- Behaviour closures (`skills.ts` `timers.push({fn})`, `Behavior.fire`) become a fixed **pending action queue**
+  per world (`[Pending; 2048]`: due tick, kind, caster, params) and a `match` over `BehaviorId`.
+
+### 8.2 `ZoneWorld` state (SoA, capacities from §0)
+
+| Array set | Per entry (main fields) |
+|---|---|
+| avatars (128) | session-free slot state; pos, vel, yaw, hp, resource, barrier, invuln, cast, dash, cooldowns `[u16; 24]`, statuses `[_; 8]`, target, `Build` (recomputed only on gear/tree/status change: `dirty`), the `AvatarRecord` (inventory, quests, journey, flags), pk state, party/guild/faction ids, interest-relevant flags |
+| monsters (768) | def id, rank, affixes `[u8; 4]`, level, hp, armor, dr, pos, AI state (`AIState` of the reference), threat table `[(avatar, f32); 4]`, home, leash, personal-to (quest spawns, §12.4) |
+| npcs (64) | def id, role (smith, alchemist, warden, stash, tinker, sage, quest giver, guard), site, dialogue id, escort state |
+| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), age, despawn tick |
+| missiles + areas (1024) | shots, blasts, zones, traps of `skills.ts`, monster shots; owner, team for PvP |
+| world | tick, `unix_ms`, world hour, night factor, spawn timers per site cell, event state, item uid counter, rng streams |
+
+`AvatarRecord` is fixed-size and `Copy`-free of heap (≈ 24 KiB: bag 33 + equip 10 + stash 150 items at ≈ 56 B,
+materials `[u16; 64]`, skill ranks `[u8; 128]`, active quests `[QuestSlot; 25]`, done-quest bitset 4 096 bits,
+repeat timers `[(u16, u32); 32]`, story flags 4 096 bits, discovered sites bitset 28 × 28, finds bitset, lands
+bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `[MailSlot; 32]`, open market holds
+`[Hold; 8]`, vendor buy-back `[ItemInstance; 12]`). 128 avatars ≈ 4 MiB per room, reserved at `new`.
+
+### 8.3 Tick pipeline (fixed order, 20 Hz)
+
+1. prologue: clear events, world clock from `unix_ms` (M15), night factor (`stakes.ts`)
+2. `apply` latched inputs and actions (move, cast slot k at target/point, evade, potion, pick up, interact, inventory op,
+   dialogue choice, PK mode, trade step); each one validated (§16.3)
+3. `movement` (avatars from input + click-to-move path, collision grid; dashes; knockback)
+4. `ai` (monster states idle/chase/attack/special/home, threat, leash, night aggro) and `specials` (leap, charge,
+   cloud, shot, slam, guard: telegraph event at windup start, hit at the end)
+5. `skills` (cast progress, pending actions, behaviours) and `combat` (hits through `rpg::damage::resolve_hit`,
+   PvP gate `pvp::can_damage`, on-hit rules, triggers, xp and kill credit)
+6. `status` (ticks, expiry, DoT through `resolve_hit` with `dot: true`)
+7. `loot` (rolls per eligible avatar, drops, pickups, despawn), `vendors` and `crafting` (buy, sell, repair, salvage,
+   craft, imprint, reroll, upgrade, socket, gamble, tonics; only next to the NPC), `market` and `mail` (§13.7),
+   `progression` (xp, level up, points, durability)
+8. `spawner` (site-cell spawns around players, elites and elders, despawn far from everyone, NPCs of sites)
+9. `hazards` (environment hazards), `discover` (caches, standing stones and boons, beacons, waystones, lands)
+10. `quests` (event-driven objective progress, §12.5) and world events
+11. `pvp` (mode timers, aggressor flags, PK decay, guards, safe areas)
+12. `respawn`, `zones` (gates, doors → `TransferOut`), save scheduling
+13. epilogue: tick += 1
+
+### 8.4 Combat and AI in a shared world
+
+- **Targets.** Reference monsters chase *the* player; here each monster keeps a 4-entry threat table: damage dealt
+  × 1, healing near it × 0.5, proximity on aggro. Target = top threat in leash; ties by distance. Taunt skills add
+  threat. Leash 24 units in the overworld (60 in dungeons) as in `ai.ts`; reset heals to full.
+- **Kill credit and xp.** Every avatar with damage on the monster gets xp × `xp_factor(level, monster level)`; a party
+  in 50 units shares (xp × (1 + 0.1 per extra member) / members). Kill events go to every credited avatar (quests).
+- **Elites and bosses**: affixes and phase change at half health as in the reference; boss hp scales with players
+  in the instance (dungeons, raids): `hp × (1 + 0.75 × (n − 1))`.
+- **Hit stop** (`HOLD` in `combat.ts`) is a client effect; the server sends the hit event, it never pauses the sim.
+
+### 8.5 Determinism and allocation
+
+Same lints as the arena world (`crates/sim/clippy.toml`). `ZoneWorld::new` is the only call that allocates
+(content is borrowed `&'static`). `tick`, `apply` and the quest engine are alloc-free (counting-allocator test in the
+zone ticket). `state_hash` exists for tests and replays (not exchanged with clients).
+
+### 8.6 Item uids
+
+`uid = (uid_block << 40) | counter` (u64, stored as `bigint`). `uid_block` (24 bits) is taken once per room from
+`incr mmo:uidblock` (Redis, side runtime) when the room is built; 2⁴⁰ items per room. Vendor and quest items use the
+same counter. The API mints starter items with blocks from the same counter.
+
+---
+
+## 9. Zone netcode (`rb_sim_netcode::zone`)
+
+`NET_PROTO_VERSION` → 2 for zone modes (arena modes keep speaking 1; `Hello.proto` picks). The fingerprint adds
+`CONTENT_HASH` and `ZONE_RULES_VERSION`.
+
+### 9.1 New message tags
+
+| Tag | Dir | Message | Notes |
+|---|---|---|---|
+| `ZoneWelcome` | S→C | instance id, zone key, channel, own entity id, world seed, server tick, unix time, own `OwnerState` full | replaces `Welcome` in zone modes |
+| `ZoneDelta` | S→C | `StateDelta` header + `ZEntity` records (§9.2) | per tick, byte budget 800 |
+| `EntityInfo` | S→C | for entities entering interest: def id, level, name (avatars), look, guild tag, faction, PK colour, title | reliable, sent once per entity per interest entry; batched |
+| `ZoneEvents` | S→C | hits (target, amount, crit, element), telegraphs (kind, point, radius, dir, windup), casts, deaths, pickups, level ups, quest toasts | events of entities in interest only; ≤ 64 per tick per client |
+| `OwnerState` | S→C | diff of private state: inventory slots, gold, xp, resource, cooldowns, bar, quest log, PK points, buffs | reliable, on change, ≤ 4 per second batched |
+| `Dialogue` | S→C | npc, node id, allowed choices (bit mask) | text comes from the client content bundle |
+| `ActionResult` | S→C | action seq, ok or reason code | answers every `Action` |
+| `Chat` | S→C | channel, from (name, guild tag), text | from the room (say) or the social bus |
+| `ZoneTransfer` | S→C | token, target zone name, kind | §7 |
+| `Action` | C→S | seq u16 + one of: Cast{slot, target, point}, Evade{dir}, Potion, PickUp{drop}, Interact{entity}, Inventory{op}, Vendor{op: buy, sell, buyback, repair, salvage, craft, imprint, reroll, upgrade, socket, unsocket, combine, gamble}, Market{List, Buy, Cancel}, MailTake{id}, AllocateStats{[u8; 4]}, Respec{kind}, Loadout{n}, MasteryNode{id}, SetWorldTier{t}, OpenRift{key}, Talk{npc}, Choose{node, choice}, QuestAbandon{id}, SetPkMode{mode}, Vendetta{target}, DuelInvite/Answer, Trade{step}, Respawn{at}, Emote | reliable, ≤ 20 per second (rate-limited) |
+| `ChatSend` | C→S | channel, target (whisper), text ≤ 200 chars | ≤ 1 per second burst 5 |
+
+`Input` (C→S) is unchanged in layout: `move_xy` = stick or click-to-move direction, `aim` = facing, buttons =
+attack-move / stand-still. Click-to-move destination goes in an `Action::MoveTo{x, z}` (server pathing).
+
+### 9.2 `ZEntity` record
+
+The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
+
+| Field | Bits | Notes |
+|---|---|---|
+| id, op, gen, kind | 12, 2, 8, 8 | kinds: avatar, monster, npc, drop, missile, area |
+| x, y (zone-local, origin = zone min) | 18 each | 1/64 unit over 4 096 units |
+| vx, vy | 12 each | |
+| yaw | 10 | |
+| hp | 8 | fraction × 255 (exact numbers in `ZoneEvents` and `OwnerState`) |
+| flags | 16 | dead, casting, invuln, elite, boss, red name, aggressor, safe, party, hostile-to-you … |
+| action, action_t | 8, 8 | animation id (swing, cast, leap…) and phase |
+| status bits | 16 | visible statuses (burn, chill, freeze, stun, poison, bleed, vulnerable, marked, …) |
+
+`hostile-to-you` is per client (PvP rules differ per viewer), so like the lead field it makes each frame per-client,
+which the encoder already is.
+
+### 9.3 Replica and prediction (client)
+
+- `Replica` (server.md §5.10.4) gains zone kinds and interpolates at 100 ms behind (2 ticks at 20 Hz).
+- **Own avatar prediction** (closes server.md §11 item 4 for zones): the client steps only its own avatar with
+  `zone::systems::movement::step_avatar(&terrain, &mut AvatarMove, &InputFrame, dt)`, the same function the server
+  runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). Evade and dash
+  are predicted; casts show the animation at once and wait for the server's hit events.
+- The client never predicts damage, loot, inventory or quests.
+
+### 9.4 Wasm and engine
+
+`bins/wasm` exports `zone_*` (connect, push bytes, read replica into the snapshot slot, chunk generation) behind
+feature `zone`. `@repo/engine` `NetClient` gains a zone mode. The render contract gains the zone kinds and the
+per-entity fields renderers need (archetype, colours, action) with a `RENDER_CONTRACT_VERSION` bump (phase P10).
+
+---
+
+## 10. Interest management
+
+- Grid: `rb_sim_netcode::interest::Grid` over the zone (1024², 8-unit cells, 128 × 128). Rebuilt once per tick from the
+  quantized frame (as the arena does, `max_items` 4 096).
+- Candidates per client: grid query, radius 8 cells around its avatar; plus, regardless of distance: its own
+  entity, its party members (sent at most every 10th tick when far, for the party frames and map), its current target,
+  monsters with it in their threat table, its own drops.
+- Visibility filter before priority: personal drops and personal quest spawns are only for their owner (or party,
+  §12.4); invisible GM avatars never.
+- Priority weight by kind: own ∞ (first), target 8, threat-on-me 6, party 6, missiles/areas 5 (only within 40
+  units: they are short-lived), avatars 3, monsters 2, own drops 2, NPCs 1. Accumulator and `select_top` as today.
+- Hysteresis 20 ticks (1 s) before an out-of-range entity is removed. `EntityInfo` is resent when an entity re-enters.
+- Events ride the same interest: an event is sent to a client only when its subject or object is in that client's
+  sent set (or is the client).
+- Budget per room (100 clients): grid rebuild ≤ 0.3 ms, encode ≤ 5 ms (B3 numbers), so a zone room is ≤ 10 ms per
+  50 ms tick with the sim.
+
+---
+
+## 11. Chat, party, guild, faction
+
+### 11.1 Chat channels
+
+| Channel | Scope | Path |
+|---|---|---|
+| Say | 30 units | room only (`chat_local`), with the avatar position |
+| Yell | zone instance | room only |
+| Zone | every channel of the zone key | social bus `mmo:chat:zone:<zone_key>` |
+| Party, Raid | party | social bus `mmo:party:<id>` |
+| Guild | guild | `mmo:guild:<id>` |
+| Faction | faction | `mmo:faction:<id>` (rate limit 1 per 10 s) |
+| Whisper | one character | `mmo:whisper:<character_id>` (the target's node delivers, or an "offline" answer) |
+| System, World | everyone | `mmo:world` (API/GM announcements, world events) |
+
+- The node side runtime handles `ChatSend`: length ≤ 200, NFC normalise, strip control chars, check mute
+  (`mmo:mute:<user_id>` cache key written by `rb_mod_social`), rate limit (`rb_infra_ratelimit` token bucket per
+  user), then either inject into the room (say, yell) or publish. Every message also goes to a `chat.log` batch job
+  (every 2 s) for reports.
+- Delivery to sessions bypasses the shard: the host keeps a clone of each session's social sender
+  (`mpsc::channel::<Bytes>(32)`, a second queue the writer task selects on). A full queue drops chat (counted).
+- Client-side profanity masking is a setting; moderation works on reports (`POST /v1/mmo/reports`).
+
+### 11.2 Parties
+
+- REST (`rb_mod_social`): `POST /v1/mmo/parties` (create), `POST …/{id}/invites { characterName }`,
+  `POST …/invites/{id}/accept`, `POST …/{id}/leave`, `POST …/{id}/kick`, `PATCH …/{id} { leader, lootRule }`. Each
+  change bumps `parties.version` and publishes `PartyChanged { id, version, members, leader }` on `mmo:party:<id>`.
+  Invites reach the target through its whisper channel.
+- The node subscribes to `mmo:party:<id>` for every party with a member in one of its rooms and forwards
+  `SocialCtl::Party` to the room (older versions ignored). The sim uses the party for shared xp and kill credit,
+  personal-spawn visibility, interest, PvP (§15) and placement.
+- Sizes: party 5, raid 20 (up to 4 parties under one raid id).
+
+### 11.3 Guilds
+
+REST like parties (create with a gold cost charged through the character's save path: the API asks the node to
+charge with a `SocialCtl::Charge` and the node's ack, or create only from a guild NPC in-game via `Action`; pick the
+in-game path, which keeps gold changes in the sim). Ranks: leader, officer, member, recruit. Guild tag shows on
+`EntityInfo`. A guild may join a faction (§11.4); then all members must be of that faction.
+
+### 11.4 Academy houses (the factions)
+
+The world's factions are the **houses of the magic academy** in Hearthmere. "Faction" in this spec, in code and
+in the `faction` columns always means a house.
+
+- **Count and names** come from the story task; this spec assumes **4 houses**, each with a colour, crest, common
+  room (a safe area in the academy with the house's vendor and quest board) and a stat flavour for its house
+  boons (cosmetic and small: no house is a required pick for a class).
+- **Sorting**: at level 10 the main story's chapter 1 ends with the sorting quest (`kind: faction`). The player
+  picks a house (the dialogue can recommend one from their answers). Changing house: once per season, at a gold
+  cost and a reset of house reputation.
+- **House reputation** (`faction_rep`, tiers neutral → honoured → exalted) from house dailies and weeklies, world
+  events and wars; tiers unlock house vendor stock (recipes, cosmetics, a few aspects) and titles.
+- **House cup**: every quest, event score, rift clear and lawful war kill also gives **house points**; the season's
+  house cup ladder (§14.6) is the sum per house; the winning house gets a season-long cosmetic and a small xp buff.
+- Drives house chat, the Faction PK mode (§15.1), territory wars (§15.7), house quest chains and dailies.
+- Guilds: a guild may declare a house; then every member must be of that house (§11.3).
+
+### 11.5 Sanctions
+
+`social_sanctions` rows: mute (cache key `mmo:mute:<user_id>` with TTL = remaining time) and ban (revokes sessions
+through the auth port, publishes `mmo:kick:<character_id>`). Admin routes in `rb_mod_admin` style.
+
+---
+
+## 12. Quest engine and dialogue
+
+### 12.1 Model
+
+Data in `content/quests/*.json` and `content/dialogue/*.json`, compiled to dense ids (M4).
+
+```
+QuestDef {
+  id, kind: main | side | chain | explore | bounty | escort | puzzle | coop | raid | event | daily | weekly | pk | faction,
+  giver: Npc(id) | Board(site kind) | Auto(condition) | Area(area id) | Item(id) | Event(event id),
+  requires: Condition,                 // all prerequisites
+  repeat: Once | Daily | Weekly | Cooldown(seconds),
+  group: Solo | Party { min, max, shared_credit } | Raid { min },
+  timer_s: Option<u32>,                // fails when it runs out
+  stages: [StageDef],                  // ≤ 16
+  rewards: [Reward],                   // xp (or xp-by-level table), gold, items (fixed or rolled), materials, flag, title, faction rep, pk_points(-n)
+  fail_if: Condition,                  // e.g. escort npc dead, left instance
+}
+StageDef { id, objectives: [ObjectiveDef] (≤ 4), mode: All | Any | InOrder,
+           on_enter: [Action], on_complete: [Action], next: Stage(id) | ByChoice([(choice, stage)]) | Done }
+ObjectiveDef { kind, target, count, area: Option<AreaRef>, show_on_map: bool }
+```
+
+**Objective kinds** (each listens to one world event kind, §12.5):
+
+| Kind | Event | Parameters |
+|---|---|---|
+| `Kill` | `Killed` | monster id or tag (beast family, elite, boss, elder), count, area |
+| `KillPlayer` | `PvpKill` | lawful only, faction filter, area (war zones) |
+| `Collect` | `Picked` / inventory count | item base or material, count, consume on turn-in |
+| `Deliver` | `Talked` + inventory check | item, npc |
+| `Talk` | `Talked` | npc, dialogue node reached |
+| `Reach` | `Entered` | area or site key, radius |
+| `Discover` | `Discovered` | site kind (cache, standing stone, beacon, waystone, land), count |
+| `Interact` | `Interacted` | object (lever, rune, altar, door), optional order |
+| `Puzzle` | `PuzzleSolved` | puzzle def (§12.4) |
+| `Escort` | `EscortArrived` | npc def, path or destination area, follow radius |
+| `Defend` | `WaveCleared` | area, waves (spawn groups) |
+| `Survive` | timer | seconds in area |
+| `ClearDungeon` | `DungeonCleared` | theme or site, world tier ≥, key affix count ≥ |
+| `ClearRift` | `RiftCleared` | rift level ≥, time ≤ |
+| `Craft` | `Crafted` | recipe tag, upgrade level reached, gem socketed (crafting tutorials, smith chains) |
+| `ReachLevel` | `LevelUp` | level or mastery level ≥ (chapter gates) |
+| `UseSkill` | `Cast` | skill tag, count (training quests) |
+| `Contribute` | `EventScore` | world event id, score ≥ |
+| `Reputation` | `RepChanged` | faction, level ≥ |
+
+**Conditions** (closed set, composable with `All`, `Any`, `Not`): `level_ge`, `class_is`, `faction_is`, `realm_is`,
+`world_tier_ge`, `chapter_ge`,
+`quest_state(id, state)`, `flag(id)`, `item_count_ge`, `party_size_ge`, `in_area`, `world_hour_in`, `pk_points_le`,
+`guild_rank_ge`, `event_phase(id, phase)`.
+
+**Actions** (on stage enter/complete, dialogue choices, rewards): `spawn(group, at, visibility: instance | party |
+personal)`, `despawn(group)`, `give_item`, `take_item`, `give_gold`, `xp`, `set_flag`, `clear_flag`,
+`start_dialogue`, `start_event`, `teleport(area | zone target)`, `open_door`, `mark_map`, `unlock_waystone`,
+`grant_boon`, `play_cue` (client cutscene or sound id), `pk_points(delta)`, `faction_rep(delta)`.
+
+### 12.2 Dialogue
+
+```
+DialogueDef { id, nodes: [Node { id, speaker: Npc(id) | Player, text: TextKey,
+              choices: [Choice { text: TextKey, show_if: Condition, actions: [Action], goto: NodeId | End }] }] }
+```
+
+The server holds the graph, never the text. `Talk{npc}` starts at the NPC's entry node for that character (the first
+node whose condition holds, so one NPC serves many quests); the server sends `Dialogue{node, allowed choices}`;
+`Choose{node, choice}` is checked (dialogue open, node current, choice allowed, avatar within 4 units of the NPC)
+before its actions run. Text, names and voice cues live in the client content bundle (`text/en.json`, later more
+languages).
+
+### 12.3 Runtime state
+
+Per avatar: `[QuestSlot; 25] { quest u16, stage u8, counters [u16; 4], started_tick, timer_until }`, the done bitset,
+repeat timers. Per room: escort and puzzle instances `[QuestInstance; 64]` (owner avatar or party, entity ids,
+step).
+
+### 12.4 Instancing, phasing, puzzles, escorts
+
+- **Visibility**: a `spawn` with `personal` or `party` visibility marks the monster or NPC with an owner; the
+  interest filter (§10) shows it only to them, combat only lets them hit it and it only targets them. This is how
+  an escort or a story boss runs in a shared overworld without other players interfering.
+- **Escort**: the NPC runs the `follow` behaviour along a content path (waypoints), waits when no owner is within
+  follow radius, fails the quest if it dies or after 60 s alone. Ambush spawn groups at waypoints.
+- **Puzzle**: `PuzzleDef { kind: Order | Toggle | Plates | Match, elements: [entity spawn], solution }`. State lives in
+  the `QuestInstance` (personal or party) or in the dungeon instance. Interactions are `Interact` actions validated
+  by range. Solutions are never sent to the client.
+- **Co-op**: `group: Party{min}` blocks acceptance and progress unless the party is big enough; `shared_credit`
+  gives every member in 50 units the progress.
+- **Raid**: a raid quest's stages run inside a raid instance; the raid boss phases are boss data (§8.4), the quest
+  listens to `Killed` of the boss.
+
+### 12.5 Evaluation (alloc-free, event-driven)
+
+The systems write `QuestEvent { kind, subject (avatar or party), a: u16, b: u16, area: u16, amount: u16 }` into a
+per-tick buffer (cap 1 024). The quest system keeps a **listener index**: for each event kind, a fixed table of
+`(avatar, slot, objective)` rebuilt only when a quest is accepted, advanced or dropped (bounded by 128 avatars × 25
+quests × 4 objectives). Per tick it walks events × matching listeners, bumps counters, then evaluates stage
+completion for touched slots only, runs actions, and writes `OwnerState` quest diffs. No per-tick scan of all
+quests. Area membership is computed on movement (enter/leave events) from the area grid.
+
+### 12.6 The quest types, expressed
+
+| Type | How |
+|---|---|
+| **Main story** | `kind: main`, chain of quests grouped into **chapters** (§13.9), gated by `quest_state(prev, done)` and `level_ge`; each chapter's last quest sets the `chapter_n` flag that opens the next zone ring, dungeon, vendor tier and crafting tier; story flags drive NPC entry nodes and world `spawn`s with personal visibility; zone unlocks via `unlock_waystone` |
+| **Side quests** | `kind: side`, giver NPC, 1–3 stages |
+| **NPC chains** | `kind: chain`, `requires: quest_state(prev, done)`; same giver or a hand-off NPC; branching via `ByChoice` |
+| **Exploration** | `Discover`/`Reach` objectives (ports `discover.ts`: caches, standing stones, beacons, waystones); the reference's **Long Walk** (pay per new country) is an auto-given repeatable `explore` quest with `Discover(land)` |
+| **Bounties** | the warden's board (`bounties.ts`): a **template** quest family (`cull`, `gather`, `elder`, `scout`, `delve`) whose targets are filled at offer time by the ported offer functions (seeded by `hash(character, day, bounties_done)`) into the slot's counters and params |
+| **Escort** | `Escort` objective + personal/party spawn + `fail_if` npc dead (§12.4) |
+| **Puzzle** | `Puzzle` / ordered `Interact` objectives (§12.4) |
+| **Co-op / raid** | `group: Party{min}` / `Raid{min}`, raid instance, boss `Killed` |
+| **World events** | zone-owned **event quests**: the zone runs `EventDef { schedule (cron over world time), area, phases: [stage], scoring }`; avatars in the area auto-join an `event` quest slot, earn `EventScore` per contribution (damage, defense, captures), rewards by score tier at the end. Faction wars are world events (§15.7) |
+| **Dailies / weeklies** | `repeat: Daily` (reset 00:00 UTC) / `Weekly` (Monday); a daily pool picks N per character per day by hash, so everyone in a guild sees comparable dailies |
+| **Tutorial** | the reference tutorial steps (walk, look, fight, skill, bounty) become the starter chain in Hearthmere, with client hint cues (`play_cue`) |
+| **PK penance** | `kind: pk` quests from the jail warden or a shrine, reward `pk_points(−n)` (§15.6) |
+
+### 12.7 Content pipeline and validation
+
+`rb_bin_content_gen` (runs in `pnpm generate`; its outputs are gitignored like the contract, the source JSON is
+committed) checks: every id referenced exists (npcs, monsters, items, areas, flags, dialogue nodes); every stage is
+reachable and every quest can finish; no cycles in prerequisites; rewards within the level band's budget (xp per
+quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; text keys exist
+in `text/en.json`. `pnpm check` runs it in check mode. A content change bumps nothing by hand: `CONTENT_HASH` is the
+hash of `content.bin`, and the client and node must match (`Hello` fingerprint).
+
+---
+
+## 13. Progression, loot and economy
+
+The loop is the classic one: **kill monsters at a training spot → level up → spend skill and stat points → loot
+and buy gear → upgrade, socket and craft it → move to the next level band → finish the chapter → next zones**,
+with gold flowing out through repairs, upgrades, fees and taxes so the economy stays healthy. Every rule below runs
+in the zone sim (gold and items change only there, §16.2) except market settlement (M17).
+
+```
+        ┌──────────── story chapter n (§13.9): unlocks zone ring, dungeon, vendor tier, recipes ────────────┐
+        ▼                                                                                                   │
+ training spot (§13.2) ──kills──► xp ──level up──► skill + stat points (§13.3) ──► stronger build ──► next band
+        │                                                                                     ▲
+        └──drops (§13.4)──► keep / salvage → materials ──► craft, upgrade, socket (§13.6) ────┤
+                           sell to vendor / list on market (§13.7) ──gold──► vendor gear, potions (§13.5) ──┘
+ gold out: repair · upgrade fees · socket removal · respec · market fee + tax · waystone fares · vendetta · guild
+```
+
+### 13.1 Levels and xp
+
+- Curve: the reference `xpToNext(level) = round(36 × level^1.55)`, cap 99, xp per kill × `xpFactor(player level,
+  monster level)` (less xp for grey monsters, more for higher ones). It is **tuned for a grind**: monster xp is
+  scaled by a per-band table in content (`xp_scale.json`) so a level in the 1–20 band takes ≈ 10 min at a spot and a
+  level in the 80–99 band ≈ 2 h. The table, not the curve, is the tuning knob.
+- Party share (§8.4): party in 50 units splits xp with a bonus of +10 % per extra member (max +40 %).
+- **Rested xp**: offline time in a safe area (or logged out) fills `rested_xp` at 5 % of the level's xp per 8 h
+  (cap 150 % of a level); while rested, kill xp is doubled and the doubling is drawn from the pool.
+- Death in PvE: no xp loss (reference rule); a durability hit (§13.5) and the gold satchel.
+- Endgame xp after 99 goes into **mastery** (§13.3).
+
+### 13.2 Grinding: training spots
+
+- A **training spot** is content: an area in a zone with a level range, monster pack table, density, respawn time
+  (fast: 20–40 s per pack) and a map mark. Each zone has 4–8 spots covering its band; spots are placed by the
+  content author on generated sites (camps, ruins, groves), the spawner (§8.3) keeps their packs filled while any
+  avatar is within 60 units. Spots with fixed respawns are what makes the "go to the spot for your level" loop.
+- Contested spots: personal loot (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
+  spot density scales with avatars in it (× 1 + 0.5 per extra party, cap × 3).
+- Elites and elders roam between spots (reference spawner), dropping better loot.
+- **AFK and offline grind (optional, off by default: `MMO_AFK_XP=false`)**: no auto-combat, ever. If enabled,
+  "meditation" in a house common room or a town shrine gives 1 % of a level per 10 min online, capped at 4 h per day,
+  only below the character's max-level-reached minus 5 (it helps alts catch up, not the race). Offline training
+  beyond rested xp is not designed.
+
+### 13.3 Points and builds
+
+- Per level up: **1 skill point** (reference tree, `tree.ts` ranks and prerequisites) and **5 stat points** into the
+  four attributes `might`, `grace`, `vigor`, `mind` (the reference `STAT_IDS` attributes; their derived effects are
+  the reference `derive`). Bonus skill points from quests stay (`bonus_points`). Stat points are added to the
+  `Totals` as `add` mods from a synthetic "attributes" source, so `derive` needs no change.
+- The skill tree, skill bar of 6, and skill behaviours are the reference's; legendary **aspects** and **uniques**
+  change skills (reference `Build` on-hit rules and triggers). Sets (`set_id`) are a content extension: a set is a
+  list of uniques with 2/4/6-piece bonuses expressed as `Mod` lists and trigger rules.
+- **Respec**: skill points free at levels < 20, then gold × level² / 10 per full respec; single-node refund at the
+  sage for less. Stat respec at the sage, same cost formula. Both are gold sinks.
+- **Loadouts**: 2 saved builds (tree, attributes, bar, gear uids); switching costs nothing inside a safe area.
+- **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
+  gives 1 point on the **mastery board** (content: 4 boards of small stat nodes and a few rare nodes, Diablo-style
+  paragon). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
+
+### 13.4 Loot (Diablo-style)
+
+Rules are the reference's (`rules/items.ts`, `rules/loot.ts`, `content/items.ts`), ported exactly, with MMO additions.
+
+| Concept | Rule |
+|---|---|
+| Rarities | `common`, `magic` (1–2 affixes), `rare` (3–4), `legendary` (3 + an aspect), `unique` (fixed affixes and effect); colour and sell value from `RARITY_INFO` |
+| Item level and power | `ilvl` from the monster level (+ tier bonus §14.1); `itemPower = ilvl × 10 + RARITY_BONUS`; required level `ilvl − 2` |
+| Affixes | the reference affix pools per slot, `roll` 0..65535 between min and max for the ilvl; **greater affixes** (× 1.5 roll) only at tier III+ (§14.1) |
+| Quality | `sacred` at tier III, `ancestral` at tier IV: + ilvl band and a greater-affix chance; shown as a prefix |
+| Sockets | 0–3 by rarity and base (weapons and chest up to 3, rings 1); rolled at drop (§13.6) |
+| Drops | `rollDrops` per eligible avatar (M9): gold, items, materials, potions; ranks `normal`/`elite`/`boss`/`chest`; `NIGHT_BONUS` at night; world tier multiplies rarity weights (§14.1) |
+| Target farming | each boss has a small fixed table of uniques and aspects (`loot_tables.json`), so players can farm a chase item |
+| Bound | quest rewards, mastery-board rewards and season rewards are bound; drops are not |
+| Smart loot | 60 % of item drops roll for the killer's class (the reference `cls` argument) |
+
+Items render on the client from content (the reference draws every item in code).
+
+### 13.5 Vendors, repair, potions
+
+- **Vendors per town** (reference roles): smith (weapons, armour, repair, salvage, upgrade, sockets), alchemist
+  (potions, tonics, potion tier upgrade), tinker (gamble), sage (respec, identify-free lore), stash, warden (bounty
+  board), plus the **jeweller** (gems, socket removal) and **market clerk** (§13.7). Stock comes from
+  `vendors.json`: per town vendor tier (chapter, §13.9), item bases and rarity weights; stock is rolled per character
+  by hash `(character, vendor, world_day)` and refreshes at 00:00 UTC (no shared stock, no sell-out races).
+- Vendor prices: buy = item value × 4 (common to rare only), sell = item value (reference `sell` factors). Buy-back of
+  the last 12 sold items within the session.
+- **Durability** (new, not in the reference): each equipped item loses 1 durability per 40 hits taken or dealt and
+  10 % on death; at 0 it gives no stats until repaired. Repair cost = `ilvl × rarity factor × missing / max`, at any
+  smith; repair-all button. This is the steady gold sink every player pays.
+- **Potions**: the reference potion charges and `potionTier`; refill at the alchemist (cost by tier) and on
+  waystones (free up to half charges). Tonics (timed buffs) from the alchemist.
+
+### 13.6 Crafting, upgrading, socketing
+
+All at town NPCs, as `Action::Vendor{op}` validated by range; results are rolled with the `LOOT` stream on the server.
+
+| Op | Rule |
+|---|---|
+| Salvage | item → materials by rarity and slot (reference), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`) |
+| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation |
+| Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials |
+| Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item |
+| Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level; success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (rare drop, tradable) prevents the drop |
+| Socket | insert a gem (gems: 5 kinds × 5 grades, `gems.json`, each a `Mod` per slot kind); free to insert; removal at the jeweller costs gold and keeps the gem; adding a socket to an item with fewer than its max is a rare material |
+| Gem combine | 3 of a grade + gold → 1 of the next grade |
+
+Every op writes ledger entries (gold out, item changed) and is a priority save when it costs > 1 000 gold.
+
+### 13.7 Trading, marketplace and mail
+
+- **Direct trade** in one zone room (§16.2, `character.save_pair`).
+- **Marketplace** (per realm, all zones): list and buy only at a market clerk in a town; browse anywhere through
+  REST (`GET /v1/mmo/market?slot=&rarity=&ilvlMin=&affix=&class=&sort=` on `market_listings`, read-only, cached 5 s).
+  - **List**: the sim checks the item (not bound, in the bag), takes the listing fee (2 % of the price, minimum 10
+    gold), moves the item out of the bag into an escrow slot and writes ledger `market_list { listing id (from the
+    room uid space), item uid, price }`; the save that carries it creates the listing and moves the item row to
+    `owner_kind 2` in the same transaction. A priority save follows.
+  - **Buy**: `Action::Market{Buy{listing, price}}`; the sim takes `price` gold into a hold (ledger `market_buy {hold
+    id, listing, price}`) and forces a priority save. `apply_save` locks the listing: still open at that price → sold,
+    the item goes to the buyer's **mail**, `price × 0.92` goes to the seller's mail (8 % tax is a sink); otherwise the
+    hold comes back to the buyer as a refund mail. The buyer sees "pending" until the mail arrives (≤ 1 s normally).
+  - **Cancel and expiry**: cancel is a ledger entry like buy; expiry (48 h) is a worker job. Both send the item back
+    by mail. Limits: 20 open listings per character, price ≤ 10⁹.
+- **Mail** is the only way items or gold reach a character from outside its zone (market, season merge, GM, event
+  rewards). Unclaimed mail is in `CharacterDto` at entry; for an online character the worker publishes
+  `mmo:mail:<character_id>` after commit and the node forwards it (`SocialCtl::Mail`). The sim adds it to the
+  avatar's mailbox (deduplicated by mail id; 32 slots); taking it at a mailbox (every town) writes ledger
+  `mail_claim {mail id}` and `apply_save` marks it claimed **in the same transaction** that adds the items and gold,
+  only if still unclaimed. A crash before the save leaves the mail unclaimed (it comes again at the next entry), so
+  nothing is lost or doubled.
+
+### 13.8 Gold sinks and economy health
+
+- Sources: monster gold, vendor sales, quest gold, bounty pay, Long Walk pay, market sales (minus tax).
+- Sinks: repair (§13.5), upgrade and crafting fees, gem combine, socket removal, imprint, reroll, respec, potion
+  refills and tonics, market fee and tax, waystone fares (cross-zone jumps 5 × zone distance × level), vendetta, guild
+  creation and guild hall upkeep, house change, gamble.
+- The worker rolls `character_ledger` into `economy_daily` (gold in and out by reason, per realm). Targets: sinks ≥
+  85 % of sources per week at level 60+; total gold per active character grows ≤ 10 % per week. Tuning knobs are
+  content (prices, tax rate in `economy.json`); a miss is reported in `docs/performance.md`'s economy table.
+
+### 13.9 Level gates and story chapters
+
+Chapters give the progression its shape. Each chapter is a main-quest arc (§12.6) that ends at the band's top.
+
+| Chapter | Levels | Unlocks at the end (flag `chapter_n`) |
+|---|---|---|
+| 1 Hearthmere and the academy | 1–10 | sorting into a house (§11.4), ring 1 zones, first dungeon, vendor tier 1, salvage and repair |
+| 2 | 10–25 | ring 2 zones, crafting tier 1, sockets and gems, PK modes (level 20, §15.2), the marketplace |
+| 3 | 25–45 | ring 3 zones, upgrading to +7, world tier II |
+| 4 | 45–70 | far zones, crafting tier 2, raids, aspects and imprinting |
+| 5 | 70–99 | the rim, the capstone dungeon → world tier III; rifts and keys |
+| Endgame | 99 + mastery | tier IV, boss lairs, ladders, seasons (§14) |
+
+- **Hard gates**: a gate to a zone with `min_level` refuses lower characters (message from the gate warden);
+  dungeons need level + chapter flag. **Soft gates**: monster levels of the zone band.
+- Side quests, bounties and training spots fill each band so a player who skips side content still levels at spots.
+- Story beats, names and text come from the story task; the chapter table above is the progression contract.
+
+---
+
+## 14. Endgame: dungeons, rifts, bosses, world tiers, seasons
+
+### 14.1 World tiers
+
+| Tier | Unlock | Monsters | Loot and xp |
+|---|---|---|---|
+| I Adventurer | start | zone band | base |
+| II Veteran | chapter 3 done | + 20 % hp and damage, more elites | + 20 % xp, rarity weights × 1.25 |
+| III Nightmare | campaign done (capstone, level 70+) | level max(band, 75), elite affixes × 2 | + 100 % xp, **sacred** items, greater affixes, aspects × 2 |
+| IV Torment | level 99 + capstone on tier III | level 99+, bosses' extra phase | + 200 % xp to mastery, **ancestral** items, uniques × 2 |
+
+The reference's difficulty multipliers map onto the tiers (Story ≈ I … Nightmare ≈ III) so the ported numbers are
+used as they are. A character changes tier at a town statue (only in a safe area); the change is a transfer to the
+same zone on that tier (§7). Party members must share a tier to share an instance.
+
+### 14.2 Dungeons and keys
+
+- Dungeons are the reference `dungeon.js` crypts and caves, generated from the instance seed, scaled to the
+  party's tier and the dungeon's band; each ends in a boss (§14.4); first clear per chapter dungeon is part of the
+  story.
+- **Keys** (tier III+): dropped by elites and bosses; a key names a dungeon and 1–3 **key affixes** (content:
+  monster buffs and hazards, e.g. "burning ground", "vengeful elites") that raise loot quality. Key affixes are
+  stored on the instance (`zone_instances.key_affixes`).
+
+### 14.3 Rifts
+
+- A **rift** is a timed, procedurally generated dungeon run (Diablo greater rift): a random theme and layout from the
+  dungeon generator, monster density from content, a 15-minute timer, a progress bar filled by kills (elites more),
+  and a **rift guardian** boss at 100 %. Open with a **rift key** (normal rift: rewards, gems) or a **keystone**
+  (rift level 1–150, monster hp and damage × 1.17^level).
+- Success in time: the next keystone level + up to 5 (by time left), gem upgrade attempts, legendary chance by
+  level; fail: half rewards, no level up. Each run writes `rift_runs` and updates the rift ladders (§14.6) through
+  the zone's `Audit`-style effect → queue job `rift.result`.
+- Rift instances are mode `rift` (§6.1), party ≤ 5, closed 60 s after the run.
+
+### 14.4 Bosses
+
+| Kind | Where | Rules |
+|---|---|---|
+| Dungeon boss | end of each dungeon and rift | reference boss rank + 2–3 phases from content (`bosses.json`: hp thresholds, specials per phase from the reference set — leap, charge, cloud, shot, slam, guard — plus adds, enrage timer, arena hazards) |
+| World boss | a world event on a schedule per zone (§12.6), 20 min warning on `mmo:world` | every channel of the zone gets one; everyone with contribution ≥ 1 % gets personal loot (M9) once per day per boss; hp scales with players around it |
+| Raid boss | raid instances (§5.2) | phases with role checks (tank threat, spread, soak), raid-only uniques |
+| Lair boss ("uber") | boss lair, summoned with materials from tier III/IV | fixed hard fights, the chase uniques and the season's top cosmetics |
+
+Boss mechanics are data (phase list of behaviour ids with parameters) over the closed behaviour enum (M4).
+
+### 14.5 Seasons
+
+- A **season** lasts ≈ 3 months (`seasons` row). It opens a new realm (M16): players create **seasonal characters**
+  that start at level 1 with an empty seasonal stash; eternal characters keep playing in realm 0.
+- Each season has a **theme** (one seasonal mechanic: a content feature flag, e.g. a new affix family, a seasonal
+  world event, a boss) and a **season journey** (a quest list with cosmetic rewards and a free stash tab).
+- Seasonal ladders (§14.6) and the house cup reset each season.
+- **Season end** (worker job `season.merge`, idempotent): seasonal characters get `realm = 0`; their stash items move to
+  realm-0 mail in batches (the eternal stash may be full); open seasonal listings are cancelled and returned by mail;
+  ladders are frozen and rewards (titles, cosmetics) are granted by mail. Characters online at the merge are kicked
+  first (`mmo:kick:*`) so no zone holds a seasonal lease during the move.
+- Item uids are global, so merged items keep their identity.
+
+### 14.6 Ladders
+
+Boards in `ladder_entries`: level race (first to 99 per class), rift solo per class and rift party (level, then time),
+arena per bracket (rating), house cup (sum of house points), mastery. Written by worker jobs from the save ledger
+(`level`, `mastery`), `rift.result`, the arena result sink and house points. `GET /v1/mmo/ladders/{board}?class=`
+serves the top 1 000 (cached 60 s). Ladder rewards are titles and cosmetics only.
+
+---
+
+## 15. PvP and PK
+
+Switchable PK modes in the spirit of classic Vietnamese wuxia MMOs, with our own rules. All checks are
+server-side in `zone::systems::pvp`; the client only shows colours and the mode button.
+
+### 15.1 Modes
+
+| Mode | Can damage players who are … | Notes |
+|---|---|---|
+| **Peace** (training) | nobody | default; can still be attacked by Free-kill players and vendetta hunters outside safe areas (that attack is unlawful, §15.3) |
+| **Party** | not in my party and not in Peace | |
+| **Guild** | not in my guild (and, if my guild has a faction, not of my faction) and not in Peace | |
+| **Faction** (house) | of another academy house and not in Peace | needs a house (§11.4) |
+| **Free-kill** (massacre) | anyone except my party | name turns orange while in this mode; every kill of a non-hostile is unlawful |
+| **Vendetta** (targeted) | one named character for 30 min, whatever their mode | an action, not a mode: costs gold, 3 per day, needs level ≥ 30, lasts until the kill or the timer; shown to the target |
+
+`can_damage(att, def, area)` order: area policy (§15.4) → level protection (§15.2) → duel/arena pairing → vendetta
+pair → attacker mode vs defender (table) → aggressor flag on the defender (anyone not in Peace may hit an aggressor:
+self-defence). The same check gates area skills, so splash never hits a protected player.
+
+**Mode switching.** Peace → any combat mode takes effect after 10 s (a channel bar, cancelled by taking damage).
+Any combat mode → Peace needs 60 s with no PvP action and no aggressor flag. Other switches: 10 s cooldown. Changing
+mode inside a safe area is instant. The current mode and its since-tick are saved.
+
+### 15.2 Protection
+
+- Characters below level 20 cannot enter a combat mode and cannot be damaged by players (arena and duel excepted).
+- Respawn protection: 5 s invulnerable and untargetable by players after a respawn, cancelled by attacking.
+- Level gap: outside war zones, a lawful kill of a target 20+ levels lower gives no rewards and counts for the
+  kill-farming detector (§16.4).
+
+### 15.3 Lawful and unlawful kills, PK points, names
+
+- A kill is **lawful** when the victim was hostile to the killer under the victim's own mode, or was an aggressor,
+  or was a vendetta target of the killer, or it happened in a war, arena or duel context. Otherwise it is
+  **unlawful**: `pk_points += 1` (Free-kill on a Peace player: +2).
+- **Aggressor flag** (orange, 60 s): set when you damage a player who was not hostile to you. It makes you a
+  lawful target for anyone not in Peace.
+- **Name colours** (`EntityInfo` + the `ZEntity` red flag): white 0 points, orange aggressor, red 1–4, dark red ≥ 5.
+- **Decay**: −1 point per 2 h *online* outside jail (`pk_decay_s` counter, saved), or through penance quests.
+
+### 15.4 Area and zone flags
+
+`content/zones.json` and area data set a PvP policy per area: `safe` (towns, markets, waystone rings, quest hubs: no
+player damage, guards present), `normal` (modes apply), `war` (faction territory during a war: other factions are
+always hostile, no PK points), `pve` (dungeons and raids: no player damage), `arena` (arena instances: teams only).
+Entering a safe area while flagged keeps the flag; red names (≥ 3) are refused by waystones, town vendors and the market clerk.
+
+### 15.5 Death penalties
+
+| Victim state | Penalty |
+|---|---|
+| any, killed by a monster | reference rule: drop part of the carried gold as a satchel at the death point (personal), respawn at the last waystone |
+| white, killed by a player | gold satchel only (personal); no xp loss |
+| red (1–4) | lose `pk_points × 1 %` of the level's xp (never below the level), 10 % × points chance per equipped non-bound item to drop it as **public** loot (max 2 items) |
+| dark red (≥ 5) | as red with 50 % max chance and up to 4 items; plus jail (§15.6) when killed by a guard |
+
+Bound items (`items.bound`) never drop. A dropped item keeps its uid; its owner changes on pickup (ledger `pk-loot`).
+
+### 15.6 Guards, jail, penance
+
+- Town guards (NPC role `guard`, behaviour `guard`) attack red names ≥ 3 on sight inside safe areas and hit hard.
+- Killed by a guard at ≥ 5 points → transfer to the **jail** zone (`zone_key jail`), sentence = 10 min × points of
+  online time; points decay faster there (−1 per 10 min). Leaving early: a jail penance quest chain
+  (`kind: pk`, gather and deliver) that removes points.
+- Penance shrines outside towns offer daily `pk` quests (−1 point each) to anyone red.
+
+### 15.7 House wars and territory
+
+- Some zones are **territories** (`zones.json` `territory: true`): owner house stored in `zone_state`
+  (`territory.owner`, `territory.score`).
+- A weekly **war** world event per territory (schedule in content): the territory's areas switch to `war` policy,
+  capture points (`Interact` + hold) and kills give `EventScore` per house; the highest score at the end takes the
+  territory. The owner house gets a buff in that zone, house points for the cup (§11.4) and a share of the zone's
+  vendor and market tax (taken out of circulation otherwise, §13.8).
+- Wars run on every channel of the zone; scores are summed by the API from `zone.save` events (each channel saves
+  its score delta; the zone with `owner` election is done by the worker at the event end and published on
+  `mmo:world`).
+
+### 15.8 Duels and arena
+
+- **Duel**: `DuelInvite{target}` / answer, both within 10 units, outside safe areas or in a duel ring; 3 s
+  countdown, ring of 20 units (leaving it loses), ends at 1 hp (no death, no penalty, no PK points).
+- **Arena**: matchmaking modes `arena1` (1v1), `arena2`, `arena3` in `rb_mod_matchmaking::domain::mode::MODES`
+  (and the other mode tables). The match runs in an arena `ZoneRoom` (mode 8–10) with gear normalised to the
+  bracket's ilvl; result → `MatchResultSink` → `arena_ratings` (Elo, K = 32). The character leaves its zone with a
+  transfer and comes back to the same spot after the match.
+
+### 15.9 Persistence of PK data
+
+Saved with the character: `pk_mode`, `pk_points`, `pk_decay_s`, aggressor flag (not saved: it expires), active
+vendettas (`pk_vendettas`), PvP tally. Every player kill is a `PkKill` effect → `pk_kills` row (killer, victim,
+zone, lawful, reason) through the save job (§4.4).
+
+---
+
+## 16. Saves and anti-cheat
+
+### 16.1 When the server saves
+
+Every 30 s of play; at once (a "priority save", next tick) on: level up, a legendary or unique drop or pickup,
+quest completion with rewards, vendor sale above 1 000 gold, a craft or upgrade above 1 000 gold, every market
+list, buy or cancel and mail claim (§13.7), trade commit, PK death penalty, guild creation, house change, leave,
+transfer (handoff), drain. Each save carries the **ledger** of changes since the previous one (gold deltas with
+reasons, items in and out, xp, PK events), built by the sim in a fixed ring per avatar (`[LedgerEntry; 128]`,
+overflow forces a save).
+
+### 16.2 Economy safety
+
+- Gold and items change only inside the zone sim (drops, vendors, crafting, quests, trades, PK loot) or through
+  mail (§13.7: market, season merge, GM). The API never edits a live character (it would race the sim); it refuses
+  writes while `mmo:online:<id>` is live and sends mail instead.
+- **Trade** (phase P20): both avatars in one zone room, both within 6 units; offer → lock → confirm (both) →
+  commit inside one tick → `character.save_pair` (§4.4). Bound items cannot be offered.
+- Sinks and the weekly sink target: §13.8.
+
+### 16.3 Server authority and validation
+
+- The client sends intents only (`Input`, `Action`). The server moves the avatar from input (speed from the
+  avatar's `derived.move_speed`, collision grid), so speed and teleport hacks have nothing to send.
+- Every `Action` is checked: rate (cast rate ≤ attack speed and cooldowns, potion cooldown, `evade` cooldown),
+  range (target within skill range + 0.5, NPC within 4 units, drop within 2 units), line of sight for ranged casts,
+  ownership (own drop, own items, item in the bag slot claimed), state (alive, not casting, not stunned), mode rules
+  (§15). A failed check answers `ActionResult{reason}` and counts `zone_action_rejected_total{reason}`.
+- Content and rules versions must match (`Hello` fingerprint).
+- Duplicate protection: item uids are unique in Postgres; a save that would put an existing uid under another owner
+  without a trade or PK-loot ledger entry is rejected and the character is flagged (`characters_flagged` admin list).
+- Input floods: the reader task's rate limiter (exists) plus per-action buckets.
+
+### 16.4 Detection (offline)
+
+The worker computes per character per hour: xp/h, gold/h, items/h, kills/h, PvP kills per victim pair, gold
+received from trades. Thresholds (per level band) raise admin flags; `pk_kills` pairs that repeat ≥ 5 times in 24 h
+with alternating winners mark kill trading (rewards withheld). The audit log (`rb_infra_audit`) gets GM actions,
+legendary drops, trades above a value, sanctions.
+
+### 16.5 Bots and automation
+
+Out of scope for detection beyond rate limits and the hourly stats; captcha-like checks are not planned.
+
+---
+
+## 17. Client (for orientation; the UI tasks own the details)
+
+- `apps/web/src/features/mmo/`: character select and create (class, name, look), entering (`/v1/mmo/enter`), zone
+  view, transfer page-turn, death and respawn, chat, party frames, quest log and tracker, dialogue panel, map with
+  zone grid, PK mode button and name colours.
+- The HUD and panels are the Preact pencil UI ported from the reference `src/ui/` (separate task: "look exactly like
+  that repo"), reading `OwnerState`, `ZoneEvents` and the replica through a store like the reference `ui/store.ts`.
+- Text and item drawings are client-side from the content bundle (the reference draws every item in code).
+- 3D only: the reference shaders (`gfx/glsl/pencil.js` etc.) are ported into `renderer-three` by the render task.
+
+---
+
+## 18. Ops, config, notices
+
+### 18.1 Config (new variables)
+
+API: `MMO_WORLD_SEED`, `MMO_REGIONS`, `MMO_SOFT_CAP` (80), `MMO_HARD_CAP` (120), `MMO_TICKET_KEY` (may reuse the
+matchmaking key and kid). Game node: `GAME_CONTENT_PATH`, `GAME_MMO_ENABLED` (true), `GAME_ZONE_SHARDS` (shards
+reserved for zones, 0 = shared), `MMO_AFK_XP` (false, §13.2). Economy numbers (fees, tax, prices) and season dates are
+content and `seasons` rows, not variables. Every new variable goes in `.env.example`, `.env.prod.example` and both prod
+compose files, and `docs/deploy.md`.
+
+### 18.2 Metrics
+
+`zone_players{kind}`, `zone_rooms{kind}`, `zone_save_total{reason}`, `zone_save_deferred_total`,
+`characters_save_stale_total` (worker), `characters_save_rejected_total{reason}`, `zone_transfer_ms` (API: token to
+ticket), `zone_action_rejected_total{reason}`, `zone_pk_kills_total{lawful}`, `chat_messages_total{channel}`,
+`chat_dropped_total`, `market_listings_open`, `market_settle_total{result}`, `mail_unclaimed`, `economy_gold_net`
+(worker, per realm), `rift_runs_total{success}`, queue age of `character.save`. No room or character labels.
+
+### 18.3 Third-party notices
+
+`THIRD_PARTY_NOTICES.md` (repo root) lists every source we port from with its licence text. It starts with
+Brushwild (MIT, © 2026 kevintngo). Each ported Rust or TS file starts with a one-line header
+`// Ported from Brushwild (MIT) src/game/rules/damage.ts — see THIRD_PARTY_NOTICES.md`. The phase that ports the
+first file adds rows (P2), and every porting phase checks its rows.
+
+---
+
+## 19. Phase plan
+
+Ordered; a phase starts when its deps are merged. "Model" follows the owner's rule (opus: spec, design, wiring,
+auth, concurrency; sonnet: modules and screens; haiku: exact fixes and copy). Every phase ends with `pnpm check`
+green and the touched crates or apps built (CLAUDE.md); slow tests only in the test phases.
+
+| # | Deliverable | Files touched | Deps | Model / effort |
+|---|---|---|---|---|
+| **P0** | 3D only: run `pnpm gen renderer --keep 3d`; `THIRD_PARTY_NOTICES.md` kept up to date | `packages/renderer-pixi` (removed), web `gen:` blocks | — | haiku / low |
+| **P1** | Content format and compiler: `rb_sim_content` types, `rb_bin_content_gen` (validate, `content.bin`, TS ids, text bundle), `pnpm generate` + `pnpm check` hooks, check-structure rows | `crates/sim/content`, `crates/bins/content_gen`, `content/` (schema + samples), `package.json`, `tools/check_structure` | P0 | opus / high |
+| **P2** | Port reference content as data: classes (4), skills, statuses, effects, boons, items (bases, affixes, aspects, uniques, rarities), monsters, looks, NPC roles | `content/*.json`, `text/en.json`, `THIRD_PARTY_NOTICES.md` | P1 | sonnet / medium |
+| **P3** | Rules port: `rpg::{stats, damage, items, loot, inventory, tree, build}` with parity tests from `rules.test.ts` + golden values; attributes source for stat points (§13.3); quality and greater affixes (§13.4) | `crates/sim/world/src/rpg/` | P2 | sonnet / high |
+| **P4** | Terrain port (`world/*.js` → `zone::terrain`), collision grid, wasm chunk export, native-vs-wasm parity test | `crates/sim/world/src/zone/terrain/`, `crates/bins/wasm`, `packages/sim-wasm` | P1 | opus / high |
+| **P5** | `ZoneWorld` core: SoA, config, apply/tick, movement (shared `step_avatar`), spawner, AI + specials with threat tables, combat through `rpg`, statuses, death/respawn, kill credit and party xp | `crates/sim/world/src/zone/{world,systems/{movement,ai,specials,combat,status,spawner,respawn}}` | P3, P4 | opus / high |
+| **P6** | Skills and behaviours port (pending-action queue, all class skills, evade, potions) | `zone/systems/{skills,behaviors}` | P5 | sonnet / high |
+| **P7** | Loot, drops, pickups, inventory ops, vendors (smith, alchemist, gamble, tonics, buy-back), durability and repair, discover, hazards, stakes (night) | `zone/systems/{loot,vendors,discover,hazards,stakes}` | P5 | sonnet / medium |
+| **P8** | Persistence: every migration of §4.2 (realm and tier columns included), `rb_mod_characters` (CRUD, names, starter kit, `apply_save` with fencing and ledger, data export, purge), `rb_game_ticket::mmo` DTOs | `migrations/*`, `crates/modules/characters{,_port}`, `crates/game/ticket`, `crates/app` wiring, `bins/worker` jobs | P1 | opus / high |
+| **P9** | Zone rooms: `ZoneRoom`, `RoomSlot` enum, `SavePipe`, ticket v2, host ports (`CharacterSource`, `SaveSink`, `HandoffStore`, `Presence`), zone modes in all mode tables, `rb_mod_zones` (enter with handoff apply, placement by zone/realm/tier, instances, ticket mint) | `crates/game/{room,shard,host,app,ticket}`, `crates/modules/zones`, `crates/sim/netcode/src/lib.rs`, `bins/loadbot/src/args.rs`, `apps/web/.../lobby.ts`, check-structure (`MODULE_GAME_EDGES.zones`) | P5, P8 | opus / high |
+| **P10** | Zone netcode: messages (§9.1), `ZEntity` codec, interest config (§10), `EntityInfo`/`ZoneEvents`/`OwnerState`, client replica + own prediction, wasm `zone_*`, engine `NetClient` zone mode, render contract zone kinds (+ version bump) | `crates/sim/netcode/src/zone/`, `crates/game/room/src/zone/publish.rs`, `crates/bins/wasm`, `packages/{engine,contract,renderer-three}` | P9 | opus / high |
+| **P11** | MMO client shell: character select/create, enter, zone view wiring, transfer page-turn, death/respawn, basic HUD bindings (the pencil HUD port is the UI task) | `apps/web/src/features/mmo/`, `apps/web/src/features/mmo/mmo-api.ts` | P10 (+ UI task) | sonnet / medium |
+| **P12** | Zone transfer, gates and level gates, dungeon and raid instances, waystones across zones, drain handoff | `zone/systems/zones.rs`, `crates/game/{room,host}`, `rb_mod_zones` (`/transfer`), web transfer flow | P9, P10 | opus / high |
+| **P13** | `rb_mod_social`: parties, guilds, academy houses (sorting, house change, reputation), reports, sanctions, chat archive job, REST | `crates/modules/social{,_port}`, migrations, `crates/app` | P8 | sonnet / medium |
+| **P14** | Social bus on game nodes: pubsub in `GAME_SAFE_API`, subscriptions per party/guild/whisper/kick/mail, session social queue, local chat in the room, `SocialCtl` | `crates/game/{host,net,app,room}`, check-structure | P9, P13 | opus / medium |
+| **P15** | Quest engine in the sim: defs, listener index, conditions, actions, dialogue, visibility, escorts, puzzles, events buffer; `OwnerState` quest diffs | `zone/systems/quests/`, `rb_sim_content` quest types, content validator rules | P5, P10 | opus / high |
+| **P16** | Quest content: tutorial chain, bounty templates (port `bounties.ts`), Long Walk, chapter 1 main arc with the sorting quest, side chains (story task supplies the premises) | `content/quests/`, `content/dialogue/`, `text/en.json` | P15 | sonnet / medium; copy polish haiku / low |
+| **P17** | Progression systems: level-up points, stat allocation, respec, loadouts, mastery levels and board, rested xp, optional AFK meditation (`MMO_AFK_XP`) | `zone/systems/progression.rs`, `rb_sim_content` (mastery boards), `rb_mod_characters` DTO fields | P6, P8 | sonnet / medium |
+| **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town | `content/{zones,spots,xp_scale,vendors}.json` | P7, P15 | sonnet / medium |
+| **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
+| **P20** | Direct trade (in-zone, `save_pair`) | `zone/systems/trade.rs`, `rb_mod_characters` job | P9 | opus / medium |
+| **P21** | Mail and marketplace: sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
+| **P22** | Economy rollup: `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
+| **P23** | World events, dailies/weeklies, co-op and raid quests | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |
+| **P24** | Endgame I: world tiers (statue, channels per tier, tier loot rules), dungeon keys and key affixes, boss phases as data, world bosses, boss lairs | `zone/systems/{zones,loot}.rs`, `content/{bosses,keys,tiers}.json`, `rb_mod_zones` | P19, P23 | sonnet / high |
+| **P25** | Rifts and ladders: rift instances, timer, progress, guardian, keystones, `rift.result` job, `ladder_entries`, ladder REST | `zone/systems/rift.rs`, `crates/modules/{zones,characters}`, `bins/worker` | P24 | sonnet / high |
+| **P26** | Seasons: realm checks in placement, party, trade and market; seasonal character creation; season journey; `season.merge` job; ladder freeze and rewards by mail | `crates/modules/{characters,zones,social}`, `bins/worker`, content | P21, P25 | opus / high |
+| **P27** | PK system: modes, `can_damage`, aggressor flags, PK points and decay, name colours, safe/war/pve areas, death penalties, guards, jail zone, penance quests, vendettas, duels | `zone/systems/pvp.rs`, content (`zones.json` policies, jail, guards), `rb_mod_characters` (`pk_kills`, `pk_vendettas`) | P12, P15 | opus / high |
+| **P28** | House wars and territory (event, score aggregation, ownership), house cup, arena modes through matchmaking + ratings | `zone/systems/quests/events.rs`, `rb_mod_matchmaking` mode tables (all five, CLAUDE.md), `rb_mod_zones`, worker job | P13, P23, P27 | sonnet / high |
+| **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` | P11, P17, P19, P21, UI task | sonnet / medium |
+| **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` | P14, P27, UI task | sonnet / medium |
+| **P31** | Anti-cheat and ops: per-action buckets, rejection metrics, worker hourly stats and flags, admin list of flagged characters, GM commands (teleport, give by mail, mute, kick) with audit | `zone/systems/*` checks, `crates/modules/{characters,admin}`, `bins/worker` | P9, P20, P21 | sonnet / medium |
+| **T1** | Test tickets: zone sim alloc test, rules parity, quest validator fuzz, save fencing tests (stale, reorder, crash, handoff apply), market and mail settlement under crash and replay, season merge, transfer end-to-end on the local stack | tests only | P12, P15, P21, P26 | sonnet / high |
+| **T2** | Load: `bins/loadbot` zone scenario (100 avatars wandering, fighting, chatting per instance; transfers; market traffic), budgets in `docs/performance.md` with machine and method | `crates/bins/loadbot`, `docs/performance.md` | P12, P14, P21 | opus / high |
+
+Parallel lanes once P1 lands: {P2 → P3}, {P4}, {P8 → P13}. P5 joins the rules and terrain; P9 joins the sim and
+persistence. After P10 the work splits into lanes: transfer and endgame (P12, P23–P26), social (P13, P14), quests
+and progression (P15–P18), items and economy (P19–P22), PK (P27, P28), UI (P11, P29, P30).
+
+---
+
+## 20. Open questions (owner)
+
+1. **Cyborg class**: it starts at level 99 with everything maxed. Keep it out of the MMO, make it an end-game
+   unlock, or rebalance it to start at 1? (This spec assumes: not creatable at launch.)
+2. Academy houses: count (4 assumed), names, crests, and whether a guild must declare a house (story task).
+3. Account-wide stash across characters stays (M8 assumes yes).
+4. Free-kill against Peace players at all? The table allows it with +2 points; a softer server could make Peace
+   untouchable outside war zones.
+5. PK item drops: confirm public drops for red names (§15.5) — the harshest rule here, and the one players feel most.
+6. Regions: one region at launch (zones and their channels all in one region), or per-region worlds?
+7. Monetisation (cosmetics only?) is not designed; nothing here assumes it.
+8. AFK meditation (§13.2): leave it off, or turn it on for alts? It is the closest thing to classic offline training
+   this spec allows; full offline grinding is not designed.
+9. Upgrade failure (§13.6): this spec never destroys an item (a failure at +7 and above drops one level). Classic
+   servers can destroy items on failure; confirm the softer rule.
+10. Season length (≈ 3 months assumed) and whether seasonal characters may trade with eternal ones (M16 says no).
+11. Market tax 8 % and listing fee 2 % are starting values for the sink target (§13.8); the owner may want them
+    higher on a server with heavy gold farming.

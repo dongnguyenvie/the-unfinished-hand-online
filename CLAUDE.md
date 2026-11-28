@@ -21,8 +21,9 @@ More rules: [apps/rust-api/CLAUDE.md](apps/rust-api/CLAUDE.md), [packages/engine
 
 ## Read before changing
 
-- `docs/specs/` (`client.md`, `server.md`, `open-room.md`): follow them. If a spec is wrong, fix it in the same PR
-  and say so in your report.
+- `docs/specs/` (`client.md`, `server.md`, `open-room.md`, `mmo.md`): follow them. If a spec is wrong, fix it in the
+  same PR and say so in your report. `mmo.md` is the MMO-lite design (not built yet) with its phase plan.
+- Code ported from another project keeps its credit: a header line per file and a row in `THIRD_PARTY_NOTICES.md`.
 - `docs/web-game-boilerplate.md` (v4, Vietnamese) is the original design. It also names things that were never
   built, so check the code. `docs/decisions.md` records the differences.
 - Orca or other dispatched workers: also [docs/worker-rules.md](docs/worker-rules.md).

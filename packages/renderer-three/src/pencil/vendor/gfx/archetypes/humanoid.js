@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/gfx/archetypes/humanoid.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { registerArchetype } from '../passes/entities.js';
 import { glsl } from '../shaderlib.js';
 

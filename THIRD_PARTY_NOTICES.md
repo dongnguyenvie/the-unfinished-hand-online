@@ -1,19 +1,31 @@
 # Third-party notices
 
-## procedural-rpg (Brushwild)
+Code, rules, numbers and content ported into this repository from other projects. Each ported file starts with a
+one-line header naming its source and pointing here (`docs/specs/mmo.md` §18.3). Add a row to the table of its
+project when you port a file.
 
-The pen-and-pencil look and HUD (`?world`) are ported from [procedural-rpg](https://github.com/kevintngo/procedural-rpg)
-at commit `941a4008cf7bc64f50de5932458c148a7cbf927d`, under the MIT License below.
+## Brushwild (procedural-rpg)
 
-- Copied with small changes (renamed files, typed edges, in-place writes): `packages/renderer-three/src/pencil/vendor`
-  (the reference `src/gfx`, `src/world`, `src/core` and `src/config.js`).
-- Copied as-is: `apps/web/src/features/world/styles/ui.css` and `game.css` (the reference `src/ui/*.css`).
-- Ported to TypeScript: `packages/renderer-three/src/pencil/*.ts` and `apps/web/src/features/world/*` (the HUD,
-  title, icons, plates, input, loop and a stand-in for the game rules).
+- Source: <https://github.com/kevintngo/procedural-rpg> (reviewed at commit `941a4008cf7bc64f50de5932458c148a7cbf927d`)
+- Licence: MIT
+- Used for: game rules (`src/game/rules`), systems (`src/game/systems`), content (`src/game/content`), world
+  generation (`src/world`), the pencil shaders (`src/gfx`) and the HUD (`src/ui`), as planned in
+  `docs/specs/mmo.md`.
 
-[docs/specs/look-port.md](docs/specs/look-port.md) maps each reference file to its copy.
+The pen-and-pencil look and HUD (`?world`) came first. [docs/specs/look-port.md](docs/specs/look-port.md) maps each
+reference file to its copy.
 
-```
+| Ported file in this repository                                     | Source file                                               |
+| ------------------------------------------------------------------ | --------------------------------------------------------- |
+| `packages/renderer-three/src/pencil/vendor/**` (small changes)     | `src/gfx`, `src/world`, `src/core`, `src/config.js`       |
+| `packages/renderer-three/src/pencil/*.ts`                          | `src/gfx` (renderer, camera, fx, looks)                   |
+| `apps/web/src/features/world/styles/ui.css`, `game.css` (as-is)    | `src/ui/ui.css`, `src/ui/game.css`                        |
+| `apps/web/src/features/world/hud.tsx`, `hud-store.ts`, `title.tsx` | `src/ui/hud.tsx`, `src/ui/store.ts`, `src/ui/screens.tsx` |
+| `apps/web/src/features/world/icons.ts`, `plates.ts`                | `src/ui/icons.ts`, `src/ui/plates.ts`                     |
+| `apps/web/src/features/world/world-boot.tsx`, `world-input.ts`     | `src/main.ts`, `src/game/systems/controls.ts`             |
+| `apps/web/src/features/world/demo-game.ts` (a stand-in)            | `src/game/systems/{player,ai,spawner}.ts`                 |
+
+```text
 MIT License
 
 Copyright (c) 2026 kevintngo

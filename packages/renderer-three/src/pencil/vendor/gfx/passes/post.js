@@ -1,3 +1,4 @@
+// Vendored from procedural-rpg src/gfx/passes/post.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { Program, drawFullscreen, bindScreen } from '../gl.js';
 import { FULLSCREEN_VS } from '../glsl/common.js';
 import '../glsl/lighting.js';
