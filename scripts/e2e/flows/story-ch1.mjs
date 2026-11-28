@@ -1,6 +1,5 @@
-// Chapter 1 ("first_term") from a new account: arrive, click-to-move, the quest giver, a fight, then the chapter
-// itself through the debug kit. The quest UI is another PR, so the dialogue step is a gap until it lands (the flow
-// looks for `[data-dialogue-choice]` or `.dialogue-choice` and uses it when present).
+// Chapter 1 ("first_term") from a new account: arrive, click-to-move, the quest giver and their dialogue, a fight,
+// then the rest of the chapter through the debug kit.
 import { sleep } from '../lib/stack.mjs';
 
 const CH1_DONE_QUEST = 'm1_01_wet_ink';
@@ -42,19 +41,13 @@ export default {
       return `Bram at (${bram.x.toFixed(0)}, ${bram.z.toFixed(0)}), role ${bram.role}`;
     });
 
-    const dialogue = await a.page.locator('[data-dialogue-choice], .dialogue-choice').count();
-    if (dialogue === 0) {
-      c.gap(
-        'Dialogue choices',
-        'no quest dialogue UI in this build (docs/playtest/README.md bug 1); `choose()` finds no `[data-dialogue-choice]`. The quest UI PR adds it.',
-      );
-    } else {
-      await c.step('Pick the first dialogue choice', async ({ shot }) => {
-        c.assert(await a.choose(0), 'choose(0) clicked nothing');
-        await sleep(600);
-        await shot(a, 'choice');
-      });
-    }
+    await c.step('Bram’s dialogue opens: pick the first choice, then close it', async ({ shot }) => {
+      c.assert((await a.page.locator('[data-dialogue-choice]').count()) > 0, 'no dialogue choice on screen');
+      c.assert(await a.choose(0), 'choose(0) clicked nothing');
+      await sleep(600);
+      await shot(a, 'choice');
+      await a.page.keyboard.press('Escape');
+    });
 
     await c.step('Fight: spawn a sproutling, target it, cast until it dies, xp goes up', async ({ shot }) => {
       await a.walkTo(open.x, open.z, { within: 2 });

@@ -93,12 +93,12 @@ All calls are cheap and safe to repeat; none runs per frame.
 | Call                            | Returns / does                                                                                                     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `probe()`                       | the old `__mmo.zone.probe()`: `x, z, tick, ownId, mobs` (monsters and players: slot, gen, kind, name, x, z), `npcs` (slot, key, role, def, name, x, z), `target`, `dead`, net state |
-| `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe` |
+| `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe`, `quests` (slots, done, open, talk, marks, prompt, hint) |
 | `moveTo(x, z)`                  | walks the hero (the same steering as a canvas click); poll `probe()` for the arrival                              |
 | `target(slot or name or key or 'nearest')` | targets an entity in view; returns it or null                                                         |
 | `cast(index or title)`          | uses a hotbar slot                                                                                                 |
-| `talk(npc)`, `choose(option)`   | the click on a town NPC; picks a dialogue option by text                                                            |
-| `openPanel(name \| false)`      | `bag`, `character`, `shop`, `market`, `tier`, `rift`, `ladder`, `social`, `house`, `pk`, `menu`, `map`, `settings` |
+| `talk(npc)`, `choose(option)`   | the click on a town NPC; picks a dialogue choice (`[data-dialogue-choice]`) by index or text                        |
+| `openPanel(name \| false)`      | `bag`, `character`, `skills`, `journal`, `shop`, `market`, `tier`, `rift`, `ladder`, `social`, `house`, `pk`, `menu`, `map`, `settings` |
 | `waitFor(predicate, timeoutMs)` | resolves with the snapshot once `predicate(s)` (a function, or an expression over `s`) is truthy                    |
 | `screenshot()`                  | a PNG data URL of the canvas (the runner takes full-page JPEGs itself)                                              |
 | `send(action)`, `stores()`      | a raw zone action; the page's own `economy`, `social` and `endgame` stores, for flows                              |
