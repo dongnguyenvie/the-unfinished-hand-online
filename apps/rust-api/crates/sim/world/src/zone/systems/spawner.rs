@@ -8,7 +8,7 @@
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Difficulty, MonsterRank};
-use rb_sim_content::ids::MonsterId;
+use rb_sim_content::ids::{MonsterId, SpawnGroupId};
 use rb_sim_content::world::SpawnWho;
 use rb_sim_math::{TAU, atan2, cos, len2, sin, sqrt};
 
@@ -577,6 +577,53 @@ pub(crate) fn summon_around(w: &mut ZoneWorld, m: usize, n: u32) {
             w.monsters.threat[s].add(target, 1.0);
         }
     }
+}
+
+/// A summoner calls the monsters of `group` around itself, up to `cap` alive at once, and
+/// sets them on its target (variety.md). Returns how many came.
+pub(crate) fn spawn_adds(w: &mut ZoneWorld, m: usize, group: SpawnGroupId, cap: u32) -> u16 {
+    let info = w.monsters.info[m];
+    let mut alive = 0_u32;
+    for s in 0..w.monsters.used.len() {
+        if w.monsters.used[s]
+            && !w.monsters.life[s].dead
+            && w.monsters.info[s].group == group.0
+            && w.monsters.info[s].personal_to == info.personal_to
+        {
+            alive += 1;
+        }
+    }
+    if alive >= cap {
+        return 0;
+    }
+    let p = w.monsters.pos[m];
+    let target = w.monsters.ai[m].target;
+    let n = spawn_group_owned(
+        w,
+        group.index(),
+        p.x,
+        p.z,
+        info.level,
+        info.personal_to,
+        info.party_to,
+    );
+    if target != NONE {
+        for s in 0..w.monsters.used.len() {
+            if w.monsters.used[s]
+                && !w.monsters.life[s].dead
+                && w.monsters.info[s].group == group.0
+                && w.monsters.info[s].personal_to == info.personal_to
+                && w.monsters.ai[s].target == NONE
+            {
+                let ai = &mut w.monsters.ai[s];
+                ai.provoked = true;
+                ai.state = AiState::Chase;
+                ai.target = target;
+                w.monsters.threat[s].add(target, 1.0);
+            }
+        }
+    }
+    n
 }
 
 /// Places the NPCs of every site (`spawnSiteNpcs`).

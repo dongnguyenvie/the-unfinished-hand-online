@@ -631,8 +631,12 @@ impl ZoneFrame {
             if !info.ambient {
                 flags |= zflags::HOSTILE;
             }
-            if life.guard {
+            // A raised shield reads as a guard; a burrowed monster as untouchable (variety.md).
+            if life.guard || life.shield {
                 flags |= zflags::GUARD;
+            }
+            if life.under {
+                flags |= zflags::INVULN;
             }
             if info.personal_to != NONE {
                 flags |= zflags::PERSONAL;

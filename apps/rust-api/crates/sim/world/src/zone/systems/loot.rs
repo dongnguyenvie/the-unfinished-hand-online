@@ -4,12 +4,14 @@
 //! only (`owner`, or [`NONE`] for a public drop).
 
 use crate::zone::systems::economy::{self, GoldReason};
+use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::MaterialId;
 use rb_sim_math::{len2, sin_cos};
 
 use crate::rpg::inventory::add_material;
-use crate::rpg::items::{DropRank, ItemInstance, WorldTier};
+use crate::rpg::items::{DropRank, ItemInstance, RollOptions, WorldTier, generate_item};
 use crate::rpg::loot::{DropContext, DropList, LootPayload, roll_drops};
+use crate::rpg::rng_chance;
 
 use crate::zone::state::NONE;
 use crate::zone::systems::movement::AVATAR_RADIUS;
@@ -176,7 +178,39 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
         endgame::keys::tier_drops(w, b, info.rank, x, z);
         rift::key_drop(w, b, info.rank, x, z);
         endgame::bosses::lair_unique(w, m, b, x, z);
+        signature_unique(w, m, b, x, z);
     }
+}
+
+/// The boss's signature unique (`MonsterDef.drop_unique`), rolled once for each avatar that
+/// earns the kill.
+fn signature_unique(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32) {
+    let Some(sig) =
+        w.db.monsters
+            .get(w.monsters.info[m].def.index())
+            .and_then(|d| d.drop_unique)
+    else {
+        return;
+    };
+    if !rng_chance(&mut w.rng_loot, sig.chance) {
+        return;
+    }
+    let uid = take_uid(w);
+    let tier = world_tier(w);
+    let item = generate_item(
+        w.db,
+        &mut w.rng_loot,
+        uid,
+        &RollOptions {
+            ilvl: u16::from(w.monsters.info[m].level),
+            rarity: Some(Rarity::Unique),
+            class_id: Some(w.avatars.sheet[a].class_id),
+            unique: Some(sig.unique),
+            tier,
+            ..RollOptions::default()
+        },
+    );
+    scatter_one(w, DropPayload::Item(item), a as u16, x, z);
 }
 
 /// `scatter`: one payload around `(x, z)`, up to 1.6 units (a big drop) or 1 unit from it.

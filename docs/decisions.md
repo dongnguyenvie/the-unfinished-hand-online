@@ -1,5 +1,32 @@
 # Decisions
 
+## Monster and boss variety
+
+What was built is [docs/content/variety.md](content/variety.md); these are the reasons.
+
+- **Five new specials in code, everything else in data.** `volley`, `summon`, `burrow`, `frenzy` and `bulwark` are
+  coded because each needs a rule the six reference specials do not have (a fan of shots, a capped add count, being
+  untouchable, a pack-wide haste, a facing-based block). Which monster uses which, with what numbers, and every boss
+  phase stay in `content/`. Boss phases gained `barrier_pct` and the `bursts` fields instead of a new system: an
+  arena hazard that a player can read is a Telegraph event followed by the existing floor-hazard pool, so no new
+  wire event and no new render path.
+- **No wire change for shields and burrows.** `GUARD` and `INVULN` already existed in the zone entity flags, so a
+  shield up sets `GUARD` and a burrow sets `INVULN`; the client turns them into `entity.extra` bits. `ZONE_RULES_VERSION`
+  stays, since no existing rule changed for old content (a monster without the new kinds plays as before).
+- **A shield blocks by facing, not by chance.** The block applies to blows from the half plane in front of the monster
+  and not to those from behind, so the answer to a shield-bearer is positional and readable in the pencil look.
+  The shield lowers into a slam that is telegraphed, so the window to hit it is also the window it is dangerous in.
+- **Archetypes are keyed by the monster row, not by a client table.** `archetype` is a field of the monster row and
+  the compiler writes `MONSTER_LOOK`, so adding a monster needs no client change. The cost is that the content
+  compiler cannot tell whether the renderer knows an archetype id; the `?bestiary` page (every id in use, drawn) is
+  the check, and `variety-archetypes.js` exports the list (`VARIETY_ARCHETYPES`).
+- **Original silhouettes, not ports.** The 28 figures are new code, so they carry no credit line. They reuse the
+  reference's shader conventions only (see look-port.md §7).
+- **Uniques sit on existing bases.** Another worker adds item bases in parallel, so each of the 20 boss uniques names
+  a base that exists on main; their effects use existing trigger and stat vocabulary.
+- **A world boss needs no new rule.** The Old Hog and the Amber Matron are `bosses` rows with the existing world rule
+  and an event with a daily schedule; the zone bosses are events without it.
+
 ## Zone saves from rooms that panic or cannot finish their abort
 
 - **A panicked room is rolled back, not saved** (mmo.md §4.4). An earlier version of this change wrote its live state,

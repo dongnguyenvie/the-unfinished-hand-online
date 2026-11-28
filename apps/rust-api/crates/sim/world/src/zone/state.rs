@@ -260,8 +260,24 @@ pub struct MonsterLife {
     pub max_hp: f32,
     pub barrier: f32,
     pub guard: bool,
+    /// A shield held up (bulwark): blows from the front are mostly blocked (variety.md).
+    pub shield: bool,
+    /// Underground (burrow): nothing can hurt it (variety.md).
+    pub under: bool,
+    /// Seconds of frenzy left: faster and quicker to strike again (variety.md).
+    pub frenzy: f32,
     /// Seconds since it was last damaged (`calmT`).
     pub calm_t: f32,
+}
+
+impl MonsterLife {
+    /// Drops every stance a special holds (a stun, a new phase, a reset).
+    #[inline]
+    pub fn drop_stances(&mut self) {
+        self.guard = false;
+        self.shield = false;
+        self.under = false;
+    }
 }
 
 /// The reference `AIState` states.
@@ -306,6 +322,8 @@ pub struct MonsterAi {
     pub tier_phase: bool,
     /// The grudge key affix already raised this elite (§14.2).
     pub grudge: bool,
+    /// Seconds to the next arena burst of the active boss phase (variety.md).
+    pub burst_t: f32,
 }
 
 /// One state for every special (`LeapState`, `ChargeState`, `TimedState`, `GuardState`).

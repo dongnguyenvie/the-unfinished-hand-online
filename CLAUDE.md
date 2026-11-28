@@ -18,6 +18,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | 3D drawing (the only renderer)          | `packages/renderer-three`                                                                        |
 | Boot, camera, HUD, lobby                | `apps/web/src`                                                                                   |
 | Pencil look and HUD (`?world`)          | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                              |
+| Monster and boss silhouettes (`?bestiary`) | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/variety.md`          |
 | Game content (data) and its compiler    | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen` |
 
 More rules: [apps/rust-api/CLAUDE.md](apps/rust-api/CLAUDE.md), [packages/engine/CLAUDE.md](packages/engine/CLAUDE.md).

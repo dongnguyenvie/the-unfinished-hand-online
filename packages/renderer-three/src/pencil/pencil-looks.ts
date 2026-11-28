@@ -144,3 +144,22 @@ export const CREATURES: Record<string, CreatureLook> = {
     [226, 188, 130],
   ]),
 };
+
+/** One generated `MONSTER_LOOK` row (content-ids.ts): archetype, scale, radius, height, stride, glow (1), three pencils. */
+export type MonsterLookRow = readonly [string, number, number, number, number, number, Rgb, Rgb, Rgb];
+
+/** The look of a monster from its generated row. Built once per content table, never per frame. */
+export const creatureFromRow = (id: string, r: MonsterLookRow): CreatureLook => ({
+  id,
+  name: id,
+  archetype: r[0],
+  scale: r[1],
+  radius: r[2],
+  height: r[3],
+  stride: r[4],
+  glow: r[5] === 1,
+  pencils: pens(r[6], r[7], r[8]),
+});
+
+/** Archetypes that hover: their shadow caster and their contact light ride higher (variety.md). */
+export const FLYING_ARCHETYPES: ReadonlySet<string> = new Set(['wisp', 'wickmoth', 'midge', 'gilt_kite']);

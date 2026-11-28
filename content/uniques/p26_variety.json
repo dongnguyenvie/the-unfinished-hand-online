@@ -1,0 +1,515 @@
+[
+  {
+    "id": "nib_of_the_well",
+    "base": "dagger",
+    "classes": ["strider"],
+    "min_ilvl": 10,
+    "affixes": ["grace", "critChance", "dmgShadow"],
+    "power": {
+      "range": [0.8, 1.4],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "kill",
+            "actions": [
+              {
+                "explode": {
+                  "radius": 2.4,
+                  "coef": {
+                    "x": 1
+                  },
+                  "element": "shadow"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "grandmothers_hum",
+    "base": "robe",
+    "min_ilvl": 22,
+    "affixes": ["mind", "life", "resistShadow"],
+    "power": {
+      "range": [0.08, 0.15],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "hurt",
+            "icd": 8,
+            "actions": [
+              {
+                "barrier": {
+                  "pct": {
+                    "x": 1
+                  },
+                  "duration": 6
+                }
+              }
+            ],
+            "when": "injured"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "varnams_veil",
+    "base": "hood",
+    "min_ilvl": 16,
+    "affixes": ["grace", "dodge", "lifeRegen"],
+    "power": {
+      "range": [0.04, 0.08],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "evade",
+            "actions": [
+              {
+                "heal": {
+                  "pct": {
+                    "x": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "pourers_ladle",
+    "base": "mace",
+    "classes": ["warden"],
+    "min_ilvl": 13,
+    "affixes": ["might", "lifeOnHit", "dmgPoison"],
+    "power": {
+      "range": [0.01, 0.025],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "hit",
+            "actions": [
+              {
+                "heal": {
+                  "pct": {
+                    "x": 1
+                  }
+                }
+              }
+            ],
+            "icd": 1.0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "colossus_hand",
+    "base": "gloves",
+    "min_ilvl": 21,
+    "affixes": ["might", "armorPct", "thorns"],
+    "power": {
+      "range": [0.6, 1.1],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "hurt",
+            "actions": [
+              {
+                "explode": {
+                  "radius": 2.4,
+                  "coef": {
+                    "x": 1
+                  },
+                  "element": "physical"
+                }
+              }
+            ],
+            "icd": 3.0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "rasp_comb",
+    "base": "wand",
+    "classes": ["emberwright"],
+    "min_ilvl": 25,
+    "affixes": ["mind", "dmgShadow", "cdr"],
+    "power": {
+      "range": [0.4, 0.8],
+      "format": "sec",
+      "effects": [
+        {
+          "trigger": {
+            "on": "kill",
+            "actions": [
+              {
+                "cooldowns": {
+                  "seconds": {
+                    "x": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "gutter_gravel",
+    "base": "breeches",
+    "min_ilvl": 30,
+    "affixes": ["vigor", "armor", "life"],
+    "power": {
+      "range": [0.1, 0.2],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "damage",
+            "value": {
+              "x": 1
+            },
+            "more": true,
+            "when": "healthy"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "flood_drawing",
+    "base": "amulet",
+    "min_ilvl": 75,
+    "affixes": ["mind", "resourceMax", "resistFrost"],
+    "power": {
+      "range": [2, 5],
+      "format": "int",
+      "effects": [
+        {
+          "trigger": {
+            "on": "kill",
+            "actions": [
+              {
+                "resource": {
+                  "amount": {
+                    "x": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "fire_study_ring",
+    "base": "ring",
+    "min_ilvl": 80,
+    "affixes": ["mind", "dmgFire", "critChance"],
+    "power": {
+      "range": [0.8, 1.4],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "kill",
+            "actions": [
+              {
+                "explode": {
+                  "radius": 2.4,
+                  "coef": {
+                    "x": 1
+                  },
+                  "element": "fire"
+                }
+              }
+            ],
+            "icd": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "grief_veil",
+    "base": "focus",
+    "classes": ["emberwright"],
+    "min_ilvl": 85,
+    "affixes": ["mind", "resistShadow", "cdr"],
+    "power": {
+      "range": [0.15, 0.3],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "dmgVsCC",
+            "value": {
+              "x": 1
+            },
+            "more": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "road_without_end",
+    "base": "boots",
+    "min_ilvl": 90,
+    "affixes": ["vigor", "moveSpeed", "resourceGen"],
+    "power": {
+      "range": [0.1, 0.2],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "moveSpeed",
+            "value": {
+              "x": 1
+            },
+            "more": true,
+            "when": "resource_high"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "pumice_thumb",
+    "base": "greataxe",
+    "classes": ["warden"],
+    "min_ilvl": 99,
+    "affixes": ["might", "critDamage", "dmgVsElite"],
+    "power": {
+      "range": [0.2, 0.4],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "dmgVsInjured",
+            "value": {
+              "x": 1
+            },
+            "more": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "hogs_wallow_plate",
+    "base": "jerkin",
+    "min_ilvl": 30,
+    "affixes": ["vigor", "life", "armor"],
+    "power": {
+      "range": [0.03, 0.06],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "kill",
+            "actions": [
+              {
+                "heal": {
+                  "pct": {
+                    "x": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "matrons_amber",
+    "base": "amulet",
+    "min_ilvl": 36,
+    "affixes": ["mind", "dmgPoison", "statusDuration"],
+    "power": {
+      "range": [0.2, 0.4],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "dmgDot",
+            "value": {
+              "x": 1
+            },
+            "more": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "posers_cuff",
+    "base": "gloves",
+    "min_ilvl": 26,
+    "affixes": ["grace", "critChance", "attackSpeed"],
+    "power": {
+      "range": [0.15, 0.3],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "critDamage",
+            "value": {
+              "x": 1
+            },
+            "more": true,
+            "when": "resource_high"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "mothers_wick",
+    "base": "staff",
+    "classes": ["emberwright"],
+    "min_ilvl": 32,
+    "affixes": ["mind", "dmgFire", "resourceGen"],
+    "power": {
+      "range": [0.5, 0.9],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "hit",
+            "actions": [
+              {
+                "explode": {
+                  "radius": 2.4,
+                  "coef": {
+                    "x": 1
+                  },
+                  "element": "fire"
+                }
+              }
+            ],
+            "icd": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "galls_slag_hand",
+    "base": "shield",
+    "classes": ["warden"],
+    "min_ilvl": 42,
+    "affixes": ["might", "block", "armorPct"],
+    "power": {
+      "range": [0.1, 0.18],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "hurt",
+            "icd": 10,
+            "actions": [
+              {
+                "barrier": {
+                  "pct": {
+                    "x": 1
+                  },
+                  "duration": 5
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "undermarkers_pencil",
+    "base": "shortbow",
+    "classes": ["strider"],
+    "min_ilvl": 76,
+    "affixes": ["grace", "critChance", "dmgVsDistant"],
+    "power": {
+      "range": [0.15, 0.3],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "dmgVsDistant",
+            "value": {
+              "x": 1
+            },
+            "more": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "widows_thread",
+    "base": "quiver",
+    "classes": ["strider"],
+    "min_ilvl": 81,
+    "affixes": ["grace", "attackSpeed", "critChance"],
+    "power": {
+      "range": [0.6, 1.0],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "crit",
+            "actions": [
+              {
+                "explode": {
+                  "radius": 2.4,
+                  "coef": {
+                    "x": 1
+                  },
+                  "element": "shadow"
+                }
+              }
+            ],
+            "icd": 1.2
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "last_frame_plate",
+    "base": "greatsword",
+    "classes": ["warden"],
+    "min_ilvl": 92,
+    "affixes": ["might", "critDamage", "life"],
+    "power": {
+      "range": [0.15, 0.3],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "dmgVsClose",
+            "value": {
+              "x": 1
+            },
+            "more": true
+          }
+        }
+      ]
+    }
+  }
+]

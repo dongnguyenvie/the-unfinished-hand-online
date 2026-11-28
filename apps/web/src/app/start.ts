@@ -47,6 +47,16 @@ export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | n
       });
     return;
   }
+  if (new URLSearchParams(location.search).has('bestiary')) {
+    // The monster and boss figures in a grid (docs/content/variety.md), a dev and screenshot page.
+    import('../features/world/bestiary-boot')
+      .then((m) => m.bootBestiary(canvas, hudRoot))
+      .catch((err: unknown) => {
+        const e = err instanceof Error ? err : new Error(String(err));
+        showFatal({ kind: 'unsupported', message: e.message, stack: e.stack });
+      });
+    return;
+  }
   if (new URLSearchParams(location.search).has('mmo')) {
     import('../features/mmo/mmo-boot')
       .then((m) => m.bootMmo(canvas, hudRoot))

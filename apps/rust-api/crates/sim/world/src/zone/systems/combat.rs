@@ -6,7 +6,7 @@
 use rb_sim_content::combat::{SkillDef, TriggerOn};
 use rb_sim_content::common::{Element, SkillTag};
 use rb_sim_content::ids::SkillId;
-use rb_sim_math::{len2, sqrt};
+use rb_sim_math::{cos, len2, sin, sqrt};
 
 use crate::rpg::build::{
     BuildInput, CompiledParams, WhenState, compile_build_with_tree, conds_changed,
@@ -393,6 +393,19 @@ fn on_hit_rules(
     }
 }
 
+/// Does the shield of monster `m` face the avatar `src` that struck it? The block covers the
+/// half plane in front of the shield; a blow from behind or the side goes through (variety.md).
+fn shield_blocks(w: &ZoneWorld, m: usize, src: Option<u16>) -> bool {
+    let Some(a) = src else {
+        return false;
+    };
+    let (Some(v), p) = (w.avatars.mv.get(usize::from(a)), &w.monsters.pos[m]) else {
+        return false;
+    };
+    let (fx, fz) = (-sin(p.yaw), cos(p.yaw));
+    (v.x - p.x) * fx + (v.z - p.z) * fz > 0.0
+}
+
 /// `damage` on a monster. `src` is the avatar that dealt it (threat and kill credit).
 pub(crate) fn damage_monster(
     w: &mut ZoneWorld,
@@ -406,8 +419,19 @@ pub(crate) fn damage_monster(
         return;
     }
     let k = w.keys;
-    let l = &mut w.monsters.life[m];
+    if w.monsters.life[m].under {
+        return;
+    }
     let mut amount = amount as f32;
+    if w.monsters.life[m].shield && shield_blocks(w, m, src) {
+        let block =
+            w.db.monsters
+                .get(w.monsters.info[m].def.index())
+                .and_then(|d| d.special.params.get(k.p.block))
+                .unwrap_or(0.85);
+        amount = (amount * (1.0 - block)).round().max(1.0);
+    }
+    let l = &mut w.monsters.life[m];
     if l.guard {
         amount = (amount * 0.2).round().max(1.0);
     }
@@ -744,7 +768,8 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         let l = &mut w.monsters.life[m];
         l.dead = true;
         l.death_t = 0.0;
-        l.guard = false;
+        l.drop_stances();
+        l.frenzy = 0.0;
     }
     w.monsters.statuses[m].clear();
     let info = w.monsters.info[m];

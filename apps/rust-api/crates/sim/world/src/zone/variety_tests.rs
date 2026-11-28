@@ -1,0 +1,360 @@
+//! Monster and boss variety (`docs/content/variety.md`): each new special on the shipped
+//! content, and each boss phase change (barrier, summon, arena bursts, enrage). A teleport and
+//! a forced special stand in for the walk: the rules are under test, not the chase.
+
+use std::sync::OnceLock;
+
+use rb_sim_content::common::{Element, MonsterRank};
+use rb_sim_content::ids::{ClassId, MonsterId, ZoneId};
+use rb_sim_content::{Content, ContentDb};
+use rb_sim_rng::Pcg32;
+
+use crate::rpg::build::CharacterSheet;
+use crate::zone::state::{AiState, NONE};
+use crate::zone::systems::{combat, specials};
+use crate::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+use crate::zone::world::{ZoneConfig, ZoneEventKind, ZoneWorld};
+
+fn db() -> &'static ContentDb {
+    static CONTENT: OnceLock<Content> = OnceLock::new();
+    &CONTENT
+        .get_or_init(|| {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../../content/gen/content.bin"
+            );
+            Content::decode(&std::fs::read(path).unwrap()).unwrap()
+        })
+        .db
+}
+
+/// Open ground in the wilds, away from the town's safe area.
+const AT: (f32, f32) = (90.0, 90.0);
+
+fn mid(key: &str) -> MonsterId {
+    MonsterId(db().monsters.find(key).unwrap() as u16)
+}
+
+struct Arena {
+    w: ZoneWorld,
+    a: u16,
+}
+
+impl Arena {
+    fn new() -> Self {
+        let cfg = ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(11)
+        };
+        let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+        let mut w = ZoneWorld::new(cfg, db(), t).unwrap();
+        w.set_zone(ZoneId(db().zones.find("hearthmere").unwrap() as u16));
+        let class = ClassId(db().classes.find("warden").unwrap() as u16);
+        let mut uid = 1;
+        let mut s = CharacterSheet::new_starter(db(), class, &mut Pcg32::new(5, 1), &mut uid);
+        s.level = 40;
+        let a = w.join_avatar(&s, AT.0 + 4.0, AT.1).unwrap();
+        let mut me = Self { w, a };
+        me.tick(2);
+        me
+    }
+
+    /// The avatar stays alive and where it stands: a dummy to aim at.
+    fn tick(&mut self, n: u32) {
+        for _ in 0..n {
+            let l = &mut self.w.avatars.life[usize::from(self.a)];
+            l.hp = l.max_hp;
+            l.invuln = 0.0;
+            self.w.tick();
+        }
+    }
+
+    fn spawn(&mut self, key: &str, rank: MonsterRank, dx: f32, dz: f32) -> usize {
+        let r = self
+            .w
+            .spawn_monster(mid(key), rank, 40, AT.0 + dx, AT.1 + dz)
+            .unwrap();
+        usize::from(r.slot)
+    }
+
+    /// Hands the monster its target and starts its own special at once.
+    fn start_special(&mut self, m: usize) {
+        let d = db()
+            .monsters
+            .get(self.w.monsters.info[m].def.index())
+            .unwrap();
+        self.engage(m);
+        self.w.monsters.ai[m].state = AiState::Special;
+        specials::begin(&mut self.w, m, &d.special);
+    }
+
+    /// The monster has a grudge against the avatar: it keeps its target.
+    fn engage(&mut self, m: usize) {
+        self.w.monsters.ai[m].target = self.a;
+        self.w.monsters.ai[m].provoked = true;
+        self.w.monsters.threat[m].add(self.a, 1.0);
+    }
+
+    fn avatar_hp(&self) -> f32 {
+        let l = &self.w.avatars.life[usize::from(self.a)];
+        l.hp
+    }
+
+    fn live_with_group(&self, group: &str) -> usize {
+        let g = db().spawn_groups.find(group).unwrap() as u16;
+        (0..self.w.monsters.used.len())
+            .filter(|&i| {
+                self.w.monsters.used[i]
+                    && !self.w.monsters.life[i].dead
+                    && self.w.monsters.info[i].group == g
+            })
+            .count()
+    }
+
+    fn events(&self, kind: ZoneEventKind) -> usize {
+        self.w.events().iter().filter(|e| e.kind == kind).count()
+    }
+}
+
+fn dist(w: &ZoneWorld, m: usize, x: f32, z: f32) -> f32 {
+    let p = w.monsters.pos[m];
+    ((p.x - x).powi(2) + (p.z - z).powi(2)).sqrt()
+}
+
+#[test]
+fn charge_runs_its_lane_and_is_winded_after() {
+    let mut s = Arena::new();
+    let m = s.spawn("scrawlhorn", MonsterRank::Normal, -8.0, 0.0);
+    let (x0, z0) = (s.w.monsters.pos[m].x, s.w.monsters.pos[m].z);
+    s.start_special(m);
+    s.tick(80);
+    assert!(
+        dist(&s.w, m, x0, z0) > 6.0,
+        "the scrawlhorn ran at its target"
+    );
+    assert_ne!(s.w.monsters.ai[m].state, AiState::Special, "and is done");
+}
+
+#[test]
+fn frenzy_hastens_its_kin_within_reach_and_not_a_stranger() {
+    let mut s = Arena::new();
+    let a = s.spawn("hatchhorn", MonsterRank::Normal, -6.0, 0.0);
+    let near = s.spawn("hatchhorn", MonsterRank::Normal, -6.0, 3.0);
+    let far = s.spawn("hatchhorn", MonsterRank::Normal, -6.0, 40.0);
+    let other = s.spawn("scrawlhorn", MonsterRank::Normal, -6.0, -3.0);
+    s.start_special(a);
+    s.tick(40);
+    assert!(s.w.monsters.life[a].frenzy > 0.0, "the caller is in frenzy");
+    assert!(s.w.monsters.life[near].frenzy > 0.0, "so is its kin");
+    assert_eq!(s.w.monsters.life[far].frenzy, 0.0, "out of reach it is not");
+    assert_eq!(s.w.monsters.life[other].frenzy, 0.0, "nor is another kind");
+    // It wears off.
+    s.tick(20 * 8);
+    assert_eq!(s.w.monsters.life[a].frenzy, 0.0);
+}
+
+#[test]
+fn bulwark_blocks_the_front_and_not_the_back() {
+    let mut s = Arena::new();
+    let m = s.spawn("mantlet", MonsterRank::Normal, -3.0, 0.0);
+    s.start_special(m);
+    s.tick(1);
+    assert!(s.w.monsters.life[m].shield, "the shield is up");
+    // The mantlet faces the avatar (east of it): a blow from the front is mostly blocked.
+    let hp = s.w.monsters.life[m].hp;
+    combat::damage_monster(&mut s.w, m, 100, Some(s.a), Element::Physical, 0);
+    let front = hp - s.w.monsters.life[m].hp;
+    assert!(front < 30.0, "front blow {front} is blocked");
+    // Walk the avatar round to its back.
+    let p = s.w.monsters.pos[m];
+    let (bx, bz) = (p.x + p.yaw.sin() * 3.0, p.z - p.yaw.cos() * 3.0);
+    let v = &mut s.w.avatars.mv[usize::from(s.a)];
+    v.x = bx;
+    v.z = bz;
+    let hp = s.w.monsters.life[m].hp;
+    combat::damage_monster(&mut s.w, m, 100, Some(s.a), Element::Physical, 0);
+    let back = hp - s.w.monsters.life[m].hp;
+    assert!(back > front * 2.0, "back blow {back} goes through");
+    // It drops the shield when the hold is over.
+    s.tick(20 * 5);
+    assert!(!s.w.monsters.life[m].shield);
+}
+
+#[test]
+fn burrow_is_untouchable_underground_and_hurts_where_it_surfaces() {
+    let mut s = Arena::new();
+    let m = s.spawn("rubworm", MonsterRank::Normal, -6.0, 0.0);
+    s.start_special(m);
+    s.tick(1);
+    assert!(s.w.monsters.life[m].under, "it went under");
+    let hp = s.w.monsters.life[m].hp;
+    combat::damage_monster(&mut s.w, m, 500, Some(s.a), Element::Physical, 0);
+    assert_eq!(s.w.monsters.life[m].hp, hp, "nothing reaches it down there");
+    // It surfaces in the ring, under the avatar, and the avatar was in the ring.
+    let before = s.avatar_hp();
+    let mut hurt = false;
+    for _ in 0..60 {
+        s.w.avatars.life[usize::from(s.a)].hp = before;
+        s.w.tick();
+        if !s.w.monsters.life[m].under {
+            hurt = s.w.avatars.life[usize::from(s.a)].hp < before;
+            break;
+        }
+    }
+    assert!(!s.w.monsters.life[m].under, "it came up");
+    assert!(hurt, "the surfacing struck whoever stood in the ring");
+    assert!(dist(&s.w, m, AT.0 + 4.0, AT.1) < 1.5, "at the ring");
+}
+
+#[test]
+fn volley_fires_a_fan_of_shots() {
+    let mut s = Arena::new();
+    let m = s.spawn("candlewright", MonsterRank::Normal, -8.0, 0.0);
+    s.start_special(m);
+    let mut most = 0;
+    for _ in 0..40 {
+        s.tick(1);
+        most = most.max(s.w.hazards.list.len());
+    }
+    assert_eq!(most, 3, "three shots in the air at once");
+}
+
+#[test]
+fn summon_calls_its_group_up_to_the_cap() {
+    let mut s = Arena::new();
+    let m = s.spawn("needlewife", MonsterRank::Normal, -6.0, 0.0);
+    s.start_special(m);
+    s.tick(40);
+    let first = s.live_with_group("needle_blots");
+    assert!(first > 0, "blots came");
+    // Again and again: never past the cap of 4.
+    for _ in 0..5 {
+        s.w.monsters.ai[m].state = AiState::Special;
+        s.w.monsters.ai[m].scd = 0.0;
+        s.start_special(m);
+        s.tick(40);
+    }
+    assert!(s.live_with_group("needle_blots") <= 4, "capped");
+}
+
+/// A boss at `pct` of its health, with the avatar in sight.
+fn boss_at(s: &mut Arena, key: &str, pct: f32) -> usize {
+    let m = s.spawn(key, MonsterRank::Boss, -8.0, 0.0);
+    s.engage(m);
+    s.w.monsters.ai[m].state = AiState::Chase;
+    let l = &mut s.w.monsters.life[m];
+    l.hp = l.max_hp * pct;
+    m
+}
+
+#[test]
+fn phase_change_raises_a_barrier_and_calls_adds() {
+    let mut s = Arena::new();
+    // The Last Frame: phase 1 at 70% summons frame guards, phase 2 at 40% shields it.
+    let m = boss_at(&mut s, "the_last_frame", 0.69);
+    s.tick(2);
+    assert_eq!(s.w.monsters.ai[m].phase, 1);
+    assert!(s.live_with_group("frame_guards") > 0, "the guards came");
+
+    s.w.monsters.life[m].hp = s.w.monsters.life[m].max_hp * 0.39;
+    s.tick(2);
+    assert_eq!(s.w.monsters.ai[m].phase, 2);
+    let l = s.w.monsters.life[m];
+    assert!(l.barrier >= l.max_hp * 0.14, "a barrier of 15% went up");
+}
+
+#[test]
+fn phase_bursts_mark_the_floor_before_they_hit() {
+    let mut s = Arena::new();
+    // The Undermarker: three circles from 33%... the phase below it brings four.
+    let m = boss_at(&mut s, "undermarker", 0.32);
+    s.tick(1);
+    assert_eq!(s.w.monsters.ai[m].phase, 2);
+    let mut telegraphs = 0;
+    let mut most = 0;
+    for _ in 0..30 {
+        s.tick(1);
+        telegraphs += s.events(ZoneEventKind::Telegraph);
+        most = most.max(s.w.hazards.list.len());
+    }
+    assert!(
+        telegraphs >= 4,
+        "four circles were drawn ahead: {telegraphs}"
+    );
+    assert!(most >= 4, "and they lie on the floor: {most}");
+}
+
+#[test]
+fn a_burst_hurts_whoever_stays_in_it() {
+    let mut s = Arena::new();
+    let m = boss_at(&mut s, "old_hog", 0.69);
+    s.tick(1);
+    assert_eq!(s.w.monsters.ai[m].phase, 1);
+    // The first circle lands under the avatar, and it stands still.
+    let before = s.avatar_hp();
+    let mut lowest = before;
+    for _ in 0..60 {
+        s.w.tick();
+        lowest = lowest.min(s.w.avatars.life[usize::from(s.a)].hp);
+    }
+    assert!(lowest < before, "the burst under it hurt");
+}
+
+#[test]
+fn the_enrage_timer_hastens_the_boss() {
+    let mut s = Arena::new();
+    let m = boss_at(&mut s, "old_hog", 0.14);
+    s.tick(2);
+    assert_eq!(s.w.monsters.ai[m].phase, 3, "the last phase");
+    assert!(s.live_with_group("hog_litter") > 0, "the litter came");
+    // Past its enrage seconds the boss is faster still (45 s on).
+    s.w.monsters.ai[m].phase_t = 44.9;
+    let x0 = s.w.monsters.pos[m].x;
+    s.tick(1);
+    let early = (s.w.monsters.pos[m].x - x0).abs();
+    s.w.monsters.ai[m].state = AiState::Chase;
+    s.w.monsters.ai[m].phase_t = 46.0;
+    let x1 = s.w.monsters.pos[m].x;
+    s.tick(1);
+    let late = (s.w.monsters.pos[m].x - x1).abs();
+    assert!(late > early * 1.2, "enraged {late} vs {early}");
+}
+
+#[test]
+fn a_new_phase_drops_a_held_stance() {
+    let mut s = Arena::new();
+    let m = boss_at(&mut s, "the_last_frame", 0.9);
+    s.start_special(m);
+    s.tick(1);
+    assert!(s.w.monsters.life[m].shield);
+    s.w.monsters.life[m].hp = s.w.monsters.life[m].max_hp * 0.5;
+    s.tick(1);
+    assert_eq!(s.w.monsters.ai[m].phase, 1);
+    assert!(
+        !s.w.monsters.life[m].shield,
+        "the stance did not outlive its phase"
+    );
+    assert_ne!(s.w.monsters.ai[m].target, NONE);
+}
+
+#[test]
+fn every_new_special_and_phase_is_in_the_content() {
+    use rb_sim_content::items::SpecialKind::*;
+    let mut seen = [false; 5];
+    for m in db().monsters.rows() {
+        let kinds = std::iter::once(&m.special)
+            .chain(m.phases.iter().filter_map(|p| p.special.as_ref()))
+            .map(|s| s.kind);
+        for k in kinds {
+            match k {
+                Volley => seen[0] = true,
+                Summon => seen[1] = true,
+                Burrow => seen[2] = true,
+                Frenzy => seen[3] = true,
+                Bulwark => seen[4] = true,
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(seen, [true; 5]);
+}
