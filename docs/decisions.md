@@ -2,14 +2,17 @@
 
 ## Zone saves from rooms that panic or cannot finish their abort
 
-- **A panicked room is saved, not rolled back.** Its saves used to be dropped with it, which put its characters back
-  at their last save, as after a node crash. Now what can be read is written (mmo.md §4.4). The cost: a step that
-  panicked half way through a change to the world is saved half done. Rolling back is the alternative if that proves
-  worse than losing up to 30 s.
-- **The final drain is on the side runtime**, in the room that comes back, with its own record: it needs neither the
-  save pool nor the effect queue, and may allocate.
-- **It leaves avatars in the world.** Only their records are read; removing them from a broken world could panic
-  again and the room is dropped right after.
+- **A panicked room is rolled back, not saved** (mmo.md §4.4). An earlier version of this change wrote its live state,
+  so a trade, craft or market step stopped half way could be persisted and duplicate items or gold. Characters now
+  keep their last good save, as after a node crash.
+- **What completed steps queued still goes out.** Those saves and their ledger, market and mail rows were already
+  owed. A save ticket holds no data and `write_save` reads the live world, so each completed step keeps a copy of
+  every record with a save queued, and the flush writes only those copies. The cost is a 17.7 KB buffer per room slot
+  (about 2 MB for a 120-slot zone) and one more record copy per save.
+- **A trade of the panicking tick is lost on both sides**, queued pair included. One completed before it goes out
+  whole.
+- **Both drains run on the side runtime**, with their own record: they need neither the save pool nor the effect
+  queue, and may allocate.
 - **The zone protocol is numbered apart** (high bit of `Hello.proto`). `NET_PROTO_VERSION + 1` was the zone version,
   so the next match bump would have made the node read match clients as zone clients. Zone clients built before this
   are refused with `ProtoMismatch`.

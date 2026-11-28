@@ -356,22 +356,21 @@ fn a_shutdown_without_a_pooled_record_hands_the_saves_back_in_the_room() {
     assert_eq!(rows, Rows::ONCE);
 }
 
-/// As the host does with a room it is handed: what the room still owes, added to `rows`.
-fn finish(room: &mut ZoneRoom, rows: &mut Rows) -> Vec<SaveReason> {
+/// As the host does with a panicked room: what its completed steps queued, added to `rows`.
+fn flush(room: &mut ZoneRoom, rows: &mut Rows) -> Vec<SaveReason> {
     let mut buf = blank();
     let mut reasons = Vec::new();
-    let lost = room.drain_final(&mut buf, |effect, record| {
+    room.drain_committed(&mut buf, |effect, record| {
         if let (ZoneEffect::Save(ticket), Some(record)) = (effect, record) {
             reasons.push(ticket.reason);
             rows.add(record);
         }
     });
-    assert_eq!(lost, 0);
     reasons
 }
 
 #[test]
-fn a_room_that_panics_comes_back_with_everything_it_owes() {
+fn a_room_that_panics_gives_out_what_its_completed_steps_queued() {
     // No pooled record: the rows are still in the room when it panics.
     let mut r = shard(1024, 0);
     let armed = Arc::new(AtomicBool::new(false));
@@ -384,14 +383,22 @@ fn a_room_that_panics_comes_back_with_everything_it_owes() {
     armed.store(true, Ordering::Relaxed);
     let mut room = loop {
         match r.next() {
-            Effect::ZoneFailed { room, .. } => break room,
+            Effect::ZoneFailed { tick, room, .. } => {
+                assert!(tick >= 20, "the tick of the panic: {tick}");
+                break room;
+            }
             Effect::ZoneSave { .. } => panic!("no record, no save"),
             _ => {}
         }
     };
     let mut rows = Rows::default();
-    let reasons = finish(&mut room, &mut rows);
-    assert!(reasons.contains(&SaveReason::Drain), "{reasons:?}");
+    let reasons = flush(&mut room, &mut rows);
+    // The periodic saves of completed steps, and no save made from the broken room.
+    assert!(!reasons.is_empty());
+    assert!(
+        reasons.iter().all(|r| *r == SaveReason::Periodic),
+        "{reasons:?}"
+    );
     assert_eq!(rows, Rows::ONCE);
     r.ctl.send(ShardCtl::Shutdown).unwrap();
     r.thread.join().unwrap();
@@ -431,8 +438,8 @@ fn a_room_that_panics_in_abort_costs_no_other_room_its_saves() {
     assert!(other_drained, "the other room was saved");
     let (instance, mut room) = failed.expect("the broken room came back");
     assert_eq!(instance, MatchId([2; 16]));
-    let reasons = finish(&mut room, &mut rows);
-    assert!(reasons.contains(&SaveReason::Drain), "{reasons:?}");
-    // Its periodic saves and the final drain together carried the rows once.
+    let reasons = flush(&mut room, &mut rows);
+    assert!(!reasons.contains(&SaveReason::Drain), "{reasons:?}");
+    // The rows went out with the periodic saves before the panic, and once.
     assert_eq!(rows, Rows::ONCE);
 }

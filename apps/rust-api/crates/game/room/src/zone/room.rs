@@ -84,6 +84,15 @@ enum SlotState {
     },
 }
 
+/// A slot's record as the last completed step that had a save of it queued left it.
+struct Committed {
+    record: Box<AvatarRecord>,
+    /// The slot's save seq the record covers; `None`: nothing of the slot's present lease.
+    seq: Option<u64>,
+    /// Scratch of [`ZoneRoom::commit`]: a save of the slot is queued.
+    queued: bool,
+}
+
 struct Slot {
     state: SlotState,
     record: Option<Box<AvatarRecord>>,
@@ -160,8 +169,15 @@ pub struct ZoneRoom {
     /// Actions for the next step (trade, inventory, vendor…), in arrival order.
     actions: Vec<ZoneCommand>,
     effects: Fifo<ZoneEffect, EFFECTS>,
-    /// The highest trade commit taken from the world (ids only grow).
-    last_trade: u64,
+    /// Per room slot: what a panic may still save ([`ZoneRoom::drain_committed`]).
+    committed: Vec<Committed>,
+    /// The effects at the front of the queue that completed steps queued.
+    committed_effects: usize,
+    /// The tick of a step under way; it stays set when the step panics.
+    stepping: Option<u32>,
+    /// A bug to be found half way through a step, after the trade commits.
+    #[cfg(test)]
+    panic_mid_step: bool,
     retired: Vec<Option<Retired>>,
     arena: FrameArena,
     /// Per room slot: inputs, lead, what the client holds and is owed.
@@ -259,7 +275,17 @@ impl ZoneRoom {
             cmds: Vec::with_capacity(slots * (1 + usize::from(ACTIONS_PER_TICK)) + ACTIONS_MAX),
             actions: Vec::with_capacity(ACTIONS_MAX),
             effects: Fifo::new(ZoneEffect::Closed),
-            last_trade: 0,
+            committed: (0..slots)
+                .map(|_| Committed {
+                    record: Box::new(AvatarRecord::blank()),
+                    seq: None,
+                    queued: false,
+                })
+                .collect(),
+            committed_effects: 0,
+            stepping: None,
+            #[cfg(test)]
+            panic_mid_step: false,
             retired: (0..2 * slots + 8).map(|_| None).collect(),
             arena: FrameArena::new(KICK_BYTES + CHATS * CHAT_MAX + slots * SLOT_BYTES),
             nets: (0..slots).map(|_| SlotNet::new(&sync)).collect(),
@@ -478,6 +504,7 @@ impl ZoneRoom {
         if let Some(rec) = self.slots[i].record.as_deref() {
             self.frame.set_avatar_ident(avatar, rec.name(), rec.look);
         }
+        self.committed[i].seq = None;
         self.nets[i].restart();
         self.nets[i].guard = Guard::NEW;
         self.empty_since = None;
@@ -667,12 +694,60 @@ impl ZoneRoom {
     /// Drains inputs → `ZoneWorld::apply` → `tick` → saves due, grace, empty close. Alloc-free.
     pub fn step(&mut self, now_us: u64, unix_ms: u64) -> StepReport {
         let _ = now_us;
-        let mut rep = StepReport::default();
         if self.status == ZoneStatus::Closed {
-            return rep;
+            return StepReport::default();
         }
-        self.unix_ms = unix_ms;
         let t = self.tick().wrapping_add(1);
+        self.stepping = Some(t);
+        let rep = self.run_step(t, unix_ms);
+        self.commit();
+        self.stepping = None;
+        rep
+    }
+
+    /// The tick a panic of this room belongs to: that of the step under way, else the last one.
+    pub fn failed_tick(&self) -> u32 {
+        self.stepping.unwrap_or_else(|| self.tick())
+    }
+
+    /// The step is complete: what it queued is owed whatever happens next. Every slot with a
+    /// save queued keeps its record as it is now, which a later panic cannot touch.
+    fn commit(&mut self) {
+        for k in 0..self.effects.len() {
+            if let ZoneEffect::Save(t) = self.effects.get(k)
+                && let Some(c) = self.committed.get_mut(usize::from(t.slot))
+            {
+                c.queued = true;
+            }
+        }
+        for i in 0..self.slots.len() {
+            // A slot whose trade pair is not queued yet keeps its record from before the trade.
+            if !core::mem::take(&mut self.committed[i].queued) || self.trading(i) {
+                continue;
+            }
+            self.snapshot(i);
+            let s = &self.slots[i];
+            if let Some(record) = s.record.as_deref() {
+                let c = &mut self.committed[i];
+                *c.record = *record;
+                c.seq = Some(s.seq);
+            }
+        }
+        self.committed_effects = self.effects.len();
+    }
+
+    /// A trade of slot `i`'s avatar, on either side, whose pair of saves is not queued yet.
+    fn trading(&self, i: usize) -> bool {
+        let avatar = self.slots[i].avatar;
+        self.slots.iter().any(|s| {
+            s.pending_trade
+                .is_some_and(|c| c.a.avatar == avatar || c.b.avatar == avatar)
+        })
+    }
+
+    fn run_step(&mut self, t: u32, unix_ms: u64) -> StepReport {
+        let mut rep = StepReport::default();
+        self.unix_ms = unix_ms;
 
         // 1. Inputs: the frame of tick `t` of each session, and its actions.
         self.cmds.clear();
@@ -687,10 +762,20 @@ impl ZoneRoom {
         self.world.tick();
 
         // 3. Trade commits: both characters save as one pair, before any other save of theirs.
-        self.take_trade_commits();
+        for k in 0..self.world.trade_commits().len() {
+            let c = self.world.trade_commits()[k];
+            if let Some(i) = self.room_slot(c.a.avatar) {
+                self.slots[i].pending_trade = Some(c);
+            }
+        }
         for i in 0..self.slots.len() {
             self.push_trade(i);
         }
+        #[cfg(test)]
+        assert!(
+            !self.panic_mid_step,
+            "injected panic after the trade commits"
+        );
 
         // 3b. Gates, doors and waystone jumps (§7.1): the avatar is frozen in the sim until the
         // room takes it out below.
@@ -1071,20 +1156,6 @@ impl ZoneRoom {
         (self.slots.get(i)?.state == SlotState::Live).then_some(i)
     }
 
-    /// Marks the trades the last tick committed, once each, for [`Self::push_trade`].
-    fn take_trade_commits(&mut self) {
-        for k in 0..self.world.trade_commits().len() {
-            let c = self.world.trade_commits()[k];
-            if c.id <= self.last_trade {
-                continue;
-            }
-            if let Some(i) = self.room_slot(c.a.avatar) {
-                self.slots[i].pending_trade = Some(c);
-                self.last_trade = c.id;
-            }
-        }
-    }
-
     /// Queues the two saves of slot `i`'s pending trade back to back (the side runtime joins
     /// them into one `characters.save-pair` job). Kept for the next tick when the effect queue
     /// has no room for both. Both sides were live at the commit: they left the world only
@@ -1338,13 +1409,12 @@ impl ZoneRoom {
         match rec {
             Some(rec) => {
                 *out = **rec;
-                rec.craft_ledger_len = 0;
-                rec.gold_flows = Default::default();
-                rec.market_len = 0;
-                rec.mail_claims_len = 0;
-                // The kills travel with this save once.
-                rec.pk.kill_count = 0;
-                rec.cup_points = 0;
+                clear_once(rec);
+                // Gone with this save: a flush after a panic must not send them again.
+                let committed = &mut self.committed[i].record;
+                if committed.character_id == t.character_id {
+                    clear_once(committed);
+                }
                 true
             }
             None => false,
@@ -1761,72 +1831,119 @@ impl ZoneRoom {
         }
     }
 
-    /// The last drain of a room its shard has given up (handed back at shutdown, or after a
-    /// panic): every avatar still in the world gets a `Drain` save, the room closes, and `sink`
-    /// takes every effect in order, a save with its record in `record`. It does not depend on
-    /// the effect list having room, kicks nobody (dropping the room closes the sockets) and may
-    /// be called on any room, a finished one included.
+    /// The last drain of a healthy room its shard hands back: every avatar still in the world
+    /// gets a `Drain` save, the room closes, and `sink` takes every effect in order, a save
+    /// with its record in `record`. It does not depend on the effect list having room, kicks
+    /// nobody (dropping the room closes the sockets) and may be called on a finished room.
     ///
-    /// Each avatar, each save and each `sink` call runs under `catch_unwind`, so one broken
-    /// avatar does not take the others' saves with it. Returns how many of them panicked.
-    /// Side runtime only.
+    /// A panic on the way makes it a broken room: nothing more is read from it, only what
+    /// completed steps had queued goes out ([`Self::drain_committed`]), and the result is
+    /// false. Side runtime only.
     pub fn drain_final(
         &mut self,
         record: &mut AvatarRecord,
         mut sink: impl FnMut(ZoneEffect, Option<&AvatarRecord>),
-    ) -> u32 {
-        let mut lost = 0;
-        // A step that panicked after the world's tick left its trades unmarked: without this
-        // each side would be saved alone, and an item could end up in neither.
-        guarded(&mut lost, || self.take_trade_commits());
+    ) -> bool {
+        let clean = catch_unwind(AssertUnwindSafe(|| self.drain_all(record, &mut sink))).is_ok();
+        if !clean {
+            self.drain_committed(record, sink);
+        }
+        clean
+    }
+
+    fn drain_all(
+        &mut self,
+        record: &mut AvatarRecord,
+        sink: &mut impl FnMut(ZoneEffect, Option<&AvatarRecord>),
+    ) {
         loop {
             // Trades first: no other save of their two slots may go out before the pair.
             for i in 0..self.slots.len() {
-                guarded(&mut lost, || self.push_trade(i));
+                self.push_trade(i);
             }
             for i in 0..self.slots.len() {
-                if self.slots[i].state == SlotState::Live
-                    && !guarded(&mut lost, || self.save_out(i))
-                {
-                    // Its values cannot be read: the last save that went out stands.
-                    self.slots[i] = Slot::free();
+                if self.slots[i].state == SlotState::Live {
+                    self.save_out(i);
                 }
             }
             let live = self.slots.iter().any(|s| s.state == SlotState::Live);
-            if self.status != ZoneStatus::Closed
-                && (!live || self.effects.len() == 0)
-                && !guarded(&mut lost, || self.queue_close())
-            {
-                self.status = ZoneStatus::Closed;
+            if self.status != ZoneStatus::Closed && (!live || self.effects.len() == 0) {
+                self.queue_close();
             }
             if self.effects.len() == 0 {
-                return lost;
+                return;
             }
             while let Some(&effect) = self.effects.peek() {
                 if let ZoneEffect::Save(ticket) = effect {
-                    let mut written = false;
-                    guarded(&mut lost, || written = self.write_save(&ticket, record));
-                    if written {
-                        guarded(&mut lost, || sink(effect, Some(record)));
+                    if self.write_save(&ticket, record) {
+                        sink(effect, Some(record));
                     }
                 } else {
-                    guarded(&mut lost, || sink(effect, None));
+                    sink(effect, None);
                 }
                 self.effect_sent();
             }
         }
     }
 
-    /// [`Self::leave_world`] for the final drain: the avatar stays in the world, which may be
-    /// broken and is dropped with the room. Nothing happens while the effect list is full or a
-    /// trade of the slot still waits.
+    /// What a room that panicked still gives out (§4.4). Nothing is read from its world, which
+    /// may be half way through a change: only what completed steps queued goes out, each save
+    /// as its character stood at the end of the last of them. What the step that panicked
+    /// queued is dropped, and every character keeps the last save that went out.
+    ///
+    /// Returns the saves handed to `sink` and the saves dropped. Side runtime only.
+    pub fn drain_committed(
+        &mut self,
+        record: &mut AvatarRecord,
+        mut sink: impl FnMut(ZoneEffect, Option<&AvatarRecord>),
+    ) -> (u32, u32) {
+        let (mut saved, mut dropped) = (0, 0);
+        let mut owed = core::mem::take(&mut self.committed_effects);
+        while let Some(effect) = self.effects.pop() {
+            let committed = owed > 0;
+            owed = owed.saturating_sub(1);
+            let sent = match effect {
+                ZoneEffect::Save(ticket) => {
+                    let sent = committed
+                        && self.committed_save(&ticket, record)
+                        && catch_unwind(AssertUnwindSafe(|| sink(effect, Some(record)))).is_ok();
+                    saved += u32::from(sent);
+                    dropped += u32::from(!sent);
+                    continue;
+                }
+                // The room is gone: nobody entered it, and its end is not news.
+                ZoneEffect::Entered { .. } | ZoneEffect::Closed => false,
+                _ => committed,
+            };
+            if sent {
+                // One effect the host cannot handle does not cost the rest.
+                let _ = catch_unwind(AssertUnwindSafe(|| sink(effect, None)));
+            }
+        }
+        (saved, dropped)
+    }
+
+    /// Fills `out` for a queued save from the committed record of its slot.
+    fn committed_save(&mut self, t: &SaveTicket, out: &mut AvatarRecord) -> bool {
+        let Some(c) = self.committed.get_mut(usize::from(t.slot)) else {
+            return false;
+        };
+        if c.seq.is_none_or(|seq| seq < t.seq)
+            || c.record.character_id != t.character_id
+            || c.record.epoch != t.epoch
+        {
+            return false;
+        }
+        *out = *c.record;
+        clear_once(&mut c.record);
+        true
+    }
+
+    /// [`Self::leave_world`] for the final drain: the avatar stays in the world, which is
+    /// dropped with the room. Nothing happens while the effect list is full or a trade of the
+    /// slot still waits.
     fn save_out(&mut self, i: usize) {
-        let avatar = self.slots[i].avatar;
-        let trading = self.slots.iter().any(|s| {
-            s.pending_trade
-                .is_some_and(|c| c.a.avatar == avatar || c.b.avatar == avatar)
-        });
-        if trading || self.effects.len() + 2 > EFFECTS {
+        if self.trading(i) || self.effects.len() + 2 > EFFECTS {
             return;
         }
         self.snapshot(i);
@@ -1914,6 +2031,7 @@ impl ZoneRoom {
         let Some(e) = self.effects.pop() else {
             return;
         };
+        self.committed_effects = self.committed_effects.saturating_sub(1);
         if let ZoneEffect::Save(t) = e
             && t.reason == SaveReason::Handoff
             && let Some(s) = self.slots.get_mut(usize::from(t.slot))
@@ -1947,11 +2065,14 @@ impl ZoneRoom {
     }
 }
 
-/// Runs `f`; a panic is counted in `lost` and stops here.
-fn guarded(lost: &mut u32, f: impl FnOnce()) -> bool {
-    let ok = catch_unwind(AssertUnwindSafe(f)).is_ok();
-    *lost += u32::from(!ok);
-    ok
+/// The rows of a record that travel with one save only.
+fn clear_once(rec: &mut AvatarRecord) {
+    rec.craft_ledger_len = 0;
+    rec.gold_flows = Default::default();
+    rec.market_len = 0;
+    rec.mail_claims_len = 0;
+    rec.pk.kill_count = 0;
+    rec.cup_points = 0;
 }
 
 /// Counts one refusal: the room's metric and the slot's flag window.

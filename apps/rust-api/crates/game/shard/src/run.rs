@@ -447,7 +447,7 @@ impl Shard {
                 }
                 self.out.zone_retired(&mut room);
                 let instance = room.instance_id();
-                let tick = room.tick();
+                let tick = room.failed_tick();
                 // The room carries what is not saved yet: it must arrive.
                 self.out.send_kept(Effect::ZoneFailed {
                     shard,
@@ -586,7 +586,7 @@ impl Shard {
                         Err(panic) => {
                             self.metrics.c.panics += 1;
                             let instance = z.instance_id();
-                            let tick = z.tick();
+                            let tick = z.failed_tick();
                             self.out.send_kept(Effect::ZoneFailed {
                                 shard,
                                 instance,

@@ -410,12 +410,17 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   claims, gold flows, kills, cup points) out of the room, so the shard holds a refused record until it is sent and
   sends no other zone effect before it (counted in `zone_save_deferred_total`). A closed room stays on its shard
   until its effects are out. At shutdown the shard waits for the queue.
-- A room its shard gives up still owes its saves: one handed back at shutdown (no pooled record, or an effect list
-  too full for `abort`) and one that panicked (in a step, a publish, a write or the abort). The side runtime runs
-  `ZoneRoom::drain_final` on it: queued saves are written, every avatar still in the world gets a `Drain` save, and
-  a trade the room had not taken goes out as a pair. Each avatar and save is under `catch_unwind`; one that cannot
-  be read is logged and given up, and its last sent save stands. A panicked room's state is saved as it is, so a
-  step that stopped half way may be kept.
+- A healthy room its shard hands back at shutdown (no pooled record, or an effect list too full for `abort`) still
+  owes its saves. The side runtime runs `ZoneRoom::drain_final` on it: queued saves are written and every avatar
+  still in the world gets a `Drain` save.
+- **A panicked room's in-memory state is never saved** (a step, a publish, a write or the abort panicked): it may be
+  half way through a trade, a craft or a market operation. Only what completed steps had queued goes out
+  (`ZoneRoom::drain_committed`): each save as the character stood at the end of the last completed step, with its
+  ledger, market and mail rows, plus queued zone state, war scores and arena results. What the panicking step or the
+  abort queued is dropped. Every character otherwise keeps its last good save, as after a node crash. The room id and
+  tick are logged, with the number of saves written and dropped. A panic during `drain_final` falls back to the same.
+- For that, every step that completes keeps a copy of each record that has a save queued (one buffer per slot,
+  17.7 KB, allocated with the room).
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
   one transaction, so an item can never be in both or neither. Both rows are locked in id order; a stale epoch on
   either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing

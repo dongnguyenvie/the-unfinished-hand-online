@@ -104,7 +104,7 @@ pub async fn run(
         Some(_) => {
             let (tx, rx) = crossbeam_channel::bounded::<Box<AvatarRecord>>(SAVE_POOL);
             for _ in 0..SAVE_POOL {
-                let _ = tx.try_send(Box::new(zone::empty_record()));
+                let _ = tx.try_send(Box::new(AvatarRecord::blank()));
             }
             Some((tx, rx))
         }

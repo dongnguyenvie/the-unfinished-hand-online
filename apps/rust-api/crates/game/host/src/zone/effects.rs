@@ -63,8 +63,14 @@ pub(crate) fn handle(host: &Arc<HostState>, e: Effect) -> Option<Effect> {
             mut room,
             panic,
         } => {
-            tracing::error!(shard, instance = ?instance.0, tick, panic = %panic_text(&*panic), "zone room panicked");
-            finish(host, instance, &mut room);
+            let room_id = uuid::Uuid::from_bytes(instance.0);
+            tracing::error!(shard, room = %room_id, tick, panic = %panic_text(&*panic), "zone room panicked");
+            // Its world may be half changed: only what completed steps queued is written.
+            let mut record = Box::new(AvatarRecord::blank());
+            let (saved, dropped) = room.drain_committed(&mut record, |effect, record| {
+                owed(host, instance, effect, record);
+            });
+            tracing::warn!(room = %room_id, tick, saved, dropped, "panicked room flushed: its characters keep their last save");
             closed(host, instance);
             drop(room);
         }
@@ -74,21 +80,34 @@ pub(crate) fn handle(host: &Arc<HostState>, e: Effect) -> Option<Effect> {
     None
 }
 
-/// What a room its shard gave up still owes: saves queued but not sent (a shard that stopped
-/// with no pooled record), and the avatars of a room that panicked or could not take them all
-/// out. They are written here, where allocating is fine.
+/// What a healthy room its shard handed back still owes: saves queued but not sent (a shard
+/// that stopped with no pooled record) and the avatars it could not all take out. They are
+/// written here, where allocating is fine.
 fn finish(host: &Arc<HostState>, instance: MatchId, room: &mut ZoneRoom) {
-    let mut record = Box::new(super::empty_record());
-    let lost = room.drain_final(&mut record, |effect, record| match (effect, record) {
+    let mut record = Box::new(AvatarRecord::blank());
+    let clean = room.drain_final(&mut record, |effect, record| {
+        owed(host, instance, effect, record);
+    });
+    if !clean {
+        let (room_id, tick) = (uuid::Uuid::from_bytes(instance.0), room.failed_tick());
+        tracing::error!(room = %room_id, tick, "zone room panicked in its last drain");
+    }
+}
+
+/// One effect of a room that is no longer on a shard.
+fn owed(
+    host: &Arc<HostState>,
+    instance: MatchId,
+    effect: ZoneEffect,
+    record: Option<&AvatarRecord>,
+) {
+    match (effect, record) {
         (ZoneEffect::Save(ticket), Some(record)) => {
             save(host, instance, ticket, Box::new(*record));
         }
         // Presence would only have to be taken back by `closed`.
         (ZoneEffect::Entered { .. }, _) => {}
         (other, _) => zone_effect(host, instance, other),
-    });
-    if lost > 0 {
-        tracing::error!(instance = ?instance.0, lost, "zone saves given up after a panic");
     }
 }
 

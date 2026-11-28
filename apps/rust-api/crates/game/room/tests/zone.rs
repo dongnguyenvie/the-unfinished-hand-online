@@ -1045,8 +1045,7 @@ fn drain_final_saves_everyone_when_abort_found_the_effect_list_full() {
 
     let mut buf = *record(0, 0);
     let mut all = Vec::new();
-    let lost = r.drain_final(&mut buf, |e, rec| all.push((e, rec.copied())));
-    assert_eq!(lost, 0);
+    assert!(r.drain_final(&mut buf, |e, rec| all.push((e, rec.copied()))));
     assert_eq!(r.status(), ZoneStatus::Closed);
     assert!(r.peek_effect().is_none());
     let saves = saves(&all);
@@ -1069,6 +1068,6 @@ fn drain_final_saves_everyone_when_abort_found_the_effect_list_full() {
     assert!(matches!(all.last(), Some((ZoneEffect::Closed, _))));
 
     let mut again = 0;
-    assert_eq!(r.drain_final(&mut buf, |_, _| again += 1), 0);
+    assert!(r.drain_final(&mut buf, |_, _| again += 1));
     assert_eq!(again, 0, "a finished room owes nothing");
 }
