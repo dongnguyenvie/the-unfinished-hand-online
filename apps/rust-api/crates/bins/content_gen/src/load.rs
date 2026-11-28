@@ -15,6 +15,8 @@ use rb_sim_content::{ContentDb, Keyed, Table};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::text;
+
 pub struct Row {
     pub file: String,
     pub value: Value,
@@ -24,6 +26,8 @@ pub struct Loaded {
     pub db: ContentDb,
     pub keys: Keys,
     pub text: BTreeMap<String, String>,
+    /// `(lang, text/<lang>.json)` for each of [`text::LANGS`]; empty when the file is absent.
+    pub translations: Vec<(&'static str, BTreeMap<String, String>)>,
     /// The source file of each row, per table (error messages).
     pub files: BTreeMap<Kind, Vec<String>>,
 }
@@ -195,20 +199,22 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
         return Err(vec![format!("{}: not a directory", root.display())]);
     }
 
-    // Text: a flat key → prose map. TextId n is the n-th key in sorted order.
-    let text: BTreeMap<String, String> = match read_json(&root.join("text/en.json"), root) {
-        Ok((_, value)) => serde_json::from_value(value).unwrap_or_else(|e| {
-            errs.push(format!(
-                "content/text/en.json: a flat map of key to text: {e}"
-            ));
-            BTreeMap::new()
-        }),
-        Err(e) => {
-            errs.push(e);
-            BTreeMap::new()
-        }
-    };
+    // Text: flat key → prose maps. TextId n is the n-th key of en.json in sorted order.
+    let text = read_text(root, text::SOURCE_LANG, &mut errs);
+    let translations = text::LANGS
+        .iter()
+        .map(|lang| {
+            let has_file = root.join(format!("text/{lang}.json")).is_file();
+            let map = if has_file {
+                read_text(root, lang, &mut errs)
+            } else {
+                BTreeMap::new()
+            };
+            (*lang, map)
+        })
+        .collect();
 
+    stray_text_files(root, &mut errs);
     stray_files(root, &mut errs);
 
     let mut keys = Keys::default();
@@ -309,8 +315,47 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
         db,
         keys,
         text,
+        translations,
         files,
     })
+}
+
+/// `text/<lang>.json`: a flat map of key to prose.
+fn read_text(root: &Path, lang: &str, errs: &mut Vec<String>) -> BTreeMap<String, String> {
+    let name = format!("text/{lang}.json");
+    match read_json(&root.join(&name), root) {
+        Ok((_, value)) => serde_json::from_value(value).unwrap_or_else(|e| {
+            errs.push(format!("content/{name}: a flat map of key to text: {e}"));
+            BTreeMap::new()
+        }),
+        Err(e) => {
+            errs.push(e);
+            BTreeMap::new()
+        }
+    }
+}
+
+/// A file in `text/` that no language reads is an error (`vn.json` for `vi.json`).
+fn stray_text_files(root: &Path, errs: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(root.join("text")) else {
+        return;
+    };
+    let mut stray: Vec<String> = entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| {
+            let known = name
+                .strip_suffix(".json")
+                .is_some_and(|stem| stem == text::SOURCE_LANG || text::LANGS.contains(&stem));
+            !known && !name.starts_with('.')
+        })
+        .collect();
+    stray.sort();
+    for name in stray {
+        errs.push(format!(
+            "content/text/{name}: not a language in LANGS (content_gen/src/text.rs)"
+        ));
+    }
 }
 
 /// The files that are one block each, not rows (in `ContentDb` field order).

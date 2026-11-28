@@ -99,6 +99,10 @@ const parsers = {
     const hits = lines(out).filter((l) => l.startsWith('check-content: ') || /^error/.test(l));
     return hits.length ? hits.map((l) => l.replace(/^check-content: /, '')) : fallback(out);
   },
+  i18n: (out) => {
+    const hits = lines(out).filter((l) => l.startsWith('check-i18n: '));
+    return hits.length ? hits.map((l) => l.replace(/^check-i18n: /, '')) : fallback(out);
+  },
   // `--pretty false`: `file(line,col): error TSxxxx: message`.
   tsc: (out, cwd) => {
     const hits = lines(out)
@@ -229,6 +233,13 @@ async function steps() {
       args: [join(rustDir, 'tools/check_structure/check-structure.mjs')],
       cwd: rustDir,
     },
+    {
+      name: 'i18n',
+      scope: 'web',
+      parse: parsers.i18n,
+      cmd: process.execPath,
+      args: [join(root, 'scripts/check-i18n.mjs')],
+    },
     { name: 'ls-lint', scope: 'web', parse: parsers.lslint, cmd: bin('ls-lint'), args: [] },
     {
       name: 'prettier',
@@ -276,6 +287,8 @@ const exec = async (s) => {
   const t = Date.now();
   const r = await run(s.cmd, s.args, s.cwd);
   const res = { name: s.name, ok: r.code === 0, ms: Date.now() - t, fails: r.code === 0 ? [] : s.parse(r.out) };
+  // A step that passes may still have something to say (missing translations).
+  if (res.ok) for (const l of lines(r.out).filter((l) => /^check-[a-z0-9]+: warning: /.test(l))) console.log(l);
   results.push(res);
   const mark = res.ok ? 'ok  ' : 'FAIL';
   console.log(`${mark} ${s.name} (${(res.ms / 1000).toFixed(1)}s)`);

@@ -72,7 +72,11 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 - Game content is data in `content/` (mmo.md M4): `rb_bin_content_gen` validates it in `pnpm check` and writes
   `content/gen/` and `packages/contract/src/gen/content-ids.ts` (gitignored). A content change bumps nothing by hand;
   a change to the shape of a table in `crates/sim/content` bumps `CONTENT_FORMAT_VERSION` and updates
-  `content/README.md`. Prose lives only in `content/text/en.json`.
+  `content/README.md`. Prose lives only in `content/text/<lang>.json`.
+- **Never hard-code player-facing text** (mmo.md §18.4). The game ships English (default) and Vietnamese. Content
+  prose goes in `content/text/<lang>.json` by key, web UI text in `apps/web/src/shared/i18n/locales/<lang>.ts`
+  through `t()`. Every new key needs `en`, and `vi` is expected in the same change (`pnpm check` warns about a missing
+  one). Resolve strings when the UI is built: no `t()` with parameters in per-frame code.
 
 ## Tables that must stay in step
 

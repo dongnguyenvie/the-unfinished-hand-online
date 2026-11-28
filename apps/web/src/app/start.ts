@@ -22,6 +22,7 @@ import { startsInTouch } from '../features/controls/touch-mode';
 import { Hud } from '../features/hud/hud';
 import { onlineBoot, type OnlineBoot } from '../features/match/online';
 import { showFatal } from '../features/overlay/fatal-overlay';
+import { t } from '../shared/i18n';
 import { readConfig, type AppConfig } from './config';
 import { loadRenderer } from './renderer';
 
@@ -34,6 +35,7 @@ const AIM_REACH = 8;
 export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | null): void {
   if (!canvas) throw new Error('missing #game canvas');
   if (!hudRoot) throw new Error('missing #hud root');
+  document.title = t('app.title');
   canvas.dataset.isolated = String(globalThis.crossOriginIsolated);
   if (new URLSearchParams(location.search).has('world')) {
     // The pen-and-pencil world and HUD (docs/specs/look-port.md), in its own chunk.

@@ -19,8 +19,11 @@ import {
   type Site,
 } from '@repo/renderer-three/pencil';
 
+import type { ContentText } from '../../shared/i18n/content-text';
+import { t as msg } from '../../shared/i18n';
 import { hud, quant, showToast, type SlotDef } from './hud-store';
 import { ELEMENT_PENCIL, glyph } from './icons';
+import { HOUR_TEXT, NPC_TITLES, npcName, placeName } from './names';
 
 /** A figure with game state: a creature or a townsperson. */
 export interface Actor {
@@ -58,6 +61,7 @@ export interface DemoOptions {
   view?: 'above' | 'behind';
 }
 
+const EVADED = msg('demo.float.evaded');
 const TAU = Math.PI * 2;
 const CADENCE = 10.4;
 const STRIKE_RANGE = 1.7;
@@ -89,14 +93,24 @@ function rng(seed: number): () => number {
   };
 }
 
-const SLOTS: readonly SlotDef[] = [
-  { key: '1', title: 'Strike', icon: glyph('slash', ELEMENT_PENCIL.physical), locked: false },
-  { key: '2', title: `Cleave (${CLEAVE_COST} Mana)`, icon: glyph('cleave', ELEMENT_PENCIL.physical), locked: false },
-  { key: '3', title: 'Shield Bash: not learned yet', icon: glyph('shield', ELEMENT_PENCIL.physical), locked: true },
-  { key: '4', title: 'Charge: not learned yet', icon: glyph('charge', ELEMENT_PENCIL.physical), locked: true },
-  { key: 'R', title: 'Drink a healing tonic', icon: glyph('flask', '#c63e3a'), locked: false },
-  { key: 'F', title: 'Drink a mana tonic', icon: glyph('flask', '#4f86b4'), locked: false },
-];
+/** The hotbar, with the skill names of the content bundle. */
+function hotbar(content: ContentText): readonly SlotDef[] {
+  const skill = (id: string): string => content[`skill.${id}.name`] ?? id;
+  const locked = (id: string): string => msg('demo.slot.locked', { skill: skill(id) });
+  return [
+    { key: '1', title: skill('strike'), icon: glyph('slash', ELEMENT_PENCIL.physical), locked: false },
+    {
+      key: '2',
+      title: msg('demo.slot.cost', { skill: skill('cleave'), cost: CLEAVE_COST }),
+      icon: glyph('cleave', ELEMENT_PENCIL.physical),
+      locked: false,
+    },
+    { key: '3', title: locked('bash'), icon: glyph('shield', ELEMENT_PENCIL.physical), locked: true },
+    { key: '4', title: locked('charge'), icon: glyph('charge', ELEMENT_PENCIL.physical), locked: true },
+    { key: 'R', title: msg('demo.slot.healTonic'), icon: glyph('flask', '#c63e3a'), locked: false },
+    { key: 'F', title: msg('demo.slot.manaTonic'), icon: glyph('flask', '#4f86b4'), locked: false },
+  ];
+}
 /** Cooldown of each slot in seconds. */
 const COOLDOWNS = [0, 4, 0, 0, 1.2, 1.2];
 
@@ -134,7 +148,9 @@ export class DemoGame {
   private evadeCd = 0;
   private calm = 10;
   private deadT = 0;
+  /** The shown name of the place, and the generator's name it was made from. */
   private place = '';
+  private rawPlace = '';
   private readonly startX: number;
   private readonly startZ: number;
   private readonly out = { x: 0, z: 0 };
@@ -142,6 +158,7 @@ export class DemoGame {
 
   constructor(
     private readonly view: PencilView,
+    private readonly content: ContentText,
     private readonly float: FloatFn,
     opts: DemoOptions = {},
   ) {
@@ -180,8 +197,8 @@ export class DemoGame {
     if (town) this.spawnTownsfolk(town);
     this.spawnCreatures(town);
 
-    hud.name.value = 'Wayfarer';
-    hud.slots.value = SLOTS;
+    hud.name.value = msg('demo.heroName');
+    hud.slots.value = hotbar(content);
     view.camera.goal.pitch = 0.3;
     view.camera.goal.distance = 32;
     view.snap(p.x, p.y, p.z);
@@ -200,8 +217,9 @@ export class DemoGame {
     this.player.yaw = Math.PI - cam.goal.yaw;
     hud.screen.value = 'game';
     const site = this.view.siteAt(this.player.x, this.player.z);
-    this.place = site?.name ?? this.view.biomeAt(this.player.x, this.player.z).name;
-    showToast(this.place, 'Click the ground to walk. Click a creature to fight it.', 6);
+    this.rawPlace = site?.name ?? this.view.biomeAt(this.player.x, this.player.z).name;
+    this.place = placeName(this.rawPlace);
+    showToast(this.place, msg('demo.toast.begin'), 6);
   }
 
   /** A left click at a screen point (0..1 from the top left). `held`: the button is still down (walk only). */
@@ -245,7 +263,7 @@ export class DemoGame {
         this.moving = false;
       }
     } else if (i === 1) this.startCleave();
-    else if (i === 2 || i === 3) showToast('Not learned yet', 'Spend skill points to learn it.', 2.5);
+    else if (i === 2 || i === 3) showToast(msg('demo.toast.notLearned'), msg('demo.toast.spendPoints'), 2.5);
     else if (i === 4 || i === 5) this.drink(i);
   }
 
@@ -349,7 +367,7 @@ export class DemoGame {
       } else if (this.target.npc) {
         this.pursue = false;
         const n = this.target;
-        showToast(n.name, `${n.title} of Hearthmere`, 3);
+        showToast(n.name, msg('demo.toast.npc', { title: n.title }), 3);
         p.yaw = yawFromDir(t.x - p.x, t.z - p.z);
       } else if (!p.action) {
         p.yaw = yawFromDir(t.x - p.x, t.z - p.z);
@@ -428,7 +446,7 @@ export class DemoGame {
     const p = this.player;
     if (p.action || (this.cooldowns[1] as number) > 0) return;
     if (this.mana < CLEAVE_COST) {
-      showToast('Not enough mana', '', 1.6);
+      showToast(msg('demo.toast.noMana'), '', 1.6);
       return;
     }
     this.mana -= CLEAVE_COST;
@@ -483,7 +501,7 @@ export class DemoGame {
     const gold = 1 + Math.floor(Math.random() * 3) + t.level;
     this.gold += gold;
     this.view.fx.sparkle(e.x, e.y + 0.4, e.z);
-    this.float(null, this.player.x, this.player.y + 2.5, this.player.z, `+${xp} xp`, 'xp');
+    this.float(null, this.player.x, this.player.y + 2.5, this.player.z, msg('demo.float.xp', { xp }), 'xp');
     this.xp += xp;
     const need = 60 * this.level;
     if (this.xp >= need) {
@@ -494,7 +512,7 @@ export class DemoGame {
       this.hp = this.maxHp;
       this.mana = this.maxMana;
       this.view.fx.heal(this.player);
-      showToast(`Level ${this.level}`, 'You feel stronger.', 3);
+      showToast(msg('demo.toast.level', { level: this.level }), msg('demo.toast.stronger'), 3);
     }
   }
 
@@ -518,7 +536,7 @@ export class DemoGame {
   private hurt(dmg: number, from: Actor): void {
     const p = this.player;
     if (p.dead || this.dashT > 0) {
-      if (!p.dead) this.float(null, p.x, p.y + 2.1, p.z, 'Evaded', 'miss');
+      if (!p.dead) this.float(null, p.x, p.y + 2.1, p.z, EVADED, 'miss');
       return;
     }
     this.hp = Math.max(0, this.hp - dmg);
@@ -535,7 +553,7 @@ export class DemoGame {
       this.moving = false;
       this.pursue = false;
       this.setTarget(null);
-      showToast('You fell', 'You wake in Hearthmere.', 3);
+      showToast(msg('demo.toast.fell'), msg('demo.toast.wake'), 3);
     }
   }
 
@@ -560,9 +578,10 @@ export class DemoGame {
     const reach = (site?.clear ?? 12) + 6;
     const inSite = site && Math.hypot(site.x - p.x, site.z - p.z) < reach;
     const place = inSite ? site.name : this.view.biomeAt(p.x, p.z).name;
-    if (place !== this.place) {
-      this.place = place;
-      showToast(place, inSite ? (site.town ? 'A town. Safe from creatures.' : '') : '', 3);
+    if (place !== this.rawPlace) {
+      this.rawPlace = place;
+      this.place = placeName(place);
+      showToast(this.place, inSite && site.town ? msg('demo.toast.town') : '', 3);
     }
   }
 
@@ -690,7 +709,8 @@ export class DemoGame {
       e.extra = look.extra;
       e.colors = [look.pencils[0], look.pencils[1], look.pencils[2]];
       this.entities.push(e);
-      this.actors.push(this.actor(e, n.name, look.title, true, null, 1, n.x, n.z));
+      const role = NPC_TITLES[n.role] ?? look.title;
+      this.actors.push(this.actor(e, npcName(n.name), role, true, null, 1, n.x, n.z));
     }
   }
 
@@ -751,7 +771,8 @@ export class DemoGame {
     e.rank = elite ? 1 : 0;
     e.colors = [look.pencils[0], look.pencils[1], look.pencils[2]];
     this.entities.push(e);
-    const a = this.actor(e, look.name, '', false, look, level, x, z);
+    const name = this.content[`monster.${look.id}.name`] ?? look.name;
+    const a = this.actor(e, name, '', false, look, level, x, z);
     a.elite = elite;
     a.maxHp = Math.round((22 + 12 * level) * (elite ? 2.2 : 1));
     a.hp = a.maxHp;
@@ -840,7 +861,8 @@ export class DemoGame {
     hud.targetLevel.value = t ? t.level : 0;
     hud.targetHp.value = t ? quant(t.hp / t.maxHp, 0.001) : 1;
     hud.place.value = this.started ? this.place : '';
-    hud.clock.value = hourName(this.scene.hour);
+    const hour = hourName(this.scene.hour);
+    hud.clock.value = HOUR_TEXT[hour] ?? hour;
     for (let i = 0; i < 6; i++) {
       const max = COOLDOWNS[i] as number;
       (hud.cool[i] as (typeof hud.cool)[number]).value = max > 0 ? quant((this.cooldowns[i] as number) / max, 0.02) : 0;

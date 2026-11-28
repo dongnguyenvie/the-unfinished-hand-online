@@ -1,16 +1,17 @@
 // Prebuilt strings, so HUD updates never format numbers (spec §11). Values above a table clamp to its max.
+import { t } from '../../shared/i18n';
 
-export const HELP_KEYS = 'WASD move · mouse aim · click / space fire · F3 debug';
-export const HELP_TOUCH = 'left thumb moves · right thumb aims and fires · tap right to shoot';
+export const HELP_KEYS = t('arena.help.keys');
+export const HELP_TOUCH = t('arena.help.touch');
 
 export const INT_MAX = 9999;
 export const INT_STR: readonly string[] = Array.from({ length: INT_MAX + 1 }, (_, i) => String(i));
 /** `scaleX(0.37)` for 0..100 %. */
 export const PCT_SCALE: readonly string[] = Array.from({ length: 101 }, (_, i) => `scaleX(${i / 100})`);
 /** Scoreboard and killfeed names by slot: the local player, a bot (from the frame's player flags), a human. */
-export const YOU_NAME = 'You';
-export const BOT_NAME: readonly string[] = Array.from({ length: 8 }, (_, i) => `BOT ${i + 1}`);
-export const HUMAN_NAME: readonly string[] = Array.from({ length: 8 }, (_, i) => `P${i + 1}`);
+export const YOU_NAME = t('arena.name.you');
+export const BOT_NAME: readonly string[] = Array.from({ length: 8 }, (_, i) => t('arena.name.bot', { n: i + 1 }));
+export const HUMAN_NAME: readonly string[] = Array.from({ length: 8 }, (_, i) => t('arena.name.human', { n: i + 1 }));
 /** One decimal: index = value × 10, for 0.0..99.9. */
 export const DEC1_STR: readonly string[] = Array.from({ length: 1000 }, (_, i) => (i / 10).toFixed(1));
 

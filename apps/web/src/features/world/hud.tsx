@@ -4,6 +4,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
+import { t, type MessageKey } from '../../shared/i18n';
 import { hud } from './hud-store';
 import { glyph, MENU_ICONS } from './icons';
 import { Title } from './title';
@@ -24,20 +25,35 @@ function Icon({ svg }: { svg: string }) {
 const HEART = glyph('heart', '#d8584a');
 const MANA = glyph('drop', '#4f86b4');
 
+/** Resolved once, so a re-render looks nothing up. */
+const TEXT = {
+  hero: t('hud.hero'),
+  level: t('hud.levelTitle'),
+  gold: t('hud.gold'),
+  health: t('hud.health'),
+  mana: t('hud.mana'),
+  xp: t('hud.xp'),
+  target: t('hud.target'),
+  compass: t('hud.compass'),
+  map: t('hud.map'),
+  hotbar: t('hud.hotbar'),
+  menus: t('hud.menus'),
+};
+
 function Status() {
   const hp = hud.hp.value;
   const max = hud.maxHp.value;
   const mana = hud.mana.value;
   const maxMana = hud.maxMana.value;
   return (
-    <section id="status" class="plate" aria-label="Your hero">
-      <div class="badge" title="Level">
+    <section id="status" class="plate" aria-label={TEXT.hero}>
+      <div class="badge" title={TEXT.level}>
         {hud.level.value}
       </div>
       <div class="bars">
         <div class="who">
           <span id="pname">{hud.name.value}</span>
-          <span class="coin" title="Gold">
+          <span class="coin" title={TEXT.gold}>
             {hud.gold.value}
           </span>
         </div>
@@ -46,7 +62,7 @@ function Status() {
           <div
             class={`bar hp ${hud.low.value ? 'low' : ''}`}
             role="meter"
-            aria-label="Health"
+            aria-label={TEXT.health}
             aria-valuemin={0}
             aria-valuemax={max}
             aria-valuenow={hp}
@@ -63,7 +79,7 @@ function Status() {
             class="bar res"
             style={{ '--res': '#4f86b4' } as JSX.CSSProperties}
             role="meter"
-            aria-label="Mana"
+            aria-label={TEXT.mana}
             aria-valuemin={0}
             aria-valuemax={maxMana}
             aria-valuenow={mana}
@@ -74,7 +90,7 @@ function Status() {
             {mana} / {maxMana}
           </b>
         </div>
-        <div class="bar xp" role="meter" aria-label="Experience toward the next level">
+        <div class="bar xp" role="meter" aria-label={TEXT.xp}>
           <i style={{ transform: pct(hud.xp.value) }} />
         </div>
       </div>
@@ -86,12 +102,12 @@ function Target() {
   const name = hud.targetName.value;
   if (!name) return null;
   return (
-    <section id="target" class="plate" aria-label="Your target">
+    <section id="target" class="plate" aria-label={TEXT.target}>
       <div class="who">
         <span>{name}</span>
-        <span class="dim">Level {hud.targetLevel.value}</span>
+        <span class="dim">{t('hud.level', { level: hud.targetLevel.value })}</span>
       </div>
-      <div class="bar hp" role="meter" aria-label={`${name} health`}>
+      <div class="bar hp" role="meter" aria-label={t('hud.targetHealth', { name })}>
         <i style={{ transform: pct(hud.targetHp.value) }} />
       </div>
     </section>
@@ -121,8 +137,8 @@ function Toast() {
 
 function Compass({ act }: { act: HudActions }) {
   return (
-    <section id="compass" aria-label="Map and place">
-      <button type="button" id="map-ring" title="Map" aria-label="Map" onClick={() => act.menu('map')} />
+    <section id="compass" aria-label={TEXT.compass}>
+      <button type="button" id="map-ring" title={TEXT.map} aria-label={TEXT.map} onClick={() => act.menu('map')} />
       <div id="place" class="plate small">
         <span id="zone">{hud.place.value}</span>
         <span id="clock" class="dim">
@@ -161,7 +177,7 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
 
 function Hotbar({ act }: { act: HudActions }) {
   return (
-    <section id="hotbar" aria-label="Skills and tonics">
+    <section id="hotbar" aria-label={TEXT.hotbar}>
       <Slot i={0} act={act} />
       <Slot i={1} act={act} />
       <Slot i={2} act={act} />
@@ -173,17 +189,20 @@ function Hotbar({ act }: { act: HudActions }) {
   );
 }
 
-const MENU: readonly [string, string, string][] = [
-  ['character', 'Character', 'C'],
-  ['inventory', 'Inventory', 'I'],
-  ['skills', 'Skill tree', 'K'],
-  ['journal', 'Journal', 'J'],
-  ['menu', 'Menu', 'Esc'],
-];
+/** `[id, name, key]` */
+const MENU: readonly [string, string, string][] = (
+  [
+    ['character', 'C'],
+    ['inventory', 'I'],
+    ['skills', 'K'],
+    ['journal', 'J'],
+    ['menu', 'Esc'],
+  ] as const
+).map(([id, key]) => [id, t(`hud.menu.${id}` satisfies MessageKey), key]);
 
 function Menu({ act }: { act: HudActions }) {
   return (
-    <nav id="menu" aria-label="Menus">
+    <nav id="menu" aria-label={TEXT.menus}>
       {MENU.map(([id, name, key]) => (
         <button
           type="button"

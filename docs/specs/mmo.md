@@ -624,7 +624,7 @@ Arena matches drain as in server.md.
 | New code | Holds | Ported from (reference `src/`) |
 |---|---|---|
 | `crates/sim/content` (`rb_sim_content`) | `ContentDb` types, postcard decode, id newtypes; `CONTENT_HASH` is `Content::hash`, read from the file header (built, P1) | `game/content/*.ts` (as data) |
-| `crates/bins/content_gen` (`rb_bin_content_gen`) | reads `content/`, validates, writes `content/gen/content.bin`, `content/gen/text/en.json` (text bundle) and `packages/contract/src/gen/content-ids.ts` (built, P1; format in `content/README.md`) | — |
+| `crates/bins/content_gen` (`rb_bin_content_gen`) | reads `content/`, validates, writes `content/gen/content.bin`, `content/gen/text/<lang>.json` (a text bundle per language, §18.4) and `packages/contract/src/gen/content-ids.ts` (built, P1; format in `content/README.md`) | — |
 | `rb_sim_world::rpg::stats` | `STAT_IDS` as `enum StatId`, `Totals` (`[f32; N]` add + more), `derive`, `xp_to_next`, `xp_factor`, `level_at` | `game/rules/stats.ts` |
 | `rpg::damage` | `AttackerView`, `DefenderView`, `HitSpec`, `resolve_hit`, `armor_mitigation`, `circumstance` | `game/rules/damage.ts` |
 | `rpg::items`, `rpg::loot`, `rpg::inventory` | `ItemInstance` (fixed size), `generate_item`, `roll_rarity`, `roll_drops`, equip/unequip/move/salvage rules | `game/rules/{items,loot,inventory}.ts` |
@@ -990,8 +990,7 @@ DialogueDef { id, entries: [Entry { if: Condition, node: NodeId }],
 The server holds the graph, never the text. `Talk{npc}` starts at the NPC's entry node for that character (the first
 node of the first `entries` row whose condition holds, so one NPC serves many quests); the server sends `Dialogue{node, allowed choices}`;
 `Choose{node, choice}` is checked (dialogue open, node current, choice allowed, avatar within 4 units of the NPC)
-before its actions run. Text, names and voice cues live in the client content bundle (`text/en.json`, later more
-languages).
+before its actions run. Text, names and voice cues live in the client content bundle (`text/<lang>.json`, §18.4).
 
 ### 12.3 Runtime state
 
@@ -1089,7 +1088,7 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 committed) checks: every id referenced exists (npcs, monsters, items, areas, flags, dialogue nodes); every stage is
 reachable and every quest can finish; no cycles in prerequisites; rewards within the level band's budget (xp per
 quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; text keys exist
-in `text/en.json`. `pnpm check` runs it (it always checks and writes). A content change bumps nothing by hand:
+in `text/en.json`, and the translations match it (§18.4). `pnpm check` runs it (it always checks and writes). A content change bumps nothing by hand:
 `CONTENT_HASH` is the FNV-1a 64 of `content.bin`'s body, in its header and in `content-ids.ts`, and the client and
 node must match (`Hello` fingerprint). A table shape change bumps `CONTENT_FORMAT_VERSION`. The format, every check and
 the text key rules are in `content/README.md`; the Rust types in `crates/sim/content` are the schema.
@@ -1517,6 +1516,33 @@ ticket), `zone_action_rejected_total{reason}`, `zone_pk_kills_total{lawful}`, `c
 Brushwild (MIT, © 2026 kevintngo). Each ported Rust or TS file starts with a one-line header
 `// Ported from Brushwild (MIT) src/game/rules/damage.ts — see THIRD_PARTY_NOTICES.md`. The phase that ports the
 first file adds rows (P2), and every porting phase checks its rows.
+
+### 18.4 Languages
+
+The game ships **English (`en`, the default and the source) and Vietnamese (`vi`)**. No player-facing text is
+hard-coded. Every new key needs its English line, and its Vietnamese line is expected in the same change.
+
+| Text                                   | Where                                          | A missing `vi` line                                   |
+| -------------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
+| Content prose (names, quests, dialogue) | `content/text/<lang>.json`, by key             | English, counted in a `pnpm check` warning            |
+| Web UI                                 | `apps/web/src/shared/i18n/locales/<lang>.ts`   | English, listed in a `pnpm check` warning (step `i18n`) |
+
+- A key missing from English fails the build (the content compiler; for the web, TypeScript). A translation with a key
+  English lacks, an empty line or different `{slots}` fails `pnpm check`.
+- The compiler writes one bundle per language, each with exactly English's keys, so a `TextId` means the same key in
+  all of them. The client loads only its language's bundle, as a lazy chunk.
+- The client's language is `?lang=en|vi`, else the choice saved in `localStorage` (`game.lang`), else English; the
+  browser's language is not read. It sets `<html lang>`. The pickers are on the title screen and in the online lobby.
+  A change reloads the page, so the UI resolves its strings once and a frame never looks one up with parameters.
+- Servers send keys, ids and codes, not prose. The API's problem `detail` is the one English text the client shows as
+  it arrives.
+- Plural lines give one form per `Intl.PluralRules` category of `{count}`. Content lines have no plural forms yet.
+- Names built from parts (item names from `affix.*.adj` and `rare.*`, bounty titles) are not built by a client yet.
+  The one that builds them takes the order of the parts from the language: Vietnamese puts the noun first.
+- Proper names of the story (Hearthmere, Larkmeadow, Hoarwood, the townsfolk, the Studios) are not translated.
+- A new language: add it to `LANGS` in `bins/content_gen/src/text.rs` and `shared/i18n/core.ts`, with its two files,
+  its loader in `shared/i18n/content-text.ts` and its table in `scripts/check-i18n.mjs`. Check that the fonts have its
+  letters (Patrick Hand and Alegreya cover Vietnamese; Atkinson Hyperlegible does not).
 
 ---
 

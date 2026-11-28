@@ -2,6 +2,8 @@
 // (`?mode=` picks its mode), Open room (docs/specs/open-room.md: the ticket comes with the request, no poll) and, in a
 // dev build only, Dev duel (the production API refuses `duel-dev`). Long-polls a queued request until a ticket arrives
 // (server spec §5.10.6). `?token=<access token>` still skips the sign-in.
+import { t } from '../../shared/i18n';
+import { languageSelect } from '../../shared/i18n/language-select';
 import { errorLine, normalizeEmail, signInWithEmail, store } from './email-sign-in';
 import { MatchApi, type MatchTicket } from './match-api';
 
@@ -44,24 +46,24 @@ export function showLobby(root: HTMLElement, apiBase: string, search: string): P
   email.inputMode = 'email';
   email.autocapitalize = 'none';
   email.spellcheck = false;
-  email.placeholder = 'you@example.com';
-  email.setAttribute('aria-label', 'Email');
+  email.placeholder = t('lobby.email.placeholder');
+  email.setAttribute('aria-label', t('lobby.email.label'));
   email.value = store.email();
   // 16px text: iOS Safari zooms into a focused field with smaller text.
   email.style.cssText =
     'width:320px;max-width:100%;box-sizing:border-box;padding:8px;min-height:44px;font:inherit;font-size:16px;' +
     'flex-shrink:0';
   const note = document.createElement('div');
-  note.textContent = urlToken ? 'Signed in with the link token.' : 'Type an email and play. No password, no code.';
+  note.textContent = t(urlToken ? 'lobby.note.token' : 'lobby.note.email');
   note.style.cssText = 'opacity:0.7;font-size:13px;max-width:320px';
-  const quick = button('Quick match');
+  const quick = button(t('lobby.quick'));
   quick.type = 'submit';
-  const open = button('Open room');
+  const open = button(t('lobby.open'));
   open.type = 'button';
   // Dev only: the production API answers `duel-dev` with UNKNOWN_MODE.
-  const duel = import.meta.env.DEV ? button('Dev duel') : null;
+  const duel = import.meta.env.DEV ? button(t('lobby.duel')) : null;
   if (duel) duel.type = 'button';
-  const cancel = button('Cancel');
+  const cancel = button(t('lobby.cancel'));
   cancel.type = 'button';
   cancel.hidden = true;
   const status = document.createElement('div');
@@ -71,7 +73,9 @@ export function showLobby(root: HTMLElement, apiBase: string, search: string): P
   const form = document.createElement('form');
   form.noValidate = true;
   form.style.cssText = 'display:contents';
-  form.append(email, note, quick, open, ...(duel ? [duel] : []), cancel, status);
+  const language = languageSelect();
+  language.style.cssText = 'min-height:44px;flex-shrink:0;padding:0 8px;font:inherit;font-size:16px';
+  form.append(email, note, quick, open, ...(duel ? [duel] : []), cancel, status, language);
   box.append(form);
   root.append(box);
 
@@ -103,7 +107,7 @@ export function showLobby(root: HTMLElement, apiBase: string, search: string): P
           return;
         }
         if (r?.status !== 'queued' && r?.status !== 'matched') {
-          idle(`Request ${r?.status ?? 'gone'}.`);
+          idle(t(`lobby.request.${r?.status ?? 'gone'}`));
           return;
         }
         const gap = POLL_GAP_MS - (performance.now() - sent);
@@ -114,13 +118,13 @@ export function showLobby(root: HTMLElement, apiBase: string, search: string): P
     const signIn = async (): Promise<MatchApi> => {
       const addr = normalizeEmail(email.value);
       if (urlToken && !email.value.trim()) return new MatchApi(apiBase, urlToken);
-      if (!addr) throw new Error('Enter a valid email, like you@example.com.');
+      if (!addr) throw new Error(t('lobby.email.invalid'));
       email.value = addr;
       const renew = (): Promise<string> => signInWithEmail(apiBase, addr);
       const stored = store.token();
       if (stored && store.email() === addr) return new MatchApi(apiBase, stored, renew);
       store.clearToken();
-      status.textContent = 'Signing in…';
+      status.textContent = t('lobby.status.signingIn');
       return new MatchApi(apiBase, await renew(), renew);
     };
     const go = (mode: string): void => {
@@ -129,7 +133,8 @@ export function showLobby(root: HTMLElement, apiBase: string, search: string): P
       signIn()
         .then((a) => {
           api = a;
-          status.textContent = mode === MODES.open ? 'Joining the open room…' : `Searching (${mode})…`;
+          status.textContent =
+            mode === MODES.open ? t('lobby.status.joiningOpen') : t('lobby.status.searching', { mode });
           return a.request(mode, region);
         })
         .then((r) => {
@@ -159,7 +164,7 @@ export function showLobby(root: HTMLElement, apiBase: string, search: string): P
     cancel.addEventListener('click', () => {
       const id = requestId;
       if (api && id) api.cancel(id).catch(() => {});
-      idle('Cancelled.');
+      idle(t('lobby.status.cancelled'));
     });
   });
 }

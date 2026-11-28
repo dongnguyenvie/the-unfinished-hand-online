@@ -1,5 +1,6 @@
 // TEMPORARY email-only sign-in (`POST /v1/auth/email-bypass`, on only with AUTH_EMAIL_BYPASS=true on the API):
 // no code, no mail. Remove with the API route before real users (docs/decisions.md).
+import { t, type MessageKey } from '../../shared/i18n';
 
 const EMAIL_KEY = 'game.email';
 const TOKEN_KEY = 'game.apiToken';
@@ -27,8 +28,12 @@ export class ApiError extends Error {
   }
 }
 
+/** What was being asked of the API, as the message names it. */
+export type ApiOp = 'signIn' | 'matchmaking';
+const OP_NAMES: Record<ApiOp, MessageKey> = { signIn: 'error.what.signIn', matchmaking: 'error.what.matchmaking' };
+
 /** Reads a failed response into one line: the problem's detail (or field error), code and status. */
-export async function apiError(res: Response, what: string): Promise<ApiError> {
+export async function apiError(res: Response, op: ApiOp): Promise<ApiError> {
   let p: ProblemBody | null = null;
   try {
     p = (await res.json()) as ProblemBody;
@@ -36,18 +41,18 @@ export async function apiError(res: Response, what: string): Promise<ApiError> {
     // Not JSON (a proxy page): the status alone.
   }
   const field = p?.errors?.[0]?.message;
-  const why = (field ?? p?.detail ?? p?.title ?? res.statusText) || 'request failed';
-  if (res.status === 404 && what === 'Sign-in') {
-    return new ApiError(404, 'Sign-in: email sign-in is not enabled on this server.');
-  }
-  if (res.status === 429) return new ApiError(429, `${what}: too many tries, wait a few minutes.`);
-  return new ApiError(res.status, `${what}: ${why}${p?.code ? ` (${p.code})` : ''} [${res.status}]`);
+  const why = (field ?? p?.detail ?? p?.title ?? res.statusText) || t('error.requestFailed');
+  if (res.status === 404 && op === 'signIn') return new ApiError(404, t('error.signInDisabled'));
+  const what = t(OP_NAMES[op]);
+  if (res.status === 429) return new ApiError(429, t('error.tooMany', { what }));
+  const code = p?.code ? ` (${p.code})` : '';
+  return new ApiError(res.status, t('error.api', { what, why: `${why}${code}`, status: res.status }));
 }
 
 /** Any thrown value as one line. */
 export function errorLine(e: unknown): string {
   if (e instanceof ApiError) return e.message;
-  if (e instanceof TypeError) return 'Cannot reach the server. Check your connection.';
+  if (e instanceof TypeError) return t('error.unreachable');
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -117,7 +122,7 @@ export async function signInWithEmail(apiBase: string, email: string): Promise<s
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, device: { deviceId: deviceId(), platform: 'WEB' } }),
   });
-  if (!res.ok) throw await apiError(res, 'Sign-in');
+  if (!res.ok) throw await apiError(res, 'signIn');
   const { session } = (await res.json()) as SessionBody;
   store.setToken(session.accessToken, email);
   set(REFRESH_KEY, session.refreshToken);

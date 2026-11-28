@@ -5,6 +5,7 @@
 // asks for an open room again after 3 s and boots a new engine.
 import { NetState, type NetInfo, type NetListener, type SimConfig } from '@repo/engine';
 
+import { t } from '../../shared/i18n';
 import { MODE_HZ, MODES, showLobby, type LobbyResult } from './lobby';
 import { ticketBytes, type MatchTicket } from './match-api';
 import { NetOverlay } from './net-overlay';
@@ -103,12 +104,12 @@ export async function onlineBoot(hudRoot: HTMLElement, search: string, boot: Boo
     if (lobby.mode === MODES.open && info.stats.ended && info.state === NetState.Closed) {
       if (restarting) return;
       restarting = true;
-      overlay.setBanner('match over: next open room…');
+      overlay.setBanner(t('online.nextOpenRoom'));
       setTimeout(() => {
         openAgain()
           .catch((e: unknown) => {
             console.warn('open room failed', e);
-            overlay.setBanner('disconnected');
+            overlay.setBanner(t('online.disconnected'));
           })
           .finally(() => {
             restarting = false;
@@ -117,16 +118,16 @@ export async function onlineBoot(hudRoot: HTMLElement, search: string, boot: Boo
       return;
     }
     if (reconnecting || !recoverable(info)) {
-      if (info.state === NetState.Closed && !recoverable(info)) overlay.setBanner('disconnected');
+      if (info.state === NetState.Closed && !recoverable(info)) overlay.setBanner(t('online.disconnected'));
       return;
     }
     if (tries >= RECONNECT_TRIES) {
-      overlay.setBanner('connection lost');
+      overlay.setBanner(t('online.connectionLost'));
       return;
     }
     reconnecting = true;
     tries += 1;
-    overlay.setBanner(`reconnecting (${tries}/${RECONNECT_TRIES})…`);
+    overlay.setBanner(t('online.reconnecting', { tries, max: RECONNECT_TRIES }));
     setTimeout(
       () => {
         reconnect()

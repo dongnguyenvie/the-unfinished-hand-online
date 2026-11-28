@@ -20,12 +20,16 @@ that the server has to enable.
 
 | URL parameter | Values                                                          | Without it                             |
 | ------------- | --------------------------------------------------------------- | -------------------------------------- |
+| `lang`        | `en`, `vi` (also in `?world` and `?online`)                     | the saved choice, else English         |
 | `backend`     | `webgl2`, `webgpu` (3D)                                         | chosen automatically                   |
 | `mode`        | the Quick match mode, e.g. `arena8-sync`                        | `arena8`                               |
 | `tier`        | `A` (SharedArrayBuffer), `B` (postMessage), `D` (inline, debug) | `A` if cross-origin isolated, else `B` |
 
 [`apps/web/src/app/config.ts`](apps/web/src/app/config.ts) reads the others (`seed`, `deco`, `hz`, `dpr`, `zoom`,
 `debug`).
+
+The game speaks English and Vietnamese. The title screen (`?world`) and the online lobby have a language picker, saved
+in the browser ([rules](docs/specs/mmo.md#184-languages)). `pnpm --filter web test:i18n` tests the language rules.
 
 Add `?world` instead to open the pen-and-pencil world: the Brushwild look and HUD, ported from
 [procedural-rpg](https://github.com/kevintngo/procedural-rpg) (MIT, [notices](THIRD_PARTY_NOTICES.md)), with a local
