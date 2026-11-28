@@ -1237,6 +1237,7 @@ impl CharacterStore for PgStore {
             "DELETE FROM ladder_entries WHERE character_id = ANY($1)",
             "DELETE FROM character_ledger WHERE character_id = ANY($1)",
             "DELETE FROM character_flags WHERE character_id = ANY($1)",
+            "DELETE FROM character_hourly WHERE character_id = ANY($1)",
             "DELETE FROM pk_kills WHERE killer = ANY($1) OR victim = ANY($1)",
             "DELETE FROM pk_vendettas WHERE hunter = ANY($1) OR target = ANY($1)",
             "DELETE FROM arena_ratings WHERE character_id = ANY($1)",

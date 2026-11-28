@@ -8,8 +8,8 @@ use rb_game_room::MatchResult;
 use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
 use rb_game_ticket::mmo::{
-    ArenaResultDto, CharacterDto, CharacterSaveDto, CharacterSavePairDto, TerritoryDto,
-    TransferDto, WarScoreDto, ZoneStateDto,
+    ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto, CharacterSavePairDto,
+    TerritoryDto, TransferDto, WarScoreDto, ZoneStateDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{ChatChannel, KickReason, MatchId, RejectCode};
@@ -127,6 +127,10 @@ pub trait SaveSink: Send + Sync {
     async fn save_arena_result(&self, _result: &ArenaResultDto) -> Result<(), PortError> {
         Ok(())
     }
+    /// An anti-cheat flag (`characters.flag`, §16.3, P31).
+    async fn flag(&self, _flag: &CharacterFlagDto) -> Result<(), PortError> {
+        Ok(())
+    }
 }
 
 /// `mmo:hand:<id>` (§4.4, M18): the last save of a character that left, read by the next
@@ -218,6 +222,8 @@ pub enum SocialTopic {
     Kick(String),
     /// `mmo:mail:<character_id>`.
     Mail(String),
+    /// `mmo:gm:<character_id>`: GM commands (P31).
+    Gm(String),
     /// `mmo:chat:zone:<zone_key>`.
     ZoneChat(String),
     /// `mmo:faction:<house>`.
@@ -242,6 +248,11 @@ pub struct BusChat {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SocialEvent {
     Chat(BusChat),
+    /// A GM's teleport, in metres (P31).
+    Teleport {
+        x: i32,
+        z: i32,
+    },
     /// `PartyChanged`: the whole member list at `version`.
     Party {
         party_id: String,

@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P27 (PK), P28 (house wars, house cup, arena, §15.11) and P30 (PK and social UI) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P27 (PK), P28 (house wars, house cup, arena, §15.11), P30 (PK and social UI) and P31 (anti-cheat and ops, §16) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -1671,12 +1671,43 @@ overflow forces a save).
 
 The worker computes per character per hour: xp/h, gold/h, items/h, kills/h, PvP kills per victim pair, gold
 received from trades. Thresholds (per level band) raise admin flags; `pk_kills` pairs that repeat ≥ 5 times in 24 h
-with alternating winners mark kill trading (rewards withheld). The audit log (`rb_infra_audit`) gets GM actions,
-legendary drops, trades above a value, sanctions.
+with alternating winners mark kill trading (flagged for an admin; nothing is withheld automatically). The audit log
+(`rb_infra_audit`) gets GM actions, legendary drops, trades above a value, sanctions.
 
 ### 16.5 Bots and automation
 
 Out of scope for detection beyond rate limits and the hourly stats; captcha-like checks are not planned.
+
+**As built (P31, rate buckets and flags).** `crates/game/room/src/zone/guard.rs` keeps one GCRA bucket per action
+class and avatar slot, counted in ticks and kept across a reconnect (rate per second / burst): cast 10/15, evade 3/5,
+potion 3/5, pick up 10/15, move-target-stop 12/24, interact (and any other op) 6/12, items (inventory, vendor, craft,
+progression, mail) 10/30, social (trade, PK, market) 6/18. The cap of 4 actions a tick stays. These bound how often
+a client may ask; cooldowns, range and ownership stay in the sim. `zone_action_rejected_total{shard,reason}` has
+`rate_cast`, `rate_evade`, `rate_potion`, `rate_pickup`, `rate_move`, `rate_interact`, `rate_items`, `rate_social`,
+`rate_tick`, `invalid`, `unsupported`, `input_flood` (inputs more than 60 ticks ahead, one per packet, or more than a
+tick drains) and `refused` (a sim `OpResult` other than ok; the sim's silent refusals, such as a cast on cooldown, are
+not counted). In one 60 s window, 30 refused actions raise `action_spam` and 100 refused inputs raise `input_flood`,
+each once a window; `refused` never counts toward a flag. The room sends the flag as job `characters.flag`.
+
+**As built (P31, hourly stats).** `apply_save` adds each save's gains to `character_hourly` (migration
+`20261129000400_characters_anticheat.sql`) in the save's transaction, by the hour of `saved_unix_ms`: xp and mastery
+xp (across a level up only the new level's xp, so a lower bound; levels are counted beside it), levels, gold without
+trade and mail gold, new item uids, kills, PvP kills and gold received in trades. Job `characters.hourly-review`
+(cron `10 * * * *`) checks finished hours (limits in `domain/review.rs`; xp, levels and gold by level band 1–19,
+20–39, 40+), flags `hourly_{xp,levels,gold,items,kills,pvp,trade_gold}`, flags both sides `kill_trading` (once a day
+per pair) and deletes rows older than 30 days. PvP kills per victim pair come from `pk_kills`, in the kill-trading
+check. Legendary drops (`character.legendary`) and saves with ≥ 10 000 trade gold (`character.trade_high`) are
+audit rows without an actor.
+
+**As built (P31, admin and GM).** Under `/v1/admin/characters` (`UserRead` to read, `AdminWrite` to change):
+`GET /flagged`, `GET /{id}/flags`, `POST /{id}/flags/review {upToId}`, `POST /{id}/gm/give {gold, items:[{base,
+ilvl}], reason}`, `POST /{id}/gm/teleport {x, z, reason}`, `POST /{id}/gm/kick {reason}`. Every change needs a reason
+(except review) and writes its audit row in the same transaction; with no audit log it is refused. Give sends one
+`gm` mail with gold (≤ 10 000 000) and up to a mail's worth of common items without affixes. Teleport needs an online
+character (409 `CHARACTER_OFFLINE`), moves it inside its current zone (the sim finds open ground) over pub/sub
+`mmo:gm:<character_id>`, and is delivered at most once. Kick closes the session with the `Banned` kick reason and
+does not block re-entry. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now
+audited (`social.sanction_created`, `social.sanction_lifted`). There is no admin UI.
 
 ---
 

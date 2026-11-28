@@ -110,6 +110,7 @@ impl Member {
             SocialTopic::Kick(self.id.clone()),
             SocialTopic::Whisper(self.id.clone()),
             SocialTopic::Mail(self.id.clone()),
+            SocialTopic::Gm(self.id.clone()),
             SocialTopic::ZoneChat(self.zone_key.clone()),
             SocialTopic::World,
         ];
@@ -390,6 +391,24 @@ impl SocialHub {
                     );
                 }
             }
+            (SocialTopic::Gm(id), SocialEvent::Teleport { x, z }) => {
+                let Some(c) = id_bytes(id) else { return };
+                if let Some((_, instance, shard)) =
+                    host.zones.leases_of(&c).into_iter().max_by_key(|l| l.0)
+                {
+                    tracing::info!(character = %id, x, z, "gm teleport delivered");
+                    send_ctl(
+                        host,
+                        shard,
+                        instance,
+                        SocialCtl::Teleport {
+                            character_id: c,
+                            x: x as f32,
+                            z: z as f32,
+                        },
+                    );
+                }
+            }
             (
                 SocialTopic::Party(_) | SocialTopic::Whisper(_),
                 SocialEvent::Party {
@@ -459,7 +478,7 @@ impl SocialHub {
                 SocialTopic::ZoneChat(k) => m.zone_key == *k,
                 SocialTopic::Faction(f) => m.faction == Some(*f),
                 SocialTopic::World => true,
-                SocialTopic::Kick(_) | SocialTopic::Mail(_) => false,
+                SocialTopic::Kick(_) | SocialTopic::Mail(_) | SocialTopic::Gm(_) => false,
             };
             if !for_it {
                 continue;

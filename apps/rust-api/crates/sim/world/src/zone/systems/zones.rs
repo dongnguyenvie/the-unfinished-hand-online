@@ -532,6 +532,29 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
     }
 }
 
+/// A GM move (§16.4, P31): avatar `a` to the walkable point nearest `(x, z)`. A gate it lands
+/// in stays shut until it steps out. False for a point with no walkable ground near it, or an
+/// avatar that is not in the world, is dead or is leaving the zone.
+pub(crate) fn relocate(w: &mut ZoneWorld, a: usize, x: f32, z: f32) -> bool {
+    let here = w.avatars.used.get(a).copied().unwrap_or(false)
+        && !w.avatars.life[a].dead
+        && !w.zones.per[a].leaving;
+    if !here || !x.is_finite() || !z.is_finite() {
+        return false;
+    }
+    let (x, z) = walkable_near(&w.terrain, x, z);
+    if !w.terrain.is_circle_walkable(x, z, AVATAR_RADIUS) {
+        return false;
+    }
+    let mv = &mut w.avatars.mv[a];
+    mv.x = x;
+    mv.z = z;
+    let transit = &mut w.zones.per[a];
+    transit.armed = false;
+    transit.travel = None;
+    true
+}
+
 /// The point an arrival appears at in `t` (§7.2), on walkable ground. `attuned` is the site
 /// whose waystone the avatar attuned in this zone, or [`NONE`].
 pub fn entry_point(t: &ZoneTerrain, entry: ZoneEntry, attuned: u16) -> (f32, f32) {

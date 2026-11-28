@@ -3,14 +3,16 @@
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use rb_game_ticket::mmo::{
-    CharacterStateDto, ItemDto, LedgerEntryDto, ListingStatus, LookDto, MailDto, MailKind,
-    MailNoticeDto, OwnerKind, PkKillDto, QuestDto, VendettaDto,
+    CharacterStateDto, GmTeleportDto, ItemDto, LedgerEntryDto, ListingStatus, LookDto, MailDto,
+    MailKind, MailNoticeDto, OwnerKind, PkKillDto, QuestDto, VendettaDto,
 };
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
+pub use rb_mod_admin_port::StaffAction;
+use rb_mod_social_port::KickNotice;
 use uuid::Uuid;
 
-use crate::domain::EconomyRow;
+use crate::domain::{EconomyRow, HourGain};
 
 /// A `characters` row.
 #[derive(Debug, Clone, PartialEq)]
@@ -79,7 +81,7 @@ pub trait EconomyStore: Send + Sync {
 }
 
 #[async_trait]
-pub trait CharacterStore: MarketStore + EconomyStore + Send + Sync {
+pub trait CharacterStore: MarketStore + EconomyStore + OpsStore + Send + Sync {
     /// Live characters of the account in the realm.
     async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError>;
     /// The highest level among the account's live characters of the realm; 0 with none.
@@ -535,4 +537,138 @@ impl MailBus for NoMailBus {
     async fn mail(&self, _character: Uuid, _notice: &MailNoticeDto) -> Result<(), AppError> {
         Ok(())
     }
+}
+
+// ---- Anti-cheat and ops (§16.4, P31) --------------------------------------------------------
+
+/// A finished hour of one character, taken for its review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HourRow {
+    pub character: Uuid,
+    pub hour: DateTime<Utc>,
+    pub level: u16,
+    pub gain: HourGain,
+}
+
+/// One PK kill as the kill-trading check reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KillRow {
+    pub killer: Uuid,
+    pub victim: Uuid,
+}
+
+/// A character with unreviewed flags.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlaggedRow {
+    pub character: Uuid,
+    pub user_id: Uuid,
+    pub name: String,
+    pub open: i64,
+    /// The distinct reasons of the open flags, sorted.
+    pub reasons: Vec<String>,
+    pub last_at: DateTime<Utc>,
+}
+
+/// A `character_flags` row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlagRow {
+    pub id: i64,
+    pub epoch: u64,
+    pub seq: u64,
+    pub reason: String,
+    pub detail: serde_json::Value,
+    pub reviewed_at: Option<DateTime<Utc>>,
+    pub at: DateTime<Utc>,
+}
+
+#[async_trait]
+pub trait OpsStore: Send + Sync {
+    /// How many of `uids` are item rows already.
+    async fn count_items(&self, tx: &mut Tx<'_>, uids: &[u64]) -> Result<u64, DbError>;
+    /// Adds `gain` to the character's row of `hour`.
+    async fn add_hourly(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        hour: DateTime<Utc>,
+        level: u16,
+        gain: &HourGain,
+    ) -> Result<(), DbError>;
+    /// Marks up to `limit` unchecked hours before `before` checked, and returns them.
+    async fn check_hours(
+        &self,
+        tx: &mut Tx<'_>,
+        before: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<HourRow>, DbError>;
+    /// Deletes hours before `before`.
+    async fn prune_hours(&self, tx: &mut Tx<'_>, before: DateTime<Utc>) -> Result<(), DbError>;
+    /// The kills since `since` of every unordered pair with at least `min` of them, pair by
+    /// pair, each in time order.
+    async fn busy_pairs(
+        &self,
+        tx: &mut Tx<'_>,
+        since: DateTime<Utc>,
+        min: usize,
+    ) -> Result<Vec<KillRow>, DbError>;
+    /// A flag `reason` of the character with `detail.other = other` since `since`.
+    async fn flagged_with_since(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        reason: &str,
+        other: Uuid,
+        since: DateTime<Utc>,
+    ) -> Result<bool, DbError>;
+    /// Live characters with unreviewed flags, the latest flagged first.
+    async fn flagged(
+        &self,
+        conn: Conn<'_>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<FlaggedRow>, DbError>;
+    /// The character's flags, newest first.
+    async fn flags_of(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+        limit: i64,
+    ) -> Result<Vec<FlagRow>, DbError>;
+    /// Sets `reviewed_at` on the character's open flags up to id `up_to`; the count.
+    async fn review_flags(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        up_to: i64,
+        now: DateTime<Utc>,
+    ) -> Result<u64, DbError>;
+}
+
+/// The audit log (`admin_audit_events`), in the caller's transaction; `rb_app` adapts the
+/// admin module's recorder to it.
+#[async_trait]
+pub trait Audit: Send + Sync {
+    async fn record(&self, tx: &mut Tx<'_>, action: StaffAction) -> Result<(), AppError>;
+}
+
+/// No node to command.
+pub struct NoGmBus;
+
+#[async_trait]
+impl GmBus for NoGmBus {
+    async fn teleport(&self, _character: Uuid, _to: &GmTeleportDto) -> Result<(), AppError> {
+        Err(AppError::internal("characters: no gm bus"))
+    }
+
+    async fn kick(&self, _character: Uuid, _notice: &KickNotice) -> Result<(), AppError> {
+        Err(AppError::internal("characters: no gm bus"))
+    }
+}
+
+/// GM commands for the node that holds a character: `mmo:gm:<id>` and `mmo:kick:<id>`.
+/// At most once.
+#[async_trait]
+pub trait GmBus: Send + Sync {
+    async fn teleport(&self, character: Uuid, to: &GmTeleportDto) -> Result<(), AppError>;
+    async fn kick(&self, character: Uuid, notice: &KickNotice) -> Result<(), AppError>;
 }

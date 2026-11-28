@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hdrhistogram::Histogram;
+use rb_game_room::zone::Reject;
 use rb_game_shard::{Counters, ShardMetrics};
 use rb_sim_netcode::RejectCode;
 
@@ -77,6 +78,9 @@ impl HostMetrics {
             t.arena_grew += c.arena_grew;
             t.zone_saves += c.zone_saves;
             t.zone_save_deferred += c.zone_save_deferred;
+            for (total, n) in t.zone_rejected.iter_mut().zip(c.zone_rejected) {
+                *total += n;
+            }
             t.rooms = c.rooms;
             t.zone_rooms = c.zone_rooms;
             t.players = c.players;
@@ -177,6 +181,16 @@ impl HostMetrics {
             let _ = writeln!(o, "# TYPE {name} {kind}");
             for (i, s) in shards.iter().enumerate() {
                 let _ = writeln!(o, "{name}{{shard=\"{i}\"}} {}", get(&s.total));
+            }
+        }
+        let _ = writeln!(o, "# TYPE zone_action_rejected_total counter");
+        for (i, s) in shards.iter().enumerate() {
+            for (reason, n) in Reject::ALL.iter().zip(s.total.zone_rejected) {
+                let _ = writeln!(
+                    o,
+                    "zone_action_rejected_total{{shard=\"{i}\",reason=\"{}\"}} {n}",
+                    reason.name()
+                );
             }
         }
         let _ = writeln!(o, "# TYPE game_sessions gauge");

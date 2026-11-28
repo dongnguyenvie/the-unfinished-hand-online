@@ -15,6 +15,8 @@ pub enum CharactersError {
     Limit,
     /// A node holds the character (`mmo:online:<id>`): the API never edits a live one (§16.2).
     Online,
+    /// No node holds the character: a GM command has nobody to reach (P31).
+    Offline,
     /// The handoff save waits for a trade save still in the queue (P20): try again shortly.
     SavePending,
 }
@@ -44,6 +46,10 @@ impl From<CharactersError> for AppError {
             CharactersError::Online => AppError::conflict(
                 codes::CHARACTER_ONLINE,
                 "the character is in the world; leave it first",
+            ),
+            CharactersError::Offline => AppError::conflict(
+                codes::CHARACTER_OFFLINE,
+                "the character is not in the world",
             ),
             CharactersError::SavePending => AppError::conflict(
                 codes::OPERATION_IN_PROGRESS,

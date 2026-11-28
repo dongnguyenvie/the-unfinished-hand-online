@@ -1,5 +1,29 @@
 # Decisions
 
+## MMO phase P31: anti-cheat and ops
+
+Numbers and routes are in mmo.md §16 ("As built (P31)").
+
+- **Buckets live in the room, not in each zone system.** The room is where every client action enters and is answered,
+  so one fixed array per slot covers all systems; the sim stays the judge of the game rules. Rates sit far above what
+  the web client sends. Silent sim refusals (cooldown, range) are not counted.
+- **A speed hack needs no movement check.** The server moves the avatar and applies one input a tick. A sped-up client
+  only runs its inputs ahead, which is what gets counted and flagged.
+- **Flags never punish.** A flag is a row for an admin; thresholds are untuned first guesses. `refused` (a sim
+  `OpResult`) is counted but cannot flag, because honest play produces it.
+- **Kill trading only flags.** mmo.md said "rewards withheld"; no reward is tied to the check, so nothing is withheld.
+- **Hourly sums are written by `apply_save`**, not recomputed from the ledger by the worker: the ledger is not kept
+  whole, and the save transaction has the old and new state. The cost is one count query and one upsert per save with
+  gains. Xp across a level up is a lower bound.
+- **GM commands are admin REST calls on the characters module**, with a small `Audit` port per module (characters,
+  social) that `rb_app` adapts to the admin module's recorder. Writes fail closed without it.
+- **Teleport is in-zone and at most once** (pub/sub to the holding node). A character changing zones at that moment
+  misses it; the admin repeats it. Cross-zone moves would need a transfer and were left out.
+- **GM give is gold and plain items only**: the worker and API have no content, so the allowed bases are a list that a
+  test compares with `content/item_bases.json`.
+- **Kick reuses the social kick channel**, so the client shows the ban text and the player may enter again.
+- **Left as it was:** the existing social sanction routes ask only for an admin session, not a permission key.
+
 ## MMO phase P22: economy rollup
 
 - **Gold by reason, not per action.** The ledger had no rows for loot, quest, vendor, repair, respec, vendetta or

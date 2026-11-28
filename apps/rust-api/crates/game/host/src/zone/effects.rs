@@ -6,14 +6,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, SaveReason, SaveTicket, TransferCtl, TransferTicket, TransferTo,
-    ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom,
+    AvatarRecord, EntryPoint, FLAG_WINDOW_S, FlagKind, Reject as ActionReject, RejectCounts,
+    SaveReason, SaveTicket, TransferCtl, TransferTicket, TransferTo, ZoneEffect, ZoneJoin,
+    ZoneJoinError, ZoneRoom,
 };
 use rb_game_shard::{Effect, ShardCtl};
 use rb_game_ticket::mmo::{
-    ArenaPlayerDto, ArenaResultDto, CharacterDto, CharacterSaveDto, CharacterSavePairDto,
-    HAND_TTL_S, ONLINE_TTL_S, TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S, TransferDto, WarScoreDto,
-    ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
+    ArenaPlayerDto, ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto,
+    CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S, TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S,
+    TransferDto, WarScoreDto, ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{MatchId, Reject, RejectCode, encode_control};
@@ -21,7 +22,7 @@ use rb_sim_world::zone::ZoneTarget;
 use rb_sim_world::zone::systems::zones::min_level;
 
 use super::admit::ZONE_FULL;
-use super::convert::save_of;
+use super::convert::{id_string, save_of};
 use crate::state::HostState;
 
 /// Retry backoff of the save path, as for match results.
@@ -228,9 +229,59 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
                 h.zones.save_done();
             });
         }
+        ZoneEffect::Flag {
+            character_id,
+            epoch,
+            kind,
+            counts,
+        } => flag(host, &character_id, epoch, kind, counts),
         // Saves travel as `Effect::ZoneSave`; the close as `Effect::ZoneClosed`.
         ZoneEffect::Save(_) | ZoneEffect::Closed => {}
     }
+}
+
+/// One `characters.flag` job (§16.3). A few tries: a lost flag costs nothing a later window
+/// does not raise again.
+fn flag(
+    host: &Arc<HostState>,
+    character_id: &[u8; 16],
+    epoch: u64,
+    kind: FlagKind,
+    counts: RejectCounts,
+) {
+    let Some(z) = host.providers.zones.clone() else {
+        return;
+    };
+    let dto = CharacterFlagDto {
+        character_id: id_string(character_id),
+        epoch,
+        reason: kind.name().to_owned(),
+        window_s: FLAG_WINDOW_S,
+        counts: ActionReject::ALL
+            .iter()
+            .zip(counts)
+            .filter(|(_, n)| *n > 0)
+            .map(|(r, n)| (r.name().to_owned(), n))
+            .collect(),
+        at_unix_ms: (host.providers.unix_ms)(),
+    };
+    tracing::warn!(character = %dto.character_id, epoch, reason = %dto.reason, "character flagged");
+    host.zones.save_started();
+    let h = host.clone();
+    tokio::spawn(async move {
+        let mut wait = RETRY_FIRST;
+        for _ in 0..TRANSFER_TRIES {
+            match z.saves.flag(&dto).await {
+                Ok(()) => break,
+                Err(e) => {
+                    tracing::warn!(error = %e, character = %dto.character_id, "character flag not queued");
+                    tokio::time::sleep(wait).await;
+                    wait = (wait * 2).min(RETRY_MAX);
+                }
+            }
+        }
+        h.zones.save_done();
+    });
 }
 
 fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<AvatarRecord>) {
