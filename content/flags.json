@@ -34,5 +34,9 @@
   {
     "id": "saw_atelier",
     "scope": "account"
+  },
+  {
+    "id": "cyborg_unlocked",
+    "scope": "account"
   }
 ]

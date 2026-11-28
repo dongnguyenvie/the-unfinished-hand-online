@@ -32,5 +32,460 @@
         }
       }
     ]
+  },
+  {
+    "id": "hearthward",
+    "range": [0.2, 0.35],
+    "format": "pct",
+    "slots": ["helm", "chest", "gloves", "legs", "boots"],
+    "effects": [
+      {
+        "trigger": {
+          "on": "hurt",
+          "when": "injured",
+          "icd": 30,
+          "actions": [
+            {
+              "barrier": {
+                "pct": {
+                  "x": 1
+                },
+                "duration": 6
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "thirsting",
+    "range": [0.01, 0.02],
+    "format": "pct",
+    "slots": ["weapon", "gloves", "ring"],
+    "effects": [
+      {
+        "trigger": {
+          "on": "crit",
+          "icd": 0.3,
+          "actions": [
+            {
+              "heal": {
+                "pct": {
+                  "x": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "elderbane",
+    "range": [0.15, 0.3],
+    "format": "pct",
+    "slots": ["weapon", "amulet", "ring", "gloves"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsElite",
+          "value": {
+            "x": 1
+          },
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "magpie",
+    "range": [0.2, 0.4],
+    "format": "pct",
+    "slots": ["helm", "ring", "amulet"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "goldFind",
+          "value": {
+            "x": 1
+          }
+        }
+      },
+      {
+        "stat": {
+          "stat": "magicFind",
+          "value": {
+            "x": 0.6
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "stormcall",
+    "range": [0.6, 1.2],
+    "format": "pct",
+    "slots": ["weapon", "gloves", "amulet"],
+    "effects": [
+      {
+        "trigger": {
+          "on": "crit",
+          "icd": 0.5,
+          "actions": [
+            {
+              "explode": {
+                "radius": 1.6,
+                "coef": {
+                  "x": 1
+                },
+                "element": "storm"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "frostbitten",
+    "range": [0.08, 0.15],
+    "format": "pct",
+    "slots": ["weapon", "gloves", "ring", "boots"],
+    "effects": [
+      {
+        "on_hit": {
+          "status": "chill",
+          "duration": 3,
+          "potency": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "kindled",
+    "range": [0.5, 1],
+    "format": "pct",
+    "slots": ["weapon", "gloves", "ring"],
+    "effects": [
+      {
+        "on_hit": {
+          "status": "burn",
+          "chance": 0.2,
+          "duration": 3,
+          "potency": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "twinblade",
+    "range": [0.4, 0.7],
+    "format": "pct",
+    "classes": ["warden"],
+    "slots": ["weapon", "gloves", "amulet"],
+    "effects": [
+      {
+        "param": {
+          "skill": "cleave",
+          "key": "echo",
+          "op": "set",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "earthwake",
+    "range": [0.3, 0.6],
+    "format": "pct",
+    "classes": ["warden"],
+    "slots": ["boots", "legs", "weapon"],
+    "effects": [
+      {
+        "param": {
+          "skill": "leap",
+          "key": "zoneDur",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "leap",
+          "key": "zoneCoef",
+          "op": "set",
+          "value": {
+            "x": 1
+          }
+        }
+      },
+      {
+        "param": {
+          "skill": "leap",
+          "key": "zoneFire",
+          "op": "set",
+          "value": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "unending",
+    "range": [0.1, 0.25],
+    "format": "pct",
+    "classes": ["warden"],
+    "slots": ["weapon", "amulet", "chest"],
+    "effects": [
+      {
+        "param": {
+          "skill": "whirl",
+          "key": "echo",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "whirl",
+          "key": "cost",
+          "op": "mul",
+          "value": {
+            "x": -1,
+            "add": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "ironbound",
+    "range": [0.2, 0.4],
+    "format": "pct",
+    "classes": ["warden"],
+    "slots": ["helm", "chest", "gloves", "legs", "boots"],
+    "effects": [
+      {
+        "param": {
+          "skill": "ironhide",
+          "key": "pct",
+          "op": "mul",
+          "value": {
+            "x": 1,
+            "add": 1
+          }
+        }
+      },
+      {
+        "trigger": {
+          "on": "cast",
+          "skill": "ironhide",
+          "actions": [
+            {
+              "status": {
+                "status": "rally",
+                "duration": 5,
+                "potency": 0.2,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "trefoil",
+    "range": [1, 2],
+    "format": "int",
+    "classes": ["emberwright"],
+    "slots": ["weapon", "amulet", "gloves"],
+    "effects": [
+      {
+        "param": {
+          "skill": "emberbolt",
+          "key": "count",
+          "op": "add",
+          "value": {
+            "x": 1,
+            "round": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "glacier",
+    "range": [0.8, 1.5],
+    "format": "sec",
+    "classes": ["emberwright"],
+    "slots": ["weapon", "amulet", "helm"],
+    "effects": [
+      {
+        "param": {
+          "skill": "icelance",
+          "key": "freeze",
+          "op": "set",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "tempest",
+    "range": [2, 4],
+    "format": "int",
+    "classes": ["emberwright"],
+    "slots": ["weapon", "gloves", "ring"],
+    "effects": [
+      {
+        "param": {
+          "skill": "chainlightning",
+          "key": "jumps",
+          "op": "add",
+          "value": {
+            "x": 1,
+            "round": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "inkwell",
+    "range": [1, 2],
+    "format": "int",
+    "classes": ["emberwright"],
+    "slots": ["weapon", "amulet", "chest"],
+    "effects": [
+      {
+        "param": {
+          "skill": "inkfall",
+          "key": "count",
+          "op": "add",
+          "value": {
+            "x": 1,
+            "round": true
+          }
+        }
+      },
+      {
+        "param": {
+          "skill": "inkfall",
+          "key": "scatter",
+          "op": "set",
+          "value": 2.6
+        }
+      }
+    ]
+  },
+  {
+    "id": "splitting",
+    "range": [1, 2],
+    "format": "int",
+    "classes": ["strider"],
+    "slots": ["weapon", "gloves", "offhand"],
+    "effects": [
+      {
+        "param": {
+          "skill": "quickshot",
+          "key": "count",
+          "op": "add",
+          "value": {
+            "x": 1,
+            "round": true
+          }
+        }
+      },
+      {
+        "param": {
+          "skill": "quickshot",
+          "key": "spread",
+          "op": "set",
+          "value": 0.12
+        }
+      }
+    ]
+  },
+  {
+    "id": "hailstorm",
+    "range": [2, 3],
+    "format": "int",
+    "classes": ["strider"],
+    "slots": ["weapon", "offhand", "amulet"],
+    "effects": [
+      {
+        "param": {
+          "skill": "arrowfan",
+          "key": "count",
+          "op": "add",
+          "value": {
+            "x": 1,
+            "round": true
+          }
+        }
+      },
+      {
+        "param": {
+          "skill": "arrowfan",
+          "key": "pierce",
+          "op": "add",
+          "value": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "nightstep",
+    "range": [0.2, 0.4],
+    "format": "pct",
+    "classes": ["strider"],
+    "slots": ["boots", "legs", "chest"],
+    "effects": [
+      {
+        "trigger": {
+          "on": "cast",
+          "skill": "tumble",
+          "actions": [
+            {
+              "status": {
+                "status": "haste",
+                "duration": 3,
+                "potency": {
+                  "x": 1
+                },
+                "to": "self"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "viper",
+    "range": [0.2, 0.4],
+    "format": "pct",
+    "classes": ["strider"],
+    "slots": ["weapon", "gloves", "ring"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgPoison",
+          "value": {
+            "x": 1
+          },
+          "more": true
+        }
+      }
+    ]
   }
 ]

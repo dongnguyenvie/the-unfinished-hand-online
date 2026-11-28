@@ -1,20 +1,24 @@
 [
   {
+    "id": "burn",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "dot": "fire",
+    "tint": [240, 158, 74]
+  },
+  {
     "id": "bleed",
     "kind": "debuff",
     "stacking": "refresh",
     "dot": "physical"
   },
   {
-    "id": "stun",
+    "id": "poison",
     "kind": "debuff",
-    "stacking": "refresh",
-    "cc": "stop"
-  },
-  {
-    "id": "vulnerable",
-    "kind": "debuff",
-    "stacking": "refresh"
+    "stacking": "stack",
+    "max_stacks": 5,
+    "dot": "poison",
+    "tint": [116, 168, 90]
   },
   {
     "id": "chill",
@@ -43,6 +47,131 @@
     ]
   },
   {
+    "id": "freeze",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "cc": "stop",
+    "tint": [150, 196, 226]
+  },
+  {
+    "id": "stun",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "cc": "stop"
+  },
+  {
+    "id": "slow",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "cc": "slow",
+    "mods": [
+      {
+        "stat": "moveSpeed",
+        "value": {
+          "x": -1,
+          "min": -0.7
+        },
+        "more": true
+      }
+    ]
+  },
+  {
+    "id": "vulnerable",
+    "kind": "debuff",
+    "stacking": "refresh"
+  },
+  {
+    "id": "marked",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "tint": [74, 77, 94]
+  },
+  {
+    "id": "rally",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [
+      {
+        "stat": "damageTaken",
+        "value": {
+          "x": -1
+        },
+        "more": true
+      },
+      {
+        "stat": "resourceGen",
+        "value": 0.4
+      }
+    ]
+  },
+  {
+    "id": "haste",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [
+      {
+        "stat": "moveSpeed",
+        "value": {
+          "x": 1
+        }
+      },
+      {
+        "stat": "attackSpeed",
+        "value": {
+          "x": 0.5
+        }
+      }
+    ]
+  },
+  {
+    "id": "unstoppable",
+    "kind": "buff",
+    "stacking": "refresh"
+  },
+  {
+    "id": "thorns",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [
+      {
+        "stat": "thorns",
+        "value": {
+          "x": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "brand",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [
+      {
+        "stat": "attackSpeed",
+        "value": {
+          "x": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "laststand",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [
+      {
+        "stat": "damage",
+        "value": 0.5,
+        "more": true
+      },
+      {
+        "stat": "damageTaken",
+        "value": -0.3,
+        "more": true
+      }
+    ]
+  },
+  {
     "id": "bloodrage",
     "kind": "buff",
     "stacking": "stack",
@@ -58,12 +187,55 @@
     ]
   },
   {
+    "id": "hawkeye",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [
+      {
+        "stat": "critChance",
+        "value": {
+          "x": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "mending",
+    "kind": "buff",
+    "stacking": "refresh"
+  },
+  {
+    "id": "warded",
+    "kind": "buff",
+    "stacking": "refresh"
+  },
+  {
     "id": "overflow",
     "kind": "buff",
     "stacking": "refresh",
     "cast_bonus": {
       "tag": "core",
       "more": 0.3,
+      "consume": true
+    }
+  },
+  {
+    "id": "ambush",
+    "kind": "buff",
+    "stacking": "stack",
+    "max_stacks": 3,
+    "cast_bonus": {
+      "more": 0.6,
+      "consume": true
+    }
+  },
+  {
+    "id": "poised",
+    "kind": "buff",
+    "stacking": "refresh",
+    "cast_bonus": {
+      "tag": "basic",
+      "crit": 1,
       "consume": true
     }
   }

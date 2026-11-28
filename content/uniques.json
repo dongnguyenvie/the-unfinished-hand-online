@@ -29,5 +29,135 @@
         }
       ]
     }
+  },
+  {
+    "id": "ashenstaff",
+    "base": "staff",
+    "classes": ["emberwright"],
+    "min_ilvl": 8,
+    "affixes": ["mind", "dmgFire", "critChance"],
+    "power": {
+      "range": [0.8, 1.4],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "kill",
+            "actions": [
+              {
+                "explode": {
+                  "radius": 2.4,
+                  "coef": {
+                    "x": 1
+                  },
+                  "element": "fire"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "wayboots",
+    "base": "boots",
+    "min_ilvl": 5,
+    "affixes": ["vigor", "moveSpeed", "dodge"],
+    "power": {
+      "range": [0.4, 0.7],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "evade",
+            "actions": [
+              {
+                "status": {
+                  "status": "ambush",
+                  "duration": 3,
+                  "potency": {
+                    "x": 1
+                  },
+                  "stacks": 1,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "starglass",
+    "base": "ring",
+    "min_ilvl": 12,
+    "affixes": ["critChance", "critDamage", "grace"],
+    "power": {
+      "range": [0.2, 0.4],
+      "format": "sec",
+      "effects": [
+        {
+          "trigger": {
+            "on": "crit",
+            "icd": 0.4,
+            "actions": [
+              {
+                "cooldowns": {
+                  "seconds": {
+                    "x": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "bottomless",
+    "base": "quiver",
+    "classes": ["strider"],
+    "min_ilvl": 10,
+    "affixes": ["grace", "attackSpeed", "dmgVsDistant"],
+    "power": {
+      "range": [1, 2],
+      "format": "int",
+      "effects": [
+        {
+          "param": {
+            "tag": "projectile",
+            "key": "pierce",
+            "op": "add",
+            "value": {
+              "x": 1,
+              "round": true
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "longwalk",
+    "base": "hood",
+    "min_ilvl": 20,
+    "affixes": ["allAttrs", "xpPct", "lifePct"],
+    "power": {
+      "range": [1, 1],
+      "format": "int",
+      "effects": [
+        {
+          "ranks": {
+            "value": {
+              "x": 1,
+              "round": true
+            }
+          }
+        }
+      ]
+    }
   }
 ]
