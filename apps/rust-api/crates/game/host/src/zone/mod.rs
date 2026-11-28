@@ -361,64 +361,6 @@ pub(crate) async fn beat(h: &HostState, beat: u64) {
     }
 }
 
-/// A blank record for the save pool; `ZoneRoom::write_save` overwrites every field.
-pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
-    use rb_sim_world::rpg::build::CharacterSheet;
-    use rb_sim_world::rpg::inventory::Inventory;
-    use rb_sim_world::rpg::stats::Attributes;
-    use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation};
-    rb_game_room::zone::AvatarRecord {
-        character_id: [0; 16],
-        user_id: [0; 16],
-        epoch: 0,
-        sheet: CharacterSheet {
-            class_id: rb_sim_content::ids::ClassId(0),
-            level: 1,
-            bonus_points: 0,
-            stat_points: 0,
-            attributes: Attributes::default(),
-            mastery_level: 0,
-            mastery: Default::default(),
-            tree: TreeAllocation::new(),
-            bar: [None; BAR_SIZE],
-            inventory: Inventory::new(),
-            boon: None,
-        },
-        xp: 0,
-        x: 0.0,
-        z: 0.0,
-        hp: 0.0,
-        resource: 0.0,
-        played_s: 0,
-        kills: 0,
-        deaths: 0,
-        party: 0,
-        potions: 0,
-        potion_tier: 0,
-        goods: rb_sim_world::zone::systems::vendors::Goods::new(),
-        journey: rb_sim_world::zone::systems::discover::Journey::new(),
-        satchel: None,
-        progress: Default::default(),
-        quests: rb_sim_world::zone::systems::quests::QuestLog::new(),
-        name: [0; rb_sim_netcode::zone::NAME_MAX],
-        name_len: 0,
-        look: 0,
-        craft: Default::default(),
-        craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
-        craft_ledger_len: 0,
-        gold_flows: Default::default(),
-        mailbox: rb_sim_world::zone::systems::mail::Mailbox::EMPTY,
-        market_open: 0,
-        market: [Default::default(); rb_sim_world::zone::systems::market::MAX_MARKET_PENDING],
-        market_len: 0,
-        mail_claims: [Default::default(); rb_sim_world::zone::systems::mail::MAX_MAIL_PENDING],
-        mail_claims_len: 0,
-        ways: 0,
-        pk: Default::default(),
-        cup_points: 0,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::soft_cap;

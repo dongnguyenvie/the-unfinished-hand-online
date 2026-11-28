@@ -1,5 +1,22 @@
 # Decisions
 
+## Zone saves from rooms that panic or cannot finish their abort
+
+- **A panicked room is rolled back, not saved** (mmo.md §4.4). An earlier version of this change wrote its live state,
+  so a trade, craft or market step stopped half way could be persisted and duplicate items or gold. Characters now
+  keep their last good save, as after a node crash.
+- **What completed steps queued still goes out.** Those saves and their ledger, market and mail rows were already
+  owed. A save ticket holds no data and `write_save` reads the live world, so each completed step keeps a copy of
+  every record with a save queued, and the flush writes only those copies. The cost is a 17.7 KB buffer per room slot
+  (about 2 MB for a 120-slot zone) and one more record copy per save.
+- **A trade of the panicking tick is lost on both sides**, queued pair included. One completed before it goes out
+  whole.
+- **Both drains run on the side runtime**, with their own record: they need neither the save pool nor the effect
+  queue, and may allocate.
+- **The zone protocol is numbered apart** (high bit of `Hello.proto`). `NET_PROTO_VERSION + 1` was the zone version,
+  so the next match bump would have made the node read match clients as zone clients. Zone clients built before this
+  are refused with `ProtoMismatch`.
+
 ## MMO phase P25: rifts, keystones, ladders, capstone quests
 
 What was built and what is left is [mmo.md §14.8](specs/mmo.md); these are the reasons.
@@ -39,8 +56,6 @@ What was built and what is left is [mmo.md §14.8](specs/mmo.md); these are the 
   avatar leaves while its record is still full. So the written record is the retry (mmo.md §4.4).
 - **Shutdown has no time limit on saves, zone effects or zone rooms** (it was 2 s, then dropped). The side runtime
   reads while the shard threads are joined. A side runtime that stops reading now holds the node until it is killed.
-- **Not covered:** a room's own effect list (512) still has to have room for the `Drain` saves of `abort`, and a
-  panicked room is dropped with its queued saves, as before.
 - **`story_chapter1` set the clock by search** for world hour 18 at UTC midnights, where the world hour is always 0
   (a world day is 2 h). It ended only when the multiplication overflowed: a panic in debug builds, minutes of
   spinning and then a clock near 1970 in release. It now computes the time.

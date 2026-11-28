@@ -398,7 +398,14 @@ impl Shard {
                 self.rooms[i].timeline().shift(skipped);
                 self.metrics.c.ticks_dropped += u64::from(skipped);
             }
-            self.forward(i);
+            // Forwarding reads the room too (`write_save`): a panic there fails the room alike.
+            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| self.forward(i))) {
+                self.metrics.c.panics += 1;
+                let room = self.rooms.swap_remove(i);
+                self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
+                self.failed(shard, room, panic);
+                continue;
+            }
             // A closed zone room stays until its effects are out: its `ZoneClosed` makes the
             // side runtime forget the characters, so no save may follow it.
             let unsent = match &self.rooms[i] {
@@ -440,8 +447,9 @@ impl Shard {
                 }
                 self.out.zone_retired(&mut room);
                 let instance = room.instance_id();
-                let tick = room.tick();
-                self.out.send(Effect::ZoneFailed {
+                let tick = room.failed_tick();
+                // The room carries what is not saved yet: it must arrive.
+                self.out.send_kept(Effect::ZoneFailed {
                     shard,
                     instance,
                     tick,
@@ -501,6 +509,48 @@ impl Shard {
         self.metrics.shard = self.cfg.index;
     }
 
+    /// Aborts a zone room and forwards what it queued.
+    fn shutdown_zone(&mut self, z: &mut ZoneRoom) {
+        let shard = self.cfg.index;
+        z.abort();
+        let instance = z.instance_id();
+        while let Some(&effect) = z.peek_effect() {
+            if let ZoneEffect::Save(ticket) = effect {
+                // A drain save may wait for a pooled record. Without one, this save and what
+                // follows stay in the room, which goes back with them: the side runtime writes
+                // them.
+                let Some(mut record) = self.saves.take_blocking() else {
+                    self.metrics.c.zone_save_deferred += 1;
+                    break;
+                };
+                if z.write_save(&ticket, &mut record) {
+                    self.metrics.c.zone_saves += 1;
+                    self.out.send_kept(Effect::ZoneSave {
+                        shard,
+                        instance,
+                        ticket,
+                        record,
+                    });
+                } else {
+                    self.saves.spare = Some(record);
+                }
+            } else {
+                self.out.send_kept(Effect::Zone {
+                    shard,
+                    instance,
+                    effect,
+                });
+            }
+            z.effect_sent();
+        }
+        while let Some(r) = z.retired() {
+            self.out.send_blocking(match r {
+                Retired::Session(parts) => Effect::DropSession(parts),
+                Retired::Record(rec) => Effect::DropRecord(rec),
+            });
+        }
+    }
+
     /// Shutdown: every match ends as aborted, every zone avatar is saved (`Drain`); effects,
     /// sessions and records are handed back.
     fn shutdown_rooms(&mut self) {
@@ -529,44 +579,23 @@ impl Shard {
                     self.out.send_blocking(Effect::RoomClosed { shard, room });
                 }
                 RoomSlot::Zone(mut z) => {
-                    z.abort();
-                    let instance = z.instance_id();
-                    while let Some(&effect) = z.peek_effect() {
-                        if let ZoneEffect::Save(ticket) = effect {
-                            // A drain save may wait for a pooled record. Without one, this
-                            // save and what follows stay in the room, which goes back with
-                            // them: the side runtime writes them.
-                            let Some(mut record) = self.saves.take_blocking() else {
-                                self.metrics.c.zone_save_deferred += 1;
-                                break;
-                            };
-                            if z.write_save(&ticket, &mut record) {
-                                self.metrics.c.zone_saves += 1;
-                                self.out.send_kept(Effect::ZoneSave {
-                                    shard,
-                                    instance,
-                                    ticket,
-                                    record,
-                                });
-                            } else {
-                                self.saves.spare = Some(record);
-                            }
-                        } else {
-                            self.out.send_kept(Effect::Zone {
+                    // Under `catch_unwind`: one broken room must not cost the others their
+                    // saves. Either way the room goes back, and the side runtime finishes it.
+                    match catch_unwind(AssertUnwindSafe(|| self.shutdown_zone(&mut z))) {
+                        Ok(()) => self.out.send_kept(Effect::ZoneClosed { shard, room: z }),
+                        Err(panic) => {
+                            self.metrics.c.panics += 1;
+                            let instance = z.instance_id();
+                            let tick = z.failed_tick();
+                            self.out.send_kept(Effect::ZoneFailed {
                                 shard,
                                 instance,
-                                effect,
+                                tick,
+                                room: z,
+                                panic,
                             });
                         }
-                        z.effect_sent();
                     }
-                    while let Some(r) = z.retired() {
-                        self.out.send_blocking(match r {
-                            Retired::Session(parts) => Effect::DropSession(parts),
-                            Retired::Record(rec) => Effect::DropRecord(rec),
-                        });
-                    }
-                    self.out.send_kept(Effect::ZoneClosed { shard, room: z });
                 }
             }
         }
