@@ -19,11 +19,14 @@ import { loadContentText } from '../../shared/i18n/content-text';
 import { errorLine, normalizeEmail } from '../match/email-sign-in';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
+import { ZoneMap } from './zone-map';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
 import { MmoApi, type CharacterSummary } from './mmo-api';
 import { MmoAuth } from './mmo-auth';
 import { Economy } from './economy';
+import { Endgame } from './endgame';
+import { EndgameOverlays } from './endgame-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -70,6 +73,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const characters = signal<CharacterSummary[]>([]);
   const dead = signal(false);
   const menuOpen = signal(false);
+  const mapOpen = signal(false);
+  let zoneKey = '';
   const settingsOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
 
@@ -86,9 +91,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     social.value = null;
     economy.value?.dispose();
     economy.value = null;
+    endgame.value?.dispose();
+    endgame.value = null;
   };
   /** The character's bag, gear and economy panels; it outlives zone transfers too. */
   const economy = signal<Economy | null>(null);
+  /** The world tier, rifts, ladders and boss warnings. */
+  const endgame = signal<Endgame | null>(null);
 
   const titlePlayer = makeEntity('player', 'humanoid');
   titlePlayer.x = 3.5;
@@ -166,6 +175,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       dropSocial();
       social.value = new Social(new SocialApi(api), c.id, c.name);
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name);
+      endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
     }
     if (economy.value) economy.value.worldTier.value = c.worldTier;
     const plates = new Plates(view, plateRoot, floatRoot);
@@ -176,6 +186,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       plateRoot,
       social: social.value as Social,
       economy: economy.value as Economy,
+      endgame: endgame.value as Endgame,
       content,
       ticket,
       heroName: c.name,
@@ -193,6 +204,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       onFatal: showFatal,
     });
     Object.assign(window, { __mmo: { zone: zoneHandle } });
+    zoneKey = ticket.zone.key;
+    mapOpen.value = false;
     showToast(ticket.zone.name, '', 2.5);
     requestAnimationFrame(() => zoneHandle?.layout());
   };
@@ -264,13 +277,15 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     useSlot: (i) => zoneHandle?.useSlot(i),
     menu: (id) => {
       if (id === 'menu') menuOpen.value = !menuOpen.value;
-      else showToast(t(id === 'map' ? 'hud.map' : 'mmo.menu.notReady'), t('mmo.menu.comingSoon'), 2);
+      else if (id === 'map') mapOpen.value = !mapOpen.value;
+      else showToast(t('mmo.menu.notReady'), t('mmo.menu.comingSoon'), 2);
     },
   };
 
   function MmoShell() {
     const s = social.value;
     const eco = economy.value;
+    const end = endgame.value;
     return (
       <>
         <App
@@ -291,8 +306,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               : undefined
           }
         />
+        {mapOpen.value && zoneHandle && (
+          <ZoneMap
+            zoneKey={zoneKey}
+            hero={zoneHandle.where()}
+            content={content}
+            onClose={() => (mapOpen.value = false)}
+          />
+        )}
         {s && <SocialOverlays s={s} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
+        {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {hud.screen.value === 'title' && (
           <MmoTitle
             step={step.value}

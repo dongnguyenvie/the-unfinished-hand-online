@@ -16,8 +16,8 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    ai, avatar_fair, endgame, loot, progression, pvp, quests, skills, specials, stakes, status,
-    vendors,
+    ai, avatar_fair, endgame, loot, progression, pvp, quests, rift, skills, specials, stakes,
+    status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -782,6 +782,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         specials::patch(w, m, 2.2, 3.0, 0.35, Element::Fire);
     }
     endgame::keys::on_slay(w, m);
+    rift::on_slay(w, m);
 }
 
 /// Whether avatar `b` shares the kill of a monster with threat table `threat` at `pos`: alive,
@@ -815,7 +816,11 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
     let n = w.avatars.used.len();
     let eligible = |w: &ZoneWorld, b: usize| earns_kill(w, &threat, (pos.x, pos.z), b);
     // The boss of a dungeon clears it: `ClearDungeon` objectives read the tier and the key.
-    let clears = info.boss() && w.cfg.kind == ZoneKind::Dungeon && !quests::in_event_instance(w);
+    // A rift's guardian is a rift clear instead.
+    let clears = info.boss()
+        && w.cfg.kind == ZoneKind::Dungeon
+        && w.cfg.rift.is_none()
+        && !quests::in_event_instance(w);
     for b in 0..n {
         if !eligible(w, b) {
             continue;

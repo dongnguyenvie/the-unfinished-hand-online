@@ -42,8 +42,8 @@ pub use msg::{
     action_command,
 };
 pub use owner::{
-    BAR_SLOTS, NO_DUEL, NO_MODE, NO_QUEST, OWNER_STATUSES, OwnerPvp, OwnerQuest, OwnerState,
-    OwnerStatus, owner_sections,
+    BAR_SLOTS, NO_DUEL, NO_MODE, NO_QUEST, NO_RIFT, OWNER_STATUSES, OwnerEndgame, OwnerPvp,
+    OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
@@ -60,8 +60,9 @@ const _: () = assert!(
 /// The zone wire layout (tags, records, field widths, flag bits, event kinds). Bump with any
 /// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`;
 /// P29: `ActionOp::Shop` and `OwnerGear`; P24: the world tier, key and summon actions, the key and
-/// boss warning quest codes and the transfer refusals 7..=10).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0007;
+/// boss warning quest codes and the transfer refusals 7..=10; P25: `ActionOp::OpenRift`, the
+/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0008;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -69,7 +70,8 @@ pub const ZONE_DELTA_MAX: usize = 1024;
 pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
-/// Vitals, bar, statuses, every quest slot (25 × 14 bytes) and the PK state fit.
+/// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state and the endgame state
+/// fit.
 pub const OWNER_STATE_MAX: usize = 576;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;

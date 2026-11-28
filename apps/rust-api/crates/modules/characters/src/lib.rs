@@ -6,7 +6,9 @@
 //! worker, `mmo:mail:<character_id>` notices), the economy rollup (P22: job
 //! `characters.economy-daily` hourly on the worker, `economy_daily`), and anti-cheat and ops
 //! (P31: job `characters.flag` from zone nodes, the hourly sums of `apply_save` and job
-//! `characters.hourly-review`, the admin's flagged list and the GM commands, all audited).
+//! `characters.hourly-review`, the admin's flagged list and the GM commands, all audited), and
+//! the ladders (P25: job `rift.result`, the level race and mastery rows of `apply_save`, and
+//! the ladder reads).
 //!
 //! Layout as every module: [`domain`] (no IO), [`app`] (one use case per file, ports),
 //! [`infra`] (sqlx, cache), [`http`] (one file per operation).
@@ -21,7 +23,7 @@ use std::time::Duration;
 
 use rb_game_ticket::mmo::{
     ARENA_RESULT_JOB, ArenaResultDto, CharacterFlagDto, CharacterSaveDto, CharacterSavePairDto,
-    FLAG_JOB, SAVE_JOB, SAVE_PAIR_JOB,
+    FLAG_JOB, RIFT_RESULT_JOB, RiftResultDto, SAVE_JOB, SAVE_PAIR_JOB,
 };
 use rb_infra_queue::{HandlerOptions, JobError};
 use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, QueueError};
@@ -193,6 +195,21 @@ impl Module for CharactersModule {
         )?;
         let cases = self.cases.clone();
         jobs.register_typed(
+            RIFT_RESULT_JOB,
+            save_options(),
+            move |result: RiftResultDto, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .apply_rift_result(&result)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        let cases = self.cases.clone();
+        jobs.register_typed(
             ECONOMY_DAILY_JOB,
             HandlerOptions::default(),
             move |_payload: serde_json::Value, _job| {
@@ -303,6 +320,7 @@ mod tests {
         assert!(names.contains(MARKET_EXPIRY_JOB), "{names}");
         assert!(names.contains(ECONOMY_DAILY_JOB), "{names}");
         assert!(names.contains(FLAG_JOB), "{names}");
+        assert!(names.contains(RIFT_RESULT_JOB), "{names}");
         assert!(names.contains(HOURLY_REVIEW_JOB), "{names}");
         assert!(names.contains("characters.on-users-purged"), "{names}");
     }

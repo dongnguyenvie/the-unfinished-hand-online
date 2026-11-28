@@ -7,6 +7,7 @@ mod delete;
 mod economy;
 mod export;
 mod gm;
+mod ladder;
 mod lease;
 mod market;
 pub mod ports;
@@ -25,12 +26,14 @@ use uuid::Uuid;
 
 pub use self::apply_save::SaveOutcome;
 pub use self::create::CreateCharacter;
+pub use self::ladder::LadderCache;
 pub use self::market::{BrowseCache, ExpiryRun};
 pub use self::ports::{
     Audit, CharacterRow, CharacterStore, EconomyStore, Expired, FlagRow, FlaggedRow, GmBus,
-    HourRow, KillRow, Lease, ListingRow, ListingView, MailBus, MarketQuery, MarketSort,
-    MarketStore, NewCharacter, NewListing, NewMail, NoGmBus, NoMailBus, NoopSocialMembership,
-    OpsStore, OwnedItem, Presence, Purged, SocialMembership, StaffAction, TradeAbort, UidSource,
+    HourRow, KillRow, LadderRow, LadderStore, LadderWrite, Lease, ListingRow, ListingView, MailBus,
+    MarketQuery, MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NoGmBus, NoMailBus,
+    NoopSocialMembership, OpsStore, OwnedItem, Presence, Purged, SocialMembership, StaffAction,
+    TradeAbort, UidSource,
 };
 pub use self::review::ReviewRun;
 pub use self::staff::{ENTITY_CHARACTER, Staff};
@@ -71,6 +74,8 @@ pub struct UseCases {
     pub(crate) mail_bus: Arc<dyn MailBus>,
     /// Market pages of the last 5 s (P21).
     pub(crate) browse: BrowseCache,
+    /// Ladders of the last 60 s (P25).
+    pub(crate) ladders: LadderCache,
     /// `mmo:gm:<id>` and `mmo:kick:<id>` (P31).
     pub(crate) gm_bus: Arc<dyn GmBus>,
     /// The audit log; without one the staff writes are refused (P31).
@@ -109,6 +114,7 @@ impl UseCases {
             guards,
             mail_bus: Arc::new(NoMailBus),
             browse: BrowseCache::default(),
+            ladders: LadderCache::default(),
             gm_bus: Arc::new(NoGmBus),
             audit: None,
             counters: SaveCounters::default(),

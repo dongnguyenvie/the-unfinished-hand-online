@@ -39,6 +39,7 @@ const REFUSED: readonly MessageKey[] = [
   'zone.refused.noStatue',
   'zone.refused.badKey',
   'zone.refused.noMaterial',
+  'zone.refused.noKeystone',
 ];
 
 /** The line for a `TransferRefused` event: `flags` the reason, `value` the level, chapter or PK points. */

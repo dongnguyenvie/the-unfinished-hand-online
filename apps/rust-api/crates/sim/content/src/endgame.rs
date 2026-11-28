@@ -1,5 +1,6 @@
 //! Endgame content (mmo.md §14): the four world tiers (`content/tiers.json`), the affixes of
-//! dungeon keys (`content/keys.json`) and the world and lair bosses (`content/bosses.json`).
+//! dungeon keys (`content/keys.json`), the world and lair bosses (`content/bosses.json`) and the
+//! rules of rifts (`content/rifts.json`).
 //! A boss's phases are data of its monster row ([`crate::items::BossPhaseDef`]).
 //!
 //! Text: `world_tier.<id>.name` / `.desc`, `key_affix.<id>.name` / `.desc`, `boss.<id>.name`,
@@ -173,4 +174,68 @@ pub struct BossDef {
     /// The level it is met at (before a tier's level floor). A lair needs this character level.
     pub level: u8,
     pub rule: BossRule,
+}
+
+/// The highest keystone level (§14.3).
+pub const MAX_RIFT_LEVEL: u8 = 150;
+
+/// The most keystone levels one run in time gives.
+pub const MAX_RIFT_GAIN: u8 = 5;
+
+/// One step of the keystone gain: a run that ends with at least `left_s` seconds to spare gives
+/// `levels` keystone levels. The best step that fits counts.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RiftGain {
+    pub left_s: u16,
+    pub levels: u8,
+}
+
+/// What a finished rift pays each player in it (§14.3). A run over time pays half.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RiftRewards {
+    /// Gold: `gold + gold_per_level · rift level`.
+    pub gold: u32,
+    pub gold_per_level: u32,
+    /// New gems (of the lowest grade).
+    pub gems: u8,
+    /// Tries to raise one owned gem by a grade, each with `upgrade_chance`. In time only.
+    pub gem_upgrades: u8,
+    pub upgrade_chance: f32,
+    /// The chance of one legendary item: `legendary_chance + legendary_per_level · level`.
+    pub legendary_chance: f32,
+    pub legendary_per_level: f32,
+}
+
+/// The rules of rifts (`content/rifts.json`, §14.3). One block, not rows.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RiftRules {
+    /// The world tier a character must have unlocked to open a rift.
+    pub unlock_tier: u8,
+    /// The world tier every rift runs on, so a ladder compares like with like.
+    pub tier: u8,
+    pub time_limit_s: u16,
+    /// The instance closes this long after the run began, whatever its state.
+    pub max_s: u16,
+    /// …and this long after the guardian died.
+    pub close_s: u16,
+    /// A keystone rift's monster HP and attack are multiplied by this once per level.
+    pub level_factor: f32,
+    /// Monsters in each hall, and the chance that one is an elite.
+    pub hall_pack: u8,
+    pub elite_chance: f32,
+    /// Progress an elite gives; a normal monster gives 1.
+    pub elite_points: u8,
+    /// The share of the halls' progress that fills the bar (so a few can be left alive).
+    pub need_share: f32,
+    /// Ascending by `left_s`; the first row has `left_s` 0.
+    pub gain: Vec<RiftGain>,
+    /// The material that opens a normal rift.
+    pub key_material: Option<MaterialId>,
+    /// The chance that an elite or a boss slain on `unlock_tier` or above drops one.
+    pub key_elite: f32,
+    pub key_boss: f32,
+    pub rewards: RiftRewards,
 }

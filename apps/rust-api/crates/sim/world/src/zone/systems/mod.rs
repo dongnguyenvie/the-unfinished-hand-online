@@ -17,6 +17,7 @@ pub mod progression;
 pub mod pvp;
 pub mod quests;
 pub mod respawn;
+pub mod rift;
 pub mod skills;
 pub mod spawner;
 pub mod specials;

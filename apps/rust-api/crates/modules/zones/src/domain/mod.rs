@@ -14,6 +14,7 @@ pub use war::{HOUSE_KEYS, SCORE_MAX, SETTLE_GRACE_S, cup_winner, winner};
 pub const ZONE_MODE: u16 = 5;
 pub const DUNGEON_MODE: u16 = 6;
 pub const RAID_MODE: u16 = 7;
+pub const RIFT_MODE: u16 = 11;
 /// `zone_instances.kind`.
 pub const KIND_OVERWORLD: u8 = 0;
 pub const KIND_DUNGEON: u8 = 1;
@@ -22,8 +23,14 @@ pub const KIND_ARENA: u8 = 3;
 /// The level an arena asks for (PvP opens at 20, §15.2).
 pub const ARENA_MIN_LEVEL: u16 = 20;
 pub const KIND_JAIL: u8 = 4;
+pub const KIND_RIFT: u8 = 5;
 pub const KIND_LAIR: u8 = 6;
 pub const KIND_EVENT: u8 = 7;
+
+/// The tier every rift instance is placed on, whatever tiers its party plays: one value, so
+/// a party lands together, and not 1, so no rift owns zone state. The node sets the tier a
+/// rift plays on from `rifts.json` (§14.3).
+pub const RIFT_PLACEMENT_TIER: u8 = 3;
 
 /// The instance whose world flags and counters are saved (§5.4): channel 1 of world tier 1.
 /// The game node applies the same rule (`rb_game_host`).
@@ -53,6 +60,14 @@ pub struct ZoneClass {
     pub soft_cap: u32,
 }
 
+/// The rift level of a rift key (`zone_instances.rift_level`; 0: a normal rift).
+pub fn rift_level_of(key: &str) -> Option<u8> {
+    match ZoneKey::parse(key)? {
+        ZoneKey::Rift { level, .. } => Some(level),
+        _ => None,
+    }
+}
+
 /// The class of a key this API places, `None` for any other key.
 pub fn class_of(key: &str) -> Option<ZoneClass> {
     let (kind, mode, soft_cap) = match ZoneKey::parse(key)? {
@@ -74,6 +89,7 @@ pub fn class_of(key: &str) -> Option<ZoneClass> {
         ZoneKey::Arena { .. } => return None,
         // A boss lair takes a party or a raid group (§5.2).
         ZoneKey::Lair { .. } => (KIND_LAIR, RAID_MODE, RAID_SOFT_CAP),
+        ZoneKey::Rift { .. } => (KIND_RIFT, RIFT_MODE, DUNGEON_SOFT_CAP),
     };
     Some(ZoneClass {
         kind,
@@ -84,8 +100,8 @@ pub fn class_of(key: &str) -> Option<ZoneClass> {
 
 /// Where `/enter` puts a character saved in `saved`, and where in it: an overworld zone as
 /// saved (`None`: the saved position); a dungeon or raid at the door of its overworld site
-/// (an instance belongs to its party and does not outlive it, §7.1); an event instance or a
-/// boss lair at the
+/// (an instance belongs to its party and does not outlive it, §7.1); an event instance, a
+/// boss lair or a rift at the
 /// waystone of its overworld zone; the jail at its entrance (P27); any other key at the start
 /// zone's waystone.
 pub fn enter_target(saved: &str) -> (String, Option<ZoneEntryDto>) {
@@ -95,7 +111,11 @@ pub fn enter_target(saved: &str) -> (String, Option<ZoneEntryDto>) {
             ZoneKey::Overworld { zx, zz }.to_string(),
             Some(ZoneEntryDto::Door { site }),
         ),
-        Some(ZoneKey::Event { zx, zz, .. } | ZoneKey::Lair { zx, zz, .. }) => (
+        Some(
+            ZoneKey::Event { zx, zz, .. }
+            | ZoneKey::Lair { zx, zz, .. }
+            | ZoneKey::Rift { zx, zz, .. },
+        ) => (
             ZoneKey::Overworld { zx, zz }.to_string(),
             Some(ZoneEntryDto::Waystone),
         ),
@@ -155,6 +175,16 @@ mod tests {
         assert_eq!(
             class_of("lr:0:0:2:30000").map(|c| (c.kind, c.mode)),
             Some((KIND_LAIR, RAID_MODE))
+        );
+        assert_eq!(
+            class_of("rf:0:0:12:30000").map(|c| (c.kind, c.mode, c.soft_cap)),
+            Some((KIND_RIFT, RIFT_MODE, DUNGEON_SOFT_CAP))
+        );
+        assert_eq!(rift_level_of("rf:0:0:12:30000"), Some(12));
+        assert_eq!(rift_level_of("lr:0:0:2:30000"), None);
+        assert_eq!(
+            enter_target("rf:3:1:0:7"),
+            ("ow:3:1".to_owned(), Some(ZoneEntryDto::Waystone))
         );
         assert_eq!(class_of("ow:1"), None);
         assert_eq!(class_of("dg:crypt:1"), None);

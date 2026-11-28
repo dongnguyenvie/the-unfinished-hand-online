@@ -17,6 +17,7 @@ use rb_sim_netcode::{
 use rb_sim_world::zone::systems::arena::ArenaPhase;
 use rb_sim_world::zone::systems::pvp::vendetta_code;
 use rb_sim_world::zone::systems::quests::WarReport;
+use rb_sim_world::zone::systems::rift;
 use rb_sim_world::zone::systems::trade::TradeCommit;
 use rb_sim_world::zone::systems::zones::{entry_point, walkable_near};
 use rb_sim_world::zone::{
@@ -38,6 +39,7 @@ use crate::zone::record::{
     SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl, TransferTicket,
     TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
 };
+use crate::zone::rift_roll::RiftRoll;
 
 /// Inputs drained per session per tick.
 const DRAIN_MAX: usize = 64;
@@ -160,6 +162,8 @@ pub struct ZoneRoom {
     roster: Option<ArenaRoster>,
     played: [[u8; 16]; ARENA_PLAYERS],
     ended: Option<u32>,
+    /// A rift instance's roll (§14.3).
+    rift: Option<RiftRoll>,
     world: ZoneWorld,
     timeline: Arc<TickTimeline>,
     slots: Vec<Slot>,
@@ -268,6 +272,7 @@ impl ZoneRoom {
             roster: cfg.arena,
             played: [[0; 16]; ARENA_PLAYERS],
             ended: None,
+            rift: zone.rift.map(RiftRoll::new),
             world,
             timeline,
             slots: (0..slots).map(|_| Slot::free()).collect(),
@@ -498,6 +503,11 @@ impl ZoneRoom {
         s.pending_transfer = None;
         if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
             *b = i as u16;
+        }
+        if let Some(roll) = self.rift.as_mut()
+            && let Some(rec) = self.slots[i].record.as_deref()
+        {
+            roll.joined(cid, rec.sheet.class_id);
         }
         // A new avatar in the world slot: clients drop what they held of the last one.
         self.frame.bump_avatar(avatar);
@@ -760,6 +770,9 @@ impl ZoneRoom {
         self.actions.clear();
         self.world.apply(&self.cmds);
         self.world.tick();
+
+        // 2b. A rift's result, before anyone leaves on this tick (§14.3).
+        self.watch_rift();
 
         // 3. Trade commits: both characters save as one pair, before any other save of theirs.
         for k in 0..self.world.trade_commits().len() {
@@ -1070,6 +1083,35 @@ impl ZoneRoom {
         }) {
             self.war_sent = war.version;
             self.war_tick = t;
+        }
+    }
+
+    /// Ends the rift's roll when the guardian is dead, and sends a result that is due (a full
+    /// effect queue retries next tick).
+    fn watch_rift(&mut self) {
+        let Some(roll) = self.rift.as_mut() else {
+            return;
+        };
+        let slots = &self.slots;
+        if let Some(status) = rift::status(&self.world) {
+            roll.watch(&status, |cid| {
+                slots
+                    .iter()
+                    .any(|s| s.state == SlotState::Live && s.character() == Some(*cid))
+            });
+        }
+        self.send_rift();
+    }
+
+    fn send_rift(&mut self) {
+        let Some(roll) = self.rift.as_mut() else {
+            return;
+        };
+        if let Some(out) = roll.due()
+            && self.effects.len() < EFFECTS
+            && self.effects.push(ZoneEffect::RiftResult(out))
+        {
+            roll.sent();
         }
     }
 
@@ -1991,6 +2033,13 @@ impl ZoneRoom {
             let t = self.tick();
             self.send_war(war, t);
         }
+        // A rift that closes before its guardian died is a failed run.
+        if let Some(roll) = self.rift.as_mut()
+            && let Some(status) = rift::status(&self.world)
+        {
+            roll.closing(&status);
+        }
+        self.send_rift();
         self.sync_zone_state();
         self.state_seq += 1;
         self.effects.push(ZoneEffect::ZoneStateSave {

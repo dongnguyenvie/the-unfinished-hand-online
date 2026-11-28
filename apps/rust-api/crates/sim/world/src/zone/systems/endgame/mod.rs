@@ -1,5 +1,6 @@
 //! Endgame (`docs/specs/mmo.md` §14): the instance's world tier and the town statue that changes
-//! it, dungeon keys and their affixes ([`keys`]), world bosses and boss lairs ([`bosses`]).
+//! it, dungeon keys and their affixes ([`keys`]), world bosses and boss lairs ([`bosses`]) and
+//! the requests that open a rift ([`super::rift`]).
 //! The numbers are content (`tiers.json`, `keys.json`, `bosses.json`). Heap-free after
 //! [`EndgameState::new`].
 
@@ -13,7 +14,7 @@ use rb_sim_math::len2;
 
 use crate::rpg::items::WorldTier;
 use crate::zone::state::NONE;
-use crate::zone::systems::{quests, zones};
+use crate::zone::systems::{quests, rift, zones};
 use crate::zone::terrain::ZoneAreaKind;
 use crate::zone::world::{ZoneKind, ZoneWorld};
 
@@ -29,6 +30,9 @@ pub enum EndgameOp {
     UseKey(u8),
     /// Summon the lair boss of `bosses.json` row `.0` (§5.2).
     Summon(u16),
+    /// Open a rift at the town's obelisk (§14.3): [`rift::OPEN_NORMAL`] with a rift key,
+    /// [`rift::OPEN_KEYSTONE`] with the keystone.
+    OpenRift(u8),
 }
 
 /// [`EndgameOp::UseKey`] with no slot.
@@ -130,6 +134,16 @@ pub(crate) fn allowed_tier(w: &ZoneWorld, a: usize) -> u8 {
     met.max(w.quests.logs[a].tier_unlocked.min(TIERS)).max(1)
 }
 
+/// The highest world tier the avatar in `slot` may pick, 1 for an empty slot.
+pub fn tier_open(w: &ZoneWorld, slot: u16) -> u8 {
+    let a = usize::from(slot);
+    if w.avatars.used.get(a).copied().unwrap_or(false) {
+        allowed_tier(w, a)
+    } else {
+        1
+    }
+}
+
 /// Avatar `a` stands in a town's safe area, where the tier statue and the lair summons are.
 pub(crate) fn in_town(w: &ZoneWorld, a: usize) -> bool {
     if w.cfg.kind != ZoneKind::Overworld {
@@ -154,6 +168,7 @@ pub(crate) fn run_op(w: &mut ZoneWorld, a: usize) {
         EndgameOp::Tier(tier) => change_tier(w, a, tier),
         EndgameOp::UseKey(slot) => keys::arm(w, a, slot),
         EndgameOp::Summon(boss) => bosses::summon(w, a, boss),
+        EndgameOp::OpenRift(how) => rift::open(w, a, how),
     }
 }
 
@@ -207,6 +222,9 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
             h.u32(u32::from(p.armed_key));
         }
         let log = &w.quests.logs[a];
+        if log.keystone != 0 {
+            h.u32(u32::from(log.keystone));
+        }
         for k in log.keys.slots.iter().filter(|k| k.count > 0) {
             h.u32(u32::from(k.theme) | u32::from(k.count) << 8 | u32::from(k.affixes) << 16);
         }

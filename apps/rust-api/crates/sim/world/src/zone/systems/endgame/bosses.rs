@@ -277,7 +277,8 @@ fn scale_crowds(w: &mut ZoneWorld) {
     }
 }
 
-fn roster(db: &'static ContentDb, theme: u8) -> Option<&'static DelveRoster> {
+/// The monsters of a dungeon of `theme`.
+pub(crate) fn roster(db: &'static ContentDb, theme: u8) -> Option<&'static DelveRoster> {
     db.monster_rules.delves.iter().find(|d| d.theme == theme)
 }
 

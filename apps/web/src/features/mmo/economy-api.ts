@@ -52,7 +52,7 @@ export class EconomyApi {
   ) {}
 
   async market(filter: MarketFilter = {}): Promise<ListingView[]> {
-    const q = new URLSearchParams({ realm: String(this.realm()), limit: '50' });
+    const q = new URLSearchParams({ realm: String(this.realm()), limit: '100' });
     if (filter.rarity !== undefined) q.set('rarity', String(filter.rarity));
     if (filter.sort) q.set('sort', filter.sort);
     const res = await this.api.call<{ listings: ListingView[] }>('GET', `/mmo/market?${q.toString()}`);

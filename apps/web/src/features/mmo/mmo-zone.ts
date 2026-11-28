@@ -43,7 +43,9 @@ import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
 import type { Economy } from './economy';
+import { QUEST_CODE, type Endgame } from './endgame';
 import { ZEV, type Social } from './social';
+import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -62,6 +64,7 @@ const ZEV_XP = 5;
 const ZEV_LEVEL_UP = 6;
 const ZEV_AVATAR_DIED = 7;
 const ZEV_AVATAR_RESPAWNED = 8;
+const ZEV_QUEST = 29;
 const ZEV_TRANSFER_REFUSED = 30;
 const ZEV_SKILL_CAST = 32;
 const ZEV_EVADE = 33;
@@ -179,6 +182,7 @@ export interface MmoZoneOptions {
   plateRoot: HTMLElement;
   social: Social;
   economy: Economy;
+  endgame: Endgame;
   content: ContentText;
   ticket: ZoneTicket;
   heroName: string;
@@ -197,10 +201,16 @@ export interface MmoZoneHandle {
   probe(): object;
   /** The same as clicking the town folk in slot `slot` (headless runs). */
   touch(slot: number): void;
+  /** Sends a raw zone action (headless runs). */
+  send(action: ZoneAction): void;
+  /** Walks the hero to (x, z) (headless runs). */
+  moveTo(x: number, z: number): void;
+  /** Where the hero stands (world x, z). */
+  where(): { x: number; z: number };
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
-  const { canvas, view, plates, content: contentText, ticket, social, economy } = opts;
+  const { canvas, view, plates, content: contentText, ticket, social, economy, endgame } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
   const slots: (PencilEntity | null)[] = new Array(2240).fill(null);
   const slotGen = new Int16Array(2240).fill(-1);
@@ -365,6 +375,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     currentTick = w[ZONE_OWNER.TICK] ?? 0;
     social.onOwner(w);
     economy.setGold(w[ZONE_OWNER.GOLD] ?? 0);
+    endgame.onOwner(w, serverTickHz);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
@@ -439,8 +450,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         }
         scene.fade = 0.2;
         fadeGoal = 1;
+      } else if (kind === ZEV_QUEST) {
+        // Quest events carry their code in `value`; `a` and `b` depend on it, `other` is a quest or event id.
+        if (value === QUEST_CODE.bossWarn) endgame.onBossWarning(a, b);
+        else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other === 1, a, b);
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
+      } else if (kind === ZEV_OP_RESULT && actor === ownId && flags !== 0) {
+        const line = opRejectLine(flags);
+        if (line) showToast(line, '', 3);
       } else if (kind === ZEV_EVADE) {
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
@@ -474,6 +492,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     engine?.sendZoneAction(action);
   };
   economy.bind({ send: sendAction, npcDef: (slot) => slotDefs[slot] ?? -1, npcName: (slot) => slotNames[slot] ?? '' });
+  endgame.bind(sendAction);
   social.bind({ send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId }, serverTickHz);
 
   const useSlot = (i: number): void => {
@@ -543,6 +562,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           sendAction({ kind: 'target', entity: s, generation: gen, pursue: !player });
           return;
         }
+      }
+    }
+    if (!repeatHold) {
+      // The town's tier statue and rift obelisk open their sheets.
+      const mark = view.pickLandmark(mx, my, scene.player.x, scene.player.z);
+      if (mark) {
+        endgame.open(mark === 'tier_statue' ? 'tier' : 'rift');
+        return;
       }
     }
     const ground = view.pickGround(mx, my);
@@ -923,6 +950,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       economy.dispose();
+      endgame.dispose();
       avatarPlates.dispose();
       engine?.dispose();
     },
@@ -930,6 +958,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sendAction({ kind: 'interact', entity: slot });
       economy.openNpc(slot);
     },
+    send: (action) => sendAction(action),
+    moveTo: (x, z) => sendAction({ kind: 'moveTo', x, z }),
+    where: () => ({ x: scene.player.x, z: scene.player.z }),
     probe: () => ({
       tier: engine?.tier ?? '',
       netState,

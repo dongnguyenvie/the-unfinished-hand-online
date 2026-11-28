@@ -25,10 +25,12 @@ pub enum GoldReason {
     Vendetta,
     /// Gold dropped at a death (out) and picked up again (in).
     Satchel,
+    /// Rift rewards (§14.3).
+    Rift,
 }
 
 impl GoldReason {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Loot,
         Self::Quest,
         Self::VendorSell,
@@ -40,6 +42,7 @@ impl GoldReason {
         Self::Respec,
         Self::Vendetta,
         Self::Satchel,
+        Self::Rift,
     ];
 
     /// `character_ledger.ref` and `economy_daily.reason`.
@@ -56,6 +59,7 @@ impl GoldReason {
             Self::Respec => "respec",
             Self::Vendetta => "vendetta",
             Self::Satchel => "satchel",
+            Self::Rift => "rift",
         }
     }
 }

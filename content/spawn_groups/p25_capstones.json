@@ -1,0 +1,33 @@
+[
+  {
+    "id": "rasp_scrapers",
+    "members": [{ "who": { "monster": { "monster": "frame_hanger" } }, "count": 2 }],
+    "spread": 4
+  },
+  {
+    "id": "mother_rasp_court",
+    "members": [
+      { "who": { "monster": { "monster": "mother_rasp", "rank": "boss", "level": 2 } }, "count": 1 },
+      { "who": { "monster": { "monster": "frame_hanger" } }, "count": 2 }
+    ],
+    "spread": 5
+  },
+  {
+    "id": "gutter_silt",
+    "members": [
+      { "who": { "monster": { "monster": "inkblot" } }, "count": 10 },
+      { "who": { "monster": { "monster": "inkblot", "rank": "elite" } }, "count": 2 }
+    ],
+    "spread": 9
+  },
+  {
+    "id": "gutter_blots",
+    "members": [{ "who": { "monster": { "monster": "inkblot" } }, "count": 3 }],
+    "spread": 5
+  },
+  {
+    "id": "gutter_pumice_stone",
+    "members": [{ "who": { "monster": { "monster": "gutter_pumice", "rank": "boss", "level": 3 } }, "count": 1 }],
+    "spread": 0
+  }
+]

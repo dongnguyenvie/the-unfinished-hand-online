@@ -1,0 +1,31 @@
+{
+  "unlock_tier": 3,
+  "tier": 3,
+  "time_limit_s": 900,
+  "max_s": 1800,
+  "close_s": 60,
+  "level_factor": 1.17,
+  "hall_pack": 7,
+  "elite_chance": 0.22,
+  "elite_points": 4,
+  "need_share": 0.75,
+  "gain": [
+    { "left_s": 0, "levels": 1 },
+    { "left_s": 180, "levels": 2 },
+    { "left_s": 300, "levels": 3 },
+    { "left_s": 420, "levels": 4 },
+    { "left_s": 540, "levels": 5 }
+  ],
+  "key_material": "rift_key",
+  "key_elite": 0.02,
+  "key_boss": 0.25,
+  "rewards": {
+    "gold": 400,
+    "gold_per_level": 40,
+    "gems": 2,
+    "gem_upgrades": 3,
+    "upgrade_chance": 0.6,
+    "legendary_chance": 0.1,
+    "legendary_per_level": 0.006
+  }
+}

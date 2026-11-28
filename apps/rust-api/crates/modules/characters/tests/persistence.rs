@@ -124,6 +124,16 @@ impl Rig {
         }
     }
 
+    /// Moves a new character and its starter items to another realm.
+    async fn move_to_realm(&self, id: Uuid, realm: u16) {
+        for sql in [
+            format!("UPDATE characters SET realm = {realm} WHERE id = $1::uuid"),
+            format!("UPDATE items SET realm = {realm} WHERE owner_id = $1::uuid"),
+        ] {
+            rb_kernel_testkit::exec(&self.db, &sql, &[(&id.to_string()).into()]).await;
+        }
+    }
+
     async fn i64(&self, sql: &str, id: Uuid) -> i64 {
         rb_kernel_testkit::fetch_i64(&self.db, sql, &[(&id.to_string()).into()]).await
     }
@@ -1055,4 +1065,111 @@ async fn an_arena_result_rates_each_character_once() {
     );
     // Another bracket is another rating.
     assert_eq!(rig.cases.arena_rating(a, 2).await.unwrap(), None);
+}
+
+/// A rift run's result (mmo.md §14.3, §14.6, P25): a keystone cleared in time writes a ladder
+/// entry once, the board keeps each character's best and lists best first, and other runs are
+/// only recorded.
+#[tokio::test]
+async fn a_rift_run_writes_ladder_entries_best_first() {
+    use rb_game_ticket::mmo::{RiftMemberDto, RiftResultDto};
+    use rb_mod_characters::domain::Board;
+    let Some(rig) = Rig::new().await else { return };
+    // A realm of the test's own: boards are per realm and the database is shared.
+    let realm = (Uuid::new_v4().as_u128() % 15_000) as u16 + 1000;
+    let (a, b, c) = (rig.warden().await, rig.warden().await, rig.warden().await);
+    for id in [a, b, c] {
+        rig.move_to_realm(id, realm).await;
+    }
+    let result = |who: &[Uuid], level: u8, time_ms: u32, success: bool| RiftResultDto {
+        instance: Uuid::now_v7().hyphenated().to_string(),
+        realm,
+        level,
+        time_ms,
+        success,
+        members: who
+            .iter()
+            .map(|id| RiftMemberDto {
+                character_id: id.hyphenated().to_string(),
+                class: "warden".to_owned(),
+            })
+            .collect(),
+        present: who.iter().map(|id| id.hyphenated().to_string()).collect(),
+    };
+    let apply = async |r: &RiftResultDto| rig.cases.apply_rift_result(r).await.unwrap();
+    let entries = async |id: Uuid| {
+        rig.i64(
+            "SELECT count(*) FROM ladder_entries WHERE character_id = $1::uuid",
+            id,
+        )
+        .await
+    };
+
+    // A normal rift and a late keystone are recorded and rank nobody.
+    assert!(apply(&result(&[a], 0, 100_000, true)).await);
+    assert!(apply(&result(&[a], 9, 950_000, false)).await);
+    assert_eq!(entries(a).await, 0);
+
+    let first = result(&[a], 3, 600_000, true);
+    assert!(apply(&first).await);
+    assert!(!apply(&first).await, "the job may run again");
+    assert_eq!(entries(a).await, 1);
+    assert!(apply(&result(&[b], 5, 800_000, true)).await);
+    assert!(apply(&result(&[c], 5, 500_000, true)).await);
+    // Only a better run replaces a character's entry: a lower level never, a faster one does.
+    assert!(apply(&result(&[a], 2, 100_000, true)).await);
+    assert!(apply(&result(&[a], 3, 700_000, true)).await);
+    assert!(apply(&result(&[a], 3, 400_000, true)).await);
+    assert!(apply(&result(&[a, b], 7, 300_000, true)).await);
+
+    let board = async |board, class| {
+        rig.cases
+            .ladder(realm, board, class)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| (r.character_id, r.score, r.time_ms))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        board(Board::RiftSolo, None).await,
+        [
+            (c, 5, Some(500_000)),
+            (b, 5, Some(800_000)),
+            (a, 3, Some(400_000)),
+        ]
+    );
+    assert_eq!(board(Board::RiftSolo, Some("warden")).await.len(), 3);
+    assert!(board(Board::RiftSolo, Some("hexer")).await.is_empty());
+    let party = board(Board::RiftParty, None).await;
+    assert_eq!(party.len(), 2, "{party:?}");
+    assert!(party.iter().all(|r| (r.1, r.2) == (7, Some(300_000))));
+    assert!(board(Board::LevelRace, None).await.is_empty());
+}
+
+/// A save that reaches the level cap enters the level race once, and a mastery level moves the
+/// mastery board (mmo.md §14.6, P25).
+#[tokio::test]
+async fn saves_enter_the_level_race_and_the_mastery_board() {
+    use rb_mod_characters::domain::Board;
+    let Some(rig) = Rig::new().await else { return };
+    let realm = (Uuid::new_v4().as_u128() % 15_000) as u16 + 16_000;
+    let id = rig.warden().await;
+    rig.move_to_realm(id, realm).await;
+    let (epoch, _) = rig.lease(id, None).await;
+    for (seq, level, mastery) in [(1, 98, 0), (2, 99, 0), (3, 99, 4), (4, 99, 4)] {
+        let mut save = rig.save(id, epoch, seq).await;
+        save.state.level = level;
+        save.state.mastery_level = mastery;
+        assert_eq!(
+            rig.cases.apply_save(&save).await.unwrap(),
+            SaveOutcome::Applied,
+            "save {seq}"
+        );
+    }
+    for (board, score) in [(Board::LevelRace, 99), (Board::Mastery, 4)] {
+        let rows = rig.cases.ladder(realm, board, None).await.unwrap();
+        assert_eq!(rows.len(), 1, "{board:?}");
+        assert_eq!((rows[0].character_id, rows[0].score), (id, score));
+    }
 }
