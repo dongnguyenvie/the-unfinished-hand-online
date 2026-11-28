@@ -574,9 +574,170 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use rb_sim_content::Content;
     use rb_sim_content::endgame::{RiftGain, RiftRules};
+    use rb_sim_content::ids::ClassId;
+    use rb_sim_rng::Pcg32;
 
-    use super::keystone_gain;
+    use super::{RiftPhase, keystone_gain, status};
+    use crate::rpg::build::CharacterSheet;
+    use crate::zone::systems::quests::{QuestLog, quest_code};
+    use crate::zone::systems::zones::{ZoneEntry, entry_point, walkable_near};
+    use crate::zone::terrain::{DungeonTheme, ZoneTerrain};
+    use crate::zone::world::{ZoneConfig, ZoneWorld};
+    use crate::zone::{ZoneCommand, ZoneCommandKind, ZoneEventKind};
+
+    fn content() -> &'static Content {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../content/gen/content.bin"
+        );
+        let bytes = std::fs::read(path).unwrap();
+        Box::leak(Box::new(Content::decode(&bytes).unwrap()))
+    }
+
+    /// A rift instance of keystone `level` with one player who holds `keystone`.
+    fn rift(content: &'static Content, level: u8, keystone: u8) -> (ZoneWorld, u16) {
+        let cfg = ZoneConfig {
+            rift: Some(level),
+            world_tier: content.db.rifts.tier,
+            ..ZoneConfig::dungeon(9)
+        };
+        let terrain = ZoneTerrain::generate_dungeon(9, DungeonTheme::from_u8(0));
+        let start = entry_point(&terrain, ZoneEntry::Start, u16::MAX);
+        let mut w = ZoneWorld::new(cfg, &content.db, terrain).unwrap();
+        let class = ClassId(content.db.classes.find("warden").unwrap() as u16);
+        let mut uid = 1;
+        let mut s =
+            CharacterSheet::new_starter(&content.db, class, &mut Pcg32::new(5, 1), &mut uid);
+        s.level = 99;
+        let a = w.join_avatar(&s, start.0, start.1).unwrap();
+        let mut log = QuestLog::new();
+        log.keystone = keystone;
+        w.set_quests(a, &log);
+        (w, a)
+    }
+
+    /// What a fight to the guardian's death saw.
+    #[derive(Default)]
+    struct Fight {
+        /// The progress bar when the guardian came, and while it filled.
+        bars: Vec<u8>,
+        guardian_seen: bool,
+        /// The own `RIFT` quest event: `(in time, keystone)`.
+        told: Option<(u16, u16)>,
+    }
+
+    /// Plays the rift with the real fight: the player is moved beside one monster after another
+    /// and strikes it. Monsters are left with 1 HP and no barrier, and the player is kept
+    /// whole, so that a starter's gear wins.
+    fn fight(w: &mut ZoneWorld, a: u16, late: bool) -> Fight {
+        let i = usize::from(a);
+        let mut seen = Fight::default();
+        let mut aged = false;
+        for _ in 0..40_000 {
+            let phase = status(w).unwrap().phase;
+            if phase == RiftPhase::Cleared {
+                return seen;
+            }
+            seen.guardian_seen |= phase == RiftPhase::Guardian;
+            if late && !aged && phase == RiftPhase::Guardian {
+                // The clock runs past the limit.
+                w.tick += super::ticks(w, w.db.rifts.time_limit_s) + 1;
+                aged = true;
+            }
+            let guardian = w.rift.guardian;
+            let target = (0..w.monsters.used.len())
+                .filter(|&m| w.monsters.used[m] && !w.monsters.life[m].dead)
+                .max_by_key(|&m| guardian.is_some_and(|g| usize::from(g.slot) == m));
+            w.avatars.life[i].hp = w.avatars.life[i].max_hp;
+            if let Some(m) = target {
+                w.monsters.life[m].hp = w.monsters.life[m].hp.min(1.0);
+                w.monsters.life[m].barrier = 0.0;
+                let p = w.monsters.pos[m];
+                let mv = w.avatars.mv[i];
+                if rb_sim_math::len2(mv.x - p.x, mv.z - p.z) > 4.0 {
+                    let (x, z) = walkable_near(&w.terrain, p.x + 1.0, p.z);
+                    w.gm_teleport(a, x, z);
+                }
+                if let Some(r) = w.monster_ref(m as u16) {
+                    w.apply(&[ZoneCommand {
+                        avatar: a,
+                        kind: ZoneCommandKind::Target {
+                            target: Some(r),
+                            pursue: true,
+                        },
+                    }]);
+                }
+            }
+            w.tick();
+            let s = status(w).unwrap();
+            if seen.bars.last() != Some(&s.percent) {
+                seen.bars.push(s.percent);
+            }
+            for e in w.events() {
+                if e.kind == ZoneEventKind::Quest
+                    && e.actor == a
+                    && e.value == u32::from(quest_code::RIFT)
+                {
+                    seen.told = Some((e.other, e.a as u16));
+                }
+            }
+        }
+        panic!("the guardian did not fall: {:?}", status(w));
+    }
+
+    /// §14.3: kills fill the bar, the full bar brings the guardian, and its death in time pays
+    /// gold and raises the keystone by what the time left is worth.
+    #[test]
+    fn a_run_to_the_guardians_death_pays_and_raises_the_keystone() {
+        let content = content();
+        let rules = &content.db.rifts;
+        // The keystone of 3 dropped to 2 when it opened this rift.
+        let (mut w, a) = rift(content, 3, 2);
+        assert_eq!(status(&w).unwrap().phase, RiftPhase::Waiting);
+        let gold = w.goods[usize::from(a)].gold;
+        let seen = fight(&mut w, a, false);
+
+        assert!(seen.guardian_seen);
+        assert!(
+            seen.bars.windows(2).all(|b| b[0] <= b[1]),
+            "the bar only fills: {:?}",
+            seen.bars
+        );
+        assert!(seen.bars.len() > 2, "{:?}", seen.bars);
+        let s = status(&w).unwrap();
+        assert_eq!((s.level, s.percent, s.in_time), (3, 100, true));
+        assert!(s.run_ms > 0 && s.run_ms < u32::from(rules.time_limit_s) * 1000);
+        // Cleared with all but a few seconds left: the biggest step.
+        let left = u32::from(rules.time_limit_s) - s.run_ms / 1000;
+        let raised = 3 + keystone_gain(rules, left);
+        assert!(raised > 4, "a fast clear is worth several levels");
+        assert_eq!(w.quests.logs[usize::from(a)].keystone, raised);
+        assert_eq!(seen.told, Some((1, u16::from(raised))));
+        let reward = rules.rewards.gold + rules.rewards.gold_per_level * 3;
+        assert!(w.goods[usize::from(a)].gold >= gold + reward);
+        // The instance closes soon after.
+        assert!(s.end_tick <= w.tick + super::ticks(&w, rules.close_s));
+    }
+
+    /// §14.3: a clear over the time limit raises no keystone and says so; a normal rift cleared
+    /// in time gives the first keystone, and never takes a better one away.
+    #[test]
+    fn the_clock_and_the_kind_of_rift_decide_the_keystone() {
+        let content = content();
+        let (mut w, a) = rift(content, 3, 2);
+        let seen = fight(&mut w, a, true);
+        assert!(!status(&w).unwrap().in_time);
+        assert_eq!(w.quests.logs[usize::from(a)].keystone, 2);
+        assert_eq!(seen.told, Some((0, 2)));
+
+        for (had, has) in [(0, 1), (7, 7)] {
+            let (mut w, a) = rift(content, 0, had);
+            fight(&mut w, a, false);
+            assert_eq!(w.quests.logs[usize::from(a)].keystone, has);
+        }
+    }
 
     #[test]
     fn the_time_left_sets_the_keystone_gain() {

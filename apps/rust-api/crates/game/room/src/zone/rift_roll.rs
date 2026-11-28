@@ -108,3 +108,69 @@ impl RiftRoll {
         self.state = State::Sent;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn status(phase: RiftPhase, in_time: bool, run_ms: u32) -> RiftStatus {
+        RiftStatus {
+            level: 4,
+            phase,
+            percent: 0,
+            end_tick: 0,
+            in_time,
+            run_ms,
+        }
+    }
+
+    /// A run to the guardian's death tells the ladders once: everyone who was ever in, and who
+    /// of them saw it fall.
+    #[test]
+    fn the_guardians_death_makes_one_result() {
+        let mut roll = RiftRoll::new(4);
+        roll.joined([1; 16], ClassId(0));
+        roll.joined([2; 16], ClassId(1));
+        // A reconnect is not a second member.
+        roll.joined([1; 16], ClassId(0));
+        roll.watch(&status(RiftPhase::Guardian, false, 50_000), |_| true);
+        assert_eq!(roll.due(), None);
+
+        // The second left before the end.
+        roll.watch(&status(RiftPhase::Cleared, true, 61_000), |id| id[0] == 1);
+        let out = roll.due().unwrap();
+        assert_eq!((out.level, out.time_ms, out.success), (4, 61_000, true));
+        assert_eq!(
+            out.members(),
+            [([1; 16], ClassId(0)), ([2; 16], ClassId(1))]
+        );
+        assert_eq!(out.present, 0b01);
+
+        roll.sent();
+        roll.joined([3; 16], ClassId(0));
+        roll.watch(&status(RiftPhase::Cleared, true, 99_000), |_| true);
+        roll.closing(&status(RiftPhase::Cleared, true, 99_000));
+        assert_eq!(roll.due(), None, "one result per instance");
+    }
+
+    /// A room that closes on a running rift reports a failed run; one whose clock never started,
+    /// or that nobody entered, reports nothing.
+    #[test]
+    fn a_room_that_closes_early_reports_a_failed_run() {
+        let mut roll = RiftRoll::new(4);
+        roll.joined([1; 16], ClassId(0));
+        roll.closing(&status(RiftPhase::Waiting, false, 0));
+        assert_eq!(roll.due(), None);
+        roll.closing(&status(RiftPhase::Running, false, 1_800_000));
+        let out = roll.due().unwrap();
+        assert_eq!(
+            (out.success, out.time_ms, out.present),
+            (false, 1_800_000, 0)
+        );
+
+        let mut empty = RiftRoll::new(0);
+        empty.closing(&status(RiftPhase::Running, false, 10));
+        assert_eq!(empty.due(), None);
+    }
+}

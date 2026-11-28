@@ -1,5 +1,8 @@
 //! MMO-lite zone world modules (`docs/specs/mmo.md` §5, §8).
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod capstone_tests;
 pub mod state;
 pub mod systems;
 pub mod terrain;
