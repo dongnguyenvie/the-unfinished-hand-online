@@ -18,7 +18,7 @@ const DAY_MS: u64 = DAY_SECONDS * 1000;
 /// One world hour in real seconds.
 const HOUR_MS: u64 = DAY_MS / 24;
 /// Night is "dark" past this factor (`night() > 0.5`).
-const DARK: f32 = 0.5;
+pub(crate) const DARK: f32 = 0.5;
 
 /// The gold an avatar dropped where it fell (`journey.satchel`).
 #[derive(Clone, Copy, PartialEq, Debug)]

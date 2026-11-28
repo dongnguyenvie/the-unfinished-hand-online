@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rb_sim_content::combat::Effect;
-use rb_sim_content::common::{BaseSlot, ItemKind};
+use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution};
 use rb_sim_content::ids::{Kind, QuestId};
@@ -13,7 +13,9 @@ use rb_sim_content::quests::{
     MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_ZONE_EVENTS, Next, Objective, QuestDef, QuestKind,
     Repeat, Reward,
 };
-use rb_sim_content::world::FlagScope;
+use rb_sim_content::world::{
+    FlagScope, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
+};
 use rb_sim_content::{ContentDb, Keyed};
 
 use crate::load::Loaded;
@@ -50,6 +52,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     texts(&mut cx);
     classes(&mut cx);
     progression(&mut cx);
+    spot_rules(&mut cx);
     spots(&mut cx);
     vendors(&mut cx);
     mastery(&mut cx);
@@ -145,6 +148,52 @@ const ZONE_SIDE: f32 = 1024.0;
 /// The tonic tiers the sim knows (`POTION_TIERS`).
 const POTION_TIERS: usize = 5;
 
+/// The pool the sim's `MAX_MONSTERS` gives a zone.
+const MONSTER_POOL: u16 = 768;
+
+/// `spot_rules.json`: what the spot system can hold and chances that add up.
+fn spot_rules(cx: &mut Ctx) {
+    let r: SpotRules = cx.db.spot_rules;
+    let chance = |c: f32| (0.0..=1.0).contains(&c);
+    let checks = [
+        (
+            r.active_radius > 0.0 && r.despawn_radius > r.active_radius,
+            "0 < active_radius < despawn_radius",
+        ),
+        (
+            r.party_step >= 0.0 && r.party_max >= 1.0,
+            "party_step is not negative and party_max is at least 1",
+        ),
+        (
+            (1..=MONSTER_POOL).contains(&r.channel_cap),
+            "channel_cap is 1..=768",
+        ),
+        (
+            chance(r.elite_chance)
+                && chance(r.elite_night_bonus)
+                && chance(r.champion_chance)
+                && chance(r.champion_chance + r.elite_chance + r.elite_night_bonus),
+            "the elite and champion chances are not negative and add up to at most 1",
+        ),
+        (
+            (2..=MAX_SPOT_PACK_SIZE).contains(&usize::from(r.champion_size)),
+            "champion_size is 2..=8",
+        ),
+        (
+            r.party_margin >= 0.0
+                && r.pack_spread >= 0.0
+                && r.spawn_clearance >= 0.0
+                && r.ambient_margin >= 0.0,
+            "distances are not negative",
+        ),
+    ];
+    for (ok, msg) in checks {
+        if !ok {
+            cx.errs.push(format!("content/spot_rules.json: {msg}"));
+        }
+    }
+}
+
 /// Training spots (mmo.md §13.2): sane packs inside their zone, and 4–8 per placed zone that
 /// cover its band by day.
 fn spots(cx: &mut Ctx) {
@@ -163,9 +212,13 @@ fn spots(cx: &mut Ctx) {
             );
         }
         if s.pack.is_empty()
-            || s.pack.iter().any(|m| m.weight == 0)
+            || s.pack
+                .iter()
+                .any(|m| m.weight == 0 || m.rank == MonsterRank::Boss)
             || s.pack_size[0] == 0
             || s.pack_size[0] > s.pack_size[1]
+            || usize::from(s.pack_size[1]) > MAX_SPOT_PACK_SIZE
+            || u16::from(s.pack_size[1]) > db.spot_rules.channel_cap
             || s.packs == 0
         {
             cx.err(
@@ -173,6 +226,14 @@ fn spots(cx: &mut Ctx) {
                 i,
                 &s.key,
                 "needs weighted monsters, a pack size and packs",
+            );
+        }
+        if f32::from(s.packs) * db.spot_rules.party_max > MAX_SPOT_PACKS as f32 {
+            cx.err(
+                Kind::Spot,
+                i,
+                &s.key,
+                format!("packs × spot_rules.party_max is at most {MAX_SPOT_PACKS}"),
             );
         }
         if !(20..=40).contains(&s.respawn_s) {
@@ -196,12 +257,12 @@ fn spots(cx: &mut Ctx) {
         }
         let here = || db.spots.rows().iter().filter(|s| s.zone.index() == z);
         let n = here().count();
-        if !(4..=8).contains(&n) {
+        if !(4..=MAX_ZONE_SPOTS).contains(&n) {
             cx.err(
                 Kind::Zone,
                 z,
                 &zone.key,
-                format!("has {n} training spots, needs 4..=8"),
+                format!("has {n} training spots, needs 4..={MAX_ZONE_SPOTS}"),
             );
         }
         let gap = (zone.band[0]..=zone.band[1])

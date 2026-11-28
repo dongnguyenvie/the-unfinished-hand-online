@@ -5,7 +5,8 @@
 //! fast a hero kills is a model, not a simulated fight: a solo hero of the monster's level, with
 //! gear that keeps up, gets through [`BASE_HP_PER_MIN`] of the monsters' unscaled `hp` a minute,
 //! walking between packs included. No rested xp, party, night or xp gear. A change to the xp
-//! curve, a monster's `xp` or `hp`, a spot's pack or `xp_scale.json` moves the numbers here.
+//! curve, a monster's `xp` or `hp`, a spot's pack, the day-time elite and champion chances of
+//! `spot_rules.json` or `xp_scale.json` moves the numbers here.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -95,21 +96,39 @@ impl Rewards {
 /// `(kills a minute, minutes a level)` of a hero of `level` killing the packs of `spot`.
 fn pace(rewards: &mut Rewards, spot: &SpotDef, level: u8) -> (f64, f64) {
     let (mut weight, mut hp, mut xp) = (0.0, 0.0, 0.0);
+    // The share of a spot's monsters that `spot_rules.json` promotes to elites by day. A
+    // champion's followers also take the leader's kind, which keeps the expected mix.
+    let rules = db().spot_rules;
+    let size = f64::from(spot.pack_size[0] + spot.pack_size[1]) / 2.0;
+    let promoted = if level >= rules.elite_min_level {
+        (f64::from(rules.elite_chance)
+            + f64::from(rules.champion_chance) * f64::from(rules.champion_size))
+            / size
+    } else {
+        0.0
+    };
     for m in &spot.pack {
         let def = db().monsters.get(m.monster.index()).unwrap();
-        let rank_hp = db()
-            .monster_rules
-            .ranks
-            .iter()
-            .find(|r| r.rank == m.rank)
-            .map_or(1.0, |r| f64::from(r.hp));
-        let reward = rewards.xp(m.monster, m.rank, level);
-        // As `grant_kill` rounds it.
-        let gained = (reward as f32 * xp_factor(level, level)).round().max(1.0);
-        let w = f64::from(m.weight);
-        weight += w;
-        hp += w * f64::from(def.hp) * rank_hp;
-        xp += w * f64::from(gained);
+        let shares = if m.rank == MonsterRank::Normal {
+            [(m.rank, 1.0 - promoted), (MonsterRank::Elite, promoted)]
+        } else {
+            [(m.rank, 1.0), (m.rank, 0.0)]
+        };
+        for (rank, share) in shares {
+            let rank_hp = db()
+                .monster_rules
+                .ranks
+                .iter()
+                .find(|r| r.rank == rank)
+                .map_or(1.0, |r| f64::from(r.hp));
+            let reward = rewards.xp(m.monster, rank, level);
+            // As `grant_kill` rounds it.
+            let gained = (reward as f32 * xp_factor(level, level)).round().max(1.0);
+            let w = f64::from(m.weight) * share;
+            weight += w;
+            hp += w * f64::from(def.hp) * rank_hp;
+            xp += w * f64::from(gained);
+        }
     }
     let kills = BASE_HP_PER_MIN / (hp / weight);
     let need = f64::from(db().progression.xp_to_next(level));

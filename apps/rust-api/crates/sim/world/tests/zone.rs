@@ -507,3 +507,48 @@ fn apply_and_tick_do_not_allocate() {
         "the measured ticks had fights: {seen:?}"
     );
 }
+
+#[test]
+fn filling_and_respawning_training_spots_does_not_allocate() {
+    let hearthmere = db()
+        .spots
+        .rows()
+        .iter()
+        .find(|s| s.key == "commons_hedges")
+        .unwrap();
+    let [x, z] = hearthmere.at;
+    let mut cfg = ZoneConfig::overworld(21);
+    cfg.ambient_cap = 0;
+    let mut w = ZoneWorld::new(cfg, db(), terrain()).unwrap();
+    for (k, class) in ["warden", "emberwright", "strider"].iter().enumerate() {
+        let a = w
+            .join_avatar(&sheet(class, k as u64 + 1), x + k as f32, z)
+            .unwrap();
+        // Three parties: the spot scales up.
+        w.set_party(a, k as u16 + 1);
+    }
+    let mut kills = 0;
+    let mut spawned = 0;
+    let info = measure(|| {
+        w.set_zone(hearthmere.zone);
+        // Past two respawn timers.
+        for t in 0..1800 {
+            if t % 4 == 0 {
+                hunt(&mut w);
+            }
+            w.tick();
+            for e in w.events().iter() {
+                match e.kind {
+                    ZoneEventKind::MonsterSpawned => spawned += 1,
+                    ZoneEventKind::MonsterDied => kills += 1,
+                    _ => {}
+                }
+            }
+        }
+    });
+    assert!(
+        spawned > 20 && kills > 0,
+        "{spawned} spawned, {kills} killed"
+    );
+    assert_eq!(info.count_total, 0, "{info:?}");
+}

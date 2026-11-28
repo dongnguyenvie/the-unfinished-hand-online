@@ -1,5 +1,27 @@
 # Decisions
 
+## Training spots fill (the gap P18 left)
+
+- **A system of its own, inside the spawner pass** (`zone/systems/spots.rs`). `ZoneWorld::set_zone` takes the zone's
+  spots, so only a content zone's overworld instance has them; each channel is its own `ZoneWorld`, so counts and caps
+  are per channel. The state is fixed in size (8 spots × 24 pack slots) and part of `state_hash`.
+- **Tuning is a new block, `content/spot_rules.json`** (content format 7): radii (active 60, despawn 82), party scaling,
+  `channel_cap` 320 of the 768-monster pool, elite and champion chances, pack spread.
+- **Elite and champion packs.** One roll per new pack: 1.5 % champion (3 elites of one kind with the same affixes),
+  else 5 % elite leader, plus 8 % at full night (the ambient spawner's numbers). A pack-table member with
+  `rank: elite` is always an elite; `boss` is now rejected there. There is no new monster rank, so the wire does not
+  change. `pace.rs` counts the day-time promotions; no spot needed retuning.
+- **A pack is one slot.** Its respawn timer starts when its last member dies. A cooling slot still counts against the
+  pack target, or the spare slots kept for party scaling would refill a cleared pack at once.
+- **Parties** are counted within the circle plus `party_margin` (12); an avatar without a party counts as one. When
+  parties leave, extra packs stay until killed. When `channel_cap` is full, spots take turns.
+- **Nobody near.** Past `despawn_radius`, idle packs are removed. An untouched pack can come back at once; one that
+  had lost a member waits its respawn time.
+- **Ambient packs keep out** of spot circles plus 10 units, so `levelAt` packs do not break a spot's levels. Outside the
+  circles the ambient and den spawners still use biome packs and `levelAt`, not the zone band (they can wander in).
+- **Night spots** fill only while it is dark; packs already out stay after dawn until killed or left behind.
+- **Not built:** the spots' map mark on the client.
+
 ## MMO phase P19: crafting, upgrading, socketing, and balanced sinks
 
 - **Dedicated `gems` and `recipes` tables (`CONTENT_FORMAT_VERSION = 6`).** Added `GemDef` (5 kinds × 5 grades: `vermilion`, `ultramarine`, `viridian`, `ochre`, `bone_white` × `grain`, `chip`, `flake`, `cake`, `pan`) and `RecipeDef` (chapter + house reputation + optional codex aspect gating) in `rb_sim_content` and `content/{gems,recipes}.json`. Unsocketed gems live in `Inventory.gems` (`CharacterStateDto.gems`) rather than `Inventory.materials` so `VendorOp::SellMaterials` never sells gems.
