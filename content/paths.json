@@ -1,0 +1,15 @@
+[
+  {
+    "id": "corvins_walk",
+    "zone": "larkmeadow",
+    "from": "larkmeadow_waystone",
+    "to": "road_end",
+    "points": [
+      [40, 10],
+      [150, -20],
+      [280, -40],
+      [420, -60]
+    ],
+    "ambush": [[2, "road_ambush"]]
+  }
+]

@@ -1,0 +1,28 @@
+[
+  {
+    "id": "hearthmere",
+    "band": [1, 99],
+    "min_level": 1,
+    "chapter": "first_term",
+    "pvp": "safe",
+    "ring": 0,
+    "vendor_tier": 1
+  },
+  {
+    "id": "larkmeadow",
+    "band": [1, 10],
+    "min_level": 1,
+    "chapter": "first_term",
+    "pvp": "normal",
+    "ring": 1,
+    "vendor_tier": 1
+  },
+  {
+    "id": "hoarwood",
+    "band": [10, 20],
+    "min_level": 10,
+    "pvp": "war",
+    "ring": 2,
+    "vendor_tier": 2
+  }
+]

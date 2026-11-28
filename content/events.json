@@ -1,0 +1,166 @@
+[
+  {
+    "id": "spillover",
+    "zone": "larkmeadow",
+    "area": "spill_basin",
+    "schedule": {
+      "every": {
+        "minutes": 180,
+        "offset": 30
+      }
+    },
+    "duration_s": 900,
+    "quest": "spillover",
+    "scoring": [
+      {
+        "on": "kill",
+        "points": 10
+      },
+      {
+        "on": "defend",
+        "points": 1
+      },
+      {
+        "on": "damage",
+        "points": 0.01
+      }
+    ],
+    "tiers": [
+      {
+        "min": 50,
+        "rewards": [
+          {
+            "xp": 80
+          },
+          {
+            "gold": 20
+          }
+        ]
+      },
+      {
+        "min": 300,
+        "rewards": [
+          {
+            "xp": 200
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          },
+          {
+            "title": "spill_closer"
+          }
+        ]
+      }
+    ],
+    "success_flag": "spill_closed",
+    "memory": true
+  },
+  {
+    "id": "the_inkwell",
+    "zone": "larkmeadow",
+    "area": "spill_basin",
+    "schedule": {
+      "every": {
+        "minutes": 240,
+        "offset": 120
+      }
+    },
+    "duration_s": 1200,
+    "quest": "the_inkwell",
+    "requires": {
+      "level_ge": 5
+    },
+    "scoring": [
+      {
+        "on": "damage",
+        "points": 0.05
+      },
+      {
+        "on": "heal",
+        "points": 0.05
+      }
+    ],
+    "tiers": [
+      {
+        "min": 20,
+        "rewards": [
+          {
+            "xp": 150
+          },
+          {
+            "gold": 60
+          }
+        ]
+      },
+      {
+        "min": 200,
+        "rewards": [
+          {
+            "xp": 300
+          },
+          {
+            "roll": {
+              "rarity": "legendary"
+            }
+          },
+          {
+            "title": "inkwell_breaker"
+          }
+        ]
+      }
+    ],
+    "pvp": "normal",
+    "success_flag": "inkwell_felled",
+    "memory": true
+  },
+  {
+    "id": "the_hanging",
+    "zone": "hoarwood",
+    "area": "standing_stones",
+    "schedule": {
+      "weekly": {
+        "day": "sat",
+        "at": 1200
+      }
+    },
+    "duration_s": 3600,
+    "quest": "the_hanging",
+    "scoring": [
+      {
+        "on": "capture",
+        "points": 1
+      },
+      {
+        "on": "player_kill",
+        "points": 25
+      }
+    ],
+    "tiers": [
+      {
+        "min": 100,
+        "rewards": [
+          {
+            "faction_rep": 20
+          }
+        ]
+      },
+      {
+        "min": 1000,
+        "rewards": [
+          {
+            "faction_rep": 80
+          },
+          {
+            "roll": {
+              "rarity": "rare"
+            }
+          }
+        ]
+      }
+    ],
+    "pvp": "war",
+    "success_flag": "stones_held"
+  }
+]

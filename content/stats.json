@@ -1,0 +1,212 @@
+[
+  {
+    "id": "might"
+  },
+  {
+    "id": "grace"
+  },
+  {
+    "id": "vigor"
+  },
+  {
+    "id": "mind"
+  },
+  {
+    "id": "allAttrs"
+  },
+  {
+    "id": "life"
+  },
+  {
+    "id": "lifePct"
+  },
+  {
+    "id": "lifeRegen"
+  },
+  {
+    "id": "lifeOnHit"
+  },
+  {
+    "id": "lifeOnKill"
+  },
+  {
+    "id": "healing"
+  },
+  {
+    "id": "potionHeal"
+  },
+  {
+    "id": "potionCharges"
+  },
+  {
+    "id": "armor"
+  },
+  {
+    "id": "armorPct"
+  },
+  {
+    "id": "resistAll"
+  },
+  {
+    "id": "resistFire"
+  },
+  {
+    "id": "resistFrost"
+  },
+  {
+    "id": "resistStorm"
+  },
+  {
+    "id": "resistPoison"
+  },
+  {
+    "id": "resistShadow"
+  },
+  {
+    "id": "dodge"
+  },
+  {
+    "id": "block"
+  },
+  {
+    "id": "damageTaken"
+  },
+  {
+    "id": "thorns"
+  },
+  {
+    "id": "barrierGen"
+  },
+  {
+    "id": "ccDuration"
+  },
+  {
+    "id": "damage"
+  },
+  {
+    "id": "dmgPhysical"
+  },
+  {
+    "id": "dmgFire"
+  },
+  {
+    "id": "dmgFrost"
+  },
+  {
+    "id": "dmgStorm"
+  },
+  {
+    "id": "dmgPoison"
+  },
+  {
+    "id": "dmgShadow"
+  },
+  {
+    "id": "dmgBasic"
+  },
+  {
+    "id": "dmgCore"
+  },
+  {
+    "id": "dmgDefensive"
+  },
+  {
+    "id": "dmgMobility"
+  },
+  {
+    "id": "dmgMastery"
+  },
+  {
+    "id": "dmgUltimate"
+  },
+  {
+    "id": "dmgMelee"
+  },
+  {
+    "id": "dmgRanged"
+  },
+  {
+    "id": "dmgArea"
+  },
+  {
+    "id": "dmgDot"
+  },
+  {
+    "id": "dmgVsElite"
+  },
+  {
+    "id": "dmgVsVulnerable"
+  },
+  {
+    "id": "dmgVsCC"
+  },
+  {
+    "id": "dmgVsBurning"
+  },
+  {
+    "id": "dmgVsChilled"
+  },
+  {
+    "id": "dmgVsPoisoned"
+  },
+  {
+    "id": "dmgVsBleeding"
+  },
+  {
+    "id": "dmgVsClose"
+  },
+  {
+    "id": "dmgVsDistant"
+  },
+  {
+    "id": "dmgVsInjured"
+  },
+  {
+    "id": "dmgWhileHealthy"
+  },
+  {
+    "id": "dmgVsMarked"
+  },
+  {
+    "id": "critChance"
+  },
+  {
+    "id": "critDamage"
+  },
+  {
+    "id": "attackSpeed"
+  },
+  {
+    "id": "moveSpeed"
+  },
+  {
+    "id": "cdr"
+  },
+  {
+    "id": "resourceMax"
+  },
+  {
+    "id": "resourceRegen"
+  },
+  {
+    "id": "resourceGen"
+  },
+  {
+    "id": "costReduction"
+  },
+  {
+    "id": "resourceOnKill"
+  },
+  {
+    "id": "goldFind"
+  },
+  {
+    "id": "magicFind"
+  },
+  {
+    "id": "xpPct"
+  },
+  {
+    "id": "statusDuration"
+  }
+]

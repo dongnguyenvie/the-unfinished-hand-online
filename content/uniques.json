@@ -1,0 +1,33 @@
+[
+  {
+    "id": "hearthkeeper",
+    "base": "shield",
+    "classes": ["warden"],
+    "min_ilvl": 8,
+    "affixes": ["might", "life", "armorPct"],
+    "power": {
+      "range": [0.15, 0.3],
+      "format": "pct",
+      "effects": [
+        {
+          "param": {
+            "skill": "bash",
+            "key": "hits",
+            "op": "set",
+            "value": 2
+          }
+        },
+        {
+          "param": {
+            "skill": "bash",
+            "key": "stunChance",
+            "op": "add",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  }
+]

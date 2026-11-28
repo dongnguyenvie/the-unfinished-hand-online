@@ -1,0 +1,14 @@
+[package]
+name = "rb_bin_content_gen"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rb_sim_content = { path = "../../sim/content", features = ["author"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+postcard = { workspace = true, features = ["use-std"] }

@@ -35,6 +35,6 @@ serves the page without isolation.
   string building, `map`/`filter`, destructuring of arrays or `for…of` over arrays. Create views and scratch objects
   at init or resize and use indexed `for` loops. Tier B's message objects are an accepted exception.
 - Frame data is read through the views of `@repo/contract`. Do not hard-code offsets.
-- A change to `render/adapter.ts` updates both `renderer-pixi` and `renderer-three`.
+- A change to `render/adapter.ts` updates `renderer-three` (the only renderer since MMO phase P0).
 - Check with `pnpm check` and `pnpm --filter web build` (after `pnpm generate`). The allocation ceilings are tested
   by `apps/web/e2e/heap.spec.ts`, a slow test for performance tasks.

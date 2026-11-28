@@ -1,0 +1,62 @@
+[
+  {
+    "id": "toughskin",
+    "class": "warden",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifePct",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "heart"
+  },
+  {
+    "id": "quickhands",
+    "class": "warden",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "attackSpeed",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "hands"
+  },
+  {
+    "id": "heavyhand",
+    "class": "warden",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgPhysical",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "fist"
+  },
+  {
+    "id": "ironwill",
+    "class": "warden",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "armorPct",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "armor"
+  }
+]

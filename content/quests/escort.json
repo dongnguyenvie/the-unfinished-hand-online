@@ -1,0 +1,84 @@
+[
+  {
+    "id": "corvins_walk",
+    "kind": "escort",
+    "level": 5,
+    "giver": {
+      "npc": "bram"
+    },
+    "turn_in": "corvin",
+    "requires": {
+      "quest_state": {
+        "quest": "first_lesson",
+        "state": "done"
+      }
+    },
+    "timer_s": 900,
+    "stages": [
+      {
+        "id": "meet",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "corvin"
+            }
+          }
+        ],
+        "next": {
+          "stage": "walk"
+        }
+      },
+      {
+        "id": "walk",
+        "objectives": [
+          {
+            "kind": {
+              "escort": {
+                "npc": "corvin",
+                "path": "corvins_walk",
+                "follow_radius": 14
+              }
+            },
+            "area": "road_end"
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "corvin_walker",
+              "at": {
+                "path_start": "corvins_walk"
+              },
+              "visibility": "party"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "despawn": "corvin_walker"
+          },
+          {
+            "set_flag": "corvin_safe"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 150
+      },
+      {
+        "gold": 40
+      }
+    ],
+    "fail_if": "escort_lost",
+    "group": {
+      "party": {
+        "min": 1,
+        "max": 5,
+        "shared_credit": true
+      }
+    }
+  }
+]

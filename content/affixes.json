@@ -1,0 +1,45 @@
+[
+  {
+    "id": "might",
+    "stat": "might",
+    "range": [3, 6],
+    "scale": "attr",
+    "slots": ["any"],
+    "weight": 10,
+    "whole": true
+  },
+  {
+    "id": "life",
+    "stat": "life",
+    "range": [10, 20],
+    "scale": "flat",
+    "slots": ["armor", "jewelry", "offhand"],
+    "weight": 10,
+    "whole": true
+  },
+  {
+    "id": "lifePct",
+    "stat": "lifePct",
+    "range": [0.04, 0.08],
+    "scale": "pct",
+    "slots": ["helm", "chest", "amulet"],
+    "weight": 5
+  },
+  {
+    "id": "armorPct",
+    "stat": "armorPct",
+    "range": [0.06, 0.12],
+    "scale": "pct",
+    "slots": ["armor", "offhand"],
+    "weight": 5
+  },
+  {
+    "id": "lifeOnKill",
+    "stat": "lifeOnKill",
+    "range": [3, 6],
+    "scale": "flat",
+    "slots": ["weapon", "ring"],
+    "weight": 4,
+    "whole": true
+  }
+]

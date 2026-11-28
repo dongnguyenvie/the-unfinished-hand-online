@@ -1,0 +1,80 @@
+[
+  {
+    "id": "coef"
+  },
+  {
+    "id": "generate"
+  },
+  {
+    "id": "castTime"
+  },
+  {
+    "id": "reach"
+  },
+  {
+    "id": "arc"
+  },
+  {
+    "id": "targets"
+  },
+  {
+    "id": "hits"
+  },
+  {
+    "id": "cost"
+  },
+  {
+    "id": "hitAt"
+  },
+  {
+    "id": "knock"
+  },
+  {
+    "id": "heavy"
+  },
+  {
+    "id": "vuln"
+  },
+  {
+    "id": "bleed"
+  },
+  {
+    "id": "bleedDur"
+  },
+  {
+    "id": "stun"
+  },
+  {
+    "id": "stunChance"
+  },
+  {
+    "id": "air"
+  },
+  {
+    "id": "r"
+  },
+  {
+    "id": "speed"
+  },
+  {
+    "id": "dist"
+  },
+  {
+    "id": "winded"
+  },
+  {
+    "id": "life"
+  },
+  {
+    "id": "tick"
+  },
+  {
+    "id": "recover"
+  },
+  {
+    "id": "below"
+  },
+  {
+    "id": "hold"
+  }
+]

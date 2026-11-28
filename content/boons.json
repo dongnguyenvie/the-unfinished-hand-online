@@ -1,0 +1,32 @@
+[
+  {
+    "id": "steady_hand",
+    "seconds": 600,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.05
+        }
+      }
+    ]
+  },
+  {
+    "id": "fresh_ink",
+    "seconds": 1800,
+    "effects": [
+      {
+        "stat": {
+          "stat": "xpPct",
+          "value": 0.1
+        }
+      },
+      {
+        "stat": {
+          "stat": "goldFind",
+          "value": 0.1
+        }
+      }
+    ]
+  }
+]

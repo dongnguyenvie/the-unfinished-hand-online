@@ -1,0 +1,12 @@
+[
+  {
+    "rotate": ["cull"]
+  },
+  {
+    "rotate": ["gather", "cull"]
+  },
+  {
+    "rotate": ["elder", "scout", "delve"],
+    "fallback": ["scout", "cull"]
+  }
+]

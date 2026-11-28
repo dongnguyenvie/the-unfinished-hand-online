@@ -1,0 +1,22 @@
+[
+  {
+    "id": "tunic_brick",
+    "kind": "tunic",
+    "rgb": [178, 74, 52]
+  },
+  {
+    "id": "tunic_slate",
+    "kind": "tunic",
+    "rgb": [84, 108, 156]
+  },
+  {
+    "id": "hair_ink",
+    "kind": "hair",
+    "rgb": [40, 38, 52]
+  },
+  {
+    "id": "hair_straw",
+    "kind": "hair",
+    "rgb": [214, 188, 120]
+  }
+]

@@ -1,0 +1,70 @@
+[
+  {
+    "id": "bleed",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "dot": "physical"
+  },
+  {
+    "id": "stun",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "cc": "stop"
+  },
+  {
+    "id": "vulnerable",
+    "kind": "debuff",
+    "stacking": "refresh"
+  },
+  {
+    "id": "chill",
+    "kind": "debuff",
+    "stacking": "stack",
+    "max_stacks": 99,
+    "cc": "slow",
+    "tint": [150, 196, 226],
+    "mods": [
+      {
+        "stat": "moveSpeed",
+        "value": {
+          "x": -1,
+          "min": -0.6
+        },
+        "more": true
+      },
+      {
+        "stat": "attackSpeed",
+        "value": {
+          "x": -0.5,
+          "min": -0.3
+        },
+        "more": true
+      }
+    ]
+  },
+  {
+    "id": "bloodrage",
+    "kind": "buff",
+    "stacking": "stack",
+    "max_stacks": 5,
+    "mods": [
+      {
+        "stat": "damage",
+        "value": {
+          "stacks": 0.05
+        },
+        "more": true
+      }
+    ]
+  },
+  {
+    "id": "overflow",
+    "kind": "buff",
+    "stacking": "refresh",
+    "cast_bonus": {
+      "tag": "core",
+      "more": 0.3,
+      "consume": true
+    }
+  }
+]

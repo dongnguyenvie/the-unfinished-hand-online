@@ -1,0 +1,56 @@
+[
+  {
+    "id": "heat_writing",
+    "kind": "puzzle",
+    "level": 6,
+    "giver": {
+      "area": "heat_wall"
+    },
+    "stages": [
+      {
+        "id": "warm",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "lamp"
+              }
+            },
+            "count": 3,
+            "area": "heat_wall"
+          }
+        ],
+        "next": {
+          "stage": "order"
+        }
+      },
+      {
+        "id": "order",
+        "objectives": [
+          {
+            "kind": {
+              "puzzle": "heat_writing"
+            },
+            "area": "heat_wall"
+          }
+        ],
+        "on_complete": [
+          {
+            "open_door": "heat_wall"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 180
+      },
+      {
+        "roll": {
+          "rarity": "rare"
+        }
+      }
+    ]
+  }
+]

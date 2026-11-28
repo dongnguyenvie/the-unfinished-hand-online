@@ -1,0 +1,124 @@
+[
+  {
+    "id": "odette_fading_1",
+    "kind": "chain",
+    "level": 3,
+    "giver": {
+      "npc": "odette"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "first_lesson",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "hear",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "odette"
+            }
+          }
+        ],
+        "next": {
+          "by_choice": [
+            {
+              "choice": 0,
+              "stage": "keep"
+            },
+            {
+              "choice": 1,
+              "stage": "let_go"
+            }
+          ]
+        }
+      },
+      {
+        "id": "keep",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "puff_spore"
+                },
+                "consume": true
+              }
+            },
+            "count": 3
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "odette_kept"
+          }
+        ],
+        "next": "done"
+      },
+      {
+        "id": "let_go",
+        "objectives": [
+          {
+            "kind": {
+              "deliver": {
+                "item": {
+                  "material": "sprout_leaf"
+                },
+                "npc": "pell"
+              }
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 30
+      }
+    ]
+  },
+  {
+    "id": "odette_fading_2",
+    "kind": "chain",
+    "level": 6,
+    "giver": {
+      "npc": "odette"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "odette_fading_1",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "fix",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "wisp_ember"
+                },
+                "consume": true
+              }
+            },
+            "count": 2
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 120
+      },
+      {
+        "faction_rep": 10
+      }
+    ]
+  }
+]

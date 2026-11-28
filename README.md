@@ -4,7 +4,8 @@ A web multiplayer game boilerplate. One deterministic simulation written in Rust
 WASM, in a worker) and on the game server.
 
 - **Demo game:** top-down arena, 8 players at 60 Hz, plus up to 50,000 decorative entities as render load.
-- **Rendering:** PixiJS (2D) and three.js (3D, WebGPU or WebGL2) read the same generated render contract.
+- **Rendering:** three.js (3D, WebGPU or WebGL2) reads the generated render contract. The 2D PixiJS renderer was
+  removed with `pnpm gen renderer --keep 3d` (MMO phase P0).
 - **Netcode:** input relay with client prediction and rollback; a state-sync mode at 30 Hz.
 - **Backend:** a Rust REST API (axum, sqlx, Postgres, Redis) and a separate Rust game server (WebSocket).
 - **Performance is the design goal:** budgets are written in the [specs](docs/specs), and measured results, misses
@@ -19,7 +20,6 @@ that the server has to enable.
 
 | URL parameter | Values                                                          | Without it                             |
 | ------------- | --------------------------------------------------------------- | -------------------------------------- |
-| `renderer`    | `2d` (PixiJS), `3d` (three.js)                                  | 2D in touch mode, else 3D              |
 | `backend`     | `webgl2`, `webgpu` (3D)                                         | chosen automatically                   |
 | `mode`        | the Quick match mode, e.g. `arena8-sync`                        | `arena8`                               |
 | `tier`        | `A` (SharedArrayBuffer), `B` (postMessage), `D` (inline, debug) | `A` if cross-origin isolated, else `B` |
@@ -40,7 +40,7 @@ flowchart LR
   subgraph Browser
     Web["apps/web: input, camera, HUD"] --> Engine["@repo/engine"]
     Engine <--> Worker["worker: sim in WASM"]
-    Engine --> Renderer["renderer-pixi or renderer-three"]
+    Engine --> Renderer["renderer-three"]
   end
   Web -- REST --> API["rb_bin_api"]
   Worker -- "WebSocket /play" --> Game["rb_bin_game: shards and rooms, native sim"]
@@ -51,6 +51,8 @@ flowchart LR
 
 - The sim (`rb_sim_*`) has no threads, clock or I/O. Native and WASM builds must produce the same state hashes.
 - `rb_sim_contract` defines the render data layout. `@repo/contract` reads it through TypeScript generated from Rust.
+- Game content (classes, items, monsters, quests, dialogue, events) is data in [`content/`](content/README.md),
+  compiled by `rb_bin_content_gen` into `content/gen/content.bin`, a text bundle and TypeScript ids (MMO P1).
 - The API does matchmaking and signs a join ticket. The ticket names the game server, which verifies it. Redis holds
   the game server directory.
 
@@ -61,25 +63,26 @@ Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md
 
 ## Repository layout
 
-| Path                                                | Contents                                                                                           |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `apps/web`                                          | Vite client: boot, controls, HUD, online lobby, Playwright tests (`e2e/`)                          |
-| `apps/rust-api`                                     | the Cargo workspace ([README](apps/rust-api/README.md)), SQL migrations, Dockerfiles, fuzz targets |
-| `packages/engine`                                   | worker host, frame transport tiers, clock, input, net client, renderer interface                   |
-| `packages/renderer-pixi`, `packages/renderer-three` | the 2D and 3D renderers                                                                            |
-| `packages/contract`                                 | render contract views over the generated layout                                                    |
-| `packages/sim-wasm`                                 | TypeScript wrapper of the WASM sim (`pkg/` is generated)                                           |
-| `scripts`                                           | `pnpm check`, code generators, WASM build, benches, Cloudflare Pages build                         |
-| `patches`                                           | the pinned three.js patch                                                                          |
+| Path                      | Contents                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `apps/web`                | Vite client: boot, controls, HUD, online lobby, Playwright tests (`e2e/`)                          |
+| `apps/rust-api`           | the Cargo workspace ([README](apps/rust-api/README.md)), SQL migrations, Dockerfiles, fuzz targets |
+| `packages/engine`         | worker host, frame transport tiers, clock, input, net client, renderer interface                   |
+| `packages/renderer-three` | the 3D renderer (the only one)                                                                     |
+| `packages/contract`       | render contract views over the generated layout, and the generated content ids                     |
+| `content`                 | game content as JSON, the source of `content.bin` ([format](content/README.md))                    |
+| `packages/sim-wasm`       | TypeScript wrapper of the WASM sim (`pkg/` is generated)                                           |
+| `scripts`                 | `pnpm check`, code generators, WASM build, benches, Cloudflare Pages build                         |
+| `patches`                 | the pinned three.js patch                                                                          |
 
 Crates in `apps/rust-api/crates` are named `rb_<group>_<folder>` (`modules` → `rb_mod_*`, `bins` → `rb_bin_*`;
 `app` is `rb_app`).
 
 | Group             | Contents                                                              |
 | ----------------- | --------------------------------------------------------------------- |
-| `sim`             | contract (and derive), math, rng, world, netcode                      |
+| `sim`             | contract (and derive), content, math, rng, world, netcode             |
 | `game`            | game server: ticket, room, shard, net, host, app                      |
-| `bins`            | api, worker, cli, game, wasm, contract_gen, loadbot                   |
+| `bins`            | api, worker, cli, game, wasm, contract_gen, content_gen, loadbot      |
 | `modules`         | auth, users, admin, appconfig, matchmaking, and their `*_port` crates |
 | `kernel`, `infra` | shared API foundations and adapters                                   |
 
@@ -93,7 +96,7 @@ nvm use
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version =0.2.130 --locked
 pnpm install
-pnpm generate                  # TypeScript render contract + WASM sim (both gitignored)
+pnpm generate                  # render contract TS, content.bin + content ids, WASM sim (all gitignored)
 pnpm --filter web dev          # http://localhost:5173, single-player
 ```
 
@@ -137,17 +140,17 @@ To run the production images instead, see [Run the stack locally](docs/deploy.md
 
 Run from the repository root.
 
-| Command                           | What it does                                                                                                                                               |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`                      | the fast gate: format, clippy (native and wasm32), contract, structure, naming, ESLint, types. No tests or builds. `--list`, `--only`, `--scope rust\|web` |
-| `pnpm format`                     | Prettier and `cargo fmt`                                                                                                                                   |
-| `pnpm generate`                   | render contract TypeScript and the WASM sim; `pnpm generate:contract` for the first only                                                                   |
-| `pnpm --filter web build`         | type check and production build of the client (after `pnpm generate`)                                                                                      |
-| `pnpm --filter web preview`       | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                           |
-| `pnpm gen renderer --keep 2d\|3d` | remove the other renderer; preview with `--dry-run`                                                                                                        |
-| `pnpm --filter rust-api openapi`  | write the API's `openapi.yaml`                                                                                                                             |
-| `pnpm gates:game`                 | **slow:** Rust tests, wasm build, native ↔ wasm hash, bench gate                                                                                           |
-| `pnpm gates:web`                  | web checks, wasm parity, web build                                                                                                                         |
+| Command                           | What it does                                                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                      | the fast gate: format, clippy (native and wasm32), contract, content, structure, naming, ESLint, types. No tests or builds. `--list`, `--only`, `--scope rust\|web` |
+| `pnpm format`                     | Prettier and `cargo fmt`                                                                                                                                            |
+| `pnpm generate`                   | render contract TypeScript, content, and the WASM sim; `pnpm generate:contract` or `pnpm generate:content` for one part                                             |
+| `pnpm --filter web build`         | type check and production build of the client (after `pnpm generate`)                                                                                               |
+| `pnpm --filter web preview`       | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                    |
+| `pnpm gen renderer --keep 2d\|3d` | remove the other renderer; preview with `--dry-run`                                                                                                                 |
+| `pnpm --filter rust-api openapi`  | write the API's `openapi.yaml`                                                                                                                                      |
+| `pnpm gates:game`                 | **slow:** Rust tests, wasm build, native ↔ wasm hash, bench gate                                                                                                    |
+| `pnpm gates:web`                  | web checks, wasm parity, web build                                                                                                                                  |
 
 Tests, benches and load tools are not part of `pnpm check`. [docs/performance.md](docs/performance.md) says how to
 run the benches, the Playwright suites (`test:e2e`, `test:perf`, `test:online` in `apps/web`) and the load bot

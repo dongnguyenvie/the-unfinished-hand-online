@@ -1,0 +1,120 @@
+[
+  {
+    "id": "spillover",
+    "kind": "event",
+    "level": 5,
+    "giver": {
+      "event": "spillover"
+    },
+    "stages": [
+      {
+        "id": "hold_back",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["spill_wave_1", "spill_wave_2"]
+              }
+            },
+            "area": "spill_basin"
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "spill_alarm"
+          }
+        ],
+        "next": {
+          "stage": "close"
+        }
+      },
+      {
+        "id": "close",
+        "objectives": [
+          {
+            "kind": {
+              "contribute": {
+                "event": "spillover"
+              }
+            },
+            "count": 500,
+            "area": "spill_basin"
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "the_inkwell",
+    "kind": "world_boss",
+    "level": 8,
+    "giver": {
+      "event": "the_inkwell"
+    },
+    "stages": [
+      {
+        "id": "rises",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "inkwell"
+              }
+            },
+            "area": "spill_basin",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "inkwell_rises",
+              "at": {
+                "area": "spill_basin"
+              },
+              "visibility": "instance"
+            }
+          },
+          {
+            "play_cue": "inkwell_theme"
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "the_hanging",
+    "kind": "faction",
+    "level": 12,
+    "giver": {
+      "event": "the_hanging"
+    },
+    "requires": {
+      "level_ge": 10
+    },
+    "stages": [
+      {
+        "id": "hold",
+        "objectives": [
+          {
+            "kind": "hold",
+            "count": 600,
+            "area": "standing_stones"
+          },
+          {
+            "kind": {
+              "kill_player": {
+                "enemy_house": true
+              }
+            },
+            "count": 5
+          }
+        ],
+        "mode": "any",
+        "next": "done"
+      }
+    ]
+  }
+]

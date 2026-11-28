@@ -14,10 +14,15 @@ ls:
     .rs: snake_case
   scripts:
     .mjs: kebab-case
+  # Content sources (mmo.md M4): file names are table names, snake_case like the keys.
+  content:
+    .dir: snake_case
+    .json: snake_case
 
 ignore:
   - .git
   - node_modules
   - apps/rust-api/target
+  - content/gen
   # Vendored mail templates: a folder is named like its template (kebab-case, as the modules send it).
   - apps/rust-api/crates/infra/mailer/templates

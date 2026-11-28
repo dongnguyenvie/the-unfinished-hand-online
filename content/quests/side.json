@@ -1,0 +1,106 @@
+[
+  {
+    "id": "swept_step",
+    "kind": "side",
+    "level": 2,
+    "giver": {
+      "area": "hearthmere_market"
+    },
+    "stages": [
+      {
+        "id": "look",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "door"
+              }
+            },
+            "area": "hearthmere_market"
+          }
+        ],
+        "next": {
+          "stage": "ask"
+        }
+      },
+      {
+        "id": "ask",
+        "objectives": [
+          {
+            "kind": "signal"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 25
+      },
+      {
+        "gold": 15
+      }
+    ]
+  },
+  {
+    "id": "apprentice_hands",
+    "kind": "side",
+    "level": 3,
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "first_lesson",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "salvage",
+        "objectives": [
+          {
+            "kind": {
+              "craft": {
+                "what": "salvage"
+              }
+            },
+            "count": 2
+          },
+          {
+            "kind": {
+              "use_skill": {
+                "skill": "cleave"
+              }
+            },
+            "count": 10
+          }
+        ],
+        "next": {
+          "stage": "grow"
+        }
+      },
+      {
+        "id": "grow",
+        "objectives": [
+          {
+            "kind": {
+              "reach_level": {
+                "level": 5
+              }
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 30
+      },
+      {
+        "boon": "steady_hand"
+      }
+    ]
+  }
+]

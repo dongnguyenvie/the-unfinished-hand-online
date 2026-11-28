@@ -1,0 +1,25 @@
+[
+  {
+    "id": "warden",
+    "primary": "might",
+    "resource": {
+      "max": 100,
+      "regen": 0,
+      "start_full": false,
+      "on_hurt": 1.2,
+      "decay": [6, 4],
+      "color": [179, 52, 31]
+    },
+    "weapons": ["sword", "axe", "mace", "greatsword", "greataxe"],
+    "offhands": ["shield"],
+    "kit": 0,
+    "pencils": [
+      [214, 70, 52],
+      [84, 108, 156],
+      [122, 62, 44]
+    ],
+    "start": ["strike", "cleave"],
+    "gear": ["sword", "jerkin"],
+    "bar": ["strike", "bash", "cleave"]
+  }
+]

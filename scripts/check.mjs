@@ -7,7 +7,8 @@
 //   pnpm check --only fmt,clippy   named steps only (names below)
 //   pnpm check --list              the step names
 //
-// `contract-gen` writes @repo/contract's generated layout, so the tsc steps wait for it.
+// `contract-gen` writes @repo/contract's generated layout and `content-gen` its content ids (after
+// validating `content/`), so the tsc steps wait for both.
 // The cargo steps run one after another (they share the target dir lock); the Node steps run at
 // the same time beside them. Each failure is printed as one line `<step>  <file:line>  <message>`,
 // then one summary line per step.
@@ -92,6 +93,11 @@ const parsers = {
   contract: (out) => {
     const hits = lines(out).filter((l) => l.startsWith('check-contract: ') || /^error/.test(l));
     return hits.length ? hits : fallback(out);
+  },
+  // `check-content: <file>: <row>: <message>`, one line per problem.
+  content: (out) => {
+    const hits = lines(out).filter((l) => l.startsWith('check-content: ') || /^error/.test(l));
+    return hits.length ? hits.map((l) => l.replace(/^check-content: /, '')) : fallback(out);
   },
   // `--pretty false`: `file(line,col): error TSxxxx: message`.
   tsc: (out, cwd) => {
@@ -188,8 +194,33 @@ async function steps() {
     cwd: rustDir,
   };
 
+  // Validates content/ (mmo.md M4) and writes content/gen and @repo/contract's content ids.
+  const contentGen = {
+    name: 'content-gen',
+    scope: 'web',
+    parse: parsers.content,
+    cmd: 'cargo',
+    args: [
+      'run',
+      '-q',
+      '--manifest-path',
+      join(rustDir, 'Cargo.toml'),
+      '-p',
+      'rb_bin_content_gen',
+      '--',
+      '--content',
+      join(root, 'content'),
+      '--out',
+      join(root, 'content/gen'),
+      '--out-ts',
+      join(root, 'packages/contract/src/gen'),
+    ],
+    cwd: rustDir,
+  };
+
   const node = [
     contractGen,
+    contentGen,
     {
       name: 'structure',
       scope: 'rust',
@@ -260,16 +291,17 @@ if (!metaOk && (scope ?? 'rust') === 'rust') {
     fails: ['cargo metadata failed (run cargo fetch in apps/rust-api)'],
   });
 }
-// Settles when contract-gen is done (at once when it is not selected). A failure does not skip tsc.
-const contractStep = nodeSteps.find((s) => s.name === 'contract-gen');
-const generated = contractStep ? exec(contractStep) : Promise.resolve();
+// Settles when contract-gen and content-gen are done (at once when neither is selected). A failure
+// does not skip tsc.
+const genSteps = nodeSteps.filter((s) => s.name === 'contract-gen' || s.name === 'content-gen');
+const generated = Promise.all(genSteps.map(exec));
 await Promise.all([
   (async () => {
     for (const s of rustSteps) await exec(s);
   })(),
   generated,
   ...nodeSteps
-    .filter((s) => s !== contractStep)
+    .filter((s) => !genSteps.includes(s))
     .map(async (s) => {
       if (s.name.startsWith('tsc ')) await generated;
       await exec(s);

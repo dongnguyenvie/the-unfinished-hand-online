@@ -1,0 +1,104 @@
+//! The content compiler (mmo.md §12.7): reads `content/`, checks it, and writes
+//!
+//! - `<out>/content.bin`: the postcard `ContentDb` behind a header with `CONTENT_HASH`;
+//! - `<out>/text/en.json`: the client text bundle (sorted; `TextId` n is the n-th key);
+//! - `<out-ts>/content-ids.ts`: the hash and every table's key → id map, for the web client.
+//!
+//! `rb_bin_content_gen --content <dir> --out <dir> --out-ts <dir>`
+//!
+//! Every output is gitignored and written only when its bytes change. Errors are printed one per
+//! line, prefixed `check-content: `, and fail the run (`pnpm check` runs it).
+
+mod load;
+mod text;
+mod ts;
+mod validate;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use rb_sim_content::{CONTENT_FORMAT_VERSION, Content, frame};
+
+const USAGE: &str = "usage: rb_bin_content_gen --content <dir> --out <dir> --out-ts <dir>";
+
+struct Args {
+    content: PathBuf,
+    out: PathBuf,
+    out_ts: PathBuf,
+}
+
+fn parse_args(mut argv: impl Iterator<Item = String>) -> Result<Args, String> {
+    let (mut content, mut out, mut out_ts) = (None, None, None);
+    while let Some(arg) = argv.next() {
+        match arg.as_str() {
+            "--content" => content = argv.next().map(PathBuf::from),
+            "--out" => out = argv.next().map(PathBuf::from),
+            "--out-ts" => out_ts = argv.next().map(PathBuf::from),
+            // Accepted for symmetry with rb_bin_contract_gen: both modes check and write.
+            "--check" | "--write" => {}
+            other => return Err(format!("unknown argument {other}\n{USAGE}")),
+        }
+    }
+    match (content, out, out_ts) {
+        (Some(content), Some(out), Some(out_ts)) => Ok(Args {
+            content,
+            out,
+            out_ts,
+        }),
+        _ => Err(USAGE.to_owned()),
+    }
+}
+
+/// Writes only when the bytes differ, so watchers and incremental builds stay quiet.
+fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if fs::read(path).is_ok_and(|old| old == bytes) {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn run() -> Result<(), Vec<String>> {
+    let args = parse_args(std::env::args().skip(1)).map_err(|e| vec![e])?;
+    let loaded = load::load(&args.content)?;
+    validate::validate(&loaded)?;
+
+    let body = postcard::to_stdvec(&loaded.db).map_err(|e| vec![format!("encode: {e}")])?;
+    let bin = frame(&body);
+    // Decode what was written: the sim reads exactly these bytes.
+    let decoded = Content::decode(&bin).map_err(|e| vec![format!("round trip: {e}")])?;
+    if decoded.db != loaded.db {
+        return Err(vec![
+            "round trip: content.bin does not decode to the same tables".to_owned(),
+        ]);
+    }
+
+    let one = |r: Result<(), String>| r.map_err(|e| vec![e]);
+    one(write_if_changed(&args.out.join("content.bin"), &bin))?;
+    one(write_if_changed(
+        &args.out.join("text/en.json"),
+        text::bundle(&loaded.text).as_bytes(),
+    ))?;
+    let ids = ts::emit(&loaded.keys, decoded.hash, CONTENT_FORMAT_VERSION);
+    one(write_if_changed(
+        &args.out_ts.join("content-ids.ts"),
+        ids.as_bytes(),
+    ))?;
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(errors) => {
+            for e in &errors {
+                eprintln!("check-content: {e}");
+            }
+            eprintln!("check-content: {} error(s)", errors.len());
+            ExitCode::FAILURE
+        }
+    }
+}

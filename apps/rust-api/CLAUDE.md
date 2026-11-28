@@ -4,15 +4,15 @@ Read the [root CLAUDE.md](../../CLAUDE.md) first. Commands below run in this dir
 
 ## Crate map (`crates/`)
 
-| Group     | Crates                                                     | May depend on                                                     |
-| --------- | ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| `sim`     | contract, contract_derive, math, rng, world, netcode       | `sim` and a short list of external crates                         |
-| `game`    | ticket, room, shard, net, host, app                        | per crate: room and ticket have no clock; room and shard no tokio |
-| `modules` | auth, users, admin, appconfig, matchmaking, `*_port`       | itself, ports, kernel, infra (matchmaking also `rb_game_ticket`)  |
-| `kernel`  | config, core, db, http, platform, testkit                  | kernel                                                            |
-| `infra`   | one adapter per concern (cache, queue, mailer, storage, …) | kernel, infra                                                     |
-| `bins`    | api, worker, cli, game, wasm, contract_gen, loadbot        | differs per bin                                                   |
-| `app`     | the composition of the API (`rb_app`)                      | modules, ports, kernel, infra                                     |
+| Group     | Crates                                                           | May depend on                                                     |
+| --------- | ---------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `sim`     | contract, contract_derive, content, math, rng, world, netcode    | `sim` and a short list of external crates                         |
+| `game`    | ticket, room, shard, net, host, app                              | per crate: room and ticket have no clock; room and shard no tokio |
+| `modules` | auth, users, admin, appconfig, matchmaking, `*_port`             | itself, ports, kernel, infra (matchmaking also `rb_game_ticket`)  |
+| `kernel`  | config, core, db, http, platform, testkit                        | kernel                                                            |
+| `infra`   | one adapter per concern (cache, queue, mailer, storage, …)       | kernel, infra                                                     |
+| `bins`    | api, worker, cli, game, wasm, contract_gen, content_gen, loadbot | differs per bin                                                   |
+| `app`     | the composition of the API (`rb_app`)                            | modules, ports, kernel, infra                                     |
 
 `tools/check_structure/check-structure.mjs` has the exact rules. A module is layered `domain` / `app` / `infra` /
 `http`, and `domain` imports no other layer and no I/O library.
