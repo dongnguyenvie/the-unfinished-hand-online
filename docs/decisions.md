@@ -1,5 +1,28 @@
 # Decisions
 
+## MMO-lite spec
+
+`docs/specs/mmo.md` (design only) makes these choices; the numbered rows there (M1–M18) give the reasons.
+
+- **Zones are a second room and world kind.** `ZoneRoom` sits beside `Room` (the shard holds a `RoomSlot` enum) and
+  `rb_sim_world::zone::ZoneWorld` beside the 8-player arena `World`. Arena modes are unchanged.
+- **The MMO world is bounded**: 7 × 7 zones of 1024 units at launch, generated from one fixed seed; borders are
+  transitions at gates, not seamless.
+- **Zones use state sync with interest only** (no relay or rollback); the client predicts only its own movement.
+- **Content is data** (`content/*.json` compiled to `content.bin`); behaviours stay a closed enum in code; no
+  scripting language in quests.
+- **Game nodes still have no database access.** Loads come through the cache, saves go through the queue; every
+  save is fenced by `lease_epoch` and `save_seq`; the API applies the handoff save at transfer.
+- **Ticket v2** adds `character_id` and `lease_epoch`; nodes accept v1 and v2.
+- **`rb_infra_pubsub` joins `GAME_SAFE_API`** so nodes carry cross-zone chat, party, mail and kick messages.
+- **One online character per account**; the stash is per account and realm.
+- **Personal loot**, except items a red-named player drops on a PK death.
+- **The reference's per-hero difficulty becomes world tiers per instance**; **seasons are realms** that never meet
+  and merge into the eternal realm at season end.
+- **Mail and the marketplace settle inside the save transaction** (escrow without database access on nodes).
+- **Factions are the houses of the magic academy.**
+- **Ported code keeps its MIT credit** in `THIRD_PARTY_NOTICES.md` and a header line per file.
+
 ## No owner-specific deploy values in the tree
 
 - **`GHCR_OWNER` has no default.** Both production compose files require it (`${GHCR_OWNER:?…}`), so a deploy sets
