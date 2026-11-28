@@ -10,6 +10,7 @@ pub mod market;
 pub mod name;
 pub mod review;
 pub mod save;
+pub mod season;
 pub mod starter;
 
 pub use arena::{START_RATING, elo_change};
@@ -21,11 +22,12 @@ pub use market::{claim_matches, listing_fee, strip_claims, validate_market};
 pub use name::{NameError, name_key, normalize_name};
 pub use review::{HourGain, KILL_TRADE_RUN, TRADE_AUDIT_GOLD, alternating_run, over_limits};
 pub use save::{SaveError, strip_aborted, trade_entries, validate_pair, validate_save};
+pub use season::{Goal, Progress, SEASONS, Season, season_by_key};
 pub use starter::{CLASSES, LOOKS, StarterClass, starter_items, starter_state};
 
 /// Live characters per account and realm.
 pub const MAX_PER_REALM: usize = 8;
-/// Realm of new characters until seasons open (P26).
+/// The eternal realm; a season is realm [`Season::number`] (M16, P26).
 pub const ETERNAL_REALM: u16 = 0;
 /// `characters.data_version` this code writes.
 pub const DATA_VERSION: i16 = 1;
