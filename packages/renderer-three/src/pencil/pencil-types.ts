@@ -10,7 +10,8 @@ export type PencilKind = 'player' | 'monster' | 'npc' | 'drop' | 'missile';
 /** One drawn figure. The renderer only reads it, except for `shade` and `pose`, which it owns. */
 export interface PencilEntity {
   kind: PencilKind;
-  /** Archetype id of the figure shader: humanoid, sproutling, puffcap, bristlehog, wisp, cragling, shellsnap, drop, arrow. */
+  /** Archetype id of the figure shader: humanoid, sproutling, puffcap, bristlehog, wisp, cragling, shellsnap, drop,
+   * arrow, gear_item. */
   archetype: string;
   x: number;
   y: number;
@@ -40,8 +41,10 @@ export interface PencilEntity {
   lift: number;
   /** Face expression id (humanoid). */
   face: number;
-  /** Gear flags of a humanoid: 1 shield, 2 two-handed blade, 4 daggers. */
+  /** Gear flags of a humanoid: 1 shield, 2 two-handed blade, 4 daggers. A `gear_item` figure: its rarity class. */
   gear: number;
+  /** A player's outfit row in the gear atlas (`PencilView.gear.outfit`), 0 for the class kit. */
+  outfit: number;
   /** Drawn see-through where it hides behind the world (the player). */
   ghost: boolean;
   /** Under the pointer: outlined. */
@@ -105,6 +108,7 @@ export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {
     lift: 0,
     face: 0,
     gear: 0,
+    outfit: 0,
     ghost: false,
     hover: false,
     tint: null,

@@ -8,8 +8,8 @@ use sqlx::{FromRow, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::app::{
-    CharacterHouseRow, GuildInviteRow, GuildMemberRow, GuildRow, HouseCupRow, PartyInviteRow,
-    PartyMemberRow, PartyRow, ReportRow, SanctionRow, SocialStore,
+    CharacterHouseRow, CupClose, GuildInviteRow, GuildMemberRow, GuildRow, HouseCupRow,
+    PartyInviteRow, PartyMemberRow, PartyRow, ReportRow, SanctionRow, SocialStore,
 };
 
 pub struct PgStore;
@@ -807,7 +807,7 @@ impl SocialStore for PgStore {
             "SELECT house, COALESCE(SUM(points), 0)::bigint AS points, \
              COALESCE(SUM(members), 0)::bigint AS members FROM ( \
                SELECT house, points, 1 AS members FROM character_houses \
-               UNION ALL SELECT house, points, 0 AS members FROM house_cup_awards \
+               UNION ALL SELECT house, points, 0 AS members FROM house_cup_awards WHERE season IS NULL \
              ) AS cup GROUP BY house ORDER BY points DESC, house ASC",
         )
         .fetch_all(&mut *g)
@@ -821,6 +821,80 @@ impl SocialStore for PgStore {
                 members: r.members,
             })
             .collect())
+    }
+
+    async fn close_cup(
+        &self,
+        tx: &mut Tx<'_>,
+        season: i16,
+        now: DateTime<Utc>,
+    ) -> Result<Option<CupClose>, DbError> {
+        // One close per season: the caller holds the season's row lock, and a closed season has
+        // its rows here.
+        let closed: Option<(i16,)> =
+            sqlx::query_as("SELECT house FROM house_cup_seasons WHERE season = $1 LIMIT 1")
+                .bind(season)
+                .fetch_optional(tx.executor())
+                .await
+                .map_err(DbError::from_sqlx)?;
+        if closed.is_some() {
+            return Ok(None);
+        }
+        // Taking the points and zeroing them in one statement: a save that adds points after
+        // this counts toward the next cup.
+        let taken: Vec<(Uuid, i16, i64)> = sqlx::query_as(
+            "UPDATE character_houses h SET points = 0, updated_at = $1 \
+             FROM (SELECT character_id, points FROM character_houses WHERE points > 0 FOR UPDATE) o \
+             WHERE h.character_id = o.character_id RETURNING h.character_id, h.house, o.points",
+        )
+        .bind(now)
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        let awards: Vec<(i16, i64)> = sqlx::query_as(
+            "UPDATE house_cup_awards SET season = $1 WHERE season IS NULL RETURNING house, points",
+        )
+        .bind(season)
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        let members: Vec<(i16, i64)> =
+            sqlx::query_as("SELECT house, count(*) FROM character_houses GROUP BY house")
+                .fetch_all(tx.executor())
+                .await
+                .map_err(DbError::from_sqlx)?;
+        // (house, points, members), best first; a tie goes to the lower house.
+        let mut houses: Vec<(i16, i64, i64)> = members.iter().map(|&(h, n)| (h, 0, n)).collect();
+        for (house, points) in taken.iter().map(|t| (t.1, t.2)).chain(awards) {
+            match houses.iter_mut().find(|h| h.0 == house) {
+                Some(h) => h.1 += points,
+                None => houses.push((house, points, 0)),
+            }
+        }
+        houses.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        for (rank, (house, points, members)) in houses.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO house_cup_seasons (season, house, points, members, rank, at) \
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(season)
+            .bind(house)
+            .bind(points)
+            .bind(members)
+            .bind(i16::try_from(rank + 1).unwrap_or(i16::MAX))
+            .bind(now)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        }
+        let winner = houses.first().filter(|h| h.1 > 0).map(|h| h.0);
+        let mut members: Vec<Uuid> = taken
+            .iter()
+            .filter(|t| Some(t.1) == winner)
+            .map(|t| t.0)
+            .collect();
+        members.sort_unstable();
+        Ok(Some(CupClose { winner, members }))
     }
 
     async fn insert_cup_award(

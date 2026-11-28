@@ -83,6 +83,8 @@ export interface StoryNode {
 }
 export interface StoryNpc {
   area: number;
+  /** Offset `[x, z]` from the area's centre. */
+  at: readonly number[];
   look: string;
   dialogue: number;
 }
@@ -531,6 +533,7 @@ pub fn emit(db: &ContentDb) -> String {
         .map(|n| {
             json!({
                 "area": n.area.0,
+                "at": n.at,
                 "look": n.look,
                 "dialogue": n.dialogue.map_or(-1, |d| i64::from(d.0)),
             })

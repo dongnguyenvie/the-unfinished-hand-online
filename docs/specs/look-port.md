@@ -59,6 +59,10 @@ is a second export of `@repo/renderer-three`, beside the arena renderer.
 | `ui/plates.ts`                                             | `apps/web/src/features/world/plates.ts` (pooled DOM, no per-frame objects)   |
 | `ui/ui.css`, `ui/game.css`                                 | `apps/web/src/features/world/styles/{ui,game}.css` (as-is)                   |
 
+Added since the port (not in the reference): worn and dropped items (`pencil/gear`,
+[content/variety.md](../content/variety.md)), with marked hooks in `archetypes/humanoid.js` and
+`passes/entities.js`.
+
 ## 4. Data the renderer reads
 
 `PencilView.render(scene, realDt)` takes a `PencilScene`: the entity list, the player, the target, the hour, the

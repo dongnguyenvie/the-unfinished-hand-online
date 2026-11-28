@@ -13,10 +13,10 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS,
-    GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction, JOURNAL_WORDS, MONSTER_BASE, MarketAction,
-    NPC_BASE, ProgressAction, PvpAction, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT,
-    ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, BARE, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS, GEAR_SHEET,
+    GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction, JOURNAL_WORDS, MONSTER_BASE,
+    MarketAction, NO_PIECE, NPC_BASE, ProgressAction, PvpAction, TradeAction, VendorAction, ZKind,
+    ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
@@ -60,8 +60,9 @@ const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_ENDGAME + 3;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 const ZONE_OWNER_ENDGAME: u32 = ZONE_OWNER_PVP + 7;
 /// Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`,
-/// then the name bytes (UTF-8, up to 24).
-pub const ZONE_INFO_WORDS: u32 = 8 + 6;
+/// then the name bytes (UTF-8, up to 24), then four words of worn gear (an avatar's
+/// `GearLook`, two pieces a word, `0xFFFF` none).
+pub const ZONE_INFO_WORDS: u32 = 8 + 6 + 4;
 
 /// Bytes of the head of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 ·
 /// tag_len u8 · text_len u16 LE`, followed by the three UTF-8 strings.
@@ -585,12 +586,18 @@ impl ZoneSim {
         w[6] = u32::from(e.radius_q);
         let name = e.name();
         w[7] = name.len() as u32;
-        for (i, c) in w[8..].chunks_mut(1).enumerate() {
+        for (i, c) in w[8..14].chunks_mut(1).enumerate() {
             let mut b = [0u8; 4];
             for (k, v) in b.iter_mut().enumerate() {
                 *v = name.get(i * 4 + k).copied().unwrap_or(0);
             }
             c[0] = u32::from_le_bytes(b);
+        }
+        // Worn gear, two pieces a word; no piece (and no gear at all) reads 0xFFFF.
+        let gear = e.gear.unwrap_or(BARE);
+        for (i, out) in w[14..18].iter_mut().enumerate() {
+            let piece = |k: usize| u32::from(gear.get(k).copied().unwrap_or(NO_PIECE));
+            *out = piece(i * 2) | (piece(i * 2 + 1) << 16);
         }
         true
     }

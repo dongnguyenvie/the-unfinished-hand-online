@@ -1643,7 +1643,8 @@ impl ZoneRoom {
             }
         }
 
-        // 2. `EntityInfo` for what entered the client's view.
+        // 2. `EntityInfo` for what entered the client's view, and for avatars that changed gear.
+        net.sync.refresh_gear(frame);
         if net.sync.info_due() > 0 {
             let mut covered = 0;
             let sync = &net.sync;

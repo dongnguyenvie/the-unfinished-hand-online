@@ -52,8 +52,10 @@ compiler names a typo where it is written. This file is the summary. The sample 
   | `mastery_board`, `mastery_node`, `spot`                                                                                            | `name`                                                               |
   | `quest`                                                                                                                            | `title`, `summary`                                                   |
   | `bounty`                                                                                                                           | `title`, `track` (slots `{n}`, `{name}`, `{place}`)                  |
+  | `item_set`                                                                                                                         | `name`, and `bonus.<n>` per bonus                                    |
   | `world_tier`, `key_affix`                                                                                                          | `name`, `desc`                                                       |
   | `boss`                                                                                                                             | `name`, and `warn` for a world boss                                  |
+  | `season`                                                                                                                           | `name`, `theme`, and `goal.<goal>` per journey goal                  |
 
   Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names).
   Dialogue names its text keys explicitly (`dlg.<npc>.<line>`). A `TextId` is the key's index in the sorted bundle.
@@ -90,7 +92,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | Group      | Tables                                                                                                                                                                                    |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                                       |
-| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `materials`, `item_rules` (rarities, tiers, rare names)                                                                                    |
+| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities, tiers, rare names)                                                                       |
 | Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                             |
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                      |
@@ -170,9 +172,44 @@ monster_atk?, level_floor?, elite_chance?, elite_affix_mul?, boss_phase?, drops?
   level); `hall_pack`, `elite_chance`, `elite_points` and `need_share` (the progress bar); `gain` (`[{left_s,
 levels}]`, ascending from `left_s` 0: the keystone levels a clear in time gives); `key_material` (what opens a
   normal rift), `key_elite` and `key_boss` (its drop chances on `unlock_tier` and above); and `rewards` `{gold,
-gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_per_level}`. A rift's guardian is
+gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_per_level}`; `affix_levels`
+  (ascending keystone levels, at most 3: a keystone rift of at least the n-th one runs n `keys.json` affixes, picked
+  from its key). A rift's guardian is
   the boss of its theme's delve roster. World tiers II and III also need the flags `chapter_3` and `chapter_5`
   (`tiers.json`), which the capstone quests `m6_09_not_him` and `m8_02_the_gutter` set.
+
+## Seasons
+
+`seasons.json` (mmo.md §14.5, P26): one row per season, `{id, number, starts, ends, journey, ladder, cup_title}`.
+`number` is the realm of its characters: 1, 2, … in row order. `starts` and `ends` are UTC times written
+`YYYY-MM-DDTHH:MM:SSZ`; seasons follow each other without overlap. The sim does not read this table: the API's
+`rb_mod_characters::domain::season` mirrors it (a test keeps the two in step) and the job `season.merge` copies the
+rows into Postgres.
+
+- `journey` (at most 16 goals): `{id, goal, gold, title}`. `goal` is `{"level": n}`, `{"world_tier": n}`,
+  `{"mastery": n}` or `{"keystone": n}` (a rift of that level cleared). A seasonal character that reached a goal
+  claims its reward once, by mail: `gold`, a `title`, or both (one is needed).
+- `ladder`: `{board, top, title}`, one per board (`level_race`, `rift_solo` (its top `top` per class),
+  `rift_party`, `mastery`), `top` 1–100. The ladders of a season freeze when it ends and the title goes out by mail.
+- `cup_title`: the title every member of the house that won the season's house cup gets by mail.
+
+## Items
+
+The design is in [docs/content/variety.md](../docs/content/variety.md).
+
+- **Bases** (`item_bases.json`): besides the reference's fields, `form` is the silhouette family the client draws
+  (mesh and icon; a closed set, each for one slot and weapon type), `tint` its pencil, `levels` `[min, max]` the
+  item levels it drops at (`[1, 99]` when left out) and `zones` the only zones it drops in (anywhere when left out).
+- **Uniques** (`uniques.json`): `min_ilvl` and `max_ilvl` (99) bound them; `zones` and `monsters` are their sources
+  (drop in those zones or from those monsters; both empty: anywhere); `mark` and `tint` are the ornament added to the
+  base's silhouette; `set` names the set the piece belongs to.
+- **Sets** (`item_sets.json`, at most 16): `{id, house?, color, bonuses: [{pieces, effects}]}`. The pieces are the
+  uniques that name the set (2–6, wearable together). A bonus is active with `pieces` or more distinct pieces worn;
+  a number `x` in its effects is 1. Text: `item_set.<id>.name` and `item_set.<id>.bonus.<n>` (`n` from 0).
+
+The compiler checks that a form fits its base's slot and type, that bands are ordered, that every source zone is
+placed and its level band meets the item's, that sets can be worn and their bonuses rise, and that item and unique
+rows (512) and looks (256) fit an avatar's appearance.
 
 ## Quests
 
@@ -208,6 +245,9 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
   `faction_rep`, `pk_points`, `boon`, `choose` (the player picks one), `chance` (`{pct, reward}`, 1–100 %),
   `per_counter` (`{counter, pct, reward}`: the amount of an `xp`, `xp_pct`, `gold` or `item` reward times
   `1 + pct / 100 × counter`).
+
+**NPCs** (`npcs.json`) stand at the centre of their `area`; `at: [dx, dz]` moves one off that centre so the NPCs of
+one area (the market's smith, alchemist, jeweller and clerk) do not share a point.
 
 **Counters** (`counters.json`): `{id, scope (character | account | world), reset (never | daily | weekly | season), max}`.
 A character counter lives in the character's quest log (account counters too, for now), a world counter in the zone.
@@ -293,3 +333,5 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
   key affixes with effect values in range (`loot_bonus` 0–2); a boss's `level` is 1–99, no two bosses share a
   monster, at most 8 world bosses (`warn_min` 1–1439), a lair has `count` ≥ 1; every dungeon theme has exactly one
   delve roster with some trash.
+- Seasons: `number` is the row's position plus one; `starts` and `ends` are valid times, `starts` before `ends`, no
+  overlap with the season before; journey goals have unique keys and a reward; one ladder reward per board.

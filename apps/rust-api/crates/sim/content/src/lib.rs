@@ -15,6 +15,7 @@ pub mod ids;
 pub mod items;
 pub mod num;
 pub mod quests;
+pub mod seasons;
 pub mod tree;
 pub mod world;
 
@@ -32,10 +33,11 @@ use dialogue::DialogueDef;
 use endgame::{BossDef, KeyAffixDef, RiftRules, WorldTierDef};
 use events::{BoardSlot, BountyDef, DailyPoolDef, EventDef, PuzzleDef};
 use items::{
-    AffixDef, AspectDef, EliteAffixDef, GemDef, ItemBaseDef, ItemRules, LookDef, MaterialDef,
-    MonsterDef, MonsterRules, RecipeDef, TagDef, UniqueDef,
+    AffixDef, AspectDef, EliteAffixDef, GemDef, ItemBaseDef, ItemRules, ItemSetDef, LookDef,
+    MaterialDef, MonsterDef, MonsterRules, RecipeDef, TagDef, UniqueDef,
 };
 use quests::QuestDef;
+use seasons::SeasonDef;
 use world::{
     AreaDef, ChapterDef, CounterDef, CueDef, FlagDef, HouseDef, MasteryBoardDef, MasteryNodeDef,
     NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef, SpotDef, SpotRules, TitleDef,
@@ -44,7 +46,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 12;
+pub const CONTENT_FORMAT_VERSION: u32 = 15;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -81,6 +83,7 @@ keyed!(
     AffixDef,
     AspectDef,
     UniqueDef,
+    ItemSetDef,
     MaterialDef,
     GemDef,
     RecipeDef,
@@ -112,6 +115,7 @@ keyed!(
     WorldTierDef,
     KeyAffixDef,
     BossDef,
+    SeasonDef,
 );
 
 impl Keyed for String {
@@ -254,6 +258,8 @@ pub struct ContentDb {
     pub world_tiers: Table<WorldTierDef>,
     pub key_affixes: Table<KeyAffixDef>,
     pub bosses: Table<BossDef>,
+    pub seasons: Table<SeasonDef>,
+    pub item_sets: Table<ItemSetDef>,
     pub clusters: Vec<ClusterDef>,
     pub item_rules: ItemRules,
     pub monster_rules: MonsterRules,

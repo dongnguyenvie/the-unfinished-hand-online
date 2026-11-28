@@ -175,6 +175,16 @@ pub fn item_block(
     if let Some(u) = it.unique {
         f |= item_flags::UNIQUE;
         put16(&mut b, at::UNIQUE, u.0);
+        // A unique has no aspect: its power's value and format travel in the aspect's place.
+        if let Some(def) = db.uniques.get(u.index()) {
+            let p = &def.power;
+            put32(
+                &mut b,
+                at::ASPECT_VALUE,
+                aspect_value(p.range, p.format, it.power_roll, it.ilvl).to_bits(),
+            );
+            b[at::ASPECT_FORMAT] = p.format as u8;
+        }
     }
     put16(&mut b, at::CLASS, NONE16);
     if let Some(c) = it.class_id {

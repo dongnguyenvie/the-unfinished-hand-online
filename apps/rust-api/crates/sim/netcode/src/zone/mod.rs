@@ -5,6 +5,7 @@
 //! `NET_PROTO_VERSION`. The two are numbered apart (`ZONE_PROTO_BIT`). Every buffer is sized in a
 //! constructor: encode, publish and the client frame do not allocate.
 
+mod appearance;
 mod client;
 mod delta;
 mod encoder;
@@ -18,6 +19,9 @@ mod owner;
 mod predict;
 mod replica;
 
+pub use appearance::{
+    BARE, GEAR_LOOK_SLOTS, GEAR_PIECES, GearLook, NO_PIECE, gear_digest, gear_look,
+};
 pub use client::{
     ZONE_EVENTS_KEPT, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneStats, action_code,
 };
@@ -63,9 +67,10 @@ const _: () = assert!(
 /// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`;
 /// P29: `ActionOp::Shop` and `OwnerGear`; P24: the world tier, key and summon actions, the key and
 /// boss warning quest codes and the transfer refusals 7..=10; P25: `ActionOp::OpenRift`, the
-/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11; quest UI: `Journal`
-/// and the tree ranks, bonus points and sheet numbers of `OwnerGear`'s progress section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0009;
+/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11; item variety: the
+/// worn gear of an avatar in `EntityInfo`, and its tunic and hair as bytes of `look`; quest UI:
+/// `Journal` and the tree ranks, bonus points and sheet numbers of `OwnerGear`'s progress section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_000a;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

@@ -5,12 +5,12 @@ use core::ops::Deref;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Difficulty, Rarity};
-use rb_sim_content::ids::{ClassId, MaterialId, MonsterId};
+use rb_sim_content::ids::{ClassId, MaterialId, MonsterId, ZoneId};
 use rb_sim_rng::Pcg32;
 
 pub use crate::rpg::items::DropRank;
 use crate::rpg::items::{
-    ItemInstance, RarityOdds, RollOptions, WorldTier, generate_item, roll_rarity,
+    DropSource, ItemInstance, RarityOdds, RollOptions, WorldTier, generate_item, roll_rarity,
 };
 use crate::rpg::{rng_chance, rng_int_u32};
 
@@ -38,6 +38,8 @@ pub struct DropContext {
     pub tier: WorldTier,
     pub night: f32,
     pub monster: Option<MonsterId>,
+    /// The content zone, for regional items.
+    pub zone: Option<ZoneId>,
 }
 
 /// One dropped reward (`loot.ts` `LootPayload`).
@@ -172,6 +174,10 @@ pub fn roll_drops(
                 unique: None,
                 tier: ctx.tier,
                 quality: None,
+                source: DropSource {
+                    zone: ctx.zone,
+                    monster: ctx.monster,
+                },
             },
         );
         out.push(LootPayload::Item(item));

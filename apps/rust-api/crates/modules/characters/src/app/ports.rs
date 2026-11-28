@@ -116,7 +116,8 @@ pub trait LadderStore: Send + Sync {
         at: DateTime<Utc>,
     ) -> Result<bool, DbError>;
     /// The character's one row on the board keeps the best entry: the higher score, then the
-    /// shorter time. A deleted character or one of another realm gets none.
+    /// shorter time. A deleted character or one of another realm gets none, and so does a
+    /// season's ladder once the season ended or froze (P26).
     async fn put_ladder(&self, tx: &mut Tx<'_>, entry: &LadderWrite) -> Result<(), DbError>;
     /// The best `limit` entries: score, then time, then who was there first.
     async fn ladder(
@@ -129,9 +130,143 @@ pub trait LadderStore: Send + Sync {
     ) -> Result<Vec<LadderRow>, DbError>;
 }
 
+/// A `seasons` row (§14.5, P26).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeasonRow {
+    /// The realm.
+    pub id: u16,
+    /// The content key (`seasons.name`).
+    pub key: String,
+    pub starts_at: DateTime<Utc>,
+    pub ends_at: DateTime<Utc>,
+    /// The ladders are frozen and their rewards mailed.
+    pub frozen_at: Option<DateTime<Utc>>,
+    /// Everything of the realm is in the eternal realm and the house cup is closed.
+    pub merged_at: Option<DateTime<Utc>>,
+}
+
+/// A seasonal character of an account being merged (`FOR UPDATE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RealmCharacter {
+    pub id: Uuid,
+    pub deleted: bool,
+}
+
+/// A season reward granted once (`season_rewards`).
+#[derive(Debug, Clone)]
+pub struct NewSeasonReward<'a> {
+    pub season: u16,
+    pub reward: &'a str,
+    pub character: Uuid,
+    pub rank: Option<u32>,
+    pub mail: Uuid,
+    pub at: DateTime<Utc>,
+}
+
+/// `seasons`, `season_rewards` and the season merge (§14.5, P26). The merge writes run in one
+/// transaction per account.
+#[async_trait]
+pub trait SeasonStore: Send + Sync {
+    /// Inserts or updates the row of a content season; a frozen or merged season keeps its
+    /// row.
+    async fn sync_season(
+        &self,
+        tx: &mut Tx<'_>,
+        id: u16,
+        key: &str,
+        starts_at: DateTime<Utc>,
+        ends_at: DateTime<Utc>,
+    ) -> Result<(), DbError>;
+    async fn season(&self, conn: Conn<'_>, id: u16) -> Result<Option<SeasonRow>, DbError>;
+    /// The season running at `now` (started, not ended, not merged); the lowest id first.
+    async fn live_season(
+        &self,
+        conn: Conn<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<SeasonRow>, DbError>;
+    /// Seasons past their end and not merged yet.
+    async fn ended_seasons(
+        &self,
+        conn: Conn<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<SeasonRow>, DbError>;
+    /// `FOR UPDATE`: the season row.
+    async fn lock_season(&self, tx: &mut Tx<'_>, id: u16) -> Result<Option<SeasonRow>, DbError>;
+    async fn set_frozen(&self, tx: &mut Tx<'_>, id: u16, at: DateTime<Utc>) -> Result<(), DbError>;
+    async fn set_merged(&self, tx: &mut Tx<'_>, id: u16, at: DateTime<Utc>) -> Result<(), DbError>;
+    /// Up to `limit` accounts with characters (or the stash of a character's account) left in
+    /// `realm`.
+    async fn realm_accounts(
+        &self,
+        conn: Conn<'_>,
+        realm: u16,
+        limit: i64,
+    ) -> Result<Vec<Uuid>, DbError>;
+    /// `FOR UPDATE`: every character of the account in `realm`, deleted ones too, oldest
+    /// first.
+    async fn lock_realm_characters(
+        &self,
+        tx: &mut Tx<'_>,
+        user: Uuid,
+        realm: u16,
+    ) -> Result<Vec<RealmCharacter>, DbError>;
+    /// The account's oldest live character of the eternal realm.
+    async fn oldest_eternal(&self, conn: Conn<'_>, user: Uuid) -> Result<Option<Uuid>, DbError>;
+    /// Cancels the open listings of `sellers` in `realm`: `(listing, seller, item uid)`.
+    async fn cancel_realm_listings(
+        &self,
+        tx: &mut Tx<'_>,
+        sellers: &[Uuid],
+        realm: u16,
+    ) -> Result<Vec<(Uuid, Uuid, u64)>, DbError>;
+    /// Moves `characters` of `realm`, their items and their mail (with its items) to the
+    /// eternal realm and fences their leases (the epoch goes up): the count of characters
+    /// moved.
+    async fn move_to_eternal(
+        &self,
+        tx: &mut Tx<'_>,
+        characters: &[Uuid],
+        realm: u16,
+    ) -> Result<u64, DbError>;
+    /// The uids of the account's stash in `realm`, in slot order.
+    async fn stash_uids(&self, conn: Conn<'_>, user: Uuid, realm: u16)
+    -> Result<Vec<u64>, DbError>;
+    /// Sets the realm of item rows `uids`.
+    async fn set_items_realm(
+        &self,
+        tx: &mut Tx<'_>,
+        uids: &[u64],
+        realm: u16,
+    ) -> Result<(), DbError>;
+    /// False when the reward was granted before (or the character is gone).
+    async fn insert_season_reward(
+        &self,
+        tx: &mut Tx<'_>,
+        r: &NewSeasonReward<'_>,
+    ) -> Result<bool, DbError>;
+    /// The rewards of `season` granted to the character.
+    async fn season_rewards_of(
+        &self,
+        conn: Conn<'_>,
+        season: u16,
+        character: Uuid,
+    ) -> Result<Vec<String>, DbError>;
+    /// The highest keystone the character cleared in time in `realm` (the rift ladders); 0
+    /// with none.
+    async fn keystone_best(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+        realm: u16,
+    ) -> Result<u16, DbError>;
+    /// Whether characters, or the stash of an account that has a character, remain in
+    /// `realm`.
+    async fn left_in_realm(&self, conn: Conn<'_>, realm: u16) -> Result<bool, DbError>;
+}
+
 #[async_trait]
 pub trait CharacterStore:
-    MarketStore + EconomyStore + OpsStore + LadderStore + Send + Sync
+    MarketStore + EconomyStore + OpsStore + LadderStore + SeasonStore + Send + Sync
 {
     /// Live characters of the account in the realm.
     async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError>;
@@ -381,6 +516,18 @@ pub trait SocialMembership: Send + Sync {
         _now: DateTime<Utc>,
     ) -> Result<(), AppError> {
         Ok(())
+    }
+
+    /// Closes the house cup of `season` (P26) and returns the winning house's characters that
+    /// scored; `None` when the cup of that season was closed before (or there is no social
+    /// module).
+    async fn close_cup(
+        &self,
+        _tx: &mut Tx<'_>,
+        _season: u16,
+        _now: DateTime<Utc>,
+    ) -> Result<Option<Vec<Uuid>>, AppError> {
+        Ok(None)
     }
 }
 

@@ -548,10 +548,10 @@ export class Quests {
   }
 
   private npcMark(quest: number, npc: number, label: string): Mark | null {
-    const area = story.AREAS[story.NPCS[npc]?.area ?? -1];
-    if (!area?.placed) return null;
-    const here = this.zoneId < 0 || area.zone === this.zoneId;
-    return here ? { quest, x: area.x, z: area.z, r: 0, npc, label } : null;
+    const row = story.NPCS[npc];
+    const area = story.AREAS[row?.area ?? -1];
+    if (!row || !area?.placed || (this.zoneId >= 0 && area.zone !== this.zoneId)) return null;
+    return { quest, x: area.x + (row.at[0] ?? 0), z: area.z + (row.at[1] ?? 0), r: 0, npc, label };
   }
 
   private areaMark(quest: number, area: number, label: string): Mark | null {

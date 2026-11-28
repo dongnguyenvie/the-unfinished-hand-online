@@ -146,6 +146,16 @@ pub const CHARACTER_LIMIT: &str = "CHARACTER_LIMIT";
 pub const CHARACTER_ONLINE: &str = "CHARACTER_ONLINE";
 /// `CHARACTER_OFFLINE`.
 pub const CHARACTER_OFFLINE: &str = "CHARACTER_OFFLINE";
+/// `REALM_MISMATCH`: a seasonal and an eternal character may not meet (M16).
+pub const REALM_MISMATCH: &str = "REALM_MISMATCH";
+/// `SEASON_ENDED`: the character's season has ended; it moves to the eternal realm shortly.
+pub const SEASON_ENDED: &str = "SEASON_ENDED";
+/// `NO_SEASON`: no season is open.
+pub const NO_SEASON: &str = "NO_SEASON";
+/// `NOT_REACHED`: a season journey goal the character has not reached.
+pub const NOT_REACHED: &str = "NOT_REACHED";
+/// `ALREADY_CLAIMED`.
+pub const ALREADY_CLAIMED: &str = "ALREADY_CLAIMED";
 
 // ---- Social (docs/specs/mmo.md §11).
 /// `ALREADY_IN_PARTY`.

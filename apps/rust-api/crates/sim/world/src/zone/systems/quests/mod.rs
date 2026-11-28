@@ -514,6 +514,16 @@ pub(crate) fn war_points(w: &ZoneWorld) -> &[Hook] {
     war::points(w)
 }
 
+/// Gives avatar `a` title `title` (a `titles` row): a season reward taken from the mail (P26).
+pub(crate) fn grant_title(w: &mut ZoneWorld, a: usize, title: u16) {
+    let Some(l) = w.quests.logs.get_mut(a) else {
+        return;
+    };
+    l.titles.set(usize::from(title));
+    l.version = l.version.wrapping_add(1);
+    note(w, a as u16, quest_code::TITLE, NONE, 0, u32::from(title));
+}
+
 /// `points` house cup points for avatar `a`'s house (§11.4); a character without a house earns
 /// none.
 pub(crate) fn earn_cup(w: &mut ZoneWorld, a: usize, points: u16) {

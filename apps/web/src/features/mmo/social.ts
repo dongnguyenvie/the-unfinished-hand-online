@@ -367,6 +367,11 @@ export class Social {
     for (const m of members) this.ids.set(m.name.toLowerCase(), m.characterId);
     batch(() => {
       this.overview.value = next;
+      // A "not in a party" / "not in a guild" hint is stale once we are in one.
+      const stale = (next.party ? [t('social.chat.noParty')] : []).concat(next.guild ? [t('social.chat.noGuild')] : []);
+      if (stale.length > 0 && this.chat.value.some((c) => c.channel === CHANNEL.system && stale.includes(c.text))) {
+        this.chat.value = this.chat.value.filter((c) => !(c.channel === CHANNEL.system && stale.includes(c.text)));
+      }
       this.partyRows.value = members.map((member) => {
         const was = old.find((r) => r.member.characterId === member.characterId);
         return { member, hp: was?.hp ?? signal(-1), seen: -1 };
