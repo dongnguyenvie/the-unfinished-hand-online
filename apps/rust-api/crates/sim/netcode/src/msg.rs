@@ -19,6 +19,10 @@ pub enum MsgTag {
     ResyncRequest = 0x08,
     StateChunk = 0x09,
     MatchEvent = 0x0A,
+    /// S→C chat line (mmo.md §9.1, §11.1).
+    Chat = 0x0B,
+    /// C→S chat line.
+    ChatSend = 0x0C,
     Input = 0x40,
     Relay = 0x41,
     StateDelta = 0x42,
@@ -37,6 +41,8 @@ impl MsgTag {
             0x08 => Self::ResyncRequest,
             0x09 => Self::StateChunk,
             0x0A => Self::MatchEvent,
+            0x0B => Self::Chat,
+            0x0C => Self::ChatSend,
             0x40 => Self::Input,
             0x41 => Self::Relay,
             0x42 => Self::StateDelta,
@@ -58,6 +64,8 @@ impl MsgTag {
             Self::ResyncRequest => 32,
             Self::StateChunk => crate::state::STATE_CHUNK_MAX + 32,
             Self::MatchEvent => 128,
+            Self::Chat => crate::chat::CHAT_MAX,
+            Self::ChatSend => crate::chat::CHAT_SEND_MAX,
             Self::Input => crate::input::INPUT_HEADER + 8 * crate::input::MAX_REDUNDANCY,
             Self::Relay => crate::relay::RELAY_MAX,
             Self::StateDelta => 4096,
@@ -232,6 +240,8 @@ pub enum KickReason {
     MatchEnded,
     RoomFailed,
     ServerShutdown,
+    /// A sanction (ban) or a GM ended the session (mmo.md §11.5).
+    Banned,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

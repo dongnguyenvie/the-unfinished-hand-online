@@ -2,6 +2,8 @@ use rb_game_room::zone::{SocialCtl, ZoneJoin, ZoneRoom};
 use rb_game_room::{JoinRequest, Room};
 use rb_sim_netcode::{MatchId, SessionId};
 
+// `Social` carries a chat line inline (see `SocialCtl`).
+#[allow(clippy::large_enum_variant)]
 pub enum ShardCtl {
     Adopt(Box<Room>),
     Join {

@@ -97,7 +97,12 @@ impl UseCases {
         let members = self.store.list_guild_members(tx.conn(), guild.id).await?;
         tx.commit().await?;
 
-        let _ = self.bus.publish_guild(&to_changed(&guild, &members)).await;
+        let changed = to_changed(&guild, &members);
+        let _ = self.bus.publish_guild(&changed).await;
+        let _ = self
+            .bus
+            .publish_guild_to(&char_id.hyphenated().to_string(), &changed)
+            .await;
         Ok(GuildDetails { guild, members })
     }
 
@@ -236,7 +241,12 @@ impl UseCases {
         let members = self.store.list_guild_members(tx.conn(), guild.id).await?;
         tx.commit().await?;
 
-        let _ = self.bus.publish_guild(&to_changed(&guild, &members)).await;
+        let changed = to_changed(&guild, &members);
+        let _ = self.bus.publish_guild(&changed).await;
+        let _ = self
+            .bus
+            .publish_guild_to(&inv.target_character.hyphenated().to_string(), &changed)
+            .await;
         Ok(GuildDetails { guild, members })
     }
 

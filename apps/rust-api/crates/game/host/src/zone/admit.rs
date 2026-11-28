@@ -137,10 +137,19 @@ impl HostAdmission {
             EntryPoint::At { x: 0.0, z: 0.0 }
         };
         let key = (claims.character_id, claims.lease_epoch);
-        h.zones.loaded(key, dto, id);
+        h.zones.loaded(key, dto.clone(), id);
         let (producer, consumer) = rtrb::RingBuffer::new(INPUT_RING);
         let (tx, rx) = tokio::sync::mpsc::channel(OUTBOX_DEPTH);
         let session = SessionId(h.next_session.fetch_add(1, Ordering::Relaxed));
+        let social = h.social.session(
+            &h,
+            session,
+            &dto,
+            claims.character_id,
+            claims.lease_epoch,
+            id,
+            zone_key.as_deref().unwrap_or(""),
+        );
         let join = ZoneJoin {
             session,
             character: record,
@@ -155,6 +164,7 @@ impl HostAdmission {
                 h.return_record(join.character);
             }
             h.zones.join_failed(&key);
+            h.social.join_failed(session);
             return Err(RejectCode::Busy);
         }
         self.sessions
@@ -178,6 +188,7 @@ impl HostAdmission {
             input: producer,
             outbox: rx,
             timeline: route.timeline,
+            social,
         })
     }
 }

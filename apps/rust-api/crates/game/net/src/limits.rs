@@ -9,6 +9,8 @@ pub struct SessionConfig {
     /// (refill per second, burst).
     pub input_rate: (u32, u32),
     pub ctrl_rate: (u32, u32),
+    /// `ChatSend` (mmo.md §9.1): 1 per second, burst 5. Past it a line is dropped.
+    pub chat_rate: (u32, u32),
 }
 
 impl Default for SessionConfig {
@@ -19,6 +21,7 @@ impl Default for SessionConfig {
             idle_timeout: Duration::from_secs(10),
             input_rate: (120, 30),
             ctrl_rate: (10, 10),
+            chat_rate: (1, 5),
         }
     }
 }

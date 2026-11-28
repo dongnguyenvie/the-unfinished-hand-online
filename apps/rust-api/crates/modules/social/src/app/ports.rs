@@ -97,6 +97,15 @@ pub trait SocialBus: Send + Sync {
         msg: &GuildInviteNotice,
     ) -> Result<(), AppError>;
     async fn publish_kick(&self, character_id: &str, msg: &KickNotice) -> Result<(), AppError>;
+    /// `GuildChanged` on the whisper channel of a character that just joined (or created) the
+    /// guild: its node is not subscribed to the guild yet (P14).
+    async fn publish_guild_to(
+        &self,
+        _target_id: &str,
+        _msg: &GuildChanged,
+    ) -> Result<(), AppError> {
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

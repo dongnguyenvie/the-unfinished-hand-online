@@ -3,7 +3,10 @@
 use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
-use rb_sim_netcode::{Inbound, KickReason, MatchId, SessionId, TickTimeline};
+use rb_sim_netcode::{
+    CHAT_MAX, Chat, ChatChannel, Inbound, KickReason, MatchId, SessionId, TickTimeline,
+    encode_control,
+};
 use rb_sim_world::zone::systems::trade::TradeCommit;
 use rb_sim_world::zone::{
     InputFrame, ZoneCommand, ZoneCommandKind, ZoneError, ZoneEventKind, ZoneWorld,
@@ -15,8 +18,8 @@ use crate::player::{Link, SessionParts};
 use crate::room::{Fifo, PublishReport, StepReport};
 use crate::zone::config::{ZoneRoomConfig, ZoneStateRecord};
 use crate::zone::record::{
-    AvatarRecord, EntryPoint, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket,
-    ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
+    AvatarRecord, EntryPoint, LocalChat, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl,
+    TradeTicket, ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
 };
 
 /// Inputs drained per session per tick.
@@ -25,8 +28,12 @@ const DRAIN_MAX: usize = 64;
 const ACTIONS_MAX: usize = 256;
 /// Effects kept until the shard forwards them: a drain of a full channel queues two per avatar.
 const EFFECTS: usize = 512;
-/// The arena only holds `Kick` frames in P9.
-const ARENA_BYTES: usize = 1024;
+/// Local chat lines (say, yell) waiting for the next publish; more are dropped.
+const CHATS: usize = 64;
+/// Say reaches this far (mmo.md §11.1), in world units.
+pub const SAY_RANGE: f32 = 30.0;
+/// The arena holds `Kick` frames and one frame per queued chat line (shared by its readers).
+const ARENA_BYTES: usize = 1024 + CHATS * CHAT_MAX;
 const STICK_MAX: f32 = 32767.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +68,8 @@ struct Slot {
     /// A trade commit whose pair of saves is not queued yet (full effect queue): no other
     /// save of the slot goes out before it.
     pending_trade: Option<TradeCommit>,
+    /// Kicked from the social bus: saved and out at the next step, no take-back.
+    kicked: bool,
 }
 
 impl Slot {
@@ -78,6 +87,7 @@ impl Slot {
             priority: false,
             trade_seq: 0,
             pending_trade: None,
+            kicked: false,
         }
     }
 
@@ -110,6 +120,12 @@ pub struct ZoneRoom {
     empty_since: Option<u32>,
     unix_ms: u64,
     kicks: u8,
+    /// Say and yell lines for the next publish.
+    chats: Vec<LocalChat>,
+    /// Chat lines dropped: queue full, unknown speaker or a full outbox.
+    chat_dropped: u64,
+    /// Mail notices seen (the sim mailbox is P21).
+    mail_notices: u64,
 }
 
 impl ZoneRoom {
@@ -154,6 +170,9 @@ impl ZoneRoom {
             empty_since: Some(0),
             unix_ms: 0,
             kicks: 0,
+            chats: Vec::with_capacity(CHATS),
+            chat_dropped: 0,
+            mail_notices: 0,
         })
     }
 
@@ -247,7 +266,7 @@ impl ZoneRoom {
         let cid = j.character.character_id;
         if let Some(i) = self.slots.iter().position(|s| s.character() == Some(cid)) {
             let cur = self.slots[i].record.as_ref().map_or(0, |r| r.epoch);
-            if self.slots[i].state != SlotState::Live || j.epoch < cur {
+            if self.slots[i].state != SlotState::Live || j.epoch < cur || self.slots[i].kicked {
                 return Err((ZoneJoinError::Duplicate, j));
             }
             if j.epoch == cur {
@@ -306,6 +325,7 @@ impl ZoneRoom {
         s.priority = false;
         s.trade_seq = 0;
         s.pending_trade = None;
+        s.kicked = false;
         if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
             *b = i as u16;
         }
@@ -393,6 +413,7 @@ impl ZoneRoom {
         }
     }
 
+    /// A message of the node's social bus (P14). Alloc-free.
     pub fn social(&mut self, msg: &SocialCtl) {
         match *msg {
             SocialCtl::Party {
@@ -410,7 +431,67 @@ impl ZoneRoom {
                     }
                 }
             }
+            SocialCtl::Kick {
+                character_id,
+                max_epoch,
+                reason,
+            } => self.kick_character(character_id, max_epoch, reason),
+            SocialCtl::Chat(c) => {
+                if matches!(c.channel, ChatChannel::Say | ChatChannel::Yell)
+                    && self.chats.len() < CHATS
+                {
+                    self.chats.push(c);
+                } else {
+                    self.chat_dropped += 1;
+                }
+            }
+            SocialCtl::Mail { character_id, .. } => {
+                if self.avatar_of(character_id).is_some() {
+                    self.mail_notices += 1;
+                }
+            }
         }
+    }
+
+    /// Kicks every live lease of `character` up to `max_epoch`: the session gets `Kick`, the
+    /// avatar stands still and the next step saves it (`Leave`, with the handoff) and takes it
+    /// out, as at the end of the reconnect grace. Its pending trade is saved first.
+    fn kick_character(&mut self, character: [u8; 16], max_epoch: u64, reason: KickReason) {
+        let t = self.tick();
+        for i in 0..self.slots.len() {
+            let s = &self.slots[i];
+            if s.state != SlotState::Live
+                || s.character() != Some(character)
+                || s.record.as_ref().is_none_or(|r| r.epoch > max_epoch)
+            {
+                continue;
+            }
+            if let Some(mut parts) = self.slots[i].session.take() {
+                self.kick(&mut parts, reason);
+                self.retire(Retired::Session(parts));
+            }
+            let grace = self.grace;
+            let s = &mut self.slots[i];
+            s.kicked = true;
+            s.link = Link::Disconnected {
+                since: t.wrapping_sub(grace),
+            };
+            let avatar = s.avatar;
+            self.world.apply(&[ZoneCommand {
+                avatar,
+                kind: ZoneCommandKind::Stop,
+            }]);
+        }
+    }
+
+    /// Chat lines dropped so far (queue full, speaker gone, outbox full).
+    pub fn chat_dropped(&self) -> u64 {
+        self.chat_dropped
+    }
+
+    /// Mail notices for characters in the world so far (P21 hands them to the sim).
+    pub fn mail_notices(&self) -> u64 {
+        self.mail_notices
     }
 
     /// Drains inputs → `ZoneWorld::apply` → `tick` → saves due, grace, empty close. Alloc-free.
@@ -738,12 +819,73 @@ impl ZoneRoom {
         }
     }
 
-    /// Kicks nothing yet: the zone records and `Welcome` are phase P10. Reports the kicks of
-    /// replaced sessions.
+    /// Sends the queued say and yell lines (the zone records and `Welcome` are phase P10) and
+    /// reports the kicks of replaced sessions. One frame per line, shared by every reader.
     pub fn publish(&mut self) -> PublishReport {
-        PublishReport {
+        let mut rep = PublishReport {
             kicks: core::mem::take(&mut self.kicks),
             ..PublishReport::default()
+        };
+        if !self.chats.is_empty() {
+            self.arena.begin(self.chats.len() * CHAT_MAX);
+        }
+        for k in 0..self.chats.len() {
+            let c = self.chats[k];
+            self.fan_out(&c, &mut rep);
+        }
+        self.chats.clear();
+        rep.arena_grew = self.arena.take_grew() > 0;
+        rep
+    }
+
+    /// One local line to every connected session in range (say) or in the room (yell).
+    fn fan_out(&mut self, c: &LocalChat, rep: &mut PublishReport) {
+        let speaker = self.slots.iter().find(|s| {
+            s.state == SlotState::Live && s.character() == Some(c.from_character) && !s.kicked
+        });
+        let Some(speaker) = speaker else {
+            self.chat_dropped += 1;
+            return;
+        };
+        let av = self.world.avatars();
+        let at = usize::from(speaker.avatar);
+        let (x, z) = (av.mv[at].x, av.mv[at].z);
+        let msg = Chat {
+            channel: c.channel,
+            from_character: c.from_character,
+            from: c.from.as_str(),
+            guild_tag: c.guild_tag.as_str(),
+            text: c.text.as_str(),
+        };
+        let Ok(frame) = self.arena.frame(CHAT_MAX, |b| encode_control(&msg, b)) else {
+            self.chat_dropped += 1;
+            return;
+        };
+        let say = c.channel == ChatChannel::Say;
+        for s in self.slots.iter_mut() {
+            if s.state != SlotState::Live || s.link != Link::Connected {
+                continue;
+            }
+            let Some(parts) = s.session.as_mut() else {
+                continue;
+            };
+            if say {
+                let a = usize::from(s.avatar);
+                let (dx, dz) = (av.mv[a].x - x, av.mv[a].z - z);
+                if dx * dx + dz * dz > SAY_RANGE * SAY_RANGE {
+                    continue;
+                }
+            }
+            match parts.outbox.try_send(frame.clone()) {
+                Ok(()) => {
+                    rep.frames = rep.frames.saturating_add(1);
+                    rep.bytes = rep.bytes.saturating_add(frame.len() as u32);
+                }
+                Err(_) => {
+                    rep.drops = rep.drops.saturating_add(1);
+                    self.chat_dropped += 1;
+                }
+            }
         }
     }
 

@@ -190,6 +190,7 @@ impl HostAdmission {
             input: producer,
             outbox: rx,
             timeline: route.timeline,
+            social: None,
         })
     }
 }
@@ -219,6 +220,7 @@ impl Admission for HostAdmission {
             return;
         };
         self.host.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
+        self.host.social.session_closed(session);
         tracing::debug!(session = session.0, ?why, "session closed");
         let (shard, msg) = match seat {
             Seat::Match {

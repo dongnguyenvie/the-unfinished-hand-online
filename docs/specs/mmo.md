@@ -368,8 +368,9 @@ CREATE TABLE arena_ratings (character_id uuid NOT NULL, bracket smallint NOT NUL
 `POST /v1/mmo/enter { characterId }` (`rb_mod_zones::app::enter`), one transaction:
 
 1. `SELECT … FROM characters WHERE id = $1 AND user_id = $member AND deleted_at IS NULL FOR UPDATE`.
-2. One online character per account (M8): `mmo:online:acct:<user_id>` names another character that is live →
-   publish `mmo:kick:<that character>` (`Kick{Replaced}`), wait ≤ 3 s for its final save (§7.2 handoff record), go on.
+2. One online character per account (M8): `mmo:online:acct:<user_id>` names a character that is live (another
+   one, or this one still on a node) → publish `mmo:kick:<that character>` (`Kick{Replaced}`), wait ≤ 3 s for its
+   final save (§7.2 handoff record, §11.1 kicks), go on.
 3. If the handoff record `mmo:hand:<id>` has `epoch = lease_epoch` and `seq > save_seq` (a save still in the queue),
    **apply it now** with the save handler of §4.4, in this transaction (M18). Then `lease_epoch += 1`,
    `save_seq = 0`.
@@ -729,10 +730,10 @@ same counter. The API mints starter items with blocks from the same counter.
 | `OwnerState` | S→C | diff of private state: inventory slots, gold, xp, resource, cooldowns, bar, quest log, PK points, buffs | reliable, on change, ≤ 4 per second batched |
 | `Dialogue` | S→C | npc, node id, allowed choices (bit mask) | text comes from the client content bundle |
 | `ActionResult` | S→C | action seq, ok or reason code | answers every `Action` |
-| `Chat` | S→C | channel, from (name, guild tag), text | from the room (say) or the social bus |
+| `Chat` | S→C | channel, from character id, from (name, guild tag), text | from the room (say, yell) or the social bus; channel `Offline` answers a whisper to a character not online (tag `0x0B`) |
 | `ZoneTransfer` | S→C | token, target zone name, kind | §7 |
 | `Action` | C→S | seq u16 + one of: Cast{slot, target, point}, Evade{dir}, Potion, PickUp{drop}, Interact{entity}, Inventory{op}, Vendor{op: buy, sell, buyback, repair, salvage, craft, imprint, reroll, upgrade, socket, unsocket, combine, gamble}, Market{List, Buy, Cancel}, MailTake{id}, AllocateStats{[u8; 4]}, Respec{kind}, Loadout{n}, MasteryNode{id}, SetWorldTier{t}, OpenRift{key}, Talk{npc}, Choose{node, choice}, QuestAbandon{id}, SetPkMode{mode}, Vendetta{target}, DuelInvite/Answer, Trade{step}, Respawn{at}, Emote | reliable, ≤ 20 per second (rate-limited) |
-| `ChatSend` | C→S | channel, target (whisper), text ≤ 200 chars | ≤ 1 per second burst 5 |
+| `ChatSend` | C→S | channel, target character id (whisper), text ≤ 200 chars | ≤ 1 per second burst 5 (tag `0x0C`) |
 
 `Input` (C→S) is unchanged in layout: `move_xy` = stick or click-to-move direction, `aim` = facing, buttons =
 attack-move / stand-still. Click-to-move destination goes in an `Action::MoveTo{x, z}` (server pathing).
@@ -807,9 +808,19 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
 | System, World | everyone | `mmo:world` (API/GM announcements, world events) |
 
 - The node side runtime handles `ChatSend`: length ≤ 200, NFC normalise, strip control chars, check mute
-  (`mmo:mute:<user_id>` cache key written by `rb_mod_social`), rate limit (`rb_infra_ratelimit` token bucket per
-  user), then either inject into the room (say, yell) or publish. Every message also goes to a `chat.log` batch job
-  (every 2 s) for reports.
+  (`mmo:mute:<user_id>` cache key written by `rb_mod_social`), rate limit (a token bucket in the session reader, 1 per
+  second burst 5; one online character per account makes it per user), then either inject into the room (say, yell:
+  `SocialCtl::Chat`, fanned out in `ZoneRoom::publish`) or publish. Every accepted message also goes to a `chat.log`
+  batch job (every 2 s) for reports.
+- Bus chat payloads are `ChatBusDto` JSON (`rb_game_ticket::mmo`: channel name, from character, name, guild tag,
+  text, whisper target); `PartyChanged` and `GuildChanged` share the party and guild channels with chat. A node
+  learns of a party or guild its character just joined from the same message on that character's whisper channel
+  (`rb_mod_social` publishes `PartyChanged` to every member's whisper channel, `GuildChanged` to the joiner's).
+- **Kicks** (`mmo:kick:<character_id>`, raw `replaced` from `/enter` or a `KickNotice` from a ban): the node sends
+  `SocialCtl::Kick` for every lease of the character it holds; the room sends `Kick{Replaced|Banned}`, saves the avatar
+  (`Leave`, after any pending trade pair) and takes it out at the next step. Presence names a node only once its kick
+  channel is subscribed, and is cleared only after the `Leave` handoff is written, so `/enter`'s kick wait (§4.3) ends
+  with the handoff in place.
 - Delivery to sessions bypasses the shard: the host keeps a clone of each session's social sender
   (`mpsc::channel::<Bytes>(32)`, a second queue the writer task selects on). A full queue drops chat (counted).
 - Client-side profanity masking is a setting; moderation works on reports (`POST /v1/mmo/reports`).

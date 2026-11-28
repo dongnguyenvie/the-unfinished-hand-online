@@ -232,6 +232,7 @@ impl Node {
                 uids: fake(),
                 content: content(),
                 afk_xp: false,
+                social: None,
             }),
         };
         let cfg = HostConfig {

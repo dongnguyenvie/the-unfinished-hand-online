@@ -97,17 +97,15 @@ impl UseCases {
         })
     }
 
-    /// Another live character of the account is kicked (`Kick{Replaced}`); waits up to
-    /// [`KICK_WAIT_MS`] for its node to let it go. Game nodes subscribe to the kick channel in
-    /// P14: until then the wait runs out and the enter goes on.
-    async fn replace_other(&self, user_id: &str, cid: &str) -> Result<(), AppError> {
+    /// The account's live character is kicked (`Kick{Replaced}`), the same one too (a reconnect
+    /// or a second tab): its node saves it, writes the handoff and only then clears presence
+    /// (P14), so the lease below applies that handoff and no save of the old lease is left in
+    /// flight (a trade pair of the old lease waits instead of being aborted, P20). Waits up to
+    /// [`KICK_WAIT_MS`]; a node that never answers is fenced by the epoch (M7).
+    async fn replace_other(&self, user_id: &str, _cid: &str) -> Result<(), AppError> {
         let Some(other) = self.directory.online_character(user_id).await? else {
             return Ok(());
         };
-        if other == cid {
-            // The same character again (a reconnect): the new epoch fences the old node.
-            return Ok(());
-        }
         self.directory.kick(&other).await?;
         let polls = KICK_WAIT_MS / KICK_POLL.as_millis() as u64;
         for _ in 0..polls {

@@ -28,8 +28,19 @@ impl PubSubBus {
 
 #[async_trait]
 impl SocialBus for PubSubBus {
+    /// The party channel, and each member's whisper channel: a node learns of a party its
+    /// character just joined before it subscribes to the party (P14; at most 20 members).
     async fn publish_party(&self, msg: &PartyChanged) -> Result<(), AppError> {
-        self.publish_json(&party_topic(&msg.id), msg).await
+        self.publish_json(&party_topic(&msg.id), msg).await?;
+        for m in &msg.members {
+            self.publish_json(&whisper_topic(&m.character_id), msg)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn publish_guild_to(&self, target_id: &str, msg: &GuildChanged) -> Result<(), AppError> {
+        self.publish_json(&whisper_topic(target_id), msg).await
     }
 
     async fn publish_guild(&self, msg: &GuildChanged) -> Result<(), AppError> {

@@ -4,6 +4,7 @@
 //! Layout and rules: `docs/specs/server.md` §4, §5.1, §5.10.
 
 mod bits;
+mod chat;
 mod clock;
 mod delta;
 mod error;
@@ -23,6 +24,10 @@ mod timeline;
 pub mod client;
 
 pub use bits::{BitReader, BitWriter};
+pub use chat::{
+    CHAT_FROM_MAX, CHAT_MAX, CHAT_SEND_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, CHAT_TEXT_CHARS, Chat,
+    ChatChannel, ChatSend,
+};
 pub use clock::{ClockSync, LeadController};
 pub use delta::{
     DELTA_HEADER, DeltaHeader, DeltaReader, DeltaWriter, NO_OWN_ID, REMOVE_BITS, Record,
@@ -55,7 +60,7 @@ pub use timeline::TickTimeline;
 pub const NET_PROTO_VERSION: u16 = 1;
 
 /// Hand-maintained: changes with every layout change of §4 (checked by golden vectors in T1).
-pub const WIRE_FINGERPRINT: u64 = 0x7262_6e65_7401_0001;
+pub const WIRE_FINGERPRINT: u64 = 0x7262_6e65_7401_0002;
 
 /// The `Hello.fingerprint`: render contract, wire layout and gameplay rules. Two builds that
 /// differ in any of them never share a room.

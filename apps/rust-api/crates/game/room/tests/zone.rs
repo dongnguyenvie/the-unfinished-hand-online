@@ -7,13 +7,16 @@ use std::sync::{Arc, Mutex, OnceLock};
 use allocation_counter::measure;
 use bytes::Bytes;
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, Retired, SaveReason, ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom,
-    ZoneRoomConfig, ZoneStatus,
+    AvatarRecord, EntryPoint, InlineStr, LocalChat, Retired, SAY_RANGE, SaveReason, SocialCtl,
+    ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom, ZoneRoomConfig, ZoneStatus,
 };
 use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind, SessionId};
 use rb_sim_content::ids::ClassId;
 use rb_sim_content::{Content, ContentDb};
-use rb_sim_netcode::{Inbound, InputFrame, InputPacket, MatchId, NetMode, TickTimeline};
+use rb_sim_netcode::{
+    Chat, ChatChannel, Inbound, InputFrame, InputPacket, Kick, KickReason, MatchId, MsgTag,
+    NetMode, TickTimeline, decode_control, peek_tag,
+};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::WorldConfig;
 use rb_sim_world::rpg::build::CharacterSheet;
@@ -515,4 +518,180 @@ fn a_trade_commit_saves_both_sides_as_a_pair() {
         }
     }
     assert!(later.iter().any(|(e, _)| matches!(e, ZoneEffect::Save(_))));
+}
+
+/// A walkable point at least `min` units from `spawn()`.
+fn far_spawn(min: f32) -> (f32, f32) {
+    let t = terrain();
+    let (sx, sz) = spawn();
+    for r in 0..240 {
+        for k in 0..16 {
+            let a = k as f32 * std::f32::consts::TAU / 16.0;
+            let (x, z) = (
+                sx + a.cos() * (min + r as f32 * 0.5),
+                sz + a.sin() * (min + r as f32 * 0.5),
+            );
+            if (-2..=2).all(|i| (-2..=2).all(|j| t.is_walkable(x + i as f32, z + j as f32))) {
+                return (x, z);
+            }
+        }
+    }
+    panic!("no far ground");
+}
+
+fn chat(channel: ChatChannel, from: u8, text: &str) -> SocialCtl {
+    SocialCtl::Chat(LocalChat {
+        channel,
+        from_character: [from; 16],
+        from: InlineStr::new("Wren"),
+        guild_tag: InlineStr::new("INK"),
+        text: InlineStr::new(text),
+    })
+}
+
+/// The chat lines in `out`, as (channel, from, text).
+fn lines(out: &Out) -> Vec<(ChatChannel, [u8; 16], String)> {
+    out.0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|f| peek_tag(f) == Ok(MsgTag::Chat))
+        .map(|f| {
+            let c: Chat<'_> = decode_control(f).unwrap();
+            (c.channel, c.from_character, c.text.to_owned())
+        })
+        .collect()
+}
+
+/// P14 local chat: a say reaches the sessions within 30 units of the speaker (itself
+/// included), a yell the whole instance; an unknown speaker is dropped.
+#[test]
+fn say_reaches_30_units_and_yell_the_room() {
+    let mut r = room(1000, 100, 0);
+    let (a, _ta, oa) = join(1, 1, 1);
+    let (b, _tb, ob) = join(2, 1, 2);
+    let (mut c, _tc, oc) = join(3, 1, 3);
+    let (fx, fz) = far_spawn(SAY_RANGE + 5.0);
+    c.character.x = fx;
+    c.character.z = fz;
+    for j in [a, b, c] {
+        r.join(j).map_err(|(e, _)| e).unwrap();
+    }
+    run(&mut r, 2);
+    r.social(&chat(ChatChannel::Say, 1, "near"));
+    r.social(&chat(ChatChannel::Yell, 1, "all"));
+    r.social(&chat(ChatChannel::Say, 9, "nobody"));
+    r.social(&chat(ChatChannel::Zone, 1, "not local"));
+    let rep = {
+        r.step(0, 1_000);
+        r.publish()
+    };
+    assert_eq!(rep.frames, 5, "say to 2, yell to 3");
+    let say = (ChatChannel::Say, [1; 16], "near".to_owned());
+    let yell = (ChatChannel::Yell, [1; 16], "all".to_owned());
+    assert_eq!(lines(&oa), vec![say.clone(), yell.clone()]);
+    assert_eq!(lines(&ob), vec![say, yell.clone()]);
+    assert_eq!(lines(&oc), vec![yell], "out of say range");
+    assert_eq!(r.chat_dropped(), 2, "the unknown speaker and the zone line");
+}
+
+/// P14 kick (`mmo:kick:<character>`): the session gets `Kick{reason}`, the avatar is saved
+/// with a `Leave` save at the next step and leaves; a newer lease is not kicked, and the
+/// kicked lease cannot take its avatar back.
+#[test]
+fn a_kick_saves_and_removes_the_lease() {
+    let mut r = room(1000, 400, 0);
+    let (a, _ta, oa) = join(1, 3, 1);
+    let (b, _tb, ob) = join(2, 5, 2);
+    r.join(a).map_err(|(e, _)| e).unwrap();
+    r.join(b).map_err(|(e, _)| e).unwrap();
+    run(&mut r, 3);
+    // An older kick of character 2 (sent before its lease 5) leaves it alone.
+    r.social(&SocialCtl::Kick {
+        character_id: [2; 16],
+        max_epoch: 4,
+        reason: KickReason::Replaced,
+    });
+    r.social(&SocialCtl::Kick {
+        character_id: [1; 16],
+        max_epoch: 3,
+        reason: KickReason::Banned,
+    });
+    let kick: Vec<Kick> =
+        oa.0.lock()
+            .unwrap()
+            .iter()
+            .filter(|f| peek_tag(f) == Ok(MsgTag::Kick))
+            .map(|f| decode_control(f).unwrap())
+            .collect();
+    assert_eq!(
+        kick,
+        vec![Kick {
+            reason: KickReason::Banned
+        }]
+    );
+    // The same lease cannot come back on the kicked avatar.
+    let (again, _t, _o) = join(1, 3, 7);
+    assert_eq!(
+        r.join(again).map_err(|(e, _)| e).unwrap_err(),
+        ZoneJoinError::Duplicate
+    );
+    let es = run(&mut r, 1);
+    let s = saves(&es);
+    assert_eq!(s.len(), 1, "{s:?}");
+    assert_eq!(s[0].0, SaveReason::Leave);
+    assert_eq!(s[0].2.character_id, [1; 16]);
+    assert!(es.iter().any(|(e, _)| matches!(e, ZoneEffect::Left { character_id, epoch: 3 } if *character_id == [1; 16])));
+    assert_eq!(r.avatar_of([1; 16]), None);
+    assert!(r.avatar_of([2; 16]).is_some());
+    assert!(
+        ob.0.lock()
+            .unwrap()
+            .iter()
+            .all(|f| peek_tag(f) != Ok(MsgTag::Kick))
+    );
+    // A fresh lease joins the freed slot.
+    let (next, _t, _o) = join(1, 4, 8);
+    r.join(next).map_err(|(e, _)| e).unwrap();
+}
+
+/// Chat fan-out and kicks stay inside the room's preallocated memory.
+#[test]
+fn local_chat_steps_without_allocating() {
+    let mut r = room(1000, 3, 0);
+    let mut keep = Vec::new();
+    for id in 0..3 {
+        let (j, tx, o) = join(60 + id, 1, u64::from(id));
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        keep.push((tx, o));
+    }
+    let say = chat(ChatChannel::Say, 60, "hello there");
+    let yell = chat(ChatChannel::Yell, 61, "HELLO");
+    let step = |r: &mut ZoneRoom, n: u32| {
+        for _ in 0..n {
+            r.social(&say);
+            r.social(&yell);
+            r.step(0, 1);
+            r.publish();
+            while r.peek_effect().is_some() {
+                r.effect_sent();
+            }
+        }
+    };
+    step(&mut r, 10);
+    // The test outboxes keep every frame: let the arena have its storage back.
+    for (_, o) in &keep {
+        o.0.lock().unwrap().clear();
+    }
+    let info = measure(|| {
+        step(&mut r, 1);
+    });
+    assert_eq!(info.count_total, 0, "{info:?}");
+    assert!(lines(&keep[0].1).len() >= 2);
+    for (_, o) in &keep {
+        o.0.lock().unwrap().clear();
+    }
+    // Clearing frees on this thread; the room frees nothing itself.
+    let info = measure(|| step(&mut r, 1));
+    assert_eq!(info.count_total, 0, "{info:?}");
 }

@@ -21,6 +21,10 @@ pub(crate) struct ShardSnap {
 pub struct HostMetrics {
     shards: std::sync::Mutex<Vec<ShardSnap>>,
     pub sessions: AtomicU64,
+    /// Chat lines the node dropped: a full social queue, a muted or bad line (P14).
+    pub chat_dropped: AtomicU64,
+    /// Chat lines delivered to sessions from the social bus.
+    pub chat_delivered: AtomicU64,
     rejects: [AtomicU64; RejectCode::ALL.len()],
 }
 
@@ -39,6 +43,8 @@ impl HostMetrics {
                     .collect(),
             ),
             sessions: AtomicU64::new(0),
+            chat_dropped: AtomicU64::new(0),
+            chat_delivered: AtomicU64::new(0),
             rejects: core::array::from_fn(|_| AtomicU64::new(0)),
         }
     }
@@ -175,6 +181,18 @@ impl HostMetrics {
         }
         let _ = writeln!(o, "# TYPE game_sessions gauge");
         let _ = writeln!(o, "game_sessions {}", self.sessions.load(Ordering::Relaxed));
+        let _ = writeln!(o, "# TYPE game_chat_dropped_total counter");
+        let _ = writeln!(
+            o,
+            "game_chat_dropped_total {}",
+            self.chat_dropped.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(o, "# TYPE game_chat_delivered_total counter");
+        let _ = writeln!(
+            o,
+            "game_chat_delivered_total {}",
+            self.chat_delivered.load(Ordering::Relaxed)
+        );
         let _ = writeln!(o, "# TYPE game_rejects_total counter");
         for (i, c) in RejectCode::ALL.iter().enumerate() {
             let _ = writeln!(

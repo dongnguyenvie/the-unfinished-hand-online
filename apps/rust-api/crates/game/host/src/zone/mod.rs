@@ -47,6 +47,16 @@ pub(crate) struct ZoneBook {
     /// The first half of a trade's pair of saves, by trade id, until the second arrives (the
     /// room sends them back to back).
     pairs: Mutex<HashMap<u64, CharacterSaveDto>>,
+    /// Leases whose `Leave`/`Drain` handoff is being written: their presence goes offline only
+    /// after it (P14), so a `/enter` that waits for the kick finds the handoff (M18).
+    handoffs: Mutex<HashMap<([u8; 16], u64), Handoff>>,
+}
+
+/// Handoff writes of a lease in flight, and the presence ids to clear after the last.
+#[derive(Default)]
+struct Handoff {
+    writing: u32,
+    offline: Option<Ids>,
 }
 
 type Ids = (String, String);
@@ -131,6 +141,53 @@ impl ZoneBook {
         (!other && l.online).then(|| (l.dto.character_id.clone(), l.dto.user_id.clone()))
     }
 
+    /// A `Leave`/`Drain` handoff of the lease is being written.
+    pub(crate) fn handoff_started(&self, key: ([u8; 16], u64)) {
+        let mut h = self.handoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        h.entry(key).or_default().writing += 1;
+    }
+
+    /// The handoff is written: the presence ids to clear now, when the lease left meanwhile.
+    fn handoff_done(&self, key: &([u8; 16], u64)) -> Option<Ids> {
+        let mut h = self.handoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        let e = h.get_mut(key)?;
+        e.writing = e.writing.saturating_sub(1);
+        if e.writing > 0 {
+            return None;
+        }
+        h.remove(key).and_then(|e| e.offline)
+    }
+
+    /// [`Self::left`], but presence waits for a handoff still being written: `None` then, and
+    /// [`Self::handoff_done`] hands the ids back.
+    fn left_after_handoff(&self, key: &([u8; 16], u64)) -> Option<Ids> {
+        let ids = self.left(key)?;
+        let mut h = self.handoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        match h.get_mut(key) {
+            Some(e) => {
+                e.offline = Some(ids);
+                None
+            }
+            None => Some(ids),
+        }
+    }
+
+    /// Every lease of `character` loaded here: (epoch, instance, shard).
+    pub(crate) fn leases_of(&self, character: &[u8; 16]) -> Vec<(u64, MatchId, u16)> {
+        let chars = self.chars();
+        let instances = self.instances();
+        chars
+            .iter()
+            .filter(|((c, _), _)| c == character)
+            .filter_map(|((_, e), l)| Some((*e, l.instance, instances.get(&l.instance)?.shard)))
+            .collect()
+    }
+
+    /// The shard of `instance`.
+    pub(crate) fn shard_of(&self, instance: MatchId) -> Option<u16> {
+        self.instances().get(&instance).map(|i| i.shard)
+    }
+
     /// A join that never reached the world: forget the lease unless it is live.
     fn join_failed(&self, key: &([u8; 16], u64)) {
         let mut chars = self.chars();
@@ -152,23 +209,29 @@ impl ZoneBook {
         );
     }
 
-    /// The room is gone: every lease loaded for it, for presence.
+    /// The room is gone: every lease loaded for it, for presence (a lease whose handoff is
+    /// still being written goes offline after it).
     fn closed(&self, id: MatchId) -> Vec<Ids> {
         self.instances().remove(&id);
         let mut out = Vec::new();
-        self.chars().retain(|_, l| {
+        let mut handoffs = self.handoffs.lock().unwrap_or_else(PoisonError::into_inner);
+        self.chars().retain(|key, l| {
             if l.instance != id {
                 return true;
             }
             if l.online {
-                out.push((l.dto.character_id.clone(), l.dto.user_id.clone()));
+                let ids = (l.dto.character_id.clone(), l.dto.user_id.clone());
+                match handoffs.get_mut(key) {
+                    Some(h) => h.offline = Some(ids),
+                    None => out.push(ids),
+                }
             }
             false
         });
         out
     }
 
-    fn zone_key(&self, id: MatchId) -> Option<String> {
+    pub(crate) fn zone_key(&self, id: MatchId) -> Option<String> {
         self.instances().get(&id).map(|i| i.zone_key.clone())
     }
 
