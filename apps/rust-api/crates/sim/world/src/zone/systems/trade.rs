@@ -56,14 +56,14 @@ impl TradeOp {
     pub const fn code(&self) -> u16 {
         OP_TRADE
             | match self {
-            Self::Open { .. } => 0,
-            Self::Offer { .. } => 1,
-            Self::Withdraw { .. } => 2,
-            Self::Gold { .. } => 3,
-            Self::Lock => 4,
-            Self::Unlock => 5,
-            Self::Confirm => 6,
-            Self::Cancel => 7,
+                Self::Open { .. } => 0,
+                Self::Offer { .. } => 1,
+                Self::Withdraw { .. } => 2,
+                Self::Gold { .. } => 3,
+                Self::Lock => 4,
+                Self::Unlock => 5,
+                Self::Confirm => 6,
+                Self::Cancel => 7,
             }
     }
 }
@@ -471,7 +471,8 @@ fn check(w: &ZoneWorld, a: usize, b: usize) -> TradeResult {
         return TradeResult::NoGold;
     }
     // Purse after the swap must fit u32.
-    if (ga - oa.gold).checked_add(ob.gold).is_none() || (gb - ob.gold).checked_add(oa.gold).is_none()
+    if (ga - oa.gold).checked_add(ob.gold).is_none()
+        || (gb - ob.gold).checked_add(oa.gold).is_none()
     {
         return TradeResult::NoGold;
     }

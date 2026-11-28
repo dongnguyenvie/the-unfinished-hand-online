@@ -22,9 +22,8 @@ use rb_game_room::{MatchResult, RoomDefaults};
 use rb_game_shard::ShardConfig;
 use rb_game_ticket::directory::{WORLD_SEED, ZoneSpecDto};
 use rb_game_ticket::mmo::{
-    BAR_SIZE, CharacterDto, CharacterSaveDto, CharacterSavePairDto, CharacterStateDto, FILL_AT_LOAD,
-    JourneyDto, LookDto,
-    SaveReason, TallyDto,
+    BAR_SIZE, CharacterDto, CharacterSaveDto, CharacterSavePairDto, CharacterStateDto,
+    FILL_AT_LOAD, JourneyDto, LookDto, SaveReason, TallyDto,
 };
 use rb_game_ticket::{
     JoinClaims, TICKET_EXPIRY_MS, TicketSigner, TicketVerifier, ZONE_SLOT, ZoneClaims,

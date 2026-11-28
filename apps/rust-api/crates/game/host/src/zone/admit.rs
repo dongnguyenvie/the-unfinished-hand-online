@@ -112,17 +112,17 @@ impl HostAdmission {
         let content = z.content;
         let here = zone_key.clone();
         let now_unix_ms = (h.providers.unix_ms)();
-        let record = h
-            .side
-            .spawn(async move {
-                record_of(&base, content, now_unix_ms, here.as_deref()).map(Box::new)
-            })
-            .await
-            .map_err(|_| RejectCode::Internal)?
-            .map_err(|e| {
-                tracing::warn!(error = %e, "bad character record");
-                RejectCode::Internal
-            })?;
+        let record =
+            h.side
+                .spawn(async move {
+                    record_of(&base, content, now_unix_ms, here.as_deref()).map(Box::new)
+                })
+                .await
+                .map_err(|_| RejectCode::Internal)?
+                .map_err(|e| {
+                    tracing::warn!(error = %e, "bad character record");
+                    RejectCode::Internal
+                })?;
         if record.character_id != claims.character_id
             || record.user_id != user_id
             || record.epoch != claims.lease_epoch

@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink, UidBlocks};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB, UID_BLOCK_KEY, UID_BLOCK_MAX, char_key, hand_key,
-    online_account_key, online_key,
+    CharacterDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB, UID_BLOCK_KEY,
+    UID_BLOCK_MAX, char_key, hand_key, online_account_key, online_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};

@@ -180,9 +180,9 @@ fn one_confirm_or_no_lock_commits_nothing() {
     assert!(!w.trade_table(a).unwrap().locked);
     assert!(!w.trade_table(a).unwrap().confirmed);
     assert!(
-        trade_events(&w)
-            .iter()
-            .any(|e| e.0 == b && e.1 == trade_event::REFUSED && e.2 == TradeResult::NotLocked as u8)
+        trade_events(&w).iter().any(|e| e.0 == b
+            && e.1 == trade_event::REFUSED
+            && e.2 == TradeResult::NotLocked as u8)
     );
 }
 

@@ -21,12 +21,11 @@ use crate::zone::systems::movement::{AvatarMove, InputFrame};
 use crate::zone::systems::progression::{ProgressOp, ProgressState};
 use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
-pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSlot};
+pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::{
     ai, combat, discover, loot, movement, progression, respawn, spawner, specials, stakes, status,
-    trade,
-    vendors,
+    trade, vendors,
 };
 
 use crate::zone::terrain::ZoneTerrain;

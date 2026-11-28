@@ -15,12 +15,14 @@ use crate::player::{Link, SessionParts};
 use crate::room::{Fifo, PublishReport, StepReport};
 use crate::zone::config::{ZoneRoomConfig, ZoneStateRecord};
 use crate::zone::record::{
-    AvatarRecord, EntryPoint, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl,
-    TradeTicket, ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
+    AvatarRecord, EntryPoint, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket,
+    ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
 };
 
 /// Inputs drained per session per tick.
 const DRAIN_MAX: usize = 64;
+/// Actions (`ZoneRoom::act`) queued between two steps; more are refused.
+const ACTIONS_MAX: usize = 256;
 /// Effects kept until the shard forwards them: a drain of a full channel queues two per avatar.
 const EFFECTS: usize = 512;
 /// The arena only holds `Kick` frames in P9.
@@ -99,6 +101,8 @@ pub struct ZoneRoom {
     /// World avatar slot → room slot.
     by_avatar: Vec<u16>,
     cmds: Vec<ZoneCommand>,
+    /// Actions for the next step (trade, inventory, vendor…), in arrival order.
+    actions: Vec<ZoneCommand>,
     effects: Fifo<ZoneEffect, EFFECTS>,
     retired: Vec<Option<Retired>>,
     arena: FrameArena,
@@ -141,7 +145,8 @@ impl ZoneRoom {
             timeline,
             slots: (0..slots).map(|_| Slot::free()).collect(),
             by_avatar: vec![u16::MAX; avatars],
-            cmds: Vec::with_capacity(slots),
+            cmds: Vec::with_capacity(slots + ACTIONS_MAX),
+            actions: Vec::with_capacity(ACTIONS_MAX),
             effects: Fifo::new(ZoneEffect::Closed),
             retired: (0..2 * slots + 8).map(|_| None).collect(),
             arena: FrameArena::new(ARENA_BYTES),
@@ -215,6 +220,19 @@ impl ZoneRoom {
             .iter()
             .find(|s| s.state == SlotState::Live && s.character() == Some(character))
             .map(|s| s.avatar)
+    }
+
+    /// Queues an action of `character` for the next step (the zone `Action` messages of P10
+    /// call this). False when the character is not in the world or the queue is full.
+    pub fn act(&mut self, character: [u8; 16], kind: ZoneCommandKind) -> bool {
+        let Some(avatar) = self.avatar_of(character) else {
+            return false;
+        };
+        if self.actions.len() >= ACTIONS_MAX {
+            return false;
+        }
+        self.actions.push(ZoneCommand { avatar, kind });
+        true
     }
 
     /// Puts the character in the world, or gives a reconnecting session of the same character
@@ -327,6 +345,8 @@ impl ZoneRoom {
     fn drop_stale(&mut self, i: usize) {
         let avatar = self.slots[i].avatar;
         self.world.leave(avatar);
+        // Actions queued for this avatar must not reach the next one in its slot.
+        self.actions.retain(|c| c.avatar != avatar);
         if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
             *b = u16::MAX;
         }
@@ -409,7 +429,9 @@ impl ZoneRoom {
             self.drain(i, t, &mut rep);
         }
 
-        // 2. Apply and tick.
+        // 2. Actions, apply and tick.
+        self.cmds.extend_from_slice(&self.actions);
+        self.actions.clear();
         self.world.apply(&self.cmds);
         self.world.tick();
 
@@ -637,6 +659,8 @@ impl ZoneRoom {
         self.snapshot(i);
         let avatar = self.slots[i].avatar;
         self.world.leave(avatar);
+        // Actions queued for this avatar must not reach the next one in its slot.
+        self.actions.retain(|c| c.avatar != avatar);
         if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
             *b = u16::MAX;
         }

@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use chrono::Utc;
 use rb_game_ticket::mmo::{
-    CharacterSaveDto, ItemDto, LedgerEntryDto, LedgerKind, OwnerKind, PkKillDto, Place, QuestDto,
-    QuestState, SaveReason, UID_BLOCK_KEY, online_key,
+    CharacterSaveDto, CharacterSavePairDto, ItemDto, LedgerEntryDto, LedgerKind, OwnerKind,
+    PkKillDto, Place, QuestDto, QuestState, SaveReason, UID_BLOCK_KEY, online_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
@@ -627,4 +627,187 @@ async fn export_then_purge() {
     );
     let again = rig.cases.purge_member(&rig.user()).await.unwrap();
     assert_eq!((again.characters, again.items), (0, 0));
+}
+
+/// A second rig on the same database: another account.
+fn other(rig: &Rig) -> Rig {
+    Rig {
+        user: Uuid::now_v7(),
+        cases: UseCases::new(
+            Arc::new(PgStore),
+            Arc::new(CacheUids::new(rig.cache.clone())),
+            Arc::new(CachePresence(rig.cache.clone())),
+            rig.outbox.clone(),
+            rig.db.clone(),
+            Arc::new(FixedClock::new(Utc::now())),
+            Arc::new(Guards::new()),
+        ),
+        cache: rig.cache.clone(),
+        outbox: rig.outbox.clone(),
+        db: rig.db.clone(),
+    }
+}
+
+fn trade(amount: i64, uid: Option<u64>, partner: Uuid) -> LedgerEntryDto {
+    LedgerEntryDto {
+        kind: LedgerKind::Trade,
+        amount,
+        item_uid: uid,
+        reference: Some(partner.to_string()),
+    }
+}
+
+fn owner_of(items: &[ItemDto], uid: u64) -> bool {
+    items.iter().any(|i| i.uid == uid)
+}
+
+/// P20 (§16.2, §4.4): a trade commit is one `characters.save-pair` transaction. It moves the
+/// item and the gold exactly once; a replay, a stale lease, a forged pair that keeps the item
+/// on both sides and a half that fails make no change at all; and a save taken after the
+/// trade waits (`requires_seq`) until the trade save is applied.
+#[tokio::test]
+async fn a_trade_pair_moves_items_once_and_refuses_every_dupe() {
+    let Some(ra) = Rig::new().await else { return };
+    let rb = other(&ra);
+    let (a, b) = (ra.warden().await, rb.warden().await);
+    let (ea, _) = ra.lease(a, None).await;
+    let (eb, _) = rb.lease(b, None).await;
+
+    // A loots an unbound item U; B has 500 gold.
+    let u = (u64::from(Uuid::new_v4().as_u128() as u32) << 20) | 7;
+    let mut s = ra.save(a, ea, 1).await;
+    let mut item = s.items[0].clone();
+    item.uid = u;
+    item.bound = false;
+    item.place = Place::Bag;
+    item.slot = 3;
+    item.power_roll = Some(1234);
+    item.rare_name = Some([2, 5]);
+    s.items.push(item.clone());
+    assert_eq!(ra.cases.apply_save(&s).await.unwrap(), SaveOutcome::Applied);
+    let mut s = rb.save(b, eb, 1).await;
+    s.state.gold = 500;
+    assert_eq!(rb.cases.apply_save(&s).await.unwrap(), SaveOutcome::Applied);
+    let (mine, _) = ra.cases.lease_view(ra.user, a).await;
+    let stored = mine.iter().find(|i| i.uid == u).unwrap();
+    assert_eq!(
+        (stored.power_roll, stored.rare_name),
+        (Some(1234), Some([2, 5]))
+    );
+
+    // The trade: A gives U, B gives 100 gold.
+    let build = |sa: CharacterSaveDto, sb: CharacterSaveDto| CharacterSavePairDto {
+        trade_id: u,
+        a: sa,
+        b: sb,
+    };
+    let mut ha = ra.save(a, ea, 2).await;
+    ha.items.retain(|i| i.uid != u);
+    ha.state.gold = 120;
+    ha.ledger = vec![trade(-1, Some(u), b), trade(100, None, b)];
+    let mut hb = rb.save(b, eb, 2).await;
+    let mut got = item.clone();
+    got.slot = 0;
+    hb.items.push(got);
+    hb.state.gold = 400;
+    hb.ledger = vec![trade(1, Some(u), a), trade(-100, None, a)];
+    let pair = build(ha.clone(), hb.clone());
+    assert_eq!(
+        ra.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let (mine, _) = ra.cases.lease_view(ra.user, a).await;
+    let (theirs, _) = rb.cases.lease_view(rb.user, b).await;
+    assert!(!owner_of(&mine, u) && owner_of(&theirs, u));
+    assert_eq!((ra.gold(a).await, rb.gold(b).await), (120, 400));
+    let stored = theirs.iter().find(|i| i.uid == u).unwrap();
+    assert_eq!(stored.power_roll, Some(1234), "the item keeps its rolls");
+
+    // A replay of the same job changes nothing.
+    assert_eq!(
+        ra.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Stale
+    );
+    assert_eq!((ra.gold(a).await, rb.gold(b).await), (120, 400));
+
+    // Dupe attempt 1: a later save of A that still lists U (no trade entry) is refused.
+    let mut dupe = ra.save(a, ea, 3).await;
+    dupe.items.push(item.clone());
+    assert_eq!(
+        ra.cases.apply_save(&dupe).await.unwrap(),
+        SaveOutcome::Rejected("foreign_item".into())
+    );
+    let (theirs, _) = rb.cases.lease_view(rb.user, b).await;
+    assert!(owner_of(&theirs, u));
+
+    // Dupe attempt 2: a forged pair that gives U back while B keeps it.
+    let mut fa = ra.save(a, ea, 4).await;
+    fa.items.push(item.clone());
+    fa.ledger = vec![trade(1, Some(u), b)];
+    let mut fb = rb.save(b, eb, 3).await;
+    fb.ledger = vec![trade(-1, Some(u), a)];
+    let flags_before = ra.flags(a).await;
+    assert_eq!(
+        ra.cases.apply_save_pair(&build(fa, fb)).await.unwrap(),
+        SaveOutcome::Rejected("bad_pair".into())
+    );
+    assert_eq!(ra.flags(a).await, flags_before + 1);
+    let (mine, _) = ra.cases.lease_view(ra.user, a).await;
+    let (theirs, _) = rb.cases.lease_view(rb.user, b).await;
+    assert!(!owner_of(&mine, u) && owner_of(&theirs, u));
+
+    // A half that fails (B claims a third character's item) applies neither half.
+    let rc = other(&ra);
+    let c = rc.warden().await;
+    let (cs, _) = rc.cases.lease_view(rc.user, c).await;
+    let mut ga = ra.save(a, ea, 4).await;
+    ga.state.gold = 1;
+    ga.ledger = vec![trade(-119, None, b)];
+    let mut gb = rb.save(b, eb, 3).await;
+    gb.state.gold = 519;
+    gb.ledger = vec![trade(119, None, a)];
+    let mut stolen = cs[0].clone();
+    stolen.place = Place::Bag;
+    stolen.slot = 9;
+    gb.items.push(stolen);
+    assert!(matches!(
+        ra.cases.apply_save_pair(&build(ga, gb)).await.unwrap(),
+        SaveOutcome::Rejected(_)
+    ));
+    assert_eq!((ra.gold(a).await, rb.gold(b).await), (120, 400));
+
+    // A save taken after the trade waits for it: seq 5 requires the trade save (seq 4).
+    let mut later = ra.save(a, ea, 5).await;
+    later.requires_seq = 4;
+    assert_eq!(
+        ra.cases.apply_save(&later).await.unwrap(),
+        SaveOutcome::Waiting
+    );
+    let mut t4 = ra.save(a, ea, 4).await;
+    t4.state.gold = 121;
+    assert_eq!(
+        ra.cases.apply_save(&t4).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        ra.cases.apply_save(&later).await.unwrap(),
+        SaveOutcome::Applied
+    );
+
+    // A pair from a lease that is gone (B entered again elsewhere) is dropped whole: A keeps
+    // its gold, B its item.
+    let (eb2, _) = rb.lease(b, None).await;
+    assert!(eb2 > eb);
+    let mut za = ra.save(a, ea, 6).await;
+    za.state.gold = 0;
+    za.ledger = vec![trade(-120, None, b)];
+    let mut zb = rb.save(b, eb, 4).await;
+    zb.ledger = vec![trade(120, None, a)];
+    assert_eq!(
+        ra.cases.apply_save_pair(&build(za, zb)).await.unwrap(),
+        SaveOutcome::Stale
+    );
+    assert_ne!(ra.gold(a).await, 0);
+    let (theirs, _) = rb.cases.lease_view(rb.user, b).await;
+    assert!(owner_of(&theirs, u));
 }

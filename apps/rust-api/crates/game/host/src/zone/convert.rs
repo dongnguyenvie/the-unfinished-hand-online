@@ -22,8 +22,7 @@ use rb_sim_content::ids::{
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, Inventory};
 use rb_sim_world::rpg::items::{
-    ItemInstance, ItemQuality, MAX_DURABILITY, ROLL_HALF, RolledAffix, RolledAspect,
-    rarity_rank,
+    ItemInstance, ItemQuality, MAX_DURABILITY, ROLL_HALF, RolledAffix, RolledAspect, rarity_rank,
 };
 use rb_sim_world::rpg::mastery::MasteryAlloc;
 use rb_sim_world::rpg::stats::{Attributes, LEVEL_CAP};
@@ -216,7 +215,10 @@ fn bits(set: &[u16], out: &mut rb_sim_world::zone::systems::discover::Bitset) {
 }
 
 fn list(set: &rb_sim_world::zone::systems::discover::Bitset) -> Vec<u16> {
-    (0..BITS).filter(|&i| set.has(i)).map(|i| i as u16).collect()
+    (0..BITS)
+        .filter(|&i| set.has(i))
+        .map(|i| i as u16)
+        .collect()
 }
 
 fn journey_of(j: &mmo::JourneyDto, zone_key: Option<&str>, db: &ContentDb) -> Journey {
@@ -634,19 +636,13 @@ pub(crate) fn save_of(
         .buy_back
         .iter()
         .flatten()
-        .filter_map(|it| {
-            item_dto(
-                it,
-                Place::Bag,
-                0,
-                priors.get(it.uid),
-                ItemSource::Drop,
-                db,
-            )
-        })
+        .filter_map(|it| item_dto(it, Place::Bag, 0, priors.get(it.uid), ItemSource::Drop, db))
         .collect();
     if let Some(z) = zone_key {
-        state.journey.zones.insert(z.to_owned(), marks_of(&rec.journey));
+        state
+            .journey
+            .zones
+            .insert(z.to_owned(), marks_of(&rec.journey));
     }
     state.journey.lands = BIOMES
         .iter()
@@ -1181,7 +1177,10 @@ mod item_tests {
         let save = save_of(&c, &rec, &t, db(), 0, Some(ZONE), Some(&partner));
         assert_eq!(save.requires_seq, 1);
         let row = save.items.iter().find(|i| i.uid == 501).unwrap();
-        assert_eq!(row.sockets, gift.sockets, "the partner's row columns travel");
+        assert_eq!(
+            row.sockets, gift.sockets,
+            "the partner's row columns travel"
+        );
         assert!(save.items.iter().all(|i| i.uid != given.uid));
         assert_eq!(save.ledger.len(), 1);
         assert_eq!(save.ledger[0].kind, LedgerKind::Trade);

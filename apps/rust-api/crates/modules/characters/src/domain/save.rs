@@ -5,9 +5,8 @@
 use std::collections::BTreeSet;
 
 use rb_game_ticket::mmo::{
-    BAG_SIZE, BAR_SIZE, CharacterSaveDto, CharacterSavePairDto, EQUIP_SLOTS, ItemDto, LOADOUT_SLOTS,
-    LedgerKind, MASTERY_LEVEL_MAX,
-    Place, STASH_TAB_SIZE, STASH_TABS,
+    BAG_SIZE, BAR_SIZE, CharacterSaveDto, CharacterSavePairDto, EQUIP_SLOTS, ItemDto,
+    LOADOUT_SLOTS, LedgerKind, MASTERY_LEVEL_MAX, Place, STASH_TAB_SIZE, STASH_TABS,
 };
 
 use super::{MAX_LEDGER, MAX_PK_KILLS, MAX_QUESTS};
@@ -236,7 +235,10 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
 }
 
 /// The `Trade` entries of `save` naming `partner`: `(items in, items out, gold in, gold out)`.
-fn trade_entries(save: &CharacterSaveDto, partner: &str) -> (BTreeSet<u64>, BTreeSet<u64>, i64, i64) {
+fn trade_entries(
+    save: &CharacterSaveDto,
+    partner: &str,
+) -> (BTreeSet<u64>, BTreeSet<u64>, i64, i64) {
     let (mut inn, mut out, mut gin, mut gout) = (BTreeSet::new(), BTreeSet::new(), 0i64, 0i64);
     for e in save
         .ledger
@@ -388,11 +390,7 @@ pub(crate) mod tests {
         b.items.push(it);
         a.ledger = vec![trade(-1, Some(77), "b"), trade(50, None, "b")];
         b.ledger = vec![trade(1, Some(77), "a"), trade(-50, None, "a")];
-        CharacterSavePairDto {
-            trade_id: 9,
-            a,
-            b,
-        }
+        CharacterSavePairDto { trade_id: 9, a, b }
     }
 
     #[test]

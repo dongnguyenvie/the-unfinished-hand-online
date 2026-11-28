@@ -1,5 +1,34 @@
 # Decisions
 
+## MMO phase P20: item saves and direct trade
+
+- **Items are saved** (the P9 gap): `convert.rs` maps `ItemDto` ⇄ `ItemInstance` by content key (M5). Bag, gear,
+  materials, purse, buy-back, today's vendor purchases, the journey and the satchel ride `AvatarRecord` and every
+  save. Columns the sim does not carry (sockets, upgrade, set, source, the stored `durability_max`) are kept from the
+  last stored row of the same uid (the character's, a trade partner's, or the buy-back list). A row whose base left
+  the content is kept as it was. New uids get `source` drop, or trade for traded-in items (vendor purchases are
+  `drop` until the save carries op provenance).
+- **Durability scale.** The sim counts 0..=100; a stored row keeps its own `durability_max` and the save scales
+  back (rounded up), so 37/80 loads as 46/100 and saves as 37/80.
+- **Two item columns** (`20261128100700_items_rolls.sql`): `power_roll` (a unique's power) and `rare_name` (a rare's
+  name indices). Both are gameplay or display state the P8 table had no place for.
+- **Journey keys.** Sites and finds are indices of a zone's terrain (stable per content version), stored per zone key
+  in `journey.zones` (`ZoneMarksDto`); lands are biome keys; the boon is its key and seconds left. The satchel and the
+  vendor marks name the zone they belong to and are restored only there.
+- **Buy-back** lives in `journey.buy_back`: a sold item's row left `items` with the sale; buying it back writes it
+  again. The save rejects a uid that is both in buy-back and a bag.
+- **Loadout gear** (P17) names uids: a save clears a uid the character no longer owns (sold, traded, dropped).
+- **Trade** (`zone/systems/trade.rs`, spec §16.2): mutual `Open` instead of an invite message (the zone messages are
+  P10); 8 items a side; a commit id from the room's uid counter. `ZoneRoom::act` queues actions (256 a step) for
+  P10 to call; it is also what the tests use.
+- **No dupe, no loss on crash.** A trade is saved as one pair job (both or neither) and later saves wait on it
+  (`requires_seq`, spec §4.4). A crash before the pair reaches the queue loses the trade and everything after it for
+  both (their later saves wait and then go stale with the next lease): both load as before the trade.
+- **Known gaps.** A pair whose partner's lease was replaced (an `/enter` elsewhere inside the 3 s kick wait, before
+  P14 delivers kicks) is dropped; the other side's later saves then wait until they run out of retries, so that
+  character keeps playing unsaved until it re-enters. A room whose effect queue is full holds one pending trade per
+  slot (the commit is saved next tick; no other save of the pair goes first).
+
 ## MMO phase P17: progression
 
 - **One place for xp.** `zone::systems::progression::grant_xp` replaces `combat::grant_xp`. Only kill xp draws on the
@@ -74,7 +103,7 @@
 
 Left for later phases:
 
-- **Items in the zone.** The sheet starts with an empty `Inventory` and the save copies the loaded item rows, so
+- **Items in the zone** (done in P20). The sheet starts with an empty `Inventory` and the save copies the loaded item rows, so
   loot, purchases, durability and sales are in no save yet; the journey (`set_journey`), the satchel
   (`restore_satchel`, read `satchel()` before `leave`) and buy-back are not saved either. Mapping `ItemDto` ⇄
   `ItemInstance` (with `durability` and uids from the block) is the next persistence step (P10/P11 owner to pick
