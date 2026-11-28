@@ -805,6 +805,7 @@ fn dialogues(cx: &mut Ctx) {
     for (di, d) in db.dialogues.rows().iter().enumerate() {
         dialogue(cx, di, d);
     }
+    start_cycles(cx);
     for (i, npc) in db.npcs.rows().iter().enumerate() {
         if matches!(npc.role, rb_sim_content::common::NpcRole::QuestGiver) && npc.dialogue.is_none()
         {
@@ -864,6 +865,78 @@ fn dialogue(cx: &mut Ctx, di: usize, d: &DialogueDef) {
                         node.key
                     ),
                 );
+            }
+        }
+    }
+}
+
+/// No `start_dialogue` cycle through node actions: a node's actions run as it opens, so one that
+/// leads back to itself recurses in the sim until the stack overflows (the whole process ends).
+/// A started dialogue may open at any of its entries (their conditions are known only at run
+/// time); a `goto` waits for the player, so it is no edge.
+fn start_cycles(cx: &mut Ctx) {
+    let db = cx.db;
+    // One vertex per node: node `n` of dialogue `d` is `first[d] + n`.
+    let mut first = Vec::with_capacity(db.dialogues.len());
+    let mut nodes = Vec::new();
+    for (di, d) in db.dialogues.rows().iter().enumerate() {
+        first.push(nodes.len());
+        nodes.extend((0..d.nodes.len()).map(|n| (di, n)));
+    }
+    let edges: Vec<Vec<usize>> = nodes
+        .iter()
+        .map(|&(di, n)| {
+            let mut to = Vec::new();
+            for a in &db.dialogues.rows()[di].nodes[n].actions {
+                if let Action::StartDialogue(t) = a
+                    && let Some(target) = db.dialogues.rows().get(t.index())
+                {
+                    to.extend(
+                        target
+                            .entries
+                            .iter()
+                            .filter(|e| e.node.index() < target.nodes.len())
+                            .map(|e| first[t.index()] + e.node.index()),
+                    );
+                }
+            }
+            to
+        })
+        .collect();
+    // 0 new, 1 on the stack, 2 done.
+    let mut mark = vec![0u8; nodes.len()];
+    for start in 0..nodes.len() {
+        if mark[start] != 0 {
+            continue;
+        }
+        let mut stack = vec![(start, 0usize)];
+        mark[start] = 1;
+        while let Some((v, next)) = stack.pop() {
+            if let Some(&to) = edges[v].get(next) {
+                stack.push((v, next + 1));
+                match mark[to] {
+                    0 => {
+                        mark[to] = 1;
+                        stack.push((to, 0));
+                    }
+                    1 => {
+                        let (di, n) = nodes[v];
+                        let d = &db.dialogues.rows()[di];
+                        cx.err(
+                            Kind::Dialogue,
+                            di,
+                            &d.key,
+                            format!(
+                                "node `{}`: `start_dialogue` in node actions leads back to a \
+                                 node already opening, which never ends",
+                                d.nodes[n].key
+                            ),
+                        );
+                    }
+                    _ => {}
+                }
+            } else {
+                mark[v] = 2;
             }
         }
     }

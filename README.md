@@ -165,7 +165,7 @@ Run from the repository root.
 | `pnpm --filter web preview`       | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                    |
 | `pnpm gen renderer --keep 2d\|3d` | remove the other renderer; preview with `--dry-run`                                                                                                                 |
 | `pnpm --filter rust-api openapi`  | write the API's `openapi.yaml`                                                                                                                                      |
-| `pnpm gates:game`                 | **slow:** Rust tests, wasm build, native ↔ wasm hash, bench gate                                                                                                    |
+| `pnpm gates:game`                 | **slow:** Rust tests, quest content fuzz (`scripts/fuzz-quests.mjs`), wasm build, native ↔ wasm hash and zone rules (`scripts/check-rules-parity.mjs`), bench gate  |
 | `pnpm gates:web`                  | web checks, wasm parity, web build                                                                                                                                  |
 
 Tests, benches and load tools are not part of `pnpm check`. [docs/performance.md](docs/performance.md) says how to

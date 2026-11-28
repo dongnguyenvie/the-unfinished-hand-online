@@ -298,7 +298,9 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
   `quest_xp_k`); `daily` and `weekly` kinds repeat that way; `bounty` kind ⇔ a bounty template; event givers match.
 - Dialogue: 1–255 nodes, every node reachable, the last entry unconditional, and every choice that grants something
   (items, gold, xp, boons, PK points, reputation) has a `show_if` the server can check. A `quest_giver` NPC has a
-  dialogue.
+  dialogue. No chain of `start_dialogue` actions on nodes leads back to a node that is already opening: node actions
+  run while the node opens, so the sim would recurse until the game process dies. This holds whatever the conditions
+  say. `start_dialogue` on a choice is free to loop, because the player drives it.
 - Houses and wars: exactly three houses; a territory is a placed zone with a `window` within the level cap and 1–3
   `hooks` inside the zone; the war rules above; `arena` has positive `ilvl`, `wait_s` and `fight_s`.
 - Events: one per quest, area inside the zone, tiers by `min`, at most 16 per zone, a `counter` schedule names a
