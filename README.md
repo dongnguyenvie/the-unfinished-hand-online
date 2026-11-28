@@ -189,6 +189,11 @@ cargo test --workspace
 
 Run `pnpm generate:content` first: tests read `content/gen/content.bin`.
 
+**Transfer end to end.** With the same two variables exported, `bash scripts/transfer-e2e.sh` (in `apps/rust-api`) boots
+the API, the worker and two zone nodes, then signs in with the e-mailed code, walks through road gates, spends and
+loses transfer tokens and drains both nodes, checking the database after each step (about a minute with a built tree;
+ports 17201–17205, `E2E_PORT` to move them).
+
 ## Start a new game from this
 
 Follow the fork guide, [docs/new-project.md](docs/new-project.md). `pnpm check:strip` looks for leftovers of this

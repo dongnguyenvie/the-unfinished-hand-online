@@ -32,6 +32,9 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+# The real-stack transfer test (scripts/transfer-e2e.sh) drives the API and reads the database.
+reqwest = { workspace = true }
+sqlx = { workspace = true }
 rb_infra_pubsub = { path = "../../infra/pubsub", features = ["memory", "redis"] }
 rb_game_ticket = { path = "../ticket", features = ["sign"] }
 tokio-tungstenite = { workspace = true }

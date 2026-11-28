@@ -56,7 +56,19 @@ It needs:
    `api.example.com` → service `api`, port 7001; `play.example.com` → service `game`, port 7000.
    Dokploy adds the Traefik labels and its network. Traefik forwards WebSocket upgrades without extra settings.
 4. The images on GHCR (next section). The server only pulls them, it does not build.
-5. A backup of the `postgres-data` volume (or Dokploy's database backup). `redis-data` holds the job queue.
+5. A backup of the `postgres-data` volume (or Dokploy's database backup). `redis-data` holds the job queue and, with
+   MMO zones, saves not yet applied and the item uid counter (below).
+
+**Postgres kept, Redis lost** (a restore without `redis-data`, a flush, a new Redis or `REDIS_KEY_PREFIX`). Item uids
+come from the Redis counter `mmo:uidblock` alone (mmo.md §8.6). Started at 0 again it issues uids that exist: character
+creation answers 500 and zone saves that carry a repeated uid are refused. Before `api` and `game` start, set the counter
+above every block the database has used (the result plus a margin for blocks whose items were never saved):
+
+```sh
+psql "$DATABASE_URL" -Atc "SELECT COALESCE(MAX((uid >> 40) & 16777215), 0) + 10000 FROM (SELECT uid FROM items
+  UNION ALL SELECT item_uid FROM character_ledger WHERE item_uid IS NOT NULL) u"
+redis-cli -u "$REDIS_URL" SET "<REDIS_KEY_PREFIX>mmo:uidblock" <that number>
+```
 
 ### Images
 
