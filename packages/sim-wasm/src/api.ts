@@ -19,6 +19,15 @@ export const ZONE_EVENT_WORDS = 8;
 /** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, then
  *  the PK state (see `ZONE_OWNER.PK_*`). */
 export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7;
+/** `zone_gear_items_ptr`: `GEAR_SLOTS` item blocks of `GEAR_ITEM_BYTES` (slots: bag 0..33, worn
+ *  33..43, buy-back 43..55, open stock 64..80). */
+export const GEAR_SLOTS = 80;
+export const GEAR_ITEM_BYTES = 96;
+export const GEAR_COUNTS = 128;
+export const GEAR_RANKS = 64;
+/** Words of `zone_gear_words_ptr`: seq, four words of touched slot bits, `GEAR_COUNTS` counts
+ *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks. */
+export const ZONE_GEAR_WORDS = 5 + GEAR_COUNTS + 6 + GEAR_RANKS;
 /** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
  *  text_len u16 LE`, then the three UTF-8 strings. */
 export const ZONE_CHAT_HEAD = 21;
@@ -164,6 +173,21 @@ export interface ZoneSimHandle extends SimHandle {
   zone_events_ptr(): number;
   zone_event_count(): number;
   zone_owner_ptr(): number;
+  zone_gear_items_ptr(): number;
+  zone_gear_words_ptr(): number;
+  /** The web read the touched bits. */
+  zone_gear_ack(): void;
+  /** Inventory step (P29); see `ZoneSim::zone_inventory`. */
+  zone_inventory(op: number, a: number, b: number): number;
+  /** Vendor step (P29); see `ZoneSim::zone_vendor`. */
+  zone_vendor(npc: number, op: number, a: number): number;
+  /** Crafting step (P29); see `ZoneSim::zone_craft`. */
+  zone_craft(npc: number, op: number, a: number, b: number, c: number): number;
+  /** Opens (or, with 0xFFFF, closes) the vendor stock in the gear stream. */
+  zone_shop(npc: number): number;
+  /** Market step (P21); see `ZoneSim::zone_market`. */
+  zone_market(op: number, npc: number, a: number, price: number, id0: number, id1: number, id2: number, id3: number): number;
+  zone_mail_take(npc: number, id0: number, id1: number, id2: number, id3: number): number;
   zone_info_ptr(): number;
   zone_info(id: number): boolean;
   zone_transfer_ptr(): number;

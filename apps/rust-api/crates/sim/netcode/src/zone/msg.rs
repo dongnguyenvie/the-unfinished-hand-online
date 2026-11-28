@@ -224,6 +224,10 @@ pub enum ActionOp {
         npc: u16,
         mail: [u8; 16],
     },
+    /// Open the stock of the vendor `npc` (wire id) in the gear messages; `0xFFFF` closes it (P29).
+    Shop {
+        npc: u16,
+    },
 }
 
 /// `PvpOp` on the wire: `mode` a `PkMode` index, the others avatar wire ids.
@@ -752,7 +756,8 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 },
             })
         }
-        ActionOp::MoveTo { .. }
+        ActionOp::Shop { .. }
+        | ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }
         | ActionOp::Respawn
         | ActionOp::Emote { .. } => return Err(ActionCode::Unsupported),

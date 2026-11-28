@@ -13,8 +13,9 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, MarketAction, NPC_BASE,
-    ProgressAction, PvpAction, TradeAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS, GEAR_SLOTS, HAZARD_BASE,
+    ITEM_BYTES, InvAction, MONSTER_BASE, MarketAction, NPC_BASE, ProgressAction, PvpAction,
+    TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
@@ -36,6 +37,9 @@ pub const ZONE_EVENT_WORDS: u32 = 8;
 /// Words of `zone_owner_ptr`: 16 vitals words, `(skill, ready tick)` per bar slot, then the
 /// PK state `[mode | pending << 8, points (i32), channel end, cooldown end, quiet end,
 /// duel wire id | phase << 16, duel end]`.
+/// Words of `zone_gear_words_ptr`: seq, 4 words of touched-slot bits, `COUNT_SLOTS` counts, the
+/// 4 attributes, stat points, mastery level, then one word per mastery rank.
+pub const ZONE_GEAR_WORDS: u32 = 5 + COUNT_SLOTS as u32 + 6 + GEAR_RANKS as u32;
 pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_PVP + 7;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 /// Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`,
@@ -152,6 +156,10 @@ pub struct ZoneSim {
     zone_events: Vec<u32>,
     zone_event_count: u32,
     owner: Vec<u32>,
+    /// Item blocks (`GEAR_SLOTS` × `ITEM_BYTES`) and the words of `ZONE_GEAR_WORDS`.
+    gear_items: Vec<u8>,
+    gear_words: Vec<u32>,
+    gear_seq: u32,
     /// The chat line of the last `zone_on_message` (`chat_len` bytes, 0: it was not chat).
     chat: Vec<u8>,
     chat_len: u32,
@@ -246,6 +254,39 @@ impl ZoneSim {
         w[6] = p.duel_end;
     }
 
+    /// Copies the gear view when a message changed it (the web reads on `gear_words[0]`).
+    fn copy_gear(&mut self) {
+        let g = self.client.gear();
+        if g.seq == self.gear_seq && g.touched == 0 {
+            return;
+        }
+        self.gear_seq = g.seq;
+        let w = &mut self.gear_words;
+        w[0] = g.seq;
+        for k in 0..4 {
+            // Bits accumulate until the web clears them (`zone_gear_ack`).
+            w[1 + k] |= (g.touched >> (32 * k)) as u32;
+        }
+        for (i, b) in g.items.iter().enumerate() {
+            if g.touched >> i & 1 != 0 {
+                self.gear_items[i * ITEM_BYTES..(i + 1) * ITEM_BYTES].copy_from_slice(b);
+            }
+        }
+        let c = 5;
+        w[c..c + COUNT_SLOTS].copy_from_slice(&g.counts);
+        let p = &g.progress;
+        let at = c + COUNT_SLOTS;
+        for (k, a) in p.attrs.iter().enumerate() {
+            w[at + k] = u32::from(*a);
+        }
+        w[at + 4] = u32::from(p.stat_points);
+        w[at + 5] = u32::from(p.mastery_level);
+        for (k, r) in p.ranks.iter().enumerate() {
+            w[at + 6 + k] = u32::from(*r);
+        }
+        self.client.gear_mut().touched = 0;
+    }
+
     fn act(&mut self, op: ActionOp) -> u32 {
         u32::from(self.client.send_action(op))
     }
@@ -297,6 +338,9 @@ impl ZoneSim {
             zone_events: vec![0; ZONE_EVENTS_KEPT * ZONE_EVENT_WORDS as usize],
             zone_event_count: 0,
             owner: vec![0; ZONE_OWNER_WORDS as usize],
+            gear_items: vec![0; GEAR_SLOTS * ITEM_BYTES],
+            gear_words: vec![0; ZONE_GEAR_WORDS as usize],
+            gear_seq: 0,
             chat: vec![0; ZONE_CHAT_BYTES as usize],
             chat_len: 0,
             info: vec![0; ZONE_INFO_WORDS as usize],
@@ -358,6 +402,7 @@ impl ZoneSim {
         }
         self.copy_events();
         self.copy_owner();
+        self.copy_gear();
         ran
     }
 
@@ -396,6 +441,19 @@ impl ZoneSim {
 
     pub fn zone_event_count(&self) -> u32 {
         self.zone_event_count
+    }
+
+    pub fn zone_gear_items_ptr(&self) -> u32 {
+        ptr(&self.gear_items)
+    }
+
+    pub fn zone_gear_words_ptr(&self) -> u32 {
+        ptr(&self.gear_words)
+    }
+
+    /// The web read the touched bits: clears them.
+    pub fn zone_gear_ack(&mut self) {
+        self.gear_words[1..5].fill(0);
     }
 
     pub fn zone_owner_ptr(&self) -> u32 {
@@ -610,6 +668,127 @@ impl ZoneSim {
         self.act(ActionOp::MailTake {
             npc,
             mail: uuid_words(id0, id1, id2, id3),
+        })
+    }
+
+    /// An inventory step (P29): 0 equip (`a` bag, `b` slot or `0xFF` for the default), 1 unequip
+    /// (`a` slot, `b` bag or `0xFFFF` for the first free), 2 move (`a` from, `b` to), 3 sort,
+    /// 4 junk mark (`a` bag, `b` 1 on), 5 discard (`a` bag). Unknown ops return `u32::MAX`.
+    pub fn zone_inventory(&mut self, op: u8, a: u32, b: u32) -> u32 {
+        let (a8, a16) = (
+            u8::try_from(a).unwrap_or(u8::MAX),
+            u16::try_from(a).unwrap_or(u16::MAX),
+        );
+        let (b8, b16) = (
+            u8::try_from(b).unwrap_or(u8::MAX),
+            u16::try_from(b).unwrap_or(u16::MAX),
+        );
+        let i = match op {
+            0 => InvAction::Equip {
+                bag: a16,
+                slot: (b8 != u8::MAX).then_some(b8),
+            },
+            1 => InvAction::Unequip {
+                slot: a8,
+                to: (b16 != u16::MAX).then_some(b16),
+            },
+            2 => InvAction::Move { from: a16, to: b16 },
+            3 => InvAction::Sort,
+            4 => InvAction::Junk {
+                bag: a16,
+                junk: b != 0,
+            },
+            5 => InvAction::Discard { bag: a16 },
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Inventory(i))
+    }
+
+    /// A vendor step at NPC `npc` (wire id) (P29): 0 buy (`a` stock slot), 1 sell (`a` bag),
+    /// 2 sell junk, 3 sell materials, 4 buy back (`a` slot), 5 repair (`a` equip slot),
+    /// 6 repair all, 7 salvage (`a` bag), 8 refill, 9 brew tonic, 10 gamble (`a` base slot),
+    /// 11 tonic (`a` boon). Unknown ops return `u32::MAX`.
+    pub fn zone_vendor(&mut self, npc: u32, op: u8, a: u32) -> u32 {
+        let npc = u16::try_from(npc).unwrap_or(u16::MAX);
+        let (a8, a16) = (
+            u8::try_from(a).unwrap_or(u8::MAX),
+            u16::try_from(a).unwrap_or(u16::MAX),
+        );
+        let v = match op {
+            0 => VendorAction::Buy { item: a8 },
+            1 => VendorAction::Sell { bag: a16 },
+            2 => VendorAction::SellJunk,
+            3 => VendorAction::SellMaterials,
+            4 => VendorAction::BuyBack { item: a8 },
+            5 => VendorAction::Repair { slot: a8 },
+            6 => VendorAction::RepairAll,
+            7 => VendorAction::Salvage { bag: a16 },
+            8 => VendorAction::Refill,
+            9 => VendorAction::BrewTonic,
+            10 => VendorAction::Gamble { slot: a8 },
+            11 => VendorAction::Tonic { boon: a8 },
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Vendor { npc, op: v })
+    }
+
+    /// A crafting step at the smith NPC `npc` (wire id) (P29): 0 salvage (`a` bag), 1 craft
+    /// (`a` recipe, `b` aspect or `0xFFFF`), 2 imprint (`a` bag, `b` aspect), 3 reroll (`a` bag,
+    /// `b` affix), 4 upgrade (`a` bag, `b` 1 uses a ward), 5 add socket (`a` bag), 6 socket gem
+    /// (`a` bag, `b` socket, `c` gem), 7 unsocket (`a` bag, `b` socket), 8 combine gems (`a` gem).
+    /// Unknown ops return `u32::MAX`.
+    pub fn zone_craft(&mut self, npc: u32, op: u8, a: u32, b: u32, c: u32) -> u32 {
+        let npc = u16::try_from(npc).unwrap_or(u16::MAX);
+        let (a16, b16, c16) = (
+            u16::try_from(a).unwrap_or(u16::MAX),
+            u16::try_from(b).unwrap_or(u16::MAX),
+            u16::try_from(c).unwrap_or(u16::MAX),
+        );
+        let b8 = u8::try_from(b).unwrap_or(u8::MAX);
+        let k = match op {
+            0 => CraftAction::Salvage { npc, bag: a16 },
+            1 => CraftAction::Craft {
+                npc,
+                recipe: a16,
+                aspect: (b16 != u16::MAX).then_some(b16),
+            },
+            2 => CraftAction::Imprint {
+                npc,
+                bag: a16,
+                aspect: b16,
+            },
+            3 => CraftAction::Reroll {
+                npc,
+                bag: a16,
+                affix: b8,
+            },
+            4 => CraftAction::Upgrade {
+                npc,
+                bag: a16,
+                use_ward: b != 0,
+            },
+            5 => CraftAction::AddSocket { npc, bag: a16 },
+            6 => CraftAction::SocketGem {
+                npc,
+                bag: a16,
+                socket: b8,
+                gem: c16,
+            },
+            7 => CraftAction::UnsocketGem {
+                npc,
+                bag: a16,
+                socket: b8,
+            },
+            8 => CraftAction::CombineGem { npc, gem: a16 },
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Craft(k))
+    }
+
+    /// Opens the stock of the vendor NPC `npc` (wire id) in the gear stream; `0xFFFF` closes it.
+    pub fn zone_shop(&mut self, npc: u32) -> u32 {
+        self.act(ActionOp::Shop {
+            npc: u16::try_from(npc).unwrap_or(u16::MAX),
         })
     }
 

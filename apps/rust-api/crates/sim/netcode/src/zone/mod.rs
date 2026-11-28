@@ -10,6 +10,7 @@ mod delta;
 mod encoder;
 mod entity;
 mod events;
+mod gear;
 mod info;
 mod msg;
 mod owner;
@@ -27,6 +28,12 @@ pub use entity::{
 };
 pub use events::{
     EVENT_BYTES, NO_WIRE, Scope, WireEvent, ZoneEventsReader, ZoneEventsWriter, event_scope,
+};
+pub use gear::{
+    BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_COUNTS_PER_MSG, GEAR_ITEMS_PER_MSG, GEAR_MAX,
+    GEAR_RANKS, GEAR_SLOTS, GearProgress, GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS,
+    SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP, SLOT_SHOP, counts_of, gear_sections, item_at, item_block,
+    item_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use msg::{

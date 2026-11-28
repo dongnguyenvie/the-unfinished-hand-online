@@ -5,6 +5,9 @@ import {
   ZONE_EVENT_WORDS,
   ZONE_INFO_WORDS,
   ZONE_OWNER_WORDS,
+  ZONE_GEAR_WORDS,
+  GEAR_SLOTS,
+  GEAR_ITEM_BYTES,
   loadSimWasm,
   type SimHandle,
   type SimWasmModule,
@@ -17,6 +20,8 @@ import type { ZoneAction } from './protocol';
 
 export interface ZoneCallbacks {
   onOwner?: (words: Uint32Array) => void;
+  /** The bag, gear and progress changed: `words` (`ZONE_GEAR_WORDS`) and the item blocks, both copies. */
+  onGear?: (words: Uint32Array, items: Uint8Array) => void;
   onEvents?: (words: Uint32Array, count: number) => void;
   onInfo?: (id: number, words: Uint32Array) => void;
   onChat?: (line: ZoneChatLine) => void;
@@ -49,6 +54,9 @@ export class SimRunner {
   private zoneOwner!: Uint32Array;
   private zoneEvents!: Uint32Array;
   private zoneInfo!: Uint32Array;
+  private zoneGear!: Uint32Array;
+  private zoneGearItems!: Uint8Array;
+  private gearSeq = -1;
   private readonly prevOwner = new Uint32Array(ZONE_OWNER_WORDS);
   private hasOwner = false;
   private readonly zoneEventScratch = new Uint32Array(64 * ZONE_EVENT_WORDS);
@@ -115,6 +123,8 @@ export class SimRunner {
     if (this.zone) {
       const z = this.zone;
       this.zoneOwner = new Uint32Array(buf, z.zone_owner_ptr(), ZONE_OWNER_WORDS);
+      this.zoneGear = new Uint32Array(buf, z.zone_gear_words_ptr(), ZONE_GEAR_WORDS);
+      this.zoneGearItems = new Uint8Array(buf, z.zone_gear_items_ptr(), GEAR_SLOTS * GEAR_ITEM_BYTES);
       this.zoneEvents = new Uint32Array(buf, z.zone_events_ptr(), 64 * ZONE_EVENT_WORDS);
       this.zoneInfo = new Uint32Array(buf, z.zone_info_ptr(), ZONE_INFO_WORDS);
     }
@@ -186,6 +196,18 @@ export class SimRunner {
         cb.onOwner(p);
       }
     }
+    if (cb.onGear) {
+      const g = this.zoneGear;
+      // Changed when a message was applied (seq) or slot bits wait for the web. Copies are made
+      // only then: a change is a player's action, not a frame.
+      if (g[0] !== this.gearSeq || (g[1]! | g[2]! | g[3]! | g[4]!) !== 0) {
+        this.gearSeq = g[0] as number;
+        const words = g.slice();
+        const items = this.zoneGearItems.slice();
+        z.zone_gear_ack();
+        cb.onGear(words, items);
+      }
+    }
     const n = z.zone_event_count();
     if (n > 0 && cb.onEvents) {
       const words = n * ZONE_EVENT_WORDS;
@@ -232,6 +254,27 @@ export class SimRunner {
         break;
       case 'pvp':
         z.zone_pvp(a.op, a.a);
+        break;
+      case 'inventory':
+        z.zone_inventory(a.op, a.a, a.b);
+        break;
+      case 'vendor':
+        z.zone_vendor(a.npc, a.op, a.a);
+        break;
+      case 'craft':
+        z.zone_craft(a.npc, a.op, a.a, a.b, a.c);
+        break;
+      case 'shop':
+        z.zone_shop(a.npc);
+        break;
+      case 'progress':
+        z.zone_progress(a.op, a.a, a.b);
+        break;
+      case 'market':
+        z.zone_market(a.op, a.npc, a.a, a.price, a.id[0], a.id[1], a.id[2], a.id[3]);
+        break;
+      case 'mailTake':
+        z.zone_mail_take(a.npc, a.id[0], a.id[1], a.id[2], a.id[3]);
         break;
       case 'chat':
         this.sendChat(z, a.channel, a.target, a.text);

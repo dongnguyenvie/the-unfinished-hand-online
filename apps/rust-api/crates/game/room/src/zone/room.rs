@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::zone::{
-    ActionCode, ENTITY_INFO_MAX, OWNER_STATE_MAX, OwnerState, TerrainKey, ZONE_DELTA_MAX,
-    ZONE_EVENTS_MAX, ZONE_PROTO_VERSION, ZoneEncoder, ZoneFrame, ZoneSyncConfig, ZoneTransfer,
-    ZoneWelcome, action_command, avatar_wire, zone_input,
+    ActionCode, ActionOp, ENTITY_INFO_MAX, GEAR_MAX, NPC_BASE, OWNER_STATE_MAX, OwnerState,
+    TerrainKey, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_VERSION, ZoneEncoder, ZoneFrame,
+    ZoneSyncConfig, ZoneTransfer, ZoneWelcome, action_command, avatar_wire, zone_input,
 };
 use rb_sim_netcode::{
     CHAT_MAX, Chat, ChatChannel, DeltaHeader, Inbound, KickReason, MatchId, MsgTag, NO_OWN_ID,
@@ -788,6 +788,11 @@ impl ZoneRoom {
                 Inbound::Action(a) => {
                     let code = if net.actions >= ACTIONS_PER_TICK {
                         ActionCode::RateLimited
+                    } else if let ActionOp::Shop { npc } = a.op {
+                        let idx = npc.checked_sub(NPC_BASE).filter(|_| npc != u16::MAX);
+                        net.gear.set_shop(idx);
+                        net.actions += 1;
+                        ActionCode::Ok
                     } else {
                         match action_command(&a.op, &self.world) {
                             Ok(kind) => {
@@ -1226,6 +1231,7 @@ impl ZoneRoom {
         let avatar = self.slots[i].avatar;
         let own_id = avatar_wire(avatar);
         let own = self.frame.get(own_id).copied();
+        let content = self.world.content();
         let Self {
             slots,
             nets,
@@ -1347,6 +1353,17 @@ impl ZoneRoom {
                     }
                     other => return other,
                 }
+            }
+        }
+
+        // 4a. Bag, gear, stock and progress (P29), the difference only.
+        if let Ok(m) = arena.frame(GEAR_MAX, |out| {
+            net.gear.build(world, content, avatar, t, out)
+        }) && !m.is_empty()
+        {
+            match send(session, net, t, m, rep) {
+                Sent::Ok => net.gear.commit(),
+                other => return other,
             }
         }
 

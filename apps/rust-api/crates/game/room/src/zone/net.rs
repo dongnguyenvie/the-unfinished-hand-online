@@ -5,11 +5,12 @@
 
 use bytes::Bytes;
 use rb_sim_netcode::zone::{
-    ActionCode, ActionResult, ENTITY_INFO_MAX, OWNER_STATE_MAX, OwnerState, ZONE_DELTA_MAX,
-    ZONE_EVENTS_MAX, ZoneClientSync, ZoneSyncConfig, owner_sections,
+    ActionCode, ActionResult, ENTITY_INFO_MAX, GEAR_MAX, OWNER_STATE_MAX, OwnerState,
+    ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZoneClientSync, ZoneSyncConfig, owner_sections,
 };
 use rb_sim_netcode::{EncodeError, InputFrame, MsgTag};
 
+use super::gear::GearSync;
 use crate::jitter::{InputBuffer, LeadWindow};
 use crate::outbox::OutboxError;
 use crate::player::SessionParts;
@@ -33,6 +34,7 @@ pub(crate) const SLOT_BYTES: usize = ZONE_DELTA_MAX
     + ENTITY_INFO_MAX
     + ZONE_EVENTS_MAX
     + OWNER_STATE_MAX
+    + GEAR_MAX
     + MsgTag::ZoneWelcome.max_size()
     + RESULTS * MsgTag::ActionResult.max_size();
 
@@ -49,6 +51,8 @@ pub(crate) struct SlotNet {
     pub owner: OwnerState,
     pub owner_tick: u32,
     pub owner_full: bool,
+    /// What the client holds of its bag, gear and progress (P29).
+    pub gear: GearSync,
     pub results: Fifo<ActionResult, RESULTS>,
     /// `DialogueView::seq` last sent.
     pub dialogue_seq: u32,
@@ -67,6 +71,7 @@ impl SlotNet {
             owner: OwnerState::default(),
             owner_tick: 0,
             owner_full: true,
+            gear: GearSync::new(),
             results: Fifo::new(ActionResult::default()),
             dialogue_seq: 0,
             actions: 0,
@@ -82,6 +87,7 @@ impl SlotNet {
         self.last_input = InputFrame::default();
         self.welcomed = false;
         self.owner_full = true;
+        self.gear.restart();
         while self.results.pop().is_some() {}
         self.actions = 0;
         self.drop_since = None;
