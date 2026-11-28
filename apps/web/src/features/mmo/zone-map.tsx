@@ -2,6 +2,7 @@
 // level band, and the hero. World coordinates: zone cell (cx, cz) spans [cx·1024 − 512, cx·1024 + 512).
 import { t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
+import type { Mark } from './quests';
 import spots from '../../../../../content/spots.json';
 import zones from '../../../../../content/zones.json';
 
@@ -38,11 +39,14 @@ export function ZoneMap({
   zoneKey,
   hero,
   content,
+  marks,
   onClose,
 }: {
   zoneKey: string;
   hero: { x: number; z: number };
   content: ContentText;
+  /** Where the quests point. */
+  marks: readonly Mark[];
   onClose: () => void;
 }) {
   const zone = zoneOfKey(zoneKey);
@@ -74,9 +78,30 @@ export function ZoneMap({
               </b>
             </i>
           ))}
+          {marks.map((m, i) => (
+            <s
+              key={i}
+              class="map-quest"
+              data-testid="map-quest"
+              style={{ left: pct(m.x, x0), top: pct(m.z, z0) }}
+              title={m.label}
+            >
+              {i + 1}
+            </s>
+          ))}
           <u class="map-you" title={t('map.you')} style={{ left: pct(hero.x, x0), top: pct(hero.z, z0) }} />
         </div>
         {list.length === 0 && <p class="mmo-hint">{t('map.none')}</p>}
+        {marks.length > 0 && (
+          <>
+            <h3>{t('map.quests')}</h3>
+            <ol class="map-legend">
+              {marks.map((m, i) => (
+                <li key={i}>{m.label}</li>
+              ))}
+            </ol>
+          </>
+        )}
         <ul class="map-legend">
           {list.map((s) => (
             <li key={s.id}>

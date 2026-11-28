@@ -3,7 +3,7 @@
 // `onGear` runs only when the server sent something new (never per frame), so decoding may allocate.
 import { signal, batch } from '@preact/signals';
 import { content } from '@repo/contract';
-import type { ZoneAction } from '@repo/engine';
+import { GEAR_RANKS, GEAR_SHEET, GEAR_TREE, type ZoneAction } from '@repo/engine';
 
 import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
@@ -24,7 +24,37 @@ const ATTR_AT = COUNT_AT + MATERIALS + GEMS;
 const POINTS_AT = ATTR_AT + 4;
 const LEVEL_AT = POINTS_AT + 1;
 const RANK_AT = LEVEL_AT + 1;
+const BONUS_AT = RANK_AT + GEAR_RANKS;
+const TREE_AT = BONUS_AT + 1;
+const SHEET_AT = TREE_AT + GEAR_TREE;
 const NONE16 = 0xffff;
+
+/** Indices of the sheet numbers (`rb_sim_netcode::zone::GearProgress::sheet`). */
+export const SHEET = {
+  weaponMin: 0,
+  weaponMax: 1,
+  mainMult: 2,
+  critChance: 3,
+  critMult: 4,
+  attackSpeed: 5,
+  cdr: 6,
+  armor: 7,
+  dodge: 8,
+  block: 9,
+  taken: 10,
+  resist: 11,
+  thorns: 12,
+  lifeRegen: 13,
+  moveSpeed: 14,
+  goldFind: 15,
+  magicFind: 16,
+  xpMul: 17,
+  maxLife: 18,
+  maxResource: 19,
+  xpToNext: 20,
+  /** Might, grace, vigor, mind, with level and gear. */
+  attrs: 21,
+} as const;
 
 /** `NpcRole` index order of content-ids `NPC_ROLE`. */
 export const ROLE = {
@@ -69,7 +99,7 @@ export interface GearItem {
 }
 
 /** The one sheet open over the zone; the last three are the endgame's (endgame-ui.tsx). */
-export type Panel = '' | 'bag' | 'character' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder';
+export type Panel = '' | 'bag' | 'character' | 'skills' | 'journal' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder';
 export type ShopTab = 'buy' | 'sell' | 'craft';
 export type MarketTab = 'browse' | 'sell' | 'mine' | 'mail';
 
@@ -161,6 +191,17 @@ export class Economy {
   readonly points = signal(0);
   readonly masteryLevel = signal(0);
   readonly ranks = signal<readonly number[]>([]);
+  /** Rank per skill tree node, and the skill points beyond what the level earns. */
+  readonly tree = signal<readonly number[]>([]);
+  readonly bonusPoints = signal(0);
+  /** The character sheet's numbers, indexed by `SHEET`. */
+  readonly sheet = signal<readonly number[]>([]);
+  readonly level = signal(1);
+  readonly xp = signal(0);
+  /** The skill id of each bar slot, -1 empty. */
+  readonly bar = signal<readonly number[]>([-1, -1, -1, -1]);
+  /** The class's content key. */
+  classKey = '';
   readonly gold = signal(0);
   readonly worldTier = signal(0);
   /** The bag or worn slot picked for the detail line, -1 none. */
@@ -208,6 +249,10 @@ export class Economy {
     for (let i = 0; i < 4; i++) attrs.push(words[ATTR_AT + i] ?? 0);
     const ranks: number[] = [];
     for (let i = 0; i < content.MASTERY_NODE_INFO.length; i++) ranks.push(words[RANK_AT + i] ?? 0);
+    const tree: number[] = [];
+    for (let i = 0; i < GEAR_TREE; i++) tree.push(words[TREE_AT + i] ?? 0);
+    const sheet: number[] = [];
+    for (let i = 0; i < GEAR_SHEET; i++) sheet.push(f32Of(words[SHEET_AT + i] ?? 0));
     batch(() => {
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);
@@ -218,7 +263,28 @@ export class Economy {
       this.points.value = words[POINTS_AT] ?? 0;
       this.masteryLevel.value = words[LEVEL_AT] ?? 0;
       this.ranks.value = ranks;
+      this.tree.value = tree;
+      this.bonusPoints.value = words[BONUS_AT] ?? 0;
+      this.sheet.value = sheet;
     });
+  }
+
+  /** What the next level costs; the server's number, or the curve until it came. */
+  xpToNext(): number {
+    return this.sheet.value[SHEET.xpToNext] || Math.round(36 * this.level.value ** 1.55);
+  }
+
+  /** Level, xp and bar come with the owner state; a signal changes only when they do. */
+  setOwner(level: number, xp: number, bar: Int32Array): void {
+    if (this.level.peek() !== level) this.level.value = level;
+    if (this.xp.peek() !== xp) this.xp.value = xp;
+    const had = this.bar.peek();
+    for (let i = 0; i < had.length; i++) {
+      if (had[i] !== bar[i]) {
+        this.bar.value = Array.from(bar.subarray(0, had.length));
+        return;
+      }
+    }
   }
 
   /** Gold and the world tier come with the owner state and the character list. */
@@ -232,6 +298,7 @@ export class Economy {
     if (this.panel.value === panel) this.close();
     else {
       this.close();
+      this.sage.value = false;
       this.picked.value = -1;
       this.panel.value = panel;
     }
@@ -336,8 +403,21 @@ export class Economy {
     this.send({ kind: 'progress', op: 3, a: node, b: 0 });
   }
 
-  respec(kind: 'stats' | 'mastery'): void {
-    this.send({ kind: 'progress', op: kind === 'stats' ? 6 : 7, a: this.npc.value, b: 0 });
+  respec(kind: 'skills' | 'stats' | 'mastery'): void {
+    const op = kind === 'skills' ? 5 : kind === 'stats' ? 6 : 7;
+    this.send({ kind: 'progress', op, a: this.npc.value, b: 0 });
+  }
+
+  learnSkill(node: number): void {
+    this.send({ kind: 'progress', op: 0, a: node, b: 0 });
+  }
+
+  refundSkill(node: number): void {
+    this.send({ kind: 'progress', op: 4, a: this.npc.value, b: node });
+  }
+
+  setBar(slot: number, skill: number): void {
+    this.send({ kind: 'progress', op: 2, a: slot, b: skill });
   }
 
   // ---- Market and mail ------------------------------------------------------------------------

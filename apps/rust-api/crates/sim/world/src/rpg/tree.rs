@@ -6,14 +6,14 @@ use core::ops::Deref;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::Effect;
-use rb_sim_content::common::{Cluster, SkillCategory};
-use rb_sim_content::ids::{ClassId, KeyPassiveId, PassiveId, SkillId};
+use rb_sim_content::common::Cluster;
+use rb_sim_content::ids::{ClassId, SkillId};
+use rb_sim_content::tree::class_tree;
+
+pub use rb_sim_content::tree::{ExclusiveGroup, NodeSource, SKILL_MAX_RANK, category_cluster};
 
 /// Maximum nodes in a class skill tree (`mmo.md` §8.2: `skill ranks [u8; 128]`).
 pub const MAX_TREE_NODES: usize = 128;
-
-/// Maximum rank of an active skill node (`skills.ts` `SKILL_MAX_RANK = 5`).
-pub const SKILL_MAX_RANK: u8 = 5;
 
 /// Per-rank damage coefficient step above rank 1 (`skills.ts` `PASSIVE_RANK_STEP = 0.1`).
 pub const PASSIVE_RANK_STEP: f32 = 0.1;
@@ -42,28 +42,6 @@ pub enum NodeKind {
     Enhance,
     Upgrade,
     Passive,
-    Key,
-}
-
-/// Content source backing a [`TreeNode`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum NodeSource {
-    Skill(SkillId),
-    Enhance(SkillId),
-    /// `branch`: `0` (`:a`) or `1` (`:b`).
-    Upgrade {
-        skill: SkillId,
-        branch: u8,
-    },
-    Passive(PassiveId),
-    Key(KeyPassiveId),
-}
-
-/// Mutual-exclusion group shared by competing nodes (`ultimate`, `{skill}:up`, `key`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum ExclusiveGroup {
-    Ultimate,
-    SkillUpgrade(SkillId),
     Key,
 }
 
@@ -155,18 +133,6 @@ impl TreeNode {
 }
 
 #[inline]
-pub const fn category_cluster(cat: SkillCategory) -> Cluster {
-    match cat {
-        SkillCategory::Basic => Cluster::Basic,
-        SkillCategory::Core => Cluster::Core,
-        SkillCategory::Defensive => Cluster::Defensive,
-        SkillCategory::Mobility => Cluster::Mobility,
-        SkillCategory::Mastery => Cluster::Mastery,
-        SkillCategory::Ultimate => Cluster::Ultimate,
-    }
-}
-
-#[inline]
 const fn cluster_order(cluster: Cluster) -> u8 {
     match cluster {
         Cluster::Basic => 0,
@@ -251,83 +217,24 @@ impl Tree {
     }
 }
 
-/// Builds the skill tree for `class_id` in the exact node order of Brushwild's `buildTree`.
+/// Builds the skill tree for `class_id` in the exact node order of Brushwild's `buildTree`
+/// (the walk is `rb_sim_content::tree`, which the web client's node table also follows).
 pub fn build_tree(db: &ContentDb, class_id: ClassId) -> Tree {
     let mut tree = Tree {
         class_id,
         nodes: [TreeNode::EMPTY; MAX_TREE_NODES],
         len: 0,
     };
-
-    for (i, s) in db.skills.rows().iter().enumerate() {
-        if s.class != class_id {
-            continue;
-        }
-        let skill_id = SkillId(i as u16);
-        let cluster = category_cluster(s.category);
-        let skill_excl = if s.category == SkillCategory::Ultimate {
-            Some(ExclusiveGroup::Ultimate)
-        } else {
-            None
-        };
-        let Some(skill_node) = tree.push(
-            NodeSource::Skill(skill_id),
-            cluster,
-            SKILL_MAX_RANK,
-            None,
-            skill_excl,
-        ) else {
-            break;
-        };
-        let Some(enhance_node) = tree.push(
-            NodeSource::Enhance(skill_id),
-            cluster,
-            1,
-            Some(skill_node),
-            None,
-        ) else {
-            break;
-        };
-        for branch in 0..2u8 {
-            let _ = tree.push(
-                NodeSource::Upgrade {
-                    skill: skill_id,
-                    branch,
-                },
-                cluster,
-                1,
-                Some(enhance_node),
-                Some(ExclusiveGroup::SkillUpgrade(skill_id)),
-            );
-        }
-    }
-
-    for (i, p) in db.passives.rows().iter().enumerate() {
-        if p.class != class_id {
-            continue;
-        }
-        let _ = tree.push(
-            NodeSource::Passive(PassiveId(i as u16)),
-            category_cluster(p.cluster),
-            p.max,
-            None,
-            None,
-        );
-    }
-
-    for (i, k) in db.key_passives.rows().iter().enumerate() {
-        if k.class != class_id {
-            continue;
-        }
-        let _ = tree.push(
-            NodeSource::Key(KeyPassiveId(i as u16)),
-            Cluster::Key,
-            1,
-            None,
-            Some(ExclusiveGroup::Key),
-        );
-    }
-
+    class_tree(db, class_id, |row| {
+        tree.push(
+            row.source,
+            row.cluster,
+            row.max,
+            row.requires.map(NodeIndex),
+            row.exclusive,
+        )
+        .is_some()
+    });
     tree
 }
 

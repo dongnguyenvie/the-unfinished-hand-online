@@ -18,6 +18,7 @@ use crate::msg::{
 };
 use crate::zone::events::{NO_WIRE, WireEvent, ZoneEventsReader};
 use crate::zone::gear::GearView;
+use crate::zone::journal::Journal;
 use crate::zone::msg::{
     Action, ActionCode, ActionOp, ActionResult, Dialogue, TerrainKey, ZoneTransfer, ZoneWelcome,
 };
@@ -134,6 +135,9 @@ pub struct ZoneClient {
     replica: ZReplica,
     owner: OwnerState,
     gear: Box<GearView>,
+    journal: Journal,
+    /// `Journal` messages applied (wraps): 0 before the first.
+    journal_seq: u32,
     predictor: OwnPredictor,
     /// The terrain of `terrain_key`.
     terrain: Option<Box<ZoneTerrain>>,
@@ -171,6 +175,8 @@ impl ZoneClient {
             replica: ZReplica::new(),
             owner: OwnerState::default(),
             gear: Box::default(),
+            journal: Journal::default(),
+            journal_seq: 0,
             predictor: OwnPredictor::new(0.05),
             terrain: None,
             terrain_key: None,
@@ -231,6 +237,11 @@ impl ZoneClient {
 
     pub fn gear_mut(&mut self) -> &mut GearView {
         &mut self.gear
+    }
+
+    /// The last `Journal` and how many came (0: none yet).
+    pub fn journal(&self) -> (&Journal, u32) {
+        (&self.journal, self.journal_seq)
     }
 
     pub fn owner(&self) -> &OwnerState {
@@ -339,6 +350,11 @@ impl ZoneClient {
                 Ok(())
             }
             MsgTag::OwnerGear => self.gear.apply(msg).map(|_| ()),
+            MsgTag::Journal => {
+                self.journal.apply(msg)?;
+                self.journal_seq = self.journal_seq.wrapping_add(1).max(1);
+                Ok(())
+            }
             MsgTag::ActionResult => {
                 let a: ActionResult = decode_control(msg)?;
                 self.stats.action_seq = u32::from(a.seq);

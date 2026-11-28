@@ -1,0 +1,143 @@
+// Words for quests: names of content rows from the content text bundle, and objective and reward lines phrased from
+// their kind and target (content/README.md: the client may phrase an objective itself). Called when a panel or the
+// tracker is built, never per frame.
+import { content, story } from '@repo/contract';
+
+import { t, type MessageKey } from '../../shared/i18n';
+import type { ContentText } from '../../shared/i18n/content-text';
+
+export type Quest = (typeof story.QUESTS)[number];
+export type Objective = Quest['stages'][number]['objectives'][number];
+export type Reward = Quest['rewards'][number];
+
+export const text = (c: ContentText, key: string): string => c[key] ?? key;
+
+export const questKey = (id: number): string => content.QUEST_KEYS[id] ?? '';
+export const questTitle = (c: ContentText, id: number): string => text(c, `quest.${questKey(id)}.title`);
+export const questSummary = (c: ContentText, id: number): string => text(c, `quest.${questKey(id)}.summary`);
+export const npcName = (c: ContentText, npc: number): string => text(c, `npc.${content.NPC_KEYS[npc] ?? ''}.name`);
+export const areaName = (c: ContentText, area: number): string => text(c, `area.${content.AREA_KEYS[area] ?? ''}.name`);
+export const classKey = (id: number): string => content.CLASS_KEYS[id] ?? '';
+
+/** The words that fill the `{…}` slots of dialogue lines (content/README.md). */
+export interface Slots {
+  hero: string;
+  under: string;
+  trade: string;
+}
+
+export function fillSlots(line: string, s: Slots): string {
+  return line
+    .replaceAll('{player_name}', s.hero)
+    .replaceAll('{under_name}', s.under)
+    .replaceAll('{under_trade}', s.trade);
+}
+
+const known = <T extends string>(key: string, list: readonly T[]): T | null =>
+  (list as readonly string[]).includes(key) ? (key as T) : null;
+
+const SKILL_TAGS = ['basic', 'core'] as const;
+
+/** What the objective asks, without its count. `bar` is the skill bar's key for a `use_skill` of a tag. */
+export function objectiveLine(c: ContentText, o: Objective): string {
+  const npc = o.npc >= 0 ? npcName(c, o.npc) : '';
+  const place = o.area >= 0 ? areaName(c, o.area) : '';
+  const target = o.target ? text(c, `${o.table}.${o.target}.name`) : '';
+  const at = (line: string): string => (place ? t('quest.obj.at', { what: line, place }) : line);
+  switch (o.kind) {
+    case 'talk':
+      return t('quest.obj.talk', { name: npc });
+    case 'kill': {
+      if (o.table === 'rank') return at(t('quest.obj.killElite'));
+      return at(t(o.table === 'tag' ? 'quest.obj.killKind' : 'quest.obj.kill', { target }));
+    }
+    case 'collect':
+      return at(t('quest.obj.collect', { item: target }));
+    case 'deliver':
+      return t('quest.obj.deliver', { item: target, name: npc });
+    case 'reach':
+      return t('quest.obj.reach', { place });
+    case 'interact': {
+      const object = t(`quest.object.${o.object}` as MessageKey);
+      return at(t('quest.obj.interact', { object }));
+    }
+    case 'puzzle':
+      return at(t('quest.obj.puzzle', { name: text(c, `puzzle.${content.PUZZLE_KEYS[o.puzzle] ?? ''}.name`) }));
+    case 'escort':
+      return t('quest.obj.escort', { name: npc, place });
+    case 'defend':
+      return at(t('quest.obj.defend'));
+    case 'survive':
+      return at(t('quest.obj.survive'));
+    case 'hold':
+      return at(t('quest.obj.hold'));
+    case 'use_skill': {
+      if (o.table === 'skill') return t('quest.obj.useSkill', { skill: target });
+      const tag = known(o.target, SKILL_TAGS);
+      return t(tag ? `quest.obj.useTag.${tag}` : 'quest.obj.useAny');
+    }
+    case 'signal':
+      return t('quest.obj.signal');
+    case 'clear_dungeon':
+      return t('quest.obj.dungeon');
+    case 'clear_rift':
+      return t('quest.obj.rift');
+    case 'bounty':
+      return t('quest.obj.bounty');
+    case 'quests_done':
+      return t('quest.obj.questsDone');
+    default:
+      return at(t('quest.obj.other'));
+  }
+}
+
+/** The reward lines of a quest, for the preview. `xpToNext` turns a share of a level into a number. */
+export function rewardLine(c: ContentText, r: Reward, xpToNext: number): string {
+  const name = r.target ? text(c, `${r.table}.${r.target}.name`) : '';
+  let line: string;
+  switch (r.kind) {
+    case 'xp':
+      line = t('quest.reward.xp', { n: r.n });
+      break;
+    case 'xp_pct':
+      line = t('quest.reward.xp', { n: Math.round(r.n * xpToNext) });
+      break;
+    case 'gold':
+      line = t('quest.reward.gold', { n: r.n });
+      break;
+    case 'item':
+      line = r.n > 1 ? t('quest.reward.items', { item: name, n: r.n }) : name;
+      break;
+    case 'roll': {
+      const rarity = t(`quest.rarity.${r.rarity}` as MessageKey);
+      const slot = t(`quest.slot.${r.slot || 'any'}` as MessageKey);
+      line = t('quest.reward.roll', { rarity, slot });
+      break;
+    }
+    case 'title':
+      line = t('quest.reward.title', { name });
+      break;
+    case 'faction_rep':
+      line = t('quest.reward.rep', { n: r.n });
+      break;
+    case 'pk_points':
+      line = t('quest.reward.pk', { n: r.n });
+      break;
+    case 'boon':
+      line = t('quest.reward.boon', { name });
+      break;
+    default:
+      return '';
+  }
+  return r.chance < 100 ? t('quest.reward.chance', { what: line, pct: r.chance }) : line;
+}
+
+/** The reward lines a quest shows up front (flags are not said; `choose` lists are offered apart). */
+export function rewardLines(c: ContentText, q: Quest, xpToNext: number): string[] {
+  return q.rewards.flatMap((r) => {
+    const line = rewardLine(c, r, xpToNext);
+    return line ? [line] : [];
+  });
+}
+
+export const choiceRewards = (q: Quest): readonly Reward[] => q.rewards.find((r) => r.kind === 'choose')?.choose ?? [];

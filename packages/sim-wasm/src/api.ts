@@ -16,18 +16,34 @@ export type DungeonThemeName = 'crypt' | 'cave';
 /** Words per `ZoneSim.zone_events_ptr` entry: `[kind | flags << 8, actor | other << 16, x (f32),
  * z (f32), a (f32), b (f32), value, tick]`. */
 export const ZONE_EVENT_WORDS = 8;
+/** Quest slots of a log and the words of each in `zone_owner_ptr` (from `ZONE_OWNER.QUESTS`): `quest |
+ *  stage << 16 | state << 24` (quest 0xFFFF: free; state 1: ready to hand in), the done bits,
+ *  `counter 0 | counter 1 << 16`, `counter 2 | counter 3 << 16`. */
+export const QUEST_SLOTS = 25;
+export const ZONE_QUEST_WORDS = 4;
 /** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, the
- *  PK state (see `ZONE_OWNER.PK_*`), then the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`). */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3;
+ *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), then the quest
+ *  slots. */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS;
+/** `u32` words of one quest set of the journal (bit `n`: quest id `n`). */
+export const JOURNAL_SET_WORDS = 128;
+/** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, then those open to take. */
+export const ZONE_JOURNAL_WORDS = 1 + 2 * JOURNAL_SET_WORDS;
+/** Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (0xFFFF: none), `dialogue id
+ *  << 8 | node` (0xFFFFFFFF: closed), the allowed choices (a bit each). */
+export const ZONE_DIALOGUE_WORDS = 4;
 /** `zone_gear_items_ptr`: `GEAR_SLOTS` item blocks of `GEAR_ITEM_BYTES` (slots: bag 0..33, worn
  *  33..43, buy-back 43..55, open stock 64..80). */
 export const GEAR_SLOTS = 80;
 export const GEAR_ITEM_BYTES = 96;
 export const GEAR_COUNTS = 128;
 export const GEAR_RANKS = 64;
+export const GEAR_TREE = 128;
+export const GEAR_SHEET = 25;
 /** Words of `zone_gear_words_ptr`: seq, four words of touched slot bits, `GEAR_COUNTS` counts
- *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks. */
-export const ZONE_GEAR_WORDS = 5 + GEAR_COUNTS + 6 + GEAR_RANKS;
+ *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks,
+ *  bonus skill points, `GEAR_TREE` skill tree ranks, `GEAR_SHEET` sheet numbers (f32 bits). */
+export const ZONE_GEAR_WORDS = 5 + GEAR_COUNTS + 6 + GEAR_RANKS + 1 + GEAR_TREE + GEAR_SHEET;
 /** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
  *  text_len u16 LE`, then the three UTF-8 strings. */
 export const ZONE_CHAT_HEAD = 21;
@@ -68,6 +84,8 @@ export const ZONE_OWNER = {
   RIFT: 36,
   /** The tick the rift's time limit ends on, or (once cleared) the tick the rift closes on. */
   RIFT_END_TICK: 37,
+  /** The first quest slot (`ZONE_QUEST_WORDS` each, `QUEST_SLOTS` of them). */
+  QUESTS: 38,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, then
  * the UTF-8 name (24 bytes). */
@@ -180,6 +198,15 @@ export interface ZoneSimHandle extends SimHandle {
   zone_events_ptr(): number;
   zone_event_count(): number;
   zone_owner_ptr(): number;
+  zone_journal_ptr(): number;
+  zone_dialogue_ptr(): number;
+  /** Picks choice `choice` of node `node` of the open dialogue. */
+  zone_choose(node: number, choice: number): number;
+  zone_close_dialogue(): number;
+  /** Uses an object (`ObjectKind` index) where the hero stands; `element` a puzzle element or 0xFF. */
+  zone_use_object(object: number, element: number): number;
+  /** Quest step: 0 accept, 1 abandon, 2 turn in (`pick` a `choose` reward). */
+  zone_quest(op: number, quest: number, pick: number): number;
   zone_gear_items_ptr(): number;
   zone_gear_words_ptr(): number;
   /** The web read the touched bits. */

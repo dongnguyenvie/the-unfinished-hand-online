@@ -1298,6 +1298,16 @@ impl ZoneWorld {
         quests::log(self, slot)
     }
 
+    /// The done and open quest sets of avatar `slot`'s journal (`quests::journal`).
+    pub fn quest_journal(
+        &self,
+        slot: u16,
+        done: &mut quests::QuestBits,
+        open: &mut quests::QuestBits,
+    ) -> bool {
+        quests::journal(self, slot, done, open)
+    }
+
     /// The highest world tier avatar `slot` may pick (§14.1), for its save.
     pub fn tier_allowed(&self, slot: u16) -> u8 {
         if self.quests(slot).is_none() {

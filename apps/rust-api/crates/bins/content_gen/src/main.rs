@@ -4,7 +4,8 @@
 //! - `<out>/text/<lang>.json`: one client text bundle per language (sorted; `TextId` n is the n-th
 //!   key in all of them). A key a language lacks holds the English line, and is counted in a
 //!   `check-content: warning:` line;
-//! - `<out-ts>/content-ids.ts`: the hash and every table's key → id map, for the web client.
+//! - `<out-ts>/content-ids.ts`: the hash and every table's key → id map, for the web client;
+//! - `<out-ts>/content-story.ts`: the quest, dialogue, area and skill tree rows of its panels.
 //!
 //! `rb_bin_content_gen --content <dir> --out <dir> --out-ts <dir>`
 //!
@@ -12,6 +13,7 @@
 //! line, prefixed `check-content: `, and fail the run (`pnpm check` runs it).
 
 mod load;
+mod story;
 mod text;
 mod ts;
 mod validate;
@@ -108,6 +110,10 @@ fn run() -> Result<(), Vec<String>> {
     one(write_if_changed(
         &args.out_ts.join("content-ids.ts"),
         ids.as_bytes(),
+    ))?;
+    one(write_if_changed(
+        &args.out_ts.join("content-story.ts"),
+        story::emit(&decoded.db).as_bytes(),
     ))?;
     Ok(())
 }

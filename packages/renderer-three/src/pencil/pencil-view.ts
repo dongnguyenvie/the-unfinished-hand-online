@@ -524,6 +524,13 @@ export class PencilView {
         mm.add(e.x, e.z, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
       else if (e.kind === 'drop') mm.add(e.x, e.z, 3, 1.4);
     }
+    const marks = scene.marks;
+    if (marks) {
+      for (let i = 0; i < marks.length; i++) {
+        const m = marks[i] as { x: number; z: number };
+        mm.add(m.x, m.z, 4, 4.5);
+      }
+    }
   }
 }
 

@@ -13,14 +13,16 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS, GEAR_SLOTS, HAZARD_BASE,
-    ITEM_BYTES, InvAction, MONSTER_BASE, MarketAction, NPC_BASE, ProgressAction, PvpAction,
-    TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS,
+    GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction, JOURNAL_WORDS, MONSTER_BASE, MarketAction,
+    NPC_BASE, ProgressAction, PvpAction, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT,
+    ZONE_MAX_IDS, ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
     decode_control, peek_tag,
 };
+use rb_sim_world::zone::systems::quests::{QUEST_SLOTS, QuestBits};
 use wasm_bindgen::prelude::*;
 
 use crate::statics::{word, write_ranges};
@@ -35,13 +37,26 @@ pub const ZONE_TRANSFER_WORDS: u32 = 18;
 /// value, tick]` (x, z world units as f32 bits).
 pub const ZONE_EVENT_WORDS: u32 = 8;
 /// Words of `zone_gear_words_ptr`: seq, 4 words of touched-slot bits, `COUNT_SLOTS` counts, the
-/// 4 attributes, stat points, mastery level, then one word per mastery rank.
-pub const ZONE_GEAR_WORDS: u32 = 5 + COUNT_SLOTS as u32 + 6 + GEAR_RANKS as u32;
+/// 4 attributes, stat points, mastery level, one word per mastery rank, the bonus skill points,
+/// one word per skill tree node, then the sheet numbers (`f32` bits, `GearProgress::sheet`).
+pub const ZONE_GEAR_WORDS: u32 =
+    5 + COUNT_SLOTS as u32 + 6 + GEAR_RANKS as u32 + 1 + GEAR_TREE as u32 + GEAR_SHEET as u32;
+/// Words per quest slot of `zone_owner_ptr`: `quest | stage << 16 | state << 24`, the done bits,
+/// `counter 0 | counter 1 << 16`, `counter 2 | counter 3 << 16`.
+pub const ZONE_QUEST_WORDS: u32 = 4;
+/// Words of `zone_journal_ptr`: seq (0: none yet), the done quests (a bit per quest id), then the
+/// quests open to take.
+pub const ZONE_JOURNAL_WORDS: u32 = 1 + 4 * JOURNAL_WORDS as u32;
+/// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
+/// id << 8 | node` (`u32::MAX`: closed), the allowed choices.
+pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// Words of `zone_owner_ptr`: 16 vitals words, `(skill, ready tick)` per bar slot, the PK
 /// state `[mode | pending << 8, points (i32), channel end, cooldown end, quiet end, duel wire
 /// id | phase << 16, duel end]`, then the endgame state `[world tier | highest open tier << 8
-/// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`.
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_ENDGAME + 3;
+/// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`, then the
+/// quest slots (`ZONE_QUEST_WORDS` each).
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
+const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_ENDGAME + 3;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 const ZONE_OWNER_ENDGAME: u32 = ZONE_OWNER_PVP + 7;
 /// Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`,
@@ -162,6 +177,9 @@ pub struct ZoneSim {
     gear_items: Vec<u8>,
     gear_words: Vec<u32>,
     gear_seq: u32,
+    /// The words of `ZONE_JOURNAL_WORDS` and `ZONE_DIALOGUE_WORDS`.
+    journal: Vec<u32>,
+    dialogue: Vec<u32>,
     /// The chat line of the last `zone_on_message` (`chat_len` bytes, 0: it was not chat).
     chat: Vec<u8>,
     chat_len: u32,
@@ -262,6 +280,37 @@ impl ZoneSim {
             | (u32::from(e.rift_state) << 8)
             | (u32::from(e.rift_percent) << 16);
         w[2] = e.rift_end;
+        let slots = &mut self.owner[ZONE_OWNER_QUESTS as usize..];
+        let (slots, _) = slots.as_chunks_mut::<{ ZONE_QUEST_WORDS as usize }>();
+        for (w, q) in slots.iter_mut().zip(o.quests.iter()) {
+            w[0] = u32::from(q.quest) | (u32::from(q.stage) << 16) | (u32::from(q.state) << 24);
+            w[1] = u32::from(q.done);
+            w[2] = u32::from(q.counters[0]) | (u32::from(q.counters[1]) << 16);
+            w[3] = u32::from(q.counters[2]) | (u32::from(q.counters[3]) << 16);
+        }
+    }
+
+    /// Copies the journal when one came, and the dialogue view when it moved.
+    fn copy_quests(&mut self) {
+        let (journal, seq) = self.client.journal();
+        if seq != self.journal[0] {
+            self.journal[0] = seq;
+            let put = |out: &mut [u32], bits: &QuestBits| {
+                for (pair, word) in out.as_chunks_mut::<2>().0.iter_mut().zip(bits.words.iter()) {
+                    pair[0] = *word as u32;
+                    pair[1] = (*word >> 32) as u32;
+                }
+            };
+            let (done, open) = self.journal[1..].split_at_mut(2 * JOURNAL_WORDS);
+            put(done, &journal.done);
+            put(open, &journal.open);
+        }
+        if let Some(d) = self.client.take_dialogue() {
+            self.dialogue[0] = self.dialogue[0].wrapping_add(1).max(1);
+            self.dialogue[1] = u32::from(d.npc);
+            self.dialogue[2] = d.node;
+            self.dialogue[3] = d.choices;
+        }
     }
 
     /// Copies the gear view when a message changed it (the web reads on `gear_words[0]`).
@@ -294,6 +343,13 @@ impl ZoneSim {
         for (k, r) in p.ranks.iter().enumerate() {
             w[at + 6 + k] = u32::from(*r);
         }
+        let at = at + 6 + GEAR_RANKS;
+        w[at] = u32::from(p.bonus_points);
+        for (k, r) in p.tree.iter().enumerate() {
+            w[at + 1 + k] = u32::from(*r);
+        }
+        let at = at + 1 + GEAR_TREE;
+        w[at..at + GEAR_SHEET].copy_from_slice(&p.sheet);
         self.client.gear_mut().touched = 0;
     }
 
@@ -351,6 +407,8 @@ impl ZoneSim {
             gear_items: vec![0; GEAR_SLOTS * ITEM_BYTES],
             gear_words: vec![0; ZONE_GEAR_WORDS as usize],
             gear_seq: 0,
+            journal: vec![0; ZONE_JOURNAL_WORDS as usize],
+            dialogue: vec![0; ZONE_DIALOGUE_WORDS as usize],
             chat: vec![0; ZONE_CHAT_BYTES as usize],
             chat_len: 0,
             info: vec![0; ZONE_INFO_WORDS as usize],
@@ -413,6 +471,7 @@ impl ZoneSim {
         self.copy_events();
         self.copy_owner();
         self.copy_gear();
+        self.copy_quests();
         ran
     }
 
@@ -468,6 +527,14 @@ impl ZoneSim {
 
     pub fn zone_owner_ptr(&self) -> u32 {
         ptr(&self.owner)
+    }
+
+    pub fn zone_journal_ptr(&self) -> u32 {
+        ptr(&self.journal)
+    }
+
+    pub fn zone_dialogue_ptr(&self) -> u32 {
+        ptr(&self.dialogue)
     }
 
     /// The chat line the last `zone_on_message` received: `zone_chat_len` bytes (0: none).
@@ -608,6 +675,36 @@ impl ZoneSim {
     pub fn zone_interact(&mut self, entity: u32) -> u32 {
         let entity = u16::try_from(entity).unwrap_or(u16::MAX);
         self.act(ActionOp::Interact { entity })
+    }
+
+    /// Picks choice `choice` of node `node` of the open dialogue (`mmo.md` §12.2).
+    pub fn zone_choose(&mut self, node: u8, choice: u8) -> u32 {
+        self.act(ActionOp::Choose { node, choice })
+    }
+
+    pub fn zone_close_dialogue(&mut self) -> u32 {
+        self.act(ActionOp::CloseDialogue)
+    }
+
+    /// Uses an object of kind `object` (`ObjectKind` index) where the hero stands; `element` a
+    /// puzzle element or `0xFF`.
+    pub fn zone_use_object(&mut self, object: u8, element: u8) -> u32 {
+        self.act(ActionOp::UseObject { object, element })
+    }
+
+    /// A quest step: 0 accept, 1 abandon, 2 turn in (`pick` chooses a `choose` reward). Unknown
+    /// ops return `u32::MAX` (nothing sent).
+    pub fn zone_quest(&mut self, op: u8, quest: u32, pick: u8) -> u32 {
+        let Ok(quest) = u16::try_from(quest) else {
+            return u32::MAX;
+        };
+        let action = match op {
+            0 => ActionOp::QuestAccept { quest },
+            1 => ActionOp::QuestAbandon { quest },
+            2 => ActionOp::QuestTurnIn { quest, pick },
+            _ => return u32::MAX,
+        };
+        self.act(action)
     }
 
     pub fn zone_respawn(&mut self) -> u32 {

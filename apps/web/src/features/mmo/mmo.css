@@ -434,6 +434,118 @@ body:not(.touch) .hud-left #chat #log {
   pointer-events: auto;
 }
 
+/* Quests: the dialogue window, offers, the journal and the marks over the town folk. The sheets are the vendored
+   `.panel` ones; these only place them and lay out what the reference has no screen for. */
+#panels > .panel.p-dialogue,
+body:not(.touch) #panels > .panel.p-dialogue {
+  left: 50%;
+  right: auto;
+  top: auto;
+  bottom: 112px;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(70vh, calc(100vh - 160px));
+}
+.mmo-talk {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.mmo-portrait {
+  display: block;
+  width: 104px;
+  height: 104px;
+  border: 1.6px solid var(--pen);
+  border-radius: 9px;
+}
+.mmo-words {
+  display: grid;
+  gap: 4px;
+  font-size: 19px;
+  line-height: 1.3;
+  user-select: text;
+}
+.mmo-choices,
+.mmo-offer {
+  display: grid;
+  gap: 7px;
+}
+.mmo-offer h3 {
+  margin: 0;
+  font: 400 23px/1.15 var(--hand);
+}
+.mmo-choices .btn b {
+  font-weight: 400;
+  color: var(--dim);
+  margin-right: 6px;
+}
+.mmo-rewards {
+  font-size: 16px;
+}
+.offer.mmo-quest {
+  grid-template-columns: 1fr;
+}
+.mmo-quest .todo,
+.mmo-offer .todo {
+  font-size: 16px;
+}
+.todo li.done {
+  color: var(--dim);
+}
+#tracker {
+  max-width: 100%;
+  overflow-y: auto;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+#tracker .todo {
+  padding-left: 16px;
+  gap: 2px;
+}
+#tracker .mmo-next:not(:last-child) {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dotted var(--faint);
+}
+#tracker strong {
+  font-weight: 400;
+}
+.np .mmo-mark {
+  display: block;
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 24px;
+  color: var(--red-ink);
+}
+.np .mmo-mark:empty {
+  display: none;
+}
+.map-quest {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2px solid var(--pen);
+  border-radius: 50%;
+  background: var(--vermilion);
+  color: var(--paper);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  text-decoration: none;
+}
+.skilltree .tabs {
+  gap: 4px;
+}
+.skilltree .tab {
+  padding: 2px 12px 4px;
+  font-size: 16px;
+}
+.overlay .mmo-mastery {
+  flex: 1;
+}
+
 /* Endgame sheets and signs (P25) */
 .mmo-tiers,
 .mmo-ladder {

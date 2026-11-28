@@ -12,6 +12,7 @@ mod entity;
 mod events;
 mod gear;
 mod info;
+mod journal;
 mod msg;
 mod owner;
 mod predict;
@@ -31,11 +32,12 @@ pub use events::{
 };
 pub use gear::{
     BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_COUNTS_PER_MSG, GEAR_ITEMS_PER_MSG, GEAR_MAX,
-    GEAR_RANKS, GEAR_SLOTS, GearProgress, GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS,
-    SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP, SLOT_SHOP, counts_of, gear_sections, item_at, item_block,
-    item_flags, own_slot,
+    GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress, GearView, GearWriter, ITEM_BYTES,
+    ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP, SLOT_SHOP, counts_of, gear_sections,
+    item_at, item_block, item_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
+pub use journal::{JOURNAL_MAX, JOURNAL_WORDS, Journal};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
     ProgressAction, PvpAction, TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome,
@@ -61,8 +63,9 @@ const _: () = assert!(
 /// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`;
 /// P29: `ActionOp::Shop` and `OwnerGear`; P24: the world tier, key and summon actions, the key and
 /// boss warning quest codes and the transfer refusals 7..=10; P25: `ActionOp::OpenRift`, the
-/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0008;
+/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11; quest UI: `Journal`
+/// and the tree ranks, bonus points and sheet numbers of `OwnerGear`'s progress section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0009;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

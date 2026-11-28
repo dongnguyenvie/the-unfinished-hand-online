@@ -15,6 +15,7 @@ pub mod ids;
 pub mod items;
 pub mod num;
 pub mod quests;
+pub mod tree;
 pub mod world;
 
 use core::marker::PhantomData;

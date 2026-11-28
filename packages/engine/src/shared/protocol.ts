@@ -19,6 +19,12 @@ export type ZoneAction =
   | { kind: 'moveTo'; x: number; z: number }
   | { kind: 'interact'; entity: number }
   | { kind: 'respawn' }
+  /** Quests (§12): a dialogue choice, closing it, using an object (`ObjectKind` index, puzzle
+   *  element or 0xFF), and a quest step (0 accept, 1 abandon, 2 turn in with reward `pick`). */
+  | { kind: 'choose'; node: number; choice: number }
+  | { kind: 'closeDialogue' }
+  | { kind: 'useObject'; object: number; element: number }
+  | { kind: 'quest'; op: number; quest: number; pick: number }
   | { kind: 'emote'; id: number }
   /** PK step (§15): 0 mode (`a` the mode), 1 duel invite, 2 accept, 3 decline, 4 vendetta
    *  (`a` the other avatar's wire id). */
@@ -77,6 +83,8 @@ export type FromWorker =
   | { t: 'net'; info: NetInfo }
   | { t: 'zone-owner'; words: Uint32Array }
   | { t: 'zone-gear'; words: Uint32Array; items: Uint8Array }
+  | { t: 'zone-journal'; words: Uint32Array }
+  | { t: 'zone-dialogue'; npc: number; node: number; choices: number }
   | { t: 'zone-events'; words: Uint32Array; count: number }
   | { t: 'zone-info'; id: number; words: Uint32Array }
   | { t: 'zone-chat'; line: ZoneChatLine }

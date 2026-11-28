@@ -1,0 +1,318 @@
+// The skill tree (K): the class tree by cluster with the bar, and the mastery boards. The tree is procedural-rpg
+// src/ui/skilltree.tsx (MIT, THIRD_PARTY_NOTICES.md): the same markup and classes, so the vendored styles apply. The
+// server holds the ranks; a button asks it for a change.
+import { content, story } from '@repo/contract';
+import { useState } from 'preact/hooks';
+
+import { t, type MessageKey } from '../../shared/i18n';
+import type { ContentText } from '../../shared/i18n/content-text';
+import { ELEMENT_PENCIL, glyph } from '../world/icons';
+import type { Economy } from './economy';
+import { Btn } from './economy-ui';
+import { Tabs } from './pencil-panel';
+import { pointsAbove, pointsEarned, pointsSpent, refusal, type Refusal, type TreeNode } from './skill-rules';
+import { text } from './story-text';
+
+/** Hotbar slots the web casts from (keys 1 to 4). */
+const BAR_KEYS = ['1', '2', '3', '4'] as const;
+const PCT_PARAMS = new Set([
+  'stunChance',
+  'potency',
+  'pct',
+  'barrierPct',
+  'chill',
+  'slow',
+  'burn',
+  'bleed',
+  'poison',
+  'zoneCoef',
+  'echo',
+  'crit',
+  'vulnChance',
+  'hasteSelf',
+  'falloff',
+]);
+
+const skillKey = (id: number): string => content.SKILL_KEYS[id] ?? '';
+const skillName = (c: ContentText, id: number): string => text(c, `skill.${skillKey(id)}.name`);
+
+function skillText(c: ContentText, id: number): string {
+  const params = story.SKILLS[id]?.params ?? {};
+  return text(c, `skill.${skillKey(id)}.desc`).replace(/\{(\w+)\}/g, (slot, k: string) => {
+    const v = params[k];
+    if (v === undefined) return slot;
+    if (/coef$/i.test(k) || PCT_PARAMS.has(k)) return `${Math.round(v * 100)}%`;
+    return String(+v.toFixed(1));
+  });
+}
+
+function nodeName(c: ContentText, n: TreeNode): string {
+  if (n.kind === 'passive') return text(c, `passive.${content.PASSIVE_KEYS[n.id] ?? ''}.name`);
+  if (n.kind === 'key') return text(c, `key_passive.${content.KEY_PASSIVE_KEYS[n.id] ?? ''}.name`);
+  if (n.kind === 'upgrade') return text(c, `skill.${skillKey(n.id)}.upgrade.${n.branch}.name`);
+  const name = skillName(c, n.id);
+  return n.kind === 'enhance' ? t('skills.enhanced', { name }) : name;
+}
+
+function nodeDesc(c: ContentText, n: TreeNode): string {
+  if (n.kind === 'passive') return text(c, `passive.${content.PASSIVE_KEYS[n.id] ?? ''}.desc`);
+  if (n.kind === 'key') return text(c, `key_passive.${content.KEY_PASSIVE_KEYS[n.id] ?? ''}.desc`);
+  if (n.kind === 'upgrade') return text(c, `skill.${skillKey(n.id)}.upgrade.${n.branch}.desc`);
+  if (n.kind === 'enhance') return text(c, `skill.${skillKey(n.id)}.enhance`);
+  return skillText(c, n.id);
+}
+
+function nodeIcon(n: TreeNode): string {
+  if (n.kind === 'passive') return glyph(story.PASSIVE_ICONS[n.id] ?? 'star', '#e2bc82');
+  if (n.kind === 'key') return glyph(story.KEY_PASSIVE_ICONS[n.id] ?? 'star', '#d64634');
+  const s = story.SKILLS[n.id];
+  const element = (s?.element ?? 'physical') as keyof typeof ELEMENT_PENCIL;
+  return glyph(s?.icon ?? 'star', ELEMENT_PENCIL[element] ?? ELEMENT_PENCIL.physical);
+}
+
+function refusalLine(c: ContentText, tree: readonly TreeNode[], r: Refusal): string {
+  if (r.why === 'noPoints') return t('zone.op.noPoints');
+  if (r.why === 'maxRank') return t('zone.op.maxRank');
+  if (r.why === 'cluster') return t('skills.locked.cluster', { count: r.needed });
+  const other = tree[r.node];
+  const name = other ? nodeName(c, other) : '';
+  return t(r.why === 'requires' ? 'skills.locked.requires' : 'skills.locked.exclusive', { name });
+}
+
+interface TreeProps {
+  e: Economy;
+  c: ContentText;
+  tree: readonly TreeNode[];
+  left: number;
+}
+
+function NodeButton(props: TreeProps & { at: number; sel: number; onSel(at: number): void; big?: boolean }) {
+  const { e, c, tree, at, sel } = props;
+  const n = tree[at];
+  if (!n) return null;
+  const rank = e.tree.value[at] ?? 0;
+  const can = refusal(tree, e.tree.value, at, props.left) === null;
+  const tag = n.kind === 'enhance' ? '+' : n.kind === 'upgrade' ? (n.branch === 0 ? 'A' : 'B') : '';
+  return (
+    <Btn
+      class={`node k-${n.kind} ${props.big ? 'big' : ''} ${rank > 0 ? 'has' : ''} ${can ? 'can' : ''} ${sel === at ? 'sel' : ''}`}
+      aria-label={t('skills.node', { name: nodeName(c, n), rank, max: n.max })}
+      aria-pressed={sel === at}
+      title={nodeName(c, n)}
+      data-node={at}
+      data-key={nodeName(c, n)}
+      onClick={() => {
+        if (sel === at && can) e.learnSkill(at);
+        else props.onSel(at);
+      }}
+    >
+      <span class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: nodeIcon(n) }} />
+      {tag && <span class="tag">{tag}</span>}
+      {n.max > 1 && (
+        <span class="rank">
+          {rank}/{n.max}
+        </span>
+      )}
+    </Btn>
+  );
+}
+
+function Detail(props: TreeProps & { at: number }) {
+  const { e, c, tree, at, left } = props;
+  const n = tree[at];
+  if (!n) return null;
+  const rank = e.tree.value[at] ?? 0;
+  const no = refusal(tree, e.tree.value, at, left);
+  const params = n.kind === 'skill' ? story.SKILLS[n.id]?.params : undefined;
+  const resource = text(c, `class.${e.classKey}.resource`);
+  const bar = e.bar.value;
+  return (
+    <div class="node-detail" data-testid="node-detail">
+      <h3>{nodeName(c, n)}</h3>
+      <div class="dim">
+        {t(`skills.kind.${n.kind}`)}
+        {n.max > 1 ? ` · ${t('skills.rankOf', { rank, max: n.max })}` : rank ? ` · ${t('skills.learned')}` : ''}
+      </div>
+      <p>{nodeDesc(c, n)}</p>
+      {params && (
+        <div class="sheet small">
+          {params['cost'] !== undefined && (
+            <div>
+              <span>{t('skills.costs')}</span>
+              {params['cost']} {resource}
+            </div>
+          )}
+          {params['generate'] !== undefined && (
+            <div>
+              <span>{t('skills.gives')}</span>
+              {params['generate']} {resource}
+            </div>
+          )}
+          {params['cooldown'] !== undefined && (
+            <div>
+              <span>{t('skills.cooldown')}</span>
+              {t('skills.seconds', { n: params['cooldown'] })}
+            </div>
+          )}
+        </div>
+      )}
+      <div class="pair">
+        <Btn class="btn primary" data-act="learn" disabled={no !== null} onClick={() => e.learnSkill(at)}>
+          {t(rank ? 'skills.addPoint' : 'skills.learn')}
+        </Btn>
+        <Btn
+          class="btn"
+          data-act="refund"
+          disabled={!e.sage.value || rank === 0}
+          title={e.sage.value ? undefined : t('skills.refundAtSage')}
+          onClick={() => e.refundSkill(at)}
+        >
+          {t('skills.refund')}
+        </Btn>
+      </div>
+      {no && <p class="dim small">{refusalLine(c, tree, no)}</p>}
+      {n.kind === 'skill' && rank > 0 && (
+        <>
+          <div class="label">{t('skills.onBar')}</div>
+          <div class="bar-slots">
+            {BAR_KEYS.map((key, i) => {
+              const on = bar[i] ?? -1;
+              return (
+                <Btn
+                  key={key}
+                  class={`btn slotpick ${on === n.id ? 'on' : ''}`}
+                  data-act="bar"
+                  data-slot={i}
+                  onClick={() => e.setBar(i, n.id)}
+                >
+                  <b>{key}</b>
+                  <span>{on >= 0 ? skillName(c, on) : '—'}</span>
+                </Btn>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Tree(props: TreeProps) {
+  const { c, tree, e } = props;
+  const [sel, setSel] = useState(0);
+  const ranks = e.tree.value;
+  return (
+    <div class="tree-layout">
+      <div class="branches">
+        {story.CLUSTERS.map((cluster, ci) => {
+          const nodes = tree.map((n, i) => [n, i] as const).filter(([n]) => n.cluster === ci);
+          if (nodes.length === 0) return null;
+          const short = cluster.req - pointsAbove(tree, ranks, ci);
+          const name = text(c, `cluster.${cluster.key}.name`);
+          return (
+            <section class={`branch ${short <= 0 ? 'open' : 'shut'}`} aria-label={name} key={cluster.key}>
+              <h3>
+                {name}
+                {short > 0 && <small> · {t('skills.locked.cluster', { count: short })}</small>}
+              </h3>
+              <div class="nodes">
+                {nodes
+                  .filter(([n]) => n.kind === 'skill')
+                  .map(([, at]) => (
+                    <div class="skill-group" key={at}>
+                      <NodeButton {...props} at={at} sel={sel} onSel={setSel} big />
+                      <div class="subs">
+                        {[at + 1, at + 2, at + 3].map((sub) => (
+                          <NodeButton key={sub} {...props} at={sub} sel={sel} onSel={setSel} />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                {nodes
+                  .filter(([n]) => n.kind === 'passive' || n.kind === 'key')
+                  .map(([, at]) => (
+                    <NodeButton key={at} {...props} at={at} sel={sel} onSel={setSel} />
+                  ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      <aside class="detail" aria-live="polite">
+        <Detail {...props} at={sel} />
+      </aside>
+    </div>
+  );
+}
+
+function Mastery({ e, c }: { e: Economy; c: ContentText }) {
+  const ranks = e.ranks.value;
+  const info = content.MASTERY_NODE_INFO;
+  const level = e.masteryLevel.value;
+  const spent = ranks.reduce((sum, r) => sum + r, 0);
+  return (
+    <div class="body mmo-mastery" data-testid="mastery">
+      <p class="dim">{level > 0 ? t('economy.mastery.title', { n: level }) : t('skills.mastery.closed')}</p>
+      {content.MASTERY_BOARD_KEYS.map((board, b) => (
+        <div class="mmo-list" key={board}>
+          <div class="label">{text(c, `mastery_board.${board}.name`)}</div>
+          {content.MASTERY_NODE_KEYS.flatMap((key, node) => {
+            const row = info[node];
+            if (!row || row[0] !== b) return [];
+            const rank = ranks[node] ?? 0;
+            return [
+              <div class="offer" key={key}>
+                <strong>{text(c, `mastery_node.${key}.name`)}</strong>
+                <small>
+                  {rank}/{row[1]}
+                  {row[2] > 0 ? ` · ${t('economy.mastery.needs', { n: row[2] })}` : ''}
+                </small>
+                <Btn
+                  class="btn small"
+                  data-act="mastery"
+                  data-node={node}
+                  disabled={rank >= row[1] || spent >= level}
+                  onClick={() => e.spendMastery(node)}
+                >
+                  +
+                </Btn>
+              </div>,
+            ];
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SkillsPanel({ e, c }: { e: Economy; c: ContentText }) {
+  const [tab, setTab] = useState<'tree' | 'mastery'>('tree');
+  const classId = (content.CLASS_KEYS as readonly string[]).indexOf(e.classKey);
+  const tree = story.SKILL_TREES[classId] ?? [];
+  const spent = pointsSpent(tree, e.tree.value);
+  const left = pointsEarned(e.level.value, e.bonusPoints.value) - spent;
+  const title = t('skills.title', { name: text(c, `class.${e.classKey}.name`) });
+  const tabs = (['tree', 'mastery'] as const).map((id) => [id, t(`skills.tab.${id}` as MessageKey)] as const);
+  return (
+    <section class="overlay plate skilltree" role="dialog" aria-label={title} data-testid="panel-skills">
+      <header>
+        <h2>{title}</h2>
+        <div class="head-actions">
+          <Tabs tabs={tabs} value={tab} label={title} onChange={setTab} />
+          <span class={left > 0 ? 'points' : 'dim'} aria-live="polite" data-testid="skill-points" data-left={left}>
+            {left > 0 ? t('skills.points', { count: left }) : t('skills.spent', { count: spent })}
+          </span>
+          {e.sage.value && (
+            <Btn class="btn small" onClick={() => e.respec(tab === 'tree' ? 'skills' : 'mastery')}>
+              {t(tab === 'tree' ? 'skills.refundAll' : 'economy.respec.mastery')}
+            </Btn>
+          )}
+          <Btn class="x" aria-label={t('social.close')} data-act="close" onClick={() => e.close()}>
+            ×
+          </Btn>
+        </div>
+      </header>
+      {tab === 'tree' ? <Tree e={e} c={c} tree={tree} left={left} /> : <Mastery e={e} c={c} />}
+    </section>
+  );
+}
