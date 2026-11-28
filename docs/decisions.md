@@ -12,8 +12,9 @@
   (`src/ui/art.ts`) ported to `portrait.ts`; the busts are ours.
 - **Tutorial prompts are state, not events.** A stage's `hint_*` cues are read from content, so a reload mid-stage
   still shows them. The words are web UI text, not the reference's.
-- **Folk on one spot.** Several NPCs can share a point (the town square). A click or E goes to the one with a quest,
-  and the window lists the others under "Also here".
+- **Folk on one spot.** NPCs can still share a point although the `at` offsets spread those of one area (a quest
+  spawns one where another stands). A click or E goes to the one with a quest, and the window lists the others under
+  "Also here".
 - **Zone WASD fix.** The client sent `moveY = -wz`, but `zone_input` takes `move_z = move_y` with no flip, so keys
   walked the wrong way on the north-south axis. Click-to-move (the playtest fix PR) already sent it unflipped.
 - **The under-figure's name** (`{under_name}`, `{under_trade}` in dialogue) is picked from six web strings by the
