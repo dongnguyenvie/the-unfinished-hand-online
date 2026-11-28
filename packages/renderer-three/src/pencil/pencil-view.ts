@@ -402,7 +402,11 @@ export class PencilView {
       d[o + 20] = c[2][0];
       d[o + 21] = c[2][1];
       d[o + 22] = c[2][2];
-      d[o + 23] = (e.kind === 'player' ? e.gear + this.gear.bodyBits(e.outfit) : 0) + 8 * e.face;
+      // The humanoid's `eSpare` (humanoid.js): gear + 8 face + 64 geared + 128 helm + 16384 hair style +
+      // 131072 cloak.
+      const dressed = e.kind === 'player' || e.kind === 'npc';
+      const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
+      d[o + 23] = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
       if (item) this.gear.alone(e.extra, e.gear, d, o);
       else if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
       if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {

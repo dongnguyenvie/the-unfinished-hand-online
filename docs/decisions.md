@@ -13,6 +13,52 @@
 - **Hob's Halt has a smith** because the generated world puts no village in any Deepfir zone, so that country's make
   could not be bought. One content NPC and a small safe area; the rest of the town is not built.
 
+## Content variety: class boards, the Glossator and more looks
+
+The design and the numbers are in [content/variety.md](content/variety.md); these are the reasons.
+
+- **`CONTENT_FORMAT_VERSION` 17** (16 went to Monster and boss variety, which landed first).
+
+- **Skills are data on the existing 14 behaviours.** 42 skills, one of them the whole kit of a new class, need no
+  new sim code, so the tick order, the wire and the allocation rules stay as they were.
+- **A mastery board may belong to a class** (`MasteryBoardDef.class`). One list of shared stat nodes could not tell
+  builds apart. The sim checks the class both when a point is spent and when a saved allocation is loaded (the Tamer
+  landed first with the same field, and its code for both checks is the one kept).
+  `MAX_MASTERY_NODES` goes from 64 to 128 (73 used with the Bestiary).
+- **A hero's look needs no new wire field.** The cloak travels in an avatar's `EntityInfo.rank` and the face and hair
+  style in `affix_mask`, both unused for avatars, so item variety's tunic, hair and worn-gear digest stay in `look`.
+- **Quills and inkwells have their own item forms** (`pinion`, `inkwell`): item variety draws every base from its
+  form, and two bases may not share a silhouette.
+- **The Glossator's shader branches test kit 5 exactly** (`glossator()`), so the Tamer (kit 6) keeps the tall boots
+  and short tunic it shipped with.
+- **`TreeAllocation::maxed` skips an upgrade whose skill it did not learn.** With a second ultimate in a class, the
+  maxed tree (the Cyborg, tests) took upgrades of the one it had not picked, which `allocate` would refuse.
+- **New look fields are optional.** `face`, `hair_style` and `cloak` default to the old figure, so saved characters
+  and older requests load unchanged. House cloaks cannot be picked: a house member wears its cloak.
+- **Basics with damage over time cast slower** than the older basics, to keep damage per second in the old range
+  without taking their burn or bleed away.
+- **Scattered ultimates are judged by expected damage.** Palimpsest and Call the Storm have higher upper bounds than
+  Avalanche but land less on one target, so they were not lowered.
+
+## The Inkwell never rose: its spill basin was a site the terrain does not have
+
+`the_inkwell`, the larkmeadow world boss, spawns its boss `at: spill_basin`. The area was defined as a terrain site of
+kind `spill`, but the terrain generator has no such site, so the area was never placed in the zone and the spawn
+action returned without spawning: the warning toast fired every four hours and nothing came. Found by driving the
+event with the debug clock (`pnpm e2e world-boss`) and pinned by `the_inkwell_warns_twenty_minutes_ahead_and_rises_in_the_basin_at_its_window`.
+
+- **A fixed circle, not a site.** `spill_basin` is now a circle (20, -970), r 30, on open ground
+  (`the_overworld_areas_lie_in_their_zone_on_open_ground` lists it). The `spill` site kind stays in
+  `content/site_kinds.json`; nothing references it any more.
+- **The room clock was already driven (#53), the flow was not.** The warning fires only on the minute that is
+  `warn_min` before a start, so a warp that jumps over that minute shows nothing. The flow lands inside it
+  (start - 20 min + 5 s) and then warps 20 minutes into the window.
+- **`teleportArea { area }`** is a new kit op: the centre of a named area of the zone, so a flow does not hard-code
+  coordinates. `DebugEntity.archetype` lets a flow tell the event's boss (`inkwell`) from ambient monsters, which carry
+  no wire name.
+- **The duel 1-hp stall needed no new code.** The tamer PR (#49) added the `finished` flag that ends a duel when a
+  blow takes the rest of the life, fractional or not; `a_duel_ends_on_fractional_life` pins it.
+
 ## Debug kit: test the game end to end, compiled out of production
 
 What it is and how to use it is [debug-kit.md](debug-kit.md); these are the reasons.
@@ -1029,7 +1075,7 @@ Not ported:
   `rb_mod_zones` (P9) calls it from `/enter` and `/transfer` and writes `mmo:char:*` and the ticket.
 - **The starter kit is a table in the module** (`domain/starter.rs`), not read from `content.bin`: a module may not
   depend on `crates/sim`. A unit test compares it with `content/classes.json`, `item_bases.json` and `looks.json`; a
-  new creatable class needs its row. Rows: Warden, Emberwright, Strider (Cyborg is not creatable, §20). Starter items are common, ilvl 1, bound, durability 100/100 (durability
+  new creatable class needs its row. Rows: Warden, Emberwright, Strider, Glossator (Cyborg is not creatable, §20). Starter items are common, ilvl 1, bound, durability 100/100 (durability
   rules are P7). A new character stores `hp`/`resource` = `i32::MAX` (`FILL_AT_LOAD`), which the node clamps to
   the maximum, as the reference's `1e9`.
 - **Names**: NFKC, trimmed, 3–16 letters, one space, `'` or `-` between two letters, no digits, no staff words;

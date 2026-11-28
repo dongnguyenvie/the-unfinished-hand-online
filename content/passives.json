@@ -760,5 +760,305 @@
       }
     ],
     "icon": "star"
+  },
+  {
+    "id": "emberoath",
+    "class": "warden",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFire",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "flame"
+  },
+  {
+    "id": "openveins",
+    "class": "warden",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgDot",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "drop"
+  },
+  {
+    "id": "shieldarm",
+    "class": "warden",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "block",
+          "value": 0.03
+        }
+      }
+    ],
+    "icon": "shield"
+  },
+  {
+    "id": "livewire",
+    "class": "emberwright",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.03
+        }
+      }
+    ],
+    "icon": "bolt"
+  },
+  {
+    "id": "ashfall",
+    "class": "emberwright",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgDot",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "flame"
+  },
+  {
+    "id": "rimereader",
+    "class": "emberwright",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsChilled",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "snow"
+  },
+  {
+    "id": "umbral",
+    "class": "strider",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgShadow",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "smoke"
+  },
+  {
+    "id": "snarecraft",
+    "class": "strider",
+    "cluster": "mobility",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgArea",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "trap"
+  },
+  {
+    "id": "ensemble",
+    "class": "cyborg",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgMastery",
+          "value": 0.25
+        }
+      }
+    ],
+    "icon": "orb"
+  },
+  {
+    "id": "steadyquill",
+    "class": "glossator",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "attackSpeed",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "nib"
+  },
+  {
+    "id": "darkwash",
+    "class": "glossator",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgShadow",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "blot"
+  },
+  {
+    "id": "redink",
+    "class": "glossator",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFire",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "redline"
+  },
+  {
+    "id": "hardnib",
+    "class": "glossator",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgPhysical",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "penknife"
+  },
+  {
+    "id": "chalkcraft",
+    "class": "glossator",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFrost",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "whiteout"
+  },
+  {
+    "id": "blotter",
+    "class": "glossator",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "barrierGen",
+          "value": 0.15
+        }
+      }
+    ],
+    "icon": "page"
+  },
+  {
+    "id": "wideborder",
+    "class": "glossator",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resistAll",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "shield"
+  },
+  {
+    "id": "lightpage",
+    "class": "glossator",
+    "cluster": "mobility",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "step"
+  },
+  {
+    "id": "closereading",
+    "class": "glossator",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsMarked",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "eye"
+  },
+  {
+    "id": "deepinkwell",
+    "class": "glossator",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceMax",
+          "value": 10
+        }
+      }
+    ],
+    "icon": "flask"
+  },
+  {
+    "id": "lastword",
+    "class": "glossator",
+    "cluster": "ultimate",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.05
+        }
+      }
+    ],
+    "icon": "asterisk"
   }
 ]

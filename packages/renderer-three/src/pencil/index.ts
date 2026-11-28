@@ -9,20 +9,21 @@ export {
   type Site,
 } from './pencil-view';
 export { PencilFx, FX_COLORS, type FxOpts, type FxType, type Particle } from './pencil-fx';
+export { castSkillFx, SKILL_FX, type FxGround, type SkillFxRecipe } from './skill-vfx';
 export { createEnv, hourName, updateEnv, type PencilEnv } from './pencil-env';
 export {
   CLASS_LOOKS,
   CREATURES,
   FLYING_ARCHETYPES,
-  EXTRA_HAIRS,
-  EXTRA_TUNICS,
   HAIRS,
+  NAMED_NPC_LOOKS,
   NPC_LOOKS,
   TUNICS,
   creatureFromRow,
   pencilOf,
   type ClassLook,
   type CreatureLook,
+  type FigureLook,
   type MonsterLookRow,
   type NpcLook,
   type Pencil,

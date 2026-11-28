@@ -80,7 +80,7 @@ function main(): void {
   // ---- Figures wearing gear --------------------------------------------------------------------------------------
   if (!only || only === 'worn') {
     const grid = section(
-      'Worn on the figure: class kit, then Rough to Inkbound gear, then the sets (the Tamer has none)',
+      'Worn on the figure: class kit, then Rough to Inkbound gear, then the sets (Tamer and Glossator have none)',
       'heroes',
     );
     const baseId = content.ITEM_BASE as Readonly<Record<string, number>>;
@@ -128,6 +128,15 @@ function main(): void {
       'breeches',
       'boots',
     ]);
+    outfits['glossator'] = [0, 1, 2, 3, 4, 5].map((i) => [
+      i < 3 ? 'quill' : 'wand',
+      i < 3 ? 'inkwell' : 'focus',
+      ['hood', 'slate_hood', 'thorn_circlet', 'brim_hat', 'cap', 'hood'][i] as string,
+      i < 3 ? 'robe' : 'studio_smock',
+      'gloves',
+      'breeches',
+      'boots',
+    ]);
     let row = 1;
     for (const [cls, list] of Object.entries(outfits)) {
       const look = CLASS_LOOKS[cls]!;
@@ -144,7 +153,7 @@ function main(): void {
           });
           outfit = gear.outfit(row++, pieces);
           label =
-            i === 6 && cls !== 'tamer'
+            i === 6 && cls !== 'tamer' && cls !== 'glossator'
               ? `${cls}: set pieces`
               : `${cls}: tier ${tier + 1}, ${content.ITEM_BASE_KEYS[decodePiece(pieces[0]!)!.base] ?? ''}`;
         }

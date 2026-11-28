@@ -105,5 +105,25 @@
     ],
     "start": ["lash", "sketch_mastiff"],
     "gear": ["rawhide_lash", "jerkin"]
+  },
+  {
+    "id": "glossator",
+    "primary": "mind",
+    "resource": {
+      "max": 100,
+      "regen": 5,
+      "start_full": true,
+      "color": [74, 77, 150]
+    },
+    "weapons": ["quill", "wand"],
+    "offhands": ["inkwell", "focus"],
+    "kit": 5,
+    "pencils": [
+      [74, 77, 148],
+      [214, 70, 52],
+      [40, 38, 52]
+    ],
+    "start": ["inkflick", "strikethrough"],
+    "gear": ["quill", "robe"]
   }
 ]

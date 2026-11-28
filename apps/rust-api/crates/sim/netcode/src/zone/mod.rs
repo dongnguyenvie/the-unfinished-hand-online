@@ -69,8 +69,9 @@ const _: () = assert!(
 /// `ENDGAME` owner section, the rift quest code and the transfer refusal 11; item variety: the
 /// worn gear of an avatar in `EntityInfo`, and its tunic and hair as bytes of `look`; the tamer:
 /// `ZKind::Pet` and its id block, the `PETS` owner section, `ActionOp::Pet` and event kinds
-/// 42..=46).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_000a;
+/// 42..=46; content variety: 128 mastery ranks in `OwnerGear`, and an avatar's cloak, face and
+/// hair style in `EntityInfo` `rank` and `affix_mask`).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_000b;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

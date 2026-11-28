@@ -1,0 +1,63 @@
+[
+  {
+    "id": "eskil_deckle",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "eskil_deckle"
+        },
+        "text": "dlg.eskil_deckle.hello",
+        "choices": [
+          {
+            "text": "dlg.eskil_deckle.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.eskil_deckle.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "eskil_deckle"
+        },
+        "text": "dlg.eskil_deckle.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "eskil_deckle"
+        },
+        "text": "dlg.eskil_deckle.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

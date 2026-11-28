@@ -115,6 +115,9 @@ impl Rig {
                     class: "warden",
                     tunic: "tunic_brick",
                     hair: "hair_ink",
+                    face: "",
+                    hair_style: "",
+                    cloak: "",
                     seasonal: false,
                 },
             )

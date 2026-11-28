@@ -18,16 +18,11 @@ import {
   type ZoneTransferInfo,
 } from '@repo/engine';
 import {
-  CLASS_LOOKS,
   CREATURES,
-  EXTRA_HAIRS,
-  EXTRA_TUNICS,
   FX_COLORS,
+  castSkillFx,
   GEAR_PIECES,
-  HAIRS,
-  NPC_LOOKS,
   PENCIL_GAME,
-  TUNICS,
   creatureFromRow,
   hourName,
   makeEntity,
@@ -51,10 +46,12 @@ import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
 import type { Economy } from './economy';
+import { applyHeroLook, applyNpcLook } from './mmo-looks';
 import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { ZEV, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
+import { skillIcon } from './skill-icons';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -105,19 +102,8 @@ const ELEM_COLORS: readonly Vec3[] = [
   FX_COLORS.VIOLET,
 ];
 
-const LOOK_RGB = new Map<string, Vec3>();
-for (const p of TUNICS) LOOK_RGB.set(`tunic_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
-for (const p of HAIRS) LOOK_RGB.set(`hair_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
-for (const p of EXTRA_TUNICS)
-  LOOK_RGB.set(`tunic_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
-for (const p of EXTRA_HAIRS)
-  LOOK_RGB.set(`hair_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
-LOOK_RGB.set('tunic_brick', [214 / 255, 70 / 255, 52 / 255]);
-LOOK_RGB.set('hair_straw', [226 / 255, 188 / 255, 130 / 255]);
-
 /** Metres from a click-to-move goal at which the hero counts as arrived. */
 const GOAL_REACHED = 0.5;
-const NPC_ROLES = ['alchemist', 'warden', 'smith', 'stash', 'tinker', 'sage'] as const;
 const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
 const f32Scratch = new Float32Array(1);
 const u32Scratch = new Uint32Array(f32Scratch.buffer);
@@ -136,13 +122,6 @@ function dampAngle(a: number, b: number, rate: number, dt: number): number {
   if (d > Math.PI) d -= TAU;
   if (d < -Math.PI) d += TAU;
   return a + d * (1 - Math.exp(-rate * dt));
-}
-
-function classKitGear(kit: number): number {
-  if (kit === 0) return 1; // shield
-  if (kit === 2) return 2; // two-handed staff/blade
-  if (kit === 3) return 4; // daggers
-  return 0;
 }
 
 /** Wraps `PencilView` as an `@repo/engine` `RendererAdapter`. */
@@ -243,6 +222,8 @@ export interface DebugEntity {
   key: string;
   /** NPC role, or -1. */
   role: number;
+  /** The figure it is drawn as (a monster row's `archetype`: `inkwell` is the world boss of the spill basin). */
+  archetype: string;
   x: number;
   z: number;
 }
@@ -280,12 +261,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotDefs = new Int32Array(N).fill(-1);
   const slotLevels = new Uint8Array(N);
   // Worn gear and item drops (docs/content/variety.md): the appearance word last seen of each slot, the outfit
-  // atlas row of an avatar, and the look row and rarity class of an item drop (-1: not an item).
+  // outfit row of an avatar, and the look row and rarity class of an item drop (-1: not an item).
   const slotKind = new Uint8Array(N);
   // The figure each slot was last dressed as: a new one is dressed again.
   const slotEntity: (PencilEntity | null)[] = new Array(N).fill(null);
   const slotLook = new Uint32Array(N);
   const slotOutfit = new Uint8Array(N);
+  // An avatar's face and hair style (`EntityInfo.affix_mask`): only the info carries it, not the frame.
+  const slotAffix = new Uint8Array(N);
   const slotDropRow = new Int16Array(N).fill(-1);
   const slotDropClass = new Uint8Array(N);
   const gearWords = new Uint16Array(GEAR_PIECES);
@@ -361,23 +344,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     return e;
   };
 
-  const applyLookAndColors = (e: PencilEntity, kind: number, def: number, rank: number, look: number): void => {
+  const applyLookAndColors = (
+    e: PencilEntity,
+    kind: number,
+    def: number,
+    rank: number,
+    look: number,
+    affix: number,
+  ): void => {
     if (kind === 6) {
-      const clsKey = content.CLASS_KEYS[def] ?? 'warden';
-      const cl = CLASS_LOOKS[clsKey] ?? CLASS_LOOKS.warden!;
-      e.extra = cl.kit;
-      e.gear = classKitGear(cl.kit);
-      // Tunic and hair rows as bytes; the high half is a digest of the worn gear.
-      const tunicKey = content.LOOK_KEYS[look & 0xff] ?? '';
-      const hairKey = content.LOOK_KEYS[(look >>> 8) & 0xff] ?? '';
-      const tunicRgb = LOOK_RGB.get(tunicKey) ?? cl.pencils[0];
-      const hairRgb = LOOK_RGB.get(hairKey) ?? cl.pencils[2];
-      e.colors[0] = tunicRgb;
-      e.colors[1] = cl.pencils[1];
-      e.colors[2] = hairRgb;
-      e.scale = 1;
-      e.height = 1.4;
-      e.radius = 0.36;
+      applyHeroLook(e, def, look, rank, affix);
     } else if (kind === 7) {
       const cr = monsterLookOf(def);
       e.colors = cr.pencils;
@@ -387,13 +363,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.glow = cr.glow;
       e.rank = rank;
     } else if (kind === 8) {
-      const role = NPC_ROLES[rank % NPC_ROLES.length] ?? 'warden';
-      const nl = NPC_LOOKS[role] ?? NPC_LOOKS.warden!;
-      e.extra = nl.extra;
-      e.colors = nl.pencils;
-      e.scale = 1;
-      e.height = 1.4;
-      e.radius = 0.4;
+      applyNpcLook(e, def, rank);
     } else if (kind === KIND_PET) {
       const look = content.PET_LOOK[def];
       if (look) {
@@ -428,7 +398,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         defs.push({
           key: SLOT_KEY_LABELS[i] ?? String(i + 1),
           title,
-          icon: glyph(i === 1 ? 'cleave' : i === 2 ? 'shield' : i === 3 ? 'charge' : 'slash', ELEMENT_PENCIL.physical),
+          icon: skillIcon(sid),
           locked: false,
         });
       } else {
@@ -547,7 +517,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_EVADE) {
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
-        view.fx.sparkle(x, y - 0.3, z, FX_COLORS.FLAME, 4);
+        const info = content.SKILL_INFO[value];
+        const key = content.SKILL_KEYS[value];
+        if (info && key) {
+          const caster = slots[actor] ?? null;
+          castSkillFx(view.fx, view.world, key, info[2], info[1], info[5], caster, x, z, a, b);
+        }
       } else if (kind === ZEV_BLAST) {
         const col = ELEM_COLORS[value % ELEM_COLORS.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
@@ -588,6 +563,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         gearWords[i] = ((w[14 + (i >>> 1)] ?? 0xffffffff) >>> ((i & 1) * 16)) & 0xffff;
       // Avatar slots are the first wire ids; outfit row 0 means "the class kit".
       slotOutfit[id] = view.gear.outfit(id + 1, gearWords);
+      if (slotAffix[id] !== w[3]) {
+        slotAffix[id] = w[3] ?? 0;
+        // Dressed again on the next frame.
+        slotEntity[id] = null;
+      }
     } else if (kind === 9) {
       // Only an item drop has a level; its look word names a unique (row + 1).
       const level = w[1] ?? 0;
@@ -901,13 +881,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotNames[slot] = '';
         slotLook[slot] = 0;
         slotOutfit[slot] = 0;
+        slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
         slotEntity[slot] = null;
       }
       const e = ensureSlotEntity(slot, kind, archDef);
       if (slotEntity[slot] !== e) {
         slotEntity[slot] = e;
-        applyLookAndColors(e, kind, archDef, rank, look);
+        applyLookAndColors(e, kind, archDef, rank, look, slotAffix[slot] as number);
         e.x = x;
         e.y = y;
         e.z = z;
@@ -929,7 +910,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       // A new appearance word: the avatar's info came or its gear changed, so ask for it again.
       if (kind === 6 && look !== slotLook[slot]) {
         slotLook[slot] = look;
-        applyLookAndColors(e, kind, archDef, rank, look);
+        applyLookAndColors(e, kind, archDef, rank, look, slotAffix[slot] as number);
         infoReqGen[slot] = -1;
       }
 
@@ -1122,6 +1103,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           def,
           key: def >= 0 ? (content.NPC_KEYS[def] ?? '') : '',
           role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
+          archetype: e.archetype,
           x: e.x,
           z: e.z,
         };

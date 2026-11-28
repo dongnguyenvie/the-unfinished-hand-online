@@ -143,6 +143,11 @@ monsters. A new pack of level `elite_min_level` or more is a champion pack with 
 elites of one kind and the same affixes), else has an elite leader with `elite_chance + elite_night_bonus·night`. A
 change to the elite or champion chances moves the numbers of `pace.rs`.
 
+A **look** is `{ id, kind (tunic | hair | face | hair_style | cloak), rgb?, shape?, house? }`: `rgb` is the pencil of
+a tunic, hair colour or cloak, `shape` the renderer's variant (a face, a hair style or a cloak cut) and `house` marks a
+cloak that members of that house wear in place of the one they picked. A **mastery board** is `{ id, class? }`: with a
+`class`, only that class may spend points on it. The boards hold at most 128 nodes together.
+
 `vendors.json` is `{ buy_markup, smith: {size, slots}, alchemist: {size, slots}, tiers: [{tier, max_ilvl, rarity:
 [common, magic, rare], bases}], gamble: {base, per_level}, tonic_seconds_per_gold, refill_per_charge,
 potion_tiers: [{gold, needs: [{material, count}]}] }` (mmo.md §13.5). A zone's `vendor_tier` picks the tier; stock is
@@ -222,7 +227,7 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
 
 The compiler checks that a form fits its base's slot and type, that bands are ordered, that every source zone is
 placed and its level band meets the item's, that sets can be worn and their bonuses rise, and that item and unique
-rows (512) and looks (256) fit an avatar's appearance.
+rows (512) and looks (255, so a look id and a cloak's `id + 1` fit a byte) fit an avatar's appearance.
 
 ## Quests
 

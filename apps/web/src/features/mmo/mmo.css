@@ -75,6 +75,44 @@
   cursor: not-allowed;
 }
 
+/* Six classes: two rows of three, or three rows of two on a narrow screen. */
+.classes.mmo-classes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .classes.mmo-classes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mmo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px 4px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--faint);
+  border-radius: var(--wobble);
+  cursor: pointer;
+}
+
+.mmo-chip.on {
+  background: #fff6dc;
+  border-color: var(--pen);
+  box-shadow: 0 0 0 1px var(--pen);
+}
+
+.mmo-chip i {
+  width: 12px;
+  height: 12px;
+  border: 1.2px solid var(--pen);
+  border-radius: 50%;
+}
+
 .mmo-hero-del {
   padding: 6px 12px 8px;
   font-size: 15px;

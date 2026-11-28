@@ -95,8 +95,9 @@
     "zone": "larkmeadow",
     "kind": "spot",
     "shape": {
-      "site": {
-        "kind": "spill",
+      "circle": {
+        "x": 20,
+        "z": -970,
         "r": 30
       }
     }

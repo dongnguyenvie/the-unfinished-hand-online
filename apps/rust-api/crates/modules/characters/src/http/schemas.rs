@@ -14,6 +14,10 @@ use crate::app::CharacterRow;
 pub struct CharacterLookBody {
     tunic: String,
     hair: String,
+    // Empty for the default face and hair style, and for no cloak of its own.
+    face: String,
+    hair_style: String,
+    cloak: String,
 }
 
 // A character as its owner sees it on the select screen.
@@ -47,6 +51,9 @@ impl From<CharacterRow> for CharacterBody {
             look: CharacterLookBody {
                 tunic: r.look.tunic,
                 hair: r.look.hair,
+                face: r.look.face,
+                hair_style: r.look.hair_style,
+                cloak: r.look.cloak,
             },
             realm: r.realm,
             level: r.state.level,

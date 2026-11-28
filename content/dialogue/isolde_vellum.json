@@ -1,0 +1,143 @@
+[
+  {
+    "id": "isolde_vellum",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "variety_unread_margins",
+            "state": "active"
+          }
+        },
+        "node": "active"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "variety_unread_margins",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "s_isolde_vellum_after"
+              }
+            }
+          ]
+        },
+        "node": "after"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "isolde_vellum"
+        },
+        "text": "dlg.isolde_vellum.hello",
+        "choices": [
+          {
+            "text": "dlg.isolde_vellum.offer_variety_unread_margins",
+            "show_if": {
+              "all": [
+                {
+                  "level_ge": 6
+                },
+                {
+                  "quest_state": {
+                    "quest": "variety_unread_margins",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "variety_unread_margins"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.isolde_vellum.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.isolde_vellum.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "active",
+        "speaker": {
+          "npc": "isolde_vellum"
+        },
+        "text": "dlg.isolde_vellum.active",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "after",
+        "speaker": {
+          "npc": "isolde_vellum"
+        },
+        "text": "dlg.isolde_vellum.after",
+        "actions": [
+          {
+            "set_flag": "s_isolde_vellum_after"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "isolde_vellum"
+        },
+        "text": "dlg.isolde_vellum.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "isolde_vellum"
+        },
+        "text": "dlg.isolde_vellum.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

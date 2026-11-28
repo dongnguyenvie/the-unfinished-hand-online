@@ -843,6 +843,10 @@ companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0
 `PetHurt` (`flags` `FROM_MONSTER` or `FROM_AVATAR` name the source), `PetFell`, `PetMend`, `PetOrder`; `other` (a
 mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (after item variety took …0009).
 
+**As built (content variety, [variety.md](../content/variety.md)).** An avatar's `EntityInfo` `rank` is its cloak (look
+row + 1; 0 none) and `affix_mask` its face (bits 0..3) and hair style (bits 3..6); `look` keeps the tunic and hair in
+its low bytes. The record layout is unchanged. `OwnerGear` holds 128 mastery ranks. `ZONE_WIRE_FINGERPRINT` …000b.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1295,8 +1299,9 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   learned leaves its bar slot empty; a saved item that is gone leaves its gear slot as it is; with no bag room for
   what comes off, nothing changes.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
-  gives 1 point on the **mastery board** (content: 4 boards of small stat nodes and a few rare nodes, Diablo-style
-  paragon). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
+  gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
+  paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
+  only that class may spend on). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
 
 ### 13.4 Loot (Diablo-style)
 

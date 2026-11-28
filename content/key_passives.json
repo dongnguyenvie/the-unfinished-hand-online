@@ -315,5 +315,131 @@
         }
       }
     ]
+  },
+  {
+    "id": "cinderoath",
+    "class": "warden",
+    "icon": "brandblade",
+    "effects": [
+      {
+        "on_hit": {
+          "tag": "melee",
+          "status": "burn",
+          "chance": 0.3,
+          "duration": 3,
+          "potency": 0.4
+        }
+      }
+    ]
+  },
+  {
+    "id": "livingstorm",
+    "class": "emberwright",
+    "icon": "stormcrown",
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgStorm",
+          "value": 0.2,
+          "more": true
+        }
+      },
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.08
+        }
+      }
+    ]
+  },
+  {
+    "id": "nightwalker",
+    "class": "strider",
+    "icon": "nightfall",
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgShadow",
+          "value": 0.2,
+          "more": true
+        }
+      },
+      {
+        "trigger": {
+          "on": "evade",
+          "actions": [
+            {
+              "status": {
+                "status": "ambush",
+                "duration": 4,
+                "potency": 0.6,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "scholiast",
+    "class": "glossator",
+    "icon": "ring",
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsMarked",
+          "value": 0.25,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "overwrite",
+    "class": "glossator",
+    "icon": "ditto",
+    "effects": [
+      {
+        "trigger": {
+          "on": "cast",
+          "tag": "core",
+          "chance": 0.2,
+          "actions": [
+            "refund",
+            {
+              "status": {
+                "status": "ditto",
+                "duration": 8,
+                "stacks": 1,
+                "to": "self"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pentimento",
+    "class": "glossator",
+    "icon": "palimpsest",
+    "effects": [
+      {
+        "trigger": {
+          "on": "kill",
+          "icd": 0.5,
+          "actions": [
+            {
+              "explode": {
+                "radius": 2,
+                "coef": 0.5,
+                "element": "shadow"
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 ]

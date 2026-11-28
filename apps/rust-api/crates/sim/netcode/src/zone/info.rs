@@ -5,12 +5,15 @@
 //!
 //! | kind | def | level | rank | affix_mask | look | value |
 //! |---|---|---|---|---|---|---|
-//! | avatar | class id | level | — | — | tunic `LookId` u8, hair u8, gear digest u16 | party id |
+//! | avatar | class id | level | cloak `LookId + 1` | face and hair style | tunic `LookId` u8, hair u8, gear digest u16 | party id |
 //! | monster | monster def | level | `MonsterRank` | affix mask | — | personal-to slot |
 //! | npc | npc def | — | role | — | — | site |
 //! | drop | item base, material or tonic tier | item level (items only) | rarity | 1: a satchel | gold or count; an item: unique row + 1 | drop id |
 //! | missile, area | element | level | `HazardKind` | affix mask | — | — |
 //! | pet | `pets.json` row | owner's level | bond level | — | — | owner's wire id |
+//!
+//! An avatar's `rank` and `affix_mask` are the upper half of its look word
+//! (`content::items::pack_look`): face shape in `affix_mask` bits 0..3, hair style in bits 3..6.
 //!
 //! The byte after the name length counts the gear words after the name: an avatar's
 //! [`GearLook`] (7), 0 otherwise.
