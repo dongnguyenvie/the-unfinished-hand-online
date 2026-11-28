@@ -142,8 +142,8 @@ function main(): void {
           extra: look.kit,
           spare: gear + 64 * outfit,
           yaw: 0.45,
-          span: 2.3,
-          mid: 0.9,
+          span: 2.5,
+          mid: 0.84,
           colors: look.pencils,
         });
       }

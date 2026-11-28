@@ -1,5 +1,70 @@
 # Decisions
 
+## Item variety
+
+The design is [content/variety.md](content/variety.md); these are the reasons.
+
+- **One part list per item, read by the shader and the icon.** Two hand-made drawings of 400 looks would drift. The
+  cost is that icons are flat front views.
+- **The parts are texture data, not generated GLSL.** One program stays small and content can add looks without a
+  longer shader compile. Each look is a row of a float texture; a figure reads a part only near that piece.
+- **Worn gear is inside the humanoid's raymarch,** so it shares its pose, depth and lighting. It needed small edits
+  to two vendored files, marked `brushwild-online`: `archetypes/humanoid.js` (hooks; the class kit's weapon and
+  hood give way; the face id is read modulo 8) and `passes/entities.js` (an outline weight per part, for rarity).
+- **`shape` on item bases is gone** (nothing read it) in favour of `form`, `tint`, `levels` and `zones`. Content
+  format 14.
+- **Appearance travels in `EntityInfo`, not in frames.** It changes rarely. `EntityInfo.look` now holds tunic and
+  hair as bytes and a digest of the gear, so the render contract stays v2 and the page sees a change in the frame.
+  Zone wire fingerprint bumped.
+- **Set pieces are uniques that name a set,** so saves, trade, mail and the market need nothing new.
+- **Regional bases have an open top level** because world tiers III and IV raise every zone to 75 and 99.
+- **Uniques without sources keep dropping anywhere,** as before. A unique roll is now weighted, so loot sequences
+  for one seed differ from earlier builds.
+
+## MMO phase P26: seasons
+
+What was built and what is left is [mmo.md §14.9](specs/mmo.md); these are the reasons.
+
+- **The realm is the season number.** `seasons.id` is the realm, so a character, item, mail or listing names its
+  season with the column it already had (M16), and no join is needed to keep realms apart.
+- **Realm checks stay where the shared space is decided.** Placement already keyed instances by the character's
+  realm. Party and trade check the realms of both sides. A refused trade reuses the existing abort path: the items
+  come back by refund mail, as for any failed pair.
+- **The season ends at `ends_at`, not when the job runs.** The lease and `put_ladder` compare with the season row
+  themselves, so a late or stopped worker cannot let a seasonal character play on or improve a frozen ladder.
+  Only seasons with a `seasons` row are checked, so a realm with no row (tests, older data) is unaffected.
+- **Every step of `season.merge` is fenced in the database,** so a second run changes nothing. The ladder titles
+  and the cup title are keyed by `season_rewards (season, reward, character)`, inserted before the mail. The freeze
+  and the close set `frozen_at` and `merged_at` under a row lock. The merge moves rows out of the realm, so a merged
+  account is not found again.
+- **The merge waits out a grace and online characters.** The kicked node saves within seconds, but moving
+  characters under a live lease would fence that last save out. An account with a character still online is left
+  for the next run (every 5 minutes); the others merge one account per transaction.
+- **The seasonal stash comes by mail,** 8 items a mail, because the eternal stash's slots may be taken. It goes to
+  the oldest live seasonal character, which is the one the player most likely plays next.
+- **The house cup is closed at the merge, not at `ends_at`.** The cup has no realm, so its season is the season
+  that closes it. Its standings are kept in `house_cup_seasons`, and only the awards of the open cup count. The
+  winners are in the eternal realm by then, so their title mail is in realm 0.
+- **Rift affixes come from the level, not from an item.** The keystone is a number, not an item that could carry
+  affixes. The host picks them with the key's seed when it builds the room, so the zones module needs no content
+  and a rebuilt room runs the same affixes. `zone_instances.key_affixes` stays a dungeon key's.
+- **A season kick is not a ban.** The game node used to read every `KickNotice` as `Banned`. A `season_ended`
+  reason now closes the session with `MatchEnded`, and the next `/enter` reports `SEASON_ENDED`. The web client
+  shows the same line for every kick, so the wire format is unchanged.
+- **Item uids are stored as their 64 bits.** Blocks from 2^23 give uids over `i64::MAX`. Reinterpreting the bits
+  keeps `bigint` and every index, and the migration rewrites nothing for uids already below 2^63.
+
+## A panic in a join or a social message
+
+- **Every control call on a room is under `catch_unwind`**, match rooms included: join, leave, social, transfer and
+  drain. A panic there used to end the shard thread, and with it every room on it and their queued saves.
+- **Same rollback as a step panic** (mmo.md §4.4). A control call queues its effects after the last completed step,
+  so the committed cut-off already drops them.
+- **The failing join gets no answer.** The request was moved into the room; its channels close, which ends the
+  session, and the client enters again.
+- **No pool for the record copies.** They are one buffer per slot, built in `ZoneRoom::new`; ticks that copy were
+  measured at zero allocations (`keeping_record_copies_does_not_allocate`).
+
 ## Zone saves from rooms that panic or cannot finish their abort
 
 - **A panicked room is rolled back, not saved** (mmo.md §4.4). An earlier version of this change wrote its live state,

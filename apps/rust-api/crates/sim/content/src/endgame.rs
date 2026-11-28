@@ -238,4 +238,90 @@ pub struct RiftRules {
     pub key_elite: f32,
     pub key_boss: f32,
     pub rewards: RiftRewards,
+    /// Ascending keystone levels: a keystone rift of at least the n-th one runs n key affixes
+    /// (`keys.json` rows, at most [`KEY_AFFIX_MAX`]; P26).
+    pub affix_levels: Vec<u8>,
+}
+
+impl RiftRules {
+    /// How many key affixes a keystone rift of `level` runs (a normal rift, level 0, none).
+    pub fn affix_count(&self, level: u8) -> usize {
+        if level == 0 {
+            return 0;
+        }
+        self.affix_levels
+            .iter()
+            .filter(|&&l| level >= l)
+            .count()
+            .min(KEY_AFFIX_MAX)
+    }
+}
+
+/// The key affix bits of a keystone rift: `count` distinct rows among the first `rows` (at most
+/// [`KEY_AFFIX_ROWS`]), picked by `seed`, so a rebuilt room runs the same ones.
+pub fn rift_affix_mask(count: usize, rows: usize, seed: u64) -> u16 {
+    let rows = rows.min(KEY_AFFIX_ROWS);
+    let mut mask = 0_u16;
+    let mut state = seed;
+    for left in (rows.saturating_sub(count.min(rows))..rows).rev() {
+        // splitmix64: one draw per pick.
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        // The n-th row still free, n below `left + 1`.
+        let mut n = (z % (left as u64 + 1)) as usize;
+        for i in 0..rows {
+            if mask & (1 << i) == 0 {
+                if n == 0 {
+                    mask |= 1 << i;
+                    break;
+                }
+                n -= 1;
+            }
+        }
+    }
+    mask
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_keystone_rift_runs_affixes_by_its_level() {
+        let rules = RiftRules {
+            affix_levels: vec![5, 10, 20],
+            ..RiftRules::default()
+        };
+        let counts: Vec<usize> = [0, 1, 4, 5, 9, 10, 19, 20, 150]
+            .into_iter()
+            .map(|l| rules.affix_count(l))
+            .collect();
+        assert_eq!(counts, [0, 0, 0, 1, 1, 2, 2, 3, 3]);
+    }
+
+    #[test]
+    fn the_rift_affixes_are_distinct_rows_fixed_by_the_seed() {
+        for seed in 0..500_u64 {
+            for (count, rows) in [(0, 6), (1, 6), (2, 6), (3, 6), (3, 3), (3, 2), (2, 40)] {
+                let mask = rift_affix_mask(count, rows, seed);
+                assert_eq!(
+                    mask.count_ones() as usize,
+                    count.min(rows).min(KEY_AFFIX_ROWS)
+                );
+                assert_eq!(
+                    u32::from(mask) >> rows.min(KEY_AFFIX_ROWS),
+                    0,
+                    "only the first rows"
+                );
+                assert_eq!(mask, rift_affix_mask(count, rows, seed));
+            }
+        }
+        // Different keys pick different affixes.
+        let picks: std::collections::BTreeSet<u16> =
+            (0..64).map(|s| rift_affix_mask(2, 6, s)).collect();
+        assert!(picks.len() > 5);
+    }
 }

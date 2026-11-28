@@ -694,7 +694,7 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
     let own = avatar_wire(s.slot);
     run(&mut s, &mut c, &mut now, 5, 0);
 
-    let mut sheet = s.world.avatars().sheet[usize::from(s.slot)].clone();
+    let mut sheet = s.world.avatars().sheet[usize::from(s.slot)];
     let before = c.replica().info(own).copied().expect("own EntityInfo");
     assert_eq!(
         before.gear,

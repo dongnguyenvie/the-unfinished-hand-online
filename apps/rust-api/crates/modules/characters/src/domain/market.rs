@@ -54,7 +54,7 @@ pub fn validate_market(save: &CharacterSaveDto) -> Result<(), SaveError> {
                 if item.bound || item.place != Place::Escrow || item.uid == 0 {
                     return Err(SaveError::Market("listed item"));
                 }
-                if i64::try_from(item.uid).is_err() || held.contains(&item.uid) {
+                if held.contains(&item.uid) {
                     return Err(SaveError::DuplicateUid { uid: item.uid });
                 }
                 if !listed.insert(item.uid) {

@@ -60,4 +60,17 @@ impl SocialMembership for CharactersSocial {
             .add_cup_points(tx, character_id, points, now)
             .await
     }
+
+    async fn close_cup(
+        &self,
+        tx: &mut Tx<'_>,
+        season: u16,
+        now: DateTime<Utc>,
+    ) -> Result<Option<Vec<Uuid>>, AppError> {
+        Ok(self
+            .provider
+            .close_cup(tx, season, now)
+            .await?
+            .map(|c| c.members))
+    }
 }

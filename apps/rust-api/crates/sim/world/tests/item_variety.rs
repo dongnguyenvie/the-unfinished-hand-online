@@ -150,7 +150,11 @@ fn random_drops_keep_to_level_bands_zones_and_sources() {
     for (i, u) in db().uniques.rows().iter().enumerate() {
         // Some uniques come only from a monster (below).
         if !u.zones.is_empty() || u.monsters.is_empty() {
-            assert!(uniques.contains(&(i as u16)), "unique {} never dropped", u.key);
+            assert!(
+                uniques.contains(&(i as u16)),
+                "unique {} never dropped",
+                u.key
+            );
         }
     }
 }
@@ -169,7 +173,11 @@ fn a_sourced_unique_comes_from_its_zones_and_monsters_only() {
     assert!(unique_weight(redline, 60, boss) > 0.0);
     assert_eq!(unique_weight(redline, 60, here(meadow)), 0.0);
     assert_eq!(unique_weight(redline, 60, DropSource::default()), 0.0);
-    assert_eq!(unique_weight(redline, 20, here(sanguine)), 0.0, "below its level");
+    assert_eq!(
+        unique_weight(redline, 20, here(sanguine)),
+        0.0,
+        "below its level"
+    );
     // The old uniques have no sources and still come from anywhere.
     let starglass = db().uniques.get(unique("starglass").index()).unwrap();
     assert!(unique_weight(starglass, 30, DropSource::default()) > 0.0);
@@ -222,7 +230,9 @@ fn wear(sheet: &mut CharacterSheet, item: ItemInstance) {
 
 /// The compiled value of `stat` for `sheet`.
 fn total(sheet: &CharacterSheet, stat: StatId) -> f32 {
-    compile_build(db(), &sheet.build_input()).totals.add_of(stat)
+    compile_build(db(), &sheet.build_input())
+        .totals
+        .add_of(stat)
 }
 
 #[test]
@@ -240,7 +250,7 @@ fn set_bonuses_come_with_two_and_three_pieces() {
     let alone: f32 = pieces
         .iter()
         .map(|p| {
-            let mut one = sheet.clone();
+            let mut one = sheet;
             wear(&mut one, *p);
             total(&one, StatId::ArmorPct) - total(&sheet, StatId::ArmorPct)
         })

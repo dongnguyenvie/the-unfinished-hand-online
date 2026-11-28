@@ -10,9 +10,9 @@ import { promisify } from 'node:util';
 import { createServer } from 'vite';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const out = resolve(process.argv[2] ?? join(root, '../../docs/content/items-sheet.png'));
+const out = resolve(process.argv[2] || join(root, '../../docs/content/items-sheet.png'));
 const query = process.argv[3] ?? '';
-const height = Number(process.argv[4] ?? 4400);
+const height = Number(process.argv[4] ?? 4180);
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 const server = await createServer({ root, logLevel: 'warn', server: { port: 0 } });
