@@ -416,6 +416,9 @@ pub(crate) fn damage_monster(
     l.hp = (l.hp - amount).max(0.0);
     l.calm_t = 0.0;
     let fell = l.hp <= 0.0;
+    if let Some(s) = src {
+        progression::mark_combat(w, usize::from(s));
+    }
     if barrier_gone {
         w.monsters.statuses[m].remove(k.s.warded);
     }
@@ -632,6 +635,7 @@ pub(crate) fn damage_avatar(
     if barrier_gone {
         w.avatars.statuses[a].remove(k.s.warded);
     }
+    progression::mark_combat(w, a);
     let mv = w.avatars.mv[a];
     let from = if src == NONE {
         0

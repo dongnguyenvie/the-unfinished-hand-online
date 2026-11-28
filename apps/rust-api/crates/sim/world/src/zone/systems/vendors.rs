@@ -45,9 +45,14 @@ pub const MAX_OPS: usize = 256;
 /// One vendor stock day: stock refreshes at 00:00 UTC (§13.5).
 const STOCK_DAY_MS: u64 = 86_400_000;
 
-/// Op code groups: `group << 8 | index`.
-pub const OP_INVENTORY: u16 = 0x00;
-pub const OP_VENDOR: u16 = 0x01;
+// The op code of `Outcome::op` is `range | index`: each system that reports outcomes owns one
+// range of 256 codes, listed here so two never share one. The next system takes `0x0300`.
+/// [`InvOp`] codes: `0x0000..=0x00FF`.
+pub const OP_INVENTORY: u16 = 0x0000;
+/// [`VendorOp`] codes: `0x0100..=0x01FF`.
+pub const OP_VENDOR: u16 = 0x0100;
+/// `ProgressOp` codes (`progression`): `0x0200..=0x02FF`.
+pub const OP_PROGRESS: u16 = 0x0200;
 
 /// One tonic tier (`TONIC_TIERS`): what the alchemist charges and takes to brew the next one.
 pub struct PotionTier {
@@ -115,6 +120,8 @@ pub enum OpResult {
     /// Meditation is for characters well under the account's highest level.
     TooHigh,
     DailyCap,
+    /// Damage was dealt or taken too recently.
+    InCombat,
 }
 
 /// `Action::Inventory{op}`: bag and equipment operations, valid anywhere.

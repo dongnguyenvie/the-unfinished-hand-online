@@ -168,7 +168,7 @@ CREATE TABLE characters (
   attributes jsonb NOT NULL DEFAULT '{}', -- allocated stat points {"might":12,…} (§13.3)
   mastery_level smallint NOT NULL DEFAULT 0, mastery_xp bigint NOT NULL DEFAULT 0,
   mastery_board jsonb NOT NULL DEFAULT '{}',
-  loadouts jsonb NOT NULL DEFAULT '[]',   -- ≤ 2 saved builds (tree, attributes, bar, gear uids)
+  loadouts jsonb NOT NULL DEFAULT '[]',   -- ≤ 2 saved loadouts (bar, gear uids), §13.3
   realm smallint NOT NULL DEFAULT 0,      -- M16: 0 eternal, n season n
   world_tier smallint NOT NULL DEFAULT 1, -- §14.1; ≤ highest unlocked (journey)
   rested_xp bigint NOT NULL DEFAULT 0,    -- §13.2
@@ -1044,8 +1044,12 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
   per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
   gold sinks. A full skill respec keeps the class's starting skills.
-- **Loadouts**: 2 saved builds (tree, attributes, bar, gear uids per slot); switching costs nothing inside a safe
-  area. It is all or nothing for points and bag space; a saved item that is gone leaves its slot as it is.
+- **Loadouts**: 2 saved loadouts of **skill bar + gear** (gear uids per slot) only. Skill ranks, stat points and the
+  mastery boards belong to the character and are the same in every loadout, so switching is never a free respec:
+  respec stays a paid operation at the sage. Switching costs nothing and works anywhere **out of combat**: no damage
+  dealt or taken in the last 5 s (damage over time and hits a barrier absorbs count). A saved skill that is no longer
+  learned leaves its bar slot empty; a saved item that is gone leaves its gear slot as it is; with no bag room for
+  what comes off, nothing changes.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: 4 boards of small stat nodes and a few rare nodes, Diablo-style
   paragon). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).

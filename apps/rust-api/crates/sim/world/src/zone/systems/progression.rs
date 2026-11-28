@@ -17,19 +17,19 @@ use crate::rpg::inventory::{
 use crate::rpg::mastery::{MasteryAlloc, MasteryError, can_allocate_mastery, mastery_valid};
 use crate::rpg::stats::{Attributes, LEVEL_CAP, stat_points_earned, xp_to_next};
 use crate::rpg::tree::{
-    BAR_SIZE, NodeIndex, Tree, TreeAllocation, TreeError, can_allocate, can_refund, cluster_open,
-    locked_nodes, points_earned, points_spent,
+    BAR_SIZE, NodeIndex, Tree, TreeAllocation, TreeError, can_allocate, can_refund, locked_nodes,
+    points_earned, points_spent,
 };
 use crate::zone::state::NONE;
-use crate::zone::systems::vendors::{self, OpResult, VENDOR_RANGE};
+use crate::zone::systems::vendors::{self, OP_PROGRESS, OpResult, VENDOR_RANGE};
 use crate::zone::systems::{combat, skills};
 use crate::zone::terrain::ZoneAreaKind;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Saved builds per character (§13.3).
 pub const LOADOUTS: usize = 2;
-/// Op code group of [`ProgressOp::code`] in `Outcome::op`.
-pub const OP_PROGRESS: u16 = 0x0200;
+/// Seconds without damage dealt or taken before a loadout may be switched (§13.3).
+pub const OUT_OF_COMBAT_S: u64 = 5;
 /// The site NPC role (`SiteNpcRole::Warden`) that stands in for the sage: generated towns have
 /// no sage of their own until content NPCs are placed.
 const SITE_SAGE_ROLE: u8 = 1;
@@ -57,9 +57,9 @@ pub enum ProgressOp {
     RespecStats { npc: u16 },
     /// Sage: takes every mastery point back.
     RespecMastery { npc: u16 },
-    /// Stores the current tree, attributes, bar and worn gear in loadout `slot`.
+    /// Stores the current skill bar and worn gear in loadout `slot`.
     SaveLoadout { slot: u8 },
-    /// Switches to loadout `slot`, free, inside a safe area only.
+    /// Switches to loadout `slot`, free, out of combat only.
     SwitchLoadout { slot: u8 },
     /// Sits down to meditate, or gets up (`MMO_AFK_XP`).
     Meditate { on: bool },
@@ -85,11 +85,10 @@ impl ProgressOp {
     }
 }
 
-/// A saved build.
+/// A saved skill bar and gear set. Skill, stat and mastery points belong to the character and
+/// are the same in every loadout, so switching never takes a point back.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Loadout {
-    pub tree: TreeAllocation,
-    pub attributes: Attributes,
     pub bar: [Option<SkillId>; BAR_SIZE],
     /// The uid worn in each [`EquipSlot`]; 0 leaves the slot as it is.
     pub gear: [u64; EQUIP_SLOT_COUNT],
@@ -128,6 +127,8 @@ struct Sit {
 pub struct Progress {
     state: Vec<ProgressState>,
     sit: Vec<Option<Sit>>,
+    /// The tick the avatar last dealt or took damage.
+    fought: Vec<Option<u64>>,
 }
 
 impl Progress {
@@ -135,6 +136,7 @@ impl Progress {
         Self {
             state: vec![ProgressState::default(); avatars],
             sit: vec![None; avatars],
+            fought: vec![None; avatars],
         }
     }
 }
@@ -211,26 +213,6 @@ pub fn reconcile(db: &ContentDb, sheet: &mut CharacterSheet) {
     if !mastery_valid(db, &sheet.mastery, sheet.mastery_level) {
         sheet.mastery = MasteryAlloc::new();
     }
-}
-
-/// Whether every rank of `alloc` is one the tree allows together with the others.
-fn tree_valid(db: &ContentDb, tree: &Tree, alloc: &TreeAllocation) -> bool {
-    alloc.ranks.iter().enumerate().all(|(i, &r)| {
-        if r == 0 {
-            return true;
-        }
-        let Some(n) = tree.get(NodeIndex(i as u8)) else {
-            return false;
-        };
-        r <= n.max
-            && cluster_open(db, tree, alloc, n.cluster)
-            && n.requires.is_none_or(|p| alloc.rank(p) > 0)
-            && n.exclusive.is_none_or(|e| {
-                !tree.nodes().iter().any(|o| {
-                    o.index != n.index && o.exclusive == Some(e) && alloc.rank(o.index) > 0
-                })
-            })
-    })
 }
 
 fn learned(tree: &Tree, alloc: &TreeAllocation, skill: SkillId) -> bool {
@@ -565,8 +547,6 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
                 gear[s.index()] = item.uid;
             }
             let saved = Loadout {
-                tree: sheet.tree,
-                attributes: sheet.attributes,
                 bar: sheet.bar,
                 gear,
             };
@@ -602,13 +582,24 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
     }
 }
 
-/// Switches to a saved build. All or nothing: a build the character can no longer afford, or gear
-/// that does not fit the bag, changes nothing. A saved item that is gone (sold, discarded) or
-/// cannot be worn leaves its slot as it is.
-fn switch_loadout(w: &mut ZoneWorld, a: usize, slot: u8) -> Result<(), OpResult> {
-    if !w.avatars.life[a].safe {
-        return Err(OpResult::NotSafe);
+/// Avatar `a` dealt or took damage this tick.
+#[inline]
+pub(crate) fn mark_combat(w: &mut ZoneWorld, a: usize) {
+    if let Some(t) = w.progress.fought.get_mut(a) {
+        *t = Some(w.tick);
     }
+}
+
+/// Whether avatar `a` dealt or took damage in the last [`OUT_OF_COMBAT_S`] seconds.
+fn in_combat(w: &ZoneWorld, a: usize) -> bool {
+    let window = OUT_OF_COMBAT_S * u64::from(w.cfg.tick_hz);
+    w.progress.fought[a].is_some_and(|t| w.tick.saturating_sub(t) < window)
+}
+
+/// Switches to a saved skill bar and gear set. A saved skill that is no longer learned leaves
+/// its bar slot empty; a saved item that is gone (sold, discarded) or cannot be worn leaves its
+/// gear slot as it is. When the bag has no room for what comes off, nothing changes.
+fn switch_loadout(w: &mut ZoneWorld, a: usize, slot: u8) -> Result<(), OpResult> {
     let Some(lo) = w.progress.state[a]
         .loadouts
         .get(usize::from(slot))
@@ -617,22 +608,12 @@ fn switch_loadout(w: &mut ZoneWorld, a: usize, slot: u8) -> Result<(), OpResult>
     else {
         return Err(OpResult::NothingThere);
     };
-    let mut sheet = w.avatars.sheet[a];
-    let tree = tree_of(w, a);
-    if points_spent(&lo.tree) > points_earned(sheet.level, sheet.bonus_points)
-        || !tree_valid(w.db, tree, &lo.tree)
-    {
-        return Err(OpResult::NoPoints);
+    if in_combat(w, a) {
+        return Err(OpResult::InCombat);
     }
-    let stat_total = u32::from(sheet.stat_points) + sheet.attributes.spent();
-    let Some(free) = stat_total.checked_sub(lo.attributes.spent()) else {
-        return Err(OpResult::NoPoints);
-    };
-    sheet.tree = lo.tree;
-    sheet.attributes = lo.attributes;
-    sheet.stat_points = free as u16;
+    let mut sheet = w.avatars.sheet[a];
     sheet.bar = lo.bar;
-    prune_bar(tree, &sheet.tree, &mut sheet.bar);
+    prune_bar(tree_of(w, a), &sheet.tree, &mut sheet.bar);
     wear_gear(w.db, &mut sheet, &lo.gear)?;
     w.avatars.sheet[a] = sheet;
     changed(w, a);
@@ -798,6 +779,7 @@ pub fn run(w: &mut ZoneWorld) {
 pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
     w.progress.state[a] = ProgressState::default();
     w.progress.sit[a] = None;
+    w.progress.fought[a] = None;
     reconcile(w.db, &mut w.avatars.sheet[a]);
 }
 
@@ -844,5 +826,6 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         h.u32(s.meditation_day);
         h.u32(s.meditation_s);
         h.u32(u32::from(w.progress.sit[a].is_some()));
+        h.u64(w.progress.fought[a].map_or(0, |t| t + 1));
     }
 }

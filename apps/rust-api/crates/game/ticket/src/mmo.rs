@@ -283,12 +283,12 @@ pub const LOADOUT_SLOTS: usize = 2;
 /// The highest mastery level a save may carry (§13.3: 300 per season).
 pub const MASTERY_LEVEL_MAX: u16 = 300;
 
-/// A saved build (§13.3). An empty slot has no `skill_ranks` (a build always keeps a skill).
+/// A saved skill bar and gear set (§13.3); points are the character's, not a loadout's. An empty
+/// slot has an empty `bar`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LoadoutDto {
-    pub skill_ranks: BTreeMap<String, u8>,
-    pub attributes: BTreeMap<String, u16>,
+    /// [`BAR_SIZE`] skill keys or null.
     pub bar: Vec<Option<String>>,
     /// The item uid worn in each [`EQUIP_SLOTS`] slot, by index; 0 leaves the slot as it is.
     pub gear: Vec<u64>,

@@ -87,9 +87,9 @@ fn bar_keys(db: &ContentDb, bar: &[Option<SkillId>; BAR_SIZE]) -> Vec<Option<Str
         .collect()
 }
 
-/// A saved build; `None` for an empty slot.
-fn loadout_from(db: &ContentDb, def: &Tree, l: &LoadoutDto) -> Option<Loadout> {
-    if l.skill_ranks.is_empty() {
+/// A saved loadout; `None` for an empty slot.
+fn loadout_from(db: &ContentDb, l: &LoadoutDto) -> Option<Loadout> {
+    if l.bar.is_empty() {
         return None;
     }
     let mut gear = [0; EQUIP_SLOT_COUNT];
@@ -97,23 +97,17 @@ fn loadout_from(db: &ContentDb, def: &Tree, l: &LoadoutDto) -> Option<Loadout> {
         *slot = uid;
     }
     Some(Loadout {
-        tree: tree_from(db, def, &l.skill_ranks),
-        attributes: attributes_from(&l.attributes),
         bar: bar_from(db, &l.bar),
         gear,
     })
 }
 
-fn loadout_dto(db: &ContentDb, def: &Tree, l: Option<&Loadout>) -> LoadoutDto {
+fn loadout_dto(db: &ContentDb, l: Option<&Loadout>) -> LoadoutDto {
     let Some(l) = l else {
         return LoadoutDto::default();
     };
-    let mut attributes = BTreeMap::new();
-    put_attributes(&mut attributes, l.attributes);
     debug_assert_eq!(EQUIP_SLOTS.len(), EQUIP_SLOT_COUNT);
     LoadoutDto {
-        skill_ranks: ranks_of(db, def, &l.tree),
-        attributes,
         bar: bar_keys(db, &l.bar),
         gear: l.gear.to_vec(),
     }
@@ -124,7 +118,6 @@ fn loadout_dto(db: &ContentDb, def: &Tree, l: Option<&Loadout>) -> LoadoutDto {
 fn progress_of(
     c: &CharacterDto,
     db: &ContentDb,
-    def: &Tree,
     sheet: &CharacterSheet,
     now_unix_ms: u64,
 ) -> ProgressState {
@@ -136,7 +129,7 @@ fn progress_of(
     let need = progression::xp_needed(db, sheet.level, sheet.mastery_level);
     let mut loadouts = [None; LOADOUTS];
     for (slot, l) in loadouts.iter_mut().zip(&st.loadouts) {
-        *slot = loadout_from(db, def, l);
+        *slot = loadout_from(db, l);
     }
     ProgressState {
         mastery_xp: st.mastery_xp,
@@ -182,7 +175,7 @@ pub(crate) fn record_of(
         boon: None,
     };
     progression::reconcile(db, &mut sheet);
-    let progress = progress_of(c, db, &tree_def, &sheet, now_unix_ms);
+    let progress = progress_of(c, db, &sheet, now_unix_ms);
     let id = parse_id(&c.character_id)?;
     Ok(AvatarRecord {
         character_id: id,
@@ -270,7 +263,7 @@ pub(crate) fn save_of(
     let used = p.loadouts.iter().rposition(Option::is_some);
     state.loadouts = p.loadouts[..used.map_or(0, |i| i + 1)]
         .iter()
-        .map(|l| loadout_dto(db, &tree_def, l.as_ref()))
+        .map(|l| loadout_dto(db, l.as_ref()))
         .collect();
     state.rest = RestDto {
         saved_unix_ms: now_unix_ms,
@@ -394,8 +387,6 @@ mod tests {
         gear[8] = 42;
         // Only the second slot is used.
         rec.progress.loadouts[1] = Some(Loadout {
-            tree: rec.sheet.tree,
-            attributes: rec.sheet.attributes,
             bar: rec.sheet.bar,
             gear,
         });

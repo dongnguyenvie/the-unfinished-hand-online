@@ -22,11 +22,16 @@
   last periodic save.
 - **Derived points.** Unspent stat points are recomputed at join (`5 · (level − 1) − spent`), so characters levelled
   before P17 get theirs. A save with more points than its level earned is rejected by `rb_mod_characters`.
-- **Loadouts** store gear by uid in `EQUIP_SLOTS` order. 0, a missing item or one that cannot be worn leaves that
-  slot as it is; a build that cannot be afforded, or a bag with no room, changes nothing.
-- **Open: loadouts can dodge the respec price.** §13.3 makes switching free. A build saved while few points were
-  spent (an early one, or right after a respec) leaves every later point unspent when switched to, which amounts to
-  a free respec in any safe area. Implemented as the spec says; the owner should decide whether this sink matters.
+- **Loadouts hold the skill bar and gear only** (owner decision, replacing "tree, attributes, bar, gear"). With
+  points in a loadout, a build saved early or right after a respec was a free respec on every switch. Skill ranks,
+  stat points and mastery are shared; respec keeps its gold price.
+- **Switching needs 5 s out of combat** (`OUT_OF_COMBAT_S`: no damage dealt or taken), instead of a safe area. The
+  clock is its own per-avatar tick, not `AvatarLife::calm`, which only counts damage taken and which casting resets.
+  Gear is stored by uid in `EQUIP_SLOTS` order; 0, a missing item or one that cannot be worn leaves that slot as it
+  is, and a bag with no room changes nothing.
+- **Outcome op codes** are `range | index`, one range of 256 per system, listed in `vendors.rs`: inventory
+  `0x0000`, vendor `0x0100`, progression `0x0200`; the next takes `0x0300`. `OP_VENDOR` was `0x01`, so vendor codes
+  collided with inventory ones. No client reads the codes yet.
 - **Not here yet.** `Action::Progress` has no wire message until P10, and items do not reach the zone sheet yet, so
   loadout gear only takes effect once they do. Season resets of mastery are P26. North Light, Strong Tea and the
   repeatable xp cap (`docs/story/quests/grind.md` gaps G4–G6) belong to P15/P23.

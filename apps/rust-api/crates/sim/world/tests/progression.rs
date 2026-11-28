@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use allocation_counter::measure;
-use rb_sim_content::common::{Attr, MonsterRank};
+use rb_sim_content::common::{Attr, BaseSlot, MonsterRank};
 use rb_sim_content::ids::{ClassId, MasteryNodeId, MonsterId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_rng::Pcg32;
@@ -16,9 +16,10 @@ use rb_sim_world::rpg::items::ItemInstance;
 use rb_sim_world::rpg::stats::{Attributes, xp_to_next};
 use rb_sim_world::rpg::tree::{NodeIndex, build_tree, can_allocate, points_spent};
 use rb_sim_world::zone::systems::progression::{
-    self, mastery_points, node_refund_cost, respec_cost, rested_after, skill_points,
+    self, OUT_OF_COMBAT_S, mastery_points, node_refund_cost, respec_cost, rested_after,
+    skill_points,
 };
-use rb_sim_world::zone::systems::vendors::OpResult;
+use rb_sim_world::zone::systems::vendors::{InvOp, OpResult, VendorOp};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{
     InputFrame, ProgressOp, ProgressState, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneEventKind,
@@ -301,8 +302,8 @@ fn points_are_spent_and_taken_back_at_the_sage() {
 }
 
 #[test]
-fn loadouts_switch_for_free_in_a_safe_area_only() {
-    let mut s = sheet(15);
+fn loadouts_hold_the_bar_and_gear_and_never_return_points() {
+    let mut s = sheet(30);
     let base = db().classes.get(s.class_id.index()).unwrap().gear[0];
     let mut spare = ItemInstance::new(9_001, base, rb_sim_content::common::Rarity::Common, 1);
     spare.fresh = false;
@@ -314,50 +315,181 @@ fn loadouts_switch_for_free_in_a_safe_area_only() {
         .find(|(_, i)| i.base == base)
         .map(|(s, i)| (s, i.uid))
         .unwrap();
+    assert_eq!(slot, EquipSlot::Mainhand);
 
     let mut w = zone(false);
-    let (a, _) = join_at(&mut w, &s, WARDEN);
-    let spend = |attr| ProgressOp::SpendStat { attr, points: 70 };
+    let (a, sage) = join_at(&mut w, &s, WARDEN);
     let save = |slot| ProgressOp::SaveLoadout { slot };
     let switch = |slot| ProgressOp::SwitchLoadout { slot };
     assert_eq!(op(&mut w, a, switch(0)).0, OpResult::NothingThere);
     assert_eq!(op(&mut w, a, save(2)).0, OpResult::WrongSlot);
 
-    op(&mut w, a, spend(Attr::Might));
+    // Saved before any point is spent, with a learned skill on the second slot.
     assert_eq!(op(&mut w, a, save(0)).0, OpResult::Ok);
     let first = sh(&w, a);
 
-    // A second build: other stats and the spare item.
+    let node = open_node(&w, a);
+    op(&mut w, a, ProgressOp::LearnSkill { node });
+    let might = ProgressOp::SpendStat {
+        attr: Attr::Might,
+        points: 70,
+    };
+    op(&mut w, a, might);
     let mut changed = sh(&w, a);
-    changed.attributes = Attributes::ZERO;
-    changed.stat_points = 70;
     changed.inventory.equipment.set(slot, Some(spare));
     changed.inventory.bag[0] = first.inventory.equipment.get(slot).copied();
+    changed.bar.reverse();
     w.set_sheet(a, &changed);
-    op(&mut w, a, spend(Attr::Vigor));
     assert_eq!(op(&mut w, a, save(1)).0, OpResult::Ok);
+    let second = sh(&w, a);
 
+    // Back to the early loadout: bar and gear return, every point stays spent.
     set_gold(&mut w, a, 5);
     assert_eq!(op(&mut w, a, switch(0)), (OpResult::Ok, 0));
     let now = sh(&w, a);
-    assert_eq!(now.attributes, first.attributes);
+    assert_eq!(now.bar, first.bar);
     assert_eq!(now.inventory.equipment.get(slot).unwrap().uid, worn);
-    assert_eq!(now.stat_points, 0);
-    assert_eq!(op(&mut w, a, switch(1)).0, OpResult::Ok);
-    assert_eq!(sh(&w, a).inventory.equipment.get(slot).unwrap().uid, 9_001);
-    assert_eq!(sh(&w, a).attributes.vigor, 70);
+    assert_eq!(
+        (now.tree, now.attributes, now.stat_points),
+        (second.tree, second.attributes, second.stat_points)
+    );
+    assert_eq!(skill_points(&now), skill_points(&second));
     assert_eq!(gold(&w, a), 5);
-    assert_eq!(slot, EquipSlot::Mainhand);
+    assert_eq!(op(&mut w, a, switch(1)).0, OpResult::Ok);
+    assert_eq!(sh(&w, a).bar, second.bar);
+    assert_eq!(sh(&w, a).inventory.equipment.get(slot).unwrap().uid, 9_001);
 
-    // In the wild it is refused.
-    let loadouts = state(&w, a);
-    let current = sh(&w, a);
+    // A skill taken back since the save is not put on the bar again.
+    set_gold(&mut w, a, 1000);
+    op(&mut w, a, ProgressOp::RespecSkills { npc: sage });
+    let respecced = sh(&w, a);
+    assert_eq!(op(&mut w, a, switch(1)).0, OpResult::Ok);
+    let tree = build_tree(db(), respecced.class_id);
+    assert_eq!(sh(&w, a).tree, respecced.tree);
+    assert!(sh(&w, a).bar.iter().flatten().all(|&skill| {
+        let n = tree.find_skill_node(skill).unwrap();
+        respecced.tree.rank(n) > 0
+    }));
+}
+
+/// A switch right after damage is refused until `OUT_OF_COMBAT_S` passed: `last` is the tick of
+/// the last damage and the world's next tick is `last + 1`.
+fn switch_waits_out_combat(w: &mut ZoneWorld, a: u16, last: u64) {
+    let switch = ProgressOp::SwitchLoadout { slot: 0 };
+    let ready = last + OUT_OF_COMBAT_S * 20;
+    while w.tick_count() < ready - 1 {
+        w.tick();
+    }
+    assert_eq!(op(w, a, switch).0, OpResult::InCombat);
+    assert_eq!(op(w, a, switch).0, OpResult::Ok);
+}
+
+#[test]
+fn switching_loadouts_waits_five_seconds_after_damage() {
+    // Damage dealt (the sproutling dies before it can matter), outside any safe area.
+    let (mut w, a, _) = kill_one(&sheet(30), 0, ProgressState::default());
+    assert!(!w.avatars().life[a as usize].safe);
+    assert_eq!(
+        op(&mut w, a, ProgressOp::SaveLoadout { slot: 0 }).0,
+        OpResult::Ok
+    );
+    let last = w.tick_count() - 2;
+    switch_waits_out_combat(&mut w, a, last);
+
+    // Damage taken by an avatar that does nothing.
     let mut w = zone(false);
     let (x, z) = wild(&w);
-    let a = w.join_avatar(&current, x, z).unwrap();
-    w.set_progression(a, &loadouts);
-    w.tick();
-    assert_eq!(op(&mut w, a, switch(0)).0, OpResult::NotSafe);
+    let a = w.join_avatar(&sheet(30), x, z).unwrap();
+    assert_eq!(
+        op(&mut w, a, ProgressOp::SaveLoadout { slot: 0 }).0,
+        OpResult::Ok
+    );
+    assert_eq!(
+        op(&mut w, a, ProgressOp::SwitchLoadout { slot: 0 }).0,
+        OpResult::Ok,
+        "a fresh join is not in combat"
+    );
+    // A sproutling waits to be hit; a bristlehog does not.
+    let def = MonsterId(db().monsters.find("bristlehog").unwrap() as u16);
+    w.spawn_monster(def, MonsterRank::Normal, 30, x + 1.2, z)
+        .unwrap();
+    let hit = (0..20 * 30).any(|_| {
+        w.tick();
+        w.events()
+            .iter()
+            .any(|e| e.kind == ZoneEventKind::Damage && e.other == a)
+    });
+    assert!(hit, "the monster never hit");
+    assert_eq!(
+        op(&mut w, a, ProgressOp::SwitchLoadout { slot: 0 }).0,
+        OpResult::InCombat
+    );
+}
+
+#[test]
+fn every_operation_has_its_own_code() {
+    let slot = EquipSlot::Helm;
+    let mut codes: Vec<u16> = Vec::new();
+    codes.extend(
+        [
+            InvOp::Equip { bag: 0, slot: None },
+            InvOp::Unequip { slot, to: None },
+            InvOp::Move { from: 0, to: 1 },
+            InvOp::Sort,
+            InvOp::Junk { bag: 0, junk: true },
+            InvOp::Discard { bag: 0 },
+        ]
+        .map(|o| o.code()),
+    );
+    codes.extend(
+        [
+            VendorOp::Buy { item: 0 },
+            VendorOp::Sell { bag: 0 },
+            VendorOp::SellJunk,
+            VendorOp::SellMaterials,
+            VendorOp::BuyBack { item: 0 },
+            VendorOp::Repair { slot },
+            VendorOp::RepairAll,
+            VendorOp::Salvage { bag: 0 },
+            VendorOp::Refill,
+            VendorOp::BrewTonic,
+            VendorOp::Gamble {
+                slot: BaseSlot::Helm,
+            },
+            VendorOp::Tonic { boon: 0 },
+        ]
+        .map(|o| o.code()),
+    );
+    let node = NodeIndex(0);
+    let npc = 0;
+    codes.extend(
+        [
+            ProgressOp::LearnSkill { node },
+            ProgressOp::SpendStat {
+                attr: Attr::Mind,
+                points: 1,
+            },
+            ProgressOp::SetBar {
+                slot: 0,
+                skill: None,
+            },
+            ProgressOp::SpendMastery {
+                node: MasteryNodeId(0),
+            },
+            ProgressOp::RefundSkill { npc, node },
+            ProgressOp::RespecSkills { npc },
+            ProgressOp::RespecStats { npc },
+            ProgressOp::RespecMastery { npc },
+            ProgressOp::SaveLoadout { slot: 0 },
+            ProgressOp::SwitchLoadout { slot: 0 },
+            ProgressOp::Meditate { on: true },
+        ]
+        .map(|o| o.code()),
+    );
+    let n = codes.len();
+    codes.sort_unstable();
+    codes.dedup();
+    assert_eq!(codes.len(), n, "two operations share a code");
 }
 
 #[test]
