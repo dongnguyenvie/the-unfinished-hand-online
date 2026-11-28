@@ -8,6 +8,7 @@ use rb_sim_contract::Layout;
 use rb_sim_world::zone::ZoneEventKind;
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 
+use crate::chat::{CHAT_TEXT_BYTES, ChatChannel, ChatSend};
 use crate::clock::{ClockSync, LeadController};
 use crate::error::DecodeError;
 use crate::input::{InputFrame, MAX_REDUNDANCY, encode_input, sanitize};
@@ -336,7 +337,8 @@ impl ZoneClient {
                 self.dialogue = Some(decode_control(msg)?);
                 Ok(())
             }
-            // Chat (P14) goes to the page as the raw message; decoded here so a bad one is caught.
+            // The caller reads chat lines from the message itself; decoded so a bad one is
+            // caught.
             MsgTag::Chat => decode_control::<crate::chat::Chat<'_>>(msg).map(|_| ()),
             MsgTag::ZoneTransfer => {
                 self.transfer = Some(decode_control(msg)?);
@@ -516,6 +518,31 @@ impl ZoneClient {
         self.push_control(&Action { seq, op });
         self.sync_stats();
         seq
+    }
+
+    /// Queues a chat line (§11.1). `target` is the whisper target's character id. The node
+    /// answers on `Chat`; false when the zone is not running or the line cannot be sent.
+    pub fn send_chat(
+        &mut self,
+        channel: ChatChannel,
+        target: Option<[u8; 16]>,
+        text: &str,
+    ) -> bool {
+        if self.state != ZoneClientState::Running
+            || !channel.client_may_send()
+            || text.is_empty()
+            || text.len() > CHAT_TEXT_BYTES
+        {
+            return false;
+        }
+        let queued = self.stats.msgs_out;
+        self.push_control(&ChatSend {
+            channel,
+            target,
+            text,
+        });
+        self.sync_stats();
+        self.stats.msgs_out != queued
     }
 
     /// Runs the local ticks that are due with `input`: one `Input` per tick, the own avatar's

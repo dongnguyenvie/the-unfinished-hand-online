@@ -1,7 +1,7 @@
 // The pencil HUD: hero plate, target, zone toast, minimap ring and place, hotbar and menu. Port of procedural-rpg
 // src/ui/hud.tsx and src/ui/App.tsx (MIT, THIRD_PARTY_NOTICES.md); the same markup and classes, so the vendored
 // styles (./styles) apply unchanged. It reads only `hud` signals.
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
 import { t, type MessageKey } from '../../shared/i18n';
@@ -217,7 +217,14 @@ function Menu({ act }: { act: HudActions }) {
   );
 }
 
-export function App({ act, showTitle = true }: { act: HudActions; showTitle?: boolean }) {
+/** What a game adds to each HUD column, under the reference's own parts. */
+export interface HudExtras {
+  left?: ComponentChildren;
+  center?: ComponentChildren;
+  right?: ComponentChildren;
+}
+
+export function App({ act, showTitle = true, extras }: { act: HudActions; showTitle?: boolean; extras?: HudExtras }) {
   return (
     <>
       <div id="ui">
@@ -225,13 +232,16 @@ export function App({ act, showTitle = true }: { act: HudActions; showTitle?: bo
         <div id="floaters" />
         <div class="hud-col hud-left">
           <Status />
+          {extras?.left}
         </div>
         <div class="hud-col hud-center">
           <Target />
           <Toast />
+          {extras?.center}
         </div>
         <div class="hud-col hud-right">
           <Compass act={act} />
+          {extras?.right}
         </div>
         <div class="hud-dock">
           <div class="hud-row">

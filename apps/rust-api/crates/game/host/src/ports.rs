@@ -244,7 +244,8 @@ pub enum SocialEvent {
     Mail {
         mail_id: [u8; 16],
     },
-    /// A message the node does not act on (invite notices reach the client with P30).
+    /// A message the node does not act on. Invite notices are not forwarded: the client polls the social
+    /// overview (mmo.md §11, "As built (P30)").
     Other,
 }
 

@@ -1,6 +1,6 @@
 // Worker messages (§8.4), discriminated on `t`. M2 implements the tier-A subset; the tier-B messages
 // are typed now so the worker and host switch on one union.
-import type { NetConfig, NetInfo } from '../net/net-types';
+import type { NetConfig, NetInfo, ZoneChatLine } from '../net/net-types';
 import type { SabLayout } from './sab-layout';
 
 export interface ContractInfo {
@@ -20,6 +20,12 @@ export type ZoneAction =
   | { kind: 'interact'; entity: number }
   | { kind: 'respawn' }
   | { kind: 'emote'; id: number }
+  /** PK step (§15): 0 mode (`a` the mode), 1 duel invite, 2 accept, 3 decline, 4 vendetta
+   *  (`a` the other avatar's wire id). */
+  | { kind: 'pvp'; op: number; a: number }
+  /** A chat line (§11.1). `channel` is the `ChatChannel` number; `target` is the whisper
+   *  target's character id. */
+  | { kind: 'chat'; channel: number; target: string | null; text: string }
   | { kind: 'info'; id: number };
 
 export type ToWorker =
@@ -56,4 +62,5 @@ export type FromWorker =
   | { t: 'zone-owner'; words: Uint32Array }
   | { t: 'zone-events'; words: Uint32Array; count: number }
   | { t: 'zone-info'; id: number; words: Uint32Array }
+  | { t: 'zone-chat'; line: ZoneChatLine }
   | { t: 'fatal'; message: string; stack: string };

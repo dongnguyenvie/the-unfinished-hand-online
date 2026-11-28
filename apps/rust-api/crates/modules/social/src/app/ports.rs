@@ -53,6 +53,9 @@ pub trait CharacterDirectory: Send + Sync {
 
     async fn is_online(&self, character_id: Uuid) -> Result<bool, AppError>;
 
+    /// Unclaimed, unexpired mails of a character.
+    async fn unclaimed_mail(&self, conn: Conn<'_>, character_id: Uuid) -> Result<i64, AppError>;
+
     async fn set_faction(
         &self,
         tx: &mut Tx<'_>,
@@ -259,6 +262,14 @@ pub trait SocialStore: Send + Sync {
         invite_id: Uuid,
     ) -> Result<Option<PartyInviteRow>, DbError>;
 
+    /// Unexpired party invites waiting for `target`, oldest first.
+    async fn pending_party_invites(
+        &self,
+        conn: Conn<'_>,
+        target: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<PartyInviteRow>, DbError>;
+
     // ---- Guilds
     async fn character_guild(
         &self,
@@ -320,6 +331,14 @@ pub trait SocialStore: Send + Sync {
         tx: &mut Tx<'_>,
         invite_id: Uuid,
     ) -> Result<Option<GuildInviteRow>, DbError>;
+
+    /// Unexpired guild invites waiting for `target`, oldest first.
+    async fn pending_guild_invites(
+        &self,
+        conn: Conn<'_>,
+        target: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<GuildInviteRow>, DbError>;
 
     // ---- Academy Houses
     async fn current_season(&self, conn: Conn<'_>, now: DateTime<Utc>) -> Result<i16, DbError>;
