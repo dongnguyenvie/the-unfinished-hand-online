@@ -78,6 +78,7 @@ impl Rig {
                     class: "warden",
                     tunic: "tunic_brick",
                     hair: "hair_ink",
+                    seasonal: false,
                 },
             )
             .await
@@ -215,6 +216,7 @@ async fn create_gives_the_starter_kit_and_unique_names() {
             class: "warden",
             tunic: "tunic_slate",
             hair: "hair_straw",
+            seasonal: false,
         }
     }
     let c = rig.cases.create(&rig.user(), input(&name)).await.unwrap();
@@ -847,6 +849,31 @@ async fn a_forged_pair_that_would_dupe_is_refused() {
     assert_eq!((t.ra.gold(a).await, t.rb.gold(t.b).await), (20, 500));
 }
 
+/// M16, P26: a seasonal character cannot trade with an eternal one. A pair across realms (no
+/// node builds one: they share no instance) is refused whole and flagged; U never reaches B
+/// (it comes back to A by refund mail, as for any refused pair) and neither side's gold moves.
+#[tokio::test]
+async fn a_seasonal_character_cannot_trade_with_an_eternal_one() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (a, b, u) = (t.a, t.b, t.u.uid);
+    let season = (Uuid::new_v4().as_u128() % 15_000) as u16 + 1000;
+    t.rb.move_to_realm(b, season).await;
+    let pair = t.pair().await;
+    let before = t.ra.flags(a).await;
+    assert_eq!(
+        t.ra.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Rejected("realm_mismatch".into())
+    );
+    assert_eq!(t.ra.flags(a).await, before + 1);
+    assert_eq!(t.holders(u).await, 1);
+    let (theirs, _) = t.rb.cases.lease_view(t.rb.user, b).await;
+    assert!(!owner_of(&theirs, u), "U is not B's");
+    assert_eq!(t.mailed(a, u).await, 1, "U comes back to A");
+    assert_eq!((t.ra.gold(a).await, t.rb.gold(b).await), (20, 500));
+}
+
 /// A half that fails (B also claims a third character's item) applies neither half: both
 /// keep their gold and U is not B's.
 #[tokio::test]
@@ -1187,11 +1214,18 @@ async fn item_uids_at_the_bigint_boundary_round_trip() {
         assert!(want[0] > i64::MAX as u64);
         // These uids are fixed: drop the rows of an earlier run of this test.
         for u in want {
-            let sql = format!("DELETE FROM items WHERE uid = {}", rb_mod_characters::infra::uid_db(u));
+            let sql = format!(
+                "DELETE FROM items WHERE uid = {}",
+                rb_mod_characters::infra::uid_db(u)
+            );
             rb_kernel_testkit::exec(&rig.db, &sql, &[]).await;
         }
         rig.cache
-            .set(UID_BLOCK_KEY, (block - 1).to_string().as_bytes(), Duration::ZERO)
+            .set(
+                UID_BLOCK_KEY,
+                (block - 1).to_string().as_bytes(),
+                Duration::ZERO,
+            )
             .await
             .unwrap();
         let id = rig.warden().await;
@@ -1219,7 +1253,10 @@ async fn item_uids_at_the_bigint_boundary_round_trip() {
         j.place = Place::Stash;
         j.slot = 3;
         s.stash.push(j.clone());
-        assert_eq!(rig.cases.apply_save(&s).await.unwrap(), SaveOutcome::Applied);
+        assert_eq!(
+            rig.cases.apply_save(&s).await.unwrap(),
+            SaveOutcome::Applied
+        );
         let (items, stash) = rig.cases.lease_view(rig.user, id).await;
         assert_eq!(stash.iter().map(|i| i.uid).collect::<Vec<_>>(), [j.uid]);
         assert_eq!(items.len(), 1);

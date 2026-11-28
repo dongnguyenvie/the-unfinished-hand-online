@@ -135,6 +135,7 @@ impl Rig {
                     class: "warden",
                     tunic: "tunic_brick",
                     hair: "hair_ink",
+                    seasonal: false,
                 },
             )
             .await

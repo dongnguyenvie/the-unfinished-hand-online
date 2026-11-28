@@ -220,14 +220,27 @@ mod tests {
             for (j, g) in journey.iter().zip(s.journey) {
                 assert_eq!(j["id"], g.id);
                 let (kind, n) = j["goal"].as_object().unwrap().iter().next().unwrap();
-                assert_eq!((kind.as_str(), n.as_u64().unwrap()), (g.goal.kind(), u64::from(g.goal.target())), "{}", g.id);
-                assert_eq!(j["gold"].as_u64().unwrap_or(0), u64::from(g.gold), "{}", g.id);
+                assert_eq!(
+                    (kind.as_str(), n.as_u64().unwrap()),
+                    (g.goal.kind(), u64::from(g.goal.target())),
+                    "{}",
+                    g.id
+                );
+                assert_eq!(
+                    j["gold"].as_u64().unwrap_or(0),
+                    u64::from(g.gold),
+                    "{}",
+                    g.id
+                );
                 assert_eq!(j["title"].as_str(), g.title, "{}", g.id);
             }
             let ladder = r["ladder"].as_array().cloned().unwrap_or_default();
             assert_eq!(ladder.len(), s.ladder.len(), "{}", s.key);
             for (l, w) in ladder.iter().zip(s.ladder) {
-                assert_eq!(l["board"].as_str().unwrap().replace('_', "-"), w.board.name());
+                assert_eq!(
+                    l["board"].as_str().unwrap().replace('_', "-"),
+                    w.board.name()
+                );
                 assert_eq!(l["top"], w.top);
                 assert_eq!(l["title"], w.title);
             }

@@ -9,6 +9,7 @@ mod ladder;
 mod market;
 mod ops;
 mod presence;
+mod season;
 mod store;
 mod uids;
 

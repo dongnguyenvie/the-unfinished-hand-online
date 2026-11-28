@@ -11,9 +11,9 @@ use std::collections::BTreeMap;
 
 use rb_game_room::zone::{AvatarRecord, PkRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
-    self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource, MAIL_TITLE_REF,
-    LedgerEntryDto, LedgerKind, LoadoutDto, MailClaimDto, MailDto, MarketOpDto, PkKillDto, Place,
-    RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto,
+    self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
+    LedgerEntryDto, LedgerKind, LoadoutDto, MAIL_TITLE_REF, MailClaimDto, MailDto, MarketOpDto,
+    PkKillDto, Place, RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::BaseSlot;

@@ -62,6 +62,7 @@ async fn a_day_of_ledger_rows_rolls_up_by_reason() {
                 class: "warden",
                 tunic: "tunic_brick",
                 hair: "hair_ink",
+                seasonal: false,
             },
         )
         .await

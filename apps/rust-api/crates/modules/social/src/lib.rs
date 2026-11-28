@@ -134,6 +134,18 @@ impl SocialMembershipProvider {
         Ok(())
     }
 
+    /// Closes the house cup of `season` (P26): see [`app::SocialStore::close_cup`].
+    pub async fn close_cup(
+        &self,
+        tx: &mut rb_kernel_db::Tx<'_>,
+        season: u16,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Option<app::CupClose>, AppError> {
+        let season =
+            i16::try_from(season).map_err(|_| AppError::internal("season out of range"))?;
+        Ok(self.store.close_cup(tx, season, now).await?)
+    }
+
     /// House cup points no character earned (a won war, §15.7), once per `source`.
     pub async fn award_cup(
         &self,
