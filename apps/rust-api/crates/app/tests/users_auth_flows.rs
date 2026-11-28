@@ -1,6 +1,7 @@
 //! Auth flows on the booted app: memory drivers, a migrated Postgres named by
 //! `TEST_DATABASE_URL` (the test is skipped without it). Mail and SMS are the log drivers, so the
-//! code is read from the log; the outbox rows are read with `psql`.
+//! code is read from the log; the outbox rows are read with sqlx, so no Postgres
+//! client tools are needed.
 //!
 //! One test function: the log subscriber is process-wide.
 
@@ -15,6 +16,8 @@ use std::time::Duration;
 use rb_app::{Role, run};
 use rb_kernel_config::{Config, Vars};
 use serde_json::{Value, json};
+use sqlx::postgres::{PgConnection, PgRow};
+use sqlx::{Connection, Row, ValueRef};
 
 #[derive(Clone, Default)]
 struct Logs(Arc<Mutex<Vec<u8>>>);
@@ -308,17 +311,44 @@ async fn call(
     .unwrap()
 }
 
-fn psql(db: &str, sql: &str) -> String {
-    let out = Command::new("psql")
-        .args([db, "-At", "-c", sql])
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "psql {sql}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+/// Runs `sql` and returns the rows as `psql -At` prints them: columns joined by `|`, rows by
+/// newlines, NULL as empty. The simple query protocol answers in text, so no type is decoded.
+fn query(db: &str, sql: &str) -> String {
+    // Some callers are sync closures inside the test's runtime: query on a thread of its own.
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            rt.block_on(async {
+                let mut conn = PgConnection::connect(db).await.unwrap();
+                let rows = sqlx::raw_sql(sql)
+                    .fetch_all(&mut conn)
+                    .await
+                    .unwrap_or_else(|e| panic!("{sql}: {e}"));
+                conn.close().await.unwrap();
+                let text = |row: &PgRow, i: usize| {
+                    let v = row.try_get_raw(i).unwrap();
+                    match v.is_null() {
+                        true => String::new(),
+                        false => v.as_str().unwrap().to_owned(),
+                    }
+                };
+                rows.iter()
+                    .map(|r| {
+                        (0..r.len())
+                            .map(|i| text(r, i))
+                            .collect::<Vec<_>>()
+                            .join("|")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+        })
+        .join()
+        .unwrap()
+    })
 }
 
 /// The six digits of the last mail or SMS to `to` in the log.
@@ -463,7 +493,7 @@ async fn email_otp_sign_up_and_refresh(port: u16, db: &str, logs: &Logs) {
     let user_id = s["user"]["id"].as_str().unwrap().to_owned();
 
     // Signed up and onboarded events are in the outbox.
-    let n = psql(
+    let n = query(
         db,
         &format!(
             "SELECT count(*) FROM outbox_events WHERE topic='auth.signedUp' AND payload::text LIKE '%{user_id}%'"
@@ -618,7 +648,7 @@ async fn sign_out_flows(port: u16, db: &str, logs: &Logs) {
             .status,
         200
     );
-    let n = psql(
+    let n = query(
         db,
         "SELECT count(*) FROM outbox_events WHERE topic='auth.signedOut'",
     );
@@ -632,7 +662,7 @@ async fn sign_out_flows(port: u16, db: &str, logs: &Logs) {
             .status,
         401
     );
-    let n = psql(
+    let n = query(
         db,
         "SELECT count(*) FROM outbox_events WHERE topic='auth.signedOutEverywhere'",
     );
@@ -685,7 +715,7 @@ async fn until(what: &str, mut cond: impl FnMut() -> bool) {
 }
 
 fn outbox(db: &str, topic: &str, user_id: &str) -> Vec<Value> {
-    psql(
+    query(
         db,
         &format!("SELECT payload::text FROM outbox_events WHERE topic='{topic}' AND payload->>'userId'='{user_id}' ORDER BY created_at"),
     )
@@ -740,7 +770,7 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
     // The build job runs against the fake S3: READY with a 7 day expiry, the archive at
     // exports/<userId>/<exportId>.zip, and the data-export-ready mail.
     until("export ready", || {
-        psql(
+        query(
             db,
             &format!("SELECT status FROM data_exports WHERE id='{export_id}'"),
         ) == "READY"
@@ -748,14 +778,14 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
     .await;
     let key = format!("exports/{user_id}/{export_id}.zip");
     assert_eq!(
-        psql(
+        query(
             db,
             &format!("SELECT storage_key FROM data_exports WHERE id='{export_id}'")
         ),
         key
     );
     assert_eq!(
-        psql(
+        query(
             db,
             &format!(
                 "SELECT round(extract(epoch FROM (expires_at - ready_at))/86400) FROM data_exports WHERE id='{export_id}'"
@@ -806,7 +836,7 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
     assert_eq!(latest.body["dataExport"]["status"], "READY");
 
     // users.export-expiry: past expires_at the file goes and the row is EXPIRED, key cleared.
-    psql(
+    query(
         db,
         &format!(
             "UPDATE data_exports SET expires_at = now() - interval '1 hour' WHERE id='{export_id}'"
@@ -821,14 +851,14 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
         .await
         .unwrap();
     until("export expired", || {
-        psql(
+        query(
             db,
             &format!("SELECT status FROM data_exports WHERE id='{export_id}'"),
         ) == "EXPIRED"
     })
     .await;
     assert_eq!(
-        psql(
+        query(
             db,
             &format!("SELECT coalesce(storage_key,'') FROM data_exports WHERE id='{export_id}'")
         ),
@@ -854,7 +884,7 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
         vec![json!({ "userId": user_id })]
     );
     assert_eq!(
-        psql(
+        query(
             db,
             &format!("SELECT status FROM users WHERE id='{user_id}'")
         ),
@@ -872,7 +902,7 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
         .unwrap();
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert_eq!(
-        psql(
+        query(
             db,
             &format!("SELECT purged_at IS NULL FROM users WHERE id='{user_id}'")
         ),
@@ -933,7 +963,7 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
         .unwrap()
         .to_owned();
     assert_eq!(
-        psql(
+        query(
             db,
             &format!(
                 "SELECT status || ' ' || (deleted_at IS NULL) || ' ' || (purge_after IS NULL) FROM users WHERE id='{user_id}'"
@@ -974,7 +1004,7 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
     // Delete again, make it overdue: the purge job tombstones and publishes users.purged.
     let r = call(port, "POST", "/v1/me/deletion", Some(&t2), Some(json!({}))).await;
     assert_eq!(r.status, 200, "{:?}", r.body);
-    psql(
+    query(
         db,
         &format!("UPDATE users SET purge_after = now() - interval '2 hours' WHERE id='{user_id}'"),
     );
@@ -988,7 +1018,7 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
         .await
         .unwrap();
     until("purged", || {
-        psql(
+        query(
             db,
             &format!("SELECT purged_at IS NOT NULL FROM users WHERE id='{user_id}'"),
         ) == "t"
@@ -999,14 +1029,14 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
         vec![json!({ "userId": user_id })]
     );
     assert_eq!(
-        psql(
+        query(
             db,
             &format!("SELECT count(*) FROM data_exports WHERE user_id='{user_id}'")
         ),
         "0"
     );
     assert_eq!(
-        psql(
+        query(
             db,
             &format!(
                 "SELECT count(*) FROM sessions WHERE user_id='{user_id}' AND revoked_at IS NULL"
@@ -1028,7 +1058,7 @@ async fn lifecycle_events_and_jobs(port: u16, db: &str, logs: &Logs, cfg: &Confi
 
     // Relay delivers the rows to the subscribers.
     until("relayed", || {
-        psql(db, &format!("SELECT count(*) FROM outbox_events WHERE payload->>'userId'='{user_id}' AND relayed_at IS NULL")) == "0"
+        query(db, &format!("SELECT count(*) FROM outbox_events WHERE payload->>'userId'='{user_id}' AND relayed_at IS NULL")) == "0"
     })
     .await;
     rig.relay.shutdown(Duration::from_secs(1)).await;
@@ -1079,7 +1109,7 @@ async fn identity_unlink_and_apple_revoke(port: u16, db: &str, logs: &Logs) {
 
     // an Apple identity with a stored grant
     let apple_id = uuid();
-    psql(
+    query(
         db,
         &format!(
             "INSERT INTO identities (id, user_id, provider, provider_user_id, email, email_verified, refresh_token_enc, client_id, created_at, updated_at) \
@@ -1107,7 +1137,7 @@ async fn identity_unlink_and_apple_revoke(port: u16, db: &str, logs: &Logs) {
     .await;
     assert_eq!(r.status, 200, "{:?}", r.body);
     assert_eq!(
-        psql(
+        query(
             db,
             &format!("SELECT count(*) FROM identities WHERE id='{apple_id}'")
         ),
@@ -1123,7 +1153,7 @@ async fn identity_unlink_and_apple_revoke(port: u16, db: &str, logs: &Logs) {
     .await;
     assert_eq!(r.status, 200, "{:?}", r.body);
     assert_eq!(
-        psql(
+        query(
             db,
             &format!("SELECT coalesce(phone,'') || '|' || email FROM users WHERE id='{user_id}'")
         ),
@@ -1373,7 +1403,7 @@ async fn oauth_sign_in_and_link(port: u16, db: &str, logs: &Logs) {
     assert_eq!(r.body["session"]["isNewUser"], true);
     let g_user = r.body["session"]["user"]["id"].as_str().unwrap().to_owned();
     assert_eq!(
-        psql(
+        query(
             db,
             &format!(
                 "SELECT count(*) FROM outbox_events WHERE topic='auth.signedUp' AND payload::text LIKE '%{g_user}%'"
@@ -1410,7 +1440,7 @@ async fn oauth_sign_in_and_link(port: u16, db: &str, logs: &Logs) {
     assert_eq!(r.body["session"]["isNewUser"], false);
     assert_eq!(r.body["session"]["user"]["id"], owner.as_str());
     assert_eq!(
-        psql(
+        query(
             db,
             &format!(
                 "SELECT count(*) FROM identities WHERE user_id='{owner}' AND provider='GOOGLE'"
@@ -1474,7 +1504,7 @@ async fn oauth_sign_in_and_link(port: u16, db: &str, logs: &Logs) {
     assert_eq!(r.status, 200, "{:?}", r.body);
     assert_eq!(r.body["session"]["isNewUser"], true);
     let a_user = r.body["session"]["user"]["id"].as_str().unwrap().to_owned();
-    let grant = psql(
+    let grant = query(
         db,
         &format!(
             "SELECT client_id || '|' || (refresh_token_enc <> '')::text FROM identities WHERE user_id='{a_user}' AND provider='APPLE'"

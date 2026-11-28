@@ -230,6 +230,8 @@ mod tests {
             "requestPhoneOtp",
             "revokeSession",
             "signInWithApple",
+            // Always routed; 404 unless `AUTH_EMAIL_BYPASS` (temporary).
+            "signInWithEmailBypass",
             "signInWithFacebook",
             "signInWithGoogle",
             "signOut",

@@ -27,6 +27,7 @@ use rb_sim_world::rpg::stats::stat_points_earned;
 use rb_sim_world::zone::systems::loot::DropPayload;
 use rb_sim_world::zone::systems::quests::{QuestLog, QuestOp, QuestSlot};
 use rb_sim_world::zone::systems::skills::{CastRequest, Tonic};
+use rb_sim_world::zone::systems::stakes;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{
     InputFrame, MonsterRef, NONE, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneWorld,
@@ -99,15 +100,10 @@ impl Play {
         };
         let mut w = ZoneWorld::new(cfg, db(), terrain).unwrap();
         w.set_zone(zone);
-        // 20:00 UTC of some day: the night watch of chapter 1 is open.
-        let day_ms = 86_400_000;
-        let t = (20_000..)
-            .map(|d: u64| d * day_ms)
-            .find(|t| {
-                let h = rb_sim_world::zone::systems::stakes::world_hour(*t) as u8;
-                h >= 18
-            })
-            .unwrap_or(20_000 * day_ms);
+        // World hour 18: the night watch of chapter 1 is open. A world day is 2 h (M15), so
+        // every UTC midnight starts one.
+        let t = 20_000 * 86_400_000 + 18 * (stakes::DAY_SECONDS * 1000 / 24);
+        assert_eq!(stakes::world_hour(t) as u8, 18);
         w.set_clock(t);
         let cid = ClassId(db().classes.find(class).unwrap() as u16);
         let mut uid = 1;

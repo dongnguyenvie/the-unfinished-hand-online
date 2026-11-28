@@ -406,6 +406,11 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   Postgres; batched items upsert (`UNNEST`) keeps it to ~6 statements per save.
 - The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
   counts `zone_save_deferred_total`; a defer of more than 5 s is a warn.
+- A full effect queue loses no save. Filling a record moves the rows that travel once (ledger, market, mail
+  claims, gold flows, kills, cup points) out of the room, so the shard holds a refused record until it is sent and
+  sends no other zone effect before it (counted in `zone_save_deferred_total`). A closed room stays on its shard
+  until its effects are out. At shutdown the shard waits for the queue; without a pooled record the room goes back
+  with its saves still queued and the side runtime writes them.
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
   one transaction, so an item can never be in both or neither. Both rows are locked in id order; a stale epoch on
   either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing
@@ -1226,7 +1231,7 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   content author places them at fixed coordinates on open ground of the world seed, clear of safe sites. The spot
   system (`zone/systems/spots.rs`, part of the spawner step of §8.3) keeps `packs` packs of the spot's level range
   filled while an avatar is within 60 units; a pack's respawn time starts when it is cleared. Idle packs are removed
-  once nobody is within 82 units. `night` spots fill only after dark. The map mark is not built (P29 skipped it). Spots with fixed
+  once nobody is within 82 units. `night` spots fill only after dark. The web client's zone map marks them. Spots with fixed
   respawns are what makes the "go to the spot for your level" loop.
 - Contested spots: personal loot (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
   spot density scales with the parties in it (× 1 + 0.5 per extra party, cap × 3). Each channel has its own spots, and
@@ -1926,7 +1931,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P26** | Seasons: realm checks in placement, party, trade and market; seasonal character creation; season journey; `season.merge` job; ladder freeze and rewards by mail | `crates/modules/{characters,zones,social}`, `bins/worker`, content | P21, P25 | opus / high |
 | **P27** | PK system: modes, `can_damage`, aggressor flags, PK points and decay, name colours, safe/war/pve areas, death penalties, guards, jail zone, penance quests, vendettas, duels (done) | `zone/systems/pvp.rs`, content (`zones.json` policies, jail, guards), `rb_mod_characters` (`pk_kills`, `pk_vendettas`) | P12, P15 | opus / high |
 | **P28** | House wars and territory (event, score aggregation, ownership), house cup, arena modes through matchmaking + ratings | `zone/systems/quests/events.rs`, `rb_mod_matchmaking` mode tables (all five, CLAUDE.md), `rb_mod_zones`, worker job | P13, P23, P27 | sonnet / high |
-| **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` (done except spot marks; ladders and the tier statue came with P25) | P11, P17, P19, P21, UI task | sonnet / medium |
+| **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` (done; spot marks came with the P29 follow-ups, ladders and the tier statue with P25) | P11, P17, P19, P21, UI task | sonnet / medium |
 | **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` (done) | P14, P27, UI task | sonnet / medium |
 | **P31** | Anti-cheat and ops: per-action buckets, rejection metrics, worker hourly stats and flags, admin list of flagged characters, GM commands (teleport, give by mail, mute, kick) with audit | `zone/systems/*` checks, `crates/modules/{characters,admin}`, `bins/worker` | P9, P20, P21 | sonnet / medium |
 | **T1** | Test tickets: zone sim alloc test, rules parity, quest validator fuzz, save fencing tests (stale, reorder, crash, handoff apply), market and mail settlement under crash and replay, season merge, transfer end-to-end on the local stack | tests only | P12, P15, P21, P26 | sonnet / high |

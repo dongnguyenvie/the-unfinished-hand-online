@@ -19,6 +19,7 @@ import { loadContentText } from '../../shared/i18n/content-text';
 import { errorLine, normalizeEmail } from '../match/email-sign-in';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
+import { ZoneMap } from './zone-map';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
 import { MmoApi, type CharacterSummary } from './mmo-api';
@@ -72,6 +73,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const characters = signal<CharacterSummary[]>([]);
   const dead = signal(false);
   const menuOpen = signal(false);
+  const mapOpen = signal(false);
+  let zoneKey = '';
   const settingsOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
 
@@ -201,6 +204,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       onFatal: showFatal,
     });
     Object.assign(window, { __mmo: { zone: zoneHandle } });
+    zoneKey = ticket.zone.key;
+    mapOpen.value = false;
     showToast(ticket.zone.name, '', 2.5);
     requestAnimationFrame(() => zoneHandle?.layout());
   };
@@ -272,7 +277,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     useSlot: (i) => zoneHandle?.useSlot(i),
     menu: (id) => {
       if (id === 'menu') menuOpen.value = !menuOpen.value;
-      else showToast(t(id === 'map' ? 'hud.map' : 'mmo.menu.notReady'), t('mmo.menu.comingSoon'), 2);
+      else if (id === 'map') mapOpen.value = !mapOpen.value;
+      else showToast(t('mmo.menu.notReady'), t('mmo.menu.comingSoon'), 2);
     },
   };
 
@@ -300,6 +306,14 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               : undefined
           }
         />
+        {mapOpen.value && zoneHandle && (
+          <ZoneMap
+            zoneKey={zoneKey}
+            hero={zoneHandle.where()}
+            content={content}
+            onClose={() => (mapOpen.value = false)}
+          />
+        )}
         {s && <SocialOverlays s={s} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}

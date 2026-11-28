@@ -1,6 +1,9 @@
 //! The shard loop (§5.4). Allocation-free after `Shard::new` (D1): rooms live in a `Vec` with
 //! `max_rooms` capacity, effects that could not be sent wait in a fixed retry array. Match rooms
 //! and zone rooms share the loop through `RoomSlot` (mmo.md M1).
+//!
+//! A zone effect is never dropped for want of room in the effect queue: it stays in its room, and
+//! a save already written into a record is held by the shard (`Saves::held`) until it is sent.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -60,6 +63,12 @@ impl Out {
         }
     }
 
+    /// What must not be lost (a zone save, a zone room's effects, the room itself) waits for as
+    /// long as the side runtime holds the other end of the queue.
+    fn send_kept(&self, e: Effect) {
+        let _ = self.effects.send(e);
+    }
+
     /// The exit path may wait (bounded) for the side runtime.
     fn send_blocking(&self, e: Effect) {
         let _ = self
@@ -78,10 +87,15 @@ impl Out {
     }
 }
 
-/// The shard's side of the save pool: one record held back when the queue was full.
+/// The shard's side of the save pool.
 struct Saves {
     pipe: Option<SavePipe>,
+    /// A pooled record that was not needed.
     spare: Option<Box<AvatarRecord>>,
+    /// A written `ZoneSave` the effect queue had no room for. `write_save` moved the room's
+    /// ledger, market, mail, gold, kill and cup rows into it, so it is the only copy: it is
+    /// kept until sent, and no other zone effect goes out before it.
+    held: Option<Effect>,
 }
 
 impl Saves {
@@ -131,6 +145,7 @@ impl Shard {
         let saves = Saves {
             pipe: cfg.saves.take(),
             spare: None,
+            held: None,
         };
         Self {
             rooms: Vec::with_capacity(max),
@@ -164,6 +179,7 @@ impl Shard {
                 break;
             }
             self.out.flush_retry();
+            send_held(&mut self.out, &mut self.saves, &mut self.metrics);
             self.run_rooms();
             if self.draining && self.rooms.is_empty() {
                 break;
@@ -183,7 +199,8 @@ impl Shard {
             }
 
             let mut next = now + IDLE_WAKE_US;
-            for r in &self.rooms {
+            // A closed room only waits to send what it has left: the idle wake retries it.
+            for r in self.rooms.iter().filter(|r| !r.closed()) {
                 next = next.min(r.next_deadline_us());
             }
             next = next.min(next_swap);
@@ -321,7 +338,10 @@ impl Shard {
             let now = self.clock.now_us();
             let unix_ms = self.clock.unix_ms();
             let mut n = 0;
-            while n < self.cfg.max_catch_up && self.rooms[i].next_deadline_us() <= now {
+            while !self.rooms[i].closed()
+                && n < self.cfg.max_catch_up
+                && self.rooms[i].next_deadline_us() <= now
+            {
                 n += 1;
                 let deadline = self.rooms[i].next_deadline_us();
                 ShardMetrics::rec(&mut self.metrics.lateness_us, now - deadline);
@@ -372,14 +392,20 @@ impl Shard {
             }
             // D5: still behind after the catch-up budget: skip ahead.
             let deadline = self.rooms[i].next_deadline_us();
-            if n == self.cfg.max_catch_up && deadline <= now {
+            if !self.rooms[i].closed() && n == self.cfg.max_catch_up && deadline <= now {
                 let hz = u64::from(self.rooms[i].timeline().hz());
                 let skipped = ((now - deadline) * hz / 1_000_000).max(1) as u32;
                 self.rooms[i].timeline().shift(skipped);
                 self.metrics.c.ticks_dropped += u64::from(skipped);
             }
             self.forward(i);
-            if self.rooms[i].closed() {
+            // A closed zone room stays until its effects are out: its `ZoneClosed` makes the
+            // side runtime forget the characters, so no save may follow it.
+            let unsent = match &self.rooms[i] {
+                RoomSlot::Zone(z) => z.peek_effect().is_some() || self.saves.held.is_some(),
+                RoomSlot::Match(_) => false,
+            };
+            if self.rooms[i].closed() && !unsent {
                 let room = self.rooms.swap_remove(i);
                 self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
                 self.out.send(closed(shard, room));
@@ -407,6 +433,11 @@ impl Shard {
                 });
             }
             RoomSlot::Zone(mut room) => {
+                // Before `ZoneFailed`, which makes the side runtime forget the characters.
+                if let Some(save) = self.saves.held.take() {
+                    self.out.send_kept(save);
+                    self.metrics.c.zone_saves += 1;
+                }
                 self.out.zone_retired(&mut room);
                 let instance = room.instance_id();
                 let tick = room.tick();
@@ -474,6 +505,10 @@ impl Shard {
     /// sessions and records are handed back.
     fn shutdown_rooms(&mut self) {
         let shard = self.cfg.index;
+        if let Some(save) = self.saves.held.take() {
+            self.out.send_kept(save);
+            self.metrics.c.zone_saves += 1;
+        }
         while let Some(room) = self.rooms.pop() {
             self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
             match room {
@@ -498,26 +533,26 @@ impl Shard {
                     let instance = z.instance_id();
                     while let Some(&effect) = z.peek_effect() {
                         if let ZoneEffect::Save(ticket) = effect {
-                            // A drain save may wait for a pooled record; without one it is lost
-                            // (counted) and the last periodic save stands.
-                            match self.saves.take_blocking() {
-                                Some(mut record) => {
-                                    if z.write_save(&ticket, &mut record) {
-                                        self.metrics.c.zone_saves += 1;
-                                        self.out.send_blocking(Effect::ZoneSave {
-                                            shard,
-                                            instance,
-                                            ticket,
-                                            record,
-                                        });
-                                    } else {
-                                        self.saves.spare = Some(record);
-                                    }
-                                }
-                                None => self.metrics.c.zone_save_deferred += 1,
+                            // A drain save may wait for a pooled record. Without one, this
+                            // save and what follows stay in the room, which goes back with
+                            // them: the side runtime writes them.
+                            let Some(mut record) = self.saves.take_blocking() else {
+                                self.metrics.c.zone_save_deferred += 1;
+                                break;
+                            };
+                            if z.write_save(&ticket, &mut record) {
+                                self.metrics.c.zone_saves += 1;
+                                self.out.send_kept(Effect::ZoneSave {
+                                    shard,
+                                    instance,
+                                    ticket,
+                                    record,
+                                });
+                            } else {
+                                self.saves.spare = Some(record);
                             }
                         } else {
-                            self.out.send_blocking(Effect::Zone {
+                            self.out.send_kept(Effect::Zone {
                                 shard,
                                 instance,
                                 effect,
@@ -531,8 +566,7 @@ impl Shard {
                             Retired::Record(rec) => Effect::DropRecord(rec),
                         });
                     }
-                    self.out
-                        .send_blocking(Effect::ZoneClosed { shard, room: z });
+                    self.out.send_kept(Effect::ZoneClosed { shard, room: z });
                 }
             }
         }
@@ -557,8 +591,26 @@ fn closed(shard: u16, room: RoomSlot) -> Effect {
     }
 }
 
-/// A zone room's effects. A save takes a record from the pool (mmo.md §4.4): with none, or a
-/// full effect queue, it stays at the front of the room's queue for the next loop.
+/// Sends the held save; false while the queue is still full.
+fn send_held(out: &mut Out, saves: &mut Saves, metrics: &mut ShardMetrics) -> bool {
+    let Some(e) = saves.held.take() else {
+        return true;
+    };
+    match out.effects.try_send(e) {
+        Ok(()) => {
+            metrics.c.zone_saves += 1;
+            true
+        }
+        Err(TrySendError::Full(e) | TrySendError::Disconnected(e)) => {
+            saves.held = Some(e);
+            false
+        }
+    }
+}
+
+/// A zone room's effects, in order. A save takes a record from the pool (mmo.md §4.4): with
+/// none it stays at the front of the room's queue for the next loop. With a full effect queue
+/// a written save is held by the shard, and any other effect stays in the room.
 fn forward_zone(
     shard: u16,
     z: &mut ZoneRoom,
@@ -566,6 +618,9 @@ fn forward_zone(
     saves: &mut Saves,
     metrics: &mut ShardMetrics,
 ) {
+    if !send_held(out, saves, metrics) {
+        return;
+    }
     let instance = z.instance_id();
     while let Some(&effect) = z.peek_effect() {
         let e = match effect {
@@ -600,8 +655,11 @@ fn forward_zone(
                 z.effect_sent();
             }
             Err(TrySendError::Full(e) | TrySendError::Disconnected(e)) => {
-                if let Effect::ZoneSave { record, .. } = e {
-                    saves.spare = Some(record);
+                if matches!(e, Effect::ZoneSave { .. }) {
+                    // The room is done with it: the held effect is the save now.
+                    saves.held = Some(e);
+                    metrics.c.zone_save_deferred += 1;
+                    z.effect_sent();
                 }
                 return;
             }

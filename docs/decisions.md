@@ -31,6 +31,22 @@ What was built and what is left is [mmo.md §14.8](specs/mmo.md); these are the 
 - **Content format 12, zone wire …0008, quest code 25.** `ZONE_RULES_VERSION` stays: avatar prediction did not
   change.
 
+## Broken tests on main, and zone saves under a full effect queue
+
+- **The shard holds a refused save instead of rebuilding it.** `ZoneRoom::write_save` clears the once-only rows, and
+  the shard used to put the record back in the pool when the queue refused it, so the rows were gone (gold, items).
+  Clearing them only after the send was not enough: market and mail rows left in the sim have nowhere to go when an
+  avatar leaves while its record is still full. So the written record is the retry (mmo.md §4.4).
+- **Shutdown has no time limit on saves, zone effects or zone rooms** (it was 2 s, then dropped). The side runtime
+  reads while the shard threads are joined. A side runtime that stops reading now holds the node until it is killed.
+- **Not covered:** a room's own effect list (512) still has to have room for the `Drain` saves of `abort`, and a
+  panicked room is dropped with its queued saves, as before.
+- **`story_chapter1` set the clock by search** for world hour 18 at UTC midnights, where the world hour is always 0
+  (a world day is 2 h). It ended only when the multiplication overflowed: a panic in debug builds, minutes of
+  spinning and then a clock near 1970 in release. It now computes the time.
+- **`users_auth_flows` reads rows with sqlx**, not the `psql` program.
+- **Ring 1 needs level 10** (P18), so the gate test's character has it.
+
 ## MMO phase P24: world tiers, dungeon keys, world bosses, boss lairs
 
 What was built and what is left is [mmo.md §14.7](specs/mmo.md); these are the reasons.
