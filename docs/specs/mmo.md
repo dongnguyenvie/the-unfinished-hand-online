@@ -12,7 +12,7 @@
 Contents: §0 scope and numbers · §1 decisions · §2 big picture · §3 accounts and auth · §4 characters and
 persistence · §5 world layout · §6 zone rooms on rooms/shards · §7 zone transfer · §8 zone sim and the rules port ·
 §9 zone netcode · §10 interest management · §11 chat, party, guild, faction · §12 quest engine and dialogue ·
-§13 progression, loot and economy · §14 endgame: dungeons, rifts, bosses, tiers, seasons · §15 PvP and PK · §16 saves and anti-cheat · §17 client · §18 ops, config, notices · §19 phase plan · §20 open questions.
+§13 progression, loot and economy · §14 endgame: dungeons, rifts, bosses, tiers, seasons · §15 PvP and PK · §16 saves and anti-cheat · §17 client · §18 ops, config, notices · §19 phase plan · §20 owner answers.
 
 ---
 
@@ -1413,21 +1413,18 @@ and progression (P15–P18), items and economy (P19–P22), PK (P27, P28), UI (P
 
 ---
 
-## 20. Open questions (owner)
+## 20. Owner answers (2026-11-28)
 
-1. **Cyborg class**: it starts at level 99 with everything maxed. Keep it out of the MMO, make it an end-game
-   unlock, or rebalance it to start at 1? (This spec assumes: not creatable at launch.)
-2. Academy houses: count (4 assumed), names, crests, and whether a guild must declare a house (story task).
-3. Account-wide stash across characters stays (M8 assumes yes).
-4. Free-kill against Peace players at all? The table allows it with +2 points; a softer server could make Peace
-   untouchable outside war zones.
-5. PK item drops: confirm public drops for red names (§15.5) — the harshest rule here, and the one players feel most.
-6. Regions: one region at launch (zones and their channels all in one region), or per-region worlds?
-7. Monetisation (cosmetics only?) is not designed; nothing here assumes it.
-8. AFK meditation (§13.2): leave it off, or turn it on for alts? It is the closest thing to classic offline training
-   this spec allows; full offline grinding is not designed.
-9. Upgrade failure (§13.6): this spec never destroys an item (a failure at +7 and above drops one level). Classic
-   servers can destroy items on failure; confirm the softer rule.
-10. Season length (≈ 3 months assumed) and whether seasonal characters may trade with eternal ones (M16 says no).
-11. Market tax 8 % and listing fee 2 % are starting values for the sink target (§13.8); the owner may want them
-    higher on a server with heavy gold farming.
+The owner accepted every recommendation:
+
+1. **Cyborg class**: not creatable at launch; later an end-game unlock.
+2. **Academy houses**: the three studios of story A (Sepia, Graphite, Chalk); names and crests come from the story.
+3. **Account-wide stash**: yes (M8).
+4. **Free-kill against Peace players**: not allowed outside war zones; Peace players are untouchable elsewhere.
+5. **PK item drops**: red names drop items publicly on death (§15.5).
+6. **Regions**: one region at launch.
+7. **Monetisation**: cosmetics only, if any; not designed yet.
+8. **AFK meditation**: off.
+9. **Upgrade failure**: never destroys an item; a failure at +7 and above drops one level.
+10. **Seasons**: about 3 months; seasonal characters cannot trade with eternal ones (M16).
+11. **Market**: 8 % tax and 2 % listing fee as starting values.
