@@ -460,7 +460,7 @@ fn open_spills_pile_up_in_the_saved_zone_state_until_spill_night() {
 }
 
 /// The overworld circles P23's events and quests stand on.
-const AREAS: [&str; 15] = [
+const AREAS: [&str; 16] = [
     "front_hall",
     "ink_post",
     "long_gallery_door",
@@ -469,6 +469,7 @@ const AREAS: [&str; 15] = [
     "town_plaza",
     "life_room",
     "lark_gilt_field",
+    "spill_basin",
     "lark_sweep_green",
     "lark_barrows",
     "odette_spill_mouth",
@@ -520,6 +521,27 @@ fn the_deep_cellar_raid_has_a_dungeon_site_to_stand_on() {
 
 // ---------------------------------------------------------------------------------------------
 // Boss phases
+
+#[test]
+fn the_inkwell_warns_twenty_minutes_ahead_and_rises_in_the_basin_at_its_window() {
+    // Every 240 minutes from minute 120; the clock is the room's world clock (the debug kit moves it).
+    let start = midnight() + 120 * MIN_MS;
+    // The whole zone: the basin is a site somewhere in it.
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, -1);
+    let mut h = H::over(db(), terrain, zone("larkmeadow"), midnight());
+    // A jump straight to the warning minute: the minute that carries the warning is landed on.
+    h.jump_to(start - 20 * MIN_MS + 5_000);
+    assert!(
+        h.notes.iter().any(|n| n.1 == 24),
+        "the 20 minute warning: {:?}",
+        h.notes
+    );
+    assert!(!h.running("the_inkwell"));
+    assert_eq!(h.alive(monster("inkwell")), 0);
+    h.jump_to(start + 5_000);
+    assert!(h.running("the_inkwell"));
+    assert_eq!(h.alive(monster("inkwell")), 1, "the boss rose");
+}
 
 #[test]
 fn a_boss_changes_phase_as_its_health_falls() {

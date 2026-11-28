@@ -43,6 +43,7 @@ const OPS: &[&str] = &[
     "setQuest",
     "completeObjective",
     "teleport",
+    "teleportArea",
     "zone",
     "dungeon",
     "exitZone",

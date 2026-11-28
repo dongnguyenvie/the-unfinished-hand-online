@@ -108,6 +108,10 @@ pub enum DebugOp {
         x: f32,
         z: f32,
     },
+    /// Within this zone, to the centre of the named area (`content/areas.json`).
+    TeleportArea {
+        area: DebugName,
+    },
     /// To the overworld zone `(zx, zz)`: the room carries the avatar over.
     Zone {
         zx: i8,
@@ -246,6 +250,19 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
         }
         DebugOp::Teleport { x, z } => {
             if w.gm_teleport(a as u16, x, z) {
+                DebugOutcome::Done
+            } else {
+                DebugOutcome::Refused("no walkable point")
+            }
+        }
+        DebugOp::TeleportArea { area } => {
+            let Some(id) = w.db.areas.find(area.as_str()) else {
+                return DebugOutcome::Unknown("area");
+            };
+            let Some(placed) = quests::areas::get(w, id as u16).map(|p| (p.x, p.z)) else {
+                return DebugOutcome::Refused("area not in this zone");
+            };
+            if w.gm_teleport(a as u16, placed.0, placed.1) {
                 DebugOutcome::Done
             } else {
                 DebugOutcome::Refused("no walkable point")
