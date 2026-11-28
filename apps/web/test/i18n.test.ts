@@ -13,6 +13,15 @@ test('?lang= beats the saved choice, which beats English', () => {
   assert.equal(pickLang('?lang=xx', 'yy'), 'en');
 });
 
+test('with no saved choice the browser language is used, else English', () => {
+  assert.equal(pickLang('', null, ['vi-VN', 'en-US']), 'vi');
+  assert.equal(pickLang('', null, ['fr-FR', 'VI']), 'vi');
+  assert.equal(pickLang('', null, ['en-GB', 'vi']), 'en');
+  assert.equal(pickLang('', null, ['fr', 'de']), 'en');
+  assert.equal(pickLang('', 'en', ['vi-VN']), 'en');
+  assert.equal(pickLang('?lang=en', null, ['vi-VN']), 'en');
+});
+
 test('slots and plural forms', () => {
   const en = new Intl.PluralRules('en');
   const message = { one: '{count} foe', other: '{count} foes' };
