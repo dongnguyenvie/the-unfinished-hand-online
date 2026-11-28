@@ -16,7 +16,7 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    ai, avatar_fair, endgame, loot, progression, pvp, quests, rift, skills, specials, stakes,
+    ai, avatar_fair, endgame, loot, pets, progression, pvp, quests, rift, skills, specials, stakes,
     status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
@@ -525,7 +525,12 @@ pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
 
 /// `maul`: the basic monster attack on its target.
 pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
-    let a = w.monsters.ai[m].target as usize;
+    let ai = w.monsters.ai[m];
+    if ai.on_pet && ai.pet != 0 {
+        pets::maul(w, m, usize::from(ai.pet - 1));
+        return;
+    }
+    let a = ai.target as usize;
     if !avatar_fair(w, a) || w.avatars.life[a].invuln > 0.0 {
         return;
     }
@@ -877,6 +882,7 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
                 .value(u32::from(info.def.0)),
         );
         progression::grant_kill_xp(w, b, gained);
+        pets::on_kill(w, b, info.level);
         if clears {
             let mut e = quests::QuestEvent::new(quests::Ev::DungeonCleared, s, NONE);
             e.b = u16::from(w.cfg.world_tier);
@@ -914,6 +920,7 @@ pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16, flags: u8) {
     );
     vendors::wear_death(w, a);
     stakes::fall(w, a);
+    pets::owner_fell(w, a);
     forget_avatar(w, a as u16);
 }
 

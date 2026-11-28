@@ -7,6 +7,7 @@ import { Camera } from './vendor/gfx/camera.js';
 import { INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
 import './variety-archetypes.js';
+import './pet-archetypes.js';
 import { World } from './vendor/world/world.js';
 import { GearAtlas } from './gear/atlas';
 import './gear/gear-shader';

@@ -15,7 +15,9 @@ use crate::rpg::build::CharacterSheet;
 use crate::rpg::inventory::{
     EQUIP_SLOT_COUNT, EquipSlot, Inventory, InventoryError, equip_from_bag, slots_for,
 };
-use crate::rpg::mastery::{MasteryAlloc, MasteryError, can_allocate_mastery, mastery_valid};
+use crate::rpg::mastery::{
+    MasteryAlloc, MasteryError, can_allocate_mastery, mastery_valid, node_open_to,
+};
 use crate::rpg::stats::{Attributes, LEVEL_CAP, stat_points_earned, xp_to_next};
 use crate::rpg::tree::{
     BAR_SIZE, NodeIndex, Tree, TreeAllocation, TreeError, can_allocate, can_refund, locked_nodes,
@@ -211,6 +213,13 @@ pub fn reconcile(db: &ContentDb, sheet: &mut CharacterSheet) {
     } else {
         sheet.mastery_level.min(db.progression.mastery.cap)
     };
+    // Ranks on another class's board do not load.
+    let class = sheet.class_id;
+    for (i, r) in sheet.mastery.ranks.iter_mut().enumerate() {
+        if !node_open_to(db, i, class) {
+            *r = 0;
+        }
+    }
     if !mastery_valid(db, &sheet.mastery, sheet.mastery_level) {
         sheet.mastery = MasteryAlloc::new();
     }
@@ -453,6 +462,9 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
         }
         ProgressOp::SpendMastery { node } => {
             let sheet = &w.avatars.sheet[a];
+            if !node_open_to(w.db, node.index(), sheet.class_id) {
+                return Err(OpResult::Locked);
+            }
             can_allocate_mastery(w.db, &sheet.mastery, node, mastery_points(sheet)).map_err(
                 |e| match e {
                     MasteryError::NoSuchNode => OpResult::NothingThere,

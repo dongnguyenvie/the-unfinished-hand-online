@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// Bump when the layout changes, then `pnpm generate:contract`.
-pub const RENDER_CONTRACT_VERSION: u32 = 2;
+pub const RENDER_CONTRACT_VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct StructDesc {

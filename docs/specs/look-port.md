@@ -41,7 +41,8 @@ is a second export of `@repo/renderer-three`, beside the arena renderer.
 | `gfx/gl.js`, `renderer.js`, `camera.js`, `shaderlib.js`    | `…/vendor/gfx/`                                                              |
 | `gfx/glsl/{common,lighting,pencil,terrain}.js`             | `…/vendor/gfx/glsl/` (hatching, paper grain, ink outline, light)             |
 | `gfx/passes/{world,entities,fx,post,minimap}.js`           | `…/vendor/gfx/passes/` (`minimap.add` patched to write in place)             |
-| `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped)            |
+| `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped; humanoid kit 6, the Tamer's hat, satchel and lash, added in one marked branch) |
+| (none: brushwild-online's own)                             | `…/pencil/pet-archetypes.js`: the Tamer's four companions (`docs/content/variety.md`), drawn with the vendored shader library |
 | `gfx/worldTextures.js`                                     | `…/vendor/gfx/world-textures.js` (renamed for ls-lint)                       |
 | `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (dungeon generator dropped)                                |
 | `game/environment.ts`                                      | `packages/renderer-three/src/pencil/pencil-env.ts` (allocation-free)         |

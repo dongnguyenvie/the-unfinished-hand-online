@@ -20,6 +20,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Pencil look and HUD (`?world`)             | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                              |
 | Monster and boss silhouettes (`?bestiary`) | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`             |
 | Item meshes, icons, worn gear              | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`) |
+| Tamer companions                           | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)     |
 | Game content (data) and its compiler       | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen` |
 
 More rules: [apps/rust-api/CLAUDE.md](apps/rust-api/CLAUDE.md), [packages/engine/CLAUDE.md](packages/engine/CLAUDE.md).

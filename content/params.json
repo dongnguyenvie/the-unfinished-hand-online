@@ -277,5 +277,14 @@
   },
   {
     "id": "haste"
+  },
+  {
+    "id": "order"
+  },
+  {
+    "id": "solo"
+  },
+  {
+    "id": "revive"
   }
 ]

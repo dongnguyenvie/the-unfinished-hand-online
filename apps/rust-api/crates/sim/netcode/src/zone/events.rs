@@ -8,7 +8,9 @@ use rb_sim_world::zone::{NONE, ZoneEvent, ZoneEventKind, event_flags};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
-use crate::zone::entity::{MAX_AVATARS_U16, ZoneFrame, avatar_wire, monster_wire};
+use crate::zone::entity::{
+    MAX_AVATARS_U16, PET_IDS, ZoneFrame, avatar_wire, monster_wire, pet_wire,
+};
 use crate::zone::{MAX_EVENTS_PER_TICK, ZONE_EVENTS_MAX};
 
 pub const EVENT_BYTES: usize = 22;
@@ -68,6 +70,15 @@ fn monster(raw: u16) -> u16 {
         NO_WIRE
     } else {
         monster_wire(raw)
+    }
+}
+
+#[inline]
+fn pet(raw: u16) -> u16 {
+    if raw < PET_IDS {
+        pet_wire(raw)
+    } else {
+        NO_WIRE
     }
 }
 
@@ -209,6 +220,29 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
             }
         }
         K::HazardDropped => Scope::Skip,
+        // Tamer companions: `other` (`actor` for a mend) is the pet pool slot.
+        K::PetSummoned | K::PetFell => {
+            w.actor = avatar(e.actor);
+            w.other = pet(e.other);
+            Scope::Interest(w.actor, w.other)
+        }
+        K::PetHurt => {
+            w.actor = if e.flags & event_flags::FROM_MONSTER != 0 {
+                monster(e.actor)
+            } else {
+                avatar(e.actor)
+            };
+            w.other = pet(e.other);
+            Scope::Interest(w.actor, w.other)
+        }
+        K::PetMend => {
+            w.actor = pet(e.actor);
+            Scope::Interest(w.actor, NO_WIRE)
+        }
+        K::PetOrder => {
+            w.actor = avatar(e.actor);
+            Scope::Owner(e.actor)
+        }
     };
     (w, scope)
 }

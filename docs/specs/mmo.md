@@ -834,6 +834,15 @@ rift_state u8 (0 none, 1 waiting, 2 running, 3 guardian, 4 cleared, 5 cleared la
 own: `other` 1 in time, `value` the keystone it holds now, then the clear time in seconds). `ZONE_WIRE_FINGERPRINT`
 …0008.
 
+**As built (the Tamer, [variety.md](../content/variety.md)).** `ZKind::Pet` (6) is a tamer companion: wire ids
+2240..2624 (one block of three per avatar slot: avatar · 3 + roster entry), `EntityInfo` `def` its `pets.json` row,
+`level` the owner's level, `rank` its bond level, `value` the owner's wire id. The encoder always holds a client's own
+companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0 attack, 1 guard, 2 heel), run by
+`ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 32 bytes): `order u8 · slots u8 · 3 × (wire id u16
+(0xFFFF while down) · pet u16 (0xFFFF empty) · hp u8 · bond u8 · ready tick u32)`. Event kinds 42..=46: `PetSummoned`,
+`PetHurt` (`flags` `FROM_MONSTER` or `FROM_AVATAR` name the source), `PetFell`, `PetMend`, `PetOrder`; `other` (a
+mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (after item variety took …0009).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -869,12 +878,14 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
 
 **As built (P10, contract v2).**
 
-- Kinds `ZoneAvatar` 6, `ZoneMonster` 7, `ZoneNpc` 8, `ZoneDrop` 9, `ZoneMissile` 10, `ZoneArea` 11.
+- Kinds `ZoneAvatar` 6, `ZoneMonster` 7, `ZoneNpc` 8, `ZoneDrop` 9, `ZoneMissile` 10, `ZoneArea` 11, `ZonePet` 12
+  (a tamer companion, render contract 3).
   `FrameHeader.zone_offset` (was `reserved`) points at a `ZoneMeta` array, one entry per instance slot:
   `archetype` = def | level << 16 | rank << 24, `look`, `action` = action | (phase × 255) << 8 | status << 16,
   `state` = hp × 255 | flags << 16.
-- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 2 240) uses the wire id as the instance slot. The static
-  ranges are the wire id blocks: avatars 0..128, monsters 128..896, NPCs 896..960, drops 960..1984, hazards 1984..2240.
+- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 2 624) uses the wire id as the instance slot. The static
+  ranges are the wire id blocks: avatars 0..128, monsters 128..896, NPCs 896..960, drops 960..1984, hazards 1984..2240,
+  companions 2240..2624.
   `ZoneMissile` and `ZoneArea` both cover the hazard block, and the renderer draws an instance only when its
   `Meta.kind` is the range's kind.
 - Pose: x = zone x, y = −zone z, z = terrain height, rot = −yaw − π/2. The statics carry no walls (the terrain comes

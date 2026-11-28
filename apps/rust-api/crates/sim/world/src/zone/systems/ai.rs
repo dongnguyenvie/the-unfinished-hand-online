@@ -9,7 +9,7 @@ use rb_sim_math::{TAU, cos, exp, len2, sin, sqrt};
 use crate::rpg::rng_chance;
 use crate::zone::state::{AiState, NONE, THREAT_SLOTS};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
-use crate::zone::systems::{avatar_fair, combat, spawner, specials, status};
+use crate::zone::systems::{avatar_fair, combat, pets, spawner, specials, status};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, telegraph_shape};
 
 /// When the basic attack lands, as a fraction of its action (`HIT_AT`).
@@ -105,6 +105,9 @@ fn go_home(w: &mut ZoneWorld, m: usize) {
     let ai = &mut w.monsters.ai[m];
     ai.state = AiState::Home;
     ai.target = NONE;
+    ai.pet = 0;
+    ai.pet_threat = 0.0;
+    ai.on_pet = false;
     ai.action = false;
     ai.provoked = false;
     w.monsters.life[m].drop_stances();
@@ -398,17 +401,24 @@ fn step(w: &mut ZoneWorld, m: usize) {
             AiState::Chase => {
                 let target = pick_target(w, m);
                 w.monsters.ai[m].target = target;
+                // A tamer companion that drew more threat than the avatar is fought instead.
+                let pet = pets::monster_pet(w, m, target);
                 let p = w.monsters.pos[m];
                 let ai = w.monsters.ai[m];
                 let from_home = sqrt(len2(p.x - ai.hx, p.z - ai.hz));
-                if target == NONE || from_home > leash {
+                if (target == NONE && pet.is_none()) || from_home > leash {
                     go_home(w, m);
                 } else {
-                    let a = target as usize;
-                    let mv = w.avatars.mv[a];
-                    let (tx, tz) = (mv.x - p.x, mv.z - p.z);
+                    let (gx, gz, gr) = match pet {
+                        Some(at) => at,
+                        None => {
+                            let mv = w.avatars.mv[target as usize];
+                            (mv.x, mv.z, AVATAR_RADIUS)
+                        }
+                    };
+                    let (tx, tz) = (gx - p.x, gz - p.z);
                     let to_p = sqrt(len2(tx, tz));
-                    let reach = def.range + info.radius * 0.5 + AVATAR_RADIUS;
+                    let reach = def.range + info.radius * 0.5 + gr;
                     let (ux, uz) = if to_p > 1.0e-4 {
                         (tx / to_p, tz / to_p)
                     } else {
@@ -430,7 +440,12 @@ fn step(w: &mut ZoneWorld, m: usize) {
                     let below = sp.params.get(w.keys.p.below);
                     let l = w.monsters.life[m];
                     let below_ok = below.is_none_or(|b| l.hp < l.max_hp * b);
-                    if ai.scd <= 0.0 && to_p >= sp.min && to_p <= sp.max && below_ok {
+                    if pet.is_none()
+                        && ai.scd <= 0.0
+                        && to_p >= sp.min
+                        && to_p <= sp.max
+                        && below_ok
+                    {
                         w.monsters.ai[m].state = AiState::Special;
                         specials::begin(w, m, sp);
                         dx = 0.0;
@@ -443,6 +458,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                         ai.action_t = 0.0;
                         ai.action_dur = (def.attack_time * tele).max(0.05);
                         ai.struck = false;
+                        ai.on_pet = pet.is_some();
                         w.events.push(
                             ZoneEvent::new(ZoneEventKind::Telegraph, m as u16, target)
                                 .at(p.x, p.z)
@@ -454,8 +470,13 @@ fn step(w: &mut ZoneWorld, m: usize) {
             }
             AiState::Attack => {
                 let target = w.monsters.ai[m].target;
-                if target != NONE {
-                    let p = w.monsters.pos[m];
+                let p = w.monsters.pos[m];
+                let ai = w.monsters.ai[m];
+                if ai.on_pet && ai.pet != 0 {
+                    if let Some(x) = w.pets.get(usize::from(ai.pet - 1)) {
+                        face = Some((x.x - p.x, x.z - p.z, 9.0));
+                    }
+                } else if target != NONE {
                     let mv = w.avatars.mv[target as usize];
                     face = Some((mv.x - p.x, mv.z - p.z, 9.0));
                 }
@@ -540,7 +561,7 @@ fn idle(w: &mut ZoneWorld, m: usize, aggro: f32, speed: f32, dx: &mut f32, dz: &
     let info = w.monsters.info[m];
     // Provoked from range: chase whoever hit it.
     let ai = w.monsters.ai[m];
-    if ai.provoked && ai.target != NONE && can_fight(w, m, ai.target as usize) {
+    if ai.provoked && ((ai.target != NONE && can_fight(w, m, ai.target as usize)) || ai.pet != 0) {
         w.monsters.ai[m].state = AiState::Chase;
         return;
     }
