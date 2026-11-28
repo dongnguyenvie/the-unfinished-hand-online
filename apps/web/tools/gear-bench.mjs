@@ -1,6 +1,7 @@
 // `node apps/web/tools/gear-bench.mjs [options]`: the worn-gear GPU bench (docs/performance.md) in headless Chrome.
 // Needs `pnpm generate`. Variants run interleaved, `--runs` times each, every run in a fresh browser with no shader
-// disk cache; the table prints the median of each variant's run medians.
+// disk cache; the table prints the median of each variant's run medians, and each change from "before" also run by
+// run (the median of run i's ratio to the same run's "before"), which a GPU clock change between runs distorts less.
 //   --before=<ref>   the commit whose pencil renderer is "before" (default 14c3365, the last one without gear)
 //   --merged=<ref>   also measure the renderer of this commit (default 4e9b24c, gear raymarched); empty: skip
 //   --players=40,80  how many players are in view     --runs=5    --frames=240    --dpr=1
@@ -134,6 +135,8 @@ try {
         players,
         variant: VARIANTS[v].name,
         frame: median(walls),
+        // `per[0]` is "before": run i of each variant ran next to run i of it.
+        paired: median(walls.map((w, i) => w / per[0][i].wallMs.median)),
         range: [Math.min(...walls), Math.max(...walls)],
         gpu: median(list.map((x) => x.gpuMs.median)),
         traced,
@@ -149,14 +152,14 @@ try {
   console.log(`\n${results[0].renderer}; canvas ${results[0].canvas}; dpr ${dpr}; ${runs} runs × ${frames} frames`);
   console.log(`players on screen: ${[...new Set(results.map((r) => `${r.inView} of ${r.players}`))].join(', ')}\n`);
   console.log(
-    '| Players | Variant | Frame ms (run range) | vs before | GPU timer, vs before | Trace GPUTask ms | Compile ms: humanoid / gear_item / gear pass |',
+    '| Players | Variant | Frame ms (run range) | vs before | vs before, run by run | GPU timer, vs before | Trace GPUTask ms | Compile ms: humanoid / gear_item / gear pass |',
   );
-  console.log('|---|---|---|---|---|---|---|');
+  console.log('|---|---|---|---|---|---|---|---|');
   const change = (v, from) => `${v >= from ? '+' : ''}${(((v - from) / from) * 100).toFixed(0)} %`;
   for (const r of results) {
     const first = results.find((x) => x.players === r.players);
     console.log(
-      `| ${r.players} | ${r.variant} | ${ms(r.frame)} (${ms(r.range[0])}–${ms(r.range[1])}) | ${change(r.frame, first.frame)} | ${r.gpu ? change(r.gpu, first.gpu) : '–'} | ${ms(r.traced)} | ${ms(r.humanoid)} / ${ms(r.item)} / ${ms(r.pass)} |`,
+      `| ${r.players} | ${r.variant} | ${ms(r.frame)} (${ms(r.range[0])}–${ms(r.range[1])}) | ${change(r.frame, first.frame)} | ${change(r.paired, 1)} | ${r.gpu ? change(r.gpu, first.gpu) : '–'} | ${ms(r.traced)} | ${ms(r.humanoid)} / ${ms(r.item)} / ${ms(r.pass)} |`,
     );
   }
 } finally {

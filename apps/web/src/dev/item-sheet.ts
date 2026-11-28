@@ -1,5 +1,5 @@
 // The item sheet (docs/content/items-sheet.png): every item base at every tier, every unique and set piece, as the
-// shader raymarches it and as the HUD draws its icon, plus figures wearing them. Not part of the game's build:
+// gear pass draws its mesh and as the HUD draws its icon, plus figures wearing them. Not part of the game's build:
 // `node apps/web/tools/item-sheet.mjs` serves item-sheet.html and screenshots it with headless Chrome.
 import { content } from '@repo/contract';
 import { CLASS_LOOKS, decodePiece, NO_PIECE, rarityClass } from '@repo/renderer-three/pencil';
