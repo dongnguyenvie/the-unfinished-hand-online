@@ -139,7 +139,7 @@
     "kind": "face"
   },
   {
-    "id": "face_gentle",
+    "id": "face_determined",
     "kind": "face",
     "shape": 1
   },
@@ -154,7 +154,7 @@
     "shape": 3
   },
   {
-    "id": "face_stern",
+    "id": "face_worried",
     "kind": "face",
     "shape": 4
   },

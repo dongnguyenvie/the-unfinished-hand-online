@@ -1,5 +1,23 @@
 # Decisions
 
+## Content variety: class boards, the Glossator and more looks
+
+The design and the numbers are in [content/variety.md](content/variety.md); these are the reasons.
+
+- **Skills are data on the existing 14 behaviours.** 42 skills, one of them the whole kit of a new class, need no
+  new sim code, so the tick order, the wire and the allocation rules stay as they were.
+- **A mastery board may belong to a class** (`MasteryBoardDef.class`). One list of shared stat nodes could not tell
+  builds apart. The sim checks the class both when a point is spent and when a saved allocation is loaded.
+  `MAX_MASTERY_NODES` goes from 64 to 128 (64 used).
+- **`TreeAllocation::maxed` skips an upgrade whose skill it did not learn.** With a second ultimate in a class, the
+  maxed tree (the Cyborg, tests) took upgrades of the one it had not picked, which `allocate` would refuse.
+- **New look fields are optional.** `face`, `hair_style` and `cloak` default to the old figure, so saved characters
+  and older requests load unchanged. House cloaks cannot be picked: a house member wears its cloak.
+- **Basics with damage over time cast slower** than the older basics, to keep damage per second in the old range
+  without taking their burn or bleed away.
+- **Scattered ultimates are judged by expected damage.** Palimpsest and Call the Storm have higher upper bounds than
+  Avalanche but land less on one target, so they were not lowered.
+
 ## Zone saves from rooms that panic or cannot finish their abort
 
 - **A panicked room is rolled back, not saved** (mmo.md §4.4). An earlier version of this change wrote its live state,
@@ -826,7 +844,7 @@ Not ported:
   `rb_mod_zones` (P9) calls it from `/enter` and `/transfer` and writes `mmo:char:*` and the ticket.
 - **The starter kit is a table in the module** (`domain/starter.rs`), not read from `content.bin`: a module may not
   depend on `crates/sim`. A unit test compares it with `content/classes.json`, `item_bases.json` and `looks.json`; a
-  new creatable class needs its row. Rows: Warden, Emberwright, Strider (Cyborg is not creatable, §20). Starter items are common, ilvl 1, bound, durability 100/100 (durability
+  new creatable class needs its row. Rows: Warden, Emberwright, Strider, Glossator (Cyborg is not creatable, §20). Starter items are common, ilvl 1, bound, durability 100/100 (durability
   rules are P7). A new character stores `hp`/`resource` = `i32::MAX` (`FILL_AT_LOAD`), which the node clamps to
   the maximum, as the reference's `1e9`.
 - **Names**: NFKC, trimmed, 3–16 letters, one space, `'` or `-` between two letters, no digits, no staff words;

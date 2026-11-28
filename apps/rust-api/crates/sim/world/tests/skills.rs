@@ -865,6 +865,406 @@ fn cyborg_scalinglaw_lands_one_huge_blast() {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Content variety: the second set of class skills (docs/content/variety.md)
+
+/// A weapon basic: hits the foe in front, builds resource and leaves `status` when given.
+fn basic_hits_and_builds(skill: &str, dx: f32, status: Option<&str>) {
+    let mut t = Arena::new(skill);
+    let m = t.foe(dx, 0.0);
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
+    t.cast(Some(m), dx, 0.0);
+    let mut log = Log::default();
+    let mut seen = status.is_none();
+    for _ in 0..24 {
+        t.step(&mut log);
+        seen |= status.is_some_and(|s| t.on(m, s));
+    }
+    assert!(log.casts >= 1 && log.hits_on(m) >= 1, "{skill}: {log:?}");
+    assert!(seen, "{skill} never left {status:?}");
+    assert!(t.resource() > 0.0, "{skill} builds no resource");
+}
+
+/// Casts at nothing in particular and reports which of `statuses` each foe ever had.
+fn cast_watching(t: &mut Arena, m: MonsterRef, dx: f32, statuses: &[&str]) -> (Log, Vec<bool>) {
+    t.cast(Some(m), dx, 0.0);
+    let mut log = Log::default();
+    let mut seen = vec![false; statuses.len()];
+    for _ in 0..60 {
+        t.step(&mut log);
+        for (k, s) in statuses.iter().enumerate() {
+            seen[k] |= t.on(m, s);
+        }
+    }
+    assert!(log.casts >= 1, "the skill was not cast: {log:?}");
+    (log, seen)
+}
+
+#[test]
+fn warden_gash_opens_a_bleed() {
+    basic_hits_and_builds("gash", 1.4, Some("bleed"));
+}
+
+#[test]
+fn warden_cinderstroke_burns() {
+    basic_hits_and_builds("cinderstroke", 1.4, Some("burn"));
+}
+
+#[test]
+fn warden_reaping_cuts_all_around_and_bleeds() {
+    let mut t = Arena::new("reaping");
+    let ring = [t.foe(2.0, 0.0), t.foe(-2.0, 0.0), t.foe(0.0, 2.0)];
+    let (log, seen) = cast_watching(&mut t, ring[0], 2.0, &["bleed"]);
+    for m in ring {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+    assert!(seen[0]);
+}
+
+#[test]
+fn warden_pyreline_burns_a_line() {
+    let mut t = Arena::new("pyreline");
+    let line = [t.foe(2.0, 0.0), t.foe(4.0, 0.0), t.foe(6.0, 0.0)];
+    let (log, seen) = cast_watching(&mut t, line[0], 2.0, &["burn"]);
+    for m in line {
+        assert!(log.hits_on(m) >= 2, "{log:?}");
+    }
+    assert!(seen[0]);
+}
+
+#[test]
+fn warden_shieldwall_shields_and_stuns() {
+    let mut t = Arena::new("shieldwall");
+    let m = t.foe(2.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    assert!(t.sees(m, "stun", 1.0));
+    assert!(t.w.avatars().life[t.i()].barrier > 0.0);
+}
+
+#[test]
+fn warden_hauling_drags_its_foes_in() {
+    let mut t = Arena::new("hauling");
+    let m = t.foe(6.0, 3.0);
+    let log = t.cast_and_run(None, 6.0, 0.0, 2.8);
+    let p = t.w.monsters().pos[m.slot as usize];
+    let off = sqrt(len2(p.x - (t.x + 6.0), p.z - t.z));
+    assert!(off < 2.5, "pulled to {off}");
+    assert!(log.hits_on(m) >= 2, "{log:?}");
+    assert!(t.w.skills().areas().is_empty());
+}
+
+#[test]
+fn emberwright_cinderling_flies_and_burns() {
+    basic_hits_and_builds("cinderling", 6.0, Some("burn"));
+}
+
+#[test]
+fn emberwright_flamewreath_burns_and_shields() {
+    let mut t = Arena::new("flamewreath");
+    let m = t.foe(2.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    let mut log = Log::default();
+    let (mut shielded, mut burnt) = (false, false);
+    for _ in 0..12 {
+        t.step(&mut log);
+        shielded |= t.w.avatars().life[t.i()].barrier > 0.0;
+        burnt |= t.on(m, "burn");
+    }
+    assert!(log.hits_on(m) >= 1 && shielded && burnt, "{log:?}");
+}
+
+#[test]
+fn emberwright_emberstep_leaps_and_leaves_fire() {
+    let mut t = Arena::new("emberstep");
+    let m = t.foe(7.0, 0.0);
+    let log = t.cast_and_run(None, 7.0, 0.0, 0.5);
+    assert!(t.moved() > 5.0, "moved {}", t.moved());
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+    assert_eq!(t.w.skills().areas().len(), 1);
+}
+
+#[test]
+fn emberwright_stormcall_strikes_eight_times() {
+    let mut t = Arena::new("stormcall");
+    let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
+    assert_eq!(log.blasts, 8, "{log:?}");
+}
+
+#[test]
+fn emberwright_stormring_follows_and_strikes() {
+    let mut t = Arena::new("stormring");
+    let m = t.foe(2.0, 0.0);
+    let log = t.cast_and_run(None, 1.0, 0.0, 2.0);
+    assert!(log.hits_on(m) >= 3, "{log:?}");
+    assert_eq!(t.w.skills().areas().len(), 1);
+}
+
+#[test]
+fn emberwright_glaciate_chills_a_line() {
+    let mut t = Arena::new("glaciate");
+    let line = [t.foe(3.0, 0.0), t.foe(6.0, 0.0), t.foe(8.0, 0.0)];
+    let (log, seen) = cast_watching(&mut t, line[0], 3.0, &["chill"]);
+    for m in line {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+    assert!(seen[0]);
+}
+
+#[test]
+fn strider_thornshot_poisons() {
+    basic_hits_and_builds("thornshot", 6.0, Some("poison"));
+}
+
+#[test]
+fn strider_venomburst_bursts_into_a_cloud() {
+    let mut t = Arena::new("venomburst");
+    let m = t.foe(8.0, 0.0);
+    t.cast(None, 8.0, 0.0);
+    assert!(t.sees(m, "poison", 1.5));
+    assert_eq!(t.w.skills().areas().len(), 1);
+}
+
+#[test]
+fn strider_shadowfang_lunges_with_three_cuts() {
+    let mut t = Arena::new("shadowfang");
+    let m = t.foe(2.0, 0.0);
+    let log = t.cast_and_run(Some(m), 2.0, 0.0, 0.9);
+    assert!(log.hits_on(m) >= 3, "{log:?}");
+}
+
+#[test]
+fn strider_grapple_swings_in_and_exposes() {
+    let mut t = Arena::new("grapple");
+    let m = t.foe(8.0, 0.0);
+    let (log, seen) = cast_watching(&mut t, m, 8.0, &["vulnerable"]);
+    assert!(log.hits_on(m) >= 1 && seen[0], "{log:?}");
+    assert!(t.moved() > 5.0, "moved {}", t.moved());
+}
+
+#[test]
+fn strider_caltrops_slow_what_walks_them() {
+    let mut t = Arena::new("caltrops");
+    t.cast_and_run(None, 6.0, 0.0, 0.4);
+    let m = t.foe(6.0, 0.0);
+    assert!(t.sees(m, "slow", 1.5));
+    assert_eq!(t.w.skills().areas().len(), 1);
+}
+
+#[test]
+fn strider_nightfall_stuns_and_hides_its_caster() {
+    let mut t = Arena::new("nightfall");
+    let m = t.foe(4.0, 0.0);
+    let (log, seen) = cast_watching(&mut t, m, 1.0, &["stun", "vulnerable"]);
+    assert!(log.hits_on(m) >= 1 && seen[0] && seen[1], "{log:?}");
+    assert!(t.me("haste"));
+}
+
+#[test]
+fn cyborg_backprop_explodes() {
+    let mut t = Arena::new("backprop");
+    let m = t.foe(8.0, 0.0);
+    let beside = t.foe(8.0, 1.4);
+    let (log, seen) = cast_watching(&mut t, m, 8.0, &["burn"]);
+    assert!(log.hits_on(m) >= 1 && log.hits_on(beside) >= 1, "{log:?}");
+    assert!(seen[0]);
+}
+
+#[test]
+fn cyborg_quantize_freezes_the_room() {
+    let mut t = Arena::new("quantize");
+    let m = t.foe(4.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    assert!(t.sees(m, "freeze", 1.0));
+}
+
+#[test]
+fn cyborg_finetune_heals() {
+    let mut t = Arena::new("finetune");
+    t.w.set_vitals(t.a, 10.0, 1.0e9);
+    t.cast_and_run(None, 1.0, 0.0, 2.5);
+    let max = t.w.avatars().life[t.i()].max_hp;
+    assert!(t.hp() > max * 0.5, "{}", t.hp());
+}
+
+#[test]
+fn cyborg_rollout_runs_through() {
+    let mut t = Arena::new("rollout");
+    let m = t.foe(5.0, 0.0);
+    let log = t.cast_and_run(None, 12.0, 0.0, 0.7);
+    assert!(t.moved() > 9.0, "moved {}", t.moved());
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn cyborg_regularize_marks_a_crowd() {
+    let mut t = Arena::new("regularize");
+    let m = t.foe(8.0, 0.0);
+    let near = t.foe(8.0, 5.0);
+    t.cast(Some(m), 8.0, 0.0);
+    assert!(t.sees(m, "marked", 1.0));
+    assert!(t.on(near, "marked"));
+}
+
+#[test]
+fn cyborg_benchmark_keeps_burning() {
+    let mut t = Arena::new("benchmark");
+    let m = t.foe(5.0, 0.0);
+    let log = t.cast_and_run(None, 1.0, 0.0, 2.0);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+    assert_eq!(t.w.skills().areas().len(), 1);
+}
+
+#[test]
+fn glossator_inkflick_flicks_a_drop() {
+    basic_hits_and_builds("inkflick", 6.0, None);
+}
+
+#[test]
+fn glossator_nibstroke_cuts_twice() {
+    basic_hits_and_builds("nibstroke", 1.5, None);
+    let mut t = Arena::new("nibstroke");
+    let m = t.foe(1.5, 0.0);
+    t.cast(Some(m), 1.5, 0.0);
+    let mut log = Log::default();
+    t.step(&mut log);
+    t.send(ZoneCommandKind::Stop);
+    let log = t.run(0.6);
+    assert_eq!(log.hits_on(m), 2, "{log:?}");
+}
+
+#[test]
+fn glossator_rubric_writes_in_fire() {
+    basic_hits_and_builds("rubric", 6.0, Some("burn"));
+}
+
+#[test]
+fn glossator_strikethrough_crosses_out_a_line() {
+    let mut t = Arena::new("strikethrough");
+    let line = [t.foe(3.0, 0.0), t.foe(5.5, 0.0), t.foe(8.0, 0.0)];
+    let log = t.cast_and_run(Some(line[0]), 3.0, 0.0, 1.0);
+    for m in line {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+}
+
+#[test]
+fn glossator_blot_lands_and_spreads() {
+    let mut t = Arena::new("blot");
+    let m = t.foe(8.0, 0.0);
+    let log = t.cast_and_run(None, 8.0, 0.0, 1.2);
+    assert!(log.blasts == 1 && log.hits_on(m) >= 1, "{log:?}");
+    assert_eq!(t.w.skills().areas().len(), 1);
+}
+
+#[test]
+fn glossator_redline_jumps() {
+    let mut t = Arena::new("redline");
+    let first = t.foe(6.0, 0.0);
+    t.foe(8.0, 2.0);
+    t.foe(10.0, -1.0);
+    let log = t.cast_and_run(Some(first), 6.0, 0.0, 1.5);
+    assert!(log.monsters_hit() >= 3, "{log:?}");
+}
+
+#[test]
+fn glossator_whiteout_chills_all_around() {
+    let mut t = Arena::new("whiteout");
+    let m = t.foe(2.5, 0.0);
+    let (log, seen) = cast_watching(&mut t, m, 1.0, &["chill"]);
+    assert!(log.hits_on(m) >= 1 && seen[0], "{log:?}");
+}
+
+#[test]
+fn glossator_stet_holds_the_line() {
+    let mut t = Arena::new("stet");
+    t.cast_and_run(None, 1.0, 0.0, 0.4);
+    assert!(t.w.avatars().life[t.i()].barrier > 0.0);
+    assert!(t.cooldown("stet") > 10.0);
+}
+
+#[test]
+fn glossator_footnote_waits_for_a_reader() {
+    let mut t = Arena::new("footnote");
+    t.cast_and_run(None, 7.0, 0.0, 0.8);
+    assert_eq!(t.w.skills().traps().len(), 1);
+    let m = t.foe(7.0, 0.0);
+    assert!(t.sees(m, "vulnerable", 1.5));
+    assert!(t.w.skills().traps().is_empty());
+}
+
+#[test]
+fn glossator_correction_heals() {
+    let mut t = Arena::new("correction");
+    t.w.set_vitals(t.a, 10.0, 1.0e9);
+    t.cast_and_run(None, 1.0, 0.0, 3.5);
+    let max = t.w.avatars().life[t.i()].max_hp;
+    assert!(t.hp() > max * 0.25, "{}", t.hp());
+}
+
+#[test]
+fn glossator_turnpage_slips_away() {
+    let mut t = Arena::new("turnpage");
+    t.cast_and_run(None, 7.0, 0.0, 0.5);
+    assert!((t.moved() - 7.0).abs() < 0.3, "moved {}", t.moved());
+}
+
+#[test]
+fn glossator_margin_leap_lands_in_ink() {
+    let mut t = Arena::new("margin_leap");
+    let m = t.foe(8.0, 0.0);
+    let log = t.cast_and_run(None, 8.0, 0.0, 0.6);
+    assert!(t.moved() > 5.0, "moved {}", t.moved());
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn glossator_circle_marks_for_the_reader() {
+    let mut t = Arena::new("circle");
+    let m = t.foe(9.0, 0.0);
+    let near = t.foe(9.0, 2.0);
+    t.cast(Some(m), 9.0, 0.0);
+    assert!(t.sees(m, "marked", 1.0));
+    assert!(t.on(near, "marked"));
+}
+
+#[test]
+fn glossator_underline_adds_weight() {
+    let mut t = Arena::new("underline");
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.me("underlined"));
+}
+
+#[test]
+fn glossator_ditto_repeats_the_next_core() {
+    let mut t = Arena::new("ditto");
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.me("ditto"));
+}
+
+#[test]
+fn glossator_palimpsest_writes_ten_times() {
+    let mut t = Arena::new("palimpsest");
+    let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
+    assert_eq!(log.blasts, 10, "{log:?}");
+}
+
+#[test]
+fn glossator_redpen_follows_and_marks_up() {
+    let mut t = Arena::new("redpen");
+    let m = t.foe(3.0, 0.0);
+    let (log, seen) = cast_watching(&mut t, m, 1.0, &["burn"]);
+    assert!(log.hits_on(m) >= 3 && seen[0], "{log:?}");
+    assert_eq!(t.w.skills().areas().len(), 1);
+}
+
+#[test]
+fn glossator_blankpage_stops_the_page() {
+    let mut t = Arena::new("blankpage");
+    let m = t.foe(5.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    assert!(t.sees(m, "freeze", 1.2));
+}
+
 #[test]
 fn every_class_skill_has_a_test_above() {
     let source = include_str!("skills.rs");
@@ -1110,9 +1510,9 @@ fn leaving_takes_the_missiles_and_areas_away() {
 // ---------------------------------------------------------------------------------------------
 // Determinism and allocation
 
-/// Sixteen avatars across the four classes in a ring of monsters, each casting down its bar,
-/// evading and drinking.
-fn brawl(seed: u64) -> ZoneWorld {
+/// Sixteen avatars across the classes in a ring of monsters, each casting down its bar,
+/// evading and drinking. `loadout` picks which of each class's skills they carry.
+fn brawl(seed: u64, loadout: usize) -> ZoneWorld {
     let (x, z) = open_ground();
     let mut w = ZoneWorld::new(ZoneConfig::dungeon(seed), db(), terrain().clone()).unwrap();
     let skills = db().skills.rows();
@@ -1123,13 +1523,20 @@ fn brawl(seed: u64) -> ZoneWorld {
             .map(|s| SkillId(s as u16))
             .collect();
         let (mut sheet, _) = sheet_for(&skills[own[0].index()].key);
-        // Each pair of avatars of a class carries a different half of its skills.
+        // Avatars of the same class carry different skills, and so does each loadout.
+        let group = i / db().classes.len() + loadout * 4;
         for slot in 1..BAR_SIZE {
-            sheet.bar[slot] = Some(own[(1 + slot + i / 4 * 5) % own.len()]);
+            sheet.bar[slot] = Some(own[(slot + group * (BAR_SIZE - 1)) % own.len()]);
         }
         // The second half of the avatars has every enhancement, upgrade and passive.
         if i >= 8 {
-            sheet.tree = TreeAllocation::maxed(&build_tree(db(), class));
+            let tree = build_tree(db(), class);
+            sheet.tree = TreeAllocation::maxed(&tree);
+            // A maxed tree learns one ultimate; the bar may carry another.
+            for id in sheet.bar.into_iter().flatten() {
+                let key = &skills[id.index()].key;
+                sheet.tree.set_by_key(db(), &tree, key, 1);
+            }
         }
         let (s, c) = sin_cos(i as f32 * 0.4);
         w.join_avatar(&sheet, x + c * 3.0, z + s * 3.0).unwrap();
@@ -1197,7 +1604,7 @@ fn drive(w: &mut ZoneWorld, t: u32) {
 
 #[test]
 fn the_brawl_is_deterministic() {
-    let (mut a, mut b) = (brawl(5), brawl(5));
+    let (mut a, mut b) = (brawl(5, 0), brawl(5, 0));
     for t in 0..600 {
         drive(&mut a, t);
         drive(&mut b, t);
@@ -1209,26 +1616,31 @@ fn the_brawl_is_deterministic() {
 
 #[test]
 fn casting_every_skill_does_not_allocate() {
-    let mut w = brawl(9);
     let mut cast = vec![false; db().skills.len()];
     let (mut shots, mut areas, mut blasts, mut pending) = (0, 0, 0, 0);
-    let info = measure(|| {
-        for t in 0..2400 {
-            drive(&mut w, t);
-            w.tick();
-            for e in w.events() {
-                if e.kind == ZoneEventKind::SkillCast {
-                    cast[e.value as usize] = true;
+    for loadout in 0..3 {
+        let mut w = brawl(9, loadout);
+        let info = measure(|| {
+            for t in 0..2400 {
+                drive(&mut w, t);
+                w.tick();
+                for e in w.events() {
+                    if e.kind == ZoneEventKind::SkillCast {
+                        cast[e.value as usize] = true;
+                    }
                 }
+                shots = shots.max(w.skills().shots().len());
+                areas = areas.max(w.skills().areas().len());
+                blasts = blasts.max(w.skills().blasts().len());
+                pending = pending.max(w.skills().pending_len());
             }
-            shots = shots.max(w.skills().shots().len());
-            areas = areas.max(w.skills().areas().len());
-            blasts = blasts.max(w.skills().blasts().len());
-            pending = pending.max(w.skills().pending_len());
-        }
-    });
-    assert_eq!(info.count_total, 0, "the tick allocated: {info:?}");
-    let count = cast.iter().filter(|c| **c).count();
-    assert!(count >= 40, "only {count} skills were cast");
+        });
+        assert_eq!(info.count_total, 0, "loadout {loadout} allocated: {info:?}");
+    }
+    let missed: Vec<&str> = (0..cast.len())
+        .filter(|&s| !cast[s])
+        .map(|s| db().skills.rows()[s].key.as_str())
+        .collect();
+    assert!(missed.is_empty(), "never cast in a brawl: {missed:?}");
     assert!(shots > 0 && areas > 0 && blasts > 0 && pending > 0);
 }

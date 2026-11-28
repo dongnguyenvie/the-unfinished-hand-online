@@ -1279,8 +1279,9 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   learned leaves its bar slot empty; a saved item that is gone leaves its gear slot as it is; with no bag room for
   what comes off, nothing changes.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
-  gives 1 point on the **mastery board** (content: 4 boards of small stat nodes and a few rare nodes, Diablo-style
-  paragon). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
+  gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
+  paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider and Glossator, which only
+  that class may spend on). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
 
 ### 13.4 Loot (Diablo-style)
 

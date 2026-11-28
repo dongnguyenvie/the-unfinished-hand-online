@@ -13,6 +13,7 @@ use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::items::ItemInstance;
+use rb_sim_world::rpg::mastery::{MasteryAlloc, can_allocate_mastery, mastery_valid, node_open_to};
 use rb_sim_world::rpg::stats::{Attributes, xp_to_next};
 use rb_sim_world::rpg::tree::{NodeIndex, build_tree, can_allocate, points_spent};
 use rb_sim_world::zone::systems::progression::{
@@ -531,7 +532,8 @@ fn xp_over_the_cap_fills_mastery() {
 fn mastery_points_go_on_the_boards() {
     let node = |k: &str| MasteryNodeId(db().mastery_nodes.find(k).unwrap() as u16);
     let boards = &db().mastery_boards;
-    assert_eq!(boards.len(), 4);
+    // Four shared boards, then one for each of four classes.
+    assert_eq!(boards.len(), 8);
     let capacity: u32 = db()
         .mastery_nodes
         .rows()
@@ -575,6 +577,100 @@ fn mastery_points_go_on_the_boards() {
         (OpResult::Ok, respec_cost(db(), 99))
     );
     assert_eq!(mastery_points(&sh(&w, a)), 32);
+}
+
+#[test]
+fn a_class_board_is_open_only_to_its_class() {
+    let node = |k: &str| MasteryNodeId(db().mastery_nodes.find(k).unwrap() as u16);
+    let class = |k: &str| ClassId(db().classes.find(k).unwrap() as u16);
+    let boards = &db().mastery_boards;
+    let mut owners = Vec::new();
+    for (i, n) in db().mastery_nodes.rows().iter().enumerate() {
+        let Some(owner) = boards.get(n.board.index()).unwrap().class else {
+            for c in 0..db().classes.len() {
+                assert!(node_open_to(db(), i, ClassId(c as u16)), "{}", n.key);
+            }
+            continue;
+        };
+        owners.push(owner);
+        for c in 0..db().classes.len() {
+            let c = ClassId(c as u16);
+            assert_eq!(node_open_to(db(), i, c), c == owner, "{}", n.key);
+        }
+    }
+    owners.sort_unstable_by_key(|c| c.0);
+    owners.dedup();
+    assert_eq!(
+        owners.len(),
+        4,
+        "a board for every class a player can create"
+    );
+
+    // Every class board can be filled from an empty one, gate by gate.
+    for (b, board) in boards.rows().iter().enumerate() {
+        let Some(owner) = board.class else {
+            continue;
+        };
+        let mut alloc = MasteryAlloc::new();
+        let own: Vec<usize> = (0..db().mastery_nodes.len())
+            .filter(|&i| db().mastery_nodes.rows()[i].board.index() == b)
+            .collect();
+        let mut spent = 0u32;
+        loop {
+            let next = own
+                .iter()
+                .map(|&i| MasteryNodeId(i as u16))
+                .find(|&n| can_allocate_mastery(db(), owner, &alloc, n, 300).is_ok());
+            let Some(n) = next else { break };
+            alloc.set_rank(n, alloc.rank(n) + 1);
+            spent += 1;
+        }
+        let full: u32 = own
+            .iter()
+            .map(|&i| u32::from(db().mastery_nodes.rows()[i].max))
+            .sum();
+        assert_eq!(spent, full, "{}", board.key);
+        assert!(mastery_valid(db(), owner, &alloc, spent as u16));
+        assert!(!mastery_valid(db(), owner, &alloc, spent as u16 - 1));
+    }
+
+    // A warden spends on its own board through the zone, and not on the Glossator's.
+    let mine = db()
+        .mastery_nodes
+        .rows()
+        .iter()
+        .position(|n| {
+            n.requires_points == 0
+                && boards.get(n.board.index()).unwrap().class == Some(class("warden"))
+        })
+        .unwrap();
+    let theirs = db()
+        .mastery_nodes
+        .rows()
+        .iter()
+        .position(|n| {
+            n.requires_points == 0
+                && boards.get(n.board.index()).unwrap().class == Some(class("glossator"))
+        })
+        .unwrap();
+    let mut s = sheet(99);
+    s.mastery_level = 4;
+    let mut w = zone(false);
+    let (a, _) = join_at(&mut w, &s, WARDEN);
+    let spend = |n: usize| ProgressOp::SpendMastery {
+        node: MasteryNodeId(n as u16),
+    };
+    assert_eq!(op(&mut w, a, spend(mine)).0, OpResult::Ok);
+    assert_ne!(op(&mut w, a, spend(theirs)).0, OpResult::Ok);
+    assert_eq!(sh(&w, a).mastery.spent(), 1);
+
+    // A loaded sheet with another class's points is not legal.
+    let mut s = sheet(99);
+    s.mastery_level = 4;
+    s.mastery.set_rank(MasteryNodeId(theirs as u16), 1);
+    s.mastery.set_rank(node("keen_point"), 1);
+    progression::reconcile(db(), &mut s);
+    assert_eq!(s.mastery.spent(), 0);
 }
 
 #[test]
