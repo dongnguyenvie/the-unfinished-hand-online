@@ -27,5 +27,6 @@
     "upgrade_chance": 0.6,
     "legendary_chance": 0.1,
     "legendary_per_level": 0.006
-  }
+  },
+  "affix_levels": [5, 10, 20]
 }

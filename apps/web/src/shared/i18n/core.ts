@@ -14,9 +14,20 @@ export type Params = Readonly<Record<string, string | number>>;
 
 const asLang = (v: string | null): Lang | null => LANGS.find((l) => l === v) ?? null;
 
-/** `?lang=` wins, then the saved choice, then the default. An unknown value is ignored. */
-export function pickLang(search: string, saved: string | null): Lang {
-  return asLang(new URLSearchParams(search).get('lang')) ?? asLang(saved) ?? DEFAULT_LANG;
+/** The first browser language we ship, by its primary subtag (`vi-VN` -> `vi`); null when none matches. */
+export function browserLang(prefs: readonly string[]): Lang | null {
+  for (const p of prefs) {
+    const l = asLang(p.toLowerCase().split('-')[0] ?? null);
+    if (l) return l;
+  }
+  return null;
+}
+
+/**
+ * `?lang=` wins, then the saved choice, then the browser's languages, then the default. An unknown value is ignored.
+ */
+export function pickLang(search: string, saved: string | null, prefs: readonly string[] = []): Lang {
+  return asLang(new URLSearchParams(search).get('lang')) ?? asLang(saved) ?? browserLang(prefs) ?? DEFAULT_LANG;
 }
 
 /**

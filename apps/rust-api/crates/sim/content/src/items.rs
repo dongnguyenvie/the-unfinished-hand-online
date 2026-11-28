@@ -2,7 +2,8 @@
 //! Items, materials, monsters and looks: the data form of the reference's `content/items.ts`,
 //! `monsters.ts` and `looks.ts`. Prose is text: `item_base.<id>.name`, `affix.<id>.text` and
 //! `.adj`, `aspect.<id>.name` / `.desc`, `unique.<id>.name` / `.flavor`, `material.<id>.name` /
-//! `.desc`, `monster.<id>.name`, `elite_affix.<id>.name` / `.desc`, `look.<id>.name`.
+//! `.desc`, `monster.<id>.name`, `elite_affix.<id>.name` / `.desc`, `look.<id>.name`,
+//! `item_set.<id>.name` / `.bonus.<n>`.
 
 use serde::{Deserialize, Serialize};
 
@@ -12,8 +13,8 @@ use crate::common::{
     SlotGroup, closed,
 };
 use crate::ids::{
-    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, MaterialId, MonsterId, SpawnGroupId,
-    StatId, TagId,
+    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, ItemSetId, MaterialId, MonsterId,
+    SpawnGroupId, StatId, TagId, ZoneId,
 };
 use crate::num::Params;
 
@@ -43,10 +44,117 @@ pub struct ItemBaseDef {
     pub armor: Option<f32>,
     #[serde(default)]
     pub implicit: Vec<Implicit>,
-    pub shape: u8,
+    /// The silhouette family the client draws (mesh and icon), per item tier.
+    pub form: ItemForm,
+    /// The pencil colour of its cloth, leather or wood.
+    pub tint: Rgb,
+    /// The item levels it drops at, `[min, max]` (the monster's level, before quality).
+    #[serde(default = "all_levels")]
+    pub levels: [u8; 2],
+    /// The zones it drops in; empty: anywhere.
+    #[serde(default)]
+    pub zones: Vec<ZoneId>,
     #[serde(default)]
     pub special: bool,
 }
+
+const fn all_levels() -> [u8; 2] {
+    [1, 99]
+}
+
+closed!(
+    /// A silhouette family (`packages/renderer-three/src/pencil/gear`): each has its own mesh
+    /// and icon, and changes with the item tier.
+    ItemForm {
+        Sword,
+        Sabre,
+        Leafblade,
+        Nib,
+        Axe,
+        Hatchet,
+        Crescent,
+        Mace,
+        Stamp,
+        Greatsword,
+        Ruler,
+        Greataxe,
+        Scraper,
+        Staff,
+        Brush,
+        Lantern,
+        Branch,
+        Wand,
+        Quill,
+        Chalkstick,
+        Pinion,
+        Shortbow,
+        Longbow,
+        Recurve,
+        Dagger,
+        Burin,
+        Cannon,
+        Round,
+        Kite,
+        Tower,
+        Palette,
+        Orb,
+        Inkpot,
+        Inkwell,
+        Sketchbook,
+        Quiver,
+        Tube,
+        Hood,
+        Cap,
+        Helm,
+        Hat,
+        Circlet,
+        Jerkin,
+        Robe,
+        Smock,
+        Mail,
+        Plate,
+        Plating,
+        Gloves,
+        Wraps,
+        Gauntlets,
+        Breeches,
+        Greaves,
+        Kilt,
+        Boots,
+        Sandals,
+        Sabatons,
+        Pendant,
+        Locket,
+        Charm,
+        Band,
+        Signet
+    }
+);
+
+closed!(
+    /// The ornament a unique or set piece adds to its base's silhouette.
+    ItemMark {
+        Crest,
+        Fang,
+        Drip,
+        Wings,
+        Ribbon,
+        Thorns,
+        Bell,
+        Flame,
+        Leaf,
+        Star,
+        Loop,
+        Horns,
+        Tassel,
+        Halo,
+        Eye,
+        Road,
+        Oath,
+        Layers,
+        Slate
+    }
+);
 
 closed!(AffixScale {
     Flat,
@@ -105,7 +213,53 @@ pub struct UniqueDef {
     /// Text `unique.<id>.power`.
     pub power: UniquePower,
     pub min_ilvl: u8,
+    /// The highest item level it drops at; 99 when left out.
+    #[serde(default = "level_cap")]
+    pub max_ilvl: u8,
+    /// Where it drops: in these zones or from these monsters. Both empty: anywhere.
+    #[serde(default)]
+    pub zones: Vec<ZoneId>,
+    #[serde(default)]
+    pub monsters: Vec<MonsterId>,
+    /// The set this piece belongs to (`item_sets.json`).
+    #[serde(default)]
+    pub set: Option<ItemSetId>,
+    pub mark: ItemMark,
+    pub tint: Rgb,
 }
+
+const fn level_cap() -> u8 {
+    99
+}
+
+/// One bonus of a set: active with `pieces` or more of its pieces worn
+/// (text `item_set.<id>.bonus.<n>`, `n` from 0).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetBonus {
+    pub pieces: u8,
+    /// A number `x` in these effects is 1.
+    pub effects: Vec<Effect>,
+}
+
+/// A small item set: its pieces are the uniques that name it.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemSetDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    /// The Studio whose colours it wears.
+    #[serde(default)]
+    pub house: Option<HouseId>,
+    pub color: Rgb,
+    pub bonuses: Vec<SetBonus>,
+}
+
+/// Sets the sim can count (a build holds one counter each).
+pub const MAX_ITEM_SETS: usize = 16;
+
+/// Item base and unique rows an avatar's appearance word can name (9 bits).
+pub const MAX_APPEARANCE_ROWS: usize = 512;
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -399,23 +553,25 @@ pub struct LookDef {
     pub house: Option<HouseId>,
 }
 
-/// Look ids fit 7 bits of the packed look word, with 0 spare for "no cloak" (`id + 1`).
-pub const MAX_LOOKS: usize = 127;
+/// Rows of `looks.json`: a look id is one byte of the packed look word, and a cloak travels as
+/// `id + 1` (0 = none), so the last byte value stays free.
+pub const MAX_LOOKS: usize = 255;
 pub const FACE_SHAPE_MAX: u8 = 5;
 pub const HAIR_STYLE_MAX: u8 = 7;
 pub const CLOAK_SHAPE_MAX: u8 = 4;
 
-/// An avatar's look word (`EntityInfo.look`): tunic `LookId` (bits 0..7), hair `LookId` (7..14),
-/// cloak `LookId + 1` (14..21, 0 = none), face shape (21..25) and hair style shape (25..29).
-/// The web client unpacks it (`apps/web/src/features/mmo/mmo-looks.ts`).
+/// An avatar's look word: tunic `LookId` (bits 0..8), hair `LookId` (8..16), cloak `LookId + 1`
+/// (16..24, 0 = none), face shape (24..27) and hair style shape (27..30). On the wire the low half
+/// is the low half of `EntityInfo.look`, bits 16..24 are `rank` and the rest is `affix_mask`
+/// (`rb_sim_netcode` `zone/info.rs`); the web client unpacks them (`mmo-looks.ts`).
 pub const fn pack_look(tunic: u16, hair: u16, cloak: Option<u16>, face: u8, hair_style: u8) -> u32 {
     let cloak = match cloak {
-        Some(id) => (id as u32 + 1) & 0x7F,
+        Some(id) => (id as u32 + 1) & 0xFF,
         None => 0,
     };
-    (tunic as u32 & 0x7F)
-        | (hair as u32 & 0x7F) << 7
-        | cloak << 14
-        | (face as u32 & 0xF) << 21
-        | (hair_style as u32 & 0xF) << 25
+    (tunic as u32 & 0xFF)
+        | (hair as u32 & 0xFF) << 8
+        | cloak << 16
+        | (face as u32 & 0x7) << 24
+        | (hair_style as u32 & 0x7) << 27
 }

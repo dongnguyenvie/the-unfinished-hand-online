@@ -8,7 +8,7 @@ use rb_game_shard::TickClock;
 use rb_game_ticket::directory::ZoneSpecDto;
 use rb_game_ticket::mmo::ZoneKey;
 use rb_sim_content::ContentDb;
-use rb_sim_content::endgame::{BossRule, KEY_AFFIX_ROWS, TIERS};
+use rb_sim_content::endgame::{BossRule, KEY_AFFIX_ROWS, TIERS, rift_affix_mask};
 use rb_sim_content::ids::EventId;
 use rb_sim_netcode::{MatchId, TickTimeline, ZONE_TICK_HZ, online_zone};
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
@@ -147,6 +147,13 @@ pub(crate) fn build_zone(
             zone.rift = Some(level);
             zone.world_tier = content.rifts.tier.clamp(1, TIERS);
             let seed = key.dungeon_seed(b.zone.world_seed);
+            // A keystone rift runs key affixes by its level (P26), picked from its key so a
+            // rebuilt room runs the same ones; a normal rift (level 0) none.
+            zone.key_affixes = rift_affix_mask(
+                content.rifts.affix_count(level),
+                content.key_affixes.len(),
+                u64::from(seed as u32).rotate_left(29),
+            );
             let theme = DungeonTheme::from_u8((seed & 1) as u8);
             (ZoneTerrain::generate_dungeon(seed, theme), None, None)
         }

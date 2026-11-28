@@ -138,23 +138,37 @@ cargo run -p rb_bin_game
 Then run `pnpm --filter web dev` in a third terminal and open <http://localhost:5173/?online>. A dev build also has
 a **Dev duel** button (two players, no bots). `bash scripts/test-stack.sh down` removes the containers.
 
+**MMO client (`?mmo`).** It needs more than the lines above (found in the [playtest](docs/playtest/README.md)):
+
+- `GAME_ZONES=1 GAME_DIRECTORY=redis` for the game server. With `GAME_ZONES=0` the zone socket is refused with
+  `FingerprintMismatch` and the hero never enters.
+- `AUTH_OTP_SECRET` (any long string) and a catch-all inbox such as Mailpit on SMTP 1025. Sign in with the real
+  e-mail code, not `AUTH_EMAIL_BYPASS`; read it from the inbox at <http://localhost:8025>.
+- **The worker**, `cargo run -p rb_bin_worker`: it sends the mail. Without it no code arrives.
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `APP_ENCRYPTION_KEY` (base64 of 32 bytes) for the admin API and its TOTP
+  (`/v1/admin/...`, GM commands).
+- If port 7001 is taken, run the API on another `PORT` and `PUBLIC_API_URL`, and open
+  `http://localhost:5173/?mmo&api=http://localhost:<port>/v1`.
+
 To run the production images instead, see [Run the stack locally](docs/deploy.md#run-the-stack-locally).
 
 ## Commands
 
 Run from the repository root.
 
-| Command                           | What it does                                                                                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`                      | the fast gate: format, clippy (native and wasm32), contract, content, structure, naming, ESLint, types. No tests or builds. `--list`, `--only`, `--scope rust\|web` |
-| `pnpm format`                     | Prettier and `cargo fmt`                                                                                                                                            |
-| `pnpm generate`                   | render contract TypeScript, content, and the WASM sim; `pnpm generate:contract` or `pnpm generate:content` for one part                                             |
-| `pnpm --filter web build`         | type check and production build of the client (after `pnpm generate`)                                                                                               |
-| `pnpm --filter web preview`       | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                    |
-| `pnpm gen renderer --keep 2d\|3d` | remove the other renderer; preview with `--dry-run`                                                                                                                 |
-| `pnpm --filter rust-api openapi`  | write the API's `openapi.yaml`                                                                                                                                      |
-| `pnpm gates:game`                 | **slow:** Rust tests, wasm build, native ↔ wasm hash, bench gate                                                                                                    |
-| `pnpm gates:web`                  | web checks, wasm parity, web build                                                                                                                                  |
+| Command                              | What it does                                                                                                                                                        |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                         | the fast gate: format, clippy (native and wasm32), contract, content, structure, naming, ESLint, types. No tests or builds. `--list`, `--only`, `--scope rust\|web` |
+| `pnpm format`                        | Prettier and `cargo fmt`                                                                                                                                            |
+| `pnpm generate`                      | render contract TypeScript, content, and the WASM sim; `pnpm generate:contract` or `pnpm generate:content` for one part                                             |
+| `pnpm --filter web build`            | type check and production build of the client (after `pnpm generate`)                                                                                               |
+| `pnpm --filter web test:gear`        | every item base and unique draws, and tiers and rarities differ (after `pnpm generate`)                                                                             |
+| `node apps/web/tools/item-sheet.mjs` | redraw [docs/content/items-sheet.png](docs/content/items-sheet.png) with headless Chrome ([variety](docs/content/variety.md))                                       |
+| `pnpm --filter web preview`          | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                    |
+| `pnpm gen renderer --keep 2d\|3d`    | remove the other renderer; preview with `--dry-run`                                                                                                                 |
+| `pnpm --filter rust-api openapi`     | write the API's `openapi.yaml`                                                                                                                                      |
+| `pnpm gates:game`                    | **slow:** Rust tests, wasm build, native ↔ wasm hash, bench gate                                                                                                    |
+| `pnpm gates:web`                     | web checks, wasm parity, web build                                                                                                                                  |
 
 Tests, benches and load tools are not part of `pnpm check`. [docs/performance.md](docs/performance.md) says how to
 run the benches, the Playwright suites (`test:e2e`, `test:perf`, `test:online` in `apps/web`) and the load bot

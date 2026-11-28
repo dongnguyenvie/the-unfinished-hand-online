@@ -138,6 +138,7 @@ impl Rig {
                     face: "",
                     hair_style: "",
                     cloak: "",
+                    seasonal: false,
                 },
             )
             .await

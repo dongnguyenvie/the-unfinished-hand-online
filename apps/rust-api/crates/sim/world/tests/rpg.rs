@@ -784,6 +784,7 @@ fn rpg_loot_always_gives_boss_special_first_drop() {
         tier: WorldTier::I,
         night: 0.0,
         monster: None,
+        zone: None,
     };
     for _ in 0..30 {
         let drops = roll_drops(db(), &mut rng, &mut next_uid, &ctx);
@@ -1447,6 +1448,7 @@ fn rpg_no_heap_allocations_in_hot_paths() {
         tier: WorldTier::III,
         night: 1.0,
         monster: Some(rb_sim_content::ids::MonsterId(0)),
+        zone: None,
     };
 
     let info = measure(|| {

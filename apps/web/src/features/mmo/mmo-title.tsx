@@ -3,14 +3,14 @@
 import { useState } from 'preact/hooks';
 import { CLASS_LOOKS } from '@repo/renderer-three/pencil';
 
-import { t } from '../../shared/i18n';
+import { lang, t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
-import type { CharacterLook, CharacterSummary } from './mmo-api';
+import type { CharacterLook, CharacterSeason, CharacterSummary, SeasonInfo } from './mmo-api';
 import { appleConfigured, googleConfigured } from './mmo-auth';
 import { CLASS_CHOICES, LOOK_CHOICES, type LookChoice } from './mmo-creation';
 import { skillIcon } from './skill-icons';
 
-export type MmoTitleStep = 'signin' | 'otp' | 'realm' | 'heroes' | 'create';
+export type MmoTitleStep = 'signin' | 'otp' | 'realm' | 'heroes' | 'create' | 'journey';
 
 export interface MmoTitleProps {
   step: MmoTitleStep;
@@ -21,6 +21,11 @@ export interface MmoTitleProps {
   busy: boolean;
   error: string;
   cyborgUnlocked: boolean;
+  /** The live season, or null between seasons (P26). */
+  season: SeasonInfo | null;
+  /** The journey of the hero opened on the `journey` step; null while it loads. */
+  journey: CharacterSeason | null;
+  journeyHero: CharacterSummary | null;
   onRequestOtp(email: string): void;
   onVerifyOtp(code: string): void;
   onBackToSignIn(): void;
@@ -34,7 +39,12 @@ export interface MmoTitleProps {
   onOpenSettings(): void;
   onOAuthHint(): void;
   onCreateHero(name: string, cls: string, look: CharacterLook): void;
+  onOpenJourney(c: CharacterSummary): void;
+  onClaimGoal(goal: string): void;
 }
+
+/** A season date as the reader's day (no time). */
+const day = (iso: string): string => new Date(iso).toLocaleDateString(lang);
 
 function SignInCard(props: {
   email: string;
@@ -158,6 +168,8 @@ function OtpCard(props: {
 }
 
 function RealmCard(props: {
+  content: ContentText;
+  season: SeasonInfo | null;
   busy: boolean;
   error: string;
   onSelectRealm(realm: number): void;
@@ -182,10 +194,23 @@ function RealmCard(props: {
           <strong>{t('mmo.realm.eternal')}</strong>
           <span>{t('mmo.realm.eternalDesc')}</span>
         </button>
-        <button type="button" class="mmo-realm-card" disabled>
-          <strong>{t('mmo.realm.season')}</strong>
-          <span>{t('mmo.realm.seasonLocked')}</span>
-        </button>
+        {props.season ? (
+          <button
+            type="button"
+            class="mmo-realm-card"
+            disabled={props.busy}
+            onClick={() => props.season && props.onSelectRealm(props.season.number)}
+          >
+            <strong>{props.content[`season.${props.season.key}.name`] ?? t('mmo.realm.season')}</strong>
+            <span>{props.content[`season.${props.season.key}.theme`] ?? ''}</span>
+            <span class="dim">{t('mmo.realm.seasonEnds', { date: day(props.season.endsAt) })}</span>
+          </button>
+        ) : (
+          <button type="button" class="mmo-realm-card" disabled>
+            <strong>{t('mmo.realm.season')}</strong>
+            <span>{t('mmo.realm.seasonLocked')}</span>
+          </button>
+        )}
       </div>
       {props.error && (
         <p class="mmo-error" role="alert">
@@ -204,6 +229,7 @@ function HeroesCard(props: {
   error: string;
   onSelectHero(c: CharacterSummary): void;
   onDeleteHero(c: CharacterSummary): void;
+  onOpenJourney(c: CharacterSummary): void;
   onGoCreate(): void;
   onChangeRealm(): void;
   onSignOut(): void;
@@ -240,6 +266,11 @@ function HeroesCard(props: {
                     {clsName} · {t('hud.plateLevel', { level: c.level })} · {c.zoneKey}
                   </span>
                 </button>
+                {c.realm > 0 && (
+                  <button type="button" class="btn small" disabled={props.busy} onClick={() => props.onOpenJourney(c)}>
+                    {t('mmo.journey.open')}
+                  </button>
+                )}
                 <button
                   type="button"
                   class="btn danger mmo-hero-del"
@@ -479,6 +510,79 @@ function CreateCard(props: {
   );
 }
 
+function JourneyCard(props: {
+  content: ContentText;
+  hero: CharacterSummary | null;
+  journey: CharacterSeason | null;
+  busy: boolean;
+  error: string;
+  onClaim(goal: string): void;
+  onBack(): void;
+}) {
+  const j = props.journey;
+  const seasonName = j ? (props.content[`season.${j.season.key}.name`] ?? j.season.key) : '';
+  return (
+    <div class="title-card heroes">
+      <div class="row">
+        <h2>{t('mmo.journey.title', { name: props.hero?.name ?? '' })}</h2>
+        <div class="head-actions">
+          <button type="button" class="link" onClick={props.onBack} disabled={props.busy}>
+            {t('mmo.create.back')}
+          </button>
+        </div>
+      </div>
+      {!j ? (
+        <p class="dim">{t('mmo.heroes.loading')}</p>
+      ) : (
+        <>
+          <p class="dim">
+            {seasonName} · {t('mmo.realm.seasonEnds', { date: day(j.season.endsAt) })}
+          </p>
+          {j.ended && <p class="dim">{t('mmo.journey.ended')}</p>}
+          <ul class="hero-list">
+            {j.goals.map((g) => {
+              const reached = g.progress >= g.target;
+              const title = g.title ? (props.content[`title.${g.title}.name`] ?? g.title) : '';
+              return (
+                <li key={g.id} class="hero">
+                  <div class="hero-play">
+                    <strong>{props.content[`season.${j.season.key}.goal.${g.id}`] ?? g.id}</strong>
+                    <span>
+                      {t('mmo.journey.progress', { progress: Math.min(g.progress, g.target), target: g.target })}
+                      {' · '}
+                      {title
+                        ? t('mmo.journey.rewardTitle', { gold: g.gold, title })
+                        : t('mmo.journey.reward', { gold: g.gold })}
+                    </span>
+                  </div>
+                  {g.claimed ? (
+                    <span class="dim">{t('mmo.journey.claimed')}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      class="btn small"
+                      disabled={props.busy || j.ended || !reached}
+                      onClick={() => props.onClaim(g.id)}
+                    >
+                      {t('mmo.journey.claim')}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p class="dim">{t('mmo.journey.mailHint')}</p>
+        </>
+      )}
+      {props.error && (
+        <p class="mmo-error" role="alert">
+          {props.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function MmoTitle(props: MmoTitleProps) {
   return (
     <div id="title">
@@ -504,6 +608,8 @@ export function MmoTitle(props: MmoTitleProps) {
       )}
       {props.step === 'realm' && (
         <RealmCard
+          content={props.content}
+          season={props.season}
           busy={props.busy}
           error={props.error}
           onSelectRealm={props.onSelectRealm}
@@ -520,6 +626,7 @@ export function MmoTitle(props: MmoTitleProps) {
           error={props.error}
           onSelectHero={props.onSelectHero}
           onDeleteHero={props.onDeleteHero}
+          onOpenJourney={props.onOpenJourney}
           onGoCreate={props.onGoCreate}
           onChangeRealm={props.onChangeRealm}
           onSignOut={props.onSignOut}
@@ -536,6 +643,17 @@ export function MmoTitle(props: MmoTitleProps) {
           onBack={props.onBackToHeroes}
           onOpenSettings={props.onOpenSettings}
           onCreate={props.onCreateHero}
+        />
+      )}
+      {props.step === 'journey' && (
+        <JourneyCard
+          content={props.content}
+          hero={props.journeyHero}
+          journey={props.journey}
+          busy={props.busy}
+          error={props.error}
+          onClaim={props.onClaimGoal}
+          onBack={props.onBackToHeroes}
         />
       )}
     </div>

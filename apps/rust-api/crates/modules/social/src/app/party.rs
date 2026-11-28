@@ -125,6 +125,10 @@ impl UseCases {
         {
             return Err(SocialError::AlreadyInParty.into());
         }
+        // M16: realms never meet.
+        if target.realm != inviter.realm {
+            return Err(SocialError::RealmMismatch.into());
+        }
 
         let now = self.clock.now();
         let invite_id = Uuid::now_v7();
@@ -194,7 +198,7 @@ impl UseCases {
         if self.clock.now() > inv.expires_at {
             return Err(SocialError::InviteExpired.into());
         }
-        let Some(_) = self
+        let Some(target) = self
             .chars
             .find_owned(tx.conn(), inv.target_character, user)
             .await?
@@ -216,6 +220,14 @@ impl UseCases {
         let kind = PartyKind::from_u8(party.kind as u8)?;
         if members.len() >= kind.max_members() {
             return Err(SocialError::PartyFull.into());
+        }
+        // M16: the party is of one realm (its first member's; a season may have ended since
+        // the invite).
+        if let Some(first) = members.first() {
+            let realm = self.chars.find_by_id(tx.conn(), first.character_id).await?;
+            if realm.is_some_and(|c| c.realm != target.realm) {
+                return Err(SocialError::RealmMismatch.into());
+            }
         }
         let next_slot = (0..kind.max_members() as i16)
             .find(|s| !members.iter().any(|m| m.slot == *s))

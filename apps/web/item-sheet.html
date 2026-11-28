@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Item sheet</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #e8e2d4;
+        color: #3a2a1c;
+        font:
+          13px/1.25 'Patrick Hand',
+          'Marker Felt',
+          sans-serif;
+      }
+      body {
+        width: 1640px;
+        position: relative;
+      }
+      #sheet {
+        padding: 8px 10px 20px;
+      }
+      canvas#gl {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+      }
+      .title {
+        font-size: 19px;
+        margin: 12px 0 4px;
+        border-bottom: 1.5px solid #623c1e;
+        position: relative;
+        z-index: 1;
+      }
+      #status {
+        font-size: 12px;
+        white-space: pre-wrap;
+        position: relative;
+        z-index: 1;
+        padding: 2px 10px;
+      }
+      .heroes {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 2px;
+      }
+      .hero {
+        height: 230px;
+        position: relative;
+      }
+      .hero .label {
+        position: absolute;
+        bottom: 0;
+        width: 100%;
+        text-align: center;
+        font-size: 12px;
+        z-index: 1;
+      }
+      .rarity {
+        display: grid;
+        grid-template-columns: repeat(20, 1fr);
+      }
+      .bases {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        column-gap: 8px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 76px repeat(5, 1fr);
+        align-items: center;
+        border-bottom: 1px dashed #b9a98c;
+      }
+      .name {
+        font-size: 12.5px;
+      }
+      .cell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        position: relative;
+      }
+      .mesh {
+        width: 92px;
+        height: 92px;
+      }
+      .rarity .mesh {
+        width: 80px;
+        height: 80px;
+      }
+      .icon svg {
+        width: 40px;
+        height: 40px;
+        display: block;
+        position: relative;
+        z-index: 1;
+      }
+      .uniques {
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        gap: 6px;
+      }
+      .wide .mesh {
+        width: 120px;
+        height: 120px;
+      }
+      .wide .icon svg {
+        width: 48px;
+        height: 48px;
+      }
+      .wide .label {
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="status">drawing…</div>
+    <div id="sheet"></div>
+    <!-- Over the page, transparent where nothing is drawn: the icons and labels sit above it. -->
+    <canvas id="gl"></canvas>
+    <script type="module" src="/src/dev/item-sheet.ts"></script>
+  </body>
+</html>

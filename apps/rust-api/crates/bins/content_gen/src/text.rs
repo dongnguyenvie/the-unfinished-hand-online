@@ -137,6 +137,12 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.affixes, "affix", &["text", "adj"]);
     each(o, &db.aspects, "aspect", &["name", "desc"]);
     each(o, &db.uniques, "unique", &["name", "flavor", "power"]);
+    each(o, &db.item_sets, "item_set", &["name"]);
+    for set in db.item_sets.rows() {
+        for n in 0..set.bonuses.len() {
+            o.push(format!("item_set.{}.bonus.{n}", set.key));
+        }
+    }
     each(o, &db.materials, "material", &["name", "desc"]);
     each(o, &db.gems, "gem", &["name", "desc"]);
     each(o, &db.recipes, "recipe", &["name"]);
@@ -160,6 +166,12 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
         }
     }
     each(o, &db.titles, "title", &["name"]);
+    each(o, &db.seasons, "season", &["name", "theme"]);
+    for s in db.seasons.rows() {
+        for g in &s.journey {
+            o.push(format!("season.{}.goal.{}", s.key, g.id));
+        }
+    }
     each(o, &db.quests, "quest", &["title", "summary"]);
     each(o, &db.events, "event", &["name"]);
     each(o, &db.bounties, "bounty", &["title", "track"]);

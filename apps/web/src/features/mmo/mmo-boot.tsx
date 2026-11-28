@@ -15,14 +15,14 @@ import { render } from 'preact';
 import { signal } from '@preact/signals';
 
 import { chooseLang, lang, t } from '../../shared/i18n';
-import { loadContentText } from '../../shared/i18n/content-text';
+import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
 import { errorLine, normalizeEmail } from '../match/email-sign-in';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
 import { ZoneMap } from './zone-map';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
-import { MmoApi, type CharacterSummary } from './mmo-api';
+import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
 import { MmoAuth } from './mmo-auth';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
@@ -71,6 +71,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const otpEmail = signal(auth.savedEmail);
   const selectedRealm = signal(0);
   const characters = signal<CharacterSummary[]>([]);
+  const season = signal<SeasonInfo | null>(null);
+  const journey = signal<CharacterSeason | null>(null);
+  const journeyHero = signal<CharacterSummary | null>(null);
   const dead = signal(false);
   const menuOpen = signal(false);
   const mapOpen = signal(false);
@@ -147,6 +150,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     error.value = '';
     try {
       characters.value = await api.listCharacters();
+      // Between seasons, or an older server: the season card stays locked.
+      season.value = await api.currentSeason().catch(() => null);
     } catch (e) {
       error.value = errorLine(e);
       if ((e as { status?: number })?.status === 401) {
@@ -206,20 +211,20 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     Object.assign(window, { __mmo: { zone: zoneHandle } });
     zoneKey = ticket.zone.key;
     mapOpen.value = false;
-    showToast(ticket.zone.name, '', 2.5);
+    showToast(zoneLabel(content, ticket.zone.key, ticket.zone.name), '', 2.5);
     requestAnimationFrame(() => zoneHandle?.layout());
   };
 
   const handleTransfer = async (tr: ZoneTransferInfo): Promise<void> => {
     if (!zoneApi || !activeCharacter) return;
     const lines = travelLines();
-    showToast(lines.going, tr.zoneKey, 3);
+    showToast(lines.going, zoneLabel(content, tr.zoneKey), 3);
     try {
       const res = await zoneApi.travel(activeCharacter.id, tr, region);
       zoneHandle?.dispose();
       zoneHandle = null;
       await launchTicket(activeCharacter, res.ticket);
-      if (res.via === 'enter') showToast(lines.back, res.ticket.zone.name, 3);
+      if (res.via === 'enter') showToast(lines.back, zoneLabel(content, res.ticket.zone.key, res.ticket.zone.name), 3);
     } catch (e) {
       showToast(errorLine(e), '', 4);
       zoneHandle?.dispose();
@@ -327,6 +332,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             busy={busy.value}
             error={error.value}
             cyborgUnlocked={cyborgUnlocked}
+            season={season.value}
+            journey={journey.value}
+            journeyHero={journeyHero.value}
             onRequestOtp={async (rawEmail) => {
               const email = normalizeEmail(rawEmail);
               if (!email) {
@@ -394,6 +402,34 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                 busy.value = false;
               }
             }}
+            onOpenJourney={async (c) => {
+              if (!api) return;
+              journeyHero.value = c;
+              journey.value = null;
+              error.value = '';
+              step.value = 'journey';
+              busy.value = true;
+              try {
+                journey.value = await api.characterSeason(c.id);
+              } catch (e) {
+                error.value = errorLine(e);
+              } finally {
+                busy.value = false;
+              }
+            }}
+            onClaimGoal={async (goal) => {
+              const c = journeyHero.value;
+              if (!api || !c) return;
+              busy.value = true;
+              error.value = '';
+              try {
+                journey.value = await api.claimSeasonGoal(c.id, goal);
+              } catch (e) {
+                error.value = errorLine(e);
+              } finally {
+                busy.value = false;
+              }
+            }}
             onGoCreate={() => {
               error.value = '';
               step.value = 'create';
@@ -425,7 +461,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                   busy.value = false;
                   return;
                 }
-                const created = await api.createCharacter({ name: avail.name, class: cls, look });
+                const created = await api.createCharacter({
+                  name: avail.name,
+                  class: cls,
+                  look,
+                  seasonal: selectedRealm.value > 0,
+                });
                 characters.value = [...characters.value, created];
                 await enterCharacter(created);
               } catch (e) {

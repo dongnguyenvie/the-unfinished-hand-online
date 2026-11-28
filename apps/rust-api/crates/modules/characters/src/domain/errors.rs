@@ -19,6 +19,14 @@ pub enum CharactersError {
     Offline,
     /// The handoff save waits for a trade save still in the queue (P20): try again shortly.
     SavePending,
+    /// The character's season has ended: it waits for `season.merge` (P26).
+    SeasonEnded,
+    /// No season is open (P26).
+    NoSeason,
+    /// A season journey goal the character has not reached.
+    NotReached,
+    /// A season reward taken before.
+    AlreadyClaimed,
 }
 
 impl From<CharactersError> for AppError {
@@ -56,6 +64,17 @@ impl From<CharactersError> for AppError {
                 codes::OPERATION_IN_PROGRESS,
                 "the last save is still being written; try again in a moment",
             ),
+            CharactersError::SeasonEnded => AppError::conflict(
+                codes::SEASON_ENDED,
+                "the season has ended; the character joins the eternal realm shortly",
+            ),
+            CharactersError::NoSeason => AppError::conflict(codes::NO_SEASON, "no season is open"),
+            CharactersError::NotReached => {
+                AppError::conflict(codes::NOT_REACHED, "the goal is not reached yet")
+            }
+            CharactersError::AlreadyClaimed => {
+                AppError::conflict(codes::ALREADY_CLAIMED, "the reward was taken before")
+            }
         }
     }
 }

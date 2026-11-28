@@ -21,6 +21,8 @@ pub struct CreateCharacter<'a> {
     pub face: &'a str,
     pub hair_style: &'a str,
     pub cloak: &'a str,
+    /// In the season open now (P26) rather than the eternal realm.
+    pub seasonal: bool,
 }
 
 /// The advisory lock key of an account's character list: the first 8 bytes of its id.
@@ -55,7 +57,16 @@ impl UseCases {
             hair_style: input.hair_style.to_owned(),
             cloak: input.cloak.to_owned(),
         };
-        let realm = ETERNAL_REALM;
+        let realm = if input.seasonal {
+            // The realm of the season running now; none open is a refusal (M16, §14.5).
+            let now = self.clock.now();
+            match self.store.live_season(self.db.conn(), now).await? {
+                Some(s) => s.id,
+                None => return Err(CharactersError::NoSeason.into()),
+            }
+        } else {
+            ETERNAL_REALM
+        };
         let state = starter_state(cls);
         let uids = self.uids.take(cls.gear.len()).await?;
         let items = starter_items(cls, &uids);

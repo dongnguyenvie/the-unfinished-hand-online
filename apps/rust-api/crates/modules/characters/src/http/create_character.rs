@@ -28,7 +28,7 @@ pub struct CreateCharacterLookInput {
     cloak: String,
 }
 
-// A new character: name, class and look. It starts in Hearthmere with its class's kit.
+// A new character: name, class, look and realm. It starts in Hearthmere with its class's kit.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateCharacterInput {
@@ -37,6 +37,10 @@ pub struct CreateCharacterInput {
     // A creatable `classes` key (`warden`).
     class: String,
     look: CreateCharacterLookInput,
+    // True: the character starts in the season open now (its realm) instead of the eternal
+    // realm, and moves to the eternal realm when the season ends. NO_SEASON when none is open.
+    #[serde(default)]
+    seasonal: bool,
 }
 
 #[utoipa::path(
@@ -65,6 +69,7 @@ pub(super) async fn create_character(
                 face: &body.look.face,
                 hair_style: &body.look.hair_style,
                 cloak: &body.look.cloak,
+                seasonal: body.seasonal,
             },
         )
         .await?;

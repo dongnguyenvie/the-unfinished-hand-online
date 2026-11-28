@@ -620,6 +620,7 @@ fn a_full_channel_steps_without_allocating() {
         keep.push((tx, o));
     }
     let mut pooled = *record(0, 0);
+    let saved = std::cell::Cell::new(0_u32);
     let mut step = |r: &mut ZoneRoom, n: u32| {
         for _ in 0..n {
             r.step(0, 1);
@@ -627,6 +628,7 @@ fn a_full_channel_steps_without_allocating() {
             while let Some(e) = r.peek_effect().copied() {
                 if let ZoneEffect::Save(t) = e {
                     r.write_save(&t, &mut pooled);
+                    saved.set(saved.get() + 1);
                 }
                 r.effect_sent();
             }
@@ -649,8 +651,11 @@ fn a_full_channel_steps_without_allocating() {
             let _ = tx.push(evade(seq));
         }
     }
+    let before = saved.get();
     let info = measure(|| step(&mut r, 40));
     assert_eq!(info.count_total, 0, "{info:?}");
+    // Saves fell due in the measured ticks, so each of those steps kept a record copy.
+    assert!(saved.get() - before >= 20, "{} saves", saved.get() - before);
     assert!(r.take_rejects()[Reject::RateEvade as usize] >= 90);
 }
 
@@ -1102,4 +1107,27 @@ fn drain_final_keeps_room_for_closing_after_the_drain_saves() {
         514,
         "508, two drain saves, two `Left`, state, closed"
     );
+}
+
+#[test]
+fn keeping_record_copies_does_not_allocate() {
+    // A save of every avatar each tick, and nobody forwards them: every step copies every
+    // record, the first copy of each slot included.
+    let mut r = room(1, 100, 0);
+    let mut keep = Vec::new();
+    for id in 1..=3 {
+        let (j, tx, o) = join(id, 4, u64::from(id));
+        o.discard();
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        keep.push(tx);
+    }
+    let info = measure(|| {
+        for _ in 0..40 {
+            r.step(0, 1_000);
+        }
+    });
+    assert_eq!(info.count_total, 0, "{info:?}");
+    // The copies were made: they are all that a panicked room could write.
+    let mut buf = *record(0, 0);
+    assert_eq!(r.drain_committed(&mut buf, |_, _| {}), (120, 0));
 }

@@ -7,18 +7,21 @@ use rb_sim_content::combat::Effect;
 use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::endgame::{
-    BossRule, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
+    BossRule, KEY_AFFIX_MAX, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_RIFT_LEVEL,
+    MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
-use rb_sim_content::ids::{Kind, QuestId};
+use rb_sim_content::ids::{Kind, QuestId, ZoneId};
 use rb_sim_content::items::{
-    BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, LookKind, MAX_LOOKS,
+    BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, ItemForm, LookKind,
+    MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS,
 };
 use rb_sim_content::quests::{
     Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
     MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_WORLD_COUNTERS, MAX_WORLD_FLAGS, MAX_ZONE_EVENTS, Next,
     Objective, QuestDef, QuestKind, Repeat, Reward,
 };
+use rb_sim_content::seasons::{LADDER_REWARD_TOP_MAX, SEASON_GOALS_MAX};
 use rb_sim_content::world::{
     FlagScope, HOUSES, MAX_HOOKS, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
 };
@@ -76,10 +79,12 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     daily_pools(&mut cx);
     item_rules(&mut cx);
     looks(&mut cx);
+    item_variety(&mut cx);
     gems(&mut cx);
     recipes(&mut cx);
     limits(&mut cx);
     rewards(&mut cx);
+    seasons(&mut cx);
     if cx.errs.is_empty() {
         Ok(())
     } else {
@@ -1143,6 +1148,12 @@ fn rifts(cx: &mut Ctx) {
         || !unit(r.rewards.upgrade_chance)
         || !unit(r.rewards.legendary_chance)
         || !unit(r.rewards.legendary_per_level)
+        || r.affix_levels.len() > KEY_AFFIX_MAX
+        || r.affix_levels.windows(2).any(|w| w[0] >= w[1])
+        || r.affix_levels
+            .iter()
+            .any(|&l| !(1..=MAX_RIFT_LEVEL).contains(&l))
+        || (!r.affix_levels.is_empty() && cx.db.key_affixes.is_empty())
     {
         cx.errs
             .push("content/rifts.json: a rift value is out of range".to_owned());
@@ -1455,6 +1466,138 @@ fn item_rules(cx: &mut Ctx) {
     }
 }
 
+/// The slot, and for held things the type, that a silhouette family is drawn for.
+const fn form_place(form: ItemForm) -> (BaseSlot, Option<&'static str>) {
+    use BaseSlot as S;
+    use ItemForm as F;
+    match form {
+        F::Sword | F::Sabre | F::Leafblade | F::Nib => (S::Weapon, Some("sword")),
+        F::Axe | F::Hatchet | F::Crescent => (S::Weapon, Some("axe")),
+        F::Mace | F::Stamp => (S::Weapon, Some("mace")),
+        F::Greatsword | F::Ruler => (S::Weapon, Some("greatsword")),
+        F::Greataxe | F::Scraper => (S::Weapon, Some("greataxe")),
+        F::Staff | F::Brush | F::Lantern | F::Branch => (S::Weapon, Some("staff")),
+        F::Wand | F::Quill | F::Chalkstick => (S::Weapon, Some("wand")),
+        F::Shortbow | F::Longbow | F::Recurve => (S::Weapon, Some("bow")),
+        F::Dagger | F::Burin => (S::Weapon, Some("dagger")),
+        F::Cannon => (S::Weapon, Some("cannon")),
+        F::Pinion => (S::Weapon, Some("quill")),
+        F::Round | F::Kite | F::Tower | F::Palette => (S::Offhand, Some("shield")),
+        F::Orb | F::Inkpot | F::Sketchbook => (S::Offhand, Some("focus")),
+        F::Quiver | F::Tube => (S::Offhand, Some("quiver")),
+        F::Inkwell => (S::Offhand, Some("inkwell")),
+        F::Hood | F::Cap | F::Helm | F::Hat | F::Circlet => (S::Helm, None),
+        F::Jerkin | F::Robe | F::Smock | F::Mail | F::Plate | F::Plating => (S::Chest, None),
+        F::Gloves | F::Wraps | F::Gauntlets => (S::Gloves, None),
+        F::Breeches | F::Greaves | F::Kilt => (S::Legs, None),
+        F::Boots | F::Sandals | F::Sabatons => (S::Boots, None),
+        F::Pendant | F::Locket | F::Charm => (S::Amulet, None),
+        F::Band | F::Signet => (S::Ring, None),
+    }
+}
+
+/// Item forms, level bands, drop sources and sets (docs/content/variety.md).
+fn item_variety(cx: &mut Ctx) {
+    let db = cx.db;
+    // A source zone must be able to roll the band at all (its monsters are in `zone.band`).
+    let meets = |zone: &ZoneId, lo: u8, hi: u8| {
+        db.zones
+            .get(zone.index())
+            .is_some_and(|z| z.at.is_some() && lo <= z.band[1] && hi >= z.band[0])
+    };
+    if db.item_bases.len() > MAX_APPEARANCE_ROWS || db.uniques.len() > MAX_APPEARANCE_ROWS {
+        cx.errs.push(format!(
+            "content: at most {MAX_APPEARANCE_ROWS} item bases and uniques fit an avatar's appearance"
+        ));
+    }
+    for (i, b) in db.item_bases.rows().iter().enumerate() {
+        let (slot, kind) = form_place(b.form);
+        if b.slot != slot || kind.is_some_and(|k| b.weapon_type.as_deref() != Some(k)) {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "`form` is not for this slot and type",
+            );
+        }
+        let [lo, hi] = b.levels;
+        if lo == 0 || lo > hi || hi > 99 {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "`levels` is [min, max] in 1..=99",
+            );
+        }
+        if !b.zones.iter().all(|z| meets(z, lo, hi)) {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "every source zone is placed and its band meets `levels`",
+            );
+        }
+    }
+    for (i, u) in db.uniques.rows().iter().enumerate() {
+        if u.min_ilvl == 0 || u.min_ilvl > u.max_ilvl || u.max_ilvl > 99 {
+            cx.err(
+                Kind::Unique,
+                i,
+                &u.key,
+                "`min_ilvl`..`max_ilvl` is in 1..=99",
+            );
+        }
+        if !u.zones.iter().all(|z| meets(z, u.min_ilvl, u.max_ilvl)) {
+            cx.err(
+                Kind::Unique,
+                i,
+                &u.key,
+                "every source zone is placed and its band meets the unique's levels",
+            );
+        }
+    }
+    if db.item_sets.len() > MAX_ITEM_SETS {
+        cx.errs.push(format!(
+            "content/item_sets.json: at most {MAX_ITEM_SETS} sets"
+        ));
+    }
+    for (i, set) in db.item_sets.rows().iter().enumerate() {
+        let mut slots = Vec::new();
+        for u in db.uniques.rows() {
+            if u.set.is_some_and(|s| s.index() == i)
+                && let Some(b) = db.item_bases.get(u.base.index())
+            {
+                slots.push(b.slot);
+            }
+        }
+        let rings = slots.iter().filter(|s| **s == BaseSlot::Ring).count();
+        let distinct: BTreeSet<BaseSlot> = slots.iter().copied().collect();
+        if !(2..=6).contains(&slots.len()) || slots.len() - distinct.len() > usize::from(rings == 2)
+        {
+            cx.err(
+                Kind::ItemSet,
+                i,
+                &set.key,
+                "a set has 2..=6 pieces that can be worn together",
+            );
+        }
+        let mut last = 1;
+        let rising = set.bonuses.iter().all(|b| {
+            let ok = b.pieces > last && usize::from(b.pieces) <= slots.len();
+            last = b.pieces;
+            ok && !b.effects.is_empty()
+        });
+        if set.bonuses.is_empty() || !rising {
+            cx.err(
+                Kind::ItemSet,
+                i,
+                &set.key,
+                "bonuses rise from 2 pieces up to the set's size, each with an effect",
+            );
+        }
+    }
+}
+
 fn gems(cx: &mut Ctx) {
     let db = cx.db;
     for (i, g) in db.gems.rows().iter().enumerate() {
@@ -1503,7 +1646,7 @@ fn recipes(cx: &mut Ctx) {
     }
 }
 
-/// The look word holds 7-bit ids and 4-bit shapes (`items::pack_look`); every house cosmetic
+/// The look word holds 8-bit ids and 3-bit shapes (`items::pack_look`); every house cosmetic
 /// is a cloak, and each shape is one the renderer draws.
 fn looks(cx: &mut Ctx) {
     let db = cx.db;
@@ -1642,6 +1785,106 @@ fn rewards(cx: &mut Ctx) {
     for (i, e) in db.events.rows().iter().enumerate() {
         if let Some(m) = e.tiers.iter().flat_map(|t| &t.rewards).find_map(bad) {
             cx.err(Kind::Event, i, &e.key, m);
+        }
+    }
+}
+
+/// `YYYY-MM-DDTHH:MM:SSZ` with a real month, day and time: such strings sort as their times.
+fn utc_time(t: &str) -> bool {
+    let b = t.as_bytes();
+    let num = |r: std::ops::Range<usize>| -> Option<u32> {
+        t.get(r)
+            .filter(|d| d.bytes().all(|c| c.is_ascii_digit()))?
+            .parse()
+            .ok()
+    };
+    if b.len() != 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+        || b[19] != b'Z'
+    {
+        return false;
+    }
+    matches!(
+        (num(0..4), num(5..7), num(8..10), num(11..13), num(14..16), num(17..19)),
+        (Some(y), Some(m), Some(d), Some(h), Some(mi), Some(s))
+            if (2000..=2999).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d)
+                && h < 24 && mi < 60 && s < 60
+    )
+}
+
+/// Seasons (§14.5, P26): numbered 1, 2, … in row order, in time order without overlap, goals
+/// unique and rewarded, ladder rewards one per board.
+fn seasons(cx: &mut Ctx) {
+    let db = cx.db;
+    let mut last_end: Option<&str> = None;
+    for (i, s) in db.seasons.rows().iter().enumerate() {
+        if usize::from(s.number) != i + 1 {
+            cx.err(
+                Kind::Season,
+                i,
+                &s.key,
+                "`number` is the row's position plus one",
+            );
+        }
+        if !utc_time(&s.starts) || !utc_time(&s.ends) {
+            cx.err(
+                Kind::Season,
+                i,
+                &s.key,
+                "`starts` and `ends` are YYYY-MM-DDTHH:MM:SSZ",
+            );
+        } else if s.starts >= s.ends {
+            cx.err(Kind::Season, i, &s.key, "`starts` is before `ends`");
+        } else if last_end.is_some_and(|e| s.starts.as_str() < e) {
+            cx.err(Kind::Season, i, &s.key, "seasons overlap");
+        }
+        last_end = Some(&s.ends);
+        if s.journey.len() > SEASON_GOALS_MAX {
+            cx.err(
+                Kind::Season,
+                i,
+                &s.key,
+                format!("at most {SEASON_GOALS_MAX} journey goals"),
+            );
+        }
+        let mut goals = BTreeSet::new();
+        for g in &s.journey {
+            let key_ok = g.id.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && g.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !key_ok || !goals.insert(g.id.as_str()) {
+                cx.err(
+                    Kind::Season,
+                    i,
+                    &s.key,
+                    format!("journey goal `{}`: a unique key", g.id),
+                );
+            }
+            if g.gold == 0 && g.title.is_none() {
+                cx.err(
+                    Kind::Season,
+                    i,
+                    &s.key,
+                    format!("journey goal `{}` has no reward", g.id),
+                );
+            }
+        }
+        let mut boards = BTreeSet::new();
+        for l in &s.ladder {
+            if !boards.insert(format!("{:?}", l.board)) {
+                cx.err(Kind::Season, i, &s.key, "one ladder reward per board");
+            }
+            if !(1..=LADDER_REWARD_TOP_MAX).contains(&l.top) {
+                cx.err(
+                    Kind::Season,
+                    i,
+                    &s.key,
+                    format!("ladder `top` is 1..={LADDER_REWARD_TOP_MAX}"),
+                );
+            }
         }
     }
 }

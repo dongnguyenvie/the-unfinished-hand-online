@@ -4,12 +4,17 @@ mod admin_character_flags;
 mod admin_flagged_characters;
 mod admin_gm_give;
 mod admin_gm_kick;
+mod admin_gm_level;
 mod admin_gm_teleport;
+mod admin_gm_zone;
 mod admin_review_character_flags;
 mod character;
 mod character_mail;
 mod character_name_availability;
+mod character_season;
+mod claim_season_goal;
 mod create_character;
+mod current_season;
 mod delete_character;
 mod ladder;
 mod list_characters;
@@ -39,6 +44,9 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(character_mail::character_mail))
         .routes(routes!(market::market))
         .routes(routes!(ladder::ladder))
+        .routes(routes!(current_season::current_season))
+        .routes(routes!(character_season::character_season))
+        .routes(routes!(claim_season_goal::claim_season_goal))
         .routes(routes!(admin_flagged_characters::admin_flagged_characters))
         .routes(routes!(admin_character_flags::admin_character_flags))
         .routes(routes!(
@@ -47,6 +55,8 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(admin_gm_give::admin_gm_give))
         .routes(routes!(admin_gm_teleport::admin_gm_teleport))
         .routes(routes!(admin_gm_kick::admin_gm_kick))
+        .routes(routes!(admin_gm_level::admin_gm_level))
+        .routes(routes!(admin_gm_zone::admin_gm_zone))
         // gen:operations
         .with_state(cases)
 }

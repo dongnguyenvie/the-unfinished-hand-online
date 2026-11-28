@@ -10,6 +10,7 @@ use rb_sim_world::zone::systems::pvp::NameColour;
 use rb_sim_world::zone::{AiState, HazardKind, MAX_AVATARS, MAX_MONSTERS, NONE, ZoneWorld};
 
 use crate::interest::GridItem;
+use crate::zone::appearance::{BARE, GearLook, gear_digest, gear_look};
 use crate::zone::info::EntityInfo;
 
 pub const AVATAR_BASE: u16 = 0;
@@ -359,6 +360,8 @@ pub struct ZoneFrame {
     names: Vec<[u8; NAME_MAX]>,
     name_len: Vec<u8>,
     looks: Vec<u32>,
+    /// What each avatar wears this tick.
+    gear: Vec<GearLook>,
 }
 
 impl Default for ZoneFrame {
@@ -395,6 +398,7 @@ impl ZoneFrame {
             names: vec![[0; NAME_MAX]; a],
             name_len: vec![0; a],
             looks: vec![0; a],
+            gear: vec![BARE; a],
         }
     }
 
@@ -406,7 +410,14 @@ impl ZoneFrame {
         }
     }
 
-    /// The name (UTF-8, cut at `NAME_MAX` bytes on a char boundary) and look of avatar `slot`.
+    /// The digest of what avatar `slot` wears in this frame.
+    #[inline]
+    pub fn gear_digest_of(&self, slot: u16) -> u16 {
+        self.gear.get(slot as usize).map_or(0, gear_digest)
+    }
+
+    /// The name (UTF-8, cut at `NAME_MAX` bytes on a char boundary) and look word
+    /// (`rb_sim_content::items::pack_look`) of avatar `slot`.
     pub fn set_avatar_ident(&mut self, slot: u16, name: &[u8], look: u32) {
         let s = slot as usize;
         if s >= self.names.len() {
@@ -537,6 +548,7 @@ impl ZoneFrame {
             if !used {
                 continue;
             }
+            self.gear[s] = gear_look(w.content(), &av.sheet[s].inventory.equipment);
             let mv = &av.mv[s];
             let life = &av.life[s];
             let act = &av.act[s];
@@ -845,7 +857,12 @@ impl ZoneFrame {
                 let sheet = av.sheet.get(src)?;
                 info.def = sheet.class_id.0;
                 info.level = sheet.level;
-                info.look = self.looks[src];
+                let gear = self.gear[src];
+                let look = self.looks[src];
+                info.look = (look & 0xFFFF) | (u32::from(gear_digest(&gear)) << 16);
+                info.rank = (look >> 16) as u8;
+                info.affix_mask = (look >> 24) as u8;
+                info.gear = Some(gear);
                 info.value = u32::from(av.party[src]);
                 info.radius_q = radius_q(av.mv[src].radius);
                 let n = self.name_len[src] as usize;
@@ -877,6 +894,7 @@ impl ZoneFrame {
                         info.def = it.base.0;
                         info.level = it.ilvl.min(255) as u8;
                         info.rank = it.rarity as u8;
+                        info.look = it.unique.map_or(0, |u| u32::from(u.0) + 1);
                     }
                     DropPayload::Material { id, count } => {
                         info.def = id.0;

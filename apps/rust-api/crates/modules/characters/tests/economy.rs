@@ -65,6 +65,7 @@ async fn a_day_of_ledger_rows_rolls_up_by_reason() {
                 face: "",
                 hair_style: "",
                 cloak: "",
+                seasonal: false,
             },
         )
         .await

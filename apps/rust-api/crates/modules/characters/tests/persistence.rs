@@ -81,6 +81,7 @@ impl Rig {
                     face: "",
                     hair_style: "",
                     cloak: "",
+                    seasonal: false,
                 },
             )
             .await
@@ -221,6 +222,7 @@ async fn create_gives_the_starter_kit_and_unique_names() {
             face: "",
             hair_style: "",
             cloak: "",
+            seasonal: false,
         }
     }
     let c = rig.cases.create(&rig.user(), input(&name)).await.unwrap();
@@ -350,6 +352,7 @@ async fn every_class_and_its_looks_round_trip() {
                     face,
                     hair_style,
                     cloak,
+                    seasonal: false,
                 },
             )
             .await
@@ -387,6 +390,7 @@ async fn every_class_and_its_looks_round_trip() {
                     face: "",
                     hair_style: "",
                     cloak,
+                    seasonal: false,
                 },
             )
             .await
@@ -929,6 +933,31 @@ async fn a_forged_pair_that_would_dupe_is_refused() {
     assert_eq!((t.ra.gold(a).await, t.rb.gold(t.b).await), (20, 500));
 }
 
+/// M16, P26: a seasonal character cannot trade with an eternal one. A pair across realms (no
+/// node builds one: they share no instance) is refused whole and flagged; U never reaches B
+/// (it comes back to A by refund mail, as for any refused pair) and neither side's gold moves.
+#[tokio::test]
+async fn a_seasonal_character_cannot_trade_with_an_eternal_one() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (a, b, u) = (t.a, t.b, t.u.uid);
+    let season = (Uuid::new_v4().as_u128() % 15_000) as u16 + 1000;
+    t.rb.move_to_realm(b, season).await;
+    let pair = t.pair().await;
+    let before = t.ra.flags(a).await;
+    assert_eq!(
+        t.ra.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Rejected("realm_mismatch".into())
+    );
+    assert_eq!(t.ra.flags(a).await, before + 1);
+    assert_eq!(t.holders(u).await, 1);
+    let (theirs, _) = t.rb.cases.lease_view(t.rb.user, b).await;
+    assert!(!owner_of(&theirs, u), "U is not B's");
+    assert_eq!(t.mailed(a, u).await, 1, "U comes back to A");
+    assert_eq!((t.ra.gold(a).await, t.rb.gold(b).await), (20, 500));
+}
+
 /// A half that fails (B also claims a third character's item) applies neither half: both
 /// keep their gold and U is not B's.
 #[tokio::test]
@@ -1253,5 +1282,68 @@ async fn saves_enter_the_level_race_and_the_mastery_board() {
         let rows = rig.cases.ladder(realm, board, None).await.unwrap();
         assert_eq!(rows.len(), 1, "{board:?}");
         assert_eq!((rows[0].character_id, rows[0].score), (id, score));
+    }
+}
+
+/// P26: item uids from block 2^23 on are 2^63 or more and do not fit bigint. They are stored as
+/// their 64 bits and read back exactly: the starter kit of a new character at the boundary blocks
+/// (2^23 and the last block, 2^24 - 1) round-trips through the insert, the export, a save that
+/// moves the items and the ledger, and `item_uid_u64` reads the stored value.
+#[tokio::test]
+async fn item_uids_at_the_bigint_boundary_round_trip() {
+    use rb_game_ticket::mmo::{UID_BLOCK_MAX, item_uid};
+    for block in [1u64 << 23, UID_BLOCK_MAX] {
+        let Some(rig) = Rig::new().await else { return };
+        let want = [item_uid(block, 1).unwrap(), item_uid(block, 2).unwrap()];
+        assert!(want[0] > i64::MAX as u64);
+        // These uids are fixed: drop the rows of an earlier run of this test.
+        for u in want {
+            let sql = format!(
+                "DELETE FROM items WHERE uid = {}",
+                rb_mod_characters::infra::uid_db(u)
+            );
+            rb_kernel_testkit::exec(&rig.db, &sql, &[]).await;
+        }
+        rig.cache
+            .set(
+                UID_BLOCK_KEY,
+                (block - 1).to_string().as_bytes(),
+                Duration::ZERO,
+            )
+            .await
+            .unwrap();
+        let id = rig.warden().await;
+        let (items, _) = rig.cases.lease_view(rig.user, id).await;
+        let mut got: Vec<u64> = items.iter().map(|i| i.uid).collect();
+        got.sort_unstable();
+        assert_eq!(got, want, "block {block}");
+        let stored = rb_kernel_testkit::fetch_string(
+            &rig.db,
+            "SELECT string_agg(item_uid_u64(uid)::text, ',' ORDER BY item_uid_u64(uid)) \
+             FROM items WHERE owner_id = $1::uuid",
+            &[(&id.to_string()).into()],
+        )
+        .await;
+        assert_eq!(stored, format!("{},{}", want[0], want[1]));
+
+        // A save that moves both items to the bag and drops one into the stash keeps the uids.
+        let (e, _) = rig.lease(id, None).await;
+        let mut s = rig.save(id, e, 1).await;
+        for (k, it) in s.items.iter_mut().enumerate() {
+            it.place = Place::Bag;
+            it.slot = k as u16;
+        }
+        let mut j = s.items.remove(0);
+        j.place = Place::Stash;
+        j.slot = 3;
+        s.stash.push(j.clone());
+        assert_eq!(
+            rig.cases.apply_save(&s).await.unwrap(),
+            SaveOutcome::Applied
+        );
+        let (items, stash) = rig.cases.lease_view(rig.user, id).await;
+        assert_eq!(stash.iter().map(|i| i.uid).collect::<Vec<_>>(), [j.uid]);
+        assert_eq!(items.len(), 1);
+        assert!(want.contains(&items[0].uid) && items[0].uid != j.uid);
     }
 }

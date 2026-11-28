@@ -1,4 +1,4 @@
-// How heroes and townsfolk look in the zone view. A hero's look word is packed by `pack_look` in
+// How heroes and townsfolk look in the zone view. A hero's look is packed by `pack_look` in
 // rb_sim_content::items; the colours and shapes behind it come from content/looks.json.
 import { content } from '@repo/contract';
 import { CLASS_LOOKS, NAMED_NPC_LOOKS, NPC_LOOKS, type PencilEntity, type Vec3 } from '@repo/renderer-three/pencil';
@@ -22,18 +22,22 @@ function classKitGear(kit: number): number {
   return 0;
 }
 
-/** Dresses another player (or you) from the class row and the look word. */
-export function applyHeroLook(e: PencilEntity, classRow: number, look: number): void {
+/**
+ * Dresses another player (or you) from the class row and an avatar's `EntityInfo`: tunic and hair are
+ * the two low bytes of `look` (the high half is the worn-gear digest), the cloak is `rank`, and the
+ * face and hair style are `affixMask`.
+ */
+export function applyHeroLook(e: PencilEntity, classRow: number, look: number, rank: number, affixMask: number): void {
   const cl = CLASS_LOOKS[content.CLASS_KEYS[classRow] ?? 'warden'] ?? CLASS_LOOKS.warden!;
-  const tunic = look & 0x7f;
-  const hair = (look >>> 7) & 0x7f;
+  const tunic = look & 0xff;
+  const hair = (look >>> 8) & 0xff;
   // 0 is no cloak, so the row is one less.
-  const cloak = ((look >>> 14) & 0x7f) - 1;
+  const cloak = rank - 1;
   const cloakRgb = LOOK_RGB[cloak];
   e.extra = cl.kit;
   e.gear = classKitGear(cl.kit);
-  e.face = (look >>> 21) & 0xf;
-  e.hairStyle = (look >>> 25) & 0xf;
+  e.face = affixMask & 0x7;
+  e.hairStyle = (affixMask >>> 3) & 0x7;
   e.cloak = cloakRgb ? (content.LOOK_INFO[cloak]?.[1] ?? 0) : 0;
   e.colors[0] = LOOK_RGB[tunic] ?? cl.pencils[0];
   e.colors[1] = cloakRgb ?? cl.pencils[1];
