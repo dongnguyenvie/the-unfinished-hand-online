@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender, TrySendError};
-use rb_game_room::RoomJoinError;
-use rb_game_room::zone::{AvatarRecord, Retired, ZoneEffect, ZoneJoinError, ZoneRoom};
+use rb_game_room::zone::{AvatarRecord, Retired, ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom};
+use rb_game_room::{JoinRequest, Room, RoomJoinError};
+use rb_sim_netcode::MatchId;
 
 use crate::clock::{TickClock, sleep_until};
 use crate::ctl::ShardCtl;
@@ -212,11 +213,54 @@ impl Shard {
         self.out.send_blocking(Effect::Stopped { shard });
     }
 
-    fn zone_mut(&mut self, instance: rb_sim_netcode::MatchId) -> Option<&mut ZoneRoom> {
-        self.rooms.iter_mut().find_map(|r| match r {
-            RoomSlot::Zone(z) if z.instance_id() == instance => Some(&mut **z),
-            _ => None,
-        })
+    fn zone_index(&self, instance: MatchId) -> Option<usize> {
+        self.rooms
+            .iter()
+            .position(|r| matches!(r, RoomSlot::Zone(z) if z.instance_id() == instance))
+    }
+
+    fn match_index(&self, match_id: MatchId) -> Option<usize> {
+        self.rooms
+            .iter()
+            .position(|r| matches!(r, RoomSlot::Match(m) if m.match_id() == match_id))
+    }
+
+    /// A control call (join, leave, social, transfer) on the room at `i`. It runs under
+    /// `catch_unwind` as a step does, and a panic fails that room alone. `None`: it did, or
+    /// there is no zone room at `i`.
+    fn call_zone<T>(&mut self, i: usize, f: impl FnOnce(&mut ZoneRoom) -> T) -> Option<T> {
+        let RoomSlot::Zone(z) = &mut self.rooms[i] else {
+            return None;
+        };
+        match catch_unwind(AssertUnwindSafe(|| f(z))) {
+            Ok(v) => Some(v),
+            Err(panic) => {
+                self.fail(i, panic);
+                None
+            }
+        }
+    }
+
+    /// [`Self::call_zone`] for a match room.
+    fn call_match<T>(&mut self, i: usize, f: impl FnOnce(&mut Room) -> T) -> Option<T> {
+        let RoomSlot::Match(m) = &mut self.rooms[i] else {
+            return None;
+        };
+        match catch_unwind(AssertUnwindSafe(|| f(m))) {
+            Ok(v) => Some(v),
+            Err(panic) => {
+                self.fail(i, panic);
+                None
+            }
+        }
+    }
+
+    /// Takes the room at `i` off the shard after a panic. The last room moves to `i`.
+    fn fail(&mut self, i: usize, panic: Box<dyn std::any::Any + Send>) {
+        self.metrics.c.panics += 1;
+        let room = self.rooms.swap_remove(i);
+        self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
+        self.failed(self.cfg.index, room, panic);
     }
 
     /// Handles up to `ctl_batch` messages. True on `Shutdown`.
@@ -232,80 +276,78 @@ impl Shard {
             match m {
                 ShardCtl::Adopt(room) => self.adopt(RoomSlot::Match(room)),
                 ShardCtl::AdoptZone(room) => self.adopt(RoomSlot::Zone(room)),
-                ShardCtl::Join { match_id, req } => {
-                    let room = self.rooms.iter_mut().find_map(|r| match r {
-                        RoomSlot::Match(m) if m.match_id() == match_id => Some(m),
-                        _ => None,
-                    });
-                    let failed = match room {
-                        Some(room) => room.join(req).err(),
-                        None => Some((RoomJoinError::Closed, req)),
-                    };
-                    if let Some((why, req)) = failed {
-                        let session = req.session;
-                        self.out.send(Effect::JoinFailed {
-                            match_id,
-                            session,
-                            why,
-                            req,
-                        });
+                ShardCtl::Join { match_id, req } => match self.match_index(match_id) {
+                    Some(i) => {
+                        // A panic took the request with it: the session's channels close.
+                        if let Some(Err((why, req))) = self.call_match(i, |r| r.join(req)) {
+                            self.join_failed(match_id, why, req);
+                        }
                     }
-                }
-                ShardCtl::JoinZone { instance, join } => {
-                    let failed = match self.zone_mut(instance) {
-                        Some(z) => z.join(join).err(),
-                        None => Some((ZoneJoinError::Closed, join)),
-                    };
-                    if let Some((why, join)) = failed {
-                        let session = join.session;
-                        self.out.send(Effect::ZoneJoinFailed {
-                            instance,
-                            session,
-                            why,
-                            join,
-                        });
+                    None => self.join_failed(match_id, RoomJoinError::Closed, req),
+                },
+                ShardCtl::JoinZone { instance, join } => match self.zone_index(instance) {
+                    Some(i) => {
+                        if let Some(Err((why, join))) = self.call_zone(i, |z| z.join(join)) {
+                            self.zone_join_failed(instance, why, join);
+                        }
                     }
-                }
+                    None => self.zone_join_failed(instance, ZoneJoinError::Closed, join),
+                },
                 ShardCtl::Leave {
                     match_id,
                     slot,
                     session,
                 } => {
-                    for r in self.rooms.iter_mut() {
-                        if let RoomSlot::Match(room) = r
-                            && room.match_id() == match_id
-                        {
-                            room.leave(slot, session);
-                        }
+                    if let Some(i) = self.match_index(match_id) {
+                        self.call_match(i, |r| r.leave(slot, session));
                     }
                 }
                 ShardCtl::LeaveZone { instance, session } => {
-                    if let Some(z) = self.zone_mut(instance) {
-                        z.leave(session);
+                    if let Some(i) = self.zone_index(instance) {
+                        self.call_zone(i, |z| z.leave(session));
                     }
                 }
                 ShardCtl::Social { instance, msg } => {
-                    if let Some(z) = self.zone_mut(instance) {
-                        z.social(&msg);
+                    if let Some(i) = self.zone_index(instance) {
+                        self.call_zone(i, |z| z.social(&msg));
                     }
                 }
                 ShardCtl::Transfer { instance, msg } => {
-                    if let Some(z) = self.zone_mut(instance) {
-                        z.transfer(&msg);
+                    if let Some(i) = self.zone_index(instance) {
+                        self.call_zone(i, |z| z.transfer(&msg));
                     }
                 }
                 ShardCtl::Drain => {
                     self.draining = true;
-                    for r in self.rooms.iter_mut() {
-                        if let RoomSlot::Zone(z) = r {
-                            z.start_drain();
-                        }
+                    // Backwards: a failed room's place goes to one already told.
+                    for i in (0..self.rooms.len()).rev() {
+                        self.call_zone(i, ZoneRoom::start_drain);
                     }
                 }
                 ShardCtl::Shutdown => return true,
             }
         }
         false
+    }
+
+    fn join_failed(&mut self, match_id: MatchId, why: RoomJoinError, req: JoinRequest) {
+        let session = req.session;
+        self.out.send(Effect::JoinFailed {
+            match_id,
+            session,
+            why,
+            req,
+        });
+    }
+
+    fn zone_join_failed(&mut self, instance: MatchId, why: ZoneJoinError, join: ZoneJoin) {
+        let session = join.session;
+        self.out.send(Effect::ZoneJoinFailed {
+            instance,
+            session,
+            why,
+            join,
+        });
     }
 
     fn adopt(&mut self, room: RoomSlot) {
@@ -382,10 +424,7 @@ impl Shard {
                         }
                     }
                     Err(panic) => {
-                        self.metrics.c.panics += 1;
-                        let room = self.rooms.swap_remove(i);
-                        self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
-                        self.failed(shard, room, panic);
+                        self.fail(i, panic);
                         continue 'rooms;
                     }
                 }
@@ -400,10 +439,7 @@ impl Shard {
             }
             // Forwarding reads the room too (`write_save`): a panic there fails the room alike.
             if let Err(panic) = catch_unwind(AssertUnwindSafe(|| self.forward(i))) {
-                self.metrics.c.panics += 1;
-                let room = self.rooms.swap_remove(i);
-                self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
-                self.failed(shard, room, panic);
+                self.fail(i, panic);
                 continue;
             }
             // A closed zone room stays until its effects are out: its `ZoneClosed` makes the

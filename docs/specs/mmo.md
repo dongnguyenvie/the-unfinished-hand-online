@@ -413,15 +413,16 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 - A healthy room its shard hands back at shutdown (no pooled record, or an effect list too full for `abort`) still
   owes its saves. The side runtime runs `ZoneRoom::drain_final` on it: queued saves are written and every avatar
   still in the world gets a `Drain` save.
-- **A panicked room's in-memory state is never saved** (a step, a publish, a write or the abort panicked): it may be
-  half way through a trade, a craft or a market operation. Only what completed steps had queued goes out
+- **A panicked room's in-memory state is never saved** (a step, a publish, a write, the abort, or a control call such
+  as a join or a social message panicked): it may be half way through a trade, a craft or a market operation. Only
+  what completed steps had queued goes out
   (`ZoneRoom::drain_committed`): each save as the character stood at the end of the last completed step, with its
   ledger, market and mail rows, plus queued zone state, war scores, arena and rift results.
-  What the panicking step or the abort queued is dropped. Every character otherwise keeps its last good save, as after
+  What the panicking step or call, or the abort, queued is dropped. Every character otherwise keeps its last good save, as after
   a node crash. The room id and tick are logged, with the number of saves written and dropped. A panic during
   `drain_final` falls back to the same.
 - For that, every step that completes keeps a copy of each record that has a save queued (one buffer per slot,
-  17.7 KB, allocated with the room).
+  17.7 KB, allocated with the room: the tick that copies does not allocate).
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
   one transaction, so an item can never be in both or neither. Both rows are locked in id order; a stale epoch on
   either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing

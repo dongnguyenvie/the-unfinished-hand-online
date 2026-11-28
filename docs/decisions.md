@@ -33,6 +33,17 @@ What was built and what is left is [mmo.md §14.9](specs/mmo.md); these are the 
 - **Item uids are stored as their 64 bits.** Blocks from 2^23 give uids over `i64::MAX`. Reinterpreting the bits
   keeps `bigint` and every index, and the migration rewrites nothing for uids already below 2^63.
 
+## A panic in a join or a social message
+
+- **Every control call on a room is under `catch_unwind`**, match rooms included: join, leave, social, transfer and
+  drain. A panic there used to end the shard thread, and with it every room on it and their queued saves.
+- **Same rollback as a step panic** (mmo.md §4.4). A control call queues its effects after the last completed step,
+  so the committed cut-off already drops them.
+- **The failing join gets no answer.** The request was moved into the room; its channels close, which ends the
+  session, and the client enters again.
+- **No pool for the record copies.** They are one buffer per slot, built in `ZoneRoom::new`; ticks that copy were
+  measured at zero allocations (`keeping_record_copies_does_not_allocate`).
+
 ## Zone saves from rooms that panic or cannot finish their abort
 
 - **A panicked room is rolled back, not saved** (mmo.md §4.4). An earlier version of this change wrote its live state,
