@@ -507,6 +507,11 @@ pub(crate) struct ParamKeys {
     pub recover: ParamId,
     pub below: ParamId,
     pub hold: ParamId,
+    pub count: ParamId,
+    pub spread: ParamId,
+    pub cap: ParamId,
+    pub block: ParamId,
+    pub haste: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -595,6 +600,11 @@ impl Keys {
             recover: param_key(db, "recover"),
             below: param_key(db, "below"),
             hold: param_key(db, "hold"),
+            count: param_key(db, "count"),
+            spread: param_key(db, "spread"),
+            cap: param_key(db, "cap"),
+            block: param_key(db, "block"),
+            haste: param_key(db, "haste"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),
@@ -1669,7 +1679,10 @@ impl ZoneWorld {
             h.u32(u32::from(l.dead));
             h.f32(l.hp);
             h.f32(l.barrier);
+            h.u32(u32::from(l.shield) | u32::from(l.under) << 1);
+            h.f32(l.frenzy);
             let ai = &m.ai[i];
+            h.f32(ai.burst_t);
             h.u32(ai.state as u32);
             h.u32(u32::from(ai.target));
             h.f32(ai.cd);

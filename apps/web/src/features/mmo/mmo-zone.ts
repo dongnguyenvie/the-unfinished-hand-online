@@ -28,8 +28,11 @@ import {
   NPC_LOOKS,
   PENCIL_GAME,
   TUNICS,
+  creatureFromRow,
   hourName,
   makeEntity,
+  type CreatureLook,
+  type MonsterLookRow,
   rarityClass,
   tierOf,
   type PencilEntity,
@@ -63,8 +66,10 @@ const KIND_PET = 12;
 
 /** `ZEntity.flags` bits (rb_sim_netcode::zone::zflags). */
 const ZFLAG_DEAD = 1 << 0;
+const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
+const ZFLAG_GUARD = 1 << 12;
 
 /** `ZoneEventKind` codes (rb_sim_world::zone::ZoneEventKind). */
 const ZEV_DAMAGE = 1;
@@ -233,6 +238,11 @@ export interface MmoZoneHandle {
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
   const { canvas, view, plates, content: contentText, ticket, social, economy, endgame } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
+  // The look of every monster row, built once: a monster draws from the generated `MONSTER_LOOK` (variety.md).
+  const monsterLooks: CreatureLook[] = content.MONSTER_LOOK.map((row, i) =>
+    creatureFromRow(content.MONSTER_KEYS[i] ?? 'sproutling', row as MonsterLookRow),
+  );
+  const monsterLookOf = (def: number): CreatureLook => monsterLooks[def] ?? CREATURES.sproutling!;
   const N = C.ZONE_INSTANCE_CAP;
   const slots: (PencilEntity | null)[] = new Array(N).fill(null);
   const slotGen = new Int16Array(N).fill(-1);
@@ -312,8 +322,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       // A tamer companion: its archetype is its `pets.json` key (pet-archetypes.js).
       archetype = content.PET_KEYS[archDef] ?? 'blotmastiff';
     } else {
-      const mKey = content.MONSTER_KEYS[archDef] ?? 'sproutling';
-      archetype = CREATURES[mKey] ? mKey : 'sproutling';
+      archetype = monsterLookOf(archDef).archetype;
     }
     if (!e || e.kind !== pKind || e.archetype !== archetype) {
       if (e) entityToSlot.delete(e);
@@ -342,8 +351,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.height = 1.4;
       e.radius = 0.36;
     } else if (kind === 7) {
-      const mKey = content.MONSTER_KEYS[def] ?? 'sproutling';
-      const cr = CREATURES[mKey] ?? CREATURES.sproutling!;
+      const cr = monsterLookOf(def);
       e.colors = cr.pencils;
       e.scale = cr.scale * (rank === 2 ? 1.55 : rank === 1 ? 1.28 : 1);
       e.height = cr.height;
@@ -921,6 +929,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.ghost = slot === ownId;
       if (kind === 7) {
         e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
+        // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
+        e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
       }
       if (slot === ownId) {
         ownEntity = e;

@@ -88,6 +88,36 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         );
     }
     let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Per `MONSTER_KEYS` row, what the renderer draws: `[archetype, scale, radius, height, stride, glow (1), pencil rgb ×3]`. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const MONSTER_LOOK: readonly (readonly [string, number, number, number, number, number, readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]])[] = ["
+    );
+    for m in db.monsters.rows() {
+        let c = |i: usize| {
+            format!(
+                "[{}, {}, {}]",
+                m.colors[i][0], m.colors[i][1], m.colors[i][2]
+            )
+        };
+        let _ = writeln!(
+            s,
+            "  ['{}', {}, {}, {}, {}, {}, {}, {}, {}],",
+            m.archetype,
+            m.scale,
+            m.radius,
+            m.height,
+            m.stride,
+            u8::from(m.glow),
+            c(0),
+            c(1),
+            c(2)
+        );
+    }
+    let _ = writeln!(s, "];");
     item_art(&mut s, db);
     let _ = writeln!(
         s,

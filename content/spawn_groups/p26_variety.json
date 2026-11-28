@@ -1,0 +1,286 @@
+[
+  {
+    "id": "needle_blots",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -1
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 3
+  },
+  {
+    "id": "sexton_blots",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -1
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "widow_blots",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -1
+          }
+        },
+        "count": 3
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkmidge",
+            "level": -1
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 5
+  },
+  {
+    "id": "hog_litter",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "bristlehog",
+            "level": -3
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "old_hog_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "old_hog",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "bristlehog",
+            "level": -3
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "matron_brood",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkmidge",
+            "level": -2
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 5
+  },
+  {
+    "id": "amber_matron_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "amber_matron",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkmidge",
+            "level": -2
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "hush_poser_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "hush_poser",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "lantern_moths",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "wickmoth",
+            "level": -2
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "lantern_mother_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "lantern_mother",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "wickmoth",
+            "level": -2
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "gall_guards",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "mantlet",
+            "level": -3
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "gall_the_unwashed_pack",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "gall_the_unwashed",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "mantlet",
+            "level": -3
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "undermarker_grubs",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "rubworm",
+            "level": -2
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "widow_threads",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkmidge",
+            "level": -2
+          }
+        },
+        "count": 5
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "needlewife",
+            "level": -3
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 6
+  },
+  {
+    "id": "frame_guards",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "frame_bearer",
+            "level": -3
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 4
+  }
+]

@@ -6,6 +6,9 @@ mod capstone_tests;
 pub mod state;
 pub mod systems;
 pub mod terrain;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod variety_tests;
 pub mod world;
 
 pub use state::{AiState, HazardKind, MonsterRef, NONE};

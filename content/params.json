@@ -270,6 +270,15 @@
     "id": "implodeCoef"
   },
   {
+    "id": "cap"
+  },
+  {
+    "id": "block"
+  },
+  {
+    "id": "haste"
+  },
+  {
     "id": "order"
   },
   {

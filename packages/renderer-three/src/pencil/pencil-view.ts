@@ -6,12 +6,14 @@ import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
 import { INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
+import './variety-archetypes.js';
 import './pet-archetypes.js';
 import { World } from './vendor/world/world.js';
 import { GearAtlas } from './gear/atlas';
 import './gear/gear-shader';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
+import { FLYING_ARCHETYPES } from './pencil-looks';
 import type { PencilEntity, PencilScene } from './pencil-types';
 
 type V3 = [number, number, number];
@@ -412,7 +414,7 @@ export class PencilView {
       const r = Math.max(e.radius, e.height * 0.33) * e.scale * e.grow;
       const o = i * 4;
       f.casters[o] = e.x;
-      f.casters[o + 1] = e.y + r * 1.05 + e.lift + (e.archetype === 'wisp' ? 0.6 : 0);
+      f.casters[o + 1] = e.y + r * 1.05 + e.lift + (FLYING_ARCHETYPES.has(e.archetype) ? 0.6 : 0);
       f.casters[o + 2] = e.z;
       f.casters[o + 3] = r;
     }
