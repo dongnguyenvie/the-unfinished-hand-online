@@ -1,6 +1,8 @@
 // Vendored from procedural-rpg src/gfx/archetypes/humanoid.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
-// brushwild-online: worn gear (the `outfit` chunk of ../../../gear/gear-shader.ts) replaces the class kit's
-// weapons and hood, and the face id is read modulo 8 so eSpare can carry the outfit row above it.
+// brushwild-online adds (marked "brushwild-online:"): hair styles, cloaks, the Glossator kit (5), townsfolk
+// dress flags, and worn gear (the `outfit` chunk of ../../../gear/gear-shader.ts), which replaces the class
+// kit's weapons and hood. `eSpare` = gear + 8*face + 64*outfit row + 16384*hair style + 131072*cloak
+// (pencil-view.ts).
 import { registerArchetype } from '../passes/entities.js';
 import { glsl } from '../shaderlib.js';
 
@@ -8,9 +10,15 @@ export const SKELETON = glsl`
 vec3 hHip, hChest, hHead, hHandL, hHandR, hFootL, hFootR, hBlade;
 float hDraw;
 bool gCannon = false;
-float gearBit(float b) { return mod(floor(eSpare / b + 0.01), 2.0); }
-float faceOf() { return mod(floor(eSpare / 8.0 + 0.01), 8.0); }
-bool robed() { return eExtra > 1.5 && eExtra < 2.5; }
+// brushwild-online: fields of eSpare, rounded before dividing so a full lower field never carries.
+float spareField(float unit) { return floor((eSpare + 0.5) / unit); }
+float gearBit(float b) { return mod(spareField(b), 2.0); }
+float faceOf() { return mod(spareField(8.0), 8.0); }
+float hairStyleOf() { return mod(spareField(16384.0), 8.0); }
+float cloakOf() { return spareField(131072.0); }
+// brushwild-online: the Glossator is kit 5 (the Tamer, 6, wears boots and no robe).
+bool glossator() { return eExtra > 4.5 && eExtra < 5.5; }
+bool robed() { return (eExtra > 1.5 && eExtra < 2.5) || glossator(); }
 float hemY() { return robed() ? hHip.y - 0.3 : hHip.y - 0.11; }
 vec3 kneeOf(float side) { return hHip + vec3(0.09 * side, -0.04, 0.0); }
 
@@ -119,18 +127,71 @@ ${SKELETON}
 #include <outfit>
 void entPose() { outfitLoad(); basePose(); outfitFrame(); }
 
+// brushwild-online: where a cloak's hem hangs (also read by the surface for its stripe).
+vec3 cloakHem(float cut) {
+  float sway = 0.025 * sin(uTime * 2.6 + eLook.x * 7.0);
+  float back = (robed() ? 0.29 : 0.23) + 0.16 * ePose.w;
+  if (cut < 1.5) return hChest + vec3(sway, -0.18 + 0.06 * ePose.w, -0.22 - 0.07 * ePose.w);
+  return vec3(hHip.x + sway, hHip.y - (cut > 2.5 && cut < 3.5 ? 0.2 : 0.3) + 0.12 * ePose.w, hHip.z - back);
+}
+
+// brushwild-online: a thin sheet from the shoulders to the hem, its sides curled forward.
+float sdCloak(vec3 p, float cut) {
+  vec3 top = hChest + vec3(0.0, 0.14, -0.15), bot = cloakHem(cut);
+  float h = clamp((top.y - p.y) / max(top.y - bot.y, 0.05), 0.0, 1.0);
+  vec3 c = mix(top, bot, h);
+  float w = mix(0.2, cut < 1.5 ? 0.31 : 0.32, h);
+  float x = p.x - c.x;
+  float floorY = bot.y + (cut > 2.5 && cut < 3.5 ? 0.11 * abs(fract(x * 6.5 + 0.2) - 0.5) : 0.0);
+  float sheet = max(abs(p.z - c.z - 0.95 * x * x) - 0.016, abs(x) - w);
+  sheet = max(sheet, max(p.y - top.y, floorY - p.y));
+  return sheet * 0.7 - 0.008;
+}
+
+// brushwild-online: the eight hair styles; 0 is the reference's.
+float sdHair(vec3 hp) {
+  float style = hairStyleOf();
+  float r = 0.365;
+  if (style > 0.5 && style < 1.5) r = 0.345;
+  else if (style > 4.5 && style < 5.5) r = 0.368 + 0.02 * sin(hp.x * 31.0) * sin(hp.y * 29.0 + 1.0) * sin(hp.z * 33.0 + 2.0);
+  else if (style > 5.5 && style < 6.5) r = 0.337;
+  float hair = length(hp - vec3(0.0, 0.035, -0.035)) - r;
+  hair = max(hair, hp.z * 0.85 - hp.y * 0.55 - 0.17 - 0.025 * sin(hp.x * 24.0));
+  if (style < 0.5) {
+    // The Glossator's flat cap sits too low for the tuft, which would show through it.
+    if (!glossator() || outfitHas(2)) hair = smin(hair, length(hp - vec3(0.02, 0.33, -0.1)) - 0.09, 0.1);
+  } else if (style < 1.5) {
+    return hair;
+  } else if (style < 2.5) {
+    hair = smin(hair, sdTaper(hp, vec3(0.0, 0.0, -0.21), vec3(0.0, -0.44, -0.24 - 0.07 * ePose.w), 0.21, 0.11), 0.08);
+  } else if (style < 3.5) {
+    // The knot is tucked away under worn head gear, which it would poke through.
+    if (!outfitHas(2)) hair = smin(hair, length(hp - vec3(0.0, 0.41, -0.09)) - 0.12, 0.045);
+  } else if (style < 4.5) {
+    float plait = 0.062 + 0.014 * sin(hp.y * 52.0);
+    vec3 m = vec3(abs(hp.x), hp.y, hp.z);
+    hair = smin(hair, sdCapsule(m, vec3(0.28, -0.03, -0.1), vec3(0.27, -0.44, 0.03), plait), 0.04);
+  } else if (style < 5.5) {
+    return hair * 0.8;
+  } else if (style < 6.5) {
+    return max(hair, -0.05 - hp.y);
+  } else {
+    float bob = sdEllipsoid(hp - vec3(0.0, -0.07, -0.08), vec3(0.4, 0.27, 0.34));
+    hair = smin(hair, max(bob, hp.z - 0.09), 0.06);
+  }
+  return hair;
+}
+
 float entMap(vec3 p, out float mat) {
   gWeight = 1.0;
   vec3 hp = p - hHead;
   float d = length(hp) - 0.33;
   mat = 0.0;
 
-  float hair = length(hp - vec3(0.0, 0.035, -0.035)) - 0.365;
-  hair = max(hair, hp.z * 0.85 - hp.y * 0.55 - 0.17 - 0.025 * sin(hp.x * 24.0));
-  hair = smin(hair, length(hp - vec3(0.02, 0.33, -0.1)) - 0.09, 0.1);
-  float accent = 1e3, wood = 1e3, metal = 1e3, glow = 1e3, shield = 1e3;
+  float hair = sdHair(hp);
+  float accent = 1e3, wood = 1e3, metal = 1e3, glow = 1e3, shield = 1e3, inky = 1e3;
   if (eExtra < 0.5) {
-    hair = smin(hair, sdCapsule(hp, vec3(0.0, 0.05, -0.3), vec3(0.0, -0.2, -0.42 - 0.05 * ePose.w), 0.07), 0.08);
+    if (hairStyleOf() < 0.5) hair = smin(hair, sdCapsule(hp, vec3(0.0, 0.05, -0.3), vec3(0.0, -0.2, -0.42 - 0.05 * ePose.w), 0.07), 0.08);
     vec3 neck = hChest + vec3(0.0, 0.15, 0.0);
     accent = sdTorusY(p - neck, 0.13, 0.06);
     float sway = sin(uTime * 3.0 + eLook.x * 9.0);
@@ -147,16 +208,24 @@ float entMap(vec3 p, out float mat) {
       shield = max(length(sq.xy * vec2(1.0, 0.86)) - 0.23, abs(sq.z) - 0.028) - 0.008;
     }
   } else if (eExtra < 1.5) {
-    accent = min(sdCylinder(hp - vec3(0.0, 0.2, 0.0), 0.52, 0.045), sdConeUp(hp - vec3(0.0, 0.2, 0.0), 0.27, 0.3) - 0.02);
-    accent = min(accent, sdRoundBox(p - hChest - vec3(0.0, -0.2, 0.15), vec3(0.14, 0.2, 0.035), 0.03));
+    // brushwild-online: townsfolk flags: 1 bare head, 2 a small cap, 4 no apron.
+    if (gearBit(1.0) < 0.5) {
+      accent = gearBit(2.0) > 0.5
+        ? max(sdEllipsoid(hp - vec3(0.0, 0.25, -0.04), vec3(0.3, 0.17, 0.31)), 0.2 - hp.y)
+        : min(sdCylinder(hp - vec3(0.0, 0.2, 0.0), 0.52, 0.045), sdConeUp(hp - vec3(0.0, 0.2, 0.0), 0.27, 0.3) - 0.02);
+    }
+    if (gearBit(4.0) < 0.5) accent = min(accent, sdRoundBox(p - hChest - vec3(0.0, -0.2, 0.15), vec3(0.14, 0.2, 0.035), 0.03));
   } else if (eExtra < 2.5) {
     float hood = length(hp - vec3(0.0, 0.03, -0.05)) - 0.4;
     hood = max(hood, hp.z * 0.9 - hp.y * 0.35 - 0.2);
     if (outfitHas(2)) hood = 1e3;
     accent = smin(hood, sdTaper(p, hChest + vec3(0.0, 0.12, -0.08), hHip + vec3(0.0, -0.2, -0.16), 0.2, 0.26), 0.1);
-    vec3 st = hHandR + vec3(0.02, 0.0, 0.05);
-    wood = sdCapsule(p, st - vec3(0.0, 0.62, 0.0), st + vec3(0.0, 0.85, 0.0), 0.03);
-    glow = length(p - st - vec3(0.0, 0.95, 0.0)) - 0.09;
+    // brushwild-online: robed townsfolk flag 1: no staff.
+    if (gearBit(1.0) < 0.5) {
+      vec3 st = hHandR + vec3(0.02, 0.0, 0.05);
+      wood = sdCapsule(p, st - vec3(0.0, 0.62, 0.0), st + vec3(0.0, 0.85, 0.0), 0.03);
+      glow = length(p - st - vec3(0.0, 0.95, 0.0)) - 0.09;
+    }
   } else if (eExtra > 5.5) {
     // brushwild-online: the Tamer's kit (6), docs/content/variety.md. A brimmed field hat with a quill, a
     // satchel of sketches on the hip and a rawhide lash.
@@ -177,6 +246,24 @@ float entMap(vec3 p, out float mat) {
     vec3 mid = mix(grip + hBlade * 0.2, tip, 0.5) + vec3(0.0, mix(-0.12, 0.08, crack), 0.0);
     float lash = min(sdCapsule(p, hHandR + hBlade * 0.2, mid, 0.017), sdCapsule(p, mid, tip, 0.011));
     wood = min(min(satchel, strap), min(handle, lash));
+  } else if (eExtra > 4.5) {
+    // brushwild-online: the Glossator: a flat scribe's cap with a feather, a satchel on a strap,
+    // a long quill in the right hand and an ink pot at the left hip.
+    // A worn helm replaces the cap, and worn gear the quill, its drop and the pot.
+    if (!outfitHas(2)) {
+      accent = max(sdEllipsoid(hp - vec3(0.04, 0.26, -0.04), vec3(0.37, 0.165, 0.36)), 0.2 - hp.y);
+      metal = sdTaper(hp, vec3(0.27, 0.27, -0.02), vec3(0.46, 0.6, -0.22), 0.048, 0.008);
+    }
+    wood = sdCapsule(p, hChest + vec3(-0.15, 0.13, 0.12), hHip + vec3(0.19, 0.08, 0.15), 0.026);
+    wood = min(wood, sdRoundBox(p - hHip - vec3(0.23, 0.04, 0.02), vec3(0.045, 0.075, 0.085), 0.03));
+    if (gOutfit == 0) {
+      wood = min(wood, sdCapsule(p, hHandR - hBlade * 0.08, hHandR + hBlade * 0.68, 0.022));
+      accent = min(accent, sdTaper(p, hHandR - hBlade * 0.06, hHandR - hBlade * 0.38, 0.022, 0.075));
+      metal = min(metal, sdTaper(p, hHandR + hBlade * 0.68, hHandR + hBlade * 0.84, 0.042, 0.005));
+      vec3 pot = p - hHip - vec3(-0.23, 0.01, 0.1);
+      inky = min(length(p - hHandR - hBlade * 0.85) - 0.024, sdCylinder(pot, 0.052, 0.048) - 0.014);
+      wood = min(wood, sdCylinder(pot - vec3(0.0, 0.078, 0.0), 0.024, 0.016) - 0.006);
+    }
   } else {
     float hood = length(hp - vec3(0.0, 0.03, -0.05)) - 0.4;
     hood = max(hood, hp.z * 0.9 - hp.y * 0.35 - 0.2);
@@ -214,7 +301,7 @@ float entMap(vec3 p, out float mat) {
   float legs = min(sdTaper(p, kneeL, hFootL + vec3(0.0, 0.06, 0.0), 0.07, 0.056),
                    sdTaper(p, kneeR, hFootR + vec3(0.0, 0.06, 0.0), 0.07, 0.056));
   if (legs < d) { d = legs; mat = 3.0; }
-  float tall = eExtra > 2.5 ? 0.24 : 0.19;
+  float tall = eExtra > 2.5 && !glossator() ? 0.24 : 0.19;
   float boots = min(sdBoot(p, hFootL, kneeL, tall), sdBoot(p, hFootR, kneeR, tall));
   if (boots < d) { d = boots; mat = 4.0; }
   if (accent < d) { d = accent; mat = 5.0; }
@@ -222,6 +309,13 @@ float entMap(vec3 p, out float mat) {
   if (wood < d) { d = wood; mat = 7.0; }
   if (glow < d) { d = glow; mat = 8.0; }
   if (shield < d) { d = shield; mat = 9.0; }
+  // brushwild-online: cloaks and ink.
+  float cut = cloakOf();
+  if (cut > 0.5) {
+    float cloak = sdCloak(p, cut);
+    if (cloak < d) { d = cloak; mat = 10.0; }
+  }
+  if (inky < d) { d = inky; mat = 11.0; }
   outfitMap(p, d, mat);
   return d;
 }
@@ -320,14 +414,14 @@ void entSurf(vec3 p, float mat, inout Surf s) {
   else if (m == 4) {
     vec3 foot = length(p - hFootL) < length(p - hFootR) ? hFootL : hFootR;
     float along = dot(p - foot, normalize(kneeOf(sign(foot.x)) - foot));
-    float tall = eExtra > 2.5 ? 0.24 : 0.19;
+    float tall = eExtra > 2.5 && !glossator() ? 0.24 : 0.19;
     s.albedo = P_UMBER; s.cover = 0.86;
     if (along > tall - 0.014) { s.albedo = P_BARK; s.cover = 0.8; }
     s.ink = penLine(along - tall + 0.014) * 0.8;
     float sole = p.y - (foot.y - 0.05);
     if (sole < 0.0) { s.albedo = INK_DARK; s.cover = 0.9; }
     s.ink = max(s.ink, penLine(sole) * 0.9);
-    if (eExtra > 2.5 && along > 0.06 && along < tall - 0.03 && p.z > foot.z && abs(p.x - foot.x) < 0.035) s.ink = max(s.ink, penLine((fract(along * 30.0) - 0.5) * 0.033) * 0.7);
+    if (eExtra > 2.5 && !glossator() && along > 0.06 && along < tall - 0.03 && p.z > foot.z && abs(p.x - foot.x) < 0.035) s.ink = max(s.ink, penLine((fract(along * 30.0) - 0.5) * 0.033) * 0.7);
   }
   else if (m == 5) {
     s.albedo = eColB; s.cover = 0.86;
@@ -341,6 +435,21 @@ void entSurf(vec3 p, float mat, inout Surf s) {
     s.cover = r < 0.06 ? 0.2 : 0.86;
     s.ink = max(penLine(r - 0.2) * 0.9, penLine(r - 0.06) * 0.7);
   }
+  else if (m == 10) {
+    // brushwild-online: cloak cloth with folds and a hem line; a house cloak has a paper band.
+    s.albedo = eColB; s.cover = 0.88;
+    float cut = cloakOf();
+    float up = p.y - cloakHem(cut).y;
+    s.ink = penLine(sin((p.x - hChest.x) * 26.0 + 0.6) * 0.035) * 0.35 * smoothstep(0.4, 0.05, up);
+    if (cut > 3.5) {
+      float band = abs(up - 0.11) - 0.036;
+      if (band < 0.0) { s.albedo = P_CREAM; s.cover = 0.2; s.ink = 0.0; }
+      s.ink = max(s.ink, max(penLine(band) * 0.9, penLine(up - 0.045) * 0.8));
+    } else if (cut < 2.5) {
+      s.ink = max(s.ink, penLine(up - 0.045) * 0.65);
+    }
+  }
+  else if (m == 11) { s.albedo = INK_DARK; s.cover = 0.92; }
   else { s.albedo = P_SKY; s.cover = 0.1; s.glow = 1.0; }
 }
 `,

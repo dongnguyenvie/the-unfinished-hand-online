@@ -37,7 +37,7 @@ export const ZONE_DIALOGUE_WORDS = 4;
 export const GEAR_SLOTS = 80;
 export const GEAR_ITEM_BYTES = 96;
 export const GEAR_COUNTS = 128;
-export const GEAR_RANKS = 64;
+export const GEAR_RANKS = 128;
 export const GEAR_TREE = 128;
 export const GEAR_SHEET = 25;
 /** Words of `zone_gear_words_ptr`: seq, four words of touched slot bits, `GEAR_COUNTS` counts

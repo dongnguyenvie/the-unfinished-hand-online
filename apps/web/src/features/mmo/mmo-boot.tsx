@@ -239,7 +239,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     if (social.value?.characterId !== c.id) {
       dropSocial();
       social.value = new Social(new SocialApi(api), c.id, c.name);
-      economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name);
+      economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
       endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
     }
@@ -535,7 +535,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             onOAuthHint={() => {
               error.value = t('mmo.signIn.oauthUnavailable');
             }}
-            onCreateHero={async (rawName, cls, tunic, hair) => {
+            onCreateHero={async (rawName, cls, look) => {
               if (!api) return;
               const trimmed = rawName.trim();
               if (trimmed.length < 3 || trimmed.length > 16) {
@@ -554,7 +554,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                 const created = await api.createCharacter({
                   name: avail.name,
                   class: cls,
-                  look: { tunic, hair },
+                  look,
                   seasonal: selectedRealm.value > 0,
                 });
                 characters.value = [...characters.value, created];

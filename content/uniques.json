@@ -820,5 +820,30 @@
         }
       ]
     }
+  },
+  {
+    "id": "proofreader",
+    "base": "quill",
+    "classes": ["glossator"],
+    "min_ilvl": 8,
+    "affixes": ["mind", "dmgShadow", "critChance"],
+    "power": {
+      "range": [0.1, 0.2],
+      "format": "pct",
+      "effects": [
+        {
+          "param": {
+            "skill": "circle",
+            "key": "potency",
+            "op": "add",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    },
+    "mark": "ribbon",
+    "tint": [200, 62, 52]
   }
 ]

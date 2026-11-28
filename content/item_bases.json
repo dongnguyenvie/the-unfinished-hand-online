@@ -970,5 +970,40 @@
     ],
     "form": "whistle",
     "tint": [232, 226, 212]
+  },
+  {
+    "id": "quill",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "quill",
+    "hands": 1,
+    "dmg": [10, 15],
+    "speed": 1.2,
+    "implicit": [
+      {
+        "stat": "dmgDot",
+        "value": 0.06
+      }
+    ],
+    "form": "pinion",
+    "tint": [196, 74, 62]
+  },
+  {
+    "id": "inkwell",
+    "kind": "offhand",
+    "slot": "offhand",
+    "type": "inkwell",
+    "implicit": [
+      {
+        "stat": "resourceRegen",
+        "value": 0.1
+      },
+      {
+        "stat": "dmgShadow",
+        "value": 0.06
+      }
+    ],
+    "form": "inkwell",
+    "tint": [84, 92, 150]
   }
 ]

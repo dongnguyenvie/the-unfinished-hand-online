@@ -1,0 +1,63 @@
+[
+  {
+    "id": "hobb_wick",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "hobb_wick"
+        },
+        "text": "dlg.hobb_wick.hello",
+        "choices": [
+          {
+            "text": "dlg.hobb_wick.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.hobb_wick.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "hobb_wick"
+        },
+        "text": "dlg.hobb_wick.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "hobb_wick"
+        },
+        "text": "dlg.hobb_wick.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

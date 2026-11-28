@@ -431,8 +431,8 @@ impl ZoneFrame {
         self.gear.get(slot as usize).map_or(0, gear_digest)
     }
 
-    /// The name (UTF-8, cut at `NAME_MAX` bytes on a char boundary) and look (tunic `LookId`
-    /// and hair `LookId` as the two low bytes) of avatar `slot`.
+    /// The name (UTF-8, cut at `NAME_MAX` bytes on a char boundary) and look word
+    /// (`rb_sim_content::items::pack_look`) of avatar `slot`.
     pub fn set_avatar_ident(&mut self, slot: u16, name: &[u8], look: u32) {
         let s = slot as usize;
         if s >= self.names.len() {
@@ -929,7 +929,10 @@ impl ZoneFrame {
                 info.def = sheet.class_id.0;
                 info.level = sheet.level;
                 let gear = self.gear[src];
-                info.look = (self.looks[src] & 0xFFFF) | (u32::from(gear_digest(&gear)) << 16);
+                let look = self.looks[src];
+                info.look = (look & 0xFFFF) | (u32::from(gear_digest(&gear)) << 16);
+                info.rank = (look >> 16) as u8;
+                info.affix_mask = (look >> 24) as u8;
                 info.gear = Some(gear);
                 info.value = u32::from(av.party[src]);
                 info.radius_q = radius_q(av.mv[src].radius);

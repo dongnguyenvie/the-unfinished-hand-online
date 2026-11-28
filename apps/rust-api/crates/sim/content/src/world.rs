@@ -556,7 +556,7 @@ pub struct MasteryBoardDef {
 }
 
 /// The most mastery nodes all boards hold together (the sim's allocation is a fixed array).
-pub const MAX_MASTERY_NODES: usize = 64;
+pub const MAX_MASTERY_NODES: usize = 128;
 
 closed!(MasteryNodeKind { Small, Rare });
 

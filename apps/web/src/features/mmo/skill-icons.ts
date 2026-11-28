@@ -1,0 +1,123 @@
+// Skill bar and class card icons. Skills the reference had keep its drawings (../world/icons.ts); the glyphs below
+// are brushwild-online's own, in the same pen frame. The strings are built when a screen or the bar is built.
+import { content } from '@repo/contract';
+
+import { ELEMENT_PENCIL, glyph, iconFrame } from '../world/icons';
+
+const PEN = '#623c1e';
+const PAPER = '#f1ebdc';
+const RED = '#d64634';
+const INK = '#4a4d94';
+
+const ELEMENTS = [
+  ELEMENT_PENCIL.physical,
+  ELEMENT_PENCIL.fire,
+  ELEMENT_PENCIL.frost,
+  ELEMENT_PENCIL.storm,
+  ELEMENT_PENCIL.poison,
+  ELEMENT_PENCIL.shadow,
+] as const;
+
+const OWN: Record<string, (c: string) => string> = {
+  // Warden
+  gash: (c) =>
+    `<path d="M8 12l22 18" stroke="${RED}" stroke-width="4"/><path d="M13 8l20 17M6 19l18 15" stroke-width="1.5"/><path d="M30 30c3 3 3 6 0 6s-3-3 0-6z" fill="${c}"/>`,
+  brandblade: (c) =>
+    `<path d="M9 31L28 9l5-2-1 6-20 21z" fill="${c}"/><path d="M7 26l8 8"/><path d="M27 22c5 3 7 7 4 10-4 3-9 0-6-5 1 2 2 2 2 0 0-2-1-3 0-5z" fill="${RED}"/>`,
+  reap: (c) =>
+    `<path d="M10 35L24 7"/><path d="M24 7c-9-3-17 2-19 11 6-5 12-5 17-3z" fill="${c}"/><path d="M20 29c6 0 11-3 14-9" stroke="${RED}"/>`,
+  pyre: (c) =>
+    `<path d="M5 33h30" stroke-width="2.6"/><path d="M9 32c-3-6 3-8 3-14 4 4 4 8 3 14zM18 32c-4-9 3-13 2-23 6 6 8 14 3 23zM27 32c-1-6 4-8 3-14 4 4 5 9 2 14z" fill="${c}"/>`,
+  bulwark: (c) =>
+    `<path d="M5 12h10v20L10 35l-5-3zM25 12h10v20l-5 3-5-3z" fill="${c}"/><path d="M14 7h12v24l-6 4-6-4z" fill="${c}"/><path d="M20 11v20M15 18h10" stroke-width="1.4"/>`,
+  chainhook: (c) =>
+    `<ellipse cx="9" cy="10" rx="4" ry="3" transform="rotate(40 9 10)"/><ellipse cx="15" cy="16" rx="4" ry="3" transform="rotate(40 15 16)"/><ellipse cx="21" cy="21" rx="4" ry="3" transform="rotate(40 21 21)"/><path d="M24 24l6 5c4 3 7-3 3-6M30 29c-2 5-9 6-10 1" stroke="${c}" stroke-width="3.6"/><path d="M24 24l6 5c4 3 7-3 3-6M30 29c-2 5-9 6-10 1"/>`,
+  // Emberwright
+  ember: (c) =>
+    `<path d="M24 30c-6 0-9-4-7-9 1-3 5-5 4-10 5 3 9 8 9 12 0 4-2 7-6 7z" fill="${c}"/><circle cx="10" cy="31" r="2.4" fill="${RED}"/><circle cx="7" cy="22" r="1.6" fill="${c}"/><path d="M14 36l2-3" stroke-width="1.4"/>`,
+  wreath: (c) =>
+    `<circle cx="20" cy="21" r="11" stroke="${c}" stroke-width="5"/><path d="M20 4c3 3 3 6 0 8M33 12c0 4-2 6-5 6M7 12c0 4 2 6 5 6M32 33c-3 1-6 0-6-3M8 33c3 1 6 0 6-3" fill="${c}"/><circle cx="20" cy="21" r="5.5" stroke-width="1.4"/>`,
+  emberstep: (c) =>
+    `<path d="M22 8c5-1 9 3 8 8l-3 8c-2 4-8 3-8-1l-1-7c0-4 1-7 4-8z" fill="${c}"/><path d="M6 34c3-6 8-6 8-12 3 4 4 8 1 12z" fill="${RED}"/><path d="M19 29c1 3 5 4 6 1"/>`,
+  stormcrown: (c) =>
+    `<path d="M7 17l6 5 7-12 7 12 6-5-3 13H10z" fill="${c}"/><path d="M13 33l-3 5M21 32l-3 6M29 33l-2 5" stroke="#88b4d8"/><path d="M22 3l-4 5h3l-2 5"/>`,
+  stormring: (c) =>
+    `<ellipse cx="20" cy="24" rx="15" ry="8" stroke="${c}" stroke-width="4"/><ellipse cx="20" cy="24" rx="15" ry="8" stroke-width="1"/><path d="M22 4l-8 15h7l-3 13 10-18h-7z" fill="${PAPER}"/>`,
+  frostray: (c) =>
+    `<path d="M4 27l30-16 3 6L6 31z" fill="${c}"/><path d="M12 16l3 6M22 10l3 7M18 30l4 5M28 25l5 4" stroke-width="1.6"/><path d="M33 4v10M28 9h10M30 6l6 6M36 6l-6 6" stroke-width="1.2"/>`,
+  // Strider
+  thorn: (c) =>
+    `<path d="M5 35C14 30 24 20 34 6" stroke-width="2.4"/><path d="M34 6l-9 3 5 6z" fill="${c}"/><path d="M13 29l-6-3 5-2zM20 23l-6-5 6-1zM20 24l5 7 1-6z" fill="${c}"/>`,
+  vial: (c) =>
+    `<path d="M15 6h10M17 6v9l-8 13c-2 4 0 7 4 7h14c4 0 6-3 4-7l-8-13V6"/><path d="M13 26h14l2 5c1 2 0 3-2 3H13c-2 0-3-1-2-3z" fill="${c}" stroke="none"/><circle cx="31" cy="10" r="2.6" fill="${c}"/><circle cx="35" cy="18" r="1.6" fill="${c}"/><circle cx="8" cy="12" r="2" fill="${c}"/>`,
+  fang: (c) =>
+    `<path d="M7 8c9 4 17 4 26 0-1 10-4 20-9 26-1-6-1-10-4-14-3 4-3 8-4 14-5-6-8-16-9-26z" fill="${c}"/><path d="M12 14c5 2 11 2 16 0" stroke-width="1.4"/>`,
+  hook: (c) =>
+    `<path d="M6 34L24 15" stroke-dasharray="4 2"/><path d="M22 17l7-7M29 10c-4-6-12-4-12 1M29 10c6 4 5 12 0 13" stroke="${c}" stroke-width="3.6"/><path d="M22 17l7-7M29 10c-4-6-12-4-12 1M29 10c6 4 5 12 0 13"/>`,
+  caltrop: (c) =>
+    `<path d="M14 22L9 8l9 11 12-8-8 12 10 8-13-5-7 10 4-12z" fill="${c}"/><path d="M28 29l-1-7 3 6 6-1-6 4 2 5-4-5-5 2z" fill="${c}"/>`,
+  nightfall: (c) =>
+    `<path d="M25 6a15 15 0 1 0 9 25 12 12 0 0 1-9-25z" fill="${c}"/><path d="M31 8l1.4 3.6L36 13l-3.6 1.4L31 18l-1.4-3.6L26 13l3.6-1.4z" fill="${PAPER}"/><path d="M6 36h28" stroke-width="1.4"/>`,
+  // Cyborg
+  backprop: (c) =>
+    `<path d="M34 12H14l5-6M14 12l5 6" stroke="${c}" stroke-width="3.4"/><path d="M34 12H14l5-6M14 12l5 6"/><circle cx="9" cy="30" r="4" fill="${c}"/><circle cx="21" cy="30" r="4" fill="${c}"/><circle cx="33" cy="30" r="4" fill="${c}"/><path d="M13 30h4M25 30h4"/>`,
+  quantize: (c) =>
+    `<path d="M6 34h7v-7h7v-7h7v-7h7V6" stroke="${c}" stroke-width="4"/><path d="M6 34C18 30 30 18 34 6" stroke-dasharray="2 3"/><path d="M6 34h7v-7h7v-7h7v-7h7V6" stroke-width="1.2"/>`,
+  tune: (c) =>
+    `<path d="M10 6v28M20 6v28M30 6v28" stroke-width="1.6"/><rect x="6" y="22" width="8" height="6" rx="1.5" fill="${c}"/><rect x="16" y="11" width="8" height="6" rx="1.5" fill="${c}"/><rect x="26" y="18" width="8" height="6" rx="1.5" fill="${c}"/>`,
+  checkpoint: (c) =>
+    `<path d="M11 34V7"/><path d="M11 8h19l-4 6 4 6H11" fill="${c}"/><path d="M33 27c-3 7-12 9-17 4M16 31l1-6M16 31l6 1" stroke="${RED}"/>`,
+  regularize: (c) =>
+    `<path d="M7 8v24M33 8v24M7 8h5M7 32h5M33 8h-5M33 32h-5" stroke-width="2.4"/><path d="M12 24c3-14 5 8 8-4s5 6 8-2" stroke="${c}" stroke-width="3.4"/>`,
+  benchmark: (c) =>
+    `<path d="M5 35h30"/><rect x="8" y="23" width="6" height="12" fill="${c}"/><rect x="17" y="15" width="6" height="20" fill="${c}"/><rect x="26" y="6" width="6" height="29" fill="${c}"/><path d="M7 15l8-7 5 3 7-8" stroke="${RED}"/>`,
+  // Glossator
+  nib: (c) =>
+    `<path d="M20 36L10 20l4-12h12l4 12z" fill="${PAPER}"/><path d="M20 36V21"/><circle cx="20" cy="18" r="2.6" fill="${PEN}"/><path d="M14 8V4h12v4" fill="${c}"/><circle cx="31" cy="31" r="3.4" fill="${INK}"/><circle cx="35" cy="24" r="1.6" fill="${INK}"/>`,
+  penknife: (c) =>
+    `<path d="M7 33l9-9 4 4-9 9z" fill="#b08054"/><path d="M16 24L31 6c4 6 2 14-11 22z" fill="${c}"/><path d="M20 24l9-12" stroke-width="1.3"/>`,
+  rubric: (c) =>
+    `<path d="M12 34V8h9c10 0 10 13 0 13h-9M20 21l11 13" stroke="${RED}" stroke-width="4.6"/><path d="M12 34V8h9c10 0 10 13 0 13h-9M20 21l11 13" stroke-width="1.2"/><path d="M6 8h8M6 34h12" stroke="${c}"/>`,
+  strikeline: (c) =>
+    `<path d="M8 12h24M8 20h18M8 28h22" stroke-width="1.4"/><path d="M3 25L37 14" stroke="${c}" stroke-width="5"/><path d="M3 25L37 14" stroke="${RED}" stroke-width="2.2"/>`,
+  blot: (c) =>
+    `<path d="M19 8c5 1 4 6 9 7s7 6 3 9-1 8-7 8-5-4-10-3-9-4-5-8-1-6 2-9 4-5 8-4z" fill="${c}"/><circle cx="33" cy="8" r="3" fill="${c}"/><circle cx="7" cy="34" r="2" fill="${c}"/><circle cx="35" cy="33" r="1.6" fill="${c}"/>`,
+  redline: (c) =>
+    `<path d="M4 30L13 12l8 16 8-18 7 12" stroke="${RED}" stroke-width="3.4"/><circle cx="13" cy="12" r="3.6" fill="${c}"/><circle cx="21" cy="28" r="3.6" fill="${c}"/><circle cx="29" cy="10" r="3.6" fill="${c}"/>`,
+  whiteout: (c) =>
+    `<path d="M5 24c6-10 12-2 17-10s11-4 13-1l-5 11c-6 0-9 9-15 7s-7 2-10 0z" fill="#fffdf4"/><path d="M27 29l7 7M24 32l5 5" stroke="${c}" stroke-width="3"/><path d="M8 12h12M8 17h6" stroke-dasharray="2 3"/>`,
+  stet: (c) =>
+    `<path d="M8 22V12c0-3 5-3 5 0M20 22V9M17 14h8M29 22V12M26 17h7" stroke-width="2.4"/><circle cx="9" cy="31" r="2.8" fill="${c}"/><circle cx="20" cy="31" r="2.8" fill="${c}"/><circle cx="31" cy="31" r="2.8" fill="${c}"/>`,
+  asterisk: (c) =>
+    `<path d="M20 6v28M8 13l24 14M8 27l24-14" stroke="${c}" stroke-width="5"/><path d="M20 6v28M8 13l24 14M8 27l24-14" stroke-width="1.3"/>`,
+  caret: (c) =>
+    `<path d="M9 32l11-18 11 18" stroke="${c}" stroke-width="5"/><path d="M9 32l11-18 11 18"/><path d="M20 3v8M16 7h8" stroke="${RED}" stroke-width="2.4"/>`,
+  page: (c) =>
+    `<path d="M9 5h22v30H9z" fill="${PAPER}"/><path d="M31 5c-9 3-12 9-11 30l11-9z" fill="${c}"/><path d="M13 12h6M13 18h4M13 24h4" stroke-width="1.4"/>`,
+  margin: (c) =>
+    `<path d="M13 5v30" stroke="${RED}"/><path d="M17 11h17M17 17h12M17 23h17" stroke-width="1.3"/><path d="M5 31c4-12 14-16 22-5M27 26l-1-7M27 26l-7 1" stroke="${c}" stroke-width="3"/>`,
+  ring: (c) =>
+    `<path d="M24 7C10 4 4 18 8 27s22 11 26-2C37 14 27 7 17 10" stroke="${c}" stroke-width="4.4"/><path d="M24 7C10 4 4 18 8 27s22 11 26-2C37 14 27 7 17 10" stroke-width="1.2"/><circle cx="21" cy="21" r="3.4" fill="${PEN}"/>`,
+  underline: (c) =>
+    `<path d="M10 21l6-15 6 15M12 16h8M26 21V9c8 0 8 12 0 12" stroke-width="2.2"/><path d="M5 28c10-3 20 2 30-2M8 34c9-2 17 1 24-1" stroke="${c}" stroke-width="3.6"/>`,
+  ditto: (c) =>
+    `<path d="M10 10c5-2 7 3 2 14M19 10c5-2 7 3 2 14M28 18c4-2 5 2 1 10M34 18c4-2 5 2 1 10" stroke="${c}" stroke-width="4"/><path d="M6 34h22" stroke-dasharray="3 3"/>`,
+  palimpsest: (c) =>
+    `<path d="M7 11l22-5 5 24-22 5z" fill="${c}"/><path d="M10 9h22v26H10z" fill="${PAPER}" opacity="0.82"/><path d="M14 16h14M14 22h14M14 28h9" stroke-width="1.4"/><path d="M13 31l16-19" stroke="${RED}" stroke-width="2.4"/>`,
+  redpen: (c) =>
+    `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
+  blankpage: (c) =>
+    `<path d="M10 4h15l7 7v25H10z" fill="#fffdf4"/><path d="M25 4v7h7"/><path d="M3 12l6 3M3 28l6-3M37 20h-4" stroke="${c}" stroke-width="3.4"/>`,
+};
+
+/** The icon content names `name`: one of ours, else the reference's. */
+export function namedIcon(name: string, color: string): string {
+  const own = OWN[name];
+  return own ? iconFrame(own(color)) : glyph(name, color);
+}
+
+/** The icon of a skill row, filled with its element's pencil. */
+export function skillIcon(skill: number): string {
+  const info = content.SKILL_INFO[skill];
+  return namedIcon(info?.[0] ?? 'slash', ELEMENTS[info?.[1] ?? 0] ?? ELEMENT_PENCIL.physical);
+}

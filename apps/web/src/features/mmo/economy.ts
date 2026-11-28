@@ -220,6 +220,8 @@ export class Economy {
   readonly sage = signal(false);
   readonly mailCount = signal(0);
 
+  /** The hero's `CLASS_KEYS` row: it decides which mastery boards the hero may spend on. */
+  readonly classRow: number;
   private zone: EconomyZone | null = null;
   private seq = -1;
 
@@ -227,7 +229,11 @@ export class Economy {
     private readonly api: EconomyApi,
     readonly characterId: string,
     readonly ownName: string,
-  ) {}
+    classKey: string,
+  ) {
+    this.classKey = classKey;
+    this.classRow = (content.CLASS_KEYS as readonly string[]).indexOf(classKey);
+  }
 
   bind(zone: EconomyZone): void {
     this.zone = zone;

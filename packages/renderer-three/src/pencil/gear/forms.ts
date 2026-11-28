@@ -311,6 +311,19 @@ export const FORMS: Record<content.ItemForm, Form> = {
     ...from(t, 3, taper(trim, 0, -0.08, 0, -0.16, 0.036, 0.012)),
     ...from(t, 4, blade(glow, 0.04, 0.4, 0.13, 0.54, 0.024, 0, { mirror: true })),
   ]),
+  // The Glossator's pen: a flight feather held nib down, its vane torn into barbs along one edge.
+  pinion: held(Hold.hand, [0, 0.12, 0.03], (t) => [
+    taper(wood, 0, -0.08, 0.04, 0.5 + 0.03 * t, 0.018, 0.008, { z: 0.012 }),
+    blade(paper, 0.01, 0.12, -0.07, 0.3, 0.012, 0.062 + 0.006 * t),
+    blade(paper, -0.07, 0.3, 0.05, 0.55 + 0.03 * t, 0.062 + 0.006 * t, 0),
+    blade(paper, 0.04, 0.2, 0.12, 0.34, 0.044, 0),
+    box(metal, 0, -0.1, 0.02, 0.035),
+    blade(metal, 0, -0.13, -0.02, -0.25, 0.032, 0),
+    ...from(t, 1, ring(trim, 0, -0.04, 0.03, 0.012)),
+    ...from(t, 2, blade(paper, 0.05, 0.31, 0.15, 0.46, 0.042, 0)),
+    ...from(t, 3, taper(leather, 0, -0.02, -0.09, -0.12, 0.012, 0.004), ball(ink, -0.1, -0.15, 0.026)),
+    ...from(t, 4, blade(glow, 0.05, 0.55, 0.13, 0.72, 0.026, 0), ball(glow, -0.03, -0.3, 0.022)),
+  ]),
   shortbow: bow(0.46, 0.26, (t, cx, half) => {
     const tx = cx - cx * Math.cos(half);
     const ty = cx * Math.sin(half);
@@ -449,6 +462,18 @@ export const FORMS: Record<content.ItemForm, Form> = {
     ...from(t, 2, ring(trim, 0, 0.09, 0.045, 0.014)),
     ...from(t, 3, taper(paper, 0.02, 0.12, 0.13, 0.28, 0.01, 0.034)),
     ...from(t, 4, ball(glow, -0.14, 0.09, 0.034), ball(glow, -0.09, 0.19, 0.022)),
+  ]),
+  // A squat well that hangs open at the Glossator's side, a drop of ink rising out of it.
+  inkwell: held(Hold.float, [0, 0.19, 0], (t) => [
+    cone(deep, 0, -0.05, 0.12 + 0.006 * t, 0.085, 0.07),
+    ring(metal, 0, 0.03, 0.07 + 0.004 * t, 0.018),
+    ball(ink, 0, 0.035, 0.055),
+    ball(ink, 0, 0.13 + 0.008 * t, 0.032 + 0.003 * t),
+    box(paper, 0, -0.06, 0.042, 0.03, 0.125),
+    ...from(t, 1, ring(trim, 0, -0.12, 0.115, 0.014)),
+    ...from(t, 2, arc(metal, 0.11, -0.04, 0.06, 0.014, 0, 1.4)),
+    ...from(t, 3, taper(wood, -0.02, 0.04, -0.14, 0.27, 0.014, 0.009), blade(paper, -0.11, 0.21, -0.19, 0.38, 0.04, 0)),
+    ...from(t, 4, ball(glow, 0.07, 0.24, 0.026), ball(glow, 0.14, 0.15, 0.019)),
   ]),
   sketchbook: held(Hold.float, [0, 0.19, 0], (t) => [
     box(cloth, 0, 0, 0.1 + 0.007 * t, 0.13 + 0.006 * t, 0.035),

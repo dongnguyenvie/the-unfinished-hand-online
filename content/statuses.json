@@ -256,5 +256,30 @@
     "kind": "buff",
     "stacking": "refresh",
     "mods": [{ "stat": "moveSpeed", "value": 0.05 }]
+  },
+  {
+    "id": "underlined",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [
+      {
+        "stat": "damage",
+        "value": {
+          "x": 1
+        },
+        "more": true
+      }
+    ]
+  },
+  {
+    "id": "ditto",
+    "kind": "buff",
+    "stacking": "stack",
+    "max_stacks": 2,
+    "cast_bonus": {
+      "tag": "core",
+      "more": 0.5,
+      "consume": true
+    }
   }
 ]

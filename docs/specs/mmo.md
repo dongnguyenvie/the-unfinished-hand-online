@@ -844,6 +844,10 @@ companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0
 `PetHurt` (`flags` `FROM_MONSTER` or `FROM_AVATAR` name the source), `PetFell`, `PetMend`, `PetOrder`; `other` (a
 mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (after item variety took …0009).
 
+**As built (content variety, [variety.md](../content/variety.md)).** An avatar's `EntityInfo` `rank` is its cloak (look
+row + 1; 0 none) and `affix_mask` its face (bits 0..3) and hair style (bits 3..6); `look` keeps the tunic and hair in
+its low bytes. The record layout is unchanged. `OwnerGear` holds 128 mastery ranks. `ZONE_WIRE_FINGERPRINT` …000b.
+
 **As built (quest UI).** `Journal` (`0x48`, S→C): `tag · done_len u8 · done_len × u64 · open_len u8 · open_len × u64`,
 trailing empty words left off. `done` is the quests turned in (a repeatable until it resets), `open` those an NPC or an
 area giver would hand out now; the room reads it when the quest log's version moved and once a second, and sends it
@@ -851,7 +855,7 @@ only when it differs. The progress block of `OwnerGear` also carries the bonus s
 (128, node order of `rb_sim_content::tree`) and 25 sheet numbers (`f32`: weapon, multipliers, defences, find bonuses,
 life, resource, xp to the next level and the attributes with gear). The wasm client hands the quest slots to the host
 in the owner words, the journal and the open `Dialogue` in `zone_journal_ptr` and `zone_dialogue_ptr`, and sends
-`zone_choose`, `zone_close_dialogue`, `zone_use_object` and `zone_quest`. `ZONE_WIRE_FINGERPRINT` …000b.
+`zone_choose`, `zone_close_dialogue`, `zone_use_object` and `zone_quest`. `ZONE_WIRE_FINGERPRINT` …000c.
 
 ### 9.2 `ZEntity` record
 
@@ -1305,8 +1309,9 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   learned leaves its bar slot empty; a saved item that is gone leaves its gear slot as it is; with no bag room for
   what comes off, nothing changes.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
-  gives 1 point on the **mastery board** (content: 4 boards of small stat nodes and a few rare nodes, Diablo-style
-  paragon). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
+  gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
+  paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
+  only that class may spend on). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
 
 ### 13.4 Loot (Diablo-style)
 

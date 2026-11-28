@@ -13,7 +13,8 @@ use rb_sim_content::endgame::{
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, QuestId, ZoneId};
 use rb_sim_content::items::{
-    BossPhaseDef, ItemForm, MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS, SpecialKind,
+    BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, ItemForm, LookKind,
+    MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS, SpecialKind,
 };
 use rb_sim_content::quests::{
     Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
@@ -78,6 +79,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     puzzles(&mut cx);
     daily_pools(&mut cx);
     item_rules(&mut cx);
+    looks(&mut cx);
     item_variety(&mut cx);
     gems(&mut cx);
     recipes(&mut cx);
@@ -1552,9 +1554,11 @@ const fn form_place(form: ItemForm) -> (BaseSlot, Option<&'static str>) {
         F::Shortbow | F::Longbow | F::Recurve => (S::Weapon, Some("bow")),
         F::Dagger | F::Burin => (S::Weapon, Some("dagger")),
         F::Cannon => (S::Weapon, Some("cannon")),
+        F::Pinion => (S::Weapon, Some("quill")),
         F::Round | F::Kite | F::Tower | F::Palette => (S::Offhand, Some("shield")),
         F::Orb | F::Inkpot | F::Sketchbook => (S::Offhand, Some("focus")),
         F::Quiver | F::Tube => (S::Offhand, Some("quiver")),
+        F::Inkwell => (S::Offhand, Some("inkwell")),
         F::Hood | F::Cap | F::Helm | F::Hat | F::Circlet => (S::Helm, None),
         F::Jerkin | F::Robe | F::Smock | F::Mail | F::Plate | F::Plating => (S::Chest, None),
         F::Gloves | F::Wraps | F::Gauntlets => (S::Gloves, None),
@@ -1581,10 +1585,6 @@ fn item_variety(cx: &mut Ctx) {
         cx.errs.push(format!(
             "content: at most {MAX_APPEARANCE_ROWS} item bases and uniques fit an avatar's appearance"
         ));
-    }
-    if db.looks.len() > MAX_LOOKS {
-        cx.errs
-            .push(format!("content/looks.json: at most {MAX_LOOKS} rows"));
     }
     for (i, b) in db.item_bases.rows().iter().enumerate() {
         let (slot, kind) = form_place(b.form);
@@ -1718,6 +1718,44 @@ fn recipes(cx: &mut Ctx) {
         }
         if r.min_rep > 0 && r.house.is_none() {
             cx.err(Kind::Recipe, i, &r.key, "min_rep requires `house`");
+        }
+    }
+}
+
+/// The look word holds 8-bit ids and 3-bit shapes (`items::pack_look`); every house cosmetic
+/// is a cloak, and each shape is one the renderer draws.
+fn looks(cx: &mut Ctx) {
+    let db = cx.db;
+    if db.looks.len() > MAX_LOOKS {
+        cx.errs.push(format!(
+            "content/looks: {} rows, the look word holds {MAX_LOOKS}",
+            db.looks.len()
+        ));
+    }
+    let mut house_cloaks = [0u8; HOUSES];
+    for (i, l) in db.looks.rows().iter().enumerate() {
+        let range = match l.kind {
+            LookKind::Tunic | LookKind::Hair => 0..=0,
+            LookKind::Face => 0..=FACE_SHAPE_MAX,
+            LookKind::HairStyle => 0..=HAIR_STYLE_MAX,
+            LookKind::Cloak => 1..=CLOAK_SHAPE_MAX,
+        };
+        if !range.contains(&l.shape) {
+            cx.err(
+                Kind::Look,
+                i,
+                &l.key,
+                format!("shape is {}..={}", range.start(), range.end()),
+            );
+        }
+        let Some(house) = l.house else { continue };
+        if l.kind != LookKind::Cloak {
+            cx.err(Kind::Look, i, &l.key, "a house cosmetic is a cloak");
+        } else if let Some(n) = house_cloaks.get_mut(house.index()) {
+            *n += 1;
+            if *n > 1 {
+                cx.err(Kind::Look, i, &l.key, "a house has one cloak");
+            }
         }
     }
 }

@@ -2,6 +2,7 @@
 // item and class pictures. The drawing engine (`runsOf`, `penRun`, `lay`, `fill`, `render`) is ported from
 // procedural-rpg src/ui/art.ts (MIT, THIRD_PARTY_NOTICES.md); the busts are this game's. A portrait is painted once
 // and cached.
+import { NAMED_NPC_LOOKS } from '@repo/renderer-three/pencil';
 
 type Rand = () => number;
 interface Pt {
@@ -332,6 +333,26 @@ const LOOKS: Record<string, Partial<Bust>> = {
   warden: { cloth: '#546c9c', trim: '#749c8a', hair: '#968e84', style: 'short', hat: 'brim' },
 };
 
+/** `FigureLook.hairStyle` as the bust's nearest hair. */
+const STYLE_OF: readonly Hair[] = ['short', 'long', 'bun', 'tail', 'long', 'short', 'short', 'bun'];
+
+const hex = (c: readonly number[]): string =>
+  `#${c
+    .map((v) =>
+      Math.round(v * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+
+/** A named townsperson's bust in the pencils of their figure, so both are the same person. */
+function namedBust(look: string): Partial<Bust> | undefined {
+  const named = NAMED_NPC_LOOKS[look];
+  if (!named) return undefined;
+  const [cloth, trim, hair] = named.pencils;
+  return { cloth: hex(cloth), trim: hex(trim), hair: hex(hair), style: STYLE_OF[named.hairStyle ?? 0] ?? 'short' };
+}
+
 function bustOf(look: string, seed: number): Bust {
   const r = rng(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(r() * list.length)] as T;
@@ -342,7 +363,7 @@ function bustOf(look: string, seed: number): Bust {
     trim: pick(['#e2bc82', '#deb26e', '#e8e2d4']),
     style: pick<Hair>(['short', 'long', 'bun', 'tail']),
     hat: 'none',
-    ...LOOKS[look],
+    ...(LOOKS[look] ?? namedBust(look)),
   };
 }
 

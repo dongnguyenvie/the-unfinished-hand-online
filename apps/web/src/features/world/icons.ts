@@ -20,7 +20,8 @@ const PEN = '#623c1e';
 const PAPER = '#f1ebdc';
 const RED = '#d64634';
 
-const svg = (body: string, cls = ''): string =>
+/** The icon frame: a 40x40 pen drawing. */
+export const iconFrame = (body: string, cls = ''): string =>
   `<svg viewBox="0 0 40 40" aria-hidden="true" ${cls ? `class="${cls}"` : ''} fill="none" stroke="${PEN}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
 /** Pencil colour of each damage element (the fill of a skill icon). */
@@ -122,26 +123,26 @@ const GLYPHS: Record<string, (c: string) => string> = {
 
 export function glyph(name: string, color: string, cls = ''): string {
   const draw = GLYPHS[name] ?? GLYPHS['star'];
-  return svg(draw ? draw(color) : '', cls);
+  return iconFrame(draw ? draw(color) : '', cls);
 }
 
 export const MENU_ICONS: Record<string, string> = {
-  character: svg(
+  character: iconFrame(
     `<circle cx="20" cy="13" r="7" fill="${PAPER}"/><path d="M7 35c0-9 6-13 13-13s13 4 13 13z" fill="#d64634"/>`,
   ),
-  inventory: svg(
+  inventory: iconFrame(
     `<path d="M9 16h22l2 17a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3z" fill="#e2bc82"/><path d="M14 16v-3a6 6 0 0 1 12 0v3"/>`,
   ),
-  skills: svg(
+  skills: iconFrame(
     `<path d="M20 35V20M20 20l-9-9M20 20l9-9M20 27l-7-4M20 27l7-4" stroke-width="2.2"/><circle cx="11" cy="10" r="4" fill="#f4be3e"/><circle cx="29" cy="10" r="4" fill="#f4be3e"/><circle cx="20" cy="20" r="4" fill="#d64634"/>`,
   ),
-  journal: svg(
+  journal: iconFrame(
     `<path d="M9 6h20a2 2 0 0 1 2 2v26H11a2 2 0 0 1-2-2z" fill="#e2bc82"/><path d="M14 13h12M14 19h12M14 25h8" stroke-width="1.6"/>`,
   ),
-  menu: svg(`<path d="M8 12h24M8 20h24M8 28h24" stroke-width="3"/>`),
+  menu: iconFrame(`<path d="M8 12h24M8 20h24M8 28h24" stroke-width="3"/>`),
 };
 
-export const EVADE_ICON = svg(
+export const EVADE_ICON = iconFrame(
   `<path d="M6 28c8 2 16-2 22-12" stroke-dasharray="3 3"/><path d="M24 10l8 4-4 8" stroke-width="2.6"/><circle cx="10" cy="26" r="4" fill="#88b4d8"/>`,
 );
 

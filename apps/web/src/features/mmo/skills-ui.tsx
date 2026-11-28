@@ -6,12 +6,12 @@ import { useState } from 'preact/hooks';
 
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
-import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import type { Economy } from './economy';
 import { Btn } from './economy-ui';
 import { Tabs } from './pencil-panel';
 import { pointsAbove, pointsEarned, pointsSpent, refusal, type Refusal, type TreeNode } from './skill-rules';
 import { text } from './story-text';
+import { namedIcon, skillIcon } from './skill-icons';
 
 /** Hotbar slots the web casts from (keys 1 to 4). */
 const BAR_KEYS = ['1', '2', '3', '4'] as const;
@@ -63,11 +63,9 @@ function nodeDesc(c: ContentText, n: TreeNode): string {
 }
 
 function nodeIcon(n: TreeNode): string {
-  if (n.kind === 'passive') return glyph(story.PASSIVE_ICONS[n.id] ?? 'star', '#e2bc82');
-  if (n.kind === 'key') return glyph(story.KEY_PASSIVE_ICONS[n.id] ?? 'star', '#d64634');
-  const s = story.SKILLS[n.id];
-  const element = (s?.element ?? 'physical') as keyof typeof ELEMENT_PENCIL;
-  return glyph(s?.icon ?? 'star', ELEMENT_PENCIL[element] ?? ELEMENT_PENCIL.physical);
+  if (n.kind === 'passive') return namedIcon(story.PASSIVE_ICONS[n.id] ?? 'star', '#e2bc82');
+  if (n.kind === 'key') return namedIcon(story.KEY_PASSIVE_ICONS[n.id] ?? 'star', '#d64634');
+  return skillIcon(n.id);
 }
 
 function refusalLine(c: ContentText, tree: readonly TreeNode[], r: Refusal): string {
@@ -253,34 +251,38 @@ function Mastery({ e, c }: { e: Economy; c: ContentText }) {
   return (
     <div class="body mmo-mastery" data-testid="mastery">
       <p class="dim">{level > 0 ? t('economy.mastery.title', { n: level }) : t('skills.mastery.closed')}</p>
-      {content.MASTERY_BOARD_KEYS.map((board, b) => (
-        <div class="mmo-list" key={board}>
-          <div class="label">{text(c, `mastery_board.${board}.name`)}</div>
-          {content.MASTERY_NODE_KEYS.flatMap((key, node) => {
-            const row = info[node];
-            if (!row || row[0] !== b) return [];
-            const rank = ranks[node] ?? 0;
-            return [
-              <div class="offer" key={key}>
-                <strong>{text(c, `mastery_node.${key}.name`)}</strong>
-                <small>
-                  {rank}/{row[1]}
-                  {row[2] > 0 ? ` · ${t('economy.mastery.needs', { n: row[2] })}` : ''}
-                </small>
-                <Btn
-                  class="btn small"
-                  data-act="mastery"
-                  data-node={node}
-                  disabled={rank >= row[1] || spent >= level}
-                  onClick={() => e.spendMastery(node)}
-                >
-                  +
-                </Btn>
-              </div>,
-            ];
-          })}
-        </div>
-      ))}
+      {content.MASTERY_BOARD_KEYS.map((board, b) => {
+        // A board may belong to one class: the others are not shown, and the server refuses them.
+        const owner = content.MASTERY_BOARD_CLASS[b] ?? -1;
+        return owner >= 0 && owner !== e.classRow ? null : (
+          <div class="mmo-list" key={board} data-board={board}>
+            <div class="label">{text(c, `mastery_board.${board}.name`)}</div>
+            {content.MASTERY_NODE_KEYS.flatMap((key, node) => {
+              const row = info[node];
+              if (!row || row[0] !== b) return [];
+              const rank = ranks[node] ?? 0;
+              return [
+                <div class="offer" key={key}>
+                  <strong>{text(c, `mastery_node.${key}.name`)}</strong>
+                  <small>
+                    {rank}/{row[1]}
+                    {row[2] > 0 ? ` · ${t('economy.mastery.needs', { n: row[2] })}` : ''}
+                  </small>
+                  <Btn
+                    class="btn small"
+                    data-act="mastery"
+                    data-node={node}
+                    disabled={rank >= row[1] || spent >= level}
+                    onClick={() => e.spendMastery(node)}
+                  >
+                    +
+                  </Btn>
+                </div>,
+              ];
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }

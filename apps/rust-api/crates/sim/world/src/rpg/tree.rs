@@ -316,6 +316,10 @@ impl TreeAllocation {
         let mut taken = [ExclusiveGroup::Ultimate; MAX_TREE_NODES];
         let mut taken_len = 0usize;
         for n in tree.nodes() {
+            // The upgrades of a skill that lost its exclusive group (a second ultimate) stay empty.
+            if n.requires.is_some_and(|req| out.rank(req) == 0) {
+                continue;
+            }
             if let Some(excl) = n.exclusive {
                 if taken[..taken_len].contains(&excl) {
                     continue;
