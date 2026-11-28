@@ -140,7 +140,7 @@ d.c.strider.4 (the Margin. Pip at the last stone; past it, white)
 ```yaml
 - id: c.strider.5.boots_of_the_long_road
   kind: chain
-  level: 88
+  level: 89
   giver: npc.tib_farrow
   requires: class_is(strider) & quest_state(md3.04.the_footprints, done)
   stages:

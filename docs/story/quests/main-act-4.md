@@ -976,11 +976,13 @@ Pumice comes grinding, the size of a hill, shaped like a raging hand.
 The `Signal` is completed by the end of `cue.aldo` (the cutscene's last frame sends `signal`). The level gate is the
 one hard gate of Term 7: a player who reached the Margin early waits at 69 with Grisaille, who has things to say
 while they wait (three idle lines, a tea cup, a joke about the edge, and Proctor Hask's list: every name a blot has
-spoken since `m1.10`, kept on one long sheet, the player's under-name among them, which he reads without comment).
+spoken since `m1.10`, which Hask sent up to the Margin with the Studios, kept on one long sheet, the player's
+under-name among them; Grisaille reads it aloud, name by name, without comment).
 
 ```text
 cue.aldo (the Margin, at dusk)
   YSOLDE     (Coming up out of the fold, the wet brush in her scribbled fist. She sees the player.) Aldo.
+             (Softer.) A sketch is paper. I said not him to paper. You walk like him.
   (Her Scrapers move. Long thin hands reach for the player's outline. One lifts a corner.)
   YSOLDE     Aldo, it's me, it's — (She sees Grisaille. Everything stops.)
   GRISAILLE  Hello, love.
@@ -1212,7 +1214,7 @@ wrote). Without the chain, the quest is only the second branch. Full text in
 
 Linnet can come back to her Studio with Isel walking beside her as a second line, or leave the Atelier to live in
 Umberlea with the Goslings. The player helps her choose; she decides (her choice is drawn from the player's
-`f.linnet_trust_*` flags and the `f.told_gosling_*` answer: told "beside", she goes home with Isel's mother; otherwise
+`f.linnet_trust_*` flags and the `f.told_gosling_*` answer: told `f.told_gosling_linnet` ("she walks beside a girl called Linnet"), she goes home with Isel's mother; otherwise
 she stays, and Goody Gosling visits). Text in [npc-chains.md](npc-chains.md#linnet-and-isel).
 
 ### mg.05 Graduation

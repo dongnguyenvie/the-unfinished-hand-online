@@ -515,7 +515,7 @@ The Atelier seals the cellar and pretends it is a plumbing problem. The students
    quest), past blots that flinch from him.
 3. **What Corvin Asked.** Corvin speaks to the masters behind a closed door. Through the keyhole: he asks for "the
    second." Grisaille's voice, very calm: "There are hundreds of them. You can't have any." On his way out Corvin
-   stops by you. "She is not looking for you," he says. "Please remember that later. It will matter to you that she was
+   stops by you. "She will not be looking for you," he says. "Please remember that later. It will matter to you that she was
    not looking for you."
 4. **What the Inkbound Are.** Corvin, waiting at the edge of the Commons for an answer that does not come, tells you
    plainly: the Inkbound are not monsters. They are blots: what is left of First-Draft people, scraped and run
@@ -697,8 +697,8 @@ Some are hers.
 
 **Cliffhanger.** In your phase, in the morning, Pell is gone. The stash still works (a note on the counter: _"Back soon.
 Take what's yours."_). But its oldest drawer, the one nobody has ever seen open, is open. Inside are a hundred winters
-of notes on every Wayfarer who ever lived, yours and Dunstan's among them, in the same disguised hand as your page.
-And in the margins, correcting the notes, small, impatient and unmistakable: Grisaille's ordinary handwriting.
+of notes on every Wayfarer who ever lived, yours and Dunstan's among them, in Pell's careful clerk's hand, each with a copy of
+that Wayfarer's page in the disguised hand. And in the margins, correcting the notes, small, impatient and unmistakable: Grisaille's ordinary handwriting.
 
 **Act III world change.** The overdrawn country on the server is shown as sanguine creep on the shared map (server
 state, set by the season, not by any player). Scraper Sweeps run as world events. Ring 3's sides open; Re-inking to +7
@@ -841,8 +841,8 @@ for.
   as if someone were pacing to keep warm. The Strider thread ends here with the **Boots of the Long Road**.
 - **D4 Silverbirch (91–99): the Last Fold.** Paperbark and white birch. Under the last folded corner, holding it down
   so it will not unfold and let the Fair Copy in, sits **Aldo**: not erased; he folded himself into the corner when the
-  Pumice came, and he has held it for a hundred winters. He is still a boy. He has been walking in circles in the dark
-  to stay awake. He knows you are not him. He is very glad to see you anyway.
+  Pumice came, and he has held it for a hundred winters. He is still a boy. He walked his first winter in circles in
+  Capwood's fold to keep warm, then came north and has sat still ever since, saying his name to stay awake. He knows you are not him. He is very glad to see you anyway.
 
 ### The Master's Piece (99)
 

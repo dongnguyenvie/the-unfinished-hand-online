@@ -509,9 +509,8 @@ _"Not him."_ The player's own sketch is there, and Dunstan's (an `Interact` on e
     - id: court
       objectives: [Kill tag.sanguine_knight ×10, Reach area.aan.throne_room !]
     - id: throne
-      on_enter: [play_cue(cue.linnets_choice)]
       objectives: [Talk npc.linnet_throne]
-      on_complete: [set_flag(f.linnet_left)]
+      on_complete: [play_cue(cue.linnets_choice), set_flag(f.linnet_left)]
   rewards: { xp: 0.50L, glint: 350, items: [rolled(any, rare, class)] }
   dialogue: d.m6.09
 ```
@@ -519,25 +518,31 @@ _"Not him."_ The player's own sketch is there, and Dunstan's (an `Interact` on e
 Behind the player's own sketch, on the back, is a second sketch: the under-figure's face (step 6 of _Who Were You
 Drawn Over?_).
 
+d.m6.09 runs first, at the screen, in whispers: Linnet and the player behind the gallery's screen, the court beyond it
+(the knights the player fought are the court's outer guard; their fall is not heard in the throne room). Then Linnet
+steps out alone and the cue plays; the player watches through a gap and Ysolde never sees them.
+
 ```text
-cue.linnets_choice (the throne room, seen through a gap in the gallery's screen: the player is hidden, and Ysolde
-never sees them. Ysolde on the throne, her scribbled hands in her lap. Linnet in front of her. Corvin by the door,
+cue.linnets_choice (the throne room, seen through a gap in the gallery's screen. Ysolde on the throne, her scribbled hands in her lap. Linnet in front of her. Corvin by the door,
 announcing nobody, holding up the player's sketch from the gallery.)
   YSOLDE     (to the sketch, not unkindly) Not him. (She lets Corvin lower it, and looks at Linnet.) But there is somebody under you who would like a turn.
   (Isel's ghost-lines rise out of Linnet and stand beside her, a girl in an umber apron, laughing.)
   ISEL       Can I have a turn? Just a little one?
   YSOLDE     I can lift you off her. Gently. My Scrapers are very gentle when I ask. And she can walk again.
 
-d.m6.09 (Linnet, turning to the player)
+  LINNET     (out loud, to the throne) I'm not letting them lift me. But I'm not leaving her underneath. I can't
+             anymore. I can't stand on her. I'm going with you. She can walk beside me there.
+  (She goes with the court. At the door, Isel waves back at the gap in the screen.)
+
+d.m6.09 (Linnet, behind the screen, whispering, before she steps out)
   start   LINNET     Don't say anything. If you say anything I'll do what you say and then I'll hate you.
-    c1 (Say nothing.) → choose
-    c2 "Don't let her scrape you." → choose
-    c3 "Whatever you choose, I'm still here." → choose
-  choose  LINNET     I'm not letting them lift me. (To Ysolde.) But I'm not leaving her underneath. I can't anymore. I
-                     can't stand on her. (To the player.) I'm going with them. She can walk beside me there. That's —
-                     that's the only way I can think of that's fair.
+    c1 (Say nothing.) → choose                        {set_flag(f.linnet_words_said_nothing)}
+    c2 "Don't let her scrape you." → choose           {set_flag(f.linnet_words_dont_let)}
+    c3 "Whatever you choose, I'm still here." → choose {set_flag(f.linnet_words_still_here)}
+  choose  LINNET     I know what I'm doing. I worked it out on the stairs. (Beat.) It's the only way I can think of
+                     that's fair.
     c1 "Linnet —" → go
-  go      LINNET     I'm not leaving you. I'm leaving her underneath. (She goes. Isel waves at you over her shoulder.)
+  go      LINNET     I'm not leaving you. I'm leaving her underneath. Stay behind the screen. She mustn't see you.
 ```
 
 The player's choice of words is remembered (`f.linnet_words_*`) and quoted back at the Margin duel; it does not change

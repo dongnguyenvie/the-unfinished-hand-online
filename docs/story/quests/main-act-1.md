@@ -573,7 +573,7 @@ cue.keyhole (voices through a door)
 
 d.m2.03 (Corvin, in the great hall, on his way out)
   start   CORVIN     Ah. The student. (He stops.) She will not be looking for you. Please remember that later. It will matter
-                     to you that she was not looking for you.
+                     to you that she will not be looking for you.
     c1 "Who is she?" → who
     c2 "Who is she looking for?" → for
   who     CORVIN     The queen. My queen. I am not supposed to say that indoors.

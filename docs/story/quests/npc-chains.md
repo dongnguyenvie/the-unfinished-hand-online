@@ -152,7 +152,7 @@ at Graduation (`mg.04`).
 | 6   | `n.linnet.06.the_goose`          | 50    | the Orchards of Umber | Isel's goose, still alive, very old, and furious; bring it home to Goody Gosling (`escort`, a goose that bites the escort) | `f.goose_home`                       |
 | 7   | `mg.04.linnet_and_isel`          | 70    | the Atelier           | the choice: her Studio, with Isel beside her, or Umberlea with the Goslings                                                | —                                    |
 
-**At Graduation** (`mg.04`): with `f.told_gosling_beside` (the answer to Goody Gosling in `m7.06`), Linnet goes home to
+**At Graduation** (`mg.04`): with `f.told_gosling_linnet` (the answer to Goody Gosling in `m7.06`), Linnet goes home to
 Umberlea with Isel's mother; otherwise she stays at the Atelier and Goody Gosling visits on Sundays. With three or
 more trust flags she tells the player first and asks what they think; with fewer, the player hears it from Corvin.
 The **goose** (a pet cosmetic) is the chain's end reward if `f.goose_home` is set: Isel's goose had a gosling.

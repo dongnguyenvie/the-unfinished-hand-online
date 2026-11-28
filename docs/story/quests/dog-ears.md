@@ -126,7 +126,7 @@ keep warm before he went on to hold the last corner in Silverbirch (md4); he has
 | 1   | `md3.01.morel`          | Morel                 | 84    | Morel, Ring Hollow    | the town intro; the mushroom-folk count time in rings; nobody has seen the boy                            | 0.15L |
 | 2   | `md3.02.the_gills`      | The Gills             | 86    | the Gills             | spores show old paths; walk the spore-lit route (`reach` ×5, night)                                       | 0.25L |
 | 3   | `md3.03.proof_asks`     | Proof Asks a Question | 87    | the Spores            | Proof asks the player why they keep going; four answers, each a flag Proof quotes in md4                  | 0.20L |
-| 4   | `md3.04.the_footprints` | The Footprints        | 89    | the fold, Ring Hollow | follow Aldo's circling footprints in (`reach` on a spiral); at their centre, a hundred winters of circles | 0.30L |
+| 4   | `md3.04.the_footprints` | The Footprints        | 89    | the fold, Ring Hollow | follow Aldo's circling footprints in (`reach` on a spiral); at their centre, one winter of circles, a straight line north | 0.30L |
 | 5   | `md3.05.the_dancers`    | The Dancers           | 90    | Ring Hollow           | the Fairy-Ring Dancers are Tracers who learnt to dance; they want to finish the fold (party `defend`)     | 0.30L |
 | 6   | `md3.06.the_fairy_ring` | The Fairy Ring        | 92    | the Fairy Ring        | `ClearDungeon site.fairy_ring`; the Dancers (four)                                                        | 0.40L |
 
@@ -159,7 +159,7 @@ cue.md3.04 (the centre of the spiral; circles worn into the fold's floor, a boot
 ## md4 Silverbirch: the Last Fold (91–99)
 
 Paperbark and white birch. Under the last folded corner, holding it down, sits **Aldo**: not erased, still a boy, who
-has walked in circles in the dark for a hundred winters to stay awake. He knows the player is not him. He is very glad
+has sat in the dark for a hundred winters saying his name to stay awake (his one winter of circles is in Capwood). He knows the player is not him. He is very glad
 to see them anyway.
 
 | #   | Id                         | Title              | Level | Where                              | Objectives (short)                                                                                         | XP    |
@@ -178,7 +178,7 @@ d.md4.04 (Aldo, sitting on the folded corner, his hands flat on it; long boots w
                      talking to myself for ages and I'm sick of me.
     c1 "You're Aldo." → aldo
     c2 "You've been here a hundred winters." → winters
-  aldo    ALDO       Still? Good. I was worried I'd forget. You walk in circles, you say your name every lap. (Beat.)
+  aldo    ALDO       Still? Good. I was worried I'd forget. You sit still, you say your name every hour. (Beat.)
                      Is she all right? Did she get her hands?
     c1 "She did." → hands
     c2 "She's coming." → coming
@@ -219,7 +219,7 @@ who also finished the Gutter on tier III (spec §14.1).
     - id: the_corner
       objectives: [ClearDungeon site.masters_piece ×1]
       on_enter: [teleport(dn.masters_piece)]
-      on_complete: [play_cue(cue.md4_06_end), set_flag(f.aldo_free)]
+      on_complete: [play_cue(cue.md4_06_end), set_flag(f.aldo_free), set_flag(f.proof_not_yet)]
   rewards: { xp: 0.60L, glint: 20000, items: [rolled(any, legendary)], title: t.the_corner_held }
   dialogue: d.md4.06
 ```
