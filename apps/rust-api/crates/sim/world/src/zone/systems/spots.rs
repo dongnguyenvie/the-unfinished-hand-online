@@ -6,6 +6,7 @@
 //!
 //! The tables are fixed in size: [`Spots::new`] is the only allocation.
 
+use rb_sim_content::ContentDb;
 use rb_sim_content::common::MonsterRank;
 use rb_sim_content::ids::{MonsterId, ZoneId};
 use rb_sim_content::world::{MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotDef};
@@ -101,6 +102,18 @@ impl Spots {
     #[inline]
     pub(crate) fn list(&self) -> &[Spot] {
         &self.list
+    }
+
+    /// The level range of the ground at `(x, z)` outside the circles: that of the spot whose
+    /// edge is nearest. Every spot's range is inside the zone band, and a zone's spots cover it.
+    /// `None` without a content zone.
+    pub(crate) fn levels_at(&self, db: &ContentDb, x: f32, z: f32) -> Option<[u8; 2]> {
+        let edge = |s: &Spot| sqrt(len2(s.x - x, s.z - z)) - s.r;
+        let near = self
+            .list
+            .iter()
+            .min_by(|a, b| edge(a).total_cmp(&edge(b)))?;
+        db.spots.get(near.def()).map(|d| d.level)
     }
 
     /// `(x, z)` is within `margin` of a spot circle.

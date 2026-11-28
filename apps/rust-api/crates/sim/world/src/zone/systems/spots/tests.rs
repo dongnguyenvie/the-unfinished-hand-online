@@ -339,6 +339,49 @@ fn ambient_packs_stay_out_of_a_spot() {
     }
 }
 
+/// Ambient and den monsters outside the circles take the zone's levels, not `level_at` (1 or 2
+/// around Hearthmere, about 25 in Rimeholt, which the content bands 30–32).
+#[test]
+fn ambient_and_den_monsters_stay_inside_the_zone_band() {
+    let mut dens_seen = 0;
+    for key in ["commons_hedges", "cellar_steps", "rime_frost_wood"] {
+        let def = spot(key);
+        let band = db().zones.get(def.zone.index()).unwrap().band;
+        let [zx, zz] = db().zones.get(def.zone.index()).unwrap().at.unwrap();
+        let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, zx.into(), zz.into());
+        let den = terrain.sites().iter().find(|s| s.den).map(|s| (s.x, s.z));
+        let mut w = ZoneWorld::new(ZoneConfig::overworld(19), db(), terrain).unwrap();
+        w.set_zone(def.zone);
+        // Out of reach of the spot, then beside a den when the zone has one.
+        let a = usize::from(join(&mut w, def.at[0] + 61.0, def.at[1]));
+        let (mut ambient, mut dens) = (0, 0);
+        for step in 0..2 {
+            if step == 1 {
+                let Some((x, z)) = den else { break };
+                (w.avatars.mv[a].x, w.avatars.mv[a].z) = (x + 40.0, z);
+            }
+            run_for(&mut w, 30.0);
+            for m in 0..w.monsters.used.len() {
+                let info = &w.monsters.info[m];
+                if !w.monsters.used[m] || !(info.ambient || info.resident) {
+                    continue;
+                }
+                assert!(
+                    (band[0]..=band[1]).contains(&info.level),
+                    "{key}: level {} outside {band:?}",
+                    info.level
+                );
+                ambient += usize::from(info.ambient);
+                dens += usize::from(info.resident);
+            }
+        }
+        assert!(ambient > 0, "{key}: no ambient monsters");
+        assert!(den.is_none() || dens > 0, "{key}: den not stocked");
+        dens_seen += dens;
+    }
+    assert!(dens_seen > 0, "no den was tried");
+}
+
 #[test]
 fn the_same_seed_fills_the_same_spot() {
     let hash = || {

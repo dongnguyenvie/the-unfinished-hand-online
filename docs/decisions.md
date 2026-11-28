@@ -1,5 +1,18 @@
 # Decisions
 
+## Ambient and den levels follow the zone's bands
+
+- **In a content zone, `levelAt` no longer sets any ambient or den level.** `levelAt` stops near 37 while the zone
+  bands run to 99, so kills between spots paid off the pace of grind.md.
+- **The range of the nearest spot** (by the distance to its edge), not the whole band: a roll over Hearthmere's 1–10
+  would put level 10 packs beside a new character. Every spot's range is inside its zone's band and a zone's spots
+  cover it (both checked by `content_gen`), so all zones keep to their band with no new content.
+- **Ambient** packs roll any level of that range, as spot packs do (the old 30 % `+1` is gone there). A **den** elite
+  is one above the range, capped at the band's top. Which monsters appear still comes from the biome.
+- **Unchanged:** a world without a content zone keeps `levelAt`. So do discovery xp and cache gold
+  (`systems/discover.rs`), which spawn no monsters.
+- **Spot map marks stay unbuilt (P29).** The client loads no spot data and has no map screen.
+
 ## Training spots fill (the gap P18 left)
 
 - **A system of its own, inside the spawner pass** (`zone/systems/spots.rs`). `ZoneWorld::set_zone` takes the zone's
@@ -18,7 +31,7 @@
 - **Nobody near.** Past `despawn_radius`, idle packs are removed. An untouched pack can come back at once; one that
   had lost a member waits its respawn time.
 - **Ambient packs keep out** of spot circles plus 10 units, so `levelAt` packs do not break a spot's levels. Outside the
-  circles the ambient and den spawners still use biome packs and `levelAt`, not the zone band (they can wander in).
+  circles the ambient and den spawners use biome packs (they can wander in); for their levels see the entry above.
 - **Night spots** fill only while it is dark; packs already out stay after dawn until killed or left behind.
 - **Not built:** the spots' map mark on the client.
 

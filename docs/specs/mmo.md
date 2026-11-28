@@ -1142,7 +1142,7 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   content author places them at fixed coordinates on open ground of the world seed, clear of safe sites. The spot
   system (`zone/systems/spots.rs`, part of the spawner step of §8.3) keeps `packs` packs of the spot's level range
   filled while an avatar is within 60 units; a pack's respawn time starts when it is cleared. Idle packs are removed
-  once nobody is within 82 units. `night` spots fill only after dark. The map mark is not built yet. Spots with fixed
+  once nobody is within 82 units. `night` spots fill only after dark. The map mark is not built yet (P29). Spots with fixed
   respawns are what makes the "go to the spot for your level" loop.
 - Contested spots: personal loot (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
   spot density scales with the parties in it (× 1 + 0.5 per extra party, cap × 3). Each channel has its own spots, and
@@ -1151,7 +1151,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   (1.5 %: three elites of one kind sharing their affixes). All numbers of this section but the spots themselves are in
   `content/spot_rules.json`.
 - Elites and elders roam between spots (reference spawner), dropping better loot; ambient packs keep out of the spot
-  circles.
+  circles. In a content zone, ambient and den levels come from the zone's band, not `levelAt`: an ambient pack takes a
+  level in the range of the nearest spot, and a den elite is one above that range, capped at the band's top.
 - **AFK and offline grind (optional, off by default: `MMO_AFK_XP=false`)**: no auto-combat, ever. If enabled,
   "meditation" in a house common room or a town shrine gives 1 % of a level per 10 min online, capped at 4 h per day,
   only below the account's highest level in the realm minus 5 (it helps alts catch up, not the race). Walking,

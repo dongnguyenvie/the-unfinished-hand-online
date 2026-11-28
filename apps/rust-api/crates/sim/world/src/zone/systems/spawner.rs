@@ -2,6 +2,9 @@
 //! The spawner (`docs/specs/mmo.md` §8.3 step 8): training spots ([`spots`]), ambient packs
 //! around avatars by biome, den elites, despawn, content spawn groups, boss summons and site
 //! NPCs.
+//!
+//! Levels: in a content zone, ambient and den monsters take the range of the nearest training spot,
+//! so they stay inside the zone band; a world without a content zone uses `level_at`.
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Difficulty, MonsterRank};
@@ -167,6 +170,12 @@ pub fn run(w: &mut ZoneWorld) {
     ambient(w);
 }
 
+/// The level band of the content zone (`zones.json`).
+fn zone_band(w: &ZoneWorld) -> Option<[u8; 2]> {
+    let zone = w.quests.zone?;
+    w.db.zones.get(zone.index()).map(|z| z.band)
+}
+
 /// Den elites (`den` sites): one per den while an avatar is near.
 fn dens(w: &mut ZoneWorld) {
     for s in 0..w.terrain.sites().len() {
@@ -186,7 +195,11 @@ fn dens(w: &mut ZoneWorld) {
             continue;
         }
         let def = w.spawner.table[biome][0].0;
-        let level = (level_at(sqrt(len2(sx, sz))) + 1).clamp(1, 99) as u8;
+        // One above the ground around it, but never above the zone band.
+        let level = match (w.spots.levels_at(w.db, sx, sz), zone_band(w)) {
+            (Some([_, hi]), Some([_, top])) => hi.saturating_add(1).min(top),
+            _ => (level_at(sqrt(len2(sx, sz))) + 1).clamp(1, 99) as u8,
+        };
         if let Some(r) = spawn_monster(w, def, MonsterRank::Elite, level, sx + 2.5, sz, 1) {
             w.monsters.info[r.slot as usize].resident = true;
             w.spawner.den_stocked[s] = true;
@@ -269,8 +282,14 @@ fn ambient(w: &mut ZoneWorld) {
         3.2
     };
     let pack = 1 + (rng.next_f32() * spread) as u32;
-    let bump = u32::from(rng_chance(rng, 0.3));
-    let level = (level_at(sqrt(len2(x, z))) + bump).clamp(1, 99) as u8;
+    let level = match w.spots.levels_at(w.db, x, z) {
+        // As the spots roll their packs: any level of the range.
+        Some([lo, hi]) => lo + rng.below(u32::from(hi.saturating_sub(lo)) + 1) as u8,
+        None => {
+            let bump = u32::from(rng_chance(rng, 0.3));
+            (level_at(sqrt(len2(x, z))) + bump).clamp(1, 99) as u8
+        }
+    };
     let elite_chance = 0.05
         + 0.08 * w.night
         + match w.cfg.difficulty {
