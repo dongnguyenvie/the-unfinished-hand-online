@@ -26,7 +26,6 @@ import {
   GEAR_PIECES,
   HAIRS,
   NPC_LOOKS,
-  PENCIL_GAME,
   TUNICS,
   creatureFromRow,
   hourName,
@@ -65,6 +64,10 @@ const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Dig
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
 const KIND_PET = 12;
+/** One world day in ms (`stakes::DAY_SECONDS`, mmo.md M15). */
+const WORLD_DAY_MS = 7_200_000;
+/** The hour the whole realm shares, which night rules and night-only quests go by (mmo.md M15). */
+const worldHour = (unixMs: number): number => ((unixMs % WORLD_DAY_MS) * 24) / WORLD_DAY_MS;
 
 /** `ZEntity.flags` bits (rb_sim_netcode::zone::zflags). */
 const ZFLAG_DEAD = 1 << 0;
@@ -319,7 +322,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     entities: activeEntities,
     player: ownFallback,
     target: null,
-    hour: PENCIL_GAME.START_HOUR,
+    hour: worldHour(Date.now()),
     time: 0,
     hurt: 0,
     fade: 0,
@@ -882,7 +885,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const dt = Math.min(0.1, Math.max(0.001, ctx.frameMs / 1000));
     adapter.setFrameDt(dt);
     scene.time += dt;
-    scene.hour = (scene.hour + (dt * 24) / PENCIL_GAME.DAY_SECONDS) % 24;
+    scene.hour = worldHour(Date.now());
     scene.fade = damp(scene.fade, fadeGoal, 3.5, dt);
     scene.hurt = Math.max(hud.low.value ? 0.25 : 0, scene.hurt - dt * 2.2);
 
