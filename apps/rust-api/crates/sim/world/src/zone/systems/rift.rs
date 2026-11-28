@@ -676,10 +676,7 @@ mod tests {
                 seen.bars.push(s.percent);
             }
             for e in w.events() {
-                if e.kind == ZoneEventKind::Quest
-                    && e.actor == a
-                    && e.value == u32::from(quest_code::RIFT)
-                {
+                if e.kind == ZoneEventKind::Quest && e.actor == a && e.value == quest_code::RIFT {
                     seen.told = Some((e.other, e.a as u16));
                 }
             }

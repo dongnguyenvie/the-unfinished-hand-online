@@ -9,6 +9,7 @@ use rb_sim_content::ids::{AreaId, ClassId, NpcId, QuestId, ZoneId};
 use rb_sim_content::quests::{Action, Giver, KillTarget, Objective};
 use rb_sim_content::world::AreaShape;
 use rb_sim_content::{Content, ContentDb};
+use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
 
 use crate::rpg::build::CharacterSheet;
@@ -145,7 +146,7 @@ impl Visit {
         let slot = (0..m.used.len())
             .filter(|&s| m.used[s] && m.life[s].hp > 0.0 && m.info[s].def.index() == def)
             .min_by(|&x, &y| {
-                let d = |s: usize| (m.pos[s].x - px).powi(2) + (m.pos[s].z - pz).powi(2);
+                let d = |s: usize| len2(m.pos[s].x - px, m.pos[s].z - pz);
                 d(x).total_cmp(&d(y))
             })
             .unwrap_or_else(|| panic!("no `{}` was spawned", db().monsters.get(def).unwrap().key));
