@@ -137,6 +137,7 @@ impl Lab {
                 key: key.into(),
                 role: NpcRole::QuestGiver,
                 area,
+                at: [0.0, 0.0],
                 dialogue,
                 look: "townsfolk".into(),
             },

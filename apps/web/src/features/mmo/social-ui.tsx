@@ -258,7 +258,8 @@ function Invites({ s }: { s: Social }) {
   const dismissed = s.dismissed.value;
   const invites = s.overview.value?.invites.filter((i) => !dismissed.includes(i.id)) ?? [];
   const first = invites[0];
-  if (!first) return null;
+  // The Social panel lists the invites itself: one copy on screen.
+  if (!first || s.panel.value === 'social') return null;
   return <InviteNotice s={s} invite={first} />;
 }
 

@@ -621,7 +621,8 @@ pub(crate) fn place_npcs(w: &mut ZoneWorld, zone: ZoneId) {
         {
             continue;
         }
-        let Some((x, z)) = areas::get(w, def.area.0).map(|ar| (ar.x, ar.z)) else {
+        let at = def.at;
+        let Some((x, z)) = areas::get(w, def.area.0).map(|ar| (ar.x + at[0], ar.z + at[1])) else {
             continue;
         };
         let slot = NpcSlot {

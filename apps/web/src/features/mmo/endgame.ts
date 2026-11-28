@@ -63,7 +63,7 @@ export class Endgame {
   /** Whole seconds to the time limit, or to the closing once cleared. */
   readonly riftSeconds = signal(0);
   readonly bossWarning = signal<BossWarning | null>(null);
-  readonly board = signal<LadderBoard>('rift-solo');
+  readonly board = signal<LadderBoard>('level-race');
   /** A `classes` key, or '' for every class. */
   readonly ladderClass = signal('');
   readonly entries = signal<readonly LadderEntry[]>([]);
