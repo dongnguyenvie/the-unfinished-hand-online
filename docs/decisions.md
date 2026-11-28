@@ -1,5 +1,18 @@
 # Decisions
 
+## Languages: English and Vietnamese
+
+- **A reload changes the language.** The client reads it once, so every string is resolved while the UI is built and no
+  frame allocates for text. The pickers are on screens where a reload loses nothing but a typed email.
+- **The browser's language is not read.** The owner asked for English by default: `?lang=`, then the saved choice.
+- **The fallback happens in the compiler** for content (each bundle is complete) and at lookup for web UI text, where
+  `vi.ts` is a `Partial` so a missing line warns instead of failing.
+- **The vendored world generator keeps its English.** `features/world/names.ts` translates its hour words, townsfolk
+  roles and site name patterns, so `pencil/vendor` stays close to the reference. A new pattern there needs a row here.
+- **The demo takes monster and skill names from the content bundle,** so it and the game name them alike.
+- **Left in English:** the F3 debug table, internal errors on the fatal screen (its title and button are translated)
+  and the API's problem `detail`.
+
 ## MMO phase P10: zone netcode, `ZoneSim` and render contract v2
 
 - **Zone frame slot = wire id.** `ZoneSim` writes each replicated entity at instance slot `id` of

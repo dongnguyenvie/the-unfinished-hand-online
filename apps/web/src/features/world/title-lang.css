@@ -1,0 +1,24 @@
+/* The language picker under the title card's key help: ours, kept out of the vendored styles/. */
+.title-lang {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  margin-top: 14px;
+  font-size: 16px;
+  color: var(--dim);
+}
+.title-lang select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  padding: 2px 8px 4px;
+  border: 1.4px solid var(--pen);
+  border-radius: var(--wobble);
+  cursor: pointer;
+}
+@media (max-height: 520px) {
+  .title-lang {
+    margin-top: 8px;
+  }
+}

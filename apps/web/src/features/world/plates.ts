@@ -4,6 +4,7 @@
 // avoidance is left out.
 import type { PencilView, ScreenPoint } from '@repo/renderer-three/pencil';
 
+import { t } from '../../shared/i18n';
 import type { Actor } from './demo-game';
 
 const RISE = 44;
@@ -150,7 +151,7 @@ export class Plates {
       el.innerHTML = `${esc(a.name)}<small>${esc(a.title)}</small>`;
     } else {
       el.className = 'np' + (a.elite ? ' elite' : '');
-      el.innerHTML = `${esc(a.name)}<small>Lv ${a.level}</small><span class="mini"><i></i><b></b></span>`;
+      el.innerHTML = `${esc(a.name)}<small>${esc(t('hud.plateLevel', { level: a.level }))}</small><span class="mini"><i></i><b></b></span>`;
     }
     const n: PlateNode = { el, fill: el.querySelector('i'), hp: -1, h: el.offsetHeight, shown: true };
     this.nodes.set(a, n);

@@ -5,6 +5,8 @@ import './touch.css';
 
 import type { TouchDevice, TouchStick } from '@repo/engine';
 
+import { t } from '../../shared/i18n';
+
 function div(cls: string, parent: HTMLElement): HTMLDivElement {
   const e = document.createElement('div');
   e.className = cls;
@@ -50,14 +52,14 @@ export class TouchOverlay {
     div('touch-rest touch-rest-aim', this.root);
     this.move = new StickView(this.root);
     this.aim = new StickView(this.root);
-    div('touch-rotate', this.root).textContent = 'Rotate to landscape for a wider view';
+    div('touch-rotate', this.root).textContent = t('touch.rotate');
     // iPhone Safari has no element fullscreen: no button there.
     if (document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function') {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'touch-fullscreen';
       button.textContent = '⛶';
-      button.setAttribute('aria-label', 'Toggle fullscreen');
+      button.setAttribute('aria-label', t('touch.fullscreen'));
       button.addEventListener('click', toggleFullscreen);
       this.root.append(button);
     }
