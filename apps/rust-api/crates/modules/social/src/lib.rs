@@ -35,6 +35,7 @@ pub const CHAT_PRUNE_JOB: &str = "social.chat-prune";
 pub struct Consumers {
     pub chars: Arc<dyn CharacterDirectory>,
     pub auth: Arc<dyn SessionRevoker>,
+    pub audit: Arc<dyn app::Audit>,
 }
 
 /// Builds the social use cases on the shared components.
@@ -49,6 +50,7 @@ pub fn use_cases(deps: &Deps, consumers: Consumers) -> UseCases {
         deps.clock.clone(),
         deps.guards.clone(),
     )
+    .with_audit(consumers.audit)
 }
 
 /// Lightweight read-only provider for `rb_mod_characters` (zone lease `party_id` and `guild_id`).

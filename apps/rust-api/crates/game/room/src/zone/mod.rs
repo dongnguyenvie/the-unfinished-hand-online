@@ -2,15 +2,20 @@
 //! [`crate::Room`]: synchronous, clockless, alloc-free after `new`, built and freed on the side
 //! runtime. It runs the world, the sessions, the saves and the lifecycle (P9), the zone wire
 //! protocol: tick inputs, actions, interest and `ZEntity` records (P10), and kicks and local chat
-//! (say, yell) from P14.
+//! (say, yell) from P14, and the anti-cheat of P31:
+//! per-class action buckets, rejection counts and character flags.
 
 mod config;
 mod gear;
+mod guard;
 mod net;
 mod record;
 mod room;
 
 pub use config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
+pub use guard::{
+    FLAG_WINDOW_S, FLOOD_STRIKES, FlagKind, REJECT_REASONS, Reject, RejectCounts, SPAM_STRIKES,
+};
 pub use rb_sim_world::zone::systems::quests::WarReport;
 pub use record::{
     ArenaOutcome, AvatarRecord, EntryPoint, InlineStr, LocalChat, PK_KILLS_KEPT, PkKillRow,

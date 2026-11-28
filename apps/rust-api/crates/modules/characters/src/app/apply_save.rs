@@ -340,6 +340,10 @@ impl UseCases {
             stripped = strip_claims(save, &failed);
             &stripped
         };
+        // What the row held before this save: the hourly review sums the difference (§16.4).
+        let Some(old) = self.store.get_by_id(sp.conn(), id).await? else {
+            return Ok(SaveOutcome::Stale);
+        };
         if !self
             .store
             .write_state(&mut sp, id, save.epoch, save.seq, &save.state)
@@ -367,6 +371,9 @@ impl UseCases {
             .filter(|e| e.kind.moves_foreign_item())
             .filter_map(|e| e.item_uid)
             .collect();
+        let uids: Vec<u64> = owned.iter().map(|o| o.item.uid).collect();
+        let known = self.store.count_items(&mut sp, &uids).await?;
+        let new_items = (uids.len() as u64).saturating_sub(known);
         let written: BTreeSet<u64> = self
             .store
             .upsert_items(&mut sp, id, lease.user_id, lease.realm, &owned, &take)
@@ -413,9 +420,8 @@ impl UseCases {
                 .await?;
             return Ok(SaveOutcome::Rejected(why));
         }
-        let keep: Vec<u64> = owned.iter().map(|o| o.item.uid).collect();
         self.store
-            .delete_missing_items(&mut sp, id, lease.user_id, lease.realm, &keep)
+            .delete_missing_items(&mut sp, id, lease.user_id, lease.realm, &uids)
             .await?;
         self.store.upsert_quests(&mut sp, id, &save.quests).await?;
         self.store
@@ -435,6 +441,8 @@ impl UseCases {
         }
         self.store
             .put_vendettas(&mut sp, id, &save.vendettas)
+            .await?;
+        self.record_gain(&mut sp, id, lease.user_id, &old.state, save, new_items)
             .await?;
         self.notify_after_commit(&mut sp, notices);
         sp.commit().await?;

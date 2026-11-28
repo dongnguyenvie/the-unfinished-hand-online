@@ -67,7 +67,7 @@ pub struct ExpiryRun {
 }
 
 impl UseCases {
-    fn new_mail<'a>(
+    pub(super) fn new_mail<'a>(
         &self,
         realm: u16,
         character: Uuid,

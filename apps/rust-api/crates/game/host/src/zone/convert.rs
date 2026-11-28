@@ -51,7 +51,7 @@ pub(crate) fn parse_id(s: &str) -> Result<[u8; 16], String> {
         .map_err(|_| format!("bad uuid {s:?}"))
 }
 
-fn id_string(id: &[u8; 16]) -> String {
+pub(super) fn id_string(id: &[u8; 16]) -> String {
     uuid::Uuid::from_bytes(*id).hyphenated().to_string()
 }
 

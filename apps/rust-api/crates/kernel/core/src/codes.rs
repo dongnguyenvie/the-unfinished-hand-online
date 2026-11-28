@@ -144,6 +144,8 @@ pub const UNKNOWN_CLASS: &str = "UNKNOWN_CLASS";
 pub const CHARACTER_LIMIT: &str = "CHARACTER_LIMIT";
 /// `CHARACTER_ONLINE`.
 pub const CHARACTER_ONLINE: &str = "CHARACTER_ONLINE";
+/// `CHARACTER_OFFLINE`.
+pub const CHARACTER_OFFLINE: &str = "CHARACTER_OFFLINE";
 
 // ---- Social (docs/specs/mmo.md §11).
 /// `ALREADY_IN_PARTY`.

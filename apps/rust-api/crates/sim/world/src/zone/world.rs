@@ -1012,6 +1012,19 @@ impl ZoneWorld {
         mail::deliver(self, usize::from(slot), m)
     }
 
+    /// Moves avatar `slot` for a GM (P31): it stops what it does and appears at the walkable
+    /// point nearest `(x, z)`. False when it cannot be moved.
+    pub fn gm_teleport(&mut self, slot: u16, x: f32, z: f32) -> bool {
+        if !zones::relocate(self, usize::from(slot), x, z) {
+            return false;
+        }
+        self.apply(&[ZoneCommand {
+            avatar: slot,
+            kind: ZoneCommandKind::Stop,
+        }]);
+        true
+    }
+
     /// The mailbox of avatar `slot`.
     pub fn mailbox(&self, slot: u16) -> Option<&Mailbox> {
         let a = usize::from(slot);

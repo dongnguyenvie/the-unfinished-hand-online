@@ -1,5 +1,11 @@
 //! The HTTP layer: one file per operation, named after its `operationId` in snake_case.
 
+mod admin_character_flags;
+mod admin_flagged_characters;
+mod admin_gm_give;
+mod admin_gm_kick;
+mod admin_gm_teleport;
+mod admin_review_character_flags;
 mod character;
 mod character_mail;
 mod character_name_availability;
@@ -31,6 +37,14 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         ))
         .routes(routes!(character_mail::character_mail))
         .routes(routes!(market::market))
+        .routes(routes!(admin_flagged_characters::admin_flagged_characters))
+        .routes(routes!(admin_character_flags::admin_character_flags))
+        .routes(routes!(
+            admin_review_character_flags::admin_review_character_flags
+        ))
+        .routes(routes!(admin_gm_give::admin_gm_give))
+        .routes(routes!(admin_gm_teleport::admin_gm_teleport))
+        .routes(routes!(admin_gm_kick::admin_gm_kick))
         // gen:operations
         .with_state(cases)
 }

@@ -28,6 +28,7 @@ use crate::player::{Link, SessionParts};
 use crate::relay_mode::Sent;
 use crate::room::{Fifo, PublishReport, StepReport};
 use crate::zone::config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
+use crate::zone::guard::{Guard, REJECT_REASONS, Reject, RejectCounts};
 use crate::zone::net::{
     ACTIONS_PER_TICK, EARLY_MAX, KICK_AFTER_DROP_TICKS, SLOT_BYTES, SlotNet, or_empty, send,
 };
@@ -180,6 +181,8 @@ pub struct ZoneRoom {
     /// Transfers sent to clients (`ZoneTransfer`) and failed (kicked).
     transfers: u64,
     transfers_failed: u64,
+    /// Rejected actions and inputs since the last [`ZoneRoom::take_rejects`] (§16.3).
+    rejects: RejectCounts,
 }
 
 impl ZoneRoom {
@@ -268,6 +271,7 @@ impl ZoneRoom {
             draining: false,
             transfers: 0,
             transfers_failed: 0,
+            rejects: [0; REJECT_REASONS],
         })
     }
 
@@ -469,6 +473,7 @@ impl ZoneRoom {
             self.frame.set_avatar_ident(avatar, rec.name(), rec.look);
         }
         self.nets[i].restart();
+        self.nets[i].guard = Guard::NEW;
         self.empty_since = None;
         self.effects.push(ZoneEffect::Entered {
             character_id: cid,
@@ -594,6 +599,11 @@ impl ZoneRoom {
                 self.world.set_territory_owner(owner);
                 self.state.owner_house = owner;
             }
+            SocialCtl::Teleport { character_id, x, z } => {
+                if let Some(avatar) = self.avatar_of(character_id) {
+                    self.world.gm_teleport(avatar, x, z);
+                }
+            }
             SocialCtl::Mail {
                 character_id,
                 ref mail,
@@ -697,8 +707,21 @@ impl ZoneRoom {
             self.drain_some();
         }
 
+        // 3c. Flags a slot owes (§16.3); a full effect queue retries next tick.
+        self.push_flags();
+
         // 4. World events: a level, mastery level, or high-value craft (> 1 000 gold) saves at once.
         for e in self.world.events() {
+            if e.kind == ZoneEventKind::OpResult
+                && e.flags != rb_sim_world::zone::systems::vendors::OpResult::Ok as u8
+                && self
+                    .by_avatar
+                    .get(usize::from(e.actor))
+                    .is_some_and(|&i| usize::from(i) < self.slots.len())
+            {
+                let c = &mut self.rejects[Reject::Refused as usize];
+                *c = c.saturating_add(1);
+            }
             let priority_craft = e.kind == ZoneEventKind::OpResult
                 && e.flags == rb_sim_world::zone::systems::vendors::OpResult::Ok as u8
                 && (e.value as u16) & 0xFF00 == rb_sim_world::zone::systems::vendors::OP_CRAFTING
@@ -814,6 +837,29 @@ impl ZoneRoom {
         rep
     }
 
+    fn push_flags(&mut self) {
+        for (s, net) in self.slots.iter().zip(self.nets.iter_mut()) {
+            // Two entries stay free for a save and its `Left`.
+            if self.effects.len() + 3 > EFFECTS {
+                return;
+            }
+            if s.state != SlotState::Live {
+                continue;
+            }
+            let (Some(rec), Some(kind)) = (s.record.as_deref(), net.guard.due()) else {
+                continue;
+            };
+            if self.effects.push(ZoneEffect::Flag {
+                character_id: rec.character_id,
+                epoch: rec.epoch,
+                kind,
+                counts: net.guard.counts(),
+            }) {
+                net.guard.raise(kind);
+            }
+        }
+    }
+
     /// Takes the session's inputs into the slot's tick ring and its actions into commands, then
     /// applies the frame of tick `t` (the last one again when it is missing; FIRE held = stand,
     /// as the client predicts it).
@@ -829,10 +875,13 @@ impl ZoneRoom {
         };
         let avatar = s.avatar;
         let net = &mut self.nets[i];
+        let rejects = &mut self.rejects;
+        let hz = u32::from(self.timeline.hz());
         net.actions = 0;
         loop {
             if popped == DRAIN_MAX {
                 rep.overflow = rep.overflow.saturating_add(1);
+                refuse(&mut net.guard, rejects, Reject::InputFlood, t, hz);
                 break;
             }
             let Ok(m) = parts.input.pop() else {
@@ -855,13 +904,23 @@ impl ZoneRoom {
                             }
                         } else if ft > t.wrapping_add(EARLY_MAX) {
                             rep.inputs_early = rep.inputs_early.saturating_add(1);
+                            // One strike a packet: its older frames are copies.
+                            if k == 0 {
+                                refuse(&mut net.guard, rejects, Reject::InputFlood, t, hz);
+                            }
                         } else {
                             net.buffer.put(ft, sanitize(*f));
                         }
                     }
                 }
                 Inbound::Action(a) => {
-                    let code = if net.actions >= ACTIONS_PER_TICK {
+                    // The class bucket, then the per-tick cap, then the op itself.
+                    let class = Reject::class_of(&a.op);
+                    let code = if !net.guard.allow(class, t, hz) {
+                        refuse(&mut net.guard, rejects, class, t, hz);
+                        ActionCode::RateLimited
+                    } else if net.actions >= ACTIONS_PER_TICK {
+                        refuse(&mut net.guard, rejects, Reject::RateTick, t, hz);
                         ActionCode::RateLimited
                     } else if let ActionOp::Shop { npc } = a.op {
                         let idx = npc.checked_sub(NPC_BASE).filter(|_| npc != u16::MAX);
@@ -875,7 +934,14 @@ impl ZoneRoom {
                                 self.cmds.push(ZoneCommand { avatar, kind });
                                 ActionCode::Ok
                             }
-                            Err(code) => code,
+                            Err(code) => {
+                                let reason = match code {
+                                    ActionCode::Unsupported => Reject::Unsupported,
+                                    _ => Reject::Invalid,
+                                };
+                                refuse(&mut net.guard, rejects, reason, t, hz);
+                                code
+                            }
                         }
                     };
                     net.answer(a.seq, code);
@@ -1757,10 +1823,22 @@ impl ZoneRoom {
         }
     }
 
+    /// The rejections since the last call, by [`Reject`]: the shard adds them to its metrics.
+    pub fn take_rejects(&mut self) -> RejectCounts {
+        core::mem::replace(&mut self.rejects, [0; REJECT_REASONS])
+    }
+
     /// One retired session or record per call; the shard forwards it to the side runtime.
     pub fn retired(&mut self) -> Option<Retired> {
         self.retired.iter_mut().find_map(Option::take)
     }
+}
+
+/// Counts one refusal: the room's metric and the slot's flag window.
+fn refuse(guard: &mut Guard, rejects: &mut RejectCounts, reason: Reject, tick: u32, hz: u32) {
+    let c = &mut rejects[reason as usize];
+    *c = c.saturating_add(1);
+    guard.strike(reason, tick, hz);
 }
 
 #[inline]
