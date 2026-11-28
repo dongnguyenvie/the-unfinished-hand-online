@@ -1,0 +1,160 @@
+# Debug kit
+
+A standard way for an agent (or a person) to test the game end to end: set up a character in a state, drive the real
+client, read what it shows, and write the evidence down. **It never ships.** Every part is compiled out of a
+production build, and the server refuses to start with it on when the environment is marked production.
+
+| Part                   | Where                                                    | Gate                                                                   |
+| ---------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `/debug/*` API routes  | `apps/rust-api/crates/app/src/debug.rs`                  | cargo feature `debug-tools` **and** `DEBUG_TOOLS=1`, loopback peers    |
+| Debug ops in the sim   | `crates/sim/world/src/zone/systems/debug.rs`             | cargo feature `debug-tools` (off by default)                           |
+| Op delivery to a room  | `crates/game/{ticket,room,host,app}`                     | feature **and** `DEBUG_TOOLS=1` on the game server                     |
+| `window.__debug`, F9   | `apps/web/src/features/debug/debug-kit.ts`               | `VITE_DEBUG_TOOLS=1` at build time (`import.meta.env`, tree-shaken)    |
+| Runner `pnpm e2e`      | `scripts/e2e/`                                           | a developer tool; builds the kit on purpose                            |
+| Production check       | `scripts/check-prod-build.mjs` (`pnpm check:prod-build`) | run by hand, no GitHub Actions                                         |
+
+The admin GM commands (`/v1/admin/characters/{id}/gm/*`: give, teleport, kick, level, zone) are a separate, shipping,
+audited staff feature. The debug kit does not replace them and does not use them.
+
+## Gating and safety
+
+- **Server.** Without `--features debug-tools` the `/debug` routes, the op decoder and the op handlers are not in the
+  binary. With it, `DEBUG_TOOLS=1` (also `true`, `on`) must be set at runtime. The API and the game server each
+  refuse to start with `DEBUG_TOOLS=1` when `APP_ENV` or `GAME_ENV` is `production`.
+- **Loopback only.** `/debug/*` answers 403 to any peer that is not 127.0.0.1 or ::1. Every call, allowed or refused,
+  is logged at `warn` under the target `debug_kit`.
+- **Web.** `VITE_DEBUG_TOOLS=1` at build time installs `window.__debug` and the F9 overlay. Without it the
+  `import.meta.env` check is false at build time and the module is not in the bundle. `window.__mmo` (the old probe)
+  no longer exists in a production build; its content is `__debug.probe()`.
+- **Never** set `DEBUG_TOOLS` or `VITE_DEBUG_TOOLS` in a deploy (`docs/deploy.md`), and never build the production
+  images with the feature. `pnpm check:prod-build` proves it:
+
+```sh
+pnpm check:prod-build                 # web bundle + release binaries, markers must be absent
+node scripts/check-prod-build.mjs --control --profile dev   # also builds WITH the kit and finds the markers (so a
+                                                            # rename cannot blind the check)
+```
+
+It builds the web app without the flag and looks for `__debug`, `__mmo`, `debug-overlay`, `installDebugKit` and the
+env name; builds `rb_bin_api` and `rb_bin_game` (release by default) without the feature and looks for the `/debug/*`
+paths, the `debug_kit` log target and the op delivery strings. A hit fails the check (exit 1).
+
+## `/debug/*` routes
+
+At the API root (not under `/v1`). JSON in, JSON out. The character must be **online in a zone room** for an op to
+run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result from `__debug.probe()`, the HUD or
+`/debug/characters`.
+
+| Route                                       | What it does                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET /debug/ping`                           | `{debug:true, ops:[...], presets:[...]}`; the way to know the kit is on                                |
+| `GET /debug/otp?email=`                     | the latest e-mail sign-in code of an address (read from the cached challenge), so no inbox is needed   |
+| `GET /debug/characters?email=`              | characters of an account with level, xp, gold, quests (state per quest) and the bag item count (DB)   |
+| `POST /debug/characters/{id}/op/{name}`     | one op, the body holds its fields                                                                      |
+| `POST /debug/characters/{id}/ops`           | `{ops:[{op:"setLevel", level:30}, ...]}`, run in order                                                 |
+| `POST /debug/characters/{id}/preset/{name}` | a named seed (below)                                                                                   |
+
+### Ops
+
+| Op                      | Fields                                                  | Effect                                                                         |
+| ----------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `setLevel`              | `level`                                                 | level and its stat points; xp to 0                                             |
+| `addXp`                 | `xp`                                                    | xp, level-ups as usual                                                         |
+| `setGold`               | `gold`                                                  | gold                                                                           |
+| `giveItem`              | `base`, `ilvl?`, `rarity?`, `equip?`                    | an item by base id (`axe`, ...); `equip` wears it                              |
+| `giveMaterial`          | `material`, `count`                                     | a material (rift key, ...)                                                     |
+| `setTier`               | `tier`                                                  | world tier opened and chosen                                                   |
+| `setKeystone`           | `level`                                                 | the rift keystone level                                                        |
+| `setFlag`               | `flag`, `on`                                            | a story flag (`chapter_2`, `first_term_done`, ...)                             |
+| `setQuest`              | `quest`, `state` = `clear` / `active` / `done`          | a quest's state                                                                |
+| `completeObjective`     | `quest`                                                 | completes the open objective of an active quest                                |
+| `teleport`              | `x`, `z`                                                | inside the zone (world metres, a zone is 1024 m wide)                          |
+| `zone`                  | `zx`, `zz`, `x?`, `z?`                                  | to another overworld zone (`ow:zx:zz`), the zone centre by default             |
+| `dungeon` / `exitZone`  |                                                         | into the dungeon behind the nearest door; out of a dungeon or a rift           |
+| `spawn`                 | `monster`, `rank?` (0 normal, 1 elite, 2 boss), `level?`, `count?`, `x?`, `z?` | monsters from `content/monsters.json`, 4 m in front by default  |
+| `clearCooldowns`        |                                                         | every skill cooldown                                                           |
+| `god`                   | `on`                                                    | full life and a standing shield every tick                                     |
+| `heal`                  |                                                         | revive and refill                                                              |
+| `reset`                 |                                                         | level 1, empty bags, no quests, no gold, tier I                                |
+| `warp`                  | `ms` (negative goes back)                               | moves the **room's** world clock: event windows, the game day, `now_ms`        |
+
+Content keys are the ids in `content/` (an unknown key answers `Unknown` in the game log). Refusals (dead avatar,
+full bag, no door in the zone) are logged by the game server.
+
+**Presets** (each starts with `reset` and ends with `heal`): `fresh`; `ch1-done` (level 10, chapter 1 and 2 quests
+done, 500 gold); `lvl30-geared` (level 30, chapter 2, equipped rare gear, 5 000 gold); `lvl60-tier3` (level 60,
+chapter 3, world tier 3, equipped epic gear, 50 000 gold).
+
+## `window.__debug` (web, `VITE_DEBUG_TOOLS=1`)
+
+All calls are cheap and safe to repeat; none runs per frame.
+
+| Call                            | Returns / does                                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `probe()`                       | the old `__mmo.zone.probe()`: `x, z, tick, ownId, mobs` (monsters and players: slot, gen, kind, name, x, z), `npcs` (slot, key, role, def, name, x, z), `target`, `dead`, net state |
+| `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe` |
+| `moveTo(x, z)`                  | walks the hero (the same steering as a canvas click); poll `probe()` for the arrival                              |
+| `target(slot or name or key or 'nearest')` | targets an entity in view; returns it or null                                                         |
+| `cast(index or title)`          | uses a hotbar slot                                                                                                 |
+| `talk(npc)`, `choose(option)`   | the click on a town NPC; picks a dialogue option by text                                                            |
+| `openPanel(name \| false)`      | `bag`, `character`, `shop`, `market`, `tier`, `rift`, `ladder`, `social`, `house`, `pk`, `menu`, `map`, `settings` |
+| `waitFor(predicate, timeoutMs)` | resolves with the snapshot once `predicate(s)` (a function, or an expression over `s`) is truthy                    |
+| `screenshot()`                  | a PNG data URL of the canvas (the runner takes full-page JPEGs itself)                                              |
+| `send(action)`, `stores()`      | a raw zone action; the page's own `economy`, `social` and `endgame` stores, for flows                              |
+| `overlay(on?)`                  | the debug overlay, also toggled by **F9**: fps, tick, zone key, own id and position, target, entity ids            |
+
+## The runner: `pnpm e2e <flow>`
+
+```sh
+pnpm e2e list                  # flows
+pnpm e2e story-ch1             # one flow
+pnpm e2e all                   # every flow, each on its own fresh stack (one build)
+pnpm e2e market --headed       # show the browsers
+pnpm e2e market --keep         # leave the stack up (ports are printed; remove the rbe2e-* containers yourself)
+pnpm e2e market --reuse-build  # skip cargo build when the debug binaries are already built with the feature
+```
+
+Needs Docker, Chrome (`E2E_CHANNEL`, default `chrome`; `E2E_SOFTWARE_GL=1` on a machine without a GPU), `nvm use`,
+and `pnpm generate` once. One run:
+
+1. starts a **throwaway** Postgres 16 and Redis 7 in Docker (names `rbe2e-<pid>-<id>-pg|redis`, free ports), migrates
+   and seeds;
+2. builds and starts `rb_bin_api` and `rb_bin_game` with `debug-tools` and `DEBUG_TOOLS=1` (`GAME_ZONES=1`, own
+   ports, own keys), then vite with `VITE_DEBUG_TOOLS=1`. No Mailpit and no worker: the sign-in code comes from
+   `/debug/otp`;
+3. per player: signs in through the real e-mail OTP flow, creates a character, opens a headless Chrome context,
+   enters the zone through the real UI (realm card, hero card), and applies a preset;
+4. runs the flow's steps, taking JPEGs;
+5. writes `docs/playtest/runs/<flow>/report.md` and the screenshots, then stops everything (also on Ctrl-C).
+
+`all` gives every flow a fresh stack: the sign-in endpoint allows only a few codes per address, so one stack cannot
+sign in the accounts of all flows. Click-to-move is client-side and walks in a straight line, so `Player.walkTo`
+detours sideways when a house stops the hero, and a flow that talks to an NPC walks to within 2 m (the vendor reach
+is 2.6 m).
+
+A step is `ok`, `FAIL` (the flow stops; the report adds the API and game log tails and a failure shot) or a `GAP`
+(a thing the flow could not do yet, with the reason; it does not fail the run). The exit code is 0 unless a step
+failed. Console errors of the pages are listed in the report.
+
+Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, run(ctx)}` with `ctx.newPlayer({name, preset, locale})`,
+`ctx.debug.op(id, name, fields)`, `ctx.step(title, fn)`, `ctx.gap(...)`):
+
+| Flow         | What it covers                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `story-ch1`  | arrival, click-to-move, the first quest giver, a fight, the chapter preset in the database                |
+| `market`     | A lists an item at the market clerk, B buys it, both get mail, both claim                                  |
+| `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
+| `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends (a gap: a duel can stall near 1 hp, see [playtest](playtest/README.md)) |
+| `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
+| `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |
+| `world-boss` | warps the room clock to the `the_inkwell` window, a boss by the debug kit, two heroes kill it              |
+
+The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.
+
+## Adding to the kit
+
+- A new op: `DebugOp` and `apply` in `systems/debug.rs`, `DebugOpDto` in `crates/game/ticket/src/mmo.rs`, the
+  conversion in `crates/game/host`, the name in `OPS` in `crates/app/src/debug.rs`, and a row above.
+- A new probe field or call: `debug-kit.ts` (and `DebugEntity`/hooks in `mmo-zone.ts`). Text shown to a person (the
+  overlay) goes through `t()` (`dbg.overlay.*`).
+- Keep everything behind the two gates and run `pnpm check:prod-build` before the PR.

@@ -1,5 +1,8 @@
 # End-to-end playtest of `main` (MMO client, `?mmo`)
 
+> A manual playtest. The same walk is now scripted: `pnpm e2e <flow>` ([../debug-kit.md](../debug-kit.md)) writes its own
+> report and screenshots to [runs/](runs/). `window.__mmo`, used below, is `window.__debug` in a debug-kit build.
+
 Full local stack (Postgres + Redis in Docker, `rb_bin_api`, `rb_bin_game` with zones, `rb_bin_worker`, vite),
 driven by two headless Chrome instances over CDP (Playwright), two accounts: **A** "Aria" (en), **B** "Bryn" (vi).
 Sign-in used the real e-mail OTP read from Mailpit; `AUTH_EMAIL_BYPASS` was never on. Screenshots are 640 px wide, 32 colours,numbered by step. The setup gaps found on the way are fixed in the root
@@ -66,11 +69,17 @@ Status after the fix PR (the second pass of the playtest):
   exactly on a zone edge is placed 24 m inside.
 - Dungeon doors are gated by story chapters (the toast "Finish chapter 2 to open this way."), and no GM command sets
   flags, so a dungeon run needs the quest flow (bug 1) or a new GM command.
+- Found by the debug kit's `pk-duel` flow: accepting a duel always named avatar wire id 0 as the challenger
+  (`Social.answerDuel` sent `a: 0`), so the accept worked only when the challenger was that avatar. Fixed: it sends the
+  challenger's slot from the offer.
+- Found by the same flow, **not fixed** (sim rule, outside the kit): a duel ends at `hp <= 1.0`, but the hit is clamped
+  with `room as u32` (`pvp.rs`, truncating), so a fractional hp stops above 1 and the duel can stall with both near
+  1 hp until someone leaves the ring. The flow ends it by stepping out of the ring and records a gap.
 - Not reached: rift entry (tier 3 set by SQL, obelisk not found) and the world boss warning (needs an event window).
 
 ## Code change in this PR
 
-`probe()` of `window.__mmo.zone` (headless only, on demand, no per-frame cost) now also returns `mobs`: slot,
+`probe()` of `window.__mmo.zone` (now `window.__debug.probe()`, and only in a debug-kit build, see [../debug-kit.md](../debug-kit.md); headless only, on demand, no per-frame cost) now also returns `mobs`: slot,
 generation, kind and position of the monsters and players in view. The runs above needed it to target mobs and to
 find the other player.
 

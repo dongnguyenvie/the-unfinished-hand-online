@@ -10,6 +10,8 @@ workspace = true
 [features]
 default = ["jemalloc"]
 jemalloc = ["dep:tikv-jemallocator"]
+# The debug kit (docs/debug-kit.md): compiled out unless this is on, and off at runtime without DEBUG_TOOLS=1.
+debug-tools = ["rb_game_app/debug-tools"]
 
 [dependencies]
 rb_game_app = { path = "../../game/app" }
