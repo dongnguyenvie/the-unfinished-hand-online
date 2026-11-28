@@ -26,7 +26,7 @@ pub struct EnterZoneBody {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ZoneBody {
-    // `ow:<zx>:<zz>`.
+    // `ow:<zx>:<zz>`, `dg:<zx>:<zz>:<site>:<theme>` or `rd:…` (mmo.md §5.1).
     key: String,
     // 1.. per zone, realm and tier.
     channel: u16,

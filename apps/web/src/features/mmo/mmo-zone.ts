@@ -14,6 +14,7 @@ import {
   type RendererAdapter,
   type ViewRect,
   type ZoneAction,
+  type ZoneTransferInfo,
 } from '@repo/engine';
 import {
   CLASS_LOOKS,
@@ -39,7 +40,7 @@ import { hud, quant, showToast, type SlotDef } from '../world/hud-store';
 import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
-import type { ZoneTicket } from './mmo-api';
+import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
 const HOLD_EVERY = 0.14;
@@ -57,6 +58,7 @@ const ZEV_XP = 5;
 const ZEV_LEVEL_UP = 6;
 const ZEV_AVATAR_DIED = 7;
 const ZEV_AVATAR_RESPAWNED = 8;
+const ZEV_TRANSFER_REFUSED = 30;
 const ZEV_SKILL_CAST = 32;
 const ZEV_EVADE = 33;
 const ZEV_TONIC = 34;
@@ -175,7 +177,8 @@ export interface MmoZoneOptions {
   heroName: string;
   heroClass: string;
   onDeadChange(dead: boolean): void;
-  onTransfer(zoneName: string): void;
+  onTransfer(tr: ZoneTransferInfo): void;
+  onToggleMenu(): void;
   onFatal(err: EngineFatal): void;
 }
 
@@ -421,6 +424,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         }
         scene.fade = 0.2;
         fadeGoal = 1;
+      } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
+        showToast(refusedLine(flags, value), '', 3.5);
       } else if (kind === ZEV_EVADE) {
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
@@ -599,6 +604,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const p = scene.player;
         sendAction({ kind: 'evade', dirX: -Math.sin(p.yaw), dirZ: Math.cos(p.yaw) });
       }
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      opts.onToggleMenu();
     }
   };
 
@@ -814,11 +822,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       if (info.zone) {
         ownId = info.zone.ownId;
         serverTickHz = info.zone.tickHz || tickHz;
-        if (info.zone.close === 2 && !transferHandled) {
-          transferHandled = true;
-          fadeGoal = 0;
-          opts.onTransfer(ticket.zone.name);
-        }
+      }
+      if (info.transfer && !transferHandled) {
+        transferHandled = true;
+        fadeGoal = 0;
+        opts.onTransfer(info.transfer);
       }
     },
     onZone: {

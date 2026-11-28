@@ -1,5 +1,6 @@
-//! Placement (mmo.md §6.4): the live instances of `(zone_key, realm, tier)`, a claim under the
-//! soft cap, or a new instance behind the create lock.
+//! Placement (mmo.md §6.4): the live instances of `(zone_key, realm, tier, owner)`, a claim
+//! under the soft cap, or a new instance behind the create lock. Overworld instances are
+//! shared (`owner` none); a dungeon or raid instance belongs to one party (§7.1).
 
 use std::time::Duration;
 
@@ -9,9 +10,28 @@ use rb_kernel_core::AppError;
 use uuid::Uuid;
 
 use super::{InstanceRow, NewInstance, UseCases};
-use crate::domain::{
-    Candidate, DEFAULT_SOFT_CAP, KIND_OVERWORLD, UNSEEN_GONE_S, ZONE_MODE, ZonesError, pick,
-};
+use crate::domain::{Candidate, UNSEEN_GONE_S, ZoneClass, ZonesError, pick};
+
+/// The zone a character is placed in.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Target<'a> {
+    pub zone_key: &'a str,
+    pub class: ZoneClass,
+    /// The party (or the solo character) owning a dungeon or raid instance.
+    pub owner: Option<Uuid>,
+    pub realm: u16,
+    pub tier: u8,
+}
+
+impl Target<'_> {
+    /// The create lock's name: one per owner for dungeons.
+    fn lock_key(&self) -> String {
+        match self.owner {
+            Some(o) => format!("{}@{}", self.zone_key, o.simple()),
+            None => self.zone_key.to_owned(),
+        }
+    }
+}
 
 /// Rounds of "every instance full, another request is making a new one".
 const TRIES: u32 = 30;
@@ -21,21 +41,20 @@ impl UseCases {
     pub(crate) async fn place(
         &self,
         character_id: &str,
-        zone_key: &str,
-        realm: u16,
-        tier: u8,
+        t: &Target<'_>,
         region: &str,
     ) -> Result<InstanceRow, AppError> {
+        let lock = t.lock_key();
         for _ in 0..TRIES {
-            if let Some(row) = self.claim_live(character_id, zone_key, realm, tier).await? {
-                self.write_spec(&row, zone_key, realm, tier).await?;
+            if let Some(row) = self.claim_live(character_id, t).await? {
+                self.write_spec(&row, t).await?;
                 return Ok(row);
             }
-            if self.directory.create_lock(zone_key, realm, tier).await? {
-                let made = self.new_instance(zone_key, realm, tier, region).await;
+            if self.directory.create_lock(&lock, t.realm, t.tier).await? {
+                let made = self.new_instance(t, region).await;
                 if let Err(e) = self
                     .directory
-                    .release_create_lock(zone_key, realm, tier)
+                    .release_create_lock(&lock, t.realm, t.tier)
                     .await
                 {
                     tracing::warn!(error = %e, "zone create lock not released");
@@ -51,14 +70,13 @@ impl UseCases {
     async fn claim_live(
         &self,
         character_id: &str,
-        zone_key: &str,
-        realm: u16,
-        tier: u8,
+        t: &Target<'_>,
     ) -> Result<Option<InstanceRow>, AppError> {
         let now = self.clock.now();
+        let zone_key = t.zone_key;
         let rows = self
             .instances
-            .live(self.db.conn(), zone_key, realm, tier)
+            .live(self.db.conn(), zone_key, t.realm, t.tier, t.owner)
             .await?;
         let mut keep = Vec::with_capacity(rows.len());
         let mut cands = Vec::with_capacity(rows.len());
@@ -72,7 +90,7 @@ impl UseCases {
                     continue;
                 }
                 // Not on the node yet.
-                None => (0, DEFAULT_SOFT_CAP),
+                None => (0, t.class.soft_cap),
             };
             if self.directory.skipped(row.id, character_id).await? {
                 continue;
@@ -101,13 +119,8 @@ impl UseCases {
     }
 
     /// A new instance on the least loaded server of the region (point 4).
-    async fn new_instance(
-        &self,
-        zone_key: &str,
-        realm: u16,
-        tier: u8,
-        region: &str,
-    ) -> Result<InstanceRow, AppError> {
+    async fn new_instance(&self, t: &Target<'_>, region: &str) -> Result<InstanceRow, AppError> {
+        let (zone_key, realm, tier) = (t.zone_key, t.realm, t.tier);
         let Some(server) = self.picker.pick(region).await? else {
             tracing::warn!(
                 zone = zone_key,
@@ -118,7 +131,7 @@ impl UseCases {
         };
         let live = self
             .instances
-            .live(self.db.conn(), zone_key, realm, tier)
+            .live(self.db.conn(), zone_key, realm, tier, t.owner)
             .await?;
         // The lowest free channel number.
         let mut channel = 1u16;
@@ -128,14 +141,14 @@ impl UseCases {
         let row = InstanceRow {
             id: Uuid::now_v7(),
             channel,
-            kind: KIND_OVERWORLD,
+            kind: t.class.kind,
             server_id: server.server_id,
             server_url: server.public_url,
             // Postgres bigint: kept in i64 range.
             seed: rand::random::<u64>() >> 1,
             created_at: self.clock.now(),
         };
-        self.write_spec(&row, zone_key, realm, tier).await?;
+        self.write_spec(&row, t).await?;
         self.instances
             .insert(
                 self.db.conn(),
@@ -149,6 +162,7 @@ impl UseCases {
                     server_id: &row.server_id,
                     server_url: &row.server_url,
                     seed: row.seed,
+                    owner: t.owner,
                 },
             )
             .await?;
@@ -161,26 +175,20 @@ impl UseCases {
 
     /// `game:match:<instance>`, written on every placement: the TTL stays ahead of the room, so
     /// a node that closed the empty room builds it again from the spec when the ticket comes.
-    async fn write_spec(
-        &self,
-        row: &InstanceRow,
-        zone_key: &str,
-        realm: u16,
-        tier: u8,
-    ) -> Result<(), AppError> {
+    async fn write_spec(&self, row: &InstanceRow, t: &Target<'_>) -> Result<(), AppError> {
         self.directory
             .put_spec(&MatchSpecDto {
                 match_id: row.id.hyphenated().to_string(),
-                mode: ZONE_MODE,
+                mode: t.class.mode,
                 seed: row.seed,
                 server_id: row.server_id.clone(),
                 roster: Vec::new(),
                 bots: 0,
                 created_unix_ms: row.created_at.timestamp_millis().max(0) as u64,
                 zone: Some(ZoneSpecDto {
-                    zone_key: zone_key.to_owned(),
-                    realm,
-                    tier,
+                    zone_key: t.zone_key.to_owned(),
+                    realm: t.realm,
+                    tier: t.tier,
                     channel: row.channel,
                     kind: row.kind,
                     world_seed: WORLD_SEED,

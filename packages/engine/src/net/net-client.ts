@@ -2,10 +2,11 @@
 // worker (tiers A/B) or on the main thread (tier D). Messages go straight into the wasm inbox;
 // after each `advance` the outbox is flushed. The same client drives an arena `NetSim` and an MMO
 // zone `ZoneSim` (`mmo.md` §9.4) through a `NetPort`.
-import type { NetSimHandle, ZoneSimHandle } from '@repo/sim-wasm';
+import { ZONE_TRANSFER_WORDS, type NetSimHandle, type ZoneSimHandle } from '@repo/sim-wasm';
 
 import {
   NetState,
+  ZONE_CLOSE_TRANSFER,
   emptyNetStats,
   emptyZoneStats,
   netStatsView,
@@ -16,6 +17,7 @@ import {
   type NetListener,
   type NetStats,
   type ZoneStats,
+  type ZoneTransferInfo,
 } from './net-types';
 
 /** Inputs are skipped while this much is still buffered (input redundancy covers the gap). */
@@ -46,6 +48,18 @@ export interface NetPort {
   statsView(buf: ArrayBufferLike, ptr: number): DataView;
   readStats(v: DataView, net: NetStats, zone: ZoneStats | undefined): void;
   readonly zone: boolean;
+  /** The `ZoneTransfer` the zone client closed on, or null (zone mode only; allocates, once). */
+  transfer?(buf: ArrayBufferLike): ZoneTransferInfo | null;
+}
+
+/** Reads `zone_transfer_ptr` (`ZONE_TRANSFER_WORDS`) after `zone_transfer()` filled it. */
+export function readZoneTransfer(sim: ZoneSimHandle, buf: ArrayBufferLike): ZoneTransferInfo | null {
+  if (!sim.zone_transfer()) return null;
+  const at = sim.zone_transfer_ptr();
+  const words = new Uint32Array(buf, at, ZONE_TRANSFER_WORDS);
+  const bytes = new Uint8Array(buf, at + 8, 64);
+  const ascii = (from: number, n: number): string => String.fromCharCode(...bytes.subarray(from, from + n));
+  return { kind: words[0] as number, token: ascii(0, 32), zoneKey: ascii(32, Math.min(words[1] as number, 32)) };
 }
 
 /** An arena match's `NetSim` (server spec §5.10.5). */
@@ -87,6 +101,7 @@ export function zonePort(sim: ZoneSimHandle): NetPort {
     readStats: (v, _net, zone) => {
       if (zone) readZoneStats(v, zone);
     },
+    transfer: (buf) => readZoneTransfer(sim, buf),
   };
 }
 
@@ -103,6 +118,7 @@ export class NetClient {
   private readonly stats = emptyNetStats();
   private readonly zoneStats: ZoneStats | undefined;
   private lastState = -1;
+  private transfer: ZoneTransferInfo | null = null;
   private lastInfoMs = 0;
   private wsClose = 0;
   private url: string;
@@ -248,6 +264,16 @@ export class NetClient {
     this.sim.readStats(this.statsView, this.stats, this.zoneStats);
     const closed = this.wsClose !== 0 ? NetState.Closed : (state as NetState);
     const zone = this.zoneStats ? { ...this.zoneStats } : undefined;
-    this.opts.onInfo({ state: closed, wsClose: this.wsClose, stats: { ...this.stats }, ...(zone && { zone }) });
+    if (!this.transfer && zone?.close === ZONE_CLOSE_TRANSFER && this.buffer) {
+      this.transfer = this.sim.transfer?.(this.buffer) ?? null;
+    }
+    const transfer = this.transfer ?? undefined;
+    this.opts.onInfo({
+      state: closed,
+      wsClose: this.wsClose,
+      stats: { ...this.stats },
+      ...(zone && { zone }),
+      ...(transfer && { transfer }),
+    });
   }
 }

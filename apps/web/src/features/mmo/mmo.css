@@ -22,6 +22,54 @@
   margin: 0 auto;
 }
 
+.mmo-oauth {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.mmo-title-foot {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.mmo-realm-list {
+  display: grid;
+  gap: 10px;
+}
+
+.mmo-realm-card {
+  display: grid;
+  text-align: left;
+  padding: 10px 16px 12px;
+  background: var(--paper);
+  border: 1.6px solid var(--pen);
+  border-radius: var(--wobble);
+}
+
+.mmo-realm-card:hover:not(:disabled) {
+  background: #ffe9a8;
+}
+
+.mmo-realm-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mmo-realm-card strong {
+  font-weight: 400;
+  font-size: 22px;
+}
+
+.mmo-realm-card span {
+  color: var(--dim);
+  font-size: 15px;
+}
+
 .class-card.locked {
   opacity: 0.65;
   cursor: not-allowed;

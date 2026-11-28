@@ -1,28 +1,37 @@
-// MMO title screens: sign-in, character select, and character create, styled with the vendored pencil sheets.
+// MMO title screens: Email OTP (request + verify), Realm select, Character select, and Character create.
+// Styled with the vendored pencil sheets (ui.css, game.css).
 import { useState } from 'preact/hooks';
 import { CLASS_LOOKS, HAIRS, TUNICS, type Pencil } from '@repo/renderer-three/pencil';
 
-import { chooseLang, lang, LANG_NAMES, LANGS, t, type Lang } from '../../shared/i18n';
+import { t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { glyph, ELEMENT_PENCIL } from '../world/icons';
 import type { CharacterSummary } from './mmo-api';
+import { appleConfigured, googleConfigured } from './mmo-auth';
 
-export type MmoTitleStep = 'signin' | 'heroes' | 'create';
+export type MmoTitleStep = 'signin' | 'otp' | 'realm' | 'heroes' | 'create';
 
 export interface MmoTitleProps {
   step: MmoTitleStep;
   content: ContentText;
   email: string;
+  selectedRealm: number;
   characters: readonly CharacterSummary[];
   busy: boolean;
   error: string;
   cyborgUnlocked: boolean;
-  onSignIn(email: string): void;
+  onRequestOtp(email: string): void;
+  onVerifyOtp(code: string): void;
+  onBackToSignIn(): void;
+  onSelectRealm(realm: number): void;
+  onChangeRealm(): void;
   onSelectHero(c: CharacterSummary): void;
   onDeleteHero(c: CharacterSummary): void;
   onGoCreate(): void;
   onBackToHeroes(): void;
-  onSwitchAccount(): void;
+  onSignOut(): void;
+  onOpenSettings(): void;
+  onOAuthHint(): void;
   onCreateHero(name: string, cls: string, tunic: string, hair: string): void;
 }
 
@@ -52,23 +61,17 @@ const HAIR_OPTIONS: readonly { key: string; pencil: Pencil }[] = HAIRS.map((p) =
 
 const cssRgb = (rgb: readonly [number, number, number]): string => `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
 
-function LangPicker() {
-  return (
-    <label class="title-lang">
-      {t('lang.label')}
-      <select value={lang} onChange={(e) => chooseLang(e.currentTarget.value as Lang)}>
-        {LANGS.map((l) => (
-          <option key={l} value={l} lang={l}>
-            {LANG_NAMES[l]}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function SignInCard(props: { email: string; busy: boolean; error: string; onSignIn(email: string): void }) {
+function SignInCard(props: {
+  email: string;
+  busy: boolean;
+  error: string;
+  onRequestOtp(email: string): void;
+  onOpenSettings(): void;
+  onOAuthHint(): void;
+}) {
   const [email, setEmail] = useState(props.email);
+  const showGoogle = googleConfigured();
+  const showApple = appleConfigured();
   return (
     <div class="title-card">
       <h1>Brushwild</h1>
@@ -77,7 +80,7 @@ function SignInCard(props: { email: string; busy: boolean; error: string; onSign
         class="mmo-signin-form"
         onSubmit={(e) => {
           e.preventDefault();
-          props.onSignIn(email);
+          props.onRequestOtp(email);
         }}
       >
         <input
@@ -96,39 +99,163 @@ function SignInCard(props: { email: string; busy: boolean; error: string; onSign
           </button>
         </div>
       </form>
+      {(showGoogle || showApple) && (
+        <div class="mmo-oauth">
+          {showGoogle && (
+            <button type="button" class="btn" disabled={props.busy} onClick={props.onOAuthHint}>
+              {t('mmo.signIn.google')}
+            </button>
+          )}
+          {showApple && (
+            <button type="button" class="btn" disabled={props.busy} onClick={props.onOAuthHint}>
+              {t('mmo.signIn.apple')}
+            </button>
+          )}
+        </div>
+      )}
       {props.error && (
         <p class="mmo-error" role="alert">
           {props.error}
         </p>
       )}
-      <LangPicker />
+      <div class="mmo-title-foot">
+        <button type="button" class="btn small" onClick={props.onOpenSettings}>
+          {t('mmo.settings.title')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function OtpCard(props: {
+  email: string;
+  busy: boolean;
+  error: string;
+  onVerify(code: string): void;
+  onBack(): void;
+  onOpenSettings(): void;
+}) {
+  const [code, setCode] = useState('');
+  return (
+    <div class="title-card">
+      <h2>{t('mmo.otp.title')}</h2>
+      <p class="tag">{t('mmo.otp.sent', { email: props.email })}</p>
+      <form
+        class="mmo-signin-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          props.onVerify(code);
+        }}
+      >
+        <input
+          type="text"
+          name="otp"
+          inputMode="numeric"
+          autocomplete="one-time-code"
+          maxLength={16}
+          placeholder={t('mmo.otp.placeholder')}
+          aria-label={t('mmo.otp.codeLabel')}
+          value={code}
+          onInput={(e) => setCode(e.currentTarget.value)}
+          disabled={props.busy}
+        />
+        <div class="title-actions">
+          <button type="submit" class="primary" disabled={props.busy}>
+            {props.busy ? t('mmo.otp.verifying') : t('mmo.otp.verify')}
+          </button>
+        </div>
+      </form>
+      {props.error && (
+        <p class="mmo-error" role="alert">
+          {props.error}
+        </p>
+      )}
+      <div class="mmo-title-foot">
+        <button type="button" class="link" onClick={props.onBack} disabled={props.busy}>
+          {t('mmo.otp.back')}
+        </button>
+        <button type="button" class="btn small" onClick={props.onOpenSettings}>
+          {t('mmo.settings.title')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RealmCard(props: {
+  busy: boolean;
+  error: string;
+  onSelectRealm(realm: number): void;
+  onSignOut(): void;
+  onOpenSettings(): void;
+}) {
+  return (
+    <div class="title-card heroes">
+      <div class="row">
+        <h2>{t('mmo.realm.title')}</h2>
+        <div class="head-actions">
+          <button type="button" class="btn small" onClick={props.onOpenSettings}>
+            {t('mmo.settings.title')}
+          </button>
+          <button type="button" class="link" onClick={props.onSignOut} disabled={props.busy}>
+            {t('mmo.signIn.changeAccount')}
+          </button>
+        </div>
+      </div>
+      <div class="mmo-realm-list">
+        <button type="button" class="mmo-realm-card" disabled={props.busy} onClick={() => props.onSelectRealm(0)}>
+          <strong>{t('mmo.realm.eternal')}</strong>
+          <span>{t('mmo.realm.eternalDesc')}</span>
+        </button>
+        <button type="button" class="mmo-realm-card" disabled>
+          <strong>{t('mmo.realm.season')}</strong>
+          <span>{t('mmo.realm.seasonLocked')}</span>
+        </button>
+      </div>
+      {props.error && (
+        <p class="mmo-error" role="alert">
+          {props.error}
+        </p>
+      )}
     </div>
   );
 }
 
 function HeroesCard(props: {
   content: ContentText;
+  selectedRealm: number;
   characters: readonly CharacterSummary[];
   busy: boolean;
   error: string;
   onSelectHero(c: CharacterSummary): void;
   onDeleteHero(c: CharacterSummary): void;
   onGoCreate(): void;
-  onSwitchAccount(): void;
+  onChangeRealm(): void;
+  onSignOut(): void;
+  onOpenSettings(): void;
 }) {
+  const inRealm = props.characters.filter((c) => c.realm === props.selectedRealm);
   return (
     <div class="title-card heroes">
       <div class="row">
         <h2>{t('mmo.heroes.title')}</h2>
-        <button type="button" class="link" onClick={props.onSwitchAccount} disabled={props.busy}>
-          {t('mmo.signIn.changeAccount')}
-        </button>
+        <div class="head-actions">
+          <button type="button" class="btn small" onClick={props.onOpenSettings}>
+            {t('mmo.settings.title')}
+          </button>
+          <button type="button" class="link" onClick={props.onChangeRealm} disabled={props.busy}>
+            {t('mmo.realm.change')}
+          </button>
+          <button type="button" class="link" onClick={props.onSignOut} disabled={props.busy}>
+            {t('mmo.signIn.changeAccount')}
+          </button>
+        </div>
       </div>
-      {props.characters.length === 0 ? (
+      {inRealm.length === 0 ? (
         <p class="dim">{props.busy ? t('mmo.heroes.loading') : t('mmo.heroes.empty')}</p>
       ) : (
         <ul class="hero-list">
-          {props.characters.map((c) => {
+          {inRealm.map((c) => {
             const clsName = props.content[`class.${c.class}.name`] ?? CLASS_LOOKS[c.class]?.name ?? c.class;
             return (
               <li key={c.id} class="hero">
@@ -161,7 +288,6 @@ function HeroesCard(props: {
           {t('mmo.heroes.new')}
         </button>
       </div>
-      <LangPicker />
     </div>
   );
 }
@@ -173,6 +299,7 @@ function CreateCard(props: {
   cyborgUnlocked: boolean;
   hasHeroes: boolean;
   onBack(): void;
+  onOpenSettings(): void;
   onCreate(name: string, cls: string, tunic: string, hair: string): void;
 }) {
   const [cls, setCls] = useState('warden');
@@ -187,11 +314,16 @@ function CreateCard(props: {
     <div class="title-card create">
       <div class="row">
         <h2>{t('mmo.create.title')}</h2>
-        {props.hasHeroes && (
-          <button type="button" class="btn small" onClick={props.onBack} disabled={props.busy}>
-            {t('mmo.create.back')}
+        <div class="head-actions">
+          <button type="button" class="btn small" onClick={props.onOpenSettings}>
+            {t('mmo.settings.title')}
           </button>
-        )}
+          {props.hasHeroes && (
+            <button type="button" class="btn small" onClick={props.onBack} disabled={props.busy}>
+              {t('mmo.create.back')}
+            </button>
+          )}
+        </div>
       </div>
 
       <div class="classes">
@@ -296,7 +428,6 @@ function CreateCard(props: {
           </button>
         </div>
       </form>
-      <LangPicker />
     </div>
   );
 }
@@ -305,18 +436,47 @@ export function MmoTitle(props: MmoTitleProps) {
   return (
     <div id="title">
       {props.step === 'signin' && (
-        <SignInCard email={props.email} busy={props.busy} error={props.error} onSignIn={props.onSignIn} />
+        <SignInCard
+          email={props.email}
+          busy={props.busy}
+          error={props.error}
+          onRequestOtp={props.onRequestOtp}
+          onOpenSettings={props.onOpenSettings}
+          onOAuthHint={props.onOAuthHint}
+        />
+      )}
+      {props.step === 'otp' && (
+        <OtpCard
+          email={props.email}
+          busy={props.busy}
+          error={props.error}
+          onVerify={props.onVerifyOtp}
+          onBack={props.onBackToSignIn}
+          onOpenSettings={props.onOpenSettings}
+        />
+      )}
+      {props.step === 'realm' && (
+        <RealmCard
+          busy={props.busy}
+          error={props.error}
+          onSelectRealm={props.onSelectRealm}
+          onSignOut={props.onSignOut}
+          onOpenSettings={props.onOpenSettings}
+        />
       )}
       {props.step === 'heroes' && (
         <HeroesCard
           content={props.content}
+          selectedRealm={props.selectedRealm}
           characters={props.characters}
           busy={props.busy}
           error={props.error}
           onSelectHero={props.onSelectHero}
           onDeleteHero={props.onDeleteHero}
           onGoCreate={props.onGoCreate}
-          onSwitchAccount={props.onSwitchAccount}
+          onChangeRealm={props.onChangeRealm}
+          onSignOut={props.onSignOut}
+          onOpenSettings={props.onOpenSettings}
         />
       )}
       {props.step === 'create' && (
@@ -325,8 +485,9 @@ export function MmoTitle(props: MmoTitleProps) {
           busy={props.busy}
           error={props.error}
           cyborgUnlocked={props.cyborgUnlocked}
-          hasHeroes={props.characters.length > 0}
+          hasHeroes={props.characters.some((c) => c.realm === props.selectedRealm)}
           onBack={props.onBackToHeroes}
+          onOpenSettings={props.onOpenSettings}
           onCreate={props.onCreateHero}
         />
       )}

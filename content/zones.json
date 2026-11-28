@@ -1,6 +1,7 @@
 [
   {
     "id": "hearthmere",
+    "at": [0, 0],
     "band": [1, 99],
     "min_level": 1,
     "chapter": "first_term",

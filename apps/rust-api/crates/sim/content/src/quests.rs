@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::common::{MonsterRank, Rarity, SkillTag, SlotGroup, closed};
 use crate::ids::{
-    AreaId, BoonId, BountyId, ChapterId, ClassId, CueId, DialogueId, EventId, FlagId, HouseId,
-    ItemBaseId, LocalId, MaterialId, MonsterId, NpcId, PathId, PuzzleId, QuestId, SiteKindId,
-    SkillId, SpawnGroupId, TagId, TitleId, UniqueId, ZoneId,
+    AreaId, BoonId, BountyId, ChapterId, ClassId, CounterId, CueId, DialogueId, EventId, FlagId,
+    HouseId, ItemBaseId, LocalId, MaterialId, MonsterId, NpcId, PathId, PuzzleId, QuestId,
+    SiteKindId, SkillId, SpawnGroupId, TagId, TitleId, UniqueId, ZoneId,
 };
 use crate::world::Visibility;
 
@@ -70,6 +70,16 @@ pub enum Condition {
     RepGe(u8),
     /// The quest's escort died or was left alone too long (`fail_if`, §12.4).
     EscortLost,
+    /// A counter (character or world scope) is at least `n` (grind.md G1, events.md E3).
+    CounterGe {
+        counter: CounterId,
+        n: u16,
+    },
+    /// A counter is below `n` (a daily limit not yet reached).
+    CounterLt {
+        counter: CounterId,
+        n: u16,
+    },
 }
 
 impl Condition {
@@ -138,6 +148,13 @@ pub enum Action {
         quest: QuestId,
         choice: u8,
     },
+    /// Adds `n` (negative takes) to a counter, clamped to `0..=max` (grind.md G1).
+    CounterAdd {
+        counter: CounterId,
+        n: i16,
+    },
+    /// Fails an active quest (a wrong answer, a broken promise).
+    FailQuest(QuestId),
 }
 
 const fn one() -> u16 {
@@ -173,6 +190,18 @@ pub enum Reward {
     Boon(BoonId),
     /// The player picks one at turn-in.
     Choose(Vec<Reward>),
+    /// Paid with a chance of `pct` % (grind.md G9, events.md E9), rolled on the quest stream.
+    Chance {
+        pct: u8,
+        reward: Box<Reward>,
+    },
+    /// The amount of `reward` (xp, xp_pct, gold, an item's count) times
+    /// `1 + pct / 100 × counter` (grind.md G3: link n of the Errand Roll pays more).
+    PerCounter {
+        counter: CounterId,
+        pct: u16,
+        reward: Box<Reward>,
+    },
 }
 
 const fn one_u8() -> u8 {
@@ -240,7 +269,7 @@ pub enum KillTarget {
 
 closed!(
     /// A thing in the world a player interacts with.
-    ObjectKind { Lever, Rune, Altar, Door, Plate, Mirror, Lamp, Stone, Dig, Chest, Banner, Board }
+    ObjectKind { Lever, Rune, Altar, Door, Plate, Mirror, Lamp, Stone, Dig, Chest, Banner, Board, Book, Bell, Easel, Painting, Rope, Bed, Grave }
 );
 closed!(CraftKind {
     Salvage,
@@ -290,6 +319,10 @@ pub enum Objective {
         npc: NpcId,
         path: PathId,
         follow_radius: f32,
+        /// Seconds alone (no owner in `follow_radius`) before the escort is lost; 60 by
+        /// default (§12.4).
+        #[serde(default)]
+        alone_s: Option<u16>,
     },
     Defend {
         waves: Vec<SpawnGroupId>,
@@ -338,9 +371,17 @@ pub enum Objective {
     /// (cargo runs; an addition to the spec's table).
     Carry {
         cargo: ItemRef,
+        /// An evade breaks it: the cargo is lost and the quest fails (class-threads C1).
+        #[serde(default)]
+        fragile: bool,
     },
     /// Filled at offer time by the quest's bounty template (§12.6).
     Bounty,
+    /// Turn in `count` quests (of `kind`, or any) while the stage is active (grind.md G10).
+    QuestsDone {
+        #[serde(default)]
+        kind: Option<QuestKind>,
+    },
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -382,6 +423,10 @@ pub struct StageDef {
     pub objectives: Vec<ObjectiveDef>,
     #[serde(default = "all")]
     pub mode: StageMode,
+    /// The stage completes only while this holds (class-threads C3: a step that waits on a
+    /// later main quest); its objectives count either way.
+    #[serde(default)]
+    pub requires: Condition,
     #[serde(default)]
     pub on_enter: Vec<Action>,
     #[serde(default)]
@@ -432,3 +477,18 @@ const fn once() -> Repeat {
 const fn solo() -> Group {
     Group::Solo
 }
+
+/// Quests the done bitset holds (mmo.md §8.2: 4 096 bits).
+pub const MAX_QUESTS: usize = 4096;
+/// Story flags per character and per world (4 096 bits each).
+pub const MAX_FLAGS: usize = 4096;
+/// Counters (both scopes share the id space).
+pub const MAX_COUNTERS: usize = 64;
+/// Titles a character can hold.
+pub const MAX_TITLES: usize = 256;
+/// Elements of one puzzle and steps of its answer.
+pub const MAX_PUZZLE_ELEMENTS: usize = 32;
+/// World events of one zone.
+pub const MAX_ZONE_EVENTS: usize = 16;
+/// The seconds an escort may be alone when its objective names none (§12.4).
+pub const ESCORT_ALONE_S: u16 = 60;

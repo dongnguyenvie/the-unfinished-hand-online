@@ -24,6 +24,9 @@ use crate::{CMD_WORDS, CullRect, EVENT_WORDS, INPUT_STAGE, STATIC_BYTES, ptr};
 
 /// Received messages are copied here by JS before `zone_on_message` / `zone_hello`.
 pub const ZONE_INBOX_BYTES: u32 = 16 * 1024;
+/// Words of `zone_transfer_ptr`: `[kind, zone_len]`, the 32 token bytes (8 words), the zone
+/// key bytes (8 words, `zone_len` used).
+pub const ZONE_TRANSFER_WORDS: u32 = 18;
 /// Words per entry of `zone_events_ptr`: `[kind | flags << 8, actor | other << 16, x, z, a, b,
 /// value, tick]` (x, z world units as f32 bits).
 pub const ZONE_EVENT_WORDS: u32 = 8;
@@ -106,6 +109,7 @@ pub struct ZoneSim {
     zone_event_count: u32,
     owner: Vec<u32>,
     info: Vec<u32>,
+    transfer: Vec<u32>,
     /// Per slot: the generation drawn by the last `write_snapshot` plus 1 (0: not drawn).
     shown: Vec<u16>,
     /// Per slot: the `frame` that last drew it.
@@ -238,6 +242,7 @@ impl ZoneSim {
             zone_event_count: 0,
             owner: vec![0; ZONE_OWNER_WORDS as usize],
             info: vec![0; ZONE_INFO_WORDS as usize],
+            transfer: vec![0; ZONE_TRANSFER_WORDS as usize],
             shown: vec![0; N],
             seen: vec![0; N],
             frame: 0,
@@ -364,6 +369,28 @@ impl ZoneSim {
         true
     }
 
+    pub fn zone_transfer_ptr(&self) -> u32 {
+        ptr(&self.transfer)
+    }
+
+    /// After a close with code 2 (`ZoneTransfer`, §7.2): fills `zone_transfer_ptr`; false when
+    /// no transfer came. The page trades the token at `/v1/mmo/transfer`.
+    pub fn zone_transfer(&mut self) -> bool {
+        let Some(t) = self.client.transfer() else {
+            return false;
+        };
+        let w = &mut self.transfer;
+        w[0] = u32::from(t.kind);
+        w[1] = u32::from(t.zone_len.min(32));
+        for (i, c) in t.token.as_chunks::<4>().0.iter().enumerate() {
+            w[2 + i] = u32::from_le_bytes(*c);
+        }
+        for (i, c) in t.zone.as_chunks::<4>().0.iter().enumerate() {
+            w[10 + i] = u32::from_le_bytes(*c);
+        }
+        true
+    }
+
     // ---- Actions (`mmo.md` §9.1). Each returns its `seq` (0 when not running). ----
 
     /// Bar slot `slot` at monster `target` (`0xFFFF` = none) and/or a world point (`has_point`).
@@ -486,6 +513,15 @@ impl ZoneSim {
             _ => return u32::MAX,
         };
         self.act(ActionOp::Progress(p))
+    }
+
+    /// Travel from the waystone in reach to the attuned waystone of zone `ow:<zx>:<zz>` (P12):
+    /// the server answers with a `ZoneTransfer`, or a `TransferRefused` event.
+    pub fn zone_travel(&mut self, zx: i32, zz: i32) -> u32 {
+        let (Ok(zx), Ok(zz)) = (i8::try_from(zx), i8::try_from(zz)) else {
+            return u32::MAX;
+        };
+        self.act(ActionOp::Travel { zx, zz })
     }
 
     // ---- The `Sim` surface the engine's SimRunner uses ----

@@ -19,13 +19,15 @@ use crate::zone::state::{
 };
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
 use crate::zone::systems::progression::{ProgressOp, ProgressState};
+use crate::zone::systems::quests::{self, QuestEvent, QuestLog, QuestOp, QuestRequest};
 use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
 pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSlot};
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
+use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
     ai, combat, discover, loot, movement, progression, respawn, spawner, specials, stakes, status,
-    trade, vendors,
+    trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -188,6 +190,15 @@ pub enum ZoneEventKind {
     /// A direct trade step of `actor` with `other`: `value` a `trade::trade_event`, `flags` a
     /// [`trade::TradeResult`], `a` the op code of a refused operation.
     Trade = 28,
+    /// A quest step of avatar `actor` (or the zone, [`NONE`]): `value` a `quests::quest_code`,
+    /// `other` the quest (or event) id, `a` the stage, `b` a detail, `flags` a refusal reason.
+    Quest = 29,
+    /// A gate, door or waystone turned avatar `actor` back: `flags` a `zones::refused` reason,
+    /// `value` the level or chapter it needs.
+    TransferRefused = 30,
+    /// Avatar `actor` leaves the zone (§7.1): `value` the target kind (0 overworld, 1 dungeon,
+    /// 2 raid). The room takes it out and hands it over.
+    TransferOut = 31,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
     SkillCast = 32,
@@ -347,6 +358,10 @@ pub enum ZoneCommandKind {
     Tonic(Tonic),
     /// A direct trade operation, run by the trade step of the next tick.
     Trade(TradeOp),
+    /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
+    Quest(QuestOp),
+    /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
+    Travel { zx: i8, zz: i8 },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -584,6 +599,8 @@ pub(crate) const EMPTY_INFO: MonsterInfo = MonsterInfo {
     speed_mul: 1.0,
     cd_mul: 1.0,
     personal_to: NONE,
+    party_to: 0,
+    group: NONE,
     resident: false,
     ambient: false,
 };
@@ -650,6 +667,10 @@ pub struct ZoneWorld {
     pub(crate) skills: Skills,
     /// Direct trade tables (P20).
     pub(crate) trade: trade::TradeState,
+    /// The quest engine (P15).
+    pub(crate) quests: quests::Quests,
+    /// Gates, doors and waystone jumps (P12).
+    pub(crate) zones: zones::ZonesState,
 }
 
 impl ZoneWorld {
@@ -763,6 +784,8 @@ impl ZoneWorld {
             unix_ms: 0,
             skills,
             trade: trade::TradeState::new(na),
+            quests: quests::Quests::new(db, &cfg, na),
+            zones: zones::ZonesState::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -798,6 +821,8 @@ impl ZoneWorld {
         discover::reset(self, slot);
         stakes::reset(self, slot);
         skills::join(self, slot);
+        quests::reset(self, slot);
+        zones::reset(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -856,6 +881,7 @@ impl ZoneWorld {
         trade::forget(self, slot);
         stakes::reset(self, i);
         skills::leave(self, slot);
+        quests::forget(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -911,6 +937,25 @@ impl ZoneWorld {
         trade::table(self, slot)
     }
 
+    /// Sets what the save knows for waystone jumps (§7): `ways` the attuned zones
+    /// (`zones::zone_bit`). Chapter gates read the quest log's story flags.
+    pub fn set_transit(&mut self, slot: u16, ways: u64) {
+        zones::set_transit(self, slot as usize, ways);
+    }
+
+    /// The transfer state of avatar `slot`.
+    #[inline]
+    pub fn transit(&self, slot: u16) -> Option<&Transit> {
+        zones::transit(self, slot)
+    }
+
+    /// Avatars that left the zone in the last tick (§7.1); each stays frozen until the room
+    /// calls [`ZoneWorld::leave`].
+    #[inline]
+    pub fn transfers(&self) -> &[TransferOut] {
+        zones::transfers(self)
+    }
+
     /// Replaces what avatar `slot` found (a save was applied).
     pub fn set_journey(&mut self, slot: u16, journey: &discover::Journey) {
         discover::set_journey(self, slot, journey);
@@ -924,6 +969,65 @@ impl ZoneWorld {
             self.avatars.dirty[i] = true;
             combat::recompile(self, i, true);
         }
+    }
+
+    // -- quests (P15) --------------------------------------------------------------------
+
+    /// Places this world in content zone `zone`: its areas, content NPCs and world events.
+    /// The room calls it once, before the first tick.
+    pub fn set_zone(&mut self, zone: rb_sim_content::ids::ZoneId) {
+        quests::set_zone(self, zone);
+    }
+
+    /// Replaces the quest log of avatar `slot` (a save was loaded).
+    pub fn set_quests(&mut self, slot: u16, log: &QuestLog) {
+        quests::set_log(self, slot, log);
+    }
+
+    /// The quest log of avatar `slot` (saves, `OwnerState`).
+    #[inline]
+    pub fn quests(&self, slot: u16) -> Option<&QuestLog> {
+        quests::log(self, slot)
+    }
+
+    /// The dialogue avatar `slot` has open.
+    #[inline]
+    pub fn dialogue(&self, slot: u16) -> Option<&quests::DialogueView> {
+        quests::dialogue(self, slot)
+    }
+
+    /// The bounty board's offers for avatar `slot`.
+    pub fn quest_board(&self, slot: u16) -> [Option<quests::Offer>; quests::BOARD_SLOTS] {
+        quests::board(self, slot)
+    }
+
+    /// The world events of this zone.
+    #[inline]
+    pub fn quest_runs(&self) -> &[quests::EventRun] {
+        quests::runs(self)
+    }
+
+    /// Zone changes the last tick's quests asked for (P12 runs them).
+    #[inline]
+    pub fn quest_requests(&self) -> &[QuestRequest] {
+        &self.quests.requests
+    }
+
+    /// A quest event from outside the sim's own systems (a dungeon or rift cleared, a craft, a
+    /// PvP kill); it counts in the next tick.
+    pub fn push_quest_event(&mut self, e: QuestEvent) {
+        quests::external(self, e);
+    }
+
+    /// Starts world event `e` now (a GM, a test).
+    pub fn start_event(&mut self, e: rb_sim_content::ids::EventId) -> bool {
+        quests::start_event(self, e)
+    }
+
+    /// A world flag of this zone (set by events).
+    #[inline]
+    pub fn world_flag(&self, flag: u16) -> bool {
+        quests::world_flag(self, flag)
     }
 
     /// Spawns one monster (dungeon rooms, quest spawns, tests).
@@ -944,13 +1048,17 @@ impl ZoneWorld {
         spawner::spawn_group(self, group, x, z, level)
     }
 
-    /// Latches commands. Invalid ones (free slot, dead avatar, stale target) are ignored.
+    /// Latches commands. Invalid ones (free slot, dead or leaving avatar, stale target) are
+    /// ignored.
     pub fn apply(&mut self, cmds: &[ZoneCommand]) {
         vendors::latch(self, cmds);
         trade::latch(self, cmds);
         for c in cmds {
             let i = c.avatar as usize;
-            if !self.avatars.used.get(i).copied().unwrap_or(false) || self.avatars.life[i].dead {
+            if !self.avatars.used.get(i).copied().unwrap_or(false)
+                || self.avatars.life[i].dead
+                || zones::leaving(self, i)
+            {
                 continue;
             }
             match c.kind {
@@ -998,15 +1106,18 @@ impl ZoneWorld {
                     skills::want_evade(self, i, dir_x, dir_z);
                 }
                 ZoneCommandKind::Tonic(tonic) => skills::want_tonic(self, i, tonic),
+                ZoneCommandKind::Quest(op) => quests::latch(self, c.avatar, op),
+                ZoneCommandKind::Travel { zx, zz } => zones::want_travel(self, i, zx, zz),
             }
         }
     }
 
-    /// Runs one tick (§8.3). P8 and later add quests, pvp and zones.
+    /// Runs one tick (§8.3). Later phases add pvp and zones.
     pub fn tick(&mut self) {
         self.events.clear();
         skills::run_actions(self);
         movement::run(self);
+        zones::run(self);
         ai::run(self);
         specials::run_hazards(self);
         skills::run(self);
@@ -1019,11 +1130,18 @@ impl ZoneWorld {
         stakes::run(self);
         progression::run(self);
         spawner::run(self);
+        quests::run(self);
         respawn::run(self);
         self.tick += 1;
     }
 
     // -- read side ------------------------------------------------------------------------
+
+    /// The content the world runs on.
+    #[inline]
+    pub fn content(&self) -> &'static ContentDb {
+        self.db
+    }
 
     #[inline]
     pub fn tick_count(&self) -> u64 {
@@ -1208,6 +1326,8 @@ impl ZoneWorld {
         discover::hash_state(&mut h, self);
         stakes::hash_state(&mut h, self);
         progression::hash_state(&mut h, self);
+        quests::hash_state(&mut h, self);
+        zones::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

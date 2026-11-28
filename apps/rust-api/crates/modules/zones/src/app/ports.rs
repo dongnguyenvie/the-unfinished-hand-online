@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::directory::{MatchSpecDto, ZoneInstanceDto};
-use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto};
+use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, TransferDto};
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
 use uuid::Uuid;
@@ -55,17 +55,21 @@ pub struct NewInstance<'a> {
     pub server_id: &'a str,
     pub server_url: &'a str,
     pub seed: u64,
+    /// The party (or solo character) a dungeon or raid instance belongs to.
+    pub owner: Option<Uuid>,
 }
 
 #[async_trait]
 pub trait InstanceStore: Send + Sync {
-    /// Live instances of `(zone_key, realm, tier)`, lowest channel first.
+    /// Live instances of `(zone_key, realm, tier, owner)`, lowest channel first (`owner` is
+    /// `None` for overworld zones, the party for dungeons and raids).
     async fn live(
         &self,
         conn: Conn<'_>,
         zone_key: &str,
         realm: u16,
         tier: u8,
+        owner: Option<Uuid>,
     ) -> Result<Vec<InstanceRow>, DbError>;
     async fn insert(&self, conn: Conn<'_>, i: &NewInstance<'_>) -> Result<(), DbError>;
     /// Live → closed (its room is gone).
@@ -100,6 +104,11 @@ pub trait ZoneDirectory: Send + Sync {
     ) -> Result<(), AppError>;
     /// `game:match:<instance>` (TTL 15 min): what the node builds the room from.
     async fn put_spec(&self, spec: &MatchSpecDto) -> Result<(), AppError>;
+    /// `GETDEL mmo:transfer:<token>` (§7.2): of two requests with one token, one gets it.
+    async fn take_transfer(&self, token: &str) -> Result<Option<TransferDto>, AppError>;
+    /// Writes the transfer back (TTL [`rb_game_ticket::mmo::TRANSFER_TTL_S`]) after a lease
+    /// that can be retried failed.
+    async fn restore_transfer(&self, token: &str, t: &TransferDto) -> Result<(), AppError>;
 }
 
 /// A game server that can take one more room.

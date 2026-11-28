@@ -41,6 +41,8 @@ pub trait Cache: Send + Sync {
     async fn set(&self, key: &str, value: &[u8], ttl: Duration) -> Result<()>;
     /// Removes the keys; missing keys are ignored.
     async fn delete(&self, keys: &[&str]) -> Result<()>;
+    /// The value and its removal in one step (`GETDEL`): of two concurrent callers, one gets it.
+    async fn take(&self, key: &str) -> Result<Option<Vec<u8>>>;
     /// Adds 1 to the integer at `key` and returns the new value. A missing key starts at 0 and
     /// gets `ttl` (zero = none); an existing key keeps its expiry (a fixed window).
     async fn incr(&self, key: &str, ttl: Duration) -> Result<i64>;

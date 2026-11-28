@@ -1,5 +1,62 @@
 # Decisions
 
+## MMO phase P12: zone transfer, gates, instances, waystones, drain
+
+- **Zone keys.** Overworld `ow:<zx>:<zz>`; dungeon `dg:<zx>:<zz>:<site>:<theme>` and raid `rd:…` name the overworld
+  zone and site of their door, so `/mmo/enter` can put a character saved inside one back at that door (an instance
+  belongs to its party and does not outlive it). Any other key enters at the start zone's waystone.
+- **Level gates by ring.** `min_level` of an overworld zone comes from its ring: rings 0 and 1 need level 1, ring 2
+  needs level 10. The sim refuses a gate below it (one `TransferRefused` while the avatar stands in it), and
+  `/mmo/transfer` checks it again against the leased state.
+- **Dungeon and raid instances are per owner.** Placement keys them by `(zone_key, realm, tier, owner)`, the owner
+  being the party of the leader at the door, else the character; overworld instances stay shared.
+- **The token** is 32 lowercase hex chars, stored at `mmo:transfer:<token>` for `TRANSFER_TTL_S` (60 s) and read
+  with `Cache::take` (`GETDEL`), so a replay or a double click finds nothing. When the lease answers
+  `SavePending` (a P20 trade save still queued) the API puts the token back and answers 409; the client retries a
+  few times, then falls back to `/mmo/enter`. Every other refusal rolls the epoch bump back.
+- **A leaving avatar ignores commands.** From `TransferOut` until the room takes it out, its inputs, vendor and trade
+  ops are dropped in `apply` and the latches, so nothing moves or changes hands after the handoff snapshot.
+- **The drain is a channel transfer.** Each avatar gets `TransferTo::Channel` with entry `Saved` and
+  `skip_instance` = the draining instance, `DRAIN_PER_TICK` (4) per tick; the room takes no joins and closes once
+  empty. A `Failed` handoff kicks the session, whose client then enters through `/mmo/enter`.
+- **Chapter gates read the quest log (P15).** A dungeon whose content row names a chapter opens when that chapter's
+  `done_flag` is set in the avatar's `QuestLog`, so a chapter finished this session opens the door at once; no copy of
+  the flags is kept for transfers. A dungeon or raid room has no content zone: P15's zone areas match the overworld
+  terrain.
+- **`social_e2e` speaks the zone protocol.** It still sent the match protocol, which zone rooms refuse since P10.
+## MMO phase P15: quest engine
+
+- **One engine for every story quest kind, closed sets only (M13).** The quest step reads the content tree in place
+  (`&'static`, no copies) and keeps fixed per-avatar `QuestLog`s and per-zone tables sized in `ZoneWorld::new`; the
+  zero-allocation test drives accepts, talks, an escort walk and its end. Listener index: a counting sort by event
+  kind, runs in avatar order and binary-searched, rebuilt only when an objective set changes (§12.5).
+- **Content gaps closed in the schema (format 4), so P16, P18 and P23 add data only:** counters with a daily, weekly or
+  season reset and `counter_ge` / `counter_lt` / `counter_add` (grind G1, events E3 with a `counter` schedule),
+  `per_counter` and `chance` rewards (G3, G9, E9), `quests_done` objectives (G10), score tiers `rank_le` (E2), puzzle
+  kind `quiz` with `bell_s` (E4), a stage `requires` (class C3), `carry.fragile` (C1), `escort.alone_s` (the story's
+  30 s, the spec's 60 s default), `fail_quest`, seven object kinds (Q3: book, bell, easel, painting, rope, bed,
+  grave), and `zones.at` (the `ow:<zx>:<zz>` a content zone is; only Hearthmere is placed, P18 places the rest).
+  Left for their phases: event instances (E1), multi-zone events (E6), house sides (E7, W1), boss phases (Q5, D2),
+  PK-mode conditions and vendettas (W7, W8), courier, ask and pay bounties (G2), attendance and xp windows (G5, G7).
+- **Shared event phases.** A world event's quest stages are counters of the run, not of each member's slot; members'
+  slots mirror them for the journal and are not saved. Score is per member; `contribute` counts everyone's score. The
+  tiers pay at the end whether or not the run succeeded (the success flag is the difference).
+- **Escort damage without NPC combat.** Monsters do not target NPCs (P5 AI); an escort takes `atk × dt` from attacking
+  monsters within 2.2 units, against `60 × level` hit points. Enough for "the escort dies" until NPC combat exists.
+- **Turn-in.** A quest with no `turn_in` completes where its last stage ends (as `rb_sim_content` documents); the spec's
+  "the giver when absent" is fixed in mmo.md §12.1. A `choose` reward needs `QuestTurnIn{pick}`; otherwise a `Talk` to
+  the turn-in NPC hands it in.
+- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage`, a bounty's fill and
+  the picked branch ride after the four counters, an active quest's fail time is `available_unix_ms`. Saves upsert
+  only rows that changed since the load. Account flags and counters live in the character's log for now; world
+  flags and counters in the zone (not persisted yet: §5.4 zone state takes them with P23/P28).
+- **Reputation and PK points in the log.** House reputation (`rep`, 100 points a level) and `pk_points` are kept in the
+  quest log so conditions and rewards work now; `pk_points` is saved through `state.pk_points`, reputation is emitted
+  as `Quest` events (`REP`) for the social module to persist (P13 owns the column).
+- **Visibility by owner and party.** Quest spawns carry `personal_to` + `party_to` (monsters) or `owner` + `party`
+  (NPCs) and their spawn group; AI, skills and the interest encoder read them through one rule
+  (`systems::may_engage`, `ZoneFrame::visible_to`).
+
 ## Languages: English and Vietnamese
 
 - **A reload changes the language.** The client reads it once, so every string is resolved while the UI is built and no

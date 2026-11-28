@@ -56,6 +56,15 @@ pub async fn delete_missing_keys(c: &dyn Cache) {
     assert!(c.get("del:keep").await.unwrap().is_some());
 }
 
+/// take returns the value once and removes it.
+pub async fn take_once(c: &dyn Cache) {
+    assert_eq!(c.take("take:none").await.unwrap(), None);
+    c.set("take:a", b"1", NO_TTL).await.unwrap();
+    assert_eq!(c.take("take:a").await.unwrap().as_deref(), Some(&b"1"[..]));
+    assert_eq!(c.take("take:a").await.unwrap(), None);
+    assert_eq!(c.get("take:a").await.unwrap(), None);
+}
+
 /// incr starts at 1, counts up, keeps the expiry of an existing key (a fixed window) and refuses
 /// a non-integer value.
 pub async fn incr_fixed_window(c: &dyn Cache) {
@@ -181,6 +190,7 @@ mod tests {
     suite!(get_set_roundtrip);
     suite!(ttl_expiry);
     suite!(delete_missing_keys);
+    suite!(take_once);
     suite!(incr_fixed_window);
     suite!(closed_fails);
 }

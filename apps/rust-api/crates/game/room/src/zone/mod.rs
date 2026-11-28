@@ -12,6 +12,7 @@ mod room;
 pub use config::{ZoneRoomConfig, ZoneStateRecord};
 pub use record::{
     AvatarRecord, EntryPoint, InlineStr, LocalChat, Retired, SatchelSpot, SaveReason, SaveTicket,
-    SocialCtl, TradeTicket, ZoneEffect, ZoneJoin, ZoneJoinError,
+    SocialCtl, TradeTicket, TransferCtl, TransferTicket, TransferTo, ZoneEffect, ZoneJoin,
+    ZoneJoinError,
 };
-pub use room::{SAY_RANGE, ZoneRoom, ZoneStatus};
+pub use room::{DRAIN_PER_TICK, SAY_RANGE, TRANSFER_WAIT_S, ZoneRoom, ZoneStatus};

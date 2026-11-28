@@ -1,4 +1,4 @@
-use rb_game_room::zone::{SocialCtl, ZoneJoin, ZoneRoom};
+use rb_game_room::zone::{SocialCtl, TransferCtl, ZoneJoin, ZoneRoom};
 use rb_game_room::{JoinRequest, Room};
 use rb_sim_netcode::{MatchId, SessionId};
 
@@ -30,7 +30,13 @@ pub enum ShardCtl {
         instance: MatchId,
         msg: SocialCtl,
     },
-    /// Stop accepting `Adopt`; rooms run to the end, then the thread exits.
+    /// The answer to a `Handoff` save (mmo.md §7.2).
+    Transfer {
+        instance: MatchId,
+        msg: TransferCtl,
+    },
+    /// Stop accepting `Adopt`; zone rooms move their avatars to another channel (§7.4) and
+    /// close, match rooms run to the end, then the thread exits.
     Drain,
     /// Rooms get `MatchEnded{aborted}`, then the thread exits.
     Shutdown,

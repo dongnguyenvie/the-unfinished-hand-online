@@ -33,14 +33,16 @@ pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, Dialogue, InvAction, ProgressAction, TerrainKey,
     TradeAction, VendorAction, ZoneTransfer, ZoneWelcome, action_command,
 };
-pub use owner::{BAR_SLOTS, OWNER_STATUSES, OwnerState, OwnerStatus, owner_sections};
+pub use owner::{
+    BAR_SLOTS, NO_QUEST, OWNER_STATUSES, OwnerQuest, OwnerState, OwnerStatus, owner_sections,
+};
 pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
 
 /// `Hello.proto` of a zone mode.
 pub const ZONE_PROTO_VERSION: u16 = 2;
 /// The zone wire layout (tags, records, field widths). Bump with any layout change.
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0001;
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0002;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -48,7 +50,8 @@ pub const ZONE_DELTA_MAX: usize = 1024;
 pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
-pub const OWNER_STATE_MAX: usize = 256;
+/// Vitals, bar, statuses and every quest slot (25 × 14 bytes) fit.
+pub const OWNER_STATE_MAX: usize = 512;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;
 

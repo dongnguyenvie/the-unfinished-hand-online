@@ -41,6 +41,9 @@ export const ZONE_OWNER = {
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, then
  * the UTF-8 name (24 bytes). */
 export const ZONE_INFO_WORDS = 8 + 6;
+/** Words of `zone_transfer_ptr`: `[kind, zone_len]`, the 32 token bytes (ASCII hex), then the zone
+ * key bytes (32, `zone_len` used). */
+export const ZONE_TRANSFER_WORDS = 2 + 8 + 8;
 
 /** One `Sim` in wasm memory. Pointers are byte addresses into `memory().buffer`. */
 export interface SimHandle {
@@ -141,6 +144,9 @@ export interface ZoneSimHandle extends SimHandle {
   zone_owner_ptr(): number;
   zone_info_ptr(): number;
   zone_info(id: number): boolean;
+  zone_transfer_ptr(): number;
+  /** After a close with code 2: fills `zone_transfer_ptr` (`ZONE_TRANSFER_WORDS`); false when none came. */
+  zone_transfer(): boolean;
   zone_cast(slot: number, target: number, generation: number, hasPoint: boolean, x: number, z: number): number;
   zone_evade(dirX: number, dirZ: number): number;
   zone_potion(tonic: number): number;
@@ -155,6 +161,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_trade(op: number, value: number): number;
   /** Progression step (P17), `ProgressOp` order; see `ZoneSim::zone_progress`. */
   zone_progress(op: number, a: number, b: number): number;
+  /** Waystone travel (P12) to zone `ow:<zx>:<zz>`; answered by a transfer or a `TransferRefused` event. */
+  zone_travel(zx: number, zz: number): number;
 }
 
 /** Typed wrapper over `ZoneChunksHandle` that copies wasm buffers into caller-owned `ZoneChunkOut`. */

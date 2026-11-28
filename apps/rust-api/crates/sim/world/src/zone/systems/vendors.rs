@@ -607,7 +607,7 @@ pub(crate) fn effective_gear(w: &ZoneWorld, a: usize) -> Equipment {
 pub(crate) fn latch(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
     for c in cmds {
         let i = c.avatar as usize;
-        if !alive(w, i) {
+        if !alive(w, i) || super::zones::leaving(w, i) {
             continue;
         }
         let op = match c.kind {

@@ -1,5 +1,6 @@
 //! `ZoneRoom` (mmo.md §6.2, §4.4, MMO P9): join, periodic and leave saves with their seq, the
-//! reconnect grace, lease fencing, empty close, drain, and no allocation per tick.
+//! reconnect grace, lease fencing, empty close, drain, the drain handoff (P12, §7.4), and no
+//! allocation per tick.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,11 +10,13 @@ use allocation_counter::measure;
 use bytes::Bytes;
 use rb_game_room::zone::{
     AvatarRecord, EntryPoint, InlineStr, LocalChat, Retired, SAY_RANGE, SaveReason, SocialCtl,
-    ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom, ZoneRoomConfig, ZoneStatus,
+    TransferCtl, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom, ZoneRoomConfig,
+    ZoneStatus,
 };
 use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind, SessionId};
 use rb_sim_content::ids::ClassId;
 use rb_sim_content::{Content, ContentDb};
+use rb_sim_netcode::zone::ZoneTransfer;
 use rb_sim_netcode::{
     Chat, ChatChannel, Inbound, InputFrame, InputPacket, Kick, KickReason, MatchId, MsgTag,
     NetMode, TickTimeline, decode_control, peek_tag,
@@ -124,9 +127,11 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         journey: rb_sim_world::zone::systems::discover::Journey::new(),
         satchel: None,
         progress: Default::default(),
+        quests: rb_sim_world::zone::systems::quests::QuestLog::new(),
         name: [0; rb_sim_netcode::zone::NAME_MAX],
         name_len: 0,
         look: 0,
+        ways: 0,
     })
 }
 
@@ -400,6 +405,95 @@ fn abort_drains_every_avatar() {
     for (_, o) in &keep {
         assert_eq!(o.tags(), [MsgTag::Kick as u8], "a ServerShutdown kick");
     }
+}
+
+/// The drain (§7.4): every connected avatar gets one `Handoff` save naming a channel transfer;
+/// a written token reaches the client as `ZoneTransfer`, a failed one kicks it (the client
+/// enters again); nothing more is saved of either lease, and the empty room closes.
+#[test]
+fn a_drain_hands_every_avatar_to_another_channel() {
+    let mut r = room(1000, 50, 0);
+    let mut keep = Vec::new();
+    for id in 0..2 {
+        let (j, tx, o) = join(60 + id, 3, u64::from(id));
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        keep.push((tx, o));
+    }
+    run(&mut r, 3);
+    for (_, o) in &keep {
+        o.0.lock().unwrap().clear();
+    }
+    r.start_drain();
+    let es = run(&mut r, 3);
+    let hands: Vec<_> = es
+        .iter()
+        .filter_map(|(e, _)| match e {
+            ZoneEffect::Save(t) => Some(*t),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hands.len(), 2, "one save per avatar: {hands:?}");
+    for t in &hands {
+        assert_eq!(t.reason, SaveReason::Handoff);
+        assert_eq!(t.epoch, 3);
+        let tr = t.transfer.expect("a transfer ticket");
+        assert_eq!(tr.to, TransferTo::Channel);
+        assert_eq!(tr.entry, EntryPoint::Saved);
+    }
+    assert!(
+        r.join(join(62, 1, 9).0).is_err(),
+        "no one joins a draining room"
+    );
+
+    let mut token = [b'a'; 32];
+    token[0] = b'7';
+    let mut zone = [0u8; 32];
+    zone[..6].copy_from_slice(b"ow:0:0");
+    r.transfer(&TransferCtl::Ready {
+        character_id: hands[0].character_id,
+        epoch: 3,
+        token,
+        zone,
+        zone_len: 6,
+        kind: 0,
+    });
+    r.transfer(&TransferCtl::Failed {
+        character_id: hands[1].character_id,
+        epoch: 3,
+    });
+    // A late or repeated answer changes nothing.
+    r.transfer(&TransferCtl::Failed {
+        character_id: hands[0].character_id,
+        epoch: 3,
+    });
+    assert_eq!(r.transfer_counts(), (1, 1));
+    let rest = run(&mut r, 3);
+    assert!(
+        saves(&rest).is_empty(),
+        "nothing is saved after the handoff"
+    );
+    assert_eq!(r.status(), ZoneStatus::Closed, "the drained room closes");
+
+    let by_id = |id: [u8; 16]| usize::from(id[0] - 60);
+    let sent = keep[by_id(hands[0].character_id)]
+        .1
+        .0
+        .lock()
+        .unwrap()
+        .clone();
+    let msg = sent
+        .iter()
+        .find(|b| peek_tag(b) == Ok(MsgTag::ZoneTransfer))
+        .expect("a ZoneTransfer");
+    let m = decode_control::<ZoneTransfer>(msg).unwrap();
+    assert_eq!(m.token, token);
+    assert_eq!(&m.zone[..usize::from(m.zone_len)], b"ow:0:0");
+    let kicked = keep[by_id(hands[1].character_id)].1.tags();
+    assert!(
+        kicked.contains(&(MsgTag::Kick as u8)),
+        "a failed transfer kicks: {kicked:?}"
+    );
+    assert!(!kicked.contains(&(MsgTag::ZoneTransfer as u8)));
 }
 
 #[test]

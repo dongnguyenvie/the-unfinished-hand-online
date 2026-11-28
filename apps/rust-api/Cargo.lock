@@ -3665,6 +3665,7 @@ dependencies = [
  "bytes",
  "crossbeam-channel",
  "hdrhistogram",
+ "rand 0.10.3",
  "rb_game_net",
  "rb_game_room",
  "rb_game_shard",

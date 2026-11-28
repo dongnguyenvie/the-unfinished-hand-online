@@ -12,8 +12,10 @@ export {
   type NetInfo,
   type NetListener,
   type NetStats,
+  ZONE_CLOSE_TRANSFER,
   ZONE_STATS_FIELDS,
   type ZoneStats,
+  type ZoneTransferInfo,
 } from './net/net-types';
 export type { FramePair, FrameSource, SourceCounters } from './frame/frame-source';
 export { selectPair } from './frame/frame-source';

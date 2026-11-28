@@ -272,7 +272,19 @@ impl Shard {
                         z.social(&msg);
                     }
                 }
-                ShardCtl::Drain => self.draining = true,
+                ShardCtl::Transfer { instance, msg } => {
+                    if let Some(z) = self.zone_mut(instance) {
+                        z.transfer(&msg);
+                    }
+                }
+                ShardCtl::Drain => {
+                    self.draining = true;
+                    for r in self.rooms.iter_mut() {
+                        if let RoomSlot::Zone(z) = r {
+                            z.start_drain();
+                        }
+                    }
+                }
                 ShardCtl::Shutdown => return true,
             }
         }

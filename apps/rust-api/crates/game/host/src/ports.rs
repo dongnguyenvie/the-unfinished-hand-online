@@ -7,7 +7,7 @@ use bytes::Bytes;
 use rb_game_room::MatchResult;
 use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
-use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, CharacterSavePairDto};
+use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, CharacterSavePairDto, TransferDto};
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{ChatChannel, KickReason, MatchId, RejectCode};
 
@@ -119,6 +119,13 @@ pub trait SaveSink: Send + Sync {
 #[async_trait::async_trait]
 pub trait HandoffStore: Send + Sync {
     async fn put(&self, save: &CharacterSaveDto, ttl: Duration) -> Result<(), PortError>;
+    /// `mmo:transfer:<token>` (§7.2): what `/v1/mmo/transfer` reads once.
+    async fn put_transfer(
+        &self,
+        token: &str,
+        transfer: &TransferDto,
+        ttl: Duration,
+    ) -> Result<(), PortError>;
 }
 
 /// `mmo:online:<character>` and `mmo:online:acct:<user>` (§4.5), ids as hyphenated uuids.
