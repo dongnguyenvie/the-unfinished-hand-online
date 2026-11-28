@@ -1,0 +1,584 @@
+// The social and PK state of one character (mmo.md §11, §15; P30): chat, mutes, party, guild, invites, houses, the
+// PK switch, duels and vendettas, as signals for `social-ui.tsx`. It lives across zone transfers; the zone session
+// binds itself with `bind`. Party, guild, invites and mail are polled from the REST API.
+//
+// `frame` and the party pair (`seeMember`, `endFrame`) run every frame and do not allocate: countdowns are whole
+// seconds, so a signal changes (and the HUD redraws) at most once a second.
+import { batch, signal, type Signal } from '@preact/signals';
+import { ZONE_OWNER, type ZoneAction, type ZoneChatLine } from '@repo/engine';
+
+import { t, type MessageKey } from '../../shared/i18n';
+import { showToast } from '../world/hud-store';
+import { duelLine, killLine, modeLine, pvpRefusedLine } from './pk';
+import {
+  SocialApi,
+  socialErrorLine,
+  type CharacterHouse,
+  type HouseStanding,
+  type SocialInvite,
+  type SocialMember,
+  type SocialOverview,
+} from './social-api';
+
+/** `ChatChannel` numbers (rb_sim_netcode::chat). */
+export const CHANNEL = {
+  say: 0,
+  yell: 1,
+  zone: 2,
+  party: 3,
+  raid: 4,
+  guild: 5,
+  whisper: 7,
+  system: 8,
+  world: 9,
+  offline: 10,
+} as const;
+
+export type ChatTab = 'say' | 'party' | 'guild' | 'whisper' | 'world';
+export const CHAT_TABS: readonly ChatTab[] = ['say', 'party', 'guild', 'whisper', 'world'];
+
+/** The channel a line typed in each tab goes to. Players cannot post on the world channel: that tab speaks to the
+ *  zone and also shows the server's world lines. */
+const SEND_ON: Record<ChatTab, number> = {
+  say: CHANNEL.say,
+  party: CHANNEL.party,
+  guild: CHANNEL.guild,
+  whisper: CHANNEL.whisper,
+  world: CHANNEL.zone,
+};
+
+/** Bit i: `CHAT_TABS[i]` shows the line. */
+function tabMask(channel: number): number {
+  switch (channel) {
+    case CHANNEL.say:
+    case CHANNEL.yell:
+      return 1;
+    case CHANNEL.party:
+    case CHANNEL.raid:
+      return 2;
+    case CHANNEL.guild:
+      return 4;
+    case CHANNEL.whisper:
+    case CHANNEL.offline:
+      return 8;
+    case CHANNEL.system:
+      return 0b11111;
+    default:
+      return 16;
+  }
+}
+
+export interface ChatEntry {
+  id: number;
+  channel: number;
+  tabs: number;
+  /** The speaker, or the target of a line we whispered; empty for a system line. */
+  name: string;
+  guildTag: string;
+  text: string;
+  /** A whisper of ours. */
+  sent: boolean;
+}
+
+export interface PartyRow {
+  member: SocialMember;
+  /** 0..1 of the member's health, two decimals; -1 while they are out of sight. */
+  hp: Signal<number>;
+  /** What this frame saw. */
+  seen: number;
+}
+
+export interface PkView {
+  mode: Signal<number>;
+  /** The mode on its channel, or -1. */
+  pending: Signal<number>;
+  points: Signal<number>;
+  /** Whole seconds left, 0 when not running. */
+  channelS: Signal<number>;
+  cooldownS: Signal<number>;
+  quietS: Signal<number>;
+  /** 0 none, 1 we invited, 2 countdown, 3 fighting. */
+  duelPhase: Signal<number>;
+  duelName: Signal<string>;
+  duelS: Signal<number>;
+}
+
+/** Another player the user clicked. `slot` is the avatar's wire id in this zone. */
+export interface PlayerPick {
+  slot: number;
+  name: string;
+  level: number;
+}
+
+export type Confirm = { kind: 'duel' | 'vendetta'; pick: PlayerPick };
+
+export interface DuelOffer {
+  slot: number;
+  name: string;
+}
+
+export interface HouseView {
+  mine: CharacterHouse | null;
+  cup: HouseStanding[];
+}
+
+/** What a zone session gives the social state. */
+export interface ZoneLink {
+  send(action: ZoneAction): void;
+  nameOf(slot: number): string;
+  ownId(): number;
+}
+
+const LOG_LINES = 60;
+const POLL_MS = 5000;
+const DUEL_OFFER_MS = 30_000;
+const CHAT_BYTES = 800;
+const utf8 = new TextEncoder();
+
+export class Social {
+  readonly chat = signal<readonly ChatEntry[]>([]);
+  readonly tab = signal<ChatTab>('say');
+  /** `tabMask` bits of the tabs with lines not read. */
+  readonly unread = signal(0);
+  readonly draft = signal('');
+  readonly whisperTo = signal<{ id: string; name: string } | null>(null);
+  /** Names whose lines are hidden, lower case. Kept on this device. */
+  readonly muted = signal<readonly string[]>([]);
+  readonly overview = signal<SocialOverview | null>(null);
+  readonly partyRows = signal<readonly PartyRow[]>([]);
+  /** Invites the player put aside; the API has no decline, they expire. */
+  readonly dismissed = signal<readonly string[]>([]);
+  readonly panel = signal<'' | 'social' | 'house' | 'pk'>('');
+  readonly house = signal<HouseView | null>(null);
+  readonly pick = signal<PlayerPick | null>(null);
+  readonly confirm = signal<Confirm | null>(null);
+  readonly duelOffer = signal<DuelOffer | null>(null);
+  readonly duelOfferS = signal(0);
+  readonly busy = signal(false);
+  readonly pk: PkView = {
+    mode: signal(0),
+    pending: signal(-1),
+    points: signal(0),
+    channelS: signal(0),
+    cooldownS: signal(0),
+    quietS: signal(0),
+    duelPhase: signal(0),
+    duelName: signal(''),
+    duelS: signal(0),
+  };
+
+  private readonly api: SocialApi;
+  private readonly muteKey: string;
+  private zone: ZoneLink | null = null;
+  private readonly ids = new Map<string, string>();
+  private lineId = 0;
+  private timer = 0;
+  private polling = false;
+  private disposed = false;
+  private offerUntil = 0;
+  // The PK timers of the last owner state, in server ticks, and when it arrived.
+  private tick = 0;
+  private tickAt = 0;
+  private hz = 20;
+  private channelEnd = 0;
+  private cooldownEnd = 0;
+  private quietEnd = 0;
+  private duelEnd = 0;
+  private duelWith = 0xffff;
+
+  constructor(
+    api: SocialApi,
+    readonly characterId: string,
+    readonly name: string,
+  ) {
+    this.api = api;
+    this.muteKey = `mmo.muted.${characterId}`;
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(this.muteKey) ?? '[]');
+      if (Array.isArray(saved)) this.muted.value = saved.filter((n): n is string => typeof n === 'string');
+    } catch {
+      // Storage off or damaged: nobody is muted.
+    }
+    this.timer = window.setInterval(() => void this.refresh(), POLL_MS);
+    void this.refresh();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    window.clearInterval(this.timer);
+    this.zone = null;
+  }
+
+  bind(zone: ZoneLink, tickHz: number): void {
+    this.zone = zone;
+    this.hz = tickHz;
+    this.tick = 0;
+    this.channelEnd = this.cooldownEnd = this.quietEnd = this.duelEnd = 0;
+    this.duelWith = 0xffff;
+    batch(() => {
+      this.pick.value = null;
+      this.confirm.value = null;
+      this.duelOffer.value = null;
+      this.pk.duelPhase.value = 0;
+    });
+  }
+
+  tickRate(hz: number): void {
+    this.hz = hz;
+  }
+
+  // ---- Chat -----------------------------------------------------------------------------------
+
+  private push(entry: Omit<ChatEntry, 'id' | 'tabs'>): void {
+    const tabs = tabMask(entry.channel);
+    const log = this.chat.value;
+    const next = log.length >= LOG_LINES ? log.slice(log.length - LOG_LINES + 1) : log.slice();
+    next.push({ ...entry, id: ++this.lineId, tabs });
+    const here = 1 << CHAT_TABS.indexOf(this.tab.value);
+    batch(() => {
+      this.chat.value = next;
+      if ((tabs & here) === 0 && !entry.sent) this.unread.value |= tabs;
+    });
+  }
+
+  private system(text: string): void {
+    this.push({ channel: CHANNEL.system, name: '', guildTag: '', text, sent: false });
+  }
+
+  onChat(line: ZoneChatLine): void {
+    if (line.channel === CHANNEL.offline) {
+      const to = this.whisperTo.value;
+      const name = to && to.id === line.from ? to.name : '';
+      this.push({ channel: CHANNEL.offline, name, guildTag: '', text: t('social.chat.offline'), sent: false });
+      return;
+    }
+    if (line.name) this.ids.set(line.name.toLowerCase(), line.from);
+    if (this.isMuted(line.name)) return;
+    this.push({ channel: line.channel, name: line.name, guildTag: line.guildTag, text: line.text, sent: false });
+  }
+
+  openTab(tab: ChatTab): void {
+    batch(() => {
+      this.tab.value = tab;
+      this.unread.value &= ~(1 << CHAT_TABS.indexOf(tab));
+    });
+  }
+
+  /** Sends the typed line on the open tab. `/w Name text` whispers from any tab. */
+  async say(): Promise<void> {
+    let text = this.draft.value.trim();
+    if (!text || !this.zone) return;
+    let channel = SEND_ON[this.tab.value];
+    const whisper = /^\/w\s+(\S+)\s*([\s\S]*)$/i.exec(text);
+    if (whisper) {
+      if (!(await this.whisper(whisper[1] as string))) return;
+      channel = CHANNEL.whisper;
+      text = (whisper[2] as string).trim();
+      this.draft.value = text;
+      if (!text) return;
+    }
+    if (utf8.encode(text).length > CHAT_BYTES) {
+      showToast(t('social.chat.tooLong'), '', 3);
+      return;
+    }
+    let target: string | null = null;
+    if (channel === CHANNEL.whisper) {
+      const to = this.whisperTo.value;
+      if (!to) {
+        this.system(t('social.chat.whisperHint'));
+        return;
+      }
+      target = to.id;
+      // The server sends a whisper to its target only: show our copy.
+      this.push({ channel, name: to.name, guildTag: '', text, sent: true });
+    } else if (channel === CHANNEL.party && !this.overview.value?.party) {
+      this.system(t('social.chat.noParty'));
+      return;
+    } else if (channel === CHANNEL.guild && !this.overview.value?.guild) {
+      this.system(t('social.chat.noGuild'));
+      return;
+    }
+    this.zone.send({ kind: 'chat', channel, target, text });
+    this.draft.value = '';
+  }
+
+  /** Opens the whisper tab on `name`. */
+  async whisper(name: string): Promise<boolean> {
+    try {
+      let id = this.ids.get(name.toLowerCase());
+      let exact = name;
+      if (!id) {
+        const found = await this.api.lookup(name);
+        id = found.characterId;
+        exact = found.name;
+        this.ids.set(exact.toLowerCase(), id);
+      }
+      this.whisperTo.value = { id, name: exact };
+      this.openTab('whisper');
+      return true;
+    } catch (e) {
+      showToast(socialErrorLine(e), '', 4);
+      return false;
+    }
+  }
+
+  isMuted(name: string): boolean {
+    return name !== '' && this.muted.value.includes(name.toLowerCase());
+  }
+
+  toggleMute(name: string): void {
+    const key = name.toLowerCase();
+    const was = this.muted.value.includes(key);
+    this.muted.value = was ? this.muted.value.filter((n) => n !== key) : [...this.muted.value, key];
+    if (!was) this.chat.value = this.chat.value.filter((l) => l.sent || l.name.toLowerCase() !== key);
+    try {
+      localStorage.setItem(this.muteKey, JSON.stringify(this.muted.value));
+    } catch {
+      // Storage off: muted until the page closes.
+    }
+    showToast(t(was ? 'social.mute.off' : 'social.mute.on', { name }), '', 2.5);
+  }
+
+  // ---- Party, guild, invites ------------------------------------------------------------------
+
+  async refresh(): Promise<void> {
+    if (this.polling || this.disposed) return;
+    this.polling = true;
+    try {
+      const next = await this.api.overview(this.characterId);
+      if (!this.disposed) this.apply(next);
+    } catch {
+      // The next poll tries again; actions report their own failures.
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  private apply(next: SocialOverview): void {
+    const members = next.party?.members.filter((m) => m.characterId !== this.characterId) ?? [];
+    const old = this.partyRows.value;
+    for (const m of members) this.ids.set(m.name.toLowerCase(), m.characterId);
+    batch(() => {
+      this.overview.value = next;
+      this.partyRows.value = members.map((member) => {
+        const was = old.find((r) => r.member.characterId === member.characterId);
+        return { member, hp: was?.hp ?? signal(-1), seen: -1 };
+      });
+    });
+  }
+
+  /** Runs one REST action, words its failure and re-reads the overview. */
+  private async act(run: () => Promise<unknown>, done?: string): Promise<boolean> {
+    if (this.busy.value) return false;
+    this.busy.value = true;
+    try {
+      await run();
+      if (done) showToast(done, '', 3);
+      return true;
+    } catch (e) {
+      showToast(socialErrorLine(e), '', 4);
+      return false;
+    } finally {
+      this.busy.value = false;
+      await this.refresh();
+    }
+  }
+
+  inviteToParty(name: string): Promise<boolean> {
+    return this.act(
+      async () => {
+        const party = this.overview.value?.party ?? (await this.api.createParty(this.characterId));
+        await this.api.inviteToParty(party.id, this.characterId, name);
+      },
+      t('social.invite.sent', { name }),
+    );
+  }
+
+  leaveParty(): Promise<boolean> {
+    const party = this.overview.value?.party;
+    return this.act(async () => {
+      if (party) await this.api.leaveParty(party.id, this.characterId);
+    });
+  }
+
+  kick(characterId: string): Promise<boolean> {
+    const party = this.overview.value?.party;
+    return this.act(async () => {
+      if (party) await this.api.kickFromParty(party.id, this.characterId, characterId);
+    });
+  }
+
+  createGuild(name: string, tag: string): Promise<boolean> {
+    return this.act(() => this.api.createGuild(this.characterId, name, tag));
+  }
+
+  inviteToGuild(name: string): Promise<boolean> {
+    const guild = this.overview.value?.guild;
+    if (!guild) {
+      showToast(t('social.chat.noGuild'), '', 3);
+      return Promise.resolve(false);
+    }
+    return this.act(() => this.api.inviteToGuild(guild.id, this.characterId, name), t('social.invite.sent', { name }));
+  }
+
+  leaveGuild(): Promise<boolean> {
+    const guild = this.overview.value?.guild;
+    return this.act(async () => {
+      if (guild) await this.api.leaveGuild(guild.id, this.characterId);
+    });
+  }
+
+  accept(invite: SocialInvite): Promise<boolean> {
+    return this.act(() => this.api.acceptInvite(invite));
+  }
+
+  dismiss(invite: SocialInvite): void {
+    this.dismissed.value = [...this.dismissed.value, invite.id];
+  }
+
+  async openHouse(): Promise<void> {
+    this.panel.value = 'house';
+    try {
+      const [mine, cup] = await Promise.all([this.api.house(this.characterId), this.api.houseCup()]);
+      this.house.value = { mine, cup };
+    } catch (e) {
+      showToast(socialErrorLine(e), '', 4);
+    }
+  }
+
+  async joinHouse(house: string): Promise<void> {
+    const op = this.house.value?.mine ? 'change' : 'sort';
+    await this.act(() => this.api.joinHouse(op, this.characterId, house));
+    await this.openHouse();
+  }
+
+  // ---- PK -------------------------------------------------------------------------------------
+
+  setPkMode(mode: number): void {
+    this.zone?.send({ kind: 'pvp', op: 0, a: mode });
+    this.panel.value = '';
+  }
+
+  /** Sends what the confirm dialog asked about. */
+  confirmed(): void {
+    const c = this.confirm.value;
+    if (!c) return;
+    this.zone?.send({ kind: 'pvp', op: c.kind === 'duel' ? 1 : 4, a: c.pick.slot });
+    this.confirm.value = null;
+  }
+
+  answerDuel(accept: boolean): void {
+    this.zone?.send({ kind: 'pvp', op: accept ? 2 : 3, a: 0 });
+    this.duelOffer.value = null;
+  }
+
+  onOwner(w: Uint32Array): void {
+    this.tick = w[ZONE_OWNER.TICK] ?? 0;
+    this.tickAt = performance.now();
+    this.channelEnd = w[ZONE_OWNER.PK_CHANNEL_END] ?? 0;
+    this.cooldownEnd = w[ZONE_OWNER.PK_COOLDOWN_END] ?? 0;
+    this.quietEnd = w[ZONE_OWNER.PK_QUIET_END] ?? 0;
+    this.duelEnd = w[ZONE_OWNER.PK_DUEL_END] ?? 0;
+    const modes = w[ZONE_OWNER.PK_MODE] ?? 0;
+    const duel = w[ZONE_OWNER.PK_DUEL] ?? 0xffff;
+    const phase = (duel >>> 16) & 0xff;
+    this.duelWith = duel & 0xffff;
+    const pending = (modes >>> 8) & 0xff;
+    this.pk.mode.value = modes & 0xff;
+    this.pk.pending.value = pending === 0xff ? -1 : pending;
+    this.pk.points.value = (w[ZONE_OWNER.PK_POINTS] ?? 0) | 0;
+    this.pk.duelPhase.value = phase;
+    if (phase === 0) this.pk.duelName.value = '';
+  }
+
+  /** Whole seconds until server tick `end`, from the last owner state and the time since. */
+  private left(end: number, now: number): number {
+    if (end === 0) return 0;
+    const ticks = end - this.tick - ((now - this.tickAt) * this.hz) / 1000;
+    return ticks > 0 ? Math.ceil(ticks / this.hz) : 0;
+  }
+
+  /** Per frame: the countdowns. */
+  frame(now: number): void {
+    this.pk.channelS.value = this.left(this.channelEnd, now);
+    this.pk.cooldownS.value = this.left(this.cooldownEnd, now);
+    this.pk.quietS.value = this.left(this.quietEnd, now);
+    this.pk.duelS.value = this.left(this.duelEnd, now);
+    if (this.pk.duelPhase.value !== 0 && this.pk.duelName.value === '' && this.zone) {
+      this.pk.duelName.value = this.zone.nameOf(this.duelWith);
+    }
+    if (this.duelOffer.value) {
+      const s = Math.ceil((this.offerUntil - now) / 1000);
+      if (s > 0) this.duelOfferS.value = s;
+      else this.duelOffer.value = null;
+    }
+  }
+
+  /** Per frame, for each avatar in sight that may be a party member. */
+  seeMember(name: string, hpFrac: number): void {
+    const rows = this.partyRows.value;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i] as PartyRow;
+      if (r.member.name === name) r.seen = hpFrac;
+    }
+  }
+
+  /** Per frame, after the last `seeMember`. */
+  endFrame(): void {
+    const rows = this.partyRows.value;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i] as PartyRow;
+      r.hp.value = r.seen < 0 ? -1 : Math.round(r.seen * 50) / 50;
+      r.seen = -1;
+    }
+  }
+
+  /** The `PkMode`, `PvpRefused`, `PkKill`, `Duel` and `Vendetta` zone events. */
+  onPvpEvent(kind: number, flags: number, actor: number, other: number, value: number): void {
+    const zone = this.zone;
+    if (!zone) return;
+    const own = zone.ownId();
+    if (actor !== own && other !== own) return;
+    if (kind === ZEV.pkMode && actor === own) {
+      this.notice(modeLine(value, flags));
+    } else if (kind === ZEV.refused && actor === own) {
+      this.notice(pvpRefusedLine(flags));
+    } else if (kind === ZEV.pkKill && actor === own) {
+      this.notice(killLine(value));
+    } else if (kind === ZEV.duel) {
+      this.onDuel(value, actor, other, own, zone);
+    } else if (kind === ZEV.vendetta) {
+      const name = zone.nameOf(actor === own ? other : actor);
+      let key: MessageKey = 'pk.vendetta.done';
+      if (value === 0) key = actor === own ? 'social.vendetta.youDeclared' : 'social.vendetta.onYou';
+      this.notice(t(key, { name }));
+    }
+  }
+
+  private onDuel(code: number, actor: number, other: number, own: number, zone: ZoneLink): void {
+    const name = zone.nameOf(actor === own ? other : actor);
+    if (code === 0) {
+      if (other === own) {
+        this.offerUntil = performance.now() + DUEL_OFFER_MS;
+        this.duelOfferS.value = DUEL_OFFER_MS / 1000;
+        this.duelOffer.value = { slot: actor, name };
+        this.system(t('social.duel.offerFrom', { name }));
+      } else {
+        this.notice(t('social.duel.youOffered', { name }));
+      }
+      return;
+    }
+    this.duelOffer.value = null;
+    if (code === 4) this.notice(t(actor === own ? 'social.duel.youWon' : 'social.duel.youLost', { name }));
+    else this.notice(duelLine(code));
+  }
+
+  /** A toast that also stays in the chat log. */
+  private notice(line: string): void {
+    showToast(line, '', 3);
+    this.system(line);
+  }
+}
+
+/** `ZoneEventKind` codes of the PK events. */
+export const ZEV = { pkMode: 37, refused: 38, pkKill: 39, duel: 40, vendetta: 41 } as const;

@@ -19,6 +19,7 @@ import {
 } from './api';
 
 export {
+  ZONE_CHAT_HEAD,
   ZONE_CHUNK_BIOME_BYTES,
   ZONE_CHUNK_CELLS,
   ZONE_CHUNK_HEIGHT_FLOATS,

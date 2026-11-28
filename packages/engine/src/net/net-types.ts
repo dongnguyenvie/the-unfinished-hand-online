@@ -166,3 +166,15 @@ export interface NetConfig {
    *  is a zone ticket from `/mmo/enter`. */
   zone?: boolean;
 }
+
+/** One received chat line (`Chat`, mmo.md §11.1). */
+export interface ZoneChatLine {
+  /** The `ChatChannel` number. */
+  channel: number;
+  /** The speaker's character id (all zeros for a system line). For the "offline" channel, the
+   *  whisper target. */
+  from: string;
+  name: string;
+  guildTag: string;
+  text: string;
+}

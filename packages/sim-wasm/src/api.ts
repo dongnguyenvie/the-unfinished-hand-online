@@ -16,8 +16,12 @@ export type DungeonThemeName = 'crypt' | 'cave';
 /** Words per `ZoneSim.zone_events_ptr` entry: `[kind | flags << 8, actor | other << 16, x (f32),
  * z (f32), a (f32), b (f32), value, tick]`. */
 export const ZONE_EVENT_WORDS = 8;
-/** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), then `(skill, ready tick)` per bar slot. */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6;
+/** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, then
+ *  the PK state (see `ZONE_OWNER.PK_*`). */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7;
+/** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
+ *  text_len u16 LE`, then the three UTF-8 strings. */
+export const ZONE_CHAT_HEAD = 21;
 /** Word index of each `zone_owner_ptr` field (`f` = f32 bits). */
 export const ZONE_OWNER = {
   TICK: 0,
@@ -37,6 +41,17 @@ export const ZONE_OWNER = {
   MOVE_SPEED_F: 14,
   RADIUS_F: 15,
   BAR: 16,
+  /** `mode | pending mode << 8` (255: no switch on its channel). */
+  PK_MODE: 28,
+  /** PK points, as an i32. */
+  PK_POINTS: 29,
+  /** The `PK_*_END` words are the tick a timer ends on, 0 when it is not running. */
+  PK_CHANNEL_END: 30,
+  PK_COOLDOWN_END: 31,
+  PK_QUIET_END: 32,
+  /** `other duellist's wire id | phase << 16` (phase 0 none, 1 invited them, 2 countdown, 3 fight). */
+  PK_DUEL: 33,
+  PK_DUEL_END: 34,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, then
  * the UTF-8 name (24 bytes). */
@@ -138,6 +153,13 @@ export interface ZoneSimHandle extends SimHandle {
   zone_next_wakeup_ms(): number;
   zone_stats_ptr(): number;
   zone_state(): number;
+  /** The chat line the last `zone_on_message` received (`zone_chat_len` bytes, 0: none). */
+  zone_chat_ptr(): number;
+  zone_chat_len(): number;
+  /** The inbox holds 16 bytes of whisper target id, then `len` bytes of UTF-8 text. */
+  zone_chat_send(channel: number, hasTarget: boolean, len: number): boolean;
+  /** PK step (P27): 0 mode, 1 duel invite, 2 accept, 3 decline, 4 vendetta; see `ZoneSim::zone_pvp`. */
+  zone_pvp(op: number, a: number): number;
   zone_own_id(): number;
   zone_events_ptr(): number;
   zone_event_count(): number;

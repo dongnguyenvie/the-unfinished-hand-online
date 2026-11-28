@@ -212,6 +212,8 @@ pub trait CharacterStore: MarketStore + Send + Sync {
     ) -> Result<Vec<ItemDto>, DbError>;
     async fn quests_of(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<QuestDto>, DbError>;
     async fn open_mail(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<MailDto>, DbError>;
+    /// Unclaimed, unexpired mails (the mail badge).
+    async fn count_open_mail(&self, conn: Conn<'_>, character: Uuid) -> Result<i64, DbError>;
     async fn vendettas_of(
         &self,
         conn: Conn<'_>,

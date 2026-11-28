@@ -94,6 +94,13 @@ impl CharacterDirectory for SocialCharacters {
         self.provider.cases.is_character_online(character_id).await
     }
 
+    async fn unclaimed_mail(&self, conn: Conn<'_>, character_id: Uuid) -> Result<i64, AppError> {
+        self.provider
+            .cases
+            .open_mail_count(conn, character_id)
+            .await
+    }
+
     async fn set_faction(
         &self,
         tx: &mut Tx<'_>,

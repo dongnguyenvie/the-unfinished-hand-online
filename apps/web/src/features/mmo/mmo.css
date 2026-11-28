@@ -108,3 +108,257 @@
   margin: 0;
   color: var(--dim);
 }
+
+/* PK and social HUD (P30): layout and the name colours; the look is the vendored sheets'. */
+.np.pc.party {
+  color: var(--blue-ink);
+}
+.np.pc.pk-orange {
+  color: #b35a00;
+  border-color: #d97a12;
+  border-width: 2px;
+}
+.np.pc.pk-red {
+  color: #b3241a;
+  border-color: #b3241a;
+  border-width: 2px;
+}
+.np.pc.pk-outlaw {
+  color: #5a0d08;
+  border-color: #5a0d08;
+  border-width: 2.4px;
+  background: #f3d3c8;
+}
+
+#party {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  flex: none;
+}
+.mmo-member {
+  display: grid;
+  gap: 3px;
+  padding: 0;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+.mmo-member.away {
+  opacity: 0.55;
+}
+.mmo-member .who {
+  font-size: 17px;
+}
+.mmo-member .bar {
+  height: 8px;
+  flex: none;
+}
+.mmo-member .bar.unseen {
+  border-style: dashed;
+}
+
+#chat {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 0;
+}
+body:not(.touch) .hud-left #chat {
+  flex: 1 1 auto;
+}
+body:not(.touch) .hud-left #chat #log {
+  justify-content: flex-end;
+}
+#chat #log p {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#log p.party {
+  color: var(--blue-ink);
+}
+#log p.guild {
+  color: var(--green-ink);
+}
+#log p.whisper {
+  color: #7a3b8f;
+}
+#log p.yell {
+  color: var(--red-ink);
+}
+#log p.zone {
+  color: #8a5a2b;
+}
+#log p.system {
+  color: var(--dim);
+}
+.mmo-speaker {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.mmo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mmo-tabs .btn {
+  position: relative;
+  padding: 2px 8px 4px;
+}
+.mmo-tabs .btn.unread::after,
+.mmo-badge {
+  background: var(--vermilion);
+  border: 1.3px solid var(--pen);
+  border-radius: 999px;
+}
+.mmo-tabs .btn.unread::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+}
+.mmo-say input,
+.mmo-form input {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 10px 6px;
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  color: var(--ink);
+}
+
+#player-card {
+  display: grid;
+  gap: 8px;
+  padding: 9px 14px 12px;
+}
+#duel-status {
+  padding: 5px 14px 7px;
+}
+.mmo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+}
+.mmo-invite {
+  display: grid;
+  gap: 8px;
+  padding: 9px 14px 11px;
+  text-align: center;
+}
+.mmo-invite p {
+  margin: 0;
+}
+
+#social-bar {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+#social-bar .mmo-actions {
+  justify-content: flex-end;
+}
+#pk-timer {
+  margin: 0;
+  padding: 3px 10px 5px;
+  font-size: 15px;
+  text-align: right;
+}
+.mmo-mail {
+  position: relative;
+  padding: 2px 10px 4px;
+}
+.mmo-badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 5px;
+  padding: 0 4px;
+  color: var(--paper);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.mmo-panel {
+  position: fixed;
+  z-index: 20;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+.mmo-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 14px;
+  padding: 12px 0 9px 8px;
+  border-bottom: 1.4px solid var(--pen);
+}
+.mmo-panel h2 {
+  margin: 0;
+  font: 400 27px/1.1 var(--hand);
+}
+.mmo-panel h3 {
+  margin: 0;
+  font: 400 21px/1.2 var(--hand);
+  color: var(--red-ink);
+}
+.mmo-panel .body {
+  display: grid;
+  gap: 10px;
+  padding: 12px 22px 18px;
+  overflow-y: auto;
+}
+.mmo-panel p {
+  margin: 0;
+}
+.mmo-list {
+  display: grid;
+  gap: 7px;
+}
+.mmo-form {
+  display: flex;
+  gap: 6px;
+}
+.mmo-form input.tag {
+  width: 5em;
+  flex: none;
+}
+.mmo-form .btn {
+  flex: none;
+}
+.mmo-modes {
+  display: grid;
+  gap: 7px;
+}
+.mmo-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.mmo-dialog .plate {
+  pointer-events: auto;
+}

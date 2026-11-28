@@ -411,6 +411,26 @@ impl SocialStore for PgStore {
         Ok(row.map(Into::into))
     }
 
+    async fn pending_party_invites(
+        &self,
+        conn: Conn<'_>,
+        target: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<PartyInviteRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<PartyInviteDb> = sqlx::query_as(
+            "SELECT id, party_id, inviter, target_character, expires_at, created_at \
+             FROM party_invites WHERE target_character = $1 AND expires_at > $2 \
+             ORDER BY created_at, id LIMIT 20",
+        )
+        .bind(target)
+        .bind(now)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
     async fn character_guild(
         &self,
         conn: Conn<'_>,
@@ -620,6 +640,26 @@ impl SocialStore for PgStore {
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(row.map(Into::into))
+    }
+
+    async fn pending_guild_invites(
+        &self,
+        conn: Conn<'_>,
+        target: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<GuildInviteRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<GuildInviteDb> = sqlx::query_as(
+            "SELECT id, guild_id, inviter, target_character, expires_at, created_at \
+             FROM guild_invites WHERE target_character = $1 AND expires_at > $2 \
+             ORDER BY created_at, id LIMIT 20",
+        )
+        .bind(target)
+        .bind(now)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(Into::into).collect())
     }
 
     async fn current_season(&self, conn: Conn<'_>, now: DateTime<Utc>) -> Result<i16, DbError> {

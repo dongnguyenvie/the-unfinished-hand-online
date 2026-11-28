@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c) and P27 (PK) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P27 (PK) and P30 (PK and social UI) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -787,6 +787,13 @@ u8 · state u8 (1 ready) · done u8 · counters 4 × u16`, only the slots that c
 `Vendetta` (41: declared or done; the pair). `TransferRefused` gains `SENTENCE` (5, the jail door; `value` points)
 and `OUTLAW` (6, a waystone; `value` points). `ZONE_WIRE_FINGERPRINT` …0003.
 
+**As built (P30).** `OwnerState` gains section `PVP` (bit 4, `OwnerPvp`): PK mode, mode on its channel, PK points,
+the tick each timer ends (channel, switch cooldown, return to Peace; 0 when idle) and the duel (opponent wire id,
+phase, end tick). It is sent when it changes, so a client counts the timers down from the end ticks and its own clock.
+`OWNER_STATE_MAX` 576, `ZONE_WIRE_FINGERPRINT` …0004. The wasm client now sends `ChatSend` (`zone_chat_send`) and
+hands received `Chat` lines to the host (`zone_chat_ptr`/`zone_chat_len`); the engine forwards them as `zone-chat`
+messages in every tier. The 35 owner words end with the PK words (`ZONE_OWNER.PK_*`).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -904,6 +911,13 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
   `SocialCtl::Party` to the room (older versions ignored). The sim uses the party for shared xp and kill credit,
   personal-spawn visibility, interest, PvP (§15) and placement.
 - Sizes: party 5, raid 20 (up to 4 parties under one raid id).
+
+**As built (P30).** `GET /v1/mmo/characters/{id}/social` (owner only) returns what the HUD shows: the party with
+member names, levels, online state and slots; the guild; pending party and guild invites with who sent them; and the
+count of mail with something left to claim. `GET /v1/mmo/social/lookup/{name}` returns a character's id for a whisper.
+The client polls the first every 5 s and after its own actions: the node does not forward invite notices, so an invite
+shows within 5 s. There is no decline call; "Not now" hides the notice on that client and the invite expires. Party
+health bars come from the entities in sight (matched by name), so a member out of view has no bar.
 
 ### 11.3 Guilds
 
@@ -1610,6 +1624,15 @@ Out of scope for detection beyond rate limits and the hourly stats; captcha-like
 - Text and item drawings are client-side from the content bundle (the reference draws every item in code).
 - 3D only: the reference shaders (`gfx/glsl/pencil.js` etc.) are ported into `renderer-three` by the render task.
 
+**As built (P30, PK and social).** In `features/mmo/`: `social.ts` holds the state as signals, `social-api.ts` the
+REST calls, `social-ui.tsx` the HUD and `avatar-plates.ts` the name plates. The pieces use the vendored pencil sheets
+(`.plate`, `.btn`, `.offer`, `#log`), with layout and the name colours in `mmo.css`. Chat tabs are Say (say, yell),
+Party (party, raid), Guild, Whisper and World; system lines show in all. Players cannot post on the world channel, so
+a line typed in World goes to the zone channel. `/w Name text` whispers from any tab. The server does not echo a
+whisper, so the client shows its own copy. Mutes are per character in the browser's storage and only hide lines.
+Clicking another player opens a card (duel, vendetta, party and guild invite, whisper, mute) and targets without
+chasing. The guild panel founds a guild through the REST call that is built today (§11.3 plans the in-game path).
+
 ---
 
 ## 18. Ops, config, notices
@@ -1704,7 +1727,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P27** | PK system: modes, `can_damage`, aggressor flags, PK points and decay, name colours, safe/war/pve areas, death penalties, guards, jail zone, penance quests, vendettas, duels (done) | `zone/systems/pvp.rs`, content (`zones.json` policies, jail, guards), `rb_mod_characters` (`pk_kills`, `pk_vendettas`) | P12, P15 | opus / high |
 | **P28** | House wars and territory (event, score aggregation, ownership), house cup, arena modes through matchmaking + ratings | `zone/systems/quests/events.rs`, `rb_mod_matchmaking` mode tables (all five, CLAUDE.md), `rb_mod_zones`, worker job | P13, P23, P27 | sonnet / high |
 | **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` | P11, P17, P19, P21, UI task | sonnet / medium |
-| **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` | P14, P27, UI task | sonnet / medium |
+| **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` (done) | P14, P27, UI task | sonnet / medium |
 | **P31** | Anti-cheat and ops: per-action buckets, rejection metrics, worker hourly stats and flags, admin list of flagged characters, GM commands (teleport, give by mail, mute, kick) with audit | `zone/systems/*` checks, `crates/modules/{characters,admin}`, `bins/worker` | P9, P20, P21 | sonnet / medium |
 | **T1** | Test tickets: zone sim alloc test, rules parity, quest validator fuzz, save fencing tests (stale, reorder, crash, handoff apply), market and mail settlement under crash and replay, season merge, transfer end-to-end on the local stack | tests only | P12, P15, P21, P26 | sonnet / high |
 | **T2** | Load: `bins/loadbot` zone scenario (100 avatars wandering, fighting, chatting per instance; transfers; market traffic), budgets in `docs/performance.md` with machine and method | `crates/bins/loadbot`, `docs/performance.md` | P12, P14, P21 | opus / high |

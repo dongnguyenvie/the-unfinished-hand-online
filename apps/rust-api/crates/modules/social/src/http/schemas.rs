@@ -6,6 +6,7 @@ use utoipa::ToSchema;
 
 use crate::app::{
     CharacterHouseRow, GuildDetails, HouseCupRow, PartyDetails, ReportRow, SanctionRow,
+    SocialInviteKind, SocialOverview,
 };
 use crate::domain::{House, RepTier};
 
@@ -209,6 +210,118 @@ impl From<SanctionRow> for SocialSanctionBody {
             reason: r.reason,
             by_admin: r.by_admin.hyphenated().to_string(),
             created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterRefBody {
+    pub character_id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialMemberBody {
+    pub character_id: String,
+    pub name: String,
+    pub level: u8,
+    pub online: bool,
+    pub slot: u8,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialPartyBody {
+    pub id: String,
+    pub leader: String,
+    pub kind: u8,
+    pub loot_rule: u8,
+    pub version: i32,
+    pub members: Vec<SocialMemberBody>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialGuildBody {
+    pub id: String,
+    pub name: String,
+    pub tag: String,
+    pub house: Option<String>,
+    pub leader: String,
+    pub member_count: u32,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialInviteBody {
+    pub id: String,
+    /// `party` or `guild`: which accept endpoint takes the id.
+    pub kind: &'static str,
+    pub from_name: String,
+    pub guild_name: Option<String>,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialOverviewBody {
+    pub party: Option<SocialPartyBody>,
+    pub guild: Option<SocialGuildBody>,
+    pub invites: Vec<SocialInviteBody>,
+    /// Unclaimed, unexpired mails.
+    pub mail: u32,
+}
+
+impl From<SocialOverview> for SocialOverviewBody {
+    fn from(o: SocialOverview) -> Self {
+        let id = |u: uuid::Uuid| u.hyphenated().to_string();
+        Self {
+            party: o.party.map(|p| SocialPartyBody {
+                id: id(p.party.id),
+                leader: id(p.party.leader),
+                kind: p.party.kind as u8,
+                loot_rule: p.party.loot_rule as u8,
+                version: p.party.version,
+                members: p
+                    .members
+                    .into_iter()
+                    .map(|m| SocialMemberBody {
+                        character_id: id(m.character_id),
+                        name: m.name,
+                        level: m.level as u8,
+                        online: m.online,
+                        slot: m.slot as u8,
+                    })
+                    .collect(),
+            }),
+            guild: o.guild.map(|g| SocialGuildBody {
+                id: id(g.id),
+                name: g.name,
+                tag: g.tag,
+                house: g
+                    .faction
+                    .and_then(|f| House::from_u8(f as u8))
+                    .map(|h| h.key().to_string()),
+                leader: id(g.leader),
+                member_count: u32::try_from(g.member_count).unwrap_or(u32::MAX),
+            }),
+            invites: o
+                .invites
+                .into_iter()
+                .map(|i| SocialInviteBody {
+                    id: id(i.id),
+                    kind: match i.kind {
+                        SocialInviteKind::Party => "party",
+                        SocialInviteKind::Guild => "guild",
+                    },
+                    from_name: i.from_name,
+                    guild_name: i.guild_name,
+                    expires_at: i.expires_at,
+                })
+                .collect(),
+            mail: u32::try_from(o.mail).unwrap_or(0),
         }
     }
 }

@@ -2,15 +2,17 @@
 //! in sections, each sent only when it changed. `tag · tick u32 · sections u8 · sections…`.
 //!
 //! Cooldowns and statuses are sent as the tick they end on, so they change only when something
-//! happens, not every tick. The quest log (P15) sends only the slots that changed. Inventory
-//! and PK points come with their phases.
+//! happens, not every tick. The quest log (P15) sends only the slots that changed. `PVP` (P30)
+//! is the avatar's PK state (§15), with its timers as end ticks too. Inventory comes with its
+//! phase.
 
 use rb_sim_world::zone::ZoneWorld;
+use rb_sim_world::zone::systems::pvp::{DuelPhase, PEACE_IDLE_S, PkMode};
 use rb_sim_world::zone::systems::quests::QUEST_SLOTS;
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
-use crate::zone::OWNER_STATE_MAX;
+use crate::zone::{OWNER_STATE_MAX, avatar_wire};
 
 pub mod owner_sections {
     pub const VITALS: u8 = 1 << 0;
@@ -18,7 +20,9 @@ pub mod owner_sections {
     pub const STATUSES: u8 = 1 << 2;
     /// Quest slots (only those in `OwnerState::quest_send`).
     pub const QUESTS: u8 = 1 << 3;
-    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS;
+    /// PK mode, points, switch timers and the duel.
+    pub const PVP: u8 = 1 << 4;
+    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP;
 }
 
 pub const BAR_SLOTS: usize = 6;
@@ -33,6 +37,103 @@ const QUEST_BYTES: usize = 14;
 pub const NO_QUEST: u16 = 0xFFFF;
 /// `OwnerBar.skill` of an empty bar slot.
 pub const NO_SKILL: u16 = 0xFFFF;
+/// `mode u8 · pending u8 · points i16 · channel, cooldown, quiet u32 · duel u16 · phase u8 ·
+/// duel end u32`.
+const PVP_BYTES: usize = 23;
+/// `OwnerPvp.pending` when no switch is on its channel.
+pub const NO_MODE: u8 = 0xFF;
+/// `OwnerPvp.duel_with` outside a duel.
+pub const NO_DUEL: u16 = 0xFFFF;
+
+/// The avatar's own PK state (§15). Every `*_end` is the tick a timer ends on, 0 when it is
+/// not running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerPvp {
+    /// `PkMode` as a number.
+    pub mode: u8,
+    /// The mode the Peace channel leads to, or [`NO_MODE`].
+    pub pending: u8,
+    pub points: i16,
+    pub channel_end: u32,
+    /// The cooldown between combat modes.
+    pub cooldown_end: u32,
+    /// Until then Peace is refused (aggressor flag, or a recent PvP action).
+    pub quiet_end: u32,
+    /// The wire id of the other duellist (or the invited avatar), or [`NO_DUEL`].
+    pub duel_with: u16,
+    /// 0 none, 1 invited them, 2 countdown, 3 fight.
+    pub duel_phase: u8,
+    /// End of the invite or the countdown.
+    pub duel_end: u32,
+}
+
+impl Default for OwnerPvp {
+    fn default() -> Self {
+        Self {
+            mode: 0,
+            pending: NO_MODE,
+            points: 0,
+            channel_end: 0,
+            cooldown_end: 0,
+            quiet_end: 0,
+            duel_with: NO_DUEL,
+            duel_phase: 0,
+            duel_end: 0,
+        }
+    }
+}
+
+impl OwnerPvp {
+    fn fill(w: &ZoneWorld, slot: u16, tick: u32, dt: f32) -> Self {
+        let Some(s) = w.pvp(slot) else {
+            return Self::default();
+        };
+        // A timer loses exactly `dt` a tick, so the nearest whole tick is stable (rounding up
+        // would flicker on the float error and resend the section).
+        let end = |left: f32| {
+            let ticks = if dt > 0.0 {
+                (left.max(0.0) / dt + 0.5) as u32
+            } else {
+                0
+            };
+            if ticks == 0 { 0 } else { tick + ticks }
+        };
+        let quiet = if s.mode == PkMode::Peace {
+            0.0
+        } else {
+            s.aggressor.max(PEACE_IDLE_S - s.idle)
+        };
+        let duel_phase = match s.duel.phase {
+            DuelPhase::None => 0,
+            DuelPhase::Invited => 1,
+            DuelPhase::Countdown => 2,
+            DuelPhase::Fight => 3,
+        };
+        Self {
+            mode: s.mode as u8,
+            pending: s.pending.map_or(NO_MODE, |m| m as u8),
+            points: w.pk_points(slot),
+            channel_end: if s.pending.is_some() {
+                end(s.channel)
+            } else {
+                0
+            },
+            cooldown_end: end(s.cooldown),
+            quiet_end: end(quiet),
+            duel_with: if duel_phase == 0 {
+                NO_DUEL
+            } else {
+                avatar_wire(s.duel.with)
+            },
+            duel_phase,
+            duel_end: if duel_phase == 1 || duel_phase == 2 {
+                end(s.duel.t)
+            } else {
+                0
+            },
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OwnerStatus {
@@ -93,6 +194,7 @@ pub struct OwnerState {
     /// Bit `i`: the `QUESTS` section carries slot `i`. `fill` sets every used slot (a full
     /// send); [`OwnerState::diff_quests`] narrows it to the slots that changed.
     pub quest_send: u32,
+    pub pvp: OwnerPvp,
 }
 
 impl Default for OwnerState {
@@ -119,6 +221,7 @@ impl Default for OwnerState {
             status_len: 0,
             quests: [OwnerQuest::default(); QUEST_SLOTS],
             quest_send: 0,
+            pvp: OwnerPvp::default(),
         }
     }
 }
@@ -177,6 +280,7 @@ impl OwnerState {
             *o = OwnerStatus::default();
         }
         self.status_len = n as u8;
+        self.pvp = OwnerPvp::fill(w, slot, tick, dt);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -241,6 +345,9 @@ impl OwnerState {
         if self.quests != old.quests {
             m |= owner_sections::QUESTS;
         }
+        if self.pvp != old.pvp {
+            m |= owner_sections::PVP;
+        }
         m
     }
 
@@ -259,6 +366,9 @@ impl OwnerState {
         let quests = self.quest_send & ((1u32 << QUEST_SLOTS) - 1);
         if sections & owner_sections::QUESTS != 0 {
             need += 1 + quests.count_ones() as usize * QUEST_BYTES;
+        }
+        if sections & owner_sections::PVP != 0 {
+            need += PVP_BYTES;
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -317,6 +427,18 @@ impl OwnerState {
                     c.u16(v);
                 }
             }
+        }
+        if sections & owner_sections::PVP != 0 {
+            let p = &self.pvp;
+            c.u8(p.mode);
+            c.u8(p.pending);
+            c.u16(p.points as u16);
+            c.u32(p.channel_end);
+            c.u32(p.cooldown_end);
+            c.u32(p.quiet_end);
+            c.u16(p.duel_with);
+            c.u8(p.duel_phase);
+            c.u32(p.duel_end);
         }
         Ok(c.at)
     }
@@ -400,6 +522,19 @@ impl OwnerState {
                 }
                 s.quests[i] = q;
             }
+        }
+        if sections & owner_sections::PVP != 0 {
+            s.pvp = OwnerPvp {
+                mode: r.u8()?,
+                pending: r.u8()?,
+                points: r.u16()? as i16,
+                channel_end: r.u32()?,
+                cooldown_end: r.u32()?,
+                quiet_end: r.u32()?,
+                duel_with: r.u16()?,
+                duel_phase: r.u8()?,
+                duel_end: r.u32()?,
+            };
         }
         if r.at != msg.len() {
             return Err(DecodeError::BadLength);

@@ -28,10 +28,25 @@
 - **Clerk and mailbox NPCs.** Generated towns have no market clerk: the site stash NPC stands in, as the warden
   stands in for the sage (P17). Content `market_clerk` and `stash` NPCs both serve.
 - **Wire.** `ActionOp::Market` and `ActionOp::MailTake` are appended after P27's `Pvp`, and `OpResult` codes
-  `BadPrice`…`NoMail` after P27's `Outlaw`, so no earlier code moves; `ZONE_WIRE_FINGERPRINT` moves to …0004. The
+  `BadPrice`…`NoMail` after P27's `Outlaw`, so no earlier code moves; `ZONE_WIRE_FINGERPRINT` moves to …0005 (P30 took …0004). The
   client UI is P29: the web locales already carry its text keys (en, vi).
 - **Outlaws at the clerk** (left open by P27): the clerk and the mailbox refuse `pvp::outlaw` (≥ 3 points) with
   `OpResult::Outlaw`, wherever they stand.
+
+## MMO phase P30: PK and social UI
+
+- **The social HUD polls.** `GET /v1/mmo/characters/{id}/social` every 5 s and after each action carries party, guild,
+  invites and the mail count. Forwarding invite and mail notices over the zone socket needs a new wire message and a
+  node path for a list the REST API already owns; the cost is up to 5 s before an invite shows.
+- **No decline call.** "Not now" hides an invite on that client; it expires on the server.
+- **PK timers travel as end ticks** in a new `OwnerState` section (`PVP`), so the wire only changes when a timer starts
+  or stops. The client estimates the current tick from the last owner state and its own clock.
+- **Whispers need an id.** The client learns ids from chat and party lines and asks `/mmo/social/lookup/{name}` for
+  the rest; `ChatSend` keeps its character-id target.
+- **World tab sends on the zone channel**, since clients may not post on `World`.
+- **PK name plates are their own pooled nodes** (`avatar-plates.ts`, class `.np.pc`): the vendored `Plates` draws the
+  reference's actor type, and zone avatars are not actors. Same markup and sheet, plus colour rules in `mmo.css`.
+- **Party health bars show members in sight only**, matched by name against the entities the client already holds.
 
 ## MMO phase P23: world events, event instances, boss phases, saved world state
 

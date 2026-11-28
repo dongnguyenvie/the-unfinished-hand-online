@@ -1,0 +1,128 @@
+// Name plates over players, in their PK name colour (mmo.md §15): white, orange (aggressor), red (red name) or dark
+// red (both). Same markup and classes as the pencil HUD's `.np` plates (features/world/plates.ts), one pooled node per
+// entity slot, so a frame only writes a transform; text and classes are written when they change.
+import type { PencilEntity, PencilView, ScreenPoint } from '@repo/renderer-three/pencil';
+
+import { t } from '../../shared/i18n';
+import { nameColourKey } from './pk';
+
+const AGGRESSOR = 1 << 6;
+const RED_NAME = 1 << 5;
+const PARTY = 1 << 8;
+const RANGE = 40;
+
+interface PlateNode {
+  el: HTMLDivElement;
+  name: HTMLElement;
+  sub: HTMLElement;
+  fill: HTMLElement;
+  bar: HTMLElement;
+  shownName: string;
+  flags: number;
+  level: number;
+  hp: number;
+  /** The frame that last showed it; -1 while hidden. */
+  frame: number;
+}
+
+export class AvatarPlates {
+  private readonly nodes: (PlateNode | undefined)[] = [];
+  private readonly live: PlateNode[] = [];
+  private readonly at: ScreenPoint = { x: 0, y: 0, w: 0 };
+  private frame = 0;
+
+  constructor(
+    private readonly view: PencilView,
+    private readonly root: HTMLElement,
+  ) {}
+
+  begin(): void {
+    this.frame++;
+  }
+
+  /** Places the plate of one avatar. `flags` are its zone flags. */
+  show(
+    slot: number,
+    e: PencilEntity,
+    name: string,
+    level: number,
+    hpFrac: number,
+    flags: number,
+    own: boolean,
+    playerX: number,
+    playerZ: number,
+  ): void {
+    const colour = flags & (AGGRESSOR | RED_NAME);
+    // Our own plate only shows once our name has a colour.
+    if (!name || e.dead || (own && colour === 0)) return;
+    const dx = e.x - playerX;
+    const dz = e.z - playerZ;
+    if (dx * dx + dz * dz > RANGE * RANGE) return;
+    const s = this.at;
+    if (!this.view.project(e.x, e.y + e.height * e.scale + 0.25 + e.lift, e.z, s)) return;
+    if (s.x < -0.1 || s.x > 1.1 || s.y < -0.1 || s.y > 1.1) return;
+    const n = this.nodes[slot] ?? this.build(slot);
+    if (n.frame < 0) n.el.style.visibility = '';
+    n.frame = this.frame;
+    if (n.shownName !== name) {
+      n.shownName = name;
+      n.name.textContent = name;
+    }
+    const look = flags & (AGGRESSOR | RED_NAME | PARTY);
+    if (n.flags !== look) {
+      n.flags = look;
+      const red = (look & RED_NAME) !== 0;
+      const orange = (look & AGGRESSOR) !== 0;
+      let cls = 'np pc';
+      if (red && orange) cls += ' pk-outlaw';
+      else if (red) cls += ' pk-red';
+      else if (orange) cls += ' pk-orange';
+      if ((look & PARTY) !== 0) cls += ' party';
+      n.el.className = cls;
+      const key = nameColourKey(look);
+      n.el.title = key ? t(key) : '';
+    }
+    if (n.level !== level) {
+      n.level = level;
+      n.sub.textContent = t('hud.plateLevel', { level });
+    }
+    const hp = Math.round(hpFrac * 100);
+    if (n.hp !== hp) {
+      n.hp = hp;
+      n.bar.style.display = hp < 100 ? '' : 'none';
+      n.fill.style.transform = `scaleX(${(hp / 100).toFixed(2)})`;
+    }
+    const size = this.view.renderer.size;
+    n.el.style.transform = `translate(${(s.x * size.cssW).toFixed(1)}px, ${(s.y * size.cssH).toFixed(1)}px) translate(-50%, -100%)`;
+  }
+
+  /** Hides the plates this frame did not place. */
+  end(): void {
+    for (let i = 0; i < this.live.length; i++) {
+      const n = this.live[i] as PlateNode;
+      if (n.frame >= 0 && n.frame !== this.frame) {
+        n.frame = -1;
+        n.el.style.visibility = 'hidden';
+      }
+    }
+  }
+
+  dispose(): void {
+    for (const n of this.live) n.el.remove();
+    this.live.length = 0;
+    this.nodes.length = 0;
+  }
+
+  private build(slot: number): PlateNode {
+    const el = this.root.appendChild(document.createElement('div'));
+    const name = el.appendChild(document.createElement('span'));
+    const sub = el.appendChild(document.createElement('small'));
+    const bar = el.appendChild(document.createElement('span'));
+    bar.className = 'mini';
+    const fill = bar.appendChild(document.createElement('i'));
+    const n: PlateNode = { el, name, sub, fill, bar, shownName: '', flags: -1, level: -1, hp: -1, frame: -1 };
+    this.nodes[slot] = n;
+    this.live.push(n);
+    return n;
+  }
+}

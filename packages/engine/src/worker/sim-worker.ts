@@ -94,6 +94,7 @@ async function init(msg: Extract<ToWorker, { t: 'init' }>): Promise<void> {
     onOwner: (words) => scope.postMessage({ t: 'zone-owner', words }),
     onEvents: (words, count) => scope.postMessage({ t: 'zone-events', words, count }),
     onInfo: (id, words) => scope.postMessage({ t: 'zone-info', id, words }),
+    onChat: (line) => scope.postMessage({ t: 'zone-chat', line }),
   });
   simRunner = runner;
   const m = runner.module;
