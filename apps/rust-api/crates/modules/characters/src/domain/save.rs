@@ -109,7 +109,8 @@ fn range(ok: bool, what: &'static str) -> Result<(), SaveError> {
 }
 
 fn check_item(it: &ItemDto) -> Result<(), SaveError> {
-    range(fits_i64(it.uid) && it.uid != 0, "item uid")?;
+    // Every u64 is a uid of some block (24 + 40 bits); bigint keeps all 64 bits (P26).
+    range(it.uid != 0, "item uid")?;
     range(it.rarity <= RARITY_MAX, "item rarity")?;
     range(it.quality <= QUALITY_MAX, "item quality")?;
     range(it.upgrade <= UPGRADE_MAX, "item upgrade")?;
@@ -259,9 +260,6 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
         }
         range(fits_i16(u64::from(q.stage)), "quest stage")?;
         range(i32::try_from(q.completions).is_ok(), "quest completions")?;
-    }
-    for e in &save.ledger {
-        range(e.item_uid.is_none_or(fits_i64), "ledger item uid")?;
     }
     if save
         .pk_kills

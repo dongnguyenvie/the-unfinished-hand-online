@@ -9,9 +9,9 @@ use rb_game_host::{
     SocialTopic,
 };
 use rb_game_ticket::mmo::{
-    CHAT_LOG_JOB, ChatBusDto, GmTeleportDto, KICK_REPLACED, MailNoticeDto, TerritoryDto,
-    WORLD_CHANNEL, faction_channel, gm_channel, guild_channel, kick_channel, mail_channel,
-    mute_key, party_channel, whisper_channel, zone_chat_channel,
+    CHAT_LOG_JOB, ChatBusDto, GmTeleportDto, KICK_REPLACED, KICK_SEASON_ENDED, MailNoticeDto,
+    TerritoryDto, WORLD_CHANNEL, faction_channel, gm_channel, guild_channel, kick_channel,
+    mail_channel, mute_key, party_channel, whisper_channel, zone_chat_channel,
 };
 use rb_infra_cache::Cache;
 use rb_infra_pubsub::{PubSub, Subscription};
@@ -93,12 +93,14 @@ struct InviteNotice {
     invite_id: String,
 }
 
-/// `KickNotice` (a ban).
+/// `KickNotice`: a ban, or the end of the character's season (P26, `season_ended`).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct KickNotice {
     #[allow(dead_code)]
     character_id: String,
+    #[serde(default)]
+    reason: String,
 }
 
 /// Decodes one payload of `topic`.
@@ -111,6 +113,11 @@ pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
                 };
             }
             match serde_json::from_slice::<KickNotice>(payload) {
+                // The season is over: not a sanction. Its characters wait out of the world for
+                // the merge, which the next `/enter` reports (`SEASON_ENDED`).
+                Ok(k) if k.reason == KICK_SEASON_ENDED => SocialEvent::Kick {
+                    reason: KickReason::MatchEnded,
+                },
                 Ok(_) => SocialEvent::Kick {
                     reason: KickReason::Banned,
                 },
@@ -345,6 +352,15 @@ mod tests {
             ),
             SocialEvent::Kick {
                 reason: KickReason::Banned
+            }
+        );
+        assert_eq!(
+            decode(
+                &SocialTopic::Kick("c".into()),
+                br#"{"characterId":"c","reason":"season_ended"}"#
+            ),
+            SocialEvent::Kick {
+                reason: KickReason::MatchEnded
             }
         );
     }

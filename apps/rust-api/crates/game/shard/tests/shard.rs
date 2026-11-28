@@ -357,6 +357,63 @@ fn a_panicking_room_is_isolated() {
     assert_eq!(panics, 1);
 }
 
+/// Takes every frame but a kick, which it panics on.
+struct NoKicks;
+
+impl Outbox for NoKicks {
+    fn try_send(&mut self, frame: Bytes) -> Result<(), OutboxError> {
+        assert!(
+            peek_tag(&frame) != Ok(MsgTag::Kick),
+            "injected panic on a kick"
+        );
+        Ok(())
+    }
+}
+
+#[test]
+fn a_panic_in_a_join_fails_that_room_alone() {
+    let (mut rig, etx, pipe) = Rig::new(1024);
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let start = rig.clock.now_us() + 20_000;
+    let a = rig.room(1, start, Box::new(NoKicks));
+    let (pb, _) = rig.probe(1, &log);
+    let b = rig.room(2, start + 8_000, Box::new(pb));
+    let h = spawn_shard(cfg(8), rig.clock, etx, pipe).unwrap();
+    h.ctl.send(ShardCtl::Adopt(a)).unwrap();
+    h.ctl.send(ShardCtl::Adopt(b)).unwrap();
+    let frames = || log.lock().unwrap().len();
+    wait_for("room b ticking", || frames() > 5);
+    // A new session on room a's slot kicks the one there.
+    let (tx, input) = rtrb::RingBuffer::new(8);
+    rig.producers.push(tx);
+    h.ctl
+        .send(ShardCtl::Join {
+            match_id: MatchId([1; 16]),
+            req: JoinRequest {
+                slot: 0,
+                session: SessionId(99),
+                user_id: [1; 16],
+                resume_tick: None,
+                input,
+                outbox: Box::new(NoKicks),
+            },
+        })
+        .unwrap();
+    wait_for("room a to be removed", || {
+        h.rooms.load(Ordering::Relaxed) == 1
+    });
+    let at_panic = frames();
+    wait_for("room b to keep ticking", || frames() > at_panic + 25);
+    h.ctl.send(ShardCtl::Shutdown).unwrap();
+    h.thread.join().unwrap();
+    let effects = rig.drain_effects();
+    assert!(effects.iter().any(
+        |e| matches!(e, Effect::RoomFailed { match_id, .. } if *match_id == MatchId([1; 16]))
+    ));
+    let panics: u64 = rig.metrics().iter().map(|c| c.panics).sum();
+    assert_eq!(panics, 1);
+}
+
 #[test]
 fn effects_wait_in_the_retry_array_while_the_queue_is_full() {
     let (mut rig, etx, pipe) = Rig::new(2);

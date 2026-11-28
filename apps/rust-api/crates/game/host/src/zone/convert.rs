@@ -12,8 +12,9 @@ use std::collections::BTreeMap;
 use rb_game_room::zone::{AvatarRecord, PkRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
     self, BondDto, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
-    LedgerEntryDto, LedgerKind, LoadoutDto, MailClaimDto, MailDto, MarketOpDto, PetEntryDto,
-    PetsDto, PkKillDto, Place, RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto,
+    LedgerEntryDto, LedgerKind, LoadoutDto, MAIL_TITLE_REF, MailClaimDto, MailDto, MarketOpDto,
+    PetEntryDto, PetsDto, PkKillDto, Place, RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey,
+    ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::BaseSlot;
@@ -34,7 +35,7 @@ use rb_sim_world::rpg::stats::{Attributes, LEVEL_CAP};
 use rb_sim_world::rpg::tree::{BAR_SIZE, NodeSource, Tree, TreeAllocation, build_tree};
 use rb_sim_world::zone::systems::crafting::{CodexBitset, CraftOp, CraftProgress, FlagBitset};
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
-use rb_sim_world::zone::systems::mail::{MAIL_ITEMS, MailDelivery, Mailbox};
+use rb_sim_world::zone::systems::mail::{MAIL_ITEMS, MailDelivery, Mailbox, NO_TITLE};
 use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketKind};
 use rb_sim_world::zone::systems::pets::{BOND_CAP, Bond, PetOrder, PetSave};
 use rb_sim_world::zone::systems::progression::{self, LOADOUTS, Loadout};
@@ -646,12 +647,24 @@ pub(crate) fn mail_delivery_of(m: &MailDto, db: &ContentDb) -> Option<MailDelive
         id,
         kind: m.kind,
         gold: u32::try_from(m.gold).ok()?,
+        title: mail_title(m, db),
         ..MailDelivery::EMPTY
     };
     for (k, it) in m.items.iter().enumerate() {
         d.items[k] = Some(item_of(it, db)?);
     }
     Some(d)
+}
+
+/// The title a mail grants (`ref` `title:<key>`, season rewards, P26); a key the content no
+/// longer has grants nothing.
+fn mail_title(m: &MailDto, db: &ContentDb) -> u16 {
+    m.reference
+        .as_deref()
+        .and_then(|r| r.strip_prefix(MAIL_TITLE_REF))
+        .and_then(|k| db.titles.find(k))
+        .and_then(|i| u16::try_from(i).ok())
+        .unwrap_or(NO_TITLE)
 }
 
 /// The mailbox of the unclaimed mail at entry, oldest first; what does not fit waits.

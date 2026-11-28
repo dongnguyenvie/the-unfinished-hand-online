@@ -57,6 +57,7 @@ pub enum Kind {
     WorldTier,
     KeyAffix,
     Boss,
+    Season,
     /// A tamer companion (`content/pets.json`).
     Pet,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
@@ -65,7 +66,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 45] = [
+    pub const TABLES: [Kind; 46] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -110,6 +111,7 @@ impl Kind {
         Kind::WorldTier,
         Kind::KeyAffix,
         Kind::Boss,
+        Kind::Season,
         Kind::Pet,
     ];
 
@@ -160,6 +162,7 @@ impl Kind {
             Kind::WorldTier => "world_tier",
             Kind::KeyAffix => "key_affix",
             Kind::Boss => "boss",
+            Kind::Season => "season",
             Kind::Pet => "pet",
             Kind::Local => "local",
         }
@@ -277,6 +280,7 @@ content_id!(SpotId(u16) = Kind::Spot);
 content_id!(WorldTierId(u16) = Kind::WorldTier);
 content_id!(KeyAffixId(u16) = Kind::KeyAffix);
 content_id!(BossId(u16) = Kind::Boss);
+content_id!(SeasonId(u16) = Kind::Season);
 content_id!(
     /// A tamer companion kind (`content/pets.json`).
     PetId(u16) = Kind::Pet

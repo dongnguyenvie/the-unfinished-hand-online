@@ -39,6 +39,10 @@ pub const MARKET_EXPIRY_JOB: &str = "characters.market-expiry";
 /// Job and schedule of the anti-cheat review (§16.4, P31).
 pub const HOURLY_REVIEW_JOB: &str = "characters.hourly-review";
 
+/// Job and schedule of the season end (§14.5, P26): ladder freeze and rewards, the merge into
+/// the eternal realm, the house cup close.
+pub const SEASON_MERGE_JOB: &str = "season.merge";
+
 /// Job and schedule of the economy rollup (`economy_daily`, hourly).
 pub const ECONOMY_DAILY_JOB: &str = "characters.economy-daily";
 
@@ -270,6 +274,27 @@ impl Module for CharactersModule {
             &serde_json::json!({}),
         )?;
         let cases = self.cases.clone();
+        jobs.register_typed(
+            SEASON_MERGE_JOB,
+            HandlerOptions::default(),
+            move |_payload: serde_json::Value, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .merge_seasons()
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        jobs.schedule(
+            SEASON_MERGE_JOB,
+            "*/5 * * * *",
+            SEASON_MERGE_JOB,
+            &serde_json::json!({}),
+        )?;
+        let cases = self.cases.clone();
         rb_infra_events::listen(jobs, outbox, NAME, PURGED, move |p: Purged, _delivery| {
             let cases = cases.clone();
             async move {
@@ -322,6 +347,7 @@ mod tests {
         assert!(names.contains(FLAG_JOB), "{names}");
         assert!(names.contains(RIFT_RESULT_JOB), "{names}");
         assert!(names.contains(HOURLY_REVIEW_JOB), "{names}");
+        assert!(names.contains(SEASON_MERGE_JOB), "{names}");
         assert!(names.contains("characters.on-users-purged"), "{names}");
     }
 }
