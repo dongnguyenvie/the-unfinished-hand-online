@@ -38,6 +38,63 @@ pub struct MatchSpecDto {
     #[serde(default)]
     pub bots: u8,
     pub created_unix_ms: u64,
+    /// A zone instance (mmo.md §6.4): the zone the room runs. Absent for a match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<ZoneSpecDto>,
+}
+
+/// What a node needs to build a zone room, beside the mode and seed of [`MatchSpecDto`]
+/// (`zone_instances` row, mmo.md §5.2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneSpecDto {
+    /// `ow:<zx>:<zz>`, `dg:<site>:<n>`, … (§5.1).
+    pub zone_key: String,
+    pub realm: u16,
+    /// World tier 1..=4 (§14.1).
+    pub tier: u8,
+    /// 1.. per `(zone_key, realm, tier)`.
+    pub channel: u16,
+    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 5 rift, 6 boss.
+    pub kind: u8,
+    /// The terrain seed (`MMO_WORLD_SEED`, §5.1); the same for every zone.
+    pub world_seed: i32,
+}
+
+/// `game:zone:<instance_id>`: a zone room's load, written by the node every [`HEARTBEAT_S`]
+/// (TTL [`SERVER_TTL_S`]) and read by placement (mmo.md §6.4).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneInstanceDto {
+    pub players: u32,
+    /// The node's hard cap.
+    pub capacity: u32,
+    /// Placement fills up to this.
+    pub soft_cap: u32,
+    /// False while closing or draining.
+    pub accepting: bool,
+    pub step_p99_us: u32,
+    pub updated_unix_ms: u64,
+}
+
+/// `game:zone:<id>`.
+pub const ZONE_KEY_PREFIX: &str = "game:zone:";
+/// `game:zone:<id>:pending`: the API's `incr` count of tickets not yet connected.
+pub const ZONE_PENDING_TTL_S: u64 = 10;
+/// `game:zone:new:<zone_key>:<realm>:<tier>`: the API's `incr` right to create an instance.
+pub const ZONE_NEW_TTL_S: u64 = 5;
+/// `game:zone:<id>:skip:<character>`: placement skips an instance that rejected the character
+/// as full (§6.4 point 3).
+pub const ZONE_SKIP_TTL_S: u64 = 10;
+
+pub fn zone_key(instance_id: &str) -> String {
+    format!("{ZONE_KEY_PREFIX}{instance_id}")
+}
+
+pub fn zone_pending_key(instance_id: &str) -> String {
+    format!("{ZONE_KEY_PREFIX}{instance_id}:pending")
+}
+
+pub fn zone_new_key(zone_key: &str, realm: u16, tier: u8) -> String {
+    format!("{ZONE_KEY_PREFIX}new:{zone_key}:{realm}:{tier}")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

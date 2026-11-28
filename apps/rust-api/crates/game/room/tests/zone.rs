@@ -1,0 +1,402 @@
+//! `ZoneRoom` (mmo.md §6.2, §4.4, MMO P9): join, periodic and leave saves with their seq, the
+//! reconnect grace, lease fencing, empty close, drain, and no allocation per tick.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::{Arc, Mutex, OnceLock};
+
+use allocation_counter::measure;
+use bytes::Bytes;
+use rb_game_room::zone::{
+    AvatarRecord, EntryPoint, Retired, SaveReason, ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom,
+    ZoneRoomConfig, ZoneStatus,
+};
+use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind, SessionId};
+use rb_sim_content::ids::ClassId;
+use rb_sim_content::{Content, ContentDb};
+use rb_sim_netcode::{Inbound, InputFrame, InputPacket, MatchId, NetMode, TickTimeline};
+use rb_sim_rng::Pcg32;
+use rb_sim_world::WorldConfig;
+use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::zone::ZoneConfig;
+use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+
+static MODE: ModeSpec = ModeSpec {
+    id: 5,
+    name: "zone",
+    kind: RoomKind::Zone,
+    net: NetMode::StateSync,
+    world: WorldConfig {
+        seed: 0,
+        tick_hz: 20,
+        deco_count: 0,
+        projectile_cap: 256,
+        bot_mask: 0,
+        connected_mask: 0,
+    },
+    slots: 3,
+    match_ticks: 0,
+    byte_budget: 800,
+    view_radius_cells: 8,
+    open: false,
+};
+
+fn db() -> &'static ContentDb {
+    static CONTENT: OnceLock<Content> = OnceLock::new();
+    &CONTENT
+        .get_or_init(|| {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../../content/gen/content.bin"
+            );
+            let bytes = std::fs::read(path)
+                .expect("content/gen/content.bin missing; run `pnpm generate:content` first");
+            Content::decode(&bytes).expect("valid content.bin")
+        })
+        .db
+}
+
+fn terrain() -> ZoneTerrain {
+    static T: OnceLock<ZoneTerrain> = OnceLock::new();
+    T.get_or_init(|| {
+        ZoneTerrain::generate_overworld_rect(DEFAULT_WORLD_SEED, 0, 0, -128, -128, 256, 256)
+    })
+    .clone()
+}
+
+/// A walkable point near the origin.
+fn spawn() -> (f32, f32) {
+    let t = terrain();
+    for r in 0..200 {
+        for k in 0..8 {
+            let x = (k as f32 - 4.0) * r as f32 * 0.5;
+            let z = r as f32 * 0.5;
+            if (-3..=3).all(|i| (-3..=3).all(|j| t.is_walkable(x + i as f32, z + j as f32))) {
+                return (x, z);
+            }
+        }
+    }
+    panic!("no open ground");
+}
+
+fn room(save_every: u32, grace: u32, empty_close: u32) -> ZoneRoom {
+    let mut cfg = ZoneRoomConfig::new(
+        MatchId([1; 16]),
+        &MODE,
+        ZoneConfig {
+            max_avatars: 8,
+            ..ZoneConfig::overworld(7)
+        },
+        terrain(),
+    );
+    cfg.save_every_ticks = save_every;
+    cfg.reconnect_grace_ticks = grace;
+    cfg.empty_close_ticks = empty_close;
+    cfg.state.epoch = 4;
+    ZoneRoom::new(cfg, db(), Arc::new(TickTimeline::new(0, 20))).unwrap()
+}
+
+fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
+    let cid = ClassId(db().classes.find("warrior").unwrap_or(0) as u16);
+    let mut rng = Pcg32::new(u64::from(id), 1);
+    let mut uid = 1;
+    let (x, z) = spawn();
+    Box::new(AvatarRecord {
+        character_id: [id; 16],
+        user_id: [id + 100; 16],
+        epoch,
+        sheet: CharacterSheet::new_starter(db(), cid, &mut rng, &mut uid),
+        xp: 7,
+        x,
+        z,
+        hp: 0.0,
+        resource: -1.0,
+        played_s: 100,
+        kills: 0,
+        deaths: 0,
+        party: 0,
+    })
+}
+
+#[derive(Clone, Default)]
+struct Out(Arc<Mutex<Vec<Bytes>>>);
+
+impl Outbox for Out {
+    fn try_send(&mut self, frame: Bytes) -> Result<(), OutboxError> {
+        self.0.lock().unwrap().push(frame);
+        Ok(())
+    }
+}
+
+fn join(id: u8, epoch: u64, session: u64) -> (ZoneJoin, rtrb::Producer<Inbound>, Out) {
+    let (tx, rx) = rtrb::RingBuffer::new(64);
+    let out = Out::default();
+    let j = ZoneJoin {
+        session: SessionId(session),
+        character: record(id, epoch),
+        epoch,
+        entry: EntryPoint::Saved,
+        input: rx,
+        outbox: Box::new(out.clone()),
+    };
+    (j, tx, out)
+}
+
+fn stick(x: i16) -> Inbound {
+    let mut frames = [InputFrame::default(); 8];
+    frames[0].move_x = x;
+    Inbound::Input(InputPacket {
+        newest_tick: 0,
+        ack_tick: 0,
+        count: 1,
+        frames,
+        recv_us: 0,
+    })
+}
+
+/// Steps `n` ticks and returns every effect, filling a record for each save.
+fn run(r: &mut ZoneRoom, n: u32) -> Vec<(ZoneEffect, Option<AvatarRecord>)> {
+    let mut out = Vec::new();
+    for _ in 0..n {
+        r.step(0, 1_000);
+        r.publish();
+        drain_effects(r, &mut out);
+    }
+    out
+}
+
+fn drain_effects(r: &mut ZoneRoom, out: &mut Vec<(ZoneEffect, Option<AvatarRecord>)>) {
+    while let Some(e) = r.peek_effect().copied() {
+        let rec = match e {
+            ZoneEffect::Save(t) => {
+                let mut rec = *record(0, 0);
+                assert!(r.write_save(&t, &mut rec));
+                Some(rec)
+            }
+            _ => None,
+        };
+        r.effect_sent();
+        out.push((e, rec));
+    }
+}
+
+fn saves(es: &[(ZoneEffect, Option<AvatarRecord>)]) -> Vec<(SaveReason, u64, AvatarRecord)> {
+    es.iter()
+        .filter_map(|(e, r)| match e {
+            ZoneEffect::Save(t) => Some((t.reason, t.seq, r.unwrap())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_zone_room_needs_a_zone_mode() {
+    let mut mode = Box::new(MODE);
+    mode.kind = RoomKind::Match;
+    let cfg = ZoneRoomConfig::new(
+        MatchId([1; 16]),
+        Box::leak(mode),
+        ZoneConfig::overworld(1),
+        terrain(),
+    );
+    assert!(ZoneRoom::new(cfg, db(), Arc::new(TickTimeline::new(0, 20))).is_err());
+}
+
+#[test]
+fn join_play_and_periodic_saves_carry_the_epoch_and_a_rising_seq() {
+    let mut r = room(10, 200, 0);
+    let (j, mut tx, _out) = join(1, 9, 1);
+    let start = (j.character.x, j.character.z);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    assert_eq!(r.players(), 1);
+    for _ in 0..30 {
+        tx.push(stick(i16::MAX)).unwrap();
+    }
+    let es = run(&mut r, 30);
+    assert!(matches!(es[0].0, ZoneEffect::Entered { epoch: 9, .. }));
+    let s = saves(&es);
+    assert!(s.len() >= 2, "{s:?}");
+    for (k, (reason, seq, rec)) in s.iter().enumerate() {
+        assert_eq!(*reason, SaveReason::Periodic);
+        assert_eq!(*seq, k as u64 + 1);
+        assert_eq!(rec.epoch, 9);
+        assert_eq!(rec.character_id, [1; 16]);
+        assert!(rec.hp > 0.0, "full at load");
+    }
+    let last = s.last().unwrap().2;
+    assert!(
+        last.x > start.0 + 1.0,
+        "moved right: {} → {}",
+        start.0,
+        last.x
+    );
+    assert_eq!(last.xp, 7, "the loaded xp is restored");
+}
+
+#[test]
+fn a_leave_saves_after_the_grace_and_frees_the_slot() {
+    let mut r = room(1000, 5, 0);
+    let (j, _tx, _out) = join(2, 3, 7);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    run(&mut r, 2);
+    r.leave(SessionId(7));
+    // Inside the grace the avatar is still in the world.
+    let es = run(&mut r, 3);
+    assert!(saves(&es).is_empty());
+    assert_eq!(r.players(), 1);
+    assert_eq!(r.connected(), 0);
+    let es = run(&mut r, 3);
+    let s = saves(&es);
+    assert_eq!(s.len(), 1);
+    assert_eq!((s[0].0, s[0].1), (SaveReason::Leave, 1));
+    assert!(
+        es.iter()
+            .any(|(e, _)| matches!(e, ZoneEffect::Left { epoch: 3, .. }))
+    );
+    assert_eq!(r.players(), 0);
+    // The session and the record come back to be freed on the side runtime.
+    let mut kinds = (0, 0);
+    while let Some(x) = r.retired() {
+        match x {
+            Retired::Session(_) => kinds.0 += 1,
+            Retired::Record(_) => kinds.1 += 1,
+        }
+    }
+    assert_eq!(kinds, (1, 1));
+    // The slot is free again.
+    let (j, _tx, _out) = join(3, 1, 8);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+}
+
+#[test]
+fn a_reconnect_with_the_same_lease_takes_the_avatar_back() {
+    let mut r = room(1000, 50, 0);
+    let (j, _tx, _out) = join(4, 2, 1);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    run(&mut r, 3);
+    r.leave(SessionId(1));
+    run(&mut r, 10);
+    let (j, _tx2, _out2) = join(4, 2, 2);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    assert_eq!(r.connected(), 1);
+    let es = run(&mut r, 60);
+    assert!(saves(&es).is_empty(), "no leave save after a reconnect");
+    assert_eq!(r.players(), 1);
+}
+
+#[test]
+fn leases_fence_joins() {
+    let mut r = room(1000, 50, 0);
+    let (j, _tx, old_out) = join(5, 4, 1);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    // An older lease is stale.
+    let (j, _tx2, _o) = join(5, 3, 2);
+    assert_eq!(
+        r.join(j).err().map(|(e, _)| e),
+        Some(ZoneJoinError::Duplicate)
+    );
+    // A newer lease replaces the avatar; the old session is kicked.
+    let (j, _tx3, _o3) = join(5, 5, 3);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    assert_eq!(r.players(), 1);
+    assert_eq!(old_out.0.lock().unwrap().len(), 1, "a Kick frame");
+    let es = run(&mut r, 1);
+    assert!(
+        es.iter()
+            .any(|(e, _)| matches!(e, ZoneEffect::Left { epoch: 4, .. }))
+    );
+    assert!(
+        es.iter()
+            .any(|(e, _)| matches!(e, ZoneEffect::Entered { epoch: 5, .. }))
+    );
+}
+
+#[test]
+fn the_hard_cap_rejects_full() {
+    let mut r = room(1000, 50, 0);
+    let mut keep = Vec::new();
+    for id in 0..3 {
+        let (j, tx, o) = join(10 + id, 1, u64::from(id));
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        keep.push((tx, o));
+    }
+    let (j, _tx, _o) = join(20, 1, 99);
+    let (e, back) = r.join(j).err().unwrap();
+    assert_eq!(e, ZoneJoinError::Full);
+    assert_eq!(
+        back.character.character_id, [20; 16],
+        "the join comes back whole"
+    );
+}
+
+#[test]
+fn an_empty_room_saves_its_state_and_closes() {
+    let mut r = room(1000, 2, 20);
+    let (j, _tx, _out) = join(6, 1, 1);
+    r.join(j).map_err(|(e, _)| e).unwrap();
+    run(&mut r, 2);
+    r.leave(SessionId(1));
+    let es = run(&mut r, 30);
+    assert_eq!(r.status(), ZoneStatus::Closed);
+    let n = es.len();
+    assert!(matches!(
+        es[n - 2].0,
+        ZoneEffect::ZoneStateSave { seq: 1, state } if state.epoch == 4
+    ));
+    assert!(matches!(es[n - 1].0, ZoneEffect::Closed));
+    let (j, _tx, _out) = join(6, 1, 2);
+    assert_eq!(r.join(j).err().map(|(e, _)| e), Some(ZoneJoinError::Closed));
+}
+
+#[test]
+fn abort_drains_every_avatar() {
+    let mut r = room(1000, 50, 0);
+    let mut keep = Vec::new();
+    for id in 0..2 {
+        let (j, tx, o) = join(30 + id, 1, u64::from(id));
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        keep.push((tx, o));
+    }
+    run(&mut r, 3);
+    r.abort();
+    let mut es = Vec::new();
+    drain_effects(&mut r, &mut es);
+    let s = saves(&es);
+    assert_eq!(s.len(), 2);
+    assert!(s.iter().all(|(reason, _, _)| *reason == SaveReason::Drain));
+    assert!(matches!(es.last().unwrap().0, ZoneEffect::Closed));
+    for (_, o) in &keep {
+        assert_eq!(o.0.lock().unwrap().len(), 1, "a ServerShutdown kick");
+    }
+}
+
+#[test]
+fn a_full_channel_steps_without_allocating() {
+    let mut r = room(5, 3, 0);
+    let mut keep = Vec::new();
+    for id in 0..3 {
+        let (j, tx, o) = join(40 + id, 1, u64::from(id));
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        keep.push((tx, o));
+    }
+    let mut pooled = *record(0, 0);
+    let mut step = |r: &mut ZoneRoom, n: u32| {
+        for _ in 0..n {
+            r.step(0, 1);
+            r.publish();
+            while let Some(e) = r.peek_effect().copied() {
+                if let ZoneEffect::Save(t) = e {
+                    r.write_save(&t, &mut pooled);
+                }
+                r.effect_sent();
+            }
+        }
+    };
+    step(&mut r, 40);
+    for (tx, _) in keep.iter_mut() {
+        for _ in 0..20 {
+            let _ = tx.push(stick(1000));
+        }
+    }
+    let info = measure(|| step(&mut r, 40));
+    assert_eq!(info.count_total, 0, "{info:?}");
+}

@@ -20,14 +20,23 @@ pub struct Counters {
     pub panics: u64,
     pub kicks: u64,
     pub arena_grew: u64,
+    /// Zone saves handed to the side runtime (mmo.md §4.4).
+    pub zone_saves: u64,
+    /// Saves that waited a loop for a pooled record (`zone_save_deferred_total`).
+    pub zone_save_deferred: u64,
     /// Gauges, set at the swap.
     pub rooms: u32,
     pub players: u32,
+    /// Of `rooms`, the zone rooms.
+    pub zone_rooms: u32,
 }
 
 pub struct ShardMetrics {
     pub shard: u16,
+    /// Match rooms (`game_room_step_us{kind="match"}`).
     pub step_us: Histogram<u32>,
+    /// Zone rooms (`game_room_step_us{kind="zone"}`, mmo.md M1).
+    pub zone_step_us: Histogram<u32>,
     pub publish_us: Histogram<u32>,
     pub lateness_us: Histogram<u32>,
     pub busy_ratio_pct: Histogram<u32>,
@@ -50,6 +59,7 @@ impl ShardMetrics {
         Self {
             shard,
             step_us: hist(1_000_000),
+            zone_step_us: hist(1_000_000),
             publish_us: hist(1_000_000),
             lateness_us: hist(1_000_000),
             busy_ratio_pct: hist(100),
@@ -60,6 +70,7 @@ impl ShardMetrics {
     /// Clears values (the consumer does this before sending the set back).
     pub fn reset(&mut self) {
         self.step_us.reset();
+        self.zone_step_us.reset();
         self.publish_us.reset();
         self.lateness_us.reset();
         self.busy_ratio_pct.reset();

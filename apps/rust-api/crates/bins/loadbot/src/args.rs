@@ -46,6 +46,9 @@ pub struct Scenario {
     pub bots_per_room: u8,
 }
 
+/// The zone modes (mmo.md §6.1: 5 `zone`, 6 `dungeon`, 7 `raid`, 11 `rift`) have no scenario
+/// yet: a zone bot needs the zone wire protocol (phase P10) and enters through `/v1/mmo/enter`;
+/// the zone load scenario is phase T2.
 const SCENARIOS: [Scenario; 4] = [
     Scenario {
         name: "arena8",

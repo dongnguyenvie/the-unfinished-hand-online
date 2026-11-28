@@ -12,6 +12,7 @@ use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
 use rb_game_room::{
     JoinRequest, ModeSpec, Outbox, OutboxError, Room, RoomConfig, RoomDefaults, RoomEffect,
+    RoomKind,
 };
 use rb_game_shard::{
     Effect, MetricsPipe, ShardConfig, ShardCtl, ShardMetrics, TickClock, build_shard, spawn_shard,
@@ -24,6 +25,7 @@ use rb_sim_world::WorldConfig;
 static ARENA8: ModeSpec = ModeSpec {
     id: 1,
     name: "arena8",
+    kind: RoomKind::Match,
     net: NetMode::Relay,
     world: WorldConfig {
         seed: 0,

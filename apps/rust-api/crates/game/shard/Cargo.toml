@@ -19,3 +19,5 @@ bytes = { workspace = true }
 rtrb = { workspace = true }
 rb_sim_world = { path = "../../sim/world" }
 rb_sim_contract = { path = "../../sim/contract" }
+rb_sim_content = { path = "../../sim/content" }
+rb_sim_rng = { path = "../../sim/rng" }

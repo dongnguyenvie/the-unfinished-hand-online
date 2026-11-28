@@ -1,7 +1,8 @@
 use ed25519_dalek::{Signature, VerifyingKey};
 
 use crate::claims::{
-    HEADER, JoinClaims, SIG_LEN, TICKET_MAX, TICKET_VERSION, TicketBody, signed_message,
+    HEADER, JoinClaims, KIND_MATCH, KIND_ZONE, SIG_LEN, TICKET_MAX, TICKET_VERSION,
+    TICKET_VERSION_V2, TicketBody, TicketBodyV2, ZoneClaims, signed_message,
 };
 
 /// Trusted keys per node (rotation).
@@ -50,10 +51,11 @@ impl TicketVerifier {
     }
 
     /// Order: length/version → kid → signature (`verify_strict`) → body → server id → expiry.
+    /// Versions 1 (match) and 2 (kind, character, lease epoch; mmo.md M12) are accepted.
     pub fn verify(&self, ticket: &[u8], now_unix_ms: u64) -> Result<JoinClaims, TicketError> {
         if ticket.len() < HEADER + SIG_LEN
             || ticket.len() > TICKET_MAX
-            || ticket[0] != TICKET_VERSION
+            || (ticket[0] != TICKET_VERSION && ticket[0] != TICKET_VERSION_V2)
         {
             return Err(TicketError::Malformed);
         }
@@ -74,18 +76,43 @@ impl TicketVerifier {
         let msg = signed_message(&ticket[..HEADER], body, &mut buf);
         key.verify_strict(msg, &Signature::from_bytes(&sig))
             .map_err(|_| TicketError::BadSignature)?;
-        let b: TicketBody<'_> = postcard::from_bytes(body).map_err(|_| TicketError::Malformed)?;
-        if b.server_id != self.server_id {
+        let (claims, server_id) = if ticket[0] == TICKET_VERSION {
+            let b: TicketBody<'_> =
+                postcard::from_bytes(body).map_err(|_| TicketError::Malformed)?;
+            let c = JoinClaims {
+                match_id: b.match_id,
+                user_id: b.user_id,
+                slot: b.slot,
+                exp_unix_ms: b.exp_unix_ms,
+                zone: None,
+            };
+            (c, b.server_id)
+        } else {
+            let b: TicketBodyV2<'_> =
+                postcard::from_bytes(body).map_err(|_| TicketError::Malformed)?;
+            let zone = match b.kind {
+                KIND_MATCH => None,
+                KIND_ZONE => Some(ZoneClaims {
+                    character_id: b.character_id,
+                    lease_epoch: b.lease_epoch,
+                }),
+                _ => return Err(TicketError::Malformed),
+            };
+            let c = JoinClaims {
+                match_id: b.match_id,
+                user_id: b.user_id,
+                slot: b.slot,
+                exp_unix_ms: b.exp_unix_ms,
+                zone,
+            };
+            (c, b.server_id)
+        };
+        if server_id != self.server_id {
             return Err(TicketError::WrongServer);
         }
-        if now_unix_ms >= b.exp_unix_ms {
+        if now_unix_ms >= claims.exp_unix_ms {
             return Err(TicketError::Expired);
         }
-        Ok(JoinClaims {
-            match_id: b.match_id,
-            user_id: b.user_id,
-            slot: b.slot,
-            exp_unix_ms: b.exp_unix_ms,
-        })
+        Ok(claims)
     }
 }

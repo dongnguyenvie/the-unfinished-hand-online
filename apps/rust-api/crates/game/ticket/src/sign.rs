@@ -1,8 +1,8 @@
 use ed25519_dalek::{Signer, SigningKey};
 
 use crate::claims::{
-    HEADER, JoinClaims, SERVER_ID_MAX, SIG_LEN, TICKET_MAX, TICKET_VERSION, TicketBody,
-    signed_message,
+    HEADER, JoinClaims, KIND_ZONE, SERVER_ID_MAX, SIG_LEN, TICKET_MAX, TICKET_VERSION,
+    TICKET_VERSION_V2, TicketBody, TicketBodyV2, signed_message,
 };
 
 pub struct TicketSigner {
@@ -27,25 +27,46 @@ impl TicketSigner {
     }
 
     /// The ticket bytes (≤ 256). `server_id` longer than 32 bytes is cut at a char boundary.
+    /// A match ticket (`zone: None`) is version 1, byte for byte as before; a zone ticket is
+    /// version 2 (mmo.md M12).
     pub fn sign(&self, c: &JoinClaims, server_id: &str, nonce: u64) -> Vec<u8> {
         let mut cut = server_id.len().min(SERVER_ID_MAX);
         while !server_id.is_char_boundary(cut) {
             cut -= 1;
         }
-        let body = TicketBody {
-            match_id: c.match_id,
-            user_id: c.user_id,
-            slot: c.slot,
-            server_id: &server_id[..cut],
-            exp_unix_ms: c.exp_unix_ms,
-            nonce,
-        };
+        let server_id = &server_id[..cut];
         let mut out = vec![0u8; TICKET_MAX];
-        // The largest body (32-byte id, max varints) is about 90 bytes: it always fits.
-        let body_len = postcard::to_slice(&body, &mut out[HEADER..TICKET_MAX - SIG_LEN])
-            .map(|b| b.len())
-            .unwrap_or(0);
-        out[0] = TICKET_VERSION;
+        // The largest v2 body (32-byte id, max varints) is about 120 bytes: it always fits.
+        let room = &mut out[HEADER..TICKET_MAX - SIG_LEN];
+        let (version, written) = match c.zone {
+            None => {
+                let body = TicketBody {
+                    match_id: c.match_id,
+                    user_id: c.user_id,
+                    slot: c.slot,
+                    server_id,
+                    exp_unix_ms: c.exp_unix_ms,
+                    nonce,
+                };
+                (TICKET_VERSION, postcard::to_slice(&body, room).map(|b| b.len()))
+            }
+            Some(z) => {
+                let body = TicketBodyV2 {
+                    match_id: c.match_id,
+                    user_id: c.user_id,
+                    slot: c.slot,
+                    server_id,
+                    exp_unix_ms: c.exp_unix_ms,
+                    nonce,
+                    kind: KIND_ZONE,
+                    character_id: z.character_id,
+                    lease_epoch: z.lease_epoch,
+                };
+                (TICKET_VERSION_V2, postcard::to_slice(&body, room).map(|b| b.len()))
+            }
+        };
+        let body_len = written.unwrap_or(0);
+        out[0] = version;
         out[1] = self.kid;
         out[2..4].copy_from_slice(&(body_len as u16).to_le_bytes());
         let mut buf = [0u8; TICKET_MAX];

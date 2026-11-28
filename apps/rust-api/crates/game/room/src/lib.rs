@@ -13,10 +13,11 @@ mod player;
 mod relay_mode;
 mod room;
 mod sync_mode;
+pub mod zone;
 
 pub use applied::AppliedRing;
 pub use arena::FrameArena;
-pub use config::{ModeSpec, RoomConfig, RoomDefaults};
+pub use config::{ModeSpec, RoomConfig, RoomDefaults, RoomKind};
 pub use effect::{MatchResult, RoomEffect};
 pub use jitter::{InputBuffer, LeadWindow};
 pub use outbox::{Outbox, OutboxError};

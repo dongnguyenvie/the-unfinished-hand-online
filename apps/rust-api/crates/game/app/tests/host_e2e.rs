@@ -140,6 +140,7 @@ impl Node {
             user_id,
             slot,
             exp_unix_ms: exp,
+            zone: None,
         };
         self.signer
             .sign(&claims, server, u64::from(room) << 8 | u64::from(slot))

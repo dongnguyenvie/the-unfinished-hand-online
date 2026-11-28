@@ -6,17 +6,20 @@ mod ctl;
 mod effect;
 mod metrics;
 mod run;
+mod slot;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 use std::thread::JoinHandle;
 
-use crossbeam_channel::Sender;
+use crossbeam_channel::{Receiver, Sender};
+use rb_game_room::zone::AvatarRecord;
 
 pub use clock::{TickClock, sleep_until};
 pub use ctl::ShardCtl;
 pub use effect::Effect;
 pub use metrics::{Counters, MetricsPipe, ShardMetrics};
+pub use slot::RoomSlot;
 
 /// Default `spin_us`: how long the shard spins before each tick deadline instead of sleeping.
 /// macOS coalesces timers, so a 250 µs spin left tick lateness p99 near 1 ms (budget 100 µs) even at
@@ -33,7 +36,20 @@ pub struct ShardConfig {
     pub metrics_period_ms: u32,
     /// Pin / timerslack / FIFO priority, from `bins/game`.
     pub on_thread_start: Option<Box<dyn FnOnce(u16) + Send>>,
+    /// The empty side of the save pool (mmo.md §4.4); `None` = no zone saves leave this shard.
+    pub saves: Option<SavePipe>,
 }
+
+/// The save pool (mmo.md §4.4): the host fills `empty` with `SAVE_POOL` boxed records once and
+/// sends each one back after it queued the save. A shard takes one per save it forwards; with
+/// none left the save waits a loop (`zone_save_deferred_total`).
+#[derive(Clone)]
+pub struct SavePipe {
+    pub empty: Receiver<Box<AvatarRecord>>,
+}
+
+/// Records in the save pool (mmo.md §4.4).
+pub const SAVE_POOL: usize = 256;
 
 impl ShardConfig {
     pub fn new(index: u16) -> Self {
@@ -45,6 +61,7 @@ impl ShardConfig {
             ctl_batch: 64,
             metrics_period_ms: 1000,
             on_thread_start: None,
+            saves: None,
         }
     }
 }

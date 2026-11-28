@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 rb_sim_contract = { path = "../../sim/contract" }
+rb_sim_content = { path = "../../sim/content" }
 rb_sim_world = { path = "../../sim/world" }
 rb_sim_netcode = { path = "../../sim/netcode" }
 bytes = { workspace = true }
@@ -20,6 +21,7 @@ thiserror = { workspace = true }
 allocation-counter = { workspace = true }
 criterion = { workspace = true }
 rb_sim_contract = { path = "../../sim/contract" }
+rb_sim_rng = { path = "../../sim/rng" }
 
 [[bench]]
 name = "room"
