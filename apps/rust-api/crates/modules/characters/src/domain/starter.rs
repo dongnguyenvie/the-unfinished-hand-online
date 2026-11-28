@@ -158,6 +158,8 @@ pub fn starter_items(c: &StarterClass, uids: &[u64]) -> Vec<ItemDto> {
             durability_max: STARTER_DURABILITY,
             bound: true,
             source: ItemSource::Starter,
+            power_roll: None,
+            rare_name: None,
         })
         .collect()
 }

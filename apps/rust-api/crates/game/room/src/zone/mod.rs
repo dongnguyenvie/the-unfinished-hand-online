@@ -9,7 +9,7 @@ mod room;
 
 pub use config::{ZoneRoomConfig, ZoneStateRecord};
 pub use record::{
-    AvatarRecord, EntryPoint, Retired, SaveReason, SaveTicket, SocialCtl, ZoneEffect, ZoneJoin,
-    ZoneJoinError,
+    AvatarRecord, EntryPoint, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl,
+    TradeTicket, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
 pub use room::{ZoneRoom, ZoneStatus};

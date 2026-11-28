@@ -102,11 +102,17 @@ impl HostAdmission {
                 return Err(RejectCode::Internal);
             }
         };
+        let route = self.route(id).await?;
+        if !route.zone {
+            return Err(RejectCode::BadTicket);
+        }
+        let zone_key = h.zones.zone_key(id);
         let base = dto.clone();
         let content = z.content;
+        let here = zone_key.clone();
         let record = h
             .side
-            .spawn(async move { record_of(&base, content).map(Box::new) })
+            .spawn(async move { record_of(&base, content, here.as_deref()).map(Box::new) })
             .await
             .map_err(|_| RejectCode::Internal)?
             .map_err(|e| {
@@ -119,11 +125,7 @@ impl HostAdmission {
         {
             return Err(RejectCode::BadTicket);
         }
-        let route = self.route(id).await?;
-        if !route.zone {
-            return Err(RejectCode::BadTicket);
-        }
-        let entry = if h.zones.zone_key(id).as_deref() == Some(dto.state.zone_key.as_str()) {
+        let entry = if zone_key.as_deref() == Some(dto.state.zone_key.as_str()) {
             EntryPoint::Saved
         } else {
             // Saved in another zone (a transfer the API placed here): the zone's centre until

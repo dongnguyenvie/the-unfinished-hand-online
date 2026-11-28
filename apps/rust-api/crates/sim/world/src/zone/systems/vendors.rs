@@ -313,6 +313,21 @@ impl Goods {
         self.buy_back.get(i as usize).and_then(Option::as_ref)
     }
 
+    /// The stock day and the per-NPC bought bits of that day (saved, so a rejoin does not
+    /// restock what was bought).
+    pub fn stock_marks(&self) -> (u32, &[u8; MAX_NPCS]) {
+        (self.stock_day, &self.sold)
+    }
+
+    /// Restores [`Self::stock_marks`] from a save; missing NPCs stay unbought.
+    pub fn set_stock_marks(&mut self, day: u32, sold: &[u8]) {
+        self.stock_day = day;
+        self.sold = [0; MAX_NPCS];
+        for (d, s) in self.sold.iter_mut().zip(sold) {
+            *d = *s;
+        }
+    }
+
     fn push_buy_back(&mut self, item: ItemInstance) {
         for k in (1..BUY_BACK).rev() {
             self.buy_back[k] = self.buy_back[k - 1];

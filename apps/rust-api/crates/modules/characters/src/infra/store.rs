@@ -30,7 +30,8 @@ const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold
      lease_epoch, save_seq, created_at, updated_at, deleted_at";
 
 const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
-     unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source";
+     unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source, \
+     power_roll, rare_name";
 
 #[derive(sqlx::FromRow)]
 struct CharacterDbRow {
@@ -164,6 +165,8 @@ struct ItemDbRow {
     durability_max: i16,
     bound: bool,
     source: i16,
+    power_roll: Option<i32>,
+    rare_name: Option<Vec<i16>>,
 }
 
 fn decode_err(what: &str, v: i16) -> DbError {
@@ -196,6 +199,11 @@ impl TryFrom<ItemDbRow> for ItemDto {
             bound: r.bound,
             source: ItemSource::from_code(r.source)
                 .ok_or_else(|| decode_err("source", r.source))?,
+            power_roll: r.power_roll.and_then(|v| u16::try_from(v).ok()),
+            rare_name: r
+                .rare_name
+                .filter(|v| v.len() == 2)
+                .map(|v| [u16_of(v[0]), u16_of(v[1])]),
         })
     }
 }
@@ -227,21 +235,24 @@ fn item_json(owner_kind: OwnerKind, owner_id: Uuid, it: &ItemDto) -> Value {
         "durability_max": it.durability_max,
         "bound": it.bound,
         "source": it.source.code(),
+        "power_roll": it.power_roll,
+        "rare_name": it.rare_name,
     })
 }
 
 const ITEM_RECORD: &str = "r(uid bigint, owner_kind smallint, owner_id uuid, place smallint, \
      slot smallint, base text, rarity smallint, ilvl smallint, quality smallint, affixes jsonb, \
      aspect jsonb, unique_id text, set_id text, class text, sockets jsonb, upgrade smallint, \
-     durability smallint, durability_max smallint, bound boolean, source smallint)";
+     durability smallint, durability_max smallint, bound boolean, source smallint, \
+     power_roll integer, rare_name smallint[])";
 
 const ITEM_SELECT: &str = "r.uid, $1, r.owner_kind, r.owner_id, r.place, r.slot, r.base, \
      r.rarity, r.ilvl, r.quality, r.affixes, r.aspect, r.unique_id, r.set_id, r.class, r.sockets, \
-     r.upgrade, r.durability, r.durability_max, r.bound, r.source";
+     r.upgrade, r.durability, r.durability_max, r.bound, r.source, r.power_roll, r.rare_name";
 
 const ITEM_INSERT: &str = "INSERT INTO items AS i (uid, realm, owner_kind, owner_id, place, \
      slot, base, rarity, ilvl, quality, affixes, aspect, unique_id, set_id, class, sockets, \
-     upgrade, durability, durability_max, bound, source)";
+     upgrade, durability, durability_max, bound, source, power_roll, rare_name)";
 
 fn ms_time(ms: u64) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_millis(i64_of(ms))
@@ -581,7 +592,8 @@ impl CharacterStore for PgStore {
              unique_id = EXCLUDED.unique_id, set_id = EXCLUDED.set_id, class = EXCLUDED.class, \
              sockets = EXCLUDED.sockets, upgrade = EXCLUDED.upgrade, \
              durability = EXCLUDED.durability, durability_max = EXCLUDED.durability_max, \
-             bound = EXCLUDED.bound \
+             bound = EXCLUDED.bound, \
+             power_roll = EXCLUDED.power_roll, rare_name = EXCLUDED.rare_name \
              WHERE i.realm = EXCLUDED.realm AND ((i.owner_kind = 0 AND i.owner_id = $3) \
              OR (i.owner_kind = 1 AND i.owner_id = $4) \
              OR (i.uid = ANY($5) AND i.owner_kind IN (0, 1) AND NOT i.bound)) \

@@ -31,6 +31,8 @@ pub struct SaveCounters {
     pub applied: AtomicU64,
     pub stale: AtomicU64,
     pub rejected: AtomicU64,
+    /// Saves retried because their trade save was not applied yet (P20).
+    pub waiting: AtomicU64,
 }
 
 impl SaveCounters {

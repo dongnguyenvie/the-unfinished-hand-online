@@ -9,7 +9,7 @@ use rb_game_room::zone::{
     AvatarRecord, SaveReason, SaveTicket, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
 use rb_game_shard::Effect;
-use rb_game_ticket::mmo::{CharacterSaveDto, HAND_TTL_S, ONLINE_TTL_S};
+use rb_game_ticket::mmo::{CharacterSaveDto, CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S};
 use rb_sim_netcode::{MatchId, Reject, RejectCode, encode_control};
 
 use super::admit::ZONE_FULL;
@@ -117,8 +117,38 @@ fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<Avatar
         host.return_record(rec);
         return;
     };
-    let dto = save_of(&base, &rec, &t, z.content, (host.providers.unix_ms)());
+    let zone_key = host.zones.zone_key(instance);
+    let partner = t
+        .trade
+        .and_then(|tr| host.zones.base_in(&tr.partner, instance));
+    let dto = save_of(
+        &base,
+        &rec,
+        &t,
+        z.content,
+        (host.providers.unix_ms)(),
+        zone_key.as_deref(),
+        partner.as_deref(),
+    );
     host.return_record(rec);
+    if let Some(tr) = t.trade {
+        // A trade commit: both halves go out as one `characters.save-pair` job (§16.2).
+        let Some((a, b)) = host.zones.pair_half(tr.id, dto) else {
+            return;
+        };
+        let pair = CharacterSavePairDto {
+            trade_id: tr.id,
+            a,
+            b,
+        };
+        host.zones.save_started();
+        let h = host.clone();
+        tokio::spawn(async move {
+            retry("save-pair", &pair.a, || z.saves.save_pair(&pair)).await;
+            h.zones.save_done();
+        });
+        return;
+    }
     let handoff = matches!(t.reason, SaveReason::Leave | SaveReason::Drain);
     host.zones.save_started();
     let h = host.clone();

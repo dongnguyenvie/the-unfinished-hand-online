@@ -7,7 +7,7 @@ use bytes::Bytes;
 use rb_game_room::MatchResult;
 use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
-use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto};
+use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, CharacterSavePairDto};
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{MatchId, RejectCode};
 
@@ -105,10 +105,13 @@ pub trait CharacterSource: Send + Sync {
     ) -> Result<Option<CharacterDto>, PortError>;
 }
 
-/// The `characters.save` job (§4.4): at-least-once, fenced by epoch and seq in the worker.
+/// The `characters.save` and `characters.save-pair` jobs (§4.4): at-least-once, fenced by
+/// epoch and seq in the worker.
 #[async_trait::async_trait]
 pub trait SaveSink: Send + Sync {
     async fn save(&self, save: &CharacterSaveDto) -> Result<(), PortError>;
+    /// A trade commit (§16.2): both saves in one job, applied in one transaction.
+    async fn save_pair(&self, pair: &CharacterSavePairDto) -> Result<(), PortError>;
 }
 
 /// `mmo:hand:<id>` (§4.4, M18): the last save of a character that left, read by the next
