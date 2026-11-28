@@ -3,9 +3,9 @@
 use rb_sim_math::{PI, atan2, sin_cos};
 use rb_sim_rng::hash01;
 
-use super::ROAD_L;
 use super::biomes::BiomeId;
 use super::props::PropId;
+use super::{ROAD_L, ZONE_SIZE};
 
 pub const MAX_SITE_STRUCTURES: usize = 20;
 /// Where a town's tier statue (west) and rift obelisk (east) stand, from its centre: inside the
@@ -445,6 +445,14 @@ fn dry(natural: f32) -> bool {
     natural > 1.6 && natural < 15.0
 }
 
+/// A zone spans `[k * 1024 - 512, k * 1024 + 512)`: a coordinate on its low edge moves [`EDGE_INSET`] inward,
+/// past the gate band ([`GATE_INSET`](crate::zone::systems::zones::GATE_INSET)) and the door's reach.
+fn edge_inset(v: f32) -> f32 {
+    const EDGE_INSET: f32 = 24.0;
+    let m = (v + 512.0).rem_euclid(ZONE_SIZE as f32);
+    if m < 1.0 { v + EDGE_INSET } else { v }
+}
+
 pub fn build_site_at(i: i32, j: i32, seed: i32, natural: f32, biome: BiomeId) -> Option<Site> {
     let x = (i as f32) * ROAD_L;
     let z = (j as f32) * ROAD_L;
@@ -483,6 +491,13 @@ pub fn build_site_at(i: i32, j: i32, seed: i32, natural: f32, biome: BiomeId) ->
         picked?
     } else {
         return None;
+    };
+
+    // A dungeon door on a zone edge would sit under the gate to the next zone: step it inside.
+    let (x, z) = if kind == SiteKind::Dungeon {
+        (edge_inset(x), edge_inset(z))
+    } else {
+        (x, z)
     };
 
     let (root_idx, end_idx) = place_name_parts(i, j, seed);
