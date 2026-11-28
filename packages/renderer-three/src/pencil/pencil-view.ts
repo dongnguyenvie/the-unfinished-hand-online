@@ -393,8 +393,14 @@ export class PencilView {
       d[o + 20] = c[2][0];
       d[o + 21] = c[2][1];
       d[o + 22] = c[2][2];
+      // The humanoid's `eSpare` (humanoid.js): gear + 8 face + 64 outfit + 16384 hair style + 131072 cloak.
+      // A `gear_item` figure's is its rarity class.
+      const worn = e.kind === 'player' ? e.outfit : 0;
+      const dressed = e.kind === 'player' || e.kind === 'npc';
       d[o + 23] =
-        e.archetype === 'gear_item' ? e.gear : (e.kind === 'player' ? e.gear + 64 * e.outfit : 0) + 8 * e.face;
+        e.archetype === 'gear_item'
+          ? e.gear
+          : (dressed ? e.gear + 64 * worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
       if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
         // Insertion into the distance-sorted list.
         let j = casters++;

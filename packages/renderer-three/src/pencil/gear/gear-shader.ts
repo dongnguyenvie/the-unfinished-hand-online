@@ -130,7 +130,8 @@ vec3 gTint[7], gSide, gFlat;
 bool outfitHas(int slot) { return gOutfit > 0 && gRow[slot] >= 0; }
 
 void outfitLoad() {
-  gOutfit = int(floor(eSpare / 64.0 + 0.001));
+  // Eight bits of eSpare: the humanoid keeps its hair and cloak above them (pencil-view.ts).
+  gOutfit = int(mod(floor((eSpare + 0.5) / 64.0), 256.0));
   for (int i = 0; i < 7; i++) {
     gRow[i] = -1;
     if (gOutfit == 0) continue;

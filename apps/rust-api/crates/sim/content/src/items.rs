@@ -86,6 +86,7 @@ closed!(
         Wand,
         Quill,
         Chalkstick,
+        Pinion,
         Shortbow,
         Longbow,
         Recurve,
@@ -98,6 +99,7 @@ closed!(
         Palette,
         Orb,
         Inkpot,
+        Inkwell,
         Sketchbook,
         Quiver,
         Tube,
@@ -260,9 +262,6 @@ pub const MAX_ITEM_SETS: usize = 16;
 
 /// Item base and unique rows an avatar's appearance word can name (9 bits).
 pub const MAX_APPEARANCE_ROWS: usize = 512;
-
-/// Rows of `looks.json`: an avatar's tunic and hair travel as one byte each.
-pub const MAX_LOOKS: usize = 256;
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -561,14 +560,53 @@ pub struct TagDef {
     pub key: String,
 }
 
-closed!(LookKind { Tunic, Hair });
+closed!(LookKind {
+    Tunic,
+    Hair,
+    Face,
+    HairStyle,
+    Cloak
+});
 
-/// A character-creator pencil (the reference's `TUNICS` and `HAIRS`).
+/// A character-creator choice: a tunic or hair pencil (the reference's `TUNICS` and `HAIRS`),
+/// a face, a hair style or a cloak.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LookDef {
     #[serde(rename = "id")]
     pub key: String,
     pub kind: LookKind,
+    /// The pencil of a tunic, hair or cloak; unused by faces and hair styles.
+    #[serde(default)]
     pub rgb: Rgb,
+    /// The renderer's variant: the face (`0..=FACE_SHAPE_MAX`), the hair style
+    /// (`0..=HAIR_STYLE_MAX`) or the cloak cut (`1..=CLOAK_SHAPE_MAX`).
+    #[serde(default)]
+    pub shape: u8,
+    /// A house cosmetic: the house's members wear it, and creation does not offer it.
+    #[serde(default)]
+    pub house: Option<HouseId>,
+}
+
+/// Rows of `looks.json`: a look id is one byte of the packed look word, and a cloak travels as
+/// `id + 1` (0 = none), so the last byte value stays free.
+pub const MAX_LOOKS: usize = 255;
+pub const FACE_SHAPE_MAX: u8 = 5;
+pub const HAIR_STYLE_MAX: u8 = 7;
+pub const CLOAK_SHAPE_MAX: u8 = 4;
+
+/// An avatar's look word: tunic `LookId` (bits 0..8), hair `LookId` (8..16), cloak `LookId + 1`
+/// (16..24, 0 = none), face shape (24..27) and hair style shape (27..30). On the wire the low half
+/// is the low half of `EntityInfo.look`, bits 16..24 are `rank` and the rest is `affix_mask`
+/// (`rb_sim_netcode` `zone/info.rs`); the web client unpacks them (`mmo-looks.ts`).
+pub const fn pack_look(tunic: u16, hair: u16, cloak: Option<u16>, face: u8, hair_style: u8) -> u32 {
+    let cloak = match cloak {
+        Some(id) => (id as u32 + 1) & 0xFF,
+        None => 0,
+    };
+    (tunic as u32 & 0xFF)
+        | (hair as u32 & 0xFF) << 8
+        | cloak << 16
+        | (face as u32 & 0x7) << 24
+        | (hair_style as u32 & 0x7) << 27
 }

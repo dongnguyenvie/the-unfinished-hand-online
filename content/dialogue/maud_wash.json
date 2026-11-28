@@ -1,0 +1,63 @@
+[
+  {
+    "id": "maud_wash",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "maud_wash"
+        },
+        "text": "dlg.maud_wash.hello",
+        "choices": [
+          {
+            "text": "dlg.maud_wash.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.maud_wash.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "maud_wash"
+        },
+        "text": "dlg.maud_wash.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "maud_wash"
+        },
+        "text": "dlg.maud_wash.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -68,7 +68,7 @@ pub struct AvatarRecord {
     /// The display name, UTF-8, `name_len` bytes cut on a char boundary (`EntityInfo`).
     pub name: [u8; NAME_MAX],
     pub name_len: u8,
-    /// Tunic and hair `LookId`s: `tunic | hair << 8` (`EntityInfo.look`).
+    /// The look word (`rb_sim_content::items::pack_look`).
     pub look: u32,
     /// Crafting unlocks and aspect codex (`ZoneWorld::craft_progress`).
     pub craft: CraftProgress,

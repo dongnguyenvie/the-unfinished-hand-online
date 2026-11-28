@@ -45,9 +45,10 @@ impl From<CharactersError> for AppError {
                 AppError::new(422, codes::UNKNOWN_CLASS, "unknown or locked class")
                     .with_details([FieldError::new("body.class", "unknown or locked class")])
             }
-            CharactersError::UnknownLook => {
-                AppError::validation([FieldError::new("body.look", "unknown tunic or hair")])
-            }
+            CharactersError::UnknownLook => AppError::validation([FieldError::new(
+                "body.look",
+                "unknown look: tunic, hair, face, hair style or cloak",
+            )]),
             CharactersError::Limit => AppError::conflict(
                 codes::CHARACTER_LIMIT,
                 "the account has the most characters it may have",
