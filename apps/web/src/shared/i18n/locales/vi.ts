@@ -36,6 +36,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   // API errors (the server's own detail stays as it sends it)
   'error.what.signIn': 'Đăng nhập',
   'error.what.matchmaking': 'Ghép trận',
+  'error.what.zones': 'Vào vùng',
   'error.signInDisabled': 'Đăng nhập: máy chủ này chưa bật đăng nhập bằng email.',
   'error.tooMany': '{what}: thử quá nhiều lần, hãy đợi vài phút.',
   'error.requestFailed': 'yêu cầu thất bại',
@@ -132,4 +133,11 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'place.crypt': 'Hầm mộ {name}',
   'place.caves': 'Hang động {name}',
   'place.hollow': 'Hang {name}',
+  'zone.refused.level': 'Cần đạt cấp {level} để đi lối này.',
+  'zone.refused.chapter': 'Hoàn thành chương {chapter} để mở lối này.',
+  'zone.refused.notAttuned': 'Bạn chưa kết nối đá dẫn đường ở nơi đó.',
+  'zone.refused.noWaystone': 'Hãy đứng cạnh một đá dẫn đường để dịch chuyển.',
+  'zone.refused.edge': 'Thế giới kết thúc ở đây.',
+  'zone.travel.going': 'Đang di chuyển…',
+  'zone.travel.back': 'Lối đi đã đóng. Bạn trở về chỗ cũ.',
 };

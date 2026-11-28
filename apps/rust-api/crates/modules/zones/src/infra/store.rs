@@ -20,16 +20,18 @@ impl InstanceStore for PgInstances {
         zone_key: &str,
         realm: u16,
         tier: u8,
+        owner: Option<Uuid>,
     ) -> Result<Vec<InstanceRow>, DbError> {
         let mut g = conn.acquire().await?;
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT id, channel, kind, server_id, server_url, seed, created_at FROM zone_instances \
              WHERE status = 0 AND zone_key = $1 AND realm = $2 AND tier = $3 \
-             ORDER BY channel LIMIT 64",
+             AND owner_party IS NOT DISTINCT FROM $4 ORDER BY channel LIMIT 64",
         )
         .bind(zone_key)
         .bind(realm as i16)
         .bind(i16::from(tier))
+        .bind(owner)
         .fetch_all(&mut *g)
         .await
         .map_err(DbError::from_sqlx)?;
@@ -53,7 +55,8 @@ impl InstanceStore for PgInstances {
         let mut g = conn.acquire().await?;
         sqlx::query(
             "INSERT INTO zone_instances (id, zone_key, realm, tier, channel, kind, server_id, \
-             server_url, seed, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0)",
+             server_url, seed, owner_party, status) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0)",
         )
         .bind(i.id)
         .bind(i.zone_key)
@@ -64,6 +67,7 @@ impl InstanceStore for PgInstances {
         .bind(i.server_id)
         .bind(i.server_url)
         .bind(i.seed as i64)
+        .bind(i.owner)
         .execute(&mut *g)
         .await
         .map_err(DbError::from_sqlx)?;

@@ -143,7 +143,8 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Tonic
         | K::Blast
         | K::Pickup
-        | K::Meditation => {
+        | K::Meditation
+        | K::TransferOut => {
             w.actor = avatar(e.actor);
             Scope::Interest(w.actor, w.other)
         }
@@ -168,7 +169,8 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Found
         | K::Boon
         | K::Recovered
-        | K::MasteryUp => {
+        | K::MasteryUp
+        | K::TransferRefused => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
         }

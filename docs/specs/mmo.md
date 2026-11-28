@@ -605,6 +605,12 @@ client          zone A node (room + side)                 API (rb_mod_zones)    
   places it back from the handoff record. No item or gold can be lost: the handoff record is the newest state and
   the epoch fence blocks every older write.
 
+- Built (P12): the room snapshots the avatar and leaves the world in the same step, then sends a `Handoff` save
+  carrying the transfer; the host writes `mmo:hand`, clears presence and writes the token, then answers the room
+  `Ready` (send `ZoneTransfer`, retire the session) or `Failed` (kick). The token is single use (`GETDEL`); a
+  pending trade save (P20) answers 409 and the token is kept for a retry. Dungeon doors and waystone jumps use the
+  same path with entry `Door { site }` or `Waystone`. See `docs/decisions.md` (P12).
+
 ### 7.3 Same node
 
 When B is on the same node the flow is identical (new session). An in-process move is a later optimisation.
@@ -613,7 +619,8 @@ When B is on the same node the flow is identical (new session). An in-process mo
 
 SIGTERM on a node: `draining = true`; for each zone room the host sends `TransferOut { target: same zone_key,
 any channel elsewhere }` to every avatar, a few per tick, then closes the room. Players see a channel change.
-Arena matches drain as in server.md.
+Arena matches drain as in server.md. Built (P12): `DRAIN_PER_TICK` avatars per tick get a channel transfer with entry `Saved` and
+`skip_instance` set to the draining instance, so placement picks another channel.
 
 ---
 

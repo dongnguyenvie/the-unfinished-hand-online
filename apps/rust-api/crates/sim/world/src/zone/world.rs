@@ -24,9 +24,10 @@ use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
 pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSlot};
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
+use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
     ai, combat, discover, loot, movement, progression, respawn, spawner, specials, stakes, status,
-    trade, vendors,
+    trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -192,6 +193,12 @@ pub enum ZoneEventKind {
     /// A quest step of avatar `actor` (or the zone, [`NONE`]): `value` a `quests::quest_code`,
     /// `other` the quest (or event) id, `a` the stage, `b` a detail, `flags` a refusal reason.
     Quest = 29,
+    /// A gate, door or waystone turned avatar `actor` back: `flags` a `zones::refused` reason,
+    /// `value` the level or chapter it needs.
+    TransferRefused = 30,
+    /// Avatar `actor` leaves the zone (§7.1): `value` the target kind (0 overworld, 1 dungeon,
+    /// 2 raid). The room takes it out and hands it over.
+    TransferOut = 31,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
     SkillCast = 32,
@@ -353,6 +360,8 @@ pub enum ZoneCommandKind {
     Trade(TradeOp),
     /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
     Quest(QuestOp),
+    /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
+    Travel { zx: i8, zz: i8 },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -660,6 +669,8 @@ pub struct ZoneWorld {
     pub(crate) trade: trade::TradeState,
     /// The quest engine (P15).
     pub(crate) quests: quests::Quests,
+    /// Gates, doors and waystone jumps (P12).
+    pub(crate) zones: zones::ZonesState,
 }
 
 impl ZoneWorld {
@@ -774,6 +785,7 @@ impl ZoneWorld {
             skills,
             trade: trade::TradeState::new(na),
             quests: quests::Quests::new(db, &cfg, na),
+            zones: zones::ZonesState::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -810,6 +822,7 @@ impl ZoneWorld {
         stakes::reset(self, slot);
         skills::join(self, slot);
         quests::reset(self, slot);
+        zones::reset(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -924,6 +937,25 @@ impl ZoneWorld {
         trade::table(self, slot)
     }
 
+    /// Sets what the save knows for waystone jumps (§7): `ways` the attuned zones
+    /// (`zones::zone_bit`). Chapter gates read the quest log's story flags.
+    pub fn set_transit(&mut self, slot: u16, ways: u64) {
+        zones::set_transit(self, slot as usize, ways);
+    }
+
+    /// The transfer state of avatar `slot`.
+    #[inline]
+    pub fn transit(&self, slot: u16) -> Option<&Transit> {
+        zones::transit(self, slot)
+    }
+
+    /// Avatars that left the zone in the last tick (§7.1); each stays frozen until the room
+    /// calls [`ZoneWorld::leave`].
+    #[inline]
+    pub fn transfers(&self) -> &[TransferOut] {
+        zones::transfers(self)
+    }
+
     /// Replaces what avatar `slot` found (a save was applied).
     pub fn set_journey(&mut self, slot: u16, journey: &discover::Journey) {
         discover::set_journey(self, slot, journey);
@@ -1016,13 +1048,17 @@ impl ZoneWorld {
         spawner::spawn_group(self, group, x, z, level)
     }
 
-    /// Latches commands. Invalid ones (free slot, dead avatar, stale target) are ignored.
+    /// Latches commands. Invalid ones (free slot, dead or leaving avatar, stale target) are
+    /// ignored.
     pub fn apply(&mut self, cmds: &[ZoneCommand]) {
         vendors::latch(self, cmds);
         trade::latch(self, cmds);
         for c in cmds {
             let i = c.avatar as usize;
-            if !self.avatars.used.get(i).copied().unwrap_or(false) || self.avatars.life[i].dead {
+            if !self.avatars.used.get(i).copied().unwrap_or(false)
+                || self.avatars.life[i].dead
+                || zones::leaving(self, i)
+            {
                 continue;
             }
             match c.kind {
@@ -1071,6 +1107,7 @@ impl ZoneWorld {
                 }
                 ZoneCommandKind::Tonic(tonic) => skills::want_tonic(self, i, tonic),
                 ZoneCommandKind::Quest(op) => quests::latch(self, c.avatar, op),
+                ZoneCommandKind::Travel { zx, zz } => zones::want_travel(self, i, zx, zz),
             }
         }
     }
@@ -1080,6 +1117,7 @@ impl ZoneWorld {
         self.events.clear();
         skills::run_actions(self);
         movement::run(self);
+        zones::run(self);
         ai::run(self);
         specials::run_hazards(self);
         skills::run(self);
@@ -1289,6 +1327,7 @@ impl ZoneWorld {
         stakes::hash_state(&mut h, self);
         progression::hash_state(&mut h, self);
         quests::hash_state(&mut h, self);
+        zones::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

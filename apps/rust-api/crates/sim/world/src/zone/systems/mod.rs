@@ -17,6 +17,7 @@ pub mod stakes;
 pub mod status;
 pub mod trade;
 pub mod vendors;
+pub mod zones;
 
 use crate::zone::state::MonsterRef;
 use crate::zone::world::ZoneWorld;

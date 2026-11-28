@@ -1,5 +1,29 @@
 # Decisions
 
+## MMO phase P12: zone transfer, gates, instances, waystones, drain
+
+- **Zone keys.** Overworld `ow:<zx>:<zz>`; dungeon `dg:<zx>:<zz>:<site>:<theme>` and raid `rd:…` name the overworld
+  zone and site of their door, so `/mmo/enter` can put a character saved inside one back at that door (an instance
+  belongs to its party and does not outlive it). Any other key enters at the start zone's waystone.
+- **Level gates by ring.** `min_level` of an overworld zone comes from its ring: rings 0 and 1 need level 1, ring 2
+  needs level 10. The sim refuses a gate below it (one `TransferRefused` while the avatar stands in it), and
+  `/mmo/transfer` checks it again against the leased state.
+- **Dungeon and raid instances are per owner.** Placement keys them by `(zone_key, realm, tier, owner)`, the owner
+  being the party of the leader at the door, else the character; overworld instances stay shared.
+- **The token** is 32 lowercase hex chars, stored at `mmo:transfer:<token>` for `TRANSFER_TTL_S` (60 s) and read
+  with `Cache::take` (`GETDEL`), so a replay or a double click finds nothing. When the lease answers
+  `SavePending` (a P20 trade save still queued) the API puts the token back and answers 409; the client retries a
+  few times, then falls back to `/mmo/enter`. Every other refusal rolls the epoch bump back.
+- **A leaving avatar ignores commands.** From `TransferOut` until the room takes it out, its inputs, vendor and trade
+  ops are dropped in `apply` and the latches, so nothing moves or changes hands after the handoff snapshot.
+- **The drain is a channel transfer.** Each avatar gets `TransferTo::Channel` with entry `Saved` and
+  `skip_instance` = the draining instance, `DRAIN_PER_TICK` (4) per tick; the room takes no joins and closes once
+  empty. A `Failed` handoff kicks the session, whose client then enters through `/mmo/enter`.
+- **Chapter gates read the quest log (P15).** A dungeon whose content row names a chapter opens when that chapter's
+  `done_flag` is set in the avatar's `QuestLog`, so a chapter finished this session opens the door at once; no copy of
+  the flags is kept for transfers. A dungeon or raid room has no content zone: P15's zone areas match the overworld
+  terrain.
+- **`social_e2e` speaks the zone protocol.** It still sent the match protocol, which zone rooms refuse since P10.
 ## MMO phase P15: quest engine
 
 - **One engine for every story quest kind, closed sets only (M13).** The quest step reads the content tree in place

@@ -93,6 +93,15 @@ impl Cache for RedisCache {
         c.del::<_, ()>(ks).await.map_err(backend)
     }
 
+    async fn take(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        let mut c = self.conn().await?;
+        redis::cmd("GETDEL")
+            .arg(self.key(key))
+            .query_async(&mut c)
+            .await
+            .map_err(backend)
+    }
+
     async fn incr(&self, key: &str, ttl: Duration) -> Result<i64> {
         let mut c = self.conn().await?;
         redis::Script::new(INCR_SCRIPT)

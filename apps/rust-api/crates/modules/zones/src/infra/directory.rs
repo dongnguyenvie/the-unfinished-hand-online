@@ -11,8 +11,8 @@ use rb_game_ticket::directory::{
     zone_pending_key, zone_skip_key,
 };
 use rb_game_ticket::mmo::{
-    CHAR_TTL_S, CharacterDto, CharacterSaveDto, KICK_REPLACED, char_key, hand_key, kick_channel,
-    online_account_key,
+    CHAR_TTL_S, CharacterDto, CharacterSaveDto, KICK_REPLACED, TRANSFER_TTL_S, TransferDto,
+    char_key, hand_key, kick_channel, online_account_key, transfer_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_pubsub::PubSub;
@@ -144,6 +144,24 @@ impl ZoneDirectory for CacheZoneDirectory {
         self.put(&match_key(&spec.match_id), spec, MATCH_TTL_S)
             .await
     }
+
+    async fn take_transfer(&self, token: &str) -> Result<Option<TransferDto>, AppError> {
+        let key = transfer_key(token);
+        let Some(raw) = self.cache.take(&key).await.map_err(AppError::internal)? else {
+            return Ok(None);
+        };
+        match serde_json::from_slice(&raw) {
+            Ok(t) => Ok(Some(t)),
+            Err(e) => {
+                tracing::warn!(key, error = %e, "bad transfer entry");
+                Ok(None)
+            }
+        }
+    }
+
+    async fn restore_transfer(&self, token: &str, t: &TransferDto) -> Result<(), AppError> {
+        self.put(&transfer_key(token), t, TRANSFER_TTL_S).await
+    }
 }
 
 /// How long the status list is reused.
@@ -266,6 +284,32 @@ mod tests {
         );
         d.release_create_lock("ow:0:0", 1, 1).await.unwrap();
         assert!(d.create_lock("ow:0:0", 1, 1).await.unwrap());
+    }
+
+    /// §7.2: a transfer token is read once.
+    #[tokio::test]
+    async fn a_transfer_is_taken_once() {
+        use rb_game_ticket::mmo::ZoneEntryDto;
+        let d = dir();
+        let t = TransferDto {
+            character_id: "c1".into(),
+            user_id: "u1".into(),
+            epoch: 3,
+            seq: 9,
+            from_instance: "i1".into(),
+            from_zone: "ow:0:0".into(),
+            zone_key: "ow:1:0".into(),
+            kind: 0,
+            entry: ZoneEntryDto::Point { x: 1.0, z: 2.0 },
+            min_level: 1,
+            party: None,
+            skip_instance: None,
+        };
+        let tok = "ab".repeat(16);
+        assert_eq!(d.take_transfer(&tok).await.unwrap(), None);
+        d.restore_transfer(&tok, &t).await.unwrap();
+        assert_eq!(d.take_transfer(&tok).await.unwrap(), Some(t));
+        assert_eq!(d.take_transfer(&tok).await.unwrap(), None);
     }
 
     /// §4.3 step 2: the kick reaches the node holding the other character.

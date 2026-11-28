@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use rb_game_room::zone::{AvatarRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
     self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
-    LedgerEntryDto, LedgerKind, LoadoutDto, Place, RestDto, SatchelDto, StockDto, ZoneMarksDto,
+    LedgerEntryDto, LedgerKind, LoadoutDto, Place, RestDto, SatchelDto, StockDto, ZoneKey,
+    ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::Rarity;
@@ -32,6 +33,7 @@ use rb_sim_world::rpg::tree::{BAR_SIZE, NodeSource, Tree, TreeAllocation, build_
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
 use rb_sim_world::zone::systems::progression::{self, LOADOUTS, Loadout};
 use rb_sim_world::zone::systems::vendors::{BUY_BACK, Goods};
+use rb_sim_world::zone::systems::zones::zone_bit;
 use rb_sim_world::zone::terrain::biomes::BIOMES;
 use rb_sim_world::zone::{NONE, ProgressState};
 
@@ -483,7 +485,24 @@ pub(crate) fn record_of(
         name,
         name_len,
         look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 16,
+        ways: ways_of(&st.journey),
     })
+}
+
+/// Bit [`zone_bit`] of every overworld zone where the character attuned a waystone (§5.4).
+fn ways_of(j: &mmo::JourneyDto) -> u64 {
+    let mut ways = 0;
+    for (key, marks) in &j.zones {
+        if marks.attuned.is_none() {
+            continue;
+        }
+        if let Some(ZoneKey::Overworld { zx, zz }) = ZoneKey::parse(key)
+            && let Some(bit) = zone_bit(zx, zz)
+        {
+            ways |= 1 << bit;
+        }
+    }
+    ways
 }
 
 /// A `looks` key's id (0 for an unknown key: the default look).
@@ -527,6 +546,7 @@ fn reason(r: SaveReason) -> mmo::SaveReason {
         SaveReason::Priority => mmo::SaveReason::Priority,
         SaveReason::Leave => mmo::SaveReason::Leave,
         SaveReason::Drain => mmo::SaveReason::Drain,
+        SaveReason::Handoff => mmo::SaveReason::Handoff,
     }
 }
 
@@ -843,6 +863,7 @@ mod tests {
             party_id: None,
             guild_id: None,
             mail: Vec::new(),
+            entry: None,
         };
         let saved_at = 1_000_000;
         let mut rec = record_of(&dto, db, saved_at, None).unwrap();
@@ -880,6 +901,7 @@ mod tests {
             reason: SaveReason::Leave,
             requires_seq: 0,
             trade: None,
+            transfer: None,
         };
         let save = save_of(&dto, &rec, &ticket, db, saved_at, None, None);
         let mut next = dto.clone();
@@ -1101,6 +1123,7 @@ mod item_tests {
             party_id: None,
             guild_id: None,
             mail: Vec::new(),
+            entry: None,
         }
     }
 
@@ -1113,6 +1136,7 @@ mod item_tests {
             reason: SaveReason::Periodic,
             requires_seq: 0,
             trade: None,
+            transfer: None,
         }
     }
 

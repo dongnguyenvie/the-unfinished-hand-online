@@ -3,9 +3,9 @@
 //! `Copy` value (text is a byte array) so the room and the client decode without allocating.
 //!
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
-//! vendor); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in, board) and
-//! `Interact` on an NPC (a talk). `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else
-//! answer `Unsupported` until their phases (P11, P12).
+//! vendor, trade, progress); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in,
+//! board) and `Interact` on an NPC (a talk); P12 adds `Travel`. `MoveTo`, `Respawn`, `Emote` and
+//! `Interact` on anything else answer `Unsupported` until their phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
 use rb_sim_content::ids::{MasteryNodeId, QuestId, SkillId};
@@ -203,6 +203,11 @@ pub enum ActionOp {
     /// Take the bounty board's offer `slot`.
     BoardTake {
         slot: u8,
+    },
+    /// Jump from the waystone in reach to the attuned waystone of zone `ow:<zx>:<zz>` (P12).
+    Travel {
+        zx: i8,
+        zz: i8,
     },
 }
 
@@ -521,6 +526,13 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
             pick,
         }),
         ActionOp::BoardTake { slot } => ZoneCommandKind::Quest(QuestOp::AcceptBounty { slot }),
+        ActionOp::Travel { zx, zz } => {
+            if rb_sim_world::zone::systems::zones::zone_bit(i32::from(zx), i32::from(zz)).is_none()
+            {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Travel { zx, zz }
+        }
         ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }
         | ActionOp::Respawn

@@ -6,16 +6,19 @@ use rb_game_room::ModeSpec;
 use rb_game_room::zone::{ZoneRoom, ZoneRoomConfig};
 use rb_game_shard::TickClock;
 use rb_game_ticket::directory::ZoneSpecDto;
+use rb_game_ticket::mmo::ZoneKey;
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::Difficulty;
 use rb_sim_netcode::{MatchId, TickTimeline, ZONE_TICK_HZ, online_zone};
-use rb_sim_world::zone::terrain::ZoneTerrain;
+use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 
-/// `ow:<zx>:<zz>` (§5.1). Dungeon, raid and rift keys come with their instances (P12).
+/// `ow:<zx>:<zz>` (§5.1).
+#[cfg(test)]
 pub(crate) fn overworld_coords(zone_key: &str) -> Option<(i32, i32)> {
-    let rest = zone_key.strip_prefix("ow:")?;
-    let (x, z) = rest.split_once(':')?;
-    Some((x.parse().ok()?, z.parse().ok()?))
+    match ZoneKey::parse(zone_key)? {
+        ZoneKey::Overworld { zx, zz } => Some((zx, zz)),
+        ZoneKey::Dungeon { .. } => None,
+    }
 }
 
 /// The content zone placed at `(zx, zz)` (`zones.json` `at`).
@@ -59,17 +62,41 @@ pub(crate) fn build_zone(
     clock: TickClock,
 ) -> Result<(Box<ZoneRoom>, Arc<TickTimeline>), String> {
     let mut zone = online_zone(b.mode.id).ok_or("not a zone mode")?;
-    let (zx, zz) = overworld_coords(&b.zone.zone_key)
-        .ok_or_else(|| format!("zone key {:?} is not an overworld zone", b.zone.zone_key))?;
+    let key = ZoneKey::parse(&b.zone.zone_key).ok_or_else(|| {
+        format!(
+            "zone key {:?} is not a zone this node builds",
+            b.zone.zone_key
+        )
+    })?;
     zone.seed = b.seed;
     zone.afk_xp = b.afk_xp;
     zone.world_seed = b.zone.world_seed;
     zone.difficulty = difficulty(b.zone.tier);
-    let terrain = ZoneTerrain::generate_overworld(b.zone.world_seed, zx, zz);
+    // The quest engine's zone (P15) matches areas on the overworld terrain; a dungeon or raid
+    // has its own terrain and no zone areas.
+    let (terrain, zone_row) = match key {
+        ZoneKey::Overworld { zx, zz } if b.mode.id == 5 => (
+            ZoneTerrain::generate_overworld(b.zone.world_seed, zx, zz),
+            content_zone(content, zx, zz),
+        ),
+        ZoneKey::Dungeon { theme, .. } if theme <= 1 && matches!(b.mode.id, 6 | 7) => {
+            let theme = DungeonTheme::from_u8(theme);
+            (
+                ZoneTerrain::generate_dungeon(key.dungeon_seed(b.zone.world_seed), theme),
+                None,
+            )
+        }
+        _ => {
+            return Err(format!(
+                "zone key {:?} does not fit mode {}",
+                b.zone.zone_key, b.mode.id
+            ));
+        }
+    };
     let mut cfg = ZoneRoomConfig::new(b.instance, b.mode, zone, terrain);
     cfg.uid_block = b.uid_block;
     cfg.content_hash = content_hash;
-    cfg.content_zone = content_zone(content, zx, zz);
+    cfg.content_zone = zone_row;
     let timeline = Arc::new(TickTimeline::new(clock.now_us(), ZONE_TICK_HZ));
     let room = ZoneRoom::new(cfg, content, timeline.clone()).map_err(|e| e.to_string())?;
     Ok((Box::new(room), timeline))
@@ -84,6 +111,7 @@ mod tests {
         assert_eq!(overworld_coords("ow:0:0"), Some((0, 0)));
         assert_eq!(overworld_coords("ow:-3:2"), Some((-3, 2)));
         assert_eq!(overworld_coords("dg:crypt:1"), None);
+        assert_eq!(overworld_coords("dg:0:0:3:1"), None);
         assert_eq!(overworld_coords("ow:1"), None);
     }
 

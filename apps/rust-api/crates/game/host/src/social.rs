@@ -303,6 +303,14 @@ impl SocialHub {
         }
     }
 
+    /// The party of a character here (`/v1/mmo/transfer` places dungeon instances by it).
+    pub(crate) fn party_of(&self, character: &[u8; 16]) -> Option<String> {
+        self.hub()
+            .members
+            .get(character)
+            .and_then(|m| m.party.clone())
+    }
+
     /// The lease left the world (or its room closed): its topics go.
     pub(crate) fn left(&self, character: [u8; 16], epoch: u64) {
         let mut hub = self.hub();

@@ -1,21 +1,29 @@
-//! Zone rules without IO: refusals, the zone keys P9 places and the placement choice (mmo.md
-//! §6.4).
+//! Zone rules without IO: refusals, the zone keys the API places (overworld, dungeon, raid)
+//! and the placement choice (mmo.md §6.4, §7).
 
 mod errors;
 mod place;
 
 pub use errors::ZonesError;
 pub use place::{Candidate, pick};
+use rb_game_ticket::mmo::{TRANSFER_TOKEN_BYTES, ZoneEntryDto, ZoneKey};
 
-/// Game mode id of an overworld zone room (mmo.md §6.1).
+/// Game mode ids of the zone rooms (mmo.md §6.1): overworld, dungeon, raid.
 pub const ZONE_MODE: u16 = 5;
-/// `zone_instances.kind` of an overworld zone.
+pub const DUNGEON_MODE: u16 = 6;
+pub const RAID_MODE: u16 = 7;
+/// `zone_instances.kind`.
 pub const KIND_OVERWORLD: u8 = 0;
+pub const KIND_DUNGEON: u8 = 1;
+pub const KIND_RAID: u8 = 2;
 /// Where a character with no valid zone goes (`rb_mod_characters` starter zone).
 pub const START_ZONE: &str = "ow:0:0";
 /// Placement fills an instance the node has not published yet up to this (2/3 of the zone
 /// mode's hard cap of 120, as the node's soft cap).
 pub const DEFAULT_SOFT_CAP: u32 = 80;
+/// The same for a dungeon (a party of 5) and a raid (20) instance.
+pub const DUNGEON_SOFT_CAP: u32 = 5;
+pub const RAID_SOFT_CAP: u32 = 20;
 /// The default region of new instances (as matchmaking).
 pub const DEFAULT_REGION: &str = "local";
 /// A live row the node never published is taken as gone after this long.
@@ -23,23 +31,48 @@ pub const UNSEEN_GONE_S: i64 = 20;
 /// How long `/enter` waits for another live character of the account to leave (§4.3 step 2).
 pub const KICK_WAIT_MS: u64 = 3_000;
 
-/// Is `key` an overworld zone key `ow:<zx>:<zz>`? P9 places overworld zones only; dungeon,
-/// raid and arena keys come with P12.
-pub fn is_overworld(key: &str) -> bool {
-    let mut parts = key.split(':');
-    parts.next() == Some("ow")
-        && parts.next().is_some_and(|x| x.parse::<i32>().is_ok())
-        && parts.next().is_some_and(|z| z.parse::<i32>().is_ok())
-        && parts.next().is_none()
+/// What placement needs to know about a zone key (§5.1, §6.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ZoneClass {
+    pub kind: u8,
+    pub mode: u16,
+    pub soft_cap: u32,
 }
 
-/// The zone a character enters: its saved zone when P9 can place it, else the start zone.
-pub fn target_zone(saved: &str) -> &str {
-    if is_overworld(saved) {
-        saved
-    } else {
-        START_ZONE
+/// The class of a key this API places, `None` for any other key.
+pub fn class_of(key: &str) -> Option<ZoneClass> {
+    let (kind, mode, soft_cap) = match ZoneKey::parse(key)? {
+        ZoneKey::Overworld { .. } => (KIND_OVERWORLD, ZONE_MODE, DEFAULT_SOFT_CAP),
+        ZoneKey::Dungeon { raid: false, .. } => (KIND_DUNGEON, DUNGEON_MODE, DUNGEON_SOFT_CAP),
+        ZoneKey::Dungeon { raid: true, .. } => (KIND_RAID, RAID_MODE, RAID_SOFT_CAP),
+    };
+    Some(ZoneClass {
+        kind,
+        mode,
+        soft_cap,
+    })
+}
+
+/// Where `/enter` puts a character saved in `saved`, and where in it: an overworld zone as
+/// saved (`None`: the saved position); a dungeon or raid at the door of its overworld site
+/// (an instance belongs to its party and does not outlive it, §7.1); any other key at the
+/// start zone's waystone.
+pub fn enter_target(saved: &str) -> (String, Option<ZoneEntryDto>) {
+    match ZoneKey::parse(saved) {
+        Some(ZoneKey::Overworld { .. }) => (saved.to_owned(), None),
+        Some(ZoneKey::Dungeon { zx, zz, site, .. }) => (
+            ZoneKey::Overworld { zx, zz }.to_string(),
+            Some(ZoneEntryDto::Door { site }),
+        ),
+        None => (START_ZONE.to_owned(), Some(ZoneEntryDto::Waystone)),
     }
+}
+
+/// A transfer token: [`TRANSFER_TOKEN_BYTES`] lowercase hex chars.
+pub fn valid_token(t: &str) -> bool {
+    t.len() == TRANSFER_TOKEN_BYTES
+        && t.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// World tier 1..=4 from the saved value (0 is a fresh character: tier 1).
@@ -60,13 +93,26 @@ mod tests {
 
     #[test]
     fn zone_keys() {
-        assert!(is_overworld("ow:0:0"));
-        assert!(is_overworld("ow:-2:7"));
-        assert!(!is_overworld("ow:1"));
-        assert!(!is_overworld("ow:1:2:3"));
-        assert!(!is_overworld("dg:crypt:1"));
-        assert_eq!(target_zone("dg:crypt:1"), START_ZONE);
-        assert_eq!(target_zone("ow:3:1"), "ow:3:1");
+        assert_eq!(class_of("ow:-2:7").map(|c| c.mode), Some(ZONE_MODE));
+        assert_eq!(class_of("dg:0:0:3:1").map(|c| c.kind), Some(KIND_DUNGEON));
+        assert_eq!(
+            class_of("rd:1:0:2:0").map(|c| c.soft_cap),
+            Some(RAID_SOFT_CAP)
+        );
+        assert_eq!(class_of("ow:1"), None);
+        assert_eq!(class_of("dg:crypt:1"), None);
+        assert_eq!(enter_target("ow:3:1"), ("ow:3:1".to_owned(), None));
+        assert_eq!(
+            enter_target("dg:3:1:4:0"),
+            ("ow:3:1".to_owned(), Some(ZoneEntryDto::Door { site: 4 }))
+        );
+        assert_eq!(
+            enter_target("raid:old"),
+            (START_ZONE.to_owned(), Some(ZoneEntryDto::Waystone))
+        );
+        assert!(valid_token(&"0a".repeat(16)));
+        assert!(!valid_token(&"0A".repeat(16)));
+        assert!(!valid_token("0a"));
         assert_eq!(tier_of(0), 1);
         assert_eq!(tier_of(9), 4);
         assert!(valid_region("eu-1"));

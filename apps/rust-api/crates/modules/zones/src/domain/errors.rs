@@ -9,6 +9,15 @@ pub enum ZonesError {
     BadRegion,
     /// No instance had room and no game server could take a new one.
     NoRoom,
+    /// The transfer token is unknown, expired, already used or not the member's (§7.2): the
+    /// client enters through `/enter`.
+    TransferGone,
+    /// The character changed lease since the node wrote the transfer (another entry won).
+    TransferStale,
+    /// The target zone needs a higher level (§13.9).
+    LevelGate {
+        min_level: u16,
+    },
 }
 
 impl From<ZonesError> for AppError {
@@ -25,6 +34,16 @@ impl From<ZonesError> for AppError {
                 "no zone instance available",
             )
             .with_extra("retryAfterSeconds", 1),
+            ZonesError::TransferGone => AppError::not_found("no such transfer"),
+            ZonesError::TransferStale => AppError::new(
+                409,
+                codes::RESOURCE_VERSION_CONFLICT,
+                "the character entered elsewhere",
+            ),
+            ZonesError::LevelGate { min_level } => {
+                AppError::new(403, codes::FORBIDDEN, "the zone needs a higher level")
+                    .with_extra("minLevel", min_level)
+            }
         }
     }
 }

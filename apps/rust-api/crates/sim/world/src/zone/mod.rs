@@ -9,7 +9,7 @@ pub use state::{AiState, HazardKind, MonsterRef, NONE};
 
 /// Bump on any change to the zone rules that the client's prediction or the wire depends on
 /// (`docs/specs/mmo.md` §9: part of the zone fingerprint).
-pub const ZONE_RULES_VERSION: u32 = 1;
+pub const ZONE_RULES_VERSION: u32 = 2;
 pub use systems::behaviors::{Area, Blast, DashMove, Shot, Trap, step_dash};
 pub use systems::movement::{AvatarMove, InputFrame, step_avatar};
 pub use systems::progression::{Loadout, ProgressOp, ProgressState};
@@ -17,6 +17,7 @@ pub use systems::skills::{
     AvatarMotion, CastRequest, EVADE_COOLDOWN, EVADE_DISTANCE, EVADE_SPEED, SKILL_SLOTS, Skills,
     Tonic,
 };
+pub use systems::zones::{TransferOut, Transit, ZoneEntry, ZoneTarget};
 pub use world::{
     MAX_AVATARS, MAX_MONSTERS, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneError, ZoneEvent,
     ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss, telegraph_shape,

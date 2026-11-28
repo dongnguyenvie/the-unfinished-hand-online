@@ -364,6 +364,7 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         name: [0; rb_sim_netcode::zone::NAME_MAX],
         name_len: 0,
         look: 0,
+        ways: 0,
     }
 }
 
