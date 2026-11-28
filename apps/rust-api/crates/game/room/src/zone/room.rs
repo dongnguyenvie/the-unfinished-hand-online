@@ -156,7 +156,7 @@ pub struct ZoneRoom {
     chats: Vec<LocalChat>,
     /// Chat lines dropped: queue full, unknown speaker or a full outbox.
     chat_dropped: u64,
-    /// Mail notices seen (the sim mailbox is P21).
+    /// Mails put into a mailbox from the social bus (P21).
     mail_notices: u64,
     /// The node drains (§7.4): avatars move to another channel, then the room closes.
     draining: bool,
@@ -366,6 +366,8 @@ impl ZoneRoom {
         self.world.set_journey(avatar, &rec.journey);
         self.world.set_craft_progress(avatar, &rec.craft);
         self.world.set_quests(avatar, &rec.quests);
+        self.world.set_market_open(avatar, rec.market_open);
+        self.world.set_mailbox(avatar, &rec.mailbox);
         if let Some(sp) = rec.satchel {
             self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
         }
@@ -526,8 +528,13 @@ impl ZoneRoom {
                     self.chat_dropped += 1;
                 }
             }
-            SocialCtl::Mail { character_id, .. } => {
-                if self.avatar_of(character_id).is_some() {
+            SocialCtl::Mail {
+                character_id,
+                ref mail,
+            } => {
+                if let Some(avatar) = self.avatar_of(character_id)
+                    && self.world.deliver_mail(avatar, mail)
+                {
                     self.mail_notices += 1;
                 }
             }
@@ -570,7 +577,7 @@ impl ZoneRoom {
         self.chat_dropped
     }
 
-    /// Mail notices for characters in the world so far (P21 hands them to the sim).
+    /// Mails the social bus put into a mailbox so far (P21).
     pub fn mail_notices(&self) -> u64 {
         self.mail_notices
     }
@@ -629,8 +636,15 @@ impl ZoneRoom {
                 && e.flags == rb_sim_world::zone::systems::vendors::OpResult::Ok as u8
                 && (e.value as u16) & 0xFF00 == rb_sim_world::zone::systems::vendors::OP_CRAFTING
                 && (e.a as u32) > rb_sim_world::zone::systems::crafting::PRIORITY_GOLD;
+            // Every market op and mail taken saves at once (§16.1); a mail arriving does not.
+            let op = e.value as u16;
+            let market = e.kind == ZoneEventKind::OpResult
+                && e.flags == rb_sim_world::zone::systems::vendors::OpResult::Ok as u8
+                && op & 0xFF00 == rb_sim_world::zone::systems::vendors::OP_MARKET
+                && op != rb_sim_world::zone::systems::mail::OP_MAIL_ARRIVED;
             if (matches!(e.kind, ZoneEventKind::LevelUp | ZoneEventKind::MasteryUp)
-                || priority_craft)
+                || priority_craft
+                || market)
                 && let Some(&i) = self.by_avatar.get(usize::from(e.actor))
                 && let Some(s) = self.slots.get_mut(usize::from(i))
                 && s.state == SlotState::Live
@@ -981,6 +995,18 @@ impl ZoneRoom {
                 .drain_craft_ledger(s.avatar, &mut rec.craft_ledger[start..]);
             rec.craft_ledger_len = (start + added) as u8;
         }
+        let start = usize::from(rec.market_len);
+        if start < rec.market.len() {
+            let added = self.world.drain_market(s.avatar, &mut rec.market[start..]);
+            rec.market_len = (start + added) as u8;
+        }
+        let start = usize::from(rec.mail_claims_len);
+        if start < rec.mail_claims.len() {
+            let added = self
+                .world
+                .drain_mail_claims(s.avatar, &mut rec.mail_claims[start..]);
+            rec.mail_claims_len = (start + added) as u8;
+        }
         if let Some(q) = self.world.quests(s.avatar) {
             rec.quests = *q;
         }
@@ -1008,6 +1034,8 @@ impl ZoneRoom {
             Some(rec) => {
                 *out = **rec;
                 rec.craft_ledger_len = 0;
+                rec.market_len = 0;
+                rec.mail_claims_len = 0;
                 true
             }
             None => false,

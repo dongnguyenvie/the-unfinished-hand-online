@@ -4,6 +4,8 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use rb_game_ticket::mmo::ItemDto;
+
 use crate::app::CharacterRow;
 
 // A character's look: content keys of the `looks` table.
@@ -54,6 +56,72 @@ impl From<CharacterRow> for CharacterBody {
             zone_key: r.state.zone_key,
             played_seconds: r.state.played_s,
             created_at: r.created_at,
+        }
+    }
+}
+
+// An item as the market and the mailbox show it. `uid` is a decimal string (it may pass 2^53).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ItemBody {
+    uid: String,
+    // An `item_bases` key.
+    base: String,
+    // 0 common … 4 unique.
+    rarity: u8,
+    ilvl: u16,
+    // 0 normal, 1 sacred, 2 ancestral.
+    quality: u8,
+    affixes: Vec<ItemAffixBody>,
+    #[schema(required = true)]
+    aspect: Option<String>,
+    #[schema(required = true)]
+    unique_id: Option<String>,
+    #[schema(required = true)]
+    set_id: Option<String>,
+    #[schema(required = true)]
+    class: Option<String>,
+    // A `gems` key per socket, null for an empty one.
+    sockets: Vec<Option<String>>,
+    upgrade: u8,
+    durability: u16,
+    durability_max: u16,
+}
+
+// One rolled affix: an `affixes` key and its roll (0–65535).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ItemAffixBody {
+    id: String,
+    roll: u16,
+    greater: bool,
+}
+
+impl From<&ItemDto> for ItemBody {
+    fn from(i: &ItemDto) -> Self {
+        Self {
+            uid: i.uid.to_string(),
+            base: i.base.clone(),
+            rarity: i.rarity,
+            ilvl: i.ilvl,
+            quality: i.quality,
+            affixes: i
+                .affixes
+                .iter()
+                .map(|a| ItemAffixBody {
+                    id: a.id.clone(),
+                    roll: a.roll,
+                    greater: a.greater,
+                })
+                .collect(),
+            aspect: i.aspect.as_ref().map(|a| a.id.clone()),
+            unique_id: i.unique_id.clone(),
+            set_id: i.set_id.clone(),
+            class: i.class.clone(),
+            sockets: i.sockets.clone(),
+            upgrade: i.upgrade,
+            durability: i.durability,
+            durability_max: i.durability_max,
         }
     }
 }

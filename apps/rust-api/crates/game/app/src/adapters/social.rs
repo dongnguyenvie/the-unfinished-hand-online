@@ -110,10 +110,8 @@ pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
         }
         SocialTopic::Mail(_) => serde_json::from_slice::<MailNoticeDto>(payload)
             .ok()
-            .and_then(|m| uuid::Uuid::parse_str(&m.mail_id).ok())
-            .map_or(SocialEvent::Other, |id| SocialEvent::Mail {
-                mail_id: *id.as_bytes(),
-            }),
+            .and_then(|m| m.mail)
+            .map_or(SocialEvent::Other, |m| SocialEvent::Mail(Box::new(m))),
         _ => {
             if let Ok(c) = serde_json::from_slice::<ChatBusDto>(payload) {
                 return match channel_of(&c.channel) {

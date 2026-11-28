@@ -31,7 +31,7 @@ const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold
      tally, faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
      lease_epoch, save_seq, created_at, updated_at, deleted_at";
 
-const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
+pub(super) const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
      unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source, \
      power_roll, rare_name";
 
@@ -81,20 +81,20 @@ struct CharacterDbRow {
     deleted_at: Option<DateTime<Utc>>,
 }
 
-fn u16_of(v: i16) -> u16 {
+pub(super) fn u16_of(v: i16) -> u16 {
     u16::try_from(v).unwrap_or(0)
 }
 
-fn u8_of(v: i16) -> u8 {
+pub(super) fn u8_of(v: i16) -> u8 {
     u8::try_from(v).unwrap_or(0)
 }
 
-fn u64_of(v: i64) -> u64 {
+pub(super) fn u64_of(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
 /// u64 → bigint; the domain checks of a save keep every value in range.
-fn i64_of(v: u64) -> i64 {
+pub(super) fn i64_of(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
 
@@ -151,7 +151,7 @@ impl From<CharacterDbRow> for CharacterRow {
 }
 
 #[derive(sqlx::FromRow)]
-struct ItemDbRow {
+pub(super) struct ItemDbRow {
     uid: i64,
     place: i16,
     slot: i16,
@@ -220,7 +220,7 @@ fn items_from(rows: Vec<ItemDbRow>) -> Result<Vec<ItemDto>, DbError> {
 }
 
 /// One `jsonb_to_recordset` row of an item.
-fn item_json(owner_kind: OwnerKind, owner_id: Uuid, it: &ItemDto) -> Value {
+pub(super) fn item_json(owner_kind: OwnerKind, owner_id: Uuid, it: &ItemDto) -> Value {
     json!({
         "uid": i64_of(it.uid),
         "owner_kind": owner_kind.code(),
@@ -247,17 +247,17 @@ fn item_json(owner_kind: OwnerKind, owner_id: Uuid, it: &ItemDto) -> Value {
     })
 }
 
-const ITEM_RECORD: &str = "r(uid bigint, owner_kind smallint, owner_id uuid, place smallint, \
+pub(super) const ITEM_RECORD: &str = "r(uid bigint, owner_kind smallint, owner_id uuid, place smallint, \
      slot smallint, base text, rarity smallint, ilvl smallint, quality smallint, affixes jsonb, \
      aspect jsonb, unique_id text, set_id text, class text, sockets jsonb, upgrade smallint, \
      durability smallint, durability_max smallint, bound boolean, source smallint, \
      power_roll integer, rare_name smallint[])";
 
-const ITEM_SELECT: &str = "r.uid, $1, r.owner_kind, r.owner_id, r.place, r.slot, r.base, \
+pub(super) const ITEM_SELECT: &str = "r.uid, $1, r.owner_kind, r.owner_id, r.place, r.slot, r.base, \
      r.rarity, r.ilvl, r.quality, r.affixes, r.aspect, r.unique_id, r.set_id, r.class, r.sockets, \
      r.upgrade, r.durability, r.durability_max, r.bound, r.source, r.power_roll, r.rare_name";
 
-const ITEM_INSERT: &str = "INSERT INTO items AS i (uid, realm, owner_kind, owner_id, place, \
+pub(super) const ITEM_INSERT: &str = "INSERT INTO items AS i (uid, realm, owner_kind, owner_id, place, \
      slot, base, rarity, ilvl, quality, affixes, aspect, unique_id, set_id, class, sockets, \
      upgrade, durability, durability_max, bound, source, power_roll, rare_name)";
 
@@ -265,7 +265,7 @@ fn ms_time(ms: u64) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_millis(i64_of(ms))
 }
 
-fn time_ms(t: DateTime<Utc>) -> u64 {
+pub(super) fn time_ms(t: DateTime<Utc>) -> u64 {
     u64_of(t.timestamp_millis())
 }
 
@@ -320,7 +320,7 @@ struct LeaseRow {
     save_seq: i64,
 }
 
-fn uids(v: &[u64]) -> Vec<i64> {
+pub(super) fn uids(v: &[u64]) -> Vec<i64> {
     v.iter().copied().map(i64_of).collect()
 }
 
@@ -826,7 +826,7 @@ impl CharacterStore for PgStore {
         gave: &[u64],
         gold_out: u64,
         reason: &str,
-    ) -> Result<bool, DbError> {
+    ) -> Result<Option<Option<Uuid>>, DbError> {
         let mail = (!gave.is_empty() || gold_out > 0).then(Uuid::now_v7);
         let r = sqlx::query(
             "INSERT INTO trade_aborts (character_id, epoch, trade_seq, trade_id, strip, gold_in, \
@@ -844,7 +844,7 @@ impl CharacterStore for PgStore {
         .await
         .map_err(DbError::from_sqlx)?;
         if r.rows_affected() == 0 {
-            return Ok(false);
+            return Ok(None);
         }
         if let Some(mail) = mail {
             // Kind 3 (refund), 30 days like every mail (§13.7).
@@ -873,7 +873,7 @@ impl CharacterStore for PgStore {
             .await
             .map_err(DbError::from_sqlx)?;
         }
-        Ok(true)
+        Ok(Some(mail))
     }
 
     async fn owned_of(

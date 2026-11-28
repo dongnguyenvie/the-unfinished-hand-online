@@ -417,6 +417,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         party_id: None,
         guild_id: None,
         mail: Vec::new(),
+        market_open: 0,
         entry: None,
     }
 }

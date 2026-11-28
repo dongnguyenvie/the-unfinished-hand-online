@@ -14,6 +14,7 @@ rb_kernel_http = { path = "../../kernel/http" }
 rb_kernel_platform = { path = "../../kernel/platform" }
 rb_infra_cache = { path = "../../infra/cache", default-features = false }
 rb_infra_events = { path = "../../infra/events", default-features = false }
+rb_infra_pubsub = { path = "../../infra/pubsub", default-features = false }
 rb_infra_queue = { path = "../../infra/queue", default-features = false }
 rb_game_ticket = { path = "../../game/ticket" }
 rb_mod_characters_port = { path = "../characters_port" }
@@ -34,3 +35,4 @@ uuid.workspace = true
 [dev-dependencies]
 rb_kernel_testkit = { path = "../../kernel/testkit" }
 rb_infra_cache = { path = "../../infra/cache", features = ["memory"] }
+rb_infra_pubsub = { path = "../../infra/pubsub", features = ["memory"] }

@@ -99,6 +99,10 @@ impl UseCases {
             .max_level(reborrow(&mut conn), row.user_id, row.realm)
             .await?;
         let social = self.social.membership(reborrow(&mut conn), row.id).await?;
+        let market_open = self
+            .store
+            .open_listings(reborrow(&mut conn), row.id)
+            .await?;
         Ok(CharacterDto {
             character_id: row.id.hyphenated().to_string(),
             user_id: row.user_id.hyphenated().to_string(),
@@ -117,6 +121,7 @@ impl UseCases {
             party_id: social.party_id,
             guild_id: social.guild_id,
             mail,
+            market_open,
             entry: None,
         })
     }

@@ -45,6 +45,8 @@ pub enum SaveError {
     Killer,
     /// The two saves of a trade do not agree (`validate_pair`).
     Pair(&'static str),
+    /// A market operation or mail claim breaks the rules (`market::validate_market`).
+    Market(&'static str),
 }
 
 impl SaveError {
@@ -60,6 +62,7 @@ impl SaveError {
             SaveError::TooLong(_) => "too_long",
             SaveError::Killer => "bad_killer",
             SaveError::Pair(_) => "bad_pair",
+            SaveError::Market(_) => "bad_market",
         }
     }
 }
@@ -67,7 +70,10 @@ impl SaveError {
 impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SaveError::Range(what) | SaveError::TooLong(what) | SaveError::Pair(what) => {
+            SaveError::Range(what)
+            | SaveError::TooLong(what)
+            | SaveError::Pair(what)
+            | SaveError::Market(what) => {
                 write!(f, "{}: {what}", self.reason())
             }
             SaveError::Slot { uid }
@@ -335,6 +341,8 @@ pub(crate) mod tests {
             ledger: Vec::new(),
             pk_kills: Vec::new(),
             saved_unix_ms: 0,
+            market: Vec::new(),
+            mail_claims: Vec::new(),
         }
     }
 

@@ -97,6 +97,12 @@ fn record() -> Box<AvatarRecord> {
         craft: Default::default(),
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        mailbox: rb_sim_world::zone::systems::mail::Mailbox::EMPTY,
+        market_open: 0,
+        market: [Default::default(); rb_sim_world::zone::systems::market::MAX_MARKET_PENDING],
+        market_len: 0,
+        mail_claims: [Default::default(); rb_sim_world::zone::systems::mail::MAX_MAIL_PENDING],
+        mail_claims_len: 0,
         ways: 0,
     })
 }

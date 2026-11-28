@@ -364,8 +364,16 @@ impl SocialHub {
                     );
                 }
             }
-            (SocialTopic::Mail(id), SocialEvent::Mail { mail_id }) => {
+            (SocialTopic::Mail(id), SocialEvent::Mail(mail)) => {
                 let Some(c) = id_bytes(id) else { return };
+                let Some(content) = host.providers.zones.as_ref().map(|z| z.content) else {
+                    return;
+                };
+                let Some(mail) = crate::zone::convert::mail_delivery_of(&mail, content) else {
+                    // It stays unclaimed in Postgres and comes at the next entry.
+                    tracing::warn!(character = %id, mail = %mail.id, "mail not deliverable to the sim");
+                    return;
+                };
                 if let Some((_, instance, shard)) =
                     host.zones.leases_of(&c).into_iter().max_by_key(|l| l.0)
                 {
@@ -375,7 +383,7 @@ impl SocialHub {
                         instance,
                         SocialCtl::Mail {
                             character_id: c,
-                            mail_id,
+                            mail,
                         },
                     );
                 }

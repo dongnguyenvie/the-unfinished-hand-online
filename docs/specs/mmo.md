@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P14 (social bus), P15 (quest engine), P17 (progression) and P20 (trade, item saves) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves) and P21 (mail and marketplace) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -260,7 +260,7 @@ CREATE TABLE mail (
   gold bigint NOT NULL DEFAULT 0 CHECK (gold >= 0),   -- items of this mail: items.owner_kind = 3, owner_id = mail.id
   ref text,                               -- listing id, event id …
   claimed_epoch bigint, claimed_seq bigint, claimed_at timestamptz,   -- set by the save that takes it (M17)
-  expires_at timestamptz NOT NULL,        -- 30 days, then the worker returns it (sales) or deletes it
+  expires_at timestamptz NOT NULL,        -- 30 days, then the worker deletes it with its items (P21)
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX mail_open ON mail (character_id) WHERE claimed_at IS NULL;
@@ -393,9 +393,10 @@ side: AvatarRecord → CharacterSaveDto (string ids, ledger) → rb_infra_queue 
 bins/worker: rb_mod_characters::app::apply_save (also called by the API for handoffs, M18) → one transaction:
       UPDATE characters SET … , save_seq = $seq WHERE id = $id AND lease_epoch = $epoch AND save_seq < $seq
       0 rows → stale save: drop, count `characters_save_stale_total` (normal after a transfer or a crash)
-      else upsert items of this owner (delete rows of this owner not in the save, insert/update the rest),
-           upsert character_quests, append ledger rows, insert pk_kills,
-           settle the ledger's side effects in order (§13.7): market_list, market_cancel, market_buy, mail_claim
+      else settle save.mail_claims (§13.7: mark claimed, the mail's rows become the character's),
+           upsert items of this owner, settle save.market in order (list → escrow, buy, cancel),
+           delete rows of this owner not in the save, upsert character_quests, append ledger rows,
+           insert pk_kills; the new mails are announced on mmo:mail:<id> after the commit
       a uid owned by someone else (or bound) without a trade or PK-loot entry → reject the whole save,
       `character_flags` row (§16.3); a save that fails the shape checks (slots, ranges, duplicate uids) too
 ```
@@ -419,9 +420,14 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 - **Aborted trades** (P20): a pair whose other lease was replaced, or that is refused, never commits. Each side
   still on its lease gets a `trade_aborts` row: its waiting saves apply at once, with the uids and gold it got taken
   out, and what it gave comes back by refund mail. Both sides end with their state before the trade.
-- **Market and mail** need no extra job: their ledger entries ride the save (M17) and are settled by `apply_save`.
-  Each entry is idempotent by id (listing id, hold id, mail id), so a save applied by the API at a handoff and
-  then again from the queue changes nothing the second time (the `save_seq` guard already drops it).
+- **Market and mail** (P21) need no extra job: they ride the save (M17) as `CharacterSaveDto.market`
+  (`MarketOpDto` List / Buy / Cancel, in sim order; a List carries the escrowed `ItemDto`, its fee and search
+  columns) and `mail_claims` (mail id, gold, item uids), with `MarketList`/`MarketBuy`/`MarketCancel`/`MailClaim`
+  ledger rows for the audit. `apply_save` settles them; ids are the listing (from the room uid space), hold and mail
+  ids, so a save applied by the API at a handoff and then again from the queue changes nothing the second time (the
+  `save_seq` guard already drops it). Claims settle before the item upsert (the claimed rows must be the
+  character's to be placed), market ops after it and before the delete of unlisted rows (a listed item is in
+  escrow by then).
 
 ### 4.5 Crash and recovery
 
@@ -1245,15 +1251,26 @@ Every op writes ledger entries (gold out, item changed) and is a priority save w
     id, listing, price}`) and forces a priority save. `apply_save` locks the listing: still open at that price → sold,
     the item goes to the buyer's **mail**, `price × 0.92` goes to the seller's mail (8 % tax is a sink); otherwise the
     hold comes back to the buyer as a refund mail. The buyer sees "pending" until the mail arrives (≤ 1 s normally).
-  - **Cancel and expiry**: cancel is a ledger entry like buy; expiry (48 h) is a worker job. Both send the item back
-    by mail. Limits: 20 open listings per character, price ≤ 10⁹.
+  - **Cancel and expiry**: cancel is a save op like buy (only the seller's open listing); expiry (48 h) is job
+    `characters.market-expiry` (every minute on `bins/worker`, `SKIP LOCKED` batches). Both send the item back by
+    mail. Limits: 20 open listings per character (the sim counts from `CharacterDto.market_open`; over the limit at
+    settlement, the item and the fee come back by a return mail), price ≤ 10⁹. Red names are refused.
+  - Ops (P21): `Action::Market{List{npc, bag, price}, Buy{npc, listing, price}, Cancel{npc, listing}}` (`0x0500..`)
+    and `MailTake{npc, mail}` (`0x0510`); arrival is an `OpResult` event `0x0511`. The clerk and the mailbox are the
+    `market_clerk` or `stash` NPC (the site stash NPC in generated towns). `GET /v1/mmo/market` takes
+    `realm`, `slot` (`BaseSlot` index), `rarity`, `ilvlMin`, `affix`, `class`, `sort` (`new`, `price_asc`,
+    `price_desc`, `power`), `limit`, `offset`; `GET /v1/mmo/characters/{id}/mail` lists unclaimed mail.
 - **Mail** is the only way items or gold reach a character from outside its zone (market, season merge, GM, event
   rewards). Unclaimed mail is in `CharacterDto` at entry; for an online character the worker publishes
-  `mmo:mail:<character_id>` after commit and the node forwards it (`SocialCtl::Mail`). The sim adds it to the
-  avatar's mailbox (deduplicated by mail id; 32 slots); taking it at a mailbox (every town) writes ledger
+  `mmo:mail:<character_id>` after commit (`MailNoticeDto` with the whole mail) and the node forwards it
+  (`SocialCtl::Mail`). The sim adds it to the avatar's mailbox (deduplicated by mail id, and by the ids taken in this
+  room; 32 mails sharing 16 item slots, a mail that does not fit waits for the next entry); taking it at a mailbox (every town) writes ledger
   `mail_claim {mail id}` and `apply_save` marks it claimed **in the same transaction** that adds the items and gold,
   only if still unclaimed. A crash before the save leaves the mail unclaimed (it comes again at the next entry), so
-  nothing is lost or doubled.
+  nothing is lost or doubled. A claim of a mail that is gone or taken gives nothing (its gold and items are taken
+  out of the save, `mail_claim_failed` flag); one naming other gold or items than the mail refuses the save. The
+  refund mail of an aborted trade (P20) is claimed the same way. Unclaimed mail past 30 days is deleted with its
+  items, except for characters online at that moment.
 
 ### 13.8 Gold sinks and economy health
 
@@ -1596,7 +1613,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town (done; the spot spawner of §13.2 came after it) | `content/{zones,spots,xp_scale,vendors,chapters,flags}.json`, `rb_sim_content`, `rb_bin_content_gen`, `zone/systems/{spawner,vendors}.rs` | P7, P15 | sonnet / medium |
 | **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
 | **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
-| **P21** | Mail and marketplace: sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
+| **P21** | Mail and marketplace (done): sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
 | **P22** | Economy rollup: `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
 | **P23** | World events, dailies/weeklies, co-op and raid quests | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |
 | **P24** | Endgame I: world tiers (statue, channels per tier, tier loot rules), dungeon keys and key affixes, boss phases as data, world bosses, boss lairs | `zone/systems/{zones,loot}.rs`, `content/{bosses,keys,tiers}.json`, `rb_mod_zones` | P19, P23 | sonnet / high |
