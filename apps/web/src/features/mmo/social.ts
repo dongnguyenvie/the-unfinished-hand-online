@@ -130,7 +130,10 @@ export interface ZoneLink {
 }
 
 const LOG_LINES = 60;
-const POLL_MS = 5000;
+/** A slow fallback: the host pushes a marker line when an invite arrives (`INVITE_TAG`). */
+const POLL_MS = 30_000;
+/** The tag of the marker chat frame the host sends when an invite reached the character. */
+const INVITE_TAG = '\u0001invite';
 const DUEL_OFFER_MS = 30_000;
 const CHAT_BYTES = 800;
 const utf8 = new TextEncoder();
@@ -146,7 +149,7 @@ export class Social {
   readonly muted = signal<readonly string[]>([]);
   readonly overview = signal<SocialOverview | null>(null);
   readonly partyRows = signal<readonly PartyRow[]>([]);
-  /** Invites the player put aside; the API has no decline, they expire. */
+  /** Invites the player put aside for now. */
   readonly dismissed = signal<readonly string[]>([]);
   readonly panel = signal<'' | 'social' | 'house' | 'pk'>('');
   readonly house = signal<HouseView | null>(null);
@@ -250,6 +253,10 @@ export class Social {
       const to = this.whisperTo.value;
       const name = to && to.id === line.from ? to.name : '';
       this.push({ channel: CHANNEL.offline, name, guildTag: '', text: t('social.chat.offline'), sent: false });
+      return;
+    }
+    if (line.guildTag === INVITE_TAG) {
+      void this.refresh();
       return;
     }
     if (line.name) this.ids.set(line.name.toLowerCase(), line.from);
@@ -434,6 +441,17 @@ export class Social {
 
   dismiss(invite: SocialInvite): void {
     this.dismissed.value = [...this.dismissed.value, invite.id];
+  }
+
+  /** Declines the invite on the server, so the inviter sees it gone; a failed call only hides it here. */
+  async decline(invite: SocialInvite): Promise<void> {
+    this.dismiss(invite);
+    try {
+      await this.api.declineInvite(invite);
+    } catch {
+      // It expires on its own.
+    }
+    void this.refresh();
   }
 
   async openHouse(): Promise<void> {

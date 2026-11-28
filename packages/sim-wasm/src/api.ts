@@ -186,7 +186,16 @@ export interface ZoneSimHandle extends SimHandle {
   /** Opens (or, with 0xFFFF, closes) the vendor stock in the gear stream. */
   zone_shop(npc: number): number;
   /** Market step (P21); see `ZoneSim::zone_market`. */
-  zone_market(op: number, npc: number, a: number, price: number, id0: number, id1: number, id2: number, id3: number): number;
+  zone_market(
+    op: number,
+    npc: number,
+    a: number,
+    price: number,
+    id0: number,
+    id1: number,
+    id2: number,
+    id3: number,
+  ): number;
   zone_mail_take(npc: number, id0: number, id1: number, id2: number, id3: number): number;
   zone_info_ptr(): number;
   zone_info(id: number): boolean;
