@@ -1942,7 +1942,7 @@ hard-coded. Every new key needs its English line, and its Vietnamese line is exp
 - The compiler writes one bundle per language, each with exactly English's keys, so a `TextId` means the same key in
   all of them. The client loads only its language's bundle, as a lazy chunk.
 - The client's language is `?lang=en|vi`, else the choice saved in `localStorage` (`game.lang`), else the first browser language we ship (`navigator.languages`), else English; the
-  browser's language is not read. It sets `<html lang>`. The pickers are on the title screen and in the online lobby.
+  It sets `<html lang>`. The pickers are on the title screen and in the online lobby.
   A change reloads the page, so the UI resolves its strings once and a frame never looks one up with parameters.
 - Servers send keys, ids and codes, not prose. The API's problem `detail` is the one English text the client shows as
   it arrives.
