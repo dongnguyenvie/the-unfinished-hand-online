@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain) and P8 (persistence) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core) and P8 (persistence) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -663,7 +663,8 @@ bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `
    cloud, shot, slam, guard: telegraph event at windup start, hit at the end)
 5. `skills` (cast progress, pending actions, behaviours) and `combat` (hits through `rpg::damage::resolve_hit`,
    PvP gate `pvp::can_damage`, on-hit rules, triggers, xp and kill credit)
-6. `status` (ticks, expiry, DoT through `resolve_hit` with `dot: true`)
+6. `status` (ticks, expiry, DoT by the reference formula: potency × tick × (1 − resist) × vulnerability, no crit,
+   dodge or block)
 7. `loot` (rolls per eligible avatar, drops, pickups, despawn), `vendors` and `crafting` (buy, sell, repair, salvage,
    craft, imprint, reroll, upgrade, socket, gamble, tonics; only next to the NPC), `market` and `mail` (§13.7),
    `progression` (xp, level up, points, durability)
@@ -1408,7 +1409,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P2** | Port reference content as data: classes (4), skills, statuses, effects, boons, items (bases, affixes, aspects, uniques, rarities), monsters, looks, NPC roles | `content/*.json`, `text/en.json`, `THIRD_PARTY_NOTICES.md` | P1 | sonnet / medium |
 | **P3** | Rules port: `rpg::{stats, damage, items, loot, inventory, tree, build}` with parity tests from `rules.test.ts` + golden values; attributes source for stat points (§13.3); quality and greater affixes (§13.4) | `crates/sim/world/src/rpg/` | P2 | sonnet / high |
 | **P4** | Terrain port (`world/*.js` → `zone::terrain`), collision grid, wasm chunk export, native-vs-wasm parity test (done) | `crates/sim/world/src/zone/terrain/`, `crates/sim/rng`, `crates/bins/wasm`, `packages/sim-wasm`, `scripts/check-terrain-parity.mjs` | P1 | opus / high |
-| **P5** | `ZoneWorld` core: SoA, config, apply/tick, movement (shared `step_avatar`), spawner, AI + specials with threat tables, combat through `rpg`, statuses, death/respawn, kill credit and party xp | `crates/sim/world/src/zone/{world,systems/{movement,ai,specials,combat,status,spawner,respawn}}` | P3, P4 | opus / high |
+| **P5** | `ZoneWorld` core: SoA, config, apply/tick, movement (shared `step_avatar`), spawner, AI + specials with threat tables, combat through `rpg`, statuses, death/respawn, kill credit and party xp (done) | `crates/sim/world/src/zone/{world,systems/{movement,ai,specials,combat,status,spawner,respawn}}` | P3, P4 | opus / high |
 | **P6** | Skills and behaviours port (pending-action queue, all class skills, evade, potions) | `zone/systems/{skills,behaviors}` | P5 | sonnet / high |
 | **P7** | Loot, drops, pickups, inventory ops, vendors (smith, alchemist, gamble, tonics, buy-back), durability and repair, discover, hazards, stakes (night) | `zone/systems/{loot,vendors,discover,hazards,stakes}` | P5 | sonnet / medium |
 | **P8** | Persistence: every migration of §4.2 (realm and tier columns included), `rb_mod_characters` (CRUD, names, starter kit, `apply_save` with fencing and ledger, data export, purge), `rb_game_ticket::mmo` DTOs | `migrations/*`, `crates/modules/characters{,_port}`, `crates/game/ticket`, `crates/app` wiring, `bins/worker` jobs | P1 | opus / high |

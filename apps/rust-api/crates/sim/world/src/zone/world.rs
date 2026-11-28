@@ -1,0 +1,1006 @@
+// Ported from Brushwild (MIT) src/game/game.ts — see THIRD_PARTY_NOTICES.md
+//! `ZoneWorld` (`docs/specs/mmo.md` §8): config, pools, `apply`, `tick`, the read side and
+//! `state_hash`. Only [`ZoneWorld::new`] allocates; `apply` and `tick` are heap-free.
+
+use core::fmt;
+
+use rb_sim_content::ContentDb;
+use rb_sim_content::common::{Difficulty, Element, MonsterRank};
+use rb_sim_content::ids::{ClassId, MonsterId, ParamId, StatusId};
+use rb_sim_rng::{Pcg32, stream};
+
+use crate::StateHasher;
+use crate::rpg::build::{Build, CharacterSheet, compile_build_with_tree};
+use crate::rpg::tree::{Tree, build_tree};
+use crate::zone::state::{
+    AFFIX_SLOTS, AvatarAct, AvatarLife, AvatarProgress, Avatars, Hazard, HazardKind, Hazards,
+    MonsterAi, MonsterInfo, MonsterLife, MonsterPos, MonsterRef, Monsters, NONE, Npcs,
+    SpecialState, Statuses, Threat,
+};
+use crate::zone::systems::movement::{AvatarMove, InputFrame};
+use crate::zone::systems::spawner::SpawnerState;
+use crate::zone::systems::{ai, combat, movement, respawn, spawner, specials, status};
+use crate::zone::terrain::ZoneTerrain;
+
+/// Avatar pool size (§0, §8.2).
+pub const MAX_AVATARS: usize = 128;
+/// Monster pool size (§0, §8.2).
+pub const MAX_MONSTERS: usize = 768;
+/// NPC pool size.
+pub const MAX_NPCS: usize = 64;
+/// Monster clouds and shots.
+pub const MAX_HAZARDS: usize = 256;
+/// Events kept per tick; more are counted in [`ZoneWorld::events_dropped`].
+pub const MAX_EVENTS: usize = 2048;
+
+/// Overworld zone or dungeon instance.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ZoneKind {
+    Overworld,
+    Dungeon,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ZoneConfig {
+    pub seed: u64,
+    pub tick_hz: u16,
+    pub kind: ZoneKind,
+    pub difficulty: Difficulty,
+    /// Ambient packs, dens and despawn (`spawner.ts`). Site NPCs spawn either way.
+    pub spawning: bool,
+    /// The terrain seed, for the biome map the spawner reads.
+    pub world_seed: i32,
+    pub max_avatars: u16,
+    pub max_monsters: u16,
+    /// Ambient monsters kept around each avatar (`MAX_MONSTERS = 26` in `spawner.ts`).
+    pub ambient_cap: u16,
+}
+
+impl ZoneConfig {
+    pub const fn overworld(seed: u64) -> Self {
+        Self {
+            seed,
+            tick_hz: 20,
+            kind: ZoneKind::Overworld,
+            difficulty: Difficulty::Normal,
+            spawning: true,
+            world_seed: crate::zone::terrain::DEFAULT_WORLD_SEED,
+            max_avatars: MAX_AVATARS as u16,
+            max_monsters: MAX_MONSTERS as u16,
+            ambient_cap: 26,
+        }
+    }
+
+    pub const fn dungeon(seed: u64) -> Self {
+        Self {
+            kind: ZoneKind::Dungeon,
+            spawning: false,
+            ..Self::overworld(seed)
+        }
+    }
+
+    /// Leash distance from home (§8.4).
+    #[inline]
+    pub const fn leash(&self) -> f32 {
+        match self.kind {
+            ZoneKind::Overworld => 24.0,
+            ZoneKind::Dungeon => 60.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ZoneError {
+    Config(&'static str),
+    /// A status, class or table the rules need is missing from the content.
+    Content(&'static str),
+}
+
+impl fmt::Display for ZoneError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Config(m) => write!(f, "bad zone config: {m}"),
+            Self::Content(m) => write!(f, "content is missing {m}"),
+        }
+    }
+}
+
+impl std::error::Error for ZoneError {}
+
+// ---------------------------------------------------------------------------------------------
+// Events
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum ZoneEventKind {
+    /// A monster wind-up: `x, z` centre, `a` radius (lane: length), `b` seconds, `value` shape
+    /// ([`telegraph_shape`]), `other` lane angle as `angle_to_u16`.
+    Telegraph = 0,
+    /// `actor` hit `other` for `value`; `a` is the element index. See [`event_flags`].
+    Damage = 1,
+    /// A miss on `other`; `value` is a [`miss`] reason.
+    Miss = 2,
+    /// Monster `actor` died; `other` is the avatar that landed the blow (or `NONE`).
+    MonsterDied = 3,
+    /// Avatar `actor` shares the kill of monster `other`, by credit or party (`value` = def id).
+    Kill = 4,
+    /// Avatar `actor` gained `value` xp.
+    Xp = 5,
+    /// Avatar `actor` reached level `value`.
+    LevelUp = 6,
+    /// Avatar `actor` fell; `other` is the monster (or `NONE` for a DoT).
+    AvatarDied = 7,
+    AvatarRespawned = 8,
+    /// Monster `actor` spawned (`value` def id, `other` rank).
+    MonsterSpawned = 9,
+    /// Monster `actor` noticed avatar `other`.
+    Alert = 10,
+    /// Monster `actor` started special `value` (`SpecialKind` index).
+    Special = 11,
+    /// Avatar `actor` struck at monster `other` (basic attack fired).
+    Strike = 12,
+    /// Monster `actor` entered phase 2.
+    Enraged = 13,
+    /// Avatar `actor` attuned the waystone at `x, z`.
+    Attuned = 14,
+    /// Hazard pool full: a cloud or shot was dropped.
+    HazardDropped = 15,
+}
+
+pub mod event_flags {
+    /// The source (`actor`) is a monster.
+    pub const FROM_MONSTER: u8 = 1 << 0;
+    /// The target (`other`) is a monster.
+    pub const TO_MONSTER: u8 = 1 << 1;
+    pub const CRIT: u8 = 1 << 2;
+    pub const DOT: u8 = 1 << 3;
+    pub const BLOCKED: u8 = 1 << 4;
+    /// No floating number (cloud ticks).
+    pub const QUIET: u8 = 1 << 5;
+}
+
+pub mod miss {
+    pub const DODGED: u32 = 0;
+    pub const UNTOUCHED: u32 = 1;
+    pub const WINDED: u32 = 2;
+    pub const FROZEN: u32 = 3;
+    pub const SNAPPED: u32 = 4;
+}
+
+pub mod telegraph_shape {
+    pub const CIRCLE: u32 = 0;
+    pub const LANE: u32 = 1;
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ZoneEvent {
+    pub kind: ZoneEventKind,
+    pub actor: u16,
+    pub other: u16,
+    pub x: f32,
+    pub z: f32,
+    pub a: f32,
+    pub b: f32,
+    pub value: u32,
+    pub flags: u8,
+}
+
+impl ZoneEvent {
+    pub const fn new(kind: ZoneEventKind, actor: u16, other: u16) -> Self {
+        Self {
+            kind,
+            actor,
+            other,
+            x: 0.0,
+            z: 0.0,
+            a: 0.0,
+            b: 0.0,
+            value: 0,
+            flags: 0,
+        }
+    }
+
+    #[inline]
+    pub const fn at(mut self, x: f32, z: f32) -> Self {
+        self.x = x;
+        self.z = z;
+        self
+    }
+
+    #[inline]
+    pub const fn value(mut self, v: u32) -> Self {
+        self.value = v;
+        self
+    }
+
+    #[inline]
+    pub const fn ab(mut self, a: f32, b: f32) -> Self {
+        self.a = a;
+        self.b = b;
+        self
+    }
+
+    #[inline]
+    pub const fn flags(mut self, f: u8) -> Self {
+        self.flags = f;
+        self
+    }
+}
+
+/// Fixed event buffer, cleared at the start of each tick.
+#[derive(Clone, Debug)]
+pub struct ZoneEvents {
+    list: Vec<ZoneEvent>,
+    dropped: u32,
+}
+
+impl ZoneEvents {
+    fn new() -> Self {
+        Self {
+            list: Vec::with_capacity(MAX_EVENTS),
+            dropped: 0,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn push(&mut self, e: ZoneEvent) {
+        if self.list.len() < MAX_EVENTS {
+            self.list.push(e);
+        } else {
+            self.dropped = self.dropped.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub fn as_slice(&self) -> &[ZoneEvent] {
+        &self.list
+    }
+
+    fn clear(&mut self) {
+        self.list.clear();
+        self.dropped = 0;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Commands
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ZoneCommandKind {
+    /// Latch the stick: it stays until the next `Input`.
+    Input(InputFrame),
+    /// Pick a target (click a monster). `pursue` walks to it and attacks until it dies.
+    Target {
+        target: Option<MonsterRef>,
+        pursue: bool,
+    },
+    /// Drop the target and the stick.
+    Stop,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ZoneCommand {
+    pub avatar: u16,
+    pub kind: ZoneCommandKind,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Content keys resolved once
+
+/// `ParamId` that no param has: `Params::get` returns `None`.
+pub(crate) const NO_PARAM: ParamId = ParamId(u16::MAX);
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StatusKeys {
+    pub burn: StatusId,
+    pub bleed: StatusId,
+    pub poison: StatusId,
+    pub chill: StatusId,
+    pub freeze: StatusId,
+    pub stun: StatusId,
+    pub slow: StatusId,
+    pub vulnerable: StatusId,
+    pub unstoppable: StatusId,
+    pub thorns: StatusId,
+    pub brand: StatusId,
+    pub mending: StatusId,
+    pub warded: StatusId,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ParamKeys {
+    pub coef: ParamId,
+    pub generate: ParamId,
+    pub cast_time: ParamId,
+    pub reach: ParamId,
+    pub hit_at: ParamId,
+    pub knock: ParamId,
+    pub pull: ParamId,
+    pub gen_per_hit: ParamId,
+    pub stun: ParamId,
+    pub stun_chance: ParamId,
+    pub freeze: ParamId,
+    pub freeze_chilled: ParamId,
+    pub vuln: ParamId,
+    pub burn: ParamId,
+    pub burn_dur: ParamId,
+    pub bleed: ParamId,
+    pub bleed_dur: ParamId,
+    pub poison: ParamId,
+    pub poison_dur: ParamId,
+    pub chill: ParamId,
+    pub slow: ParamId,
+    pub slow_dur: ParamId,
+    pub more_vs_cc: ParamId,
+    pub more_vs_chilled: ParamId,
+    pub more_vs_vulnerable: ParamId,
+    pub more: ParamId,
+    pub crit: ParamId,
+    pub air: ParamId,
+    pub r: ParamId,
+    pub speed: ParamId,
+    pub dist: ParamId,
+    pub winded: ParamId,
+    pub life: ParamId,
+    pub tick: ParamId,
+    pub recover: ParamId,
+    pub below: ParamId,
+    pub hold: ParamId,
+}
+
+/// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AffixKeys {
+    pub stonehide: u8,
+    pub blazing: u8,
+    pub frostbound: u8,
+    pub vampiric: u8,
+    pub warded: u8,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Keys {
+    pub s: StatusKeys,
+    pub p: ParamKeys,
+    pub a: AffixKeys,
+}
+
+fn status_key(db: &ContentDb, key: &'static str) -> Result<StatusId, ZoneError> {
+    db.statuses
+        .find(key)
+        .map(|i| StatusId(i as u16))
+        .ok_or(ZoneError::Content(key))
+}
+
+fn param_key(db: &ContentDb, key: &str) -> ParamId {
+    db.params.find(key).map_or(NO_PARAM, |i| ParamId(i as u16))
+}
+
+fn affix_bit(db: &ContentDb, key: &str) -> u8 {
+    match db.elite_affixes.find(key) {
+        Some(i) if i < 8 => 1 << i,
+        _ => 0,
+    }
+}
+
+impl Keys {
+    fn resolve(db: &ContentDb) -> Result<Self, ZoneError> {
+        let s = StatusKeys {
+            burn: status_key(db, "burn")?,
+            bleed: status_key(db, "bleed")?,
+            poison: status_key(db, "poison")?,
+            chill: status_key(db, "chill")?,
+            freeze: status_key(db, "freeze")?,
+            stun: status_key(db, "stun")?,
+            slow: status_key(db, "slow")?,
+            vulnerable: status_key(db, "vulnerable")?,
+            unstoppable: status_key(db, "unstoppable")?,
+            thorns: status_key(db, "thorns")?,
+            brand: status_key(db, "brand")?,
+            mending: status_key(db, "mending")?,
+            warded: status_key(db, "warded")?,
+        };
+        let p = ParamKeys {
+            coef: param_key(db, "coef"),
+            generate: param_key(db, "generate"),
+            cast_time: param_key(db, "castTime"),
+            reach: param_key(db, "reach"),
+            hit_at: param_key(db, "hitAt"),
+            knock: param_key(db, "knock"),
+            pull: param_key(db, "pull"),
+            gen_per_hit: param_key(db, "genPerHit"),
+            stun: param_key(db, "stun"),
+            stun_chance: param_key(db, "stunChance"),
+            freeze: param_key(db, "freeze"),
+            freeze_chilled: param_key(db, "freezeChilled"),
+            vuln: param_key(db, "vuln"),
+            burn: param_key(db, "burn"),
+            burn_dur: param_key(db, "burnDur"),
+            bleed: param_key(db, "bleed"),
+            bleed_dur: param_key(db, "bleedDur"),
+            poison: param_key(db, "poison"),
+            poison_dur: param_key(db, "poisonDur"),
+            chill: param_key(db, "chill"),
+            slow: param_key(db, "slow"),
+            slow_dur: param_key(db, "slowDur"),
+            more_vs_cc: param_key(db, "moreVsCC"),
+            more_vs_chilled: param_key(db, "moreVsChilled"),
+            more_vs_vulnerable: param_key(db, "moreVsVulnerable"),
+            more: param_key(db, "more"),
+            crit: param_key(db, "crit"),
+            air: param_key(db, "air"),
+            r: param_key(db, "r"),
+            speed: param_key(db, "speed"),
+            dist: param_key(db, "dist"),
+            winded: param_key(db, "winded"),
+            life: param_key(db, "life"),
+            tick: param_key(db, "tick"),
+            recover: param_key(db, "recover"),
+            below: param_key(db, "below"),
+            hold: param_key(db, "hold"),
+        };
+        let a = AffixKeys {
+            stonehide: affix_bit(db, "stonehide"),
+            blazing: affix_bit(db, "blazing"),
+            frostbound: affix_bit(db, "frostbound"),
+            vampiric: affix_bit(db, "vampiric"),
+            warded: affix_bit(db, "warded"),
+        };
+        Ok(Self { s, p, a })
+    }
+}
+
+/// Monster rank and difficulty multipliers (`content/monster_rules.json`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Scales {
+    /// `[normal, elite, boss]` × `(hp, atk, xp, size)`.
+    pub rank: [[f32; 4]; 3],
+    pub diff_hp: f32,
+    pub diff_atk: f32,
+    pub diff_xp: f32,
+    pub telegraph: f32,
+    pub hp_per_level: f32,
+    pub atk_per_level: f32,
+    pub xp_per_level: f32,
+}
+
+impl Scales {
+    fn resolve(db: &ContentDb, difficulty: Difficulty) -> Self {
+        let r = &db.monster_rules;
+        let mut rank = [[1.0; 4]; 3];
+        for s in &r.ranks {
+            let i = rank_index(s.rank);
+            rank[i] = [s.hp, s.atk, s.xp, s.size];
+        }
+        let (mut diff_hp, mut diff_atk, mut diff_xp, mut telegraph) = (1.0, 1.0, 1.0, 1.0);
+        for d in &r.difficulties {
+            if d.difficulty == difficulty {
+                diff_hp = d.hp;
+                diff_atk = d.atk;
+                diff_xp = d.xp;
+                telegraph = d.telegraph;
+            }
+        }
+        Self {
+            rank,
+            diff_hp,
+            diff_atk,
+            diff_xp,
+            telegraph,
+            hp_per_level: r.hp_per_level,
+            atk_per_level: r.atk_per_level,
+            xp_per_level: r.xp_per_level,
+        }
+    }
+}
+
+#[inline]
+pub(crate) const fn rank_index(rank: MonsterRank) -> usize {
+    match rank {
+        MonsterRank::Normal => 0,
+        MonsterRank::Elite => 1,
+        MonsterRank::Boss => 2,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// World
+
+pub(crate) const EMPTY_INFO: MonsterInfo = MonsterInfo {
+    def: MonsterId(0),
+    rank: MonsterRank::Normal,
+    level: 1,
+    affixes: [0; AFFIX_SLOTS],
+    affix_len: 0,
+    affix_mask: 0,
+    atk: 0.0,
+    xp: 0,
+    armor: 0.0,
+    dr: 0.0,
+    radius: 0.5,
+    speed_mul: 1.0,
+    cd_mul: 1.0,
+    personal_to: NONE,
+    resident: false,
+    ambient: false,
+};
+
+const EMPTY_HAZARD: Hazard = Hazard {
+    kind: HazardKind::Cloud,
+    src: MonsterRef {
+        slot: NONE,
+        generation: 0,
+    },
+    atk: 0.0,
+    level: 1,
+    affix_mask: 0,
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+    vx: 0.0,
+    vz: 0.0,
+    r: 0.0,
+    left: 0.0,
+    mult: 0.0,
+    tick: 0.0,
+    next: 0.0,
+    element: Element::Physical,
+};
+
+/// One zone or dungeon instance.
+#[derive(Clone, Debug)]
+pub struct ZoneWorld {
+    pub(crate) db: &'static ContentDb,
+    pub(crate) cfg: ZoneConfig,
+    pub(crate) dt: f32,
+    pub(crate) tick: u64,
+    /// 0 = day, 1 = full night (`stakes.ts` `night`).
+    pub(crate) night: f32,
+    pub(crate) scales: Scales,
+    pub(crate) terrain: ZoneTerrain,
+    pub(crate) avatars: Avatars,
+    pub(crate) monsters: Monsters,
+    pub(crate) npcs: Npcs,
+    pub(crate) hazards: Hazards,
+    pub(crate) events: ZoneEvents,
+    pub(crate) keys: Keys,
+    /// Skill tree per class id.
+    pub(crate) trees: Vec<Tree>,
+    pub(crate) rng_ai: Pcg32,
+    pub(crate) rng_combat: Pcg32,
+    pub(crate) rng_spawn: Pcg32,
+    pub(crate) spawner: SpawnerState,
+}
+
+impl ZoneWorld {
+    /// Builds a zone over `terrain`. The only call that allocates.
+    pub fn new(
+        cfg: ZoneConfig,
+        db: &'static ContentDb,
+        terrain: ZoneTerrain,
+    ) -> Result<Self, ZoneError> {
+        if cfg.tick_hz == 0 {
+            return Err(ZoneError::Config("tick_hz is 0"));
+        }
+        let na = cfg.max_avatars as usize;
+        let nm = cfg.max_monsters as usize;
+        if na == 0 || na > MAX_AVATARS {
+            return Err(ZoneError::Config("max_avatars must be 1..=128"));
+        }
+        if nm == 0 || nm > MAX_MONSTERS {
+            return Err(ZoneError::Config("max_monsters must be 1..=768"));
+        }
+        if db.classes.is_empty() {
+            return Err(ZoneError::Content("classes"));
+        }
+        if db.monsters.is_empty() {
+            return Err(ZoneError::Content("monsters"));
+        }
+        let keys = Keys::resolve(db)?;
+        let trees: Vec<Tree> = (0..db.classes.len())
+            .map(|c| build_tree(db, ClassId(c as u16)))
+            .collect();
+
+        // A placeholder sheet and build fill the free avatar slots.
+        let mut rng0 = Pcg32::new(cfg.seed, stream::WORLD_INIT);
+        let mut uid = 0;
+        let sheet0 = CharacterSheet::new_starter(db, ClassId(0), &mut rng0, &mut uid);
+        let build0: Build = compile_build_with_tree(db, &trees[0], &sheet0.build_input());
+
+        let avatars = Avatars {
+            used: vec![false; na],
+            mv: vec![AvatarMove::default(); na],
+            life: vec![AvatarLife::default(); na],
+            act: vec![AvatarAct::default(); na],
+            statuses: vec![Statuses::new(); na],
+            sheet: vec![sheet0; na],
+            build: vec![build0; na],
+            dirty: vec![false; na],
+            progress: vec![AvatarProgress::default(); na],
+            party: vec![0; na],
+            home: vec![(0.0, 0.0); na],
+            count: 0,
+        };
+        let mut free: Vec<u16> = Vec::with_capacity(nm);
+        for i in (0..nm).rev() {
+            free.push(i as u16);
+        }
+        let monsters = Monsters {
+            used: vec![false; nm],
+            generation: vec![0; nm],
+            info: vec![EMPTY_INFO; nm],
+            pos: vec![MonsterPos::default(); nm],
+            life: vec![MonsterLife::default(); nm],
+            ai: vec![MonsterAi::default(); nm],
+            sp: vec![SpecialState::default(); nm],
+            statuses: vec![Statuses::new(); nm],
+            threat: vec![Threat::default(); nm],
+            free,
+            cell_head: vec![NONE; crate::zone::systems::ai::CELL_BUCKETS],
+            cell_next: vec![NONE; nm],
+            cell_of: vec![0; nm],
+        };
+        let mut hazards = Hazards {
+            list: Vec::with_capacity(MAX_HAZARDS),
+            dropped: 0,
+        };
+        hazards.list.push(EMPTY_HAZARD);
+        hazards.list.clear();
+
+        let spawner = SpawnerState::new(db, &cfg, &terrain);
+        let scales = Scales::resolve(db, cfg.difficulty);
+        let mut w = Self {
+            db,
+            cfg,
+            dt: 1.0 / f32::from(cfg.tick_hz),
+            tick: 0,
+            night: 0.0,
+            scales,
+            terrain,
+            avatars,
+            monsters,
+            npcs: Npcs {
+                list: Vec::with_capacity(MAX_NPCS),
+            },
+            hazards,
+            events: ZoneEvents::new(),
+            keys,
+            trees,
+            rng_ai: Pcg32::new(cfg.seed, stream::AI),
+            rng_combat: Pcg32::new(cfg.seed, stream::COMBAT),
+            rng_spawn: Pcg32::new(cfg.seed, stream::SPAWN),
+            spawner,
+        };
+        spawner::spawn_site_npcs(&mut w);
+        w.events.clear();
+        Ok(w)
+    }
+
+    // -- control --------------------------------------------------------------------------
+
+    /// Places a character in the zone at `(x, z)`, its respawn point. `None` when full.
+    pub fn join_avatar(&mut self, sheet: &CharacterSheet, x: f32, z: f32) -> Option<u16> {
+        self.db.classes.get(sheet.class_id.index())?;
+        let slot = self.avatars.used.iter().position(|u| !*u)?;
+        let a = &mut self.avatars;
+        a.used[slot] = true;
+        a.sheet[slot] = *sheet;
+        a.mv[slot] = AvatarMove {
+            x,
+            z,
+            ..AvatarMove::default()
+        };
+        a.act[slot] = AvatarAct::default();
+        a.statuses[slot].clear();
+        a.progress[slot] = AvatarProgress::default();
+        a.party[slot] = 0;
+        a.home[slot] = (x, z);
+        a.dirty[slot] = true;
+        a.life[slot] = AvatarLife::default();
+        a.count += 1;
+        combat::recompile(self, slot, true);
+        respawn::fill_up(self, slot);
+        let s = slot as u16;
+        for m in 0..self.monsters.used.len() {
+            self.monsters.threat[m].forget(s);
+            let t = &mut self.monsters.threat[m];
+            if s < (crate::zone::state::CREDIT_WORDS * 64) as u16 {
+                t.credit[s as usize / 64] &= !(1 << (s % 64));
+            }
+        }
+        Some(s)
+    }
+
+    /// Removes avatar `slot` (left the zone or disconnected).
+    pub fn leave(&mut self, slot: u16) {
+        let i = slot as usize;
+        if !self.avatars.used.get(i).copied().unwrap_or(false) {
+            return;
+        }
+        self.avatars.used[i] = false;
+        self.avatars.count -= 1;
+        for m in 0..self.monsters.used.len() {
+            if !self.monsters.used[m] {
+                continue;
+            }
+            self.monsters.threat[m].forget(slot);
+            if self.monsters.ai[m].target == slot {
+                self.monsters.ai[m].target = NONE;
+            }
+        }
+    }
+
+    /// Sets the party id of an avatar (0 = none). Parties share xp (§8.4).
+    pub fn set_party(&mut self, slot: u16, party: u16) {
+        if let Some(p) = self.avatars.party.get_mut(slot as usize) {
+            *p = party;
+        }
+    }
+
+    /// Sets the night factor (0 = day, 1 = night).
+    pub fn set_night(&mut self, night: f32) {
+        self.night = night.clamp(0.0, 1.0);
+    }
+
+    /// Replaces an avatar's character sheet (gear, tree or points changed) and recompiles.
+    pub fn set_sheet(&mut self, slot: u16, sheet: &CharacterSheet) {
+        let i = slot as usize;
+        if self.avatars.used.get(i).copied().unwrap_or(false) {
+            self.avatars.sheet[i] = *sheet;
+            self.avatars.dirty[i] = true;
+            combat::recompile(self, i, true);
+        }
+    }
+
+    /// Spawns one monster (dungeon rooms, quest spawns, tests).
+    pub fn spawn_monster(
+        &mut self,
+        def: MonsterId,
+        rank: MonsterRank,
+        level: u8,
+        x: f32,
+        z: f32,
+    ) -> Option<MonsterRef> {
+        spawner::spawn_monster(self, def, rank, level, x, z, 0)
+    }
+
+    /// Spawns a content spawn group (`spawn_groups.json`) around `(x, z)`; monsters without a
+    /// fixed level get `level`. Returns how many monsters spawned.
+    pub fn spawn_group(&mut self, group: usize, x: f32, z: f32, level: u8) -> u16 {
+        spawner::spawn_group(self, group, x, z, level)
+    }
+
+    /// Latches commands. Invalid ones (free slot, dead avatar, stale target) are ignored.
+    pub fn apply(&mut self, cmds: &[ZoneCommand]) {
+        for c in cmds {
+            let i = c.avatar as usize;
+            if !self.avatars.used.get(i).copied().unwrap_or(false) || self.avatars.life[i].dead {
+                continue;
+            }
+            match c.kind {
+                ZoneCommandKind::Input(mut f) => {
+                    if !f.move_x.is_finite() || !f.move_z.is_finite() {
+                        f = InputFrame::default();
+                    }
+                    self.avatars.act[i].input = f;
+                }
+                ZoneCommandKind::Target { target, pursue } => match target {
+                    Some(t) if crate::zone::systems::monster_ref_live(self, t) => {
+                        let act = &mut self.avatars.act[i];
+                        act.target = Some(t);
+                        act.pursue = pursue;
+                    }
+                    Some(_) => {}
+                    None => {
+                        let act = &mut self.avatars.act[i];
+                        act.target = None;
+                        act.pursue = false;
+                    }
+                },
+                ZoneCommandKind::Stop => {
+                    let act = &mut self.avatars.act[i];
+                    act.input = InputFrame::default();
+                    act.target = None;
+                    act.pursue = false;
+                }
+            }
+        }
+    }
+
+    /// Runs one tick (§8.3). P6 and P7 add skills, loot, hazards, quests, pvp and zones.
+    pub fn tick(&mut self) {
+        self.events.clear();
+        movement::run(self);
+        ai::run(self);
+        specials::run_hazards(self);
+        combat::run(self);
+        status::run(self);
+        spawner::run(self);
+        respawn::run(self);
+        self.tick += 1;
+    }
+
+    // -- read side ------------------------------------------------------------------------
+
+    #[inline]
+    pub fn tick_count(&self) -> u64 {
+        self.tick
+    }
+
+    #[inline]
+    pub fn dt(&self) -> f32 {
+        self.dt
+    }
+
+    #[inline]
+    pub fn config(&self) -> &ZoneConfig {
+        &self.cfg
+    }
+
+    #[inline]
+    pub fn night(&self) -> f32 {
+        self.night
+    }
+
+    #[inline]
+    pub fn terrain(&self) -> &ZoneTerrain {
+        &self.terrain
+    }
+
+    #[inline]
+    pub fn avatars(&self) -> &Avatars {
+        &self.avatars
+    }
+
+    #[inline]
+    pub fn monsters(&self) -> &Monsters {
+        &self.monsters
+    }
+
+    #[inline]
+    pub fn npcs(&self) -> &Npcs {
+        &self.npcs
+    }
+
+    #[inline]
+    pub fn hazards(&self) -> &Hazards {
+        &self.hazards
+    }
+
+    /// Events of the last tick.
+    #[inline]
+    pub fn events(&self) -> &[ZoneEvent] {
+        self.events.as_slice()
+    }
+
+    #[inline]
+    pub fn events_dropped(&self) -> u32 {
+        self.events.dropped
+    }
+
+    /// The live handle of monster `slot`.
+    pub fn monster_ref(&self, slot: u16) -> Option<MonsterRef> {
+        let i = slot as usize;
+        (self.monsters.used.get(i).copied().unwrap_or(false) && !self.monsters.life[i].dead).then(
+            || MonsterRef {
+                slot,
+                generation: self.monsters.generation[i],
+            },
+        )
+    }
+
+    /// Live monsters.
+    pub fn monster_count(&self) -> usize {
+        self.monsters.used.len() - self.monsters.free.len()
+    }
+
+    /// Hash of the simulation state, for tests and replays (§8.5).
+    pub fn state_hash(&self) -> u64 {
+        let mut h = StateHasher::new();
+        h.u64(self.tick);
+        h.f32(self.night);
+        for s in self
+            .rng_ai
+            .state()
+            .iter()
+            .chain(self.rng_combat.state().iter())
+        {
+            h.u32(*s);
+        }
+        for s in self.rng_spawn.state() {
+            h.u32(s);
+        }
+        let a = &self.avatars;
+        for i in 0..a.used.len() {
+            if !a.used[i] {
+                continue;
+            }
+            h.u32(i as u32);
+            let mv = &a.mv[i];
+            h.f32(mv.x);
+            h.f32(mv.z);
+            h.f32(mv.yaw);
+            let l = &a.life[i];
+            h.u32(u32::from(l.dead));
+            h.f32(l.hp);
+            h.f32(l.max_hp);
+            h.f32(l.resource);
+            h.f32(l.barrier);
+            h.f32(l.respawn);
+            h.u32(a.progress[i].xp);
+            h.u32(a.progress[i].kills);
+            h.u32(a.progress[i].deaths);
+            h.u32(u32::from(a.sheet[i].level));
+            hash_statuses(&mut h, &a.statuses[i]);
+        }
+        let m = &self.monsters;
+        for i in 0..m.used.len() {
+            if !m.used[i] {
+                continue;
+            }
+            h.u32(i as u32);
+            h.u32(u32::from(m.generation[i]));
+            h.u32(u32::from(m.info[i].def.0));
+            h.u32(u32::from(m.info[i].level));
+            let p = &m.pos[i];
+            h.f32(p.x);
+            h.f32(p.z);
+            h.f32(p.yaw);
+            let l = &m.life[i];
+            h.u32(u32::from(l.dead));
+            h.f32(l.hp);
+            h.f32(l.barrier);
+            let ai = &m.ai[i];
+            h.u32(ai.state as u32);
+            h.u32(u32::from(ai.target));
+            h.f32(ai.cd);
+            h.f32(ai.scd);
+            h.u32(u32::from(ai.phase));
+            for (t, v) in m.threat[i].entries {
+                h.u32(u32::from(t));
+                h.f32(v);
+            }
+            hash_statuses(&mut h, &m.statuses[i]);
+        }
+        for z in &self.hazards.list {
+            h.u32(z.kind as u32);
+            h.f32(z.x);
+            h.f32(z.z);
+            h.f32(z.left);
+        }
+        h.u32(self.npcs.list.len() as u32);
+        h.finish()
+    }
+}
+
+fn hash_statuses(h: &mut StateHasher, s: &Statuses) {
+    h.u32(s.len() as u32);
+    for st in s.as_slice() {
+        h.u32(u32::from(st.id.0));
+        h.f32(st.left);
+        h.f32(st.potency);
+        h.u32(u32::from(st.stacks));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_leash() {
+        assert_eq!(ZoneConfig::overworld(1).leash(), 24.0);
+        assert_eq!(ZoneConfig::dungeon(1).leash(), 60.0);
+        assert!(!ZoneConfig::dungeon(1).spawning);
+    }
+
+    #[test]
+    fn events_cap() {
+        let mut e = ZoneEvents::new();
+        for _ in 0..MAX_EVENTS + 3 {
+            e.push(ZoneEvent::new(ZoneEventKind::Alert, 0, 0));
+        }
+        assert_eq!(e.as_slice().len(), MAX_EVENTS);
+        assert_eq!(e.dropped, 3);
+    }
+}

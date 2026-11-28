@@ -13,6 +13,12 @@ pub mod stream {
     pub const WORLD_INIT: u64 = 1;
     pub const RESPAWN: u64 = 2;
     pub const BOTS: u64 = 3;
+    /// Zone world streams (`docs/specs/mmo.md` §8.1).
+    pub const LOOT: u64 = 4;
+    pub const AI: u64 = 5;
+    pub const COMBAT: u64 = 6;
+    pub const SPAWN: u64 = 7;
+    pub const QUEST: u64 = 8;
 }
 
 /// PCG-XSH-RR 32: 64-bit state, 64-bit odd increment. Plain data, so checkpoints copy it.

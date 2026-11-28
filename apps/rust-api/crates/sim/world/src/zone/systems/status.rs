@@ -1,0 +1,324 @@
+// Ported from Brushwild (MIT) src/game/systems/status.ts — see THIRD_PARTY_NOTICES.md
+//! Statuses (`docs/specs/mmo.md` §8.3 step 6): apply rules, DoT ticks, expiry.
+
+use rb_sim_content::combat::Stacking;
+use rb_sim_content::common::Element;
+use rb_sim_content::ids::StatusId;
+
+use crate::rpg::damage::StatusInstance;
+use crate::rpg::stats::StatId;
+use crate::zone::state::Statuses;
+use crate::zone::systems::combat;
+use crate::zone::world::{Keys, ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
+
+/// DoT tick interval (`TICK`).
+pub const TICK: f32 = 0.5;
+/// Chill potency that turns into a freeze on a monster (`FREEZE_AT`).
+pub const FREEZE_AT: f32 = 1.0;
+/// Default `max_stacks`.
+const MAX_STACKS: u8 = 99;
+
+/// Stunned or frozen (`stopped`).
+#[inline]
+pub(crate) fn stopped(s: &Statuses, k: &Keys) -> bool {
+    s.has(k.s.stun) || s.has(k.s.freeze)
+}
+
+/// Walking speed factor from chill and slow (`speedMul`).
+pub(crate) fn speed_mul(s: &Statuses, k: &Keys) -> f32 {
+    let mut m = 1.0;
+    for st in s.as_slice() {
+        if st.id == k.s.chill {
+            m *= 1.0 - st.potency.min(0.6);
+        } else if st.id == k.s.slow {
+            m *= 1.0 - st.potency.min(0.7);
+        }
+    }
+    m
+}
+
+#[inline]
+fn is_cc(k: &Keys, id: StatusId) -> bool {
+    id == k.s.stun || id == k.s.freeze || id == k.s.chill || id == k.s.slow
+}
+
+/// Adds or merges `id` into `list` (the shared part of `apply`).
+fn merge(
+    w: &ZoneWorld,
+    list: &mut Statuses,
+    id: StatusId,
+    dur: f32,
+    potency: f32,
+    stacks: u8,
+    src: Option<u16>,
+) {
+    let Some(def) = w.db.statuses.get(id.index()) else {
+        return;
+    };
+    let max = def.max_stacks.unwrap_or(MAX_STACKS);
+    if let Some(s) = list.find_mut(id) {
+        match def.stacking {
+            Stacking::Stack => {
+                if s.stacks < max {
+                    s.stacks = max.min(s.stacks.saturating_add(stacks));
+                    s.potency += potency;
+                } else {
+                    s.potency += potency * 0.2;
+                }
+                s.left = s.left.max(dur);
+                s.dur = s.dur.max(dur);
+            }
+            Stacking::Refresh => {
+                s.potency = s.potency.max(potency);
+                s.stacks = s.stacks.max(stacks);
+                s.left = s.left.max(dur);
+                s.dur = s.dur.max(s.left);
+            }
+        }
+        if src.is_some() {
+            s.src = src;
+        }
+        return;
+    }
+    let mut s = StatusInstance::new(id, dur, potency, stacks.min(max));
+    s.tick = TICK;
+    s.src = src;
+    list.push(s);
+}
+
+/// `apply` on an avatar.
+pub(crate) fn apply_avatar(
+    w: &mut ZoneWorld,
+    a: usize,
+    id: StatusId,
+    mut dur: f32,
+    mut potency: f32,
+    stacks: u8,
+) {
+    if w.avatars.life[a].dead || dur <= 0.0 {
+        return;
+    }
+    let k = w.keys;
+    if is_cc(&k, id) && w.avatars.statuses[a].has(k.s.unstoppable) {
+        return;
+    }
+    if id == k.s.stun || id == k.s.freeze {
+        dur = (dur * w.avatars.build[a].derived.cc_taken).min(1.0);
+    }
+    if id == k.s.chill {
+        potency = potency.min(0.6);
+    }
+    let mut list = w.avatars.statuses[a];
+    if id == k.s.unstoppable {
+        let before = list.len();
+        list.retain(|s| !is_cc(&k, s.id));
+        if list.len() != before {
+            w.avatars.dirty[a] = true;
+        }
+    }
+    merge(w, &mut list, id, dur, potency, stacks, None);
+    w.avatars.statuses[a] = list;
+    if w.db
+        .statuses
+        .get(id.index())
+        .is_some_and(|d| !d.mods.is_empty())
+    {
+        w.avatars.dirty[a] = true;
+    }
+}
+
+/// `apply` on a monster; `src` is the avatar that applied it (DoT kill credit).
+pub(crate) fn apply_monster(
+    w: &mut ZoneWorld,
+    m: usize,
+    id: StatusId,
+    mut dur: f32,
+    potency: f32,
+    stacks: u8,
+    src: Option<u16>,
+) {
+    if w.monsters.life[m].dead || dur <= 0.0 {
+        return;
+    }
+    let k = w.keys;
+    if id == k.s.stun || id == k.s.freeze {
+        let info = &w.monsters.info[m];
+        if info.boss() {
+            dur *= 0.35;
+        } else if info.elite() {
+            dur *= 0.6;
+        }
+    }
+    let mut list = w.monsters.statuses[m];
+    merge(w, &mut list, id, dur, potency, stacks, src);
+    let freeze = id == k.s.chill && list.get(id).is_some_and(|s| s.potency >= FREEZE_AT);
+    w.monsters.statuses[m] = list;
+    if freeze {
+        w.monsters.statuses[m].remove(k.s.chill);
+        apply_monster(w, m, k.s.freeze, 1.5, 0.0, 1, src);
+        let p = w.monsters.pos[m];
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::Miss, crate::zone::state::NONE, m as u16)
+                .at(p.x, p.z)
+                .value(miss::FROZEN)
+                .flags(event_flags::TO_MONSTER),
+        );
+    }
+}
+
+/// `applyDot` on a monster: potency from the hit and the avatar's damage-over-time stats.
+pub(crate) fn apply_dot_monster(
+    w: &mut ZoneWorld,
+    m: usize,
+    a: usize,
+    id: StatusId,
+    hit: f32,
+    fraction: f32,
+    dur: f32,
+) {
+    if fraction <= 0.0 || dur <= 0.0 {
+        return;
+    }
+    let k = w.keys;
+    let totals = &w.avatars.build[a].totals;
+    let bonus = 1.0 + totals.add_of(StatId::DmgDot);
+    let el = if id == k.s.poison {
+        Element::Poison
+    } else if id == k.s.burn {
+        Element::Fire
+    } else {
+        Element::Physical
+    };
+    let elem_more = totals.more_of(StatId::element_damage(el));
+    let potency = hit * fraction / dur * bonus * elem_more;
+    apply_monster(w, m, id, dur, potency, 1, Some(a as u16));
+}
+
+/// Monster resist to `el` (`def.resist`, capped at 0.7 for DoTs).
+pub(crate) fn monster_resist(w: &ZoneWorld, m: usize, el: Element) -> f32 {
+    w.db.monsters
+        .get(w.monsters.info[m].def.index())
+        .and_then(|d| d.resist.iter().find(|r| r.0 == el))
+        .map_or(0.0, |r| r.1)
+}
+
+/// The status system: avatars first, then monsters (`update`).
+pub fn run(w: &mut ZoneWorld) {
+    for a in 0..w.avatars.used.len() {
+        if w.avatars.used[a] && !w.avatars.life[a].dead {
+            run_avatar(w, a);
+        }
+    }
+    for m in 0..w.monsters.used.len() {
+        if w.monsters.used[m] && !w.monsters.life[m].dead {
+            run_monster(w, m);
+        }
+    }
+}
+
+fn run_avatar(w: &mut ZoneWorld, a: usize) {
+    let dt = w.dt;
+    let db = w.db;
+    let k = w.keys;
+    let mut list = w.avatars.statuses[a];
+    if list.is_empty() {
+        return;
+    }
+    let vuln = if list.has(k.s.vulnerable) { 1.2 } else { 1.0 };
+    for i in 0..list.len() {
+        let s = &mut list.as_mut_slice()[i];
+        s.left -= dt;
+        let id = s.id;
+        let potency = s.potency;
+        let dot = db.statuses.get(id.index()).and_then(|d| d.dot);
+        if let Some(el) = dot
+            && potency > 0.0
+        {
+            s.tick -= dt;
+            while list.as_slice()[i].tick <= 0.0 && !w.avatars.life[a].dead {
+                list.as_mut_slice()[i].tick += TICK;
+                let resist = w.avatars.build[a].derived.resist.get(el);
+                let amount = dot_amount(potency * TICK * (1.0 - resist) * vuln);
+                combat::damage_avatar(w, a, amount, crate::zone::state::NONE, el, event_flags::DOT);
+            }
+        }
+        if id == k.s.mending {
+            combat::heal_avatar(w, a, potency * dt, true);
+        }
+    }
+    if w.avatars.life[a].dead {
+        return;
+    }
+    let mut barrier_off = false;
+    let mut mods_off = false;
+    list.retain(|s| {
+        if s.left > 0.0 {
+            return true;
+        }
+        barrier_off |= s.id == k.s.warded;
+        mods_off |= db
+            .statuses
+            .get(s.id.index())
+            .is_some_and(|d| !d.mods.is_empty());
+        false
+    });
+    w.avatars.statuses[a] = list;
+    if barrier_off {
+        w.avatars.life[a].barrier = 0.0;
+    }
+    if mods_off {
+        w.avatars.dirty[a] = true;
+    }
+}
+
+fn run_monster(w: &mut ZoneWorld, m: usize) {
+    let dt = w.dt;
+    let db = w.db;
+    let k = w.keys;
+    let mut list = w.monsters.statuses[m];
+    if list.is_empty() {
+        return;
+    }
+    let vuln = if list.has(k.s.vulnerable) { 1.2 } else { 1.0 };
+    let dr = w.monsters.info[m].dr;
+    for i in 0..list.len() {
+        let s = &mut list.as_mut_slice()[i];
+        s.left -= dt;
+        let potency = s.potency;
+        let src = s.src;
+        let dot = db.statuses.get(s.id.index()).and_then(|d| d.dot);
+        if let Some(el) = dot
+            && potency > 0.0
+        {
+            s.tick -= dt;
+            while list.as_slice()[i].tick <= 0.0 && !w.monsters.life[m].dead {
+                list.as_mut_slice()[i].tick += TICK;
+                let resist = monster_resist(w, m, el).min(0.7);
+                let amount = dot_amount(potency * TICK * (1.0 - resist) * vuln * (1.0 - dr));
+                combat::damage_monster(w, m, amount, src, el, event_flags::DOT);
+            }
+        }
+    }
+    if w.monsters.life[m].dead {
+        w.monsters.statuses[m].clear();
+        return;
+    }
+    let mut barrier_off = false;
+    list.retain(|s| {
+        if s.left > 0.0 {
+            return true;
+        }
+        barrier_off |= s.id == k.s.warded;
+        false
+    });
+    w.monsters.statuses[m] = list;
+    if barrier_off {
+        w.monsters.life[m].barrier = 0.0;
+    }
+}
+
+#[inline]
+fn dot_amount(v: f32) -> u32 {
+    let r = v.round();
+    if r >= 1.0 { r as u32 } else { 1 }
+}
