@@ -53,6 +53,57 @@ pub const REGISTRY: &[DataFate] = &[
             "Queue and match slots keyed by the user id only (no personal data); the purge keeps the anonymised users row they point to.",
         ),
     },
+    // characters (docs/specs/mmo.md §3, §4.2): its `users.purged` listener deletes the
+    // account's characters and everything they own.
+    DataFate {
+        table: "characters",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "items",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "character_quests",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "character_ledger",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "character_flags",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "mail",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "market_listings",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "ladder_entries",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "pk_kills",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "pk_vendettas",
+        fate: Fate::Purge("characters"),
+    },
+    DataFate {
+        table: "arena_ratings",
+        fate: Fate::Purge("characters"),
+    },
+    // social (phase P13 adds its listener).
+    DataFate {
+        table: "social_sanctions",
+        fate: Fate::Purge("social"),
+    },
     // admin, app-config: staff and product data, no member rows
     DataFate {
         table: "admin_accounts",

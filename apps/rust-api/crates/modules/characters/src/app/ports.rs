@@ -1,0 +1,200 @@
+//! What the use cases need from the outside; `infra` implements them.
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use rb_game_ticket::mmo::{
+    CharacterStateDto, ItemDto, LedgerEntryDto, LookDto, MailDto, OwnerKind, PkKillDto, QuestDto,
+    VendettaDto,
+};
+use rb_kernel_core::AppError;
+use rb_kernel_db::{Conn, DbError, Tx};
+use uuid::Uuid;
+
+/// A `characters` row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CharacterRow {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub name: String,
+    pub class: String,
+    pub look: LookDto,
+    pub realm: u16,
+    pub state: CharacterStateDto,
+    pub lease_epoch: u64,
+    pub save_seq: u64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub deleted_at: Option<DateTime<Utc>>,
+}
+
+/// The row of a new character.
+#[derive(Debug, Clone)]
+pub struct NewCharacter<'a> {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub name: &'a str,
+    pub name_key: &'a str,
+    pub class: &'a str,
+    pub look: &'a LookDto,
+    pub realm: u16,
+    pub state: &'a CharacterStateDto,
+}
+
+/// An item of a save with its owner.
+#[derive(Debug, Clone, Copy)]
+pub struct OwnedItem<'a> {
+    pub owner_kind: OwnerKind,
+    pub owner_id: Uuid,
+    pub item: &'a ItemDto,
+}
+
+/// The fence of a save, from the locked row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lease {
+    pub user_id: Uuid,
+    pub realm: u16,
+    pub lease_epoch: u64,
+    pub save_seq: u64,
+}
+
+/// How many rows the purge removed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Purged {
+    pub characters: u64,
+    pub items: u64,
+}
+
+#[async_trait]
+pub trait CharacterStore: Send + Sync {
+    /// Live characters of the account in the realm.
+    async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError>;
+    /// A unique violation on `characters_name` means the name is taken.
+    async fn insert(&self, tx: &mut Tx<'_>, c: &NewCharacter<'_>) -> Result<(), DbError>;
+    /// The live characters of the account, oldest first.
+    async fn list(&self, conn: Conn<'_>, user: Uuid) -> Result<Vec<CharacterRow>, DbError>;
+    /// A live character of the account.
+    async fn get(
+        &self,
+        conn: Conn<'_>,
+        id: Uuid,
+        user: Uuid,
+    ) -> Result<Option<CharacterRow>, DbError>;
+    /// Every character of the account, deleted ones too (the data export).
+    async fn all_of(&self, conn: Conn<'_>, user: Uuid) -> Result<Vec<CharacterRow>, DbError>;
+    /// `FOR UPDATE`: a live character of the account.
+    async fn lock(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        user: Uuid,
+    ) -> Result<Option<CharacterRow>, DbError>;
+    /// `FOR UPDATE`: the fence of a live character.
+    async fn lock_lease(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<Option<Lease>, DbError>;
+    /// Sets `deleted_at`; false when it is not a live character of the account.
+    async fn soft_delete(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        user: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError>;
+    /// No live character has the key.
+    async fn name_free(&self, conn: Conn<'_>, name_key: &str) -> Result<bool, DbError>;
+    /// The fenced write (M7): `WHERE lease_epoch = epoch AND save_seq < seq`; false when it
+    /// matched no row (a stale save).
+    async fn write_state(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        epoch: u64,
+        seq: u64,
+        state: &CharacterStateDto,
+    ) -> Result<bool, DbError>;
+    /// `lease_epoch += 1, save_seq = 0`; the new epoch.
+    async fn bump_epoch(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<u64, DbError>;
+    /// Inserts or updates `items` in `realm`. A row is updated only when the stored one belongs
+    /// to the character or the account stash, or its uid is in `take` (a trade or PK-loot
+    /// entry): those owned by others are left alone. The uids written.
+    async fn upsert_items(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        user: Uuid,
+        realm: u16,
+        items: &[OwnedItem<'_>],
+        take: &[u64],
+    ) -> Result<Vec<u64>, DbError>;
+    /// Deletes the character's items and the realm stash rows not in `keep`; the count.
+    async fn delete_missing_items(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        user: Uuid,
+        realm: u16,
+        keep: &[u64],
+    ) -> Result<u64, DbError>;
+    /// Inserts `items` owned by `owner` (starter kit).
+    async fn insert_items(
+        &self,
+        tx: &mut Tx<'_>,
+        realm: u16,
+        owner_kind: OwnerKind,
+        owner: Uuid,
+        items: &[ItemDto],
+    ) -> Result<(), DbError>;
+    async fn upsert_quests(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        quests: &[QuestDto],
+    ) -> Result<(), DbError>;
+    async fn append_ledger(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        epoch: u64,
+        seq: u64,
+        entries: &[LedgerEntryDto],
+    ) -> Result<(), DbError>;
+    async fn insert_pk_kills(&self, tx: &mut Tx<'_>, kills: &[PkKillDto]) -> Result<(), DbError>;
+    /// A `character_flags` row.
+    async fn flag(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+        epoch: u64,
+        seq: u64,
+        reason: &str,
+        detail: serde_json::Value,
+    ) -> Result<(), DbError>;
+    async fn items_of(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<ItemDto>, DbError>;
+    async fn stash_of(
+        &self,
+        conn: Conn<'_>,
+        user: Uuid,
+        realm: u16,
+    ) -> Result<Vec<ItemDto>, DbError>;
+    async fn quests_of(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<QuestDto>, DbError>;
+    async fn open_mail(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<MailDto>, DbError>;
+    async fn vendettas_of(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+    ) -> Result<Vec<VendettaDto>, DbError>;
+    /// The character's PK kills, as killer or victim, oldest first (the data export).
+    async fn pk_history(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<PkKillDto>, DbError>;
+    /// Deletes every row of the account and its characters (§3 purge).
+    async fn purge_user(&self, tx: &mut Tx<'_>, user: Uuid) -> Result<Purged, DbError>;
+}
+
+/// Item uids for the API (§8.6): blocks of `incr mmo:uidblock`.
+#[async_trait]
+pub trait UidSource: Send + Sync {
+    async fn take(&self, n: usize) -> Result<Vec<u64>, AppError>;
+}
+
+/// `mmo:online:<character_id>` (§4.5, §16.2).
+#[async_trait]
+pub trait Presence: Send + Sync {
+    async fn online(&self, character: Uuid) -> Result<bool, AppError>;
+}

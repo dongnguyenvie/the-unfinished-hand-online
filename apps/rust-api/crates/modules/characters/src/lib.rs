@@ -1,0 +1,143 @@
+//! `rb_mod_characters` (`docs/specs/mmo.md` §4, §16): characters (create, list, delete, names,
+//! starter kit), the save path (`apply_save` with lease-epoch fencing and the ledger, job
+//! `characters.save`), the lease at zone entry for `rb_mod_zones`, the data export
+//! (`characters.json`) and the account purge (`users.purged`).
+//!
+//! Layout as every module: [`domain`] (no IO), [`app`] (one use case per file, ports),
+//! [`infra`] (sqlx, cache), [`http`] (one file per operation).
+
+pub mod app;
+pub mod domain;
+pub mod http;
+pub mod infra;
+
+use std::sync::Arc;
+
+use rb_game_ticket::mmo::{CharacterSaveDto, SAVE_JOB};
+use rb_infra_queue::{HandlerOptions, JobError};
+use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, QueueError};
+use rb_mod_users_port::{PURGED, Purged};
+
+use crate::app::{SaveOutcome, UseCases};
+
+/// The module name: the tag of its operations and its job lane.
+pub const NAME: &str = "characters";
+
+/// The use cases on the shared components; no query, no dial.
+pub fn use_cases(deps: &Deps) -> UseCases {
+    UseCases::new(
+        Arc::new(infra::PgStore),
+        Arc::new(infra::CacheUids::new(deps.cache.clone())),
+        Arc::new(infra::CachePresence(deps.cache.clone())),
+        deps.events.clone(),
+        deps.db.clone(),
+        deps.clock.clone(),
+        deps.guards.clone(),
+    )
+}
+
+/// What other modules get from this one through `rb_app` adapters: the data export and the
+/// lease (P9).
+#[derive(Clone)]
+pub struct CharactersProvider {
+    pub cases: Arc<UseCases>,
+}
+
+impl CharactersProvider {
+    pub fn new(deps: &Deps) -> Self {
+        Self {
+            cases: Arc::new(use_cases(deps)),
+        }
+    }
+}
+
+pub struct CharactersModule {
+    cases: Arc<UseCases>,
+}
+
+impl CharactersModule {
+    pub fn new(deps: &Deps) -> Self {
+        Self {
+            cases: Arc::new(use_cases(deps)),
+        }
+    }
+}
+
+impl Module for CharactersModule {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn router(&self) -> ModuleRouter {
+        http::router(self.cases.clone())
+    }
+
+    fn jobs(&self, jobs: &mut JobRegistry, outbox: &dyn EventRouter) -> Result<(), QueueError> {
+        let cases = self.cases.clone();
+        jobs.register_typed(
+            SAVE_JOB,
+            HandlerOptions::default(),
+            move |save: CharacterSaveDto, _job| {
+                let cases = cases.clone();
+                async move {
+                    match cases.apply_save(&save).await {
+                        // A rejected save is flagged for review; running it again changes
+                        // nothing.
+                        Ok(
+                            SaveOutcome::Applied | SaveOutcome::Stale | SaveOutcome::Rejected(_),
+                        ) => Ok(()),
+                        Err(e) => Err(JobError::retry(e.to_string())),
+                    }
+                }
+            },
+        )?;
+        let cases = self.cases.clone();
+        rb_infra_events::listen(jobs, outbox, NAME, PURGED, move |p: Purged, _delivery| {
+            let cases = cases.clone();
+            async move {
+                cases
+                    .purge_member(&p.user_id)
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| JobError::retry(e.to_string()))
+            }
+        })?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use chrono::Utc;
+    use rb_infra_cache::memory::MemoryCache;
+    use rb_infra_events::MemoryOutbox;
+    use rb_kernel_core::FixedClock;
+    use rb_kernel_db::{Db, DbOptions};
+    use rb_kernel_http::Guards;
+
+    /// The save job and the purge listener register under valid names (boot would refuse).
+    #[tokio::test]
+    async fn jobs_register() {
+        let db = Db::connect_lazy(&DbOptions::new("postgres://rb@127.0.0.1:1/rb")).unwrap();
+        let cache: Arc<dyn rb_infra_cache::Cache> = Arc::new(MemoryCache::new(10));
+        let cases = UseCases::new(
+            Arc::new(infra::PgStore),
+            Arc::new(infra::CacheUids::new(cache.clone())),
+            Arc::new(infra::CachePresence(cache)),
+            Arc::new(MemoryOutbox::new(None)),
+            db,
+            Arc::new(FixedClock::new(Utc::now())),
+            Arc::new(Guards::new()),
+        );
+        let m = CharactersModule {
+            cases: Arc::new(cases),
+        };
+        let mut reg = JobRegistry::new();
+        m.jobs(&mut reg, &MemoryOutbox::new(None)).unwrap();
+        let names = format!("{reg:?}");
+        assert!(names.contains(SAVE_JOB), "{names}");
+        assert!(names.contains("characters.on-users-purged"), "{names}");
+    }
+}

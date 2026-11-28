@@ -1,0 +1,975 @@
+//! sqlx: `characters`, `items`, `character_quests`, `character_ledger`, `character_flags`,
+//! `pk_kills`, `pk_vendettas`, `mail` and the purge of every characters table. Batches go in as
+//! one `jsonb` array read with `jsonb_to_recordset`, so a save is a fixed handful of statements
+//! whatever its size (§4.4).
+
+use std::collections::BTreeMap;
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use rb_game_ticket::mmo::{
+    AffixDto, AspectDto, CharacterStateDto, ItemDto, ItemSource, JourneyDto, LedgerEntryDto,
+    LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place, QuestDto, QuestState, TallyDto,
+    VendettaDto,
+};
+use rb_kernel_db::{Conn, DbError, Tx, first};
+use serde_json::{Value, json};
+use sqlx::types::Json;
+use uuid::Uuid;
+
+use crate::app::{CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Purged};
+use crate::domain::DATA_VERSION;
+
+/// Stateless: the connection comes in as a [`Conn`] or a [`Tx`].
+pub struct PgStore;
+
+const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold, skill_ranks, \
+     bonus_points, stat_points, attributes, mastery_level, mastery_xp, mastery_board, loadouts, \
+     realm, world_tier, rested_xp, bar, materials, potions, potion_tier, journey, flags, tally, \
+     faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
+     lease_epoch, save_seq, created_at, updated_at, deleted_at";
+
+const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
+     unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source";
+
+#[derive(sqlx::FromRow)]
+struct CharacterDbRow {
+    id: Uuid,
+    user_id: Uuid,
+    name: String,
+    class: String,
+    look: Json<LookDto>,
+    level: i16,
+    xp: i64,
+    gold: i64,
+    skill_ranks: Json<BTreeMap<String, u8>>,
+    bonus_points: i16,
+    stat_points: i16,
+    attributes: Json<BTreeMap<String, u16>>,
+    mastery_level: i16,
+    mastery_xp: i64,
+    mastery_board: Json<BTreeMap<String, u8>>,
+    loadouts: Json<Vec<LoadoutDto>>,
+    realm: i16,
+    world_tier: i16,
+    rested_xp: i64,
+    bar: Json<Vec<Option<String>>>,
+    materials: Json<BTreeMap<String, u32>>,
+    potions: i16,
+    potion_tier: i16,
+    journey: Json<JourneyDto>,
+    flags: Vec<u8>,
+    tally: Json<TallyDto>,
+    faction: Option<i16>,
+    pk_mode: i16,
+    pk_points: i16,
+    pk_decay_s: i32,
+    zone_key: String,
+    pos_x: f32,
+    pos_z: f32,
+    hp: i32,
+    resource: i32,
+    played_s: i64,
+    lease_epoch: i64,
+    save_seq: i64,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    deleted_at: Option<DateTime<Utc>>,
+}
+
+fn u16_of(v: i16) -> u16 {
+    u16::try_from(v).unwrap_or(0)
+}
+
+fn u8_of(v: i16) -> u8 {
+    u8::try_from(v).unwrap_or(0)
+}
+
+fn u64_of(v: i64) -> u64 {
+    u64::try_from(v).unwrap_or(0)
+}
+
+/// u64 → bigint; the domain checks of a save keep every value in range.
+fn i64_of(v: u64) -> i64 {
+    i64::try_from(v).unwrap_or(i64::MAX)
+}
+
+impl From<CharacterDbRow> for CharacterRow {
+    fn from(r: CharacterDbRow) -> Self {
+        Self {
+            id: r.id,
+            user_id: r.user_id,
+            name: r.name,
+            class: r.class,
+            look: r.look.0,
+            realm: u16_of(r.realm),
+            state: CharacterStateDto {
+                level: u16_of(r.level),
+                xp: u64_of(r.xp),
+                gold: u64_of(r.gold),
+                skill_ranks: r.skill_ranks.0,
+                bonus_points: u16_of(r.bonus_points),
+                stat_points: u16_of(r.stat_points),
+                attributes: r.attributes.0,
+                mastery_level: u16_of(r.mastery_level),
+                mastery_xp: u64_of(r.mastery_xp),
+                mastery_board: r.mastery_board.0,
+                loadouts: r.loadouts.0,
+                world_tier: u8_of(r.world_tier),
+                rested_xp: u64_of(r.rested_xp),
+                bar: r.bar.0,
+                materials: r.materials.0,
+                potions: u16_of(r.potions),
+                potion_tier: u8_of(r.potion_tier),
+                journey: r.journey.0,
+                flags: r.flags,
+                tally: r.tally.0,
+                faction: r.faction.map(u8_of),
+                pk_mode: u8_of(r.pk_mode),
+                pk_points: r.pk_points,
+                pk_decay_s: u32::try_from(r.pk_decay_s).unwrap_or(0),
+                zone_key: r.zone_key,
+                pos_x: r.pos_x,
+                pos_z: r.pos_z,
+                hp: r.hp,
+                resource: r.resource,
+                played_s: u64_of(r.played_s),
+            },
+            lease_epoch: u64_of(r.lease_epoch),
+            save_seq: u64_of(r.save_seq),
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+            deleted_at: r.deleted_at,
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct ItemDbRow {
+    uid: i64,
+    place: i16,
+    slot: i16,
+    base: String,
+    rarity: i16,
+    ilvl: i16,
+    quality: i16,
+    affixes: Json<Vec<AffixDto>>,
+    aspect: Option<Json<AspectDto>>,
+    unique_id: Option<String>,
+    set_id: Option<String>,
+    class: Option<String>,
+    sockets: Json<Vec<Option<String>>>,
+    upgrade: i16,
+    durability: i16,
+    durability_max: i16,
+    bound: bool,
+    source: i16,
+}
+
+fn decode_err(what: &str, v: i16) -> DbError {
+    DbError::Other(sqlx::Error::Decode(
+        format!("items.{what}: unknown value {v}").into(),
+    ))
+}
+
+impl TryFrom<ItemDbRow> for ItemDto {
+    type Error = DbError;
+
+    fn try_from(r: ItemDbRow) -> Result<Self, DbError> {
+        Ok(Self {
+            uid: u64_of(r.uid),
+            place: Place::from_code(r.place).ok_or_else(|| decode_err("place", r.place))?,
+            slot: u16_of(r.slot),
+            base: r.base,
+            rarity: u8_of(r.rarity),
+            ilvl: u16_of(r.ilvl),
+            quality: u8_of(r.quality),
+            affixes: r.affixes.0,
+            aspect: r.aspect.map(|a| a.0),
+            unique_id: r.unique_id,
+            set_id: r.set_id,
+            class: r.class,
+            sockets: r.sockets.0,
+            upgrade: u8_of(r.upgrade),
+            durability: u16_of(r.durability),
+            durability_max: u16_of(r.durability_max),
+            bound: r.bound,
+            source: ItemSource::from_code(r.source)
+                .ok_or_else(|| decode_err("source", r.source))?,
+        })
+    }
+}
+
+fn items_from(rows: Vec<ItemDbRow>) -> Result<Vec<ItemDto>, DbError> {
+    rows.into_iter().map(ItemDto::try_from).collect()
+}
+
+/// One `jsonb_to_recordset` row of an item.
+fn item_json(owner_kind: OwnerKind, owner_id: Uuid, it: &ItemDto) -> Value {
+    json!({
+        "uid": i64_of(it.uid),
+        "owner_kind": owner_kind.code(),
+        "owner_id": owner_id,
+        "place": it.place.code(),
+        "slot": it.slot,
+        "base": it.base,
+        "rarity": it.rarity,
+        "ilvl": it.ilvl,
+        "quality": it.quality,
+        "affixes": it.affixes,
+        "aspect": it.aspect,
+        "unique_id": it.unique_id,
+        "set_id": it.set_id,
+        "class": it.class,
+        "sockets": it.sockets,
+        "upgrade": it.upgrade,
+        "durability": it.durability,
+        "durability_max": it.durability_max,
+        "bound": it.bound,
+        "source": it.source.code(),
+    })
+}
+
+const ITEM_RECORD: &str = "r(uid bigint, owner_kind smallint, owner_id uuid, place smallint, \
+     slot smallint, base text, rarity smallint, ilvl smallint, quality smallint, affixes jsonb, \
+     aspect jsonb, unique_id text, set_id text, class text, sockets jsonb, upgrade smallint, \
+     durability smallint, durability_max smallint, bound boolean, source smallint)";
+
+const ITEM_SELECT: &str = "r.uid, $1, r.owner_kind, r.owner_id, r.place, r.slot, r.base, \
+     r.rarity, r.ilvl, r.quality, r.affixes, r.aspect, r.unique_id, r.set_id, r.class, r.sockets, \
+     r.upgrade, r.durability, r.durability_max, r.bound, r.source";
+
+const ITEM_INSERT: &str = "INSERT INTO items AS i (uid, realm, owner_kind, owner_id, place, \
+     slot, base, rarity, ilvl, quality, affixes, aspect, unique_id, set_id, class, sockets, \
+     upgrade, durability, durability_max, bound, source)";
+
+fn ms_time(ms: u64) -> Option<DateTime<Utc>> {
+    DateTime::from_timestamp_millis(i64_of(ms))
+}
+
+fn time_ms(t: DateTime<Utc>) -> u64 {
+    u64_of(t.timestamp_millis())
+}
+
+#[derive(sqlx::FromRow)]
+struct QuestRow {
+    quest: String,
+    state: i16,
+    stage: i16,
+    counters: Vec<i16>,
+    completions: i32,
+    available_at: Option<DateTime<Utc>>,
+}
+
+#[derive(sqlx::FromRow)]
+struct PkRow {
+    killer: Uuid,
+    victim: Uuid,
+    zone_key: String,
+    lawful: bool,
+    reason: i16,
+    at: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct MailRow {
+    id: Uuid,
+    kind: i16,
+    gold: i64,
+    r#ref: Option<String>,
+    expires_at: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct MailItemRow {
+    owner_id: Uuid,
+    #[sqlx(flatten)]
+    item: ItemDbRow,
+}
+
+#[derive(sqlx::FromRow)]
+struct VendettaRow {
+    id: Uuid,
+    target: Uuid,
+    until: DateTime<Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct LeaseRow {
+    user_id: Uuid,
+    realm: i16,
+    lease_epoch: i64,
+    save_seq: i64,
+}
+
+fn uids(v: &[u64]) -> Vec<i64> {
+    v.iter().copied().map(i64_of).collect()
+}
+
+#[async_trait]
+impl CharacterStore for PgStore {
+    async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError> {
+        let mut g = conn.acquire().await?;
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT count(*) FROM characters WHERE user_id = $1 AND realm = $2 \
+             AND deleted_at IS NULL",
+        )
+        .bind(user)
+        .bind(realm as i16)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(n)
+    }
+
+    async fn insert(&self, tx: &mut Tx<'_>, c: &NewCharacter<'_>) -> Result<(), DbError> {
+        let s = c.state;
+        sqlx::query(
+            "INSERT INTO characters (id, user_id, name, name_key, class, look, level, xp, gold, \
+             skill_ranks, bonus_points, stat_points, attributes, mastery_level, mastery_xp, \
+             mastery_board, loadouts, realm, world_tier, rested_xp, bar, materials, potions, \
+             potion_tier, journey, flags, tally, faction, pk_mode, pk_points, pk_decay_s, \
+             zone_key, pos_x, pos_z, hp, resource, played_s, data_version) VALUES ($1, $2, $3, \
+             $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, \
+             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)",
+        )
+        .bind(c.id)
+        .bind(c.user_id)
+        .bind(c.name)
+        .bind(c.name_key)
+        .bind(c.class)
+        .bind(Json(c.look))
+        .bind(s.level as i16)
+        .bind(i64_of(s.xp))
+        .bind(i64_of(s.gold))
+        .bind(Json(&s.skill_ranks))
+        .bind(s.bonus_points as i16)
+        .bind(s.stat_points as i16)
+        .bind(Json(&s.attributes))
+        .bind(s.mastery_level as i16)
+        .bind(i64_of(s.mastery_xp))
+        .bind(Json(&s.mastery_board))
+        .bind(Json(&s.loadouts))
+        .bind(c.realm as i16)
+        .bind(i16::from(s.world_tier))
+        .bind(i64_of(s.rested_xp))
+        .bind(Json(&s.bar))
+        .bind(Json(&s.materials))
+        .bind(s.potions as i16)
+        .bind(i16::from(s.potion_tier))
+        .bind(Json(&s.journey))
+        .bind(&s.flags)
+        .bind(Json(&s.tally))
+        .bind(s.faction.map(i16::from))
+        .bind(i16::from(s.pk_mode))
+        .bind(s.pk_points)
+        .bind(i32::try_from(s.pk_decay_s).unwrap_or(i32::MAX))
+        .bind(&s.zone_key)
+        .bind(s.pos_x)
+        .bind(s.pos_z)
+        .bind(s.hp)
+        .bind(s.resource)
+        .bind(i64_of(s.played_s))
+        .bind(DATA_VERSION)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn list(&self, conn: Conn<'_>, user: Uuid) -> Result<Vec<CharacterRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<CharacterDbRow> = sqlx::query_as(&format!(
+            "SELECT {CHARACTER_COLUMNS} FROM characters WHERE user_id = $1 \
+             AND deleted_at IS NULL ORDER BY created_at, id"
+        ))
+        .bind(user)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn get(
+        &self,
+        conn: Conn<'_>,
+        id: Uuid,
+        user: Uuid,
+    ) -> Result<Option<CharacterRow>, DbError> {
+        let sql = format!(
+            "SELECT {CHARACTER_COLUMNS} FROM characters WHERE id = $1 AND user_id = $2 \
+             AND deleted_at IS NULL"
+        );
+        let row: Option<CharacterDbRow> =
+            first(conn, sqlx::query_as(&sql).bind(id).bind(user)).await?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn all_of(&self, conn: Conn<'_>, user: Uuid) -> Result<Vec<CharacterRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<CharacterDbRow> = sqlx::query_as(&format!(
+            "SELECT {CHARACTER_COLUMNS} FROM characters WHERE user_id = $1 ORDER BY created_at, id"
+        ))
+        .bind(user)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn lock(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        user: Uuid,
+    ) -> Result<Option<CharacterRow>, DbError> {
+        let row: Option<CharacterDbRow> = sqlx::query_as(&format!(
+            "SELECT {CHARACTER_COLUMNS} FROM characters WHERE id = $1 AND user_id = $2 \
+             AND deleted_at IS NULL FOR UPDATE"
+        ))
+        .bind(id)
+        .bind(user)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn lock_lease(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<Option<Lease>, DbError> {
+        let row: Option<LeaseRow> = sqlx::query_as(
+            "SELECT user_id, realm, lease_epoch, save_seq FROM characters WHERE id = $1 \
+             AND deleted_at IS NULL FOR UPDATE",
+        )
+        .bind(id)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(|r| Lease {
+            user_id: r.user_id,
+            realm: u16_of(r.realm),
+            lease_epoch: u64_of(r.lease_epoch),
+            save_seq: u64_of(r.save_seq),
+        }))
+    }
+
+    async fn soft_delete(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        user: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let r = sqlx::query(
+            "UPDATE characters SET deleted_at = $3, updated_at = $3 WHERE id = $1 \
+             AND user_id = $2 AND deleted_at IS NULL",
+        )
+        .bind(id)
+        .bind(user)
+        .bind(now)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(r.rows_affected() == 1)
+    }
+
+    async fn name_free(&self, conn: Conn<'_>, name_key: &str) -> Result<bool, DbError> {
+        let mut g = conn.acquire().await?;
+        let (taken,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM characters WHERE name_key = $1 AND deleted_at IS NULL)",
+        )
+        .bind(name_key)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(!taken)
+    }
+
+    async fn write_state(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        epoch: u64,
+        seq: u64,
+        s: &CharacterStateDto,
+    ) -> Result<bool, DbError> {
+        let r = sqlx::query(
+            "UPDATE characters SET level = $4, xp = $5, gold = $6, skill_ranks = $7, \
+             bonus_points = $8, stat_points = $9, attributes = $10, mastery_level = $11, \
+             mastery_xp = $12, mastery_board = $13, loadouts = $14, world_tier = $15, \
+             rested_xp = $16, bar = $17, materials = $18, potions = $19, potion_tier = $20, \
+             journey = $21, flags = $22, tally = $23, faction = $24, pk_mode = $25, \
+             pk_points = $26, pk_decay_s = $27, zone_key = $28, pos_x = $29, pos_z = $30, \
+             hp = $31, resource = $32, played_s = $33, save_seq = $3, updated_at = now() \
+             WHERE id = $1 AND lease_epoch = $2 AND save_seq < $3 AND deleted_at IS NULL",
+        )
+        .bind(id)
+        .bind(i64_of(epoch))
+        .bind(i64_of(seq))
+        .bind(s.level as i16)
+        .bind(i64_of(s.xp))
+        .bind(i64_of(s.gold))
+        .bind(Json(&s.skill_ranks))
+        .bind(s.bonus_points as i16)
+        .bind(s.stat_points as i16)
+        .bind(Json(&s.attributes))
+        .bind(s.mastery_level as i16)
+        .bind(i64_of(s.mastery_xp))
+        .bind(Json(&s.mastery_board))
+        .bind(Json(&s.loadouts))
+        .bind(i16::from(s.world_tier))
+        .bind(i64_of(s.rested_xp))
+        .bind(Json(&s.bar))
+        .bind(Json(&s.materials))
+        .bind(s.potions as i16)
+        .bind(i16::from(s.potion_tier))
+        .bind(Json(&s.journey))
+        .bind(&s.flags)
+        .bind(Json(&s.tally))
+        .bind(s.faction.map(i16::from))
+        .bind(i16::from(s.pk_mode))
+        .bind(s.pk_points)
+        .bind(i32::try_from(s.pk_decay_s).unwrap_or(i32::MAX))
+        .bind(&s.zone_key)
+        .bind(s.pos_x)
+        .bind(s.pos_z)
+        .bind(s.hp)
+        .bind(s.resource)
+        .bind(i64_of(s.played_s))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(r.rows_affected() == 1)
+    }
+
+    async fn bump_epoch(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<u64, DbError> {
+        let (e,): (i64,) = sqlx::query_as(
+            "UPDATE characters SET lease_epoch = lease_epoch + 1, save_seq = 0, \
+             updated_at = now() WHERE id = $1 RETURNING lease_epoch",
+        )
+        .bind(id)
+        .fetch_one(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(u64_of(e))
+    }
+
+    async fn upsert_items(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        user: Uuid,
+        realm: u16,
+        items: &[OwnedItem<'_>],
+        take: &[u64],
+    ) -> Result<Vec<u64>, DbError> {
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows: Vec<Value> = items
+            .iter()
+            .map(|o| item_json(o.owner_kind, o.owner_id, o.item))
+            .collect();
+        // The stored row is updated only when it is the character's or its account stash's
+        // (same realm), or it is a taken uid (trade, PK loot) out of another character or
+        // stash; escrow and mail rows never move here.
+        let sql = format!(
+            "{ITEM_INSERT} SELECT {ITEM_SELECT} FROM jsonb_to_recordset($2) AS {ITEM_RECORD} \
+             ON CONFLICT (uid) DO UPDATE SET owner_kind = EXCLUDED.owner_kind, \
+             owner_id = EXCLUDED.owner_id, place = EXCLUDED.place, slot = EXCLUDED.slot, \
+             base = EXCLUDED.base, rarity = EXCLUDED.rarity, ilvl = EXCLUDED.ilvl, \
+             quality = EXCLUDED.quality, affixes = EXCLUDED.affixes, aspect = EXCLUDED.aspect, \
+             unique_id = EXCLUDED.unique_id, set_id = EXCLUDED.set_id, class = EXCLUDED.class, \
+             sockets = EXCLUDED.sockets, upgrade = EXCLUDED.upgrade, \
+             durability = EXCLUDED.durability, durability_max = EXCLUDED.durability_max, \
+             bound = EXCLUDED.bound \
+             WHERE i.realm = EXCLUDED.realm AND ((i.owner_kind = 0 AND i.owner_id = $3) \
+             OR (i.owner_kind = 1 AND i.owner_id = $4) \
+             OR (i.uid = ANY($5) AND i.owner_kind IN (0, 1) AND NOT i.bound)) \
+             RETURNING uid"
+        );
+        let written: Vec<(i64,)> = sqlx::query_as(&sql)
+            .bind(realm as i16)
+            .bind(Json(rows))
+            .bind(character)
+            .bind(user)
+            .bind(uids(take))
+            .fetch_all(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(written.into_iter().map(|(u,)| u64_of(u)).collect())
+    }
+
+    async fn delete_missing_items(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        user: Uuid,
+        realm: u16,
+        keep: &[u64],
+    ) -> Result<u64, DbError> {
+        let r = sqlx::query(
+            "DELETE FROM items WHERE ((owner_kind = 0 AND owner_id = $1) \
+             OR (owner_kind = 1 AND owner_id = $2 AND realm = $3)) AND NOT (uid = ANY($4))",
+        )
+        .bind(character)
+        .bind(user)
+        .bind(realm as i16)
+        .bind(uids(keep))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(r.rows_affected())
+    }
+
+    async fn insert_items(
+        &self,
+        tx: &mut Tx<'_>,
+        realm: u16,
+        owner_kind: OwnerKind,
+        owner: Uuid,
+        items: &[ItemDto],
+    ) -> Result<(), DbError> {
+        if items.is_empty() {
+            return Ok(());
+        }
+        let rows: Vec<Value> = items
+            .iter()
+            .map(|it| item_json(owner_kind, owner, it))
+            .collect();
+        sqlx::query(&format!(
+            "{ITEM_INSERT} SELECT {ITEM_SELECT} FROM jsonb_to_recordset($2) AS {ITEM_RECORD}"
+        ))
+        .bind(realm as i16)
+        .bind(Json(rows))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn upsert_quests(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        quests: &[QuestDto],
+    ) -> Result<(), DbError> {
+        if quests.is_empty() {
+            return Ok(());
+        }
+        let rows: Vec<Value> = quests
+            .iter()
+            .map(|q| {
+                json!({
+                    "quest": q.quest,
+                    "state": q.state.code(),
+                    "stage": q.stage,
+                    "counters": q.counters,
+                    "completions": q.completions,
+                    "available_at": q.available_unix_ms.and_then(ms_time),
+                })
+            })
+            .collect();
+        sqlx::query(
+            "INSERT INTO character_quests (character_id, quest, state, stage, counters, \
+             completions, available_at, updated_at) SELECT $1, r.quest, r.state, r.stage, \
+             r.counters, r.completions, r.available_at, now() FROM jsonb_to_recordset($2) AS \
+             r(quest text, state smallint, stage smallint, counters smallint[], \
+             completions integer, available_at timestamptz) \
+             ON CONFLICT (character_id, quest) DO UPDATE SET state = EXCLUDED.state, \
+             stage = EXCLUDED.stage, counters = EXCLUDED.counters, \
+             completions = EXCLUDED.completions, available_at = EXCLUDED.available_at, \
+             updated_at = now()",
+        )
+        .bind(character)
+        .bind(Json(rows))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn append_ledger(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        epoch: u64,
+        seq: u64,
+        entries: &[LedgerEntryDto],
+    ) -> Result<(), DbError> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let rows: Vec<Value> = entries
+            .iter()
+            .map(|e| {
+                json!({
+                    "kind": e.kind.code(),
+                    "amount": e.amount,
+                    "item_uid": e.item_uid.map(i64_of),
+                    "ref": e.reference,
+                })
+            })
+            .collect();
+        sqlx::query(
+            "INSERT INTO character_ledger (character_id, epoch, seq, kind, amount, item_uid, ref) \
+             SELECT $1, $2, $3, r.kind, r.amount, r.item_uid, r.ref FROM jsonb_to_recordset($4) \
+             AS r(kind smallint, amount bigint, item_uid bigint, ref text)",
+        )
+        .bind(character)
+        .bind(i64_of(epoch))
+        .bind(i64_of(seq))
+        .bind(Json(rows))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn insert_pk_kills(&self, tx: &mut Tx<'_>, kills: &[PkKillDto]) -> Result<(), DbError> {
+        if kills.is_empty() {
+            return Ok(());
+        }
+        let rows: Vec<Value> = kills
+            .iter()
+            .map(|k| {
+                json!({
+                    "killer": k.killer,
+                    "victim": k.victim,
+                    "zone_key": k.zone_key,
+                    "lawful": k.lawful,
+                    "reason": k.reason,
+                    "at": ms_time(k.at_unix_ms),
+                })
+            })
+            .collect();
+        sqlx::query(
+            "INSERT INTO pk_kills (killer, victim, zone_key, lawful, reason, at) \
+             SELECT r.killer, r.victim, r.zone_key, r.lawful, r.reason, r.at \
+             FROM jsonb_to_recordset($1) AS r(killer uuid, victim uuid, zone_key text, \
+             lawful boolean, reason smallint, at timestamptz)",
+        )
+        .bind(Json(rows))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn flag(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+        epoch: u64,
+        seq: u64,
+        reason: &str,
+        detail: Value,
+    ) -> Result<(), DbError> {
+        let mut g = conn.acquire().await?;
+        sqlx::query(
+            "INSERT INTO character_flags (character_id, epoch, seq, reason, detail) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(character)
+        .bind(i64_of(epoch))
+        .bind(i64_of(seq))
+        .bind(reason)
+        .bind(Json(detail))
+        .execute(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn items_of(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<ItemDto>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<ItemDbRow> = sqlx::query_as(&format!(
+            "SELECT {ITEM_COLUMNS} FROM items WHERE owner_kind = 0 AND owner_id = $1 \
+             ORDER BY place, slot"
+        ))
+        .bind(character)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        items_from(rows)
+    }
+
+    async fn stash_of(
+        &self,
+        conn: Conn<'_>,
+        user: Uuid,
+        realm: u16,
+    ) -> Result<Vec<ItemDto>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<ItemDbRow> = sqlx::query_as(&format!(
+            "SELECT {ITEM_COLUMNS} FROM items WHERE owner_kind = 1 AND owner_id = $1 \
+             AND realm = $2 ORDER BY slot"
+        ))
+        .bind(user)
+        .bind(realm as i16)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        items_from(rows)
+    }
+
+    async fn quests_of(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<QuestDto>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<QuestRow> = sqlx::query_as(
+            "SELECT quest, state, stage, counters, completions, available_at \
+             FROM character_quests WHERE character_id = $1 ORDER BY quest",
+        )
+        .bind(character)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(QuestDto {
+                    state: QuestState::from_code(r.state).ok_or_else(|| {
+                        DbError::Other(sqlx::Error::Decode(
+                            format!("character_quests.state: unknown value {}", r.state).into(),
+                        ))
+                    })?,
+                    quest: r.quest,
+                    stage: u16_of(r.stage),
+                    counters: r.counters,
+                    completions: u32::try_from(r.completions).unwrap_or(0),
+                    available_unix_ms: r.available_at.map(time_ms),
+                })
+            })
+            .collect()
+    }
+
+    async fn open_mail(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<MailDto>, DbError> {
+        let mut g = conn.acquire().await?;
+        let mails: Vec<MailRow> = sqlx::query_as(
+            "SELECT id, kind, gold, ref, expires_at FROM mail WHERE character_id = $1 \
+             AND claimed_at IS NULL ORDER BY created_at, id",
+        )
+        .bind(character)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        if mails.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<Uuid> = mails.iter().map(|m| m.id).collect();
+        let rows: Vec<MailItemRow> = sqlx::query_as(&format!(
+            "SELECT owner_id, {ITEM_COLUMNS} FROM items WHERE owner_kind = 3 \
+             AND owner_id = ANY($1) ORDER BY slot"
+        ))
+        .bind(&ids)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        let mut by_mail: BTreeMap<Uuid, Vec<ItemDto>> = BTreeMap::new();
+        for r in rows {
+            by_mail
+                .entry(r.owner_id)
+                .or_default()
+                .push(ItemDto::try_from(r.item)?);
+        }
+        Ok(mails
+            .into_iter()
+            .map(|m| MailDto {
+                id: m.id.hyphenated().to_string(),
+                kind: u8_of(m.kind),
+                gold: u64_of(m.gold),
+                items: by_mail.remove(&m.id).unwrap_or_default(),
+                reference: m.r#ref,
+                expires_unix_ms: time_ms(m.expires_at),
+            })
+            .collect())
+    }
+
+    async fn vendettas_of(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+    ) -> Result<Vec<VendettaDto>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<VendettaRow> = sqlx::query_as(
+            "SELECT id, target, until FROM pk_vendettas WHERE hunter = $1 AND done = false \
+             ORDER BY created_at",
+        )
+        .bind(character)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| VendettaDto {
+                id: r.id.hyphenated().to_string(),
+                target: r.target.hyphenated().to_string(),
+                until_unix_ms: time_ms(r.until),
+            })
+            .collect())
+    }
+
+    async fn pk_history(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<PkKillDto>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<PkRow> = sqlx::query_as(
+            "SELECT killer, victim, zone_key, lawful, reason, at FROM pk_kills \
+             WHERE killer = $1 OR victim = $1 ORDER BY at, id",
+        )
+        .bind(character)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| PkKillDto {
+                killer: r.killer.hyphenated().to_string(),
+                victim: r.victim.hyphenated().to_string(),
+                zone_key: r.zone_key,
+                lawful: r.lawful,
+                reason: u8_of(r.reason),
+                at_unix_ms: time_ms(r.at),
+            })
+            .collect())
+    }
+
+    async fn purge_user(&self, tx: &mut Tx<'_>, user: Uuid) -> Result<Purged, DbError> {
+        let chars: Vec<(Uuid,)> = sqlx::query_as("SELECT id FROM characters WHERE user_id = $1")
+            .bind(user)
+            .fetch_all(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        let chars: Vec<Uuid> = chars.into_iter().map(|(c,)| c).collect();
+        let items = sqlx::query(
+            "DELETE FROM items WHERE (owner_kind = 0 AND owner_id = ANY($1)) \
+             OR (owner_kind = 1 AND owner_id = $2) \
+             OR (owner_kind = 2 AND owner_id IN (SELECT id FROM market_listings \
+                 WHERE seller = ANY($1))) \
+             OR (owner_kind = 3 AND owner_id IN (SELECT id FROM mail WHERE character_id = ANY($1)))",
+        )
+        .bind(&chars)
+        .bind(user)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?
+        .rows_affected();
+        for sql in [
+            "DELETE FROM mail WHERE character_id = ANY($1)",
+            "DELETE FROM market_listings WHERE seller = ANY($1)",
+            "DELETE FROM ladder_entries WHERE character_id = ANY($1)",
+            "DELETE FROM character_ledger WHERE character_id = ANY($1)",
+            "DELETE FROM character_flags WHERE character_id = ANY($1)",
+            "DELETE FROM pk_kills WHERE killer = ANY($1) OR victim = ANY($1)",
+            "DELETE FROM pk_vendettas WHERE hunter = ANY($1) OR target = ANY($1)",
+            "DELETE FROM arena_ratings WHERE character_id = ANY($1)",
+            // character_quests goes with its character (ON DELETE CASCADE).
+            "DELETE FROM characters WHERE id = ANY($1)",
+        ] {
+            sqlx::query(sql)
+                .bind(&chars)
+                .execute(tx.executor())
+                .await
+                .map_err(DbError::from_sqlx)?;
+        }
+        Ok(Purged {
+            characters: chars.len() as u64,
+            items,
+        })
+    }
+}

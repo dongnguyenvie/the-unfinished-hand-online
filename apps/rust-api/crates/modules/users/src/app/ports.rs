@@ -226,9 +226,18 @@ pub trait ConsentCheck: Send + Sync {
     async fn has_current_consent(&self, user_id: &str) -> Result<bool, AppError>;
 }
 
+/// The member's game data in the data export: extra files of the archive (`characters.json`,
+/// docs/specs/mmo.md §3). Provided by the characters module.
+#[async_trait]
+pub trait GameDataExport: Send + Sync {
+    /// `(file name, JSON)` per file.
+    async fn files(&self, user_id: &str) -> Result<Vec<(String, serde_json::Value)>, AppError>;
+}
+
 /// The providers the users module consumes, bound at boot by `rb_app::modules::users`.
 #[derive(Clone)]
 pub struct Consumers {
     pub accounts: std::sync::Arc<dyn Accounts>,
     pub consent: std::sync::Arc<dyn ConsentCheck>,
+    pub game_data: std::sync::Arc<dyn GameDataExport>,
 }

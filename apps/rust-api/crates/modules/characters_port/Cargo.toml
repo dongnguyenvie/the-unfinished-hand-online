@@ -1,0 +1,11 @@
+[package]
+name = "rb_mod_characters_port"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
