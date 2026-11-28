@@ -6,9 +6,15 @@
 //!   gold and mail are in the eternal realm, the listings are cancelled and returned, the stash
 //!   came by mail, the house cup reward went out once and the second run changes nothing.
 //! - The ladders freeze at the season's end and their rewards are mailed once.
+//! - `season.merge` killed at every await of every step, then run again, ends where an
+//!   undisturbed run does, and each step is all or nothing (T1).
+//! - Several runs at once do what one does (T1).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::future::{Future, poll_fn};
+use std::pin::pin;
 use std::sync::{Arc, Mutex};
+use std::task::Poll;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -448,4 +454,253 @@ async fn the_ladder_freezes_and_its_rewards_are_mailed_once() {
     rig.open(true).await;
     rig.rift(b, 20).await;
     assert_eq!(rig.rift_score(b).await, 5);
+}
+
+/// Polls `f` until it has been pending `polls` times, then drops it where it stands: the
+/// process died at that await. An open transaction goes with it. `None` when `f` was cut off.
+async fn die_after<F: Future>(f: F, polls: u32) -> Option<F::Output> {
+    let mut f = pin!(f);
+    let mut left = polls;
+    poll_fn(|cx| match f.as_mut().poll(cx) {
+        Poll::Ready(v) => Poll::Ready(Some(v)),
+        Poll::Pending => {
+            left -= 1;
+            if left == 0 {
+                Poll::Ready(None)
+            } else {
+                Poll::Pending
+            }
+        }
+    })
+    .await
+}
+
+/// Two accounts of an ended season with something for every step of the merge: the first has
+/// two seasonal characters (one with a ladder row, one in the winning house), mail, a listing
+/// and nine stash items beside an eternal character; the second a character and a stash item.
+struct Ended {
+    rig: Rig,
+    users: [Uuid; 2],
+    /// The first account's two seasonal characters and its eternal one, then the second's.
+    chars: [Uuid; 4],
+    listing: Uuid,
+    base: u64,
+}
+
+impl Ended {
+    async fn new() -> Option<Self> {
+        let rig = Rig::new(ChronoDuration::hours(1)).await?;
+        let users = [Uuid::now_v7(), Uuid::now_v7()];
+        let a = rig.warden(users[0], false).await;
+        let b = rig.warden(users[0], false).await;
+        let e = rig.warden(users[0], true).await;
+        let c = rig.warden(users[1], false).await;
+        rig.winners.lock().unwrap().push(b);
+        let (season, s) = (rig.season, rig.season.to_string());
+        let base = uid_base();
+        let mail = Uuid::now_v7();
+        rig.exec(
+            "INSERT INTO mail (id, realm, character_id, kind, gold, ref, expires_at) \
+             VALUES ($1::uuid, $2::smallint, $3::uuid, 5, 50, 'gm', now() + interval '30 days')",
+            &[&mail.to_string(), &s, &a.to_string()],
+        )
+        .await;
+        rig.item(base, season, 3, mail, 0, a).await;
+        let listing = Uuid::now_v7();
+        rig.item(base + 1, season, 2, listing, 0, a).await;
+        rig.exec(
+            "INSERT INTO market_listings (id, realm, seller, item_uid, price, fee, base, \
+             slot_kind, rarity, ilvl, power, affix_ids, expires_at) \
+             VALUES ($1::uuid, $2::smallint, $3::uuid, $4::bigint, 100, 1, 'x', 0, 0, 1, 1, \
+             '{}', now() + interval '1 day')",
+            &[
+                &listing.to_string(),
+                &s,
+                &a.to_string(),
+                &(base + 1).to_string(),
+            ],
+        )
+        .await;
+        for k in 0..9_u16 {
+            rig.item(base + 10 + u64::from(k), season, 1, users[0], k, a)
+                .await;
+        }
+        rig.item(base + 20, season, 1, users[1], 0, c).await;
+        rig.open(true).await;
+        rig.rift(a, 7).await;
+        rig.open(false).await;
+        Some(Self {
+            rig,
+            users,
+            chars: [a, b, e, c],
+            listing,
+            base,
+        })
+    }
+
+    /// Where each step stands, in one statement: `[first account, second account, ladders,
+    /// close]`. Each is a single number, so a step half done shows as a value that is neither
+    /// its "before" nor its "after".
+    async fn steps(&self) -> [i64; 4] {
+        let [a, b, _, c] = self.chars;
+        let season = self.rig.season;
+        let stash = format!("season:{season}:stash");
+        let account = |chars: String, user: Uuid| {
+            format!(
+                "(SELECT count(*) FROM characters WHERE id IN ({chars}) AND realm = {season}) \
+                 * 1000000 + (SELECT count(*) FROM market_listings WHERE seller IN ({chars}) \
+                 AND status = 0) * 10000 + (SELECT count(*) FROM items WHERE owner_kind = 1 \
+                 AND owner_id = '{user}' AND realm = {season}) * 100 + (SELECT count(*) FROM \
+                 mail WHERE character_id IN ({chars}) AND ref = '{stash}')"
+            )
+        };
+        let parts = [
+            account(format!("'{a}', '{b}'"), self.users[0]),
+            account(format!("'{c}'"), self.users[1]),
+            format!(
+                "(SELECT (frozen_at IS NOT NULL)::int FROM seasons WHERE id = {season}) * 100 \
+                 + (SELECT count(*) FROM season_rewards WHERE season = {season} \
+                 AND reward LIKE 'ladder:%')"
+            ),
+            format!(
+                "(SELECT (merged_at IS NOT NULL)::int FROM seasons WHERE id = {season}) * 100 \
+                 + (SELECT count(*) FROM season_rewards WHERE season = {season} \
+                 AND reward = 'cup')"
+            ),
+        ];
+        // Base 10^8 per part keeps the four readings of one snapshot in two bigints.
+        let pair = |x: &str, y: &str| format!("SELECT (({x}) * 100000000 + ({y}))::bigint");
+        let sql = format!(
+            "SELECT (({}) * 100000000 + ({}))::bigint",
+            parts[0], parts[1]
+        );
+        let accounts = self.rig.i64(&sql, &[]).await;
+        let season_row = self.rig.i64(&pair(&parts[2], &parts[3]), &[]).await;
+        [
+            accounts / 100_000_000,
+            accounts % 100_000_000,
+            season_row / 100_000_000,
+            season_row % 100_000_000,
+        ]
+    }
+
+    /// Every seeded item has exactly one row.
+    async fn seeded_items(&self) -> i64 {
+        self.rig
+            .i64(
+                "SELECT count(*) FROM items WHERE uid BETWEEN $1::bigint AND $2::bigint",
+                &[&self.base.to_string(), &(self.base + 20).to_string()],
+            )
+            .await
+    }
+
+    /// The end state, comparable between two seasons seeded alike.
+    async fn outcome(&self) -> Vec<i64> {
+        let [a, b, e, c] = self.chars;
+        let mut out = self.rig.snapshot(self.users[0], &[a, b, e]).await;
+        out.extend(self.rig.snapshot(self.users[1], &[c]).await);
+        out.push(self.seeded_items().await);
+        for (who, reference) in [
+            (a, format!("season:{}:stash", self.rig.season)),
+            (c, format!("season:{}:stash", self.rig.season)),
+            (a, self.listing.to_string()),
+            (a, "title:ember_riftwalker".to_owned()),
+            (b, "title:ember_cup".to_owned()),
+        ] {
+            // The stash reference names the season; the count is what compares.
+            out.push(self.rig.mails(who, &reference, 0).await);
+        }
+        out
+    }
+}
+
+const SEEDED_ITEMS: i64 = 12;
+/// [`Ended::steps`] before and after each step.
+const BEFORE: [i64; 4] = [2_010_900, 1_000_100, 0, 0];
+const AFTER: [i64; 4] = [2, 1, 101, 101];
+
+/// T1: the worker dies at each await of the merge in turn (the freeze, each account, the
+/// close), and the job runs again. Each step is all or nothing, no item is lost or doubled,
+/// and the season ends as an undisturbed merge ends it.
+#[tokio::test]
+async fn season_merge_killed_anywhere_and_run_again_ends_like_one_run() {
+    let Some(calm) = Ended::new().await else {
+        return;
+    };
+    assert_eq!(calm.steps().await, BEFORE);
+    calm.rig.cases.merge_season(calm.rig.season).await.unwrap();
+    assert_eq!(calm.steps().await, AFTER);
+    let expected = calm.outcome().await;
+
+    let hit = Ended::new().await.unwrap();
+    let season = hit.rig.season;
+    let (mut polls, mut kills, mut commits) = (1, 0, 0);
+    let mut last = BEFORE;
+    loop {
+        assert!(kills < 5_000, "the merge never got through: {last:?}");
+        let done = die_after(hit.rig.cases.merge_season(season), polls).await;
+        let now = hit.steps().await;
+        for k in 0..4 {
+            assert!(
+                now[k] == BEFORE[k] || now[k] == AFTER[k],
+                "step {k} half done after {kills} kills: {now:?}"
+            );
+        }
+        assert!(now[3] == BEFORE[3] || now == AFTER, "closed early: {now:?}");
+        assert_eq!(hit.seeded_items().await, SEEDED_ITEMS);
+        if let Some(run) = done {
+            run.unwrap();
+            if now == AFTER {
+                break;
+            }
+        } else {
+            kills += 1;
+        }
+        // After a commit, start counting again, so the next step is cut at its first await
+        // too.
+        if now == last {
+            polls += 1;
+        } else {
+            (last, polls) = (now, 1);
+            commits += 1;
+        }
+    }
+    println!("{kills} kills, {commits} commits seen");
+    assert!(kills > 20, "only {kills} kills");
+    assert_eq!(hit.outcome().await, expected);
+    let again = hit.rig.cases.merge_season(season).await.unwrap();
+    assert_eq!(again, MergeRun::default());
+    assert_eq!(hit.outcome().await, expected);
+}
+
+/// T1: the job runs several times at once (a slow run still going when the next is due, or
+/// two workers). The row locks let each step happen once.
+#[tokio::test]
+async fn season_merge_runs_at_once_do_what_one_run_does() {
+    let Some(calm) = Ended::new().await else {
+        return;
+    };
+    calm.rig.cases.merge_season(calm.rig.season).await.unwrap();
+    let expected = calm.outcome().await;
+    for round in 0..4 {
+        let e = Ended::new().await.unwrap();
+        let (c, season) = (&e.rig.cases, e.rig.season);
+        let (x, y, z) = tokio::join!(
+            c.merge_season(season),
+            c.merge_season(season),
+            c.merge_season(season)
+        );
+        let runs = [x.unwrap(), y.unwrap(), z.unwrap()];
+        let total = |f: fn(&MergeRun) -> u32| runs.iter().map(f).sum::<u32>();
+        assert_eq!(total(|r| r.frozen), 1, "round {round}: {runs:?}");
+        assert_eq!(total(|r| r.rewards), 2, "round {round}: {runs:?}");
+        // A run that found the account taken may count nothing or close the season.
+        assert_eq!(total(|r| r.merged), 1, "round {round}: {runs:?}");
+        assert_eq!(
+            runs.iter().map(|r| r.characters).sum::<u64>(),
+            3,
+            "round {round}: {runs:?}"
+        );
+        assert_eq!(e.outcome().await, expected, "round {round}");
+    }
 }

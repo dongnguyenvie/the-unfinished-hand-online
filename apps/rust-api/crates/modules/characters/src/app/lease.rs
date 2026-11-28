@@ -45,11 +45,12 @@ impl UseCases {
                 let out = self.apply_in(tx, h).await?;
                 self.count(h, &out);
                 if out == SaveOutcome::Waiting {
-                    // A trade save of this lease is still queued: bumping the epoch now would
-                    // void it (and the partner's side with it). The client retries `/enter`;
-                    // the handoff record expires after `HAND_TTL_S` if the trade save never
-                    // lands (a crash before it was queued), and then both sides load as
-                    // they were before the trade.
+                    // An earlier save of this lease is still queued: bumping the epoch now
+                    // would void it (a trade, and the partner's side with it; or market
+                    // ops and claims this handoff already shows). The client retries
+                    // `/enter`; the handoff record expires after `HAND_TTL_S` if that save
+                    // never lands (a crash before it was queued), and then the character
+                    // loads as it was before it.
                     return Err(CharactersError::SavePending.into());
                 }
                 Some(out)

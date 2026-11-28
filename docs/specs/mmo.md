@@ -500,7 +500,10 @@ and per-zone site and find lists. `bins/wasm` exports `ZoneChunks::zone_chunk(cx
 (1-unit cells, 1024² bits = 128 KiB per zone), the height (for line of sight, 4-unit `257 × 257` grid), site, find,
 gate and area lists. Parity rule: `crates/sim/world/tests/terrain.rs` and `scripts/check-terrain-parity.mjs` generate 36
 overworld and dungeon chunks in native and wasm, compare 64-bit hashes, and check overworld chunks against the pencil
-demo generator.
+demo generator. The zone rules have the same kind of check (T1): `scripts/check-rules-parity.mjs` builds the scripted
+runs of the wasm bin's test-only `parity` feature natively (`game-release`) and for wasm32 (as the shipped sim) and
+compares their traces line by line: the server's movement against the client's own-avatar prediction (equal to the
+bit on every tick), and a state hash per tick of overworld and rift fights with every playable class.
 
 ### 5.4 Persistent zone state
 
@@ -1199,11 +1202,16 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 `rb_bin_content_gen` (runs in `pnpm generate`; its outputs are gitignored like the contract, the source JSON is
 committed) checks: every id referenced exists (npcs, monsters, items, areas, flags, dialogue nodes); every stage is
 reachable and every quest can finish; no cycles in prerequisites; rewards within the level band's budget (xp per
-quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; text keys exist
+quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; no chain of
+`start_dialogue` node actions leads back to itself (it would recurse in the sim); text keys exist
 in `text/en.json`, and the translations match it (§18.4). `pnpm check` runs it (it always checks and writes). A content change bumps nothing by hand:
 `CONTENT_HASH` is the FNV-1a 64 of `content.bin`'s body, in its header and in `content-ids.ts`, and the client and
 node must match (`Hello` fingerprint). A table shape change bumps `CONTENT_FORMAT_VERSION`. The format, every check and
 the text key rules are in `content/README.md`; the Rust types in `crates/sim/content` are the schema.
+
+The quest engine trusts content the compiler accepted. `scripts/fuzz-quests.mjs` (in `pnpm gates:game`) checks that
+trust: it mutates the quest, dialogue and event sources, then drives the engine over every mutant the compiler
+accepted. A panic or a stack overflow there means a compiler check is missing.
 
 ---
 

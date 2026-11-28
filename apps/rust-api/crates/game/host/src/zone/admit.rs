@@ -115,13 +115,16 @@ impl HostAdmission {
             tracing::error!(error = %e, "zone room build failed");
             RejectCode::Internal
         })?;
+        // In the book before the shard has the room: a room that fails as it is adopted must
+        // find its entry to remove, or the node goes on advertising a dead instance.
+        h.zones
+            .opened(spec.match_id, shard, zone_key, realm, u32::from(mode.slots));
         if let Err(e) = ctl.try_send(ShardCtl::AdoptZone(room)) {
+            h.zones.closed(spec.match_id);
             let back = e.into_inner();
             h.side.spawn(async move { drop(back) });
             return Err(RejectCode::Busy);
         }
-        h.zones
-            .opened(spec.match_id, shard, zone_key, realm, u32::from(mode.slots));
         Ok(Route {
             shard,
             timeline,

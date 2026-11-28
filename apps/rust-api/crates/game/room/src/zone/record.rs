@@ -276,9 +276,10 @@ pub struct SaveTicket {
     /// 1, 2, … within the epoch.
     pub seq: u64,
     pub reason: SaveReason,
-    /// The seq of this character's last trade save (0 = none this lease): the worker applies
-    /// this save only once that one is applied, so a later save can never land without the
-    /// trade it builds on (`docs/decisions.md`, P20).
+    /// The seq of the earlier save of this lease that must be applied first (0 = none): the
+    /// last trade save (`docs/decisions.md`, P20) or the last save with rows sent only once
+    /// (market ops, mail claims, PK kills, cup points), whichever is later. Complete only
+    /// after [`crate::zone::ZoneRoom::write_save`].
     pub requires_seq: u64,
     /// Set on the two saves of a trade commit.
     pub trade: Option<TradeTicket>,

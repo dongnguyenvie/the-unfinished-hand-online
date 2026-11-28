@@ -17,7 +17,8 @@ pub enum CharactersError {
     Online,
     /// No node holds the character: a GM command has nobody to reach (P31).
     Offline,
-    /// The handoff save waits for a trade save still in the queue (P20): try again shortly.
+    /// The handoff save waits for an earlier save still in the queue (P20, M17): try again
+    /// shortly.
     SavePending,
     /// The character's season has ended: it waits for `season.merge` (P26).
     SeasonEnded,

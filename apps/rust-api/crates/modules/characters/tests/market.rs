@@ -6,6 +6,8 @@
 //!   loses nothing;
 //! - a mail is claimed once: a replay is stale, a second claim gives nothing;
 //! - cancel and the expiry job send the item back by mail;
+//! - a later save that runs first waits for the one carrying a market op or a claim (T1);
+//! - a transaction that dies part way settles nothing, and the redelivery settles once (T1);
 //! - the notices `mmo:mail:<character_id>` go out after the commit, with the mail.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -14,8 +16,8 @@ use std::time::Duration;
 
 use chrono::Utc;
 use rb_game_ticket::mmo::{
-    CharacterSaveDto, ItemDto, MailClaimDto, MailDto, MailNoticeDto, MarketOpDto, Place,
-    SaveReason, UID_BLOCK_KEY, mail_channel, sale_proceeds,
+    CharacterSaveDto, ItemDto, MailClaimDto, MailDto, MailNoticeDto, MarketOpDto, PkKillDto,
+    Place, SaveReason, UID_BLOCK_KEY, mail_channel, sale_proceeds,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
@@ -601,4 +603,269 @@ async fn a_listing_over_the_limit_comes_back_with_its_fee() {
         (2, listing_fee(1_000), seller.u.uid)
     );
     assert_eq!(w.holders(seller.u.uid).await, 1);
+}
+
+/// A seller whose 300-gold listing was bought: its sale mail waits (the seller is at seq 2).
+async fn sold(w: &World) -> (Seller, MailDto) {
+    let seller = Seller::new(w).await;
+    let listing = Uuid::now_v7();
+    let s = seller.list_save(2, listing, 300).await;
+    assert_eq!(seller.rig.apply(&s).await, SaveOutcome::Applied);
+    let (rb, b, e) = buyer(w, 1_000).await;
+    assert_eq!(
+        rb.apply(&buy_save(&rb, b, e, listing, 300).await).await,
+        SaveOutcome::Applied
+    );
+    let mail = seller.rig.mail(seller.id).await.remove(0);
+    assert_eq!((mail.kind, mail.gold), (0, sale_proceeds(300)));
+    (seller, mail)
+}
+
+/// The save at `seq` after `prev`, as the room writes it (`order_saves`): the same state,
+/// the rows sent once gone, and `requires_seq` naming `prev`.
+fn following(prev: &CharacterSaveDto, seq: u64) -> CharacterSaveDto {
+    let mut s = prev.clone();
+    s.seq = seq;
+    s.requires_seq = prev.seq;
+    s.ledger.clear();
+    s.market.clear();
+    s.mail_claims.clear();
+    s.pk_kills.clear();
+    s.cup_points = 0;
+    s
+}
+
+/// A save that takes the gold of `mail`.
+async fn gold_claim(seller: &Seller, seq: u64, mail: &MailDto) -> CharacterSaveDto {
+    let mut s = seller.rig.save(seller.id, seller.epoch, seq).await;
+    s.state.gold += mail.gold;
+    s.mail_claims = vec![MailClaimDto {
+        mail_id: mail.id.clone(),
+        gold: mail.gold,
+        items: Vec::new(),
+    }];
+    s
+}
+
+async fn owner_kind(w: &World, uid: u64) -> i64 {
+    w.i64(
+        "SELECT owner_kind::bigint FROM items WHERE uid = $1::bigint",
+        &[&uid.to_string()],
+    )
+    .await
+}
+
+/// T1: the queue may run a later save first (a retry, a backlog drained by several workers).
+/// A market op travels in one save only, so the later one waits for it. Before the fix the
+/// list save went stale: no listing, the item gone from every table, the fee paid.
+#[tokio::test]
+async fn a_list_save_overtaken_by_a_later_one_waits_and_loses_nothing() {
+    let Some(w) = World::new().await else { return };
+    let seller = Seller::new(&w).await;
+    let listing = Uuid::now_v7();
+    let list = seller.list_save(2, listing, 700).await;
+    let later = following(&list, 3);
+
+    assert_eq!(seller.rig.apply(&later).await, SaveOutcome::Waiting);
+    assert_eq!(w.listing_status(listing).await, -1);
+    assert_eq!(w.holders(seller.u.uid).await, 1);
+    assert_eq!(owner_kind(&w, seller.u.uid).await, 0, "still in the bag");
+    assert_eq!(seller.rig.gold(seller.id).await, 500);
+
+    assert_eq!(seller.rig.apply(&list).await, SaveOutcome::Applied);
+    assert_eq!(seller.rig.apply(&later).await, SaveOutcome::Applied);
+    assert_eq!(w.listing_status(listing).await, 0, "listed");
+    assert_eq!(w.holders(seller.u.uid).await, 1);
+    assert_ne!(owner_kind(&w, seller.u.uid).await, 0, "in escrow");
+    assert_eq!(seller.rig.gold(seller.id).await, 500 - listing_fee(700));
+    // Both redelivered: stale, nothing doubled.
+    assert_eq!(seller.rig.apply(&list).await, SaveOutcome::Stale);
+    assert_eq!(seller.rig.apply(&later).await, SaveOutcome::Stale);
+    assert_eq!(w.holders(seller.u.uid).await, 1);
+}
+
+/// T1: before the fix an overtaken gold claim went stale while the later save kept its gold:
+/// the mail stayed open and paid a second time.
+#[tokio::test]
+async fn an_overtaken_gold_claim_cannot_be_claimed_again() {
+    let Some(w) = World::new().await else { return };
+    let (seller, mail) = sold(&w).await;
+    let before = seller.rig.gold(seller.id).await;
+    let claim = gold_claim(&seller, 3, &mail).await;
+    let later = following(&claim, 4);
+
+    assert_eq!(seller.rig.apply(&later).await, SaveOutcome::Waiting);
+    assert_eq!(seller.rig.gold(seller.id).await, before);
+    assert_eq!(seller.rig.apply(&claim).await, SaveOutcome::Applied);
+    assert_eq!(seller.rig.apply(&later).await, SaveOutcome::Applied);
+    assert!(seller.rig.mail(seller.id).await.is_empty(), "taken");
+    assert_eq!(seller.rig.gold(seller.id).await, before + mail.gold);
+    assert_eq!(seller.rig.apply(&claim).await, SaveOutcome::Stale);
+}
+
+/// T1, M18: a handoff written after a market save that is still queued cannot be applied by
+/// the lease (it would make the queued one stale). `/enter` answers "in progress", the epoch
+/// stays, and the retry applies it once the worker caught up.
+#[tokio::test]
+async fn a_handoff_behind_a_queued_market_save_waits_for_it() {
+    let Some(w) = World::new().await else { return };
+    let seller = Seller::new(&w).await;
+    let listing = Uuid::now_v7();
+    let list = seller.list_save(2, listing, 700).await;
+    let mut hand = following(&list, 3);
+    hand.reason = SaveReason::Handoff;
+
+    let err = seller
+        .rig
+        .cases
+        .lease_alone(seller.rig.user, seller.id, Some(&hand))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "OPERATION_IN_PROGRESS", "{err}");
+    assert_eq!(
+        w.i64(
+            "SELECT lease_epoch FROM characters WHERE id = $1::uuid",
+            &[&seller.id.to_string()]
+        )
+        .await,
+        i64::try_from(seller.epoch).unwrap(),
+        "no new lease: the queued save can still land"
+    );
+
+    assert_eq!(seller.rig.apply(&list).await, SaveOutcome::Applied);
+    let leased = seller
+        .rig
+        .cases
+        .lease_alone(seller.rig.user, seller.id, Some(&hand))
+        .await
+        .unwrap();
+    assert_eq!(leased.handoff, Some(SaveOutcome::Applied));
+    assert_eq!(leased.character.market_open, 1);
+    assert_eq!(leased.character.state.gold, 500 - listing_fee(700));
+    assert_eq!(w.listing_status(listing).await, 0);
+    assert_eq!(w.holders(seller.u.uid).await, 1);
+}
+
+/// T1: the API dies inside the lease transaction, after the handoff listed the item. The
+/// whole settlement is that transaction: nothing of it stays, and the queued copy applies it
+/// once.
+#[tokio::test]
+async fn a_crash_in_the_lease_transaction_settles_nothing() {
+    let Some(w) = World::new().await else { return };
+    let seller = Seller::new(&w).await;
+    let listing = Uuid::now_v7();
+    let list = seller.list_save(2, listing, 700).await;
+
+    let mut tx = w.db.begin().await.unwrap();
+    let leased = seller
+        .rig
+        .cases
+        .lease(&mut tx, seller.rig.user, seller.id, Some(&list))
+        .await
+        .unwrap();
+    assert_eq!(leased.handoff, Some(SaveOutcome::Applied));
+    drop(tx); // no commit: the process died here
+
+    assert_eq!(w.listing_status(listing).await, -1);
+    assert_eq!(owner_kind(&w, seller.u.uid).await, 0);
+    assert_eq!(seller.rig.gold(seller.id).await, 500);
+    assert_eq!(seller.rig.apply(&list).await, SaveOutcome::Applied);
+    assert_eq!(seller.rig.apply(&list).await, SaveOutcome::Stale);
+    assert_eq!(w.listing_status(listing).await, 0);
+    assert_eq!(w.holders(seller.u.uid).await, 1);
+    assert_eq!(seller.rig.gold(seller.id).await, 500 - listing_fee(700));
+}
+
+/// T1: a save that buys and claims fails after both were settled (the database refuses a row
+/// written after them). The transaction takes the settlement with it, and the redelivery
+/// settles it once.
+#[tokio::test]
+async fn a_failed_apply_settles_nothing_and_the_redelivery_settles_once() {
+    let Some(w) = World::new().await else { return };
+    let (x, sale) = sold(&w).await;
+    let other = Seller::new(&w).await;
+    let listing = Uuid::now_v7();
+    let list = other.list_save(2, listing, 200).await;
+    assert_eq!(other.rig.apply(&list).await, SaveOutcome::Applied);
+
+    let before = x.rig.gold(x.id).await;
+    let mut s = gold_claim(&x, 3, &sale).await;
+    s.state.gold -= 200;
+    s.market = vec![MarketOpDto::Buy {
+        hold: fresh_uid(),
+        listing: listing.to_string(),
+        price: 200,
+    }];
+    let mut broken = s.clone();
+    broken.pk_kills = vec![PkKillDto {
+        killer: x.id.hyphenated().to_string(),
+        victim: other.id.hyphenated().to_string(),
+        zone_key: "ow:1:0".into(),
+        lawful: false,
+        reason: 0,
+        // Past any timestamp: the insert, which follows the settlement, fails.
+        at_unix_ms: u64::MAX,
+    }];
+    assert!(x.rig.cases.apply_save(&broken).await.is_err());
+    assert_eq!(w.listing_status(listing).await, 0, "not sold");
+    assert_eq!(x.rig.mail(x.id).await, [sale.clone()], "not claimed");
+    assert!(other.rig.mail(other.id).await.is_empty(), "no proceeds");
+    assert_eq!(x.rig.gold(x.id).await, before);
+
+    for expected in [SaveOutcome::Applied, SaveOutcome::Stale] {
+        assert_eq!(x.rig.apply(&s).await, expected);
+        assert_eq!(w.listing_status(listing).await, 1);
+        let bought = x.rig.mail(x.id).await;
+        assert_eq!(bought.len(), 1, "the purchase, not the claimed sale");
+        assert_eq!((bought[0].kind, bought[0].items[0].uid), (1, other.u.uid));
+        let proceeds = other.rig.mail(other.id).await;
+        assert_eq!(proceeds.len(), 1);
+        assert_eq!(proceeds[0].gold, sale_proceeds(200));
+        assert_eq!(x.rig.gold(x.id).await, before + sale.gold - 200);
+        assert_eq!(w.holders(other.u.uid).await, 1);
+    }
+}
+
+/// A refused save never applies, so it releases the saves that require it: one bad claim
+/// does not stall the rest of the session.
+#[tokio::test]
+async fn a_refused_save_releases_the_saves_that_require_it() {
+    let Some(w) = World::new().await else { return };
+    let (seller, mail) = sold(&w).await;
+    let mut bad = gold_claim(&seller, 3, &mail).await;
+    bad.mail_claims[0].gold += 1;
+    bad.state.gold += 1;
+    let mut later = seller.rig.save(seller.id, seller.epoch, 4).await;
+    later.requires_seq = 3;
+
+    assert_eq!(seller.rig.apply(&later).await, SaveOutcome::Waiting);
+    assert_eq!(
+        seller.rig.apply(&bad).await,
+        SaveOutcome::Rejected("bad_mail_claim".into())
+    );
+    assert_eq!(seller.rig.apply(&later).await, SaveOutcome::Applied);
+    assert_eq!(seller.rig.mail(seller.id).await, [mail], "still claimable");
+}
+
+/// The same list save delivered to four workers at once: the row lock lets one apply.
+#[tokio::test]
+async fn a_list_save_delivered_four_times_at_once_lists_once() {
+    let Some(w) = World::new().await else { return };
+    let seller = Seller::new(&w).await;
+    let listing = Uuid::now_v7();
+    let s = seller.list_save(2, listing, 700).await;
+    let c = &seller.rig.cases;
+    let (a, b, d, e) = tokio::join!(
+        c.apply_save(&s),
+        c.apply_save(&s),
+        c.apply_save(&s),
+        c.apply_save(&s)
+    );
+    let out = [a.unwrap(), b.unwrap(), d.unwrap(), e.unwrap()];
+    let applied = out.iter().filter(|o| **o == SaveOutcome::Applied).count();
+    let stale = out.iter().filter(|o| **o == SaveOutcome::Stale).count();
+    assert_eq!((applied, stale), (1, 3), "{out:?}");
+    assert_eq!(w.listing_status(listing).await, 0);
+    assert_eq!(w.holders(seller.u.uid).await, 1);
+    assert_eq!(seller.rig.gold(seller.id).await, 500 - listing_fee(700));
 }

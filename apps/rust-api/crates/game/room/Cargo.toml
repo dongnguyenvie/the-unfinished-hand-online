@@ -7,6 +7,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Panics a test arms on a room. Only `rb_game_shard`'s dev-dependencies turn it on.
+fault-injection = []
+
 [dependencies]
 rb_sim_contract = { path = "../../sim/contract" }
 rb_sim_content = { path = "../../sim/content" }

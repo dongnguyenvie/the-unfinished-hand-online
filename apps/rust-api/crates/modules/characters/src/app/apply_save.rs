@@ -3,8 +3,9 @@
 //! the transaction that bumps the epoch (M18, [`UseCases::lease`]).
 //!
 //! `apply_save_pair` (§16.2, P20): the two saves of a trade commit in one transaction, both or
-//! neither. A save that names a `requires_seq` (the character's last trade save) waits until
-//! that save is applied, so no save taken after a trade can land before it.
+//! neither. A save that names a `requires_seq` (the character's last trade save, or the last
+//! one with market ops, mail claims, PK kills or cup points) waits until that save is applied:
+//! applied first, it would make that one stale and lose what only that one carries.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -30,7 +31,7 @@ pub enum SaveOutcome {
     Stale,
     /// Refused whole and the character flagged (§16.3); the reason.
     Rejected(String),
-    /// Its `requires_seq` (a trade save) is not applied yet: try again later (P20).
+    /// The save its `requires_seq` names is not applied yet: try again later (P20, M17).
     Waiting,
     /// A trade pair that will never commit (the other lease was replaced, or the pair was
     /// refused): recorded as aborted for each side that still holds its lease, whose later
@@ -106,7 +107,7 @@ impl UseCases {
         let l1 = self.store.lock_lease(tx, first).await?;
         let l2 = self.store.lock_lease(tx, second).await?;
         let (la, lb) = if ia <= ib { (l1, l2) } else { (l2, l1) };
-        // A side is current while its lease is the save's and the trade save is not applied.
+        // A side is current while its lease is the save's and this save is not applied.
         let current = |l: &Option<Lease>, s: &CharacterSaveDto| {
             l.as_ref()
                 .is_some_and(|l| l.lease_epoch == s.epoch && s.seq > l.save_seq)
@@ -115,6 +116,16 @@ impl UseCases {
         if !cur_a && !cur_b {
             // A replay, or both leases gone.
             return Ok(SaveOutcome::Stale);
+        }
+        // Before any abort too: an abort lets the saves that require this trade apply, so it
+        // must not come before the save the trade itself requires.
+        for (cur, lease, id, s) in [(cur_a, &la, ia, &pair.a), (cur_b, &lb, ib, &pair.b)] {
+            if let Some(lease) = lease
+                && cur
+                && !self.requirement_met(tx, id, s, lease.save_seq).await?
+            {
+                return Ok(SaveOutcome::Waiting);
+            }
         }
         let (Some(la), Some(lb)) = (la, lb) else {
             return self.abort_pair(tx, pair, cur_a, cur_b, "lease_gone").await;
@@ -126,11 +137,6 @@ impl UseCases {
             return self
                 .abort_pair(tx, pair, cur_a, cur_b, "lease_replaced")
                 .await;
-        }
-        if !self.requirement_met(tx, ia, &pair.a, la.save_seq).await?
-            || !self.requirement_met(tx, ib, &pair.b, lb.save_seq).await?
-        {
-            return Ok(SaveOutcome::Waiting);
         }
         let mut why = None;
         if la.realm != lb.realm {
@@ -242,7 +248,8 @@ impl UseCases {
         Ok(SaveOutcome::Aborted(why.to_owned()))
     }
 
-    /// `save.requires_seq` is applied, or that trade was aborted.
+    /// The save `save.requires_seq` names no longer has to come first: it is applied (or a
+    /// later one is), its trade was aborted, or it was refused for review.
     async fn requirement_met(
         &self,
         tx: &mut Tx<'_>,
@@ -254,7 +261,13 @@ impl UseCases {
             return Ok(true);
         }
         let aborts = self.store.trade_aborts(tx, id, save.epoch).await?;
-        Ok(aborts.iter().any(|a| a.trade_seq == save.requires_seq))
+        if aborts.iter().any(|a| a.trade_seq == save.requires_seq) {
+            return Ok(true);
+        }
+        Ok(self
+            .store
+            .save_refused(tx, id, save.epoch, save.requires_seq)
+            .await?)
     }
 
     /// The save inside `tx`: a savepoint holds its writes, so a rejection leaves only its flag.
@@ -272,13 +285,11 @@ impl UseCases {
         if lease.lease_epoch != save.epoch || save.seq <= lease.save_seq {
             return Ok(SaveOutcome::Stale);
         }
-        let aborts = self.store.trade_aborts(tx, id, save.epoch).await?;
-        if save.requires_seq > lease.save_seq
-            && !aborts.iter().any(|a| a.trade_seq == save.requires_seq)
-        {
-            // The trade save this one builds on is still in the queue (P20).
+        if !self.requirement_met(tx, id, save, lease.save_seq).await? {
+            // The save this one builds on is still in the queue (P20, M17).
             return Ok(SaveOutcome::Waiting);
         }
+        let aborts = self.store.trade_aborts(tx, id, save.epoch).await?;
         // Trades of this lease that never committed are taken back out of the save.
         let save: Cow<'_, CharacterSaveDto> = if aborts.is_empty() {
             Cow::Borrowed(save)

@@ -438,6 +438,211 @@ async fn handoff_save_is_applied_once_by_the_lease() {
     assert_eq!(rig.gold(id).await, 90);
 }
 
+/// What the character has stored: gold, `save_seq`, ledger rows, quest rows, item rows and PK
+/// kills.
+async fn stored(rig: &Rig, id: Uuid) -> [i64; 6] {
+    let mut out = [rig.gold(id).await, 0, rig.ledger_rows(id).await, 0, 0, 0];
+    for (n, sql) in [
+        (1, "SELECT save_seq FROM characters WHERE id = $1::uuid"),
+        (3, "SELECT count(*) FROM character_quests WHERE character_id = $1::uuid"),
+        (4, "SELECT count(*) FROM items WHERE owner_id = $1::uuid"),
+        (5, "SELECT count(*) FROM pk_kills WHERE killer = $1::uuid"),
+    ] {
+        out[n] = rig.i64(sql, id).await;
+    }
+    out
+}
+
+/// A save at `(epoch, 1)` that writes gold, a ledger row, a quest, an item and a PK kill of
+/// `victim`.
+async fn busy_save(rig: &Rig, id: Uuid, epoch: u64, victim: Uuid) -> CharacterSaveDto {
+    let mut s = rig.save(id, epoch, 1).await;
+    s.state.gold = 70;
+    s.ledger = vec![gold(50)];
+    s.quests = vec![QuestDto {
+        quest: "first_steps".into(),
+        state: QuestState::Active,
+        stage: 1,
+        counters: vec![1],
+        completions: 0,
+        available_unix_ms: None,
+    }];
+    let mut found = s.items[0].clone();
+    found.uid = (u64::from(Uuid::new_v4().as_u128() as u32) << 20) | 11;
+    found.place = Place::Bag;
+    found.slot = 2;
+    s.items.push(found);
+    s.pk_kills = vec![PkKillDto {
+        killer: id.hyphenated().to_string(),
+        victim: victim.hyphenated().to_string(),
+        zone_key: "ow:1:0".into(),
+        lawful: false,
+        reason: 0,
+        at_unix_ms: 1_700_000_000_000,
+    }];
+    s
+}
+
+/// T1: an apply that dies part way (the database refuses a row after others were written)
+/// leaves nothing behind, `save_seq` included, so the redelivery applies the save whole,
+/// once.
+#[tokio::test]
+async fn a_crash_inside_an_apply_leaves_nothing_and_the_redelivery_applies_once() {
+    let Some(rig) = Rig::new().await else { return };
+    let (id, victim) = (rig.warden().await, rig.warden().await);
+    let (e, _) = rig.lease(id, None).await;
+    let before = stored(&rig, id).await;
+    let good = busy_save(&rig, id, e, victim).await;
+
+    let mut broken = good.clone();
+    broken.pk_kills[0].at_unix_ms = u64::MAX; // past any timestamp
+    assert!(rig.cases.apply_save(&broken).await.is_err());
+    assert_eq!(stored(&rig, id).await, before);
+
+    assert_eq!(
+        rig.cases.apply_save(&good).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let after = stored(&rig, id).await;
+    assert_eq!(after, [70, 1, 1, 1, before[4] + 1, 1]);
+    assert_eq!(
+        rig.cases.apply_save(&good).await.unwrap(),
+        SaveOutcome::Stale
+    );
+    assert_eq!(stored(&rig, id).await, after);
+}
+
+/// T1, M18: the API dies inside the lease transaction, after the handoff save was applied in
+/// it. Neither the save nor the new epoch stays: the queued copy (or the client's retry)
+/// still applies it, once.
+#[tokio::test]
+async fn a_crash_inside_the_lease_keeps_the_old_epoch_and_the_save_applies_once() {
+    let Some(rig) = Rig::new().await else { return };
+    let (id, victim) = (rig.warden().await, rig.warden().await);
+    let (e, _) = rig.lease(id, None).await;
+    let before = stored(&rig, id).await;
+    let mut hand = busy_save(&rig, id, e, victim).await;
+    hand.reason = SaveReason::Handoff;
+
+    let mut tx = rig.db.begin().await.unwrap();
+    let l = rig
+        .cases
+        .lease(&mut tx, rig.user, id, Some(&hand))
+        .await
+        .unwrap();
+    assert_eq!(
+        (l.handoff, l.character.lease_epoch),
+        (Some(SaveOutcome::Applied), e + 1)
+    );
+    drop(tx); // no commit
+
+    assert_eq!(stored(&rig, id).await, before);
+    let (e2, out) = rig.lease(id, Some(&hand)).await;
+    assert_eq!((e2, out), (e + 1, Some(SaveOutcome::Applied)));
+    let after = stored(&rig, id).await;
+    // The new epoch starts at seq 0 of its own; the handoff's rows are there once.
+    assert_eq!(after[0], 70);
+    assert_eq!(after[2..], [1, 1, before[4] + 1, 1]);
+    assert_eq!(
+        rig.cases.apply_save(&hand).await.unwrap(),
+        SaveOutcome::Stale
+    );
+    assert_eq!(stored(&rig, id).await, after);
+}
+
+/// T1, M18: the lease and the worker apply the same final save at the same moment: whoever
+/// locks the row first applies it, the other finds it stale.
+#[tokio::test]
+async fn a_handoff_racing_its_queued_copy_applies_once() {
+    let Some(rig) = Rig::new().await else { return };
+    let id = rig.warden().await;
+    let (mut epoch, _) = rig.lease(id, None).await;
+    for round in 1..=16i64 {
+        let mut hand = rig.save(id, epoch, 1).await;
+        hand.reason = SaveReason::Handoff;
+        hand.state.gold = 100 + round as u64;
+        hand.ledger = vec![gold(round)];
+        let worker = async { rig.cases.apply_save(&hand).await.unwrap() };
+        let enter = rig.lease(id, Some(&hand));
+        // Both orders of first poll.
+        let (queued, (next, handed)) = if round % 2 == 0 {
+            tokio::join!(worker, enter)
+        } else {
+            let (l, w) = tokio::join!(enter, worker);
+            (w, l)
+        };
+        let handed = handed.unwrap();
+        let applied = [&queued, &handed]
+            .into_iter()
+            .filter(|o| **o == SaveOutcome::Applied)
+            .count();
+        assert_eq!(applied, 1, "round {round}: {queued:?} {handed:?}");
+        assert_eq!(rig.gold(id).await, 100 + round, "round {round}");
+        assert_eq!(rig.ledger_rows(id).await, round, "round {round}");
+        assert_eq!(next, epoch + 1);
+        epoch = next;
+    }
+}
+
+/// M7 under load: every save of one lease delivered twice, shuffled, to four workers at once.
+/// The newest always lands, no seq lands twice, and nothing lands behind a newer one.
+#[tokio::test]
+async fn shuffled_repeated_saves_from_four_workers_only_move_forward() {
+    let Some(rig) = Rig::new().await else { return };
+    let id = rig.warden().await;
+    let (e, _) = rig.lease(id, None).await;
+    let base = rig.save(id, e, 1).await;
+    for round in 0..4u64 {
+        // Seqs of this round, above the last round's, each twice.
+        let first = round * 20 + 1;
+        let mut jobs: Vec<CharacterSaveDto> = (first..first + 20)
+            .chain(first..first + 20)
+            .map(|seq| {
+                let mut s = base.clone();
+                s.seq = seq;
+                s.state.gold = 1_000 + seq;
+                s.ledger = vec![gold(seq as i64)];
+                s
+            })
+            .collect();
+        let mut x = 0x2545_F491_4F6C_DD1D_u64 ^ (round + 1);
+        for i in (1..jobs.len()).rev() {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            jobs.swap(i, (x % (i as u64 + 1)) as usize);
+        }
+        let worker = async |n: usize| {
+            for job in jobs.iter().skip(n).step_by(4) {
+                let out = rig.cases.apply_save(job).await.unwrap();
+                assert!(
+                    matches!(out, SaveOutcome::Applied | SaveOutcome::Stale),
+                    "{out:?}"
+                );
+            }
+        };
+        tokio::join!(worker(0), worker(1), worker(2), worker(3));
+        let last = i64::try_from(first + 19).unwrap();
+        assert_eq!(rig.gold(id).await, 1_000 + last, "round {round}");
+        assert_eq!(
+            rig.i64("SELECT save_seq FROM characters WHERE id = $1::uuid", id)
+                .await,
+            last
+        );
+        // In the order they were written, the ledger's seqs only grow: no repeat, nothing
+        // behind a newer save.
+        assert_eq!(
+            rig.i64(
+                "SELECT count(*) FROM (SELECT seq, lag(seq) OVER (ORDER BY id) AS prev \
+                 FROM character_ledger WHERE character_id = $1::uuid) t WHERE seq <= prev",
+                id
+            )
+            .await,
+            0
+        );
+    }
+}
+
 /// Items follow the save: moved, swapped, stashed and dropped rows; a uid owned by someone else
 /// needs a trade or PK-loot entry (§16.3), else the save is refused whole and flagged.
 #[tokio::test]
@@ -988,6 +1193,43 @@ async fn a_pair_of_a_replaced_lease_aborts_and_releases_the_other_side() {
         SaveOutcome::Stale | SaveOutcome::Aborted(_)
     ));
     assert_eq!(t.mailed(a, u).await, 1);
+}
+
+/// T1: an abort releases the saves that require the trade, so a pair that will never commit
+/// still waits for the save its own trade requires: released first, A's next save would make
+/// that one stale.
+#[tokio::test]
+async fn a_pair_that_would_abort_waits_for_the_save_it_requires() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (a, b, u) = (t.a, t.b, t.u.uid);
+    // A's save at seq 2 (say, with a mail claim) is still queued; the trade is at seq 3.
+    let mut earlier = t.ra.save(a, t.ea, 2).await;
+    earlier.state.gold = 25;
+    let mut pair = t.pair().await;
+    pair.a.seq = 3;
+    pair.a.requires_seq = 2;
+    pair.a.state.gold = 125;
+    let (eb2, _) = t.rb.lease(b, None).await;
+    assert!(eb2 > t.eb);
+
+    assert_eq!(
+        t.ra.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Waiting
+    );
+    assert_eq!(t.mailed(a, u).await, 0, "not aborted yet");
+    assert_eq!(
+        t.ra.cases.apply_save(&earlier).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(t.ra.gold(a).await, 25);
+    assert_eq!(
+        t.ra.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Aborted("lease_replaced".into())
+    );
+    assert_eq!(t.mailed(a, u).await, 1);
+    assert_eq!(t.holders(u).await, 1);
 }
 
 /// P21 (§13.7): the refund mail of an aborted trade (P20) is a mail like any other: taking it

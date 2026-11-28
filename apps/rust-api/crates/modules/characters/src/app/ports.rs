@@ -368,6 +368,15 @@ pub trait CharacterStore:
         hunter: Uuid,
         live: &[VendettaDto],
     ) -> Result<(), DbError>;
+    /// The save of `epoch` at `seq` (1 or more) was refused for review: it left a
+    /// `character_flags` row. Node flags and the reviews use seq 0.
+    async fn save_refused(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        epoch: u64,
+        seq: u64,
+    ) -> Result<bool, DbError>;
     /// The trade aborts of `character`'s lease `epoch` (P20).
     async fn trade_aborts(
         &self,

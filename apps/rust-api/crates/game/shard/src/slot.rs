@@ -23,6 +23,22 @@ impl RoomSlot {
         matches!(self, RoomSlot::Zone(_))
     }
 
+    /// A shard's first look at a room: what the loop reads of every room it holds. Returns its
+    /// id.
+    pub fn adopt(&mut self) -> MatchId {
+        match self {
+            RoomSlot::Match(r) => r.adopt(),
+            RoomSlot::Zone(z) => z.adopt(),
+        }
+        let _ = (
+            self.closed(),
+            self.next_deadline_us(),
+            self.tick(),
+            self.connected(),
+        );
+        self.id()
+    }
+
     #[inline]
     pub fn next_deadline_us(&self) -> u64 {
         match self {

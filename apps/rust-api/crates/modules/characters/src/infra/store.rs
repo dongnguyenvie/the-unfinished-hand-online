@@ -933,6 +933,25 @@ impl CharacterStore for PgStore {
         .map_err(DbError::from_sqlx)
     }
 
+    async fn save_refused(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        epoch: u64,
+        seq: u64,
+    ) -> Result<bool, DbError> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM character_flags \
+             WHERE character_id = $1 AND epoch = $2 AND seq = $3)",
+        )
+        .bind(character)
+        .bind(i64_of(epoch))
+        .bind(i64_of(seq))
+        .fetch_one(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)
+    }
+
     async fn trade_aborts(
         &self,
         tx: &mut Tx<'_>,

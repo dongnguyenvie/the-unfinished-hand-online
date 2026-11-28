@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, SaveReason, SocialCtl, TransferCtl, ZoneEffect, ZoneJoin, ZoneRoom,
-    ZoneRoomConfig,
+    AvatarRecord, EntryPoint, SaveReason, SaveTicket, SocialCtl, TransferCtl, ZoneEffect,
+    ZoneJoin, ZoneJoinError, ZoneRoom, ZoneRoomConfig,
 };
-use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind};
+use rb_game_room::{Fault, ModeSpec, Outbox, OutboxError, RoomKind};
 use rb_game_shard::{
     Effect, MetricsPipe, SavePipe, ShardConfig, ShardCtl, ShardMetrics, TickClock, spawn_shard,
 };
@@ -146,6 +146,23 @@ fn owing() -> Box<AvatarRecord> {
     r
 }
 
+/// A record with rows the database acts on once: a save that overtakes it loses them.
+fn carries_once(r: &AvatarRecord) -> bool {
+    r.market_len > 0 || r.mail_claims_len > 0 || r.pk.kill_count > 0 || r.cup_points > 0
+}
+
+/// Of one lease's saves, in the order they went out: the one that took the once-only rows
+/// requires nothing, and every later one requires it (the queue may run them out of order).
+fn assert_ordered_after_once(saves: &[(SaveTicket, bool)]) {
+    let (first, carries) = saves[0];
+    assert!(carries, "the first save takes the joined record's rows");
+    assert_eq!(first.requires_seq, 0);
+    for (t, carries) in &saves[1..] {
+        assert!(!carries, "the rows went out twice: seq {}", t.seq);
+        assert_eq!(t.requires_seq, first.seq, "seq {}", t.seq);
+    }
+}
+
 /// What the saves read so far carried, summed.
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Rows {
@@ -228,6 +245,29 @@ fn shard(effect_cap: usize, pooled: usize) -> Rig {
 impl Rig {
     /// A zone room named `id` with `character` joined on `outbox`.
     fn room(&mut self, id: u8, character: Box<AvatarRecord>, outbox: Box<dyn Outbox>) {
+        let room = self.build(id);
+        self.adopt(id, room, character, outbox);
+    }
+
+    /// [`Self::room`] that panics at `fault`.
+    fn faulty(&mut self, id: u8, fault: Fault, character: Box<AvatarRecord>) {
+        let mut room = self.build(id);
+        room.arm_fault(fault);
+        self.adopt(id, room, character, Box::new(Null));
+    }
+
+    fn adopt(
+        &mut self,
+        id: u8,
+        room: Box<ZoneRoom>,
+        character: Box<AvatarRecord>,
+        outbox: Box<dyn Outbox>,
+    ) {
+        self.ctl.send(ShardCtl::AdoptZone(room)).unwrap();
+        self.join(id, character, outbox);
+    }
+
+    fn build(&self, id: u8) -> Box<ZoneRoom> {
         let instance = MatchId([id; 16]);
         let mut zc = ZoneRoomConfig::new(
             instance,
@@ -237,9 +277,7 @@ impl Rig {
         );
         zc.save_every_ticks = 2;
         let tl = Arc::new(TickTimeline::new(self.clock.now_us(), 20));
-        let room = Box::new(ZoneRoom::new(zc, db(), tl).unwrap());
-        self.ctl.send(ShardCtl::AdoptZone(room)).unwrap();
-        self.join(id, character, outbox);
+        Box::new(ZoneRoom::new(zc, db(), tl).unwrap())
     }
 
     /// `character` joins room `id` on `outbox`.
@@ -304,6 +342,51 @@ impl Rig {
 }
 
 #[test]
+fn every_save_after_one_with_once_only_rows_requires_it() {
+    let r = rig(4);
+    let mut seen = Vec::new();
+    while seen.len() < 4 {
+        if let Effect::ZoneSave { ticket, record, .. } = r.next() {
+            seen.push((ticket, carries_once(&record)));
+            let _ = r.pool.try_send(record);
+        }
+    }
+    assert_ordered_after_once(&seen);
+    r.ctl.send(ShardCtl::Shutdown).unwrap();
+    r.drain(&mut Rows::default());
+    r.thread.join().unwrap();
+}
+
+#[test]
+fn the_saves_of_a_panicked_room_keep_the_once_only_order() {
+    // No pooled record, so every save is still in the room when it panics.
+    let mut r = shard(1024, 0);
+    let armed = Arc::new(AtomicBool::new(false));
+    let outbox = Breaking {
+        on: MsgTag::ZoneDelta,
+        armed: armed.clone(),
+    };
+    r.room(9, owing(), Box::new(outbox));
+    r.ticks(20);
+    armed.store(true, Ordering::Relaxed);
+    let mut room = loop {
+        if let Effect::ZoneFailed { room, .. } = r.next() {
+            break room;
+        }
+    };
+    let mut seen = Vec::new();
+    room.drain_committed(&mut blank(), |effect, record| {
+        if let (ZoneEffect::Save(ticket), Some(record)) = (effect, record) {
+            seen.push((ticket, carries_once(record)));
+        }
+    });
+    assert!(seen.len() > 1, "periodic saves piled up: {}", seen.len());
+    assert_ordered_after_once(&seen);
+    r.ctl.send(ShardCtl::Shutdown).unwrap();
+    r.thread.join().unwrap();
+}
+
+#[test]
 fn a_save_refused_by_a_full_queue_keeps_its_rows() {
     let r = rig(4);
     r.stall_on_a_save();
@@ -352,9 +435,9 @@ fn a_shutdown_without_a_pooled_record_hands_the_saves_back_in_the_room() {
     // As the host does with a room that comes back.
     let mut reasons = Vec::new();
     while let Some(&effect) = room.peek_effect() {
-        if let ZoneEffect::Save(ticket) = effect {
+        if let ZoneEffect::Save(mut ticket) = effect {
             let mut record = blank();
-            assert!(room.write_save(&ticket, &mut record));
+            assert!(room.write_save(&mut ticket, &mut record));
             reasons.push(ticket.reason);
             rows.add(&record);
         }
@@ -452,20 +535,26 @@ fn a_room_that_panics_in_abort_costs_no_other_room_its_saves() {
     assert_eq!(rows, Rows::ONCE);
 }
 
-/// A room whose `trigger` runs into a panic, beside a healthy one: the shard lives, the broken
-/// room comes back failed with only what its completed steps queued, the other drains as usual.
+/// A room whose `trigger` runs into a panic in its outbox, beside a healthy one.
 fn a_control_panic_fails_its_room_alone(trigger: impl FnOnce(&mut Rig)) {
-    // No pooled record: what the completed steps queued is still in the rooms.
-    let mut r = shard(1024, 0);
-    let mut other = blank();
-    other.character_id = [5; 16];
-    r.room(1, other, Box::new(Null));
     // Only a kick reaches the broken part, and only the trigger sends one.
     let outbox = Breaking {
         on: MsgTag::Kick,
         armed: Arc::new(AtomicBool::new(true)),
     };
-    r.room(9, owing(), Box::new(outbox));
+    a_broken_room_fails_alone(|r| r.room(9, owing(), Box::new(outbox)), trigger);
+}
+
+/// A room (9, added by `broken`) whose `trigger` runs into a panic, beside a healthy one: the
+/// shard lives, the broken room comes back failed with only what its completed steps queued, the
+/// other drains as usual.
+fn a_broken_room_fails_alone(broken: impl FnOnce(&mut Rig), trigger: impl FnOnce(&mut Rig)) {
+    // No pooled record: what the completed steps queued is still in the rooms.
+    let mut r = shard(1024, 0);
+    let mut other = blank();
+    other.character_id = [5; 16];
+    r.room(1, other, Box::new(Null));
+    broken(&mut r);
     r.ticks(20);
     trigger(&mut r);
     let mut room = loop {
@@ -521,6 +610,133 @@ fn a_panic_in_a_social_message_fails_that_room_alone() {
             })
             .unwrap();
     });
+}
+
+#[test]
+fn a_panic_in_a_leave_fails_that_room_alone() {
+    a_broken_room_fails_alone(
+        |r| r.faulty(9, Fault::Leave, owing()),
+        |r| {
+            r.ctl
+                .send(ShardCtl::LeaveZone {
+                    instance: MatchId([9; 16]),
+                    session: SessionId(9),
+                })
+                .unwrap();
+        },
+    );
+}
+
+#[test]
+fn a_panic_in_a_drain_fails_that_room_alone() {
+    // No pooled record: what the completed steps queued is still in the rooms.
+    let mut r = shard(1024, 0);
+    // The broken room sits between two healthy ones: both must still be told to drain, though
+    // its removal moves the last room into its place.
+    let mut first = blank();
+    first.character_id = [5; 16];
+    r.room(1, first, Box::new(Null));
+    r.faulty(9, Fault::Drain, owing());
+    let mut last = blank();
+    last.character_id = [6; 16];
+    r.room(2, last, Box::new(Null));
+    r.ticks(30);
+    r.ctl.send(ShardCtl::Drain).unwrap();
+    let mut room = loop {
+        match r.next() {
+            Effect::ZoneFailed { instance, room, .. } => {
+                assert_eq!(instance, MatchId([9; 16]));
+                break room;
+            }
+            Effect::ZoneSave { .. } => panic!("no record, no save"),
+            _ => {}
+        }
+    };
+    let mut rows = Rows::default();
+    let reasons = flush(&mut room, &mut rows);
+    assert!(
+        !reasons.is_empty() && reasons.iter().all(|r| *r == SaveReason::Periodic),
+        "{reasons:?}"
+    );
+    assert_eq!(rows, Rows::ONCE);
+
+    r.ticks(20);
+    r.ctl.send(ShardCtl::Shutdown).unwrap();
+    let mut healthy = Vec::new();
+    loop {
+        match r.next() {
+            Effect::ZoneClosed { room, .. } => healthy.push(room),
+            Effect::ZoneFailed { instance, .. } => panic!("{instance:?} failed too"),
+            Effect::Stopped { .. } => break,
+            _ => {}
+        }
+    }
+    r.thread.join().unwrap();
+    let mut ids: Vec<u8> = healthy.iter().map(|z| z.instance_id().0[0]).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, [1, 2]);
+    assert!(healthy.iter().all(|z| z.draining()), "both were told");
+}
+
+#[test]
+fn a_panic_in_an_adoption_fails_the_new_room_alone() {
+    let mut r = shard(1024, 4);
+    let mut other = blank();
+    other.character_id = [5; 16];
+    r.room(1, other, Box::new(Null));
+    r.ticks(10);
+    r.faulty(9, Fault::Adopt, owing());
+
+    // The room comes back failed and was never announced; the join sent after it is refused.
+    let (mut failed, mut refused) = (None, false);
+    while failed.is_none() || !refused {
+        match r.next() {
+            Effect::ZoneFailed { instance, room, .. } => failed = Some((instance, room)),
+            Effect::ZoneStarted { instance, .. } => {
+                assert_eq!(instance, MatchId([1; 16]), "9 never started");
+            }
+            Effect::ZoneJoinFailed { instance, why, .. } => {
+                assert_eq!(instance, MatchId([9; 16]));
+                assert_eq!(why, ZoneJoinError::Closed);
+                assert!(failed.is_some(), "the room failed first");
+                refused = true;
+            }
+            Effect::ZoneSave { record, .. } => {
+                let _ = r.pool.try_send(record);
+            }
+            _ => {}
+        }
+    }
+    let (instance, mut room) = failed.unwrap();
+    assert_eq!(instance, MatchId([9; 16]));
+    // It never ran: there is nothing to write.
+    let mut rows = Rows::default();
+    assert!(flush(&mut room, &mut rows).is_empty());
+    assert_eq!(rows, Rows::default());
+
+    // The shard still runs the other room, and saves it.
+    let mut saved = false;
+    while !saved {
+        if let Effect::ZoneSave { ticket, record, .. } = r.next() {
+            assert_eq!(ticket.character_id, [5; 16]);
+            saved = ticket.reason == SaveReason::Periodic;
+            r.pool.send(record).unwrap();
+        }
+    }
+    let mut panics = 0;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while panics == 0 && Instant::now() < deadline {
+        let mut m = r.metrics.recv_timeout(Duration::from_secs(30)).unwrap();
+        panics += m.c.panics;
+        m.reset();
+        let _ = r.empty.try_send(m);
+    }
+    assert_eq!(panics, 1);
+    r.ctl.send(ShardCtl::Shutdown).unwrap();
+    let (reasons, other) = r.drain(&mut Rows::default());
+    assert!(reasons.contains(&SaveReason::Drain), "{reasons:?}");
+    assert_eq!(other.instance_id(), MatchId([1; 16]));
+    r.thread.join().unwrap();
 }
 
 #[test]
