@@ -1,7 +1,9 @@
-//! MMO P9 (mmo.md §4.3–§4.4): a character enters a zone room with a v2 ticket, plays, is saved
-//! when the node drains (save and handoff), and enters again on a second node with the next
-//! lease epoch, built from that handoff as `/enter` builds it. Fake ports stand in for Redis and
-//! the save queue; the node, shards, sockets and saves are the real ones.
+//! MMO P9 and P12 (mmo.md §4.3–§4.4, §7): a character enters a zone room with a v2 ticket,
+//! plays, and leaves zone A for zone B on a second node — through the drain (§7.4) or a road
+//! gate (§7.1) — with one `Handoff` save, one transfer token and a `ZoneTransfer` message; it
+//! enters zone B with the next lease epoch, built from that handoff as `/transfer` builds it.
+//! Fake ports stand in for Redis and the save queue; the node, shards, sockets and saves are the
+//! real ones.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::{BTreeMap, HashMap};
@@ -23,23 +25,27 @@ use rb_game_shard::ShardConfig;
 use rb_game_ticket::directory::{WORLD_SEED, ZoneSpecDto};
 use rb_game_ticket::mmo::{
     BAR_SIZE, CharacterDto, CharacterSaveDto, CharacterSavePairDto, CharacterStateDto,
-    FILL_AT_LOAD, JourneyDto, LookDto, SaveReason, TallyDto,
+    FILL_AT_LOAD, ItemDto, ItemSource, JourneyDto, LookDto, Place, SaveReason, TallyDto,
+    TransferDto, ZoneEntryDto,
 };
 use rb_game_ticket::{
     JoinClaims, TICKET_EXPIRY_MS, TicketSigner, TicketVerifier, ZONE_SLOT, ZoneClaims,
 };
 use rb_sim_content::{Content, ContentDb};
-use rb_sim_netcode::zone::{ZONE_PROTO_VERSION, ZoneWelcome, zone_fingerprint};
+use rb_sim_netcode::zone::{ZONE_PROTO_VERSION, ZoneTransfer, ZoneWelcome, zone_fingerprint};
 use rb_sim_netcode::{
     Hello, InputFrame, MatchId, MsgTag, Reject, decode_control, encode_control, encode_input,
     peek_tag,
 };
-use rb_sim_world::zone::terrain::ZoneTerrain;
+use rb_sim_world::zone::terrain::{GateSide, ZoneTerrain};
 use tokio_tungstenite::tungstenite::Message;
 
 const SERVER: &str = "zone-node";
 const ZONE_MODE: u16 = 5;
+/// `ow:0:0`, channel 1.
 const INSTANCE: [u8; 16] = [0x5A; 16];
+/// `ow:1:0`, channel 1: east of `ow:0:0`.
+const INSTANCE_EAST: [u8; 16] = [0x5B; 16];
 const CHARACTER: &str = "00000000-0000-4000-8000-0000000000c1";
 const USER: &str = "00000000-0000-4000-8000-0000000000a1";
 
@@ -102,6 +108,8 @@ struct Backend {
     saves: Mutex<Vec<CharacterSaveDto>>,
     /// `mmo:hand:<id>`.
     hand: Mutex<Option<CharacterSaveDto>>,
+    /// `mmo:transfer:<token>`, in order.
+    transfers: Mutex<Vec<(String, TransferDto)>>,
     /// `+<char>` online, `-<char>` offline, in order.
     presence: Mutex<Vec<String>>,
     uid: AtomicU64,
@@ -138,6 +146,20 @@ impl HandoffStore for Fake {
         *self.0.hand.lock().unwrap() = Some(save.clone());
         Ok(())
     }
+
+    async fn put_transfer(
+        &self,
+        token: &str,
+        transfer: &TransferDto,
+        _ttl: Duration,
+    ) -> Result<(), PortError> {
+        self.0
+            .transfers
+            .lock()
+            .unwrap()
+            .push((token.to_owned(), transfer.clone()));
+        Ok(())
+    }
 }
 
 #[async_trait::async_trait]
@@ -163,13 +185,18 @@ impl UidBlocks for Fake {
     }
 }
 
-/// `game:match:<instance>` as `rb_mod_zones` writes it: the starting zone, channel 1.
+/// `game:match:<instance>` as `rb_mod_zones` writes it: [`INSTANCE`] and [`INSTANCE_EAST`].
 struct ZoneDirectory;
 
 #[async_trait::async_trait]
 impl RoomDirectory for ZoneDirectory {
     async fn match_spec(&self, id: &MatchId) -> Result<Option<MatchSpec>, PortError> {
-        Ok((id.0 == INSTANCE).then(|| MatchSpec {
+        let zone_key = match id.0 {
+            INSTANCE => "ow:0:0",
+            INSTANCE_EAST => "ow:1:0",
+            _ => return Ok(None),
+        };
+        Ok(Some(MatchSpec {
             match_id: *id,
             mode: ZONE_MODE,
             seed: 42,
@@ -178,7 +205,7 @@ impl RoomDirectory for ZoneDirectory {
             bots: 0,
             created_unix_ms: 0,
             zone: Some(ZoneSpecDto {
-                zone_key: "ow:0:0".to_owned(),
+                zone_key: zone_key.to_owned(),
                 realm: 1,
                 tier: 1,
                 channel: 1,
@@ -284,7 +311,8 @@ impl Node {
         }
     }
 
-    /// Drains the node (every avatar gets its `Drain` save) and waits until it stopped.
+    /// Drains the node (every connected avatar is handed to another channel, §7.4) and waits
+    /// until it stopped.
     fn stop(&mut self) {
         if let Some(s) = self.stop.take() {
             let _ = s.send(());
@@ -301,10 +329,11 @@ impl Drop for Node {
     }
 }
 
-/// The ticket `/enter` mints (M12): v2, slot `ZONE_SLOT`, the character and its lease.
-fn zone_ticket(signer: &TicketSigner, epoch: u64) -> Vec<u8> {
+/// The ticket `/enter` and `/transfer` mint (M12): v2, slot `ZONE_SLOT`, the character and its
+/// lease.
+fn zone_ticket(signer: &TicketSigner, instance: [u8; 16], epoch: u64) -> Vec<u8> {
     let claims = JoinClaims {
-        match_id: INSTANCE,
+        match_id: instance,
         user_id: uuid_bytes(USER),
         slot: ZONE_SLOT,
         exp_unix_ms: unix_ms() + TICKET_EXPIRY_MS,
@@ -387,6 +416,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         party_id: None,
         guild_id: None,
         mail: Vec::new(),
+        entry: None,
     }
 }
 
@@ -400,13 +430,135 @@ fn reentered(prev: &CharacterDto, hand: &CharacterSaveDto) -> CharacterDto {
     c
 }
 
+/// `/transfer` (§7.2 steps 5–6): the token's handoff must be the one in `mmo:hand` (epoch and
+/// seq), the lease applies it at the next epoch, and the character enters the token's zone at
+/// its entry point.
+fn transferred(prev: &CharacterDto, hand: &CharacterSaveDto, t: &TransferDto) -> CharacterDto {
+    assert_eq!(t.character_id, prev.character_id);
+    assert_eq!(t.user_id, prev.user_id);
+    assert_eq!(t.epoch, hand.epoch, "the token names the handoff's lease");
+    assert!(
+        hand.seq >= t.seq,
+        "the handoff is at least the token's save"
+    );
+    let mut c = reentered(prev, hand);
+    c.state.zone_key.clone_from(&t.zone_key);
+    c.entry = Some(t.entry);
+    c
+}
+
+/// A bag sword: the item that must cross every handoff once.
+fn sword(uid: u64) -> ItemDto {
+    ItemDto {
+        uid,
+        place: Place::Bag,
+        slot: 0,
+        base: content()
+            .item_bases
+            .get(0)
+            .expect("an item base")
+            .key
+            .clone(),
+        rarity: 0,
+        ilvl: 3,
+        quality: 0,
+        affixes: Vec::new(),
+        aspect: None,
+        unique_id: None,
+        set_id: None,
+        class: None,
+        sockets: Vec::new(),
+        upgrade: 0,
+        durability: 100,
+        durability_max: 100,
+        bound: false,
+        source: ItemSource::Drop,
+        power_roll: None,
+        rare_name: None,
+    }
+}
+
+/// A point west of the east gate of `ow:0:0` (to `ow:1:0`) with open ground up to the gate.
+fn east_gate_approach() -> (f32, f32) {
+    let t = ZoneTerrain::generate_overworld(WORLD_SEED, 0, 0);
+    for g in t.gates() {
+        if g.side != GateSide::East || (g.target_zx, g.target_zz) != (1, 0) {
+            continue;
+        }
+        let start = g.x - g.radius - 4.0;
+        let open = (0..=((g.x - start) as i32))
+            .all(|i| (-1..=1).all(|j| t.is_walkable(start + i as f32, g.z + j as f32)));
+        if open {
+            return (start, g.z);
+        }
+    }
+    panic!("no open east gate in ow:0:0");
+}
+
+/// Reads until the room's `ZoneTransfer` and the close behind it; `None` if the socket closed
+/// without one.
+async fn read_transfer(ws: &mut Ws) -> Option<ZoneTransfer> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    let mut got = None;
+    while tokio::time::Instant::now() < deadline {
+        match tokio::time::timeout(Duration::from_millis(50), ws.next()).await {
+            Ok(Some(Ok(Message::Binary(b)))) if peek_tag(&b) == Ok(MsgTag::ZoneTransfer) => {
+                got = Some(decode_control::<ZoneTransfer>(&b).unwrap());
+            }
+            Ok(Some(Ok(Message::Close(_)))) | Ok(Some(Err(_))) | Ok(None) => return got,
+            _ => {}
+        }
+    }
+    got
+}
+
+fn transfer_text(m: &ZoneTransfer) -> (String, String) {
+    let token = std::str::from_utf8(&m.token).unwrap().to_owned();
+    let zone = std::str::from_utf8(&m.zone[..usize::from(m.zone_len)])
+        .unwrap()
+        .to_owned();
+    (token, zone)
+}
+
+/// The one transfer written for lease `epoch`, checked against the client's message.
+fn token_of(b: &Backend, epoch: u64, msg: &ZoneTransfer) -> TransferDto {
+    let all = b.transfers.lock().unwrap();
+    let of: Vec<_> = all.iter().filter(|(_, t)| t.epoch == epoch).collect();
+    assert_eq!(of.len(), 1, "one transfer per lease: {of:?}");
+    let (token, t) = of[0];
+    let (sent, zone) = transfer_text(msg);
+    assert_eq!(&sent, token, "the client got the written token");
+    assert_eq!(zone, t.zone_key);
+    assert_eq!(msg.kind, t.kind);
+    assert_eq!(token.len(), 32);
+    assert!(
+        token
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    );
+    t.clone()
+}
+
+fn handoffs(b: &Backend, epoch: u64) -> usize {
+    b.saves
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.epoch == epoch && s.reason == SaveReason::Handoff)
+        .count()
+}
+
+fn instance_text(id: [u8; 16]) -> String {
+    uuid::Uuid::from_bytes(id).hyphenated().to_string()
+}
+
 type Ws =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// Joins with `ticket`, waits until the avatar is in the world (presence online) and the
 /// `ZoneWelcome`, then holds the stick to `move_x` for `ms`, tagging inputs from the welcome's
-/// tick (the room applies each frame at its tick). The socket comes back open: the node's drain
-/// saves the avatar.
+/// tick (the room applies each frame at its tick). The socket comes back open (the node's drain
+/// hands the avatar over), or closed by a transfer the walk caused.
 async fn play(url: &str, ticket: &[u8], backend: &Backend, move_x: i16, ms: u64) -> Ws {
     let mut ws = tokio_tungstenite::connect_async(url).await.unwrap().0;
     ws.send(Message::Binary(hello(ticket))).await.unwrap();
@@ -449,9 +601,14 @@ async fn play(url: &str, ticket: &[u8], backend: &Backend, move_x: i16, ms: u64)
     let mut tick = welcome_tick.unwrap_or(0) + 2;
     while tokio::time::Instant::now() < until {
         let n = encode_input(&mut buf, tick, 0, &[frame]).unwrap();
-        ws.send(Message::Binary(Bytes::copy_from_slice(&buf[..n])))
+        if ws
+            .send(Message::Binary(Bytes::copy_from_slice(&buf[..n])))
             .await
-            .unwrap();
+            .is_err()
+        {
+            // The room handed the avatar over (a gate): its frames wait in the socket.
+            break;
+        }
         tick += 1;
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -479,36 +636,52 @@ fn last_save(b: &Backend, epoch: u64) -> Option<CharacterSaveDto> {
         .cloned()
 }
 
-/// Enter → play → drain save and handoff → enter again (next epoch, from the handoff) → save.
-#[test]
-fn enter_play_save_reenter() {
-    let signer = TicketSigner::from_seed(1, &[9u8; 32]);
-    let backend = Arc::new(Backend::default());
-    let rt = tokio::runtime::Builder::new_current_thread()
+/// Stops `node` on another thread while the client reads its `ZoneTransfer`.
+fn drain_and_read(rt: &tokio::runtime::Runtime, node: Node, ws: &mut Ws) -> Option<ZoneTransfer> {
+    let mut node = node;
+    let stopper = std::thread::spawn(move || node.stop());
+    let msg = rt.block_on(read_transfer(ws));
+    stopper.join().unwrap();
+    msg
+}
+
+fn rt() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .unwrap();
+        .unwrap()
+}
+
+/// Enter → play → the node drains: a `Handoff` save, a channel transfer (skip this instance)
+/// and a `ZoneTransfer` → enter again on a second node (next epoch, from the handoff) → drain.
+#[test]
+fn enter_play_drain_reenter() {
+    let signer = TicketSigner::from_seed(1, &[9u8; 32]);
+    let backend = Arc::new(Backend::default());
+    let rt = rt();
 
     // Lease 1 on node A.
-    let first = new_character(1);
+    let mut first = new_character(1);
+    first.items.push(sword(7));
     backend
         .chars
         .lock()
         .unwrap()
         .insert((CHARACTER.to_owned(), 1), first.clone());
-    let mut a = Node::start(&signer, &backend);
-    let ws = rt.block_on(play(
+    let a = Node::start(&signer, &backend);
+    let mut ws = rt.block_on(play(
         &a.ws,
-        &zone_ticket(&signer, 1),
+        &zone_ticket(&signer, INSTANCE, 1),
         &backend,
         i16::MAX,
         1500,
     ));
-    a.stop();
+    let msg = drain_and_read(&rt, a, &mut ws).expect("a ZoneTransfer at drain");
     drop(ws);
 
     let s1 = last_save(&backend, 1).expect("a save of lease 1");
-    assert_eq!(s1.reason, SaveReason::Drain);
+    assert_eq!(s1.reason, SaveReason::Handoff);
+    assert_eq!(handoffs(&backend, 1), 1, "one handoff per lease");
     assert!(s1.seq >= 1);
     let hand = backend
         .hand
@@ -517,11 +690,21 @@ fn enter_play_save_reenter() {
         .clone()
         .expect("a handoff at drain");
     assert_eq!(hand, s1, "the handoff is the last save");
+    let t = token_of(&backend, 1, &msg);
+    assert_eq!(t.zone_key, "ow:0:0", "a drain keeps the zone");
+    assert_eq!(t.from_instance, instance_text(INSTANCE));
+    assert_eq!(
+        t.skip_instance.as_deref(),
+        Some(instance_text(INSTANCE).as_str())
+    );
+    assert_eq!(t.entry, ZoneEntryDto::Saved);
+    assert_eq!(t.kind, 0);
     assert_eq!(s1.state.gold, 1234);
     assert_eq!(s1.state.level, 3);
     // Walking may earn xp (a discovery, P7); it is never lost.
     assert!(s1.state.xp >= 17);
     assert_eq!(s1.state.potions, 3);
+    assert_eq!(s1.items, first.items, "the sword is kept");
     assert_eq!(s1.state.zone_key, "ow:0:0");
     assert!(s1.state.played_s >= 100);
     assert!(s1.state.hp > 0, "saved alive with its life");
@@ -540,31 +723,137 @@ fn enter_play_save_reenter() {
         "offline after the drain"
     );
 
-    // Lease 2 on node B, built from the handoff as `/enter` builds it.
-    let second = reentered(&first, &hand);
+    // Lease 2 on node B (another channel), built from the handoff as `/transfer` builds it.
+    let second = transferred(&first, &hand, &t);
     assert_eq!(second.lease_epoch, 2);
     backend
         .chars
         .lock()
         .unwrap()
         .insert((CHARACTER.to_owned(), 2), second);
-    let mut b = Node::start(&signer, &backend);
-    let ws = rt.block_on(play(&b.ws, &zone_ticket(&signer, 2), &backend, 0, 300));
-    b.stop();
+    let b = Node::start(&signer, &backend);
+    let mut ws = rt.block_on(play(
+        &b.ws,
+        &zone_ticket(&signer, INSTANCE, 2),
+        &backend,
+        0,
+        300,
+    ));
+    let msg = drain_and_read(&rt, b, &mut ws).expect("a ZoneTransfer at the second drain");
     drop(ws);
 
     let s2 = wait_for("a save of lease 2", || last_save(&backend, 2));
-    assert_eq!(s2.reason, SaveReason::Drain);
+    assert_eq!(s2.reason, SaveReason::Handoff);
+    assert_eq!(handoffs(&backend, 2), 1);
     assert_eq!(s2.seq, 1, "seq restarts with the lease");
+    token_of(&backend, 2, &msg);
     assert_eq!(s2.state.gold, s1.state.gold);
     assert_eq!(s2.state.level, s1.state.level);
     assert_eq!(s2.state.xp, s1.state.xp);
     assert_eq!(s2.state.potions, s1.state.potions);
+    assert_eq!(s2.items, s1.items, "the sword crossed once");
     assert_eq!(
         (s2.state.pos_x, s2.state.pos_z),
         (s1.state.pos_x, s1.state.pos_z),
         "back where it was saved"
     );
     assert!(s2.state.played_s >= s1.state.played_s);
+    assert!(backend.saves.lock().unwrap().iter().all(|s| s.epoch <= 2));
+}
+
+/// A transfer round trip across two nodes (§7.1–§7.2): walk east into the road gate of
+/// `ow:0:0` on node A → `Handoff` save, token to `ow:1:0` at the mirrored point → enter
+/// `ow:1:0` on node B at that point with the next epoch → node B drains → a channel transfer of
+/// `ow:1:0`. Gold, potions and the sword cross each handoff exactly once.
+#[test]
+fn gate_transfer_round_trip_and_drain() {
+    let signer = TicketSigner::from_seed(1, &[9u8; 32]);
+    let backend = Arc::new(Backend::default());
+    let rt = rt();
+    let (gx, gz) = east_gate_approach();
+
+    let mut first = new_character(1);
+    first.state.pos_x = gx;
+    first.state.pos_z = gz;
+    first.items.push(sword(11));
+    backend
+        .chars
+        .lock()
+        .unwrap()
+        .insert((CHARACTER.to_owned(), 1), first.clone());
+    let a = Node::start(&signer, &backend);
+    let b = Node::start(&signer, &backend);
+
+    // Zone A: walk into the gate; the room hands the avatar over on its own.
+    let mut ws = rt.block_on(play(
+        &a.ws,
+        &zone_ticket(&signer, INSTANCE, 1),
+        &backend,
+        i16::MAX,
+        3000,
+    ));
+    let msg = rt
+        .block_on(read_transfer(&mut ws))
+        .expect("a ZoneTransfer at the gate");
+    drop(ws);
+    let hand = wait_for("the gate handoff", || backend.hand.lock().unwrap().clone());
+    assert_eq!(hand.epoch, 1);
+    assert_eq!(hand.reason, SaveReason::Handoff);
+    assert_eq!(handoffs(&backend, 1), 1, "one handoff per lease");
+    let t = token_of(&backend, 1, &msg);
+    assert_eq!(t.zone_key, "ow:1:0");
+    assert_eq!(t.from_zone, "ow:0:0");
+    assert_eq!(t.kind, 0);
+    assert_eq!(t.skip_instance, None);
+    assert_eq!(t.min_level, 1, "ring 1 opens at level 1");
+    let ZoneEntryDto::Point { x: ex, z: ez } = t.entry else {
+        panic!("a gate enters at a point, got {:?}", t.entry);
+    };
+    assert!(ex > 512.0, "inside ow:1:0: x {ex}");
+    assert_eq!(hand.state.gold, 1234);
+    assert_eq!(hand.state.potions, 3);
+    assert_eq!(hand.items, first.items);
+    // The next save of lease 1 would be stale: none follows the handoff.
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(last_save(&backend, 1).as_ref(), Some(&hand));
+
+    // Zone B on node B, as `/transfer` leases it.
+    let second = transferred(&first, &hand, &t);
+    backend
+        .chars
+        .lock()
+        .unwrap()
+        .insert((CHARACTER.to_owned(), 2), second);
+    let mut ws = rt.block_on(play(
+        &b.ws,
+        &zone_ticket(&signer, INSTANCE_EAST, 2),
+        &backend,
+        0,
+        300,
+    ));
+    let msg = drain_and_read(&rt, b, &mut ws).expect("a ZoneTransfer at node B's drain");
+    drop(ws);
+    drop(a);
+
+    let s2 = wait_for("a save of lease 2", || last_save(&backend, 2));
+    assert_eq!(s2.reason, SaveReason::Handoff);
+    assert_eq!(handoffs(&backend, 2), 1);
+    assert_eq!(s2.state.zone_key, "ow:1:0");
+    assert!(
+        (s2.state.pos_x - ex).abs() < 40.0 && (s2.state.pos_z - ez).abs() < 40.0,
+        "arrived at the gate point ({ex}, {ez}), saved at ({}, {})",
+        s2.state.pos_x,
+        s2.state.pos_z
+    );
+    assert_eq!(s2.state.gold, hand.state.gold);
+    assert_eq!(s2.state.potions, hand.state.potions);
+    assert_eq!(s2.state.level, hand.state.level);
+    assert_eq!(s2.items, hand.items, "the sword crossed once");
+    let t2 = token_of(&backend, 2, &msg);
+    assert_eq!(t2.zone_key, "ow:1:0");
+    assert_eq!(
+        t2.skip_instance.as_deref(),
+        Some(instance_text(INSTANCE_EAST).as_str())
+    );
     assert!(backend.saves.lock().unwrap().iter().all(|s| s.epoch <= 2));
 }

@@ -588,6 +588,11 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
 // The public read side lives on `ZoneWorld` (world.rs); these are its helpers.
 
 /// The log of avatar `slot`.
+/// Story flag `f` of avatar `a` (or of the zone, for a world flag): the chapter gates of P12.
+pub(crate) fn story_flag(w: &ZoneWorld, a: usize, f: usize) -> bool {
+    cond::flag(w, a, f)
+}
+
 pub fn log(w: &ZoneWorld, slot: u16) -> Option<&QuestLog> {
     let a = slot as usize;
     w.avatars

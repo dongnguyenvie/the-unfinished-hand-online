@@ -3,6 +3,7 @@
 mod enter;
 mod place;
 pub mod ports;
+mod transfer;
 
 use std::sync::Arc;
 
@@ -15,6 +16,7 @@ pub use self::ports::{
     CharacterLeases, InstanceRow, InstanceStore, Lease, NewInstance, PickedServer, ServerPicker,
     ZoneDirectory, ZoneTicketMinter,
 };
+pub use self::transfer::TransferRequest;
 /// The lease's handoff type, for the `rb_app` adapter (which does not name game crates).
 pub use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto};
 

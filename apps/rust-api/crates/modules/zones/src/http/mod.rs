@@ -1,6 +1,7 @@
 //! The HTTP layer: one file per operation, named after its `operationId` in snake_case.
 
 mod enter_zone;
+mod transfer_zone;
 
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use crate::app::UseCases;
 pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
     OpenApiRouter::new()
         .routes(routes!(enter_zone::enter_zone))
+        .routes(routes!(transfer_zone::transfer_zone))
         // gen:operations
         .with_state(cases)
 }

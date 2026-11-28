@@ -36,6 +36,7 @@ export const en = {
   // API errors (the server's own detail stays as it sends it)
   'error.what.signIn': 'Sign-in',
   'error.what.matchmaking': 'Matchmaking',
+  'error.what.zones': 'Zone entry',
   'error.signInDisabled': 'Sign-in: email sign-in is not enabled on this server.',
   'error.tooMany': '{what}: too many tries, wait a few minutes.',
   'error.requestFailed': 'request failed',
@@ -132,6 +133,13 @@ export const en = {
   'place.crypt': 'Crypt of {name}',
   'place.caves': 'Caves of {name}',
   'place.hollow': '{name} Hollow',
+  'zone.refused.level': 'You need level {level} to go this way.',
+  'zone.refused.chapter': 'Finish chapter {chapter} to open this way.',
+  'zone.refused.notAttuned': 'You have not attuned a waystone there.',
+  'zone.refused.noWaystone': 'Stand by a waystone to travel.',
+  'zone.refused.edge': 'The world ends here.',
+  'zone.travel.going': 'Travelling…',
+  'zone.travel.back': 'The way closed. You return where you were.',
 } satisfies Record<string, Message>;
 
 export type MessageKey = keyof typeof en;

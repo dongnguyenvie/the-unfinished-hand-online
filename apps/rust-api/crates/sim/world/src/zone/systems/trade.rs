@@ -279,6 +279,9 @@ fn event(w: &mut ZoneWorld, a: usize, other: u16, value: u32, result: TradeResul
 pub(crate) fn latch(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
     for c in cmds {
         if let ZoneCommandKind::Trade(op) = c.kind {
+            if super::zones::leaving(w, usize::from(c.avatar)) {
+                continue;
+            }
             if w.trade.queue.len() < MAX_TRADE_OPS {
                 w.trade.queue.push((c.avatar, op));
             } else {

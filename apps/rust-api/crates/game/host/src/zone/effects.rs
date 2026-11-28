@@ -6,11 +6,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rb_game_room::zone::{
-    AvatarRecord, SaveReason, SaveTicket, ZoneEffect, ZoneJoin, ZoneJoinError,
+    AvatarRecord, EntryPoint, SaveReason, SaveTicket, TransferCtl, TransferTicket, TransferTo,
+    ZoneEffect, ZoneJoin, ZoneJoinError,
 };
-use rb_game_shard::Effect;
-use rb_game_ticket::mmo::{CharacterSaveDto, CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S};
+use rb_game_shard::{Effect, ShardCtl};
+use rb_game_ticket::mmo::{
+    CharacterDto, CharacterSaveDto, CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S,
+    TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S, TransferDto, ZoneEntryDto, ZoneKey,
+};
+use rb_sim_content::ContentDb;
 use rb_sim_netcode::{MatchId, Reject, RejectCode, encode_control};
+use rb_sim_world::zone::ZoneTarget;
+use rb_sim_world::zone::systems::zones::min_level;
 
 use super::admit::ZONE_FULL;
 use super::convert::save_of;
@@ -153,8 +160,25 @@ fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<Avatar
         });
         return;
     }
-    let handoff = matches!(t.reason, SaveReason::Leave | SaveReason::Drain);
+    let handoff = matches!(
+        t.reason,
+        SaveReason::Leave | SaveReason::Drain | SaveReason::Handoff
+    );
     let key = (t.character_id, t.epoch);
+    // A zone transfer (§7.2): the token names the target; `None` for a save that is no
+    // transfer, `Some(None)` for one this node cannot name (the room kicks, `/enter` follows).
+    let transfer = t.transfer.map(|tr| {
+        let party = host.social.party_of(&t.character_id);
+        transfer_of(
+            &base,
+            &dto,
+            instance,
+            zone_key.as_deref(),
+            tr,
+            party,
+            z.content,
+        )
+    });
     if handoff {
         // Presence stays online until this is written (`ZoneBook::left_after_handoff`).
         host.zones.handoff_started(key);
@@ -172,9 +196,169 @@ fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<Avatar
                 tracing::warn!(error = %e, "presence offline failed");
             }
         }
+        if let Some(transfer) = transfer {
+            // The handoff is written: only now may the client hear of the transfer.
+            let msg = put_transfer(&z, key, transfer).await;
+            answer_room(&h, instance, msg).await;
+        }
         retry("save", &dto, || z.saves.save(&dto)).await;
         h.zones.save_done();
     });
+}
+
+/// Tries of the `mmo:transfer` write before the transfer fails over to `/enter`.
+const TRANSFER_TRIES: u32 = 3;
+/// Tries of handing the answer to a full shard queue.
+const ANSWER_TRIES: u32 = 20;
+
+/// The token record of a transfer (§7.2), `None` when the target cannot be named here.
+fn transfer_of(
+    base: &CharacterDto,
+    save: &CharacterSaveDto,
+    instance: MatchId,
+    here: Option<&str>,
+    tr: TransferTicket,
+    party: Option<String>,
+    db: &ContentDb,
+) -> Option<TransferDto> {
+    let here_key = here?;
+    let here = ZoneKey::parse(here_key)?;
+    let (zx, zz) = here.overworld();
+    let entry = match tr.entry {
+        EntryPoint::Saved => ZoneEntryDto::Saved,
+        EntryPoint::At { x, z } => ZoneEntryDto::Point { x, z },
+        EntryPoint::Waystone => ZoneEntryDto::Waystone,
+        EntryPoint::Door { site } => ZoneEntryDto::Door { site },
+        EntryPoint::Start => ZoneEntryDto::Start,
+    };
+    let from_instance = uuid::Uuid::from_bytes(instance.0).hyphenated().to_string();
+    let (target, entry, min, skip) = match tr.to {
+        TransferTo::Channel => (here, ZoneEntryDto::Saved, 1, Some(from_instance.clone())),
+        TransferTo::Zone(ZoneTarget::Overworld { zx, zz }) => {
+            let (zx, zz) = (i32::from(zx), i32::from(zz));
+            (
+                ZoneKey::Overworld { zx, zz },
+                entry,
+                min_level(db, zx, zz),
+                None,
+            )
+        }
+        TransferTo::Zone(ZoneTarget::Dungeon { site, theme, raid }) => {
+            let ZoneKey::Overworld { .. } = here else {
+                return None;
+            };
+            let key = ZoneKey::Dungeon {
+                zx,
+                zz,
+                site,
+                theme,
+                raid,
+            };
+            (key, entry, min_level(db, zx, zz), None)
+        }
+        TransferTo::Zone(ZoneTarget::Exit) => {
+            let ZoneKey::Dungeon { site, .. } = here else {
+                return None;
+            };
+            let out = ZoneKey::Overworld { zx, zz };
+            (out, ZoneEntryDto::Door { site }, 1, None)
+        }
+    };
+    Some(TransferDto {
+        character_id: base.character_id.clone(),
+        user_id: base.user_id.clone(),
+        epoch: save.epoch,
+        seq: save.seq,
+        from_instance,
+        from_zone: here_key.to_owned(),
+        zone_key: target.to_string(),
+        kind: target.kind(),
+        entry,
+        min_level: u16::from(min),
+        party,
+        skip_instance: skip,
+    })
+}
+
+/// Writes `mmo:transfer:<token>`; the room's answer.
+async fn put_transfer(
+    z: &crate::ports::ZoneProviders,
+    (character_id, epoch): ([u8; 16], u64),
+    transfer: Option<TransferDto>,
+) -> TransferCtl {
+    let failed = TransferCtl::Failed {
+        character_id,
+        epoch,
+    };
+    let Some(t) = transfer else {
+        tracing::warn!(epoch, "zone transfer to a target this node cannot name");
+        return failed;
+    };
+    let mut zone = [0u8; 32];
+    let key = t.zone_key.as_bytes();
+    if key.len() > zone.len() {
+        return failed;
+    }
+    zone[..key.len()].copy_from_slice(key);
+    let token = new_token();
+    let Ok(text) = std::str::from_utf8(&token) else {
+        return failed;
+    };
+    let ttl = Duration::from_secs(TRANSFER_TTL_S);
+    let mut wait = RETRY_FIRST;
+    for _ in 0..TRANSFER_TRIES {
+        match z.handoff.put_transfer(text, &t, ttl).await {
+            Ok(()) => {
+                tracing::info!(character = %t.character_id, epoch, zone = %t.zone_key, "zone transfer token written");
+                return TransferCtl::Ready {
+                    character_id,
+                    epoch,
+                    token,
+                    zone,
+                    zone_len: key.len() as u8,
+                    kind: t.kind,
+                };
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, character = %t.character_id, "zone transfer token not written");
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(RETRY_MAX);
+            }
+        }
+    }
+    failed
+}
+
+/// A single-use token: 32 lowercase hex chars of 16 random bytes.
+fn new_token() -> [u8; TRANSFER_TOKEN_BYTES] {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let raw: [u8; TRANSFER_TOKEN_BYTES / 2] = rand::random();
+    let mut out = [0u8; TRANSFER_TOKEN_BYTES];
+    for (i, b) in raw.iter().enumerate() {
+        out[2 * i] = HEX[usize::from(b >> 4)];
+        out[2 * i + 1] = HEX[usize::from(b & 15)];
+    }
+    out
+}
+
+/// Hands the answer to the room's shard. A room that never hears kicks the session after
+/// `TRANSFER_WAIT_S` (the client enters again, which applies the handoff).
+async fn answer_room(h: &Arc<HostState>, instance: MatchId, msg: TransferCtl) {
+    let Some(ctl) = h.zones.shard_of(instance).and_then(|s| h.shard_ctl(s)) else {
+        return;
+    };
+    let mut cmd = ShardCtl::Transfer { instance, msg };
+    for _ in 0..ANSWER_TRIES {
+        match ctl.try_send(cmd) {
+            Ok(()) => return,
+            Err(crossbeam_channel::TrySendError::Full(back)) => {
+                cmd = back;
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Err(crossbeam_channel::TrySendError::Disconnected(_)) => return,
+        }
+    }
+    tracing::warn!(instance = ?instance.0, "zone transfer answer not delivered");
 }
 
 /// At-least-once while the process runs; the epoch and seq fence drops a stale repeat.

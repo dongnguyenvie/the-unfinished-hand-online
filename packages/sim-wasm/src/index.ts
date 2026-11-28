@@ -32,6 +32,7 @@ export {
   ZONE_OWNER,
   ZONE_OWNER_WORDS,
   ZONE_PROP_STRIDE,
+  ZONE_TRANSFER_WORDS,
 } from './api';
 export type {
   DungeonThemeName,

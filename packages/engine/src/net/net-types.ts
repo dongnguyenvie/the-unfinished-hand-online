@@ -135,6 +135,22 @@ export interface NetInfo {
   stats: NetStats;
   /** The zone client's stats, in zone mode only. */
   zone?: ZoneStats;
+  /** Set once the zone server sent `ZoneTransfer` (close code 2, `mmo.md` §7.2): the page trades
+   *  the token at `/v1/mmo/transfer` and joins the ticket it gets. */
+  transfer?: ZoneTransferInfo;
+}
+
+/** `ZoneStats.close` after a `ZoneTransfer`. */
+export const ZONE_CLOSE_TRANSFER = 2;
+
+/** A `ZoneTransfer` message: where the avatar went and the one-time token to get there. */
+export interface ZoneTransferInfo {
+  /** 32 lowercase hex chars, read once by the API (TTL 60 s). */
+  token: string;
+  /** The target zone key (`ow:<zx>:<zz>`, `dg:…`, `rd:…`). */
+  zoneKey: string;
+  /** `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid. */
+  kind: number;
 }
 
 export type NetListener = (info: NetInfo) => void;

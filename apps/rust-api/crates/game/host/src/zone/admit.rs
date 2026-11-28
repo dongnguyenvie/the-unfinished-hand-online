@@ -10,6 +10,7 @@ use rb_game_room::RoomKind;
 use rb_game_room::zone::{EntryPoint, ZoneJoin};
 use rb_game_shard::ShardCtl;
 use rb_game_ticket::ZoneClaims;
+use rb_game_ticket::mmo::{CharacterDto, ZoneEntryDto, ZoneKey};
 use rb_sim_netcode::{MatchId, RejectCode, SessionId};
 
 use super::build::{ZoneBuild, build_zone};
@@ -23,6 +24,25 @@ use crate::router::Route;
 /// `/enter` again) and a full room `Busy`.
 pub(crate) const CHARACTER_NOT_FOUND: RejectCode = RejectCode::MatchNotFound;
 pub(crate) const ZONE_FULL: RejectCode = RejectCode::Busy;
+
+/// Where the avatar appears (§7.2): the entry `/transfer` or `/enter` set for this zone, else
+/// the saved position; a record saved in another zone (never placed so after P12) starts at
+/// the zone's waystone or the dungeon's entrance.
+fn entry_of(here: Option<&str>, dto: &CharacterDto) -> EntryPoint {
+    if here == Some(dto.state.zone_key.as_str()) {
+        return match dto.entry {
+            None | Some(ZoneEntryDto::Saved) => EntryPoint::Saved,
+            Some(ZoneEntryDto::Point { x, z }) => EntryPoint::At { x, z },
+            Some(ZoneEntryDto::Waystone) => EntryPoint::Waystone,
+            Some(ZoneEntryDto::Door { site }) => EntryPoint::Door { site },
+            Some(ZoneEntryDto::Start) => EntryPoint::Start,
+        };
+    }
+    match here.and_then(ZoneKey::parse) {
+        Some(ZoneKey::Dungeon { .. }) => EntryPoint::Start,
+        _ => EntryPoint::Waystone,
+    }
+}
 
 impl HostAdmission {
     /// First join of a zone instance on this node: uid block, terrain and room on the side
@@ -130,13 +150,7 @@ impl HostAdmission {
         {
             return Err(RejectCode::BadTicket);
         }
-        let entry = if zone_key.as_deref() == Some(dto.state.zone_key.as_str()) {
-            EntryPoint::Saved
-        } else {
-            // Saved in another zone (a transfer the API placed here): the zone's centre until
-            // gates and transfers land (P12).
-            EntryPoint::At { x: 0.0, z: 0.0 }
-        };
+        let entry = entry_of(zone_key.as_deref(), &dto);
         let key = (claims.character_id, claims.lease_epoch);
         h.zones.loaded(key, dto.clone(), id);
         let (producer, consumer) = rtrb::RingBuffer::new(INPUT_RING);
