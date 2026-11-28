@@ -419,6 +419,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         reputation: 0,
         guild_rank: 0,
         mail: Vec::new(),
+        market_open: 0,
         entry: None,
     }
 }

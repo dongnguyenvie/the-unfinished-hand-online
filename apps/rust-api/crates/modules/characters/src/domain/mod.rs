@@ -1,11 +1,13 @@
 //! Character rules without IO: names, the starter kit, save validation and errors.
 
 pub mod errors;
+pub mod market;
 pub mod name;
 pub mod save;
 pub mod starter;
 
 pub use errors::CharactersError;
+pub use market::{claim_matches, listing_fee, strip_claims, validate_market};
 pub use name::{NameError, name_key, normalize_name};
 pub use save::{SaveError, strip_aborted, trade_entries, validate_pair, validate_save};
 pub use starter::{CLASSES, LOOKS, StarterClass, starter_items, starter_state};

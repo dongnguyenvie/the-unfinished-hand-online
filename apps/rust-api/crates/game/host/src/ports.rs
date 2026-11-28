@@ -241,9 +241,8 @@ pub enum SocialEvent {
     Kick {
         reason: KickReason,
     },
-    Mail {
-        mail_id: [u8; 16],
-    },
+    /// A new mail with its gold and items (P21).
+    Mail(Box<rb_game_ticket::mmo::MailDto>),
     /// A message the node does not act on. Invite notices are not forwarded: the client polls the social
     /// overview (mmo.md §11, "As built (P30)").
     Other,

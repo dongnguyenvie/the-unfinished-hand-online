@@ -4,6 +4,8 @@ use rb_sim_netcode::{
 };
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::discover::Journey;
+use rb_sim_world::zone::systems::mail::{MAX_MAIL_PENDING, MailClaim, MailDelivery, Mailbox};
+use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketEntry};
 use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS};
 use rb_sim_world::zone::systems::quests::QuestLog;
 use rb_sim_world::zone::systems::trade::TradeSide;
@@ -19,8 +21,8 @@ use crate::zone::config::ZoneStateRecord;
 
 /// What a zone room knows of a character (§8.2): the sheet the rules run on (with the bag,
 /// the gear and the materials) and the saved values the zone changes. Built from a
-/// `CharacterDto` on the side runtime; everything the zone does not simulate yet (stash,
-/// mail) stays on the side runtime and is merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
+/// `CharacterDto` on the side runtime; everything the zone does not simulate (stash) stays
+/// on the side runtime and is merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
 /// save pool, never allocated or freed on a shard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AvatarRecord {
@@ -70,6 +72,16 @@ pub struct AvatarRecord {
     pub craft_ledger_len: u8,
     /// Overworld zones with an attuned waystone (`zones::zone_bit`), for waystone jumps (P12).
     pub ways: u64,
+    /// The unclaimed mail at entry (P21); read at join only.
+    pub mailbox: Mailbox,
+    /// Open market listings at entry (P21); read at join only.
+    pub market_open: u16,
+    /// Market operations since the previous save (P21, `SavePipe`).
+    pub market: [MarketEntry; MAX_MARKET_PENDING],
+    pub market_len: u8,
+    /// Mails taken since the previous save (P21, `SavePipe`).
+    pub mail_claims: [MailClaim; MAX_MAIL_PENDING],
+    pub mail_claims_len: u8,
     /// PK mode, decay, vendettas and the kills since the last save (P27).
     pub pk: PkRecord,
 }
@@ -292,7 +304,7 @@ pub enum Retired {
 // Inline text keeps it off the heap: a box built on the side runtime would be freed on the
 // shard (D1). The shard queue holds `CTL_QUEUE` of them (about 0.9 MB per shard).
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SocialCtl {
     /// 0 = no party. The id is the node's local number for the party (`mmo:party:<id>`).
     Party { character_id: [u8; 16], party: u16 },
@@ -305,11 +317,11 @@ pub enum SocialCtl {
     },
     /// A say or yell line, checked by the node (length, normalised, mute, rate).
     Chat(LocalChat),
-    /// `mmo:mail:<character_id>`: new mail for an online character. The sim mailbox is P21;
-    /// until then the room counts it.
+    /// `mmo:mail:<character_id>`: new mail for an online character, with its gold and items
+    /// (P21): the room puts it into the avatar's mailbox.
     Mail {
         character_id: [u8; 16],
-        mail_id: [u8; 16],
+        mail: MailDelivery,
     },
 }
 

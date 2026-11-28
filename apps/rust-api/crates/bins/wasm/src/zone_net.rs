@@ -13,8 +13,8 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, NPC_BASE, ProgressAction, PvpAction,
-    TradeAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, MarketAction, NPC_BASE,
+    ProgressAction, PvpAction, TradeAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
@@ -569,6 +569,50 @@ impl ZoneSim {
         self.act(ActionOp::Trade(t))
     }
 
+    /// A market step at clerk `npc` (wire id) (P21): `op` 0 list (`a` bag slot), 1 buy and
+    /// 2 cancel (`id0..id3` the listing's uuid bytes as four little-endian words). `price` is
+    /// the asking price (list) or the price seen (buy). Unknown ops return `u32::MAX`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn zone_market(
+        &mut self,
+        op: u8,
+        npc: u32,
+        a: u32,
+        price: u32,
+        id0: u32,
+        id1: u32,
+        id2: u32,
+        id3: u32,
+    ) -> u32 {
+        let npc = u16::try_from(npc).unwrap_or(u16::MAX);
+        let listing = uuid_words(id0, id1, id2, id3);
+        let m = match op {
+            0 => MarketAction::List {
+                npc,
+                bag: u16::try_from(a).unwrap_or(u16::MAX),
+                price,
+            },
+            1 => MarketAction::Buy {
+                npc,
+                listing,
+                price,
+            },
+            2 => MarketAction::Cancel { npc, listing },
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Market(m))
+    }
+
+    /// Takes the mail with uuid bytes `id0..id3` (four little-endian words) at the mailbox NPC
+    /// `npc` (wire id) (P21).
+    pub fn zone_mail_take(&mut self, npc: u32, id0: u32, id1: u32, id2: u32, id3: u32) -> u32 {
+        let npc = u16::try_from(npc).unwrap_or(u16::MAX);
+        self.act(ActionOp::MailTake {
+            npc,
+            mail: uuid_words(id0, id1, id2, id3),
+        })
+    }
+
     /// A progression step (P17), `ProgressOp` order: 0 learn skill (`a` tree node), 1 spend stat
     /// (`a` attribute, `b` points), 2 set bar (`a` slot, `b` skill index or `0xFFFF` to clear),
     /// 3 spend mastery (`a` node), 4 refund skill (`a` sage wire id, `b` tree node), 5..=7 respec
@@ -804,4 +848,13 @@ impl ZoneSim {
     pub fn state_hash_hi(&self) -> u32 {
         0
     }
+}
+
+/// Sixteen uuid bytes from four little-endian words (the order the client splits them).
+fn uuid_words(a: u32, b: u32, c: u32, d: u32) -> [u8; 16] {
+    let mut out = [0; 16];
+    for (i, w) in [a, b, c, d].iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    out
 }

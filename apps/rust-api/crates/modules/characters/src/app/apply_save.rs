@@ -16,8 +16,11 @@ use rb_kernel_db::Tx;
 use serde_json::json;
 use uuid::Uuid;
 
+use super::market::Claims;
 use super::{Lease, OwnedItem, TradeAbort, UseCases};
-use crate::domain::{strip_aborted, trade_entries, validate_pair, validate_save};
+use crate::domain::{
+    strip_aborted, strip_claims, trade_entries, validate_market, validate_pair, validate_save,
+};
 
 /// What happened to a save.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,7 +219,8 @@ impl UseCases {
             };
             let gave: Vec<u64> = gave.into_iter().collect();
             let gave = self.store.owned_of(tx, id, &gave).await?;
-            self.store
+            let refund = self
+                .store
                 .abort_trade(
                     tx,
                     &abort,
@@ -226,6 +230,11 @@ impl UseCases {
                     why,
                 )
                 .await?;
+            // The refund is a mail like any other: the node of an online side puts it into
+            // the mailbox, and taking it at a mailbox gives the items and gold back (P21).
+            if let Some(Some(mail)) = refund {
+                self.notify_after_commit(tx, vec![(id, mail)]);
+            }
         }
         Ok(SaveOutcome::Aborted(why.to_owned()))
     }
@@ -279,7 +288,7 @@ impl UseCases {
             Cow::Owned(strip_aborted(save, &strip, gold_in))
         };
         let save = save.as_ref();
-        if let Err(e) = validate_save(save) {
+        if let Err(e) = validate_save(save).and_then(|()| validate_market(save)) {
             self.store
                 .flag(
                     tx.conn(),
@@ -294,6 +303,43 @@ impl UseCases {
         }
 
         let mut sp = tx.nested().await?;
+        // Mail claims first (§13.7, M17): the claimed rows become the character's, so the item
+        // upsert below places them; a claim that cannot be settled gives nothing.
+        let failed = match self.settle_claims(&mut sp, id, save).await? {
+            Claims::Settled(failed) => failed,
+            Claims::Mismatch(why) => {
+                sp.rollback().await?;
+                self.store
+                    .flag(
+                        tx.conn(),
+                        id,
+                        save.epoch,
+                        save.seq,
+                        &why,
+                        Self::market_flag(save),
+                    )
+                    .await?;
+                return Ok(SaveOutcome::Rejected(why));
+            }
+        };
+        let stripped;
+        let save = if failed.is_empty() {
+            save
+        } else {
+            let ids: Vec<&str> = failed.iter().map(|c| c.mail_id.as_str()).collect();
+            self.store
+                .flag(
+                    sp.conn(),
+                    id,
+                    save.epoch,
+                    save.seq,
+                    "mail_claim_failed",
+                    json!({ "mails": ids }),
+                )
+                .await?;
+            stripped = strip_claims(save, &failed);
+            &stripped
+        };
         if !self
             .store
             .write_state(&mut sp, id, save.epoch, save.seq, &save.state)
@@ -347,6 +393,26 @@ impl UseCases {
                 .await?;
             return Ok(SaveOutcome::Rejected("foreign_item".to_owned()));
         }
+        // Market operations in order (§13.7): a listed item moves into escrow before the rows
+        // the save no longer lists are deleted.
+        let mut notices = Vec::new();
+        if let Some(why) = self
+            .settle_market(&mut sp, id, &lease, save, &mut notices)
+            .await?
+        {
+            sp.rollback().await?;
+            self.store
+                .flag(
+                    tx.conn(),
+                    id,
+                    save.epoch,
+                    save.seq,
+                    &why,
+                    Self::market_flag(save),
+                )
+                .await?;
+            return Ok(SaveOutcome::Rejected(why));
+        }
         let keep: Vec<u64> = owned.iter().map(|o| o.item.uid).collect();
         self.store
             .delete_missing_items(&mut sp, id, lease.user_id, lease.realm, &keep)
@@ -364,8 +430,7 @@ impl UseCases {
         self.store
             .put_vendettas(&mut sp, id, &save.vendettas)
             .await?;
-        // Market and mail entries (market_list, market_buy, market_cancel, mail_claim) are in
-        // the ledger now; settling them in this savepoint is phase P21 (§13.7).
+        self.notify_after_commit(&mut sp, notices);
         sp.commit().await?;
         Ok(SaveOutcome::Applied)
     }

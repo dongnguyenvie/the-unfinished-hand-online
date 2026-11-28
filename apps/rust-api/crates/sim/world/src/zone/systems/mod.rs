@@ -7,6 +7,8 @@ pub mod crafting;
 pub mod discover;
 pub mod hazards;
 pub mod loot;
+pub mod mail;
+pub mod market;
 pub mod movement;
 pub mod progression;
 pub mod pvp;

@@ -2,8 +2,8 @@
 //!
 //! The record holds what the zone simulates: sheet (bag, gear, materials, tree, mastery),
 //! position, life, xp, tonics, kills, progression, purse, vendor marks and buy-back, the
-//! journey of this zone, the satchel and the quest log (`super::quests`). The rest (stash, mail) stays
-//! in the loaded DTO and is copied into every save. Items map by content key (M5); what the sim
+//! journey of this zone, the satchel, the quest log (`super::quests`), the mailbox and the
+//! market operations (P21). The stash stays in the loaded DTO and is copied into every save. Items map by content key (M5); what the sim
 //! does not carry (sockets, upgrade, set, source, the stored durability scale) is kept from the
 //! loaded row of the same uid.
 
@@ -12,10 +12,11 @@ use std::collections::BTreeMap;
 use rb_game_room::zone::{AvatarRecord, PkRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
     self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
-    LedgerEntryDto, LedgerKind, LoadoutDto, PkKillDto, Place, RestDto, SatchelDto, StockDto,
-    VendettaDto, ZoneKey, ZoneMarksDto,
+    LedgerEntryDto, LedgerKind, LoadoutDto, MailClaimDto, MailDto, MarketOpDto, PkKillDto, Place,
+    RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
+use rb_sim_content::common::BaseSlot;
 use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{
     AffixId, AspectId, BoonId, ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, SkillId,
@@ -33,6 +34,8 @@ use rb_sim_world::rpg::stats::{Attributes, LEVEL_CAP};
 use rb_sim_world::rpg::tree::{BAR_SIZE, NodeSource, Tree, TreeAllocation, build_tree};
 use rb_sim_world::zone::systems::crafting::{CodexBitset, CraftOp, CraftProgress, FlagBitset};
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
+use rb_sim_world::zone::systems::mail::{MAIL_ITEMS, MailDelivery, Mailbox};
+use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketKind};
 use rb_sim_world::zone::systems::progression::{self, LOADOUTS, Loadout};
 use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS, Vendetta};
 use rb_sim_world::zone::systems::vendors::{BUY_BACK, Goods};
@@ -534,8 +537,149 @@ pub(crate) fn record_of(
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
         ways: ways_of(&st.journey),
+        mailbox: mailbox_of(&c.mail, db),
+        market_open: c.market_open,
+        market: [Default::default(); MAX_MARKET_PENDING],
+        market_len: 0,
+        mail_claims: [Default::default(); rb_sim_world::zone::systems::mail::MAX_MAIL_PENDING],
+        mail_claims_len: 0,
         pk: pk_of(c, now_unix_ms),
     })
+}
+
+// ---- Mail and market (P21) ------------------------------------------------------------------
+
+/// The sim form of a stored mail; `None` when its gold does not fit the sim purse, it carries
+/// more items than a mail may, or an item's base left the content (it then stays in Postgres).
+pub(crate) fn mail_delivery_of(m: &MailDto, db: &ContentDb) -> Option<MailDelivery> {
+    let id = parse_id(&m.id).ok()?;
+    if m.items.len() > MAIL_ITEMS {
+        return None;
+    }
+    let mut d = MailDelivery {
+        id,
+        kind: m.kind,
+        gold: u32::try_from(m.gold).ok()?,
+        ..MailDelivery::EMPTY
+    };
+    for (k, it) in m.items.iter().enumerate() {
+        d.items[k] = Some(item_of(it, db)?);
+    }
+    Some(d)
+}
+
+/// The mailbox of the unclaimed mail at entry, oldest first; what does not fit waits.
+fn mailbox_of(mail: &[MailDto], db: &ContentDb) -> Mailbox {
+    let mut b = Mailbox::EMPTY;
+    for m in mail {
+        if let Some(d) = mail_delivery_of(m, db) {
+            let _ = b.put(&d);
+        }
+    }
+    b
+}
+
+/// The search score of a listed item (`market_listings.power`): item level, rarity and
+/// upgrade, so `sort=power` puts the strongest first.
+fn market_power(it: &ItemInstance) -> u32 {
+    u32::from(it.ilvl) + 25 * u32::from(rarity_rank(it.rarity)) + 5 * u32::from(it.upgrade)
+}
+
+/// The market operations and mail claims of `rec` with their ledger entries (§13.7).
+fn market_of(
+    rec: &AvatarRecord,
+    priors: &Priors<'_>,
+    db: &ContentDb,
+    ledger: &mut Vec<LedgerEntryDto>,
+) -> (Vec<MarketOpDto>, Vec<MailClaimDto>) {
+    let mut ops = Vec::new();
+    for e in rec.market.iter().take(usize::from(rec.market_len)) {
+        let listing = id_string(&e.listing);
+        match e.kind {
+            MarketKind::List => {
+                let Some(it) = e.item else { continue };
+                let Some(item) = item_dto(
+                    &it,
+                    Place::Escrow,
+                    0,
+                    priors.get(it.uid),
+                    source_of_origin(it.origin),
+                    db,
+                ) else {
+                    continue;
+                };
+                let slot_kind = db
+                    .item_bases
+                    .get(it.base.index())
+                    .and_then(|b| BaseSlot::ALL.iter().position(|s| *s == b.slot))
+                    .unwrap_or(0) as u8;
+                ledger.push(LedgerEntryDto {
+                    kind: LedgerKind::MarketList,
+                    amount: -i64::from(e.fee),
+                    item_uid: Some(it.uid),
+                    reference: Some(listing.clone()),
+                });
+                ops.push(MarketOpDto::List {
+                    listing,
+                    item: Box::new(item),
+                    price: u64::from(e.price),
+                    fee: u64::from(e.fee),
+                    slot_kind,
+                    power: market_power(&it),
+                });
+            }
+            MarketKind::Buy => {
+                ledger.push(LedgerEntryDto {
+                    kind: LedgerKind::MarketBuy,
+                    amount: -i64::from(e.price),
+                    item_uid: None,
+                    reference: Some(listing.clone()),
+                });
+                ops.push(MarketOpDto::Buy {
+                    hold: e.hold,
+                    listing,
+                    price: u64::from(e.price),
+                });
+            }
+            MarketKind::Cancel => {
+                ledger.push(LedgerEntryDto {
+                    kind: LedgerKind::MarketCancel,
+                    amount: 0,
+                    item_uid: None,
+                    reference: Some(listing.clone()),
+                });
+                ops.push(MarketOpDto::Cancel { listing });
+            }
+        }
+    }
+    let mut claims = Vec::new();
+    for c in rec
+        .mail_claims
+        .iter()
+        .take(usize::from(rec.mail_claims_len))
+    {
+        let mail_id = id_string(&c.id);
+        ledger.push(LedgerEntryDto {
+            kind: LedgerKind::MailClaim,
+            amount: i64::from(c.gold),
+            item_uid: None,
+            reference: Some(mail_id.clone()),
+        });
+        for &uid in c.uids() {
+            ledger.push(LedgerEntryDto {
+                kind: LedgerKind::MailClaim,
+                amount: 1,
+                item_uid: Some(uid),
+                reference: Some(mail_id.clone()),
+            });
+        }
+        claims.push(MailClaimDto {
+            mail_id,
+            gold: u64::from(c.gold),
+            items: c.uids().to_vec(),
+        });
+    }
+    (ops, claims)
 }
 
 /// FNV-1a 64 of `s`, never 0: the sim's stable number for a character or a guild.
@@ -677,6 +821,10 @@ impl<'a> Priors<'a> {
             for it in c.items.iter().chain(&c.state.journey.buy_back) {
                 rows.insert(it.uid, it);
             }
+        }
+        // A mail taken in the zone puts its items into the bag (P21).
+        for it in base.mail.iter().flat_map(|m| &m.items) {
+            rows.entry(it.uid).or_insert(it);
         }
         Self { rows }
     }
@@ -905,6 +1053,8 @@ pub(crate) fn save_of(
         }
     }
 
+    let (market, mail_claims) = market_of(rec, &priors, db, &mut ledger);
+
     // A loadout names gear by uid: a uid the character no longer owns (sold, traded) is
     // cleared, so a loadout never points at another character's item.
     for l in &mut state.loadouts {
@@ -944,6 +1094,8 @@ pub(crate) fn save_of(
         vendettas: vendettas_of(base, &rec.pk, now_unix_ms),
         reputation,
         saved_unix_ms: now_unix_ms,
+        market,
+        mail_claims,
     }
 }
 
@@ -1025,6 +1177,7 @@ mod tests {
             reputation: 0,
             guild_rank: 0,
             mail: Vec::new(),
+            market_open: 0,
             entry: None,
         };
         let saved_at = 1_000_000;
@@ -1290,6 +1443,7 @@ mod item_tests {
             reputation: 0,
             guild_rank: 0,
             mail: Vec::new(),
+            market_open: 0,
             entry: None,
         }
     }
