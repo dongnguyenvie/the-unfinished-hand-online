@@ -24,7 +24,7 @@
   `rb_mod_zones` (P9) calls it from `/enter` and `/transfer` and writes `mmo:char:*` and the ticket.
 - **The starter kit is a table in the module** (`domain/starter.rs`), not read from `content.bin`: a module may not
   depend on `crates/sim`. A unit test compares it with `content/classes.json`, `item_bases.json` and `looks.json`; a
-  new creatable class needs its row (P2). Starter items are common, ilvl 1, bound, durability 100/100 (durability
+  new creatable class needs its row. Rows: Warden, Emberwright, Strider (Cyborg is not creatable, §20). Starter items are common, ilvl 1, bound, durability 100/100 (durability
   rules are P7). A new character stores `hp`/`resource` = `i32::MAX` (`FILL_AT_LOAD`), which the node clamps to
   the maximum, as the reference's `1e9`.
 - **Names**: NFKC, trimmed, 3–16 letters, one space, `'` or `-` between two letters, no digits, no staff words;

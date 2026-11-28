@@ -25,13 +25,29 @@ pub struct StarterClass {
     pub resource_full: bool,
 }
 
-pub const CLASSES: &[StarterClass] = &[StarterClass {
-    id: "warden",
-    start: &["strike", "cleave"],
-    gear: &[("sword", "mainhand"), ("jerkin", "chest")],
-    bar: &["strike", "bash", "cleave"],
-    resource_full: false,
-}];
+pub const CLASSES: &[StarterClass] = &[
+    StarterClass {
+        id: "warden",
+        start: &["strike", "cleave"],
+        gear: &[("sword", "mainhand"), ("jerkin", "chest")],
+        bar: &["strike", "bash", "cleave"],
+        resource_full: false,
+    },
+    StarterClass {
+        id: "emberwright",
+        start: &["spark", "emberbolt"],
+        gear: &[("staff", "mainhand"), ("robe", "chest")],
+        bar: &["spark", "emberbolt"],
+        resource_full: true,
+    },
+    StarterClass {
+        id: "strider",
+        start: &["quickshot", "arrowfan"],
+        gear: &[("shortbow", "mainhand"), ("jerkin", "chest")],
+        bar: &["quickshot", "arrowfan"],
+        resource_full: true,
+    },
+];
 
 /// `(look key, kind)` of the creatable looks.
 pub const LOOKS: &[(&str, &str)] = &[
@@ -39,6 +55,17 @@ pub const LOOKS: &[(&str, &str)] = &[
     ("tunic_slate", "tunic"),
     ("hair_ink", "hair"),
     ("hair_straw", "hair"),
+    ("tunic_vermilion", "tunic"),
+    ("tunic_moss", "tunic"),
+    ("tunic_ochre", "tunic"),
+    ("tunic_plum", "tunic"),
+    ("tunic_teal", "tunic"),
+    ("tunic_charcoal", "tunic"),
+    ("hair_umber", "hair"),
+    ("hair_wheat", "hair"),
+    ("hair_auburn", "hair"),
+    ("hair_silver", "hair"),
+    ("hair_honey", "hair"),
 ];
 
 /// Reference values of a new character.
