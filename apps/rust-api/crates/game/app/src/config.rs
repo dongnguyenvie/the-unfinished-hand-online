@@ -49,6 +49,16 @@ pub struct GameConfig {
     pub log_level: String,
 }
 
+/// `DEBUG_TOOLS=1`: the runtime half of the debug kit's gate (the other half is the `debug-tools`
+/// cargo feature). Read once.
+#[cfg(feature = "debug-tools")]
+pub fn debug_tools_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("DEBUG_TOOLS").is_ok_and(|v| matches!(v.trim(), "1" | "true" | "on"))
+    })
+}
+
 /// Key ids reserved for the load bot (250–255).
 pub const LOADBOT_KIDS: core::ops::RangeInclusive<u8> = 250..=255;
 
@@ -175,6 +185,16 @@ impl GameConfig {
     }
 
     pub fn validate(&self) -> Result<(), AppError> {
+        #[cfg(feature = "debug-tools")]
+        if debug_tools_on()
+            && (self.production()
+                || std::env::var("APP_ENV").is_ok_and(|v| v.trim() == "production"))
+        {
+            return Err(AppError::Config(
+                "DEBUG_TOOLS=1 with GAME_ENV/APP_ENV=production: the debug kit never runs in production"
+                    .into(),
+            ));
+        }
         if self.server_id.len() > rb_game_ticket::SERVER_ID_MAX {
             return Err(AppError::Config(format!(
                 "GAME_SERVER_ID: at most {} bytes",

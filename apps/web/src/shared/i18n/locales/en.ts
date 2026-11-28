@@ -534,6 +534,15 @@ export const en = {
   'endgame.ladder.empty.mastery': 'Nobody has earned a mastery level yet.',
   'endgame.boss.warn': 'A world boss arrives in {minutes} minutes.',
   'endgame.boss.dismiss': 'Dismiss the warning',
+  'dbg.overlay.title': 'Debug',
+  'dbg.overlay.fps': 'fps',
+  'dbg.overlay.tick': 'tick',
+  'dbg.overlay.zone': 'zone',
+  'dbg.overlay.pos': 'position',
+  'dbg.overlay.entities': 'entities',
+  'dbg.overlay.target': 'target',
+  'dbg.overlay.net': 'net',
+  'dbg.overlay.hint': 'F9 hides this',
 } satisfies Record<string, Message>;
 
 export type MessageKey = keyof typeof en;

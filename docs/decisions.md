@@ -1,5 +1,40 @@
 # Decisions
 
+## Debug kit: test the game end to end, compiled out of production
+
+What it is and how to use it is [debug-kit.md](debug-kit.md); these are the reasons.
+
+- **Two gates, and a third at boot.** The kit needs the cargo feature `debug-tools` (off by default, so the code is not
+  in a normal binary) **and** `DEBUG_TOOLS=1` at runtime, and the API and the game server refuse to start with the flag
+  when `APP_ENV` or `GAME_ENV` is `production`. The web half is `VITE_DEBUG_TOOLS=1` through `import.meta.env`, so
+  Rollup removes it from every other build. `pnpm check:prod-build` builds both sides without the gates and looks for
+  marker strings, and with `--control` builds with them to check the markers still exist. It runs by hand: no GitHub
+  Actions.
+- **Ops travel on the GM bus, not through the admin API.** `/debug/*` publishes `{"debug": {...}}` on
+  `mmo:gm:<character_id>`, which the game server already listens to for `gm/teleport`; the app adapter turns it into a
+  `SocialEvent::Debug` and the room runs it in the character's zone. Ops therefore work for a character that is online
+  in a zone room, are fire and forget, and add nothing to the shipping GM code. The admin `gm/level` and `gm/zone`
+  (offline, audited, saved-character edits) are kept as they are and not reused: the kit must work on a live avatar and
+  must not write the audit log of a real staff feature.
+- **Loopback and a log line per call.** `/debug/*` answers only 127.0.0.1 and ::1 and logs every call (also refused
+  ones) under the target `debug_kit`, so a misconfigured local server is visible and a remote one is not usable.
+- **The sign-in code is read, not mailed.** `/debug/otp` finds the six digits by matching the cached HMAC, so a run
+  needs no Mailpit and no worker, and the account still goes through the real OTP flow.
+- **A debug transfer waits in `pending`.** `zones::run` clears `outs` at the start of each tick, so a transfer raised
+  between ticks by an op was lost and the hero stood "leaving" for ever. A debug transfer goes into a gated list that is
+  appended after the clear.
+- **The room now sets the world clock every step.** Nothing in `crates/game` called `ZoneWorld::set_clock` on
+  `origin/main`, so `w.unix_ms` (`quests::now_ms`: event windows, the world hour, daily limits, the rift nonce) stayed 0
+  in a running zone room. The room now calls it at the start of each step (one store). This is a behaviour change in
+  production builds, found while building `warp`; check it when you measure events. `warp` is an offset added to that
+  value, held in the room and compiled only with the feature.
+- **`window.__mmo` is removed, `window.__debug` replaces it, and `moveTo` is the client's own walk.** The old probe was in
+  every build. Click-to-move stays client-side as decided in the playtest fixes (`MoveTo` is still `Unsupported` on the
+  server); `__debug.moveTo` calls the same steering a canvas click uses.
+- **`pnpm e2e` drives the real UI up to the world, then the kit.** Realm card and hero card are clicked, so the lobby is
+  exercised; from there `__debug` and the stores are used, because a canvas has no DOM to click. Players are signed in by
+  seeding `localStorage` after the real OTP flow over REST, which is faster and as true to the server.
+
 ## Monster and boss variety
 
 What was built is [docs/content/bosses.md](content/bosses.md); these are the reasons.

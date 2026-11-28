@@ -7,6 +7,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The debug kit (`docs/debug-kit.md`): never in a production build.
+debug-tools = ["rb_game_host/debug-tools", "rb_game_ticket/debug-tools"]
+
 [dependencies]
 rb_sim_netcode = { path = "../../sim/netcode" }
 rb_sim_world = { path = "../../sim/world" }

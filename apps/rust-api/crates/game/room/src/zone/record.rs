@@ -435,6 +435,12 @@ pub enum SocialCtl {
         x: f32,
         z: f32,
     },
+    /// Debug kit: a `/debug` op for the character (`docs/debug-kit.md`).
+    #[cfg(feature = "debug-tools")]
+    Debug {
+        character_id: [u8; 16],
+        op: rb_sim_world::zone::systems::debug::DebugOp,
+    },
     /// `mmo:mail:<character_id>`: new mail for an online character, with its gold and items
     /// (P21): the room puts it into the avatar's mailbox.
     Mail {

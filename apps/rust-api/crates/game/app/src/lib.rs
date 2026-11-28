@@ -92,6 +92,10 @@ async fn zones(
 /// Host config and adapters from `cfg`. Shard thread hooks (pinning, priority) are set by the
 /// binary on the returned `ShardConfig`s.
 pub async fn build(cfg: &GameConfig) -> Result<(HostConfig, Providers), AppError> {
+    #[cfg(feature = "debug-tools")]
+    if config::debug_tools_on() {
+        tracing::warn!("DEBUG_TOOLS=1: the debug kit is ON (debug ops accepted on mmo:gm:*)");
+    }
     let verifier = TicketVerifier::new(&cfg.server_id, &cfg.ticket_keys)
         .map_err(|e| AppError::Config(format!("GAME_TICKET_KEYS: {e}")))?;
     let mut cache: Option<Arc<dyn rb_infra_cache::Cache>> = None;

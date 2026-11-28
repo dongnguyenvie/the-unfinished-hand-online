@@ -10,6 +10,8 @@ workspace = true
 [features]
 # Minting (the API and loadbot); a game node only verifies.
 sign = []
+# The debug kit's wire types (`docs/debug-kit.md`): never in a production build.
+debug-tools = []
 
 [dependencies]
 ed25519-dalek = { workspace = true }

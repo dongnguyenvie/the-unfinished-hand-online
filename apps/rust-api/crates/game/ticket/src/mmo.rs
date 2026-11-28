@@ -64,6 +64,87 @@ pub struct GmTeleportDto {
     pub z: i32,
 }
 
+/// The debug kit's envelope on the `mmo:gm:<character_id>` channel: `{"debug": {"op": ..}}`.
+/// It has no `x`/`z`, so a build without the kit reads it as no GM command at all.
+#[cfg(feature = "debug-tools")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DebugCmdDto {
+    pub debug: DebugOpDto,
+}
+
+/// One debug op (`docs/debug-kit.md`), as the API's `/debug/*` routes send it.
+#[cfg(feature = "debug-tools")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DebugOpDto {
+    SetLevel {
+        level: u8,
+    },
+    AddXp {
+        xp: u32,
+    },
+    SetGold {
+        gold: u32,
+    },
+    GiveItem {
+        base: String,
+        ilvl: Option<u16>,
+        rarity: Option<u8>,
+        equip: Option<bool>,
+    },
+    GiveMaterial {
+        material: String,
+        count: u32,
+    },
+    SetTier {
+        tier: u8,
+    },
+    SetKeystone {
+        level: u8,
+    },
+    SetFlag {
+        flag: String,
+        on: bool,
+    },
+    /// `state`: `clear`, `active` or `done`.
+    SetQuest {
+        quest: String,
+        state: String,
+    },
+    CompleteObjective {
+        quest: String,
+    },
+    Teleport {
+        x: i32,
+        z: i32,
+    },
+    Zone {
+        zx: i8,
+        zz: i8,
+        x: Option<i32>,
+        z: Option<i32>,
+    },
+    Dungeon,
+    ExitZone,
+    Spawn {
+        monster: String,
+        rank: Option<u8>,
+        level: Option<u8>,
+        count: Option<u8>,
+        x: Option<i32>,
+        z: Option<i32>,
+    },
+    ClearCooldowns,
+    God {
+        on: bool,
+    },
+    Reset,
+    Warp {
+        ms: i64,
+    },
+    Heal,
+}
+
 /// A character a zone room flagged: repeated rejected actions or inputs (§16.3, P31).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

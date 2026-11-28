@@ -8,6 +8,8 @@ publish = false
 workspace = true
 
 [features]
+# Debug kit ops (`docs/debug-kit.md`): never in a production build.
+debug-tools = ["rb_sim_world/debug-tools"]
 # Panics a test arms on a room. Only `rb_game_shard`'s dev-dependencies turn it on.
 fault-injection = []
 
