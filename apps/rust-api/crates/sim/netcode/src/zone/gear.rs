@@ -490,10 +490,12 @@ mod tests {
     fn writer_and_view_agree() {
         let mut item = EMPTY_ITEM;
         item[item_at::FLAGS] = item_flags::PRESENT;
-        let mut progress = GearProgress::default();
-        progress.attrs = [1, 2, 3, 4];
-        progress.stat_points = 5;
-        progress.mastery_level = 6;
+        let mut progress = GearProgress {
+            attrs: [1, 2, 3, 4],
+            stat_points: 5,
+            mastery_level: 6,
+            ..GearProgress::default()
+        };
         progress.ranks[63] = 7;
         let mut buf = [0u8; GEAR_MAX];
         let mut w = GearWriter::new(&mut buf, 9).expect("header");

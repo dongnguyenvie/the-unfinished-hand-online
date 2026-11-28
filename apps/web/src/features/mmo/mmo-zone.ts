@@ -947,7 +947,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         .map((e) => {
           const s = entityToSlot.get(e) ?? -1;
           const def = slotDefs[s] ?? -1;
-          return { slot: s, name: slotNames[s] ?? '', def, role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1, x: e.x, z: e.z };
+          return {
+            slot: s,
+            name: slotNames[s] ?? '',
+            def,
+            role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
+            x: e.x,
+            z: e.z,
+          };
         }),
     }),
   };
