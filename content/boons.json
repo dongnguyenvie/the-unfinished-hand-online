@@ -28,5 +28,42 @@
         }
       }
     ]
+  },
+  {
+    "id": "kindled",
+    "seconds": 240,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.2,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "fleet",
+    "seconds": 240,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.2
+        }
+      }
+    ]
+  },
+  {
+    "id": "hale",
+    "seconds": 240,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifePct",
+          "value": 0.25
+        }
+      }
+    ]
   }
 ]

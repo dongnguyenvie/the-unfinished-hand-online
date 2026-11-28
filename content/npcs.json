@@ -39,5 +39,35 @@
     "area": "larkmeadow_waystone",
     "dialogue": "corvin",
     "look": "corvin"
+  },
+  {
+    "id": "mira",
+    "role": "tinker",
+    "area": "larkmeadow_waystone",
+    "look": "tinker"
+  },
+  {
+    "id": "alder",
+    "role": "sage",
+    "area": "hearthmere_square",
+    "look": "sage"
+  },
+  {
+    "id": "vesper",
+    "role": "jeweller",
+    "area": "hearthmere_market",
+    "look": "jeweller"
+  },
+  {
+    "id": "rowan",
+    "role": "market_clerk",
+    "area": "hearthmere_market",
+    "look": "market_clerk"
+  },
+  {
+    "id": "hal",
+    "role": "guard",
+    "area": "hearthmere_square",
+    "look": "guard"
   }
 ]

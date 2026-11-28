@@ -45,6 +45,21 @@
     "icon": "fist"
   },
   {
+    "id": "bloodletter",
+    "class": "warden",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsBleeding",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "drop"
+  },
+  {
     "id": "ironwill",
     "class": "warden",
     "cluster": "defensive",
@@ -58,5 +73,536 @@
       }
     ],
     "icon": "armor"
+  },
+  {
+    "id": "stalwart",
+    "class": "warden",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resistAll",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "shield"
+  },
+  {
+    "id": "momentum",
+    "class": "warden",
+    "cluster": "mobility",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "executioner",
+    "class": "warden",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsInjured",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "skull"
+  },
+  {
+    "id": "brute",
+    "class": "warden",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critDamage",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "burst"
+  },
+  {
+    "id": "warhorn",
+    "class": "warden",
+    "cluster": "ultimate",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "cdr",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "horn"
+  },
+  {
+    "id": "kindling",
+    "class": "emberwright",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFire",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "flame"
+  },
+  {
+    "id": "rimecraft",
+    "class": "emberwright",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFrost",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "snow"
+  },
+  {
+    "id": "stormcraft",
+    "class": "emberwright",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgStorm",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "spark"
+  },
+  {
+    "id": "deepwell",
+    "class": "emberwright",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceMax",
+          "value": 10
+        }
+      }
+    ],
+    "icon": "orb"
+  },
+  {
+    "id": "warding",
+    "class": "emberwright",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resistAll",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "shield"
+  },
+  {
+    "id": "innerfire",
+    "class": "emberwright",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "barrierGen",
+          "value": 0.15
+        }
+      }
+    ],
+    "icon": "armor"
+  },
+  {
+    "id": "quickening",
+    "class": "emberwright",
+    "cluster": "mobility",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "cdr",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "hourglass"
+  },
+  {
+    "id": "glassmind",
+    "class": "emberwright",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critDamage",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "burst"
+  },
+  {
+    "id": "conduit",
+    "class": "emberwright",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceRegen",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "orb"
+  },
+  {
+    "id": "elementalist",
+    "class": "emberwright",
+    "cluster": "ultimate",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.05
+        }
+      }
+    ],
+    "icon": "star"
+  },
+  {
+    "id": "fleetfoot",
+    "class": "strider",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "keeneye",
+    "class": "strider",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.03
+        }
+      }
+    ],
+    "icon": "eye"
+  },
+  {
+    "id": "sharpened",
+    "class": "strider",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critDamage",
+          "value": 0.12
+        }
+      }
+    ],
+    "icon": "burst"
+  },
+  {
+    "id": "toxicology",
+    "class": "strider",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgPoison",
+          "value": 0.1
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgDot",
+          "value": 0.05
+        }
+      }
+    ],
+    "icon": "drop"
+  },
+  {
+    "id": "lightfeet",
+    "class": "strider",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dodge",
+          "value": 0.03
+        }
+      }
+    ],
+    "icon": "step"
+  },
+  {
+    "id": "secondwind",
+    "class": "strider",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceOnKill",
+          "value": 5
+        }
+      }
+    ],
+    "icon": "orb"
+  },
+  {
+    "id": "closequarters",
+    "class": "strider",
+    "cluster": "mobility",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsClose",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "fist"
+  },
+  {
+    "id": "steadyaim",
+    "class": "strider",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsDistant",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "arrow"
+  },
+  {
+    "id": "exploit",
+    "class": "strider",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsVulnerable",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "skull"
+  },
+  {
+    "id": "roadwise",
+    "class": "strider",
+    "cluster": "ultimate",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.05
+        }
+      }
+    ],
+    "icon": "star"
+  },
+  {
+    "id": "titanium",
+    "class": "cyborg",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "armorPct",
+          "value": 0.2
+        }
+      }
+    ],
+    "icon": "armor"
+  },
+  {
+    "id": "uplink",
+    "class": "cyborg",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.05
+        }
+      }
+    ],
+    "icon": "eye"
+  },
+  {
+    "id": "overvolt",
+    "class": "cyborg",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critDamage",
+          "value": 0.3
+        }
+      }
+    ],
+    "icon": "burst"
+  },
+  {
+    "id": "pretrained",
+    "class": "cyborg",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.15
+        }
+      }
+    ],
+    "icon": "star"
+  },
+  {
+    "id": "selfrepair",
+    "class": "cyborg",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifePct",
+          "value": 0.15
+        }
+      }
+    ],
+    "icon": "heart"
+  },
+  {
+    "id": "heatsinks",
+    "class": "cyborg",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "cdr",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "hourglass"
+  },
+  {
+    "id": "servos",
+    "class": "cyborg",
+    "cluster": "mobility",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "fusion",
+    "class": "cyborg",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceMax",
+          "value": 50
+        }
+      }
+    ],
+    "icon": "orb"
+  },
+  {
+    "id": "zeroday",
+    "class": "cyborg",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsVulnerable",
+          "value": 0.2
+        }
+      }
+    ],
+    "icon": "skull"
+  },
+  {
+    "id": "alignment",
+    "class": "cyborg",
+    "cluster": "ultimate",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgUltimate",
+          "value": 0.25
+        }
+      }
+    ],
+    "icon": "spark"
   }
 ]

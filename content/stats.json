@@ -208,5 +208,8 @@
   },
   {
     "id": "statusDuration"
+  },
+  {
+    "id": "ranks"
   }
 ]
