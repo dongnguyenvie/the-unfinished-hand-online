@@ -7,7 +7,8 @@
     "hands": 1,
     "dmg": [10, 14],
     "speed": 1.25,
-    "shape": 4
+    "form": "sword",
+    "tint": [84, 108, 156]
   },
   {
     "id": "axe",
@@ -17,13 +18,14 @@
     "hands": 1,
     "dmg": [11, 16],
     "speed": 1.15,
-    "shape": 4,
     "implicit": [
       {
         "stat": "critDamage",
         "value": 0.08
       }
-    ]
+    ],
+    "form": "axe",
+    "tint": [84, 108, 156]
   },
   {
     "id": "mace",
@@ -33,13 +35,14 @@
     "hands": 1,
     "dmg": [12, 17],
     "speed": 1.05,
-    "shape": 4,
     "implicit": [
       {
         "stat": "dmgVsCC",
         "value": 0.1
       }
-    ]
+    ],
+    "form": "mace",
+    "tint": [84, 108, 156]
   },
   {
     "id": "greatsword",
@@ -49,7 +52,8 @@
     "hands": 2,
     "dmg": [18, 26],
     "speed": 0.95,
-    "shape": 4
+    "form": "greatsword",
+    "tint": [84, 108, 156]
   },
   {
     "id": "greataxe",
@@ -59,13 +63,14 @@
     "hands": 2,
     "dmg": [20, 28],
     "speed": 0.9,
-    "shape": 4,
     "implicit": [
       {
         "stat": "critDamage",
         "value": 0.12
       }
-    ]
+    ],
+    "form": "greataxe",
+    "tint": [84, 108, 156]
   },
   {
     "id": "staff",
@@ -75,13 +80,14 @@
     "hands": 2,
     "dmg": [15, 21],
     "speed": 1,
-    "shape": 5,
     "implicit": [
       {
         "stat": "resourceMax",
         "value": 10
       }
-    ]
+    ],
+    "form": "staff",
+    "tint": [160, 112, 70]
   },
   {
     "id": "wand",
@@ -91,13 +97,14 @@
     "hands": 1,
     "dmg": [9, 13],
     "speed": 1.3,
-    "shape": 5,
     "implicit": [
       {
         "stat": "critChance",
         "value": 0.03
       }
-    ]
+    ],
+    "form": "wand",
+    "tint": [160, 112, 70]
   },
   {
     "id": "shortbow",
@@ -107,7 +114,8 @@
     "hands": 2,
     "dmg": [13, 19],
     "speed": 1.1,
-    "shape": 5
+    "form": "shortbow",
+    "tint": [160, 112, 70]
   },
   {
     "id": "armcannon",
@@ -117,7 +125,6 @@
     "hands": 2,
     "dmg": [120, 160],
     "speed": 1.5,
-    "shape": 5,
     "special": true,
     "implicit": [
       {
@@ -128,7 +135,9 @@
         "stat": "attackSpeed",
         "value": 0.25
       }
-    ]
+    ],
+    "form": "cannon",
+    "tint": [74, 77, 94]
   },
   {
     "id": "dagger",
@@ -138,13 +147,14 @@
     "hands": 1,
     "dmg": [8, 12],
     "speed": 1.45,
-    "shape": 4,
     "implicit": [
       {
         "stat": "critChance",
         "value": 0.04
       }
-    ]
+    ],
+    "form": "dagger",
+    "tint": [84, 108, 156]
   },
   {
     "id": "shield",
@@ -152,20 +162,20 @@
     "slot": "offhand",
     "type": "shield",
     "armor": 10,
-    "shape": 8,
     "implicit": [
       {
         "stat": "block",
         "value": 0.15
       }
-    ]
+    ],
+    "form": "round",
+    "tint": [178, 74, 52]
   },
   {
     "id": "focus",
     "kind": "offhand",
     "slot": "offhand",
     "type": "focus",
-    "shape": 7,
     "implicit": [
       {
         "stat": "resourceRegen",
@@ -175,14 +185,15 @@
         "stat": "critChance",
         "value": 0.02
       }
-    ]
+    ],
+    "form": "orb",
+    "tint": [136, 180, 216]
   },
   {
     "id": "quiver",
     "kind": "offhand",
     "slot": "offhand",
     "type": "quiver",
-    "shape": 6,
     "implicit": [
       {
         "stat": "dmgRanged",
@@ -192,28 +203,31 @@
         "stat": "attackSpeed",
         "value": 0.03
       }
-    ]
+    ],
+    "form": "quiver",
+    "tint": [122, 62, 44]
   },
   {
     "id": "hood",
     "kind": "armor",
     "slot": "helm",
     "armor": 6,
-    "shape": 6
+    "form": "hood",
+    "tint": [94, 140, 78]
   },
   {
     "id": "jerkin",
     "kind": "armor",
     "slot": "chest",
     "armor": 12,
-    "shape": 6
+    "form": "jerkin",
+    "tint": [176, 128, 84]
   },
   {
     "id": "plating",
     "kind": "armor",
     "slot": "chest",
     "armor": 160,
-    "shape": 6,
     "special": true,
     "implicit": [
       {
@@ -224,71 +238,703 @@
         "stat": "lifePct",
         "value": 0.5
       }
-    ]
+    ],
+    "form": "plating",
+    "tint": [70, 150, 150]
   },
   {
     "id": "robe",
     "kind": "armor",
     "slot": "chest",
     "armor": 9,
-    "shape": 6,
     "implicit": [
       {
         "stat": "resistAll",
         "value": 0.03
       }
-    ]
+    ],
+    "form": "robe",
+    "tint": [136, 90, 120]
   },
   {
     "id": "gloves",
     "kind": "armor",
     "slot": "gloves",
     "armor": 5,
-    "shape": 6
+    "form": "gloves",
+    "tint": [122, 62, 44]
   },
   {
     "id": "breeches",
     "kind": "armor",
     "slot": "legs",
     "armor": 8,
-    "shape": 6
+    "form": "breeches",
+    "tint": [116, 140, 110]
   },
   {
     "id": "boots",
     "kind": "armor",
     "slot": "boots",
     "armor": 5,
-    "shape": 6,
     "implicit": [
       {
         "stat": "moveSpeed",
         "value": 0.04
       }
-    ]
+    ],
+    "form": "boots",
+    "tint": [122, 62, 44]
   },
   {
     "id": "amulet",
     "kind": "jewelry",
     "slot": "amulet",
-    "shape": 7,
     "implicit": [
       {
         "stat": "resistAll",
         "value": 0.04
       }
-    ]
+    ],
+    "form": "pendant",
+    "tint": [226, 176, 52]
   },
   {
     "id": "ring",
     "kind": "jewelry",
     "slot": "ring",
-    "shape": 7,
     "implicit": [
       {
         "stat": "critChance",
         "value": 0.02
       }
-    ]
+    ],
+    "form": "band",
+    "tint": [226, 176, 52]
+  },
+  {
+    "id": "pen_sabre",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "sword",
+    "hands": 1,
+    "dmg": [11, 14],
+    "speed": 1.28,
+    "implicit": [
+      {
+        "stat": "attackSpeed",
+        "value": 0.04
+      }
+    ],
+    "form": "sabre",
+    "tint": [84, 130, 150],
+    "levels": [21, 99],
+    "zones": ["strand", "tidestones"]
+  },
+  {
+    "id": "leaf_blade",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "sword",
+    "hands": 1,
+    "dmg": [10, 14],
+    "speed": 1.25,
+    "implicit": [
+      {
+        "stat": "lifeOnHit",
+        "value": 2
+      }
+    ],
+    "form": "leafblade",
+    "tint": [116, 150, 90],
+    "levels": [13, 99],
+    "zones": ["petalwood_verge", "the_pressing"]
+  },
+  {
+    "id": "nib_sword",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "sword",
+    "hands": 1,
+    "dmg": [11, 15],
+    "speed": 1.2,
+    "implicit": [
+      {
+        "stat": "dmgPhysical",
+        "value": 0.06
+      }
+    ],
+    "form": "nib",
+    "tint": [112, 66, 20],
+    "levels": [40, 99],
+    "zones": ["kilnside", "the_ashfall", "cinder_wall", "the_clinker"]
+  },
+  {
+    "id": "kindling_hatchet",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "axe",
+    "hands": 1,
+    "dmg": [10, 14],
+    "speed": 1.3,
+    "implicit": [
+      {
+        "stat": "critChance",
+        "value": 0.02
+      }
+    ],
+    "form": "hatchet",
+    "tint": [168, 76, 46],
+    "levels": [10, 99],
+    "zones": ["larkmeadow", "kitefield"]
+  },
+  {
+    "id": "amber_crescent",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "axe",
+    "hands": 1,
+    "dmg": [12, 18],
+    "speed": 1.05,
+    "implicit": [
+      {
+        "stat": "critDamage",
+        "value": 0.12
+      }
+    ],
+    "form": "crescent",
+    "tint": [224, 150, 52],
+    "levels": [35, 99],
+    "zones": ["tollbridge", "the_amber", "leafmould", "the_overdraw"]
+  },
+  {
+    "id": "register_stamp",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "mace",
+    "hands": 1,
+    "dmg": [13, 18],
+    "speed": 1.0,
+    "implicit": [
+      {
+        "stat": "dmgVsElite",
+        "value": 0.08
+      }
+    ],
+    "form": "stamp",
+    "tint": [122, 82, 52],
+    "levels": [45, 99],
+    "zones": ["queens_road", "old_court", "umber_orchards"]
+  },
+  {
+    "id": "straightedge",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "greatsword",
+    "hands": 2,
+    "dmg": [19, 25],
+    "speed": 1.0,
+    "implicit": [
+      {
+        "stat": "critChance",
+        "value": 0.04
+      }
+    ],
+    "form": "ruler",
+    "tint": [196, 150, 90],
+    "levels": [57, 99],
+    "zones": ["the_washes", "the_studies", "hatchwood"]
+  },
+  {
+    "id": "scraper_axe",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "greataxe",
+    "hands": 2,
+    "dmg": [21, 29],
+    "speed": 0.88,
+    "implicit": [
+      {
+        "stat": "dmgVsVulnerable",
+        "value": 0.1
+      }
+    ],
+    "form": "scraper",
+    "tint": [188, 84, 60],
+    "levels": [51, 99],
+    "zones": ["redfield", "the_muster", "sanguine_keep"]
+  },
+  {
+    "id": "loaded_brush",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "staff",
+    "hands": 2,
+    "dmg": [15, 21],
+    "speed": 1.0,
+    "implicit": [
+      {
+        "stat": "dmgDot",
+        "value": 0.08
+      }
+    ],
+    "form": "brush",
+    "tint": [84, 108, 156],
+    "levels": [30, 99],
+    "zones": ["hoarwood", "the_rooting", "lantern_hollow", "the_thaw"]
+  },
+  {
+    "id": "eel_lantern",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "staff",
+    "hands": 2,
+    "dmg": [14, 20],
+    "speed": 1.05,
+    "implicit": [
+      {
+        "stat": "resourceRegen",
+        "value": 0.08
+      }
+    ],
+    "form": "lantern",
+    "tint": [94, 140, 78],
+    "levels": [17, 99],
+    "zones": ["shallows", "withy_fens"]
+  },
+  {
+    "id": "fir_bough",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "staff",
+    "hands": 2,
+    "dmg": [16, 22],
+    "speed": 0.95,
+    "implicit": [
+      {
+        "stat": "dmgFrost",
+        "value": 0.08
+      }
+    ],
+    "form": "branch",
+    "tint": [70, 110, 90],
+    "levels": [25, 99],
+    "zones": ["firstsnow", "the_hush", "coldframe", "winter_studio"]
+  },
+  {
+    "id": "lark_quill",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "wand",
+    "hands": 1,
+    "dmg": [9, 13],
+    "speed": 1.35,
+    "implicit": [
+      {
+        "stat": "attackSpeed",
+        "value": 0.05
+      }
+    ],
+    "form": "quill",
+    "tint": [136, 180, 216],
+    "levels": [10, 99],
+    "zones": ["larkmeadow", "kitefield"]
+  },
+  {
+    "id": "chalk_wand",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "wand",
+    "hands": 1,
+    "dmg": [10, 13],
+    "speed": 1.28,
+    "implicit": [
+      {
+        "stat": "costReduction",
+        "value": 0.05
+      }
+    ],
+    "form": "chalkstick",
+    "tint": [232, 228, 214],
+    "levels": [63, 99],
+    "zones": ["the_scree", "hands_stair", "the_margin"]
+  },
+  {
+    "id": "straw_longbow",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "bow",
+    "hands": 2,
+    "dmg": [15, 21],
+    "speed": 0.98,
+    "implicit": [
+      {
+        "stat": "dmgVsDistant",
+        "value": 0.1
+      }
+    ],
+    "form": "longbow",
+    "tint": [214, 170, 80],
+    "levels": [70, 99],
+    "zones": ["strawmere_stubble", "the_rick", "gleaning"]
+  },
+  {
+    "id": "hog_recurve",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "bow",
+    "hands": 2,
+    "dmg": [13, 19],
+    "speed": 1.15,
+    "implicit": [
+      {
+        "stat": "critDamage",
+        "value": 0.1
+      }
+    ],
+    "form": "recurve",
+    "tint": [150, 132, 118],
+    "levels": [30, 99],
+    "zones": ["hoarwood", "the_rooting", "lantern_hollow", "the_thaw"]
+  },
+  {
+    "id": "engravers_burin",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "dagger",
+    "hands": 1,
+    "dmg": [8, 13],
+    "speed": 1.4,
+    "implicit": [
+      {
+        "stat": "critDamage",
+        "value": 0.14
+      }
+    ],
+    "form": "burin",
+    "tint": [150, 98, 60],
+    "levels": [40, 99],
+    "zones": ["kilnside", "the_ashfall", "cinder_wall", "the_clinker"]
+  },
+  {
+    "id": "kite_board",
+    "kind": "offhand",
+    "slot": "offhand",
+    "type": "shield",
+    "armor": 10,
+    "implicit": [
+      {
+        "stat": "block",
+        "value": 0.14
+      },
+      {
+        "stat": "moveSpeed",
+        "value": 0.02
+      }
+    ],
+    "form": "kite",
+    "tint": [214, 70, 52],
+    "levels": [10, 99],
+    "zones": ["larkmeadow", "kitefield"]
+  },
+  {
+    "id": "gate_shutter",
+    "kind": "offhand",
+    "slot": "offhand",
+    "type": "shield",
+    "armor": 14,
+    "implicit": [
+      {
+        "stat": "block",
+        "value": 0.18
+      }
+    ],
+    "form": "tower",
+    "tint": [150, 84, 60],
+    "levels": [51, 99],
+    "zones": ["redfield", "the_muster", "sanguine_keep"]
+  },
+  {
+    "id": "palette_shield",
+    "kind": "offhand",
+    "slot": "offhand",
+    "type": "shield",
+    "armor": 9,
+    "implicit": [
+      {
+        "stat": "block",
+        "value": 0.12
+      },
+      {
+        "stat": "resistAll",
+        "value": 0.03
+      }
+    ],
+    "form": "palette",
+    "tint": [200, 150, 100],
+    "levels": [13, 99],
+    "zones": ["petalwood_verge", "the_pressing"]
+  },
+  {
+    "id": "brine_inkpot",
+    "kind": "offhand",
+    "slot": "offhand",
+    "type": "focus",
+    "implicit": [
+      {
+        "stat": "resourceMax",
+        "value": 8
+      },
+      {
+        "stat": "critChance",
+        "value": 0.02
+      }
+    ],
+    "form": "inkpot",
+    "tint": [70, 130, 150],
+    "levels": [21, 99],
+    "zones": ["strand", "tidestones"]
+  },
+  {
+    "id": "map_tube",
+    "kind": "offhand",
+    "slot": "offhand",
+    "type": "quiver",
+    "implicit": [
+      {
+        "stat": "dmgRanged",
+        "value": 0.07
+      },
+      {
+        "stat": "critChance",
+        "value": 0.02
+      }
+    ],
+    "form": "tube",
+    "tint": [176, 128, 84],
+    "levels": [63, 99],
+    "zones": ["the_scree", "hands_stair", "the_margin"]
+  },
+  {
+    "id": "fisher_cap",
+    "kind": "armor",
+    "slot": "helm",
+    "armor": 5,
+    "implicit": [
+      {
+        "stat": "resistPoison",
+        "value": 0.06
+      }
+    ],
+    "form": "cap",
+    "tint": [84, 120, 110],
+    "levels": [17, 99],
+    "zones": ["shallows", "withy_fens"]
+  },
+  {
+    "id": "brim_hat",
+    "kind": "armor",
+    "slot": "helm",
+    "armor": 5,
+    "implicit": [
+      {
+        "stat": "magicFind",
+        "value": 0.05
+      }
+    ],
+    "form": "hat",
+    "tint": [226, 188, 110],
+    "levels": [70, 99],
+    "zones": ["strawmere_stubble", "the_rick", "gleaning"]
+  },
+  {
+    "id": "umber_casque",
+    "kind": "armor",
+    "slot": "helm",
+    "armor": 8,
+    "implicit": [
+      {
+        "stat": "resistShadow",
+        "value": 0.05
+      }
+    ],
+    "form": "helm",
+    "tint": [150, 108, 72],
+    "levels": [45, 99],
+    "zones": ["queens_road", "old_court", "umber_orchards"]
+  },
+  {
+    "id": "thorn_circlet",
+    "kind": "armor",
+    "slot": "helm",
+    "armor": 4,
+    "implicit": [
+      {
+        "stat": "resourceMax",
+        "value": 6
+      }
+    ],
+    "form": "circlet",
+    "tint": [188, 84, 100],
+    "levels": [77, 99],
+    "zones": ["briar", "the_hips", "stillgarden"]
+  },
+  {
+    "id": "studio_smock",
+    "kind": "armor",
+    "slot": "chest",
+    "armor": 10,
+    "implicit": [
+      {
+        "stat": "xpPct",
+        "value": 0.02
+      }
+    ],
+    "form": "smock",
+    "tint": [150, 178, 190],
+    "levels": [1, 99],
+    "zones": ["hearthmere"]
+  },
+  {
+    "id": "needle_mail",
+    "kind": "armor",
+    "slot": "chest",
+    "armor": 14,
+    "implicit": [
+      {
+        "stat": "resistFrost",
+        "value": 0.08
+      }
+    ],
+    "form": "mail",
+    "tint": [90, 120, 120],
+    "levels": [25, 99],
+    "zones": ["firstsnow", "the_hush", "coldframe", "winter_studio"]
+  },
+  {
+    "id": "bark_plate",
+    "kind": "armor",
+    "slot": "chest",
+    "armor": 16,
+    "implicit": [
+      {
+        "stat": "lifePct",
+        "value": 0.04
+      }
+    ],
+    "form": "plate",
+    "tint": [200, 196, 184],
+    "levels": [91, 99],
+    "zones": ["paperbark", "whitewood", "last_fold"]
+  },
+  {
+    "id": "kiln_gauntlets",
+    "kind": "armor",
+    "slot": "gloves",
+    "armor": 7,
+    "implicit": [
+      {
+        "stat": "resistFire",
+        "value": 0.08
+      }
+    ],
+    "form": "gauntlets",
+    "tint": [168, 90, 60],
+    "levels": [40, 99],
+    "zones": ["kilnside", "the_ashfall", "cinder_wall", "the_clinker"]
+  },
+  {
+    "id": "weir_greaves",
+    "kind": "armor",
+    "slot": "legs",
+    "armor": 10,
+    "implicit": [
+      {
+        "stat": "resistStorm",
+        "value": 0.06
+      }
+    ],
+    "form": "greaves",
+    "tint": [110, 130, 100],
+    "levels": [17, 99],
+    "zones": ["shallows", "withy_fens"]
+  },
+  {
+    "id": "gill_kilt",
+    "kind": "armor",
+    "slot": "legs",
+    "armor": 8,
+    "implicit": [
+      {
+        "stat": "lifeRegen",
+        "value": 2
+      }
+    ],
+    "form": "kilt",
+    "tint": [180, 110, 120],
+    "levels": [84, 99],
+    "zones": ["the_gills", "ring_hollow", "the_spores"]
+  },
+  {
+    "id": "tide_sandals",
+    "kind": "armor",
+    "slot": "boots",
+    "armor": 4,
+    "implicit": [
+      {
+        "stat": "moveSpeed",
+        "value": 0.06
+      }
+    ],
+    "form": "sandals",
+    "tint": [196, 160, 110],
+    "levels": [21, 99],
+    "zones": ["strand", "tidestones"]
+  },
+  {
+    "id": "spore_charm",
+    "kind": "jewelry",
+    "slot": "amulet",
+    "implicit": [
+      {
+        "stat": "resistPoison",
+        "value": 0.08
+      }
+    ],
+    "form": "charm",
+    "tint": [170, 130, 190],
+    "levels": [84, 99],
+    "zones": ["the_gills", "ring_hollow", "the_spores"]
+  },
+  {
+    "id": "birch_locket",
+    "kind": "jewelry",
+    "slot": "amulet",
+    "implicit": [
+      {
+        "stat": "lifePct",
+        "value": 0.04
+      }
+    ],
+    "form": "locket",
+    "tint": [196, 200, 210],
+    "levels": [91, 99],
+    "zones": ["paperbark", "whitewood", "last_fold"]
+  },
+  {
+    "id": "resin_band",
+    "kind": "jewelry",
+    "slot": "ring",
+    "implicit": [
+      {
+        "stat": "goldFind",
+        "value": 0.08
+      }
+    ],
+    "form": "signet",
+    "tint": [224, 160, 60],
+    "levels": [35, 99],
+    "zones": ["tollbridge", "the_amber", "leafmould", "the_overdraw"]
   },
   {
     "id": "rawhide_lash",
@@ -298,20 +944,20 @@
     "hands": 1,
     "dmg": [6, 10],
     "speed": 1.3,
-    "shape": 4,
     "implicit": [
       {
         "stat": "petDamage",
         "value": 0.06
       }
-    ]
+    ],
+    "form": "lash",
+    "tint": [176, 128, 84]
   },
   {
     "id": "bone_whistle",
     "kind": "offhand",
     "slot": "offhand",
     "type": "whistle",
-    "shape": 7,
     "implicit": [
       {
         "stat": "petLife",
@@ -321,6 +967,8 @@
         "stat": "resourceRegen",
         "value": 0.05
       }
-    ]
+    ],
+    "form": "whistle",
+    "tint": [232, 226, 212]
   }
 ]

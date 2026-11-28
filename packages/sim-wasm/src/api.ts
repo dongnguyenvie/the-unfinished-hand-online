@@ -75,9 +75,9 @@ export const ZONE_OWNER = {
    *  ready tick]`; wire id and pet row 0xffff for none; ready tick 0 while it is out. */
   PET: 39,
 } as const;
-/** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, then
- * the UTF-8 name (24 bytes). */
-export const ZONE_INFO_WORDS = 8 + 6;
+/** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
+ * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */
+export const ZONE_INFO_WORDS = 8 + 6 + 4;
 /** Words of `zone_transfer_ptr`: `[kind, zone_len]`, the 32 token bytes (ASCII hex), then the zone
  * key bytes (32, `zone_len` used). */
 export const ZONE_TRANSFER_WORDS = 2 + 8 + 8;

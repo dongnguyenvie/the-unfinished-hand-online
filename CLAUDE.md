@@ -18,6 +18,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | 3D drawing (the only renderer)          | `packages/renderer-three`                                                                        |
 | Boot, camera, HUD, lobby                | `apps/web/src`                                                                                   |
 | Pencil look and HUD (`?world`)          | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                              |
+| Item meshes, icons, worn gear           | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`) |
 | Tamer companions                        | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)     |
 | Game content (data) and its compiler    | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen` |
 

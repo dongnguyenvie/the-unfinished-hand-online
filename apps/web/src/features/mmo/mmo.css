@@ -425,10 +425,39 @@ body:not(.touch) .hud-left #chat #log {
 .rar-magic {
   color: var(--blue-ink);
 }
+/* Item icons (docs/content/variety.md). */
+.mmo-icon {
+  display: inline-block;
+  line-height: 0;
+}
+.mmo-icon svg {
+  width: 38px;
+  height: 38px;
+}
+.mmo-cell .mmo-icon svg {
+  width: 36px;
+  height: 36px;
+}
+.mmo-mail-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 8px;
+}
+.mmo-item small.off {
+  opacity: 0.55;
+}
+.mmo-item small.flavor {
+  font-style: italic;
+}
 .rar-rare,
 .rar-legendary,
 .rar-unique {
   color: var(--red-ink);
+}
+.mmo-item small.rar-set,
+.rar-set {
+  color: #3f7a33;
 }
 #economy-bar {
   pointer-events: auto;
