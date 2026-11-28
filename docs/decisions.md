@@ -21,6 +21,14 @@
 - **Left out:** the bounty board's offers (not on the wire), ally NPCs and cutscene cues (no art), and loadouts and
   meditation.
 
+## Dungeon doors off the zone edge, saved spots snap to free ground
+
+- **A dungeon site exactly on a zone edge moves 24 m inside** (`edge_inset` in `terrain/sites.rs`). Sites sit on a
+  256 m grid and zone borders are at 512 mod 1024, so the Hoarwood door (`ow:2:-1`, x=1536) sat under the zone gate.
+  The grid and the JS demo port are untouched; the height sample stays at the grid point.
+- **The zone join snaps `EntryPoint::Saved` with `walkable_near`**, like the teleport and the entry point already did,
+  so `gm/zone` and a stale save never land inside a prop or water.
+
 ## Playtest fixes: GM level and zone, click-to-move on the client, zone names
 
 - **`gm/level` and `gm/zone` edit the saved character, offline only.** `gm/teleport` can reach a live room over
@@ -28,7 +36,7 @@
   zone. Writing the fenced save (next `save_seq` of the lease epoch, under the row lock, audited in the same
   transaction) needs none of that and cannot race a node save. The cost: the GM kicks the character first (409
   `CHARACTER_ONLINE` otherwise). Zone is limited to overworld keys, so `enter_target` takes the saved position. `x` and `z` are world metres (a zone is 1024 m wide, centred on `zone * 1024`) and default to the zone centre, which can lie
-  inside a prop (the hero then cannot move): pass a free spot. The server does not snap to walkable ground.
+  inside a prop; the room join snaps the saved spot to the nearest free walkable point (`walkable_near`, 32 m).
 - **Click-to-move is client-side.** The server answers `MoveTo` with `Unsupported` by design (movement is the input
   stick, which is rate-checked and predicted). The client now steers the stick at the clicked point and stops on
   arrival, on a key press, or after a second without getting closer (a wall). The sim already slides along walls

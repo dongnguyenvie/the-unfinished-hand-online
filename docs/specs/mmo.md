@@ -1893,7 +1893,7 @@ lease epoch under the row lock, with the audit row (`character.gm_level`, `chara
 the same transaction, and the character loads them on its next entry. Level 1 to 99 resets xp to 0 and sets the stat
 points the level allows (a raise adds 5 per level, a lower resets attributes); zone takes an overworld key `ow:<zx>:<zz>`
 and `x`, `z` world metres inside that zone (zones are 1024 m wide, centred on `zone * 1024`; default the centre, outside is
-422); a dungeon or rift key is refused. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now
+422; the join lands on the nearest free walkable point); a dungeon or rift key is refused. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now
 audited (`social.sanction_created`, `social.sanction_lifted`). There is no admin UI.
 
 ---
@@ -1959,10 +1959,10 @@ first file adds rows (P2), and every porting phase checks its rows.
 The game ships **English (`en`, the default and the source) and Vietnamese (`vi`)**. No player-facing text is
 hard-coded. Every new key needs its English line, and its Vietnamese line is expected in the same change.
 
-| Text                                   | Where                                          | A missing `vi` line                                   |
-| -------------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
-| Content prose (names, quests, dialogue) | `content/text/<lang>.json`, by key             | English, counted in a `pnpm check` warning            |
-| Web UI                                 | `apps/web/src/shared/i18n/locales/<lang>.ts`   | English, listed in a `pnpm check` warning (step `i18n`) |
+| Text                                    | Where                                        | A missing `vi` line                                     |
+| --------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
+| Content prose (names, quests, dialogue) | `content/text/<lang>.json`, by key           | English, counted in a `pnpm check` warning              |
+| Web UI                                  | `apps/web/src/shared/i18n/locales/<lang>.ts` | English, listed in a `pnpm check` warning (step `i18n`) |
 
 - A key missing from English fails the build (the content compiler; for the web, TypeScript). A translation with a key
   English lacks, an empty line or different `{slots}` fails `pnpm check`.

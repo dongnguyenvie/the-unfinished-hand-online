@@ -60,10 +60,10 @@ Status after the fix PR (the second pass of the playtest):
 
 ### Found in the rerun
 
-- `gm/zone` takes world metres, so a zone's default spot is its centre; a centre can sit inside a prop (the waystone
-  of Hearthmere, a camp fire in Larkmeadow) and the hero cannot move. Pass `x` and `z` for a free spot.
-- The Hoarwood dungeon door is at x=1536, the west edge of `ow:2:-1`. Walking to it crosses the zone gate first, so
-  the hero ends up in Kitefield. Sites sit on a 256 m grid, so some doors can land on a zone edge. Not fixed here.
+- `gm/zone` takes world metres, so a zone's default spot is its centre, which could sit inside a prop (the waystone
+  of Hearthmere, a camp fire in Larkmeadow). Fixed: the zone join snaps the saved spot to the nearest free walkable point.
+- The Hoarwood dungeon door was at x=1536, the west edge of `ow:2:-1`, under the zone gate. Fixed: a dungeon site
+  exactly on a zone edge is placed 24 m inside.
 - Dungeon doors are gated by story chapters (the toast "Finish chapter 2 to open this way."), and no GM command sets
   flags, so a dungeon run needs the quest flow (bug 1) or a new GM command.
 - Not reached: rift entry (tier 3 set by SQL, obelisk not found) and the world boss warning (needs an event window).
