@@ -94,7 +94,8 @@ export function attachWorldInput(canvas: HTMLCanvasElement, view: PencilView, ga
     return false;
   };
   const keydown = (e: KeyboardEvent): void => {
-    if (e.target instanceof HTMLInputElement) return;
+    // A focused field or the title's language picker keeps its keys.
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (setKey(e.code, true)) {
       e.preventDefault();
       return;

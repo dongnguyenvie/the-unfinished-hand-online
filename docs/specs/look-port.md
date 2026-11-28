@@ -18,6 +18,9 @@ They should look the same: the same shaders, colours, world generator and HUD.
 - Preact HUD: player frame (level, HP, mana, gold, xp), target frame, zone toast, minimap ring with the zone and the
   time of day, skill bar 1–4 plus R/F potions and evade, the menu buttons, name plates and damage numbers. Also the
   title screen with "Begin". Fonts: Alegreya, Patrick Hand and Atkinson Hyperlegible.
+- One addition the reference does not have: a language picker under the title card's key help (mmo.md §18.4), styled
+  by `title-lang.css` so the vendored sheets stay as they are. The HUD's words come from the web locale files, and
+  `names.ts` translates the English words of the vendored world generator (hours, townsfolk roles, site names).
 - Out of scope: the reference game rules (skills, loot, quests, saves, dungeons, panels behind the menu buttons). A
   small local demo (`apps/web/src/features/world/demo-game.ts`) drives the scene until server state does.
 

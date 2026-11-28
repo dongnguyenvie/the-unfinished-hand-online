@@ -1,10 +1,73 @@
 //! Text keys. Content holds no prose: names and descriptions are derived keys
-//! (`<table>.<id>.<field>`), dialogue lines are explicit keys. Both must be in `text/en.json`.
+//! (`<table>.<id>.<field>`), dialogue lines are explicit keys. Both must be in `text/en.json`. The
+//! other languages of [`LANGS`] translate the same keys; a key they lack falls back to English.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rb_sim_content::common::{BaseSlot, Cluster};
 use rb_sim_content::{ContentDb, Keyed, Table};
+
+/// The source language: it holds every key, and `TextId`s are its sorted keys.
+pub const SOURCE_LANG: &str = "en";
+
+/// Every other language the game ships: `text/<lang>.json`, one client bundle each.
+pub const LANGS: &[&str] = &["vi"];
+
+/// A language's bundle and the number of keys it took from English.
+pub struct Merged {
+    pub text: BTreeMap<String, String>,
+    pub missing: usize,
+}
+
+/// `translation` laid over `en`: the result has exactly `en`'s keys, so `TextId`s hold in every
+/// language.
+pub fn with_fallback(
+    en: &BTreeMap<String, String>,
+    translation: &BTreeMap<String, String>,
+) -> Merged {
+    let mut missing = 0;
+    let text = en
+        .iter()
+        .map(|(key, english)| {
+            let line = translation.get(key).unwrap_or_else(|| {
+                missing += 1;
+                english
+            });
+            (key.clone(), line.clone())
+        })
+        .collect();
+    Merged { text, missing }
+}
+
+/// The `{slot}` names of a line.
+fn slots(line: &str) -> BTreeSet<&str> {
+    line.split('{')
+        .skip(1)
+        .filter_map(|rest| rest.split_once('}').map(|(name, _)| name))
+        .collect()
+}
+
+/// What is wrong in a translation: a key English does not have (a typo would be dropped unnoticed),
+/// an empty line, or `{slots}` that differ from the English line's (the client could not fill them).
+pub fn check_translation(
+    lang: &str,
+    en: &BTreeMap<String, String>,
+    translation: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut errs = Vec::new();
+    for (key, line) in translation {
+        let at = format!("content/text/{lang}.json");
+        match en.get(key) {
+            None => errs.push(format!("{at}: `{key}` is not in {SOURCE_LANG}.json")),
+            Some(_) if line.trim().is_empty() => errs.push(format!("{at}: `{key}` is empty")),
+            Some(english) if slots(english) != slots(line) => errs.push(format!(
+                "{at}: `{key}` must keep the {{slots}} of {SOURCE_LANG}.json"
+            )),
+            Some(_) => {}
+        }
+    }
+    errs
+}
 
 fn each<T: Keyed>(out: &mut Vec<String>, table: &Table<T>, prefix: &str, fields: &[&str]) {
     for row in table.rows() {
@@ -108,9 +171,43 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     out
 }
 
-/// The client bundle: the checked `en.json`, sorted (`TextId` n is the n-th key).
+/// A client bundle: one language's checked text, sorted (`TextId` n is the n-th key).
 pub fn bundle(text: &BTreeMap<String, String>) -> String {
     let mut s = serde_json::to_string_pretty(text).unwrap_or_else(|_| "{}".to_owned());
     s.push('\n');
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(rows: &[(&str, &str)]) -> BTreeMap<String, String> {
+        rows.iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn vi_falls_back_to_en_per_missing_key() {
+        let en = map(&[("npc.a.name", "Sage"), ("quest.q.title", "The Road")]);
+        let vi = map(&[("quest.q.title", "Con Đường")]);
+        let merged = with_fallback(&en, &vi);
+        assert_eq!(merged.missing, 1);
+        assert_eq!(
+            merged.text,
+            map(&[("npc.a.name", "Sage"), ("quest.q.title", "Con Đường")])
+        );
+        assert_eq!(with_fallback(&en, &BTreeMap::new()).text, en);
+        assert!(check_translation("vi", &en, &vi).is_empty());
+    }
+
+    #[test]
+    fn translation_errors() {
+        let en = map(&[("a", "Hit {n} of {name}"), ("b", "Bee")]);
+        let ok = map(&[("a", "{name}: {n}")]);
+        assert!(check_translation("vi", &en, &ok).is_empty());
+        let bad = map(&[("a", "Đánh {n}"), ("b", " "), ("c", "Xê")]);
+        assert_eq!(check_translation("vi", &en, &bad).len(), 3);
+    }
 }

@@ -3,7 +3,11 @@
 // lead and rollback ticks.
 import { NetState, type NetInfo } from '@repo/engine';
 
-const NAMES = ['idle', 'connecting', 'loading', 'running', 'resyncing', 'closed'];
+import { t } from '../../shared/i18n';
+
+const NAMES = (['idle', 'connecting', 'loading', 'running', 'resyncing', 'closed'] as const).map((s) =>
+  t(`net.state.${s}`),
+);
 /** 30 s at the 4 Hz info rate. */
 const SAMPLES = 120;
 /**
@@ -45,8 +49,9 @@ export class NetOverlay {
     this.ctx = canvas.getContext('2d');
     const legend = document.createElement('div');
     legend.innerHTML =
-      `<span style="color:${RTT_COLOR}">rtt</span> <span style="color:${LEAD_COLOR}">lead</span> ` +
-      `<span style="color:${ROLLBACK_COLOR}">rollback ticks</span>`;
+      `<span style="color:${RTT_COLOR}">${t('net.legend.rtt')}</span> ` +
+      `<span style="color:${LEAD_COLOR}">${t('net.legend.lead')}</span> ` +
+      `<span style="color:${ROLLBACK_COLOR}">${t('net.legend.rollback')}</span>`;
     this.el.append(this.banner, this.text, canvas, legend);
     root.append(this.el);
   }
@@ -61,17 +66,20 @@ export class NetOverlay {
 
   update(info: NetInfo): void {
     const s = info.stats;
+    const closed = info.state === NetState.Closed ? ` (${info.wsClose}/${s.close})` : '';
+    const ms = (us: number): string => (us / 1000).toFixed(1);
+    // At the net info rate (4 Hz), not per frame, so the parameters may allocate.
     const lines = [
-      `net ${NAMES[info.state] ?? info.state}${info.state === NetState.Closed ? ` (${info.wsClose}/${s.close})` : ''}`,
-      `slot ${s.slot}  ${s.tickHz} Hz`,
-      `rtt ${(s.rttUs / 1000).toFixed(1)} ms  jitter ${(s.jitterUs / 1000).toFixed(1)}`,
-      `lead ${(s.leadUs / 1000).toFixed(1)}/${(s.leadTargetUs / 1000).toFixed(1)} ms  rate ${s.rate.toFixed(3)}`,
-      `tick ${s.confirmedTick} → ${s.predictedTick}`,
-      `rollbacks ${s.rollbacks} (${s.rollbackTicks} t, max ${s.maxDepth})  stalls ${s.stalls}`,
-      `input delay ${s.inputDelay} t  window ${s.window} t`,
-      `resyncs ${s.resyncs}  in ${(s.bytesIn / 1024).toFixed(0)} KiB  out ${(s.bytesOut / 1024).toFixed(0)} KiB`,
+      t('net.line.state', { state: `${NAMES[info.state] ?? info.state}${closed}` }),
+      t('net.line.slot', { slot: s.slot, hz: s.tickHz }),
+      t('net.line.rtt', { rtt: ms(s.rttUs), jitter: ms(s.jitterUs) }),
+      t('net.line.lead', { lead: ms(s.leadUs), target: ms(s.leadTargetUs), rate: s.rate.toFixed(3) }),
+      t('net.line.tick', { confirmed: s.confirmedTick, predicted: s.predictedTick }),
+      t('net.line.rollbacks', { n: s.rollbacks, ticks: s.rollbackTicks, max: s.maxDepth, stalls: s.stalls }),
+      t('net.line.input', { delay: s.inputDelay, window: s.window }),
+      t('net.line.resyncs', { n: s.resyncs, in: (s.bytesIn / 1024).toFixed(0), out: (s.bytesOut / 1024).toFixed(0) }),
     ];
-    if (s.ended) lines.push(`match ended, winner ${s.winner}`);
+    if (s.ended) lines.push(t('net.line.ended', { winner: s.winner }));
     const text = lines.join('\n');
     if (text !== this.shownText) {
       this.shownText = text;

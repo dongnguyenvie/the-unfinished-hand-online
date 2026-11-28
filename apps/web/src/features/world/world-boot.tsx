@@ -8,10 +8,13 @@ import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
 import './styles/ui.css';
 import './styles/game.css';
+import './title-lang.css';
 
 import { PencilView } from '@repo/renderer-three/pencil';
 import { render } from 'preact';
 
+import { loadContentText } from '../../shared/i18n/content-text';
+import { lang, t } from '../../shared/i18n';
 import { DemoGame, type DemoOptions } from './demo-game';
 import { App, type HudActions } from './hud';
 import { hud, showToast } from './hud-store';
@@ -33,12 +36,13 @@ function readOptions(search: string): DemoOptions & { lite: boolean } {
   return opts;
 }
 
-export function bootWorld(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
+export async function bootWorld(canvas: HTMLCanvasElement, hudRoot: HTMLElement): Promise<void> {
+  const content = await loadContentText(lang);
   const opts = readOptions(location.search);
   // The vendored styles target these ids (canvas#view, #app).
   canvas.id = 'view';
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'The world of Brushwild, drawn in pen and pencil');
+  canvas.setAttribute('aria-label', t('world.canvas'));
   hudRoot.id = 'app';
   document.title = 'Brushwild';
   document.body.classList.add('titled');
@@ -53,7 +57,7 @@ export function bootWorld(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void
       requestAnimationFrame(() => layout());
     },
     useSlot: (i) => game?.useSlot(i),
-    menu: (id) => showToast(id === 'map' ? 'Map' : 'Not in this demo', 'The demo shows the world and the HUD only.', 2),
+    menu: (id) => showToast(t(id === 'map' ? 'hud.map' : 'demo.menu.notHere'), t('demo.menu.worldOnly'), 2),
   };
   render(<App act={act} />, hudRoot);
 
@@ -61,7 +65,7 @@ export function bootWorld(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void
   const floatRoot = document.getElementById('floaters');
   if (!plateRoot || !floatRoot) throw new Error('pencil HUD did not mount');
   const plates = new Plates(view, plateRoot, floatRoot);
-  game = new DemoGame(view, (a, x, y, z, text, cls) => plates.float(a, x, y, z, text, cls), opts);
+  game = new DemoGame(view, content, (a, x, y, z, text, cls) => plates.float(a, x, y, z, text, cls), opts);
   const g = game;
   view.fill(g.player.x, g.player.z);
   const input = attachWorldInput(canvas, view, g);

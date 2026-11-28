@@ -1,7 +1,9 @@
 //! The content compiler (mmo.md §12.7): reads `content/`, checks it, and writes
 //!
 //! - `<out>/content.bin`: the postcard `ContentDb` behind a header with `CONTENT_HASH`;
-//! - `<out>/text/en.json`: the client text bundle (sorted; `TextId` n is the n-th key);
+//! - `<out>/text/<lang>.json`: one client text bundle per language (sorted; `TextId` n is the n-th
+//!   key in all of them). A key a language lacks holds the English line, and is counted in a
+//!   `check-content: warning:` line;
 //! - `<out-ts>/content-ids.ts`: the hash and every table's key → id map, for the web client.
 //!
 //! `rb_bin_content_gen --content <dir> --out <dir> --out-ts <dir>`
@@ -78,10 +80,25 @@ fn run() -> Result<(), Vec<String>> {
 
     let one = |r: Result<(), String>| r.map_err(|e| vec![e]);
     one(write_if_changed(&args.out.join("content.bin"), &bin))?;
+    let bundle_path = |lang: &str| args.out.join(format!("text/{lang}.json"));
     one(write_if_changed(
-        &args.out.join("text/en.json"),
+        &bundle_path(text::SOURCE_LANG),
         text::bundle(&loaded.text).as_bytes(),
     ))?;
+    for (lang, translation) in &loaded.translations {
+        let merged = text::with_fallback(&loaded.text, translation);
+        if merged.missing > 0 {
+            eprintln!(
+                "check-content: warning: content/text/{lang}.json: {} of {} keys missing, using English",
+                merged.missing,
+                loaded.text.len()
+            );
+        }
+        one(write_if_changed(
+            &bundle_path(lang),
+            text::bundle(&merged.text).as_bytes(),
+        ))?;
+    }
     let ids = ts::emit(&loaded.keys, decoded.hash, CONTENT_FORMAT_VERSION);
     one(write_if_changed(
         &args.out_ts.join("content-ids.ts"),

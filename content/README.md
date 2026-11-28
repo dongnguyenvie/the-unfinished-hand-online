@@ -7,7 +7,7 @@ the source. `pnpm generate:content` (part of `pnpm generate`) and `pnpm check` c
 | Output                                     | What                                                                        |
 | ------------------------------------------ | --------------------------------------------------------------------------- |
 | `content/gen/content.bin`                  | every table, for the sim, the zone server and (later) the client            |
-| `content/gen/text/en.json`                 | the client text bundle, keys sorted                                         |
+| `content/gen/text/<lang>.json`             | a client text bundle per language (`en`, `vi`), keys sorted                 |
 | `packages/contract/src/gen/content-ids.ts` | `CONTENT_HASH`, and per table `<TABLE>_KEYS`, a key type and a key → id map |
 
 All three are gitignored and written only when their bytes change. A broken reference, a missing text key, an
@@ -25,7 +25,8 @@ compiler names a typo where it is written. This file is the summary. The sample 
   `dialogue/<npc>.json`.
 - Five files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
   `monster_rules.json`, `progression.json`, `board.json`.
-- `text/en.json` is a flat map of text key to English.
+- `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
+  [Languages](#languages) has the rules.
 - File and folder names are snake_case (`ls-lint`); files are Prettier-formatted (`pnpm format`).
 
 ## Ids, keys and text
@@ -54,6 +55,22 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
   Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names).
   Dialogue names its text keys explicitly (`dlg.<npc>.<line>`). A `TextId` is the key's index in the sorted bundle.
+
+## Languages
+
+**Every new key needs an `en` line; add the `vi` line in the same change** (mmo.md §18.4).
+
+- `text/en.json` holds every key. A derived or dialogue key it lacks is an error.
+- `text/vi.json` translates the same keys. A key it lacks falls back to English in `gen/text/vi.json`; the compiler
+  prints how many (`check-content: warning: …`) and succeeds. So every bundle has the same keys, and a `TextId` holds
+  in all of them.
+- Errors in a translation: a key `en.json` does not have, an empty line, and `{slots}` other than the English line's.
+  The order of the slots is free. A file in `text/` for no language in `LANGS` (`bins/content_gen/src/text.rs`) is an
+  error too.
+- Keep the story's proper names (Hearthmere, Larkmeadow, Hoarwood, Odette, Ysolde, the Studios) as they are, and use
+  the words the file already uses for game terms (Choáng for Stun, Sơ Hở for Vulnerable, lá chắn for barrier, Ý Chí,
+  Tập Trung and Hơi Sức for Resolve, Focus and Breath, Vết Loang for the Spill).
+- `affix.*.adj` and `rare.*` are parts of item names. The client that joins them takes their order from the language.
 
 ## How values are written
 
@@ -147,7 +164,8 @@ scoring, tiers, pvp?, success_flag?, memory?}`. `schedule` is `{"every": {minute
 
 ## What the compiler checks
 
-- Every key resolves, every id is unique, every derived text key exists and no text is empty. A file or folder no
+- Every key resolves, every id is unique, every derived text key exists and no text is empty; translations pass the
+  checks under [Languages](#languages). A file or folder no
   table reads (`quest.json` for `quests`) is an error; `gen/` and `*.md` are allowed.
 - Classes: start and bar skills belong to the class. Passives: `max` ≥ 1.
 - Quests: 1–16 stages of 1–4 objectives; every stage is reachable from the first and can reach `done`; `by_choice`

@@ -48,7 +48,7 @@ export class MatchApi {
       this.token = await this.renew();
       res = await this.send(method, path, body, signal);
     }
-    if (!res.ok) throw await apiError(res, 'Matchmaking');
+    if (!res.ok) throw await apiError(res, 'matchmaking');
     return res.status === 204 ? null : ((await res.json()) as T);
   }
 

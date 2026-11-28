@@ -78,6 +78,10 @@ fn texts(cx: &mut Ctx) {
                 .push(format!("content/text/en.json: `{key}` is empty"));
         }
     }
+    for (lang, translation) in &cx.loaded.translations {
+        cx.errs
+            .extend(text::check_translation(lang, &cx.loaded.text, translation));
+    }
 }
 
 fn classes(cx: &mut Ctx) {
