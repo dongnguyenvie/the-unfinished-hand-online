@@ -16,8 +16,8 @@ use crate::rpg::inventory::{
     first_free, material_count, sort_bag, spend_material, unequip,
 };
 use crate::rpg::items::{
-    DropRank, ItemInstance, MAX_DURABILITY, RarityOdds, RollOptions, generate_item, roll_rarity,
-    salvage_yield, sell_value, usable_by,
+    DropRank, ItemInstance, ItemOrigin, MAX_DURABILITY, RarityOdds, RollOptions, generate_item,
+    roll_rarity, salvage_yield, sell_value, usable_by,
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::discover;
@@ -827,6 +827,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             w.goods[a].gold -= price;
             let mut it = it;
             it.uid = loot::take_uid(w);
+            it.origin = ItemOrigin::Vendor;
             let day = stock_day(w);
             w.goods[a].sync_day(day);
             w.goods[a].sold[npc as usize] |= 1 << (item & 7);
@@ -1078,6 +1079,8 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 },
             );
             w.goods[a].gold -= price;
+            let mut item = item;
+            item.origin = ItemOrigin::Vendor;
             let bag = &mut w.avatars.sheet[a].inventory.bag;
             let _ = add_to_bag(bag, item);
             (Ok, price)

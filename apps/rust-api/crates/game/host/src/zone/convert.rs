@@ -22,7 +22,8 @@ use rb_sim_content::ids::{
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, Inventory};
 use rb_sim_world::rpg::items::{
-    ItemInstance, ItemQuality, MAX_DURABILITY, ROLL_HALF, RolledAffix, RolledAspect, rarity_rank,
+    ItemInstance, ItemOrigin, ItemQuality, MAX_DURABILITY, ROLL_HALF, RolledAffix, RolledAspect,
+    rarity_rank,
 };
 use rb_sim_world::rpg::mastery::MasteryAlloc;
 use rb_sim_world::rpg::stats::{Attributes, LEVEL_CAP};
@@ -46,6 +47,27 @@ fn id_string(id: &[u8; 16]) -> String {
 }
 
 // ---- Items --------------------------------------------------------------------------------
+
+fn origin_of(s: ItemSource) -> ItemOrigin {
+    match s {
+        ItemSource::Vendor => ItemOrigin::Vendor,
+        ItemSource::Quest => ItemOrigin::Quest,
+        ItemSource::Starter => ItemOrigin::Starter,
+        ItemSource::Craft => ItemOrigin::Craft,
+        _ => ItemOrigin::Drop,
+    }
+}
+
+/// The stored source of an item the sim made.
+fn source_of_origin(o: ItemOrigin) -> ItemSource {
+    match o {
+        ItemOrigin::Drop => ItemSource::Drop,
+        ItemOrigin::Vendor => ItemSource::Vendor,
+        ItemOrigin::Quest => ItemSource::Quest,
+        ItemOrigin::Starter => ItemSource::Starter,
+        ItemOrigin::Craft => ItemSource::Craft,
+    }
+}
 
 fn quality_of(code: u8) -> ItemQuality {
     match code {
@@ -98,6 +120,7 @@ pub(crate) fn item_of(d: &ItemDto, db: &ContentDb) -> Option<ItemInstance> {
         .and_then(|k| db.classes.find(k))
         .map(|i| ClassId(i as u16));
     it.bound = d.bound;
+    it.origin = origin_of(d.source);
     it.durability = if d.durability_max == 0 {
         MAX_DURABILITY
     } else {
@@ -580,11 +603,12 @@ pub(crate) fn save_of(
     // reached the sim: it is kept in its slot unless the sim put something there.
     let got = t.trade.map(|tr| tr.got);
     let priors = Priors::new(base, partner);
-    let source_of = |uid: u64| {
-        if got.is_some_and(|g| g.items().contains(&uid)) {
+    // A new uid: traded in, or what the sim says made it (vendor stock, gamble, a drop).
+    let source_of = |it: &ItemInstance| {
+        if got.is_some_and(|g| g.items().contains(&it.uid)) {
             ItemSource::Trade
         } else {
-            ItemSource::Drop
+            source_of_origin(it.origin)
         }
     };
     let mut items = Vec::new();
@@ -595,7 +619,7 @@ pub(crate) fn save_of(
                 Place::Bag,
                 slot as u16,
                 priors.get(it.uid),
-                source_of(it.uid),
+                source_of(it),
                 db,
             )
         {
@@ -608,7 +632,7 @@ pub(crate) fn save_of(
             Place::Equip,
             slot.index() as u16,
             priors.get(it.uid),
-            source_of(it.uid),
+            source_of(it),
             db,
         ) {
             items.push(d);
@@ -636,7 +660,16 @@ pub(crate) fn save_of(
         .buy_back
         .iter()
         .flatten()
-        .filter_map(|it| item_dto(it, Place::Bag, 0, priors.get(it.uid), ItemSource::Drop, db))
+        .filter_map(|it| {
+            item_dto(
+                it,
+                Place::Bag,
+                0,
+                priors.get(it.uid),
+                source_of_origin(it.origin),
+                db,
+            )
+        })
         .collect();
     if let Some(z) = zone_key {
         state
@@ -1115,6 +1148,10 @@ mod item_tests {
         let mut loot = ItemInstance::new(99, ItemBaseId(0), Rarity::Magic, 3);
         loot.durability = 100;
         inv.bag[7] = Some(loot);
+        // Bought from a vendor (the sim marks it).
+        let mut bought = ItemInstance::new(98, ItemBaseId(0), Rarity::Common, 3);
+        bought.origin = ItemOrigin::Vendor;
+        inv.bag[8] = Some(bought);
         let mut worn = *inv.equipment.get(EquipSlot::Chest).unwrap();
         worn.durability = 10;
         inv.equipment.set(EquipSlot::Chest, Some(worn));
@@ -1128,6 +1165,9 @@ mod item_tests {
         assert_eq!(save.state.journey.buy_back[0].aspect, c.items[1].aspect);
         assert_eq!(by(99).unwrap().slot, 7);
         assert_eq!(by(99).unwrap().source, ItemSource::Drop);
+        assert_eq!(by(98).unwrap().source, ItemSource::Vendor);
+        // A loaded vendor row stays vendor across load and save.
+        assert_eq!(by(14).unwrap().source, ItemSource::Vendor);
         assert_eq!(
             (by(14).unwrap().durability, by(14).unwrap().durability_max),
             (8, 80)

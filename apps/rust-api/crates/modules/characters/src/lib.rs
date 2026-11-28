@@ -36,7 +36,12 @@ fn save_options() -> HandlerOptions {
 fn job_result(out: Result<SaveOutcome, rb_kernel_core::AppError>) -> Result<(), JobError> {
     match out {
         // A rejected save is flagged for review; running it again changes nothing.
-        Ok(SaveOutcome::Applied | SaveOutcome::Stale | SaveOutcome::Rejected(_)) => Ok(()),
+        Ok(
+            SaveOutcome::Applied
+            | SaveOutcome::Stale
+            | SaveOutcome::Rejected(_)
+            | SaveOutcome::Aborted(_),
+        ) => Ok(()),
         Ok(SaveOutcome::Waiting) => Err(JobError::retry("waiting for the trade save")),
         Err(e) => Err(JobError::retry(e.to_string())),
     }

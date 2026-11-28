@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use crate::app::{CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Purged};
+use crate::app::{
+    CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Purged, TradeAbort,
+};
 use crate::domain::DATA_VERSION;
 
 /// Stateless: the connection comes in as a [`Conn`] or a [`Tx`].
@@ -783,6 +785,109 @@ impl CharacterStore for PgStore {
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(())
+    }
+
+    async fn trade_aborts(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        epoch: u64,
+    ) -> Result<Vec<TradeAbort>, DbError> {
+        let rows: Vec<(i64, i64, Vec<i64>, i64)> = sqlx::query_as(
+            "SELECT trade_seq, trade_id, strip, gold_in FROM trade_aborts \
+             WHERE character_id = $1 AND epoch = $2",
+        )
+        .bind(character)
+        .bind(i64_of(epoch))
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows
+            .into_iter()
+            .map(|(seq, id, strip, gold)| TradeAbort {
+                character,
+                epoch,
+                trade_seq: u64_of(seq),
+                trade_id: u64_of(id),
+                strip: strip.into_iter().map(u64_of).collect(),
+                gold_in: u64_of(gold),
+            })
+            .collect())
+    }
+
+    async fn abort_trade(
+        &self,
+        tx: &mut Tx<'_>,
+        a: &TradeAbort,
+        realm: u16,
+        gave: &[u64],
+        gold_out: u64,
+        reason: &str,
+    ) -> Result<bool, DbError> {
+        let mail = (!gave.is_empty() || gold_out > 0).then(Uuid::now_v7);
+        let r = sqlx::query(
+            "INSERT INTO trade_aborts (character_id, epoch, trade_seq, trade_id, strip, gold_in, \
+             mail_id, reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING",
+        )
+        .bind(a.character)
+        .bind(i64_of(a.epoch))
+        .bind(i64_of(a.trade_seq))
+        .bind(i64_of(a.trade_id))
+        .bind(uids(&a.strip))
+        .bind(i64_of(a.gold_in))
+        .bind(mail)
+        .bind(reason)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        if r.rows_affected() == 0 {
+            return Ok(false);
+        }
+        if let Some(mail) = mail {
+            // Kind 3 (refund), 30 days like every mail (§13.7).
+            sqlx::query(
+                "INSERT INTO mail (id, realm, character_id, kind, gold, ref, expires_at) \
+                 VALUES ($1, $2, $3, 3, $4, $5, now() + interval '30 days')",
+            )
+            .bind(mail)
+            .bind(realm as i16)
+            .bind(a.character)
+            .bind(i64_of(gold_out))
+            .bind(format!("trade:{}", a.trade_id))
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+            sqlx::query(
+                "UPDATE items i SET owner_kind = 3, owner_id = $2, place = 0, slot = n.k \
+                 FROM (SELECT uid, (row_number() OVER (ORDER BY uid) - 1)::smallint AS k \
+                 FROM items WHERE owner_kind = 0 AND owner_id = $1 AND uid = ANY($3)) n \
+                 WHERE i.uid = n.uid",
+            )
+            .bind(a.character)
+            .bind(mail)
+            .bind(uids(gave))
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        }
+        Ok(true)
+    }
+
+    async fn owned_of(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        list: &[u64],
+    ) -> Result<Vec<u64>, DbError> {
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT uid FROM items WHERE owner_kind = 0 AND owner_id = $1 AND uid = ANY($2)",
+        )
+        .bind(character)
+        .bind(uids(list))
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(|(u,)| u64_of(u)).collect())
     }
 
     async fn flag(

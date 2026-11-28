@@ -235,7 +235,7 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
 }
 
 /// The `Trade` entries of `save` naming `partner`: `(items in, items out, gold in, gold out)`.
-fn trade_entries(
+pub fn trade_entries(
     save: &CharacterSaveDto,
     partner: &str,
 ) -> (BTreeSet<u64>, BTreeSet<u64>, i64, i64) {
@@ -258,6 +258,28 @@ fn trade_entries(
         }
     }
     (inn, out, gin, gout)
+}
+
+/// `save` with the trades that never committed taken back out (P20, `trade_aborts`): the
+/// uids it got are dropped from its items and buy-back, the gold it got comes off its purse
+/// (not below 0). What it gave came back by mail at the abort.
+pub fn strip_aborted(
+    save: &CharacterSaveDto,
+    strip: &BTreeSet<u64>,
+    gold_in: u64,
+) -> CharacterSaveDto {
+    let mut s = save.clone();
+    s.items.retain(|i| !strip.contains(&i.uid));
+    s.state.journey.buy_back.retain(|i| !strip.contains(&i.uid));
+    s.state.gold = s.state.gold.saturating_sub(gold_in);
+    for l in &mut s.state.loadouts {
+        for uid in &mut l.gear {
+            if strip.contains(uid) {
+                *uid = 0;
+            }
+        }
+    }
+    s
 }
 
 /// The checks of a trade commit (§16.2) on top of [`validate_save`] of each side: two

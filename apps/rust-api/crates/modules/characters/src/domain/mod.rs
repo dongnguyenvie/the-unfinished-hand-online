@@ -7,7 +7,7 @@ pub mod starter;
 
 pub use errors::CharactersError;
 pub use name::{NameError, name_key, normalize_name};
-pub use save::{SaveError, validate_pair, validate_save};
+pub use save::{SaveError, strip_aborted, trade_entries, validate_pair, validate_save};
 pub use starter::{CLASSES, LOOKS, StarterClass, starter_items, starter_state};
 
 /// Live characters per account and realm.

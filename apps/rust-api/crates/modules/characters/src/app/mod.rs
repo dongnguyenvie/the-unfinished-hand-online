@@ -21,7 +21,7 @@ pub use self::apply_save::SaveOutcome;
 pub use self::create::CreateCharacter;
 pub use self::ports::{
     CharacterRow, CharacterStore, Lease, NewCharacter, NoopSocialMembership, OwnedItem, Presence,
-    Purged, SocialMembership, UidSource,
+    Purged, SocialMembership, TradeAbort, UidSource,
 };
 use crate::domain::CharactersError;
 

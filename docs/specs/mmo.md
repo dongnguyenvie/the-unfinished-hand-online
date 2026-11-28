@@ -415,6 +415,9 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   `/enter` answer `409 OPERATION_IN_PROGRESS` without bumping the epoch (the client retries); if the trade save
   never reached the queue (a node crash), the handoff record expires (`HAND_TTL_S`) and both characters load as they
   were before the trade.
+- **Aborted trades** (P20): a pair whose other lease was replaced, or that is refused, never commits. Each side
+  still on its lease gets a `trade_aborts` row: its waiting saves apply at once, with the uids and gold it got taken
+  out, and what it gave comes back by refund mail. Both sides end with their state before the trade.
 - **Market and mail** need no extra job: their ledger entries ride the save (M17) and are settled by `apply_save`.
   Each entry is idempotent by id (listing id, hold id, mail id), so a save applied by the API at a handoff and
   then again from the queue changes nothing the second time (the `save_seq` guard already drops it).
