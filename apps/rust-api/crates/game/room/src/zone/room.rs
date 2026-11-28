@@ -844,16 +844,16 @@ impl ZoneRoom {
         let mut cur = OwnerState::default();
         if cur.fill(world, avatar) {
             let sections = net.owner_due(&cur, t);
-            if sections != 0 {
-                if let Ok(m) = arena.frame(OWNER_STATE_MAX, |out| cur.encode(sections, out)) {
-                    match send(session, net, t, m, rep) {
-                        Sent::Ok => {
-                            net.owner = cur;
-                            net.owner_tick = t;
-                            net.owner_full = false;
-                        }
-                        other => return other,
+            if sections != 0
+                && let Ok(m) = arena.frame(OWNER_STATE_MAX, |out| cur.encode(sections, out))
+            {
+                match send(session, net, t, m, rep) {
+                    Sent::Ok => {
+                        net.owner = cur;
+                        net.owner_tick = t;
+                        net.owner_full = false;
                     }
+                    other => return other,
                 }
             }
         }

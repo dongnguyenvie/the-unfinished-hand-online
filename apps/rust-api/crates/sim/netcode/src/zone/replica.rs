@@ -195,7 +195,7 @@ impl ZReplica {
     pub fn apply_info(&mut self, msg: &[u8]) -> Result<usize, DecodeError> {
         let mut r = EntityInfoReader::new(msg)?;
         let mut n = 0;
-        while let Some(e) = r.next()? {
+        while let Some(e) = r.next_info()? {
             let i = usize::from(e.id);
             if i < N {
                 self.info[i] = e;

@@ -35,7 +35,7 @@ pub struct CullRect {
 
 impl CullRect {
     #[inline]
-    fn contains(&self, x: f32, y: f32) -> bool {
+    pub(crate) fn contains(&self, x: f32, y: f32) -> bool {
         (x - self.cx).abs() <= self.half_w && (y - self.cy).abs() <= self.half_h
     }
 }

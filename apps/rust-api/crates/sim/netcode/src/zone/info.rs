@@ -133,7 +133,7 @@ impl<'a> EntityInfoReader<'a> {
         })
     }
 
-    pub fn next(&mut self) -> Result<Option<EntityInfo>, DecodeError> {
+    pub fn next_info(&mut self) -> Result<Option<EntityInfo>, DecodeError> {
         if self.left == 0 {
             return if self.at == self.msg.len() {
                 Ok(None)

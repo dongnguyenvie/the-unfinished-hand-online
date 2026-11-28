@@ -59,7 +59,7 @@ export class InstancedRange {
     geo.setAttribute('aMeta0', this.meta[0]);
     geo.setAttribute('aMeta1', this.meta[1]);
     this.uniforms = { alpha, prevIs1: uniform(0) };
-    this.mesh = new Mesh(geo, makeInstanceMaterial(this.uniforms));
+    this.mesh = new Mesh(geo, makeInstanceMaterial(this.uniforms, kind));
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
     for (let i = 0; i < VIEW_CACHE; i++) {

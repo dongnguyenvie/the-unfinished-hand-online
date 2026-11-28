@@ -31,7 +31,9 @@ export interface InstanceUniforms {
   prevIs1: UniformNode<'float', number>;
 }
 
-export function makeInstanceMaterial(u: InstanceUniforms): MeshBasicNodeMaterial {
+/** `kind` is the range's: an instance shows only when its `Meta.kind` matches (a zone frame's
+ *  monster shots and clouds share one id block, drawn by two ranges; `mmo.md` §9.4). */
+export function makeInstanceMaterial(u: InstanceUniforms, kind: number): MeshBasicNodeMaterial {
   const pose0 = attribute('aPose0', 'vec4');
   const pose1 = attribute('aPose1', 'vec4');
   const meta0 = attribute('aMeta0', 'uvec4');
@@ -47,7 +49,10 @@ export function makeInstanceMaterial(u: InstanceUniforms): MeshBasicNodeMaterial
   const sameGen = flagsPrev.shiftRight(uint(C.META_GEN_SHIFT)).equal(flagsCurr.shiftRight(uint(C.META_GEN_SHIFT)));
   const noTeleport = flagsCurr.bitAnd(uint(C.META_TELEPORT)).equal(uint(0));
   const a = select(sameGen.and(noTeleport), u.alpha, float(1));
-  const visible = flagsCurr.bitAnd(uint(C.META_VISIBLE)).notEqual(uint(0));
+  const visible = flagsCurr
+    .bitAnd(uint(C.META_VISIBLE))
+    .notEqual(uint(0))
+    .and(metaCurr.x.equal(uint(kind)));
 
   const material = new MeshBasicNodeMaterial();
 

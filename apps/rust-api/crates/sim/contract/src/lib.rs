@@ -16,7 +16,7 @@ pub mod statics;
 pub use command::{Command, CommandKind, buttons};
 pub use events::{Event, EventKind};
 pub use frame::{
-    FrameHeader, Meta, PlayerStats, Pose, StatsHead, Trailer, header_flags, meta_flags,
+    FrameHeader, Meta, PlayerStats, Pose, StatsHead, Trailer, ZoneMeta, header_flags, meta_flags,
     player_flags,
 };
 pub use kinds::Kind;
@@ -24,6 +24,7 @@ pub use layout::{ContractEnum, Layout};
 pub use rb_sim_contract_derive::{ContractEnum, Layout};
 pub use registry::{
     CONTRACT_FINGERPRINT, REGISTRY, RENDER_CONTRACT_VERSION, SlotLayout, slot_layout,
+    zone_slot_layout,
 };
 pub use statics::{
     RangeDesc, STATIC_RANGE_CAP, STATIC_SPAWN_CAP, STATIC_WALL_CAP, SpawnPoint, StaticHeader, Wall,
@@ -38,5 +39,7 @@ pub const PROJECTILE_CAP: u32 = 256;
 pub const PROJECTILE_CAP_MAX: u32 = 4096;
 /// Largest decoration count a world accepts.
 pub const DECO_CAP_MAX: u32 = 65_536;
+/// Instance slots of a zone frame: every zone wire id (`rb_sim_netcode` checks it).
+pub const ZONE_INSTANCE_CAP: u32 = 2240;
 /// Events one tick can hold; more are counted as dropped.
 pub const EVENT_CAP: u32 = 256;

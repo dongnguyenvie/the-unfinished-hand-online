@@ -1,9 +1,22 @@
 // The WebSocket side of the online sim (server spec §5.10.6), next to the wasm `NetSim` in the sim
 // worker (tiers A/B) or on the main thread (tier D). Messages go straight into the wasm inbox;
-// after each `advance` the outbox is flushed.
-import type { NetSimHandle } from '@repo/sim-wasm';
+// after each `advance` the outbox is flushed. The same client drives an arena `NetSim` and an MMO
+// zone `ZoneSim` (`mmo.md` §9.4) through a `NetPort`.
+import type { NetSimHandle, ZoneSimHandle } from '@repo/sim-wasm';
 
-import { NetState, emptyNetStats, netStatsView, readNetStats, type NetConfig, type NetListener } from './net-types';
+import {
+  NetState,
+  emptyNetStats,
+  emptyZoneStats,
+  netStatsView,
+  readNetStats,
+  readZoneStats,
+  zoneStatsView,
+  type NetConfig,
+  type NetListener,
+  type NetStats,
+  type ZoneStats,
+} from './net-types';
 
 /** Inputs are skipped while this much is still buffered (input redundancy covers the gap). */
 const MAX_BUFFERED = 16 * 1024;
@@ -12,9 +25,69 @@ const INFO_EVERY_MS = 250;
 const MAX_OUT_VIEWS = 64;
 
 export interface NetClientOptions extends NetConfig {
-  fingerprintLo: number;
-  fingerprintHi: number;
   onInfo: NetListener;
+}
+
+/** The wasm side of a `NetClient`: inbox, outbox, ticks and stats. */
+export interface NetPort {
+  inboxPtr(): number;
+  inboxCap(): number;
+  /** The ticket is in the inbox. */
+  hello(len: number, nowMs: number): void;
+  onMessage(len: number, nowMs: number): void;
+  advance(nowMs: number): number;
+  outboxPtr(): number;
+  outboxLen(): number;
+  outboxClear(): void;
+  nextWakeupMs(): number;
+  state(): number;
+  statsPtr(): number;
+  /** Reads the stats block (a view made by `statsView`) into the info's stats. */
+  statsView(buf: ArrayBufferLike, ptr: number): DataView;
+  readStats(v: DataView, net: NetStats, zone: ZoneStats | undefined): void;
+  readonly zone: boolean;
+}
+
+/** An arena match's `NetSim` (server spec §5.10.5). */
+export function arenaPort(sim: NetSimHandle, fingerprintLo: number, fingerprintHi: number): NetPort {
+  return {
+    zone: false,
+    inboxPtr: () => sim.net_inbox_ptr(),
+    inboxCap: () => sim.net_inbox_cap(),
+    hello: (len, nowMs) => sim.net_hello(len, fingerprintLo, fingerprintHi, nowMs),
+    onMessage: (len, nowMs) => void sim.net_on_message(len, nowMs),
+    advance: (nowMs) => sim.net_advance(nowMs),
+    outboxPtr: () => sim.net_outbox_ptr(),
+    outboxLen: () => sim.net_outbox_len(),
+    outboxClear: () => sim.net_outbox_clear(),
+    nextWakeupMs: () => sim.net_next_wakeup_ms(),
+    state: () => sim.net_state(),
+    statsPtr: () => sim.net_stats_ptr(),
+    statsView: netStatsView,
+    readStats: (v, net) => void readNetStats(v, net),
+  };
+}
+
+/** An MMO zone's `ZoneSim` (`mmo.md` §9.4): the fingerprint is the zone one, inside the client. */
+export function zonePort(sim: ZoneSimHandle): NetPort {
+  return {
+    zone: true,
+    inboxPtr: () => sim.zone_inbox_ptr(),
+    inboxCap: () => sim.zone_inbox_cap(),
+    hello: (len, nowMs) => sim.zone_hello(len, nowMs),
+    onMessage: (len, nowMs) => void sim.zone_on_message(len, nowMs),
+    advance: (nowMs) => sim.zone_advance(nowMs),
+    outboxPtr: () => sim.zone_outbox_ptr(),
+    outboxLen: () => sim.zone_outbox_len(),
+    outboxClear: () => sim.zone_outbox_clear(),
+    nextWakeupMs: () => sim.zone_next_wakeup_ms(),
+    state: () => sim.zone_state(),
+    statsPtr: () => sim.zone_stats_ptr(),
+    statsView: zoneStatsView,
+    readStats: (v, _net, zone) => {
+      if (zone) readZoneStats(v, zone);
+    },
+  };
 }
 
 export class NetClient {
@@ -28,6 +101,7 @@ export class NetClient {
   private readonly outViews = new Map<number, Uint8Array>();
   private outPtr = 0;
   private readonly stats = emptyNetStats();
+  private readonly zoneStats: ZoneStats | undefined;
   private lastState = -1;
   private lastInfoMs = 0;
   private wsClose = 0;
@@ -35,12 +109,13 @@ export class NetClient {
   private ticket: Uint8Array;
 
   constructor(
-    private readonly sim: NetSimHandle,
+    private readonly sim: NetPort,
     private readonly memory: WebAssembly.Memory,
     private readonly opts: NetClientOptions,
   ) {
     this.url = opts.url;
     this.ticket = opts.ticket;
+    this.zoneStats = sim.zone ? emptyZoneStats() : undefined;
   }
 
   /** A new socket and ticket for the same session: `Hello` carries `resume_tick`, so the room
@@ -63,10 +138,10 @@ export class NetClient {
     ws.binaryType = 'arraybuffer';
     ws.onopen = (): void => {
       const t = this.ticket;
-      if (t.length > this.sim.net_inbox_cap()) return this.close(1009);
+      if (t.length > this.sim.inboxCap()) return this.close(1009);
       this.refreshViews();
       this.inbox.set(t);
-      this.sim.net_hello(t.length, this.opts.fingerprintLo, this.opts.fingerprintHi, performance.now());
+      this.sim.hello(t.length, performance.now());
       this.flush(true);
       this.report(performance.now(), true);
     };
@@ -76,11 +151,11 @@ export class NetClient {
       // The one allocation of ours per message: the socket hands over a fresh ArrayBuffer, and only
       // a view of it can be copied into wasm memory.
       const src = new Uint8Array(ev.data);
-      if (src.length > this.sim.net_inbox_cap()) return this.close(1009);
+      if (src.length > this.sim.inboxCap()) return this.close(1009);
       this.refreshViews();
       this.inbox.set(src);
       const now = performance.now();
-      this.sim.net_on_message(src.length, now);
+      this.sim.onMessage(src.length, now);
       // Pongs, resync requests, acks queued while handling the message.
       this.flush(true);
       this.report(now, false);
@@ -95,12 +170,12 @@ export class NetClient {
 
   /** The session's next tick deadline (ms, the `performance.now` clock); 0 while not running. */
   nextWakeupMs(): number {
-    return this.sim.net_next_wakeup_ms();
+    return this.sim.nextWakeupMs();
   }
 
-  /** `net_advance` + flush. Returns the ticks stepped. */
+  /** `net_advance` / `zone_advance` + flush. Returns the ticks stepped. */
   advance(nowMs: number): number {
-    const n = this.sim.net_advance(nowMs);
+    const n = this.sim.advance(nowMs);
     this.flush(false);
     this.report(nowMs, false);
     return n;
@@ -119,8 +194,8 @@ export class NetClient {
     const buf = this.memory.buffer;
     if (buf === this.buffer) return;
     this.buffer = buf;
-    this.inbox = new Uint8Array(buf, this.sim.net_inbox_ptr(), this.sim.net_inbox_cap());
-    this.statsView = netStatsView(buf, this.sim.net_stats_ptr());
+    this.inbox = new Uint8Array(buf, this.sim.inboxPtr(), this.sim.inboxCap());
+    this.statsView = this.sim.statsView(buf, this.sim.statsPtr());
     this.bytes = new Uint8Array(buf);
     this.outViews.clear();
   }
@@ -141,14 +216,14 @@ export class NetClient {
   /** Sends the queued `[len u16][msg]…` and clears the outbox. */
   private flush(force: boolean): void {
     const ws = this.ws;
-    const len = this.sim.net_outbox_len();
+    const len = this.sim.outboxLen();
     if (len === 0) return;
     if (!ws || ws.readyState !== WebSocket.OPEN || (!force && ws.bufferedAmount > MAX_BUFFERED)) {
-      this.sim.net_outbox_clear();
+      this.sim.outboxClear();
       return;
     }
     this.refreshViews();
-    const ptr = this.sim.net_outbox_ptr();
+    const ptr = this.sim.outboxPtr();
     if (ptr !== this.outPtr) {
       this.outPtr = ptr;
       this.outViews.clear();
@@ -161,17 +236,18 @@ export class NetClient {
       ws.send(this.outView(at + 2, n) as Uint8Array<ArrayBuffer>);
       at += 2 + n;
     }
-    this.sim.net_outbox_clear();
+    this.sim.outboxClear();
   }
 
   private report(nowMs: number, force: boolean): void {
-    const state = this.sim.net_state();
+    const state = this.sim.state();
     if (!force && state === this.lastState && nowMs - this.lastInfoMs < INFO_EVERY_MS) return;
     this.lastState = state;
     this.lastInfoMs = nowMs;
     this.refreshViews();
-    readNetStats(this.statsView, this.stats);
+    this.sim.readStats(this.statsView, this.stats, this.zoneStats);
     const closed = this.wsClose !== 0 ? NetState.Closed : (state as NetState);
-    this.opts.onInfo({ state: closed, wsClose: this.wsClose, stats: { ...this.stats } });
+    const zone = this.zoneStats ? { ...this.zoneStats } : undefined;
+    this.opts.onInfo({ state: closed, wsClose: this.wsClose, stats: { ...this.stats }, ...(zone && { zone }) });
   }
 }

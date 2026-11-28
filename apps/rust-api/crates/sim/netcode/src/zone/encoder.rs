@@ -263,7 +263,7 @@ impl ZoneEncoder {
         for &id in frame.own_drops(slot) {
             self.mark_force(id, W_OWN_DROP);
         }
-        let party_tick = self.tick % self.cfg.party_far_every.max(1) == 0;
+        let party_tick = self.tick.is_multiple_of(self.cfg.party_far_every.max(1));
         if party != 0 {
             for e in &frame.list {
                 if e.kind != ZKind::Avatar as u8 || e.id == own_id {
@@ -394,13 +394,10 @@ impl ZoneEncoder {
                     .info(w, id)
                     .filter(|i| i.generation == h.generation && i.kind == h.kind)
             });
-            match info {
-                Some(info) => {
-                    if !wr.push(&info) {
-                        break;
-                    }
-                }
-                None => {}
+            if let Some(info) = info
+                && !wr.push(&info)
+            {
+                break;
             }
             covered += 1;
         }

@@ -1,6 +1,7 @@
 //! Zone wire (`docs/specs/mmo.md` §9, §10): `ZEntity` delta, `ZoneEvents`, `EntityInfo` and
 //! `OwnerState` round trips, `IdMap` slots, the client replica, and a server → client loopback
 //! (a real `ZoneWorld`, the encoder, `ZoneClient` with its prediction) that must not allocate.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::OnceLock;
 
@@ -212,7 +213,7 @@ fn entity_info_round_trip() {
     let n = w.finish().unwrap();
     let mut r = EntityInfoReader::new(&buf[..n]).unwrap();
     let mut got = Vec::new();
-    while let Some(i) = r.next().unwrap() {
+    while let Some(i) = r.next_info().unwrap() {
         got.push(i);
     }
     assert_eq!(got, infos);

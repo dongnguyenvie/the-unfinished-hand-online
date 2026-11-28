@@ -79,3 +79,23 @@ pub fn write_static(world: &World, version: u32, out: &mut [u32]) {
     out[word!(StaticHeader, spawn_offset)] = SPAWN_AT;
     out[word!(StaticHeader, range_offset)] = RANGE_AT;
 }
+
+/// Fills `out` (`STATIC_BYTES / 4` words) with slot ranges `(kind, start, count)` only: no walls
+/// or spawns (a zone draws its terrain from `ZoneChunks`).
+#[cfg(feature = "zone")]
+pub fn write_ranges(out: &mut [u32], version: u32, arena_half: f32, ranges: &[(u32, u32, u32)]) {
+    out.fill(0);
+    let n = ranges.len().min(STATIC_RANGE_CAP as usize);
+    for (i, &(kind, start, count)) in ranges[..n].iter().enumerate() {
+        let at = (RANGE_AT / 4) as usize + i * RangeDesc::WORDS as usize;
+        out[at + word!(RangeDesc, kind)] = kind;
+        out[at + word!(RangeDesc, start)] = start;
+        out[at + word!(RangeDesc, count)] = count;
+    }
+    out[word!(StaticHeader, version)] = version;
+    out[word!(StaticHeader, arena_half)] = arena_half.to_bits();
+    out[word!(StaticHeader, range_count)] = n as u32;
+    out[word!(StaticHeader, wall_offset)] = WALL_AT;
+    out[word!(StaticHeader, spawn_offset)] = SPAWN_AT;
+    out[word!(StaticHeader, range_offset)] = RANGE_AT;
+}

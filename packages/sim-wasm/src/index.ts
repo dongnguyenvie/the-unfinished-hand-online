@@ -15,6 +15,7 @@ import {
   type ZoneChunkGenerator,
   type ZoneChunkOut,
   type ZoneChunksHandle,
+  type ZoneSimHandle,
 } from './api';
 
 export {
@@ -25,7 +26,11 @@ export {
   ZONE_CHUNK_PROPS_FLOATS,
   ZONE_CHUNK_RGBA_BYTES,
   ZONE_CHUNK_SIZE,
+  ZONE_EVENT_WORDS,
+  ZONE_INFO_WORDS,
   ZONE_MAX_CHUNK_PROPS,
+  ZONE_OWNER,
+  ZONE_OWNER_WORDS,
   ZONE_PROP_STRIDE,
 } from './api';
 export type {
@@ -36,6 +41,7 @@ export type {
   ZoneChunkGenerator,
   ZoneChunkOut,
   ZoneChunksHandle,
+  ZoneSimHandle,
 } from './api';
 
 const U32 = 0x1_0000_0000;
@@ -128,6 +134,12 @@ async function load(): Promise<SimWasmModule> {
       return new raw.Sim(lo, hi, tickHz, decoCount, botMask);
     },
     createNetSim: (maxPredict: number) => new raw.NetSim(maxPredict),
+    createZoneSim(contentHash: string): ZoneSimHandle {
+      const hex = contentHash.padStart(16, '0');
+      const hi = Number.parseInt(hex.slice(0, 8), 16) >>> 0;
+      const lo = Number.parseInt(hex.slice(8, 16), 16) >>> 0;
+      return new raw.ZoneSim(lo, hi);
+    },
     createZoneChunks: (seed: number) => wrapZoneChunks(new raw.ZoneChunks(seed | 0), memory),
     createDungeonChunks: (seed: number, theme: DungeonThemeName) =>
       wrapZoneChunks(raw.ZoneChunks.new_dungeon(seed | 0, theme === 'cave' ? 1 : 0), memory),

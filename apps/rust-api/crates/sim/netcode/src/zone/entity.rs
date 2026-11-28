@@ -201,7 +201,8 @@ impl ZoneQuant {
 
 #[inline]
 fn fraction(v: f32, max: f32) -> u8 {
-    if !(v > 0.0) || !(max > 0.0) {
+    // NaN counts as empty.
+    if v.is_nan() || max.is_nan() || v <= 0.0 || max <= 0.0 {
         return 0;
     }
     ((v / max * 255.0).round() as u32).clamp(1, 255) as u8
@@ -209,7 +210,7 @@ fn fraction(v: f32, max: f32) -> u8 {
 
 #[inline]
 fn phase(t: f32, dur: f32) -> u8 {
-    if !(dur > 0.0) {
+    if dur.is_nan() || dur <= 0.0 {
         return 0;
     }
     ((t / dur).clamp(0.0, 1.0) * 255.0).round() as u8
