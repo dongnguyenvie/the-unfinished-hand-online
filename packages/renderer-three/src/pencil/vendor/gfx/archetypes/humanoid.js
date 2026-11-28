@@ -158,13 +158,15 @@ float sdHair(vec3 hp) {
   float hair = length(hp - vec3(0.0, 0.035, -0.035)) - r;
   hair = max(hair, hp.z * 0.85 - hp.y * 0.55 - 0.17 - 0.025 * sin(hp.x * 24.0));
   if (style < 0.5) {
-    hair = smin(hair, length(hp - vec3(0.02, 0.33, -0.1)) - 0.09, 0.1);
+    // The Glossator's flat cap sits too low for the tuft, which would show through it.
+    if (!glossator() || outfitHas(2)) hair = smin(hair, length(hp - vec3(0.02, 0.33, -0.1)) - 0.09, 0.1);
   } else if (style < 1.5) {
     return hair;
   } else if (style < 2.5) {
     hair = smin(hair, sdTaper(hp, vec3(0.0, 0.0, -0.21), vec3(0.0, -0.44, -0.24 - 0.07 * ePose.w), 0.21, 0.11), 0.08);
   } else if (style < 3.5) {
-    hair = smin(hair, length(hp - vec3(0.0, 0.41, -0.09)) - 0.12, 0.045);
+    // The knot is tucked away under worn head gear, which it would poke through.
+    if (!outfitHas(2)) hair = smin(hair, length(hp - vec3(0.0, 0.41, -0.09)) - 0.12, 0.045);
   } else if (style < 4.5) {
     float plait = 0.062 + 0.014 * sin(hp.y * 52.0);
     vec3 m = vec3(abs(hp.x), hp.y, hp.z);
@@ -249,7 +251,7 @@ float entMap(vec3 p, out float mat) {
     // a long quill in the right hand and an ink pot at the left hip.
     // A worn helm replaces the cap, and worn gear the quill, its drop and the pot.
     if (!outfitHas(2)) {
-      accent = max(sdEllipsoid(hp - vec3(0.04, 0.26, -0.04), vec3(0.37, 0.13, 0.36)), 0.2 - hp.y);
+      accent = max(sdEllipsoid(hp - vec3(0.04, 0.26, -0.04), vec3(0.37, 0.165, 0.36)), 0.2 - hp.y);
       metal = sdTaper(hp, vec3(0.27, 0.27, -0.02), vec3(0.46, 0.6, -0.22), 0.048, 0.008);
     }
     wood = sdCapsule(p, hChest + vec3(-0.15, 0.13, 0.12), hHip + vec3(0.19, 0.08, 0.15), 0.026);

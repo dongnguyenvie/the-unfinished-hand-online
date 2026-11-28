@@ -318,9 +318,9 @@ gained no new behaviour.
 
 ![Classes, creation screen, looks, townsfolk, skill icons and skill effects](classes-sheet.png)
 
-The sheet is eight captures from real Chrome of `PencilView`, the creation screen, the skill icons and the skill
-effects: the class line-up, the creation screen, faces and hair styles, cloaks from behind, the ten people, the new
-icons and two shots of skill effects.
+The sheet is fourteen captures from real Chrome of `PencilView`, the creation screen, the skill icons and the skill
+effects: the line-up of the six classes, the creation screen, faces and hair styles, cloaks from behind, worn gear over
+the new looks, the ten people, the 42 new icons and seven shots of skill effects (all 42 new skills).
 
 ### The Glossator
 
@@ -520,7 +520,8 @@ Creation offers a tunic colour, a hair colour, a hair style, a face and a cloak.
   (20 bits, exact).
 - The Emberwright's and the Strider's hoods cover most of the hair. The hoods are part of how those classes read, so
   they stay. Hair styles show clearly on the Warden, the Glossator and the Cyborg (which draws like the Warden). A
-  worn helm replaces a hood, and the Glossator's cap.
+  worn helm replaces a hood, and the Glossator's cap. Worn head gear also hides the top knot, and the Glossator's cap
+  hides the tuft of the classic style, which would otherwise show through.
 - All of it is drawn by the figure shader (`pencil/vendor/gfx/archetypes/humanoid.js`). There are no models or
   images.
 - The Glossator's quill and inkwell are two item forms of their own (`pinion`, `inkwell`), so they match no other
@@ -528,8 +529,7 @@ Creation offers a tunic colour, a hair colour, a hair style, a face and a cloak.
 
 ### Creation screen
 
-The screen is built from the class list: five class cards now, in a grid of three columns (two under 640 px), with
-room for a sixth. A class an account may not create yet shows as locked. The card scrolls when it is taller than the
+The screen is built from the class list: six class cards in a grid of three columns (two under 640 px). A class an account may not create yet shows as locked. The card scrolls when it is taller than the
 window.
 
 ### The ten people
