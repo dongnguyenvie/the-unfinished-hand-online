@@ -795,11 +795,18 @@ mod tests {
         let svc = rig.service().await;
         let started = Arc::new(Notify::new());
         let finished = counter();
+        let dropped = counter();
         let mut r = JobRegistry::new();
-        let (st, fin) = (Arc::clone(&started), Arc::clone(&finished));
+        let (st, fin, drp) = (
+            Arc::clone(&started),
+            Arc::clone(&finished),
+            Arc::clone(&dropped),
+        );
         r.register("t.stuck", move |_| {
             let (st, fin) = (Arc::clone(&st), Arc::clone(&fin));
+            let guard = DropCount(Arc::clone(&drp));
             async move {
+                let _guard = guard;
                 st.notify_one();
                 tokio::time::sleep(Duration::from_secs(20)).await;
                 fin.fetch_add(1, Ordering::SeqCst);
@@ -822,6 +829,24 @@ mod tests {
             t0.elapsed()
         );
         assert_eq!(finished.load(Ordering::SeqCst), 0);
+        // Cancelled means cancelled: the handler itself is dropped, not left running on its own
+        // task (it would keep holding what it holds, a database connection, past the shutdown).
+        // The memory driver is checked here; the other drivers cancel through apalis.
+        if rig.driver == "memory" {
+            until("the stuck handler dropped", || {
+                dropped.load(Ordering::SeqCst) == 1
+            })
+            .await;
+        }
+    }
+
+    /// Counts its drops (a handler future that was cancelled or finished).
+    struct DropCount(Arc<AtomicU32>);
+
+    impl Drop for DropCount {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     async fn schedule_tick_fires_once_across_processes(rig: Rig) {
