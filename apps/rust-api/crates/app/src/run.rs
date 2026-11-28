@@ -53,6 +53,8 @@ pub fn block_on<T>(fut: impl std::future::Future<Output = T>) -> std::io::Result
 /// Runs the process in `role` until SIGTERM / Ctrl-C, then shuts it down in the steps above.
 pub async fn run(cfg: Config, role: Role) -> Result<(), AppRunError> {
     check_deploy(&cfg, role.worker)?;
+    #[cfg(feature = "debug-tools")]
+    let debug_on = crate::debug::check(&cfg)?;
     let budget = ShutdownBudget::from_config(&cfg);
     let rt = Runtime::build(cfg).await?;
     let mods = modules::build(&rt.deps)?;
@@ -126,6 +128,12 @@ pub async fn run(cfg: Config, role: Role) -> Result<(), AppRunError> {
         let readiness = Readiness::new(checks);
         let routers = mods.iter().map(|m| m.router()).collect();
         let (app, _doc) = rb_kernel_http::build(&settings, routers, &readiness);
+        #[cfg(feature = "debug-tools")]
+        let app = if debug_on {
+            app.merge(crate::debug::router(&rt.deps))
+        } else {
+            app
+        };
         tracing::info!(port, "listening");
         match serve(listener, app, readiness, budget, stopped(stop_rx.clone())).await {
             Ok(deadline) => deadline,

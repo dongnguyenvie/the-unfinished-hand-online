@@ -117,12 +117,30 @@ pub fn step_avatar(terrain: &ZoneTerrain, mv: &mut AvatarMove, input: &InputFram
     moved
 }
 
+/// How close a click-to-move walk gets to its point before it stops.
+const GOAL_REACH: f32 = 0.3;
+/// Seconds of no headway after which a click-to-move walk gives up (a wall in the way).
+const GOAL_STUCK_SECS: f32 = 0.6;
+
 /// The input the server walks with: the latched stick, else a step toward the pursued target.
 fn effective_input(p: &ZoneWorld, a: usize, act: &AvatarAct) -> InputFrame {
     if act.input.moving()
         || act.input.flags & crate::zone::systems::movement::input_flags::STAND != 0
     {
         return act.input;
+    }
+    if let Some((gx, gz)) = act.goal {
+        let mv = &p.avatars.mv[a];
+        let (dx, dz) = (gx - mv.x, gz - mv.z);
+        let dist = sqrt(len2(dx, dz));
+        if dist <= GOAL_REACH || dist < 1.0e-4 {
+            return InputFrame::default();
+        }
+        return InputFrame {
+            move_x: dx / dist,
+            move_z: dz / dist,
+            flags: 0,
+        };
     }
     let Some(t) = act.target else {
         return InputFrame::default();
@@ -144,6 +162,11 @@ fn effective_input(p: &ZoneWorld, a: usize, act: &AvatarAct) -> InputFrame {
         move_z: dz / dist,
         flags: 0,
     }
+}
+
+/// Less than a quarter of a free step counts as no headway.
+fn mv_speed_floor(speed: f32, dt: f32) -> f32 {
+    speed * dt * 0.25
 }
 
 /// Avatar walking, pursuit, safe areas and waystone attunement.
@@ -176,8 +199,25 @@ pub fn run(p: &mut ZoneWorld) {
         mv.slow = if casting { 0.2 } else { 1.0 };
         mv.held = held;
         mv.lock_yaw = act.cast.is_some();
-        step_avatar(&p.terrain, mv, &input, dt);
+        let walked = step_avatar(&p.terrain, mv, &input, dt);
         let (x, z) = (mv.x, mv.z);
+        if let Some((gx, gz)) = act.goal {
+            let slot = &mut p.avatars.act[a];
+            let arrived = len2(gx - x, gz - z) <= GOAL_REACH * GOAL_REACH;
+            // Walking by hand takes the walk over; a wall ends it after a short while.
+            if arrived || act.input.moving() {
+                slot.goal = None;
+                slot.goal_stuck = 0.0;
+            } else if walked < mv_speed_floor(mv.speed, dt) {
+                slot.goal_stuck += dt;
+                if slot.goal_stuck > GOAL_STUCK_SECS {
+                    slot.goal = None;
+                    slot.goal_stuck = 0.0;
+                }
+            } else {
+                slot.goal_stuck = 0.0;
+            }
+        }
         // Face the target while in reach (`dampAngle(.., 18, dt)`).
         if let Some(t) = act.target
             && act.cast.is_none()

@@ -1,0 +1,80 @@
+//! Debug kit (`docs/debug-kit.md`): turns a `/debug` op of the social bus into the sim's
+//! [`DebugOp`]. Compiled only with the cargo feature `debug-tools`.
+
+use rb_game_ticket::mmo::DebugOpDto;
+use rb_sim_world::zone::systems::debug::{DebugName, DebugOp, QuestSet};
+
+/// The sim op of `dto`; `None` for a name that is empty or too long, or an unknown quest state.
+pub fn to_op(dto: &DebugOpDto) -> Option<DebugOp> {
+    let name = |s: &str| DebugName::new(s);
+    Some(match dto {
+        DebugOpDto::SetLevel { level } => DebugOp::SetLevel { level: *level },
+        DebugOpDto::AddXp { xp } => DebugOp::AddXp { xp: *xp },
+        DebugOpDto::SetGold { gold } => DebugOp::SetGold { gold: *gold },
+        DebugOpDto::GiveItem {
+            base,
+            ilvl,
+            rarity,
+            equip,
+        } => DebugOp::GiveItem {
+            base: name(base)?,
+            ilvl: ilvl.unwrap_or(1),
+            rarity: rarity.unwrap_or(2),
+            equip: equip.unwrap_or(false),
+        },
+        DebugOpDto::GiveMaterial { material, count } => DebugOp::GiveMaterial {
+            material: name(material)?,
+            count: *count,
+        },
+        DebugOpDto::SetTier { tier } => DebugOp::SetTier { tier: *tier },
+        DebugOpDto::SetKeystone { level } => DebugOp::SetKeystone { level: *level },
+        DebugOpDto::SetFlag { flag, on } => DebugOp::SetFlag {
+            flag: name(flag)?,
+            on: *on,
+        },
+        DebugOpDto::SetQuest { quest, state } => DebugOp::SetQuest {
+            quest: name(quest)?,
+            state: match state.as_str() {
+                "clear" => QuestSet::Clear,
+                "active" => QuestSet::Active,
+                "done" => QuestSet::Done,
+                _ => return None,
+            },
+        },
+        DebugOpDto::CompleteObjective { quest } => DebugOp::CompleteObjective { quest: name(quest)? },
+        DebugOpDto::Teleport { x, z } => DebugOp::Teleport {
+            x: *x as f32,
+            z: *z as f32,
+        },
+        DebugOpDto::Zone { zx, zz, x, z } => DebugOp::Zone {
+            zx: *zx,
+            zz: *zz,
+            x: x.map_or(f32::NAN, |v| v as f32),
+            z: z.map_or(f32::NAN, |v| v as f32),
+        },
+        DebugOpDto::Dungeon => DebugOp::Dungeon,
+        DebugOpDto::ExitZone => DebugOp::ExitZone,
+        DebugOpDto::Spawn {
+            monster,
+            rank,
+            level,
+            count,
+            x,
+            z,
+        } => DebugOp::Spawn {
+            monster: name(monster)?,
+            rank: rank.unwrap_or(0),
+            level: level.unwrap_or(0),
+            count: count.unwrap_or(1),
+            at: match (x, z) {
+                (Some(x), Some(z)) => Some((*x as f32, *z as f32)),
+                _ => None,
+            },
+        },
+        DebugOpDto::ClearCooldowns => DebugOp::ClearCooldowns,
+        DebugOpDto::God { on } => DebugOp::God { on: *on },
+        DebugOpDto::Reset => DebugOp::Reset,
+        DebugOpDto::Warp { ms } => DebugOp::Warp { ms: *ms },
+        DebugOpDto::Heal => DebugOp::Heal,
+    })
+}

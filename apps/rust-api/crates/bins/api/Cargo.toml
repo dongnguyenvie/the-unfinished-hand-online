@@ -7,6 +7,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The debug kit (docs/debug-kit.md): compiled out unless this is on, and off at runtime without DEBUG_TOOLS=1.
+debug-tools = ["rb_app/debug-tools"]
+
 [dependencies]
 rb_app = { path = "../../app" }
 rb_kernel_config = { path = "../../kernel/config" }

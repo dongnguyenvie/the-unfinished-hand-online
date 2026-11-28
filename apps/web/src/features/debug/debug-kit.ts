@@ -1,0 +1,349 @@
+// The debug kit's page side (`docs/debug-kit.md`): `window.__debug` for headless runs and agents, and the F9 overlay.
+// Loaded only through `if (import.meta.env.VITE_DEBUG_TOOLS === '1') await import(...)`, so a build without the flag
+// has none of it. It reads the game; it never changes a rule: moves, targets and casts go out as the same zone actions
+// a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
+import type { Signal } from '@preact/signals';
+
+import { t } from '../../shared/i18n';
+import { hud } from '../world/hud-store';
+import type { Economy, Panel } from '../mmo/economy';
+import type { Endgame } from '../mmo/endgame';
+import type { Social } from '../mmo/social';
+import type { DebugEntity, MmoZoneHandle } from '../mmo/mmo-zone';
+
+/** What the boot shell lends the kit; getters, because the zone and the stores change at every transfer. */
+export interface DebugContext {
+  zone(): MmoZoneHandle | null;
+  economy(): Economy | null;
+  social(): Social | null;
+  endgame(): Endgame | null;
+  zoneKey(): string;
+  zoneName(): string;
+  character(): { id: string; name: string; class: string; realm: number } | null;
+  menu: Signal<boolean>;
+  map: Signal<boolean>;
+  settings: Signal<boolean>;
+}
+
+type Predicate = ((s: Snapshot) => unknown) | string;
+export type Snapshot = Record<string, unknown>;
+
+const ECONOMY_PANELS: readonly Panel[] = ['bag', 'character', 'shop', 'market', 'tier', 'rift', 'ladder'];
+const SOCIAL_PANELS = ['social', 'house', 'pk'] as const;
+const SHELL_PANELS = ['menu', 'map', 'settings'] as const;
+
+export interface DebugApi {
+  /** What the zone shows now: where the hero stands, who is in view, tick, net state. */
+  probe(): Snapshot;
+  /** The HUD, the panels and the stores in one object. */
+  snapshot(): Snapshot;
+  /** Walks to a point (the click-to-move action). */
+  moveTo(x: number, z: number): boolean;
+  /** Targets an entity by wire slot, or by (part of) its name; `nearest` takes the closest monster. */
+  target(who: number | string): DebugEntity | null;
+  /** Presses a hotbar slot (0..5), or the slot whose title contains the text. */
+  cast(skill: number | string): boolean;
+  /** Clicks an NPC by wire slot or by (part of) its name. */
+  talk(npc: number | string): DebugEntity | null;
+  /** Clicks the `index`-th (or text-matching) choice of the open dialogue, if the page has one. */
+  choose(option: number | string): boolean;
+  /** Opens a panel by name; `false` closes them all. */
+  openPanel(name: string | false): boolean;
+  /** Resolves with the snapshot once `predicate` (a function of it, or an expression using `s`) is truthy. */
+  waitFor(predicate: Predicate, timeoutMs?: number): Promise<Snapshot>;
+  /** The canvas and HUD as a PNG data URL of the page area (the game canvas, then the HUD drawn over it by the page). */
+  screenshot(): string;
+  /** Shows or hides the F9 overlay. */
+  overlay(on?: boolean): boolean;
+}
+
+declare global {
+  interface Window {
+    __debug?: DebugApi;
+  }
+}
+
+const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number =>
+  (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+
+export function installDebugKit(ctx: DebugContext): DebugApi {
+  const hooks = () => ctx.zone()?.debug ?? null;
+
+  const find = (who: number | string, kinds?: readonly string[]): DebugEntity | null => {
+    const h = hooks();
+    if (!h) return null;
+    const list = h.entities().filter((e) => !kinds || kinds.includes(e.kind));
+    if (typeof who === 'number') return list.find((e) => e.slot === who) ?? null;
+    const me = h.where();
+    const text = who.toLowerCase();
+    const pool = text === 'nearest' ? list : list.filter((e) => e.name.toLowerCase().includes(text));
+    pool.sort((a, b) => dist2(a, me) - dist2(b, me));
+    return pool[0] ?? null;
+  };
+
+  const panels = (): Record<string, boolean> => {
+    const out: Record<string, boolean> = {};
+    const eco = ctx.economy();
+    for (const p of ECONOMY_PANELS) out[p] = eco?.panel.value === p;
+    const soc = ctx.social();
+    for (const p of SOCIAL_PANELS) out[p] = soc?.panel.value === p;
+    for (const p of SHELL_PANELS) out[p] = ctx[p].value;
+    return out;
+  };
+
+  const snapshot = (): Snapshot => {
+    const eco = ctx.economy();
+    const soc = ctx.social();
+    const end = ctx.endgame();
+    const open = Object.entries(panels())
+      .filter(([, on]) => on)
+      .map(([name]) => name);
+    return {
+      screen: hud.screen.value,
+      character: ctx.character(),
+      zone: { key: ctx.zoneKey(), name: ctx.zoneName() },
+      hud: {
+        name: hud.name.value,
+        level: hud.level.value,
+        gold: hud.gold.value,
+        hp: hud.hp.value,
+        maxHp: hud.maxHp.value,
+        mana: hud.mana.value,
+        maxMana: hud.maxMana.value,
+        xp: hud.xp.value,
+        low: hud.low.value,
+        target: hud.targetName.value
+          ? { name: hud.targetName.value, level: hud.targetLevel.value, hp: hud.targetHp.value }
+          : null,
+        place: hud.place.value,
+        clock: hud.clock.value,
+        toast: hud.toast.value ? { title: hud.toast.value.title, sub: hud.toast.value.sub } : null,
+        slots: hud.slots.value.map((s, i) => ({
+          key: s.key,
+          title: s.title,
+          locked: s.locked,
+          cool: hud.cool[i]?.value ?? 0,
+          count: hud.count[i]?.value ?? -1,
+        })),
+      },
+      panels: open,
+      economy: eco && {
+        gold: eco.gold.value,
+        worldTier: eco.worldTier.value,
+        bag: eco.bag.value.filter(Boolean).length,
+        worn: eco.worn.value.filter(Boolean).length,
+        listings: eco.listings.value.length,
+        mail: eco.mailCount.value,
+        npc: eco.npc.value,
+        role: eco.role.value,
+        busy: eco.busy.value,
+      },
+      social: soc && {
+        party: soc.partyRows.value.length,
+        unread: soc.unread.value,
+        chat: soc.chat.value.slice(-20).map((c) => ({ channel: c.channel, name: c.name, text: c.text })),
+        pk: {
+          mode: soc.pk.mode.value,
+          points: soc.pk.points.value,
+          duelPhase: soc.pk.duelPhase.value,
+          duelName: soc.pk.duelName.value,
+        },
+        duelOffer: soc.duelOffer.value !== null,
+      },
+      endgame: end && {
+        tier: end.tier.value,
+        tierOpen: end.tierOpen.value,
+        keystone: end.keystone.value,
+        riftLevel: end.riftLevel.value,
+        riftPercent: end.riftPercent.value,
+        riftSeconds: end.riftSeconds.value,
+      },
+      probe: hooks()?.probe() ?? null,
+    };
+  };
+
+  const waitFor = (predicate: Predicate, timeoutMs = 10_000): Promise<Snapshot> => {
+    const test: (s: Snapshot) => unknown =
+      typeof predicate === 'string' ? (new Function('s', `return (${predicate});`) as (s: Snapshot) => unknown) : predicate;
+    return new Promise((resolve, reject) => {
+      const t0 = performance.now();
+      const poll = (): void => {
+        let s: Snapshot | null = null;
+        try {
+          s = snapshot();
+          if (test(s)) {
+            resolve(s);
+            return;
+          }
+        } catch {
+          // Not ready yet: the stores may not exist for a moment (a zone transfer).
+        }
+        if (performance.now() - t0 > timeoutMs) {
+          reject(new Error(`waitFor timed out after ${timeoutMs} ms: ${String(predicate)}`));
+          return;
+        }
+        setTimeout(poll, 100);
+      };
+      poll();
+    });
+  };
+
+  const api: DebugApi = {
+    probe: () => hooks()?.probe() ?? {},
+    snapshot,
+    moveTo: (x, z) => {
+      const h = hooks();
+      if (!h) return false;
+      h.moveTo(x, z);
+      return true;
+    },
+    target: (who) => {
+      const e = find(who, who === 'nearest' ? ['monster'] : undefined);
+      if (!e || !hooks()?.target(e.slot, true)) return null;
+      return e;
+    },
+    cast: (skill) => {
+      const z = ctx.zone();
+      if (!z) return false;
+      let i = typeof skill === 'number' ? skill : -1;
+      if (typeof skill === 'string') {
+        const text = skill.toLowerCase();
+        i = hud.slots.value.findIndex((s) => s.title.toLowerCase().includes(text));
+      }
+      if (i < 0 || i > 5) return false;
+      z.useSlot(i);
+      return true;
+    },
+    talk: (npc) => {
+      const e = find(npc, ['npc']);
+      if (!e) return null;
+      hooks()?.touch(e.slot);
+      return e;
+    },
+    choose: (option) => {
+      const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-dialogue-choice], .dialogue-choice'));
+      const hit =
+        typeof option === 'number'
+          ? nodes[option]
+          : nodes.find((n) => (n.textContent ?? '').toLowerCase().includes(option.toLowerCase()));
+      if (!hit) return false;
+      hit.click();
+      return true;
+    },
+    openPanel: (name) => {
+      const eco = ctx.economy();
+      const soc = ctx.social();
+      ctx.menu.value = false;
+      ctx.map.value = false;
+      ctx.settings.value = false;
+      if (name === false) {
+        eco?.close();
+        if (soc) soc.panel.value = '';
+        return true;
+      }
+      if ((ECONOMY_PANELS as readonly string[]).includes(name)) {
+        if (!eco) return false;
+        if (soc) soc.panel.value = '';
+        if (eco.panel.value !== name) eco.toggle(name as Panel);
+        return true;
+      }
+      if ((SOCIAL_PANELS as readonly string[]).includes(name)) {
+        if (!soc) return false;
+        eco?.close();
+        soc.panel.value = name as (typeof SOCIAL_PANELS)[number];
+        return true;
+      }
+      if ((SHELL_PANELS as readonly string[]).includes(name)) {
+        eco?.close();
+        ctx[name as (typeof SHELL_PANELS)[number]].value = true;
+        return true;
+      }
+      return false;
+    },
+    waitFor,
+    screenshot: () => {
+      const canvas = document.getElementById('view') as HTMLCanvasElement | null;
+      return canvas?.toDataURL('image/png') ?? '';
+    },
+    overlay: (on) => setOverlay(ctx, on),
+  };
+  window.__debug = api;
+  window.addEventListener('keydown', onF9);
+  return api;
+
+  function onF9(e: KeyboardEvent): void {
+    if (e.key !== 'F9') return;
+    e.preventDefault();
+    setOverlay(ctx, undefined);
+  }
+}
+
+// ---- The F9 overlay -----------------------------------------------------------------------------------------------
+
+let box: HTMLElement | null = null;
+let timer = 0;
+let frames = 0;
+let fps = 0;
+let rafId = 0;
+
+function setOverlay(ctx: DebugContext, on?: boolean): boolean {
+  const show = on ?? box === null;
+  if (!show) {
+    box?.remove();
+    box = null;
+    window.clearInterval(timer);
+    cancelAnimationFrame(rafId);
+    return false;
+  }
+  if (box) return true;
+  const el = document.createElement('pre');
+  el.id = 'debug-overlay';
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText =
+    'position:fixed;left:8px;top:8px;z-index:9999;margin:0;padding:6px 8px;max-width:46ch;max-height:60vh;' +
+    'overflow:hidden;font:12px/1.35 ui-monospace,Menlo,monospace;color:#d6ffd6;background:rgba(0,0,0,.72);' +
+    'pointer-events:none;white-space:pre-wrap;border-radius:4px';
+  document.body.appendChild(el);
+  box = el;
+  const label = {
+    title: t('dbg.overlay.title'),
+    fps: t('dbg.overlay.fps'),
+    tick: t('dbg.overlay.tick'),
+    zone: t('dbg.overlay.zone'),
+    pos: t('dbg.overlay.pos'),
+    entities: t('dbg.overlay.entities'),
+    target: t('dbg.overlay.target'),
+    net: t('dbg.overlay.net'),
+    hint: t('dbg.overlay.hint'),
+  };
+  let last = performance.now();
+  const count = (): void => {
+    frames += 1;
+    rafId = requestAnimationFrame(count);
+  };
+  rafId = requestAnimationFrame(count);
+  const draw = (): void => {
+    const now = performance.now();
+    fps = Math.round((frames * 1000) / Math.max(1, now - last));
+    frames = 0;
+    last = now;
+    const h = ctx.zone()?.debug;
+    const p = h?.probe() as { x?: number; z?: number; netState?: string; ownId?: number } | undefined;
+    const lines = [
+      `${label.title} · ${label.hint}`,
+      `${label.fps} ${fps}  ${label.tick} ${h?.tick() ?? '-'}  ${label.net} ${p?.netState ?? '-'}`,
+      `${label.zone} ${ctx.zoneKey() || '-'}  (${ctx.zoneName()})`,
+      `${label.pos} ${p?.x?.toFixed(1) ?? '-'}, ${p?.z?.toFixed(1) ?? '-'}  id ${p?.ownId ?? '-'}`,
+      `${label.target} ${h?.targetSlot() ?? -1}`,
+    ];
+    const ents = h?.entities() ?? [];
+    lines.push(`${label.entities} ${ents.length}`);
+    for (const e of ents.slice(0, 24)) {
+      lines.push(`#${e.slot} ${e.kind} ${e.name} ${e.x.toFixed(1)},${e.z.toFixed(1)}`);
+    }
+    el.textContent = lines.join('\n');
+  };
+  draw();
+  timer = window.setInterval(draw, 250);
+  return true;
+}

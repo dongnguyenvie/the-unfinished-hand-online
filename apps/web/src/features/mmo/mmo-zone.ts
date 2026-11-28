@@ -198,15 +198,41 @@ export interface MmoZoneHandle {
   useSlot(i: number): void;
   layout(): void;
   dispose(): void;
-  probe(): object;
-  /** The same as clicking the town folk in slot `slot` (headless runs). */
-  touch(slot: number): void;
-  /** Sends a raw zone action (headless runs). */
-  send(action: ZoneAction): void;
-  /** Walks the hero to (x, z) (headless runs). */
-  moveTo(x: number, z: number): void;
   /** Where the hero stands (world x, z). */
   where(): { x: number; z: number };
+  /** The debug kit's view into the zone (`docs/debug-kit.md`). Only set in a `VITE_DEBUG_TOOLS=1` build. */
+  debug?: ZoneDebugHooks;
+}
+
+/** One entity in view, for the debug overlay and headless runs. */
+export interface DebugEntity {
+  /** The wire id (slot). */
+  slot: number;
+  gen: number;
+  kind: string;
+  name: string;
+  /** NPC def id, or -1. */
+  def: number;
+  /** NPC role, or -1. */
+  role: number;
+  x: number;
+  z: number;
+}
+
+/** What a debug-kit build adds to a zone handle. */
+export interface ZoneDebugHooks {
+  probe(): Record<string, unknown>;
+  /** Sends a raw zone action. */
+  send(action: ZoneAction): void;
+  /** The same as clicking the town folk in `slot`. */
+  touch(slot: number): void;
+  moveTo(x: number, z: number): void;
+  where(): { x: number; z: number };
+  /** Targets the entity in `slot`; false when it is not in view. */
+  target(slot: number, pursue: boolean): boolean;
+  entities(): DebugEntity[];
+  tick(): number;
+  targetSlot(): number;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
@@ -934,10 +960,61 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   layout();
   engine.start();
 
-  return {
+  const makeDebugHooks = (): ZoneDebugHooks => {
+    const entities = (): DebugEntity[] =>
+      activeEntities.map((e) => {
+        const sl = entityToSlot.get(e) ?? -1;
+        const def = e.kind === 'npc' ? (slotDefs[sl] ?? -1) : -1;
+        return {
+          slot: sl,
+          gen: Math.max(0, slotGen[sl] ?? 0),
+          kind: e.kind,
+          name: slotNames[sl] ?? '',
+          def,
+          role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
+          x: e.x,
+          z: e.z,
+        };
+      });
+    return {
+      send: (action) => sendAction(action),
+      touch: (slot) => {
+        sendAction({ kind: 'interact', entity: slot });
+        economy.openNpc(slot);
+      },
+      moveTo: (x, z) => sendAction({ kind: 'moveTo', x, z }),
+      where: () => ({ x: scene.player.x, z: scene.player.z }),
+      target: (slot, pursue) => {
+        if (!slots[slot]) return false;
+        sendAction({ kind: 'target', entity: slot, generation: Math.max(0, slotGen[slot] ?? 0), pursue });
+        return true;
+      },
+      entities,
+      tick: () => currentTick,
+      targetSlot: () => targetSlot,
+      probe: () => ({
+        tier: engine?.tier ?? '',
+        netState,
+        netClose,
+        ownId,
+        tick: currentTick,
+        x: scene.player.x,
+        y: scene.player.y,
+        z: scene.player.z,
+        entities: activeEntities.length,
+        dead,
+        target: targetSlot,
+        mobs: entities().filter((e) => e.kind === 'monster' || e.kind === 'player'),
+        npcs: entities().filter((e) => e.kind === 'npc'),
+      }),
+    };
+  };
+
+  const handle: MmoZoneHandle = {
     respawn: () => sendAction({ kind: 'respawn' }),
     useSlot,
     layout,
+    where: () => ({ x: scene.player.x, z: scene.player.z }),
     dispose: () => {
       observer.disconnect();
       window.removeEventListener('resize', layout);
@@ -954,46 +1031,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       avatarPlates.dispose();
       engine?.dispose();
     },
-    touch: (slot) => {
-      sendAction({ kind: 'interact', entity: slot });
-      economy.openNpc(slot);
-    },
-    send: (action) => sendAction(action),
-    moveTo: (x, z) => sendAction({ kind: 'moveTo', x, z }),
-    where: () => ({ x: scene.player.x, z: scene.player.z }),
-    probe: () => ({
-      tier: engine?.tier ?? '',
-      netState,
-      netClose,
-      ownId,
-      tick: currentTick,
-      x: scene.player.x,
-      y: scene.player.y,
-      z: scene.player.z,
-      entities: activeEntities.length,
-      dead,
-      // Monsters and other players in view, for headless runs: slot, generation, where.
-      mobs: activeEntities
-        .filter((e) => e.kind === 'monster' || e.kind === 'player')
-        .map((e) => {
-          const s = entityToSlot.get(e) ?? -1;
-          return { slot: s, gen: Math.max(0, slotGen[s] ?? 0), kind: e.kind, x: e.x, z: e.z };
-        }),
-      // The town folk in view, for headless runs: where each stands and what it is.
-      npcs: activeEntities
-        .filter((e) => e.kind === 'npc')
-        .map((e) => {
-          const s = entityToSlot.get(e) ?? -1;
-          const def = slotDefs[s] ?? -1;
-          return {
-            slot: s,
-            name: slotNames[s] ?? '',
-            def,
-            role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
-            x: e.x,
-            z: e.z,
-          };
-        }),
-    }),
   };
+  if (import.meta.env.VITE_DEBUG_TOOLS === '1') handle.debug = makeDebugHooks();
+  return handle;
 }

@@ -11,9 +11,9 @@ mod areas;
 mod bounty;
 mod cond;
 mod dialogue;
-mod engine;
+pub(crate) mod engine;
 mod events;
-mod instances;
+pub(crate) mod instances;
 pub mod log;
 mod war;
 

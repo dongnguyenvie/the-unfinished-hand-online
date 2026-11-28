@@ -1,0 +1,494 @@
+//! The debug kit's sim ops (`docs/debug-kit.md`). Compiled only with the cargo feature
+//! `debug-tools`, which no production build enables. A [`DebugOp`] is plain `Copy` data so it
+//! crosses the shard queue like any control message; names are content keys (`"sword"`,
+//! `"first_term_done"`) resolved here against the content the world runs on.
+//!
+//! The ops change what a character owns directly (level, purse, flags, quests, items) and
+//! bypass the rules a played game enforces. They are the e2e runner's way to put a character
+//! in any state in one call, never a game feature.
+
+use rb_sim_content::common::{MonsterRank, Rarity};
+use rb_sim_content::ids::{ItemBaseId, MaterialId, MonsterId};
+
+use crate::rpg::inventory::{add_material, add_to_bag, equip_from_bag};
+use crate::rpg::items::{RollOptions, generate_item};
+use crate::zone::systems::quests::engine;
+use crate::zone::systems::quests::log::{Fill, QuestLog, QuestSlot};
+use crate::zone::systems::{loot, progression, quests, skills, zones};
+use crate::zone::world::ZoneWorld;
+
+/// Longest content key an op carries.
+pub const NAME_LEN: usize = 32;
+
+/// A content key, inline.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DebugName {
+    len: u8,
+    bytes: [u8; NAME_LEN],
+}
+
+impl DebugName {
+    /// `None` when `s` is empty or longer than [`NAME_LEN`].
+    pub fn new(s: &str) -> Option<Self> {
+        let b = s.as_bytes();
+        if b.is_empty() || b.len() > NAME_LEN {
+            return None;
+        }
+        let mut bytes = [0u8; NAME_LEN];
+        bytes[..b.len()].copy_from_slice(b);
+        Some(Self {
+            len: b.len() as u8,
+            bytes,
+        })
+    }
+
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or("")
+    }
+}
+
+/// What `SetQuest` does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum QuestSet {
+    /// Forgets the quest: not taken, not done.
+    Clear,
+    /// Takes it as if from its giver (the giver, level and chain checks of play still apply to
+    /// nothing here, only the slot count).
+    Active,
+    /// Marks it done without its rewards.
+    Done,
+}
+
+/// One debug operation on one character.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum DebugOp {
+    SetLevel {
+        level: u8,
+    },
+    AddXp {
+        xp: u32,
+    },
+    SetGold {
+        gold: u32,
+    },
+    /// An item of `base` into the bag, `rarity` 0..=4 (common … unique); worn at once when
+    /// `equip`.
+    GiveItem {
+        base: DebugName,
+        ilvl: u16,
+        rarity: u8,
+        equip: bool,
+    },
+    GiveMaterial {
+        material: DebugName,
+        count: u32,
+    },
+    /// World tier `tier` (1..=5) chosen and unlocked.
+    SetTier {
+        tier: u8,
+    },
+    SetKeystone {
+        level: u8,
+    },
+    /// A character, account or (zone) world flag.
+    SetFlag {
+        flag: DebugName,
+        on: bool,
+    },
+    SetQuest {
+        quest: DebugName,
+        state: QuestSet,
+    },
+    /// Every objective of the quest's current stage is met.
+    CompleteObjective {
+        quest: DebugName,
+    },
+    /// Within this zone, to the walkable point nearest `(x, z)`.
+    Teleport {
+        x: f32,
+        z: f32,
+    },
+    /// To the overworld zone `(zx, zz)`: the room carries the avatar over.
+    Zone {
+        zx: i8,
+        zz: i8,
+        x: f32,
+        z: f32,
+    },
+    /// Into the dungeon behind the nearest door of this zone.
+    Dungeon,
+    /// Out of a dungeon, back to its door.
+    ExitZone,
+    /// `count` monsters of `monster`, in a ring around `at` (the avatar when `None`).
+    Spawn {
+        monster: DebugName,
+        rank: u8,
+        level: u8,
+        count: u8,
+        at: Option<(f32, f32)>,
+    },
+    ClearCooldowns,
+    God {
+        on: bool,
+    },
+    /// Level 1, empty bags, no quests, no gold, tier I: a new character of the same class.
+    Reset,
+    /// Moves the game clock of this room by `ms` (negative: back). The room applies it.
+    Warp {
+        ms: i64,
+    },
+    /// Heals and revives the avatar where it stands.
+    Heal,
+}
+
+/// What an op did.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DebugOutcome {
+    Done,
+    /// A key matched no content row.
+    Unknown(&'static str),
+    /// The state does not allow it (dead avatar, full bag, no walkable point).
+    Refused(&'static str),
+}
+
+/// Per-world debug state: god mode bits.
+#[derive(Clone, Debug)]
+pub struct DebugState {
+    pub(crate) god: Vec<bool>,
+}
+
+impl DebugState {
+    pub(crate) fn new(avatars: usize) -> Self {
+        Self {
+            god: vec![false; avatars],
+        }
+    }
+}
+
+fn rarity_of(n: u8) -> Rarity {
+    match n {
+        0 => Rarity::Common,
+        1 => Rarity::Magic,
+        2 => Rarity::Rare,
+        3 => Rarity::Legendary,
+        _ => Rarity::Unique,
+    }
+}
+
+fn rank_of(n: u8) -> MonsterRank {
+    match n {
+        0 => MonsterRank::Normal,
+        1 => MonsterRank::Elite,
+        _ => MonsterRank::Boss,
+    }
+}
+
+/// Runs `op` on avatar `a`.
+pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
+    if !w.avatars.used.get(a).copied().unwrap_or(false) {
+        return DebugOutcome::Refused("no such avatar");
+    }
+    match *op {
+        DebugOp::SetLevel { level } => {
+            progression::debug_set_level(w, a, level);
+            DebugOutcome::Done
+        }
+        DebugOp::AddXp { xp } => {
+            progression::grant_xp(w, a, u64::from(xp), 0);
+            DebugOutcome::Done
+        }
+        DebugOp::SetGold { gold } => {
+            w.goods[a].gold = gold;
+            DebugOutcome::Done
+        }
+        DebugOp::GiveItem {
+            base,
+            ilvl,
+            rarity,
+            equip,
+        } => give_item(w, a, base, ilvl, rarity, equip),
+        DebugOp::GiveMaterial { material, count } => {
+            let Some(i) = w.db.materials.find(material.as_str()) else {
+                return DebugOutcome::Unknown("material");
+            };
+            add_material(
+                &mut w.avatars.sheet[a].inventory.materials,
+                MaterialId(i as u16),
+                count,
+            );
+            DebugOutcome::Done
+        }
+        DebugOp::SetTier { tier } => {
+            let tier = tier.clamp(1, 5);
+            let log = &mut w.quests.logs[a];
+            log.world_tier = tier;
+            log.tier_unlocked = log.tier_unlocked.max(tier);
+            log.version = log.version.wrapping_add(1);
+            DebugOutcome::Done
+        }
+        DebugOp::SetKeystone { level } => {
+            let log = &mut w.quests.logs[a];
+            log.keystone = level;
+            log.version = log.version.wrapping_add(1);
+            DebugOutcome::Done
+        }
+        DebugOp::SetFlag { flag, on } => set_flag(w, a, flag, on),
+        DebugOp::SetQuest { quest, state } => set_quest(w, a, quest, state),
+        DebugOp::CompleteObjective { quest } => {
+            let Some(q) = w.db.quests.find(quest.as_str()) else {
+                return DebugOutcome::Unknown("quest");
+            };
+            let Some(s) = w.quests.logs[a].slot_of(q as u16) else {
+                return DebugOutcome::Refused("quest not active");
+            };
+            engine::debug_complete_stage(w, a, s);
+            DebugOutcome::Done
+        }
+        DebugOp::Teleport { x, z } => {
+            if w.gm_teleport(a as u16, x, z) {
+                DebugOutcome::Done
+            } else {
+                DebugOutcome::Refused("no walkable point")
+            }
+        }
+        DebugOp::Zone { zx, zz, x, z } => {
+            if w.avatars.life[a].dead || zones::leaving(w, a) {
+                return DebugOutcome::Refused("dead or leaving");
+            }
+            let entry = if x.is_finite() && z.is_finite() {
+                zones::ZoneEntry::At { x, z }
+            } else {
+                zones::ZoneEntry::Waystone
+            };
+            zones::leave(w, a, zones::ZoneTarget::Overworld { zx, zz }, entry);
+            DebugOutcome::Done
+        }
+        DebugOp::Dungeon => {
+            if w.avatars.life[a].dead || zones::leaving(w, a) {
+                return DebugOutcome::Refused("dead or leaving");
+            }
+            if zones::debug_enter_dungeon(w, a) {
+                DebugOutcome::Done
+            } else {
+                DebugOutcome::Refused("no dungeon door in this zone")
+            }
+        }
+        DebugOp::ExitZone => {
+            if w.avatars.life[a].dead || zones::leaving(w, a) {
+                return DebugOutcome::Refused("dead or leaving");
+            }
+            zones::leave(
+                w,
+                a,
+                zones::ZoneTarget::Exit,
+                zones::ZoneEntry::Door { site: 0 },
+            );
+            DebugOutcome::Done
+        }
+        DebugOp::Spawn {
+            monster,
+            rank,
+            level,
+            count,
+            at,
+        } => spawn(w, a, monster, rank, level, count, at),
+        DebugOp::ClearCooldowns => {
+            skills::debug_clear_cooldowns(w, a);
+            DebugOutcome::Done
+        }
+        DebugOp::God { on } => {
+            if let Some(g) = w.debug.god.get_mut(a) {
+                *g = on;
+            }
+            DebugOutcome::Done
+        }
+        DebugOp::Heal => {
+            let life = &mut w.avatars.life[a];
+            life.dead = false;
+            life.hp = life.max_hp;
+            life.respawn = 0.0;
+            DebugOutcome::Done
+        }
+        DebugOp::Reset => reset(w, a),
+        // The room owns the clock.
+        DebugOp::Warp { .. } => DebugOutcome::Refused("a room op"),
+    }
+}
+
+/// God mode: full life and a standing shield, every tick before the combat step.
+pub(crate) fn tick_god(w: &mut ZoneWorld) {
+    for a in 0..w.debug.god.len() {
+        if !w.debug.god[a] || !w.avatars.used[a] || w.avatars.life[a].dead {
+            continue;
+        }
+        let life = &mut w.avatars.life[a];
+        life.hp = life.max_hp;
+        life.invuln = life.invuln.max(1.0);
+    }
+}
+
+fn give_item(
+    w: &mut ZoneWorld,
+    a: usize,
+    base: DebugName,
+    ilvl: u16,
+    rarity: u8,
+    equip: bool,
+) -> DebugOutcome {
+    let Some(b) = w.db.item_bases.find(base.as_str()) else {
+        return DebugOutcome::Unknown("item base");
+    };
+    let uid = loot::take_uid(w);
+    let class_id = w.avatars.sheet[a].class_id;
+    let item = generate_item(
+        w.db,
+        &mut w.rng_loot,
+        uid,
+        &RollOptions {
+            ilvl: ilvl.max(1),
+            rarity: Some(rarity_of(rarity)),
+            base: Some(ItemBaseId(b as u16)),
+            class_id: Some(class_id),
+            ..RollOptions::default()
+        },
+    );
+    let sheet = &mut w.avatars.sheet[a];
+    let Some(at) = add_to_bag(&mut sheet.inventory.bag, item) else {
+        return DebugOutcome::Refused("bag full");
+    };
+    if equip {
+        let (class, level) = (sheet.class_id, sheet.level);
+        if equip_from_bag(w.db, class, level, &mut sheet.inventory, at, None).is_err() {
+            return DebugOutcome::Refused("cannot equip");
+        }
+    }
+    w.avatars.dirty[a] = true;
+    DebugOutcome::Done
+}
+
+fn set_flag(w: &mut ZoneWorld, a: usize, flag: DebugName, on: bool) -> DebugOutcome {
+    let Some(f) = w.db.flags.find(flag.as_str()) else {
+        return DebugOutcome::Unknown("flag");
+    };
+    let world_scope = w
+        .db
+        .flags
+        .get(f)
+        .is_some_and(|d| d.scope == rb_sim_content::world::FlagScope::World);
+    if world_scope {
+        if on {
+            w.quests.world_flags.set(f);
+        } else {
+            w.quests.world_flags.clear(f);
+        }
+    } else {
+        let log = &mut w.quests.logs[a];
+        if on {
+            log.flags.set(f);
+        } else {
+            log.flags.clear(f);
+        }
+        log.version = log.version.wrapping_add(1);
+    }
+    w.quests.listen_dirty = true;
+    DebugOutcome::Done
+}
+
+fn set_quest(w: &mut ZoneWorld, a: usize, quest: DebugName, state: QuestSet) -> DebugOutcome {
+    let Some(q) = w.db.quests.find(quest.as_str()) else {
+        return DebugOutcome::Unknown("quest");
+    };
+    let q = q as u16;
+    // Whatever it was, it is not taken any more.
+    if let Some(s) = w.quests.logs[a].slot_of(q) {
+        crate::zone::systems::quests::instances::end_slot(w, a, s);
+        w.quests.logs[a].slots[s] = QuestSlot::EMPTY;
+    }
+    {
+        let l = &mut w.quests.logs[a];
+        l.done.clear(usize::from(q));
+        l.failed.clear(usize::from(q));
+        l.version = l.version.wrapping_add(1);
+    }
+    w.quests.listen_dirty = true;
+    match state {
+        QuestSet::Clear => DebugOutcome::Done,
+        QuestSet::Done => {
+            w.quests.logs[a].done.set(usize::from(q));
+            DebugOutcome::Done
+        }
+        QuestSet::Active => match engine::accept(w, a, q, Fill::NONE) {
+            Ok(_) => DebugOutcome::Done,
+            Err(_) => DebugOutcome::Refused("quest refused"),
+        },
+    }
+}
+
+fn spawn(
+    w: &mut ZoneWorld,
+    a: usize,
+    monster: DebugName,
+    rank: u8,
+    level: u8,
+    count: u8,
+    at: Option<(f32, f32)>,
+) -> DebugOutcome {
+    let Some(m) = w.db.monsters.find(monster.as_str()) else {
+        return DebugOutcome::Unknown("monster");
+    };
+    let mv = w.avatars.mv[a];
+    let (cx, cz) = at.unwrap_or((mv.x + 4.0, mv.z));
+    let count = count.clamp(1, 12);
+    let level = if level == 0 {
+        w.avatars.sheet[a].level
+    } else {
+        level
+    };
+    let mut spawned = 0u8;
+    for i in 0..count {
+        // A ring of 2.5 m when more than one.
+        let (dx, dz) = if count == 1 {
+            (0.0, 0.0)
+        } else {
+            let t = f32::from(i) / f32::from(count) * core::f32::consts::TAU;
+            (
+                rb_sim_math::cos(t) * 2.5,
+                rb_sim_math::sin(t) * 2.5,
+            )
+        };
+        if w
+            .spawn_monster(MonsterId(m as u16), rank_of(rank), level, cx + dx, cz + dz)
+            .is_some()
+        {
+            spawned += 1;
+        }
+    }
+    if spawned == 0 {
+        DebugOutcome::Refused("monster table full")
+    } else {
+        DebugOutcome::Done
+    }
+}
+
+/// A new character of the avatar's class: level 1, nothing owned, tier I, no quests.
+fn reset(w: &mut ZoneWorld, a: usize) -> DebugOutcome {
+    let class_id = w.avatars.sheet[a].class_id;
+    let mut rng = rb_sim_rng::Pcg32::new(w.cfg.seed, 0xDEB6);
+    let mut uid = loot::take_uid(w);
+    let fresh = crate::rpg::build::CharacterSheet::new_starter(w.db, class_id, &mut rng, &mut uid);
+    w.next_uid = w.next_uid.max(uid.wrapping_add(1));
+    w.avatars.sheet[a] = fresh;
+    w.avatars.progress[a].xp = 0;
+    w.goods[a].gold = 0;
+    let seed = w.quests.logs[a].seed;
+    let realm = w.quests.logs[a].realm;
+    let mut log = QuestLog::new();
+    log.seed = seed;
+    log.realm = realm;
+    quests::set_log(w, a as u16, &log);
+    w.quests.listen_dirty = true;
+    w.avatars.dirty[a] = true;
+    progression::debug_set_level(w, a, fresh.level);
+    skills::debug_clear_cooldowns(w, a);
+    DebugOutcome::Done
+}

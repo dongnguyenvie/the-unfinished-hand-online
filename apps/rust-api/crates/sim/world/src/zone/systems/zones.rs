@@ -439,6 +439,38 @@ fn door(w: &mut ZoneWorld, a: usize, site: u16) {
     );
 }
 
+/// Debug kit: avatar `a` into the dungeon behind the nearest door of this zone, past the level
+/// and chapter checks. False when the zone has no door.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_enter_dungeon(w: &mut ZoneWorld, a: usize) -> bool {
+    let mv = w.avatars.mv[a];
+    let best = w
+        .terrain
+        .sites()
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.delve.is_some())
+        .min_by(|(_, p), (_, q)| {
+            len2(p.x - mv.x, p.z - mv.z).total_cmp(&len2(q.x - mv.x, q.z - mv.z))
+        })
+        .map(|(i, s)| (i as u16, s.delve.map_or(0, |d| d as u8)));
+    let Some((site, theme)) = best else {
+        return false;
+    };
+    leave(
+        w,
+        a,
+        ZoneTarget::Dungeon {
+            site,
+            theme,
+            raid: false,
+            affixes: 0,
+        },
+        ZoneEntry::Start,
+    );
+    true
+}
+
 fn exit(w: &mut ZoneWorld, a: usize) {
     let points = pvp::points(w, a);
     if w.cfg.jail && points > 0 {
@@ -550,6 +582,7 @@ fn freeze(w: &mut ZoneWorld, a: usize) {
     act.input = Default::default();
     act.target = None;
     act.pursue = false;
+    act.goal = None;
     let life = &mut w.avatars.life[a];
     life.invuln = life.invuln.max(1.0);
 }

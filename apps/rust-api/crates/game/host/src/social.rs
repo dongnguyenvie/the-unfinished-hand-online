@@ -409,6 +409,30 @@ impl SocialHub {
                     );
                 }
             }
+            #[cfg(feature = "debug-tools")]
+            (SocialTopic::Gm(id), SocialEvent::Debug(dto)) => {
+                let Some(c) = id_bytes(id) else { return };
+                let Some(op) = crate::debug::to_op(&dto) else {
+                    tracing::warn!(character = %id, ?dto, "debug op rejected: bad name");
+                    return;
+                };
+                let Some((_, instance, shard)) =
+                    host.zones.leases_of(&c).into_iter().max_by_key(|l| l.0)
+                else {
+                    tracing::warn!(character = %id, ?dto, "debug op dropped: character not online");
+                    return;
+                };
+                tracing::info!(character = %id, ?dto, "debug op delivered");
+                send_ctl(
+                    host,
+                    shard,
+                    instance,
+                    SocialCtl::Debug {
+                        character_id: c,
+                        op,
+                    },
+                );
+            }
             (
                 SocialTopic::Party(_) | SocialTopic::Whisper(_),
                 SocialEvent::Party {

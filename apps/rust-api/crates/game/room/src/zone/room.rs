@@ -194,6 +194,14 @@ pub struct ZoneRoom {
     status: ZoneStatus,
     empty_since: Option<u32>,
     unix_ms: u64,
+    /// Debug kit: ops applied, and what the last one did.
+    #[cfg(feature = "debug-tools")]
+    debug_applied: u64,
+    #[cfg(feature = "debug-tools")]
+    debug_last: Option<rb_sim_world::zone::systems::debug::DebugOutcome>,
+    /// Debug kit: how far the game clock of this room is moved from the wall clock.
+    #[cfg(feature = "debug-tools")]
+    clock_warp_ms: i64,
     kicks: u8,
     /// Say and yell lines for the next publish.
     chats: Vec<LocalChat>,
@@ -301,6 +309,12 @@ impl ZoneRoom {
             status: ZoneStatus::Running,
             empty_since: Some(0),
             unix_ms: 0,
+            #[cfg(feature = "debug-tools")]
+            clock_warp_ms: 0,
+            #[cfg(feature = "debug-tools")]
+            debug_applied: 0,
+            #[cfg(feature = "debug-tools")]
+            debug_last: None,
             kicks: 0,
             chats: Vec::with_capacity(CHATS),
             chat_dropped: 0,
@@ -647,6 +661,17 @@ impl ZoneRoom {
                     self.world.gm_teleport(avatar, x, z);
                 }
             }
+            #[cfg(feature = "debug-tools")]
+            SocialCtl::Debug { character_id, op } => {
+                if let rb_sim_world::zone::systems::debug::DebugOp::Warp { ms } = op {
+                    self.clock_warp_ms = self.clock_warp_ms.saturating_add(ms);
+                    self.debug_applied += 1;
+                } else if let Some(avatar) = self.avatar_of(character_id) {
+                    let out = self.world.debug_apply(avatar, &op);
+                    self.debug_last = Some(out);
+                    self.debug_applied += 1;
+                }
+            }
             SocialCtl::Mail {
                 character_id,
                 ref mail,
@@ -699,6 +724,17 @@ impl ZoneRoom {
     /// Mails the social bus put into a mailbox so far (P21).
     pub fn mail_notices(&self) -> u64 {
         self.mail_notices
+    }
+
+    /// Debug kit: how many ops this room applied, and the outcome of the last avatar op.
+    #[cfg(feature = "debug-tools")]
+    pub fn debug_stats(
+        &self,
+    ) -> (
+        u64,
+        Option<rb_sim_world::zone::systems::debug::DebugOutcome>,
+    ) {
+        (self.debug_applied, self.debug_last)
     }
 
     /// Drains inputs → `ZoneWorld::apply` → `tick` → saves due, grace, empty close. Alloc-free.
@@ -758,6 +794,12 @@ impl ZoneRoom {
     fn run_step(&mut self, t: u32, unix_ms: u64) -> StepReport {
         let mut rep = StepReport::default();
         self.unix_ms = unix_ms;
+        // The shared world clock (M15): world hour, night and the day of daily limits.
+        #[cfg(feature = "debug-tools")]
+        let world_ms = unix_ms.saturating_add_signed(self.clock_warp_ms);
+        #[cfg(not(feature = "debug-tools"))]
+        let world_ms = unix_ms;
+        self.world.set_clock(world_ms);
 
         // 1. Inputs: the frame of tick `t` of each session, and its actions.
         self.cmds.clear();

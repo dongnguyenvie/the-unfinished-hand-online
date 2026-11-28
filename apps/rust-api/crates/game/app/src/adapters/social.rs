@@ -118,6 +118,11 @@ pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
             }
         }
         SocialTopic::Gm(_) => {
+            #[cfg(feature = "debug-tools")]
+            if crate::config::debug_tools_on()
+                && let Ok(c) = serde_json::from_slice::<rb_game_ticket::mmo::DebugCmdDto>(payload) {
+                return SocialEvent::Debug(Box::new(c.debug));
+            }
             serde_json::from_slice::<GmTeleportDto>(payload).map_or(SocialEvent::Other, |t| {
                 SocialEvent::Teleport { x: t.x, z: t.z }
             })

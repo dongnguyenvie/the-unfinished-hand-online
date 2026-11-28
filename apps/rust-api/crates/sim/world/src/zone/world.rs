@@ -396,6 +396,8 @@ pub enum ZoneCommandKind {
     },
     /// Drop the target and the stick.
     Stop,
+    /// Click-to-move: walk to `(x, z)` and stop. Walking by hand cancels it.
+    MoveTo { x: f32, z: f32 },
     /// Ask for a drop (items are taken only on request); invalid ids are ignored.
     PickUp { drop: u32 },
     /// A bag or equipment operation, run by the vendor step of the next tick.
@@ -731,6 +733,9 @@ pub struct ZoneWorld {
     pub(crate) next_uid: u64,
     /// The shared world clock (M15); set by [`ZoneWorld::set_clock`].
     pub(crate) unix_ms: u64,
+    /// God mode bits of the debug kit.
+    #[cfg(feature = "debug-tools")]
+    pub(crate) debug: crate::zone::systems::debug::DebugState,
     pub(crate) skills: Skills,
     /// Direct trade tables (P20).
     pub(crate) trade: trade::TradeState,
@@ -866,6 +871,8 @@ impl ZoneWorld {
             rng_loot: Pcg32::new(cfg.seed, stream::LOOT),
             next_uid: 1,
             unix_ms: 0,
+            #[cfg(feature = "debug-tools")]
+            debug: crate::zone::systems::debug::DebugState::new(na),
             skills,
             trade: trade::TradeState::new(na),
             crafting: CraftState::new(na),
@@ -1380,6 +1387,16 @@ impl ZoneWorld {
         spawner::spawn_group(self, group, x, z, level)
     }
 
+    /// Debug kit: runs `op` on avatar `slot` (`docs/debug-kit.md`).
+    #[cfg(feature = "debug-tools")]
+    pub fn debug_apply(
+        &mut self,
+        slot: u16,
+        op: &crate::zone::systems::debug::DebugOp,
+    ) -> crate::zone::systems::debug::DebugOutcome {
+        crate::zone::systems::debug::apply(self, usize::from(slot), op)
+    }
+
     /// Latches commands. Invalid ones (free slot, dead or leaving avatar, stale target) are
     /// ignored.
     pub fn apply(&mut self, cmds: &[ZoneCommand]) {
@@ -1405,6 +1422,7 @@ impl ZoneWorld {
                         let act = &mut self.avatars.act[i];
                         act.target = Some(t);
                         act.pursue = pursue;
+                        act.goal = None;
                         skills::clear_queue(self, i);
                     }
                     Some(_) => {}
@@ -1415,12 +1433,25 @@ impl ZoneWorld {
                         skills::clear_queue(self, i);
                     }
                 },
+                ZoneCommandKind::MoveTo { x, z } => {
+                    if x.is_finite() && z.is_finite() {
+                        progression::want_stand(self, i);
+                        let act = &mut self.avatars.act[i];
+                        act.input = InputFrame::default();
+                        act.target = None;
+                        act.pursue = false;
+                        act.goal = Some((x, z));
+                        act.goal_stuck = 0.0;
+                        skills::clear_queue(self, i);
+                    }
+                }
                 ZoneCommandKind::Stop => {
                     progression::want_stand(self, i);
                     let act = &mut self.avatars.act[i];
                     act.input = InputFrame::default();
                     act.target = None;
                     act.pursue = false;
+                    act.goal = None;
                     skills::clear_queue(self, i);
                 }
                 // Latched by `vendors::latch`.
@@ -1452,6 +1483,8 @@ impl ZoneWorld {
     /// Runs one tick (§8.3).
     pub fn tick(&mut self) {
         self.events.clear();
+        #[cfg(feature = "debug-tools")]
+        crate::zone::systems::debug::tick_god(self);
         skills::run_actions(self);
         movement::run(self);
         zones::run(self);

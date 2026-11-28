@@ -509,4 +509,13 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'endgame.ladder.empty': 'Chưa có ai trên bảng này.',
   'endgame.boss.warn': 'Trùm thế giới sẽ đến sau {minutes} phút.',
   'endgame.boss.dismiss': 'Đóng cảnh báo',
+  'dbg.overlay.title': 'Gỡ lỗi',
+  'dbg.overlay.fps': 'khung hình/giây',
+  'dbg.overlay.tick': 'nhịp',
+  'dbg.overlay.zone': 'vùng',
+  'dbg.overlay.pos': 'vị trí',
+  'dbg.overlay.entities': 'thực thể',
+  'dbg.overlay.target': 'mục tiêu',
+  'dbg.overlay.net': 'mạng',
+  'dbg.overlay.hint': 'F9 để ẩn',
 };

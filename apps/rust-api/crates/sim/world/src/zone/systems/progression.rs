@@ -308,6 +308,23 @@ fn level_up(w: &mut ZoneWorld, a: usize) {
     );
 }
 
+/// Debug kit: sets avatar `a`'s level directly, with the stat points of that level.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_set_level(w: &mut ZoneWorld, a: usize, level: u8) {
+    let level = level.clamp(1, LEVEL_CAP);
+    let sheet = &mut w.avatars.sheet[a];
+    let (before, after) = (stat_points_earned(sheet.level), stat_points_earned(level));
+    sheet.stat_points = if after >= before {
+        sheet.stat_points.saturating_add(after - before)
+    } else {
+        sheet.stat_points.saturating_sub(before - after)
+    };
+    sheet.level = level;
+    w.avatars.progress[a].xp = 0;
+    combat::recompile(w, a, true);
+    refill(w, a);
+}
+
 /// A level (or mastery level) fills life, and the resource of classes that start full. The dead
 /// stay dead.
 fn refill(w: &mut ZoneWorld, a: usize) {
@@ -742,6 +759,7 @@ pub fn run(w: &mut ZoneWorld) {
             || act.input.move_x != 0.0
             || act.input.move_z != 0.0
             || act.pursue
+            || act.goal.is_some()
             || act.cast.is_some()
             || len2(mv.x - sit.x, mv.z - sit.z) > SIT_DRIFT * SIT_DRIFT;
         if up {

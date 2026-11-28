@@ -5,6 +5,8 @@ pub mod arena;
 pub mod behaviors;
 pub mod combat;
 pub mod crafting;
+#[cfg(feature = "debug-tools")]
+pub mod debug;
 pub mod discover;
 pub mod economy;
 pub mod endgame;

@@ -7,6 +7,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The debug kit's social-bus op (`docs/debug-kit.md`): never in a production build.
+debug-tools = ["rb_game_ticket/debug-tools", "rb_game_room/debug-tools", "rb_sim_world/debug-tools"]
+
 [dependencies]
 rb_sim_netcode = { path = "../../sim/netcode" }
 rb_sim_content = { path = "../../sim/content" }

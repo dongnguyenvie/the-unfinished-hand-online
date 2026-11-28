@@ -489,6 +489,17 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.traps.retain(|t| t.ctx.owner != a);
 }
 
+/// Debug kit: every skill, evade and tonic cooldown of avatar `a` is over, and the tonics are full.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_clear_cooldowns(w: &mut ZoneWorld, a: usize) {
+    let potions = w.avatars.build[a].derived.potion_charges.max(0) as u16;
+    let s = &mut w.skills.avatars[a];
+    s.cooldowns = [0; SKILL_SLOTS];
+    s.evade_cd = 0;
+    s.tonic_cd = 0;
+    s.potions = potions;
+}
+
 /// Avatar `a` fell.
 pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.avatars[a].interrupt();
