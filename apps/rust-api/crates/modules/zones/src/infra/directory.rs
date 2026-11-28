@@ -12,7 +12,8 @@ use rb_game_ticket::directory::{
 };
 use rb_game_ticket::mmo::{
     CHAR_TTL_S, CharacterDto, CharacterSaveDto, KICK_REPLACED, TRANSFER_TTL_S, TransferDto,
-    char_key, hand_key, kick_channel, online_account_key, transfer_key,
+    ZONE_STATE_TTL_S, ZoneStateDto, char_key, hand_key, kick_channel, online_account_key,
+    transfer_key, zone_state_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_pubsub::PubSub;
@@ -161,6 +162,15 @@ impl ZoneDirectory for CacheZoneDirectory {
 
     async fn restore_transfer(&self, token: &str, t: &TransferDto) -> Result<(), AppError> {
         self.put(&transfer_key(token), t, TRANSFER_TTL_S).await
+    }
+
+    async fn put_zone_state(&self, state: &ZoneStateDto) -> Result<(), AppError> {
+        self.put(
+            &zone_state_key(state.realm, &state.zone_key),
+            state,
+            ZONE_STATE_TTL_S,
+        )
+        .await
     }
 }
 

@@ -16,7 +16,7 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    avatar_fair, loot, progression, pvp, skills, specials, stakes, status, vendors,
+    ai, avatar_fair, loot, progression, pvp, skills, specials, stakes, status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -468,9 +468,21 @@ pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
     let info = &w.monsters.info[m];
     let l = &w.monsters.life[m];
     let p = &w.monsters.pos[m];
+    let phase_atk =
+        w.db.monsters
+            .get(info.def.index())
+            .and_then(|d| ai::active_phase(w, m, d))
+            .map_or(1.0, |ph| {
+                ph.atk_mul
+                    * if ph.enrage_s > 0.0 && w.monsters.ai[m].phase_t >= ph.enrage_s {
+                        2.0
+                    } else {
+                        1.0
+                    }
+            });
     Striker {
         slot: m as u16,
-        atk: info.atk,
+        atk: info.atk * phase_atk,
         level: info.level,
         affix_mask: info.affix_mask,
         hp_frac: hp_frac(l.hp, l.max_hp),

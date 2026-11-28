@@ -1,0 +1,463 @@
+[
+  {
+    "id": "unfinished_gallery_i",
+    "kind": "event",
+    "level": 15,
+    "giver": {
+      "event": "unfinished_gallery_i"
+    },
+    "stages": [
+      {
+        "id": "hangers",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "frame_hanger"
+              }
+            },
+            "count": 8
+          }
+        ],
+        "on_enter": [
+          {
+            "take_item": {
+              "item": {
+                "material": "gallery_pass_i"
+              },
+              "count": 1
+            }
+          },
+          {
+            "take_item": {
+              "item": {
+                "material": "gallery_brush"
+              },
+              "count": 99
+            }
+          },
+          {
+            "spawn": {
+              "group": "gallery_hangers",
+              "at": {
+                "area": "gallery_hall"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": {
+          "stage": "shroud"
+        }
+      },
+      {
+        "id": "shroud",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "shroud_of_varnam"
+              }
+            },
+            "count": 1
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "shroud_pack",
+              "at": {
+                "area": "gallery_boss_room"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": {
+          "stage": "brush"
+        }
+      },
+      {
+        "id": "brush",
+        "objectives": [
+          {
+            "kind": {
+              "carry": {
+                "cargo": {
+                  "material": "gallery_brush"
+                },
+                "fragile": false
+              }
+            },
+            "area": "gallery_exit"
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "spill_square_i",
+    "kind": "event",
+    "level": 15,
+    "giver": {
+      "event": "spill_square_i"
+    },
+    "stages": [
+      {
+        "id": "waves",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["square_wave_1", "square_wave_2"]
+              }
+            },
+            "area": "square_arena"
+          }
+        ],
+        "on_enter": [
+          {
+            "take_item": {
+              "item": {
+                "material": "square_ticket_i"
+              },
+              "count": 1
+            }
+          }
+        ],
+        "next": {
+          "stage": "pourer"
+        }
+      },
+      {
+        "id": "pourer",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "the_pourer"
+              }
+            },
+            "count": 1
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "pourer_pack",
+              "at": {
+                "area": "square_arena"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "the_rub_out",
+    "kind": "event",
+    "level": 25,
+    "giver": {
+      "event": "the_rub_out"
+    },
+    "stages": [
+      {
+        "id": "slate",
+        "objectives": [
+          {
+            "kind": "survive",
+            "count": 300,
+            "area": "rub_out_slate"
+          },
+          {
+            "kind": {
+              "kill_player": {
+                "enemy_house": false
+              }
+            },
+            "count": 3
+          }
+        ],
+        "mode": "any",
+        "on_enter": [
+          {
+            "take_item": {
+              "item": {
+                "material": "eraser_stub"
+              },
+              "count": 1
+            }
+          },
+          {
+            "spawn": {
+              "group": "wiper_pack",
+              "at": {
+                "area": "rub_out_slate"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "the_gilding",
+    "kind": "event",
+    "level": 10,
+    "giver": {
+      "event": "the_gilding"
+    },
+    "stages": [
+      {
+        "id": "gilt",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "gilt_kite"
+              }
+            },
+            "count": 3
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "gilding_pack",
+              "at": {
+                "area": "kite_gilt_field"
+              },
+              "visibility": "instance"
+            }
+          },
+          {
+            "spawn": {
+              "group": "gilding_pack",
+              "at": {
+                "area": "lark_gilt_field"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "scraper_sweep",
+    "kind": "event",
+    "level": 15,
+    "giver": {
+      "event": "scraper_sweep"
+    },
+    "stages": [
+      {
+        "id": "sweep",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["scraper_wave_1", "scraper_wave_2"]
+              }
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "spill_night",
+    "kind": "event",
+    "level": 12,
+    "giver": {
+      "event": "spill_night"
+    },
+    "stages": [
+      {
+        "id": "surge",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["spill_wave_2", "pourer_pack"]
+              }
+            },
+            "area": "odette_spill_mouth"
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "spill_alarm"
+          },
+          {
+            "counter_add": {
+              "counter": "open_spills",
+              "n": 5
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "oral_exam",
+    "kind": "event",
+    "level": 10,
+    "giver": {
+      "event": "oral_exam"
+    },
+    "stages": [
+      {
+        "id": "questions",
+        "objectives": [
+          {
+            "kind": {
+              "puzzle": "oral_exam_quiz"
+            },
+            "area": "town_plaza"
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "the_wall_holds",
+    "kind": "event",
+    "level": 20,
+    "giver": {
+      "event": "the_wall_holds"
+    },
+    "stages": [
+      {
+        "id": "gates",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["wall_wave_1", "wall_wave_2"]
+              }
+            },
+            "area": "cinder_wall_gate"
+          }
+        ],
+        "next": {
+          "stage": "colossus"
+        }
+      },
+      {
+        "id": "colossus",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "overdrawn_colossus"
+              }
+            },
+            "area": "cinder_wall_gate"
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "colossus_pack",
+              "at": {
+                "area": "cinder_wall_gate"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "grandmother_blot_event",
+    "kind": "world_boss",
+    "level": 20,
+    "giver": {
+      "event": "grandmother_blot_event"
+    },
+    "stages": [
+      {
+        "id": "mire",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "grandmother_blot"
+              }
+            },
+            "area": "reed_shallows",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "blot_boss_pack",
+              "at": {
+                "area": "reed_shallows"
+              },
+              "visibility": "instance"
+            }
+          },
+          {
+            "play_cue": "inkwell_theme"
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "open_spill",
+    "kind": "event",
+    "level": 12,
+    "giver": {
+      "event": "open_spill"
+    },
+    "stages": [
+      {
+        "id": "close",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["spill_wave_1"]
+              }
+            },
+            "area": "odette_spill_mouth"
+          }
+        ],
+        "on_enter": [
+          {
+            "counter_add": {
+              "counter": "open_spills",
+              "n": 1
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "counter_add": {
+              "counter": "open_spills",
+              "n": -1
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  }
+]

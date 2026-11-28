@@ -73,7 +73,41 @@ pub struct ScoreTier {
     /// Only the best `rank_le` scores of the run (events.md E2: top 1, 3, 5).
     #[serde(default)]
     pub rank_le: Option<u16>,
+    /// Extra fraction of the tier's rewards paid per remaining time fraction on early completion
+    /// (events.md E2: `1 + time_left_mul × remaining_fraction`).
+    #[serde(default)]
+    pub time_left_mul: f32,
     pub rewards: Vec<Reward>,
+}
+
+closed!(
+    /// How a multi-zone event picks where it runs (`all`: every listed zone at once; `by_hour`:
+    /// rotates across listed zones by UTC hour, events.md E6).
+    ZonePick { All, ByHour }
+);
+
+// `closed!` takes no variant attribute, so `#[default]` cannot be derived.
+#[allow(clippy::derivable_impls)]
+impl Default for ZonePick {
+    fn default() -> Self {
+        Self::All
+    }
+}
+
+/// One `(zone, area)` pair of a multi-zone event (events.md E6).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EventPlace {
+    pub zone: ZoneId,
+    pub area: AreaId,
+}
+
+/// An instanced event room (events.md E1: Unfinished Gallery, Spill Square, Rub-Out).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EventInstance {
+    pub theme: u8,
+    pub max_players: u8,
 }
 
 /// A zone-owned event. Its `quest` (giver `event`, kind `event`, `world_boss` or `faction`)
@@ -85,6 +119,18 @@ pub struct EventDef {
     pub key: String,
     pub zone: ZoneId,
     pub area: AreaId,
+    /// Additional `(zone, area)` bindings beyond `(zone, area)` (events.md E6).
+    #[serde(default)]
+    pub zones: Vec<EventPlace>,
+    /// Whether all places run at once (`all`) or one place per UTC hour (`by_hour`).
+    #[serde(default)]
+    pub zone_pick: ZonePick,
+    /// Dedicated event instance settings (`ev:<zx>:<zz>:…`, events.md E1).
+    #[serde(default)]
+    pub instance: Option<EventInstance>,
+    /// Pre-start gate window in seconds before a scheduled start (events.md E8).
+    #[serde(default)]
+    pub gate_s: u32,
     pub schedule: Schedule,
     /// Ends (fails the running phase) after this long.
     pub duration_s: u32,
@@ -102,6 +148,17 @@ pub struct EventDef {
     /// Replayable later as a personal memory (docs/story layer 3).
     #[serde(default)]
     pub memory: bool,
+}
+
+impl EventDef {
+    /// Primary `(zone, area)` followed by `zones`.
+    pub fn places(&self) -> impl Iterator<Item = EventPlace> + '_ {
+        core::iter::once(EventPlace {
+            zone: self.zone,
+            area: self.area,
+        })
+        .chain(self.zones.iter().copied())
+    }
 }
 
 closed!(

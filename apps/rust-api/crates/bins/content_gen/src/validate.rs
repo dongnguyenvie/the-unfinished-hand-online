@@ -6,12 +6,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use rb_sim_content::combat::Effect;
 use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
-use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution};
+use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, QuestId};
 use rb_sim_content::quests::{
     Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
-    MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_ZONE_EVENTS, Next, Objective, QuestDef, QuestKind,
-    Repeat, Reward,
+    MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_WORLD_COUNTERS, MAX_WORLD_FLAGS, MAX_ZONE_EVENTS, Next,
+    Objective, QuestDef, QuestKind, Repeat, Reward,
 };
 use rb_sim_content::world::{
     FlagScope, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
@@ -60,6 +60,8 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     prerequisites(&mut cx);
     dialogues(&mut cx);
     events(&mut cx);
+    monsters(&mut cx);
+    world_state(&mut cx);
     bounties(&mut cx);
     puzzles(&mut cx);
     daily_pools(&mut cx);
@@ -870,12 +872,65 @@ fn events(cx: &mut Ctx) {
                 format!("shares its quest with `{other}`"),
             );
         }
-        if db
-            .areas
-            .get(e.area.index())
-            .is_some_and(|a| a.zone != e.zone)
-        {
-            cx.err(Kind::Event, i, &e.key, "its area is in another zone");
+        let mut seen_zones = BTreeSet::new();
+        for p in e.places() {
+            if !seen_zones.insert(p.zone.index()) {
+                cx.err(Kind::Event, i, &e.key, "lists the same zone twice");
+            }
+            if db
+                .areas
+                .get(p.area.index())
+                .is_some_and(|a| a.zone != p.zone)
+            {
+                cx.err(Kind::Event, i, &e.key, "its area is in another zone");
+            }
+        }
+        if e.zone_pick == ZonePick::ByHour && e.zones.is_empty() {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "`by_hour` needs at least one extra entry in `zones`",
+            );
+        }
+        if let Some(inst) = e.instance {
+            if inst.theme > 1 || !(1..=20).contains(&inst.max_players) {
+                cx.err(
+                    Kind::Event,
+                    i,
+                    &e.key,
+                    "`instance` needs theme 0..=1 and max_players 1..=20",
+                );
+            }
+            let clocked = matches!(
+                e.schedule,
+                Schedule::Every { .. } | Schedule::Daily { .. } | Schedule::Weekly { .. }
+            );
+            if !clocked || !(1..=1800).contains(&e.gate_s) || !e.zones.is_empty() {
+                cx.err(
+                    Kind::Event,
+                    i,
+                    &e.key,
+                    "an instanced event needs an `every`, `daily` or `weekly` schedule, `gate_s` 1..=1800 and one zone",
+                );
+            }
+            // An instance saves no zone state, so a world flag set there would be lost.
+            if e.success_flag.is_some() {
+                cx.err(
+                    Kind::Event,
+                    i,
+                    &e.key,
+                    "an instanced event cannot have a `success_flag`",
+                );
+            }
+        }
+        if e.gate_s > 0 && e.instance.is_none() {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "`gate_s` is only for instanced events",
+            );
         }
         if e.duration_s == 0 || e.tiers.is_empty() {
             cx.err(
@@ -902,6 +957,17 @@ fn events(cx: &mut Ctx) {
         if !e.tiers.windows(2).all(|w| w[0].min <= w[1].min) {
             cx.err(Kind::Event, i, &e.key, "score tiers rise by `min`");
         }
+        if e.tiers
+            .iter()
+            .any(|t| !(0.0..=5.0).contains(&t.time_left_mul))
+        {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "a score tier's `time_left_mul` is 0..=5",
+            );
+        }
         if db
             .quests
             .get(e.quest.index())
@@ -913,6 +979,59 @@ fn events(cx: &mut Ctx) {
                 &e.key,
                 "its quest's giver is `{ \"event\": <this event> }`",
             );
+        }
+    }
+}
+
+/// A zone saves its world flags and counters in a fixed record (§5.4).
+fn world_state(cx: &mut Ctx) {
+    let flags = cx.db.flags.rows().iter();
+    if flags.filter(|f| f.scope == FlagScope::World).count() > MAX_WORLD_FLAGS {
+        cx.errs
+            .push(format!("flags: at most {MAX_WORLD_FLAGS} world flags"));
+    }
+    let counters = cx.db.counters.rows().iter();
+    if counters.filter(|c| c.scope == FlagScope::World).count() > MAX_WORLD_COUNTERS {
+        cx.errs.push(format!(
+            "counters: at most {MAX_WORLD_COUNTERS} world counters"
+        ));
+    }
+}
+
+fn monsters(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, m) in db.monsters.rows().iter().enumerate() {
+        if m.phases.is_empty() {
+            continue;
+        }
+        if m.phases.len() > 4 {
+            cx.err(Kind::Monster, i, &m.key, "at most 4 boss phases");
+        }
+        if !m.phases.windows(2).all(|w| w[0].hp_pct > w[1].hp_pct) {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "boss `phases` descend strictly by `hp_pct`",
+            );
+        }
+        for p in &m.phases {
+            if !(p.hp_pct > 0.0 && p.hp_pct < 1.0)
+                || p.speed_mul <= 0.0
+                || p.atk_mul <= 0.0
+                || p.hazard_r < 0.0
+                || p.hazard_s < 0.0
+                || p.enrage_s < 0.0
+                || (p.hazard_r > 0.0) != (p.hazard_s > 0.0)
+            {
+                cx.err(
+                    Kind::Monster,
+                    i,
+                    &m.key,
+                    "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration",
+                );
+                break;
+            }
         }
     }
 }
@@ -1109,7 +1228,9 @@ fn limits(cx: &mut Ctx) {
     }
     let mut per_zone: BTreeMap<usize, usize> = BTreeMap::new();
     for e in db.events.rows() {
-        *per_zone.entry(e.zone.index()).or_default() += 1;
+        for p in e.places() {
+            *per_zone.entry(p.zone.index()).or_default() += 1;
+        }
     }
     for (z, n) in per_zone {
         if n > MAX_ZONE_EVENTS {

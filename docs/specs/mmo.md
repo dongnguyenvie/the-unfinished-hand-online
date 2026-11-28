@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves) and P27 (PK) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P23 (world events, §12.6c) and P27 (PK) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -482,9 +482,11 @@ demo generator.
 ### 5.4 Persistent zone state
 
 Most of the world is regenerated from the seed. `zone_state` keeps only: territory owner and war score (§15.7),
-world-event progress that spans restarts (§12.6), and GM flags. The zone room loads it from
-`mmo:zone:<zone_key>:state` (written by the API at instance creation from `zone_state`) and saves through the
-queue (`zone.save`, same fencing with an instance epoch).
+world-event progress that spans restarts (§12.6: content world flags and counters, by key), and GM flags. The zone
+room loads it from `mmo:zone:<realm>:<zone_key>:state` (written by the API at instance creation from `zone_state`)
+and saves through the queue (`zones.save`, same fencing with an instance epoch). One instance per
+`(zone_key, realm)` owns it: **channel 1 of world tier 1**. Placing that instance raises the epoch; every other
+channel and tier loads a copy and never writes it. Dungeons, raids and event instances have no zone state.
 
 ---
 
@@ -1099,7 +1101,38 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   `build::content_zone`); `ZoneWorld::set_zone` places that zone's areas, its content NPCs and its events. Zone
   teleports are `ZoneWorld::quest_requests` for P12.
 - Not yet: the quiz picks no questions from a pool (one puzzle row per pool), house wars' per-house scores (P28),
-  event instances (E1), boss phases (P24), PK modes (P27 reads `pk_points` from the log).
+  PK modes (P27 reads `pk_points` from the log).
+
+### 12.6c As built (P23)
+
+- **Multi-zone events (E6).** `EventDef.zones` adds `(zone, area)` places; each zone runs its own run. `zone_pick:
+  all` starts every place, `by_hour` only place `UTC hour mod places` (judged at the scheduled minute). A `spawn`
+  at another zone's area does nothing, so one `on_enter` can list every place's pack.
+- **Event instances (E1, E8).** `EventDef.instance {theme, max_players}` with `gate_s`. The overworld zone has no
+  run, only the gate: during the `gate_s` before a scheduled minute, an avatar in the event's area that passes both
+  `requires` is sent to `ev:<zx>:<zz>:<event>:<minute>:<theme>:<max>` (`zone_instances.kind` 7, no party owner:
+  entrants fill shared channels). It uses a dungeon terrain seeded by the key, and mode 6 up to 5 players, else
+  mode 7 (≤ 20). Only the zone's `site` and `zone` areas exist there (sites map onto dungeon rooms). The one run
+  starts at that minute and lasts `duration_s`; a room built after that stays idle. The ticket and other stage 0
+  `take_item`s are taken from each member **on joining**, not at the gate. Leaving by the entrance goes to the
+  overworld zone's waystone; so does `/enter` for a character saved inside. An instanced event needs a clock
+  schedule, one zone and no `success_flag`.
+- **Scores and results (E2).** `tiers[].time_left_mul` multiplies a successful run's tier rewards by
+  `1 + mul × time left / duration`. A puzzle or defend wave the run solves scores `objective` for every member.
+  A member who reached a tier, or saw the run succeed, counts it for `quests_done`. A lawful PvP kill (§15.3)
+  scores `player_kill`; the instance of an `arena` event is `arena` while its run is on (§15.4), and an event's area
+  policy follows the run's area in each of its zones. `heal` scores nothing: no skill
+  heals another player yet.
+- **Boss phases** (data, `monsters[].phases`, ≤ 4, falling `hp_pct`; boss rank only): each is entered once as
+  health falls to it, may replace the special (one under way is dropped), multiply speed and attack, summon a spawn
+  group or copies, leave a hazard and enrage after `enrage_s` in combat (× 1.5 speed, × 2 attack). An `Enraged`
+  event carries the phase number. A boss that leashes home starts over. A boss without `phases` keeps the single
+  half-health enrage.
+- **Daily and weekly.** Resets are periods, not jobs (P15). P23 saves character counters and titles in
+  `journey`, reads house reputation from `character_houses` into the lease and writes it back in the save's
+  transaction (a rise also adds house cup points), and loads the guild rank.
+- **World state.** At most 64 world flags and 16 world counters (checked by `content_gen`): the record travels in
+  the room's inline effect queue. A change sends `ZoneEffect::ZoneStateSave`, as does closing.
 
 ### 12.7 Content pipeline and validation
 
@@ -1647,7 +1680,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
 | **P21** | Mail and marketplace: sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
 | **P22** | Economy rollup: `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
-| **P23** | World events, dailies/weeklies, co-op and raid quests | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |
+| **P23** | World events, dailies/weeklies, co-op and raid quests (done: §12.6c) | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |
 | **P24** | Endgame I: world tiers (statue, channels per tier, tier loot rules), dungeon keys and key affixes, boss phases as data, world bosses, boss lairs | `zone/systems/{zones,loot}.rs`, `content/{bosses,keys,tiers}.json`, `rb_mod_zones` | P19, P23 | sonnet / high |
 | **P25** | Rifts and ladders: rift instances, timer, progress, guardian, keystones, `rift.result` job, `ladder_entries`, ladder REST | `zone/systems/rift.rs`, `crates/modules/{zones,characters}`, `bins/worker` | P24 | sonnet / high |
 | **P26** | Seasons: realm checks in placement, party, trade and market; seasonal character creation; season journey; `season.merge` job; ladder freeze and rewards by mail | `crates/modules/{characters,zones,social}`, `bins/worker`, content | P21, P25 | opus / high |

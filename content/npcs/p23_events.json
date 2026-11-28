@@ -1,0 +1,30 @@
+[
+  {
+    "id": "clerk_mottram",
+    "role": "quest_giver",
+    "area": "front_hall",
+    "dialogue": "clerk_mottram",
+    "look": "market_clerk"
+  },
+  {
+    "id": "mags_ferrule",
+    "role": "quest_giver",
+    "area": "ink_post",
+    "dialogue": "mags_ferrule",
+    "look": "townsfolk"
+  },
+  {
+    "id": "registrar",
+    "role": "quest_giver",
+    "area": "town_plaza",
+    "dialogue": "registrar",
+    "look": "sage"
+  },
+  {
+    "id": "plumb",
+    "role": "quest_giver",
+    "area": "life_room",
+    "dialogue": "plumb",
+    "look": "warden"
+  }
+]

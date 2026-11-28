@@ -1097,6 +1097,12 @@ impl ZoneWorld {
         spots::set_zone(self, zone);
     }
 
+    /// Configures this world as a dedicated event instance (`ev:<zx>:<zz>:…`, P23): `event`
+    /// runs once, from minute `opens_min` (unix ms / 60 000) of the clock.
+    pub fn set_event_instance(&mut self, event: rb_sim_content::ids::EventId, opens_min: u32) {
+        quests::set_event_instance(self, event, opens_min);
+    }
+
     /// Replaces the quest log of avatar `slot` (a save was loaded).
     pub fn set_quests(&mut self, slot: u16, log: &QuestLog) {
         quests::set_log(self, slot, log);
@@ -1146,6 +1152,22 @@ impl ZoneWorld {
     #[inline]
     pub fn world_flag(&self, flag: u16) -> bool {
         quests::world_flag(self, flag)
+    }
+
+    /// Version counter bumped whenever `world_flags` or `world_counters` changes.
+    #[inline]
+    pub fn world_state_version(&self) -> u32 {
+        self.quests.world_version
+    }
+
+    /// The world flags and counters of this zone, as they are saved (§5.4).
+    pub fn world_state(&self) -> quests::WorldState {
+        quests::world_state(self)
+    }
+
+    /// Restores the saved world state of this zone (`mmo:zone:<realm>:<zone_key>:state`, P23).
+    pub fn set_world_state(&mut self, state: &quests::WorldState) {
+        quests::set_world_state(self, state);
     }
 
     /// Spawns one monster (dungeon rooms, quest spawns, tests).

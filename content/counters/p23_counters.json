@@ -1,0 +1,26 @@
+[
+  {
+    "id": "errand_today",
+    "scope": "character",
+    "reset": "daily",
+    "max": 10
+  },
+  {
+    "id": "errand_week",
+    "scope": "character",
+    "reset": "weekly",
+    "max": 70
+  },
+  {
+    "id": "open_spills",
+    "scope": "world",
+    "reset": "never",
+    "max": 20
+  },
+  {
+    "id": "mottram_kit_today",
+    "scope": "character",
+    "reset": "daily",
+    "max": 1
+  }
+]

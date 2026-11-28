@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::directory::{MatchSpecDto, ZoneInstanceDto};
-use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, TransferDto};
+use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, TransferDto, ZoneStateDto};
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
 use uuid::Uuid;
@@ -74,6 +74,23 @@ pub trait InstanceStore: Send + Sync {
     async fn insert(&self, conn: Conn<'_>, i: &NewInstance<'_>) -> Result<(), DbError>;
     /// Live → closed (its room is gone).
     async fn close(&self, conn: Conn<'_>, id: Uuid) -> Result<(), DbError>;
+    /// Increments the persistent `zone_state` epoch for `(zone_key, realm)` and returns the
+    /// stored state at the new epoch (§5.4, P23).
+    async fn bump_zone_state_epoch(
+        &self,
+        conn: Conn<'_>,
+        zone_key: &str,
+        realm: u16,
+    ) -> Result<ZoneStateDto, DbError>;
+    /// Reads the stored `zone_state` for `(zone_key, realm)` without changing its epoch.
+    async fn load_zone_state(
+        &self,
+        conn: Conn<'_>,
+        zone_key: &str,
+        realm: u16,
+    ) -> Result<Option<ZoneStateDto>, DbError>;
+    /// Writes `state` to `zone_state` when `(epoch, seq)` is newer than the stored row (M7).
+    async fn save_zone_state(&self, conn: Conn<'_>, state: &ZoneStateDto) -> Result<bool, DbError>;
 }
 
 /// The MMO keys of the shared cache (mmo.md §4.3, §6.4).
@@ -109,6 +126,8 @@ pub trait ZoneDirectory: Send + Sync {
     /// Writes the transfer back (TTL [`rb_game_ticket::mmo::TRANSFER_TTL_S`]) after a lease
     /// that can be retried failed.
     async fn restore_transfer(&self, token: &str, t: &TransferDto) -> Result<(), AppError>;
+    /// `mmo:zone:<realm>:<zone_key>:state`: what the game node loads when building the zone room.
+    async fn put_zone_state(&self, state: &ZoneStateDto) -> Result<(), AppError>;
 }
 
 /// A game server that can take one more room.

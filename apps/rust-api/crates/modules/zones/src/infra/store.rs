@@ -2,10 +2,15 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use rb_game_ticket::mmo::ZoneStateDto;
 use rb_kernel_db::{Conn, DbError};
 use uuid::Uuid;
 
 use crate::app::{InstanceRow, InstanceStore, NewInstance};
+
+fn state_scope(zone_key: &str, realm: u16) -> String {
+    format!("{zone_key}@r{realm}")
+}
 
 /// Stateless: the connection comes in as a [`Conn`].
 pub struct PgInstances;
@@ -84,5 +89,81 @@ impl InstanceStore for PgInstances {
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(())
+    }
+
+    async fn bump_zone_state_epoch(
+        &self,
+        conn: Conn<'_>,
+        zone_key: &str,
+        realm: u16,
+    ) -> Result<ZoneStateDto, DbError> {
+        let mut g = conn.acquire().await?;
+        let scope = state_scope(zone_key, realm);
+        let empty = serde_json::json!({});
+        let (val, epoch): (serde_json::Value, i64) = sqlx::query_as(
+            "INSERT INTO zone_state (zone_key, key, value, epoch, seq, updated_at) \
+             VALUES ($1, 'world', $2, 1, 0, now()) \
+             ON CONFLICT (zone_key, key) DO UPDATE \
+             SET epoch = zone_state.epoch + 1, seq = 0, updated_at = now() \
+             RETURNING value, epoch",
+        )
+        .bind(&scope)
+        .bind(empty)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        let mut dto: ZoneStateDto = serde_json::from_value(val).unwrap_or_default();
+        dto.zone_key = zone_key.to_owned();
+        dto.realm = realm;
+        dto.epoch = epoch.max(0) as u64;
+        dto.seq = 0;
+        Ok(dto)
+    }
+
+    async fn load_zone_state(
+        &self,
+        conn: Conn<'_>,
+        zone_key: &str,
+        realm: u16,
+    ) -> Result<Option<ZoneStateDto>, DbError> {
+        let mut g = conn.acquire().await?;
+        let scope = state_scope(zone_key, realm);
+        let row: Option<(serde_json::Value, i64, i64)> = sqlx::query_as(
+            "SELECT value, epoch, seq FROM zone_state WHERE zone_key = $1 AND key = 'world'",
+        )
+        .bind(&scope)
+        .fetch_optional(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(|(val, epoch, seq)| {
+            let mut dto: ZoneStateDto = serde_json::from_value(val).unwrap_or_default();
+            dto.zone_key = zone_key.to_owned();
+            dto.realm = realm;
+            dto.epoch = epoch.max(0) as u64;
+            dto.seq = seq.max(0) as u64;
+            dto
+        }))
+    }
+
+    async fn save_zone_state(&self, conn: Conn<'_>, state: &ZoneStateDto) -> Result<bool, DbError> {
+        let mut g = conn.acquire().await?;
+        let scope = state_scope(&state.zone_key, state.realm);
+        let value = serde_json::to_value(state).unwrap_or_else(|_| serde_json::json!({}));
+        let res = sqlx::query(
+            "INSERT INTO zone_state (zone_key, key, value, epoch, seq, updated_at) \
+             VALUES ($1, 'world', $2, $3, $4, now()) \
+             ON CONFLICT (zone_key, key) DO UPDATE \
+             SET value = EXCLUDED.value, epoch = EXCLUDED.epoch, seq = EXCLUDED.seq, updated_at = now() \
+             WHERE zone_state.epoch < EXCLUDED.epoch \
+                OR (zone_state.epoch = EXCLUDED.epoch AND zone_state.seq < EXCLUDED.seq)",
+        )
+        .bind(&scope)
+        .bind(value)
+        .bind(state.epoch as i64)
+        .bind(state.seq as i64)
+        .execute(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected() > 0)
     }
 }

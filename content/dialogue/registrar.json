@@ -1,0 +1,44 @@
+[
+  {
+    "id": "registrar",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "registrar"
+        },
+        "text": "dlg.registrar.hello",
+        "choices": [
+          {
+            "text": "dlg.registrar.rules",
+            "goto": {
+              "node": "rules"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "rules",
+        "speaker": {
+          "npc": "registrar"
+        },
+        "text": "dlg.registrar.explain",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

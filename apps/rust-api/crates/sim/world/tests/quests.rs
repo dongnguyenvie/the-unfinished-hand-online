@@ -313,6 +313,14 @@ impl H {
         self.w.content()
     }
 
+    /// Event `e`'s run in this zone (the shipped content has events of its own here).
+    fn running(&self, e: EventId) -> bool {
+        self.w
+            .quest_runs()
+            .iter()
+            .any(|r| r.event == e.0 && r.running)
+    }
+
     fn join(&mut self, dx: f32, dz: f32) -> u16 {
         let cid = ClassId(self.db().classes.find("warden").unwrap() as u16);
         let mut rng = Pcg32::new(5, 1);
@@ -1241,6 +1249,10 @@ fn world_event_runs_its_phases_and_pays_by_score_and_rank() {
         key: "t_event".into(),
         zone: lab.zone,
         area: at,
+        zones: Vec::new(),
+        zone_pick: Default::default(),
+        instance: None,
+        gate_s: 0,
         schedule: Schedule::Trigger,
         duration_s: 600,
         quest: q,
@@ -1259,11 +1271,13 @@ fn world_event_runs_its_phases_and_pays_by_score_and_rank() {
             ScoreTier {
                 min: 0,
                 rank_le: None,
+                time_left_mul: 0.0,
                 rewards: vec![Reward::Flag(low)],
             },
             ScoreTier {
                 min: 10,
                 rank_le: Some(1),
+                time_left_mul: 0.0,
                 rewards: vec![Reward::Flag(top)],
             },
         ],
@@ -1292,10 +1306,7 @@ fn world_event_runs_its_phases_and_pays_by_score_and_rank() {
     );
     h.slay(a, m);
     h.seconds(2);
-    assert!(
-        !h.w.quest_runs()[0].running,
-        "the kill's score closed the second phase"
-    );
+    assert!(!h.running(e), "the kill's score closed the second phase");
     assert!(h.w.world_flag(won.0));
     let has = |h: &H, x: u16, f: FlagId| h.log(x).flags.has(f.index());
     assert!(
@@ -1329,6 +1340,10 @@ fn scheduled_event_starts_on_its_minute_and_ends_in_time() {
         key: "t_sched".into(),
         zone: lab.zone,
         area: at,
+        zones: Vec::new(),
+        zone_pick: Default::default(),
+        instance: None,
+        gate_s: 0,
         schedule: Schedule::Every {
             minutes: 2,
             offset: 0,
@@ -1343,6 +1358,7 @@ fn scheduled_event_starts_on_its_minute_and_ends_in_time() {
         tiers: vec![ScoreTier {
             min: 1,
             rank_le: None,
+            time_left_mul: 0.0,
             rewards: vec![Reward::Gold(9)],
         }],
         pvp: None,
@@ -1354,14 +1370,14 @@ fn scheduled_event_starts_on_its_minute_and_ends_in_time() {
     let a = h.join(0.0, 0.0);
     // 01:00 is on a 2-minute boundary: it starts within the first seconds.
     h.seconds(2);
-    assert!(h.w.quest_runs()[0].running);
+    assert!(h.running(e));
     assert!(h.slot(a, q).is_some());
     h.seconds(30);
-    assert!(!h.w.quest_runs()[0].running, "ended by its duration");
+    assert!(!h.running(e), "ended by its duration");
     assert!(h.noted(a, quest_code::FAILED, q));
     // The next start, two minutes on; a boss kill by a member ends it with success.
     h.seconds(90);
-    assert!(h.w.quest_runs()[0].running);
+    assert!(h.running(e));
     h.seconds(1);
     let gold = h.gold(a);
     h.event(QuestEvent {
@@ -1370,7 +1386,7 @@ fn scheduled_event_starts_on_its_minute_and_ends_in_time() {
         ..QuestEvent::new(Ev::Killed, a, monster(db, "inkwell").0)
     });
     h.step(2);
-    assert!(!h.w.quest_runs()[0].running);
+    assert!(!h.running(e));
     assert_eq!(h.gold(a), gold + 9);
 }
 

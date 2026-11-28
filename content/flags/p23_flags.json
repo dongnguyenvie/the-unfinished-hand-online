@@ -1,0 +1,14 @@
+[
+  {
+    "id": "wall_held",
+    "scope": "world"
+  },
+  {
+    "id": "blot_felled",
+    "scope": "world"
+  },
+  {
+    "id": "spill_night_held",
+    "scope": "world"
+  }
+]

@@ -74,12 +74,38 @@ impl SocialMembershipProvider {
             .character_party(reborrow(&mut conn), character_id)
             .await?
             .map(|id| id.hyphenated().to_string());
-        let guild_id = self
+        let (guild_id, guild_rank) = match self
             .store
-            .character_guild(conn, character_id)
+            .character_guild_member(reborrow(&mut conn), character_id)
             .await?
-            .map(|id| id.hyphenated().to_string());
-        Ok(CharacterSocial { party_id, guild_id })
+        {
+            Some((id, rank)) => (Some(id.hyphenated().to_string()), rank.clamp(0, 255) as u8),
+            None => (None, 0),
+        };
+        let reputation = self
+            .store
+            .get_house(conn, character_id)
+            .await?
+            .map_or(0, |h| h.reputation);
+        Ok(CharacterSocial {
+            party_id,
+            guild_id,
+            reputation,
+            guild_rank,
+        })
+    }
+
+    pub async fn set_reputation(
+        &self,
+        tx: &mut rb_kernel_db::Tx<'_>,
+        character_id: Uuid,
+        reputation: i32,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), AppError> {
+        self.store
+            .set_house_reputation(tx, character_id, reputation, now)
+            .await?;
+        Ok(())
     }
 }
 

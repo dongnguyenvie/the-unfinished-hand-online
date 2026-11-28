@@ -1,8 +1,9 @@
 //! `rb_mod_characters` consumes party and guild membership from `rb_mod_social` for zone leases.
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use rb_kernel_core::AppError;
-use rb_kernel_db::Conn;
+use rb_kernel_db::{Conn, Tx};
 use rb_mod_characters::app::SocialMembership;
 use rb_mod_social::SocialMembershipProvider;
 use rb_mod_social::port::CharacterSocial;
@@ -34,5 +35,17 @@ impl SocialMembership for CharactersSocial {
         character_id: Uuid,
     ) -> Result<CharacterSocial, AppError> {
         self.provider.membership(conn, character_id).await
+    }
+
+    async fn set_reputation(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+        reputation: i32,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        self.provider
+            .set_reputation(tx, character_id, reputation, now)
+            .await
     }
 }

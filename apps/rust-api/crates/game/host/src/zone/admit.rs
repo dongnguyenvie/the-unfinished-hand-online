@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use rb_game_net::{Admitted, INPUT_RING, OUTBOX_DEPTH};
 use rb_game_room::RoomKind;
-use rb_game_room::zone::{EntryPoint, ZoneJoin};
+use rb_game_room::zone::{EntryPoint, ZoneJoin, ZoneStateRecord};
 use rb_game_shard::ShardCtl;
 use rb_game_ticket::ZoneClaims;
 use rb_game_ticket::mmo::{CharacterDto, ZoneEntryDto, ZoneKey};
@@ -39,7 +39,7 @@ fn entry_of(here: Option<&str>, dto: &CharacterDto) -> EntryPoint {
         };
     }
     match here.and_then(ZoneKey::parse) {
-        Some(ZoneKey::Dungeon { .. } | ZoneKey::Jail) => EntryPoint::Start,
+        Some(ZoneKey::Dungeon { .. } | ZoneKey::Event { .. } | ZoneKey::Jail) => EntryPoint::Start,
         _ => EntryPoint::Waystone,
     }
 }
@@ -67,6 +67,25 @@ impl HostAdmission {
             RejectCode::Internal
         })?;
         let zone_key = zone.zone_key.clone();
+        let realm = zone.realm;
+        // Only channel 1 of tier 1 writes the zone's state back (`rb_mod_zones` bumps the
+        // epoch for it): epoch 0 marks a read-only copy, as does a failed load.
+        let owns_state = zone.channel == 1 && zone.tier == 1;
+        let mut state = if matches!(ZoneKey::parse(&zone_key), Some(ZoneKey::Overworld { .. })) {
+            match z.handoff.load_zone_state(realm, &zone_key).await {
+                Ok(Some(dto)) => super::quests::zone_state_record(&dto, z.content),
+                Ok(None) => ZoneStateRecord::default(),
+                Err(e) => {
+                    tracing::warn!(error = %e, zone = %zone_key, "zone state load failed");
+                    ZoneStateRecord::default()
+                }
+            }
+        } else {
+            ZoneStateRecord::default()
+        };
+        if !owns_state {
+            state.epoch = 0;
+        }
         let b = ZoneBuild {
             instance: spec.match_id,
             mode,
@@ -74,6 +93,7 @@ impl HostAdmission {
             zone,
             uid_block,
             afk_xp: z.afk_xp,
+            state,
         };
         let clock = h.clock;
         let content = z.content;
@@ -93,7 +113,7 @@ impl HostAdmission {
             return Err(RejectCode::Busy);
         }
         h.zones
-            .opened(spec.match_id, shard, zone_key, u32::from(mode.slots));
+            .opened(spec.match_id, shard, zone_key, realm, u32::from(mode.slots));
         Ok(Route {
             shard,
             timeline,

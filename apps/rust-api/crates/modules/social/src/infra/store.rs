@@ -426,6 +426,19 @@ impl SocialStore for PgStore {
         Ok(row.map(|r| r.0))
     }
 
+    async fn character_guild_member(
+        &self,
+        conn: Conn<'_>,
+        character_id: Uuid,
+    ) -> Result<Option<(Uuid, i16)>, DbError> {
+        let mut g = conn.acquire().await?;
+        sqlx::query_as("SELECT guild_id, rank FROM guild_members WHERE character_id = $1")
+            .bind(character_id)
+            .fetch_optional(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)
+    }
+
     async fn insert_guild(&self, tx: &mut Tx<'_>, g: &GuildRow) -> Result<(), DbError> {
         sqlx::query(
             "INSERT INTO guilds (id, name, name_key, tag, faction, leader, version, created_at) \
@@ -723,6 +736,29 @@ impl SocialStore for PgStore {
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(row.map(Into::into))
+    }
+
+    async fn set_house_reputation(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+        reputation: i32,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE character_houses \
+             SET points = GREATEST(0, points + GREATEST(0, $2 - reputation)::bigint), \
+                 reputation = GREATEST(0, $2), \
+                 updated_at = $3 \
+             WHERE character_id = $1",
+        )
+        .bind(character_id)
+        .bind(reputation)
+        .bind(now)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
     }
 
     async fn house_cup_standings(&self, conn: Conn<'_>) -> Result<Vec<HouseCupRow>, DbError> {

@@ -238,14 +238,11 @@ pub(crate) fn start_for_run(w: &mut ZoneWorld, run: usize, quest: u16, stage: u8
         run: run as u16,
         ..Instance::FREE
     };
-    if init(
-        w,
-        &mut inst,
-        &obj.kind,
-        obj.area.map(|ar| ar.0),
-        d.level,
-        true,
-    ) {
+    let fallback_area = obj.area.map(|ar| ar.0).or_else(|| {
+        let ra = w.quests.runs.get(run)?.area;
+        (ra != NONE).then_some(ra)
+    });
+    if init(w, &mut inst, &obj.kind, fallback_area, d.level, true) {
         w.quests.instances[i] = inst;
     }
 }

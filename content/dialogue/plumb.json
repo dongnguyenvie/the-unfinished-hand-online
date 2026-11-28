@@ -1,0 +1,55 @@
+[
+  {
+    "id": "plumb",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "plumb"
+        },
+        "text": "dlg.plumb.hello",
+        "choices": [
+          {
+            "text": "dlg.plumb.sitting",
+            "show_if": {
+              "quest_state": {
+                "quest": "life_room_sitting",
+                "state": "not_started"
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "life_room_sitting"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.plumb.raid",
+            "show_if": {
+              "quest_state": {
+                "quest": "cellar_raid",
+                "state": "not_started"
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "cellar_raid"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]
