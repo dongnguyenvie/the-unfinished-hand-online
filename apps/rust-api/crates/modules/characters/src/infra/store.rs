@@ -972,4 +972,62 @@ impl CharacterStore for PgStore {
             items,
         })
     }
+
+    async fn get_by_id(&self, conn: Conn<'_>, id: Uuid) -> Result<Option<CharacterRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let sql = format!(
+            "SELECT {CHARACTER_COLUMNS} FROM characters WHERE id = $1 AND deleted_at IS NULL"
+        );
+        let row: Option<CharacterDbRow> = sqlx::query_as(&sql)
+            .bind(id)
+            .fetch_optional(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(row.map(CharacterRow::from))
+    }
+
+    async fn get_by_name_key(
+        &self,
+        conn: Conn<'_>,
+        name_key: &str,
+    ) -> Result<Option<CharacterRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let sql = format!(
+            "SELECT {CHARACTER_COLUMNS} FROM characters WHERE name_key = $1 AND deleted_at IS NULL"
+        );
+        let row: Option<CharacterDbRow> = sqlx::query_as(&sql)
+            .bind(name_key)
+            .fetch_optional(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(row.map(CharacterRow::from))
+    }
+
+    async fn set_faction(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        faction: Option<i16>,
+    ) -> Result<(), DbError> {
+        sqlx::query("UPDATE characters SET faction = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL")
+            .bind(id)
+            .bind(faction)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn deduct_gold(&self, tx: &mut Tx<'_>, id: Uuid, amount: i64) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "UPDATE characters SET gold = gold - $2, updated_at = now() \
+             WHERE id = $1 AND deleted_at IS NULL AND gold >= $2",
+        )
+        .bind(id)
+        .bind(amount)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected() > 0)
+    }
 }

@@ -31,6 +31,7 @@ rb_mod_matchmaking = { path = "../modules/matchmaking" }
 rb_mod_auth = { path = "../modules/auth" }
 rb_mod_admin = { path = "../modules/admin" }
 rb_mod_characters = { path = "../modules/characters" }
+rb_mod_social = { path = "../modules/social" }
 async-trait.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
@@ -38,6 +39,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
+uuid.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]

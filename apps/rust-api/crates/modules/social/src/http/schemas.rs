@@ -1,0 +1,214 @@
+//! Shared OpenAPI response schemas for `rb_mod_social`.
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::app::{
+    CharacterHouseRow, GuildDetails, HouseCupRow, PartyDetails, ReportRow, SanctionRow,
+};
+use crate::domain::{House, RepTier};
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PartyMemberBody {
+    pub character_id: String,
+    pub slot: u8,
+    pub joined_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PartyBody {
+    pub id: String,
+    pub leader: String,
+    pub kind: u8,
+    pub loot_rule: u8,
+    pub version: i32,
+    pub members: Vec<PartyMemberBody>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<PartyDetails> for PartyBody {
+    fn from(d: PartyDetails) -> Self {
+        Self {
+            id: d.party.id.hyphenated().to_string(),
+            leader: d.party.leader.hyphenated().to_string(),
+            kind: d.party.kind as u8,
+            loot_rule: d.party.loot_rule as u8,
+            version: d.party.version,
+            members: d
+                .members
+                .into_iter()
+                .map(|m| PartyMemberBody {
+                    character_id: m.character_id.hyphenated().to_string(),
+                    slot: m.slot as u8,
+                    joined_at: m.joined_at,
+                })
+                .collect(),
+            created_at: d.party.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteCreatedBody {
+    pub invite_id: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GuildMemberBody {
+    pub character_id: String,
+    pub rank: u8,
+    pub joined_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GuildBody {
+    pub id: String,
+    pub name: String,
+    pub tag: String,
+    pub house: Option<String>,
+    pub leader: String,
+    pub version: i32,
+    pub members: Vec<GuildMemberBody>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<GuildDetails> for GuildBody {
+    fn from(d: GuildDetails) -> Self {
+        Self {
+            id: d.guild.id.hyphenated().to_string(),
+            name: d.guild.name,
+            tag: d.guild.tag,
+            house: d
+                .guild
+                .faction
+                .and_then(|f| House::from_u8(f as u8))
+                .map(|h| h.key().to_owned()),
+            leader: d.guild.leader.hyphenated().to_string(),
+            version: d.guild.version,
+            members: d
+                .members
+                .into_iter()
+                .map(|m| GuildMemberBody {
+                    character_id: m.character_id.hyphenated().to_string(),
+                    rank: m.rank as u8,
+                    joined_at: m.joined_at,
+                })
+                .collect(),
+            created_at: d.guild.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterHouseBody {
+    pub character_id: String,
+    pub house: String,
+    pub reputation: i32,
+    pub tier: String,
+    pub points: i64,
+    pub can_change_this_season: bool,
+    pub sorted_at: DateTime<Utc>,
+}
+
+impl CharacterHouseBody {
+    pub fn from_row(r: CharacterHouseRow, current_season: i16) -> Self {
+        let house_key = House::from_u8(r.house as u8)
+            .map(|h| h.key())
+            .unwrap_or("unknown");
+        Self {
+            character_id: r.character_id.hyphenated().to_string(),
+            house: house_key.to_owned(),
+            reputation: r.reputation,
+            tier: RepTier::from_reputation(r.reputation).as_str().to_owned(),
+            points: r.points,
+            can_change_this_season: r.changed_season != Some(current_season),
+            sorted_at: r.sorted_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HouseCupEntryBody {
+    pub house: String,
+    pub points: i64,
+    pub members: i64,
+}
+
+impl From<HouseCupRow> for HouseCupEntryBody {
+    fn from(r: HouseCupRow) -> Self {
+        let house_key = House::from_u8(r.house as u8)
+            .map(|h| h.key())
+            .unwrap_or("unknown");
+        Self {
+            house: house_key.to_owned(),
+            points: r.points,
+            members: r.members,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HouseCupBody {
+    pub standings: Vec<HouseCupEntryBody>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialReportBody {
+    pub id: String,
+    pub reporter: String,
+    pub target_character: String,
+    pub reason: u8,
+    pub chat_ids: Vec<i64>,
+    pub status: u8,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<ReportRow> for SocialReportBody {
+    fn from(r: ReportRow) -> Self {
+        Self {
+            id: r.id.hyphenated().to_string(),
+            reporter: r.reporter.hyphenated().to_string(),
+            target_character: r.target_character.hyphenated().to_string(),
+            reason: r.reason as u8,
+            chat_ids: r.chat_ids,
+            status: r.status as u8,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialSanctionBody {
+    pub id: String,
+    pub user_id: String,
+    pub kind: u8,
+    pub until: Option<DateTime<Utc>>,
+    pub reason: String,
+    pub by_admin: String,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<SanctionRow> for SocialSanctionBody {
+    fn from(r: SanctionRow) -> Self {
+        Self {
+            id: r.id.hyphenated().to_string(),
+            user_id: r.user_id.hyphenated().to_string(),
+            kind: r.kind as u8,
+            until: r.until,
+            reason: r.reason,
+            by_admin: r.by_admin.hyphenated().to_string(),
+            created_at: r.created_at,
+        }
+    }
+}

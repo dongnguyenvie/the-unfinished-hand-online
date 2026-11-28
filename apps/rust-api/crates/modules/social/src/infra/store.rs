@@ -1,0 +1,950 @@
+//! Postgres implementation of [`SocialStore`].
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use rb_kernel_db::{Conn, DbError, Tx};
+use rb_mod_social_port::ChatLogEntry;
+use sqlx::{FromRow, Postgres, QueryBuilder};
+use uuid::Uuid;
+
+use crate::app::{
+    CharacterHouseRow, GuildInviteRow, GuildMemberRow, GuildRow, HouseCupRow, PartyInviteRow,
+    PartyMemberRow, PartyRow, ReportRow, SanctionRow, SocialStore,
+};
+
+pub struct PgStore;
+
+#[derive(FromRow)]
+struct PartyDb {
+    id: Uuid,
+    leader: Uuid,
+    kind: i16,
+    loot_rule: i16,
+    version: i32,
+    created_at: DateTime<Utc>,
+}
+
+impl From<PartyDb> for PartyRow {
+    fn from(r: PartyDb) -> Self {
+        Self {
+            id: r.id,
+            leader: r.leader,
+            kind: r.kind,
+            loot_rule: r.loot_rule,
+            version: r.version,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct PartyMemberDb {
+    party_id: Uuid,
+    character_id: Uuid,
+    slot: i16,
+    joined_at: DateTime<Utc>,
+}
+
+impl From<PartyMemberDb> for PartyMemberRow {
+    fn from(r: PartyMemberDb) -> Self {
+        Self {
+            party_id: r.party_id,
+            character_id: r.character_id,
+            slot: r.slot,
+            joined_at: r.joined_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct PartyInviteDb {
+    id: Uuid,
+    party_id: Uuid,
+    inviter: Uuid,
+    target_character: Uuid,
+    expires_at: DateTime<Utc>,
+    created_at: DateTime<Utc>,
+}
+
+impl From<PartyInviteDb> for PartyInviteRow {
+    fn from(r: PartyInviteDb) -> Self {
+        Self {
+            id: r.id,
+            party_id: r.party_id,
+            inviter: r.inviter,
+            target_character: r.target_character,
+            expires_at: r.expires_at,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct GuildDb {
+    id: Uuid,
+    name: String,
+    name_key: String,
+    tag: String,
+    faction: Option<i16>,
+    leader: Uuid,
+    version: i32,
+    created_at: DateTime<Utc>,
+}
+
+impl From<GuildDb> for GuildRow {
+    fn from(r: GuildDb) -> Self {
+        Self {
+            id: r.id,
+            name: r.name,
+            name_key: r.name_key,
+            tag: r.tag,
+            faction: r.faction,
+            leader: r.leader,
+            version: r.version,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct GuildMemberDb {
+    guild_id: Uuid,
+    character_id: Uuid,
+    rank: i16,
+    joined_at: DateTime<Utc>,
+}
+
+impl From<GuildMemberDb> for GuildMemberRow {
+    fn from(r: GuildMemberDb) -> Self {
+        Self {
+            guild_id: r.guild_id,
+            character_id: r.character_id,
+            rank: r.rank,
+            joined_at: r.joined_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct GuildInviteDb {
+    id: Uuid,
+    guild_id: Uuid,
+    inviter: Uuid,
+    target_character: Uuid,
+    expires_at: DateTime<Utc>,
+    created_at: DateTime<Utc>,
+}
+
+impl From<GuildInviteDb> for GuildInviteRow {
+    fn from(r: GuildInviteDb) -> Self {
+        Self {
+            id: r.id,
+            guild_id: r.guild_id,
+            inviter: r.inviter,
+            target_character: r.target_character,
+            expires_at: r.expires_at,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct CharacterHouseDb {
+    character_id: Uuid,
+    house: i16,
+    reputation: i32,
+    points: i64,
+    changed_season: Option<i16>,
+    sorted_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+}
+
+impl From<CharacterHouseDb> for CharacterHouseRow {
+    fn from(r: CharacterHouseDb) -> Self {
+        Self {
+            character_id: r.character_id,
+            house: r.house,
+            reputation: r.reputation,
+            points: r.points,
+            changed_season: r.changed_season,
+            sorted_at: r.sorted_at,
+            updated_at: r.updated_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct HouseCupDb {
+    house: i16,
+    points: i64,
+    members: i64,
+}
+
+#[derive(FromRow)]
+struct ReportDb {
+    id: Uuid,
+    reporter: Uuid,
+    target_character: Uuid,
+    reason: i16,
+    chat_ids: Vec<i64>,
+    status: i16,
+    created_at: DateTime<Utc>,
+}
+
+impl From<ReportDb> for ReportRow {
+    fn from(r: ReportDb) -> Self {
+        Self {
+            id: r.id,
+            reporter: r.reporter,
+            target_character: r.target_character,
+            reason: r.reason,
+            chat_ids: r.chat_ids,
+            status: r.status,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct SanctionDb {
+    id: Uuid,
+    user_id: Uuid,
+    kind: i16,
+    until: Option<DateTime<Utc>>,
+    reason: String,
+    by_admin: Uuid,
+    created_at: DateTime<Utc>,
+}
+
+impl From<SanctionDb> for SanctionRow {
+    fn from(r: SanctionDb) -> Self {
+        Self {
+            id: r.id,
+            user_id: r.user_id,
+            kind: r.kind,
+            until: r.until,
+            reason: r.reason,
+            by_admin: r.by_admin,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[async_trait]
+impl SocialStore for PgStore {
+    async fn character_party(
+        &self,
+        conn: Conn<'_>,
+        character_id: Uuid,
+    ) -> Result<Option<Uuid>, DbError> {
+        let mut g = conn.acquire().await?;
+        let row: Option<(Uuid,)> =
+            sqlx::query_as("SELECT party_id FROM party_members WHERE character_id = $1")
+                .bind(character_id)
+                .fetch_optional(&mut *g)
+                .await
+                .map_err(DbError::from_sqlx)?;
+        Ok(row.map(|r| r.0))
+    }
+
+    async fn insert_party(&self, tx: &mut Tx<'_>, p: &PartyRow) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO parties (id, leader, kind, loot_rule, version, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(p.id)
+        .bind(p.leader)
+        .bind(p.kind)
+        .bind(p.loot_rule)
+        .bind(p.version)
+        .bind(p.created_at)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn lock_party(
+        &self,
+        tx: &mut Tx<'_>,
+        party_id: Uuid,
+    ) -> Result<Option<PartyRow>, DbError> {
+        let row: Option<PartyDb> = sqlx::query_as(
+            "SELECT id, leader, kind, loot_rule, version, created_at \
+             FROM parties WHERE id = $1 FOR UPDATE",
+        )
+        .bind(party_id)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn get_party(&self, conn: Conn<'_>, party_id: Uuid) -> Result<Option<PartyRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let row: Option<PartyDb> = sqlx::query_as(
+            "SELECT id, leader, kind, loot_rule, version, created_at \
+             FROM parties WHERE id = $1",
+        )
+        .bind(party_id)
+        .fetch_optional(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn list_party_members(
+        &self,
+        conn: Conn<'_>,
+        party_id: Uuid,
+    ) -> Result<Vec<PartyMemberRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<PartyMemberDb> = sqlx::query_as(
+            "SELECT party_id, character_id, slot, joined_at \
+             FROM party_members WHERE party_id = $1 ORDER BY slot ASC, joined_at ASC",
+        )
+        .bind(party_id)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn insert_party_member(
+        &self,
+        tx: &mut Tx<'_>,
+        party_id: Uuid,
+        character_id: Uuid,
+        slot: i16,
+    ) -> Result<(), DbError> {
+        sqlx::query("INSERT INTO party_members (party_id, character_id, slot) VALUES ($1, $2, $3)")
+            .bind(party_id)
+            .bind(character_id)
+            .bind(slot)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn delete_party_member(
+        &self,
+        tx: &mut Tx<'_>,
+        party_id: Uuid,
+        character_id: Uuid,
+    ) -> Result<bool, DbError> {
+        let res =
+            sqlx::query("DELETE FROM party_members WHERE party_id = $1 AND character_id = $2")
+                .bind(party_id)
+                .bind(character_id)
+                .execute(tx.executor())
+                .await
+                .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    async fn update_party(
+        &self,
+        tx: &mut Tx<'_>,
+        party_id: Uuid,
+        leader: Uuid,
+        kind: i16,
+        loot_rule: i16,
+    ) -> Result<i32, DbError> {
+        let row: (i32,) = sqlx::query_as(
+            "UPDATE parties SET leader = $2, kind = $3, loot_rule = $4, version = version + 1 \
+             WHERE id = $1 RETURNING version",
+        )
+        .bind(party_id)
+        .bind(leader)
+        .bind(kind)
+        .bind(loot_rule)
+        .fetch_one(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.0)
+    }
+
+    async fn delete_party(&self, tx: &mut Tx<'_>, party_id: Uuid) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM parties WHERE id = $1")
+            .bind(party_id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn insert_party_invite(
+        &self,
+        tx: &mut Tx<'_>,
+        inv: &PartyInviteRow,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO party_invites (id, party_id, inviter, target_character, expires_at, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(inv.id)
+        .bind(inv.party_id)
+        .bind(inv.inviter)
+        .bind(inv.target_character)
+        .bind(inv.expires_at)
+        .bind(inv.created_at)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn take_party_invite(
+        &self,
+        tx: &mut Tx<'_>,
+        invite_id: Uuid,
+    ) -> Result<Option<PartyInviteRow>, DbError> {
+        let row: Option<PartyInviteDb> = sqlx::query_as(
+            "DELETE FROM party_invites WHERE id = $1 \
+             RETURNING id, party_id, inviter, target_character, expires_at, created_at",
+        )
+        .bind(invite_id)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn character_guild(
+        &self,
+        conn: Conn<'_>,
+        character_id: Uuid,
+    ) -> Result<Option<Uuid>, DbError> {
+        let mut g = conn.acquire().await?;
+        let row: Option<(Uuid,)> =
+            sqlx::query_as("SELECT guild_id FROM guild_members WHERE character_id = $1")
+                .bind(character_id)
+                .fetch_optional(&mut *g)
+                .await
+                .map_err(DbError::from_sqlx)?;
+        Ok(row.map(|r| r.0))
+    }
+
+    async fn insert_guild(&self, tx: &mut Tx<'_>, g: &GuildRow) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO guilds (id, name, name_key, tag, faction, leader, version, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(g.id)
+        .bind(&g.name)
+        .bind(&g.name_key)
+        .bind(&g.tag)
+        .bind(g.faction)
+        .bind(g.leader)
+        .bind(g.version)
+        .bind(g.created_at)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn lock_guild(
+        &self,
+        tx: &mut Tx<'_>,
+        guild_id: Uuid,
+    ) -> Result<Option<GuildRow>, DbError> {
+        let row: Option<GuildDb> = sqlx::query_as(
+            "SELECT id, name, name_key, tag, faction, leader, version, created_at \
+             FROM guilds WHERE id = $1 FOR UPDATE",
+        )
+        .bind(guild_id)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn get_guild(&self, conn: Conn<'_>, guild_id: Uuid) -> Result<Option<GuildRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let row: Option<GuildDb> = sqlx::query_as(
+            "SELECT id, name, name_key, tag, faction, leader, version, created_at \
+             FROM guilds WHERE id = $1",
+        )
+        .bind(guild_id)
+        .fetch_optional(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn list_guild_members(
+        &self,
+        conn: Conn<'_>,
+        guild_id: Uuid,
+    ) -> Result<Vec<GuildMemberRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<GuildMemberDb> = sqlx::query_as(
+            "SELECT guild_id, character_id, rank, joined_at \
+             FROM guild_members WHERE guild_id = $1 ORDER BY rank ASC, joined_at ASC",
+        )
+        .bind(guild_id)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn insert_guild_member(
+        &self,
+        tx: &mut Tx<'_>,
+        guild_id: Uuid,
+        character_id: Uuid,
+        rank: i16,
+    ) -> Result<(), DbError> {
+        sqlx::query("INSERT INTO guild_members (guild_id, character_id, rank) VALUES ($1, $2, $3)")
+            .bind(guild_id)
+            .bind(character_id)
+            .bind(rank)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn delete_guild_member(
+        &self,
+        tx: &mut Tx<'_>,
+        guild_id: Uuid,
+        character_id: Uuid,
+    ) -> Result<bool, DbError> {
+        let res =
+            sqlx::query("DELETE FROM guild_members WHERE guild_id = $1 AND character_id = $2")
+                .bind(guild_id)
+                .bind(character_id)
+                .execute(tx.executor())
+                .await
+                .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    async fn update_guild_member_rank(
+        &self,
+        tx: &mut Tx<'_>,
+        guild_id: Uuid,
+        character_id: Uuid,
+        rank: i16,
+    ) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "UPDATE guild_members SET rank = $3 WHERE guild_id = $1 AND character_id = $2",
+        )
+        .bind(guild_id)
+        .bind(character_id)
+        .bind(rank)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    async fn update_guild(
+        &self,
+        tx: &mut Tx<'_>,
+        guild_id: Uuid,
+        leader: Uuid,
+        faction: Option<i16>,
+    ) -> Result<i32, DbError> {
+        let row: (i32,) = sqlx::query_as(
+            "UPDATE guilds SET leader = $2, faction = $3, version = version + 1 \
+             WHERE id = $1 RETURNING version",
+        )
+        .bind(guild_id)
+        .bind(leader)
+        .bind(faction)
+        .fetch_one(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.0)
+    }
+
+    async fn delete_guild(&self, tx: &mut Tx<'_>, guild_id: Uuid) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM guilds WHERE id = $1")
+            .bind(guild_id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn insert_guild_invite(
+        &self,
+        tx: &mut Tx<'_>,
+        inv: &GuildInviteRow,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO guild_invites (id, guild_id, inviter, target_character, expires_at, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(inv.id)
+        .bind(inv.guild_id)
+        .bind(inv.inviter)
+        .bind(inv.target_character)
+        .bind(inv.expires_at)
+        .bind(inv.created_at)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn take_guild_invite(
+        &self,
+        tx: &mut Tx<'_>,
+        invite_id: Uuid,
+    ) -> Result<Option<GuildInviteRow>, DbError> {
+        let row: Option<GuildInviteDb> = sqlx::query_as(
+            "DELETE FROM guild_invites WHERE id = $1 \
+             RETURNING id, guild_id, inviter, target_character, expires_at, created_at",
+        )
+        .bind(invite_id)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn current_season(&self, conn: Conn<'_>, now: DateTime<Utc>) -> Result<i16, DbError> {
+        let mut g = conn.acquire().await?;
+        let row: Option<(i16,)> = sqlx::query_as(
+            "SELECT id FROM seasons WHERE starts_at <= $1 AND ends_at > $1 ORDER BY id DESC LIMIT 1",
+        )
+        .bind(now)
+        .fetch_optional(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(|r| r.0).unwrap_or(0))
+    }
+
+    async fn get_house(
+        &self,
+        conn: Conn<'_>,
+        character_id: Uuid,
+    ) -> Result<Option<CharacterHouseRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let row: Option<CharacterHouseDb> = sqlx::query_as(
+            "SELECT character_id, house, reputation, points, changed_season, sorted_at, updated_at \
+             FROM character_houses WHERE character_id = $1",
+        )
+        .bind(character_id)
+        .fetch_optional(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn lock_house(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+    ) -> Result<Option<CharacterHouseRow>, DbError> {
+        let row: Option<CharacterHouseDb> = sqlx::query_as(
+            "SELECT character_id, house, reputation, points, changed_season, sorted_at, updated_at \
+             FROM character_houses WHERE character_id = $1 FOR UPDATE",
+        )
+        .bind(character_id)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn insert_house(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+        house: i16,
+        now: DateTime<Utc>,
+    ) -> Result<CharacterHouseRow, DbError> {
+        let row: CharacterHouseDb = sqlx::query_as(
+            "INSERT INTO character_houses (character_id, house, sorted_at, updated_at) \
+             VALUES ($1, $2, $3, $3) \
+             RETURNING character_id, house, reputation, points, changed_season, sorted_at, updated_at",
+        )
+        .bind(character_id)
+        .bind(house)
+        .bind(now)
+        .fetch_one(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.into())
+    }
+
+    async fn change_house(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+        house: i16,
+        season: i16,
+        now: DateTime<Utc>,
+    ) -> Result<CharacterHouseRow, DbError> {
+        let row: CharacterHouseDb = sqlx::query_as(
+            "UPDATE character_houses \
+             SET house = $2, reputation = 0, changed_season = $3, updated_at = $4 \
+             WHERE character_id = $1 \
+             RETURNING character_id, house, reputation, points, changed_season, sorted_at, updated_at",
+        )
+        .bind(character_id)
+        .bind(house)
+        .bind(season)
+        .bind(now)
+        .fetch_one(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.into())
+    }
+
+    async fn add_house_reputation(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+        rep_delta: i32,
+        points_delta: i64,
+        now: DateTime<Utc>,
+    ) -> Result<Option<CharacterHouseRow>, DbError> {
+        let row: Option<CharacterHouseDb> = sqlx::query_as(
+            "UPDATE character_houses \
+             SET reputation = GREATEST(0, reputation + $2), \
+                 points = GREATEST(0, points + $3), \
+                 updated_at = $4 \
+             WHERE character_id = $1 \
+             RETURNING character_id, house, reputation, points, changed_season, sorted_at, updated_at",
+        )
+        .bind(character_id)
+        .bind(rep_delta)
+        .bind(points_delta)
+        .bind(now)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn house_cup_standings(&self, conn: Conn<'_>) -> Result<Vec<HouseCupRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<HouseCupDb> = sqlx::query_as(
+            "SELECT house, COALESCE(SUM(points), 0)::bigint AS points, COUNT(*)::bigint AS members \
+             FROM character_houses GROUP BY house ORDER BY points DESC, house ASC",
+        )
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| HouseCupRow {
+                house: r.house,
+                points: r.points,
+                members: r.members,
+            })
+            .collect())
+    }
+
+    async fn insert_report(&self, tx: &mut Tx<'_>, r: &ReportRow) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO social_reports (id, reporter, target_character, reason, chat_ids, status, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(r.id)
+        .bind(r.reporter)
+        .bind(r.target_character)
+        .bind(r.reason)
+        .bind(&r.chat_ids)
+        .bind(r.status)
+        .bind(r.created_at)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn list_reports(
+        &self,
+        conn: Conn<'_>,
+        status: Option<i16>,
+        limit: i64,
+    ) -> Result<Vec<ReportRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<ReportDb> = match status {
+            Some(st) => sqlx::query_as(
+                "SELECT id, reporter, target_character, reason, chat_ids, status, created_at \
+                     FROM social_reports WHERE status = $1 ORDER BY created_at DESC LIMIT $2",
+            )
+            .bind(st)
+            .bind(limit)
+            .fetch_all(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?,
+            None => sqlx::query_as(
+                "SELECT id, reporter, target_character, reason, chat_ids, status, created_at \
+                     FROM social_reports ORDER BY created_at DESC LIMIT $1",
+            )
+            .bind(limit)
+            .fetch_all(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?,
+        };
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn resolve_report(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        status: i16,
+    ) -> Result<Option<ReportRow>, DbError> {
+        let row: Option<ReportDb> = sqlx::query_as(
+            "UPDATE social_reports SET status = $2 WHERE id = $1 \
+             RETURNING id, reporter, target_character, reason, chat_ids, status, created_at",
+        )
+        .bind(id)
+        .bind(status)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn insert_sanction(&self, tx: &mut Tx<'_>, s: &SanctionRow) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO social_sanctions (id, user_id, kind, until, reason, by_admin, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(s.id)
+        .bind(s.user_id)
+        .bind(s.kind)
+        .bind(s.until)
+        .bind(&s.reason)
+        .bind(s.by_admin)
+        .bind(s.created_at)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn list_sanctions(
+        &self,
+        conn: Conn<'_>,
+        user_id: Option<Uuid>,
+        limit: i64,
+    ) -> Result<Vec<SanctionRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<SanctionDb> = match user_id {
+            Some(uid) => sqlx::query_as(
+                "SELECT id, user_id, kind, until, reason, by_admin, created_at \
+                     FROM social_sanctions WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
+            )
+            .bind(uid)
+            .bind(limit)
+            .fetch_all(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?,
+            None => sqlx::query_as(
+                "SELECT id, user_id, kind, until, reason, by_admin, created_at \
+                     FROM social_sanctions ORDER BY created_at DESC LIMIT $1",
+            )
+            .bind(limit)
+            .fetch_all(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?,
+        };
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn delete_sanction(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+    ) -> Result<Option<SanctionRow>, DbError> {
+        let row: Option<SanctionDb> = sqlx::query_as(
+            "DELETE FROM social_sanctions WHERE id = $1 \
+             RETURNING id, user_id, kind, until, reason, by_admin, created_at",
+        )
+        .bind(id)
+        .fetch_optional(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn insert_chat_batch(
+        &self,
+        tx: &mut Tx<'_>,
+        entries: &[ChatLogEntry],
+    ) -> Result<u64, DbError> {
+        if entries.is_empty() {
+            return Ok(0);
+        }
+        let mut qb: QueryBuilder<Postgres> =
+            QueryBuilder::new("INSERT INTO chat_log (channel, scope, from_character, text, at) ");
+        let mut count = 0u64;
+        qb.push_values(
+            entries
+                .iter()
+                .filter_map(|e| Uuid::parse_str(&e.from_character).ok().map(|cid| (e, cid))),
+            |mut b, (e, cid)| {
+                count += 1;
+                b.push_bind(i16::from(e.channel))
+                    .push_bind(&e.scope)
+                    .push_bind(cid)
+                    .push_bind(&e.text)
+                    .push_bind(e.at);
+            },
+        );
+        if count == 0 {
+            return Ok(0);
+        }
+        let res = qb
+            .build()
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected())
+    }
+
+    async fn prune_chat_log(&self, tx: &mut Tx<'_>, cutoff: DateTime<Utc>) -> Result<u64, DbError> {
+        let res = sqlx::query("DELETE FROM chat_log WHERE at < $1")
+            .bind(cutoff)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected())
+    }
+
+    async fn purge_character_social(
+        &self,
+        tx: &mut Tx<'_>,
+        character_id: Uuid,
+    ) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM party_invites WHERE inviter = $1 OR target_character = $1")
+            .bind(character_id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        sqlx::query("DELETE FROM guild_invites WHERE inviter = $1 OR target_character = $1")
+            .bind(character_id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        sqlx::query("DELETE FROM character_houses WHERE character_id = $1")
+            .bind(character_id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn purge_user_social(&self, tx: &mut Tx<'_>, user_id: Uuid) -> Result<u64, DbError> {
+        let res = sqlx::query("DELETE FROM social_sanctions WHERE user_id = $1")
+            .bind(user_id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected())
+    }
+}

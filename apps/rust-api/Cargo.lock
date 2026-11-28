@@ -3512,6 +3512,7 @@ dependencies = [
  "rb_mod_auth",
  "rb_mod_characters",
  "rb_mod_matchmaking",
+ "rb_mod_social",
  "rb_mod_users",
  "serde_json",
  "sqlx",
@@ -3521,6 +3522,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]
@@ -4111,6 +4113,7 @@ dependencies = [
  "rb_kernel_platform",
  "rb_kernel_testkit",
  "rb_mod_characters_port",
+ "rb_mod_social_port",
  "rb_mod_users_port",
  "serde",
  "serde_json",
@@ -4154,6 +4157,43 @@ dependencies = [
  "tracing",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "rb_mod_social"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "rb_infra_cache",
+ "rb_infra_events",
+ "rb_infra_pubsub",
+ "rb_infra_queue",
+ "rb_kernel_core",
+ "rb_kernel_db",
+ "rb_kernel_http",
+ "rb_kernel_platform",
+ "rb_kernel_testkit",
+ "rb_mod_characters_port",
+ "rb_mod_social_port",
+ "rb_mod_users_port",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "unicode-normalization",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "rb_mod_social_port"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "serde",
 ]
 
 [[package]]

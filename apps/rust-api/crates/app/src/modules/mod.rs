@@ -18,6 +18,7 @@ mod appconfig;
 mod auth;
 mod characters;
 mod matchmaking;
+mod social;
 mod users;
 
 pub(crate) use users::consumers as users_consumers;
@@ -32,6 +33,7 @@ pub fn build(deps: &Deps) -> Result<Vec<Box<dyn Module>>, AppRunError> {
         admin::module(deps)?,
         matchmaking::module(deps),
         characters::module(deps),
+        social::module(deps),
     ])
 }
 
