@@ -171,7 +171,9 @@ monster_atk?, level_floor?, elite_chance?, elite_affix_mul?, boss_phase?, drops?
   level); `hall_pack`, `elite_chance`, `elite_points` and `need_share` (the progress bar); `gain` (`[{left_s,
 levels}]`, ascending from `left_s` 0: the keystone levels a clear in time gives); `key_material` (what opens a
   normal rift), `key_elite` and `key_boss` (its drop chances on `unlock_tier` and above); and `rewards` `{gold,
-gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_per_level}`. A rift's guardian is
+gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_per_level}`; `affix_levels`
+  (ascending keystone levels, at most 3: a keystone rift of at least the n-th one runs n `keys.json` affixes, picked
+  from its key). A rift's guardian is
   the boss of its theme's delve roster. World tiers II and III also need the flags `chapter_3` and `chapter_5`
   (`tiers.json`), which the capstone quests `m6_09_not_him` and `m8_02_the_gutter` set.
 
