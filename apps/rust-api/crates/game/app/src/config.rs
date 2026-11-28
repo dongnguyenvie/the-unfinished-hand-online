@@ -59,6 +59,15 @@ pub fn debug_tools_on() -> bool {
     })
 }
 
+/// `GAME_DEBUG_ZONE_SOFT_CAP` (debug kit only): the soft cap overworld zone instances report, for
+/// the zone load test (mmo.md T2). Unset, empty or unparsable keeps the two-thirds rule.
+#[cfg(feature = "debug-tools")]
+pub fn debug_zone_soft_cap() -> Option<u32> {
+    var("DEBUG_ZONE_SOFT_CAP")
+        .and_then(|v| v.trim().parse().ok())
+        .filter(|c| *c > 0)
+}
+
 /// Key ids reserved for the load bot (250–255).
 pub const LOADBOT_KIDS: core::ops::RangeInclusive<u8> = 250..=255;
 

@@ -1,0 +1,957 @@
+{
+  "label": "t2-400x4",
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memGb": 16,
+    "os": "Darwin 25.1.0",
+    "platform": "darwin"
+  },
+  "env": {
+    "TRUST_PROXY_HOPS": "1",
+    "GAME_DEBUG_ZONE_SOFT_CAP": "100",
+    "LOG_LEVEL": "warn",
+    "GAME_SPIN_US": "6000"
+  },
+  "botArgs": [
+    "--bots",
+    "400",
+    "--zones",
+    "0:0,0:-1,1:0,-1:0",
+    "--duration",
+    "120s",
+    "--warmup",
+    "15s"
+  ],
+  "measuredS": 120,
+  "loadbot": {
+    "actions": {
+      "casts": 19740,
+      "invalid": 717,
+      "ok": 37534,
+      "rate_limited": 0,
+      "sent": 38287,
+      "spawn_requests": 20,
+      "unsupported": 0
+    },
+    "away": "0:-1",
+    "bots": 400,
+    "chat": {
+      "received": 44560,
+      "sent": 1581
+    },
+    "client": {
+      "corrections": 306434,
+      "decode_errors": 0,
+      "max_entities_in_view": 208,
+      "resyncs": 0
+    },
+    "debug_ops": {
+      "errors": 0,
+      "sent": 1244
+    },
+    "delta_gap_ms": {
+      "count": 959860,
+      "max": 223.23,
+      "p50": 50.18,
+      "p90": 50.18,
+      "p99": 51.97
+    },
+    "disconnects": {},
+    "errors": {},
+    "failed": 0,
+    "instances": 8,
+    "lost_in_setup": 0,
+    "market": {
+      "browses": 44,
+      "ok": 68,
+      "refused": 0,
+      "sent": 68
+    },
+    "measured_s": 120,
+    "per_client": {
+      "deltas_s": 20,
+      "down_bytes_per_delta": 552,
+      "down_bytes_s": 11030,
+      "down_msgs_s": 59.2,
+      "up_bytes_s": 386
+    },
+    "ready": 400,
+    "reentered": 0,
+    "roles": {
+      "-1:0": {
+        "bots": 100,
+        "buy": 0,
+        "fight": 45,
+        "sell": 0,
+        "transfer": 10,
+        "wander": 45
+      },
+      "0:-1": {
+        "bots": 100,
+        "buy": 0,
+        "fight": 55,
+        "sell": 0,
+        "transfer": 0,
+        "wander": 45
+      },
+      "0:0": {
+        "bots": 100,
+        "buy": 5,
+        "fight": 40,
+        "sell": 5,
+        "transfer": 10,
+        "wander": 40
+      },
+      "1:0": {
+        "bots": 100,
+        "buy": 0,
+        "fight": 45,
+        "sell": 0,
+        "transfer": 10,
+        "wander": 45
+      }
+    },
+    "rtt_ms": {
+      "count": 189403,
+      "max": 333.82,
+      "p50": 0.07,
+      "p90": 0.13,
+      "p99": 0.19
+    },
+    "scenario": "zone",
+    "setup_s": 51.6,
+    "setup_worst_ms": {
+      "enter_rest": 282,
+      "enter_to_welcome": 1108,
+      "sign_in": 2054
+    },
+    "total": {
+      "down_bytes_s": 4412124,
+      "up_bytes_s": 154414
+    },
+    "transfer_ms": {
+      "count": 60,
+      "max": 185.34,
+      "p50": 61.95,
+      "p90": 75.78,
+      "p99": 185.34
+    },
+    "transfers": {
+      "done": 377,
+      "failed": 0,
+      "measured": 60
+    },
+    "zones": [
+      "0:0",
+      "0:-1",
+      "1:0",
+      "-1:0"
+    ]
+  },
+  "game": {
+    "quantiles": {
+      "game_room_step_us{shard=\"0\",kind=\"zone\",quantile=\"0.5\"}": {
+        "median": 74,
+        "max": 94,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"0\",kind=\"zone\",quantile=\"0.99\"}": {
+        "median": 97,
+        "max": 187,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"1\",kind=\"zone\",quantile=\"0.5\"}": {
+        "median": 85,
+        "max": 104,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"1\",kind=\"zone\",quantile=\"0.99\"}": {
+        "median": 124,
+        "max": 390,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"2\",kind=\"zone\",quantile=\"0.5\"}": {
+        "median": 49,
+        "max": 66,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"2\",kind=\"zone\",quantile=\"0.99\"}": {
+        "median": 67,
+        "max": 129,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"3\",kind=\"zone\",quantile=\"0.5\"}": {
+        "median": 32,
+        "max": 46,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"3\",kind=\"zone\",quantile=\"0.99\"}": {
+        "median": 44,
+        "max": 118,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"4\",kind=\"zone\",quantile=\"0.5\"}": {
+        "median": 20,
+        "max": 32,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"4\",kind=\"zone\",quantile=\"0.99\"}": {
+        "median": 30,
+        "max": 64,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"5\",kind=\"zone\",quantile=\"0.5\"}": {
+        "median": 21,
+        "max": 34,
+        "n": 59
+      },
+      "game_room_step_us{shard=\"5\",kind=\"zone\",quantile=\"0.99\"}": {
+        "median": 30,
+        "max": 96,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"0\",quantile=\"0.5\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"0\",quantile=\"0.9\"}": {
+        "median": 1,
+        "max": 2505,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"0\",quantile=\"0.99\"}": {
+        "median": 1,
+        "max": 6047,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"0\",quantile=\"0.999\"}": {
+        "median": 1,
+        "max": 6047,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"1\",quantile=\"0.5\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"1\",quantile=\"0.9\"}": {
+        "median": 2,
+        "max": 1312,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"1\",quantile=\"0.99\"}": {
+        "median": 3,
+        "max": 16895,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"1\",quantile=\"0.999\"}": {
+        "median": 3,
+        "max": 16895,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"2\",quantile=\"0.5\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"2\",quantile=\"0.9\"}": {
+        "median": 1,
+        "max": 4403,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"2\",quantile=\"0.99\"}": {
+        "median": 1,
+        "max": 18127,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"2\",quantile=\"0.999\"}": {
+        "median": 1,
+        "max": 18127,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"3\",quantile=\"0.5\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"3\",quantile=\"0.9\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"3\",quantile=\"0.99\"}": {
+        "median": 1,
+        "max": 11567,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"3\",quantile=\"0.999\"}": {
+        "median": 1,
+        "max": 11567,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"4\",quantile=\"0.5\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"4\",quantile=\"0.9\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"4\",quantile=\"0.99\"}": {
+        "median": 1,
+        "max": 6019,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"4\",quantile=\"0.999\"}": {
+        "median": 1,
+        "max": 6019,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"5\",quantile=\"0.5\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"5\",quantile=\"0.9\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"5\",quantile=\"0.99\"}": {
+        "median": 1,
+        "max": 16031,
+        "n": 59
+      },
+      "game_tick_lateness_us{shard=\"5\",quantile=\"0.999\"}": {
+        "median": 1,
+        "max": 16031,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"0\",quantile=\"0.5\"}": {
+        "median": 475,
+        "max": 532,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"0\",quantile=\"0.9\"}": {
+        "median": 504,
+        "max": 618,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"0\",quantile=\"0.99\"}": {
+        "median": 537,
+        "max": 960,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"0\",quantile=\"0.999\"}": {
+        "median": 537,
+        "max": 960,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"1\",quantile=\"0.5\"}": {
+        "median": 734,
+        "max": 840,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"1\",quantile=\"0.9\"}": {
+        "median": 873,
+        "max": 993,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"1\",quantile=\"0.99\"}": {
+        "median": 931,
+        "max": 2177,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"1\",quantile=\"0.999\"}": {
+        "median": 931,
+        "max": 2177,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"2\",quantile=\"0.5\"}": {
+        "median": 232,
+        "max": 257,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"2\",quantile=\"0.9\"}": {
+        "median": 245,
+        "max": 312,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"2\",quantile=\"0.99\"}": {
+        "median": 255,
+        "max": 477,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"2\",quantile=\"0.999\"}": {
+        "median": 255,
+        "max": 477,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"3\",quantile=\"0.5\"}": {
+        "median": 105,
+        "max": 161,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"3\",quantile=\"0.9\"}": {
+        "median": 112,
+        "max": 174,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"3\",quantile=\"0.99\"}": {
+        "median": 128,
+        "max": 300,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"3\",quantile=\"0.999\"}": {
+        "median": 128,
+        "max": 300,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"4\",quantile=\"0.5\"}": {
+        "median": 35,
+        "max": 43,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"4\",quantile=\"0.9\"}": {
+        "median": 39,
+        "max": 49,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"4\",quantile=\"0.99\"}": {
+        "median": 43,
+        "max": 87,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"4\",quantile=\"0.999\"}": {
+        "median": 43,
+        "max": 87,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"5\",quantile=\"0.5\"}": {
+        "median": 40,
+        "max": 49,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"5\",quantile=\"0.9\"}": {
+        "median": 44,
+        "max": 53,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"5\",quantile=\"0.99\"}": {
+        "median": 47,
+        "max": 121,
+        "n": 59
+      },
+      "game_tick_publish_us{shard=\"5\",quantile=\"0.999\"}": {
+        "median": 47,
+        "max": 121,
+        "n": 59
+      }
+    },
+    "rates": {
+      "game_bytes_out_total{shard=\"0\"}": {
+        "delta": 64877766,
+        "perS": 540621.02
+      },
+      "game_bytes_out_total{shard=\"1\"}": {
+        "delta": 412725622,
+        "perS": 3439208.22
+      },
+      "game_bytes_out_total{shard=\"2\"}": {
+        "delta": 28898381,
+        "perS": 240807.8
+      },
+      "game_bytes_out_total{shard=\"3\"}": {
+        "delta": 14671903,
+        "perS": 122259.75
+      },
+      "game_bytes_out_total{shard=\"4\"}": {
+        "delta": 3025756,
+        "perS": 25213.37
+      },
+      "game_bytes_out_total{shard=\"5\"}": {
+        "delta": 3849643,
+        "perS": 32078.75
+      },
+      "game_frames_total{shard=\"0\"}": {
+        "delta": 404526,
+        "perS": 3370.88
+      },
+      "game_frames_total{shard=\"1\"}": {
+        "delta": 1906579,
+        "perS": 15887.36
+      },
+      "game_frames_total{shard=\"2\"}": {
+        "delta": 185064,
+        "perS": 1542.12
+      },
+      "game_frames_total{shard=\"3\"}": {
+        "delta": 113484,
+        "perS": 945.65
+      },
+      "game_frames_total{shard=\"4\"}": {
+        "delta": 25166,
+        "perS": 209.71
+      },
+      "game_frames_total{shard=\"5\"}": {
+        "delta": 30904,
+        "perS": 257.52
+      },
+      "game_input_late_total{shard=\"0\"}": {
+        "delta": 1015,
+        "perS": 8.46
+      },
+      "game_input_late_total{shard=\"1\"}": {
+        "delta": 4195,
+        "perS": 34.96
+      },
+      "game_input_late_total{shard=\"2\"}": {
+        "delta": 334,
+        "perS": 2.78
+      },
+      "game_input_late_total{shard=\"3\"}": {
+        "delta": 362,
+        "perS": 3.02
+      },
+      "game_input_late_total{shard=\"4\"}": {
+        "delta": 68,
+        "perS": 0.57
+      },
+      "game_input_late_total{shard=\"5\"}": {
+        "delta": 125,
+        "perS": 1.04
+      },
+      "game_input_missing_total{shard=\"0\"}": {
+        "delta": 1043,
+        "perS": 8.69
+      },
+      "game_input_missing_total{shard=\"1\"}": {
+        "delta": 4300,
+        "perS": 35.83
+      },
+      "game_input_missing_total{shard=\"2\"}": {
+        "delta": 334,
+        "perS": 2.78
+      },
+      "game_input_missing_total{shard=\"3\"}": {
+        "delta": 410,
+        "perS": 3.42
+      },
+      "game_input_missing_total{shard=\"4\"}": {
+        "delta": 68,
+        "perS": 0.57
+      },
+      "game_input_missing_total{shard=\"5\"}": {
+        "delta": 125,
+        "perS": 1.04
+      },
+      "game_outbox_drops_total{shard=\"0\"}": {
+        "delta": 461,
+        "perS": 3.84
+      },
+      "game_outbox_drops_total{shard=\"1\"}": {
+        "delta": 2324,
+        "perS": 19.37
+      },
+      "game_outbox_drops_total{shard=\"2\"}": {
+        "delta": 140,
+        "perS": 1.17
+      },
+      "game_outbox_drops_total{shard=\"3\"}": {
+        "delta": 28,
+        "perS": 0.23
+      },
+      "game_outbox_drops_total{shard=\"5\"}": {
+        "delta": 1,
+        "perS": 0.01
+      },
+      "game_ticks_total{shard=\"0\"}": {
+        "delta": 2400,
+        "perS": 20
+      },
+      "game_ticks_total{shard=\"1\"}": {
+        "delta": 7200,
+        "perS": 60
+      },
+      "game_ticks_total{shard=\"2\"}": {
+        "delta": 2400,
+        "perS": 20
+      },
+      "game_ticks_total{shard=\"3\"}": {
+        "delta": 2400,
+        "perS": 20
+      },
+      "game_ticks_total{shard=\"4\"}": {
+        "delta": 2400,
+        "perS": 20
+      },
+      "game_ticks_total{shard=\"5\"}": {
+        "delta": 2400,
+        "perS": 20
+      },
+      "zone_action_rejected_total{shard=\"0\",reason=\"invalid\"}": {
+        "delta": 132,
+        "perS": 1.1
+      },
+      "zone_action_rejected_total{shard=\"1\",reason=\"invalid\"}": {
+        "delta": 355,
+        "perS": 2.96
+      },
+      "zone_action_rejected_total{shard=\"2\",reason=\"invalid\"}": {
+        "delta": 23,
+        "perS": 0.19
+      },
+      "zone_action_rejected_total{shard=\"3\",reason=\"invalid\"}": {
+        "delta": 4,
+        "perS": 0.03
+      },
+      "zone_saves_total{shard=\"0\"}": {
+        "delta": 275,
+        "perS": 2.29
+      },
+      "zone_saves_total{shard=\"1\"}": {
+        "delta": 1088,
+        "perS": 9.07
+      },
+      "zone_saves_total{shard=\"2\"}": {
+        "delta": 128,
+        "perS": 1.07
+      },
+      "zone_saves_total{shard=\"3\"}": {
+        "delta": 82,
+        "perS": 0.68
+      },
+      "zone_saves_total{shard=\"4\"}": {
+        "delta": 20,
+        "perS": 0.17
+      },
+      "zone_saves_total{shard=\"5\"}": {
+        "delta": 24,
+        "perS": 0.2
+      }
+    },
+    "gauges": {
+      "game_players{shard=\"0\"}": {
+        "median": 62,
+        "max": 66,
+        "n": 59
+      },
+      "game_players{shard=\"1\"}": {
+        "median": 276,
+        "max": 281,
+        "n": 59
+      },
+      "game_players{shard=\"2\"}": {
+        "median": 32,
+        "max": 32,
+        "n": 59
+      },
+      "game_players{shard=\"3\"}": {
+        "median": 17,
+        "max": 26,
+        "n": 59
+      },
+      "game_players{shard=\"4\"}": {
+        "median": 5,
+        "max": 5,
+        "n": 59
+      },
+      "game_players{shard=\"5\"}": {
+        "median": 6,
+        "max": 6,
+        "n": 59
+      },
+      "game_rooms{shard=\"0\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_rooms{shard=\"1\"}": {
+        "median": 3,
+        "max": 3,
+        "n": 59
+      },
+      "game_rooms{shard=\"2\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_rooms{shard=\"3\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_rooms{shard=\"4\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_rooms{shard=\"5\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "game_sessions": {
+        "median": 400,
+        "max": 400,
+        "n": 59
+      },
+      "zone_rooms{shard=\"0\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "zone_rooms{shard=\"1\"}": {
+        "median": 3,
+        "max": 3,
+        "n": 59
+      },
+      "zone_rooms{shard=\"2\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "zone_rooms{shard=\"3\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "zone_rooms{shard=\"4\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      },
+      "zone_rooms{shard=\"5\"}": {
+        "median": 1,
+        "max": 1,
+        "n": 59
+      }
+    }
+  },
+  "resources": {
+    "game": {
+      "cpuPctMedian": 96.7,
+      "cpuPctMax": 110.3,
+      "memMbMedian": 176.6,
+      "memMbMax": 322
+    },
+    "api": {
+      "cpuPctMedian": 0.4,
+      "cpuPctMax": 2.7,
+      "memMbMedian": 36,
+      "memMbMax": 47.8
+    },
+    "loadbot": {
+      "cpuPctMedian": 45.1,
+      "cpuPctMax": 128,
+      "memMbMedian": 250,
+      "memMbMax": 463.9
+    },
+    "postgres": {
+      "cpuPctMedian": 5,
+      "cpuPctMax": 7.4,
+      "memMbMedian": 91.9,
+      "memMbMax": 93.5
+    },
+    "redis": {
+      "cpuPctMedian": 4.5,
+      "cpuPctMax": 5.9,
+      "memMbMedian": 17.3,
+      "memMbMax": 19.3
+    }
+  },
+  "redis": {
+    "opsPerS": 521.9,
+    "netInKbS": 104.4,
+    "netOutKbS": 64,
+    "commands": [
+      {
+        "cmd": "ping",
+        "perS": 111.8,
+        "usecPerCall": 2.1
+      },
+      {
+        "cmd": "unwatch",
+        "perS": 111.8,
+        "usecPerCall": 2.6
+      },
+      {
+        "cmd": "psetex",
+        "perS": 88,
+        "usecPerCall": 5.1
+      },
+      {
+        "cmd": "del",
+        "perS": 35.5,
+        "usecPerCall": 6.8
+      },
+      {
+        "cmd": "evalsha",
+        "perS": 29.3,
+        "usecPerCall": 97.2
+      },
+      {
+        "cmd": "get",
+        "perS": 20.1,
+        "usecPerCall": 5.5
+      },
+      {
+        "cmd": "set",
+        "perS": 15.6,
+        "usecPerCall": 11.4
+      },
+      {
+        "cmd": "rpush",
+        "perS": 15,
+        "usecPerCall": 8.2
+      },
+      {
+        "cmd": "hsetnx",
+        "perS": 15,
+        "usecPerCall": 17.8
+      },
+      {
+        "cmd": "lpush",
+        "perS": 15,
+        "usecPerCall": 5.3
+      },
+      {
+        "cmd": "hmget",
+        "perS": 10.9,
+        "usecPerCall": 11.9
+      },
+      {
+        "cmd": "hset",
+        "perS": 9.9,
+        "usecPerCall": 11.6
+      },
+      {
+        "cmd": "hmset",
+        "perS": 9.9,
+        "usecPerCall": 5.4
+      },
+      {
+        "cmd": "zadd",
+        "perS": 9.9,
+        "usecPerCall": 15.2
+      },
+      {
+        "cmd": "srem",
+        "perS": 9.9,
+        "usecPerCall": 8.8
+      }
+    ]
+  },
+  "postgres": {
+    "commitsPerS": 14,
+    "rowsPerS": {
+      "inserted": 33.8,
+      "updated": 55.5,
+      "deleted": 1.4,
+      "fetched": 250.6
+    },
+    "tables": [
+      {
+        "table": "character_quests",
+        "ins": 2001,
+        "upd": 3604,
+        "del": 0,
+        "seq": 0,
+        "idx": 5665
+      },
+      {
+        "table": "items",
+        "ins": 184,
+        "upd": 1631,
+        "del": 166,
+        "seq": 0,
+        "idx": 5677
+      },
+      {
+        "table": "chat_log",
+        "ins": 988,
+        "upd": 0,
+        "del": 0,
+        "seq": 0,
+        "idx": 0
+      },
+      {
+        "table": "characters",
+        "ins": 0,
+        "upd": 954,
+        "del": 0,
+        "seq": 0,
+        "idx": 5192
+      },
+      {
+        "table": "character_hourly",
+        "ins": 323,
+        "upd": 271,
+        "del": 0,
+        "seq": 0,
+        "idx": 594
+      },
+      {
+        "table": "character_ledger",
+        "ins": 489,
+        "upd": 0,
+        "del": 0,
+        "seq": 0,
+        "idx": 0
+      },
+      {
+        "table": "market_listings",
+        "ins": 18,
+        "upd": 8,
+        "del": 0,
+        "seq": 0,
+        "idx": 135
+      },
+      {
+        "table": "mail",
+        "ins": 25,
+        "upd": 0,
+        "del": 0,
+        "seq": 0,
+        "idx": 86
+      },
+      {
+        "table": "seasons",
+        "ins": 1,
+        "upd": 0,
+        "del": 0,
+        "seq": 0,
+        "idx": 2
+      },
+      {
+        "table": "territory_wars",
+        "ins": 0,
+        "upd": 0,
+        "del": 0,
+        "seq": 0,
+        "idx": 3
+      },
+      {
+        "table": "sessions",
+        "ins": 0,
+        "upd": 0,
+        "del": 0,
+        "seq": 0,
+        "idx": 55
+      },
+      {
+        "table": "character_houses",
+        "ins": 0,
+        "upd": 0,
+        "del": 0,
+        "seq": 0,
+        "idx": 60
+      }
+    ]
+  },
+  "exit": 0
+}

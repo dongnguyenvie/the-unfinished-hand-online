@@ -1,12 +1,16 @@
 //! Redis driver (`CACHE_DRIVER=redis`): one string key per entry under a key prefix (config
 //! `REDIS_KEY_PREFIX`), expiry by PX, `incr` as one Lua script so the first hit's window is kept.
+//!
+//! One multiplexed connection ([`ConnectionManager`], reconnects on its own) carries every call.
+//! A deadpool pool of multiplexed connections sent `UNWATCH` + `PING` on every checkout, which was
+//! close to half of all Redis commands under the zone load test (mmo T2, `docs/performance.md`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use deadpool_redis::{Config, Connection, Pool, Runtime};
 use redis::AsyncCommands;
+use redis::aio::ConnectionManager;
 
 use crate::{Cache, CacheError, Result};
 
@@ -23,7 +27,7 @@ fn backend(e: impl std::fmt::Display) -> CacheError {
 
 /// Redis-backed [`Cache`].
 pub struct RedisCache {
-    pool: Pool,
+    conn: ConnectionManager,
     prefix: String,
     closed: AtomicBool,
 }
@@ -31,26 +35,25 @@ pub struct RedisCache {
 impl RedisCache {
     /// Connects to `url` (`redis://` or `rediss://`) and pings it; every key is `prefix + key`.
     pub async fn connect(url: &str, prefix: &str) -> Result<Self> {
-        let pool = Config::from_url(url)
-            .create_pool(Some(Runtime::Tokio1))
-            .map_err(backend)?;
-        let mut conn = pool.get().await.map_err(backend)?;
+        let client = redis::Client::open(url).map_err(backend)?;
+        let mut conn = ConnectionManager::new(client).await.map_err(backend)?;
         redis::cmd("PING")
             .query_async::<()>(&mut conn)
             .await
             .map_err(backend)?;
         Ok(Self {
-            pool,
+            conn,
             prefix: prefix.to_owned(),
             closed: AtomicBool::new(false),
         })
     }
 
-    async fn conn(&self) -> Result<Connection> {
+    /// A handle on the shared connection (a cheap clone).
+    async fn conn(&self) -> Result<ConnectionManager> {
         if self.closed.load(Ordering::Acquire) {
             return Err(CacheError::Closed);
         }
-        self.pool.get().await.map_err(backend)
+        Ok(self.conn.clone())
     }
 
     fn key(&self, key: &str) -> String {
@@ -120,7 +123,49 @@ impl Cache for RedisCache {
 
     async fn close(&self) -> Result<()> {
         self.closed.store(true, Ordering::Release);
-        self.pool.close();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+
+    /// `UNWATCH` calls the server has seen (`INFO commandstats`).
+    async fn unwatch_calls(c: &mut ConnectionManager) -> u64 {
+        let info: String = redis::cmd("INFO")
+            .arg("commandstats")
+            .query_async(c)
+            .await
+            .unwrap();
+        info.lines()
+            .find_map(|l| l.strip_prefix("cmdstat_unwatch:calls="))
+            .and_then(|l| l.split(',').next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0)
+    }
+
+    /// A call is one command: no checkout round trip (`UNWATCH` + `PING`) in front of it, which
+    /// the deadpool pool sent and which was close to half of Redis's load (mmo T2).
+    #[tokio::test]
+    async fn a_call_sends_no_checkout_commands() {
+        let Ok(url) = std::env::var("REDIS_URL") else {
+            eprintln!("skipped: REDIS_URL is not set");
+            return;
+        };
+        let prefix = format!("rbtest:checkout:{}:", std::process::id());
+        let cache = RedisCache::connect(&url, &prefix).await.unwrap();
+        let mut probe = ConnectionManager::new(redis::Client::open(url).unwrap())
+            .await
+            .unwrap();
+        let before = unwatch_calls(&mut probe).await;
+        for i in 0..50 {
+            let k = format!("k{i}");
+            cache.set(&k, b"v", Duration::from_secs(5)).await.unwrap();
+            assert_eq!(cache.get(&k).await.unwrap().as_deref(), Some(&b"v"[..]));
+        }
+        cache.delete(&["k0", "k1"]).await.unwrap();
+        assert_eq!(unwatch_calls(&mut probe).await, before);
     }
 }

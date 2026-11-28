@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
-use rb_game_net::{Admitted, INPUT_RING, OUTBOX_DEPTH};
+use rb_game_net::{Admitted, INPUT_RING, ZONE_OUTBOX_DEPTH};
 use rb_game_room::RoomKind;
 use rb_game_room::zone::{EntryPoint, SocialCtl, ZoneJoin, ZoneStateRecord};
 use rb_game_shard::ShardCtl;
@@ -185,7 +185,7 @@ impl HostAdmission {
         let key = (claims.character_id, claims.lease_epoch);
         h.zones.loaded(key, dto.clone(), id);
         let (producer, consumer) = rtrb::RingBuffer::new(INPUT_RING);
-        let (tx, rx) = tokio::sync::mpsc::channel(OUTBOX_DEPTH);
+        let (tx, rx) = tokio::sync::mpsc::channel(ZONE_OUTBOX_DEPTH);
         let session = SessionId(h.next_session.fetch_add(1, Ordering::Relaxed));
         let social = h.social.session(
             &h,

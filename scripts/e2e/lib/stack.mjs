@@ -2,6 +2,7 @@
 // named by E2E_DATABASE_URL and E2E_REDIS_URL), the API and the game server built WITH the `debug-tools` feature and started with DEBUG_TOOLS=1, and vite with
 // VITE_DEBUG_TOOLS=1. Every port is free-picked, every name carries the run id, so it never collides with a
 // developer's own stack or another run. `stop()` always runs (the runner calls it from `finally` and on signals).
+// `pnpm load:zone` (scripts/load/zone.mjs) uses it too: optimized builds, no vite, its own extra variables.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -64,7 +65,10 @@ export async function waitFor(what, probe, { timeoutMs = 120_000, everyMs = 500,
 
 export class Stack {
   /**
-   * @param {{ runId: string, logDir: string, log: (m: string) => void, profile?: string, reuseBuild?: boolean }} o
+   * `release`: the API and the CLI with `--release`, the game server with `--profile game-release` (load runs).
+   * `web: false`: no vite. `env`: more variables for the API and the game server.
+   * @param {{ runId: string, logDir: string, log: (m: string) => void, reuseBuild?: boolean, release?: boolean,
+   *   web?: boolean, env?: Record<string, string> }} o
    */
   constructor(o) {
     this.o = o;
@@ -129,32 +133,50 @@ export class Stack {
       APP_ENV: 'development',
       NODE_ENV: 'development',
       LOG_LEVEL: 'info',
+      ...(this.o.env ?? {}),
     };
 
     if (useContainers) await this.startContainers(pg, redis);
     else log('using E2E_DATABASE_URL and E2E_REDIS_URL (no containers)');
 
     // Builds: the API and the game server with the kit, plus the CLI for migrations and the seed.
+    const release = this.o.release === true;
     if (!this.o.reuseBuild) {
-      log('cargo build (api and game with debug-tools; the first build is slow)');
-      this.runLogged(
-        'cargo',
-        [
+      log(`cargo build (api and game with debug-tools${release ? ', optimized' : ''}; the first build is slow)`);
+      if (release) {
+        this.runLogged(
+          'cargo',
+          ['build', '--release', '-p', 'rb_bin_api', '-p', 'rb_bin_cli', '--features', 'rb_bin_api/debug-tools'],
+          { cwd: RUST },
           'build',
-          '-p',
-          'rb_bin_api',
-          '-p',
-          'rb_bin_game',
-          '-p',
-          'rb_bin_cli',
-          '--features',
-          'rb_bin_api/debug-tools,rb_bin_game/debug-tools',
-        ],
-        { cwd: RUST },
-        'build',
-      );
+        );
+        this.runLogged(
+          'cargo',
+          ['build', '--profile', 'game-release', '-p', 'rb_bin_game', '--features', 'rb_bin_game/debug-tools'],
+          { cwd: RUST },
+          'build-game',
+        );
+      } else {
+        this.runLogged(
+          'cargo',
+          [
+            'build',
+            '-p',
+            'rb_bin_api',
+            '-p',
+            'rb_bin_game',
+            '-p',
+            'rb_bin_cli',
+            '--features',
+            'rb_bin_api/debug-tools,rb_bin_game/debug-tools',
+          ],
+          { cwd: RUST },
+          'build',
+        );
+      }
     }
-    const bin = (n) => join(RUST, 'target/debug', n);
+    const dir = (n) => (!release ? 'debug' : n === 'rb_bin_game' ? 'game-release' : 'release');
+    const bin = (n) => join(RUST, 'target', dir(n), n);
     for (const n of ['rb_bin_api', 'rb_bin_game', 'rb_bin_cli']) {
       if (!existsSync(bin(n))) throw new Error(`${bin(n)} is missing`);
     }
@@ -171,6 +193,10 @@ export class Stack {
     if (!ping.ok) throw new Error(`/debug/ping answered ${ping.status}: the API was not built with debug-tools`);
     this.spawnLogged('game', bin('rb_bin_game'), [], { cwd: RUST });
     await waitFor('the game server', () => this.tcpOpen(game), { timeoutMs: 60_000, dead: () => this.dead() });
+    if (this.o.web === false) {
+      log(`stack up: api ${this.apiBase}, game ws://127.0.0.1:${game}/play, admin 127.0.0.1:${admin}`);
+      return;
+    }
 
     // vite with the flag. `--host 127.0.0.1` keeps it local.
     this.spawnLogged(
@@ -213,6 +239,11 @@ export class Stack {
       },
     );
     await sleep(1500); // pg_isready answers before the init restart ends
+  }
+
+  /** The pid of a service (`api`, `game`, `web`), for CPU and memory samples. */
+  pid(name) {
+    return this.procs.find((x) => x.name === name)?.p.pid;
   }
 
   /** The name of a service that has exited, for `waitFor`. */

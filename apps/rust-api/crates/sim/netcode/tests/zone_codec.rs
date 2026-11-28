@@ -10,7 +10,7 @@ use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{ClassId, UniqueId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_netcode::zone::{
-    ENTITY_INFO_MAX, EntityInfo, EntityInfoReader, EntityInfoWriter, IdMap, NAME_MAX,
+    ENTITY_INFO_MAX, EntityInfo, EntityInfoReader, EntityInfoWriter, IdMap, NAME_MAX, NO_SKILL,
     OWNER_STATE_MAX, OwnerState, TerrainKey, WireEvent, ZDeltaReader, ZDeltaWriter, ZEntity,
     ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_BIT, ZONE_PROTO_VERSION, ZRecord, ZReplica,
     ZoneClient, ZoneClientState, ZoneClientSync, ZoneEncoder, ZoneEventsReader, ZoneEventsWriter,
@@ -894,4 +894,30 @@ fn a_summoned_companion_is_in_the_frame_with_its_info_and_owner_state() {
     assert_eq!(owner.pets.slots, 1);
     assert_eq!(owner.pets.entries[0].id, id);
     assert_eq!(owner.pets.entries[0].hp, 255);
+}
+
+/// An avatar standing with nothing on cooldown has nothing new to send: a ready skill, evade and
+/// tonic are "ready tick 0", not "ready on this tick" (that moved every tick and resent the bar
+/// and the vitals to every client every tick, T2).
+#[test]
+fn owner_state_of_an_idle_avatar_does_not_change_between_ticks() {
+    let mut s = Server::new();
+    for _ in 0..40 {
+        s.tick(|_| {});
+    }
+    let mut prev = OwnerState::default();
+    assert!(prev.fill(&s.world, s.slot));
+    assert!(
+        prev.bar.iter().any(|&(skill, _)| skill != NO_SKILL),
+        "a starter has skills"
+    );
+    for _ in 0..10 {
+        s.tick(|_| {});
+        let mut cur = OwnerState::default();
+        assert!(cur.fill(&s.world, s.slot));
+        assert_eq!(cur.changed(&prev), 0, "tick {}", cur.tick);
+        assert!(cur.bar.iter().all(|&(_, ready)| ready == 0));
+        assert_eq!((cur.evade_ready_tick, cur.tonic_ready_tick), (0, 0));
+        prev = cur;
+    }
 }

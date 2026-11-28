@@ -36,7 +36,98 @@ GAME_ALLOW_LOADBOT_KEYS=true. Raise `ulimit -n` for large runs.
                       the ones behind (default 0)
   --report PATH       write the JSON report here (default: stdout)
   --hdr-out PREFIX    also write PREFIX-rtt.hgrm and PREFIX-frame-gap.hgrm
+
+--scenario zone (mmo.md T2): characters through the REST API with the debug kit on
+(DEBUG_TOOLS=1, a debug-tools build, AUTH_EMAIL_OTP, TRUST_PROXY_HOPS=1); --server-id and --key
+are not used. `pnpm load:zone` starts the stack and runs this.
+
+  --api URL           the API root (default http://127.0.0.1:7001)
+  --origin URL        the Origin of the game socket, one of GAME_ALLOWED_ORIGINS (default none)
+  --bots N            bots (default 100)
+  --zones LIST        home zones, the bots split evenly: zx:zz,... (default 0:0)
+  --away ZONE         transfer bots travel between home and this zone (default 0:-1)
+  --market-zone ZONE  market bots live here, at the clerk (default 0:0)
+  --content PATH      content.bin (default content/gen/content.bin)
+  --setup N           bots setting up at once (default 16)
+  --fight PCT         share of bots that fight (default 50)
+  --market PCT        share at the market, half selling, half buying (default 10)
+  --transfer PCT      share that travel between zones (default 10)
+  --transfer-every D  mean time between transfers of one bot (default 60s)
+  --market-every D    mean time between market ops of one bot (default 30s)
+  --chat-every D      mean time between chat lines of one bot (default 30s)
+  --warmup D          after every bot is ready, before measuring (default 10s)
+  --tag NAME          account and character name prefix, letters (default lbt)
 ";
+
+/// `--scenario zone`.
+#[derive(Clone, Debug)]
+pub struct ZoneArgs {
+    pub api: String,
+    /// The `Origin` header of the game socket, as a browser sends it.
+    pub origin: Option<String>,
+    pub bots: u32,
+    pub zones: Vec<(i8, i8)>,
+    pub away: Option<(i8, i8)>,
+    pub market_zone: (i8, i8),
+    pub content: PathBuf,
+    pub setup: usize,
+    pub fight_pct: u32,
+    pub market_pct: u32,
+    pub transfer_pct: u32,
+    pub transfer_every_us: u64,
+    pub market_every_us: u64,
+    pub chat_every_us: u64,
+    pub warmup: Duration,
+    pub tag: String,
+    pub monster: String,
+    pub market_area: String,
+    /// Copied from [`Args`].
+    pub seed: u64,
+    pub duration: Duration,
+}
+
+impl Default for ZoneArgs {
+    fn default() -> Self {
+        Self {
+            api: "http://127.0.0.1:7001".to_owned(),
+            origin: None,
+            bots: 100,
+            zones: vec![(0, 0)],
+            away: Some((0, -1)),
+            market_zone: (0, 0),
+            content: PathBuf::from("content/gen/content.bin"),
+            setup: 16,
+            fight_pct: 50,
+            market_pct: 10,
+            transfer_pct: 10,
+            transfer_every_us: 60_000_000,
+            market_every_us: 30_000_000,
+            chat_every_us: 30_000_000,
+            warmup: Duration::from_secs(10),
+            tag: "lbt".to_owned(),
+            monster: "sproutling".to_owned(),
+            market_area: "hearthmere_market".to_owned(),
+            seed: 1,
+            duration: Duration::from_secs(120),
+        }
+    }
+}
+
+/// `zx:zz`.
+fn zone(name: &str, s: &str) -> Result<(i8, i8), String> {
+    let (x, z) = s
+        .split_once(':')
+        .ok_or_else(|| format!("--{name}: want zx:zz, got {s:?}"))?;
+    Ok((number(name, x)?, number(name, z)?))
+}
+
+fn pct(name: &str, s: &str) -> Result<u32, String> {
+    let v: u32 = number(name, s.trim_end_matches('%'))?;
+    if v > 100 {
+        return Err(format!("--{name}: want 0..=100"));
+    }
+    Ok(v)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scenario {
@@ -46,10 +137,9 @@ pub struct Scenario {
     pub bots_per_room: u8,
 }
 
-/// The zone modes (mmo.md §6.1: 5 `zone`, 6 `dungeon`, 7 `raid`, 8–10 `arena1`..`arena3`, 11
-/// `rift`) have no scenario yet: a zone bot needs the zone wire protocol (phase P10) and enters
-/// through `/v1/mmo/enter` (the arena: `/v1/mmo/arena/enter`); the zone load scenario is phase
-/// T2.
+/// The match scenarios. The overworld zone (mode 5) is `--scenario zone` ([`ZoneArgs`]): its bots
+/// sign in and enter through the REST API (`/v1/mmo/enter`) instead of signing their own tickets,
+/// so it is not a row here. Dungeons, raids, arenas and rifts have no scenario.
 const SCENARIOS: [Scenario; 4] = [
     Scenario {
         name: "arena8",
@@ -103,6 +193,8 @@ pub struct Args {
     pub hdr_out: Option<String>,
     /// The path in front of the verify bots.
     pub net: NetEm,
+    /// `--scenario zone`: the zone run instead of a match scenario.
+    pub zone: Option<ZoneArgs>,
 }
 
 /// `90`, `90s`, `2m`, `500ms`.
@@ -167,7 +259,9 @@ pub fn parse() -> Result<Option<Args>, String> {
         report: None,
         hdr_out: None,
         net: NetEm::default(),
+        zone: None,
     };
+    let mut z = ZoneArgs::default();
     let mut key = None;
     let mut p = lexopt::Parser::from_env();
     let err = |e: lexopt::Error| e.to_string();
@@ -188,7 +282,9 @@ pub fn parse() -> Result<Option<Args>, String> {
             "server-id" => a.server_id = v,
             "key" => key = Some(v),
             "kid" => a.kid = number("kid", &v)?,
+            "scenario" if v == "zone" => a.zone = Some(ZoneArgs::default()),
             "scenario" => {
+                a.zone = None;
                 a.scenario = SCENARIOS
                     .into_iter()
                     .find(|s| s.name == v)
@@ -226,8 +322,53 @@ pub fn parse() -> Result<Option<Args>, String> {
                 }
                 a.net.loss_bp = (pct * 100.0).round() as u64;
             }
+            "api" => z.api = v,
+            "origin" => z.origin = Some(v),
+            "bots" => z.bots = number("bots", &v)?,
+            "zones" => {
+                z.zones = v
+                    .split(',')
+                    .map(|s| zone("zones", s.trim()))
+                    .collect::<Result<_, _>>()?;
+            }
+            "away" => {
+                z.away = if v == "none" {
+                    None
+                } else {
+                    Some(zone("away", &v)?)
+                }
+            }
+            "market-zone" => z.market_zone = zone("market-zone", &v)?,
+            "content" => z.content = PathBuf::from(v),
+            "setup" => z.setup = number::<usize>("setup", &v)?.max(1),
+            "fight" => z.fight_pct = pct("fight", &v)?,
+            "market" => z.market_pct = pct("market", &v)?,
+            "transfer" => z.transfer_pct = pct("transfer", &v)?,
+            "transfer-every" => z.transfer_every_us = duration(&v)?.as_micros() as u64,
+            "market-every" => z.market_every_us = duration(&v)?.as_micros() as u64,
+            "chat-every" => z.chat_every_us = duration(&v)?.as_micros() as u64,
+            "warmup" => z.warmup = duration(&v)?,
+            "tag" => {
+                if v.is_empty() || !v.chars().all(|c| c.is_ascii_alphabetic()) || v.len() > 8 {
+                    return Err("--tag: 1-8 letters".to_owned());
+                }
+                z.tag = v.to_ascii_lowercase();
+            }
+            "monster" => z.monster = v,
             _ => return Err(format!("unknown option --{name}")),
         }
+    }
+    if a.zone.is_some() {
+        if z.zones.is_empty() || z.bots == 0 {
+            return Err("--zones and --bots: at least one".to_owned());
+        }
+        if z.market_pct + z.transfer_pct > 100 {
+            return Err("--market + --transfer: at most 100".to_owned());
+        }
+        z.seed = a.seed;
+        z.duration = a.duration;
+        a.zone = Some(z);
+        return Ok(Some(a));
     }
     let key = key
         .or_else(|| std::env::var("LOADBOT_KEY").ok())

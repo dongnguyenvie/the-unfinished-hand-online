@@ -793,11 +793,13 @@ attack-move / stand-still. Click-to-move destination goes in an `Action::MoveTo{
 `Evade`, `Potion`, `PickUp`, `Target`, `Stop`, `Inventory`, `Vendor`, `Trade` (P20 `TradeOp`, partner by wire id) and
 `Progress` (P17 `ProgressOp`: tree, stats, bar, mastery, sage respecs, loadouts, meditation); `MoveTo`, `Interact`,
 `Respawn` and `Emote` are on the wire and answer `Unsupported` until their systems land (P15: `Interact` on an NPC
-wire id is a `Talk`); the rest of the list comes
+wire id is a `Talk`; the avatar respawns on its own after the delay); the rest of the list comes
 with its phase (variants are appended: postcard numbers them in order). The session drops `Action`s past 40 per
 second (burst 40) and the room answers `RateLimited` past `ACTIONS_PER_TICK`. A `Trade` event goes only to its two
 sides. The room publishes the zone frames first, then the say and yell lines, and sends no `Chat` before
-`ZoneWelcome`.
+`ZoneWelcome`. `OwnerState` cooldowns (bar slots, evade, tonic) are the tick they end on, and **0 while ready**: a
+ready one sent as "this tick" changed every tick and resent the bar and the vitals every tick (92 B a client a tick,
+found by the T2 load test).
 
 **As built (P15).** `Action` gains, appended: `Talk{npc}` (wire id), `Choose{node, choice}`, `CloseDialogue`,
 `UseObject{object, element}` (`ObjectKind` index; `element` a puzzle element or `0xFF`), `QuestAccept{quest}`,

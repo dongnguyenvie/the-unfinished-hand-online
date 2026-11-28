@@ -1,4 +1,5 @@
-//! Redis driver (`PUBSUB_DRIVER=redis`): `PUBLISH` on the pool, and **one** shared subscribe
+//! Redis driver (`PUBSUB_DRIVER=redis`): `PUBLISH` on one shared multiplexed connection
+//! ([`ConnectionManager`]: no `UNWATCH` + `PING` per call, as the deadpool pool sent), and **one** shared subscribe
 //! connection per process that multiplexes every channel. Channels are named `prefix + topic`
 //! (config `REDIS_KEY_PREFIX`); a message of another prefix never crosses over. At most once, like
 //! the memory driver.
@@ -16,10 +17,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use deadpool_redis::{Config, Pool, Runtime};
 use futures_util::StreamExt;
 use redis::AsyncCommands;
-use redis::aio::{PubSubSink, PubSubStream};
+use redis::aio::{ConnectionManager, PubSubSink, PubSubStream};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
@@ -104,7 +104,7 @@ impl Drop for SubGuard {
 
 /// Redis-backed [`PubSub`].
 pub struct RedisPubSub {
-    pool: Pool,
+    conn: ConnectionManager,
     prefix: String,
     buffer: usize,
     state: Shared,
@@ -127,10 +127,9 @@ impl RedisPubSub {
         idle_close: Duration,
     ) -> Result<Self> {
         let client = redis::Client::open(url).map_err(backend)?;
-        let pool = Config::from_url(url)
-            .create_pool(Some(Runtime::Tokio1))
+        let mut conn = ConnectionManager::new(client.clone())
+            .await
             .map_err(backend)?;
-        let mut conn = pool.get().await.map_err(backend)?;
         redis::cmd("PING")
             .query_async::<()>(&mut conn)
             .await
@@ -150,7 +149,7 @@ impl RedisPubSub {
         };
         let actor = AbortOnDrop(tokio::spawn(actor.run(rx)));
         Ok(Self {
-            pool,
+            conn,
             prefix: prefix.to_owned(),
             buffer: if buffer == 0 { DEFAULT_BUFFER } else { buffer },
             state,
@@ -201,7 +200,7 @@ impl Drop for RedisPubSub {
 impl PubSub for RedisPubSub {
     async fn publish(&self, topic: &str, payload: &[u8]) -> Result<()> {
         self.check()?;
-        let mut c = self.pool.get().await.map_err(backend)?;
+        let mut c = self.conn.clone();
         c.publish::<_, _, ()>(format!("{}{topic}", self.prefix), payload)
             .await
             .map_err(backend)
@@ -247,7 +246,6 @@ impl PubSub for RedisPubSub {
 
     async fn close(&self) -> Result<()> {
         self.shut();
-        self.pool.close();
         Ok(())
     }
 }
