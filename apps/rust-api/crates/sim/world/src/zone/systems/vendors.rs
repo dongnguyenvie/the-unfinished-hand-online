@@ -22,6 +22,7 @@ use crate::rpg::items::{
 use crate::zone::state::NONE;
 use crate::zone::systems::discover;
 use crate::zone::systems::loot::{self, DropPayload};
+use crate::zone::systems::progression::{self, ProgressOp};
 use crate::zone::world::{
     MAX_AVATARS, MAX_NPCS, ZoneCommand, ZoneCommandKind, ZoneEvent, ZoneEventKind, ZoneWorld,
     event_flags,
@@ -103,6 +104,17 @@ pub enum OpResult {
     BoonActive,
     Bound,
     NoRoom,
+    // Progression (P17).
+    NoPoints,
+    MaxRank,
+    /// A tree or board rule is in the way.
+    Locked,
+    NothingToRefund,
+    NotSafe,
+    Disabled,
+    /// Meditation is for characters well under the account's highest level.
+    TooHigh,
+    DailyCap,
 }
 
 /// `Action::Inventory{op}`: bag and equipment operations, valid anywhere.
@@ -222,6 +234,7 @@ pub struct Outcome {
 #[derive(Clone, Copy, Debug)]
 enum Op {
     Inventory(InvOp),
+    Progress(ProgressOp),
     Vendor { npc: u16, op: VendorOp },
 }
 
@@ -579,6 +592,7 @@ pub(crate) fn latch(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
                 continue;
             }
             ZoneCommandKind::Inventory(op) => Op::Inventory(op),
+            ZoneCommandKind::Progress(op) => Op::Progress(op),
             ZoneCommandKind::Vendor { npc, op } => Op::Vendor { npc, op },
             _ => continue,
         };
@@ -603,6 +617,7 @@ fn run_ops(w: &mut ZoneWorld) {
         }
         let (code, (result, value)) = match op {
             Op::Inventory(op) => (op.code(), run_inventory(w, a, op)),
+            Op::Progress(op) => (op.code(), progression::run_op(w, a, op)),
             Op::Vendor { npc, op } => (op.code(), run_vendor(w, a, npc, op)),
         };
         w.ops.results.push(Outcome {

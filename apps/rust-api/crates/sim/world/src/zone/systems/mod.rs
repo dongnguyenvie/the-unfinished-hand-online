@@ -7,6 +7,7 @@ pub mod discover;
 pub mod hazards;
 pub mod loot;
 pub mod movement;
+pub mod progression;
 pub mod respawn;
 pub mod skills;
 pub mod spawner;

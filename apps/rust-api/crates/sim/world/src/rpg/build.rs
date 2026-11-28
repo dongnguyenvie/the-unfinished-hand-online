@@ -18,6 +18,7 @@ use crate::rpg::items::{
     ResolvedEffect, RollOptions, TriggerActions, generate_item, item_effects, resolve_effect,
     starter_item, weapon_of,
 };
+use crate::rpg::mastery::MasteryAlloc;
 use crate::rpg::stats::{Attributes, ClassNumbers, Derived, Mod, Totals, derive};
 use crate::rpg::tree::{
     BAR_SIZE, NodeKind, PASSIVE_RANK_STEP, Tree, TreeAllocation, build_tree, points_earned,
@@ -309,6 +310,8 @@ pub struct BuildInput<'a> {
     pub tree: &'a TreeAllocation,
     /// Allocated stat points (`mmo.md` §13.3 synthetic `"attributes"` source).
     pub attributes: Attributes,
+    /// Mastery board ranks (`mmo.md` §13.3).
+    pub mastery: MasteryAlloc,
     pub equipment: &'a Equipment,
     pub boon: Option<BoonId>,
     pub statuses: &'a [StatusInstance],
@@ -328,6 +331,7 @@ impl<'a> BuildInput<'a> {
             level,
             tree,
             attributes: Attributes::ZERO,
+            mastery: MasteryAlloc::new(),
             equipment,
             boon: None,
             statuses: &[],
@@ -345,6 +349,9 @@ pub struct CharacterSheet {
     pub bonus_points: u16,
     pub stat_points: u16,
     pub attributes: Attributes,
+    /// Mastery levels past the cap, one board point each.
+    pub mastery_level: u16,
+    pub mastery: MasteryAlloc,
     pub tree: TreeAllocation,
     pub bar: [Option<SkillId>; BAR_SIZE],
     pub inventory: Inventory,
@@ -367,6 +374,8 @@ impl CharacterSheet {
                 bonus_points: 0,
                 stat_points: 0,
                 attributes: Attributes::ZERO,
+                mastery_level: 0,
+                mastery: MasteryAlloc::new(),
                 tree: TreeAllocation::new(),
                 bar: [None; BAR_SIZE],
                 inventory: Inventory::new(),
@@ -426,6 +435,8 @@ impl CharacterSheet {
             bonus_points,
             stat_points: 0,
             attributes: Attributes::ZERO,
+            mastery_level: 0,
+            mastery: MasteryAlloc::new(),
             tree,
             bar,
             inventory,
@@ -440,6 +451,7 @@ impl CharacterSheet {
             level: self.level,
             tree: &self.tree,
             attributes: self.attributes,
+            mastery: self.mastery,
             equipment: &self.inventory.equipment,
             boon: self.boon,
             statuses: &[],
@@ -483,6 +495,18 @@ pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> Ga
                 },
                 1.0,
             );
+        }
+    }
+
+    // Mastery board nodes, each once per rank.
+    for (node, &rank) in db.mastery_nodes.rows().iter().zip(&input.mastery.ranks) {
+        if rank == 0 {
+            continue;
+        }
+        for e in &node.effects {
+            if let Some(resolved) = resolve_effect(db, e, 0.0) {
+                out.push(resolved, f32::from(rank));
+            }
         }
     }
 

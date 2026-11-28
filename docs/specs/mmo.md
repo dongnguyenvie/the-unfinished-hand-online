@@ -172,6 +172,7 @@ CREATE TABLE characters (
   realm smallint NOT NULL DEFAULT 0,      -- M16: 0 eternal, n season n
   world_tier smallint NOT NULL DEFAULT 1, -- §14.1; ≤ highest unlocked (journey)
   rested_xp bigint NOT NULL DEFAULT 0,    -- §13.2
+  rest jsonb NOT NULL DEFAULT '{}',       -- added by 20261128100600: {saved_unix_ms, meditation_day, meditation_s}
   bar jsonb NOT NULL,                     -- 6 skill ids or null
   materials jsonb NOT NULL DEFAULT '{}',
   potions smallint NOT NULL, potion_tier smallint NOT NULL DEFAULT 0,
@@ -1011,7 +1012,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   level in the 80–99 band ≈ 2 h. The table, not the curve, is the tuning knob.
 - Party share (§8.4): party in 50 units splits xp with a bonus of +10 % per extra member (max +40 %).
 - **Rested xp**: offline time in a safe area (or logged out) fills `rested_xp` at 5 % of the level's xp per 8 h
-  (cap 150 % of a level); while rested, kill xp is doubled and the doubling is drawn from the pool.
+  (cap 150 % of a level); while rested, kill xp is doubled and the doubling is drawn from the pool. "The level" is
+  the current level or, at 99, the current mastery level. Offline is the time since the character's last save.
 - Death in PvE: no xp loss (reference rule); a durability hit (§13.5) and the gold satchel.
 - Endgame xp after 99 goes into **mastery** (§13.3).
 
@@ -1026,8 +1028,9 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - Elites and elders roam between spots (reference spawner), dropping better loot.
 - **AFK and offline grind (optional, off by default: `MMO_AFK_XP=false`)**: no auto-combat, ever. If enabled,
   "meditation" in a house common room or a town shrine gives 1 % of a level per 10 min online, capped at 4 h per day,
-  only below the character's max-level-reached minus 5 (it helps alts catch up, not the race). Offline training
-  beyond rested xp is not designed.
+  only below the account's highest level in the realm minus 5 (it helps alts catch up, not the race). Walking,
+  fighting or casting ends it. Until common rooms and shrines are in the terrain, any safe town counts. Offline
+  training beyond rested xp is not designed.
 
 ### 13.3 Points and builds
 
@@ -1038,9 +1041,11 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - The skill tree, skill bar of 6, and skill behaviours are the reference's; legendary **aspects** and **uniques**
   change skills (reference `Build` on-hit rules and triggers). Sets (`set_id`) are a content extension: a set is a
   list of uniques with 2/4/6-piece bonuses expressed as `Mod` lists and trigger rules.
-- **Respec**: skill points free at levels < 20, then gold × level² / 10 per full respec; single-node refund at the
-  sage for less. Stat respec at the sage, same cost formula. Both are gold sinks.
-- **Loadouts**: 2 saved builds (tree, attributes, bar, gear uids); switching costs nothing inside a safe area.
+- **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
+  per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
+  gold sinks. A full skill respec keeps the class's starting skills.
+- **Loadouts**: 2 saved builds (tree, attributes, bar, gear uids per slot); switching costs nothing inside a safe
+  area. It is all or nothing for points and bag space; a saved item that is gone leaves its slot as it is.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: 4 boards of small stat nodes and a few rare nodes, Diablo-style
   paragon). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).

@@ -33,6 +33,7 @@ pub(crate) struct ZoneBuild {
     pub seed: u64,
     pub zone: ZoneSpecDto,
     pub uid_block: u64,
+    pub afk_xp: bool,
 }
 
 pub(crate) fn build_zone(
@@ -44,6 +45,7 @@ pub(crate) fn build_zone(
     let (zx, zz) = overworld_coords(&b.zone.zone_key)
         .ok_or_else(|| format!("zone key {:?} is not an overworld zone", b.zone.zone_key))?;
     zone.seed = b.seed;
+    zone.afk_xp = b.afk_xp;
     zone.world_seed = b.zone.world_seed;
     zone.difficulty = difficulty(b.zone.tier);
     let terrain = ZoneTerrain::generate_overworld(b.zone.world_seed, zx, zz);

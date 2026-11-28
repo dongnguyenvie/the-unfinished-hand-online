@@ -246,6 +246,8 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
             bonus_points: 0,
             stat_points: 0,
             attributes: Attributes::default(),
+            mastery_level: 0,
+            mastery: Default::default(),
             tree: TreeAllocation::new(),
             bar: [None; BAR_SIZE],
             inventory: Inventory::new(),
@@ -264,6 +266,7 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         potion_tier: 0,
         gold: 0,
         stock_key: 0,
+        progress: Default::default(),
     }
 }
 

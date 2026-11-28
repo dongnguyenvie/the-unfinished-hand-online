@@ -15,35 +15,36 @@ project when you port a file.
 The pen-and-pencil look and HUD (`?world`) came first. [docs/specs/look-port.md](docs/specs/look-port.md) maps each
 reference file to its copy.
 
-| Ported file in this repository                                              | Source file                                                                                                         |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `packages/renderer-three/src/pencil/vendor/**` (small changes)              | `src/gfx`, `src/world`, `src/core`, `src/config.js`                                                                 |
-| `packages/renderer-three/src/pencil/*.ts`                                   | `src/gfx` (renderer, camera, fx, looks)                                                                             |
-| `apps/web/src/features/world/styles/ui.css`, `game.css` (as-is)             | `src/ui/ui.css`, `src/ui/game.css`                                                                                  |
-| `apps/web/src/features/world/hud.tsx`, `hud-store.ts`, `title.tsx`          | `src/ui/hud.tsx`, `src/ui/store.ts`, `src/ui/screens.tsx`                                                           |
-| `apps/web/src/features/world/icons.ts`, `plates.ts`                         | `src/ui/icons.ts`, `src/ui/plates.ts`                                                                               |
-| `apps/web/src/features/world/world-boot.tsx`, `world-input.ts`              | `src/main.ts`, `src/game/systems/controls.ts`                                                                       |
-| `apps/web/src/features/world/demo-game.ts` (a stand-in)                     | `src/game/systems/{player,ai,spawner}.ts`                                                                           |
-| `apps/rust-api/crates/sim/content/src/{combat,items,events}.rs`             | the data shapes of `src/game/content/*.ts`, `bounties.ts`                                                           |
-| `content/*.json`, `content/text/en.json` (MMO P1, P2)                       | `src/game/content/*.ts`, `src/game/content/classes/*.ts`, `src/game/rules/stats.ts`, `src/game/systems/bounties.ts` |
-| `apps/rust-api/crates/sim/world/src/rpg.rs`, `src/rpg/*.rs`                 | `src/game/rules/{stats,damage,items,loot,inventory,tree,build}.ts`, `src/game/state/character.ts`                   |
-| `apps/rust-api/crates/sim/world/tests/rpg.rs`                               | `src/game/rules/rules.test.ts`                                                                                      |
-| `apps/rust-api/crates/sim/rng/src/hash.rs`                                  | `src/core/rng.js` (`hashInt`, `hash01`, `mulberry32`)                                                               |
-| `apps/rust-api/crates/sim/world/src/zone/terrain/*.rs`                      | `src/world/*.js`, `src/core/{math,rng}.js`                                                                          |
-| `apps/rust-api/crates/sim/world/src/zone/state.rs`, `world.rs`              | `src/game/types.ts`, `src/game/game.ts`                                                                             |
-| `apps/rust-api/crates/sim/world/src/zone/systems/movement.rs`, `respawn.rs` | `src/game/systems/player.ts`                                                                                        |
-| `apps/rust-api/crates/sim/world/src/zone/systems/ai.rs`                     | `src/game/systems/ai.ts`                                                                                            |
-| `apps/rust-api/crates/sim/world/src/zone/systems/specials.rs`               | `src/game/systems/specials.ts`, `hazards.ts`                                                                        |
-| `apps/rust-api/crates/sim/world/src/zone/systems/combat.rs`                 | `src/game/systems/combat.ts`                                                                                        |
-| `apps/rust-api/crates/sim/world/src/zone/systems/skills.rs`                 | `src/game/systems/skills.ts`, `controls.ts` (`useSlot`), `player.ts` (`drink`)                                      |
-| `apps/rust-api/crates/sim/world/src/zone/systems/behaviors.rs`              | `src/game/systems/behaviors.ts`, `skills.ts` (missiles, blasts, areas, traps)                                       |
-| `apps/rust-api/crates/sim/world/src/zone/systems/status.rs`                 | `src/game/systems/status.ts`                                                                                        |
-| `apps/rust-api/crates/sim/world/src/zone/systems/spawner.rs`                | `src/game/systems/spawner.ts`                                                                                       |
-| `apps/rust-api/crates/sim/world/src/zone/systems/loot.rs`                   | `src/game/systems/loot.ts`                                                                                          |
-| `apps/rust-api/crates/sim/world/src/zone/systems/vendors.rs`                | `src/game/systems/vendors.ts`                                                                                       |
-| `apps/rust-api/crates/sim/world/src/zone/systems/discover.rs`               | `src/game/systems/discover.ts`                                                                                      |
-| `apps/rust-api/crates/sim/world/src/zone/systems/stakes.rs`                 | `src/game/systems/stakes.ts`, `src/game/environment.ts`                                                             |
-| `apps/rust-api/crates/sim/world/src/zone/systems/hazards.rs`                | `src/game/systems/hazards.ts`                                                                                       |
+| Ported file in this repository                                               | Source file                                                                                                         |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `packages/renderer-three/src/pencil/vendor/**` (small changes)               | `src/gfx`, `src/world`, `src/core`, `src/config.js`                                                                 |
+| `packages/renderer-three/src/pencil/*.ts`                                    | `src/gfx` (renderer, camera, fx, looks)                                                                             |
+| `apps/web/src/features/world/styles/ui.css`, `game.css` (as-is)              | `src/ui/ui.css`, `src/ui/game.css`                                                                                  |
+| `apps/web/src/features/world/hud.tsx`, `hud-store.ts`, `title.tsx`           | `src/ui/hud.tsx`, `src/ui/store.ts`, `src/ui/screens.tsx`                                                           |
+| `apps/web/src/features/world/icons.ts`, `plates.ts`                          | `src/ui/icons.ts`, `src/ui/plates.ts`                                                                               |
+| `apps/web/src/features/world/world-boot.tsx`, `world-input.ts`               | `src/main.ts`, `src/game/systems/controls.ts`                                                                       |
+| `apps/web/src/features/world/demo-game.ts` (a stand-in)                      | `src/game/systems/{player,ai,spawner}.ts`                                                                           |
+| `apps/rust-api/crates/sim/content/src/{combat,items,events}.rs`              | the data shapes of `src/game/content/*.ts`, `bounties.ts`                                                           |
+| `content/*.json`, `content/text/en.json` (MMO P1, P2)                        | `src/game/content/*.ts`, `src/game/content/classes/*.ts`, `src/game/rules/stats.ts`, `src/game/systems/bounties.ts` |
+| `apps/rust-api/crates/sim/world/src/rpg.rs`, `src/rpg/*.rs`                  | `src/game/rules/{stats,damage,items,loot,inventory,tree,build}.ts`, `src/game/state/character.ts`                   |
+| `apps/rust-api/crates/sim/world/tests/rpg.rs`                                | `src/game/rules/rules.test.ts`                                                                                      |
+| `apps/rust-api/crates/sim/rng/src/hash.rs`                                   | `src/core/rng.js` (`hashInt`, `hash01`, `mulberry32`)                                                               |
+| `apps/rust-api/crates/sim/world/src/zone/terrain/*.rs`                       | `src/world/*.js`, `src/core/{math,rng}.js`                                                                          |
+| `apps/rust-api/crates/sim/world/src/zone/state.rs`, `world.rs`               | `src/game/types.ts`, `src/game/game.ts`                                                                             |
+| `apps/rust-api/crates/sim/world/src/zone/systems/movement.rs`, `respawn.rs`  | `src/game/systems/player.ts`                                                                                        |
+| `apps/rust-api/crates/sim/world/src/zone/systems/ai.rs`                      | `src/game/systems/ai.ts`                                                                                            |
+| `apps/rust-api/crates/sim/world/src/zone/systems/specials.rs`                | `src/game/systems/specials.ts`, `hazards.ts`                                                                        |
+| `apps/rust-api/crates/sim/world/src/zone/systems/combat.rs`                  | `src/game/systems/combat.ts`                                                                                        |
+| `apps/rust-api/crates/sim/world/src/zone/systems/progression.rs` (`grantXp`) | `src/game/systems/combat.ts`                                                                                        |
+| `apps/rust-api/crates/sim/world/src/zone/systems/skills.rs`                  | `src/game/systems/skills.ts`, `controls.ts` (`useSlot`), `player.ts` (`drink`)                                      |
+| `apps/rust-api/crates/sim/world/src/zone/systems/behaviors.rs`               | `src/game/systems/behaviors.ts`, `skills.ts` (missiles, blasts, areas, traps)                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/status.rs`                  | `src/game/systems/status.ts`                                                                                        |
+| `apps/rust-api/crates/sim/world/src/zone/systems/spawner.rs`                 | `src/game/systems/spawner.ts`                                                                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/loot.rs`                    | `src/game/systems/loot.ts`                                                                                          |
+| `apps/rust-api/crates/sim/world/src/zone/systems/vendors.rs`                 | `src/game/systems/vendors.ts`                                                                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/discover.rs`                | `src/game/systems/discover.ts`                                                                                      |
+| `apps/rust-api/crates/sim/world/src/zone/systems/stakes.rs`                  | `src/game/systems/stakes.ts`, `src/game/environment.ts`                                                             |
+| `apps/rust-api/crates/sim/world/src/zone/systems/hazards.rs`                 | `src/game/systems/hazards.ts`                                                                                       |
 
 ```text
 MIT License

@@ -278,14 +278,33 @@ pub struct TallyDto {
     pub pvp_deaths: u64,
 }
 
-/// A saved build (§13.3).
+/// Saved builds per character (§13.3).
+pub const LOADOUT_SLOTS: usize = 2;
+/// The highest mastery level a save may carry (§13.3: 300 per season).
+pub const MASTERY_LEVEL_MAX: u16 = 300;
+
+/// A saved build (§13.3). An empty slot has no `skill_ranks` (a build always keeps a skill).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LoadoutDto {
     pub skill_ranks: BTreeMap<String, u8>,
     pub attributes: BTreeMap<String, u16>,
     pub bar: Vec<Option<String>>,
+    /// The item uid worn in each [`EQUIP_SLOTS`] slot, by index; 0 leaves the slot as it is.
     pub gear: Vec<u64>,
+}
+
+/// Rested xp and meditation bookkeeping (§13.1, §13.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RestDto {
+    /// When the node last saved the character: the offline time rested xp fills from. 0 for a
+    /// character that never played.
+    pub saved_unix_ms: u64,
+    /// The UTC day (days since the Unix epoch) of `meditation_s`.
+    pub meditation_day: u32,
+    /// Seconds meditated that day.
+    pub meditation_s: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -412,6 +431,8 @@ pub struct CharacterStateDto {
     pub loadouts: Vec<LoadoutDto>,
     pub world_tier: u8,
     pub rested_xp: u64,
+    #[serde(default)]
+    pub rest: RestDto,
     /// [`BAR_SIZE`] skill keys or null.
     pub bar: Vec<Option<String>>,
     pub materials: BTreeMap<String, u32>,
@@ -442,6 +463,10 @@ pub struct CharacterDto {
     pub class: String,
     pub look: LookDto,
     pub realm: u16,
+    /// The highest level among the account's live characters of the realm (§13.2: meditation
+    /// is for characters catching up).
+    #[serde(default)]
+    pub account_max_level: u16,
     /// The lease this record belongs to: every save of the node carries it (M7).
     pub lease_epoch: u64,
     pub state: CharacterStateDto,

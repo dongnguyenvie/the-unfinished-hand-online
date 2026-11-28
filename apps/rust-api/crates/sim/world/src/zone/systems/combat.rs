@@ -13,9 +13,11 @@ use crate::rpg::build::{
 };
 use crate::rpg::damage::{AttackerView, DefenderView, HitSpec, resolve_hit};
 use crate::rpg::rng_chance;
-use crate::rpg::stats::{ElementResists, LEVEL_CAP, xp_factor, xp_to_next};
+use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
-use crate::zone::systems::{avatar_fair, loot, skills, specials, stakes, status, vendors};
+use crate::zone::systems::{
+    avatar_fair, loot, progression, skills, specials, stakes, status, vendors,
+};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
 
@@ -805,46 +807,7 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
                 .at(pos.x, pos.z)
                 .value(u32::from(info.def.0)),
         );
-        grant_xp(w, b, gained);
-    }
-}
-
-/// `grantXp`.
-pub(crate) fn grant_xp(w: &mut ZoneWorld, a: usize, n: u32) {
-    if w.avatars.sheet[a].level >= LEVEL_CAP {
-        return;
-    }
-    w.avatars.progress[a].xp = w.avatars.progress[a].xp.saturating_add(n);
-    let mv = w.avatars.mv[a];
-    w.events.push(
-        ZoneEvent::new(ZoneEventKind::Xp, a as u16, NONE)
-            .at(mv.x, mv.z)
-            .value(n),
-    );
-    while w.avatars.sheet[a].level < LEVEL_CAP
-        && w.avatars.progress[a].xp >= xp_to_next(w.avatars.sheet[a].level)
-    {
-        let need = xp_to_next(w.avatars.sheet[a].level);
-        w.avatars.progress[a].xp -= need;
-        w.avatars.sheet[a].level += 1;
-        recompile(w, a, true);
-        let start_full =
-            w.db.classes
-                .get(w.avatars.sheet[a].class_id.index())
-                .is_some_and(|c| c.resource.start_full);
-        let max_res = w.avatars.build[a].derived.max_resource as f32;
-        let l = &mut w.avatars.life[a];
-        l.hp = l.max_hp;
-        l.resource = l.resource.max(if start_full { max_res } else { 0.0 });
-        let level = w.avatars.sheet[a].level;
-        w.events.push(
-            ZoneEvent::new(ZoneEventKind::LevelUp, a as u16, NONE)
-                .at(mv.x, mv.z)
-                .value(u32::from(level)),
-        );
-    }
-    if w.avatars.sheet[a].level >= LEVEL_CAP {
-        w.avatars.progress[a].xp = 0;
+        progression::grant_kill_xp(w, b, gained);
     }
 }
 

@@ -118,6 +118,7 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         potion_tier: 0,
         gold: 0,
         stock_key: 0,
+        progress: Default::default(),
     })
 }
 

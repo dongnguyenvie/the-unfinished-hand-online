@@ -1,5 +1,6 @@
 use rb_sim_netcode::{Inbound, SessionId};
 use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::zone::ProgressState;
 
 use crate::config::ModeSpec;
 use crate::outbox::Outbox;
@@ -40,6 +41,8 @@ pub struct AvatarRecord {
     pub gold: u32,
     /// Vendor stock is rolled from it (`Goods::stock_key`): stable per character.
     pub stock_key: u32,
+    /// Mastery xp, the rested pool, loadouts and meditation counters (`ZoneWorld::progression`).
+    pub progress: ProgressState,
 }
 
 /// Why a save was taken (`rb_game_ticket::mmo::SaveReason`).

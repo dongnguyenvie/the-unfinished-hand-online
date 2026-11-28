@@ -86,6 +86,10 @@ impl UseCases {
             .into_iter()
             .filter(|q| q.state != QuestState::Done || q.available_unix_ms.is_some())
             .collect();
+        let account_max_level = self
+            .store
+            .max_level(reborrow(&mut conn), row.user_id, row.realm)
+            .await?;
         let social = self.social.membership(reborrow(&mut conn), row.id).await?;
         Ok(CharacterDto {
             character_id: row.id.hyphenated().to_string(),
@@ -94,6 +98,7 @@ impl UseCases {
             class: row.class.clone(),
             look: row.look.clone(),
             realm: row.realm,
+            account_max_level,
             lease_epoch: epoch,
             state: row.state.clone(),
             items,
