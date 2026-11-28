@@ -27,12 +27,12 @@ One day, UTC. Bold rows fall in the UTC+7 prime time (12:00–16:00 UTC = 19:00�
 | every :30 on odd hours  | | [Spill Square](#spill-square)                      | 15–99   | 15 min | Square Ticket               |
 | 00:00       | 07:00 | [The Gilding](#the-gilding), ring 1                            | 5–25    | 20 min | open world                  |
 | 01:00       | 08:00 | [The Rub-Out](#the-rub-out)                                    | 30–99   | 20 min | Eraser Stub + glint         |
-| 02:00       | 09:00 | [World bosses](#world-bosses): Grandmother Blot, the Old Hog   | 20, 33  | until dead | open world              |
+| 02:00       | 09:00 | [World bosses](#5-world-bosses): Grandmother Blot, the Old Hog   | 20, 33  | until dead | open world              |
 | 03:00       | 10:00 | The Gilding, ring 2                                            | 25–45   | 20 min | open world                  |
 | 03:20       | 10:20 | [The Muster](#the-muster) (invasion)                           | 51–58   | 25 min | open world                  |
 | 04:00       | 11:00 | World bosses: the Inkwell, Gall the Unwashed                   | 25, 45  | until dead | open world              |
 | 05:00       | 12:00 | [North Light](grind.md#5-boosts-north-light-and-strong-tea) (1 h), Rub-Out | all | 60 min | —                     |
-| 06:00       | 13:00 | [The Triptych](#the-triptych), The Gilding ring 3              | 40–99   | 45 min | Studio, level 40, a Writ    |
+| 06:00       | 13:00 | [The Triptych](#3-the-triptych), The Gilding ring 3              | 40–99   | 45 min | Studio, level 40, a Writ    |
 | 08:00       | 15:00 | World bosses: the Red Chalk Knight, the Five-Legged Horse      | 54, 62  | until dead | open world              |
 | 09:00       | 16:00 | The Gilding, Dog-Ears; Rub-Out                                 | 70–99   | 20 min | open world                  |
 | 09:20       | 16:20 | The Muster                                                     | 51–58   | 25 min | open world                  |
@@ -57,7 +57,7 @@ Plus, all day: [Low Tide Crossing](#low-tide-crossing) twice per world day (ever
 other Spill events](#odettes-clock) every three hours, [Scraper Sweeps](#scraper-sweeps) every 150 minutes in rings 2
 and 3, and the gilt stragglers of [the Gilding](#the-gilding).
 
-**Weekly:** Saturday 13:00 UTC [The Wall Holds](#the-wall-holds) (30 min); Sunday 13:00 UTC [The Hanging](pk-and-war.md#the-hanging)
+**Weekly:** Saturday 13:00 UTC [The Wall Holds](#the-wall-holds) (30 min); Sunday 13:00 UTC [The Hanging](pk-and-war.md#2-the-hanging)
 (60 min, the territory war); Sunday 14:30 UTC the Triptych's **Grand Triptych** (60 min, weekly merit doubled).
 
 **Season:** the season's world boss on the next page ([saga](../saga.md#seasons-every-season-is-a-new-page)) and,

@@ -151,7 +151,7 @@ mechanically; nothing below needs a design decision except the gaps at the end.
 | `play_cue(cue.x)`, `spawn(grp.x, personal)`        | `{"play_cue": "x"}`, `{"spawn": {"group": "x", "at": {...}, "visibility": "personal"}}`              |
 | Event blocks (`e.*`)                              | an `EventDef` row in `events.json` plus its quest (`kind: event`, `giver: {"event": …}`), one per grade or ring (P1 has one zone per event); examples in [events.md](events.md) |
 | Daily and weekly pools                            | `daily_pools.json` rows (`pick`, `period`), the quests `kind: daily` with `repeat: "daily"`          |
-| Bounty templates (Cull, Gather, Elder, Scout, Delve) | `bounties.json` as is; Fetch, Ask, Find, Pay and Courier are gap Q4 ([grind.md](grind.md#8-format-gaps)) |
+| Bounty templates (Cull, Gather, Elder, Scout, Delve) | `bounties.json` as is; Fetch, Ask, Find, Pay and Courier are gap Q4 ([grind.md](grind.md#8-format-gaps-p1--p15p23)) |
 
 Every flag, cue, title, chapter, spawn group, area and NPC a quest names also needs its row (`flags.json`, `cues.json`,
 `titles.json`, …) and its `name` text key; the compiler names each missing one.
@@ -215,7 +215,7 @@ with `quest.m1_02_swept_step.title` and `.summary` in `text/en.json`.
 ### Gaps
 
 Gaps P1 cannot express yet, with the workaround used in the drafts. Grind gaps G1–G8 are in
-[grind.md](grind.md#8-format-gaps), event gaps E1–E8 in [events.md](events.md#6-format-gaps-p1--p23p24).
+[grind.md](grind.md#8-format-gaps-p1--p15p23), event gaps E1–E8 in [events.md](events.md#6-format-gaps-p1--p23p24).
 
 | #   | Gap                                                                                  | Workaround                                                                   |
 | --- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |

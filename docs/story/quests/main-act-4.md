@@ -1,6 +1,6 @@
 # Main quest, Act IV: The Gutter (levels 45–70) and Graduation
 
-Term 7 (the Margin), Term 8 (the Gutter, the capstone) and Graduation of [the saga](../saga.md#act-iv-the-gutter-levels-4570),
+Term 7 (the Margin), Term 8 (the Gutter, the capstone) and Graduation of [the saga](../saga.md#act-iv-the-gutter-levels-4570-ring-3-sides),
 spec chapters 4 and 5 (§13.9). Ring 3's four sides, clockwise from the east: Umberlea, Sanguine March, Bistrewood,
 Skyfell. Ends with the campaign-done flag (world tier III), the Journeyman title and the Dog-Ears opening. Format:
 [README.md](README.md).
@@ -404,7 +404,7 @@ Ruddock is a burnt-out First-Draft outpost on the Redfield road where the three 
 within shouting distance of the others (a `safe` hub with three Studio quartermasters). Every Studio gives the same
 brief in its own creed: hold the March so it does not swallow the living (Sepia), keep it open long enough to learn
 from it (Graphite), be allowed to wipe what cannot be saved (Chalk). Redfield is a territory; the Hanging runs here
-weekly ([pk-and-war.md](pk-and-war.md#the-hanging)).
+weekly ([pk-and-war.md](pk-and-war.md#2-the-hanging)).
 
 ```yaml
 - id: m7.09.ruddock
@@ -827,7 +827,7 @@ The Hand's Stair (`ow:0:-3`, a territory): a staircase that was there in both dr
 pencil over sanguine, and on some steps the two disagree (a step that is there in one and missing in the other: the
 player falls back two landings if they misread the ghost-lines, which is the zone's light platforming). Halfway up,
 the stair's waystone is a war site; the quest asks the player to hold it for one of their Studio's tides (a `hold`
-for 120 s, PvE; in a war week it is contested by players, [pk-and-war.md](pk-and-war.md#the-hanging)).
+for 120 s, PvE; in a war week it is contested by players, [pk-and-war.md](pk-and-war.md#2-the-hanging)).
 
 ```yaml
 - id: m7.23.the_hands_stair
@@ -992,7 +992,7 @@ everyone who has finished Term 7; raids open (spec ch4: raids, far zones, aspect
 ## Term 8: The Gutter (70, the capstone)
 
 The fold between this page and the next, where the Pumice has ground for a hundred winters, feeding on every erasure
-and every unlawful kill since. Two versions, the same fight ([dungeons-and-raids.md](dungeons-and-raids.md#the-gutter)):
+and every unlawful kill since. Two versions, the same fight ([dungeons-and-raids.md](dungeons-and-raids.md#6-the-gutter)):
 
 - **The Gutter (story)**, party 1–5, `dn.gutter_story`. Allied NPCs fill a short party: Linnet (with Isel), Pell,
   and the player's Studio master. Tuned so a solo player with the NPCs can finish it at 70 in decent gear (rare
@@ -1051,7 +1051,7 @@ d.m8.01 (at the fold; one line each)
   dialogue: d.m8.02
 ```
 
-**The fight** (spec §14.4 boss data; the raid version is in [dungeons-and-raids.md](dungeons-and-raids.md#the-gutter)):
+**The fight** (spec §14.4 boss data; the raid version is in [dungeons-and-raids.md](dungeons-and-raids.md#6-the-gutter)):
 
 1. **The lower fold.** Everything ever erased has silted up here: blots of people from both drafts, Scrapers who gave
    up, scraps of the player's own under-figure (a one-off add that says the under-figure's name in the player's

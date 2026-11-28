@@ -1,6 +1,6 @@
 # Main quest, Act I: The New Page (levels 1–10)
 
-Terms 1 and 2 of [the saga](../saga.md#act-i-the-new-page-levels-110), spec chapter 1 (§13.9). Everything happens in
+Terms 1 and 2 of [the saga](../saga.md#act-i-the-new-page-levels-110-hearthmere), spec chapter 1 (§13.9). Everything happens in
 Hearthmere (`ow:0:0`): the plaza, the Atelier, the Commons, the Millrace, the Old Orchard and the cellar Spill. Peace
 only: nobody below 20 can be attacked (spec §15.2). Format: [README.md](README.md).
 

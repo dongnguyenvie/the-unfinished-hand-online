@@ -45,7 +45,7 @@ kills made on the way. Counts are per character per day unless marked weekly.
 | [Ink Post Rounds](#ink-post-rounds)                  | 15+    | Postmistress                                  | 3 letters     | 10 min  | 0.06         | glint (the best glint per minute in the loop), Post stamps            |
 | [Red Pencil Notices](#red-pencil-notices)            | 30+    | a Notice (2 free a day, more from drops)      | 5             | 20 min  | 0.15         | Red Pencil Seals, roll magic → legendary                              |
 | [Studio work](#studio-work)                          | 10+    | your Studio's common room                     | 3             | 10 min  | 0.09         | Studio rep, Studio tokens                                             |
-| [Training rooms](#training-rooms)                    | 15+    | a Sitting Slip (1 free a day)                 | 1–4 runs      | 20 min each | 0.25 a run | magic and rare rolls, re-inking materials                       |
+| [Training rooms](#4-training-rooms-party-training-dungeons)                    | 15+    | a Sitting Slip (1 free a day)                 | 1–4 runs      | 20 min each | 0.25 a run | magic and rare rolls, re-inking materials                       |
 | Scheduled events ([events.md](events.md))            | 10+    | ticket for the ticketed ones                  | 2–4           | 15 min each | 0.10–0.20 each | see events.md                                                 |
 | **Cap: repeatable quest xp per day**                 |        |                                               |               |         | **1.5 L**    | above the cap the quests still pay glint and items, not xp            |
 
@@ -167,7 +167,7 @@ so they pay the living to. The clerk in Hearthmere is **Mags Ferrule**; the othe
 whom. Once in a while (1 % of links, once per character per errand), the errand belongs to someone the player knows:
 Dunstan's unpaid tab at Marl's, Grisaille's library book at Fallowgate, Isel's lost goose. These are hand-written
 links (`r.d.errand_known_*`) mixed into the pool, and they pay a cosmetic. **PK tie:** none in the chain itself. The
-Roll is the safe grind; a player who wants risk takes the Ink Post's registered letters ([pk-and-war.md](pk-and-war.md#cargo)).
+Roll is the safe grind; a player who wants risk takes the Ink Post's registered letters ([pk-and-war.md](pk-and-war.md#4-cargo)).
 
 ```yaml
 - id: r.d.errand_roll                 # the clerk's link; content: one bounty quest per template, see the mapping below
@@ -187,7 +187,7 @@ The Ink Post's courier work. The **Postmistress** in each town has three sealed 
 each goes to an NPC one or two zones away, on a timer (`timer_s`: 8 to 15 minutes, by distance, with mounts in mind).
 On time: glint (the best glint per minute in the daily loop), 0.02 L, and **Post stamps** (a small currency for Ink
 Post cosmetics: wax seals, a satchel, a pigeon pet). Late: half pay. Dying does not lose the letter (a lost letter on
-death is a PK mechanic; it lives in [registered letters](pk-and-war.md#cargo)).
+death is a PK mechanic; it lives in [registered letters](pk-and-war.md#4-cargo)).
 
 **Story tie:** the letters are from the living to the living, and each has a line of text the player may read
 (a Studio student writing home; a Gosling to an Atelier cook, after Term 7). The Postmistress of Hearthmere,
@@ -256,8 +256,8 @@ Chalker). They are where each Studio's creed is played rather than said:
 | **Critique Week** (P1 sample `critique_week`) | 10+ | Clerk Mottram                | Do 10 dailies, 2 events, 1 dungeon this week                                           | 0.40 L, Fixative ×2, Studio rep                                      |
 | **The Errand Roll milestones** | 20+    | Errand Clerks                   | 40, 80, 120, 140 links                                                                 | milestone caskets (above)                                            |
 | **A Folio a Week**             | 45+    | Pell (Quillon after Term 7)     | Clear any Folio Key dungeon with at least one Stain                                    | a Folio Key with 2 Stains, Oak Gall                                  |
-| **The Hanging**                | 20+    | your Studio master              | Take part in the weekly territory war (score ≥ 100)                                    | Studio tokens, a title per season ([pk-and-war.md](pk-and-war.md#the-hanging)) |
-| **The Gutter (raid)**          | 70     | the Margin's door               | Weekly loot lockout                                                                    | raid uniques, Inkbound pieces in tier III+ ([dungeons-and-raids.md](dungeons-and-raids.md#the-gutter)) |
+| **The Hanging**                | 20+    | your Studio master              | Take part in the weekly territory war (score ≥ 100)                                    | Studio tokens, a title per season ([pk-and-war.md](pk-and-war.md#2-the-hanging)) |
+| **The Gutter (raid)**          | 70     | the Margin's door               | Weekly loot lockout                                                                    | raid uniques, Inkbound pieces in tier III+ ([dungeons-and-raids.md](dungeons-and-raids.md#6-the-gutter)) |
 | **Sealed Studies**             | 70+    | the Easels                      | Summon and kill one boss lair                                                          | lair uniques, Gold Leaf                                              |
 | **Low Tide Ledger**            | 21+    | Harbourmaster Tolly             | Cross at low tide three times this week ([events.md](events.md#low-tide-crossing))     | a drowned-bell cosmetic piece per week (five to a set)               |
 
@@ -357,7 +357,7 @@ A two-hour evening at level 55, Graphite, in the owner's prime time (UTC+7):
    bought on the Exhibition).
 5. **20:50** Errand Roll links 1–12 between the Washes and Umber Cross; the casket at link 10.
 6. **21:30** Three Ink Post letters on the way back; two Red Pencil Notices (grade II) with a friend.
-7. **21:55** [The Triptych](events.md#the-triptych) at 22:00 if it's a war night; otherwise Errand links 13–20 and
+7. **21:55** [The Triptych](events.md#3-the-triptych) at 22:00 if it's a war night; otherwise Errand links 13–20 and
    bed in an inn (rested xp).
 
 ---

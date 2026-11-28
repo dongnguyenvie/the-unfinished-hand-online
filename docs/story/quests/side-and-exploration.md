@@ -111,7 +111,7 @@ Each row is one quest; the **bold** chain is the country's side chain. Monsters 
 | ----------------------------- | ----- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `s.shallows.eel_weirs`        | 17    | Sallow Ferry's ferryman | the weirs are full of ink; clear them (`interact` ×5) before Grandmother Blot's hour                                                               |
 | `s.shallows.the_ferry_toll`   | 18    | the ferryman            | escort the ferry (`escort` a raft) through Shellsnap reeds                                                                                         |
-| `s.withy.first_red_name`      | 20    | Proctor Hask            | the Withy Fens open to PK at 20; Hask explains the name colours and the Wash ([pk-and-war.md](pk-and-war.md#6-penance))                            |
+| `s.withy.first_red_name`      | 20    | Proctor Hask            | the Withy Fens open to PK at 20; Hask explains the name colours and the Wash ([pk-and-war.md](pk-and-war.md#6-penance-the-way-back-from-red))                            |
 | **`s.withy.withy_weavers.*`** | 19–22 | Old Osier               | **The Withy Weavers** (3 steps): weave the territory's banner for whichever Studio holds it (a `craft`); the weavers do not care which, and say so |
 
 ### Saltreach (21–25)

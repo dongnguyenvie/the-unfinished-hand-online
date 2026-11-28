@@ -1,6 +1,6 @@
 # Main quest, Act III: Overdrawn (levels 25–45)
 
-Terms 5 and 6 of [the saga](../saga.md#act-iii-overdrawn-levels-2545), spec chapter 3 (§13.9). Ring 2: Deepfir,
+Terms 5 and 6 of [the saga](../saga.md#act-iii-overdrawn-levels-2545-ring-2), spec chapter 3 (§13.9). Ring 2: Deepfir,
 Hoarwood, Amberwood and Cinderfell, clockwise from the north. Ends with ring 3's sides, Re-inking to +7 and world
 tier II. Format: [README.md](README.md).
 
@@ -190,7 +190,7 @@ chains carry them.
 | Id                      | What happens                                                                                                  | Objectives (short)                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `m5.06.rimewick`        | Rimewick, a frost-white town of charcoal burners. Its reeve wants the wallows cleared before the Old Hog wakes. | `Reach`, `unlock_waystone(ws.rimewick)`, `Kill fam.bristlehog ×20 @rooting` |
-| `m5.07.the_old_hog`     | The Old Hog of Hoarwood, introduced as a co-op fight (`Party{min:1}`, scales with nearby players). It becomes Hoarwood's scheduled world boss ([events.md](events.md#world-bosses)). It is the reference's Bristlehog line at its oldest: a boar the size of a barn with the mustard mark the size of a door. | `Kill boss.old_hog_story ×1` (party spawn) |
+| `m5.07.the_old_hog`     | The Old Hog of Hoarwood, introduced as a co-op fight (`Party{min:1}`, scales with nearby players). It becomes Hoarwood's scheduled world boss ([events.md](events.md#5-world-bosses)). It is the reference's Bristlehog line at its oldest: a boar the size of a barn with the mustard mark the size of a door. | `Kill boss.old_hog_story ×1` (party spawn) |
 | `m5.08.lantern_hollow`  | Pip Marrow, now a trail guide, takes the player through Lantern Hollow at night; escort with Glimmerwisp ambushes. Pip asks to be walked to the Margin one day (sets up the Strider thread). | `requires: world_hour_in(20, 4)`, `Escort npc.pip_guide → area.lantern.far_mouth` |
 
 ### m5.09 Bring a Coat

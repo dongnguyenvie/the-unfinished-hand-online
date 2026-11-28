@@ -1,6 +1,6 @@
 # Main quest, Act II: Low Tide (levels 10–25)
 
-Terms 3 and 4 of [the saga](../saga.md#act-ii-low-tide-levels-1025), spec chapter 2 (§13.9). Ring 1: Larkmeadow,
+Terms 3 and 4 of [the saga](../saga.md#act-ii-low-tide-levels-1025-ring-1), spec chapter 2 (§13.9). Ring 1: Larkmeadow,
 Petalwood, Reedmarsh and Saltreach, clockwise from the north. PK modes open at level 20 (spec §15.2); the Withy Fens
 and the Tidestones are the first territories. Format: [README.md](README.md).
 
@@ -429,7 +429,7 @@ door, leave the cup, / Aldo's never coming up."_
 ### m4.03 The Lullaby in the Reeds
 
 Grandmother Blot, met first as a story fight in a personal phase. Later she is Reedmarsh's scheduled world boss
-([events.md](events.md#world-bosses)). A vast, slow blot that hums lullabies. In the story version she does not fight
+([events.md](events.md#5-world-bosses)). A vast, slow blot that hums lullabies. In the story version she does not fight
 back until the third phase; the player can choose to let her finish the lullaby (a 20 s wait) before striking. Doing
 so changes one line and gives a cosmetic, nothing else.
 
@@ -598,7 +598,7 @@ Linnet is no longer frightened, the saga says; she is ashamed. Her chain continu
 
 ### m4.08 Hold a Stone for One Tide
 
-The Tidestones are the first war site (a territory, the weekly Hanging from level 20, [pk-and-war.md](pk-and-war.md#the-hanging)).
+The Tidestones are the first war site (a territory, the weekly Hanging from level 20, [pk-and-war.md](pk-and-war.md#2-the-hanging)).
 Outside the Hanging the zone is `normal` policy: Peace players are untouchable (owner answer 4), so the quest works for
 everyone. The quest asks the player to hold a stone for one tide for their Studio: `Survive` in the area while a
 small `Defend` runs against blots. Players in Studio colours can also fight rival students for bonus Studio points

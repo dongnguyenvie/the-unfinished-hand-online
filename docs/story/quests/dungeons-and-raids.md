@@ -4,7 +4,7 @@ The instanced content of the saga, by band. Every chapter dungeon is first met i
 the story run) and then stays open as a repeatable party dungeon at its band (spec §14.2). From tier III on, the same
 dungeons take **Folio Keys** with **Stains** (spec §14.2 keys and key affixes); **Spills** are the rifts (§14.3);
 **Sealed Studies** are the boss lairs (§14.4); **the Gutter** is the raid. Event instances (the Unfinished Gallery,
-Spill Square, the Rub-Out) are in [events.md](events.md); the training rooms in [grind.md](grind.md#4-training-rooms).
+Spill Square, the Rub-Out) are in [events.md](events.md); the training rooms in [grind.md](grind.md#4-training-rooms-party-training-dungeons).
 
 **Common rules.** Party 1–5 (spec §5.2), raids 6–20. A solo player in a story run gets NPC fillers (classmates, the
 Studio master); in a repeatable run there are no fillers, and the dungeon scales to the party size. Dungeon areas are
@@ -29,11 +29,11 @@ charge, cloud, shot, slam, guard, plus adds, enrage and hazards).
 | [Sanguine Keep](#sanguine-keep)               | 55–58  | Sanguine Keep           | `m7.13`                                    | the Castellan, the Well-Keeper, the Knight of the Empty Door | _Empty Door_ (a shield)                   |
 | [The Hatched Dark](#the-hatched-dark)         | 61–65  | Hatchwood               | side, `s.hatchwood.the_hatched_dark`       | the Hatcher                                                  | _Hatched Cloak_                           |
 | The Top Flight                                | 68     | the Hand's Stair        | `m7.24` (story only)                       | Linnet (duel)                                                | —                                         |
-| [The Gutter](#the-gutter)                     | 70     | from the Margin         | `m8.02` (story), raid                      | the Pumice                                                   | raid uniques                              |
-| [The Granary](#dog-ear-dungeons)              | 74–78  | the Rick (Strawmere)    | `md1.*`                                    | the Thresher                                                 | _Flail of the Last Sheaf_                 |
-| [The Hothouse](#dog-ear-dungeons)             | 80–85  | Stillgarden (Roseheath) | `md2.*`                                    | the Head Gardener                                            | _Secateurs_ (a dagger)                    |
-| [The Fairy Ring](#dog-ear-dungeons)           | 87–92  | Ring Hollow (Capwood)   | `md3.*`                                    | the Dancers (a council of four)                              | _Ring of the Long Night_                  |
-| [The Last Fold](#dog-ear-dungeons)            | 94–99  | the Last Fold           | `md4.*`, then the Master's Piece           | the Folded Men, the Fair Hand (99)                           | _the Hand Without Doubt_ (Master's Piece) |
+| [The Gutter](#6-the-gutter)                     | 70     | from the Margin         | `m8.02` (story), raid                      | the Pumice                                                   | raid uniques                              |
+| [The Granary](#2-dog-ear-dungeons)              | 74–78  | the Rick (Strawmere)    | `md1.*`                                    | the Thresher                                                 | _Flail of the Last Sheaf_                 |
+| [The Hothouse](#2-dog-ear-dungeons)             | 80–85  | Stillgarden (Roseheath) | `md2.*`                                    | the Head Gardener                                            | _Secateurs_ (a dagger)                    |
+| [The Fairy Ring](#2-dog-ear-dungeons)           | 87–92  | Ring Hollow (Capwood)   | `md3.*`                                    | the Dancers (a council of four)                              | _Ring of the Long Night_                  |
+| [The Last Fold](#2-dog-ear-dungeons)            | 94–99  | the Last Fold           | `md4.*`, then the Master's Piece           | the Folded Men, the Fair Hand (99)                           | _the Hand Without Doubt_ (Master's Piece) |
 
 Signature drops are uniques (`{"unique"}`), rolled per player at the boss with a low chance (2–5 %); the dungeon's
 loot otherwise is rolls of its band (spec §13). First clear of each in a week gives a **Weekly Sealed Satchel** (a
@@ -163,7 +163,7 @@ step of its Dog-Ear's main chain ([dog-ears.md](dog-ears.md)) and then a repeata
 hesitation; the Dog-Ears finale. The party holds the corner while the Fair Hand traces it shut: a fight in three
 phases where each of its specials is one of the game's own bosses' specials done perfectly (no telegraph shake, exact
 timing). It is the most dangerous fight in the story because it never doubts. Its lair version is the uber of the
-[Sealed Studies](#4-sealed-studies).
+[Sealed Studies](#5-sealed-studies).
 
 ---
 
