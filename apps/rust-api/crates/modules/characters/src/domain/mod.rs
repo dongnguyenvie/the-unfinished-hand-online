@@ -20,3 +20,5 @@ pub const DATA_VERSION: i16 = 1;
 pub const MAX_LEDGER: usize = 4096;
 pub const MAX_QUESTS: usize = 1024;
 pub const MAX_PK_KILLS: usize = 256;
+/// Live vendettas of one character (mmo.md §15.8: three at once).
+pub const MAX_VENDETTAS: usize = 3;

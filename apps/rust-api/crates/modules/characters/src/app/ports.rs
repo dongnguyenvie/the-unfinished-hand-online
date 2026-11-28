@@ -159,6 +159,13 @@ pub trait CharacterStore: Send + Sync {
         entries: &[LedgerEntryDto],
     ) -> Result<(), DbError>;
     async fn insert_pk_kills(&self, tx: &mut Tx<'_>, kills: &[PkKillDto]) -> Result<(), DbError>;
+    /// The hunter's live vendettas (P27): upserted by id; its other live rows are done.
+    async fn put_vendettas(
+        &self,
+        tx: &mut Tx<'_>,
+        hunter: Uuid,
+        live: &[VendettaDto],
+    ) -> Result<(), DbError>;
     /// The trade aborts of `character`'s lease `epoch` (P20).
     async fn trade_aborts(
         &self,

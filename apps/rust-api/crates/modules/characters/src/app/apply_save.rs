@@ -356,6 +356,9 @@ impl UseCases {
             .append_ledger(&mut sp, id, save.epoch, save.seq, &save.ledger)
             .await?;
         self.store.insert_pk_kills(&mut sp, &save.pk_kills).await?;
+        self.store
+            .put_vendettas(&mut sp, id, &save.vendettas)
+            .await?;
         // Market and mail entries (market_list, market_buy, market_cancel, mail_claim) are in
         // the ledger now; settling them in this savepoint is phase P21 (§13.7).
         sp.commit().await?;

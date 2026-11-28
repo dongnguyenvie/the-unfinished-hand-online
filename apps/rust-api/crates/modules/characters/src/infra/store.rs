@@ -790,6 +790,49 @@ impl CharacterStore for PgStore {
         Ok(())
     }
 
+    async fn put_vendettas(
+        &self,
+        tx: &mut Tx<'_>,
+        hunter: Uuid,
+        live: &[VendettaDto],
+    ) -> Result<(), DbError> {
+        let rows: Vec<Value> = live
+            .iter()
+            .map(|v| {
+                json!({
+                    "id": v.id,
+                    "target": v.target,
+                    "until": ms_time(v.until_unix_ms),
+                })
+            })
+            .collect();
+        sqlx::query(
+            "UPDATE pk_vendettas SET done = true WHERE hunter = $1 AND done = false \
+             AND id NOT IN (SELECT r.id FROM jsonb_to_recordset($2) AS r(id uuid))",
+        )
+        .bind(hunter)
+        .bind(Json(rows.clone()))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO pk_vendettas (id, hunter, target, until) \
+             SELECT r.id, $1, r.target, r.until \
+             FROM jsonb_to_recordset($2) AS r(id uuid, target uuid, until timestamptz) \
+             ON CONFLICT (id) DO UPDATE SET until = EXCLUDED.until \
+             WHERE pk_vendettas.hunter = EXCLUDED.hunter",
+        )
+        .bind(hunter)
+        .bind(Json(rows))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
     async fn trade_aborts(
         &self,
         tx: &mut Tx<'_>,

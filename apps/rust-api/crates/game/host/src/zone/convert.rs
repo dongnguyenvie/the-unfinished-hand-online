@@ -9,11 +9,11 @@
 
 use std::collections::BTreeMap;
 
-use rb_game_room::zone::{AvatarRecord, SatchelSpot, SaveReason, SaveTicket};
+use rb_game_room::zone::{AvatarRecord, PkRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
     self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
-    LedgerEntryDto, LedgerKind, LoadoutDto, Place, RestDto, SatchelDto, StockDto, ZoneKey,
-    ZoneMarksDto,
+    LedgerEntryDto, LedgerKind, LoadoutDto, PkKillDto, Place, RestDto, SatchelDto, StockDto,
+    VendettaDto, ZoneKey, ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::Rarity;
@@ -34,6 +34,7 @@ use rb_sim_world::rpg::tree::{BAR_SIZE, NodeSource, Tree, TreeAllocation, build_
 use rb_sim_world::zone::systems::crafting::{CodexBitset, CraftOp, CraftProgress, FlagBitset};
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
 use rb_sim_world::zone::systems::progression::{self, LOADOUTS, Loadout};
+use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS, Vendetta};
 use rb_sim_world::zone::systems::vendors::{BUY_BACK, Goods};
 use rb_sim_world::zone::systems::zones::zone_bit;
 use rb_sim_world::zone::terrain::biomes::BIOMES;
@@ -533,7 +534,73 @@ pub(crate) fn record_of(
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
         ways: ways_of(&st.journey),
+        pk: pk_of(c, now_unix_ms),
     })
+}
+
+/// FNV-1a 64 of `s`, never 0: the sim's stable number for a character or a guild.
+fn stable_key(s: &str) -> u64 {
+    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+    for b in s.bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3);
+    }
+    h.max(1)
+}
+
+/// The PK record of a loaded character (P27): mode, decay, the character and guild numbers,
+/// and the live vendettas. A guild's house is not known to the node yet (`NONE`).
+fn pk_of(c: &CharacterDto, now_ms: u64) -> PkRecord {
+    let mut pk = PkRecord {
+        restore: PvpRestore {
+            mode: c.state.pk_mode,
+            decay_s: c.state.pk_decay_s,
+            key: stable_key(&c.character_id),
+            guild: c
+                .guild_id
+                .as_deref()
+                .map_or(0, |g| (stable_key(g) as u32).max(1)),
+            guild_house: NONE,
+            vendettas: [Vendetta::EMPTY; VENDETTAS],
+        },
+        ..PkRecord::default()
+    };
+    let live = c.vendettas.iter().filter(|v| v.until_unix_ms > now_ms);
+    for (k, v) in live.take(VENDETTAS).enumerate() {
+        let Ok(target) = parse_id(&v.target) else {
+            continue;
+        };
+        pk.restore.vendettas[k] = Vendetta {
+            target: stable_key(&v.target),
+            until_ms: v.until_unix_ms,
+        };
+        pk.vendetta_targets[k] = target;
+    }
+    pk
+}
+
+/// The live vendettas of a save: a vendetta loaded keeps its row id, a new one gets one.
+fn vendettas_of(base: &CharacterDto, pk: &PkRecord, now_ms: u64) -> Vec<VendettaDto> {
+    let mut out = Vec::new();
+    for (v, target) in pk.restore.vendettas.iter().zip(&pk.vendetta_targets) {
+        if !v.live(now_ms) || *target == [0; 16] {
+            continue;
+        }
+        let target = id_string(target);
+        let id = base
+            .vendettas
+            .iter()
+            .find(|d| d.target == target)
+            .map_or_else(
+                || uuid::Uuid::now_v7().hyphenated().to_string(),
+                |d| d.id.clone(),
+            );
+        out.push(VendettaDto {
+            id,
+            target,
+            until_unix_ms: v.until_ms,
+        });
+    }
+    out
 }
 
 /// Bit [`zone_bit`] of every overworld zone where the character attuned a waystone (§5.4).
@@ -635,6 +702,8 @@ pub(crate) fn save_of(
     let mut state = base.state.clone();
     state.flags = super::quests::flag_bytes(&rec.quests, db);
     state.pk_points = rec.quests.pk_points;
+    state.pk_mode = rec.pk.restore.mode;
+    state.pk_decay_s = rec.pk.restore.decay_s;
     let sh = &rec.sheet;
     state.level = u16::from(sh.level);
     state.xp = u64::from(rec.xp);
@@ -855,7 +924,20 @@ pub(crate) fn save_of(
         stash: base.stash.clone(),
         quests: super::quests::rows_of(&rec.quests, base, db),
         ledger,
-        pk_kills: Vec::new(),
+        pk_kills: rec
+            .pk
+            .kills()
+            .iter()
+            .map(|k| PkKillDto {
+                killer: base.character_id.clone(),
+                victim: id_string(&k.victim),
+                zone_key: zone_key.unwrap_or_default().to_owned(),
+                lawful: k.lawful,
+                reason: k.reason,
+                at_unix_ms: k.at_unix_ms,
+            })
+            .collect(),
+        vendettas: vendettas_of(base, &rec.pk, now_unix_ms),
         saved_unix_ms: now_unix_ms,
     }
 }

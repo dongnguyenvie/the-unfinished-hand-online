@@ -129,6 +129,14 @@ pub(crate) fn resolve(w: &mut ZoneWorld, zone: ZoneId) {
                 best.map(|(_, x, z)| (Shape::Circle { x, z, r2: r * r }, x, z))
             }
             AreaShape::Zone => Some((Shape::All, cx, cz)),
+            AreaShape::Entrance { r } => {
+                let (x, z) = crate::zone::systems::zones::entry_point(
+                    &w.terrain,
+                    crate::zone::systems::zones::ZoneEntry::Start,
+                    0,
+                );
+                Some((Shape::Circle { x, z, r2: r * r }, x, z))
+            }
         };
         if let Some((shape, x, z)) = placed {
             w.quests.area_local[i] = w.quests.areas.len() as u16;

@@ -4,6 +4,7 @@ use rb_sim_netcode::{
 };
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::discover::Journey;
+use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS};
 use rb_sim_world::zone::systems::quests::QuestLog;
 use rb_sim_world::zone::systems::trade::TradeSide;
 use rb_sim_world::zone::systems::vendors::Goods;
@@ -69,6 +70,38 @@ pub struct AvatarRecord {
     pub craft_ledger_len: u8,
     /// Overworld zones with an attuned waystone (`zones::zone_bit`), for waystone jumps (P12).
     pub ways: u64,
+    /// PK mode, decay, vendettas and the kills since the last save (P27).
+    pub pk: PkRecord,
+}
+
+/// Player kills one save carries at most; more in one save interval are not recorded.
+pub const PK_KILLS_KEPT: usize = 8;
+
+/// The PK side of a record (mmo.md §15.9). Points live in `quests.pk_points`.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct PkRecord {
+    /// What `ZoneWorld::set_pvp` restores; a save reads mode, decay and vendettas back.
+    pub restore: PvpRestore,
+    /// The character id of the target of `restore.vendettas[i]` (zero: none).
+    pub vendetta_targets: [[u8; 16]; VENDETTAS],
+    /// Kills this character made since the last save (`pk_kills` rows; the killer saves them).
+    pub kills: [PkKillRow; PK_KILLS_KEPT],
+    pub kill_count: u8,
+}
+
+impl PkRecord {
+    pub fn kills(&self) -> &[PkKillRow] {
+        &self.kills[..usize::from(self.kill_count).min(PK_KILLS_KEPT)]
+    }
+}
+
+/// One `pk_kills` row of the killer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct PkKillRow {
+    pub victim: [u8; 16],
+    pub lawful: bool,
+    pub reason: u8,
+    pub at_unix_ms: u64,
 }
 
 impl AvatarRecord {

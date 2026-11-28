@@ -174,6 +174,8 @@ Daily and weekly counters read 0 in a new day or week (00:00 UTC, Monday).
 **Zones** may give `at: [zx, zz]`, the overworld coordinates of their `ow:<zx>:<zz>` instances: a zone room runs the
 areas, NPCs and events of the content zone placed there. All 49 launch zones are placed
 ([saga](../docs/story/saga.md#the-map-7--7-zones-and-level-bands)).
+`jail: true` marks the jail (mmo.md §15.6): the `jail` zone key runs that zone as a dungeon room, at most one zone sets
+it. An area shape may be `{"entrance": {r}}`, a circle around the start room of a dungeon terrain (the jail's desk).
 
 Items are `{"base"}`, `{"material"}` or `{"unique"}`.
 
