@@ -1,5 +1,26 @@
 # Decisions
 
+## Quest, dialogue and tutorial UI
+
+- **The server says which quests are open.** `requires` reads flags, house, counters and the world hour, which the
+  client does not hold. A `Journal` message carries the done and open sets instead of the web evaluating conditions.
+- **The web reads content rows, not prose, from the compiler.** `content-story.ts` (gitignored) is emitted next to
+  `content-ids.ts`. The skill tree's node order moved to `rb_sim_content::tree`, which the sim and the compiler share.
+- **Pencil look: reference markup where the reference has the screen.** Tracker, tutorial plate, prompt, guide arrow,
+  skill tree, character sheet and the sheet frame are the reference's markup on the vendored styles. It has no dialogue
+  window or NPC portrait: the window is its `.panel` sheet, and the portraits are drawn with its canvas pencil engine
+  (`src/ui/art.ts`) ported to `portrait.ts`; the busts are ours.
+- **Tutorial prompts are state, not events.** A stage's `hint_*` cues are read from content, so a reload mid-stage
+  still shows them. The words are web UI text, not the reference's.
+- **Folk on one spot.** Several NPCs can share a point (the town square). A click or E goes to the one with a quest,
+  and the window lists the others under "Also here".
+- **Zone WASD fix.** The client sent `moveY = -wz`, but `zone_input` takes `move_z = move_y` with no flip, so keys
+  walked the wrong way on the north-south axis. Click-to-move (the playtest fix PR) already sent it unflipped.
+- **The under-figure's name** (`{under_name}`, `{under_trade}` in dialogue) is picked from six web strings by the
+  character id until the content gives it.
+- **Left out:** the bounty board's offers (not on the wire), ally NPCs and cutscene cues (no art), and loadouts and
+  meditation.
+
 ## Playtest fixes: GM level and zone, click-to-move on the client, zone names
 
 - **`gm/level` and `gm/zone` edit the saved character, offline only.** `gm/teleport` can reach a live room over

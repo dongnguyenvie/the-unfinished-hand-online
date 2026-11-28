@@ -4,11 +4,12 @@ Everything the MMO-lite authors without code: classes, skills, items, monsters, 
 dialogue, world events, bounties, puzzles and daily pools ([mmo.md](../docs/specs/mmo.md) M4, §12). The JSON here is
 the source. `pnpm generate:content` (part of `pnpm generate`) and `pnpm check` compile it with `rb_bin_content_gen`:
 
-| Output                                     | What                                                                        |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| `content/gen/content.bin`                  | every table, for the sim, the zone server and (later) the client            |
-| `content/gen/text/<lang>.json`             | a client text bundle per language (`en`, `vi`), keys sorted                 |
-| `packages/contract/src/gen/content-ids.ts` | `CONTENT_HASH`, and per table `<TABLE>_KEYS`, a key type and a key → id map |
+| Output                                       | What                                                                                      |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `content/gen/content.bin`                    | every table, for the sim, the zone server and (later) the client                          |
+| `content/gen/text/<lang>.json`               | a client text bundle per language (`en`, `vi`), keys sorted                               |
+| `packages/contract/src/gen/content-story.ts` | The quest, dialogue, NPC, area, puzzle and skill tree rows the MMO panels read (no prose) |
+| `packages/contract/src/gen/content-ids.ts`   | `CONTENT_HASH`, and per table `<TABLE>_KEYS`, a key type and a key → id map               |
 
 All three are gitignored and written only when their bytes change. A broken reference, a missing text key, an
 unreachable stage and the other checks below fail `pnpm check` with one `check-content:` line per problem.
