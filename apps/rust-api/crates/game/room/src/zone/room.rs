@@ -441,7 +441,8 @@ impl ZoneRoom {
         let rec = &j.character;
         let terrain = self.world.terrain();
         let (x, z) = match j.entry {
-            EntryPoint::Saved => (rec.x, rec.z),
+            // A saved point inside a prop or off the map (a GM `gm/zone`) lands on the nearest free ground.
+            EntryPoint::Saved => walkable_near(terrain, rec.x, rec.z),
             EntryPoint::At { x, z } => walkable_near(terrain, x, z),
             EntryPoint::Waystone => entry_point(terrain, ZoneEntry::Waystone, rec.journey.attuned),
             EntryPoint::Door { site } => entry_point(terrain, ZoneEntry::Door { site }, 0),

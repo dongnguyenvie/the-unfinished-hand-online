@@ -116,6 +116,20 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         );
     }
     let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Overworld instance key `ow:<zx>:<zz>` to the zone key of its content row (text key `zone.<key>.name`). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ZONE_BY_INSTANCE: {{ readonly [instance: string]: string }} = {{"
+    );
+    for z in db.zones.rows() {
+        if let Some([x, y]) = z.at {
+            let _ = writeln!(s, "  'ow:{x}:{y}': '{}',", z.key);
+        }
+    }
+    let _ = writeln!(s, "}};");
     s
 }
 

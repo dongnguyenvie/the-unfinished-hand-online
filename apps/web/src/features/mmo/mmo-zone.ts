@@ -39,7 +39,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
-import type { ContentText } from '../../shared/i18n/content-text';
+import { zoneLabel, type ContentText } from '../../shared/i18n/content-text';
 import { ZONE_MODE_HZ } from '../match/lobby';
 import { ticketBytes } from '../match/match-api';
 import { hud, quant, showToast, type SlotDef } from '../world/hud-store';
@@ -110,6 +110,8 @@ for (const p of EXTRA_HAIRS)
 LOOK_RGB.set('tunic_brick', [214 / 255, 70 / 255, 52 / 255]);
 LOOK_RGB.set('hair_straw', [226 / 255, 188 / 255, 130 / 255]);
 
+/** Metres from a click-to-move goal at which the hero counts as arrived. */
+const GOAL_REACHED = 0.5;
 const NPC_ROLES = ['alchemist', 'warden', 'smith', 'stash', 'tinker', 'sage'] as const;
 const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
 const f32Scratch = new Float32Array(1);
@@ -559,6 +561,20 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
   };
 
+  /** The ground point a click asked the hero to walk to; null when none (keys, death or arrival cancel it). */
+  let goalX = 0;
+  let goalZ = 0;
+  let goalOn = false;
+  let goalT = 0;
+  let goalLastD = 0;
+  const walkTo = (x: number, z: number): void => {
+    goalX = x;
+    goalZ = z;
+    goalOn = true;
+    goalT = 0;
+    goalLastD = Infinity;
+  };
+
   const sendAction = (action: ZoneAction): void => {
     engine?.sendZoneAction(action);
   };
@@ -648,7 +664,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const ground = view.pickGround(mx, my);
     if (ground) {
       if (!repeatHold) view.fx.click(ground.x, ground.y, ground.z);
-      sendAction({ kind: 'moveTo', x: ground.x, z: ground.z });
+      // The server has no move-to command: the client walks there by steering the stick (bug 9 of the playtest).
+      walkTo(ground.x, ground.z);
     }
   };
 
@@ -759,7 +776,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   window.addEventListener('keyup', onKeyUp);
 
   hud.name.value = opts.heroName;
-  hud.place.value = ticket.zone.name;
+  hud.place.value = zoneLabel(contentText, ticket.zone.key, ticket.zone.name);
   buildHotbar();
 
   const onFrame = (ctx: FrameContext): void => {
@@ -966,10 +983,30 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const len = Math.hypot(wx, wz) || 1;
       st.moveX = wx / len;
       st.moveY = -wz / len;
+    } else if (!dead && goalOn) {
+      // Click-to-move: steer at the goal; give up on arrival or after a second without getting closer (a wall).
+      const gx = goalX - ownEntity.x;
+      const gz = goalZ - ownEntity.z;
+      const gd = Math.hypot(gx, gz);
+      goalT += dt;
+      if (gd < GOAL_REACHED) goalOn = false;
+      else if (gd < goalLastD - 0.5) {
+        goalLastD = gd;
+        goalT = 0;
+      } else if (goalT > 1) goalOn = false;
+      if (goalOn) {
+        st.moveX = gx / gd;
+        st.moveY = gz / gd;
+      } else {
+        st.moveX = 0;
+        st.moveY = 0;
+      }
     } else {
+      goalOn = false;
       st.moveX = 0;
       st.moveY = 0;
     }
+    if (f !== 0 || r !== 0) goalOn = false;
     engine!.input.sample(
       ownEntity.x - Math.sin(ownEntity.yaw) * 4,
       -(ownEntity.z + Math.cos(ownEntity.yaw) * 4),
@@ -1059,7 +1096,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       economy.openNpc(slot);
     },
     send: (action) => sendAction(action),
-    moveTo: (x, z) => sendAction({ kind: 'moveTo', x, z }),
+    moveTo: (x, z) => walkTo(x, z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
     probe: () => ({
       tier: engine?.tier ?? '',

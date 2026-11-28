@@ -1882,12 +1882,19 @@ audit rows without an actor.
 
 **As built (P31, admin and GM).** Under `/v1/admin/characters` (`UserRead` to read, `AdminWrite` to change):
 `GET /flagged`, `GET /{id}/flags`, `POST /{id}/flags/review {upToId}`, `POST /{id}/gm/give {gold, items:[{base,
-ilvl}], reason}`, `POST /{id}/gm/teleport {x, z, reason}`, `POST /{id}/gm/kick {reason}`. Every change needs a reason
+ilvl}], reason}`, `POST /{id}/gm/teleport {x, z, reason}`, `POST /{id}/gm/kick {reason}`, `POST /{id}/gm/level {level, reason}`,
+`POST /{id}/gm/zone {zone, x, z, reason}`. Every change needs a reason
 (except review) and writes its audit row in the same transaction; with no audit log it is refused. Give sends one
 `gm` mail with gold (≤ 10 000 000) and up to a mail's worth of common items without affixes. Teleport needs an online
 character (409 `CHARACTER_OFFLINE`), moves it inside its current zone (the sim finds open ground) over pub/sub
 `mmo:gm:<character_id>`, and is delivered at most once. Kick closes the session with the `Banned` kick reason and
-does not block re-entry. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now
+does not block re-entry. Level and zone (added after the playtest, `docs/playtest/README.md`) edit the *saved*
+character, so they need one no node holds (409 `CHARACTER_ONLINE`: kick it first). They write as the next save of the
+lease epoch under the row lock, with the audit row (`character.gm_level`, `character.gm_zone`, before and after) in
+the same transaction, and the character loads them on its next entry. Level 1 to 99 resets xp to 0 and sets the stat
+points the level allows (a raise adds 5 per level, a lower resets attributes); zone takes an overworld key `ow:<zx>:<zz>`
+and `x`, `z` world metres inside that zone (zones are 1024 m wide, centred on `zone * 1024`; default the centre, outside is
+422; the join lands on the nearest free walkable point); a dungeon or rift key is refused. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now
 audited (`social.sanction_created`, `social.sanction_lifted`). There is no admin UI.
 
 ---
@@ -1943,10 +1950,10 @@ first file adds rows (P2), and every porting phase checks its rows.
 The game ships **English (`en`, the default and the source) and Vietnamese (`vi`)**. No player-facing text is
 hard-coded. Every new key needs its English line, and its Vietnamese line is expected in the same change.
 
-| Text                                   | Where                                          | A missing `vi` line                                   |
-| -------------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
-| Content prose (names, quests, dialogue) | `content/text/<lang>.json`, by key             | English, counted in a `pnpm check` warning            |
-| Web UI                                 | `apps/web/src/shared/i18n/locales/<lang>.ts`   | English, listed in a `pnpm check` warning (step `i18n`) |
+| Text                                    | Where                                        | A missing `vi` line                                     |
+| --------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
+| Content prose (names, quests, dialogue) | `content/text/<lang>.json`, by key           | English, counted in a `pnpm check` warning              |
+| Web UI                                  | `apps/web/src/shared/i18n/locales/<lang>.ts` | English, listed in a `pnpm check` warning (step `i18n`) |
 
 - A key missing from English fails the build (the content compiler; for the web, TypeScript). A translation with a key
   English lacks, an empty line or different `{slots}` fails `pnpm check`.

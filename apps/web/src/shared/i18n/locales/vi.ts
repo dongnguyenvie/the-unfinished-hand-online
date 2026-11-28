@@ -530,6 +530,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'endgame.ladder.allClasses': 'Mọi lớp',
   'endgame.ladder.loading': 'Đang đọc bảng xếp hạng…',
   'endgame.ladder.empty': 'Chưa có ai trên bảng này.',
+  'endgame.ladder.empty.levelRace': 'Chưa ai đạt cấp 99: người đầu tiên sẽ đứng đầu bảng.',
+  'endgame.ladder.empty.mastery': 'Chưa ai đạt cấp tinh thông.',
   'endgame.boss.warn': 'Trùm thế giới sẽ đến sau {minutes} phút.',
   'endgame.boss.dismiss': 'Đóng cảnh báo',
 };
