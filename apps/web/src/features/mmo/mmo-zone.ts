@@ -198,6 +198,10 @@ export interface MmoZoneHandle {
   probe(): object;
   /** The same as clicking the town folk in slot `slot` (headless runs). */
   touch(slot: number): void;
+  /** Sends a raw zone action (headless runs). */
+  send(action: ZoneAction): void;
+  /** Walks the hero to (x, z) (headless runs). */
+  moveTo(x: number, z: number): void;
   /** Where the hero stands (world x, z). */
   where(): { x: number; z: number };
 }
@@ -936,6 +940,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sendAction({ kind: 'interact', entity: slot });
       economy.openNpc(slot);
     },
+    send: (action) => sendAction(action),
+    moveTo: (x, z) => sendAction({ kind: 'moveTo', x, z }),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
     probe: () => ({
       tier: engine?.tier ?? '',

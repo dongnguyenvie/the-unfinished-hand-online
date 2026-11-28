@@ -15,9 +15,23 @@ interface Spot {
   r: number;
 }
 
-/** The spots of zone `key`, with their world positions. */
-export function spotsOf(key: string): readonly Spot[] {
-  return (spots as unknown as Spot[]).filter((s) => s.zone === key);
+interface ZoneDef {
+  id: string;
+  at?: [number, number];
+}
+
+/** The content zone of a room key `ow:<cx>:<cz>` (mmo.md §4): its id and grid cell. */
+export function zoneOfKey(key: string): { id: string; cell: [number, number] } | null {
+  const m = /^ow:(-?\d+):(-?\d+)$/.exec(key);
+  if (!m) return null;
+  const cell: [number, number] = [Number(m[1]), Number(m[2])];
+  const z = (zones as unknown as ZoneDef[]).find((d) => d.at && d.at[0] === cell[0] && d.at[1] === cell[1]);
+  return z ? { id: z.id, cell } : null;
+}
+
+/** The training spots of a zone id. */
+export function spotsOf(id: string): readonly Spot[] {
+  return (spots as unknown as Spot[]).filter((s) => s.zone === id);
 }
 
 export function ZoneMap({
@@ -31,13 +45,12 @@ export function ZoneMap({
   content: ContentText;
   onClose: () => void;
 }) {
-  const cell = (zones as unknown as { id: string; at?: [number, number] }[]).find((z) => z.id === zoneKey)?.at ?? [
-    0, 0,
-  ];
+  const zone = zoneOfKey(zoneKey);
+  const cell = zone?.cell ?? [0, 0];
   const x0 = cell[0] * ZONE_SIZE - ZONE_SIZE / 2;
   const z0 = cell[1] * ZONE_SIZE - ZONE_SIZE / 2;
   const pct = (v: number, o: number): string => `${(((v - o) / ZONE_SIZE) * 100).toFixed(2)}%`;
-  const list = spotsOf(zoneKey);
+  const list = zone ? spotsOf(zone.id) : [];
   return (
     <section class="plate mmo-panel wide" role="dialog" aria-label={t('map.title')} id="zone-map">
       <header>
