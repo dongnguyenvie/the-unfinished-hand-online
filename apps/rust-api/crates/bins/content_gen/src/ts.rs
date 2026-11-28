@@ -88,7 +88,64 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         );
     }
     let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Per `MONSTER_KEYS` row, what the renderer draws: `[archetype, scale, radius, height, stride, glow (1), pencil rgb ×3]`. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const MONSTER_LOOK: readonly (readonly [string, number, number, number, number, number, readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]])[] = ["
+    );
+    for m in db.monsters.rows() {
+        let c = |i: usize| {
+            format!(
+                "[{}, {}, {}]",
+                m.colors[i][0], m.colors[i][1], m.colors[i][2]
+            )
+        };
+        let _ = writeln!(
+            s,
+            "  ['{}', {}, {}, {}, {}, {}, {}, {}, {}],",
+            m.archetype,
+            m.scale,
+            m.radius,
+            m.height,
+            m.stride,
+            u8::from(m.glow),
+            c(0),
+            c(1),
+            c(2)
+        );
+    }
+    let _ = writeln!(s, "];");
     item_art(&mut s, db);
+    let _ = writeln!(
+        s,
+        "/** Per `PET_KEYS` row: `[scale, attack (0 melee, 1 ranged, 2 mend), ...three pencils as r, g, b]` (0..255). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const PET_LOOK: readonly (readonly number[])[] = ["
+    );
+    for p in db.pets.rows() {
+        let c = &p.pencils;
+        let _ = writeln!(
+            s,
+            "  [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}],",
+            p.scale,
+            p.attack as u8,
+            c[0][0],
+            c[0][1],
+            c[0][2],
+            c[1][0],
+            c[1][1],
+            c[1][2],
+            c[2][0],
+            c[2][1],
+            c[2][2]
+        );
+    }
+    let _ = writeln!(s, "];");
     let _ = writeln!(
         s,
         "/** Overworld instance key `ow:<zx>:<zz>` to the zone key of its content row (text key `zone.<key>.name`). */"

@@ -33,6 +33,8 @@ import { MmoAuth } from './mmo-auth';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
 import { EndgameOverlays } from './endgame-ui';
+import { Pets } from './pets';
+import { PetFrames } from './pets-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -84,6 +86,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const menuOpen = signal(false);
   const mapOpen = signal(false);
   let zoneKey = '';
+  let zoneName = '';
   const settingsOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
 
@@ -130,6 +133,34 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     if (eco.tree.value.length > 0 && left > 0) alerts.push('skills');
     hud.menuAlert.value = alerts.join(' ');
   });
+  /** The tamer's companion frames (a class without companions shows none). */
+  const pets = new Pets(content);
+
+  // The debug kit (docs/debug-kit.md): `window.__debug` and the F9 overlay. The flag is a build-time literal, so a build
+  // without `VITE_DEBUG_TOOLS=1` drops this branch and the module with it.
+  if (import.meta.env.VITE_DEBUG_TOOLS === '1') {
+    const { installDebugKit } = await import('../debug/debug-kit');
+    installDebugKit({
+      zone: () => zoneHandle,
+      economy: () => economy.value,
+      social: () => social.value,
+      endgame: () => endgame.value,
+      zoneKey: () => zoneKey,
+      zoneName: () => zoneName,
+      character: () =>
+        activeCharacter
+          ? {
+              id: activeCharacter.id,
+              name: activeCharacter.name,
+              class: activeCharacter.class,
+              realm: activeCharacter.realm,
+            }
+          : null,
+      menu: menuOpen,
+      map: mapOpen,
+      settings: settingsOpen,
+    });
+  }
 
   const titlePlayer = makeEntity('player', 'humanoid');
   titlePlayer.x = 3.5;
@@ -223,6 +254,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       economy: economy.value as Economy,
       endgame: endgame.value as Endgame,
       quests: quests.value as Quests,
+      pets,
       content,
       ticket,
       heroName: c.name,
@@ -239,8 +271,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       },
       onFatal: showFatal,
     });
-    Object.assign(window, { __mmo: { zone: zoneHandle } });
     zoneKey = ticket.zone.key;
+    zoneName = ticket.zone.name;
     mapOpen.value = false;
     showToast(zoneLabel(content, ticket.zone.key, ticket.zone.name), '', 2.5);
     requestAnimationFrame(() => zoneHandle?.layout());
@@ -336,7 +368,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           extras={
             s
               ? {
-                  left: <SocialLeft s={s} />,
+                  left: (
+                    <>
+                      <PetFrames p={pets} />
+                      <SocialLeft s={s} />
+                    </>
+                  ),
                   center: <SocialCentre s={s} />,
                   right: (
                     <>

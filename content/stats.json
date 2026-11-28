@@ -211,5 +211,20 @@
   },
   {
     "id": "ranks"
+  },
+  {
+    "id": "petDamage"
+  },
+  {
+    "id": "petLife"
+  },
+  {
+    "id": "petSlots"
+  },
+  {
+    "id": "petHaste"
+  },
+  {
+    "id": "petSolo"
   }
 ]

@@ -708,7 +708,8 @@ bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `
    dialogue choice, PK mode, trade step); each one validated (§16.3)
 3. `movement` (avatars from input + click-to-move path, collision grid; dashes; knockback)
 4. `ai` (monster states idle/chase/attack/special/home, threat, leash, night aggro) and `specials` (leap, charge,
-   cloud, shot, slam, guard: telegraph event at windup start, hit at the end)
+   cloud, shot, slam, guard, and the P26 volley, summon, burrow, frenzy, bulwark: telegraph event at windup start,
+   hit at the end)
 5. `skills` (cast progress, pending actions, behaviours) and `combat` (hits through `rpg::damage::resolve_hit`,
    PvP gate `pvp::can_damage`, on-hit rules, triggers, xp and kill credit)
 6. `status` (ticks, expiry, DoT by the reference formula: potency × tick × (1 − resist) × vulnerability, no crit,
@@ -834,6 +835,15 @@ rift_state u8 (0 none, 1 waiting, 2 running, 3 guardian, 4 cleared, 5 cleared la
 own: `other` 1 in time, `value` the keystone it holds now, then the clear time in seconds). `ZONE_WIRE_FINGERPRINT`
 …0008.
 
+**As built (the Tamer, [variety.md](../content/variety.md)).** `ZKind::Pet` (6) is a tamer companion: wire ids
+2240..2624 (one block of three per avatar slot: avatar · 3 + roster entry), `EntityInfo` `def` its `pets.json` row,
+`level` the owner's level, `rank` its bond level, `value` the owner's wire id. The encoder always holds a client's own
+companions (weight as a party member). `Action` gains, appended, `Pet{order}` (0 attack, 1 guard, 2 heel), run by
+`ZoneCommandKind::Pet`. `OwnerState` gains section `PETS` (bit 6, 32 bytes): `order u8 · slots u8 · 3 × (wire id u16
+(0xFFFF while down) · pet u16 (0xFFFF empty) · hp u8 · bond u8 · ready tick u32)`. Event kinds 42..=46: `PetSummoned`,
+`PetHurt` (`flags` `FROM_MONSTER` or `FROM_AVATAR` name the source), `PetFell`, `PetMend`, `PetOrder`; `other` (a
+mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (after item variety took …0009).
+
 **As built (quest UI).** `Journal` (`0x48`, S→C): `tag · done_len u8 · done_len × u64 · open_len u8 · open_len × u64`,
 trailing empty words left off. `done` is the quests turned in (a repeatable until it resets), `open` those an NPC or an
 area giver would hand out now; the room reads it when the quest log's version moved and once a second, and sends it
@@ -841,7 +851,7 @@ only when it differs. The progress block of `OwnerGear` also carries the bonus s
 (128, node order of `rb_sim_content::tree`) and 25 sheet numbers (`f32`: weapon, multipliers, defences, find bonuses,
 life, resource, xp to the next level and the attributes with gear). The wasm client hands the quest slots to the host
 in the owner words, the journal and the open `Dialogue` in `zone_journal_ptr` and `zone_dialogue_ptr`, and sends
-`zone_choose`, `zone_close_dialogue`, `zone_use_object` and `zone_quest`. `ZONE_WIRE_FINGERPRINT` …000a.
+`zone_choose`, `zone_close_dialogue`, `zone_use_object` and `zone_quest`. `ZONE_WIRE_FINGERPRINT` …000b.
 
 ### 9.2 `ZEntity` record
 
@@ -878,12 +888,14 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
 
 **As built (P10, contract v2).**
 
-- Kinds `ZoneAvatar` 6, `ZoneMonster` 7, `ZoneNpc` 8, `ZoneDrop` 9, `ZoneMissile` 10, `ZoneArea` 11.
+- Kinds `ZoneAvatar` 6, `ZoneMonster` 7, `ZoneNpc` 8, `ZoneDrop` 9, `ZoneMissile` 10, `ZoneArea` 11, `ZonePet` 12
+  (a tamer companion, render contract 3).
   `FrameHeader.zone_offset` (was `reserved`) points at a `ZoneMeta` array, one entry per instance slot:
   `archetype` = def | level << 16 | rank << 24, `look`, `action` = action | (phase × 255) << 8 | status << 16,
   `state` = hp × 255 | flags << 16.
-- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 2 240) uses the wire id as the instance slot. The static
-  ranges are the wire id blocks: avatars 0..128, monsters 128..896, NPCs 896..960, drops 960..1984, hazards 1984..2240.
+- The zone frame (`zone_slot_layout()`, `ZONE_INSTANCE_CAP` 2 624) uses the wire id as the instance slot. The static
+  ranges are the wire id blocks: avatars 0..128, monsters 128..896, NPCs 896..960, drops 960..1984, hazards 1984..2240,
+  companions 2240..2624.
   `ZoneMissile` and `ZoneArea` both cover the hazard block, and the renderer draws an instance only when its
   `Meta.kind` is the range's kind.
 - Pose: x = zone x, y = −zone z, z = terrain height, rot = −yaw − π/2. The statics carry no walls (the terrain comes
@@ -1195,7 +1207,9 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   heals another player yet.
 - **Boss phases** (data, `monsters[].phases`, ≤ 4, falling `hp_pct`; boss rank only): each is entered once as
   health falls to it, may replace the special (one under way is dropped), multiply speed and attack, summon a spawn
-  group or copies, leave a hazard and enrage after `enrage_s` in combat (× 1.5 speed, × 2 attack). An `Enraged`
+  group or copies, leave a hazard, put up a barrier (`barrier_pct`), drop timed floor bursts round the boss (`bursts`,
+  each drawn first as a Telegraph event) and enrage after `enrage_s` in combat (× 1.5 speed, × 2 attack). A new phase
+  drops a held stance (shield, burrow, guard). An `Enraged`
   event carries the phase number. A boss that leashes home starts over. A boss without `phases` keeps the single
   half-health enrage.
 - **Daily and weekly.** Resets are periods, not jobs (P15). P23 saves character counters and titles in

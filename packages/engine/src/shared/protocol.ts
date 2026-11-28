@@ -46,6 +46,8 @@ export type ZoneAction =
   /** Endgame (P24, P25), `ZoneSim::zone_endgame`: 0 world tier `a`, 1 open a rift (`a` 0 key,
    *  1 keystone). */
   | { kind: 'endgame'; op: number; a: number }
+  /** An order to the own companions (tamer), `ZoneSim::zone_pet`: 0 attack, 1 guard, 2 heel. */
+  | { kind: 'pet'; order: number }
   /** Market (P21): `id` is the listing's uuid as four LE words. */
   | { kind: 'market'; op: number; npc: number; a: number; price: number; id: readonly [number, number, number, number] }
   | { kind: 'mailTake'; npc: number; id: readonly [number, number, number, number] };

@@ -47,7 +47,7 @@
   },
   {
     "id": "shroud_of_varnam",
-    "archetype": "cragling",
+    "archetype": "varnam_shroud",
     "scale": 2.2,
     "radius": 1.2,
     "height": 3.2,
@@ -143,11 +143,15 @@
       ["shadow", 0.5],
       ["physical", 0.15]
     ],
-    "tags": ["inkbound"]
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "varnams_veil",
+      "chance": 0.15
+    }
   },
   {
     "id": "the_pourer",
-    "archetype": "puffcap",
+    "archetype": "pourer",
     "scale": 2.1,
     "radius": 1.1,
     "height": 2.6,
@@ -221,11 +225,15 @@
     ],
     "potion": 1.0,
     "resist": [["shadow", 0.55]],
-    "tags": ["inkbound", "spill"]
+    "tags": ["inkbound", "spill"],
+    "drop_unique": {
+      "unique": "pourers_ladle",
+      "chance": 0.15
+    }
   },
   {
     "id": "gilt_kite",
-    "archetype": "wisp",
+    "archetype": "gilt_kite",
     "scale": 1.35,
     "radius": 0.48,
     "height": 1.8,
@@ -273,7 +281,7 @@
   },
   {
     "id": "grandmother_blot",
-    "archetype": "cragling",
+    "archetype": "blot_grandmother",
     "scale": 2.5,
     "radius": 1.35,
     "height": 3.6,
@@ -355,11 +363,15 @@
       ["poison", 0.55],
       ["shadow", 0.4]
     ],
-    "tags": ["inkbound", "spill"]
+    "tags": ["inkbound", "spill"],
+    "drop_unique": {
+      "unique": "grandmothers_hum",
+      "chance": 0.12
+    }
   },
   {
     "id": "overdrawn_colossus",
-    "archetype": "cragling",
+    "archetype": "colossus",
     "scale": 2.8,
     "radius": 1.5,
     "height": 4.0,
@@ -440,6 +452,10 @@
       ["fire", 0.5],
       ["physical", 0.2]
     ],
-    "tags": ["inkbound"]
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "colossus_hand",
+      "chance": 0.15
+    }
   }
 ]

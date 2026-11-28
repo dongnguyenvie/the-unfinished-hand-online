@@ -4,22 +4,24 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 
 ## Project map
 
-| Task                                    | Where                                                                                            |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Game rules, state, physics, bots        | `apps/rust-api/crates/sim/world`                                                                 |
-| Render data layout                      | `apps/rust-api/crates/sim/contract` → `packages/contract`                                        |
-| Wire protocol, prediction, state sync   | `apps/rust-api/crates/sim/netcode`                                                               |
-| WASM exports, culling, snapshot writing | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`                                            |
-| Rooms, shards, sockets, tickets         | `apps/rust-api/crates/game`                                                                      |
-| REST API, matchmaking, auth             | `apps/rust-api/crates/modules`                                                                   |
-| Characters, saves, epoch fencing        | `apps/rust-api/crates/modules/characters`, DTOs in `crates/game/ticket/src/mmo.rs`               |
-| Zone entry, placement, zone rooms       | `apps/rust-api/crates/modules/zones` (`/mmo/enter`), `crates/game/{room,shard,host}/src/zone`    |
-| Worker, tiers, clock, input, net client | `packages/engine`                                                                                |
-| 3D drawing (the only renderer)          | `packages/renderer-three`                                                                        |
-| Boot, camera, HUD, lobby                | `apps/web/src`                                                                                   |
-| Pencil look and HUD (`?world`)          | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                              |
-| Item meshes, icons, worn gear           | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`) |
-| Game content (data) and its compiler    | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen` |
+| Task                                       | Where                                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Game rules, state, physics, bots           | `apps/rust-api/crates/sim/world`                                                                 |
+| Render data layout                         | `apps/rust-api/crates/sim/contract` → `packages/contract`                                        |
+| Wire protocol, prediction, state sync      | `apps/rust-api/crates/sim/netcode`                                                               |
+| WASM exports, culling, snapshot writing    | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`                                            |
+| Rooms, shards, sockets, tickets            | `apps/rust-api/crates/game`                                                                      |
+| REST API, matchmaking, auth                | `apps/rust-api/crates/modules`                                                                   |
+| Characters, saves, epoch fencing           | `apps/rust-api/crates/modules/characters`, DTOs in `crates/game/ticket/src/mmo.rs`               |
+| Zone entry, placement, zone rooms          | `apps/rust-api/crates/modules/zones` (`/mmo/enter`), `crates/game/{room,shard,host}/src/zone`    |
+| Worker, tiers, clock, input, net client    | `packages/engine`                                                                                |
+| 3D drawing (the only renderer)             | `packages/renderer-three`                                                                        |
+| Boot, camera, HUD, lobby                   | `apps/web/src`                                                                                   |
+| Pencil look and HUD (`?world`)             | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                              |
+| Monster and boss silhouettes (`?bestiary`) | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`             |
+| Item meshes, icons, worn gear              | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`) |
+| Tamer companions                           | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)     |
+| Game content (data) and its compiler       | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen` |
 
 More rules: [apps/rust-api/CLAUDE.md](apps/rust-api/CLAUDE.md), [packages/engine/CLAUDE.md](packages/engine/CLAUDE.md).
 
@@ -78,6 +80,21 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
   prose goes in `content/text/<lang>.json` by key, web UI text in `apps/web/src/shared/i18n/locales/<lang>.ts`
   through `t()`. Every new key needs `en`, and `vi` is expected in the same change (`pnpm check` warns about a missing
   one). Resolve strings when the UI is built: no `t()` with parameters in per-frame code.
+
+## Debug kit and end-to-end runs
+
+[docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
+(`story-ch1`, `market`, `party-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`; `pnpm e2e list`): it starts a
+throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
+to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
+set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the
+loopback-only `/debug/*` routes (ops, presets, `/debug/otp`).
+
+- The kit is **never** in a production build: new debug code goes behind `#[cfg(feature = "debug-tools")]` or
+  `import.meta.env.VITE_DEBUG_TOOLS`. `pnpm check:prod-build` proves a production web bundle and release binaries hold
+  none of it. Run it when you touch the kit. Never set `DEBUG_TOOLS` or `VITE_DEBUG_TOOLS` in a deploy.
+- `window.__mmo` is gone; `__debug.probe()` is its replacement. The admin `gm/*` commands are a separate, shipping
+  feature: do not mix them with `/debug/*`.
 
 ## Tables that must stay in step
 

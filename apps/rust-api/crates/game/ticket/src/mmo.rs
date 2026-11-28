@@ -64,6 +64,87 @@ pub struct GmTeleportDto {
     pub z: i32,
 }
 
+/// The debug kit's envelope on the `mmo:gm:<character_id>` channel: `{"debug": {"op": ..}}`.
+/// It has no `x`/`z`, so a build without the kit reads it as no GM command at all.
+#[cfg(feature = "debug-tools")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DebugCmdDto {
+    pub debug: DebugOpDto,
+}
+
+/// One debug op (`docs/debug-kit.md`), as the API's `/debug/*` routes send it.
+#[cfg(feature = "debug-tools")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DebugOpDto {
+    SetLevel {
+        level: u8,
+    },
+    AddXp {
+        xp: u32,
+    },
+    SetGold {
+        gold: u32,
+    },
+    GiveItem {
+        base: String,
+        ilvl: Option<u16>,
+        rarity: Option<u8>,
+        equip: Option<bool>,
+    },
+    GiveMaterial {
+        material: String,
+        count: u32,
+    },
+    SetTier {
+        tier: u8,
+    },
+    SetKeystone {
+        level: u8,
+    },
+    SetFlag {
+        flag: String,
+        on: bool,
+    },
+    /// `state`: `clear`, `active` or `done`.
+    SetQuest {
+        quest: String,
+        state: String,
+    },
+    CompleteObjective {
+        quest: String,
+    },
+    Teleport {
+        x: i32,
+        z: i32,
+    },
+    Zone {
+        zx: i8,
+        zz: i8,
+        x: Option<i32>,
+        z: Option<i32>,
+    },
+    Dungeon,
+    ExitZone,
+    Spawn {
+        monster: String,
+        rank: Option<u8>,
+        level: Option<u8>,
+        count: Option<u8>,
+        x: Option<i32>,
+        z: Option<i32>,
+    },
+    ClearCooldowns,
+    God {
+        on: bool,
+    },
+    Reset,
+    Warp {
+        ms: i64,
+    },
+    Heal,
+}
+
 /// A character a zone room flagged: repeated rejected actions or inputs (§16.3, P31).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -644,6 +725,40 @@ pub struct JourneyDto {
     /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
     #[serde(default)]
     pub codex: Vec<String>,
+    /// The tamer's companions (`docs/content/variety.md`): the roster, the order and every
+    /// kind's bond. In the journey JSON, so no column changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pets: Option<PetsDto>,
+}
+
+/// One companion of the roster: its `content/pets.json` key, its life fraction (0: fallen) and
+/// the seconds until a fallen one comes back.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PetEntryDto {
+    pub pet: String,
+    pub hp: f32,
+    pub respawn_s: f32,
+}
+
+/// A companion kind's bond level and the xp into it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BondDto {
+    pub level: u8,
+    pub xp: u32,
+}
+
+/// The tamer's companions (`journey.pets`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PetsDto {
+    /// One entry per roster slot (up to 3); `None` for an empty one.
+    pub roster: Vec<Option<PetEntryDto>>,
+    /// 0 attack, 1 guard.
+    pub order: u8,
+    /// Per `content/pets.json` key.
+    pub bonds: BTreeMap<String, BondDto>,
 }
 
 fn is_zero_u8(v: &u8) -> bool {

@@ -6,6 +6,7 @@ use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::discover::Journey;
 use rb_sim_world::zone::systems::mail::{MAX_MAIL_PENDING, MailClaim, MailDelivery, Mailbox};
 use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketEntry};
+use rb_sim_world::zone::systems::pets::PetSave;
 use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS};
 use rb_sim_world::zone::systems::quests::QuestLog;
 use rb_sim_world::zone::systems::quests::WarReport;
@@ -92,6 +93,9 @@ pub struct AvatarRecord {
     pub pk: PkRecord,
     /// House cup points earned since the last save (§11.4).
     pub cup_points: u32,
+    /// The tamer's companions (`ZoneWorld::pet_save`), restored at join: they follow the
+    /// character through every transfer.
+    pub pets: PetSave,
 }
 
 impl AvatarRecord {
@@ -150,6 +154,7 @@ impl AvatarRecord {
             ways: 0,
             pk: Default::default(),
             cup_points: 0,
+            pets: PetSave::EMPTY,
         }
     }
 }
@@ -428,6 +433,12 @@ pub enum SocialCtl {
         character_id: [u8; 16],
         x: f32,
         z: f32,
+    },
+    /// Debug kit: a `/debug` op for the character (`docs/debug-kit.md`).
+    #[cfg(feature = "debug-tools")]
+    Debug {
+        character_id: [u8; 16],
+        op: rb_sim_world::zone::systems::debug::DebugOp,
     },
     /// `mmo:mail:<character_id>`: new mail for an online character, with its gold and items
     /// (P21): the room puts it into the avatar's mailbox.

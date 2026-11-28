@@ -146,6 +146,7 @@ function Choices({ q, talk }: { q: Quests; talk: Talk }) {
             key={`${node.dialogue}.${node.node}.${i}`}
             class={`btn line ${c.offer >= 0 ? 'primary' : ''}`}
             data-act="choice"
+            data-dialogue-choice={i}
             data-choice={i}
             data-offer={c.offer >= 0 ? questKey(c.offer) : undefined}
             onClick={() => q.choose(i)}

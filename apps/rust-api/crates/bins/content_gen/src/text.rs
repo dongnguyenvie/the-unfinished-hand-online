@@ -147,6 +147,11 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.gems, "gem", &["name", "desc"]);
     each(o, &db.recipes, "recipe", &["name"]);
     each(o, &db.monsters, "monster", &["name"]);
+    for m in db.monsters.rows() {
+        if m.drop_unique.is_some() {
+            o.push(format!("monster.{}.lore", m.key));
+        }
+    }
     each(o, &db.tags, "tag", &["name"]);
     each(o, &db.elite_affixes, "elite_affix", &["name", "desc"]);
     each(o, &db.looks, "look", &["name"]);
@@ -160,6 +165,7 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.world_tiers, "world_tier", &["name", "desc"]);
     each(o, &db.key_affixes, "key_affix", &["name", "desc"]);
     each(o, &db.bosses, "boss", &["name"]);
+    each(o, &db.pets, "pet", &["name", "desc"]);
     for b in db.bosses.rows() {
         if matches!(b.rule, BossRule::World { .. }) {
             o.push(format!("boss.{}.warn", b.key));

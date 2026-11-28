@@ -10,8 +10,8 @@ use rb_sim_contract::{
     zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    MONSTER_BASE, TerrainKey, ZDeltaWriter, ZEntity, ZONE_DELTA_MAX, ZONE_PROTO_VERSION,
-    ZoneWelcome,
+    MONSTER_BASE, PET_BASE, PET_IDS, TerrainKey, ZDeltaWriter, ZEntity, ZONE_DELTA_MAX,
+    ZONE_PROTO_VERSION, ZoneWelcome,
 };
 use rb_sim_netcode::{DeltaHeader, MsgTag, encode_control};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
@@ -105,10 +105,11 @@ fn zone_frame_maps_wire_ids_to_slots_and_hides_removed_ones() {
     assert_eq!(sim.layout(), l);
     assert!(l.zone_offset > l.meta_offset && l.stats_offset > l.zone_offset);
 
-    // The static region: one range per wire id block, the two hazard kinds over the same ids.
+    // The static region: one range per wire id block, the two hazard kinds over the same ids,
+    // and the tamer companions last.
     let st = sim.statics();
     let range_at = st[std::mem::offset_of!(StaticHeader, range_offset) / 4] as usize / 4;
-    assert_eq!(st[std::mem::offset_of!(StaticHeader, range_count) / 4], 6);
+    assert_eq!(st[std::mem::offset_of!(StaticHeader, range_count) / 4], 7);
     let range = |i: usize| {
         let at = range_at + i * RangeDesc::WORDS as usize;
         (st[at], st[at + 1], st[at + 2])
@@ -119,6 +120,14 @@ fn zone_frame_maps_wire_ids_to_slots_and_hides_removed_ones() {
     );
     assert_eq!(range(1).0, Kind::ZoneMonster as u32);
     assert_eq!(range(4).1, range(5).1);
+    assert_eq!(
+        range(6),
+        (
+            Kind::ZonePet as u32,
+            u32::from(PET_BASE),
+            u32::from(PET_IDS)
+        )
+    );
 
     let ticket = b"ticket";
     sim.inbox_mut()[..ticket.len()].copy_from_slice(ticket);

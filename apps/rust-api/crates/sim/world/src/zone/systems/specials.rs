@@ -10,7 +10,7 @@ use rb_sim_math::{PI, cos, len2, sin, sqrt};
 use crate::zone::state::{Hazard, HazardKind, MonsterRef, NONE, SpecialState};
 use crate::zone::systems::combat::{self, Striker};
 use crate::zone::systems::movement::{AVATAR_RADIUS, yaw_from_dir};
-use crate::zone::systems::{avatar_fair, monster_ref_live};
+use crate::zone::systems::{avatar_fair, monster_ref_live, pets, spawner};
 use crate::zone::world::{MAX_HAZARDS, ZoneEvent, ZoneEventKind, ZoneWorld, miss, telegraph_shape};
 
 #[inline]
@@ -104,6 +104,32 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
             sp.left = param(sp_def, k.hold, 1.5);
             w.monsters.life[m].guard = true;
         }
+        SpecialKind::Volley => {
+            sp.r = 0.9;
+            telegraph(w, m, p.x, p.z, 9.0, wind, telegraph_shape::LANE);
+        }
+        SpecialKind::Summon => {
+            sp.r = 2.4;
+            telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::CIRCLE);
+        }
+        SpecialKind::Burrow => {
+            // It goes under at once and surfaces where the ring is.
+            sp.r = param(sp_def, k.r, 2.6) * rm;
+            sp.left = sqrt(len2(tx - p.x, tz - p.z)) / wind.max(0.05);
+            let l = &mut w.monsters.life[m];
+            l.under = true;
+            w.monsters.pos[m].lift = -1.2;
+            telegraph(w, m, tx, tz, sp.r, wind, telegraph_shape::CIRCLE);
+        }
+        SpecialKind::Frenzy => {
+            sp.r = param(sp_def, k.r, 6.0);
+            telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::CIRCLE);
+        }
+        SpecialKind::Bulwark => {
+            sp.r = param(sp_def, k.r, 2.8) * rm;
+            sp.left = param(sp_def, k.hold, 2.4);
+            w.monsters.life[m].shield = true;
+        }
     }
     w.monsters.sp[m] = sp;
     w.events.push(
@@ -128,6 +154,8 @@ fn area_hit(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, mult: f32, el: 
             hit_target |= a as u16 == target && landed;
         }
     }
+    // Tamer companions in the area are hit too.
+    pets::area_hit(w, s, x, z, r, mult, false, el);
     hit_target
 }
 
@@ -159,6 +187,9 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
             SpecialKind::Shot => 0.3,
             SpecialKind::Slam => param(sp_def, k.recover, 1.0),
             SpecialKind::Guard => 0.45,
+            SpecialKind::Volley | SpecialKind::Frenzy => 0.4,
+            SpecialKind::Summon => 0.6,
+            SpecialKind::Burrow | SpecialKind::Bulwark => 0.5,
         };
         sp.done = sp.t >= recover;
         w.monsters.sp[m] = sp;
@@ -217,6 +248,10 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
                         hit = true;
                         break;
                     }
+                }
+                // A companion in the way stops the charge as well.
+                if !hit && let Some(q) = pets::first_within(w, p.x, p.z, sp.r + 0.3, m as u16) {
+                    hit = pets::hurt_by_monster(w, s, q, mult, false, el);
                 }
                 if hit {
                     sp.phase = 2;
@@ -298,6 +333,100 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, 
             }
             if sp.t >= hold {
                 w.monsters.life[m].guard = false;
+                if !area_hit(w, m, p.x, p.z, sp.r, mult, el) {
+                    miss_target(w, m, miss::SNAPPED);
+                }
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+        SpecialKind::Volley => {
+            if sp.t >= sp.wind {
+                let t = w.monsters.ai[m].target;
+                let (mut ux, mut uz) = (sp.vx, sp.vz);
+                if t != NONE {
+                    let v = w.avatars.mv[t as usize];
+                    let (dx, dz) = (v.x - p.x, v.z - p.z);
+                    let d = sqrt(len2(dx, dz));
+                    if d > 1.0e-4 {
+                        ux = dx / d;
+                        uz = dz / d;
+                    }
+                }
+                let n = param(sp_def, k.count, 3.0).clamp(1.0, 9.0) as u32;
+                let spread = param(sp_def, k.spread, 0.3);
+                let mid = (n - 1) as f32 * 0.5;
+                for i in 0..n {
+                    let a = (i as f32 - mid) * spread;
+                    let (s, c) = (sin(a), cos(a));
+                    shot(w, m, sp_def, ux * c - uz * s, ux * s + uz * c, mult, el);
+                }
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+        SpecialKind::Summon => {
+            if sp.t >= sp.wind {
+                if let Some(group) = sp_def.group {
+                    let cap = param(sp_def, k.cap, 4.0) as u32;
+                    spawner::spawn_adds(w, m, group, cap);
+                }
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+        SpecialKind::Burrow => {
+            if sp.t < sp.wind {
+                let (dx, dz) = (sp.lx - p.x, sp.lz - p.z);
+                let d = sqrt(len2(dx, dz));
+                let step = (sp.left * dt).min(d);
+                if d > 1.0e-4 {
+                    out = (dx / d * step, dz / d * step);
+                }
+            } else {
+                // Up through the ring: the surfacing hurts whoever stands in it.
+                let pos = &mut w.monsters.pos[m];
+                pos.x = sp.lx;
+                pos.z = sp.lz;
+                pos.lift = 0.0;
+                w.monsters.life[m].under = false;
+                let hit = area_hit(w, m, sp.lx, sp.lz, sp.r, mult, el);
+                if !hit {
+                    miss_target(w, m, miss::DODGED);
+                }
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+        SpecialKind::Frenzy => {
+            if sp.t >= sp.wind {
+                let hold = param(sp_def, k.hold, 5.0);
+                w.monsters.life[m].frenzy = hold;
+                let info = w.monsters.info[m];
+                for o in 0..w.monsters.used.len() {
+                    if o == m || !w.monsters.used[o] || w.monsters.life[o].dead {
+                        continue;
+                    }
+                    let q = w.monsters.pos[o];
+                    if w.monsters.info[o].def == info.def
+                        && w.monsters.info[o].personal_to == info.personal_to
+                        && len2(q.x - p.x, q.z - p.z) < sp.r * sp.r
+                    {
+                        w.monsters.life[o].frenzy = hold;
+                    }
+                }
+                sp.phase = 2;
+                sp.t = 0.0;
+            }
+        }
+        SpecialKind::Bulwark => {
+            let hold = sp.left;
+            if !sp.warned && sp.t >= hold - sp.wind {
+                sp.warned = true;
+                telegraph(w, m, p.x, p.z, sp.r, sp.wind, telegraph_shape::CIRCLE);
+            }
+            if sp.t >= hold {
+                w.monsters.life[m].shield = false;
                 if !area_hit(w, m, p.x, p.z, sp.r, mult, el) {
                     miss_target(w, m, miss::SNAPPED);
                 }
@@ -482,6 +611,7 @@ pub fn run_hazards(w: &mut ZoneWorld) {
                             combat::hurt_avatar(w, s, a, h.mult, true, h.element);
                         }
                     }
+                    pets::area_hit(w, s, h.x, h.z, h.r, h.mult, true, h.element);
                 }
                 h.left > 0.0
             }
@@ -506,6 +636,11 @@ pub fn run_hazards(w: &mut ZoneWorld) {
                             break;
                         }
                     }
+                }
+                let s = hazard_striker(w, &h);
+                if alive && let Some(q) = pets::first_within(w, h.x, h.z, h.r, s.slot) {
+                    pets::hurt_by_monster(w, s, q, h.mult, false, h.element);
+                    alive = false;
                 }
                 alive
             }

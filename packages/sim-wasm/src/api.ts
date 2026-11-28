@@ -22,9 +22,9 @@ export const ZONE_EVENT_WORDS = 8;
 export const QUEST_SLOTS = 25;
 export const ZONE_QUEST_WORDS = 4;
 /** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, the
- *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), then the quest
- *  slots. */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + QUEST_SLOTS * ZONE_QUEST_WORDS;
+ *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), the
+ *  companions (`ZONE_OWNER.PETS`, three words per roster entry), then the quest slots. */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + QUEST_SLOTS * ZONE_QUEST_WORDS;
 /** `u32` words of one quest set of the journal (bit `n`: quest id `n`). */
 export const JOURNAL_SET_WORDS = 128;
 /** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, then those open to take. */
@@ -84,8 +84,13 @@ export const ZONE_OWNER = {
   RIFT: 36,
   /** The tick the rift's time limit ends on, or (once cleared) the tick the rift closes on. */
   RIFT_END_TICK: 37,
+  /** Tamer companions: `order (0 attack, 1 guard, 2 heel) | slots open << 8`. */
+  PETS: 38,
+  /** Per roster entry `i` (0..3) at `PET + i * 3`: `[wire id | pet row << 16, hp 0..255 | bond << 8,
+   *  ready tick]`; wire id and pet row 0xffff for none; ready tick 0 while it is out. */
+  PET: 39,
   /** The first quest slot (`ZONE_QUEST_WORDS` each, `QUEST_SLOTS` of them). */
-  QUESTS: 38,
+  QUESTS: 48,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */
@@ -254,6 +259,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_travel(zx: number, zz: number): number;
   /** Endgame step (P24, P25); see `ZoneSim::zone_endgame`. */
   zone_endgame(op: number, a: number): number;
+  /** Companion order (tamer): 0 attack, 1 guard, 2 heel; see `ZoneSim::zone_pet`. */
+  zone_pet(order: number): number;
 }
 
 /** Typed wrapper over `ZoneChunksHandle` that copies wasm buffers into caller-owned `ZoneChunkOut`. */

@@ -32,8 +32,8 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, arena, combat, crafting, discover, loot, mail, market, movement, progression, pvp, respawn,
-    rift, spawner, specials, spots, stakes, status, trade, vendors, zones,
+    ai, arena, combat, crafting, discover, loot, mail, market, movement, pets, progression, pvp,
+    respawn, rift, spawner, specials, spots, stakes, status, trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -260,6 +260,18 @@ pub enum ZoneEventKind {
     /// A vendetta of `actor` on `other`: `value` a `pvp::vendetta_code`, `a` when it ends (unix
     /// seconds).
     Vendetta = 41,
+    // 42 and up: tamer companions (`pets`). `other` is a companion's pool slot.
+    /// Avatar `actor` sketched companion `other` at `x, z`; `value` the `pets.json` row.
+    PetSummoned = 42,
+    /// Companion `other` took `value` damage from `actor`: a monster with
+    /// [`event_flags::FROM_MONSTER`], an avatar with [`event_flags::FROM_AVATAR`]; `a` the element.
+    PetHurt = 43,
+    /// Companion `other` of avatar `actor` fell at `x, z`; `value` the `pets.json` row.
+    PetFell = 44,
+    /// Companion `actor` mended someone at `x, z` for `value`.
+    PetMend = 45,
+    /// Avatar `actor` gave its companions order `value` (`pets::PetOrder`).
+    PetOrder = 46,
 }
 
 pub mod event_flags {
@@ -427,6 +439,8 @@ pub enum ZoneCommandKind {
     Pvp(pvp::PvpOp),
     /// The tier statue, a dungeon key or a lair summon (P24), run by the zone step.
     Endgame(EndgameOp),
+    /// An order to the avatar's companions (the HUD's pet buttons), run by the pet step.
+    Pet(pets::PetOrder),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -493,6 +507,11 @@ pub(crate) struct ParamKeys {
     pub recover: ParamId,
     pub below: ParamId,
     pub hold: ParamId,
+    pub count: ParamId,
+    pub spread: ParamId,
+    pub cap: ParamId,
+    pub block: ParamId,
+    pub haste: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -581,6 +600,11 @@ impl Keys {
             recover: param_key(db, "recover"),
             below: param_key(db, "below"),
             hold: param_key(db, "hold"),
+            count: param_key(db, "count"),
+            spread: param_key(db, "spread"),
+            cap: param_key(db, "cap"),
+            block: param_key(db, "block"),
+            haste: param_key(db, "haste"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),
@@ -731,6 +755,9 @@ pub struct ZoneWorld {
     pub(crate) next_uid: u64,
     /// The shared world clock (M15); set by [`ZoneWorld::set_clock`].
     pub(crate) unix_ms: u64,
+    /// God mode bits of the debug kit.
+    #[cfg(feature = "debug-tools")]
+    pub(crate) debug: crate::zone::systems::debug::DebugState,
     pub(crate) skills: Skills,
     /// Direct trade tables (P20).
     pub(crate) trade: trade::TradeState,
@@ -754,6 +781,8 @@ pub struct ZoneWorld {
     pub(crate) endgame: endgame::EndgameState,
     /// The run of a rift instance (P25).
     pub(crate) rift: rift::RiftState,
+    /// Tamer companions (`docs/content/variety.md`).
+    pub(crate) pets: pets::Pets,
 }
 
 impl ZoneWorld {
@@ -866,6 +895,8 @@ impl ZoneWorld {
             rng_loot: Pcg32::new(cfg.seed, stream::LOOT),
             next_uid: 1,
             unix_ms: 0,
+            #[cfg(feature = "debug-tools")]
+            debug: crate::zone::systems::debug::DebugState::new(na),
             skills,
             trade: trade::TradeState::new(na),
             crafting: CraftState::new(na),
@@ -878,6 +909,7 @@ impl ZoneWorld {
             arena: arena::ArenaState::new(db.progression.arena, na),
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
+            pets: pets::Pets::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -922,6 +954,7 @@ impl ZoneWorld {
         pvp::reset(self, slot);
         arena::forget(self, slot);
         endgame::reset(self, slot);
+        pets::reset(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -1095,6 +1128,7 @@ impl ZoneWorld {
         quests::forget(self, i);
         pvp::forget(self, i);
         arena::forget(self, i);
+        pets::leave(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -1390,6 +1424,16 @@ impl ZoneWorld {
         spawner::spawn_group(self, group, x, z, level)
     }
 
+    /// Debug kit: runs `op` on avatar `slot` (`docs/debug-kit.md`).
+    #[cfg(feature = "debug-tools")]
+    pub fn debug_apply(
+        &mut self,
+        slot: u16,
+        op: &crate::zone::systems::debug::DebugOp,
+    ) -> crate::zone::systems::debug::DebugOutcome {
+        crate::zone::systems::debug::apply(self, usize::from(slot), op)
+    }
+
     /// Latches commands. Invalid ones (free slot, dead or leaving avatar, stale target) are
     /// ignored.
     pub fn apply(&mut self, cmds: &[ZoneCommand]) {
@@ -1455,6 +1499,7 @@ impl ZoneWorld {
                 ZoneCommandKind::Travel { zx, zz } => zones::want_travel(self, i, zx, zz),
                 ZoneCommandKind::Pvp(op) => pvp::latch(self, i, op),
                 ZoneCommandKind::Endgame(op) => endgame::latch(self, i, op),
+                ZoneCommandKind::Pet(o) => pets::want_order(self, i, o),
             }
         }
     }
@@ -1462,12 +1507,15 @@ impl ZoneWorld {
     /// Runs one tick (§8.3).
     pub fn tick(&mut self) {
         self.events.clear();
+        #[cfg(feature = "debug-tools")]
+        crate::zone::systems::debug::tick_god(self);
         skills::run_actions(self);
         movement::run(self);
         zones::run(self);
         ai::run(self);
         specials::run_hazards(self);
         skills::run(self);
+        pets::run(self);
         combat::run(self);
         status::run(self);
         pvp::run(self);
@@ -1658,7 +1706,10 @@ impl ZoneWorld {
             h.u32(u32::from(l.dead));
             h.f32(l.hp);
             h.f32(l.barrier);
+            h.u32(u32::from(l.shield) | u32::from(l.under) << 1);
+            h.f32(l.frenzy);
             let ai = &m.ai[i];
+            h.f32(ai.burst_t);
             h.u32(ai.state as u32);
             h.u32(u32::from(ai.target));
             h.f32(ai.cd);
@@ -1692,6 +1743,7 @@ impl ZoneWorld {
         pvp::hash_state(&mut h, self);
         arena::hash_state(&mut h, self);
         endgame::hash_state(&mut h, self);
+        pets::hash(&mut h, self);
         rift::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()

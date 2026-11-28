@@ -28,8 +28,9 @@ pub use client::{
 pub use delta::{ZDeltaReader, ZDeltaWriter, ZRecord};
 pub use encoder::{ZoneClientSync, ZoneEncoder, ZoneSyncConfig};
 pub use entity::{
-    AVATAR_BASE, DROP_BASE, HAZARD_BASE, IdMap, MONSTER_BASE, NAME_MAX, NPC_BASE, ZEntity, ZKind,
-    ZONE_MAX_IDS, ZoneFrame, ZoneQuant, avatar_wire, monster_wire, zaction, zflags,
+    AVATAR_BASE, DROP_BASE, HAZARD_BASE, IdMap, MONSTER_BASE, NAME_MAX, NPC_BASE, PET_BASE,
+    PET_IDS, ZEntity, ZKind, ZONE_MAX_IDS, ZoneFrame, ZoneQuant, avatar_wire, monster_wire,
+    pet_wire, zaction, zflags,
 };
 pub use events::{
     EVENT_BYTES, NO_WIRE, Scope, WireEvent, ZoneEventsReader, ZoneEventsWriter, event_scope,
@@ -48,8 +49,8 @@ pub use msg::{
     action_command,
 };
 pub use owner::{
-    BAR_SLOTS, NO_DUEL, NO_MODE, NO_QUEST, NO_RIFT, OWNER_STATUSES, OwnerEndgame, OwnerPvp,
-    OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
+    BAR_SLOTS, NO_DUEL, NO_MODE, NO_PET, NO_QUEST, NO_RIFT, OWNER_STATUSES, OwnerEndgame, OwnerPet,
+    OwnerPets, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
@@ -68,9 +69,11 @@ const _: () = assert!(
 /// P29: `ActionOp::Shop` and `OwnerGear`; P24: the world tier, key and summon actions, the key and
 /// boss warning quest codes and the transfer refusals 7..=10; P25: `ActionOp::OpenRift`, the
 /// `ENDGAME` owner section, the rift quest code and the transfer refusal 11; item variety: the
-/// worn gear of an avatar in `EntityInfo`, and its tunic and hair as bytes of `look`; quest UI:
-/// `Journal` and the tree ranks, bonus points and sheet numbers of `OwnerGear`'s progress section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_000a;
+/// worn gear of an avatar in `EntityInfo`, and its tunic and hair as bytes of `look`; the tamer:
+/// `ZKind::Pet` and its id block, the `PETS` owner section, `ActionOp::Pet` and event kinds
+/// 42..=46; quest UI: `Journal` and the tree ranks, bonus points and sheet numbers of
+/// `OwnerGear`'s progress section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_000b;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -78,8 +81,8 @@ pub const ZONE_DELTA_MAX: usize = 1024;
 pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
-/// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state and the endgame state
-/// fit.
+/// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
+/// the companions fit (565 bytes).
 pub const OWNER_STATE_MAX: usize = 576;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;
