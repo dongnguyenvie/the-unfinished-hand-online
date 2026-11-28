@@ -1153,10 +1153,10 @@ pub fn run(w: &mut ZoneWorld) {
         if !w.avatars.used[a] {
             continue;
         }
-        if let Some(o) = w.pets.owners[a].wanted.take() {
-            if !w.avatars.life[a].dead {
-                order(w, a, o, None);
-            }
+        if let Some(o) = w.pets.owners[a].wanted.take()
+            && !w.avatars.life[a].dead
+        {
+            order(w, a, o, None);
         }
         let o = &mut w.pets.owners[a];
         for b in [&mut o.boost, &mut o.solo] {

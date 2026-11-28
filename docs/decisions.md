@@ -1,5 +1,32 @@
 # Decisions
 
+## The Tamer and its companions
+
+What was built is [variety.md](content/variety.md) (Tamer); these are the reasons.
+
+- **Companions are their own pool, not monsters.** Monster code assumes a hostile with a threat table, loot, kill
+  credit and quest counters at every turn; a flag on monsters would have to be checked in all of them. A fixed
+  `Pets` pool (avatar slot `a` owns slots `3a..3a+3`) needs no free list and no allocation, and gets its own wire kind
+  (`ZKind::Pet`, ids 2240..2624, `Kind::ZonePet`). The monster AI only learned one thing: a companion with more
+  pet threat than the avatar is fought instead (`MonsterAi.pet`, `pet_threat`, `on_pet`).
+- **The save is in `journey.pets`, not a new column.** The journey is already JSON and travels with every save and
+  transfer, so no migration and no new DTO path; the node's shape check (`domain/save.rs`) bounds it.
+- **Companion PvP is the owner's PvP.** A companion hits a player only through `pvp::can_damage(owner, player)` and
+  `pvp::pet_hit_avatar`, so modes, safe areas, duels, wars, arenas and the level floor need no companion rules of
+  their own; the owner carries the flag and the kill. Companion damage on players is scaled by 0.4, measured so a
+  starter tamer wins fewer than half its duels against a starter warden (numbers in variety.md).
+- **A duel now ends on the blow that would take the last life.** Life is fractional (regeneration), so the clamp to
+  `hp − 1` could leave 1.4 life and `hp <= 1` never held: duels ran forever once both were low. Both PvP hit paths
+  end the duel when the blow covers what is left. This was a bug for every duel, found by the tamer's duel test.
+- **Class boards use `MasteryBoardDef.class`.** The class-5 work named the field; the tamer's Bestiary is the first
+  board with it. Spending refuses another class's node, the build skips its ranks and a load drops them.
+- **Companion terrain collision uses the avatar's radius.** The hound (0.69) stuck in gaps its owner (0.36) walked
+  through; the drawn size stays.
+- **The humanoid kit 6 is a marked branch in the vendored `humanoid.js`.** The skeleton is private to that file, so a
+  separate archetype would copy it; the branch only adds shapes for `eExtra > 5.5` (hat, quill, satchel, lash).
+- **Gaps kept on purpose:** monster missiles, clouds and specials and player missiles do not hit companions (only
+  basic monster attacks, player areas and swings do); pet gear is bond levels, not items.
+
 ## MMO phase P26: seasons
 
 What was built and what is left is [mmo.md §14.9](specs/mmo.md); these are the reasons.

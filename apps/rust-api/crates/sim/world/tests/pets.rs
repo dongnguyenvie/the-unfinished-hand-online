@@ -659,7 +659,7 @@ fn menagerie(seed: u64) -> (ZoneWorld, Vec<u16>) {
 fn wave(w: &mut ZoneWorld, x: f32, z: f32) {
     for k in 0..10 {
         let ang = k as f32 * 0.628;
-        let (s, c) = (ang.sin(), ang.cos());
+        let (s, c) = rb_sim_math::sin_cos(ang);
         w.spawn_monster(
             monster("cragling"),
             MonsterRank::Normal,
