@@ -148,7 +148,7 @@ impl Rows {
         self.ledger += u32::from(r.craft_ledger_len);
         self.market += u32::from(r.market_len);
         self.mail += u32::from(r.mail_claims_len);
-        self.cup += u32::from(r.cup_points);
+        self.cup += r.cup_points;
         self.gold += u32::from(r.gold_flows != Default::default());
     }
 }
