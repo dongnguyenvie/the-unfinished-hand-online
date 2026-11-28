@@ -35,6 +35,73 @@ What it is and how to use it is [debug-kit.md](debug-kit.md); these are the reas
   exercised; from there `__debug` and the stores are used, because a canvas has no DOM to click. Players are signed in by
   seeding `localStorage` after the real OTP flow over REST, which is faster and as true to the server.
 
+## Monster and boss variety
+
+What was built is [docs/content/bosses.md](content/bosses.md); these are the reasons.
+
+- **Five new specials in code, everything else in data.** `volley`, `summon`, `burrow`, `frenzy` and `bulwark` are
+  coded because each needs a rule the six reference specials do not have (a fan of shots, a capped add count, being
+  untouchable, a pack-wide haste, a facing-based block). Which monster uses which, with what numbers, and every boss
+  phase stay in `content/`. Boss phases gained `barrier_pct` and the `bursts` fields instead of a new system: an
+  arena hazard that a player can read is a Telegraph event followed by the existing floor-hazard pool, so no new
+  wire event and no new render path.
+- **No wire change for shields and burrows.** `GUARD` and `INVULN` already existed in the zone entity flags, so a
+  shield up sets `GUARD` and a burrow sets `INVULN`; the client turns them into `entity.extra` bits. `ZONE_RULES_VERSION`
+  stays, since no existing rule changed for old content (a monster without the new kinds plays as before).
+- **A shield blocks by facing, not by chance.** The block applies to blows from the half plane in front of the monster
+  and not to those from behind, so the answer to a shield-bearer is positional and readable in the pencil look.
+  The shield lowers into a slam that is telegraphed, so the window to hit it is also the window it is dangerous in.
+- **Archetypes are keyed by the monster row, not by a client table.** `archetype` is a field of the monster row and
+  the compiler writes `MONSTER_LOOK`, so adding a monster needs no client change. The cost is that the content
+  compiler cannot tell whether the renderer knows an archetype id; the `?bestiary` page (every id in use, drawn) is
+  the check, and `variety-archetypes.js` exports the list (`VARIETY_ARCHETYPES`).
+- **Original silhouettes, not ports.** The 28 figures are new code, so they carry no credit line. They reuse the
+  reference's shader conventions only (see look-port.md §7).
+- **Uniques sit on existing bases.** Another worker adds item bases in parallel, so each of the 20 boss uniques names
+  a base that exists on main; their effects use existing trigger and stat vocabulary.
+- **`CONTENT_FORMAT_VERSION` 16 (14 went to item variety, 15 to the Tamer).** The monster row gained `drop_unique`, the special row `group`, and the boss phase
+  row `barrier_pct` and the `bursts` fields; the new special kinds are appended to `SpecialKind`, so old `content.bin`
+  files fail to load instead of decoding wrongly.
+- **Spots sit on clear ground and the xp is set by the pace test.** The first 38 spots were placed on a grid without
+  looking at the terrain, so 23 stood in water or on blocked ground and `every_spot_fills_inside_its_band` found them
+  empty; each now uses the grid point nearest the old rule that `spawner::clear` accepts all round. Six caster and
+  summoner families paid 1.5 to 1.8 times too much xp for their hp (`a_level_takes_its_bands_time_at_a_spot`), so their
+  xp was cut by that ratio; the Inkmidge spots no longer straddle the level 19/20 band edge.
+- **Pumice Thumb starts at item level 97, not 99.** Only the last zone band (95-99) rolls level 99, so the
+  `random_drops_keep_to_level_bands_zones_and_sources` sweep dropped it only by luck of the seed, and the Tamer's new
+  bases moved the seed. At 97 it still drops only in the last zone and is a late chase.
+- **A world boss needs no new rule.** The Old Hog and the Amber Matron are `bosses` rows with the existing world rule
+  and an event with a daily schedule; the zone bosses are events without it.
+
+## The Tamer and its companions
+
+What was built is [variety.md](content/variety.md) (Tamer); these are the reasons.
+
+- **Companions are their own pool, not monsters.** Monster code assumes a hostile with a threat table, loot, kill
+  credit and quest counters at every turn; a flag on monsters would have to be checked in all of them. A fixed
+  `Pets` pool (avatar slot `a` owns slots `3a..3a+3`) needs no free list and no allocation, and gets its own wire kind
+  (`ZKind::Pet`, ids 2240..2624, `Kind::ZonePet`). The monster AI only learned one thing: a companion with more
+  pet threat than the avatar is fought instead (`MonsterAi.pet`, `pet_threat`, `on_pet`).
+- **The save is in `journey.pets`, not a new column.** The journey is already JSON and travels with every save and
+  transfer, so no migration and no new DTO path; the node's shape check (`domain/save.rs`) bounds it.
+- **Companion PvP is the owner's PvP.** A companion hits a player only through `pvp::can_damage(owner, player)` and
+  `pvp::pet_hit_avatar`, so modes, safe areas, duels, wars, arenas and the level floor need no companion rules of
+  their own; the owner carries the flag and the kill. Companion damage on players is scaled by 0.4, measured so a
+  starter tamer wins fewer than half its duels against a starter warden (numbers in variety.md).
+- **A duel now ends on the blow that would take the last life.** Life is fractional (regeneration), so the clamp to
+  `hp − 1` could leave 1.4 life and `hp <= 1` never held: duels ran forever once both were low. Both PvP hit paths
+  end the duel when the blow covers what is left. This was a bug for every duel, found by the tamer's duel test.
+- **Class boards use `MasteryBoardDef.class`.** The class-5 work named the field; the tamer's Bestiary is the first
+  board with it. Spending refuses another class's node, the build skips its ranks and a load drops them.
+- **Companion terrain collision uses the avatar's radius.** The hound (0.69) stuck in gaps its owner (0.36) walked
+  through; the drawn size stays.
+- **The humanoid kit 6 is a marked branch in the vendored `humanoid.js`.** The skeleton is private to that file, so a
+  separate archetype would copy it; the branch only adds shapes for `eExtra > 5.5` (hat, quill, satchel, lash).
+- **Everything that hits an avatar hits a companion in its place:** special rings, charges, clouds and monster
+  shots (`pets::area_hit`, `pets::first_within`, `pets::hurt_by_monster` from `specials`), and players' missiles
+  (`PET_CONTACT` contacts in a shot's sweep, a per-shot bitset of companions already hit). A charge and a shot still
+  test avatars first, as before. Pet gear is bond levels, not items.
+
 ## Dungeon doors off the zone edge, saved spots snap to free ground
 
 - **A dungeon site exactly on a zone edge moves 24 m inside** (`edge_inset` in `terrain/sites.rs`). Sites sit on a

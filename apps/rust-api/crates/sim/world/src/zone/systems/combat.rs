@@ -6,7 +6,7 @@
 use rb_sim_content::combat::{SkillDef, TriggerOn};
 use rb_sim_content::common::{Element, SkillTag};
 use rb_sim_content::ids::SkillId;
-use rb_sim_math::{len2, sqrt};
+use rb_sim_math::{cos, len2, sin, sqrt};
 
 use crate::rpg::build::{
     BuildInput, CompiledParams, WhenState, compile_build_with_tree, conds_changed,
@@ -16,7 +16,7 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    ai, avatar_fair, endgame, loot, progression, pvp, quests, rift, skills, specials, stakes,
+    ai, avatar_fair, endgame, loot, pets, progression, pvp, quests, rift, skills, specials, stakes,
     status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
@@ -393,6 +393,19 @@ fn on_hit_rules(
     }
 }
 
+/// Does the shield of monster `m` face the avatar `src` that struck it? The block covers the
+/// half plane in front of the shield; a blow from behind or the side goes through (variety.md).
+fn shield_blocks(w: &ZoneWorld, m: usize, src: Option<u16>) -> bool {
+    let Some(a) = src else {
+        return false;
+    };
+    let (Some(v), p) = (w.avatars.mv.get(usize::from(a)), &w.monsters.pos[m]) else {
+        return false;
+    };
+    let (fx, fz) = (-sin(p.yaw), cos(p.yaw));
+    (v.x - p.x) * fx + (v.z - p.z) * fz > 0.0
+}
+
 /// `damage` on a monster. `src` is the avatar that dealt it (threat and kill credit).
 pub(crate) fn damage_monster(
     w: &mut ZoneWorld,
@@ -406,8 +419,19 @@ pub(crate) fn damage_monster(
         return;
     }
     let k = w.keys;
-    let l = &mut w.monsters.life[m];
+    if w.monsters.life[m].under {
+        return;
+    }
     let mut amount = amount as f32;
+    if w.monsters.life[m].shield && shield_blocks(w, m, src) {
+        let block =
+            w.db.monsters
+                .get(w.monsters.info[m].def.index())
+                .and_then(|d| d.special.params.get(k.p.block))
+                .unwrap_or(0.85);
+        amount = (amount * (1.0 - block)).round().max(1.0);
+    }
+    let l = &mut w.monsters.life[m];
     if l.guard {
         amount = (amount * 0.2).round().max(1.0);
     }
@@ -501,7 +525,12 @@ pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
 
 /// `maul`: the basic monster attack on its target.
 pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
-    let a = w.monsters.ai[m].target as usize;
+    let ai = w.monsters.ai[m];
+    if ai.on_pet && ai.pet != 0 {
+        pets::maul(w, m, usize::from(ai.pet - 1));
+        return;
+    }
+    let a = ai.target as usize;
     if !avatar_fair(w, a) || w.avatars.life[a].invuln > 0.0 {
         return;
     }
@@ -744,7 +773,8 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         let l = &mut w.monsters.life[m];
         l.dead = true;
         l.death_t = 0.0;
-        l.guard = false;
+        l.drop_stances();
+        l.frenzy = 0.0;
     }
     w.monsters.statuses[m].clear();
     let info = w.monsters.info[m];
@@ -852,6 +882,7 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
                 .value(u32::from(info.def.0)),
         );
         progression::grant_kill_xp(w, b, gained);
+        pets::on_kill(w, b, info.level);
         if clears {
             let mut e = quests::QuestEvent::new(quests::Ev::DungeonCleared, s, NONE);
             e.b = u16::from(w.cfg.world_tier);
@@ -889,6 +920,7 @@ pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16, flags: u8) {
     );
     vendors::wear_death(w, a);
     stakes::fall(w, a);
+    pets::owner_fell(w, a);
     forget_avatar(w, a as u16);
 }
 

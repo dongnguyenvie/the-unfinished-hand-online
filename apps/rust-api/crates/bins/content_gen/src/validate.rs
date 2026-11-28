@@ -13,7 +13,7 @@ use rb_sim_content::endgame::{
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, QuestId, ZoneId};
 use rb_sim_content::items::{
-    BossPhaseDef, ItemForm, MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS,
+    BossPhaseDef, ItemForm, MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS, SpecialKind,
 };
 use rb_sim_content::quests::{
     Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
@@ -64,6 +64,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     spots(&mut cx);
     vendors(&mut cx);
     mastery(&mut cx);
+    pets(&mut cx);
     quests(&mut cx);
     prerequisites(&mut cx);
     dialogues(&mut cx);
@@ -134,6 +135,53 @@ fn classes(cx: &mut Ctx) {
     for (i, p) in db.passives.rows().iter().enumerate() {
         if p.max == 0 {
             cx.err(Kind::Passive, i, &p.key, "`max` is at least 1");
+        }
+    }
+}
+
+/// Tamer companions (`docs/content/variety.md`): a `summon` skill names one, nothing else does,
+/// and every number is in the range the sim's fixed pools hold.
+fn pets(cx: &mut Ctx) {
+    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS};
+    let db = cx.db;
+    if db.pets.len() > MAX_PET_KINDS {
+        cx.errs.push(format!(
+            "content/pets.json: at most {MAX_PET_KINDS} companions"
+        ));
+    }
+    for (i, p) in db.pets.rows().iter().enumerate() {
+        let positive = [
+            p.life[0],
+            p.damage[0],
+            p.speed,
+            p.radius,
+            p.attack_time,
+            p.cooldown,
+            p.resummon,
+            p.scale,
+        ];
+        let non_negative = [
+            p.life[1],
+            p.damage[1],
+            p.armor[0],
+            p.armor[1],
+            p.range,
+            p.taunt,
+        ];
+        if positive.iter().any(|v| !(v.is_finite() && *v > 0.0))
+            || non_negative.iter().any(|v| !(v.is_finite() && *v >= 0.0))
+        {
+            cx.err(Kind::Pet, i, &p.key, "a number is out of range");
+        }
+        if !(1..=3).contains(&p.cap) {
+            cx.err(Kind::Pet, i, &p.key, "`cap` is 1..=3");
+        }
+    }
+    for (i, s) in db.skills.rows().iter().enumerate() {
+        match (s.behavior == Behavior::Summon, s.pet) {
+            (true, None) => cx.err(Kind::Skill, i, &s.key, "a `summon` skill names its `pet`"),
+            (false, Some(_)) => cx.err(Kind::Skill, i, &s.key, "only a `summon` skill has a `pet`"),
+            _ => {}
         }
     }
 }
@@ -1096,6 +1144,28 @@ fn world_state(cx: &mut Ctx) {
 fn monsters(cx: &mut Ctx) {
     let db = cx.db;
     for (i, m) in db.monsters.rows().iter().enumerate() {
+        let specials =
+            std::iter::once(&m.special).chain(m.phases.iter().filter_map(|p| p.special.as_ref()));
+        for sp in specials {
+            if sp.kind == SpecialKind::Summon && sp.group.is_none() {
+                cx.err(
+                    Kind::Monster,
+                    i,
+                    &m.key,
+                    "a `summon` special needs a `group`",
+                );
+            }
+        }
+        if let Some(d) = &m.drop_unique
+            && (!(d.chance > 0.0 && d.chance <= 1.0) || d.unique.index() >= db.uniques.len())
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "`drop_unique` needs an existing unique and a `chance` in (0, 1]",
+            );
+        }
         if m.phases.is_empty() {
             continue;
         }
@@ -1324,7 +1394,7 @@ fn endgame(cx: &mut Ctx) {
     }
 }
 
-const PHASE_RULE: &str = "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration";
+const PHASE_RULE: &str = "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration, `barrier_pct` in [0, 1], and bursts with a radius and a multiplier";
 
 fn phase_ok(p: &BossPhaseDef) -> bool {
     p.hp_pct > 0.0
@@ -1335,6 +1405,9 @@ fn phase_ok(p: &BossPhaseDef) -> bool {
         && p.hazard_s >= 0.0
         && p.enrage_s >= 0.0
         && (p.hazard_r > 0.0) == (p.hazard_s > 0.0)
+        && (0.0..=1.0).contains(&p.barrier_pct)
+        && (p.bursts == 0 || (p.burst_r > 0.0 && p.burst_warn >= 0.0 && p.burst_mult > 0.0))
+        && p.burst_every >= 0.0
 }
 
 fn bounties(cx: &mut Ctx) {
@@ -1489,6 +1562,9 @@ const fn form_place(form: ItemForm) -> (BaseSlot, Option<&'static str>) {
         F::Boots | F::Sandals | F::Sabatons => (S::Boots, None),
         F::Pendant | F::Locket | F::Charm => (S::Amulet, None),
         F::Band | F::Signet => (S::Ring, None),
+        // The tamer's (docs/content/variety.md, Tamer).
+        F::Lash => (S::Weapon, Some("lash")),
+        F::Whistle => (S::Offhand, Some("whistle")),
     }
 }
 

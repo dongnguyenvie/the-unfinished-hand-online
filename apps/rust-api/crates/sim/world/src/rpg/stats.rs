@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 70;
+pub const STAT_COUNT: usize = 75;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -105,6 +105,12 @@ pub enum StatId {
     MagicFind = 67,
     XpPct = 68,
     StatusDuration = 69,
+    /// Tamer companions (`docs/content/variety.md`).
+    PetDamage = 70,
+    PetLife = 71,
+    PetSlots = 72,
+    PetHaste = 73,
+    PetSolo = 74,
 }
 
 impl StatId {
@@ -179,6 +185,11 @@ impl StatId {
         StatId::MagicFind,
         StatId::XpPct,
         StatId::StatusDuration,
+        StatId::PetDamage,
+        StatId::PetLife,
+        StatId::PetSlots,
+        StatId::PetHaste,
+        StatId::PetSolo,
     ];
 
     #[inline]
@@ -258,6 +269,11 @@ impl StatId {
             StatId::MagicFind => "magicFind",
             StatId::XpPct => "xpPct",
             StatId::StatusDuration => "statusDuration",
+            StatId::PetDamage => "petDamage",
+            StatId::PetLife => "petLife",
+            StatId::PetSlots => "petSlots",
+            StatId::PetHaste => "petHaste",
+            StatId::PetSolo => "petSolo",
         }
     }
 
@@ -333,6 +349,11 @@ impl StatId {
             "magicFind" => Some(StatId::MagicFind),
             "xpPct" => Some(StatId::XpPct),
             "statusDuration" => Some(StatId::StatusDuration),
+            "petDamage" => Some(StatId::PetDamage),
+            "petLife" => Some(StatId::PetLife),
+            "petSlots" => Some(StatId::PetSlots),
+            "petHaste" => Some(StatId::PetHaste),
+            "petSolo" => Some(StatId::PetSolo),
             _ => None,
         }
     }
@@ -401,7 +422,8 @@ impl StatId {
             | SkillTag::Frost
             | SkillTag::Storm
             | SkillTag::Poison
-            | SkillTag::Shadow => None,
+            | SkillTag::Shadow
+            | SkillTag::Minion => None,
         }
     }
 }

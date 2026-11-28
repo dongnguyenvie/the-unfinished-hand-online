@@ -64,11 +64,13 @@ closed!(
     Cluster { Basic, Core, Defensive, Mobility, Mastery, Ultimate, Key }
 );
 closed!(
-    /// The reference's `SkillTag`: categories, delivery kinds and elements.
+    /// The reference's `SkillTag`: categories, delivery kinds and elements; `minion` marks a tamer
+    /// skill that summons, commands or empowers companions.
     SkillTag {
         Basic, Core, Defensive, Mobility, Mastery, Ultimate,
         Melee, Ranged, Projectile, Area, Movement, Shout, Trap, Buff, Heal,
         Physical, Fire, Frost, Storm, Poison, Shadow,
+        Minion,
     }
 );
 closed!(Difficulty {

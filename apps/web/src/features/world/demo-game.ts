@@ -19,6 +19,8 @@ import {
   type Site,
 } from '@repo/renderer-three/pencil';
 
+import { content } from '@repo/contract';
+
 import type { ContentText } from '../../shared/i18n/content-text';
 import { t as msg } from '../../shared/i18n';
 import { hud, quant, showToast, type SlotDef } from './hud-store';
@@ -59,7 +61,31 @@ export interface DemoOptions {
   hour?: number;
   /** Camera after the title: 'above' (isometric-ish, as in the reference pictures) or 'behind'. */
   view?: 'above' | 'behind';
+  /** The hero's class look (default warden). `tamer` also brings three companions that follow and fight
+   *  (a local preview of the tamer, docs/content/variety.md; the server runs the real ones). */
+  heroClass?: string;
 }
+
+/** A tamer companion of the preview: its figure, its foe and its attack timers. */
+interface Companion {
+  e: PencilEntity;
+  foe: Actor | null;
+  cd: number;
+  dur: number;
+  struck: boolean;
+  speed: number;
+  reach: number;
+  dmg: number;
+  /** Place behind the hero, radians off its back. */
+  side: number;
+}
+
+/** The preview's companions: `pets.json` keys, walk speed, reach, damage. */
+const PREVIEW_PETS: readonly [string, number, number, number][] = [
+  ['blotmastiff', 6.2, 1.0, 9],
+  ['quillfinch', 8, 5.5, 5],
+  ['smudgemoth', 7, 4.5, 3],
+];
 
 const EVADED = msg('demo.float.evaded');
 const TAU = Math.PI * 2;
@@ -117,6 +143,7 @@ const COOLDOWNS = [0, 4, 0, 0, 1.2, 1.2];
 export class DemoGame {
   readonly entities: PencilEntity[] = [];
   readonly actors: Actor[] = [];
+  readonly companions: Companion[] = [];
   readonly player: PencilEntity;
   readonly scene: PencilScene;
   /** Movement intent from the keys, -1..1 forward and right. */
@@ -163,7 +190,7 @@ export class DemoGame {
     opts: DemoOptions = {},
   ) {
     const world = view.world;
-    const cls = CLASS_LOOKS['warden'];
+    const cls = CLASS_LOOKS[opts.heroClass ?? 'warden'] ?? CLASS_LOOKS['warden'];
     const p = makeEntity('player', 'humanoid');
     this.startX = opts.at?.[0] ?? 3.5;
     this.startZ = opts.at?.[1] ?? 6.5;
@@ -196,6 +223,7 @@ export class DemoGame {
     const town = view.nearestSite(0, 0);
     if (town) this.spawnTownsfolk(town);
     this.spawnCreatures(town);
+    if (opts.heroClass === 'tamer') this.spawnCompanions();
 
     hud.name.value = msg('demo.heroName');
     hud.slots.value = hotbar(content);
@@ -306,6 +334,7 @@ export class DemoGame {
 
     this.stepPlayer(dt);
     for (let i = 0; i < this.actors.length; i++) this.stepActor(this.actors[i] as Actor, dt);
+    for (let i = 0; i < this.companions.length; i++) this.stepCompanion(this.companions[i] as Companion, dt);
     if (this.target && (this.target.e.dead || this.target.e.grow < 0.5)) this.setTarget(null);
     s.target = this.target ? this.target.e : null;
     this.syncHud();
@@ -823,6 +852,89 @@ export class DemoGame {
     if (!e) return null;
     for (let i = 0; i < this.actors.length; i++) if ((this.actors[i] as Actor).e === e) return this.actors[i] as Actor;
     return null;
+  }
+
+  // --- the tamer preview's companions ---------------------------------------------------------------------------
+
+  private spawnCompanions(): void {
+    const p = this.player;
+    for (let i = 0; i < PREVIEW_PETS.length; i++) {
+      const [key, speed, reach, dmg] = PREVIEW_PETS[i] as [string, number, number, number];
+      const row = key in content.PET ? content.PET[key as keyof typeof content.PET] : -1;
+      const look = row >= 0 ? content.PET_LOOK[row] : undefined;
+      const e = makeEntity('monster', key);
+      if (look) {
+        e.colors = [
+          [(look[2] ?? 0) / 255, (look[3] ?? 0) / 255, (look[4] ?? 0) / 255],
+          [(look[5] ?? 0) / 255, (look[6] ?? 0) / 255, (look[7] ?? 0) / 255],
+          [(look[8] ?? 0) / 255, (look[9] ?? 0) / 255, (look[10] ?? 0) / 255],
+        ];
+        e.scale = look[0] ?? 1;
+      }
+      e.x = p.x - 1.5 + i;
+      e.z = p.z - 1.5;
+      e.y = this.view.world.surface(e.x, e.z);
+      e.height = 0.9;
+      e.radius = 0.4;
+      this.entities.push(e);
+      this.companions.push({ e, foe: null, cd: 0, dur: 0.6, struck: false, speed, reach, dmg, side: (i - 1) * 0.8 });
+    }
+  }
+
+  private stepCompanion(c: Companion, dt: number): void {
+    const e = c.e;
+    const p = this.player;
+    const world = this.view.world;
+    e.flash = Math.max(0, e.flash - dt * 6);
+    c.cd -= dt;
+    if (c.foe && (c.foe.e.dead || c.foe.e.grow < 0.5)) c.foe = null;
+    if (!c.foe && this.started) c.foe = this.target ?? this.nearestFoe(9);
+    let tx = p.x + Math.sin(p.yaw + c.side) * 1.8;
+    let tz = p.z - Math.cos(p.yaw + c.side) * 1.8;
+    let stop = 0.4;
+    const f = c.foe;
+    if (f) {
+      tx = f.e.x;
+      tz = f.e.z;
+      stop = c.reach + f.e.radius;
+      const d = Math.hypot(tx - e.x, tz - e.z);
+      if (d <= stop + 0.2) {
+        e.yaw = dampAngle(e.yaw, yawFromDir(tx - e.x, tz - e.z), 12, dt);
+        if (e.action !== 1 && c.cd <= 0) {
+          e.action = 1;
+          e.actionT = 0;
+          c.struck = false;
+          c.cd = 1.4;
+        }
+      }
+    }
+    if (e.action === 1) {
+      e.actionT += dt / c.dur;
+      if (!c.struck && e.actionT >= 0.5 && f) {
+        c.struck = true;
+        this.damage(f, c.dmg, false);
+      }
+      if (e.actionT >= 1) {
+        e.action = 0;
+        e.actionT = 0;
+      }
+    }
+    const px = e.x;
+    const pz = e.z;
+    const d = Math.hypot(tx - e.x, tz - e.z);
+    if (e.action !== 1 && d > stop && dt > 0) {
+      const step = Math.min(c.speed * (d > 6 ? 1.4 : 1) * dt, d - stop);
+      world.moveCircle(e.x, e.z, ((tx - e.x) / d) * step, ((tz - e.z) / d) * step, 0.36, this.out);
+      e.x = this.out.x;
+      e.z = this.out.z;
+    }
+    const moved = Math.hypot(e.x - px, e.z - pz);
+    if (moved > 1e-4) {
+      e.yaw = dampAngle(e.yaw, yawFromDir(e.x - px, e.z - pz), 10, dt);
+      e.walk += moved * 2.4;
+    }
+    e.move = damp(e.move, Math.min(1, moved / Math.max(dt, 1e-4) / (c.speed * 0.5)), 10, dt);
+    e.y = damp(e.y, world.surface(e.x, e.z), 18, dt);
   }
 
   private nearestFoe(range: number): Actor | null {

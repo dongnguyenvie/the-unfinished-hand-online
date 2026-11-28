@@ -10,6 +10,7 @@
 //! | npc | npc def | — | role | — | — | site |
 //! | drop | item base, material or tonic tier | item level (items only) | rarity | 1: a satchel | gold or count; an item: unique row + 1 | drop id |
 //! | missile, area | element | level | `HazardKind` | affix mask | — | — |
+//! | pet | `pets.json` row | owner's level | bond level | — | — | owner's wire id |
 //!
 //! The byte after the name length counts the gear words after the name: an avatar's
 //! [`GearLook`] (7), 0 otherwise.

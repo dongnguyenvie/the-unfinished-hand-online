@@ -151,7 +151,7 @@ skill_keys! {
     haste_self => "hasteSelf", heads => "heads", hit_at => "hitAt", hits => "hits",
     implode => "implode", implode_coef => "implodeCoef", invuln => "invuln",
     jump_range => "jumpRange", jumps => "jumps", laser => "laser", length => "length",
-    life => "life",
+    life => "life", order => "order", revive => "revive", solo => "solo",
     pct => "pct", pierce => "pierce", potency => "potency", radius => "radius",
     scatter => "scatter", speed => "speed", spread => "spread",
     stagger => "stagger", targets => "targets", tick => "tick", ticks => "ticks",

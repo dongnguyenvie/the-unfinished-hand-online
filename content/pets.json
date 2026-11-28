@@ -1,0 +1,90 @@
+[
+  {
+    "id": "blotmastiff",
+    "attack": "melee",
+    "element": "physical",
+    "life": [120, 22],
+    "damage": [8, 1.3],
+    "armor": [10, 2.2],
+    "speed": 6.2,
+    "range": 1.0,
+    "radius": 0.55,
+    "attack_time": 0.6,
+    "cooldown": 1.1,
+    "taunt": 2.5,
+    "resummon": 12,
+    "cap": 1,
+    "pencils": [
+      [74, 77, 94],
+      [226, 176, 52],
+      [232, 226, 212]
+    ],
+    "scale": 1.25
+  },
+  {
+    "id": "quillfinch",
+    "attack": "ranged",
+    "element": "physical",
+    "life": [34, 6],
+    "damage": [4, 0.75],
+    "armor": [2, 0.5],
+    "speed": 8,
+    "range": 7,
+    "radius": 0.3,
+    "attack_time": 0.5,
+    "cooldown": 1.0,
+    "taunt": 0.4,
+    "resummon": 6,
+    "cap": 3,
+    "pencils": [
+      [84, 108, 156],
+      [214, 70, 52],
+      [226, 188, 130]
+    ],
+    "scale": 0.85
+  },
+  {
+    "id": "hatchbeetle",
+    "attack": "melee",
+    "element": "poison",
+    "life": [90, 16],
+    "damage": [5, 0.9],
+    "armor": [16, 3],
+    "speed": 4.8,
+    "range": 0.9,
+    "radius": 0.5,
+    "attack_time": 0.7,
+    "cooldown": 1.4,
+    "taunt": 1.6,
+    "resummon": 10,
+    "cap": 2,
+    "pencils": [
+      [94, 140, 78],
+      [70, 150, 150],
+      [196, 148, 52]
+    ],
+    "scale": 1.0
+  },
+  {
+    "id": "smudgemoth",
+    "attack": "mend",
+    "element": "shadow",
+    "life": [40, 7],
+    "damage": [3, 0.5],
+    "armor": [3, 0.6],
+    "speed": 7,
+    "range": 6,
+    "radius": 0.32,
+    "attack_time": 0.8,
+    "cooldown": 1.6,
+    "taunt": 0.3,
+    "resummon": 9,
+    "cap": 1,
+    "pencils": [
+      [136, 84, 120],
+      [196, 196, 204],
+      [214, 154, 70]
+    ],
+    "scale": 0.9
+  }
+]

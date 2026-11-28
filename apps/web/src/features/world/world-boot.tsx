@@ -31,6 +31,8 @@ function readOptions(search: string): DemoOptions & { lite: boolean } {
   if (at && at.length === 2 && at.every(Number.isFinite)) opts.at = [at[0] as number, at[1] as number];
   const v = q.get('view');
   if (v === 'above' || v === 'behind') opts.view = v;
+  const cls = q.get('class');
+  if (cls) opts.heroClass = cls;
   const hour = Number(q.get('hour'));
   if (q.has('hour') && Number.isFinite(hour)) opts.hour = ((hour % 24) + 24) % 24;
   return opts;
