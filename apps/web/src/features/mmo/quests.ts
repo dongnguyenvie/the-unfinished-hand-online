@@ -566,8 +566,14 @@ export class Quests {
     };
     const name = o.npc >= 0 ? npcName(this.content, o.npc) : '';
     const place = o.area >= 0 ? areaName(this.content, o.area) : '';
+    // Someone the quest stood up is where it put them, not at home.
+    const person = (): Mark | null => {
+      if (o.spawn < 0) return this.npcMark(quest, o.npc, name);
+      const m = this.areaMark(quest, o.spawn, name);
+      return m && { ...m, r: 0, npc: o.npc };
+    };
     if (o.kind === 'talk' || o.kind === 'deliver') {
-      push(this.npcMark(quest, o.npc, name));
+      push(person());
       return;
     }
     if (o.kind === 'puzzle') {
@@ -594,7 +600,7 @@ export class Quests {
       const label = t('quest.prompt.use', { object: t(`quest.object.${o.object}` as MessageKey) });
       uses.push({ x: mark.x, z: mark.z, r: mark.r, object: o.object, element: 0xff, label });
     }
-    if (o.kind === 'escort') push(this.npcMark(quest, o.npc, name));
+    if (o.kind === 'escort') push(person());
   }
 
   /** Rebuilds the marks, the things E can use and the tutorial prompt. */

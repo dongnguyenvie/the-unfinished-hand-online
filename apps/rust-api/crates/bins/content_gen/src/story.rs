@@ -2,14 +2,16 @@
 //! to the ids (`content-ids.ts`). Rows are in id order. No prose: the client's text bundle has it,
 //! by the keys these rows name.
 
+use std::collections::BTreeMap;
+
 use rb_sim_content::ContentDb;
 use rb_sim_content::ids::{ClassId, QuestId};
 use rb_sim_content::quests::{
     Action, Condition, Giver, ItemRef, KillTarget, Objective, ObjectiveDef, QuestDef, Repeat,
-    Reward,
+    Reward, SpawnAt,
 };
 use rb_sim_content::tree::{ExclusiveGroup, NodeSource, class_tree};
-use rb_sim_content::world::AreaShape;
+use rb_sim_content::world::{AreaShape, SpawnWho};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -22,6 +24,8 @@ export interface StoryObjective {
   target: string;
   /** The NPC of a talk, deliver or escort objective, else -1. */
   npc: number;
+  /** The area the quest stood that NPC up in, else -1 (they are at home). */
+  spawn: number;
   area: number;
   count: number;
   /** `ObjectKind` index of an interact objective, else -1. */
@@ -145,7 +149,33 @@ fn item(db: &ContentDb, r: ItemRef) -> (&'static str, String) {
     }
 }
 
-fn objective(db: &ContentDb, o: &ObjectiveDef) -> Value {
+/// Where each NPC the quest has spawned stands, by NPC id.
+type Stood = BTreeMap<u16, u16>;
+
+/// Notes the NPCs `actions` stand up in an area.
+fn stand(db: &ContentDb, actions: &[Action], stood: &mut Stood) {
+    for a in actions {
+        let Action::Spawn {
+            group,
+            at: SpawnAt::Area(area),
+            ..
+        } = a
+        else {
+            continue;
+        };
+        for m in db
+            .spawn_groups
+            .get(group.index())
+            .map_or(&[][..], |g| &g.members)
+        {
+            if let SpawnWho::Npc { npc } = m.who {
+                stood.insert(npc.0, area.0);
+            }
+        }
+    }
+}
+
+fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood) -> Value {
     use Objective as O;
     let mut table = "";
     let mut target = String::new();
@@ -237,6 +267,10 @@ fn objective(db: &ContentDb, o: &ObjectiveDef) -> Value {
         "table": table,
         "target": target,
         "npc": npc,
+        "spawn": u16::try_from(npc)
+            .ok()
+            .and_then(|n| stood.get(&n))
+            .map_or(-1, |a| i64::from(*a)),
         "area": o.area.map_or(-1, |a| i64::from(a.0)),
         "count": o.count,
         "object": object,
@@ -370,25 +404,30 @@ fn quest(db: &ContentDb, q: &QuestDef, offered: bool) -> Value {
         Repeat::Weekly => "weekly",
         Repeat::Cooldown(_) => "cooldown",
     };
-    let stages: Vec<Value> = q
-        .stages
-        .iter()
-        .map(|s| {
-            let cues: Vec<u16> = s
-                .on_enter
-                .iter()
-                .filter_map(|a| match a {
-                    Action::PlayCue(c) => Some(c.0),
-                    _ => None,
-                })
-                .collect();
-            json!({
-                "mode": name(&s.mode),
-                "cues": cues,
-                "objectives": s.objectives.iter().map(|o| objective(db, o)).collect::<Vec<_>>(),
+    let mut stood = Stood::new();
+    let mut stages = Vec::with_capacity(q.stages.len());
+    for st in &q.stages {
+        stand(db, &st.on_enter, &mut stood);
+        let cues: Vec<u16> = st
+            .on_enter
+            .iter()
+            .filter_map(|a| match a {
+                Action::PlayCue(c) => Some(c.0),
+                _ => None,
             })
-        })
-        .collect();
+            .collect();
+        let objectives: Vec<Value> = st
+            .objectives
+            .iter()
+            .map(|o| objective(db, o, &stood))
+            .collect();
+        stages.push(json!({
+            "mode": name(&st.mode),
+            "cues": cues,
+            "objectives": objectives,
+        }));
+        stand(db, &st.on_complete, &mut stood);
+    }
     json!({
         "kind": name(&q.kind),
         "level": q.level,

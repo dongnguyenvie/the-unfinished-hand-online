@@ -45,8 +45,10 @@ export function objectiveLine(c: ContentText, o: Objective): string {
   const target = o.target ? text(c, `${o.table}.${o.target}.name`) : '';
   const at = (line: string): string => (place ? t('quest.obj.at', { what: line, place }) : line);
   switch (o.kind) {
-    case 'talk':
-      return t('quest.obj.talk', { name: npc });
+    case 'talk': {
+      const line = t('quest.obj.talk', { name: npc });
+      return o.spawn >= 0 ? t('quest.obj.at', { what: line, place: areaName(c, o.spawn) }) : line;
+    }
     case 'kill': {
       if (o.table === 'rank') return at(t('quest.obj.killElite'));
       return at(t(o.table === 'tag' ? 'quest.obj.killKind' : 'quest.obj.kill', { target }));
