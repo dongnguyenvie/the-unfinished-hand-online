@@ -47,8 +47,8 @@ const DRAIN_MAX: usize = 64;
 const ACTIONS_MAX: usize = 256;
 /// Effects kept until the shard forwards them: a drain of a full channel queues two per avatar.
 const EFFECTS: usize = 512;
-/// What closing queues: a war score, the zone state and `Closed`.
-const CLOSE_EFFECTS: usize = 3;
+/// What closing queues: a war score, a rift result, the zone state and `Closed`.
+const CLOSE_EFFECTS: usize = 4;
 /// Seconds between two score reports of a running war.
 pub const WAR_REPORT_S: u32 = 10;
 /// Seconds an arena match stays open after its end, for the players to see it.
@@ -1909,7 +1909,11 @@ impl ZoneRoom {
                 }
             }
             let live = self.slots.iter().any(|s| s.state == SlotState::Live);
-            if self.status != ZoneStatus::Closed && (!live || self.effects.len() == 0) {
+            // With the list too full for it, closing waits for the next round.
+            if self.status != ZoneStatus::Closed
+                && (!live || self.effects.len() == 0)
+                && self.effects.len() + CLOSE_EFFECTS <= EFFECTS
+            {
                 self.queue_close();
             }
             if self.effects.len() == 0 {

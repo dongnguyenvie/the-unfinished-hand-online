@@ -416,9 +416,10 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 - **A panicked room's in-memory state is never saved** (a step, a publish, a write or the abort panicked): it may be
   half way through a trade, a craft or a market operation. Only what completed steps had queued goes out
   (`ZoneRoom::drain_committed`): each save as the character stood at the end of the last completed step, with its
-  ledger, market and mail rows, plus queued zone state, war scores and arena results. What the panicking step or the
-  abort queued is dropped. Every character otherwise keeps its last good save, as after a node crash. The room id and
-  tick are logged, with the number of saves written and dropped. A panic during `drain_final` falls back to the same.
+  ledger, market and mail rows, plus queued zone state, war scores, arena and rift results.
+  What the panicking step or the abort queued is dropped. Every character otherwise keeps its last good save, as after
+  a node crash. The room id and tick are logged, with the number of saves written and dropped. A panic during
+  `drain_final` falls back to the same.
 - For that, every step that completes keeps a copy of each record that has a save queued (one buffer per slot,
   17.7 KB, allocated with the room).
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in

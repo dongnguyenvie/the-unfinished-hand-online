@@ -1071,3 +1071,35 @@ fn drain_final_saves_everyone_when_abort_found_the_effect_list_full() {
     assert!(r.drain_final(&mut buf, |_, _| again += 1));
     assert_eq!(again, 0, "a finished room owes nothing");
 }
+
+#[test]
+fn drain_final_keeps_room_for_closing_after_the_drain_saves() {
+    let mut r = room(1, 1_000, 0);
+    let mut keep = Vec::new();
+    for id in 1..=2 {
+        let (j, tx, o) = join(id, 4, u64::from(id));
+        o.discard();
+        r.join(j).map_err(|(e, _)| e).unwrap();
+        keep.push(tx);
+    }
+    // Two `Entered` and two saves a step: 508 of the 512, so the two `Drain` saves and their
+    // `Left` take the rest.
+    for _ in 0..253 {
+        r.step(0, 1_000);
+        r.publish();
+    }
+    let mut buf = *record(0, 0);
+    let mut all = Vec::new();
+    assert!(r.drain_final(&mut buf, |e, _| all.push(e)));
+    let states = all
+        .iter()
+        .filter(|e| matches!(e, ZoneEffect::ZoneStateSave { .. }))
+        .count();
+    assert_eq!(states, 1, "the zone state is saved");
+    assert!(matches!(all.last(), Some(ZoneEffect::Closed)));
+    assert_eq!(
+        all.len(),
+        514,
+        "508, two drain saves, two `Left`, state, closed"
+    );
+}
