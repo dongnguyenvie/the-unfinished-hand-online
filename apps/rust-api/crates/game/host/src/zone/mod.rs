@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use rb_game_ticket::directory::{SERVER_TTL_S, ZoneInstanceDto};
-use rb_game_ticket::mmo::{CharacterDto, ONLINE_REFRESH_S, ONLINE_TTL_S};
+use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, ONLINE_REFRESH_S, ONLINE_TTL_S};
 use rb_sim_netcode::MatchId;
 
 pub(crate) use self::effects::handle;
@@ -44,6 +44,9 @@ pub(crate) struct ZoneBook {
     instances: Mutex<HashMap<MatchId, Instance>>,
     /// Saves spawned and not yet queued: the node waits for them before it stops.
     saves_in_flight: AtomicU32,
+    /// The first half of a trade's pair of saves, by trade id, until the second arrives (the
+    /// room sends them back to back).
+    pairs: Mutex<HashMap<u64, CharacterSaveDto>>,
 }
 
 type Ids = (String, String);
@@ -71,6 +74,31 @@ impl ZoneBook {
 
     fn base(&self, key: &([u8; 16], u64)) -> Option<Arc<CharacterDto>> {
         self.chars().get(key).map(|l| l.dto.clone())
+    }
+
+    /// The loaded base of `character` in `instance` (a trade partner, any lease).
+    fn base_in(&self, character: &[u8; 16], instance: MatchId) -> Option<Arc<CharacterDto>> {
+        self.chars()
+            .iter()
+            .filter(|((c, _), l)| c == character && l.instance == instance)
+            .max_by_key(|((_, e), _)| *e)
+            .map(|(_, l)| l.dto.clone())
+    }
+
+    /// Parks the first half of trade `id`, or returns both halves (first, second).
+    fn pair_half(
+        &self,
+        id: u64,
+        half: CharacterSaveDto,
+    ) -> Option<(CharacterSaveDto, CharacterSaveDto)> {
+        let mut pairs = self.pairs.lock().unwrap_or_else(PoisonError::into_inner);
+        match pairs.remove(&id) {
+            Some(first) => Some((first, half)),
+            None => {
+                pairs.insert(id, half);
+                None
+            }
+        }
     }
 
     /// Marks the character online; its ids for the presence keys.
@@ -264,8 +292,9 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         party: 0,
         potions: 0,
         potion_tier: 0,
-        gold: 0,
-        stock_key: 0,
+        goods: rb_sim_world::zone::systems::vendors::Goods::new(),
+        journey: rb_sim_world::zone::systems::discover::Journey::new(),
+        satchel: None,
         progress: Default::default(),
     }
 }

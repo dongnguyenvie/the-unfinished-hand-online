@@ -21,10 +21,11 @@ use crate::zone::systems::movement::{AvatarMove, InputFrame};
 use crate::zone::systems::progression::{ProgressOp, ProgressState};
 use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
+pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSlot};
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::{
     ai, combat, discover, loot, movement, progression, respawn, spawner, specials, stakes, status,
-    vendors,
+    trade, vendors,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -184,6 +185,9 @@ pub enum ZoneEventKind {
     MasteryUp = 26,
     /// Avatar `actor` sat down to meditate (`value` 1) or got up (0).
     Meditation = 27,
+    /// A direct trade step of `actor` with `other`: `value` a `trade::trade_event`, `flags` a
+    /// [`trade::TradeResult`], `a` the op code of a refused operation.
+    Trade = 28,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
     SkillCast = 32,
@@ -341,6 +345,8 @@ pub enum ZoneCommandKind {
     Evade { dir_x: f32, dir_z: f32 },
     /// Drink a tonic.
     Tonic(Tonic),
+    /// A direct trade operation, run by the trade step of the next tick.
+    Trade(TradeOp),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -641,6 +647,8 @@ pub struct ZoneWorld {
     /// The shared world clock (M15); set by [`ZoneWorld::set_clock`].
     pub(crate) unix_ms: u64,
     pub(crate) skills: Skills,
+    /// Direct trade tables (P20).
+    pub(crate) trade: trade::TradeState,
 }
 
 impl ZoneWorld {
@@ -752,6 +760,7 @@ impl ZoneWorld {
             next_uid: 1,
             unix_ms: 0,
             skills,
+            trade: trade::TradeState::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -842,6 +851,7 @@ impl ZoneWorld {
         self.avatars.count -= 1;
         loot::forget(self, slot);
         vendors::forget(self, slot);
+        trade::forget(self, slot);
         stakes::reset(self, i);
         skills::leave(self, slot);
         for m in 0..self.monsters.used.len() {
@@ -889,6 +899,16 @@ impl ZoneWorld {
         self.next_uid = (u64::from(block) << 40) | 1;
     }
 
+    /// Trades committed by the last tick (both sides moved; the room saves them as a pair).
+    pub fn trade_commits(&self) -> &[TradeCommit] {
+        &self.trade.commits
+    }
+
+    /// The trade table of avatar `slot`.
+    pub fn trade_table(&self, slot: u16) -> Option<&TradeSlot> {
+        trade::table(self, slot)
+    }
+
     /// Replaces what avatar `slot` found (a save was applied).
     pub fn set_journey(&mut self, slot: u16, journey: &discover::Journey) {
         discover::set_journey(self, slot, journey);
@@ -925,6 +945,7 @@ impl ZoneWorld {
     /// Latches commands. Invalid ones (free slot, dead avatar, stale target) are ignored.
     pub fn apply(&mut self, cmds: &[ZoneCommand]) {
         vendors::latch(self, cmds);
+        trade::latch(self, cmds);
         for c in cmds {
             let i = c.avatar as usize;
             if !self.avatars.used.get(i).copied().unwrap_or(false) || self.avatars.life[i].dead {
@@ -964,7 +985,8 @@ impl ZoneWorld {
                 ZoneCommandKind::PickUp { .. }
                 | ZoneCommandKind::Inventory(_)
                 | ZoneCommandKind::Progress(_)
-                | ZoneCommandKind::Vendor { .. } => {}
+                | ZoneCommandKind::Vendor { .. }
+                | ZoneCommandKind::Trade(_) => {}
                 ZoneCommandKind::Cast(req) => {
                     progression::want_stand(self, i);
                     skills::want_cast(self, i, req);
@@ -990,6 +1012,7 @@ impl ZoneWorld {
         status::run(self);
         loot::run(self);
         vendors::run(self);
+        trade::run(self);
         discover::run(self);
         stakes::run(self);
         progression::run(self);

@@ -1,16 +1,19 @@
 use rb_sim_netcode::{Inbound, SessionId};
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::ProgressState;
+use rb_sim_world::zone::systems::discover::Journey;
+use rb_sim_world::zone::systems::trade::TradeSide;
+use rb_sim_world::zone::systems::vendors::Goods;
 
 use crate::config::ModeSpec;
 use crate::outbox::Outbox;
 use crate::player::SessionParts;
 use crate::zone::config::ZoneStateRecord;
 
-/// What a zone room knows of a character (§8.2): the sheet the rules run on and the saved
-/// values the zone changes. Built from a `CharacterDto` on the side runtime; everything the
-/// zone does not simulate yet (stash, quests, journey, mail) stays on the side runtime and is
-/// merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
+/// What a zone room knows of a character (§8.2): the sheet the rules run on (with the bag,
+/// the gear and the materials) and the saved values the zone changes. Built from a
+/// `CharacterDto` on the side runtime; everything the zone does not simulate yet (stash,
+/// quests, mail) stays on the side runtime and is merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
 /// save pool, never allocated or freed on a shard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AvatarRecord {
@@ -37,12 +40,36 @@ pub struct AvatarRecord {
     /// Tonics carried and their tier (`ZoneWorld::set_potions`).
     pub potions: u16,
     pub potion_tier: u8,
-    /// The purse (`Goods::gold`; the sim counts in `u32`).
-    pub gold: u32,
-    /// Vendor stock is rolled from it (`Goods::stock_key`): stable per character.
-    pub stock_key: u32,
+    /// Purse (`gold`, the sim counts in `u32`), vendor `stock_key` (stable per character),
+    /// today's stock purchases and the buy-back list.
+    pub goods: Goods,
+    /// What the avatar found in this zone (site and find indices of this zone's terrain).
+    pub journey: Journey,
+    /// The satchel on the ground in this zone, if any.
+    pub satchel: Option<SatchelSpot>,
     /// Mastery xp, the rested pool, loadouts and meditation counters (`ZoneWorld::progression`).
     pub progress: ProgressState,
+}
+
+/// Gold a death dropped (`stakes::Satchel` without its drop id).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SatchelSpot {
+    pub x: f32,
+    pub z: f32,
+    pub n: u32,
+}
+
+/// The trade half of a save (P20): the side runtime joins the two halves with the same `id`
+/// into one `characters.save-pair` job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TradeTicket {
+    /// The commit id (unique: from the zone's uid counter).
+    pub id: u64,
+    /// The other character.
+    pub partner: [u8; 16],
+    /// What this side gave and what it got (`avatar` is the world slot at the commit).
+    pub gave: TradeSide,
+    pub got: TradeSide,
 }
 
 /// Why a save was taken (`rb_game_ticket::mmo::SaveReason`).
@@ -70,6 +97,12 @@ pub struct SaveTicket {
     /// 1, 2, … within the epoch.
     pub seq: u64,
     pub reason: SaveReason,
+    /// The seq of this character's last trade save (0 = none this lease): the worker applies
+    /// this save only once that one is applied, so a later save can never land without the
+    /// trade it builds on (`docs/decisions.md`, P20).
+    pub requires_seq: u64,
+    /// Set on the two saves of a trade commit.
+    pub trade: Option<TradeTicket>,
 }
 
 /// What a zone room hands the side runtime (besides retired boxes).

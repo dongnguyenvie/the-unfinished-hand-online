@@ -116,8 +116,9 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         party: 0,
         potions: 2,
         potion_tier: 0,
-        gold: 0,
-        stock_key: 0,
+        goods: rb_sim_world::zone::systems::vendors::Goods::new(),
+        journey: rb_sim_world::zone::systems::discover::Journey::new(),
+        satchel: None,
         progress: Default::default(),
     })
 }
@@ -405,4 +406,113 @@ fn a_full_channel_steps_without_allocating() {
     }
     let info = measure(|| step(&mut r, 40));
     assert_eq!(info.count_total, 0, "{info:?}");
+}
+
+/// P20: a trade commit leaves the room as two saves back to back, each with its trade ticket
+/// (same id, the partner, what it gave and got) and the record after the swap; every later
+/// save of either character names the trade save it builds on (`requires_seq`).
+#[test]
+fn a_trade_commit_saves_both_sides_as_a_pair() {
+    use rb_sim_world::rpg::items::ItemInstance;
+    use rb_sim_world::zone::ZoneCommandKind;
+    use rb_sim_world::zone::systems::trade::TradeOp;
+
+    let mut r = room(40, 100, 0);
+    let (mut ja, _ta, _) = join(1, 4, 1);
+    let (mut jb, _tb, _) = join(2, 4, 2);
+    let base = ja
+        .character
+        .sheet
+        .inventory
+        .bag
+        .iter()
+        .flatten()
+        .next()
+        .map(|i| i.base);
+    let base = base.unwrap_or(rb_sim_content::ids::ItemBaseId(0));
+    ja.character.sheet.inventory.bag = [None; 33];
+    jb.character.sheet.inventory.bag = [None; 33];
+    ja.character.sheet.inventory.bag[0] = Some(ItemInstance::new(
+        900,
+        base,
+        rb_sim_content::common::Rarity::Magic,
+        3,
+    ));
+    ja.character.goods.gold = 10;
+    jb.character.goods.gold = 300;
+    jb.character.x = ja.character.x + 1.0;
+    jb.character.z = ja.character.z;
+    r.join(ja).ok().unwrap();
+    r.join(jb).ok().unwrap();
+    let (a, b) = ([1; 16], [2; 16]);
+    let (sa, sb) = (r.avatar_of(a).unwrap(), r.avatar_of(b).unwrap());
+    let mut all = run(&mut r, 1);
+    for (who, op) in [
+        (a, TradeOp::Open { with: sb }),
+        (b, TradeOp::Open { with: sa }),
+    ] {
+        assert!(r.act(who, ZoneCommandKind::Trade(op)));
+        all.extend(run(&mut r, 1));
+    }
+    assert!(r.act(a, ZoneCommandKind::Trade(TradeOp::Offer { bag: 0 })));
+    assert!(r.act(b, ZoneCommandKind::Trade(TradeOp::Gold { amount: 250 })));
+    all.extend(run(&mut r, 1));
+    for op in [TradeOp::Lock, TradeOp::Confirm] {
+        assert!(r.act(a, ZoneCommandKind::Trade(op)));
+        assert!(r.act(b, ZoneCommandKind::Trade(op)));
+        all.extend(run(&mut r, 1));
+    }
+    let trade: Vec<_> = all
+        .iter()
+        .filter_map(|(e, rec)| match e {
+            ZoneEffect::Save(t) if t.trade.is_some() => Some((*t, rec.unwrap())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(trade.len(), 2, "one save per side");
+    let (ta, ra) = trade[0];
+    let (tb, rb) = trade[1];
+    let (tra, trb) = (ta.trade.unwrap(), tb.trade.unwrap());
+    assert_eq!(tra.id, trb.id);
+    assert_eq!((ta.character_id, tb.character_id), (a, b));
+    assert_eq!((tra.partner, trb.partner), (b, a));
+    assert_eq!((tra.gave.items(), tra.got.gold), (&[900u64][..], 250));
+    assert_eq!((trb.got.items(), trb.gave.gold), (&[900u64][..], 250));
+    // The records are after the swap.
+    assert!(
+        ra.sheet
+            .inventory
+            .bag
+            .iter()
+            .flatten()
+            .all(|i| i.uid != 900)
+    );
+    assert!(
+        rb.sheet
+            .inventory
+            .bag
+            .iter()
+            .flatten()
+            .any(|i| i.uid == 900)
+    );
+    assert_eq!((ra.goods.gold, rb.goods.gold), (260, 50));
+    // The two halves are next to each other in the effect queue.
+    let pos: Vec<_> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, (e, _))| matches!(e, ZoneEffect::Save(t) if t.trade.is_some()))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(pos[1], pos[0] + 1);
+
+    // Later saves of both wait for their trade save.
+    let later = run(&mut r, 50);
+    for (e, _) in &later {
+        if let ZoneEffect::Save(t) = e {
+            let want = if t.character_id == a { ta.seq } else { tb.seq };
+            assert_eq!(t.requires_seq, want);
+            assert!(t.seq > want);
+        }
+    }
+    assert!(later.iter().any(|(e, _)| matches!(e, ZoneEffect::Save(_))));
 }

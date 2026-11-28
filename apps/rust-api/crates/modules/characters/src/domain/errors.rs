@@ -15,6 +15,8 @@ pub enum CharactersError {
     Limit,
     /// A node holds the character (`mmo:online:<id>`): the API never edits a live one (§16.2).
     Online,
+    /// The handoff save waits for a trade save still in the queue (P20): try again shortly.
+    SavePending,
 }
 
 impl From<CharactersError> for AppError {
@@ -42,6 +44,10 @@ impl From<CharactersError> for AppError {
             CharactersError::Online => AppError::conflict(
                 codes::CHARACTER_ONLINE,
                 "the character is in the world; leave it first",
+            ),
+            CharactersError::SavePending => AppError::conflict(
+                codes::OPERATION_IN_PROGRESS,
+                "the last save is still being written; try again in a moment",
             ),
         }
     }

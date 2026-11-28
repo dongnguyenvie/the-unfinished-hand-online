@@ -1,14 +1,14 @@
 //! Zone ports over the shared cache and queue (mmo.md §4.3–§4.5): `mmo:char:<id>:<epoch>`
 //! (written by the API at `/enter`), `mmo:hand:<id>`, `mmo:online:*`, `incr mmo:uidblock` and
-//! the `characters.save` job (run by `bins/worker`).
+//! the `characters.save` and `characters.save-pair` jobs (run by `bins/worker`).
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink, UidBlocks};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, SAVE_JOB, UID_BLOCK_KEY, UID_BLOCK_MAX, char_key, hand_key,
-    online_account_key, online_key,
+    CharacterDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB, UID_BLOCK_KEY,
+    UID_BLOCK_MAX, char_key, hand_key, online_account_key, online_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};
@@ -135,6 +135,15 @@ impl SaveSink for QueueSaves {
         );
         self.0
             .enqueue_json(SAVE_JOB, save, EnqueueOptions::new().dedupe_id(id))
+            .await
+            .map(|_| ())
+            .map_err(down)
+    }
+
+    async fn save_pair(&self, pair: &CharacterSavePairDto) -> Result<(), PortError> {
+        let id = format!("{SAVE_PAIR_JOB}:{}", pair.trade_id);
+        self.0
+            .enqueue_json(SAVE_PAIR_JOB, pair, EnqueueOptions::new().dedupe_id(id))
             .await
             .map(|_| ())
             .map_err(down)

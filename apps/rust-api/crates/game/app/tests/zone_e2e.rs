@@ -22,8 +22,8 @@ use rb_game_room::{MatchResult, RoomDefaults};
 use rb_game_shard::ShardConfig;
 use rb_game_ticket::directory::{WORLD_SEED, ZoneSpecDto};
 use rb_game_ticket::mmo::{
-    BAR_SIZE, CharacterDto, CharacterSaveDto, CharacterStateDto, FILL_AT_LOAD, JourneyDto, LookDto,
-    SaveReason, TallyDto,
+    BAR_SIZE, CharacterDto, CharacterSaveDto, CharacterSavePairDto, CharacterStateDto,
+    FILL_AT_LOAD, JourneyDto, LookDto, SaveReason, TallyDto,
 };
 use rb_game_ticket::{
     JoinClaims, TICKET_EXPIRY_MS, TicketSigner, TicketVerifier, ZONE_SLOT, ZoneClaims,
@@ -118,6 +118,13 @@ impl CharacterSource for Fake {
 impl SaveSink for Fake {
     async fn save(&self, save: &CharacterSaveDto) -> Result<(), PortError> {
         self.0.saves.lock().unwrap().push(save.clone());
+        Ok(())
+    }
+
+    async fn save_pair(&self, pair: &CharacterSavePairDto) -> Result<(), PortError> {
+        let mut s = self.0.saves.lock().unwrap();
+        s.push(pair.a.clone());
+        s.push(pair.b.clone());
         Ok(())
     }
 }

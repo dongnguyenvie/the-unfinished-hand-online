@@ -405,7 +405,19 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 - The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
   counts `zone_save_deferred_total`; a defer of more than 5 s is a warn.
 - **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
-  one transaction, so an item can never be in both or neither.
+  one transaction, so an item can never be in both or neither. Both rows are locked in id order; a stale epoch on
+  either side drops the pair whole (the trade belonged to a fenced lease); a replay is stale; a forged or failing
+  half (`validate_pair`: the two `Trade` ledgers must mirror, a given uid must be in the receiver's save only)
+  rejects both and flags both characters (`trade_rejected`).
+- **Ordering after a trade** (P20): every later save of either character carries `requires_seq` = its trade save's
+  seq. `apply_save` answers `Waiting` (the job retries: 0.5 s backoff, 10 attempts) until that seq is applied, so no
+  later save can land before the trade and leave an item in neither or both. A handoff save that waits makes
+  `/enter` answer `409 OPERATION_IN_PROGRESS` without bumping the epoch (the client retries); if the trade save
+  never reached the queue (a node crash), the handoff record expires (`HAND_TTL_S`) and both characters load as they
+  were before the trade.
+- **Aborted trades** (P20): a pair whose other lease was replaced, or that is refused, never commits. Each side
+  still on its lease gets a `trade_aborts` row: its waiting saves apply at once, with the uids and gold it got taken
+  out, and what it gave comes back by refund mail. Both sides end with their state before the trade.
 - **Market and mail** need no extra job: their ledger entries ride the save (M17) and are settled by `apply_save`.
   Each entry is idempotent by id (listing id, hold id, mail id), so a save applied by the API at a handoff and
   then again from the queue changes nothing the second time (the `save_seq` guard already drops it).
@@ -1337,8 +1349,13 @@ overflow forces a save).
 - Gold and items change only inside the zone sim (drops, vendors, crafting, quests, trades, PK loot) or through
   mail (§13.7: market, season merge, GM). The API never edits a live character (it would race the sim); it refuses
   writes while `mmo:online:<id>` is live and sends mail instead.
-- **Trade** (phase P20): both avatars in one zone room, both within 6 units; offer → lock → confirm (both) →
-  commit inside one tick → `characters.save-pair` (§4.4). Bound items cannot be offered.
+- **Trade** (phase P20, `zone/systems/trade.rs`): both avatars in one zone room, both within 6 units; `Open{with}`
+  from both sides → `Offer{bag}` (≤ 8 items) / `Gold` → `Lock` (both) → `Confirm` (both) → commit inside one tick →
+  `characters.save-pair` (§4.4). Bound items cannot be offered. Any offer change unlocks both sides. At the commit
+  every offered item must still be in its bag slot with the same uid, purses must cover the gold and bags must have
+  room, or the trade is cancelled whole; walking out of range, dying or leaving cancels it. Op codes `0x0300..`.
+  The room queues both saves back to back before any other save of either character; the side runtime joins them
+  by trade id into one job.
 - Sinks and the weekly sink target: §13.8.
 
 ### 16.3 Server authority and validation
@@ -1434,7 +1451,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P17** | Progression systems: level-up points, stat allocation, respec, loadouts, mastery levels and board, rested xp, optional AFK meditation (`MMO_AFK_XP`) | `zone/systems/progression.rs`, `rb_sim_content` (mastery boards), `rb_mod_characters` DTO fields | P6, P8 | sonnet / medium |
 | **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town | `content/{zones,spots,xp_scale,vendors}.json` | P7, P15 | sonnet / medium |
 | **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
-| **P20** | Direct trade (in-zone, `save_pair`) | `zone/systems/trade.rs`, `rb_mod_characters` job | P9 | opus / medium |
+| **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
 | **P21** | Mail and marketplace: sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
 | **P22** | Economy rollup: `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
 | **P23** | World events, dailies/weeklies, co-op and raid quests | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |

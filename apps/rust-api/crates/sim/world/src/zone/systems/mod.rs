@@ -14,6 +14,7 @@ pub mod spawner;
 pub mod specials;
 pub mod stakes;
 pub mod status;
+pub mod trade;
 pub mod vendors;
 
 use crate::zone::state::MonsterRef;

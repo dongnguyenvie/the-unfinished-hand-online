@@ -239,6 +239,33 @@ pub struct SatchelDto {
     pub x: f32,
     pub z: f32,
     pub n: u32,
+    /// The zone it lies in; restored only there. Empty in saves before P20.
+    #[serde(default)]
+    pub zone: String,
+}
+
+/// What a character found in one zone (§8.2 bitsets): site and find indices of that zone's
+/// terrain, which the terrain generator keeps stable for a content version.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ZoneMarksDto {
+    pub sites: Vec<u16>,
+    pub finds: Vec<u16>,
+    pub known_sites: Vec<u16>,
+    pub known_finds: Vec<u16>,
+    /// The site whose waystone was attuned last.
+    pub attuned: Option<u16>,
+}
+
+/// Today's vendor purchases (§13.5): bit `i` of `sold[npc]` = stock row `i` bought on `day`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StockDto {
+    /// UTC day number (`unix_ms / 86 400 000`).
+    pub day: u32,
+    /// Zone key the NPC indices belong to.
+    pub zone: String,
+    pub sold: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -263,6 +290,12 @@ pub struct JourneyDto {
     pub dungeons: Vec<DungeonDto>,
     /// The highest world tier unlocked (§14.1), 1..=4.
     pub tier_unlocked: u8,
+    /// Per zone key: what was found there (P20).
+    pub zones: BTreeMap<String, ZoneMarksDto>,
+    pub stock: Option<StockDto>,
+    /// The last sold items, newest first (§13.5). Their rows left `items` with the sale; a
+    /// buy-back writes them again.
+    pub buy_back: Vec<ItemDto>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -357,6 +390,12 @@ pub struct ItemDto {
     #[serde(default)]
     pub bound: bool,
     pub source: ItemSource,
+    /// A unique's power roll (0..=65535); `None` = the default middle roll.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_roll: Option<u16>,
+    /// A rare's two name indices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rare_name: Option<[u16; 2]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -492,6 +531,10 @@ pub struct CharacterSaveDto {
     pub epoch: u64,
     /// 1, 2, … within the epoch.
     pub seq: u64,
+    /// Apply only once the save with this seq (the character's last trade save, P20) is
+    /// applied: until then the worker retries. 0 = no condition.
+    #[serde(default)]
+    pub requires_seq: u64,
     pub reason: SaveReason,
     pub state: CharacterStateDto,
     /// Bag and equipment: every item the character owns. Rows of the character not listed are
@@ -507,9 +550,12 @@ pub struct CharacterSaveDto {
     pub saved_unix_ms: u64,
 }
 
-/// Job [`SAVE_PAIR_JOB`]: a trade commit (§16.2).
+/// Job [`SAVE_PAIR_JOB`]: a trade commit (§16.2). Both saves are applied in one transaction,
+/// or neither: each carries `Trade` ledger entries for the uids and gold it got and gave.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CharacterSavePairDto {
+    /// The commit id (unique, from the room's uid space).
+    pub trade_id: u64,
     pub a: CharacterSaveDto,
     pub b: CharacterSaveDto,
 }

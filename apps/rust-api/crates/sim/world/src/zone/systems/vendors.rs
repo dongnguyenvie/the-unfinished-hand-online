@@ -16,8 +16,8 @@ use crate::rpg::inventory::{
     first_free, material_count, sort_bag, spend_material, unequip,
 };
 use crate::rpg::items::{
-    DropRank, ItemInstance, MAX_DURABILITY, RarityOdds, RollOptions, generate_item, roll_rarity,
-    salvage_yield, sell_value, usable_by,
+    DropRank, ItemInstance, ItemOrigin, MAX_DURABILITY, RarityOdds, RollOptions, generate_item,
+    roll_rarity, salvage_yield, sell_value, usable_by,
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::discover;
@@ -46,13 +46,15 @@ pub const MAX_OPS: usize = 256;
 const STOCK_DAY_MS: u64 = 86_400_000;
 
 // The op code of `Outcome::op` is `range | index`: each system that reports outcomes owns one
-// range of 256 codes, listed here so two never share one. The next system takes `0x0300`.
+// range of 256 codes, listed here so two never share one. The next system takes `0x0400`.
 /// [`InvOp`] codes: `0x0000..=0x00FF`.
 pub const OP_INVENTORY: u16 = 0x0000;
 /// [`VendorOp`] codes: `0x0100..=0x01FF`.
 pub const OP_VENDOR: u16 = 0x0100;
 /// `ProgressOp` codes (`progression`): `0x0200..=0x02FF`.
 pub const OP_PROGRESS: u16 = 0x0200;
+/// `TradeOp` codes (`trade`): `0x0300..=0x03FF`.
+pub const OP_TRADE: u16 = 0x0300;
 
 /// One tonic tier (`TONIC_TIERS`): what the alchemist charges and takes to brew the next one.
 pub struct PotionTier {
@@ -331,6 +333,21 @@ impl Goods {
     #[inline]
     pub fn buy_back(&self, i: u8) -> Option<&ItemInstance> {
         self.buy_back.get(i as usize).and_then(Option::as_ref)
+    }
+
+    /// The stock day and the per-NPC bought bits of that day (saved, so a rejoin does not
+    /// restock what was bought).
+    pub fn stock_marks(&self) -> (u32, &[u8; MAX_NPCS]) {
+        (self.stock_day, &self.sold)
+    }
+
+    /// Restores [`Self::stock_marks`] from a save; missing NPCs stay unbought.
+    pub fn set_stock_marks(&mut self, day: u32, sold: &[u8]) {
+        self.stock_day = day;
+        self.sold = [0; MAX_NPCS];
+        for (d, s) in self.sold.iter_mut().zip(sold) {
+            *d = *s;
+        }
     }
 
     fn push_buy_back(&mut self, item: ItemInstance) {
@@ -810,6 +827,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             w.goods[a].gold -= price;
             let mut it = it;
             it.uid = loot::take_uid(w);
+            it.origin = ItemOrigin::Vendor;
             let day = stock_day(w);
             w.goods[a].sync_day(day);
             w.goods[a].sold[npc as usize] |= 1 << (item & 7);
@@ -1061,6 +1079,8 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 },
             );
             w.goods[a].gold -= price;
+            let mut item = item;
+            item.origin = ItemOrigin::Vendor;
             let bag = &mut w.avatars.sheet[a].inventory.bag;
             let _ = add_to_bag(bag, item);
             (Ok, price)

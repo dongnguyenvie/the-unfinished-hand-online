@@ -5,8 +5,8 @@
 use std::collections::BTreeSet;
 
 use rb_game_ticket::mmo::{
-    BAG_SIZE, BAR_SIZE, CharacterSaveDto, EQUIP_SLOTS, ItemDto, LOADOUT_SLOTS, MASTERY_LEVEL_MAX,
-    Place, STASH_TAB_SIZE, STASH_TABS,
+    BAG_SIZE, BAR_SIZE, CharacterSaveDto, CharacterSavePairDto, EQUIP_SLOTS, ItemDto,
+    LOADOUT_SLOTS, LedgerKind, MASTERY_LEVEL_MAX, Place, STASH_TAB_SIZE, STASH_TABS,
 };
 
 use super::{MAX_LEDGER, MAX_PK_KILLS, MAX_QUESTS};
@@ -18,6 +18,8 @@ const UPGRADE_MAX: u8 = 10;
 const SOCKETS_MAX: usize = 3;
 const PK_MODE_MAX: u8 = 3;
 const TIER_MAX: u8 = 4;
+/// Buy-back entries a save may carry (`vendors::BUY_BACK`).
+const BUY_BACK_MAX: usize = 12;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SaveError {
@@ -41,6 +43,8 @@ pub enum SaveError {
     TooLong(&'static str),
     /// A PK kill whose killer is not the saving character, or whose victim is no id.
     Killer,
+    /// The two saves of a trade do not agree (`validate_pair`).
+    Pair(&'static str),
 }
 
 impl SaveError {
@@ -55,6 +59,7 @@ impl SaveError {
             SaveError::DuplicateQuest => "duplicate_quest",
             SaveError::TooLong(_) => "too_long",
             SaveError::Killer => "bad_killer",
+            SaveError::Pair(_) => "bad_pair",
         }
     }
 }
@@ -62,7 +67,7 @@ impl SaveError {
 impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SaveError::Range(what) | SaveError::TooLong(what) => {
+            SaveError::Range(what) | SaveError::TooLong(what) | SaveError::Pair(what) => {
                 write!(f, "{}: {what}", self.reason())
             }
             SaveError::Slot { uid }
@@ -198,6 +203,16 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
         &[(Place::Stash, STASH_TABS * STASH_TAB_SIZE)],
         &mut uids,
     )?;
+    if s.journey.buy_back.len() > BUY_BACK_MAX {
+        return Err(SaveError::TooLong("buy_back"));
+    }
+    for it in &s.journey.buy_back {
+        // A sold item is in no bag: the same uid in the buy-back list and a bag would dupe it.
+        check_item(it)?;
+        if !uids.insert(it.uid) {
+            return Err(SaveError::DuplicateUid { uid: it.uid });
+        }
+    }
     let mut quests = BTreeSet::new();
     for q in &save.quests {
         if !quests.insert(q.quest.as_str()) {
@@ -219,12 +234,91 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
     Ok(())
 }
 
+/// The `Trade` entries of `save` naming `partner`: `(items in, items out, gold in, gold out)`.
+pub fn trade_entries(
+    save: &CharacterSaveDto,
+    partner: &str,
+) -> (BTreeSet<u64>, BTreeSet<u64>, i64, i64) {
+    let (mut inn, mut out, mut gin, mut gout) = (BTreeSet::new(), BTreeSet::new(), 0i64, 0i64);
+    for e in save
+        .ledger
+        .iter()
+        .filter(|e| e.kind == LedgerKind::Trade && e.reference.as_deref() == Some(partner))
+    {
+        match (e.item_uid, e.amount.signum()) {
+            (Some(u), 1) => {
+                inn.insert(u);
+            }
+            (Some(u), -1) => {
+                out.insert(u);
+            }
+            (None, 1) => gin = gin.saturating_add(e.amount),
+            (None, -1) => gout = gout.saturating_add(-e.amount),
+            _ => {}
+        }
+    }
+    (inn, out, gin, gout)
+}
+
+/// `save` with the trades that never committed taken back out (P20, `trade_aborts`): the
+/// uids it got are dropped from its items and buy-back, the gold it got comes off its purse
+/// (not below 0). What it gave came back by mail at the abort.
+pub fn strip_aborted(
+    save: &CharacterSaveDto,
+    strip: &BTreeSet<u64>,
+    gold_in: u64,
+) -> CharacterSaveDto {
+    let mut s = save.clone();
+    s.items.retain(|i| !strip.contains(&i.uid));
+    s.state.journey.buy_back.retain(|i| !strip.contains(&i.uid));
+    s.state.gold = s.state.gold.saturating_sub(gold_in);
+    for l in &mut s.state.loadouts {
+        for uid in &mut l.gear {
+            if strip.contains(uid) {
+                *uid = 0;
+            }
+        }
+    }
+    s
+}
+
+/// The checks of a trade commit (§16.2) on top of [`validate_save`] of each side: two
+/// characters, and the two ledgers mirror each other: what one got the other gave, and each
+/// item given is in the receiver's save and in no save of the giver.
+pub fn validate_pair(p: &CharacterSavePairDto) -> Result<(), SaveError> {
+    let (a, b) = (&p.a, &p.b);
+    if a.character_id == b.character_id {
+        return Err(SaveError::Pair("one character on both sides"));
+    }
+    let (a_in, a_out, a_gin, a_gout) = trade_entries(a, &b.character_id);
+    let (b_in, b_out, b_gin, b_gout) = trade_entries(b, &a.character_id);
+    if a_in != b_out || b_in != a_out || a_gin != b_gout || b_gin != a_gout {
+        return Err(SaveError::Pair("ledgers do not mirror"));
+    }
+    if a_in.is_empty() && b_in.is_empty() && a_gin == 0 && b_gin == 0 {
+        return Err(SaveError::Pair("nothing traded"));
+    }
+    let holds = |s: &CharacterSaveDto, u: &u64| s.items.iter().any(|i| i.uid == *u);
+    let bound = |s: &CharacterSaveDto, u: &u64| s.items.iter().any(|i| i.uid == *u && i.bound);
+    for u in &a_in {
+        if !holds(a, u) || holds(b, u) || bound(a, u) {
+            return Err(SaveError::Pair("item b gave is not only in a's save"));
+        }
+    }
+    for u in &b_in {
+        if !holds(b, u) || holds(a, u) || bound(b, u) {
+            return Err(SaveError::Pair("item a gave is not only in b's save"));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use crate::domain::starter::{class, starter_items, starter_state};
-    use rb_game_ticket::mmo::SaveReason;
+    use rb_game_ticket::mmo::{LedgerEntryDto, SaveReason};
 
     pub(crate) fn save() -> CharacterSaveDto {
         let w = class("warden").unwrap();
@@ -232,6 +326,7 @@ pub(crate) mod tests {
             character_id: "c".into(),
             epoch: 1,
             seq: 1,
+            requires_seq: 0,
             reason: SaveReason::Periodic,
             state: starter_state(w),
             items: starter_items(w, &[1, 2]),
@@ -291,5 +386,70 @@ pub(crate) mod tests {
         let mut s = save();
         s.state.world_tier = 3;
         assert!(matches!(validate_save(&s), Err(SaveError::Range(_))));
+    }
+
+    fn trade(kind_amount: i64, uid: Option<u64>, partner: &str) -> LedgerEntryDto {
+        LedgerEntryDto {
+            kind: LedgerKind::Trade,
+            amount: kind_amount,
+            item_uid: uid,
+            reference: Some(partner.to_owned()),
+        }
+    }
+
+    /// `a` gives its bag item 77 and gets 50 gold from `b`.
+    fn pair() -> CharacterSavePairDto {
+        let mut a = save();
+        a.character_id = "a".into();
+        let mut b = save();
+        b.character_id = "b".into();
+        b.items = starter_items(class("warden").unwrap(), &[3, 4]);
+        let mut it = a.items[0].clone();
+        it.uid = 77;
+        it.bound = false;
+        it.place = Place::Bag;
+        it.slot = 0;
+        b.items.push(it);
+        a.ledger = vec![trade(-1, Some(77), "b"), trade(50, None, "b")];
+        b.ledger = vec![trade(1, Some(77), "a"), trade(-50, None, "a")];
+        CharacterSavePairDto { trade_id: 9, a, b }
+    }
+
+    #[test]
+    fn a_mirrored_trade_passes() {
+        assert_eq!(validate_pair(&pair()), Ok(()));
+    }
+
+    #[test]
+    fn a_trade_that_would_dupe_or_lose_is_refused() {
+        // The given item still in the giver's save: a dupe.
+        let mut p = pair();
+        let it = p.b.items.last().unwrap().clone();
+        p.a.items.push(it);
+        assert!(matches!(validate_pair(&p), Err(SaveError::Pair(_))));
+        // The given item in neither save: a loss.
+        let mut p = pair();
+        p.b.items.pop();
+        assert!(matches!(validate_pair(&p), Err(SaveError::Pair(_))));
+        // Ledgers that do not mirror (gold made from nothing).
+        let mut p = pair();
+        p.a.ledger[1].amount = 500;
+        assert!(matches!(validate_pair(&p), Err(SaveError::Pair(_))));
+        // One character on both sides.
+        let mut p = pair();
+        p.b.character_id = "a".into();
+        assert!(matches!(validate_pair(&p), Err(SaveError::Pair(_))));
+        // A bound item never trades.
+        let mut p = pair();
+        p.b.items.last_mut().unwrap().bound = true;
+        assert!(matches!(validate_pair(&p), Err(SaveError::Pair(_))));
+    }
+
+    #[test]
+    fn a_buy_back_item_cannot_also_be_in_the_bag() {
+        let mut s = save();
+        let it = s.items[0].clone();
+        s.state.journey.buy_back.push(it);
+        assert_eq!(validate_save(&s), Err(SaveError::DuplicateUid { uid: 1 }));
     }
 }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{Inbound, KickReason, MatchId, SessionId, TickTimeline};
-use rb_sim_world::zone::systems::vendors::Goods;
+use rb_sim_world::zone::systems::trade::TradeCommit;
 use rb_sim_world::zone::{
     InputFrame, ZoneCommand, ZoneCommandKind, ZoneError, ZoneEventKind, ZoneWorld,
 };
@@ -15,12 +15,14 @@ use crate::player::{Link, SessionParts};
 use crate::room::{Fifo, PublishReport, StepReport};
 use crate::zone::config::{ZoneRoomConfig, ZoneStateRecord};
 use crate::zone::record::{
-    AvatarRecord, EntryPoint, Retired, SaveReason, SaveTicket, SocialCtl, ZoneEffect, ZoneJoin,
-    ZoneJoinError, is_zone,
+    AvatarRecord, EntryPoint, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket,
+    ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
 };
 
 /// Inputs drained per session per tick.
 const DRAIN_MAX: usize = 64;
+/// Actions (`ZoneRoom::act`) queued between two steps; more are refused.
+const ACTIONS_MAX: usize = 256;
 /// Effects kept until the shard forwards them: a drain of a full channel queues two per avatar.
 const EFFECTS: usize = 512;
 /// The arena only holds `Kick` frames in P9.
@@ -54,6 +56,11 @@ struct Slot {
     joined_tick: u32,
     played_base: u64,
     priority: bool,
+    /// The seq of the last trade save of this lease (`SaveTicket::requires_seq`).
+    trade_seq: u64,
+    /// A trade commit whose pair of saves is not queued yet (full effect queue): no other
+    /// save of the slot goes out before it.
+    pending_trade: Option<TradeCommit>,
 }
 
 impl Slot {
@@ -69,6 +76,8 @@ impl Slot {
             joined_tick: 0,
             played_base: 0,
             priority: false,
+            trade_seq: 0,
+            pending_trade: None,
         }
     }
 
@@ -92,6 +101,8 @@ pub struct ZoneRoom {
     /// World avatar slot → room slot.
     by_avatar: Vec<u16>,
     cmds: Vec<ZoneCommand>,
+    /// Actions for the next step (trade, inventory, vendor…), in arrival order.
+    actions: Vec<ZoneCommand>,
     effects: Fifo<ZoneEffect, EFFECTS>,
     retired: Vec<Option<Retired>>,
     arena: FrameArena,
@@ -134,7 +145,8 @@ impl ZoneRoom {
             timeline,
             slots: (0..slots).map(|_| Slot::free()).collect(),
             by_avatar: vec![u16::MAX; avatars],
-            cmds: Vec::with_capacity(slots),
+            cmds: Vec::with_capacity(slots + ACTIONS_MAX),
+            actions: Vec::with_capacity(ACTIONS_MAX),
             effects: Fifo::new(ZoneEffect::Closed),
             retired: (0..2 * slots + 8).map(|_| None).collect(),
             arena: FrameArena::new(ARENA_BYTES),
@@ -210,6 +222,19 @@ impl ZoneRoom {
             .map(|s| s.avatar)
     }
 
+    /// Queues an action of `character` for the next step (the zone `Action` messages of P10
+    /// call this). False when the character is not in the world or the queue is full.
+    pub fn act(&mut self, character: [u8; 16], kind: ZoneCommandKind) -> bool {
+        let Some(avatar) = self.avatar_of(character) else {
+            return false;
+        };
+        if self.actions.len() >= ACTIONS_MAX {
+            return false;
+        }
+        self.actions.push(ZoneCommand { avatar, kind });
+        true
+    }
+
     /// Puts the character in the world, or gives a reconnecting session of the same character
     /// and epoch its avatar back (no reload). A newer lease replaces the avatar without a save
     /// (the old lease's saves are fenced anyway, M7). Alloc-free; on an error the join comes back.
@@ -247,10 +272,11 @@ impl ZoneRoom {
         self.world.set_progression(avatar, &rec.progress);
         self.world.set_party(avatar, rec.party);
         self.world.set_potions(avatar, rec.potions, rec.potion_tier);
-        let mut goods = Goods::new();
-        goods.gold = rec.gold;
-        goods.stock_key = rec.stock_key;
-        self.world.set_goods(avatar, &goods);
+        self.world.set_goods(avatar, &rec.goods);
+        self.world.set_journey(avatar, &rec.journey);
+        if let Some(sp) = rec.satchel {
+            self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
+        }
         let ZoneJoin {
             session,
             character,
@@ -278,6 +304,8 @@ impl ZoneRoom {
             .wrapping_add(self.save_every)
             .wrapping_add((i as u32 * 7) % self.save_every);
         s.priority = false;
+        s.trade_seq = 0;
+        s.pending_trade = None;
         if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
             *b = i as u16;
         }
@@ -317,6 +345,8 @@ impl ZoneRoom {
     fn drop_stale(&mut self, i: usize) {
         let avatar = self.slots[i].avatar;
         self.world.leave(avatar);
+        // Actions queued for this avatar must not reach the next one in its slot.
+        self.actions.retain(|c| c.avatar != avatar);
         if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
             *b = u16::MAX;
         }
@@ -399,11 +429,24 @@ impl ZoneRoom {
             self.drain(i, t, &mut rep);
         }
 
-        // 2. Apply and tick.
+        // 2. Actions, apply and tick.
+        self.cmds.extend_from_slice(&self.actions);
+        self.actions.clear();
         self.world.apply(&self.cmds);
         self.world.tick();
 
-        // 3. World events: a level or mastery level saves at once.
+        // 3. Trade commits: both characters save as one pair, before any other save of theirs.
+        for k in 0..self.world.trade_commits().len() {
+            let c = self.world.trade_commits()[k];
+            if let Some(i) = self.room_slot(c.a.avatar) {
+                self.slots[i].pending_trade = Some(c);
+            }
+        }
+        for i in 0..self.slots.len() {
+            self.push_trade(i);
+        }
+
+        // 4. World events: a level or mastery level saves at once.
         for e in self.world.events() {
             if matches!(e.kind, ZoneEventKind::LevelUp | ZoneEventKind::MasteryUp)
                 && let Some(&i) = self.by_avatar.get(usize::from(e.actor))
@@ -414,7 +457,7 @@ impl ZoneRoom {
             }
         }
 
-        // 4. Saves due, then the grace.
+        // 5. Saves due, then the grace.
         let mut occupied = false;
         for i in 0..self.slots.len() {
             let s = &self.slots[i];
@@ -425,6 +468,10 @@ impl ZoneRoom {
                     continue;
                 }
                 SlotState::Live => occupied = true,
+            }
+            if s.pending_trade.is_some() {
+                // `push_trade` retries next tick; nothing of the slot goes out before it.
+                continue;
             }
             if let Link::Disconnected { since } = s.link
                 && t.wrapping_sub(since) >= self.grace
@@ -448,7 +495,7 @@ impl ZoneRoom {
             }
         }
 
-        // 5. Empty close (the zone state is saved first).
+        // 6. Empty close (the zone state is saved first).
         if occupied {
             self.empty_since = None;
         } else {
@@ -529,8 +576,62 @@ impl ZoneRoom {
             epoch: rec.epoch,
             seq: s.seq,
             reason,
+            requires_seq: s.trade_seq,
+            trade: None,
         };
         self.effects.push(ZoneEffect::Save(ticket))
+    }
+
+    /// The room slot of world avatar `avatar`, while it is live.
+    fn room_slot(&self, avatar: u16) -> Option<usize> {
+        let i = usize::from(*self.by_avatar.get(usize::from(avatar))?);
+        (self.slots.get(i)?.state == SlotState::Live).then_some(i)
+    }
+
+    /// Queues the two saves of slot `i`'s pending trade back to back (the side runtime joins
+    /// them into one `characters.save-pair` job). Kept for the next tick when the effect queue
+    /// has no room for both. Both sides were live at the commit: they left the world only
+    /// through `leave_world`, which waits for this.
+    fn push_trade(&mut self, i: usize) {
+        let Some(c) = self.slots[i].pending_trade else {
+            return;
+        };
+        let Some(j) = self.room_slot(c.b.avatar) else {
+            // The partner slot is gone (cannot happen: `leave_world` waits); drop it.
+            self.slots[i].pending_trade = None;
+            return;
+        };
+        if self.effects.len() + 2 > EFFECTS {
+            return;
+        }
+        let (Some(ra), Some(rb)) = (self.slots[i].character(), self.slots[j].character()) else {
+            self.slots[i].pending_trade = None;
+            return;
+        };
+        for (me, partner, gave, got) in [(i, rb, c.a, c.b), (j, ra, c.b, c.a)] {
+            let s = &mut self.slots[me];
+            let Some(rec) = s.record.as_ref() else {
+                continue;
+            };
+            s.seq += 1;
+            let ticket = SaveTicket {
+                slot: me as u16,
+                character_id: rec.character_id,
+                epoch: rec.epoch,
+                seq: s.seq,
+                reason: SaveReason::Priority,
+                requires_seq: s.trade_seq,
+                trade: Some(TradeTicket {
+                    id: c.id,
+                    partner,
+                    gave,
+                    got,
+                }),
+            };
+            s.trade_seq = s.seq;
+            s.pending_trade = None;
+            self.effects.push(ZoneEffect::Save(ticket));
+        }
     }
 
     /// Takes the avatar out of the world: its last values are kept in the slot's record until
@@ -539,9 +640,27 @@ impl ZoneRoom {
         if self.effects.len() + 2 > EFFECTS || self.slots[i].state != SlotState::Live {
             return false;
         }
+        // A trade of this avatar (on either side) is saved first.
+        let avatar = self.slots[i].avatar;
+        for k in 0..self.slots.len() {
+            if self.slots[k]
+                .pending_trade
+                .is_some_and(|c| c.a.avatar == avatar || c.b.avatar == avatar)
+            {
+                self.push_trade(k);
+                if self.slots[k].pending_trade.is_some() {
+                    return false;
+                }
+            }
+        }
+        if self.effects.len() + 2 > EFFECTS {
+            return false;
+        }
         self.snapshot(i);
         let avatar = self.slots[i].avatar;
         self.world.leave(avatar);
+        // Actions queued for this avatar must not reach the next one in its slot.
+        self.actions.retain(|c| c.avatar != avatar);
         if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
             *b = u16::MAX;
         }
@@ -589,8 +708,16 @@ impl ZoneRoom {
         }
         rec.potions = self.world.potions(s.avatar);
         if let Some(g) = self.world.goods(s.avatar) {
-            rec.gold = g.gold;
+            rec.goods = *g;
         }
+        if let Some(j) = self.world.journey(s.avatar) {
+            rec.journey = *j;
+        }
+        rec.satchel = self.world.satchel(s.avatar).map(|sp| SatchelSpot {
+            x: sp.x,
+            z: sp.z,
+            n: sp.n,
+        });
         rec.played_s = s.played_base + u64::from(t.wrapping_sub(s.joined_tick)) / hz;
     }
 
