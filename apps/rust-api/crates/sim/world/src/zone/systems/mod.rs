@@ -7,6 +7,7 @@ pub mod combat;
 pub mod crafting;
 pub mod discover;
 pub mod economy;
+pub mod endgame;
 pub mod hazards;
 pub mod loot;
 pub mod mail;

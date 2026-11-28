@@ -205,6 +205,10 @@ export const en = {
   'zone.refused.edge': 'The world ends here.',
   'zone.refused.sentence': 'The door stays shut: {points} marks left on your sheet.',
   'zone.refused.outlaw': 'The waystone will not carry a red name.',
+  'zone.refused.tierLocked': 'World tier {tier} is not open to you here.',
+  'zone.refused.noStatue': 'Stand in a town to do that.',
+  'zone.refused.badKey': 'You cannot use that key here. Keys work from world tier III.',
+  'zone.refused.noMaterial': 'You lack the materials to summon it.',
   // PK (mmo.md §15, P27)
   'pk.mode.peace': 'Training',
   'pk.mode.party': 'Party',

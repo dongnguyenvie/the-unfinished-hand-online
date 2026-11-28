@@ -1,0 +1,57 @@
+[
+  {
+    "id": "adventurer",
+    "tier": 1
+  },
+  {
+    "id": "veteran",
+    "tier": 2,
+    "flags": ["chapter_3"],
+    "monster_hp": 1.2,
+    "monster_atk": 1.2,
+    "elite_chance": 0.04
+  },
+  {
+    "id": "nightmare",
+    "tier": 3,
+    "level": 70,
+    "flags": ["chapter_5"],
+    "monster_hp": 2.8,
+    "monster_atk": 2.1,
+    "level_floor": 75,
+    "elite_chance": 0.06,
+    "elite_affix_mul": 2,
+    "drops": {
+      "key_elite": 0.04,
+      "key_boss": 0.5,
+      "scrap_elite": 0.05,
+      "scrap_boss": 0.35
+    }
+  },
+  {
+    "id": "torment",
+    "tier": 4,
+    "level": 99,
+    "flags": ["chapter_5"],
+    "monster_hp": 4.0,
+    "monster_atk": 2.8,
+    "level_floor": 99,
+    "elite_chance": 0.08,
+    "elite_affix_mul": 2,
+    "boss_phase": {
+      "hp_pct": 0.2,
+      "speed_mul": 1.25,
+      "atk_mul": 1.35,
+      "summon_count": 2,
+      "hazard_r": 4.0,
+      "hazard_s": 6.0,
+      "hazard_element": "shadow"
+    },
+    "drops": {
+      "key_elite": 0.06,
+      "key_boss": 0.75,
+      "scrap_elite": 0.08,
+      "scrap_boss": 0.5
+    }
+  }
+]

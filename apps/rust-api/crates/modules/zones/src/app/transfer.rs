@@ -12,7 +12,7 @@ use rb_kernel_core::AppError;
 use uuid::Uuid;
 
 use super::{Entered, UseCases};
-use crate::domain::{DEFAULT_REGION, ZonesError, valid_region, valid_token};
+use crate::domain::{DEFAULT_REGION, ZonesError, key_affixes_of, valid_region, valid_token};
 
 /// What the member sends.
 #[derive(Debug, Clone, Default)]
@@ -97,7 +97,8 @@ impl UseCases {
         ch.state.zone_key.clone_from(&t.zone_key);
         ch.entry = Some(t.entry);
         let owner = t.party.as_deref().and_then(|p| Uuid::parse_str(p).ok());
-        self.ticket_into(user, &ch, &t.zone_key, owner, region)
+        let keys = key_affixes_of(&t.zone_key, &t.key_affixes);
+        self.ticket_into(user, &ch, &t.zone_key, owner, keys, region)
             .await
     }
 }

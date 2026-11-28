@@ -381,6 +381,46 @@ pub(crate) fn patch(w: &mut ZoneWorld, m: usize, r: f32, life: f32, mult: f32, e
     cloud(w, m, p.x, p.z, r, life, 0.5, mult, el);
 }
 
+/// A floor burst at `(x, z)` with no monster behind it: it hits once, `warn` seconds from now,
+/// and its ring shows until then (a key affix, §14.2).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn floor_burst(
+    w: &mut ZoneWorld,
+    x: f32,
+    z: f32,
+    r: f32,
+    warn: f32,
+    mult: f32,
+    el: Element,
+    atk: f32,
+    level: u8,
+) {
+    let h = Hazard {
+        id: 0,
+        kind: HazardKind::Cloud,
+        src: MonsterRef {
+            slot: NONE,
+            generation: 0,
+        },
+        atk,
+        level,
+        affix_mask: 0,
+        x,
+        y: 0.0,
+        z,
+        vx: 0.0,
+        vz: 0.0,
+        r,
+        // Gone right after the one hit: the next tick would be far past its life.
+        left: warn + w.dt * 1.5,
+        mult,
+        tick: 3600.0,
+        next: warn,
+        element: el,
+    };
+    push_hazard(w, h);
+}
+
 /// A shot along `(ux, uz)`.
 fn shot(
     w: &mut ZoneWorld,

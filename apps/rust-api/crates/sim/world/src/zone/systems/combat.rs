@@ -16,9 +16,10 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    ai, avatar_fair, loot, progression, pvp, skills, specials, stakes, status, vendors,
+    ai, avatar_fair, endgame, loot, progression, pvp, quests, skills, specials, stakes, status,
+    vendors,
 };
-use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
+use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
 
 /// Respawn delay (`fall`).
@@ -120,12 +121,13 @@ fn regen(w: &mut ZoneWorld, a: usize) {
         w.db.classes
             .get(w.avatars.sheet[a].class_id.index())
             .map(|c| (c.resource.regen, c.resource.decay));
+    let heal_mul = w.endgame.heal_mul;
     let l = &mut w.avatars.life[a];
     l.calm += dt;
     let calm = l.calm > 5.0;
     l.hp = l
         .max_hp
-        .min(l.hp + d.life_regen * if calm { 4.0 } else { 1.0 } * dt);
+        .min(l.hp + d.life_regen * if calm { 4.0 } else { 1.0 } * heal_mul * dt);
     if let Some((regen, decay)) = res {
         if regen != 0.0 {
             l.resource = (d.max_resource as f32)
@@ -416,9 +418,14 @@ pub(crate) fn damage_monster(
         amount -= soak;
         barrier_gone = l.barrier <= 0.0;
     }
+    let before = l.hp;
     l.hp = (l.hp - amount).max(0.0);
     l.calm_t = 0.0;
     let fell = l.hp <= 0.0;
+    let removed = before - l.hp;
+    if let Some(s) = src {
+        endgame::bosses::on_damage(w, m, s, removed);
+    }
     if let Some(s) = src {
         progression::mark_combat(w, usize::from(s));
     }
@@ -480,9 +487,10 @@ pub(crate) fn striker(w: &ZoneWorld, m: usize) -> Striker {
                         1.0
                     }
             });
+    let tier_atk = ai::tier_phase_def(w, m).map_or(1.0, |ph| ph.atk_mul);
     Striker {
         slot: m as u16,
-        atk: info.atk * phase_atk,
+        atk: info.atk * phase_atk * tier_atk,
         level: info.level,
         affix_mask: info.affix_mask,
         hp_frac: hp_frac(l.hp, l.max_hp),
@@ -689,7 +697,7 @@ pub(crate) fn heal_avatar(w: &mut ZoneWorld, a: usize, amount: f32, threat: bool
     if w.avatars.life[a].dead || amount <= 0.0 {
         return;
     }
-    let healing = w.avatars.build[a].derived.healing;
+    let healing = w.avatars.build[a].derived.healing * w.endgame.heal_mul;
     let l = &mut w.avatars.life[a];
     let before = l.hp;
     l.hp = l.max_hp.min(l.hp + amount * healing);
@@ -773,6 +781,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
     if info.affix_mask & k.a.blazing != 0 {
         specials::patch(w, m, 2.2, 3.0, 0.35, Element::Fire);
     }
+    endgame::keys::on_slay(w, m);
 }
 
 /// Whether avatar `b` shares the kill of a monster with threat table `threat` at `pos`: alive,
@@ -805,6 +814,8 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
     let pos = w.monsters.pos[m];
     let n = w.avatars.used.len();
     let eligible = |w: &ZoneWorld, b: usize| earns_kill(w, &threat, (pos.x, pos.z), b);
+    // The boss of a dungeon clears it: `ClearDungeon` objectives read the tier and the key.
+    let clears = info.boss() && w.cfg.kind == ZoneKind::Dungeon && !quests::in_event_instance(w);
     for b in 0..n {
         if !eligible(w, b) {
             continue;
@@ -836,6 +847,14 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
                 .value(u32::from(info.def.0)),
         );
         progression::grant_kill_xp(w, b, gained);
+        if clears {
+            let mut e = quests::QuestEvent::new(quests::Ev::DungeonCleared, s, NONE);
+            e.b = u16::from(w.cfg.world_tier);
+            e.c = w.cfg.key_affixes.count_ones() as u16;
+            e.x = pos.x;
+            e.z = pos.z;
+            quests::push(w, e);
+        }
     }
 }
 

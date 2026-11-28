@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P27 (PK), P28 (house wars, house cup, arena, §15.11), P30 (PK and social UI) and P31 (anti-cheat and ops, §16) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P24 (world tiers, keys, bosses, §14.7), P27 (PK), P28 (house wars, house cup, arena, §15.11), P30 (PK and social UI) and P31 (anti-cheat and ops, §16) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -800,6 +800,13 @@ u32`) and progress (76 bytes: 8 attributes, stat points left, mastery level, one
 0..33, worn 33..43, buy-back 43..55, vendor stock 64..80. Invites also arrive as a marker chat frame (`guild_tag
 \u{1}invite`, empty text); the client polls only every 30 s as a fallback. Party and guild invites can be declined.
 
+**As built (P24).** `Action` gains, appended: `WorldTier{tier}` (the design's `SetWorldTier`), `UseKey{slot}` (a key
+ring slot; 255 puts the key away) and `Summon{boss}` (a `bosses.json` row), run by `ZoneCommandKind::Endgame`.
+`TransferRefused` gains `TIER_LOCKED` (7; `value` the tier asked for), `NO_STATUE` (8), `BAD_KEY` (9; `value` the
+slot) and `NO_MATERIAL` (10; `value` the material id). `quest_code` gains `KEY` (23: a key dropped into the owner's
+ring; `other` the dungeon theme, `value` the affix mask) and `BOSS_WARN` (24, zone-wide: `other` the boss row,
+`value` the minutes left). `ZONE_WIRE_FINGERPRINT` …0007. Keys are not in `OwnerState` yet (P29).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1387,8 +1394,8 @@ Chapters give the progression its shape. Each chapter is a main-quest arc (§12.
 | III Nightmare | campaign done (capstone, level 70+) | level max(band, 75), elite affixes × 2 | + 100 % xp, **sacred** items, greater affixes, aspects × 2 |
 | IV Torment | level 99 + capstone on tier III | level 99+, bosses' extra phase | + 200 % xp to mastery, **ancestral** items, uniques × 2 |
 
-The reference's difficulty multipliers map onto the tiers (Story ≈ I … Nightmare ≈ III) so the ported numbers are
-used as they are. A character changes tier at a town statue (only in a safe area); the change is a transfer to the
+Every zone room runs the reference's Normal difficulty and the tier's multipliers (`content/tiers.json`) apply on top;
+III uses the reference Nightmare's HP and damage factors. A character changes tier at a town statue (only in a safe area); the change is a transfer to the
 same zone on that tier (§7). Party members must share a tier to share an instance.
 
 ### 14.2 Dungeons and keys
@@ -1441,6 +1448,52 @@ Boards in `ladder_entries`: level race (first to 99 per class), rift solo per cl
 arena per bracket (rating), house cup (sum of house points), mastery. Written by worker jobs from the save ledger
 (`level`, `mastery`), `rift.result`, the arena result sink and house points. `GET /v1/mmo/ladders/{board}?class=`
 serves the top 1 000 (cached 60 s). Ladder rewards are titles and cosmetics only.
+
+### 14.7 As built (P24)
+
+The sim code is `zone/systems/endgame/`; the numbers are `content/{tiers,keys,bosses}.json`
+([format](../../content/README.md#endgame)). Reasons are in `docs/decisions.md`.
+
+- **Tiers.** An instance has one tier (`zone_instances.tier`); placement keeps separate channels per tier, each
+  counted from 1. The tier sets monster HP, attack, level floor, elite chance, elite affix count and XP, the rules'
+  loot tier (item quality, rarity weights, greater affixes, legendary and unique weights), and on IV an extra boss
+  phase. Unlocks: II flag `chapter_3`; III flag `chapter_5` (the story's capstone, the Gutter, sets it) and level 70;
+  IV the same flag and level 99. Tiers open in order. The "capstone on tier III" condition of IV is not checked. No
+  authored quest sets `chapter_3` or `chapter_5` yet, so only tier I opens in play. `chapters.json` still names
+  `chapter_5` as the done flag of the 70–99 chapter, which the story opens after the capstone: the quests that
+  author the capstone have to settle that.
+- **Statue.** `WorldTier{tier}` anywhere in a town's safe area (the statue prop and the tier panel are not built; P29 shows the saved tier read-only). It is a transfer
+  to the same zone and position; the saved `world_tier` places the character. A saved `tier_unlocked` high-water mark,
+  written when the statue is used, keeps a tier open.
+- **Keys** (III+). Each avatar that earns an elite or boss kill rolls its tier's `key_*` and `scrap_*` chances. A key
+  names a dungeon **theme** (crypt or cave), not a site, has no level and 1–3 affixes, and sits in the character's
+  key ring (24 stacks of 99, saved in `journey`; a key that does not fit is lost). `UseKey` arms one; the next door
+  of that theme on tier III+ spends it and carries its affixes through the transfer to
+  `zone_instances.key_affixes`. A keyed door never joins an instance with other affixes or none; a party member
+  without a key joins any of the party's instances on its tier. A keyed dungeon fills 3 s after the first player:
+  4 monsters in each hall (`monster_rules.delves`) and the theme's boss. Its affixes add monster HP and elite
+  affixes, death patches, a grudge among elites, floor bursts or less healing, and `loot_bonus` raises magic find.
+  The key is spent when the door is used, so a transfer that fails loses it. Unkeyed dungeons are as before.
+- **Boss phases** are monster data (P23). `bosses.json` says which monsters are world or lair bosses. A boss kill in
+  a dungeon now raises `ClearDungeon` with the tier and the number of key affixes; it names no site, so an objective
+  that asks for one does not count it.
+- **World bosses.** The boss spawned by its event starts at one player's HP and grows by `hp_per_player` for each
+  player of its level range within 40 units, up to `max_players`; it never shrinks. A player who dealt
+  `contribution` of its final max HP gets loot, once per UTC day per boss (saved in `journey`); healing counts for
+  nothing. Every channel's zone runs the schedule, so each gets its own boss. `warn_min` before a scheduled start the
+  zone sends `BOSS_WARN` to everyone in it. **Not built:** the warning on `mmo:world` (that topic carries chat text
+  only, so a server-wide notice needs its own message type) and any on-screen notice in the web client. A boss
+  spawned for one player's quest is a plain boss. Levels follow the authored monsters (Inkwell 10, Grandmother Blot
+  22).
+- **Lairs.** `Summon{boss}` in town, on `tier_min` or higher, at the boss's level and with its materials (the
+  summoner pays). The summoner and up to 19 party members within 30 units who are in town too and meet the level go to
+  `lr:<zx>:<zz>:<boss>:<nonce>` (`zone_instances.kind` 6, mode 7, owned by the party): a dungeon terrain with the
+  boss alone. A minute after it dies everyone alive is sent to the overworld waystone, as `/enter` does for a
+  character saved inside. Each eligible player also rolls `unique_chance` for one more unique.
+- **Not authored or built:** the story's per-Study scrap kinds and sources (one `study_scrap` serves all four; the
+  Pumice takes four `sealed_corner`s of any Study and no Fair Hand's Nail), the named chase uniques and dyes, the
+  key affixes Bleed-Through, Fold and Ghost-Line, Damp's slow (Tide Line is a plain floor burst), and raid-boss role
+  checks.
 
 ---
 

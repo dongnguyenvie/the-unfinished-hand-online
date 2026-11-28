@@ -70,6 +70,7 @@ impl UseCases {
                 }
                 .kind(),
                 world_seed: WORLD_SEED,
+                key_affixes: Vec::new(),
             }),
         };
         let pick_us = picking.elapsed().as_micros() as u64;

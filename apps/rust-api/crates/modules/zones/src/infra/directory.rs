@@ -340,6 +340,7 @@ mod tests {
             min_level: 1,
             party: None,
             skip_instance: None,
+            key_affixes: Vec::new(),
         };
         let tok = "ab".repeat(16);
         assert_eq!(d.take_transfer(&tok).await.unwrap(), None);

@@ -19,6 +19,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::crafting::{CraftLedgerEntry, CraftOp, CraftProgress, CraftState};
+use crate::zone::systems::endgame::{self, EndgameOp};
 pub use crate::zone::systems::mail::{MailClaim, MailDelivery, MailOp, Mailbox};
 pub use crate::zone::systems::market::{MarketEntry, MarketKind, MarketOp};
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
@@ -79,6 +80,12 @@ pub struct ZoneConfig {
     pub jail: bool,
     /// An arena match (P28, §15.8): two sides, one life each, nothing saved.
     pub arena: bool,
+    /// The instance's world tier, 1..=4 (§14.1).
+    pub world_tier: u8,
+    /// The affixes of the key this dungeon was opened with (bit: `keys.json` row), 0 without.
+    pub key_affixes: u16,
+    /// The `bosses.json` row of a boss lair instance, or [`NONE`].
+    pub lair: u16,
 }
 
 impl ZoneConfig {
@@ -97,6 +104,9 @@ impl ZoneConfig {
             afk_xp: false,
             jail: false,
             arena: false,
+            world_tier: 1,
+            key_affixes: 0,
+            lair: NONE,
         }
     }
 
@@ -412,6 +422,8 @@ pub enum ZoneCommandKind {
     Travel { zx: i8, zz: i8 },
     /// A PK mode switch, a duel step or a vendetta (P27).
     Pvp(pvp::PvpOp),
+    /// The tier statue, a dungeon key or a lair summon (P24), run by the zone step.
+    Endgame(EndgameOp),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -735,6 +747,8 @@ pub struct ZoneWorld {
     pub(crate) pvp: pvp::PvpState,
     /// The match of an arena world (P28).
     pub(crate) arena: arena::ArenaState,
+    /// World tier, keys, world bosses and lairs (P24).
+    pub(crate) endgame: endgame::EndgameState,
 }
 
 impl ZoneWorld {
@@ -857,6 +871,7 @@ impl ZoneWorld {
             mail: mail::MailState::new(na),
             pvp: pvp::PvpState::new(na),
             arena: arena::ArenaState::new(db.progression.arena, na),
+            endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -900,6 +915,7 @@ impl ZoneWorld {
         zones::reset(self, slot);
         pvp::reset(self, slot);
         arena::forget(self, slot);
+        endgame::reset(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -1276,6 +1292,14 @@ impl ZoneWorld {
         quests::log(self, slot)
     }
 
+    /// The highest world tier avatar `slot` may pick (§14.1), for its save.
+    pub fn tier_allowed(&self, slot: u16) -> u8 {
+        if self.quests(slot).is_none() {
+            return 1;
+        }
+        endgame::allowed_tier(self, usize::from(slot))
+    }
+
     /// The dialogue avatar `slot` has open.
     #[inline]
     pub fn dialogue(&self, slot: u16) -> Option<&quests::DialogueView> {
@@ -1414,6 +1438,7 @@ impl ZoneWorld {
                 ZoneCommandKind::Quest(op) => quests::latch(self, c.avatar, op),
                 ZoneCommandKind::Travel { zx, zz } => zones::want_travel(self, i, zx, zz),
                 ZoneCommandKind::Pvp(op) => pvp::latch(self, i, op),
+                ZoneCommandKind::Endgame(op) => endgame::latch(self, i, op),
             }
         }
     }
@@ -1438,6 +1463,7 @@ impl ZoneWorld {
         stakes::run(self);
         progression::run(self);
         spawner::run(self);
+        endgame::run(self);
         quests::run(self);
         respawn::run(self);
         self.tick += 1;
@@ -1648,6 +1674,7 @@ impl ZoneWorld {
         spots::hash_state(&mut h, self);
         pvp::hash_state(&mut h, self);
         arena::hash_state(&mut h, self);
+        endgame::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

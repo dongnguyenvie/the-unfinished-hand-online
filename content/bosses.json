@@ -1,0 +1,64 @@
+[
+  {
+    "id": "inkwell",
+    "monster": "inkwell",
+    "level": 10,
+    "rule": {
+      "world": {
+        "event": "the_inkwell",
+        "contribution": 0.01,
+        "hp_per_player": 0.5,
+        "max_players": 60,
+        "warn_min": 20,
+        "level_below": 5,
+        "level_above": 10
+      }
+    }
+  },
+  {
+    "id": "grandmother_blot",
+    "monster": "grandmother_blot",
+    "level": 22,
+    "rule": {
+      "world": {
+        "event": "grandmother_blot_event",
+        "contribution": 0.01,
+        "hp_per_player": 0.5,
+        "max_players": 60,
+        "warn_min": 20,
+        "level_below": 7,
+        "level_above": 10
+      }
+    }
+  },
+  {
+    "id": "study_of_a_flood",
+    "monster": "study_flood",
+    "level": 75,
+    "rule": { "lair": { "tier_min": 3, "material": "study_scrap", "count": 3, "unique_chance": 0.25, "theme": 1 } }
+  },
+  {
+    "id": "study_of_a_fire",
+    "monster": "study_fire",
+    "level": 80,
+    "rule": { "lair": { "tier_min": 3, "material": "study_scrap", "count": 3, "unique_chance": 0.25, "theme": 1 } }
+  },
+  {
+    "id": "study_of_a_grief",
+    "monster": "study_grief",
+    "level": 85,
+    "rule": { "lair": { "tier_min": 3, "material": "study_scrap", "count": 3, "unique_chance": 0.3, "theme": 0 } }
+  },
+  {
+    "id": "study_of_a_road",
+    "monster": "study_road",
+    "level": 90,
+    "rule": { "lair": { "tier_min": 3, "material": "study_scrap", "count": 3, "unique_chance": 0.3, "theme": 1 } }
+  },
+  {
+    "id": "study_of_the_pumice",
+    "monster": "study_pumice",
+    "level": 99,
+    "rule": { "lair": { "tier_min": 3, "material": "sealed_corner", "count": 4, "unique_chance": 1.0, "theme": 0 } }
+  }
+]

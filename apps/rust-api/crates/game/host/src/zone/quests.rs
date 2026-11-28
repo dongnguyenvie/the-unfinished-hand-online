@@ -10,14 +10,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rb_game_room::zone::ZoneStateRecord;
-use rb_game_ticket::mmo::{CharacterDto, JourneyDto, QuestDto, QuestState, ZoneStateDto};
+use rb_game_ticket::mmo::{CharacterDto, JourneyDto, KeyDto, QuestDto, QuestState, ZoneStateDto};
 use rb_sim_content::ContentDb;
+use rb_sim_content::endgame::KEY_AFFIX_ROWS;
 use rb_sim_content::quests::{MAX_COUNTERS, MAX_FLAGS, MAX_TITLES};
 use rb_sim_content::world::FlagScope;
 use rb_sim_world::zone::NONE;
 use rb_sim_world::zone::systems::quests::{
-    Fill, QUEST_SLOTS, QuestLog, QuestSlot, SlotState, WorldState, world_counter_ids,
-    world_flag_ids,
+    BossClaim, Fill, KEY_STACK, KeySlot, QUEST_SLOTS, QuestLog, QuestSlot, SlotState, WorldState,
+    world_counter_ids, world_flag_ids,
 };
 
 /// `QuestDto.stage` bit of a quest every stage of which is done (it waits for its turn-in).
@@ -134,6 +135,33 @@ pub(crate) fn log_of(c: &CharacterDto, db: &ContentDb) -> QuestLog {
     log.guild_rank = c.guild_rank;
     log.realm = c.realm;
     log.world_tier = st.world_tier;
+    log.tier_unlocked = st.journey.tier_unlocked;
+    let mut slot = 0;
+    for k in &st.journey.keys {
+        if let Some(mask) = affix_mask(k, db)
+            && let Some(s) = log.keys.slots.get_mut(slot)
+        {
+            *s = KeySlot {
+                theme: k.theme,
+                affixes: mask,
+                count: k.count.min(KEY_STACK),
+            };
+            slot += 1;
+        }
+    }
+    for (claim, (key, &day)) in log.boss_claims.iter_mut().zip(
+        st.journey
+            .boss_claims
+            .iter()
+            .filter(|(key, _)| db.bosses.find(key).is_some()),
+    ) {
+        if let Some(i) = db.bosses.find(key) {
+            *claim = BossClaim {
+                boss: i as u16,
+                day,
+            };
+        }
+    }
     log.bounties_done = st.journey.bounties_done;
     for (key, &(val, period)) in &st.journey.counters {
         if let Some(i) = db.counters.find(key)
@@ -153,6 +181,18 @@ pub(crate) fn log_of(c: &CharacterDto, db: &ContentDb) -> QuestLog {
     let id = super::convert::parse_id(&c.character_id).unwrap_or([0; 16]);
     log.seed = u64::from_le_bytes([id[0], id[1], id[2], id[3], id[4], id[5], id[6], id[7]]);
     log
+}
+
+/// A saved key's affixes as `keys.json` row bits. `None` when the stack is empty or names an
+/// affix this content does not have: the sim cannot hold it, so the save keeps it as it is.
+fn affix_mask(k: &KeyDto, db: &ContentDb) -> Option<u16> {
+    if k.count == 0 || k.affixes.is_empty() {
+        return None;
+    }
+    k.affixes.iter().try_fold(0u16, |mask, key| {
+        let i = db.key_affixes.find(key).filter(|&i| i < KEY_AFFIX_ROWS)?;
+        Some(mask | (1 << i))
+    })
 }
 
 /// The quest rows of a save: every row that differs from the loaded record (the API upserts
@@ -274,8 +314,8 @@ pub(crate) fn flag_bytes(log: &QuestLog, db: &ContentDb) -> Vec<u8> {
     out
 }
 
-/// Writes quest counters, earned titles and bounty tally into `out` while keeping unknown keys
-/// from `prior` (M5).
+/// Writes quest counters, earned titles, the bounty tally, dungeon keys, world boss claims and
+/// the unlocked world tier into `out` while keeping unknown keys from `prior` (M5).
 pub(crate) fn write_journey(
     log: &QuestLog,
     prior: &JourneyDto,
@@ -283,6 +323,36 @@ pub(crate) fn write_journey(
     db: &ContentDb,
 ) {
     out.bounties_done = log.bounties_done;
+    out.tier_unlocked = log.tier_unlocked.max(prior.tier_unlocked);
+
+    let mut keys: Vec<KeyDto> = (log.keys.slots.iter())
+        .filter(|s| s.count > 0)
+        .map(|s| KeyDto {
+            theme: s.theme,
+            affixes: (0..db.key_affixes.len().min(KEY_AFFIX_ROWS))
+                .filter(|i| s.affixes & (1 << i) != 0)
+                .filter_map(|i| db.key_affixes.get(i).map(|a| a.key.clone()))
+                .collect(),
+            count: s.count,
+        })
+        .collect();
+    keys.extend(
+        (prior.keys.iter())
+            .filter(|k| k.count > 0 && affix_mask(k, db).is_none())
+            .cloned(),
+    );
+    out.keys = keys;
+
+    let mut claims: BTreeMap<String, u32> = (prior.boss_claims.iter())
+        .filter(|(k, _)| db.bosses.find(k).is_none())
+        .map(|(k, &day)| (k.clone(), day))
+        .collect();
+    for c in &log.boss_claims {
+        if let Some(d) = db.bosses.get(usize::from(c.boss)) {
+            claims.insert(d.key.clone(), c.day);
+        }
+    }
+    out.boss_claims = claims;
     let mut counters = BTreeMap::new();
     for (k, &v) in &prior.counters {
         if db.counters.find(k).is_none() {

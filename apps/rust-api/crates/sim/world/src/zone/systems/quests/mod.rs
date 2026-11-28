@@ -34,8 +34,8 @@ pub use dialogue::DialogueView;
 pub use events::EventRun;
 pub use instances::{INSTANCES, Instance, InstanceKind};
 pub use log::{
-    AvatarBits, Fill, FlagBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
-    SlotState, TitleBits,
+    AvatarBits, BOSS_CLAIMS, BossClaim, Fill, FlagBits, KEY_SLOTS, KEY_STACK, KeyRing, KeySlot,
+    QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer, SlotState, TitleBits, day_of,
 };
 
 /// Quest events kept per tick (§12.5); more are counted in [`Quests::dropped`].
@@ -131,6 +131,11 @@ pub mod quest_code {
     pub const CAPTURE: u32 = 21;
     /// A point was taken (`a` the point, `b` 1 when the capture scored).
     pub const CAPTURED: u32 = 22;
+    /// A dungeon key dropped (§14.2): `a` its theme, `b` its affix mask.
+    pub const KEY: u32 = 23;
+    /// A world boss starts soon (`actor` NONE, `other` its event's quest): `a` its
+    /// `bosses.json` row, `b` the minutes left.
+    pub const BOSS_WARN: u32 = 24;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).
@@ -513,6 +518,11 @@ pub(crate) fn take_cup_points(w: &mut ZoneWorld, slot: u16) -> u32 {
         .cup
         .get_mut(usize::from(slot))
         .map_or(0, core::mem::take)
+}
+
+/// This world is a world event's instance, whose bosses are not a dungeon's (P23).
+pub(crate) fn in_event_instance(w: &ZoneWorld) -> bool {
+    w.quests.event_instance.is_some()
 }
 
 /// This world is the instance of an `arena` event whose run is on.

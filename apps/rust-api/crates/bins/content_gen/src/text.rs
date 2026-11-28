@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rb_sim_content::common::{BaseSlot, Cluster};
+use rb_sim_content::endgame::BossRule;
 use rb_sim_content::{ContentDb, Keyed, Table};
 
 /// The source language: it holds every key, and `TextId`s are its sorted keys.
@@ -150,6 +151,14 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.houses, "house", &["name", "motto"]);
     each(o, &db.chapters, "chapter", &["name"]);
     each(o, &db.spots, "spot", &["name"]);
+    each(o, &db.world_tiers, "world_tier", &["name", "desc"]);
+    each(o, &db.key_affixes, "key_affix", &["name", "desc"]);
+    each(o, &db.bosses, "boss", &["name"]);
+    for b in db.bosses.rows() {
+        if matches!(b.rule, BossRule::World { .. }) {
+            o.push(format!("boss.{}.warn", b.key));
+        }
+    }
     each(o, &db.titles, "title", &["name"]);
     each(o, &db.quests, "quest", &["title", "summary"]);
     each(o, &db.events, "event", &["name"]);

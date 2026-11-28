@@ -51,8 +51,10 @@ pub use replica::{INTERP_TICKS, ZReplica, ZView};
 /// `Hello.proto` of a zone mode.
 pub const ZONE_PROTO_VERSION: u16 = 2;
 /// The zone wire layout (tags, records, field widths, flag bits, event kinds). Bump with any
-/// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0006;
+/// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`;
+/// P29: `ActionOp::Shop` and `OwnerGear`; P24: the world tier, key and summon actions, the key and
+/// boss warning quest codes and the transfer refusals 7..=10).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0007;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
