@@ -483,7 +483,7 @@ function Browse({ e, c }: { e: Economy; c: ContentText }) {
 }
 
 function Mine({ e, c }: { e: Economy; c: ContentText }) {
-  const rows = e.listings.value.filter((l) => l.seller === e.ownName);
+  const rows = e.listings.value.filter((l) => l.seller.toLowerCase() === e.ownName.toLowerCase());
   return (
     <>
       {rows.length === 0 && <p class="mmo-hint">{t('economy.market.noneMine')}</p>}
