@@ -1,5 +1,37 @@
 # Decisions
 
+## MMO phase P7: loot, vendors, durability, discovery, stakes
+
+- **Files.** `zone/systems/{loot,vendors,discover,hazards,stakes}.rs`. Hooks outside them: `world.rs`; `combat.rs`
+  (`slay` rolls the loot, `fall` takes the death wear and drops the satchel, a build skips broken items, and loot
+  shares the kill-credit rule); `skills.rs` (a `potion_tier` getter); `rpg/items.rs` (`ItemInstance::durability`).
+  Loot and death costs are direct calls, not reads of the capped event buffer, so a full buffer cannot lose them.
+- **Durability belongs to the item**, as the `items.durability` column does. A per-slot counter would not survive a
+  save, and would let a cheap item stand in for a costly one at the smith.
+- **Operations are latched.** `apply` queues inventory and vendor operations (256 per tick) and the vendor step runs
+  them, so their events are not cleared by the tick. `outcomes()` holds the last tick's results.
+- **Tonics** (count and tier) stay in the P6 skill state; respawns and waystones refill them as P6 does.
+- **Ground hazards** share the monster hazard pool and its step (before `combat`). Nothing spawns one yet.
+
+Not in the reference or the spec (tune with the vendor content, P18):
+
+- Vendor stock: 8 smith rows, 4 alchemist rows (amulets and rings), none for the tinker; common/magic/rare weights
+  by `ZoneConfig::vendor_tier`. It is rolled from `Goods::stock_key` (the room sets one per character), the NPC and
+  the UTC day, at the character's level, so a level-up also rerolls it.
+- Alchemist refill: 3, 9, 27, 81 or 243 gold per charge by tonic tier. A timed boon costs 1 gold per 10 s.
+- Tonic tier costs are constants in `vendors.rs` (the reference's `TONIC_TIERS`), not content yet.
+- A discarded item despawns after 600 s like any item (the reference keeps it): the 1024-drop pool is shared.
+- A full drop pool refuses new drops. A satchel that does not fit leaves the gold in the purse.
+
+Left for later phases:
+
+- **P9 (rooms and saves)** calls `set_uid_block`, `set_goods` (gold, `stock_key`), `set_potions`, `set_journey` and
+  `restore_satchel`, and maps `ItemInstance::durability` to the item rows. A leaving avatar's drops and satchel
+  are removed, so the room must read `satchel()` before `leave`. Today's stock purchases are in no save, so a
+  rejoin restocks them. `Journey` holds this zone's site and find indices; the save stores keys.
+- Equipping and unequipping `+maximum life` gear adds the difference to current life each time (the P5 recompile
+  rule), so swapping gear heals. Inventory operations work in combat. Gate this before PvP (P27).
+
 ## MMO phase P6: skills and behaviours
 
 - **Files.** `zone/systems/skills.rs` (actions, the cast, aim, evade, tonics, triggers) and `behaviors.rs` (the 14

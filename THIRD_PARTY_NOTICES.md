@@ -39,6 +39,11 @@ reference file to its copy.
 | `apps/rust-api/crates/sim/world/src/zone/systems/behaviors.rs`              | `src/game/systems/behaviors.ts`, `skills.ts` (missiles, blasts, areas, traps)                                       |
 | `apps/rust-api/crates/sim/world/src/zone/systems/status.rs`                 | `src/game/systems/status.ts`                                                                                        |
 | `apps/rust-api/crates/sim/world/src/zone/systems/spawner.rs`                | `src/game/systems/spawner.ts`                                                                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/loot.rs`                   | `src/game/systems/loot.ts`                                                                                          |
+| `apps/rust-api/crates/sim/world/src/zone/systems/vendors.rs`                | `src/game/systems/vendors.ts`                                                                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/discover.rs`               | `src/game/systems/discover.ts`                                                                                      |
+| `apps/rust-api/crates/sim/world/src/zone/systems/stakes.rs`                 | `src/game/systems/stakes.ts`, `src/game/environment.ts`                                                             |
+| `apps/rust-api/crates/sim/world/src/zone/systems/hazards.rs`                | `src/game/systems/hazards.ts`                                                                                       |
 
 ```text
 MIT License

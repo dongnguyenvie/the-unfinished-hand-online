@@ -3,12 +3,17 @@
 pub mod ai;
 pub mod behaviors;
 pub mod combat;
+pub mod discover;
+pub mod hazards;
+pub mod loot;
 pub mod movement;
 pub mod respawn;
 pub mod skills;
 pub mod spawner;
 pub mod specials;
+pub mod stakes;
 pub mod status;
+pub mod vendors;
 
 use crate::zone::state::MonsterRef;
 use crate::zone::world::ZoneWorld;

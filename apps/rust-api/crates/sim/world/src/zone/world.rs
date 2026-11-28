@@ -20,7 +20,11 @@ use crate::zone::state::{
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
 use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
-use crate::zone::systems::{ai, combat, movement, respawn, spawner, specials, status};
+pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
+use crate::zone::systems::{
+    ai, combat, discover, loot, movement, respawn, spawner, specials, stakes, status, vendors,
+};
+
 use crate::zone::terrain::ZoneTerrain;
 
 /// Avatar pool size (§0, §8.2).
@@ -55,6 +59,8 @@ pub struct ZoneConfig {
     pub max_monsters: u16,
     /// Ambient monsters kept around each avatar (`MAX_MONSTERS = 26` in `spawner.ts`).
     pub ambient_cap: u16,
+    /// Zone vendor tier 1..=3 (`zones.json` `vendor_tier`): the rarity mix of vendor stock.
+    pub vendor_tier: u8,
 }
 
 impl ZoneConfig {
@@ -68,6 +74,7 @@ impl ZoneConfig {
             world_seed: crate::zone::terrain::DEFAULT_WORLD_SEED,
             max_avatars: MAX_AVATARS as u16,
             max_monsters: MAX_MONSTERS as u16,
+            vendor_tier: 1,
             ambient_cap: 26,
         }
     }
@@ -146,6 +153,28 @@ pub enum ZoneEventKind {
     Attuned = 14,
     /// Hazard pool full: a cloud or shot was dropped.
     HazardDropped = 15,
+    /// A drop landed: `actor` its owner, `value` its id, `flags` its kind, `a` its count, `b`
+    /// the rarity (items) or material id.
+    LootDropped = 16,
+    /// Avatar `actor` took drop `value` (same shape as [`ZoneEventKind::LootDropped`]).
+    Pickup = 17,
+    /// Avatar `actor` cannot take item drop `value`: the bag is full (once per drop).
+    BagFull = 18,
+    /// An inventory or vendor operation ran: `actor`, `value` the op code, `a` the gold
+    /// spent or gained, `flags` the [`OpResult`].
+    OpResult = 19,
+    /// Avatar `actor` found something: `value` a `discover::found` kind, `a` how many it found.
+    Found = 20,
+    /// Avatar `actor` gained boon `value` (a `boons.json` row).
+    Boon = 21,
+    /// The night began (dark past half). `actor` is [`NONE`].
+    Nightfall = 22,
+    /// The day came back.
+    Daybreak = 23,
+    /// Avatar `actor` fell and lost `value` gold, dropped where it fell.
+    Fallen = 24,
+    /// Avatar `actor` picked its satchel back up: `value` gold.
+    Recovered = 25,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
     SkillCast = 32,
@@ -288,6 +317,12 @@ pub enum ZoneCommandKind {
     },
     /// Drop the target and the stick.
     Stop,
+    /// Ask for a drop (items are taken only on request); invalid ids are ignored.
+    PickUp { drop: u32 },
+    /// A bag or equipment operation, run by the vendor step of the next tick.
+    Inventory(InvOp),
+    /// A vendor operation at NPC `npc`, run by the vendor step of the next tick.
+    Vendor { npc: u16, op: VendorOp },
     /// Cast a bar slot; an enemy skill out of reach walks to its target first.
     Cast(CastRequest),
     /// Dash toward `dir_x, dir_z`; both 0 evades the way the avatar faces.
@@ -580,6 +615,18 @@ pub struct ZoneWorld {
     pub(crate) rng_combat: Pcg32,
     pub(crate) rng_spawn: Pcg32,
     pub(crate) spawner: SpawnerState,
+    pub(crate) drops: loot::Drops,
+    /// Purse, tonics, durability and buy-back per avatar (`vendors`).
+    pub(crate) goods: Vec<vendors::Goods>,
+    /// Latched inventory and vendor operations, and the results of the last tick's.
+    pub(crate) ops: vendors::Ops,
+    pub(crate) discover: discover::DiscoverState,
+    pub(crate) stakes: stakes::Stakes,
+    pub(crate) rng_loot: Pcg32,
+    /// Item uid counter of the zone.
+    pub(crate) next_uid: u64,
+    /// The shared world clock (M15); set by [`ZoneWorld::set_clock`].
+    pub(crate) unix_ms: u64,
     pub(crate) skills: Skills,
 }
 
@@ -682,6 +729,14 @@ impl ZoneWorld {
             rng_combat: Pcg32::new(cfg.seed, stream::COMBAT),
             rng_spawn: Pcg32::new(cfg.seed, stream::SPAWN),
             spawner,
+            drops: loot::Drops::new(),
+            goods: vec![vendors::Goods::new(); na],
+            ops: vendors::Ops::new(),
+            discover: discover::DiscoverState::new(&cfg, na),
+            stakes: stakes::Stakes::new(na),
+            rng_loot: Pcg32::new(cfg.seed, stream::LOOT),
+            next_uid: 1,
+            unix_ms: 0,
             skills,
         };
         spawner::spawn_site_npcs(&mut w);
@@ -711,8 +766,11 @@ impl ZoneWorld {
         a.dirty[slot] = true;
         a.life[slot] = AvatarLife::default();
         a.count += 1;
+        vendors::reset(self, slot);
         combat::recompile(self, slot, true);
         respawn::fill_up(self, slot);
+        discover::reset(self, slot);
+        stakes::reset(self, slot);
         skills::join(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
@@ -733,6 +791,9 @@ impl ZoneWorld {
         }
         self.avatars.used[i] = false;
         self.avatars.count -= 1;
+        loot::forget(self, slot);
+        vendors::forget(self, slot);
+        stakes::reset(self, i);
         skills::leave(self, slot);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
@@ -755,6 +816,33 @@ impl ZoneWorld {
     /// Sets the night factor (0 = day, 1 = night).
     pub fn set_night(&mut self, night: f32) {
         self.night = night.clamp(0.0, 1.0);
+    }
+
+    /// Sets the shared world clock before a tick (M15): world hour, world day and the night
+    /// factor from `stakes::night_factor`. `set_night` overrides the factor.
+    pub fn set_clock(&mut self, unix_ms: u64) {
+        stakes::set_clock(self, unix_ms);
+    }
+
+    /// Replaces what avatar `slot` owns beyond its sheet (a save was applied).
+    pub fn set_goods(&mut self, slot: u16, goods: &vendors::Goods) {
+        vendors::set_goods(self, slot, goods);
+    }
+
+    /// Puts the satchel of a loaded save back on the ground.
+    pub fn restore_satchel(&mut self, slot: u16, x: f32, z: f32, n: u32) -> bool {
+        stakes::restore_satchel(self, slot, x, z, n)
+    }
+
+    /// Starts the item uid counter of this zone at `uid = block << 40` (§8.6). The room calls it
+    /// once, with its own block, before the first tick.
+    pub fn set_uid_block(&mut self, block: u32) {
+        self.next_uid = (u64::from(block) << 40) | 1;
+    }
+
+    /// Replaces what avatar `slot` found (a save was applied).
+    pub fn set_journey(&mut self, slot: u16, journey: &discover::Journey) {
+        discover::set_journey(self, slot, journey);
     }
 
     /// Replaces an avatar's character sheet (gear, tree or points changed) and recompiles.
@@ -787,6 +875,7 @@ impl ZoneWorld {
 
     /// Latches commands. Invalid ones (free slot, dead avatar, stale target) are ignored.
     pub fn apply(&mut self, cmds: &[ZoneCommand]) {
+        vendors::latch(self, cmds);
         for c in cmds {
             let i = c.avatar as usize;
             if !self.avatars.used.get(i).copied().unwrap_or(false) || self.avatars.life[i].dead {
@@ -821,6 +910,10 @@ impl ZoneWorld {
                     act.pursue = false;
                     skills::clear_queue(self, i);
                 }
+                // Latched by `vendors::latch`.
+                ZoneCommandKind::PickUp { .. }
+                | ZoneCommandKind::Inventory(_)
+                | ZoneCommandKind::Vendor { .. } => {}
                 ZoneCommandKind::Cast(req) => skills::want_cast(self, i, req),
                 ZoneCommandKind::Evade { dir_x, dir_z } => {
                     skills::want_evade(self, i, dir_x, dir_z);
@@ -830,7 +923,7 @@ impl ZoneWorld {
         }
     }
 
-    /// Runs one tick (§8.3). P7 and later add loot, hazards, quests, pvp and zones.
+    /// Runs one tick (§8.3). P8 and later add quests, pvp and zones.
     pub fn tick(&mut self) {
         self.events.clear();
         skills::run_actions(self);
@@ -840,6 +933,10 @@ impl ZoneWorld {
         skills::run(self);
         combat::run(self);
         status::run(self);
+        loot::run(self);
+        vendors::run(self);
+        discover::run(self);
+        stakes::run(self);
         spawner::run(self);
         respawn::run(self);
         self.tick += 1;
@@ -892,6 +989,36 @@ impl ZoneWorld {
         &self.hazards
     }
 
+    /// The drops on the ground.
+    #[inline]
+    pub fn drops(&self) -> &[loot::Drop] {
+        &self.drops.list
+    }
+
+    /// The purse and buy-back list of avatar `slot`.
+    #[inline]
+    pub fn goods(&self, slot: u16) -> Option<&vendors::Goods> {
+        vendors::goods(self, slot)
+    }
+
+    /// What avatar `slot` found.
+    #[inline]
+    pub fn journey(&self, slot: u16) -> Option<&discover::Journey> {
+        discover::journey(self, slot)
+    }
+
+    /// The gold avatar `slot` dropped on its last death.
+    #[inline]
+    pub fn satchel(&self, slot: u16) -> Option<&stakes::Satchel> {
+        stakes::satchel(self, slot)
+    }
+
+    /// Results of the inventory and vendor operations the last tick ran.
+    #[inline]
+    pub fn outcomes(&self) -> &[Outcome] {
+        &self.ops.results
+    }
+
     /// Events of the last tick.
     #[inline]
     pub fn events(&self) -> &[ZoneEvent] {
@@ -924,12 +1051,12 @@ impl ZoneWorld {
         let mut h = StateHasher::new();
         h.u64(self.tick);
         h.f32(self.night);
-        for s in self
-            .rng_ai
-            .state()
-            .iter()
-            .chain(self.rng_combat.state().iter())
-        {
+        for s in self.rng_ai.state().iter().chain(
+            self.rng_combat
+                .state()
+                .iter()
+                .chain(self.rng_loot.state().iter()),
+        ) {
             h.u32(*s);
         }
         for s in self.rng_spawn.state() {
@@ -995,6 +1122,11 @@ impl ZoneWorld {
         }
         self.skills.hash(&mut h, &self.avatars.used);
         h.u32(self.npcs.list.len() as u32);
+        loot::hash_state(&mut h, self);
+        vendors::hash_state(&mut h, self);
+        discover::hash_state(&mut h, self);
+        stakes::hash_state(&mut h, self);
+        h.u64(self.unix_ms);
         h.finish()
     }
 }
