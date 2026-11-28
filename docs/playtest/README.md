@@ -15,22 +15,22 @@ Sign-in used the real e-mail OTP read from Mailpit; `AUTH_EMAIL_BYPASS` was neve
 | Kill mobs at a training spot, level up  | ok (1 to 2, +HP, drops, xp) | 07, 08                   |
 | Allocate stats                          | ok (5 points spent, sheet updates) | 09                  |
 | Equip                                   | ok (hood from bag to worn) | 10, 26                      |
-| Upgrade, craft                          | **not reachable**, see bug 2 | 27                        |
+| Upgrade, craft                          | ok after the fix: smith has Buy, Sell, Craft; jeweller Sell, Craft (worn items, upgrade and sockets) | 27, 35, 36 |
 | Shop (buy amulet)                       | ok, gold 700 to 668 | 27                                    |
 | GM give (`/admin/characters/{id}/gm/give`) to A and B | ok, mail badge, take gold and items | 11, 12 |
 | A lists axe, Mine tab shows it          | ok (fee 10 gold) | 13                                    |
 | B buys (vi UI), item arrives by mail    | ok     | 14 to 17                                      |
 | A claims sale mail                      | ok (120 minus fee = 111) | 18                              |
 | Party invite, accept, party chat, say   | ok in en and vi | 19, 20                               |
-| PK duel                                 | **not reachable**, see bug 3; refusal text verified | 21, 28 |
-| Dungeon                                 | **not reachable**, see bug 3 | -                           |
-| Rift                                    | **not reachable**: obelisk panel shows "Rifts open from world tier Nightmare" | 25 |
+| PK duel                                 | ok in Larkmeadow after `gm/level` and `gm/zone`: challenge (en), invite and countdown (vi), "Fight!", status "Duelling Bryn"; in town the refusal text stays | 21, 28, 30 to 33 |
+| Dungeon                                 | door reached in `cinder_wall` (`ow:-2:-1`): "Finish chapter 2 to open this way." (chapter gate works; chapters need the quest UI, bug 1). The Hoarwood door sits on the zone's west edge, where the gate to the next zone fires first: see "Found in the rerun" | 34 |
+| Rift                                    | **not reached again**: needs tier 3 (set in the DB) and the obelisk; in the rerun the obelisk was not found near the market centre | 25 |
 | Tier statue panel                       | ok     | 24                                            |
-| Ladders panel                           | opens, all tabs empty, see bug 8 | 22, 23                      |
-| World boss warning                      | **not reached** (needs a boss event window) | -                |
+| Ladders panel                           | opens on Level race with a hint text (fixed, bug 8) | 22, 23, 37       |
+| World boss warning                      | **not reached**: needs a boss event window, no GM command starts one | -                |
 
-Not reachable means the walk could not get there with a fresh character and the P31 GM commands (give, teleport and
-kick: no GM level or zone change). It does not mean the feature is broken.
+The rerun used the new `gm/level` and `gm/zone` (audited like the other P31 commands) to level both heroes and place
+them. "Not reachable" still means the walk could not get there; it does not mean the feature is broken.
 
 ## Pencil look against the HUD
 
@@ -40,36 +40,33 @@ and the target ring match the plate style. Differences worth a look: the bar but
 Journal, Menu) and the right-hand text buttons duplicate each other (bug 6), and bag cells show 3-letter
 names with no icons (bug 5).
 
-## Bugs and gaps (not fixed here)
+## Bugs and gaps
 
-1. **No quest, dialogue or tutorial UI.** Quest-giver NPCs (role 9) do nothing on click. "Journal (J)", "Skill tree
-   (K)" and the bar's "Character (C)" show the toast "Not yet available". Chapter 1 cannot be played.
-   Repro: enter with a new hero, click Bram near the atelier, press J (shot 29).
-2. **Stacked market NPCs.** Smith, alchemist, jeweller and clerk all stand at the market centre (-20, 20), and one
-   click picks one of them (the shop that opens had Buy and Sell tabs and no Craft tab). Upgrade, sockets and
-   recipes cannot be reached. Repro: walk to (-18, 19) and click the figure; `__mmo.zone.probe().npcs` shows four
-   roles at the same point.
-3. **Duel and dungeon cannot be tried by a new character.** `hearthmere` is `pvp: safe` for the whole zone
-   (`content/zones.json`), so "Duel" always answers "Not here: this is a safe place." (shot 21); the next zone
-   needs level 10, the dungeon is in `hoarwood`, rifts need tier 3. Design is fine, but a playtest needs a GM
-   command to set level or zone (suggest `gm/level` and `gm/zone` in a later P31 follow-up).
-4. **Zone name shows the raw key.** The zone label, the clock box and the arrival toast show `ow:0:0`
-   (`ticket.zone.name` is the key). `content/text` has `zone.hearthmere.name`; the client has no map from
-   `ow:x:z` to the zone id (the `at` field of `content/zones.json` is not in `content-ids.ts`), so the fix needs
-   the generator (or the API) to send the zone id.
-5. **Bag and worn cells show 3-letter names** ("Jer", "Swo", "Hoo") and no icons.
-6. **Duplicate and stub buttons.** The pencil bar and the right-hand text buttons open the same panels, and the
-   stubs (Journal, Skill tree, bar Character) show a toast.
-7. **Party invite shows twice** (floating notice and inside the Social panel). The floating copy covers the
-   panel copy, so a click on the panel's "Join" is intercepted by the notice (works on the notice). Also, a
-   stale "You are not in a party." chat line stays after joining.
-8. **Ladders:** the panel opens on "Solo rifts" and "Level race" is empty although A is level 2 and B level 1.
-   Probably the hourly snapshot (`character_hourly`), but a fresh character sees "No one is on this ladder yet."
-9. **Click-to-move does nothing.** Neither a canvas click nor `__mmo.zone.moveTo` moved the hero; WASD does. Not
-   investigated further. Hero also stops dead on house walls with no sliding around the corner.
-10. **Market Browse can show a sold listing** until the tab is re-opened (B after buying).
-11. Stray text "1 0 1/1 0/1" sits in the body of the title screens (hidden counters; invisible, but it is in
-    `innerText`).
+Status after the fix PR (the second pass of the playtest):
+
+| #   | Bug                                  | Status |
+| --- | ------------------------------------ | ------ |
+| 1   | No quest, dialogue or tutorial UI    | open, another worker builds it |
+| 2   | Stacked market NPCs                  | fixed: `at` offset per NPC in `content/npcs.json`; smith, alchemist, jeweller and clerk each have a spot and their tabs open |
+| 3   | No way to reach duel, dungeon, rift  | fixed: `gm/level` and `gm/zone`; duel walked, dungeon door reached, see below |
+| 4   | Zone name shows `ow:0:0`             | fixed: `ZONE_BY_INSTANCE` in `content-ids.ts`; HUD, clock box and toasts show "Hearthmere", "Larkmeadow: The Lea" |
+| 5   | Bag cells show 3-letter names        | open, the items worker adds icons |
+| 6   | Duplicate and stub buttons           | open, with bug 1 |
+| 7   | Party invite twice, stale chat line  | fixed in code (notice hidden while Social is open; stale "not in a party" line removed); not walked again |
+| 8   | Ladders empty                        | fixed: opens on Level race (level 99 by design, so it stays empty at first), with a hint |
+| 9   | Click-to-move does nothing           | fixed: `moveTo` and canvas clicks walk the hero (checked live); wall sliding already exists in the sim (diagonals slide, head-on stops) |
+| 10  | Browse shows a sold listing          | fixed in code (the listing is filtered after a buy); not walked again |
+| 11  | Stray counter text in the title      | fixed (`body.titled #ui` is hidden); the realm screen text now reads cleanly |
+
+### Found in the rerun
+
+- `gm/zone` takes world metres, so a zone's default spot is its centre; a centre can sit inside a prop (the waystone
+  of Hearthmere, a camp fire in Larkmeadow) and the hero cannot move. Pass `x` and `z` for a free spot.
+- The Hoarwood dungeon door is at x=1536, the west edge of `ow:2:-1`. Walking to it crosses the zone gate first, so
+  the hero ends up in Kitefield. Sites sit on a 256 m grid, so some doors can land on a zone edge. Not fixed here.
+- Dungeon doors are gated by story chapters (the toast "Finish chapter 2 to open this way."), and no GM command sets
+  flags, so a dungeon run needs the quest flow (bug 1) or a new GM command.
+- Not reached: rift entry (tier 3 set by SQL, obelisk not found) and the world boss warning (needs an event window).
 
 ## Code change in this PR
 

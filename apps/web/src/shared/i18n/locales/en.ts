@@ -520,6 +520,8 @@ export const en = {
   'endgame.ladder.allClasses': 'All classes',
   'endgame.ladder.loading': 'Reading the ladder…',
   'endgame.ladder.empty': 'No one is on this ladder yet.',
+  'endgame.ladder.empty.levelRace': 'Nobody has reached level 99 yet: the first to do so takes the top place.',
+  'endgame.ladder.empty.mastery': 'Nobody has earned a mastery level yet.',
   'endgame.boss.warn': 'A world boss arrives in {minutes} minutes.',
   'endgame.boss.dismiss': 'Dismiss the warning',
 } satisfies Record<string, Message>;
