@@ -44,6 +44,7 @@ import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
 import type { Economy } from './economy';
 import { ZEV, type Social } from './social';
+import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -197,6 +198,12 @@ export interface MmoZoneHandle {
   probe(): object;
   /** The same as clicking the town folk in slot `slot` (headless runs). */
   touch(slot: number): void;
+  /** Sends a raw zone action (headless runs). */
+  send(action: ZoneAction): void;
+  /** Walks the hero to (x, z) (headless runs). */
+  moveTo(x: number, z: number): void;
+  /** Where the hero stands (world x, z). */
+  where(): { x: number; z: number };
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
@@ -441,6 +448,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         fadeGoal = 1;
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
+      } else if (kind === ZEV_OP_RESULT && actor === ownId && flags !== 0) {
+        const line = opRejectLine(flags);
+        if (line) showToast(line, '', 3);
       } else if (kind === ZEV_EVADE) {
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
@@ -930,6 +940,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sendAction({ kind: 'interact', entity: slot });
       economy.openNpc(slot);
     },
+    send: (action) => sendAction(action),
+    moveTo: (x, z) => sendAction({ kind: 'moveTo', x, z }),
+    where: () => ({ x: scene.player.x, z: scene.player.z }),
     probe: () => ({
       tier: engine?.tier ?? '',
       netState,
