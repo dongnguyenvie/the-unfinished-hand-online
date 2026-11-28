@@ -149,7 +149,7 @@ dungeon between Sanguine Keep and the Hand's Stair.
 
 ## 2. Dog-Ear dungeons
 
-The four corners' dungeons, 74 to 99, all at world tier III+ (the Dog-Ears open after the Gutter). Each is the last
+The four corners' dungeons, 74 to 99, all at world tier III+ (the Dog-Ears open after the Gutter). Each is a
 step of its Dog-Ear's main chain ([dog-ears.md](dog-ears.md)) and then a repeatable party dungeon.
 
 | Dungeon        | Levels | Boss                                               | Mechanic in one line                                                                           |
