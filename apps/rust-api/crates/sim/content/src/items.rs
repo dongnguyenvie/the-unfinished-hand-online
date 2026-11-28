@@ -11,7 +11,9 @@ use crate::common::{
     BaseSlot, Difficulty, Element, ItemKind, MonsterRank, Range, Rarity, Rgb, SkillCategory,
     SlotGroup, closed,
 };
-use crate::ids::{AffixId, ClassId, ItemBaseId, MaterialId, StatId, TagId};
+use crate::ids::{
+    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, MaterialId, StatId, TagId,
+};
 use crate::num::Params;
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -134,6 +136,62 @@ pub struct MaterialDef {
     pub key: String,
     pub value: u32,
     pub color: Rgb,
+}
+
+/// Stat modifier granted by a socketed gem for a slot group (`gems.json`).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GemMod {
+    pub stat: StatId,
+    pub value: f32,
+    #[serde(default)]
+    pub more: bool,
+}
+
+/// A gem of one kind and grade (`gems.json`, 5 kinds × 5 grades, `mmo.md` §13.6).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GemDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub kind: String,
+    pub grade: u8,
+    #[serde(default)]
+    pub next: Option<GemId>,
+    #[serde(default)]
+    pub combine_gold: u32,
+    pub color: Rgb,
+    pub weapon: GemMod,
+    pub armor: GemMod,
+    pub jewelry: GemMod,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialCost {
+    pub material: MaterialId,
+    pub count: u32,
+}
+
+/// A smithing recipe (`recipes.json`, `mmo.md` §13.6).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecipeDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub base: ItemBaseId,
+    pub rarity: Rarity,
+    pub ilvl: [u16; 2],
+    pub gold: u32,
+    pub materials: Vec<MaterialCost>,
+    #[serde(default)]
+    pub chapter: Option<ChapterId>,
+    #[serde(default)]
+    pub house: Option<HouseId>,
+    #[serde(default)]
+    pub min_rep: u32,
+    #[serde(default)]
+    pub uses_aspect: bool,
 }
 
 /// The item rules that are not rows: rarities, tiers and rare-name parts (`items.json`).

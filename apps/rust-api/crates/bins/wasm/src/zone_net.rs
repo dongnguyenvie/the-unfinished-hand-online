@@ -14,7 +14,7 @@ use rb_sim_contract::{
 };
 use rb_sim_netcode::InputFrame;
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, NPC_BASE, ProgressAction,
+    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, NPC_BASE, ProgressAction, PvpAction,
     TradeAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
 };
 use wasm_bindgen::prelude::*;
@@ -522,6 +522,25 @@ impl ZoneSim {
             return u32::MAX;
         };
         self.act(ActionOp::Travel { zx, zz })
+    }
+
+    /// A PvP step (P27): 0 PK mode (`a` the `PkMode` index), 1 duel invite, 2 accept and 3
+    /// decline a duel, 4 vendetta (`a` the avatar's wire id). Unknown ops return `u32::MAX`.
+    pub fn zone_pvp(&mut self, op: u8, a: u32) -> u32 {
+        let id = u16::try_from(a).unwrap_or(u16::MAX);
+        let p = match op {
+            0 => PvpAction::Mode {
+                mode: u8::try_from(a).unwrap_or(u8::MAX),
+            },
+            1 => PvpAction::Duel { target: id },
+            2 | 3 => PvpAction::DuelAnswer {
+                from: id,
+                accept: op == 2,
+            },
+            4 => PvpAction::Vendetta { target: id },
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Pvp(p))
     }
 
     // ---- The `Sim` surface the engine's SimRunner uses ----

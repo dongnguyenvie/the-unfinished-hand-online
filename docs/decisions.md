@@ -1,5 +1,107 @@
 # Decisions
 
+## MMO phase P16: story content
+
+Content only, from `docs/story/saga.md` and `docs/story/quests/*`: the tutorial chain, chapter 1 to the Mending,
+m3.01, the Long Walk, Hearthmere's side quests and the first two steps of the Under chain.
+`crates/sim/world/tests/story_chapter1.rs` plays the tutorial and chapter 1 to the end with each class and each Mending
+choice. Where the engine or the world cannot yet do what the story says:
+
+- **Replaced samples.** P1 sample quests that contradicted the story are gone, with their areas, puzzle and text. Other
+  sample areas moved into their zone's square; chapter 1 areas sit on P18's Hearthmere spots.
+- **Long Walk cairns** are at the first spot's centre in each of the 16 real zones. They stand in for the story's
+  "90 % of cells", which the engine cannot count.
+- **Mapping to engine verbs.** Quest items are materials and "collect" is a monster drop. Custom discover sites are
+  interact objects, ghost objects use existing object kinds, and brewing is an interaction with the still. The ghost
+  well moved so that it can be reached on foot.
+- **Chapter 1 staging.** m1.04 is one quest per class (signature and second skill are the `core` tag). m1.01 spawns no
+  sweeping Bram, m1.10 does not despawn the blot, and the armour roll is a chest piece. m2.02 has one extra
+  `announce` stage that stands Corvin up again (the end of an escort removes its NPC). Voice lines in m2.03, m2.07
+  and m2.08 are dialogues. m2.04 starts at the swept step. m2.05 is an order puzzle, not a match. m2.06 has an extra
+  `ask` stage, and its defence is three small waves with no elite.
+- **No story instance or NPC allies yet.** The m2.07 cellar is Hearthmere areas reached by teleport, with three small
+  packs that one player meets one at a time.
+- **The Heart of the Cellar** has no phases. Its row is small (hp 55, atk 4) because the `boss` rank multiplies both,
+  and its slam is 1.2, so that one player of any class can win.
+- **Spawn levels** in quest spawn groups are offsets from the owner's level, set below it.
+- **Mending and after.** m2.09 uses a `mending_choice` NPC over three robe stages and sets the studio flag and
+  reputation only (the server's `sort_house` picks the house). m2.10 unlocks and marks the Larkmeadow areas, as there
+  is no Fallowgate yet. "After" lines are gated by flags. The Linnet at the gate is a second NPC row.
+- **Not yet ported:** Under steps 3 and later. Side quests have only the lines their beats need. The client must fill
+  the `{player_name}`, `{under_name}` and `{under_trade}` slots.
+- **Engine fix:** `place_npcs` no longer places an NPC that belongs to a spawn group, which would stand it twice.
+
+## MMO phase P27: PK system
+
+- **Mode switches are instant anywhere safe.** §15.1 says so for safe areas; the build reads it as "the policy where
+  the avatar stands is `safe`" (a town site's ring, a waystone ring, a `safe` content area or a `safe` content zone),
+  so all of Hearthmere switches at once, and the cooldown is skipped there as well.
+- **Guild mode compares guild ids only.** `guild_house` is `NONE` until guilds pick a house (P28), so the "and not of
+  my faction" clause of §15.1 waits for P28.
+- **Colour on the wire is two existing bits.** `ZEntity` flags `RED_NAME` and `AGGRESSOR` already had their slots
+  (P10); orange is `AGGRESSOR`, red `RED_NAME`, dark red both, so no layout change and no `RENDER_CONTRACT_VERSION`
+  bump. `ZONE_WIRE_FINGERPRINT` moves to …0003 for the new action and events; `ZONE_PROTO_VERSION` stays 2.
+- **The jail reuses dungeon mode 6.** One `lockup` content zone with `jail: true` on the `jail` zone key
+  (`zone_instances.kind` 4) runs as a dungeon room on one fixed crypt layout. It is `pve` (no fights in jail), and
+  its door refuses while points > 0. A new mode id and its five tables were not worth a room that differs by a flag.
+- **Jail penance is survive + talk.** The §15.6 "gather and deliver" chain needs items the jail does not drop;
+  Mottram's `jail_sheet` asks for time at the desk, then a talk, and takes a point. The daily `penance` is Bram's
+  (Hearthmere has no shrine NPC yet).
+- **Vendettas:** the per-day count is not saved, so a relog resets it (the gold cost still applies); the
+  `Vendetta` event's time is f32 unix seconds, about 2 min of precision, which is enough for a 30 min timer shown to
+  players. Targets are keyed by the save key of the target, so a relog of either side keeps the vendetta.
+- **Kill rows are capped.** A tick records up to 32 kills; one save carries the last 8 of a character
+  (`PK_KILLS_KEPT`). A failed save loses its rows (they are an audit trail, not state).
+- **Penalties stay PvE-free.** The red-name xp and item loss runs on player and guard kills only; a monster kill keeps
+  the reference rule (§15.5 row one). Guards, vendor refusals and the outlaw waystone refusal read `life.safe`, so
+  they act in town rings and not in the wild.
+- **No market clerk yet.** The outlaw refusal covers waystones and vendors; the clerk comes with the market (P21).
+
+## Ambient and den levels follow the zone's bands
+
+- **In a content zone, `levelAt` no longer sets any ambient or den level.** `levelAt` stops near 37 while the zone
+  bands run to 99, so kills between spots paid off the pace of grind.md.
+- **The range of the nearest spot** (by the distance to its edge), not the whole band: a roll over Hearthmere's 1–10
+  would put level 10 packs beside a new character. Every spot's range is inside its zone's band and a zone's spots
+  cover it (both checked by `content_gen`), so all zones keep to their band with no new content.
+- **Ambient** packs roll any level of that range, as spot packs do (the old 30 % `+1` is gone there). A **den** elite
+  is one above the range, capped at the band's top. Which monsters appear still comes from the biome.
+- **Unchanged:** a world without a content zone keeps `levelAt`. So do discovery xp and cache gold
+  (`systems/discover.rs`), which spawn no monsters.
+- **Spot map marks stay unbuilt (P29).** The client loads no spot data and has no map screen.
+
+## Training spots fill (the gap P18 left)
+
+- **A system of its own, inside the spawner pass** (`zone/systems/spots.rs`). `ZoneWorld::set_zone` takes the zone's
+  spots, so only a content zone's overworld instance has them; each channel is its own `ZoneWorld`, so counts and caps
+  are per channel. The state is fixed in size (8 spots × 24 pack slots) and part of `state_hash`.
+- **Tuning is a new block, `content/spot_rules.json`** (content format 7): radii (active 60, despawn 82), party scaling,
+  `channel_cap` 320 of the 768-monster pool, elite and champion chances, pack spread.
+- **Elite and champion packs.** One roll per new pack: 1.5 % champion (3 elites of one kind with the same affixes),
+  else 5 % elite leader, plus 8 % at full night (the ambient spawner's numbers). A pack-table member with
+  `rank: elite` is always an elite; `boss` is now rejected there. There is no new monster rank, so the wire does not
+  change. `pace.rs` counts the day-time promotions; no spot needed retuning.
+- **A pack is one slot.** Its respawn timer starts when its last member dies. A cooling slot still counts against the
+  pack target, or the spare slots kept for party scaling would refill a cleared pack at once.
+- **Parties** are counted within the circle plus `party_margin` (12); an avatar without a party counts as one. When
+  parties leave, extra packs stay until killed. When `channel_cap` is full, spots take turns.
+- **Nobody near.** Past `despawn_radius`, idle packs are removed. An untouched pack can come back at once; one that
+  had lost a member waits its respawn time.
+- **Ambient packs keep out** of spot circles plus 10 units, so `levelAt` packs do not break a spot's levels. Outside the
+  circles the ambient and den spawners use biome packs (they can wander in); for their levels see the entry above.
+- **Night spots** fill only while it is dark; packs already out stay after dawn until killed or left behind.
+- **Not built:** the spots' map mark on the client.
+
+## MMO phase P19: crafting, upgrading, socketing, and balanced sinks
+
+- **Dedicated `gems` and `recipes` tables (`CONTENT_FORMAT_VERSION = 6`).** Added `GemDef` (5 kinds × 5 grades: `vermilion`, `ultramarine`, `viridian`, `ochre`, `bone_white` × `grain`, `chip`, `flake`, `cake`, `pan`) and `RecipeDef` (chapter + house reputation + optional codex aspect gating) in `rb_sim_content` and `content/{gems,recipes}.json`. Unsocketed gems live in `Inventory.gems` (`CharacterStateDto.gems`) rather than `Inventory.materials` so `VendorOp::SellMaterials` never sells gems.
+- **Balanced gold & material sinks (`zone/systems/crafting.rs`, `OP_CRAFTING = 0x0400`).**
+  - **Upgrade (`+0 → +10`, +5% base weapon/armor/implicit stats per level):** success rates `100/100/100/100/80/65/50/40/30/20%`; gold cost `25 * next^2 + ilvl * 4 * next` (e.g. +1 at ilvl 10 = 65g; +5 at ilvl 30 = 1,225g; +10 at ilvl 60 = 4,900g); materials `soot` + `scrap` (+1..+4), `oak_gall` + `thread` (+5..+7), `lampblack` + `inkstone` (+8..+10). Failure at +7 and above drops 1 level (never destroys) unless `fixative` (ward scroll) is used.
+  - **Imprint:** `150 + ilvl * 12` gold (×2 when promoting Rare → Legendary) + `thread` + `inkstone`.
+  - **Reroll (enchant):** `(40 + ilvl * 6) * rarity_mult * 2^reroll_count` gold (`Magic=1, Rare=2, Legendary=3`) + scaling `thread` (+ `inkstone` for Legendary); locks the chosen affix slot after the first reroll.
+  - **Sockets & gems:** `AddSocket` costs `200 + ilvl * 10` gold + 1 `burin_point`; `SocketGem` is free; `UnsocketGem` costs `50 * grade^2` gold (50..1,250g) and returns the gem; `CombineGem` takes 3 gems + `100 / 400 / 1500 / 5000` gold.
+- **SavePipe integration.** `ItemInstance` carries `upgrade`, `sockets`, `reroll_slot`, `reroll_count`, synced through `ItemDto` (`convert.rs`); `JourneyDto.codex` persists unlocked aspect keys. Crafting ops spending `> 1,000` gold trigger `SaveReason::Priority` in `ZoneRoom::step` and emit `LedgerKind::Craft` entries.
+
 ## MMO phase P18: progression content
 
 - **Code beside the content.** Nothing read `spots.json`, `xp_scale.json` or `vendors.json`, so P18 also added their
@@ -43,9 +145,7 @@
   `zones::zone_def` now finds the row by `at`, so ring 1 needs level 10 (it was open at 1). A zone's `chapter` is the
   one that takes you there, so a dungeon door asks for the flag of the chapter before it (chapter 1 zones: their
   own, as before). Hearthmere and ring 1 doors keep `first_term_done`; ring 2 doors, open before, need `chapter_2`.
-- **Left for others.** `areas.json` still has the P1 sample's `larkmeadow` and `hoarwood` areas at coordinates around
-  (0, 0), outside their zones' squares, and chapter 1 quests of the sample use `larkmeadow`, which is now a chapter 2
-  zone with `min_level` 10. The quest content (P16) should move them to Hearthmere or into the zone's square.
+- **Left for others (done in P16).** The P1 sample's areas and chapter 1 quests now lie inside their zones.
 
 ## MMO phase P12: zone transfer, gates, instances, waystones, drain
 

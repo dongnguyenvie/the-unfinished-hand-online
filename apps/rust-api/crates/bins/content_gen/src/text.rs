@@ -137,6 +137,8 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.aspects, "aspect", &["name", "desc"]);
     each(o, &db.uniques, "unique", &["name", "flavor", "power"]);
     each(o, &db.materials, "material", &["name", "desc"]);
+    each(o, &db.gems, "gem", &["name", "desc"]);
+    each(o, &db.recipes, "recipe", &["name"]);
     each(o, &db.monsters, "monster", &["name"]);
     each(o, &db.tags, "tag", &["name"]);
     each(o, &db.elite_affixes, "elite_affix", &["name", "desc"]);

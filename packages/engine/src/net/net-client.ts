@@ -230,7 +230,7 @@ export class NetClient {
   }
 
   /** Sends the queued `[len u16][msg]…` and clears the outbox. */
-  private flush(force: boolean): void {
+  flush(force = true): void {
     const ws = this.ws;
     const len = this.sim.outboxLen();
     if (len === 0) return;

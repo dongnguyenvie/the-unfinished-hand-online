@@ -1,0 +1,442 @@
+// `?mmo`: the MMO client shell (Email OTP auth, realm select, character select/create, ZoneApi.enter/travel,
+// Settings panel, Esc menu, and PencilView zone).
+import '@fontsource/alegreya/700.css';
+import '@fontsource/patrick-hand/400.css';
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
+import '../world/styles/ui.css';
+import '../world/styles/game.css';
+import '../world/title-lang.css';
+import './mmo.css';
+
+import type { ZoneTransferInfo } from '@repo/engine';
+import { makeEntity, PENCIL_GAME, PencilView, type PencilScene } from '@repo/renderer-three/pencil';
+import { render } from 'preact';
+import { signal } from '@preact/signals';
+
+import { chooseLang, lang, t } from '../../shared/i18n';
+import { loadContentText } from '../../shared/i18n/content-text';
+import { errorLine, normalizeEmail } from '../match/email-sign-in';
+import { showFatal } from '../overlay/fatal-overlay';
+import { App, type HudActions } from '../world/hud';
+import { hud, showToast } from '../world/hud-store';
+import { Plates } from '../world/plates';
+import { MmoApi, type CharacterSummary } from './mmo-api';
+import { MmoAuth } from './mmo-auth';
+import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
+import { SettingsPanel } from './mmo-settings-panel';
+import { MmoTitle, type MmoTitleStep } from './mmo-title';
+import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
+import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
+
+function apiBase(q: URLSearchParams): string {
+  const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
+  if (built) return `${built}/v1`;
+  return q.get('api') ?? `${location.protocol}//${location.hostname}:7001/v1`;
+}
+
+export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): Promise<void> {
+  const q = new URLSearchParams(location.search);
+  const base = apiBase(q);
+  const region = q.get('region') ?? undefined;
+  const cyborgUnlocked = q.get('cyborg') === '1' || localStorage.getItem('mmo.cyborg_unlocked') === '1';
+
+  const auth = new MmoAuth(base);
+  const content = await loadContentText(lang);
+  const initialSettings = loadSettings(auth.currentUserId || undefined);
+  const liteMode = q.has('lite') || initialSettings.quality === 'lite';
+
+  canvas.id = 'view';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', t('world.canvas'));
+  hudRoot.id = 'app';
+  document.title = 'Brushwild';
+  document.body.classList.add('titled');
+
+  const view = new PencilView(canvas, { lite: liteMode });
+  view.fill(3.5, 6.5);
+
+  const step = signal<MmoTitleStep>('signin');
+  const busy = signal(false);
+  const error = signal('');
+  const otpEmail = signal(auth.savedEmail);
+  const selectedRealm = signal(0);
+  const characters = signal<CharacterSummary[]>([]);
+  const dead = signal(false);
+  const menuOpen = signal(false);
+  const settingsOpen = signal(false);
+  const settings = signal<MmoSettings>(initialSettings);
+
+  let challengeId = '';
+  let api: MmoApi | null = null;
+  let zoneApi: ZoneApi | null = null;
+  let activeCharacter: CharacterSummary | null = null;
+  let zoneHandle: MmoZoneHandle | null = null;
+  let titleRaf = 0;
+
+  const titlePlayer = makeEntity('player', 'humanoid');
+  titlePlayer.x = 3.5;
+  titlePlayer.z = 6.5;
+  titlePlayer.y = view.world.surface(3.5, 6.5);
+  const titleScene: PencilScene = {
+    entities: [],
+    player: titlePlayer,
+    target: null,
+    hour: PENCIL_GAME.START_HOUR,
+    time: 0,
+    hurt: 0,
+    fade: 1,
+    paused: true,
+  };
+  let last = performance.now();
+  const titleFrame = (now: number): void => {
+    if (hud.screen.value !== 'title') return;
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    titleScene.time += dt;
+    view.camera.goal.yaw += dt * 0.06;
+    view.render(titleScene, dt);
+    titleRaf = requestAnimationFrame(titleFrame);
+  };
+  const startTitleLoop = (): void => {
+    cancelAnimationFrame(titleRaf);
+    last = performance.now();
+    titleRaf = requestAnimationFrame(titleFrame);
+  };
+  const titleObserver = new ResizeObserver(() =>
+    view.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio),
+  );
+  titleObserver.observe(canvas);
+  view.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio);
+  startTitleLoop();
+
+  const initApis = (): void => {
+    const renew = (): Promise<string> => auth.refreshSession();
+    api = new MmoApi(base, auth.token, renew);
+    zoneApi = new ZoneApi(base, auth.token, renew);
+  };
+
+  const loadHeroes = async (): Promise<void> => {
+    if (!api) return;
+    busy.value = true;
+    error.value = '';
+    try {
+      characters.value = await api.listCharacters();
+    } catch (e) {
+      error.value = errorLine(e);
+      if ((e as { status?: number })?.status === 401) {
+        auth.clear();
+        api = null;
+        zoneApi = null;
+        step.value = 'signin';
+      }
+    } finally {
+      busy.value = false;
+    }
+  };
+
+  const launchTicket = async (c: CharacterSummary, ticket: ZoneTicket): Promise<void> => {
+    cancelAnimationFrame(titleRaf);
+    document.body.classList.remove('titled');
+    hud.screen.value = 'game';
+    menuOpen.value = false;
+    dead.value = false;
+    const plateRoot = document.getElementById('plates');
+    const floatRoot = document.getElementById('floaters');
+    if (!plateRoot || !floatRoot) throw new Error('pencil HUD did not mount');
+    plateRoot.replaceChildren();
+    const plates = new Plates(view, plateRoot, floatRoot);
+    zoneHandle = await startMmoZone({
+      canvas,
+      view,
+      plates,
+      content,
+      ticket,
+      heroName: c.name,
+      heroClass: c.class,
+      onDeadChange: (d) => {
+        dead.value = d;
+      },
+      onTransfer: (tr) => {
+        void handleTransfer(tr);
+      },
+      onToggleMenu: () => {
+        if (settingsOpen.value) settingsOpen.value = false;
+        else menuOpen.value = !menuOpen.value;
+      },
+      onFatal: showFatal,
+    });
+    Object.assign(window, { __mmo: { zone: zoneHandle } });
+    showToast(ticket.zone.name, '', 2.5);
+    requestAnimationFrame(() => zoneHandle?.layout());
+  };
+
+  const handleTransfer = async (tr: ZoneTransferInfo): Promise<void> => {
+    if (!zoneApi || !activeCharacter) return;
+    const lines = travelLines();
+    showToast(lines.going, tr.zoneKey, 3);
+    try {
+      const res = await zoneApi.travel(activeCharacter.id, tr, region);
+      zoneHandle?.dispose();
+      zoneHandle = null;
+      await launchTicket(activeCharacter, res.ticket);
+      if (res.via === 'enter') showToast(lines.back, res.ticket.zone.name, 3);
+    } catch (e) {
+      showToast(errorLine(e), '', 4);
+      zoneHandle?.dispose();
+      zoneHandle = null;
+      document.body.classList.add('titled');
+      hud.screen.value = 'title';
+      step.value = 'heroes';
+      startTitleLoop();
+    }
+  };
+
+  const enterCharacter = async (c: CharacterSummary): Promise<void> => {
+    if (!zoneApi) return;
+    busy.value = true;
+    error.value = '';
+    try {
+      activeCharacter = c;
+      const ticket = await zoneApi.enter(c.id, region ? { region } : {});
+      await launchTicket(c, ticket);
+    } catch (e) {
+      activeCharacter = null;
+      error.value = errorLine(e);
+      document.body.classList.add('titled');
+      hud.screen.value = 'title';
+    } finally {
+      busy.value = false;
+    }
+  };
+
+  const leaveToTitle = (nextStep: MmoTitleStep): void => {
+    zoneHandle?.dispose();
+    zoneHandle = null;
+    activeCharacter = null;
+    menuOpen.value = false;
+    dead.value = false;
+    document.body.classList.add('titled');
+    hud.screen.value = 'title';
+    step.value = nextStep;
+    startTitleLoop();
+  };
+
+  const doSignOut = async (): Promise<void> => {
+    await auth.signOut();
+    api = null;
+    zoneApi = null;
+    characters.value = [];
+    error.value = '';
+    leaveToTitle('signin');
+  };
+
+  const act: HudActions = {
+    begin: () => {},
+    useSlot: (i) => zoneHandle?.useSlot(i),
+    menu: (id) => {
+      if (id === 'menu') menuOpen.value = !menuOpen.value;
+      else showToast(t(id === 'map' ? 'hud.map' : 'mmo.menu.notReady'), t('mmo.menu.comingSoon'), 2);
+    },
+  };
+
+  function MmoShell() {
+    return (
+      <>
+        <App act={act} showTitle={false} />
+        {hud.screen.value === 'title' && (
+          <MmoTitle
+            step={step.value}
+            content={content}
+            email={otpEmail.value}
+            selectedRealm={selectedRealm.value}
+            characters={characters.value}
+            busy={busy.value}
+            error={error.value}
+            cyborgUnlocked={cyborgUnlocked}
+            onRequestOtp={async (rawEmail) => {
+              const email = normalizeEmail(rawEmail);
+              if (!email) {
+                error.value = t('lobby.email.invalid');
+                return;
+              }
+              busy.value = true;
+              error.value = '';
+              try {
+                const ch = await auth.requestEmailOtp(email, lang);
+                challengeId = ch.challengeId;
+                otpEmail.value = email;
+                step.value = 'otp';
+              } catch (e) {
+                error.value = errorLine(e);
+              } finally {
+                busy.value = false;
+              }
+            }}
+            onVerifyOtp={async (rawCode) => {
+              const code = rawCode.trim();
+              if (!code) {
+                error.value = t('mmo.otp.invalid');
+                return;
+              }
+              busy.value = true;
+              error.value = '';
+              try {
+                const me = await auth.verifyEmailOtp(challengeId, code, otpEmail.value);
+                settings.value = loadSettings(me.id);
+                initApis();
+                await loadHeroes();
+                step.value = 'realm';
+              } catch (e) {
+                error.value = errorLine(e);
+              } finally {
+                busy.value = false;
+              }
+            }}
+            onBackToSignIn={() => {
+              error.value = '';
+              step.value = 'signin';
+            }}
+            onSelectRealm={(realm) => {
+              selectedRealm.value = realm;
+              error.value = '';
+              const hasAny = characters.value.some((c) => c.realm === realm);
+              step.value = hasAny ? 'heroes' : 'create';
+            }}
+            onChangeRealm={() => {
+              error.value = '';
+              step.value = 'realm';
+            }}
+            onSelectHero={(c) => void enterCharacter(c)}
+            onDeleteHero={async (c) => {
+              if (!api || !window.confirm(t('mmo.heroes.confirmDelete', { name: c.name }))) return;
+              busy.value = true;
+              error.value = '';
+              try {
+                await api.deleteCharacter(c.id);
+                await loadHeroes();
+              } catch (e) {
+                error.value = errorLine(e);
+              } finally {
+                busy.value = false;
+              }
+            }}
+            onGoCreate={() => {
+              error.value = '';
+              step.value = 'create';
+            }}
+            onBackToHeroes={() => {
+              error.value = '';
+              step.value = 'heroes';
+            }}
+            onSignOut={() => void doSignOut()}
+            onOpenSettings={() => {
+              settingsOpen.value = true;
+            }}
+            onOAuthHint={() => {
+              error.value = t('mmo.signIn.oauthUnavailable');
+            }}
+            onCreateHero={async (rawName, cls, tunic, hair) => {
+              if (!api) return;
+              const trimmed = rawName.trim();
+              if (trimmed.length < 3 || trimmed.length > 16) {
+                error.value = t('mmo.create.nameInvalid');
+                return;
+              }
+              busy.value = true;
+              error.value = '';
+              try {
+                const avail = await api.checkName(trimmed);
+                if (!avail.available) {
+                  error.value = t('mmo.create.nameTaken');
+                  busy.value = false;
+                  return;
+                }
+                const created = await api.createCharacter({ name: avail.name, class: cls, look: { tunic, hair } });
+                characters.value = [...characters.value, created];
+                await enterCharacter(created);
+              } catch (e) {
+                error.value = errorLine(e);
+                busy.value = false;
+              }
+            }}
+          />
+        )}
+        {hud.screen.value === 'game' && menuOpen.value && (
+          <div class="scrim" role="dialog" aria-modal="true" aria-label={t('hud.menu.menu')}>
+            <div class="plate overlay menu">
+              <h2>{t('hud.menu.menu')}</h2>
+              <button type="button" class="btn primary" onClick={() => (menuOpen.value = false)}>
+                {t('mmo.menu.resume')}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                onClick={() => {
+                  menuOpen.value = false;
+                  settingsOpen.value = true;
+                }}
+              >
+                {t('mmo.settings.title')}
+              </button>
+              <button type="button" class="btn" onClick={() => leaveToTitle('heroes')}>
+                {t('mmo.menu.switchHero')}
+              </button>
+              <button type="button" class="btn danger" onClick={() => void doSignOut()}>
+                {t('mmo.menu.signOut')}
+              </button>
+            </div>
+          </div>
+        )}
+        {hud.screen.value === 'game' && dead.value && (
+          <div class="mmo-death" role="dialog" aria-modal="true">
+            <div class="plate mmo-death-card">
+              <h2>{t('mmo.death.title')}</h2>
+              <p>{t('mmo.death.sub')}</p>
+              <button type="button" class="btn primary" onClick={() => zoneHandle?.respawn()}>
+                {t('mmo.death.respawn')}
+              </button>
+            </div>
+          </div>
+        )}
+        {settingsOpen.value && (
+          <SettingsPanel
+            settings={settings.value}
+            onChange={(next) => {
+              settings.value = next;
+              saveSettings(next, auth.currentUserId || undefined);
+            }}
+            onChangeLang={async (nextLang) => {
+              if (auth.token) {
+                try {
+                  await auth.updateLocale(nextLang);
+                } catch {
+                  // Still save per-device and reload
+                }
+              }
+              chooseLang(nextLang);
+            }}
+            onClose={() => {
+              settingsOpen.value = false;
+            }}
+          />
+        )}
+      </>
+    );
+  }
+
+  render(<MmoShell />, hudRoot);
+
+  // Auto sign-in via stored refresh token / access token.
+  if (auth.token || auth.hasRefresh) {
+    busy.value = true;
+    const me = await auth.restoreSession();
+    busy.value = false;
+    if (me) {
+      settings.value = loadSettings(me.id);
+      initApis();
+      await loadHeroes();
+      step.value = 'realm';
+    }
+  }
+}

@@ -139,6 +139,16 @@
     "pvp": "pve"
   },
   {
+    "id": "lockup_desk",
+    "zone": "lockup",
+    "kind": "spot",
+    "shape": {
+      "entrance": {
+        "r": 10
+      }
+    }
+  },
+  {
     "id": "atelier_steps",
     "zone": "hearthmere",
     "kind": "spot",

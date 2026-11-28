@@ -131,7 +131,11 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         name: [0; rb_sim_netcode::zone::NAME_MAX],
         name_len: 0,
         look: 0,
+        craft: Default::default(),
+        craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
+        craft_ledger_len: 0,
         ways: 0,
+        pk: Default::default(),
     })
 }
 

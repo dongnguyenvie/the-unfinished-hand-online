@@ -29,19 +29,19 @@ use combat::{
 use dialogue::DialogueDef;
 use events::{BoardSlot, BountyDef, DailyPoolDef, EventDef, PuzzleDef};
 use items::{
-    AffixDef, AspectDef, EliteAffixDef, ItemBaseDef, ItemRules, LookDef, MaterialDef, MonsterDef,
-    MonsterRules, TagDef, UniqueDef,
+    AffixDef, AspectDef, EliteAffixDef, GemDef, ItemBaseDef, ItemRules, LookDef, MaterialDef,
+    MonsterDef, MonsterRules, RecipeDef, TagDef, UniqueDef,
 };
 use quests::QuestDef;
 use world::{
     AreaDef, ChapterDef, CounterDef, CueDef, FlagDef, HouseDef, MasteryBoardDef, MasteryNodeDef,
-    NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef, SpotDef, TitleDef, VendorRules,
-    ZoneDef,
+    NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef, SpotDef, SpotRules, TitleDef,
+    VendorRules, ZoneDef,
 };
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 5;
+pub const CONTENT_FORMAT_VERSION: u32 = 8;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -79,6 +79,8 @@ keyed!(
     AspectDef,
     UniqueDef,
     MaterialDef,
+    GemDef,
+    RecipeDef,
     MonsterDef,
     TagDef,
     EliteAffixDef,
@@ -216,6 +218,8 @@ pub struct ContentDb {
     pub aspects: Table<AspectDef>,
     pub uniques: Table<UniqueDef>,
     pub materials: Table<MaterialDef>,
+    pub gems: Table<GemDef>,
+    pub recipes: Table<RecipeDef>,
     pub monsters: Table<MonsterDef>,
     pub tags: Table<TagDef>,
     pub elite_affixes: Table<EliteAffixDef>,
@@ -249,6 +253,8 @@ pub struct ContentDb {
     pub board: Vec<BoardSlot>,
     /// Vendor stock and prices.
     pub vendors: VendorRules,
+    /// How training spots fill.
+    pub spot_rules: SpotRules,
 }
 
 /// What went wrong loading `content.bin`.

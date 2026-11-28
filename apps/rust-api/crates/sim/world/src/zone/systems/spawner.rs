@@ -1,6 +1,10 @@
 // Ported from Brushwild (MIT) src/game/systems/spawner.ts — see THIRD_PARTY_NOTICES.md
-//! The spawner (`docs/specs/mmo.md` §8.3 step 8): ambient packs around avatars by biome, den
-//! elites, despawn, content spawn groups, boss summons and site NPCs.
+//! The spawner (`docs/specs/mmo.md` §8.3 step 8): training spots ([`spots`]), ambient packs
+//! around avatars by biome, den elites, despawn, content spawn groups, boss summons and site
+//! NPCs.
+//!
+//! Levels: in a content zone, ambient and den monsters take the range of the nearest training spot,
+//! so they stay inside the zone band; a world without a content zone uses `level_at`.
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Difficulty, MonsterRank};
@@ -14,6 +18,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::movement::water_depth;
+use crate::zone::systems::spots;
 use crate::zone::terrain::{BIOME_COUNT, BiomeId, WorldGen, ZoneTerrain, biome_weights};
 use crate::zone::world::{
     MAX_NPCS, ZoneConfig, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, rank_index,
@@ -160,7 +165,15 @@ pub fn run(w: &mut ZoneWorld) {
         }
     }
     dens(w);
+    // Spots go first: they take their monsters from the pool before the ambient packs.
+    spots::run(w);
     ambient(w);
+}
+
+/// The level band of the content zone (`zones.json`).
+fn zone_band(w: &ZoneWorld) -> Option<[u8; 2]> {
+    let zone = w.quests.zone?;
+    w.db.zones.get(zone.index()).map(|z| z.band)
 }
 
 /// Den elites (`den` sites): one per den while an avatar is near.
@@ -182,7 +195,11 @@ fn dens(w: &mut ZoneWorld) {
             continue;
         }
         let def = w.spawner.table[biome][0].0;
-        let level = (level_at(sqrt(len2(sx, sz))) + 1).clamp(1, 99) as u8;
+        // One above the ground around it, but never above the zone band.
+        let level = match (w.spots.levels_at(w.db, sx, sz), zone_band(w)) {
+            (Some([_, hi]), Some([_, top])) => hi.saturating_add(1).min(top),
+            _ => (level_at(sqrt(len2(sx, sz))) + 1).clamp(1, 99) as u8,
+        };
         if let Some(r) = spawn_monster(w, def, MonsterRank::Elite, level, sx + 2.5, sz, 1) {
             w.monsters.info[r.slot as usize].resident = true;
             w.spawner.den_stocked[s] = true;
@@ -190,8 +207,8 @@ fn dens(w: &mut ZoneWorld) {
     }
 }
 
-/// Is `(x, z)` a fine place for a pack?
-fn clear(w: &ZoneWorld, x: f32, z: f32) -> bool {
+/// Is `(x, z)` dry ground a monster can stand on, away from safe sites?
+pub(crate) fn clear(w: &ZoneWorld, x: f32, z: f32) -> bool {
     if !w.terrain.is_walkable(x, z) || water_depth(&w.terrain, x, z) > 0.1 {
         return false;
     }
@@ -237,7 +254,7 @@ fn ambient(w: &mut ZoneWorld) {
     let ang = rng.next_f32() * TAU;
     let r = NEAR + rng.next_f32() * (FAR - NEAR);
     let (x, z) = (v.x + cos(ang) * r, v.z + sin(ang) * r);
-    if !clear(w, x, z) {
+    if !clear(w, x, z) || w.spots.covers(x, z, w.db.spot_rules.ambient_margin) {
         return;
     }
     let b = w.spawner.biome_at(x, z);
@@ -265,8 +282,14 @@ fn ambient(w: &mut ZoneWorld) {
         3.2
     };
     let pack = 1 + (rng.next_f32() * spread) as u32;
-    let bump = u32::from(rng_chance(rng, 0.3));
-    let level = (level_at(sqrt(len2(x, z))) + bump).clamp(1, 99) as u8;
+    let level = match w.spots.levels_at(w.db, x, z) {
+        // As the spots roll their packs: any level of the range.
+        Some([lo, hi]) => lo + rng.below(u32::from(hi.saturating_sub(lo)) + 1) as u8,
+        None => {
+            let bump = u32::from(rng_chance(rng, 0.3));
+            (level_at(sqrt(len2(x, z))) + bump).clamp(1, 99) as u8
+        }
+    };
     let elite_chance = 0.05
         + 0.08 * w.night
         + match w.cfg.difficulty {
@@ -290,13 +313,11 @@ fn ambient(w: &mut ZoneWorld) {
     }
 }
 
+/// Elite affixes of a monster: row indexes and how many.
+pub(crate) type Affixes = ([u8; AFFIX_SLOTS], u8);
+
 /// Picks elite affixes (`rollAffixes`): `max(min, 1 + (level ≥ 15) + (boss and level ≥ 30))`.
-fn roll_affixes(
-    w: &mut ZoneWorld,
-    rank: MonsterRank,
-    level: u8,
-    min: u8,
-) -> ([u8; AFFIX_SLOTS], u8) {
+fn roll_affixes(w: &mut ZoneWorld, rank: MonsterRank, level: u8, min: u8) -> Affixes {
     let mut out = [0_u8; AFFIX_SLOTS];
     let rows = w.db.elite_affixes.len().min(8);
     let n = if rank == MonsterRank::Normal {
@@ -327,10 +348,28 @@ pub(crate) fn spawn_monster(
     z: f32,
     min_affixes: u8,
 ) -> Option<MonsterRef> {
+    spawn(w, def_id, rank, level, x, z, min_affixes, None)
+}
+
+/// [`spawn_monster`] with the affixes of another monster (a champion pack's), when given.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn(
+    w: &mut ZoneWorld,
+    def_id: MonsterId,
+    rank: MonsterRank,
+    level: u8,
+    x: f32,
+    z: f32,
+    min_affixes: u8,
+    shared: Option<Affixes>,
+) -> Option<MonsterRef> {
     let def = w.db.monsters.get(def_id.index())?;
     let slot = w.monsters.free.pop()? as usize;
     let level = level.clamp(1, 99);
-    let (affixes, affix_len) = roll_affixes(w, rank, level, min_affixes);
+    let (affixes, affix_len) = match shared {
+        Some(a) => a,
+        None => roll_affixes(w, rank, level, min_affixes),
+    };
     let mut affix_mask = 0_u8;
     let (mut speed_mul, mut cd_mul, mut taken) = (1.0_f32, 1.0_f32, 1.0_f32);
     for &i in &affixes[..affix_len as usize] {

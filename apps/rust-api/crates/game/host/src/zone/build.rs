@@ -17,7 +17,7 @@ use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 pub(crate) fn overworld_coords(zone_key: &str) -> Option<(i32, i32)> {
     match ZoneKey::parse(zone_key)? {
         ZoneKey::Overworld { zx, zz } => Some((zx, zz)),
-        ZoneKey::Dungeon { .. } => None,
+        ZoneKey::Dungeon { .. } | ZoneKey::Jail => None,
     }
 }
 
@@ -34,6 +34,16 @@ pub(crate) fn content_zone(
         .position(|z| {
             z.at.is_some_and(|[x, z]| i32::from(x) == zx && i32::from(z) == zz)
         })
+        .map(|i| rb_sim_content::ids::ZoneId(i as u16))
+}
+
+/// The content zone with `jail` set (P27; the validator allows at most one).
+pub(crate) fn jail_zone(content: &ContentDb) -> Option<rb_sim_content::ids::ZoneId> {
+    content
+        .zones
+        .rows()
+        .iter()
+        .position(|z| z.jail)
         .map(|i| rb_sim_content::ids::ZoneId(i as u16))
 }
 
@@ -84,6 +94,18 @@ pub(crate) fn build_zone(
             (
                 ZoneTerrain::generate_dungeon(key.dungeon_seed(b.zone.world_seed), theme),
                 None,
+            )
+        }
+        // The jail (P27, mmo.md §15.6) runs in dungeon mode 6 on one crypt layout, with the
+        // content zone that sets `jail` (its desk, warden and penance quests).
+        ZoneKey::Jail if b.mode.id == 6 => {
+            zone.jail = true;
+            (
+                ZoneTerrain::generate_dungeon(
+                    key.dungeon_seed(b.zone.world_seed),
+                    DungeonTheme::from_u8(0),
+                ),
+                jail_zone(content),
             )
         }
         _ => {

@@ -6,7 +6,7 @@ use core::fmt;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Difficulty, Element, MonsterRank};
-use rb_sim_content::ids::{ClassId, MonsterId, ParamId, StatusId};
+use rb_sim_content::ids::{ClassId, MonsterId, NpcId, ParamId, StatusId};
 use rb_sim_rng::{Pcg32, stream};
 
 use crate::StateHasher;
@@ -17,17 +17,19 @@ use crate::zone::state::{
     MonsterAi, MonsterInfo, MonsterLife, MonsterPos, MonsterRef, Monsters, NONE, Npcs,
     SpecialState, Statuses, Threat,
 };
+use crate::zone::systems::crafting::{CraftLedgerEntry, CraftOp, CraftProgress, CraftState};
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
 use crate::zone::systems::progression::{ProgressOp, ProgressState};
 use crate::zone::systems::quests::{self, QuestEvent, QuestLog, QuestOp, QuestRequest};
 use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
+use crate::zone::systems::spots::Spots;
 pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSlot};
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, combat, discover, loot, movement, progression, respawn, spawner, specials, stakes, status,
-    trade, vendors, zones,
+    ai, combat, crafting, discover, loot, movement, progression, pvp, respawn, spawner, specials,
+    spots, stakes, status, trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -69,6 +71,9 @@ pub struct ZoneConfig {
     pub vendor_tier: u8,
     /// AFK meditation xp (§13.2, `MMO_AFK_XP`); off unless the node turns it on.
     pub afk_xp: bool,
+    /// The jail (P27, `zones.json` `jail`): no PvP, points decay faster, the exit asks for a
+    /// spent sentence.
+    pub jail: bool,
 }
 
 impl ZoneConfig {
@@ -85,6 +90,7 @@ impl ZoneConfig {
             vendor_tier: 1,
             ambient_cap: 26,
             afk_xp: false,
+            jail: false,
         }
     }
 
@@ -145,7 +151,8 @@ pub enum ZoneEventKind {
     Xp = 5,
     /// Avatar `actor` reached level `value`.
     LevelUp = 6,
-    /// Avatar `actor` fell; `other` is the monster (or `NONE` for a DoT).
+    /// Avatar `actor` fell; `other` is the monster (or `NONE` for a DoT and a guard), or the
+    /// avatar when `flags` has [`event_flags::FROM_AVATAR`].
     AvatarDied = 7,
     AvatarRespawned = 8,
     /// Monster `actor` spawned (`value` def id, `other` rank).
@@ -198,7 +205,7 @@ pub enum ZoneEventKind {
     /// `value` the level or chapter it needs.
     TransferRefused = 30,
     /// Avatar `actor` leaves the zone (§7.1): `value` the target kind (0 overworld, 1 dungeon,
-    /// 2 raid). The room takes it out and hands it over.
+    /// 2 raid, 4 jail). The room takes it out and hands it over.
     TransferOut = 31,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
@@ -211,6 +218,20 @@ pub enum ZoneEventKind {
     Blast = 35,
     /// Avatar `actor` arced from `x, z` to `a, b`; `other` is the monster or `NONE`.
     Chain = 36,
+    // 37 and up: PvP (P27, `pvp`).
+    /// PK mode of avatar `actor`: `value` the `PkMode`, `flags` 0 switched, 1 channel started,
+    /// 2 channel cancelled.
+    PkMode = 37,
+    /// A PvP operation of avatar `actor` was refused: `flags` a `pvp::refused` reason.
+    PvpRefused = 38,
+    /// Avatar `actor` killed avatar `other`: `value` the PK points it gained, `flags` a
+    /// `pvp::kill_reason`.
+    PkKill = 39,
+    /// A duel step of `actor` and `other`: `value` a `pvp::duel_code`, `x, z` the ring.
+    Duel = 40,
+    /// A vendetta of `actor` on `other`: `value` a `pvp::vendetta_code`, `a` when it ends (unix
+    /// seconds).
+    Vendetta = 41,
 }
 
 pub mod event_flags {
@@ -223,6 +244,11 @@ pub mod event_flags {
     pub const BLOCKED: u8 = 1 << 4;
     /// No floating number (cloud ticks).
     pub const QUIET: u8 = 1 << 5;
+    /// The source (`actor`) is an avatar: a PvP hit or kill (P27). The wire leaves it out: a
+    /// source without [`FROM_MONSTER`] already decodes as an avatar.
+    pub const FROM_AVATAR: u8 = 1 << 6;
+    /// The source is a town guard (`actor` is `NONE`).
+    pub const FROM_GUARD: u8 = 1 << 7;
 }
 
 pub mod miss {
@@ -359,10 +385,14 @@ pub enum ZoneCommandKind {
     Tonic(Tonic),
     /// A direct trade operation, run by the trade step of the next tick.
     Trade(TradeOp),
+    /// A crafting operation (`OP_CRAFTING`), run by the vendor step of the next tick.
+    Craft(CraftOp),
     /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
     Quest(QuestOp),
     /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
     Travel { zx: i8, zz: i8 },
+    /// A PK mode switch, a duel step or a vendetta (P27).
+    Pvp(pvp::PvpOp),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -652,6 +682,8 @@ pub struct ZoneWorld {
     pub(crate) rng_combat: Pcg32,
     pub(crate) rng_spawn: Pcg32,
     pub(crate) spawner: SpawnerState,
+    /// The training spots of the content zone.
+    pub(crate) spots: Spots,
     pub(crate) drops: loot::Drops,
     /// Purse, tonics, durability and buy-back per avatar (`vendors`).
     pub(crate) goods: Vec<vendors::Goods>,
@@ -668,10 +700,14 @@ pub struct ZoneWorld {
     pub(crate) skills: Skills,
     /// Direct trade tables (P20).
     pub(crate) trade: trade::TradeState,
+    /// Crafting unlocks, aspect codex and ledger (P19).
+    pub(crate) crafting: CraftState,
     /// The quest engine (P15).
     pub(crate) quests: quests::Quests,
     /// Gates, doors and waystone jumps (P12).
     pub(crate) zones: zones::ZonesState,
+    /// PK modes, points, duels, vendettas and guards (P27).
+    pub(crate) pvp: pvp::PvpState,
 }
 
 impl ZoneWorld {
@@ -774,6 +810,7 @@ impl ZoneWorld {
             rng_combat: Pcg32::new(cfg.seed, stream::COMBAT),
             rng_spawn: Pcg32::new(cfg.seed, stream::SPAWN),
             spawner,
+            spots: Spots::new(),
             drops: loot::Drops::new(),
             goods: vec![vendors::Goods::new(); na],
             ops: vendors::Ops::new(),
@@ -785,8 +822,10 @@ impl ZoneWorld {
             unix_ms: 0,
             skills,
             trade: trade::TradeState::new(na),
+            crafting: CraftState::new(na),
             quests: quests::Quests::new(db, &cfg, na),
             zones: zones::ZonesState::new(na),
+            pvp: pvp::PvpState::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -817,6 +856,7 @@ impl ZoneWorld {
         a.count += 1;
         progression::reset(self, slot);
         vendors::reset(self, slot);
+        self.crafting.reset(slot);
         combat::recompile(self, slot, true);
         respawn::fill_up(self, slot);
         discover::reset(self, slot);
@@ -824,6 +864,7 @@ impl ZoneWorld {
         skills::join(self, slot);
         quests::reset(self, slot);
         zones::reset(self, slot);
+        pvp::reset(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -869,6 +910,42 @@ impl ZoneWorld {
         progression::state(self, slot)
     }
 
+    /// Restores the crafting unlocks and codex of a joined avatar (§4.3, P19).
+    pub fn set_craft_progress(&mut self, slot: u16, p: &CraftProgress) {
+        crafting::set_progress(self, slot, p);
+    }
+
+    /// The crafting unlocks and codex of avatar `slot`.
+    #[inline]
+    pub fn craft_progress(&self, slot: u16) -> Option<&CraftProgress> {
+        crafting::progress(self, slot)
+    }
+
+    /// Drains buffered crafting ledger entries for avatar `slot` into `out`.
+    pub fn drain_craft_ledger(&mut self, slot: u16, out: &mut [CraftLedgerEntry]) -> usize {
+        self.crafting.drain_ledger(slot, out)
+    }
+
+    /// Spawns a content NPC at `(x, z)`, returning its `npcs.list` index (`None` when full).
+    pub fn spawn_npc(&mut self, npc: NpcId, x: f32, z: f32) -> Option<u16> {
+        if self.npcs.list.len() >= MAX_NPCS {
+            return None;
+        }
+        let idx = self.npcs.list.len() as u16;
+        self.npcs.list.push(crate::zone::state::NpcSlot {
+            npc: Some(npc),
+            role: 0xFF,
+            site: NONE,
+            x,
+            z,
+            yaw: 0.0,
+            owner: NONE,
+            party: 0,
+            group: NONE,
+        });
+        Some(idx)
+    }
+
     /// Removes avatar `slot` (left the zone or disconnected).
     pub fn leave(&mut self, slot: u16) {
         let i = slot as usize;
@@ -883,6 +960,7 @@ impl ZoneWorld {
         stakes::reset(self, i);
         skills::leave(self, slot);
         quests::forget(self, i);
+        pvp::forget(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -957,6 +1035,44 @@ impl ZoneWorld {
         zones::transfers(self)
     }
 
+    // -- pvp (P27) -----------------------------------------------------------------------
+
+    /// Restores the PK state of avatar `slot` from its save (after [`ZoneWorld::set_quests`],
+    /// which holds the points).
+    pub fn set_pvp(&mut self, slot: u16, restore: &pvp::PvpRestore) {
+        pvp::restore(self, slot, restore);
+    }
+
+    /// The PK state of avatar `slot` (saves: mode, decay, vendettas).
+    #[inline]
+    pub fn pvp(&self, slot: u16) -> Option<&pvp::PvpSlot> {
+        pvp::slot(self, slot)
+    }
+
+    /// The saved `pk_decay_s` of avatar `slot`.
+    #[inline]
+    pub fn pk_decay_s(&self, slot: u16) -> u32 {
+        pvp::decay_s(self, slot as usize)
+    }
+
+    /// The player kills of the last tick (`pk_kills` rows).
+    #[inline]
+    pub fn pk_kills(&self) -> &[pvp::PkKill] {
+        pvp::kills(self)
+    }
+
+    /// The name colour of avatar `slot` (§15.3).
+    #[inline]
+    pub fn name_colour(&self, slot: u16) -> pvp::NameColour {
+        pvp::name_colour(self, slot)
+    }
+
+    /// Avatar `a` may hurt avatar `b` now (§15.1).
+    #[inline]
+    pub fn can_damage(&self, a: u16, b: u16) -> bool {
+        pvp::can_damage(self, a as usize, b as usize)
+    }
+
     /// Replaces what avatar `slot` found (a save was applied).
     pub fn set_journey(&mut self, slot: u16, journey: &discover::Journey) {
         discover::set_journey(self, slot, journey);
@@ -974,10 +1090,11 @@ impl ZoneWorld {
 
     // -- quests (P15) --------------------------------------------------------------------
 
-    /// Places this world in content zone `zone`: its areas, content NPCs and world events.
-    /// The room calls it once, before the first tick.
+    /// Places this world in content zone `zone`: its areas, content NPCs, world events and
+    /// training spots. The room calls it once, before the first tick.
     pub fn set_zone(&mut self, zone: rb_sim_content::ids::ZoneId) {
         quests::set_zone(self, zone);
+        spots::set_zone(self, zone);
     }
 
     /// Replaces the quest log of avatar `slot` (a save was loaded).
@@ -1097,7 +1214,8 @@ impl ZoneWorld {
                 | ZoneCommandKind::Inventory(_)
                 | ZoneCommandKind::Progress(_)
                 | ZoneCommandKind::Vendor { .. }
-                | ZoneCommandKind::Trade(_) => {}
+                | ZoneCommandKind::Trade(_)
+                | ZoneCommandKind::Craft(_) => {}
                 ZoneCommandKind::Cast(req) => {
                     progression::want_stand(self, i);
                     skills::want_cast(self, i, req);
@@ -1109,11 +1227,12 @@ impl ZoneWorld {
                 ZoneCommandKind::Tonic(tonic) => skills::want_tonic(self, i, tonic),
                 ZoneCommandKind::Quest(op) => quests::latch(self, c.avatar, op),
                 ZoneCommandKind::Travel { zx, zz } => zones::want_travel(self, i, zx, zz),
+                ZoneCommandKind::Pvp(op) => pvp::latch(self, i, op),
             }
         }
     }
 
-    /// Runs one tick (§8.3). Later phases add pvp and zones.
+    /// Runs one tick (§8.3).
     pub fn tick(&mut self) {
         self.events.clear();
         skills::run_actions(self);
@@ -1124,6 +1243,7 @@ impl ZoneWorld {
         skills::run(self);
         combat::run(self);
         status::run(self);
+        pvp::run(self);
         loot::run(self);
         vendors::run(self);
         trade::run(self);
@@ -1142,6 +1262,12 @@ impl ZoneWorld {
     #[inline]
     pub fn content(&self) -> &'static ContentDb {
         self.db
+    }
+
+    /// The training spots of the content zone and the packs they hold.
+    #[inline]
+    pub fn training_spots(&self) -> &[spots::Spot] {
+        self.spots.list()
     }
 
     #[inline]
@@ -1327,8 +1453,11 @@ impl ZoneWorld {
         discover::hash_state(&mut h, self);
         stakes::hash_state(&mut h, self);
         progression::hash_state(&mut h, self);
+        crafting::hash_state(&mut h, self);
         quests::hash_state(&mut h, self);
         zones::hash_state(&mut h, self);
+        spots::hash_state(&mut h, self);
+        pvp::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

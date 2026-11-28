@@ -831,7 +831,6 @@ fn play_chapter_one(class: &str, pick: u8, studio: &str) {
     p.pick = pick;
     for key in chapter_one(class) {
         p.play(&key);
-        println!("done {key} (level {})", p.w.avatars().sheet[p.i()].level);
     }
     assert!(p.flag("first_term_done"), "chapter 1 is not finished");
     assert!(p.flag(studio), "the Mending did not set `{studio}`");

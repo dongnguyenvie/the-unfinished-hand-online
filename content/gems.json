@@ -1,0 +1,267 @@
+[
+  {
+    "id": "vermilion_grain",
+    "kind": "vermilion",
+    "grade": 1,
+    "next": "vermilion_chip",
+    "combine_gold": 100,
+    "color": [210, 68, 52],
+    "weapon": { "stat": "damage", "value": 0.03 },
+    "armor": { "stat": "might", "value": 5 },
+    "jewelry": { "stat": "lifeOnHit", "value": 2 }
+  },
+  {
+    "id": "vermilion_chip",
+    "kind": "vermilion",
+    "grade": 2,
+    "next": "vermilion_flake",
+    "combine_gold": 400,
+    "color": [218, 72, 56],
+    "weapon": { "stat": "damage", "value": 0.05 },
+    "armor": { "stat": "might", "value": 9 },
+    "jewelry": { "stat": "lifeOnHit", "value": 4 }
+  },
+  {
+    "id": "vermilion_flake",
+    "kind": "vermilion",
+    "grade": 3,
+    "next": "vermilion_cake",
+    "combine_gold": 1500,
+    "color": [226, 78, 60],
+    "weapon": { "stat": "damage", "value": 0.08 },
+    "armor": { "stat": "might", "value": 14 },
+    "jewelry": { "stat": "lifeOnHit", "value": 6 }
+  },
+  {
+    "id": "vermilion_cake",
+    "kind": "vermilion",
+    "grade": 4,
+    "next": "vermilion_pan",
+    "combine_gold": 5000,
+    "color": [234, 84, 64],
+    "weapon": { "stat": "damage", "value": 0.11 },
+    "armor": { "stat": "might", "value": 19 },
+    "jewelry": { "stat": "lifeOnHit", "value": 8 }
+  },
+  {
+    "id": "vermilion_pan",
+    "kind": "vermilion",
+    "grade": 5,
+    "color": [244, 92, 70],
+    "weapon": { "stat": "damage", "value": 0.15 },
+    "armor": { "stat": "might", "value": 25 },
+    "jewelry": { "stat": "lifeOnHit", "value": 10 }
+  },
+  {
+    "id": "ultramarine_grain",
+    "kind": "ultramarine",
+    "grade": 1,
+    "next": "ultramarine_chip",
+    "combine_gold": 100,
+    "color": [60, 96, 196],
+    "weapon": { "stat": "mind", "value": 5 },
+    "armor": { "stat": "armor", "value": 15 },
+    "jewelry": { "stat": "resistAll", "value": 0.02 }
+  },
+  {
+    "id": "ultramarine_chip",
+    "kind": "ultramarine",
+    "grade": 2,
+    "next": "ultramarine_flake",
+    "combine_gold": 400,
+    "color": [64, 104, 208],
+    "weapon": { "stat": "mind", "value": 9 },
+    "armor": { "stat": "armor", "value": 28 },
+    "jewelry": { "stat": "resistAll", "value": 0.04 }
+  },
+  {
+    "id": "ultramarine_flake",
+    "kind": "ultramarine",
+    "grade": 3,
+    "next": "ultramarine_cake",
+    "combine_gold": 1500,
+    "color": [70, 114, 220],
+    "weapon": { "stat": "mind", "value": 14 },
+    "armor": { "stat": "armor", "value": 42 },
+    "jewelry": { "stat": "resistAll", "value": 0.06 }
+  },
+  {
+    "id": "ultramarine_cake",
+    "kind": "ultramarine",
+    "grade": 4,
+    "next": "ultramarine_pan",
+    "combine_gold": 5000,
+    "color": [78, 124, 232],
+    "weapon": { "stat": "mind", "value": 19 },
+    "armor": { "stat": "armor", "value": 58 },
+    "jewelry": { "stat": "resistAll", "value": 0.08 }
+  },
+  {
+    "id": "ultramarine_pan",
+    "kind": "ultramarine",
+    "grade": 5,
+    "color": [86, 134, 244],
+    "weapon": { "stat": "mind", "value": 25 },
+    "armor": { "stat": "armor", "value": 75 },
+    "jewelry": { "stat": "resistAll", "value": 0.1 }
+  },
+  {
+    "id": "viridian_grain",
+    "kind": "viridian",
+    "grade": 1,
+    "next": "viridian_chip",
+    "combine_gold": 100,
+    "color": [64, 152, 92],
+    "weapon": { "stat": "grace", "value": 5 },
+    "armor": { "stat": "vigor", "value": 5 },
+    "jewelry": { "stat": "life", "value": 20 }
+  },
+  {
+    "id": "viridian_chip",
+    "kind": "viridian",
+    "grade": 2,
+    "next": "viridian_flake",
+    "combine_gold": 400,
+    "color": [70, 164, 100],
+    "weapon": { "stat": "grace", "value": 9 },
+    "armor": { "stat": "vigor", "value": 9 },
+    "jewelry": { "stat": "life", "value": 36 }
+  },
+  {
+    "id": "viridian_flake",
+    "kind": "viridian",
+    "grade": 3,
+    "next": "viridian_cake",
+    "combine_gold": 1500,
+    "color": [76, 176, 108],
+    "weapon": { "stat": "grace", "value": 14 },
+    "armor": { "stat": "vigor", "value": 14 },
+    "jewelry": { "stat": "life", "value": 54 }
+  },
+  {
+    "id": "viridian_cake",
+    "kind": "viridian",
+    "grade": 4,
+    "next": "viridian_pan",
+    "combine_gold": 5000,
+    "color": [82, 188, 116],
+    "weapon": { "stat": "grace", "value": 19 },
+    "armor": { "stat": "vigor", "value": 19 },
+    "jewelry": { "stat": "life", "value": 76 }
+  },
+  {
+    "id": "viridian_pan",
+    "kind": "viridian",
+    "grade": 5,
+    "color": [90, 202, 126],
+    "weapon": { "stat": "grace", "value": 25 },
+    "armor": { "stat": "vigor", "value": 25 },
+    "jewelry": { "stat": "life", "value": 100 }
+  },
+  {
+    "id": "ochre_grain",
+    "kind": "ochre",
+    "grade": 1,
+    "next": "ochre_chip",
+    "combine_gold": 100,
+    "color": [204, 152, 52],
+    "weapon": { "stat": "lifeOnHit", "value": 3 },
+    "armor": { "stat": "life", "value": 25 },
+    "jewelry": { "stat": "might", "value": 4 }
+  },
+  {
+    "id": "ochre_chip",
+    "kind": "ochre",
+    "grade": 2,
+    "next": "ochre_flake",
+    "combine_gold": 400,
+    "color": [214, 162, 56],
+    "weapon": { "stat": "lifeOnHit", "value": 6 },
+    "armor": { "stat": "life", "value": 45 },
+    "jewelry": { "stat": "might", "value": 8 }
+  },
+  {
+    "id": "ochre_flake",
+    "kind": "ochre",
+    "grade": 3,
+    "next": "ochre_cake",
+    "combine_gold": 1500,
+    "color": [224, 172, 60],
+    "weapon": { "stat": "lifeOnHit", "value": 9 },
+    "armor": { "stat": "life", "value": 70 },
+    "jewelry": { "stat": "might", "value": 12 }
+  },
+  {
+    "id": "ochre_cake",
+    "kind": "ochre",
+    "grade": 4,
+    "next": "ochre_pan",
+    "combine_gold": 5000,
+    "color": [234, 182, 64],
+    "weapon": { "stat": "lifeOnHit", "value": 12 },
+    "armor": { "stat": "life", "value": 95 },
+    "jewelry": { "stat": "might", "value": 16 }
+  },
+  {
+    "id": "ochre_pan",
+    "kind": "ochre",
+    "grade": 5,
+    "color": [244, 194, 70],
+    "weapon": { "stat": "lifeOnHit", "value": 15 },
+    "armor": { "stat": "life", "value": 125 },
+    "jewelry": { "stat": "might", "value": 20 }
+  },
+  {
+    "id": "bone_white_grain",
+    "kind": "bone_white",
+    "grade": 1,
+    "next": "bone_white_chip",
+    "combine_gold": 100,
+    "color": [228, 224, 212],
+    "weapon": { "stat": "resistAll", "value": 0.02 },
+    "armor": { "stat": "resistAll", "value": 0.02 },
+    "jewelry": { "stat": "armor", "value": 20 }
+  },
+  {
+    "id": "bone_white_chip",
+    "kind": "bone_white",
+    "grade": 2,
+    "next": "bone_white_flake",
+    "combine_gold": 400,
+    "color": [234, 230, 218],
+    "weapon": { "stat": "resistAll", "value": 0.04 },
+    "armor": { "stat": "resistAll", "value": 0.04 },
+    "jewelry": { "stat": "armor", "value": 36 }
+  },
+  {
+    "id": "bone_white_flake",
+    "kind": "bone_white",
+    "grade": 3,
+    "next": "bone_white_cake",
+    "combine_gold": 1500,
+    "color": [240, 236, 224],
+    "weapon": { "stat": "resistAll", "value": 0.06 },
+    "armor": { "stat": "resistAll", "value": 0.06 },
+    "jewelry": { "stat": "armor", "value": 54 }
+  },
+  {
+    "id": "bone_white_cake",
+    "kind": "bone_white",
+    "grade": 4,
+    "next": "bone_white_pan",
+    "combine_gold": 5000,
+    "color": [246, 242, 232],
+    "weapon": { "stat": "resistAll", "value": 0.08 },
+    "armor": { "stat": "resistAll", "value": 0.08 },
+    "jewelry": { "stat": "armor", "value": 76 }
+  },
+  {
+    "id": "bone_white_pan",
+    "kind": "bone_white",
+    "grade": 5,
+    "color": [252, 248, 240],
+    "weapon": { "stat": "resistAll", "value": 0.1 },
+    "armor": { "stat": "resistAll", "value": 0.1 },
+    "jewelry": { "stat": "armor", "value": 100 }
+  }
+]

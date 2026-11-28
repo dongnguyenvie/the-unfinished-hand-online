@@ -124,6 +124,7 @@ impl From<CharacterDbRow> for CharacterRow {
                 rest: r.rest.0,
                 bar: r.bar.0,
                 materials: r.materials.0,
+                gems: BTreeMap::new(),
                 potions: u16_of(r.potions),
                 potion_tier: u8_of(r.potion_tier),
                 journey: r.journey.0,
@@ -208,6 +209,8 @@ impl TryFrom<ItemDbRow> for ItemDto {
                 .rare_name
                 .filter(|v| v.len() == 2)
                 .map(|v| [u16_of(v[0]), u16_of(v[1])]),
+            reroll_slot: None,
+            reroll_count: 0,
         })
     }
 }
@@ -780,6 +783,49 @@ impl CharacterStore for PgStore {
              FROM jsonb_to_recordset($1) AS r(killer uuid, victim uuid, zone_key text, \
              lawful boolean, reason smallint, at timestamptz)",
         )
+        .bind(Json(rows))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn put_vendettas(
+        &self,
+        tx: &mut Tx<'_>,
+        hunter: Uuid,
+        live: &[VendettaDto],
+    ) -> Result<(), DbError> {
+        let rows: Vec<Value> = live
+            .iter()
+            .map(|v| {
+                json!({
+                    "id": v.id,
+                    "target": v.target,
+                    "until": ms_time(v.until_unix_ms),
+                })
+            })
+            .collect();
+        sqlx::query(
+            "UPDATE pk_vendettas SET done = true WHERE hunter = $1 AND done = false \
+             AND id NOT IN (SELECT r.id FROM jsonb_to_recordset($2) AS r(id uuid))",
+        )
+        .bind(hunter)
+        .bind(Json(rows.clone()))
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO pk_vendettas (id, hunter, target, until) \
+             SELECT r.id, $1, r.target, r.until \
+             FROM jsonb_to_recordset($2) AS r(id uuid, target uuid, until timestamptz) \
+             ON CONFLICT (id) DO UPDATE SET until = EXCLUDED.until \
+             WHERE pk_vendettas.hunter = EXCLUDED.hunter",
+        )
+        .bind(hunter)
         .bind(Json(rows))
         .execute(tx.executor())
         .await

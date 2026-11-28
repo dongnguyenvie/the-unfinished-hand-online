@@ -1,0 +1,887 @@
+// MMO zone session: wires P10 Engine zone mode (ZoneSim in worker/inline) to PencilView and the pencil HUD.
+// Zero per-frame allocation in `onFrame` and `PencilRendererAdapter.draw`.
+import { C, Meta, Pose, ZoneMeta, content } from '@repo/contract';
+import {
+  NetState,
+  ZONE_EVENT_WORDS,
+  ZONE_OWNER,
+  createEngine,
+  type Engine,
+  type EngineFatal,
+  type FrameContext,
+  type NetInfo,
+  type RenderStats,
+  type RendererAdapter,
+  type ViewRect,
+  type ZoneAction,
+  type ZoneTransferInfo,
+} from '@repo/engine';
+import {
+  CLASS_LOOKS,
+  CREATURES,
+  FX_COLORS,
+  HAIRS,
+  NPC_LOOKS,
+  PENCIL_GAME,
+  TUNICS,
+  hourName,
+  makeEntity,
+  type PencilEntity,
+  type PencilScene,
+  type PencilView,
+  type Vec3,
+} from '@repo/renderer-three/pencil';
+
+import { t } from '../../shared/i18n';
+import type { ContentText } from '../../shared/i18n/content-text';
+import { ZONE_MODE_HZ } from '../match/lobby';
+import { ticketBytes } from '../match/match-api';
+import { hud, quant, showToast, type SlotDef } from '../world/hud-store';
+import { ELEMENT_PENCIL, glyph } from '../world/icons';
+import { HOUR_TEXT } from '../world/names';
+import { Plates } from '../world/plates';
+import { refusedLine, type ZoneTicket } from './zone-travel';
+
+const TAU = Math.PI * 2;
+const HOLD_EVERY = 0.14;
+const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, KeyR: 4, KeyF: 5 };
+
+/** `ZEntity.flags` bits (rb_sim_netcode::zone::zflags). */
+const ZFLAG_DEAD = 1 << 0;
+const ZFLAG_ELITE = 1 << 3;
+const ZFLAG_BOSS = 1 << 4;
+
+/** `ZoneEventKind` codes (rb_sim_world::zone::ZoneEventKind). */
+const ZEV_DAMAGE = 1;
+const ZEV_MISS = 2;
+const ZEV_XP = 5;
+const ZEV_LEVEL_UP = 6;
+const ZEV_AVATAR_DIED = 7;
+const ZEV_AVATAR_RESPAWNED = 8;
+const ZEV_TRANSFER_REFUSED = 30;
+const ZEV_SKILL_CAST = 32;
+const ZEV_EVADE = 33;
+const ZEV_TONIC = 34;
+const ZEV_BLAST = 35;
+const ZEV_CHAIN = 36;
+
+/** `event_flags` bits. */
+const EFLAG_CRIT = 1 << 2;
+const EFLAG_QUIET = 1 << 5;
+
+/** Element colors for missiles and FX (physical, fire, frost, storm, poison, shadow). */
+const ELEM_COLORS: readonly Vec3[] = [
+  FX_COLORS.WHITE,
+  FX_COLORS.FLAME,
+  FX_COLORS.FROST,
+  FX_COLORS.SKY,
+  FX_COLORS.POISON,
+  FX_COLORS.VIOLET,
+];
+
+const LOOK_RGB = new Map<string, Vec3>();
+for (const p of TUNICS) LOOK_RGB.set(`tunic_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
+for (const p of HAIRS) LOOK_RGB.set(`hair_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
+LOOK_RGB.set('tunic_brick', [214 / 255, 70 / 255, 52 / 255]);
+LOOK_RGB.set('hair_straw', [226 / 255, 188 / 255, 130 / 255]);
+
+const NPC_ROLES = ['alchemist', 'warden', 'smith', 'stash', 'tinker', 'sage'] as const;
+const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
+const f32Scratch = new Float32Array(1);
+const u32Scratch = new Uint32Array(f32Scratch.buffer);
+
+function bitsToF32(bits: number): number {
+  u32Scratch[0] = bits >>> 0;
+  return f32Scratch[0] as number;
+}
+
+function damp(a: number, b: number, rate: number, dt: number): number {
+  return a + (b - a) * (1 - Math.exp(-rate * dt));
+}
+
+function dampAngle(a: number, b: number, rate: number, dt: number): number {
+  let d = (b - a) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return a + d * (1 - Math.exp(-rate * dt));
+}
+
+function classKitGear(kit: number): number {
+  if (kit === 0) return 1; // shield
+  if (kit === 2) return 2; // two-handed staff/blade
+  if (kit === 3) return 4; // daggers
+  return 0;
+}
+
+/** Wraps `PencilView` as an `@repo/engine` `RendererAdapter`. */
+class PencilRendererAdapter implements RendererAdapter {
+  private readonly view: PencilView;
+  private readonly scene: PencilScene;
+  private dtSec = 1 / 60;
+
+  constructor(view: PencilView, scene: PencilScene) {
+    this.view = view;
+    this.scene = scene;
+  }
+
+  setFrameDt(dtSec: number): void {
+    this.dtSec = dtSec;
+  }
+
+  async init(): Promise<void> {}
+
+  applyStatic(): void {}
+
+  draw(): void {
+    this.view.render(this.scene, this.dtSec);
+  }
+
+  resize(w: number, h: number, dpr: number): void {
+    this.view.resize(w, h, dpr);
+  }
+
+  setCamera(): void {}
+
+  viewRect(out: ViewRect): void {
+    const p = this.scene.player;
+    out.cx = p.x;
+    out.cy = -p.z;
+    out.halfW = 54;
+    out.halfH = 54;
+  }
+
+  screenToWorld(sx: number, sy: number, out: Float32Array): boolean {
+    const hit = this.view.pickGround(sx, sy);
+    if (!hit) return false;
+    out[0] = hit.x;
+    out[1] = -hit.z;
+    return true;
+  }
+
+  stats(out: RenderStats): void {
+    out.drawCalls = 0;
+    out.triangles = 0;
+    out.uploadMs = 0;
+    out.backend = 'webgl2';
+  }
+
+  dispose(): void {}
+}
+
+export interface MmoZoneOptions {
+  canvas: HTMLCanvasElement;
+  view: PencilView;
+  plates: Plates;
+  content: ContentText;
+  ticket: ZoneTicket;
+  heroName: string;
+  heroClass: string;
+  onDeadChange(dead: boolean): void;
+  onTransfer(tr: ZoneTransferInfo): void;
+  onToggleMenu(): void;
+  onFatal(err: EngineFatal): void;
+}
+
+export interface MmoZoneHandle {
+  respawn(): void;
+  useSlot(i: number): void;
+  layout(): void;
+  dispose(): void;
+  probe(): object;
+}
+
+export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
+  const { canvas, view, plates, content: contentText, ticket } = opts;
+  const slots: (PencilEntity | null)[] = new Array(2240).fill(null);
+  const slotGen = new Int16Array(2240).fill(-1);
+  const infoReqGen = new Int16Array(2240).fill(-1);
+  const slotNames: string[] = new Array(2240).fill('');
+  const slotValues = new Uint32Array(2240);
+  const activeEntities: PencilEntity[] = [];
+  const entityToSlot = new Map<PencilEntity, number>();
+
+  const ownFallback = makeEntity('player', 'humanoid');
+  const scene: PencilScene = {
+    entities: activeEntities,
+    player: ownFallback,
+    target: null,
+    hour: PENCIL_GAME.START_HOUR,
+    time: 0,
+    hurt: 0,
+    fade: 0,
+    paused: false,
+  };
+
+  let fadeGoal = 1;
+  let ownId = 0;
+  let targetSlot = -1;
+  let targetGen = 0;
+  let dead = false;
+  let currentTick = 0;
+  let serverTickHz: number = ZONE_MODE_HZ[ticket.zone.key] ?? 20;
+  let netState: NetInfo['state'] = NetState.Idle;
+  let netClose = 0;
+  let transferHandled = false;
+  const barSkills = new Int32Array(6).fill(-1);
+  const barReady = new Uint32Array(6);
+  const barMaxCd = new Float32Array([0.4, 4, 6, 8, 1.2, 1.2]);
+  const firedUntil = new Float32Array(6);
+  let lastSlotsBuilt = '';
+  const decoder = new TextDecoder();
+  const nameBytes = new Uint8Array(24);
+  const plateActors: never[] = [];
+
+  const adapter = new PencilRendererAdapter(view, scene);
+  const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
+  const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
+
+  let engine: Engine | null = null;
+
+  const ensureSlotEntity = (slot: number, kind: number, archDef: number): PencilEntity => {
+    let e = slots[slot];
+    let pKind: PencilEntity['kind'] = 'monster';
+    let archetype = 'sproutling';
+    if (kind === 6) {
+      pKind = 'player';
+      archetype = 'humanoid';
+    } else if (kind === 8) {
+      pKind = 'npc';
+      archetype = 'humanoid';
+    } else if (kind === 9) {
+      pKind = 'drop';
+      archetype = 'drop';
+    } else if (kind === 10 || kind === 11) {
+      pKind = 'missile';
+      archetype = 'arrow';
+    } else {
+      const mKey = content.MONSTER_KEYS[archDef] ?? 'sproutling';
+      archetype = CREATURES[mKey] ? mKey : 'sproutling';
+    }
+    if (!e || e.kind !== pKind || e.archetype !== archetype) {
+      e = makeEntity(pKind, archetype);
+      slots[slot] = e;
+      entityToSlot.set(e, slot);
+    }
+    return e;
+  };
+
+  const applyLookAndColors = (e: PencilEntity, kind: number, def: number, rank: number, look: number): void => {
+    if (kind === 6) {
+      const clsKey = content.CLASS_KEYS[def] ?? 'warden';
+      const cl = CLASS_LOOKS[clsKey] ?? CLASS_LOOKS.warden!;
+      e.extra = cl.kit;
+      e.gear = classKitGear(cl.kit);
+      const tunicKey = content.LOOK_KEYS[look & 0xffff] ?? '';
+      const hairKey = content.LOOK_KEYS[(look >>> 16) & 0xffff] ?? '';
+      const tunicRgb = LOOK_RGB.get(tunicKey) ?? cl.pencils[0];
+      const hairRgb = LOOK_RGB.get(hairKey) ?? cl.pencils[2];
+      e.colors[0] = tunicRgb;
+      e.colors[1] = cl.pencils[1];
+      e.colors[2] = hairRgb;
+      e.scale = 1;
+      e.height = 1.4;
+      e.radius = 0.36;
+    } else if (kind === 7) {
+      const mKey = content.MONSTER_KEYS[def] ?? 'sproutling';
+      const cr = CREATURES[mKey] ?? CREATURES.sproutling!;
+      e.colors = cr.pencils;
+      e.scale = cr.scale * (rank === 2 ? 1.55 : rank === 1 ? 1.28 : 1);
+      e.height = cr.height;
+      e.radius = cr.radius;
+      e.glow = cr.glow;
+      e.rank = rank;
+    } else if (kind === 8) {
+      const role = NPC_ROLES[rank % NPC_ROLES.length] ?? 'warden';
+      const nl = NPC_LOOKS[role] ?? NPC_LOOKS.warden!;
+      e.extra = nl.extra;
+      e.colors = nl.pencils;
+      e.scale = 1;
+      e.height = 1.4;
+      e.radius = 0.4;
+    } else if (kind === 10 || kind === 11) {
+      const elemCol = ELEM_COLORS[def % ELEM_COLORS.length] ?? FX_COLORS.WHITE;
+      e.colors[0] = elemCol;
+      e.colors[1] = elemCol;
+      e.colors[2] = elemCol;
+      e.scale = kind === 11 ? 1.5 : 1.1;
+      e.lift = 0.65;
+    }
+  };
+
+  const buildHotbar = (): void => {
+    const key = `${barSkills[0]},${barSkills[1]},${barSkills[2]},${barSkills[3]}`;
+    if (key === lastSlotsBuilt) return;
+    lastSlotsBuilt = key;
+    const defs: SlotDef[] = [];
+    for (let i = 0; i < 4; i++) {
+      const sid = barSkills[i] ?? -1;
+      if (sid >= 0 && sid < content.SKILL_KEYS.length) {
+        const sk = content.SKILL_KEYS[sid]!;
+        const title = contentText[`skill.${sk}.name`] ?? sk;
+        defs.push({
+          key: SLOT_KEY_LABELS[i] ?? String(i + 1),
+          title,
+          icon: glyph(i === 1 ? 'cleave' : i === 2 ? 'shield' : i === 3 ? 'charge' : 'slash', ELEMENT_PENCIL.physical),
+          locked: false,
+        });
+      } else {
+        defs.push({
+          key: SLOT_KEY_LABELS[i] ?? String(i + 1),
+          title: t('demo.toast.notLearned'),
+          icon: glyph('slash', ELEMENT_PENCIL.physical),
+          locked: true,
+        });
+      }
+    }
+    defs.push({
+      key: 'R',
+      title: t('mmo.slot.healTonic'),
+      icon: glyph('flask', '#c63e3a'),
+      locked: false,
+    });
+    defs.push({
+      key: 'F',
+      title: t('mmo.slot.manaTonic'),
+      icon: glyph('flask', '#4f86b4'),
+      locked: false,
+    });
+    hud.slots.value = defs;
+  };
+
+  const onZoneOwner = (w: Uint32Array): void => {
+    currentTick = w[ZONE_OWNER.TICK] ?? 0;
+    const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
+    const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
+    const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
+    const maxRes = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_RESOURCE_F] ?? 1)));
+    const gold = w[ZONE_OWNER.GOLD] ?? 0;
+    const xp = w[ZONE_OWNER.XP] ?? 0;
+    const level = Math.max(1, w[ZONE_OWNER.LEVEL] ?? 1);
+    const potions = w[ZONE_OWNER.POTIONS] ?? 0;
+
+    hud.hp.value = hp;
+    hud.maxHp.value = maxHp;
+    hud.mana.value = res;
+    hud.maxMana.value = maxRes;
+    hud.gold.value = gold;
+    hud.level.value = level;
+    hud.xp.value = quant((xp % Math.max(1, level * 100)) / Math.max(1, level * 100), 0.01);
+    hud.low.value = hp > 0 && hp < maxHp * 0.3;
+    (hud.count[4] as (typeof hud.count)[number]).value = potions;
+    (hud.count[5] as (typeof hud.count)[number]).value = potions;
+
+    for (let i = 0; i < 4; i++) {
+      const sk = w[ZONE_OWNER.BAR + i * 2] ?? 0xffff;
+      barSkills[i] = sk === 0xffff ? -1 : sk;
+      barReady[i] = w[ZONE_OWNER.BAR + i * 2 + 1] ?? 0;
+    }
+    barReady[4] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
+    barReady[5] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
+    buildHotbar();
+  };
+
+  const onZoneEvents = (words: Uint32Array, count: number): void => {
+    for (let i = 0; i < count; i++) {
+      const at = i * ZONE_EVENT_WORDS;
+      const head = words[at] ?? 0;
+      const kind = head & 0xff;
+      const flags = (head >>> 8) & 0xff;
+      const actors = words[at + 1] ?? 0;
+      const actor = actors & 0xffff;
+      const other = (actors >>> 16) & 0xffff;
+      const x = bitsToF32(words[at + 2] ?? 0);
+      const z = bitsToF32(words[at + 3] ?? 0);
+      const a = bitsToF32(words[at + 4] ?? 0);
+      const b = bitsToF32(words[at + 5] ?? 0);
+      const value = words[at + 6] ?? 0;
+      const y = view.world.surface(x, z) + 1.1;
+
+      if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
+        const crit = (flags & EFLAG_CRIT) !== 0;
+        const hurt = other === ownId;
+        plates.float(null, x, y, z, String(value), hurt ? 'hurt' : crit ? 'crit' : '');
+        const ent = slots[other];
+        if (ent) ent.flash = 1;
+        view.fx.hit(x, y - 0.3, z, hurt ? FX_COLORS.RED : FX_COLORS.GOLD, crit);
+      } else if (kind === ZEV_MISS) {
+        plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
+      } else if (kind === ZEV_XP && actor === ownId) {
+        plates.float(null, x, y + 0.3, z, t('demo.float.xp', { xp: value }), 'xp');
+      } else if (kind === ZEV_LEVEL_UP && actor === ownId) {
+        showToast(t('demo.toast.level', { level: value }), t('demo.toast.stronger'), 3.5);
+        view.fx.spawn('ring', x, y - 0.8, z, { size: 2.2, life: 0.45, color: FX_COLORS.GOLD, ground: true });
+      } else if (kind === ZEV_AVATAR_DIED && actor === ownId) {
+        if (!dead) {
+          dead = true;
+          scene.paused = true;
+          opts.onDeadChange(true);
+        }
+      } else if (kind === ZEV_AVATAR_RESPAWNED && actor === ownId) {
+        if (dead) {
+          dead = false;
+          scene.paused = false;
+          opts.onDeadChange(false);
+        }
+        scene.fade = 0.2;
+        fadeGoal = 1;
+      } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
+        showToast(refusedLine(flags, value), '', 3.5);
+      } else if (kind === ZEV_EVADE) {
+        view.fx.dust(x, y - 0.9, z, 5);
+      } else if (kind === ZEV_SKILL_CAST) {
+        view.fx.sparkle(x, y - 0.3, z, FX_COLORS.FLAME, 4);
+      } else if (kind === ZEV_BLAST) {
+        const col = ELEM_COLORS[value % ELEM_COLORS.length] ?? FX_COLORS.FLAME;
+        view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
+      } else if (kind === ZEV_CHAIN) {
+        view.fx.sparkle((x + a) * 0.5, y - 0.4, (z + b) * 0.5, FX_COLORS.SKY, 5);
+      } else if (kind === ZEV_TONIC) {
+        const ent = slots[actor];
+        if (ent) view.fx.heal(ent, value === 0 ? FX_COLORS.LEAFY : FX_COLORS.SKY);
+      }
+    }
+  };
+
+  const onZoneInfo = (id: number, w: Uint32Array): void => {
+    slotValues[id] = w[5] ?? 0;
+    const len = Math.min(24, w[7] ?? 0);
+    for (let i = 0; i < len; i++) {
+      const word = w[8 + (i >>> 2)] ?? 0;
+      nameBytes[i] = (word >>> ((i & 3) * 8)) & 0xff;
+    }
+    slotNames[id] = len > 0 ? decoder.decode(nameBytes.subarray(0, len)) : '';
+  };
+
+  const sendAction = (action: ZoneAction): void => {
+    engine?.sendZoneAction(action);
+  };
+
+  const useSlot = (i: number): void => {
+    if (dead || !engine) return;
+    firedUntil[i] = scene.time + 0.12;
+    if (i === 4 || i === 5) {
+      sendAction({ kind: 'potion', tonic: i === 4 ? 0 : 1 });
+      return;
+    }
+    const p = scene.player;
+    const hasTgt = targetSlot >= 0;
+    const tgt = hasTgt ? slots[targetSlot] : null;
+    const tx = tgt ? tgt.x : p.x - Math.sin(p.yaw) * 4;
+    const tz = tgt ? tgt.z : p.z + Math.cos(p.yaw) * 4;
+    sendAction({
+      kind: 'cast',
+      slot: i,
+      target: hasTgt ? targetSlot : 0xffff,
+      generation: hasTgt ? targetGen : 0,
+      hasPoint: true,
+      x: tx,
+      z: tz,
+    });
+  };
+
+  // Input state (zero per-frame allocation)
+  const held = { w: false, a: false, s: false, d: false, up: false, down: false, left: false, right: false };
+  let dragX = 0;
+  let dragY = 0;
+  let wheel = 0;
+  let leftDown = false;
+  let rightDown = false;
+  let holdT = 0;
+  let mx = 0.5;
+  let my = 0.5;
+
+  const normPointer = (e: PointerEvent): void => {
+    const r = canvas.getBoundingClientRect();
+    mx = (e.clientX - r.left) / Math.max(1, r.width);
+    my = (e.clientY - r.top) / Math.max(1, r.height);
+  };
+
+  const handleClick = (repeatHold: boolean): void => {
+    if (dead) return;
+    if (!repeatHold) {
+      const picked = view.pickEntity(mx, my, activeEntities, scene.player);
+      if (picked) {
+        const s = entityToSlot.get(picked) ?? -1;
+        if (s >= 0) {
+          const gen = Math.max(0, slotGen[s] ?? 0);
+          if (picked.kind === 'drop') {
+            sendAction({ kind: 'pickUp', drop: slotValues[s] ?? 0 });
+            return;
+          }
+          if (picked.kind === 'npc') {
+            sendAction({ kind: 'interact', entity: s });
+            return;
+          }
+          targetSlot = s;
+          targetGen = gen;
+          scene.target = picked;
+          sendAction({ kind: 'target', entity: s, generation: gen, pursue: true });
+          return;
+        }
+      }
+    }
+    const ground = view.pickGround(mx, my);
+    if (ground) {
+      if (!repeatHold) view.fx.click(ground.x, ground.y, ground.z);
+      sendAction({ kind: 'moveTo', x: ground.x, z: ground.z });
+    }
+  };
+
+  const onDown = (e: PointerEvent): void => {
+    normPointer(e);
+    if (e.button === 0) {
+      leftDown = true;
+      holdT = HOLD_EVERY * 2;
+      handleClick(false);
+    } else if (e.button === 2) {
+      rightDown = true;
+    }
+    canvas.setPointerCapture(e.pointerId);
+  };
+
+  const onUp = (e: PointerEvent): void => {
+    if (e.button === 0) leftDown = false;
+    else if (e.button === 2) rightDown = false;
+    if (!leftDown && !rightDown && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+  };
+
+  const onMove = (e: PointerEvent): void => {
+    if (rightDown) {
+      dragX += e.movementX;
+      dragY += e.movementY;
+    }
+    normPointer(e);
+  };
+
+  const onWheel = (e: WheelEvent): void => {
+    e.preventDefault();
+    wheel += e.deltaY;
+  };
+
+  const setKey = (code: string, on: boolean): boolean => {
+    switch (code) {
+      case 'KeyW':
+        held.w = on;
+        return true;
+      case 'KeyA':
+        held.a = on;
+        return true;
+      case 'KeyS':
+        held.s = on;
+        return true;
+      case 'KeyD':
+        held.d = on;
+        return true;
+      case 'ArrowUp':
+        held.up = on;
+        return true;
+      case 'ArrowDown':
+        held.down = on;
+        return true;
+      case 'ArrowLeft':
+        held.left = on;
+        return true;
+      case 'ArrowRight':
+        held.right = on;
+        return true;
+    }
+    return false;
+  };
+
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (setKey(e.code, true)) {
+      e.preventDefault();
+      return;
+    }
+    if (e.repeat) return;
+    const slot = SLOT_KEYS[e.code];
+    if (slot !== undefined) {
+      useSlot(slot);
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      if (!dead) {
+        const p = scene.player;
+        sendAction({ kind: 'evade', dirX: -Math.sin(p.yaw), dirZ: Math.cos(p.yaw) });
+      }
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      opts.onToggleMenu();
+    }
+  };
+
+  const onKeyUp = (e: KeyboardEvent): void => {
+    setKey(e.code, false);
+  };
+
+  const onContextMenu = (e: Event): void => e.preventDefault();
+
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+  canvas.addEventListener('contextmenu', onContextMenu);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
+  hud.name.value = opts.heroName;
+  hud.place.value = ticket.zone.name;
+  buildHotbar();
+
+  const onFrame = (ctx: FrameContext): void => {
+    const dt = Math.min(0.1, Math.max(0.001, ctx.frameMs / 1000));
+    adapter.setFrameDt(dt);
+    scene.time += dt;
+    scene.hour = (scene.hour + (dt * 24) / PENCIL_GAME.DAY_SECONDS) % 24;
+    scene.fade = damp(scene.fade, fadeGoal, 3.5, dt);
+    scene.hurt = Math.max(hud.low.value ? 0.25 : 0, scene.hurt - dt * 2.2);
+
+    if (dragX || dragY) {
+      view.camera.rotate(-dragX * 0.006, dragY * 0.005);
+      dragX = 0;
+      dragY = 0;
+    }
+    if (wheel) {
+      view.camera.zoom(wheel > 0 ? 1.12 : 0.89);
+      wheel = 0;
+    }
+    if (leftDown) {
+      holdT -= dt;
+      if (holdT <= 0) {
+        holdT = HOLD_EVERY;
+        handleClick(true);
+      }
+    }
+
+    // Replicate FrameView -> PencilEntity[] (zero per-frame allocation).
+    const { prev, curr, alpha } = ctx.pair;
+    const zCurr = curr.zone;
+    activeEntities.length = 0;
+    let ownEntity = scene.player;
+    const cap = curr.instanceCap;
+    for (let slot = 0; slot < cap; slot++) {
+      const mAt = slot * Meta.WORDS;
+      const flagsCurr = curr.meta[mAt + Meta.FLAGS] as number;
+      if ((flagsCurr & C.META_VISIBLE) === 0 && slot !== ownId) continue;
+      const flagsPrev = prev.meta[mAt + Meta.FLAGS] as number;
+      const gen = flagsCurr >>> C.META_GEN_SHIFT;
+      const same = flagsPrev >>> C.META_GEN_SHIFT === gen && (flagsCurr & C.META_TELEPORT) === 0;
+      const a = same ? alpha : 1;
+
+      const pAt = slot * Pose.WORDS;
+      const px = prev.pose[pAt + Pose.X] as number;
+      const py = prev.pose[pAt + Pose.Y] as number;
+      const pz = prev.pose[pAt + Pose.Z] as number;
+      const pr = prev.pose[pAt + Pose.ROT] as number;
+      const cx = curr.pose[pAt + Pose.X] as number;
+      const cy = curr.pose[pAt + Pose.Y] as number;
+      const cz = curr.pose[pAt + Pose.Z] as number;
+      const cr = curr.pose[pAt + Pose.ROT] as number;
+
+      const x = px + (cx - px) * a;
+      const z = -(py + (cy - py) * a);
+      const y = pz + (cz - pz) * a;
+      const yaw = dampAngle(-pr - Math.PI * 0.5, -cr - Math.PI * 0.5, 24, dt);
+
+      const kind = curr.meta[mAt + Meta.KIND] as number;
+      let archDef = 0;
+      let level = 1;
+      let rank = 0;
+      let look = 0;
+      let actionId = 0;
+      let actionT = 0;
+      let hpFrac = 1;
+      let zflags = 0;
+      if (zCurr) {
+        const zAt = slot * ZoneMeta.WORDS;
+        const arch = zCurr[zAt + ZoneMeta.ARCHETYPE] as number;
+        archDef = arch & 0xffff;
+        level = (arch >>> 16) & 0xff;
+        rank = (arch >>> 24) & 0xff;
+        look = zCurr[zAt + ZoneMeta.LOOK] as number;
+        const act = zCurr[zAt + ZoneMeta.ACTION] as number;
+        actionId = act & 0xff;
+        actionT = ((act >>> 8) & 0xff) / 255;
+        const st = zCurr[zAt + ZoneMeta.STATE] as number;
+        hpFrac = (st & 0xff) / 255;
+        zflags = (st >>> 16) & 0xffff;
+      }
+
+      const e = ensureSlotEntity(slot, kind, archDef);
+      if (slotGen[slot] !== gen) {
+        slotGen[slot] = gen;
+        applyLookAndColors(e, kind, archDef, rank, look);
+        e.x = x;
+        e.y = y;
+        e.z = z;
+        e.yaw = yaw;
+        e.grow = 1;
+        e.flash = 0;
+      }
+      if (infoReqGen[slot] !== gen && (kind === 6 || kind === 7 || kind === 8 || kind === 9)) {
+        infoReqGen[slot] = gen;
+        sendAction({ kind: 'info', id: slot });
+      }
+
+      const distMoved = Math.hypot(x - e.x, z - e.z);
+      e.x = x;
+      e.y = y;
+      e.z = z;
+      e.yaw = yaw;
+      const speed = distMoved / dt;
+      e.move = damp(e.move, speed > 0.25 ? 1 : 0, 12, dt);
+      e.walk += distMoved * 2.2;
+      e.action = actionId;
+      e.actionT = actionT;
+      e.flash = Math.max(0, e.flash - dt * 5);
+      e.dead = (zflags & ZFLAG_DEAD) !== 0;
+      e.ghost = slot === ownId;
+      if (kind === 7) {
+        e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
+      }
+      if (slot === ownId) {
+        ownEntity = e;
+        if (e.dead !== dead) {
+          dead = e.dead;
+          scene.paused = dead;
+          opts.onDeadChange(dead);
+        }
+      }
+      if (slot === targetSlot) {
+        if (e.dead) {
+          targetSlot = -1;
+          scene.target = null;
+        } else {
+          hud.targetName.value = slotNames[slot] || e.archetype;
+          hud.targetLevel.value = level;
+          hud.targetHp.value = quant(hpFrac, 0.001);
+        }
+      }
+      activeEntities.push(e);
+    }
+    scene.player = ownEntity;
+    if (targetSlot < 0) {
+      hud.targetName.value = '';
+      hud.targetLevel.value = 0;
+    }
+
+    // Update HUD clock and cooldowns (zero allocation).
+    const hName = hourName(scene.hour);
+    hud.clock.value = HOUR_TEXT[hName] ?? hName;
+    for (let i = 0; i < 6; i++) {
+      const readyTick = barReady[i] ?? 0;
+      const leftSec = readyTick > currentTick ? (readyTick - currentTick) / serverTickHz : 0;
+      const maxCd = barMaxCd[i] ?? 1;
+      (hud.cool[i] as (typeof hud.cool)[number]).value =
+        maxCd > 0 && leftSec > 0 ? quant(Math.min(1, leftSec / maxCd), 0.02) : 0;
+      (hud.fired[i] as (typeof hud.fired)[number]).value = scene.time < (firedUntil[i] ?? 0);
+    }
+
+    // Write camera-relative WASD input into engine.input.
+    const f = (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0);
+    const r = (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
+    const st = engine!.input.state;
+    if (!dead && (f !== 0 || r !== 0)) {
+      const cyaw = view.camera.yaw;
+      const wx = -f * Math.sin(cyaw) + r * Math.cos(cyaw);
+      const wz = -f * Math.cos(cyaw) - r * Math.sin(cyaw);
+      const len = Math.hypot(wx, wz) || 1;
+      st.moveX = wx / len;
+      st.moveY = -wz / len;
+    } else {
+      st.moveX = 0;
+      st.moveY = 0;
+    }
+    engine!.input.sample(
+      ownEntity.x - Math.sin(ownEntity.yaw) * 4,
+      -(ownEntity.z + Math.cos(ownEntity.yaw) * 4),
+      ownEntity.x,
+      -ownEntity.z,
+    );
+    engine!.setCullRect(ownEntity.x, -ownEntity.z, 64, 64);
+    plates.update(dt, plateActors, ownEntity.x, ownEntity.z, null);
+  };
+
+  engine = await createEngine({
+    canvas,
+    renderer: adapter,
+    rendererOptions: { dpr: window.devicePixelRatio, antialias: true, debug: false },
+    sim: {
+      seed: 0,
+      tickHz,
+      decoCount: 0,
+      botMask: 0,
+      net: { url: ticket.serverUrl, ticket: ticketBytes(ticket.ticket), zone: true },
+    },
+    onFrame,
+    onFatal: opts.onFatal,
+    onNet: (info) => {
+      netState = info.state;
+      netClose = info.wsClose;
+      if (info.zone) {
+        ownId = info.zone.ownId;
+        serverTickHz = info.zone.tickHz || tickHz;
+      }
+      if (info.transfer && !transferHandled) {
+        transferHandled = true;
+        fadeGoal = 0;
+        opts.onTransfer(info.transfer);
+      }
+    },
+    onZone: {
+      onOwner: onZoneOwner,
+      onEvents: onZoneEvents,
+      onInfo: onZoneInfo,
+    },
+  });
+
+  const layout = (): void => {
+    view.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio);
+    const ring = document.getElementById('map-ring');
+    if (!ring) {
+      view.setMapRect(0, 0, 0, 0);
+      return;
+    }
+    const r = ring.getBoundingClientRect();
+    const c = canvas.getBoundingClientRect();
+    const shown = hud.screen.value === 'game' && r.width > 0;
+    view.setMapRect(r.left - c.left + r.width / 2, r.top - c.top + r.height / 2, shown ? r.width / 2 - 3 : 0, r.width);
+  };
+  const observer = new ResizeObserver(layout);
+  observer.observe(canvas);
+  window.addEventListener('resize', layout);
+  layout();
+  engine.start();
+
+  return {
+    respawn: () => sendAction({ kind: 'respawn' }),
+    useSlot,
+    layout,
+    dispose: () => {
+      observer.disconnect();
+      window.removeEventListener('resize', layout);
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      engine?.dispose();
+    },
+    probe: () => ({
+      tier: engine?.tier ?? '',
+      netState,
+      netClose,
+      ownId,
+      tick: currentTick,
+      x: scene.player.x,
+      y: scene.player.y,
+      z: scene.player.z,
+      entities: activeEntities.length,
+      dead,
+    }),
+  };
+}

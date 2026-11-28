@@ -90,7 +90,11 @@ let pool: PoolPipeline | null = null;
 let simRunner: SimRunner | null = null;
 
 async function init(msg: Extract<ToWorker, { t: 'init' }>): Promise<void> {
-  const runner = await SimRunner.create(msg, (info) => scope.postMessage({ t: 'net', info }));
+  const runner = await SimRunner.create(msg, (info) => scope.postMessage({ t: 'net', info }), {
+    onOwner: (words) => scope.postMessage({ t: 'zone-owner', words }),
+    onEvents: (words, count) => scope.postMessage({ t: 'zone-events', words, count }),
+    onInfo: (id, words) => scope.postMessage({ t: 'zone-info', id, words }),
+  });
   simRunner = runner;
   const m = runner.module;
   const contract = { version: m.contractVersion(), lo: m.fingerprintLo(), hi: m.fingerprintHi() };
@@ -148,6 +152,9 @@ scope.onmessage = (e: MessageEvent<ToWorker>): void => {
       break;
     case 'net-reconnect':
       simRunner?.netReconnect(msg.url, msg.ticket);
+      break;
+    case 'zone-action':
+      simRunner?.dispatchZoneAction(msg.action);
       break;
     case 'input':
       pool?.pushInput(msg.words, msg.count, msg.cam);

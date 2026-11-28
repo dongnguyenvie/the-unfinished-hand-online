@@ -4,14 +4,16 @@
 //!
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
 //! vendor, trade, progress); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in,
-//! board) and `Interact` on an NPC (a talk); P12 adds `Travel`. `MoveTo`, `Respawn`, `Emote` and
+//! board) and `Interact` on an NPC (a talk); P12 adds `Travel`, P27 `Pvp`. `MoveTo`, `Respawn`, `Emote` and
 //! `Interact` on anything else answer `Unsupported` until their phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
-use rb_sim_content::ids::{MasteryNodeId, QuestId, SkillId};
+use rb_sim_content::ids::{AspectId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::tree::NodeIndex;
+use rb_sim_world::zone::systems::crafting::CraftOp;
+use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
 use rb_sim_world::zone::systems::quests::QuestOp;
 use rb_sim_world::zone::systems::trade::TradeOp;
 use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
@@ -174,6 +176,8 @@ pub enum ActionOp {
     Trade(TradeAction),
     /// Skill tree, stats, bar, mastery, sage, loadouts and meditation (P17, `ProgressOp`).
     Progress(ProgressAction),
+    /// Crafting, upgrading, imprinting, rerolling and socketing (P19, `CraftOp`).
+    Craft(CraftAction),
     /// Talk to an NPC (wire id): its dialogue, `talk` and `deliver` objectives, turn-ins.
     Talk {
         npc: u16,
@@ -208,6 +212,65 @@ pub enum ActionOp {
     Travel {
         zx: i8,
         zz: i8,
+    },
+    /// A PK mode switch, a duel step or a vendetta (P27, `PvpOp`).
+    Pvp(PvpAction),
+}
+
+/// `PvpOp` on the wire: `mode` a `PkMode` index, the others avatar wire ids.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PvpAction {
+    Mode { mode: u8 },
+    Duel { target: u16 },
+    DuelAnswer { from: u16, accept: bool },
+    Vendetta { target: u16 },
+}
+
+/// `CraftOp` on the wire: `npc` is the smith or jeweller's wire id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CraftAction {
+    Salvage {
+        npc: u16,
+        bag: u16,
+    },
+    Craft {
+        npc: u16,
+        recipe: u16,
+        aspect: Option<u16>,
+    },
+    Imprint {
+        npc: u16,
+        bag: u16,
+        aspect: u16,
+    },
+    Reroll {
+        npc: u16,
+        bag: u16,
+        affix: u8,
+    },
+    Upgrade {
+        npc: u16,
+        bag: u16,
+        use_ward: bool,
+    },
+    AddSocket {
+        npc: u16,
+        bag: u16,
+    },
+    SocketGem {
+        npc: u16,
+        bag: u16,
+        socket: u8,
+        gem: u16,
+    },
+    UnsocketGem {
+        npc: u16,
+        bag: u16,
+        socket: u8,
+    },
+    CombineGem {
+        npc: u16,
+        gem: u16,
     },
 }
 
@@ -496,6 +559,73 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 ProgressAction::Meditate { on } => ProgressOp::Meditate { on },
             })
         }
+        ActionOp::Craft(c) => {
+            let npc_idx = |npc: u16| -> Result<u16, ActionCode> {
+                let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
+                if w.npcs()
+                    .list
+                    .get(idx as usize)
+                    .is_none_or(|n| n.npc.is_none())
+                {
+                    return Err(ActionCode::Invalid);
+                }
+                Ok(idx)
+            };
+            ZoneCommandKind::Craft(match c {
+                CraftAction::Salvage { npc, bag } => CraftOp::Salvage {
+                    npc: npc_idx(npc)?,
+                    bag,
+                },
+                CraftAction::Craft {
+                    npc,
+                    recipe,
+                    aspect,
+                } => CraftOp::Craft {
+                    npc: npc_idx(npc)?,
+                    recipe: RecipeId(recipe),
+                    aspect: aspect.map(AspectId),
+                },
+                CraftAction::Imprint { npc, bag, aspect } => CraftOp::Imprint {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    aspect: AspectId(aspect),
+                },
+                CraftAction::Reroll { npc, bag, affix } => CraftOp::Reroll {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    affix,
+                },
+                CraftAction::Upgrade { npc, bag, use_ward } => CraftOp::Upgrade {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    use_ward,
+                },
+                CraftAction::AddSocket { npc, bag } => CraftOp::AddSocket {
+                    npc: npc_idx(npc)?,
+                    bag,
+                },
+                CraftAction::SocketGem {
+                    npc,
+                    bag,
+                    socket,
+                    gem,
+                } => CraftOp::SocketGem {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    socket,
+                    gem: GemId(gem),
+                },
+                CraftAction::UnsocketGem { npc, bag, socket } => CraftOp::UnsocketGem {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    socket,
+                },
+                CraftAction::CombineGem { npc, gem } => CraftOp::CombineGem {
+                    npc: npc_idx(npc)?,
+                    gem: GemId(gem),
+                },
+            })
+        }
         ActionOp::Talk { npc } | ActionOp::Interact { entity: npc }
             if npc.wrapping_sub(NPC_BASE) < MAX_NPC_WIRE =>
         {
@@ -532,6 +662,30 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 return Err(ActionCode::Invalid);
             }
             ZoneCommandKind::Travel { zx, zz }
+        }
+        ActionOp::Pvp(p) => {
+            let avatar = |id: u16| {
+                if id.wrapping_sub(AVATAR_BASE) < MAX_AVATARS as u16 {
+                    Ok(id - AVATAR_BASE)
+                } else {
+                    Err(ActionCode::Invalid)
+                }
+            };
+            ZoneCommandKind::Pvp(match p {
+                PvpAction::Mode { mode } => {
+                    PvpOp::Mode(PkMode::from_u8(mode).ok_or(ActionCode::Invalid)?)
+                }
+                PvpAction::Duel { target } => PvpOp::Duel {
+                    target: avatar(target)?,
+                },
+                PvpAction::DuelAnswer { from, accept } => PvpOp::DuelAnswer {
+                    from: avatar(from)?,
+                    accept,
+                },
+                PvpAction::Vendetta { target } => PvpOp::Vendetta {
+                    target: avatar(target)?,
+                },
+            })
         }
         ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }

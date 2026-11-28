@@ -29,10 +29,11 @@ export class ApiError extends Error {
 }
 
 /** What was being asked of the API, as the message names it. */
-export type ApiOp = 'signIn' | 'matchmaking' | 'zones';
+export type ApiOp = 'signIn' | 'matchmaking' | 'mmo' | 'zones';
 const OP_NAMES: Record<ApiOp, MessageKey> = {
   signIn: 'error.what.signIn',
   matchmaking: 'error.what.matchmaking',
+  mmo: 'error.what.mmo',
   zones: 'error.what.zones',
 };
 

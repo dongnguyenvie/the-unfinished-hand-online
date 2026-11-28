@@ -71,6 +71,13 @@
     "look": "guard"
   },
   {
+    "id": "mottram",
+    "role": "quest_giver",
+    "area": "lockup_desk",
+    "dialogue": "mottram",
+    "look": "guard"
+  },
+  {
     "id": "linnet",
     "role": "quest_giver",
     "area": "practice_yard",

@@ -380,6 +380,9 @@ pub struct JourneyDto {
     /// The last sold items, newest first (§13.5). Their rows left `items` with the sale; a
     /// buy-back writes them again.
     pub buy_back: Vec<ItemDto>,
+    /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
+    #[serde(default)]
+    pub codex: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -480,6 +483,12 @@ pub struct ItemDto {
     /// A rare's two name indices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rare_name: Option<[u16; 2]>,
+    /// Affix slot locked by the first reroll/enchant (§13.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reroll_slot: Option<u8>,
+    /// Number of rerolls performed on this item.
+    #[serde(default)]
+    pub reroll_count: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -559,6 +568,9 @@ pub struct CharacterStateDto {
     /// [`BAR_SIZE`] skill keys or null.
     pub bar: Vec<Option<String>>,
     pub materials: BTreeMap<String, u32>,
+    /// Unsocketed gems (`content/gems.json` key -> count).
+    #[serde(default)]
+    pub gems: BTreeMap<String, u32>,
     pub potions: u16,
     pub potion_tier: u8,
     pub journey: JourneyDto,
@@ -626,10 +638,18 @@ pub enum ZoneKey {
         theme: u8,
         raid: bool,
     },
+    /// The jail (P27, mmo.md §15.5): one zone for the whole world, key `jail`.
+    Jail,
 }
+
+/// Mixed into the world seed for the jail's one layout.
+const JAIL_SEED: u32 = 0x4A41_494C;
 
 impl ZoneKey {
     pub fn parse(key: &str) -> Option<Self> {
+        if key == "jail" {
+            return Some(Self::Jail);
+        }
         let mut it = key.split(':');
         let tag = it.next()?;
         let zx = it.next()?.parse().ok()?;
@@ -648,19 +668,21 @@ impl ZoneKey {
         it.next().is_none().then_some(k)
     }
 
-    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid.
+    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 4 jail.
     pub const fn kind(self) -> u8 {
         match self {
             Self::Overworld { .. } => 0,
             Self::Dungeon { raid: false, .. } => 1,
             Self::Dungeon { raid: true, .. } => 2,
+            Self::Jail => 4,
         }
     }
 
-    /// The overworld zone this key is in or behind.
+    /// The overworld zone this key is in or behind (the jail: Hearthmere's, `ow:0:0`).
     pub const fn overworld(self) -> (i32, i32) {
         match self {
             Self::Overworld { zx, zz } | Self::Dungeon { zx, zz, .. } => (zx, zz),
+            Self::Jail => (0, 0),
         }
     }
 
@@ -676,6 +698,7 @@ impl ZoneKey {
                     .wrapping_add(site as u32);
                 (h ^ (h >> 15)) as i32 & i32::MAX
             }
+            Self::Jail => (world_seed as u32 ^ JAIL_SEED) as i32 & i32::MAX,
         }
     }
 }
@@ -694,6 +717,7 @@ impl std::fmt::Display for ZoneKey {
                 let tag = if raid { "rd" } else { "dg" };
                 write!(f, "{tag}:{zx}:{zz}:{site}:{theme}")
             }
+            Self::Jail => f.write_str("jail"),
         }
     }
 }
@@ -766,6 +790,10 @@ pub struct CharacterSaveDto {
     /// The changes since the previous save, appended to `character_ledger`.
     pub ledger: Vec<LedgerEntryDto>,
     pub pk_kills: Vec<PkKillDto>,
+    /// The character's live vendettas (P27): upserted by id; live rows of the hunter not
+    /// listed are done (the kill, or a save after they ran out).
+    #[serde(default)]
+    pub vendettas: Vec<VendettaDto>,
     pub saved_unix_ms: u64,
 }
 
@@ -788,12 +816,13 @@ mod tests {
         assert_eq!(char_key("c", 3), "mmo:char:c:3");
         assert_eq!(hand_key("c"), "mmo:hand:c");
         assert_eq!(transfer_key("ab"), "mmo:transfer:ab");
-        for k in ["ow:0:0", "ow:-3:2", "dg:1:-2:7:0", "rd:0:0:3:1"] {
+        for k in ["ow:0:0", "ow:-3:2", "dg:1:-2:7:0", "rd:0:0:3:1", "jail"] {
             assert_eq!(ZoneKey::parse(k).map(|z| z.to_string()).as_deref(), Some(k));
         }
         assert_eq!(ZoneKey::parse("dg:1:2:3:0").map(ZoneKey::kind), Some(1));
         assert_eq!(ZoneKey::parse("rd:1:2:3:0").map(ZoneKey::kind), Some(2));
-        for k in ["ow:1", "ow:1:2:3", "dg:1:2:3", "rift", "jail", "ow:a:0"] {
+        assert_eq!(ZoneKey::parse("jail").map(ZoneKey::kind), Some(4));
+        for k in ["ow:1", "ow:1:2:3", "dg:1:2:3", "rift", "jail:0:0", "ow:a:0"] {
             assert_eq!(ZoneKey::parse(k), None, "{k}");
         }
         assert_eq!(online_key("c"), "mmo:online:c");

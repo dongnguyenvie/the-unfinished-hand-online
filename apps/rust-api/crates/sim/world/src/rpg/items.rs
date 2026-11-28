@@ -10,7 +10,7 @@ use rb_sim_content::common::{
     BaseSlot, Element, ItemKind, MonsterRank, Rarity, SkillCategory, SkillTag, SlotGroup,
 };
 use rb_sim_content::ids::{
-    AffixId, AspectId, ClassId, ItemBaseId, MaterialId, ParamId, SkillId, StatusId, UniqueId,
+    AffixId, AspectId, ClassId, GemId, ItemBaseId, MaterialId, ParamId, SkillId, StatusId, UniqueId,
 };
 use rb_sim_content::items::{AffixDef, AffixScale, ItemBaseDef, ValueFormat};
 use rb_sim_rng::Pcg32;
@@ -21,8 +21,17 @@ use crate::rpg::{rng_chance, rng_int_u32};
 /// Maximum rolled affixes on an item (`rare` and `unique` cap at 4).
 pub const MAX_ITEM_AFFIXES: usize = 4;
 
+/// Maximum sockets on an item (`mmo.md` §4.2, §13.6).
+pub const MAX_SOCKETS: usize = 3;
+
+/// Maximum upgrade level (`+0..=+10`, `mmo.md` §13.6).
+pub const MAX_UPGRADE: u8 = 10;
+
+/// Base stat bonus per upgrade level (`+5%`, `mmo.md` §13.6).
+pub const UPGRADE_STAT_PCT: f32 = 0.05;
+
 /// Maximum concrete effects resolved from a single item.
-pub const MAX_ITEM_EFFECTS: usize = 16;
+pub const MAX_ITEM_EFFECTS: usize = 20;
 
 /// Maximum actions inside a single trigger rule.
 pub const MAX_TRIGGER_ACTIONS: usize = 4;
@@ -269,6 +278,16 @@ pub struct ItemInstance {
     /// while worn, until repaired.
     pub durability: u8,
     pub origin: ItemOrigin,
+    /// Upgrade level `+0..=+10` (§13.6).
+    pub upgrade: u8,
+    /// Carved socket count (`0..=max_sockets_for`).
+    pub socket_count: u8,
+    /// Gems inserted into sockets `0..socket_count`.
+    pub sockets: [Option<GemId>; MAX_SOCKETS],
+    /// Affix slot locked by the first reroll/enchant (§13.6).
+    pub reroll_slot: Option<u8>,
+    /// Number of rerolls performed on this item (cost doubles per reroll).
+    pub reroll_count: u8,
 }
 
 impl ItemInstance {
@@ -292,7 +311,26 @@ impl ItemInstance {
             bound: false,
             durability: MAX_DURABILITY,
             origin: ItemOrigin::Drop,
+            upgrade: 0,
+            socket_count: 0,
+            sockets: [None; MAX_SOCKETS],
+            reroll_slot: None,
+            reroll_count: 0,
         }
+    }
+
+    #[inline]
+    pub const fn upgrade_mult(&self) -> f32 {
+        1.0 + UPGRADE_STAT_PCT * (self.upgrade as f32)
+    }
+
+    #[inline]
+    pub fn set_affix(&mut self, idx: usize, affix: RolledAffix) -> bool {
+        if idx >= self.affix_len as usize {
+            return false;
+        }
+        self.affixes[idx] = affix;
+        true
     }
 
     #[inline]
@@ -664,7 +702,7 @@ pub fn weapon_of(db: &ContentDb, item: Option<&ItemInstance>) -> Option<Weapon> 
     let it = item?;
     let base = db.item_bases.get(it.base.index())?;
     let dmg = base.dmg?;
-    let g = growth(it.ilvl, 0.28);
+    let g = growth(it.ilvl, 0.28) * it.upgrade_mult();
     Some(Weapon {
         min: (dmg[0] * g).round(),
         max: (dmg[1] * g).round(),
@@ -680,7 +718,7 @@ pub fn armor_of(db: &ContentDb, item: &ItemInstance) -> i32 {
     let Some(armor) = base.armor else {
         return 0;
     };
-    (armor * growth(item.ilvl, 0.22)).round() as i32
+    (armor * growth(item.ilvl, 0.22) * item.upgrade_mult()).round() as i32
 }
 
 /// Evaluates an affix value for a `[0.0, 1.0]` float `unit_roll`, `ilvl`, and `greater` flag.
@@ -749,11 +787,12 @@ pub fn item_effects(db: &ContentDb, item: &ItemInstance) -> ItemEffectList {
         return out;
     };
 
+    let upg = item.upgrade_mult();
     for imp in &base.implicit {
         if let Some(stat) = StatId::from_content(db, imp.stat) {
             out.push(ResolvedEffect::Stat {
                 stat,
-                value: imp.value,
+                value: imp.value * upg,
                 more: false,
                 when: None,
             });
@@ -803,7 +842,69 @@ pub fn item_effects(db: &ContentDb, item: &ItemInstance) -> ItemEffectList {
         }
     }
 
+    for i in 0..usize::from(item.socket_count).min(MAX_SOCKETS) {
+        if let Some(gem_id) = item.sockets[i]
+            && let Some(gem) = db.gems.get(gem_id.index())
+        {
+            let m = match base.kind {
+                ItemKind::Weapon | ItemKind::Offhand => &gem.weapon,
+                ItemKind::Armor => &gem.armor,
+                ItemKind::Jewelry => &gem.jewelry,
+            };
+            if let Some(stat) = StatId::from_content(db, m.stat) {
+                out.push(ResolvedEffect::Stat {
+                    stat,
+                    value: m.value,
+                    more: m.more,
+                    when: None,
+                });
+            }
+        }
+    }
+
     out
+}
+
+/// Maximum number of sockets an item base can hold (`mmo.md` §13.6, `SOCKETS_MAX = 3`).
+#[inline]
+pub fn max_sockets_for(db: &ContentDb, base_id: ItemBaseId) -> u8 {
+    let Some(base) = db.item_bases.get(base_id.index()) else {
+        return 0;
+    };
+    match base.slot {
+        BaseSlot::Chest => 3,
+        BaseSlot::Weapon => {
+            if base.hands == Some(2) {
+                3
+            } else {
+                2
+            }
+        }
+        BaseSlot::Helm | BaseSlot::Legs | BaseSlot::Offhand => 2,
+        BaseSlot::Gloves | BaseSlot::Boots | BaseSlot::Amulet | BaseSlot::Ring => 1,
+    }
+}
+
+/// Whether `slot` is covered by any [`SlotGroup`] in `groups`.
+#[inline]
+pub fn slot_in_groups(slot: BaseSlot, groups: &[SlotGroup]) -> bool {
+    groups.iter().any(|&g| match g {
+        SlotGroup::Any => true,
+        SlotGroup::Armor => matches!(
+            slot,
+            BaseSlot::Helm | BaseSlot::Chest | BaseSlot::Gloves | BaseSlot::Legs | BaseSlot::Boots
+        ),
+        SlotGroup::Jewelry => matches!(slot, BaseSlot::Amulet | BaseSlot::Ring),
+        SlotGroup::Helm => slot == BaseSlot::Helm,
+        SlotGroup::Chest => slot == BaseSlot::Chest,
+        SlotGroup::Gloves => slot == BaseSlot::Gloves,
+        SlotGroup::Legs => slot == BaseSlot::Legs,
+        SlotGroup::Boots => slot == BaseSlot::Boots,
+        SlotGroup::Amulet => slot == BaseSlot::Amulet,
+        SlotGroup::Ring => slot == BaseSlot::Ring,
+        SlotGroup::Weapon => slot == BaseSlot::Weapon,
+        SlotGroup::Offhand => slot == BaseSlot::Offhand,
+    })
 }
 
 /// Item tier index (`0..tiers.len()`) for `ilvl` (`tierName` in `items.ts`).
@@ -1342,4 +1443,78 @@ pub const fn starter_item(uid: u64, base: ItemBaseId, class_id: ClassId) -> Item
     item.class_id = Some(class_id);
     item.origin = ItemOrigin::Starter;
     item
+}
+
+/// Rolls a replacement affix for `slot_idx` on `item`, avoiding affix ids and groups already
+/// present on the other slots of `item` (`mmo.md` §13.6).
+pub fn roll_replacement_affix(
+    db: &ContentDb,
+    rng: &mut Pcg32,
+    item: &ItemInstance,
+    slot_idx: usize,
+    class_id: Option<ClassId>,
+) -> Option<RolledAffix> {
+    let base_def = db.item_bases.get(item.base.index())?;
+    let others = item.affixes();
+    if slot_idx >= others.len() {
+        return None;
+    }
+    let ilvl = item.ilvl.max(1);
+    let greater_chance = item.quality.greater_affix_chance();
+    let picked = pick_weighted_index(db.affixes.rows(), rng, |idx, a| {
+        let a_id = AffixId(idx as u16);
+        if others
+            .iter()
+            .enumerate()
+            .any(|(i, o)| i != slot_idx && o.id == a_id)
+        {
+            return 0.0;
+        }
+        if let Some(grp) = a.group.as_deref() {
+            let dup_group = others.iter().enumerate().any(|(i, o)| {
+                i != slot_idx
+                    && db
+                        .affixes
+                        .get(o.id.index())
+                        .and_then(|pa| pa.group.as_deref())
+                        == Some(grp)
+            });
+            if dup_group {
+                return 0.0;
+            }
+        }
+        if !fits_slot_groups(&a.slots, base_def) {
+            return 0.0;
+        }
+        if u16::from(a.min_ilvl.unwrap_or(0)) > ilvl {
+            return 0.0;
+        }
+        if !a.classes.is_empty() && class_id.is_some_and(|c| !a.classes.contains(&c)) {
+            return 0.0;
+        }
+        if a.key == "rank" && class_id.is_none() {
+            return 0.0;
+        }
+        f32::from(a.weight)
+    })?;
+    let a_def = db.affixes.get(picked)?;
+    let a_id = AffixId(picked as u16);
+    let roll = roll_u16(rng);
+    let greater = greater_chance > 0.0 && rng_chance(rng, greater_chance);
+    let skill = if a_def.key == "rank"
+        && let Some(c_id) = class_id
+    {
+        pick_nth_index(db.skills.rows(), rng, |_, s| {
+            s.class == c_id && s.category != SkillCategory::Ultimate
+        })
+        .map(|s_idx| SkillId(s_idx as u16))
+    } else {
+        None
+    };
+    Some(RolledAffix {
+        id: a_id,
+        roll,
+        greater,
+        skill,
+    })
 }

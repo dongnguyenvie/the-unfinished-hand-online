@@ -27,6 +27,8 @@ pub enum Kind {
     Aspect,
     Unique,
     Material,
+    Gem,
+    Recipe,
     Monster,
     Tag,
     EliteAffix,
@@ -58,7 +60,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 39] = [
+    pub const TABLES: [Kind; 41] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -73,6 +75,8 @@ impl Kind {
         Kind::Aspect,
         Kind::Unique,
         Kind::Material,
+        Kind::Gem,
+        Kind::Recipe,
         Kind::Monster,
         Kind::Tag,
         Kind::EliteAffix,
@@ -117,6 +121,8 @@ impl Kind {
             Kind::Aspect => "aspect",
             Kind::Unique => "unique",
             Kind::Material => "material",
+            Kind::Gem => "gem",
+            Kind::Recipe => "recipe",
             Kind::Monster => "monster",
             Kind::Tag => "tag",
             Kind::EliteAffix => "elite_affix",
@@ -243,6 +249,8 @@ content_id!(AffixId(u16) = Kind::Affix);
 content_id!(AspectId(u16) = Kind::Aspect);
 content_id!(UniqueId(u16) = Kind::Unique);
 content_id!(MaterialId(u16) = Kind::Material);
+content_id!(GemId(u16) = Kind::Gem);
+content_id!(RecipeId(u16) = Kind::Recipe);
 content_id!(MonsterId(u16) = Kind::Monster);
 content_id!(
     /// A monster family or role quests can target (`beast`, `inkbound`, `elder`): `content/tags.json`.

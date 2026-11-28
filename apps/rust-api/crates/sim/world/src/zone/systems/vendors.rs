@@ -14,17 +14,18 @@ use rb_sim_math::len2;
 use rb_sim_rng::{Pcg32, hash_int, stream};
 
 use crate::rpg::inventory::{
-    BAG_SIZE, EquipSlot, Equipment, InventoryError, add_material, add_to_bag, equip_from_bag,
-    first_free, material_count, sort_bag, spend_material, unequip,
+    BAG_SIZE, EquipSlot, Equipment, InventoryError, add_to_bag, equip_from_bag, first_free,
+    material_count, sort_bag, spend_material, unequip,
 };
 use crate::rpg::items::{
     DropRank, ItemInstance, ItemOrigin, MAX_DURABILITY, RarityOdds, RollOptions, generate_item,
-    roll_rarity, salvage_yield, sell_value, usable_by,
+    roll_rarity, sell_value, usable_by,
 };
 use crate::zone::state::NONE;
-use crate::zone::systems::discover;
+use crate::zone::systems::crafting::{self, CraftOp};
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::progression::{self, ProgressOp};
+use crate::zone::systems::{discover, pvp};
 use crate::zone::world::{
     MAX_AVATARS, MAX_NPCS, ZoneCommand, ZoneCommandKind, ZoneEvent, ZoneEventKind, ZoneWorld,
     event_flags,
@@ -55,6 +56,8 @@ pub const OP_VENDOR: u16 = 0x0100;
 pub const OP_PROGRESS: u16 = 0x0200;
 /// `TradeOp` codes (`trade`): `0x0300..=0x03FF`.
 pub const OP_TRADE: u16 = 0x0300;
+/// [`CraftOp`] codes (`crafting`): `0x0400..=0x04FF`.
+pub const OP_CRAFTING: u16 = 0x0400;
 
 /// Tonic tiers: the starter and four the alchemist brews. Their costs and the refill prices are
 /// in `content/vendors.json`.
@@ -95,6 +98,12 @@ pub enum OpResult {
     DailyCap,
     /// Damage was dealt or taken too recently.
     InCombat,
+    // Crafting (P19).
+    WrongRarity,
+    NoSockets,
+    MaxSockets,
+    /// Town vendors and the market clerk turn red names of 3 points or more away (P27, §15.3).
+    Outlaw,
 }
 
 /// `Action::Inventory{op}`: bag and equipment operations, valid anywhere.
@@ -216,6 +225,7 @@ enum Op {
     Inventory(InvOp),
     Progress(ProgressOp),
     Vendor { npc: u16, op: VendorOp },
+    Craft(CraftOp),
 }
 
 /// The latched operations, and the results of those the last tick ran.
@@ -461,6 +471,9 @@ pub fn vendor_at(w: &ZoneWorld, a: usize, npc: u16) -> Result<Vendor, OpResult> 
             _ => return Err(OpResult::UnknownVendor),
         },
     };
+    if w.avatars.life[a].safe && pvp::outlaw(w, a) {
+        return Err(OpResult::Outlaw);
+    }
     Ok(role)
 }
 
@@ -604,6 +617,7 @@ pub(crate) fn latch(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
             ZoneCommandKind::Inventory(op) => Op::Inventory(op),
             ZoneCommandKind::Progress(op) => Op::Progress(op),
             ZoneCommandKind::Vendor { npc, op } => Op::Vendor { npc, op },
+            ZoneCommandKind::Craft(op) => Op::Craft(op),
             _ => continue,
         };
         if w.ops.queue.len() < MAX_OPS {
@@ -629,6 +643,7 @@ fn run_ops(w: &mut ZoneWorld) {
             Op::Inventory(op) => (op.code(), run_inventory(w, a, op)),
             Op::Progress(op) => (op.code(), progression::run_op(w, a, op)),
             Op::Vendor { npc, op } => (op.code(), run_vendor(w, a, npc, op)),
+            Op::Craft(op) => (op.code(), crafting::run_op(w, a, op)),
         };
         w.ops.results.push(Outcome {
             avatar,
@@ -944,22 +959,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             if let Err(e) = need_vendor(w, a, npc, Vendor::Smith) {
                 return (e, 0);
             }
-            let Some(item) = w.avatars.sheet[a]
-                .inventory
-                .bag
-                .get(bag as usize)
-                .copied()
-                .flatten()
-            else {
-                return (NothingThere, 0);
-            };
-            w.avatars.sheet[a].inventory.bag[bag as usize] = None;
-            let yield_ = salvage_yield(w.db, &item);
-            let materials = &mut w.avatars.sheet[a].inventory.materials;
-            for &(id, n) in yield_.iter() {
-                add_material(materials, id, u32::from(n));
-            }
-            (Ok, 0)
+            crafting::salvage_bag(w, a, bag)
         }
         VendorOp::Refill => {
             if let Err(e) = need_vendor(w, a, npc, Vendor::Alchemist) {

@@ -20,7 +20,8 @@ import { FrameStats } from './perf/frame-stats';
 import type { RendererAdapter, RendererOptions } from './render/adapter';
 import { CTRL } from './shared/sab-layout';
 import type { NetListener } from './net/net-types';
-import type { SimConfig } from './shared/sim-runner';
+import type { ZoneAction } from './shared/protocol';
+import type { SimConfig, ZoneCallbacks } from './shared/sim-runner';
 import { detectTier, type Tier } from './tier/detect';
 
 export interface EngineFatal {
@@ -73,6 +74,8 @@ export interface EngineOptions {
   onFatal(err: EngineFatal): void;
   /** Online (`sim.net`): connection state and net stats, on changes and at 4 Hz. */
   onNet?: NetListener;
+  /** Zone (`sim.net.zone`): owner vitals/bar updates, zone events, and entity info replies. */
+  onZone?: ZoneCallbacks;
 }
 
 export interface Engine {
@@ -86,6 +89,8 @@ export interface Engine {
   stepTicks?(n: number): void;
   /** Online: reconnect the same session with a new ticket (no reboot; the room resumes it). */
   netReconnect(url: string, ticket: Uint8Array): void;
+  /** Zone: sends an action or entity info request to `ZoneSim`. */
+  sendZoneAction(action: ZoneAction): void;
 }
 
 class EngineImpl implements Engine {
@@ -156,6 +161,10 @@ class EngineImpl implements Engine {
 
   netReconnect(url: string, ticket: Uint8Array): void {
     if (!this.disposed) this.host.netReconnect(url, ticket);
+  }
+
+  sendZoneAction(action: ZoneAction): void {
+    if (!this.disposed) this.host.sendZoneAction(action);
   }
 
   start(): void {
@@ -359,7 +368,7 @@ export async function createEngine(opts: EngineOptions): Promise<Engine> {
 }
 
 function startHost(tier: Tier, opts: EngineOptions, onFatal: FatalFn): Promise<SimHost> {
-  if (tier === 'A') return TierAHost.start(opts.sim, onFatal, opts.onNet);
-  if (tier === 'B') return TierBHost.start(opts.sim, onFatal, opts.onNet);
-  return InlineHost.create(opts.sim, opts.onNet);
+  if (tier === 'A') return TierAHost.start(opts.sim, onFatal, opts.onNet, opts.onZone);
+  if (tier === 'B') return TierBHost.start(opts.sim, onFatal, opts.onNet, opts.onZone);
+  return InlineHost.create(opts.sim, opts.onNet, opts.onZone);
 }
