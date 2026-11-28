@@ -128,7 +128,7 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
             }
             let p = w.monsters.pos[m];
             let reach = width + w.monsters.info[m].radius;
-            if segment_distance2(from, to, (p.x, p.z)).0 < reach * reach {
+            if segment_distance2(from, to, (p.x, p.z)) < reach * reach {
                 dash.hit.insert(m);
                 hit(w, &ctx, m, coef, 1.0, None, false);
             }
@@ -147,8 +147,8 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
     true
 }
 
-/// Squared distance from `p` to the segment `a → b`, and where along it (0..=1) that is.
-fn segment_distance2(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> (f32, f32) {
+/// Squared distance from `p` to the segment `a → b`.
+fn segment_distance2(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> f32 {
     let (sx, sz) = (b.0 - a.0, b.1 - a.1);
     let l2 = len2(sx, sz);
     let t = if l2 > 0.0 {
@@ -156,7 +156,26 @@ fn segment_distance2(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> (f32, f32) 
     } else {
         0.0
     };
-    (len2(p.0 - a.0 - sx * t, p.1 - a.1 - sz * t), t)
+    len2(p.0 - a.0 - sx * t, p.1 - a.1 - sz * t)
+}
+
+/// Where along `a → b` (0..=1) a point first comes within `reach` of `p`: 0 when it starts
+/// there, `None` when it never does.
+fn entry_time(a: (f32, f32), b: (f32, f32), p: (f32, f32), reach: f32) -> Option<f32> {
+    let (sx, sz) = (b.0 - a.0, b.1 - a.1);
+    let (fx, fz) = (a.0 - p.0, a.1 - p.1);
+    let outside = len2(fx, fz) - reach * reach;
+    if outside < 0.0 {
+        return Some(0.0);
+    }
+    let qa = len2(sx, sz);
+    let half_b = fx * sx + fz * sz;
+    let disc = half_b * half_b - qa * outside;
+    if qa <= 0.0 || disc <= 0.0 {
+        return None;
+    }
+    let t = (-half_b - sqrt(disc)) / qa;
+    (0.0..=1.0).contains(&t).then_some(t)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -617,29 +636,26 @@ fn volley(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
     let spread = ctx.or(k.spread, 0.13);
     let mv = w.avatars.mv[a];
     let laser = ctx.val(k.laser) != 0.0;
-    let radius = ctx.or(k.radius, SHOT_RADIUS);
     for i in 0..count {
         let turn = (i as f32 - (count - 1) as f32 / 2.0) * spread;
         let (dx, dz) = turned(ctx, turn);
         if laser {
             let (x, z) = muzzle(&mv);
             let y = w.terrain.surface_at(mv.x, mv.z) + 0.9;
-            launch(w, ctx, (x, z), (dx, dz), mult, radius, Some(y));
+            launch(w, ctx, (x, z), (dx, dz), mult, Some(y));
         } else {
             let from = (mv.x + dx * 0.6, mv.z + dz * 0.6);
-            launch(w, ctx, from, (dx, dz), mult, radius, None);
+            launch(w, ctx, from, (dx, dz), mult, None);
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn launch(
     w: &mut ZoneWorld,
     ctx: &CastCtx,
     from: (f32, f32),
     dir: (f32, f32),
     mult: f32,
-    radius: f32,
     y: Option<f32>,
 ) {
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
@@ -658,7 +674,7 @@ fn launch(
         vx: dir.0 * speed,
         vz: dir.1 * speed,
         left: life,
-        radius,
+        radius: ctx.or(k.radius, SHOT_RADIUS),
         element: def.element,
         arrow,
         y0: y,
@@ -817,9 +833,9 @@ fn drone_pos(i: u32, n: u32, mv: &AvatarMove, time: f32) -> (f32, f32, f32) {
     )
 }
 
-/// One shot from a volley area, at a random foe inside it. The skill's `radius` is the area's,
-/// so these missiles have the default radius (the reference gives them the area's, and they hit
-/// the first monster anywhere inside it).
+/// One shot from a volley area, aimed at a random foe inside it. As in the reference, the
+/// missile's hit radius is the skill's `radius`, which is the area's: it strikes the first foes
+/// in slot order within that distance, whichever one it was aimed at.
 fn area_volley(w: &mut ZoneWorld, area: &mut Area) {
     let ctx = area.ctx;
     let k = w.skills.keys;
@@ -846,13 +862,13 @@ fn area_volley(w: &mut ZoneWorld, area: &mut Area) {
         let (dx, dz) = (p.x - x, p.z - z);
         let d = sqrt(len2(dx, dz)).max(1.0e-4);
         let y = w.terrain.surface_at(mv.x, mv.z) + height - 0.45;
-        launch(w, &ctx, (x, z), (dx / d, dz / d), 1.0, SHOT_RADIUS, Some(y));
+        launch(w, &ctx, (x, z), (dx / d, dz / d), 1.0, Some(y));
     } else {
         let (dx, dz) = (p.x - mv.x, p.z - mv.z);
         let d = sqrt(len2(dx, dz)).max(1.0e-4);
         let (dx, dz) = (dx / d, dz / d);
         let from = (mv.x + dx * 0.6, mv.z + dz * 0.6);
-        launch(w, &ctx, from, (dx, dz), 1.0, SHOT_RADIUS, None);
+        launch(w, &ctx, from, (dx, dz), 1.0, None);
     }
 }
 
@@ -1342,7 +1358,8 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         }
     }
 
-    // What the path crosses, closest to its start first.
+    // What the path reaches, in the order it gets there; those it reaches at once stay in slot
+    // order, as the reference takes the monsters of one frame in list order.
     let mut contacts = [(0.0_f32, 0_u16); SHOT_CONTACTS];
     let mut n = 0;
     for m in 0..w.monsters.used.len() {
@@ -1351,10 +1368,9 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         }
         let p = w.monsters.pos[m];
         let reach = w.monsters.info[m].radius + shot.radius;
-        let (d2, t) = segment_distance2(from, to, (p.x, p.z));
-        if d2 >= reach * reach {
+        let Some(t) = entry_time(from, to, (p.x, p.z), reach) else {
             continue;
-        }
+        };
         let mut i = n.min(SHOT_CONTACTS - 1);
         if n == SHOT_CONTACTS && contacts[i].0 <= t {
             continue;
@@ -1477,4 +1493,24 @@ pub(crate) fn run(w: &mut ZoneWorld) {
     run_blasts(w);
     run_areas(w);
     run_traps(w);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::entry_time;
+
+    #[test]
+    fn entry_time_orders_by_first_contact() {
+        let (from, to) = ((0.0, 0.0), (10.0, 0.0));
+        // Already in reach, ahead or behind: both count as reached at once.
+        assert_eq!(entry_time(from, to, (3.0, 0.0), 10.0), Some(0.0));
+        assert_eq!(entry_time(from, to, (-4.0, 0.0), 5.0), Some(0.0));
+        // A small circle is entered at its near edge, before the closest approach.
+        assert_eq!(entry_time(from, to, (5.0, 0.0), 1.0), Some(0.4));
+        // Beside the path, beyond its end, behind its start, and a missile that does not move.
+        assert_eq!(entry_time(from, to, (5.0, 2.0), 1.0), None);
+        assert_eq!(entry_time(from, to, (12.0, 0.0), 1.0), None);
+        assert_eq!(entry_time(from, to, (-3.0, 0.0), 1.0), None);
+        assert_eq!(entry_time(from, from, (3.0, 0.0), 1.0), None);
+    }
 }

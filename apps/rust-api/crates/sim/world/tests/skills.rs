@@ -707,13 +707,15 @@ fn strider_huntersmark_marks_its_prey() {
 }
 
 #[test]
-fn strider_hundredarrows_shoots_everything_near() {
+fn strider_hundredarrows_hits_the_first_foe_in_its_radius() {
     let mut t = Arena::new("hundredarrows");
-    for dz in [-4.0, 0.0, 4.0] {
-        t.foe(7.0, dz);
-    }
-    let log = t.cast_and_run(None, 1.0, 0.0, 4.0);
-    assert!(log.hits.len() >= 10 && log.monsters_hit() >= 2, "{log:?}");
+    // An arrow's hit radius is the area's 10, so slot order decides, not distance or aim.
+    let first = t.foe(8.0, 3.0);
+    t.foe(3.0, 0.0);
+    t.foe(-4.0, -4.0);
+    let log = t.cast_and_run(None, 1.0, 0.0, 3.5);
+    assert!(log.hits_on(first) >= 10, "{log:?}");
+    assert_eq!(log.monsters_hit(), 1, "{log:?}");
 }
 
 #[test]
@@ -814,11 +816,17 @@ fn cyborg_phaseshift_jumps_far() {
 }
 
 #[test]
-fn cyborg_droneswarm_drones_shoot() {
+fn cyborg_droneswarm_lasers_pierce_anything_in_their_radius() {
     let mut t = Arena::new("droneswarm");
-    let m = t.foe(8.0, 0.0);
-    let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
-    assert!(log.hits_on(m) >= 10, "{log:?}");
+    // Not in a line: a laser's hit radius is the area's 14, and `pierce` 2 reaches three foes
+    // in slot order.
+    let first = [t.foe(8.0, 0.0), t.foe(-6.0, 3.0), t.foe(0.0, -7.0)];
+    let fourth = t.foe(4.0, 4.0);
+    let log = t.cast_and_run(None, 1.0, 0.0, 1.0);
+    for m in first {
+        assert!(log.hits_on(m) >= 5, "{log:?}");
+    }
+    assert_eq!(log.hits_on(fourth), 0, "{log:?}");
 }
 
 #[test]
