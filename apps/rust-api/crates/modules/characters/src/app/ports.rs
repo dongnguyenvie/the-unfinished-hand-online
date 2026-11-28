@@ -185,6 +185,23 @@ pub trait CharacterStore: Send + Sync {
     async fn pk_history(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<PkKillDto>, DbError>;
     /// Deletes every row of the account and its characters (§3 purge).
     async fn purge_user(&self, tx: &mut Tx<'_>, user: Uuid) -> Result<Purged, DbError>;
+    /// A live character by id (for social lookups).
+    async fn get_by_id(&self, conn: Conn<'_>, id: Uuid) -> Result<Option<CharacterRow>, DbError>;
+    /// A live character by normalized `name_key` (for social invites).
+    async fn get_by_name_key(
+        &self,
+        conn: Conn<'_>,
+        name_key: &str,
+    ) -> Result<Option<CharacterRow>, DbError>;
+    /// Updates `characters.faction`.
+    async fn set_faction(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        faction: Option<i16>,
+    ) -> Result<(), DbError>;
+    /// Deducts `amount` gold if `gold >= amount`; returns `true` when deducted.
+    async fn deduct_gold(&self, tx: &mut Tx<'_>, id: Uuid, amount: i64) -> Result<bool, DbError>;
 }
 
 /// Item uids for the API (§8.6): blocks of `incr mmo:uidblock`.
@@ -197,4 +214,28 @@ pub trait UidSource: Send + Sync {
 #[async_trait]
 pub trait Presence: Send + Sync {
     async fn online(&self, character: Uuid) -> Result<bool, AppError>;
+}
+
+/// Party and guild membership for zone lease (`rb_mod_social`, P13).
+#[async_trait]
+pub trait SocialMembership: Send + Sync {
+    async fn membership(
+        &self,
+        conn: Conn<'_>,
+        character_id: Uuid,
+    ) -> Result<rb_mod_social_port::CharacterSocial, AppError>;
+}
+
+/// Default no-op social membership when `characters` is constructed standalone.
+pub struct NoopSocialMembership;
+
+#[async_trait]
+impl SocialMembership for NoopSocialMembership {
+    async fn membership(
+        &self,
+        _conn: Conn<'_>,
+        _character_id: Uuid,
+    ) -> Result<rb_mod_social_port::CharacterSocial, AppError> {
+        Ok(rb_mod_social_port::CharacterSocial::default())
+    }
 }

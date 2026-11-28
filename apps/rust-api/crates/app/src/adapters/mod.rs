@@ -7,6 +7,9 @@ mod admin_users;
 mod appconfig_admin;
 mod auth_appconfig;
 mod auth_users;
+mod characters_social;
+mod social_auth;
+mod social_characters;
 mod users_auth;
 mod users_characters;
 
@@ -15,5 +18,8 @@ pub use admin_users::consumers as admin_users_consumers;
 pub use appconfig_admin::AppConfigAdmin;
 pub use auth_appconfig::AuthAppConfig;
 pub use auth_users::AuthUsers;
+pub use characters_social::CharactersSocial;
+pub use social_auth::SocialAuth;
+pub use social_characters::SocialCharacters;
 pub use users_auth::UsersAuth;
 pub use users_characters::UsersCharacters;

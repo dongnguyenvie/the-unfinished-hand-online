@@ -86,6 +86,7 @@ impl UseCases {
             .into_iter()
             .filter(|q| q.state != QuestState::Done || q.available_unix_ms.is_some())
             .collect();
+        let social = self.social.membership(reborrow(&mut conn), row.id).await?;
         Ok(CharacterDto {
             character_id: row.id.hyphenated().to_string(),
             user_id: row.user_id.hyphenated().to_string(),
@@ -100,9 +101,8 @@ impl UseCases {
             quests,
             done_quests,
             vendettas,
-            // Party and guild come from rb_mod_social (P13).
-            party_id: None,
-            guild_id: None,
+            party_id: social.party_id,
+            guild_id: social.guild_id,
             mail,
         })
     }

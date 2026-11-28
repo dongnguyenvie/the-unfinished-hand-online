@@ -20,7 +20,8 @@ use uuid::Uuid;
 pub use self::apply_save::SaveOutcome;
 pub use self::create::CreateCharacter;
 pub use self::ports::{
-    CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Presence, Purged, UidSource,
+    CharacterRow, CharacterStore, Lease, NewCharacter, NoopSocialMembership, OwnedItem, Presence,
+    Purged, SocialMembership, UidSource,
 };
 use crate::domain::CharactersError;
 
@@ -48,6 +49,7 @@ pub struct UseCases {
     pub(crate) store: Arc<dyn CharacterStore>,
     pub(crate) uids: Arc<dyn UidSource>,
     pub(crate) presence: Arc<dyn Presence>,
+    pub(crate) social: Arc<dyn SocialMembership>,
     pub(crate) events: Arc<dyn rb_infra_events::Publisher>,
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
@@ -79,11 +81,17 @@ impl UseCases {
             store,
             uids,
             presence,
+            social: Arc::new(NoopSocialMembership),
             events,
             db,
             clock,
             guards,
             counters: SaveCounters::default(),
         }
+    }
+
+    pub fn with_social(mut self, social: Arc<dyn SocialMembership>) -> Self {
+        self.social = social;
+        self
     }
 }

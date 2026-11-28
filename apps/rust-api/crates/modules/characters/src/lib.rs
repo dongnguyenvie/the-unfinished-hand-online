@@ -61,6 +61,12 @@ impl CharactersModule {
             cases: Arc::new(use_cases(deps)),
         }
     }
+
+    pub fn with_social(deps: &Deps, social: Arc<dyn app::SocialMembership>) -> Self {
+        Self {
+            cases: Arc::new(use_cases(deps).with_social(social)),
+        }
+    }
 }
 
 impl Module for CharactersModule {

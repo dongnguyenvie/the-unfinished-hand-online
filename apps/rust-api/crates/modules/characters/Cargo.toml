@@ -17,6 +17,7 @@ rb_infra_events = { path = "../../infra/events", default-features = false }
 rb_infra_queue = { path = "../../infra/queue", default-features = false }
 rb_game_ticket = { path = "../../game/ticket" }
 rb_mod_characters_port = { path = "../characters_port" }
+rb_mod_social_port = { path = "../social_port" }
 rb_mod_users_port = { path = "../users_port" }
 async-trait.workspace = true
 axum.workspace = true
