@@ -1,0 +1,63 @@
+[
+  {
+    "id": "fenwick_burnisher",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "fenwick_burnisher"
+        },
+        "text": "dlg.fenwick_burnisher.hello",
+        "choices": [
+          {
+            "text": "dlg.fenwick_burnisher.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.fenwick_burnisher.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "fenwick_burnisher"
+        },
+        "text": "dlg.fenwick_burnisher.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "fenwick_burnisher"
+        },
+        "text": "dlg.fenwick_burnisher.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

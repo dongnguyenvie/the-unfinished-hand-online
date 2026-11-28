@@ -96,7 +96,7 @@ fn the_new_content_has_the_asked_for_size() {
 
 #[test]
 fn random_drops_keep_to_level_bands_zones_and_sources() {
-    let classes = ["warden", "emberwright", "strider"].map(class);
+    let classes = ["warden", "emberwright", "strider", "glossator"].map(class);
     let mut rng = Pcg32::new(11, 1);
     let mut bases = BTreeSet::new();
     let mut uniques = BTreeSet::new();
@@ -116,7 +116,7 @@ fn random_drops_keep_to_level_bands_zones_and_sources() {
                     ilvl: level,
                     rarity: Some(rarity),
                     // Every third roll is a unique: the class turns over three times slower.
-                    class_id: Some(classes[(i / 3) as usize % 3]),
+                    class_id: Some(classes[(i / 3) as usize % classes.len()]),
                     source: here(zone),
                     ..RollOptions::default()
                 },

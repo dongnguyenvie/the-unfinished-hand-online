@@ -190,5 +190,17 @@
   {
     "id": "s_mill_after",
     "scope": "character"
+  },
+  {
+    "id": "s_isolde_vellum_after",
+    "scope": "character"
+  },
+  {
+    "id": "s_orla_umber_after",
+    "scope": "character"
+  },
+  {
+    "id": "s_juniper_sail_after",
+    "scope": "character"
   }
 ]

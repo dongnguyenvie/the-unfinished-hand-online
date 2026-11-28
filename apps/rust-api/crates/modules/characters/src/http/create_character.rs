@@ -13,10 +13,19 @@ use crate::app::{CreateCharacter, UseCases};
 
 // The look of a new character: content keys of the `looks` table.
 #[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateCharacterLookInput {
     tunic: String,
     hair: String,
+    // A `looks` key of kind face; leave out for the first face.
+    #[serde(default)]
+    face: String,
+    // A `looks` key of kind hair_style; leave out for the classic cut.
+    #[serde(default)]
+    hair_style: String,
+    // A creatable `looks` key of kind cloak; leave out for none.
+    #[serde(default)]
+    cloak: String,
 }
 
 // A new character: name, class, look and realm. It starts in Hearthmere with its class's kit.
@@ -57,6 +66,9 @@ pub(super) async fn create_character(
                 class: &body.class,
                 tunic: &body.look.tunic,
                 hair: &body.look.hair,
+                face: &body.look.face,
+                hair_style: &body.look.hair_style,
+                cloak: &body.look.cloak,
                 seasonal: body.seasonal,
             },
         )

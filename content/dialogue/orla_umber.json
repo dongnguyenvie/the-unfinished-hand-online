@@ -1,0 +1,143 @@
+[
+  {
+    "id": "orla_umber",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "variety_names_on_the_barrows",
+            "state": "active"
+          }
+        },
+        "node": "active"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "variety_names_on_the_barrows",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "s_orla_umber_after"
+              }
+            }
+          ]
+        },
+        "node": "after"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "orla_umber"
+        },
+        "text": "dlg.orla_umber.hello",
+        "choices": [
+          {
+            "text": "dlg.orla_umber.offer_variety_names_on_the_barrows",
+            "show_if": {
+              "all": [
+                {
+                  "level_ge": 11
+                },
+                {
+                  "quest_state": {
+                    "quest": "variety_names_on_the_barrows",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "variety_names_on_the_barrows"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.orla_umber.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.orla_umber.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "active",
+        "speaker": {
+          "npc": "orla_umber"
+        },
+        "text": "dlg.orla_umber.active",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "after",
+        "speaker": {
+          "npc": "orla_umber"
+        },
+        "text": "dlg.orla_umber.after",
+        "actions": [
+          {
+            "set_flag": "s_orla_umber_after"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "orla_umber"
+        },
+        "text": "dlg.orla_umber.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "orla_umber"
+        },
+        "text": "dlg.orla_umber.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

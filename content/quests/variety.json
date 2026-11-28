@@ -1,0 +1,138 @@
+[
+  {
+    "id": "variety_unread_margins",
+    "kind": "side",
+    "level": 6,
+    "giver": {
+      "npc": "isolde_vellum"
+    },
+    "stages": [
+      {
+        "id": "walk",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "ghost_footprint",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "ghost_doorframes",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "tell"
+        }
+      },
+      {
+        "id": "tell",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "isolde_vellum"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 30
+      }
+    ]
+  },
+  {
+    "id": "variety_names_on_the_barrows",
+    "kind": "side",
+    "level": 11,
+    "giver": {
+      "npc": "orla_umber"
+    },
+    "stages": [
+      {
+        "id": "walk",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "lark_barrows",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "lea_walk_cairn",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "tell"
+        }
+      },
+      {
+        "id": "tell",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "orla_umber"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 90
+      }
+    ]
+  },
+  {
+    "id": "variety_a_long_string",
+    "kind": "side",
+    "level": 12,
+    "giver": {
+      "npc": "juniper_sail"
+    },
+    "stages": [
+      {
+        "id": "walk",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "kite_gilt_field",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "tell"
+        }
+      },
+      {
+        "id": "tell",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "juniper_sail"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 100
+      }
+    ]
+  }
+]

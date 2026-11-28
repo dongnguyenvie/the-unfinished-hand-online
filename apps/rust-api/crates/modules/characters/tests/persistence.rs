@@ -78,6 +78,9 @@ impl Rig {
                     class: "warden",
                     tunic: "tunic_brick",
                     hair: "hair_ink",
+                    face: "",
+                    hair_style: "",
+                    cloak: "",
                     seasonal: false,
                 },
             )
@@ -216,6 +219,9 @@ async fn create_gives_the_starter_kit_and_unique_names() {
             class: "warden",
             tunic: "tunic_slate",
             hair: "hair_straw",
+            face: "",
+            hair_style: "",
+            cloak: "",
             seasonal: false,
         }
     }
@@ -313,6 +319,84 @@ async fn create_gives_the_starter_kit_and_unique_names() {
     let other = Uuid::now_v7().to_string();
     let e = rig.cases.get(&other, &c.id.to_string()).await.unwrap_err();
     assert_eq!(e.code(), "NOT_FOUND");
+}
+
+/// Every creatable class and the looks a player picks come back as they were stored.
+#[tokio::test]
+async fn every_class_and_its_looks_round_trip() {
+    let Some(rig) = Rig::new().await else { return };
+    let user = rig.user();
+    let picks = [
+        ("warden", "sword", "", "", ""),
+        ("emberwright", "staff", "face_cheerful", "style_bob", ""),
+        ("strider", "shortbow", "", "style_shaved", "cloak_long_moss"),
+        (
+            "glossator",
+            "quill",
+            "face_cheerful",
+            "style_classic",
+            "cloak_ragged_plum",
+        ),
+    ];
+    for (class, weapon, face, hair_style, cloak) in picks {
+        let name = unique_name();
+        let made = rig
+            .cases
+            .create(
+                &user,
+                CreateCharacter {
+                    name: &name,
+                    class,
+                    tunic: "tunic_indigo",
+                    hair: "hair_honey",
+                    face,
+                    hair_style,
+                    cloak,
+                    seasonal: false,
+                },
+            )
+            .await
+            .unwrap();
+        let read = rig.cases.get(&user, &made.id.to_string()).await.unwrap();
+        assert_eq!(read.class, class);
+        assert_eq!(
+            (
+                read.look.tunic.as_str(),
+                read.look.hair.as_str(),
+                read.look.face.as_str(),
+                read.look.hair_style.as_str(),
+                read.look.cloak.as_str(),
+            ),
+            ("tunic_indigo", "hair_honey", face, hair_style, cloak)
+        );
+        let (items, _) = rig.cases.lease_view(rig.user, read.id).await;
+        assert!(items.iter().any(|i| i.base == weapon), "{class}: {items:?}");
+        assert_eq!(read.state.bar.iter().flatten().count(), 2, "{class} bar");
+    }
+    assert_eq!(rig.cases.list(&user).await.unwrap().len(), picks.len());
+
+    // A look of the wrong kind, an unknown one and a house cloak are refused.
+    for cloak in ["tunic_moss", "cloak_nothing", "cloak_house_sepia"] {
+        let name = unique_name();
+        let e = rig
+            .cases
+            .create(
+                &user,
+                CreateCharacter {
+                    name: &name,
+                    class: "glossator",
+                    tunic: "tunic_moss",
+                    hair: "hair_ink",
+                    face: "",
+                    hair_style: "",
+                    cloak,
+                    seasonal: false,
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code(), "VALIDATION_FAILED", "{cloak}");
+    }
 }
 
 /// M7: a save applies only under the current epoch and a newer seq; the queue may reorder and

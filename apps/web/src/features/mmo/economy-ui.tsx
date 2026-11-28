@@ -458,34 +458,37 @@ function CharacterPanel({ e, c }: { e: Economy; c: ContentText }) {
         ))}
       </div>
       <h3>{t('economy.mastery.title', { n: e.masteryLevel.value })}</h3>
-      {boards.map((board, b) => (
-        <div class="mmo-list" key={board}>
-          <strong>{text(c, `mastery_board.${board}.name`)}</strong>
-          {content.MASTERY_NODE_KEYS.flatMap((key, node) => {
-            const row = info[node];
-            if (!row || row[0] !== b) return [];
-            const rank = ranks[node] ?? 0;
-            return [
-              <div class="offer" key={key}>
-                <strong>{text(c, `mastery_node.${key}.name`)}</strong>
-                <small>
-                  {rank}/{row[1]}
-                  {row[2] > 0 ? ` · ${t('economy.mastery.needs', { n: row[2] })}` : ''}
-                </small>
-                <Btn
-                  class="btn small"
-                  data-act="mastery"
-                  data-node={node}
-                  disabled={rank >= row[1]}
-                  onClick={() => e.spendMastery(node)}
-                >
-                  +
-                </Btn>
-              </div>,
-            ];
-          })}
-        </div>
-      ))}
+      {boards.map((board, b) => {
+        const owner = content.MASTERY_BOARD_CLASS[b] ?? -1;
+        return owner >= 0 && owner !== e.classRow ? null : (
+          <div class="mmo-list" key={board}>
+            <strong>{text(c, `mastery_board.${board}.name`)}</strong>
+            {content.MASTERY_NODE_KEYS.flatMap((key, node) => {
+              const row = info[node];
+              if (!row || row[0] !== b) return [];
+              const rank = ranks[node] ?? 0;
+              return [
+                <div class="offer" key={key}>
+                  <strong>{text(c, `mastery_node.${key}.name`)}</strong>
+                  <small>
+                    {rank}/{row[1]}
+                    {row[2] > 0 ? ` · ${t('economy.mastery.needs', { n: row[2] })}` : ''}
+                  </small>
+                  <Btn
+                    class="btn small"
+                    data-act="mastery"
+                    data-node={node}
+                    disabled={rank >= row[1]}
+                    onClick={() => e.spendMastery(node)}
+                  >
+                    +
+                  </Btn>
+                </div>,
+              ];
+            })}
+          </div>
+        );
+      })}
       {e.sage.value && (
         <div class="mmo-actions">
           <Btn class="btn small" onClick={() => e.respec('stats')}>
