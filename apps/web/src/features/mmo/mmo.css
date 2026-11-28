@@ -522,11 +522,19 @@ body:not(.touch) #panels > .panel.p-dialogue {
 .todo li.done {
   color: var(--dim);
 }
+/* The tracker needs the height: nothing of the dock reaches under the right column on a wide screen. */
+@media (min-width: 1100px) {
+  body:not(.touch) .hud-right {
+    bottom: 16px;
+  }
+}
 #tracker {
   max-width: 100%;
   overflow-y: auto;
   flex: 0 1 auto;
   min-height: 0;
+  font-size: 15px;
+  line-height: 1.2;
 }
 #tracker .todo {
   padding-left: 16px;
