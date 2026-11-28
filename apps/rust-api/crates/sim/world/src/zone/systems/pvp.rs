@@ -6,6 +6,7 @@
 //! PK points live in the quest log (`QuestLog::pk_points`, the penance quests change them too);
 //! this module is the only other writer.
 
+use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::common::{Element, NpcRole, PvpPolicy, SkillTag};
 use rb_sim_math::{len2, sqrt};
 
@@ -1115,6 +1116,7 @@ fn declare(w: &mut ZoneWorld, a: usize, b: usize) {
         return refuse(w, a, refused::GOLD);
     }
     w.goods[a].gold -= VENDETTA_GOLD;
+    economy::note(w, a, GoldReason::Vendetta, -i64::from(VENDETTA_GOLD));
     let until_ms = now + VENDETTA_MS;
     let s = &mut w.pvp.per[a];
     s.vendetta_count += 1;

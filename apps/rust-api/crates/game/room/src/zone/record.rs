@@ -12,7 +12,8 @@ use rb_sim_world::zone::systems::quests::WarReport;
 use rb_sim_world::zone::systems::trade::TradeSide;
 use rb_sim_world::zone::systems::vendors::Goods;
 use rb_sim_world::zone::{
-    CraftLedgerEntry, CraftProgress, MAX_CRAFT_LEDGER, ProgressState, ZoneEntry, ZoneTarget,
+    CraftLedgerEntry, CraftProgress, GoldFlows, MAX_CRAFT_LEDGER, ProgressState, ZoneEntry,
+    ZoneTarget,
 };
 
 use crate::config::ModeSpec;
@@ -71,6 +72,8 @@ pub struct AvatarRecord {
     /// Crafting ledger entries accumulated since the previous save (`SavePipe`).
     pub craft_ledger: [CraftLedgerEntry; MAX_CRAFT_LEDGER],
     pub craft_ledger_len: u8,
+    /// Gold by reason since the previous save (`SavePipe`, P22).
+    pub gold_flows: GoldFlows,
     /// Overworld zones with an attuned waystone (`zones::zone_bit`), for waystone jumps (P12).
     pub ways: u64,
     /// The unclaimed mail at entry (P21); read at join only.

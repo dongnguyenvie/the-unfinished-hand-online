@@ -4,6 +4,7 @@ mod apply_save;
 mod arena;
 mod create;
 mod delete;
+mod economy;
 mod export;
 mod lease;
 mod market;
@@ -23,9 +24,9 @@ pub use self::apply_save::SaveOutcome;
 pub use self::create::CreateCharacter;
 pub use self::market::{BrowseCache, ExpiryRun};
 pub use self::ports::{
-    CharacterRow, CharacterStore, Expired, Lease, ListingRow, ListingView, MailBus, MarketQuery,
-    MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NoMailBus, NoopSocialMembership,
-    OwnedItem, Presence, Purged, SocialMembership, TradeAbort, UidSource,
+    CharacterRow, CharacterStore, EconomyStore, Expired, Lease, ListingRow, ListingView, MailBus,
+    MarketQuery, MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NoMailBus,
+    NoopSocialMembership, OwnedItem, Presence, Purged, SocialMembership, TradeAbort, UidSource,
 };
 use crate::domain::CharactersError;
 

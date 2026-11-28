@@ -1204,6 +1204,7 @@ impl ZoneRoom {
         if let Some(c) = self.world.craft_progress(s.avatar) {
             rec.craft = *c;
         }
+        rec.gold_flows.merge(&self.world.take_gold_flows(s.avatar));
         let start = usize::from(rec.craft_ledger_len);
         if start < rec.craft_ledger.len() {
             let added = self
@@ -1258,6 +1259,7 @@ impl ZoneRoom {
             Some(rec) => {
                 *out = **rec;
                 rec.craft_ledger_len = 0;
+                rec.gold_flows = Default::default();
                 rec.market_len = 0;
                 rec.mail_claims_len = 0;
                 // The kills travel with this save once.

@@ -3,6 +3,7 @@
 //! earns a kill, the drop pool, magnets, pickups and despawn. A drop is visible to its owner
 //! only (`owner`, or [`NONE`] for a public drop).
 
+use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::ids::MaterialId;
 use rb_sim_math::{len2, sin_cos};
 
@@ -371,7 +372,15 @@ fn take(w: &mut ZoneWorld, d: &Drop, a: usize) -> Take {
     match d.payload {
         DropPayload::Gold(n) => {
             let g = vendors::goods_mut(w, a);
+            let before = g.gold;
             g.gold = g.gold.saturating_add(n);
+            let got = i64::from(g.gold - before);
+            let reason = if d.satchel {
+                GoldReason::Satchel
+            } else {
+                GoldReason::Loot
+            };
+            economy::note(w, a, reason, got);
             if d.satchel {
                 stakes::recovered(w, a);
             }

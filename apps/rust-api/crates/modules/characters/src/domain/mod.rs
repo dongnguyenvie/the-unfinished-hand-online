@@ -1,6 +1,7 @@
 //! Character rules without IO: names, the starter kit, save validation and errors.
 
 pub mod arena;
+pub mod economy;
 pub mod errors;
 pub mod market;
 pub mod name;
@@ -8,6 +9,7 @@ pub mod save;
 pub mod starter;
 
 pub use arena::{START_RATING, elo_change};
+pub use economy::{EconomyRow, Flow, RealmTotals, flow_of, totals};
 pub use errors::CharactersError;
 pub use market::{claim_matches, listing_fee, strip_claims, validate_market};
 pub use name::{NameError, name_key, normalize_name};
