@@ -4,7 +4,9 @@ mod admin_character_flags;
 mod admin_flagged_characters;
 mod admin_gm_give;
 mod admin_gm_kick;
+mod admin_gm_level;
 mod admin_gm_teleport;
+mod admin_gm_zone;
 mod admin_review_character_flags;
 mod character;
 mod character_mail;
@@ -53,6 +55,8 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(admin_gm_give::admin_gm_give))
         .routes(routes!(admin_gm_teleport::admin_gm_teleport))
         .routes(routes!(admin_gm_kick::admin_gm_kick))
+        .routes(routes!(admin_gm_level::admin_gm_level))
+        .routes(routes!(admin_gm_zone::admin_gm_zone))
         // gen:operations
         .with_state(cases)
 }

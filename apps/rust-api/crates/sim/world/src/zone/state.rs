@@ -157,11 +157,6 @@ pub struct AvatarAct {
     pub target: Option<MonsterRef>,
     /// Walk to the target and keep attacking it.
     pub pursue: bool,
-    /// Click-to-move: walk to this point, then stop. Walking by hand, a stop, a target or a
-    /// transfer clears it.
-    pub goal: Option<(f32, f32)>,
-    /// Seconds the walk to `goal` made no headway (a wall); the goal is dropped after a while.
-    pub goal_stuck: f32,
     pub cast: Option<Cast>,
 }
 

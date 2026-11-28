@@ -396,8 +396,6 @@ pub enum ZoneCommandKind {
     },
     /// Drop the target and the stick.
     Stop,
-    /// Click-to-move: walk to `(x, z)` and stop. Walking by hand cancels it.
-    MoveTo { x: f32, z: f32 },
     /// Ask for a drop (items are taken only on request); invalid ids are ignored.
     PickUp { drop: u32 },
     /// A bag or equipment operation, run by the vendor step of the next tick.
@@ -1422,7 +1420,6 @@ impl ZoneWorld {
                         let act = &mut self.avatars.act[i];
                         act.target = Some(t);
                         act.pursue = pursue;
-                        act.goal = None;
                         skills::clear_queue(self, i);
                     }
                     Some(_) => {}
@@ -1433,25 +1430,12 @@ impl ZoneWorld {
                         skills::clear_queue(self, i);
                     }
                 },
-                ZoneCommandKind::MoveTo { x, z } => {
-                    if x.is_finite() && z.is_finite() {
-                        progression::want_stand(self, i);
-                        let act = &mut self.avatars.act[i];
-                        act.input = InputFrame::default();
-                        act.target = None;
-                        act.pursue = false;
-                        act.goal = Some((x, z));
-                        act.goal_stuck = 0.0;
-                        skills::clear_queue(self, i);
-                    }
-                }
                 ZoneCommandKind::Stop => {
                     progression::want_stand(self, i);
                     let act = &mut self.avatars.act[i];
                     act.input = InputFrame::default();
                     act.target = None;
                     act.pursue = false;
-                    act.goal = None;
                     skills::clear_queue(self, i);
                 }
                 // Latched by `vendors::latch`.

@@ -759,7 +759,6 @@ pub fn run(w: &mut ZoneWorld) {
             || act.input.move_x != 0.0
             || act.input.move_z != 0.0
             || act.pursue
-            || act.goal.is_some()
             || act.cast.is_some()
             || len2(mv.x - sit.x, mv.z - sit.z) > SIT_DRIFT * SIT_DRIFT;
         if up {

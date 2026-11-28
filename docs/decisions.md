@@ -1,5 +1,53 @@
 # Decisions
 
+## Dungeon doors off the zone edge, saved spots snap to free ground
+
+- **A dungeon site exactly on a zone edge moves 24 m inside** (`edge_inset` in `terrain/sites.rs`). Sites sit on a
+  256 m grid and zone borders are at 512 mod 1024, so the Hoarwood door (`ow:2:-1`, x=1536) sat under the zone gate.
+  The grid and the JS demo port are untouched; the height sample stays at the grid point.
+- **The zone join snaps `EntryPoint::Saved` with `walkable_near`**, like the teleport and the entry point already did,
+  so `gm/zone` and a stale save never land inside a prop or water.
+
+## Playtest fixes: GM level and zone, click-to-move on the client, zone names
+
+- **`gm/level` and `gm/zone` edit the saved character, offline only.** `gm/teleport` can reach a live room over
+  pub/sub, but a level or a zone change of a live avatar would need new room commands and a hand-off of the avatar's
+  zone. Writing the fenced save (next `save_seq` of the lease epoch, under the row lock, audited in the same
+  transaction) needs none of that and cannot race a node save. The cost: the GM kicks the character first (409
+  `CHARACTER_ONLINE` otherwise). Zone is limited to overworld keys, so `enter_target` takes the saved position. `x` and `z` are world metres (a zone is 1024 m wide, centred on `zone * 1024`) and default to the zone centre, which can lie
+  inside a prop; the room join snaps the saved spot to the nearest free walkable point (`walkable_near`, 32 m).
+- **Click-to-move is client-side.** The server answers `MoveTo` with `Unsupported` by design (movement is the input
+  stick, which is rate-checked and predicted). The client now steers the stick at the clicked point and stops on
+  arrival, on a key press, or after a second without getting closer (a wall). The sim already slides along walls
+  (`move_circle`); a head-on push into a wall stops, a diagonal one slides.
+- **NPCs get an `at` offset** (`content/npcs.json`, `CONTENT_FORMAT_VERSION` 13), so the NPCs of one area (the market,
+  the square) do not stand on one point and can each be picked.
+- **The client names a zone from content text.** `content_gen` writes `ZONE_BY_INSTANCE` (`ow:x:z` to zone key) into
+  `content-ids.ts`; `zone.<key>.name` does the rest. Unmapped keys (dungeons, rifts) show as before.
+- **The level race is for the cap** (level 99, `RACE_LEVEL`), so it is empty for a fresh character by design (not the
+  hourly snapshot). The ladder now opens on it and says how to get on a board.
+
+## Item variety
+
+The design is [content/variety.md](content/variety.md); these are the reasons.
+
+- **One part list per item, read by the shader and the icon.** Two hand-made drawings of 400 looks would drift. The
+  cost is that icons are flat front views.
+- **The parts are texture data, not generated GLSL.** One program stays small and content can add looks without a
+  longer shader compile. Each look is a row of a float texture; a figure reads a part only near that piece.
+- **Worn gear is inside the humanoid's raymarch,** so it shares its pose, depth and lighting. It needed small edits
+  to two vendored files, marked `brushwild-online`: `archetypes/humanoid.js` (hooks; the class kit's weapon and
+  hood give way; the face id is read modulo 8) and `passes/entities.js` (an outline weight per part, for rarity).
+- **`shape` on item bases is gone** (nothing read it) in favour of `form`, `tint`, `levels` and `zones`. Content
+  format 14.
+- **Appearance travels in `EntityInfo`, not in frames.** It changes rarely. `EntityInfo.look` now holds tunic and
+  hair as bytes and a digest of the gear, so the render contract stays v2 and the page sees a change in the frame.
+  Zone wire fingerprint bumped.
+- **Set pieces are uniques that name a set,** so saves, trade, mail and the market need nothing new.
+- **Regional bases have an open top level** because world tiers III and IV raise every zone to 75 and 99.
+- **Uniques without sources keep dropping anywhere,** as before. A unique roll is now weighted, so loot sequences
+  for one seed differ from earlier builds.
+
 ## MMO phase P26: seasons
 
 What was built and what is left is [mmo.md §14.9](specs/mmo.md); these are the reasons.

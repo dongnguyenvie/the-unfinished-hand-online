@@ -761,7 +761,7 @@ assert), so a bump of either cannot reach the other. The fingerprint adds `CONTE
 |---|---|---|---|
 | `ZoneWelcome` | S→C | instance id, zone key, channel, own entity id, world seed, server tick, unix time, own `OwnerState` full | replaces `Welcome` in zone modes |
 | `ZoneDelta` | S→C | `StateDelta` header + `ZEntity` records (§9.2) | per tick, byte budget 800 |
-| `EntityInfo` | S→C | for entities entering interest: def id, level, name (avatars), look, guild tag, faction, PK colour, title | reliable, sent once per entity per interest entry; batched |
+| `EntityInfo` | S→C | for entities entering interest: def id, level, name (avatars), look, worn gear (avatars), guild tag, faction, PK colour, title | reliable, once per entity per interest entry, and again when an avatar's gear changes; batched |
 | `ZoneEvents` | S→C | hits (target, amount, crit, element), telegraphs (kind, point, radius, dir, windup), casts, deaths, pickups, level ups, quest toasts | events of entities in interest only; ≤ 64 per tick per client |
 | `OwnerState` | S→C | diff of private state: inventory slots, gold, xp, resource, cooldowns, bar, quest log, PK points, buffs | reliable, on change, ≤ 4 per second batched |
 | `Dialogue` | S→C | npc, node id, allowed choices (bit mask) | text comes from the client content bundle |
@@ -1268,8 +1268,9 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   the reference `derive`). Bonus skill points from quests stay (`bonus_points`). Stat points are added to the
   `Totals` as `add` mods from a synthetic "attributes" source, so `derive` needs no change.
 - The skill tree, skill bar of 6, and skill behaviours are the reference's; legendary **aspects** and **uniques**
-  change skills (reference `Build` on-hit rules and triggers). Sets (`set_id`) are a content extension: a set is a
-  list of uniques with 2/4/6-piece bonuses expressed as `Mod` lists and trigger rules.
+  change skills (reference `Build` on-hit rules and triggers). **Sets** are a content extension
+  (`item_sets.json`): a set is a few uniques, with bonuses (any effects) at the piece counts its row names
+  ([variety.md](../content/variety.md)).
 - **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
   per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
   gold sinks. A full skill respec keeps the class's starting skills.
@@ -1295,11 +1296,14 @@ Rules are the reference's (`rules/items.ts`, `rules/loot.ts`, `content/items.ts`
 | Quality | `sacred` at tier III (+5 ilvl, 15 % greater-affix chance), `ancestral` at tier IV (+10 ilvl, 25 % greater-affix chance); shown as a prefix |
 | Sockets | 0–3 by rarity and base (weapons and chest up to 3, rings 1); rolled at drop (§13.6) |
 | Drops | `rollDrops` per eligible avatar (M9): gold, items, materials, potions; ranks `normal`/`elite`/`boss`/`chest`; `NIGHT_BONUS` at night; world tier multiplies rarity weights (§14.1) |
-| Target farming | each boss has a small fixed table of uniques and aspects (`loot_tables.json`), so players can farm a chase item |
+| Target farming | a unique may name its sources (zones, monsters) and level band, so players can farm a chase item ([variety.md](../content/variety.md)); per-boss aspect tables are not built |
+| Regional bases | a base may name the zones and levels it drops in; random picks (drops, caches, quest rolls, gamble) keep to them |
 | Bound | quest rewards, mastery-board rewards and season rewards are bound; drops are not |
 | Smart loot | 85 % of item drops pass the killer's class (`loot.ts`), with a 75 % class-usable base roll inside `generate_item` (`items.ts`, ≈ 64 % class-tailored) |
 
-Items render on the client from content (the reference draws every item in code).
+Items render on the client from content (the reference draws every item in code): each base names a silhouette
+family, and one part list per family, tier and unique ornament draws both the mesh and the icon
+([variety.md](../content/variety.md)).
 
 ### 13.5 Vendors, repair, potions
 
@@ -1867,12 +1871,19 @@ audit rows without an actor.
 
 **As built (P31, admin and GM).** Under `/v1/admin/characters` (`UserRead` to read, `AdminWrite` to change):
 `GET /flagged`, `GET /{id}/flags`, `POST /{id}/flags/review {upToId}`, `POST /{id}/gm/give {gold, items:[{base,
-ilvl}], reason}`, `POST /{id}/gm/teleport {x, z, reason}`, `POST /{id}/gm/kick {reason}`. Every change needs a reason
+ilvl}], reason}`, `POST /{id}/gm/teleport {x, z, reason}`, `POST /{id}/gm/kick {reason}`, `POST /{id}/gm/level {level, reason}`,
+`POST /{id}/gm/zone {zone, x, z, reason}`. Every change needs a reason
 (except review) and writes its audit row in the same transaction; with no audit log it is refused. Give sends one
 `gm` mail with gold (≤ 10 000 000) and up to a mail's worth of common items without affixes. Teleport needs an online
 character (409 `CHARACTER_OFFLINE`), moves it inside its current zone (the sim finds open ground) over pub/sub
 `mmo:gm:<character_id>`, and is delivered at most once. Kick closes the session with the `Banned` kick reason and
-does not block re-entry. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now
+does not block re-entry. Level and zone (added after the playtest, `docs/playtest/README.md`) edit the *saved*
+character, so they need one no node holds (409 `CHARACTER_ONLINE`: kick it first). They write as the next save of the
+lease epoch under the row lock, with the audit row (`character.gm_level`, `character.gm_zone`, before and after) in
+the same transaction, and the character loads them on its next entry. Level 1 to 99 resets xp to 0 and sets the stat
+points the level allows (a raise adds 5 per level, a lower resets attributes); zone takes an overworld key `ow:<zx>:<zz>`
+and `x`, `z` world metres inside that zone (zones are 1024 m wide, centred on `zone * 1024`; default the centre, outside is
+422; the join lands on the nearest free walkable point); a dungeon or rift key is refused. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now
 audited (`social.sanction_created`, `social.sanction_lifted`). There is no admin UI.
 
 ---
@@ -1928,17 +1939,17 @@ first file adds rows (P2), and every porting phase checks its rows.
 The game ships **English (`en`, the default and the source) and Vietnamese (`vi`)**. No player-facing text is
 hard-coded. Every new key needs its English line, and its Vietnamese line is expected in the same change.
 
-| Text                                   | Where                                          | A missing `vi` line                                   |
-| -------------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
-| Content prose (names, quests, dialogue) | `content/text/<lang>.json`, by key             | English, counted in a `pnpm check` warning            |
-| Web UI                                 | `apps/web/src/shared/i18n/locales/<lang>.ts`   | English, listed in a `pnpm check` warning (step `i18n`) |
+| Text                                    | Where                                        | A missing `vi` line                                     |
+| --------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
+| Content prose (names, quests, dialogue) | `content/text/<lang>.json`, by key           | English, counted in a `pnpm check` warning              |
+| Web UI                                  | `apps/web/src/shared/i18n/locales/<lang>.ts` | English, listed in a `pnpm check` warning (step `i18n`) |
 
 - A key missing from English fails the build (the content compiler; for the web, TypeScript). A translation with a key
   English lacks, an empty line or different `{slots}` fails `pnpm check`.
 - The compiler writes one bundle per language, each with exactly English's keys, so a `TextId` means the same key in
   all of them. The client loads only its language's bundle, as a lazy chunk.
-- The client's language is `?lang=en|vi`, else the choice saved in `localStorage` (`game.lang`), else English; the
-  browser's language is not read. It sets `<html lang>`. The pickers are on the title screen and in the online lobby.
+- The client's language is `?lang=en|vi`, else the choice saved in `localStorage` (`game.lang`), else the first browser language we ship (`navigator.languages`), else English; the
+  It sets `<html lang>`. The pickers are on the title screen and in the online lobby.
   A change reloads the page, so the UI resolves its strings once and a frame never looks one up with parameters.
 - Servers send keys, ids and codes, not prose. The API's problem `detail` is the one English text the client shows as
   it arrives.

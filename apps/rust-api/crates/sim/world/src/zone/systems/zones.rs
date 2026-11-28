@@ -601,7 +601,6 @@ fn freeze(w: &mut ZoneWorld, a: usize) {
     act.input = Default::default();
     act.target = None;
     act.pursue = false;
-    act.goal = None;
     let life = &mut w.avatars.life[a];
     life.invuln = life.invuln.max(1.0);
 }

@@ -18,7 +18,7 @@ use rb_sim_content::ids::GemId;
 use rb_sim_math::{TAU, cos, len2, sin};
 
 use crate::rpg::inventory::{add_gem, spend_gem, spend_material};
-use crate::rpg::items::{RollOptions, generate_item};
+use crate::rpg::items::{DropSource, RollOptions, generate_item};
 use crate::rpg::rng_chance;
 use crate::zone::state::MonsterRef;
 use crate::zone::systems::economy::{self, GoldReason};
@@ -402,6 +402,10 @@ fn pay(w: &mut ZoneWorld, a: usize, level: u8, in_time: bool) {
                 rarity: Some(Rarity::Legendary),
                 class_id: Some(w.avatars.sheet[a].class_id),
                 tier,
+                source: DropSource {
+                    zone: w.quests.zone,
+                    monster: None,
+                },
                 ..RollOptions::default()
             },
         );

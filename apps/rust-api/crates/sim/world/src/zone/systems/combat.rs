@@ -877,7 +877,6 @@ pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16, flags: u8) {
     let act = &mut w.avatars.act[a];
     act.target = None;
     act.pursue = false;
-    act.goal = None;
     act.cast = None;
     act.input = Default::default();
     skills::interrupt(w, a);

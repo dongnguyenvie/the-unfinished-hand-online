@@ -10,9 +10,10 @@ use rb_sim_content::common::{
     BaseSlot, Element, ItemKind, MonsterRank, Rarity, SkillCategory, SkillTag, SlotGroup,
 };
 use rb_sim_content::ids::{
-    AffixId, AspectId, ClassId, GemId, ItemBaseId, MaterialId, ParamId, SkillId, StatusId, UniqueId,
+    AffixId, AspectId, ClassId, GemId, ItemBaseId, MaterialId, MonsterId, ParamId, SkillId,
+    StatusId, UniqueId, ZoneId,
 };
-use rb_sim_content::items::{AffixDef, AffixScale, ItemBaseDef, ValueFormat};
+use rb_sim_content::items::{AffixDef, AffixScale, ItemBaseDef, UniqueDef, ValueFormat};
 use rb_sim_rng::Pcg32;
 
 use crate::rpg::stats::{LEVEL_CAP, StatId, Weapon};
@@ -1140,6 +1141,45 @@ pub fn roll_rarity(rng: &mut Pcg32, odds: &RarityOdds) -> Rarity {
     Rarity::Unique
 }
 
+/// Where a random item came from: the content zone and the monster, when there is one. Regional
+/// bases and sourced uniques only roll there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct DropSource {
+    pub zone: Option<ZoneId>,
+    pub monster: Option<MonsterId>,
+}
+
+/// Weight of a regional base, in its own zones, against one that drops anywhere.
+pub const REGIONAL_WEIGHT: f32 = 1.5;
+
+/// Weight of a unique with its own sources, when it rolls at one of them.
+pub const SOURCED_UNIQUE_WEIGHT: f32 = 3.0;
+
+/// Whether `base` can come up at random at `ilvl` from `source` (its level band and zones).
+#[inline]
+pub fn base_drops(base: &ItemBaseDef, ilvl: u16, source: DropSource) -> bool {
+    // A level past the cap still rolls what the cap rolls.
+    let ilvl = ilvl.min(u16::from(LEVEL_CAP));
+    ilvl >= u16::from(base.levels[0])
+        && ilvl <= u16::from(base.levels[1])
+        && (base.zones.is_empty() || source.zone.is_some_and(|z| base.zones.contains(&z)))
+}
+
+/// The weight of unique `u` in a random roll at `ilvl` (the item's own level) from `source`;
+/// 0 when it cannot come up there. A unique without sources rolls anywhere.
+#[inline]
+pub fn unique_weight(u: &UniqueDef, ilvl: u16, source: DropSource) -> f32 {
+    if ilvl < u16::from(u.min_ilvl) || ilvl.min(u16::from(LEVEL_CAP)) > u16::from(u.max_ilvl) {
+        return 0.0;
+    }
+    if u.zones.is_empty() && u.monsters.is_empty() {
+        return 1.0;
+    }
+    let here = source.zone.is_some_and(|z| u.zones.contains(&z))
+        || source.monster.is_some_and(|m| u.monsters.contains(&m));
+    if here { SOURCED_UNIQUE_WEIGHT } else { 0.0 }
+}
+
 /// Options for [`generate_item`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct RollOptions {
@@ -1150,6 +1190,8 @@ pub struct RollOptions {
     pub unique: Option<UniqueId>,
     pub tier: WorldTier,
     pub quality: Option<ItemQuality>,
+    /// Where it drops; a `base` or `unique` given here ignores it.
+    pub source: DropSource,
 }
 
 impl Default for RollOptions {
@@ -1162,6 +1204,10 @@ impl Default for RollOptions {
             unique: None,
             tier: WorldTier::I,
             quality: None,
+            source: DropSource {
+                zone: None,
+                monster: None,
+            },
         }
     }
 }
@@ -1252,14 +1298,16 @@ pub fn generate_item(
 
     let mut rarity = opts.rarity.unwrap_or(Rarity::Magic);
     if rarity == Rarity::Unique || opts.unique.is_some() {
-        let picked = pick_nth_index(db.uniques.rows(), rng, |idx, u| {
+        let picked = pick_weighted_index(db.uniques.rows(), rng, |idx, u| {
             if let Some(want) = opts.unique {
-                idx == want.index()
+                if idx == want.index() { 1.0 } else { 0.0 }
+            } else if opts.class_id.is_none()
+                || u.classes.is_empty()
+                || opts.class_id.is_some_and(|c| u.classes.contains(&c))
+            {
+                unique_weight(u, ilvl, opts.source)
             } else {
-                u16::from(u.min_ilvl) <= ilvl
-                    && (opts.class_id.is_none()
-                        || u.classes.is_empty()
-                        || opts.class_id.is_some_and(|c| u.classes.contains(&c)))
+                0.0
             }
         });
         if let Some(u_idx) = picked
@@ -1291,16 +1339,19 @@ pub fn generate_item(
     {
         b_id
     } else {
+        // The band is against the source's level, not the quality-raised item level.
+        let level = opts.ilvl.max(1);
+        let source = opts.source;
         let has_usable = cls_def.is_some_and(|cls| {
-            db.item_bases
-                .rows()
-                .iter()
-                .enumerate()
-                .any(|(i, b)| !b.special && usable_by(cls, ItemBaseId(i as u16), b))
+            db.item_bases.rows().iter().enumerate().any(|(i, b)| {
+                !b.special
+                    && usable_by(cls, ItemBaseId(i as u16), b)
+                    && base_drops(b, level, source)
+            })
         });
         let prefer_usable = cls_def.is_some() && has_usable && rng_chance(rng, 0.75);
         let picked_base = pick_weighted_index(db.item_bases.rows(), rng, |i, b| {
-            if b.special {
+            if b.special || !base_drops(b, level, source) {
                 return 0.0;
             }
             if prefer_usable
@@ -1309,11 +1360,17 @@ pub fn generate_item(
             {
                 return 0.0;
             }
-            match b.kind {
+            let kind = match b.kind {
                 ItemKind::Weapon => 0.7,
                 ItemKind::Offhand => 0.6,
                 ItemKind::Armor | ItemKind::Jewelry => 1.0,
-            }
+            };
+            let region = if b.zones.is_empty() {
+                1.0
+            } else {
+                REGIONAL_WEIGHT
+            };
+            kind * region
         })
         .unwrap_or(0);
         ItemBaseId(picked_base as u16)

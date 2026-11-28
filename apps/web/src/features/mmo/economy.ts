@@ -62,7 +62,9 @@ export interface GearItem {
   gems: readonly number[];
   affixes: readonly GearAffix[];
   aspect: number;
+  /** The aspect's value, or a unique's power value, and how it reads (`ValueFormat`: pct, int, sec, num). */
   aspectValue: number;
+  valueFormat: number;
   unique: number;
   price: number;
   repair: number;
@@ -131,6 +133,7 @@ function decodeItem(items: Uint8Array, slot: number): GearItem | null {
     affixes,
     aspect: (flags & 32) !== 0 ? dv.getUint16(20, true) : NONE16,
     aspectValue: dv.getFloat32(24, true),
+    valueFormat: dv.getUint8(83),
     unique: (flags & 64) !== 0 ? dv.getUint16(28, true) : NONE16,
     price: dv.getUint32(84, true),
     repair: dv.getUint32(88, true),
@@ -374,6 +377,8 @@ export class Economy {
   }
 
   buy(l: ListingView): void {
+    // Browse must not keep showing what was just bought (a refused buy comes back with the refresh).
+    this.listings.value = this.listings.value.filter((x) => x.id !== l.id);
     this.send({ kind: 'market', op: 1, npc: this.npc.value, a: 0, price: l.price, id: uuidWords(l.id) });
     this.refreshSoon();
   }

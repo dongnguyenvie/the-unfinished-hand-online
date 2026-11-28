@@ -5,8 +5,8 @@
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
 //! vendor, trade, progress); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in,
 //! board) and `Interact` on an NPC (a talk); P12 adds `Travel`, P27 `Pvp`, P24 `WorldTier`, `UseKey` and
-//! `Summon`, P25 `OpenRift`. `MoveTo` is click-to-move (debug-kit fix: it answered `Unsupported`);
-//! `Respawn`, `Emote` and `Interact` on anything else answer `Unsupported` until their phases (P11).
+//! `Summon`, P25 `OpenRift`. `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else answer
+//! `Unsupported` until their phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
 use rb_sim_content::endgame::TIERS;
@@ -508,12 +508,6 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
             pursue,
         },
         ActionOp::Stop => ZoneCommandKind::Stop,
-        ActionOp::MoveTo { x, z } => {
-            if !x.is_finite() || !z.is_finite() {
-                return Err(ActionCode::Invalid);
-            }
-            ZoneCommandKind::MoveTo { x, z }
-        }
         ActionOp::Inventory(inv) => ZoneCommandKind::Inventory(match inv {
             InvAction::Equip { bag, slot } => InvOp::Equip {
                 bag,
@@ -802,6 +796,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
             ZoneCommandKind::Endgame(EndgameOp::OpenRift(how))
         }
         ActionOp::Shop { .. }
+        | ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }
         | ActionOp::Respawn
         | ActionOp::Emote { .. } => return Err(ActionCode::Unsupported),
