@@ -2,7 +2,7 @@
 //! `REDIS_URL` is set, on the redis cache.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use crate::{Limiter, Rule};
 
@@ -30,13 +30,17 @@ pub async fn limit_per_window(l: &dyn Limiter) {
 /// Keys count independently; a new window resets the count.
 pub async fn keys_and_windows(l: &dyn Limiter) {
     let r = rule(1, Duration::from_millis(600));
+    // Windows are aligned to the epoch: start just inside one, so that the calls before the
+    // sleep share it.
+    let into = UNIX_EPOCH.elapsed().unwrap().as_millis() % 600;
+    tokio::time::sleep(Duration::from_millis(605 - u64::try_from(into).unwrap())).await;
     assert!(l.allow("kw:a", r).await.unwrap().allowed);
     assert!(
         l.allow("kw:b", r).await.unwrap().allowed,
         "another key has its own count"
     );
     assert!(!l.allow("kw:a", r).await.unwrap().allowed);
-    // windows are aligned to the epoch: after one full window length a fresh one has begun
+    // after one full window length a fresh one has begun
     tokio::time::sleep(Duration::from_millis(700)).await;
     assert!(
         l.allow("kw:a", r).await.unwrap().allowed,

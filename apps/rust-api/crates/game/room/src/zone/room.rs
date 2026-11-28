@@ -93,6 +93,9 @@ struct Committed {
     seq: Option<u64>,
     /// Scratch of [`ZoneRoom::commit`]: a save of the slot is queued.
     queued: bool,
+    /// The seq of the lease's last written save that carried rows sent only once; 0 = none.
+    /// See [`order_saves`].
+    once_seq: u64,
 }
 
 struct Slot {
@@ -182,6 +185,8 @@ pub struct ZoneRoom {
     /// A bug to be found half way through a step, after the trade commits.
     #[cfg(test)]
     panic_mid_step: bool,
+    #[cfg(feature = "fault-injection")]
+    fault: Option<crate::Fault>,
     retired: Vec<Option<Retired>>,
     arena: FrameArena,
     /// Per room slot: inputs, lead, what the client holds and is owed.
@@ -293,12 +298,15 @@ impl ZoneRoom {
                     record: Box::new(AvatarRecord::blank()),
                     seq: None,
                     queued: false,
+                    once_seq: 0,
                 })
                 .collect(),
             committed_effects: 0,
             stepping: None,
             #[cfg(test)]
             panic_mid_step: false,
+            #[cfg(feature = "fault-injection")]
+            fault: None,
             retired: (0..2 * slots + 8).map(|_| None).collect(),
             arena: FrameArena::new(KICK_BYTES + CHATS * CHAT_MAX + slots * SLOT_BYTES),
             nets: (0..slots).map(|_| SlotNet::new(&sync)).collect(),
@@ -531,6 +539,7 @@ impl ZoneRoom {
             self.frame.set_avatar_ident(avatar, rec.name(), rec.look);
         }
         self.committed[i].seq = None;
+        self.committed[i].once_seq = 0;
         self.nets[i].restart();
         self.nets[i].guard = Guard::NEW;
         self.empty_since = None;
@@ -601,6 +610,26 @@ impl ZoneRoom {
         {
             self.disconnect(i, t);
         }
+        #[cfg(feature = "fault-injection")]
+        assert!(
+            self.fault != Some(crate::Fault::Leave),
+            "injected panic in a leave"
+        );
+    }
+
+    /// A shard takes the room, under its `catch_unwind`.
+    pub fn adopt(&mut self) {
+        #[cfg(feature = "fault-injection")]
+        assert!(
+            self.fault != Some(crate::Fault::Adopt),
+            "injected panic in an adoption"
+        );
+    }
+
+    /// Makes the room panic at `at`.
+    #[cfg(feature = "fault-injection")]
+    pub fn arm_fault(&mut self, at: crate::Fault) {
+        self.fault = Some(at);
     }
 
     fn disconnect(&mut self, i: usize, t: u32) {
@@ -1485,8 +1514,10 @@ impl ZoneRoom {
     }
 
     /// Fills `out` for a queued save (the shard calls this with a pooled record when it
-    /// forwards `ZoneEffect::Save`). False when the ticket no longer matches its slot.
-    pub fn write_save(&mut self, t: &SaveTicket, out: &mut AvatarRecord) -> bool {
+    /// forwards `ZoneEffect::Save`) and completes `t.requires_seq`, which depends on the rows
+    /// the records before this one took. The caller sends the ticket it passed in. False when
+    /// the ticket no longer matches its slot.
+    pub fn write_save(&mut self, t: &mut SaveTicket, out: &mut AvatarRecord) -> bool {
         let i = usize::from(t.slot);
         if self.slots.get(i).and_then(Slot::character) != Some(t.character_id) {
             return false;
@@ -1498,10 +1529,11 @@ impl ZoneRoom {
                 *out = **rec;
                 clear_once(rec);
                 // Gone with this save: a flush after a panic must not send them again.
-                let committed = &mut self.committed[i].record;
-                if committed.character_id == t.character_id {
-                    clear_once(committed);
+                let committed = &mut self.committed[i];
+                if committed.record.character_id == t.character_id {
+                    clear_once(&mut committed.record);
                 }
+                order_saves(&mut committed.once_seq, t, out);
                 true
             }
             None => false,
@@ -1790,6 +1822,11 @@ impl ZoneRoom {
     /// leave, no one joins, and the room closes once it is empty.
     pub fn start_drain(&mut self) {
         self.draining = true;
+        #[cfg(feature = "fault-injection")]
+        assert!(
+            self.fault != Some(crate::Fault::Drain),
+            "injected panic in a drain"
+        );
     }
 
     pub fn draining(&self) -> bool {
@@ -1966,9 +2003,9 @@ impl ZoneRoom {
                 return;
             }
             while let Some(&effect) = self.effects.peek() {
-                if let ZoneEffect::Save(ticket) = effect {
-                    if self.write_save(&ticket, record) {
-                        sink(effect, Some(record));
+                if let ZoneEffect::Save(mut ticket) = effect {
+                    if self.write_save(&mut ticket, record) {
+                        sink(ZoneEffect::Save(ticket), Some(record));
                     }
                 } else {
                     sink(effect, None);
@@ -1995,10 +2032,13 @@ impl ZoneRoom {
             let committed = owed > 0;
             owed = owed.saturating_sub(1);
             let sent = match effect {
-                ZoneEffect::Save(ticket) => {
+                ZoneEffect::Save(mut ticket) => {
                     let sent = committed
-                        && self.committed_save(&ticket, record)
-                        && catch_unwind(AssertUnwindSafe(|| sink(effect, Some(record)))).is_ok();
+                        && self.committed_save(&mut ticket, record)
+                        && catch_unwind(AssertUnwindSafe(|| {
+                            sink(ZoneEffect::Save(ticket), Some(record));
+                        }))
+                        .is_ok();
                     saved += u32::from(sent);
                     dropped += u32::from(!sent);
                     continue;
@@ -2016,7 +2056,7 @@ impl ZoneRoom {
     }
 
     /// Fills `out` for a queued save from the committed record of its slot.
-    fn committed_save(&mut self, t: &SaveTicket, out: &mut AvatarRecord) -> bool {
+    fn committed_save(&mut self, t: &mut SaveTicket, out: &mut AvatarRecord) -> bool {
         let Some(c) = self.committed.get_mut(usize::from(t.slot)) else {
             return false;
         };
@@ -2028,6 +2068,7 @@ impl ZoneRoom {
         }
         *out = *c.record;
         clear_once(&mut c.record);
+        order_saves(&mut c.once_seq, t, out);
         true
     }
 
@@ -2161,6 +2202,19 @@ impl ZoneRoom {
     /// One retired session or record per call; the shard forwards it to the side runtime.
     pub fn retired(&mut self) -> Option<Retired> {
         self.retired.iter_mut().find_map(Option::take)
+    }
+}
+
+/// Market operations, mail claims, PK kills and cup points travel with one save only. The
+/// queue may apply a later save first, which would drop that one as stale and lose them while
+/// the later state already shows their effect (a listed item gone, a claim's gold kept). So `t`
+/// waits for the lease's last save that carried some, and becomes that save when `rec`, the
+/// record it takes, does. Audit rows (gold flows, the craft ledger) need no order.
+fn order_saves(once_seq: &mut u64, t: &mut SaveTicket, rec: &AvatarRecord) {
+    t.requires_seq = t.requires_seq.max(*once_seq);
+    if rec.market_len > 0 || rec.mail_claims_len > 0 || rec.pk.kill_count > 0 || rec.cup_points > 0
+    {
+        *once_seq = t.seq;
     }
 }
 

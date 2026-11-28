@@ -50,7 +50,7 @@ export function refusedLine(flags: number, value: number): string {
 
 /** The wait between `/mmo/transfer` tries while a save is pending. */
 const RETRY_PENDING_MS = 500;
-/** `/mmo/transfer` answered 409 `OPERATION_IN_PROGRESS` (a trade save still queued): retries before `/enter`. */
+/** `/mmo/transfer` answered 409 `OPERATION_IN_PROGRESS` (an earlier save still queued): retries before `/enter`. */
 const PENDING_TRIES = 6;
 
 export class ZoneApi {
@@ -91,7 +91,7 @@ export class ZoneApi {
 
   /**
    * After a `ZoneTransfer`: the target zone's ticket, else (token gone or stale, level gate, no room) the saved
-   * zone's. A trade save still in flight answers 409; that one is retried with the same token, which the API keeps.
+   * zone's. An earlier save still in flight answers 409; that one is retried with the same token, which the API keeps.
    */
   async travel(characterId: string, tr: ZoneTransferInfo, region?: string): Promise<Travelled> {
     for (let i = 0; ; i++) {

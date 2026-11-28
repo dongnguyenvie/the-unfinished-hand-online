@@ -11,6 +11,8 @@
 //! Every output is gitignored and written only when its bytes change. Errors are printed one per
 //! line, prefixed `check-content: `, and fail the run (`pnpm check` runs it).
 
+#[cfg(test)]
+mod fuzz_tests;
 mod load;
 mod text;
 mod ts;
@@ -63,9 +65,9 @@ fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn run() -> Result<(), Vec<String>> {
-    let args = parse_args(std::env::args().skip(1)).map_err(|e| vec![e])?;
-    let loaded = load::load(&args.content)?;
+/// Loads, checks and encodes `content/`: the tables and the bytes of `content.bin`.
+fn compile(root: &Path) -> Result<(load::Loaded, Vec<u8>, Content), Vec<String>> {
+    let loaded = load::load(root)?;
     validate::validate(&loaded)?;
 
     let body = postcard::to_stdvec(&loaded.db).map_err(|e| vec![format!("encode: {e}")])?;
@@ -77,6 +79,12 @@ fn run() -> Result<(), Vec<String>> {
             "round trip: content.bin does not decode to the same tables".to_owned(),
         ]);
     }
+    Ok((loaded, bin, decoded))
+}
+
+fn run() -> Result<(), Vec<String>> {
+    let args = parse_args(std::env::args().skip(1)).map_err(|e| vec![e])?;
+    let (loaded, bin, decoded) = compile(&args.content)?;
 
     let one = |r: Result<(), String>| r.map_err(|e| vec![e]);
     one(write_if_changed(&args.out.join("content.bin"), &bin))?;

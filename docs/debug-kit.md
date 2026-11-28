@@ -68,7 +68,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `setFlag`               | `flag`, `on`                                            | a story flag (`chapter_2`, `first_term_done`, ...)                             |
 | `setQuest`              | `quest`, `state` = `clear` / `active` / `done`          | a quest's state                                                                |
 | `completeObjective`     | `quest`                                                 | completes the open objective of an active quest                                |
-| `teleport`              | `x`, `z`                                                | inside the zone (world metres, a zone is 1024 m wide)                          |
+| `teleport`              | `x`, `z`                                                | inside the zone (whole world metres, a zone is 1024 m wide)                    |
 | `teleportArea`          | `area`                                                  | to the centre of a named area of this zone (`content/areas.json`, `spill_basin`) |
 | `zone`                  | `zx`, `zz`, `x?`, `z?`                                  | to another overworld zone (`ow:zx:zz`), the zone centre by default             |
 | `dungeon` / `exitZone`  |                                                         | into the dungeon behind the nearest door; out of a dungeon or a rift           |
@@ -80,7 +80,8 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `warp`                  | `ms` (negative goes back)                               | moves the **room's** world clock: event windows, the game day, `now_ms`        |
 
 Content keys are the ids in `content/` (an unknown key answers `Unknown` in the game log). Refusals (dead avatar,
-full bag, no door in the zone) are logged by the game server.
+full bag, no door in the zone) are logged by the game server. So is an op with a mistyped field (a fraction in `x`):
+the API checks only the op name and answers 200.
 
 **Presets** (each starts with `reset` and ends with `heal`): `fresh`; `ch1-done` (level 10, chapter 1 and 2 quests
 done, 500 gold); `lvl30-geared` (level 30, chapter 2, equipped rare gear, 5 000 gold); `lvl60-tier3` (level 60,
@@ -116,7 +117,9 @@ pnpm e2e market --reuse-build  # skip cargo build when the debug binaries are al
 ```
 
 Needs Docker, Chrome (`E2E_CHANNEL`, default `chrome`; `E2E_SOFTWARE_GL=1` on a machine without a GPU), `nvm use`,
-and `pnpm generate` once. One run:
+and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
+Redis of your own: throwaway ones that belong together (both new, or both left by an earlier run), because the item uid
+counter lives in Redis ([deploy.md](deploy.md)). One run:
 
 1. starts a **throwaway** Postgres 16 and Redis 7 in Docker (names `rbe2e-<pid>-<id>-pg|redis`, free ports), migrates
    and seeds;
@@ -147,6 +150,7 @@ Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, run(ctx)}` with `ctx.n
 | `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
 | `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends at 1 hp |
 | `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
+| `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |
 | `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
 

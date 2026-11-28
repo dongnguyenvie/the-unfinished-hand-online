@@ -47,7 +47,7 @@ pub struct SaveCounters {
     pub applied: AtomicU64,
     pub stale: AtomicU64,
     pub rejected: AtomicU64,
-    /// Saves retried because their trade save was not applied yet (P20).
+    /// Saves retried because the earlier save they require was not applied yet (P20, M17).
     pub waiting: AtomicU64,
 }
 

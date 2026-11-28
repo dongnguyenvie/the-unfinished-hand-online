@@ -402,6 +402,13 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 ```
 
 - `seq` increases per save within an epoch; the queue may reorder, the `save_seq < $seq` guard keeps the newest.
+- **Rows that travel once keep their order** (T1): market operations, mail claims, PK kills and cup points ride one
+  save and no later one. If a later save were applied first, theirs would be dropped as stale while the later state
+  already shows their effect (a listed item gone, a claim's gold kept). So every save carries `requires_seq` = the
+  last earlier save of the lease that had such rows (or the trade save below, whichever is newer), and waits for it
+  like a save after a trade. Audit rows (gold flows, the craft ledger) need no order. A required save that was
+  **refused** for review (its `character_flags` row) releases the saves that wait for it: its rows are lost with it,
+  and the character is not stuck until the job gives up.
 - A save is a **full** character (≈ 10–40 KB JSON). At 30 s cadence and 3 000 players: 100 jobs/s, ≈ 3 MB/s into
   Postgres; batched items upsert (`UNNEST`) keeps it to ~6 statements per save.
 - The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
@@ -500,7 +507,11 @@ and per-zone site and find lists. `bins/wasm` exports `ZoneChunks::zone_chunk(cx
 (1-unit cells, 1024² bits = 128 KiB per zone), the height (for line of sight, 4-unit `257 × 257` grid), site, find,
 gate and area lists. Parity rule: `crates/sim/world/tests/terrain.rs` and `scripts/check-terrain-parity.mjs` generate 36
 overworld and dungeon chunks in native and wasm, compare 64-bit hashes, and check overworld chunks against the pencil
-demo generator.
+demo generator. The zone rules have the same kind of check (T1): `scripts/check-rules-parity.mjs` builds the scripted
+runs of the wasm bin's test-only `parity` feature natively (`game-release`) and for wasm32 (as the shipped sim) and
+compares their traces line by line: the server's movement against the client's own-avatar prediction (equal to the
+bit on every tick), and a state hash per tick of overworld and rift fights with every playable class and of runs
+that cast every skill of every class, a bar at a time.
 
 ### 5.4 Persistent zone state
 
@@ -746,7 +757,8 @@ zone ticket). `state_hash` exists for tests and replays (not exchanged with clie
 
 `uid = (uid_block << 40) | counter` (u64, stored as `bigint`). `uid_block` (24 bits) is taken once per room from
 `incr mmo:uidblock` (Redis, side runtime) when the room is built; 2⁴⁰ items per room. Vendor and quest items use the
-same counter. The API mints starter items with blocks from the same counter.
+same counter. The API mints starter items with blocks from the same counter. The counter lives in Redis only, so a
+Postgres kept without its Redis needs the counter set again before the services start ([deploy.md](../deploy.md)).
 
 ---
 
@@ -1217,11 +1229,16 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 `rb_bin_content_gen` (runs in `pnpm generate`; its outputs are gitignored like the contract, the source JSON is
 committed) checks: every id referenced exists (npcs, monsters, items, areas, flags, dialogue nodes); every stage is
 reachable and every quest can finish; no cycles in prerequisites; rewards within the level band's budget (xp per
-quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; text keys exist
+quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; no chain of
+`start_dialogue` node actions leads back to itself (it would recurse in the sim); text keys exist
 in `text/en.json`, and the translations match it (§18.4). `pnpm check` runs it (it always checks and writes). A content change bumps nothing by hand:
 `CONTENT_HASH` is the FNV-1a 64 of `content.bin`'s body, in its header and in `content-ids.ts`, and the client and
 node must match (`Hello` fingerprint). A table shape change bumps `CONTENT_FORMAT_VERSION`. The format, every check and
 the text key rules are in `content/README.md`; the Rust types in `crates/sim/content` are the schema.
+
+The quest engine trusts content the compiler accepted. `scripts/fuzz-quests.mjs` (in `pnpm gates:game`) checks that
+trust: it mutates the quest, dialogue and event sources, then drives the engine over every mutant the compiler
+accepted. A panic or a stack overflow there means a compiler check is missing.
 
 ---
 
@@ -1897,9 +1914,11 @@ ilvl}], reason}`, `POST /{id}/gm/teleport {x, z, reason}`, `POST /{id}/gm/kick {
 character (409 `CHARACTER_OFFLINE`), moves it inside its current zone (the sim finds open ground) over pub/sub
 `mmo:gm:<character_id>`, and is delivered at most once. Kick closes the session with the `Banned` kick reason and
 does not block re-entry. Level and zone (added after the playtest, `docs/playtest/README.md`) edit the *saved*
-character, so they need one no node holds (409 `CHARACTER_ONLINE`: kick it first). They write as the next save of the
-lease epoch under the row lock, with the audit row (`character.gm_level`, `character.gm_zone`, before and after) in
-the same transaction, and the character loads them on its next entry. Level 1 to 99 resets xp to 0 and sets the stat
+character, so they need one no node holds (409 `CHARACTER_ONLINE`: kick it first). They read and write the row under
+its lock and take **no save seq**: presence goes offline before the queue has applied the leave save, so such a save
+may still be on its way, and then it applies after the edit and wins (the admin edits again). The audit row
+(`character.gm_level`, `character.gm_zone`, before and after) commits in the same transaction, and the character loads
+the change on its next entry. Level 1 to 99 resets xp to 0 and sets the stat
 points the level allows (a raise adds 5 per level, a lower resets attributes); zone takes an overworld key `ow:<zx>:<zz>`
 and `x`, `z` world metres inside that zone (zones are 1024 m wide, centred on `zone * 1024`; default the centre, outside is
 422; the join lands on the nearest free walkable point); a dungeon or rift key is refused. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now

@@ -149,6 +149,8 @@ pub struct Room {
     bots_live: u8,
     /// Open rooms: the last `RoomEffect::Seats` sent.
     seats_sent: Option<u8>,
+    #[cfg(feature = "fault-injection")]
+    fault: Option<crate::Fault>,
 }
 
 impl Room {
@@ -187,6 +189,8 @@ impl Room {
             sync,
             bots_live: cfg.bots,
             seats_sent: None,
+            #[cfg(feature = "fault-injection")]
+            fault: None,
         };
         room.effects.push(RoomEffect::Started);
         Ok(room)
@@ -326,6 +330,26 @@ impl Room {
             let t = self.world.tick_count();
             self.disconnect(s, t);
         }
+        #[cfg(feature = "fault-injection")]
+        assert!(
+            self.fault != Some(crate::Fault::Leave),
+            "injected panic in a leave"
+        );
+    }
+
+    /// A shard takes the room, under its `catch_unwind`.
+    pub fn adopt(&mut self) {
+        #[cfg(feature = "fault-injection")]
+        assert!(
+            self.fault != Some(crate::Fault::Adopt),
+            "injected panic in an adoption"
+        );
+    }
+
+    /// Makes the room panic at `at`.
+    #[cfg(feature = "fault-injection")]
+    pub fn arm_fault(&mut self, at: crate::Fault) {
+        self.fault = Some(at);
     }
 
     /// Drains inputs, builds `TickInputs`, applies and ticks, records the applied inputs, the

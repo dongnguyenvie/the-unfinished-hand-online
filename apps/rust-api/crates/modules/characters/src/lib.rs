@@ -46,7 +46,7 @@ pub const SEASON_MERGE_JOB: &str = "season.merge";
 /// Job and schedule of the economy rollup (`economy_daily`, hourly).
 pub const ECONOMY_DAILY_JOB: &str = "characters.economy-daily";
 
-/// Saves retry fast and long: a save that waits for its trade save (`SaveOutcome::Waiting`)
+/// Saves retry fast and long: a save that waits for an earlier one (`SaveOutcome::Waiting`)
 /// normally runs again within a second (0.5 s, 1 s, 2 s, … about 8 minutes in all).
 fn save_options() -> HandlerOptions {
     HandlerOptions::default()
@@ -64,7 +64,7 @@ fn job_result(out: Result<SaveOutcome, rb_kernel_core::AppError>) -> Result<(), 
             | SaveOutcome::Rejected(_)
             | SaveOutcome::Aborted(_),
         ) => Ok(()),
-        Ok(SaveOutcome::Waiting) => Err(JobError::retry("waiting for the trade save")),
+        Ok(SaveOutcome::Waiting) => Err(JobError::retry("waiting for an earlier save")),
         Err(e) => Err(JobError::retry(e.to_string())),
     }
 }

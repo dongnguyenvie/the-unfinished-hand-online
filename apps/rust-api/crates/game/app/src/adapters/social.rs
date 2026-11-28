@@ -103,6 +103,26 @@ struct KickNotice {
     reason: String,
 }
 
+/// A debug kit command on the GM channel; `None` when the payload is not one. One that does not
+/// decode (a mistyped field) is logged: the API checks only the op name and has answered 200.
+#[cfg(feature = "debug-tools")]
+fn debug_command(payload: &[u8]) -> Option<SocialEvent> {
+    let value: serde_json::Value = serde_json::from_slice(payload).ok()?;
+    value.get("debug")?;
+    let decoded = serde_json::from_value::<rb_game_ticket::mmo::DebugCmdDto>(value);
+    Some(match decoded {
+        Ok(c) => SocialEvent::Debug(Box::new(c.debug)),
+        Err(error) => {
+            tracing::warn!(
+                %error,
+                payload = %String::from_utf8_lossy(payload),
+                "debug op rejected: it does not decode"
+            );
+            SocialEvent::Other
+        }
+    })
+}
+
 /// Decodes one payload of `topic`.
 pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
     match topic {
@@ -127,9 +147,9 @@ pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
         SocialTopic::Gm(_) => {
             #[cfg(feature = "debug-tools")]
             if crate::config::debug_tools_on()
-                && let Ok(c) = serde_json::from_slice::<rb_game_ticket::mmo::DebugCmdDto>(payload)
+                && let Some(event) = debug_command(payload)
             {
-                return SocialEvent::Debug(Box::new(c.debug));
+                return event;
             }
             serde_json::from_slice::<GmTeleportDto>(payload).map_or(SocialEvent::Other, |t| {
                 SocialEvent::Teleport { x: t.x, z: t.z }
@@ -304,6 +324,25 @@ impl ChatLog for QueueChatLog {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[cfg(feature = "debug-tools")]
+    #[test]
+    fn a_mistyped_debug_op_is_no_event_and_a_whole_one_is() {
+        use rb_game_ticket::mmo::DebugOpDto;
+
+        let fraction = br#"{"debug":{"op":"teleport","x":494.5,"z":0}}"#;
+        assert_eq!(debug_command(fraction), Some(SocialEvent::Other));
+        let whole = br#"{"debug":{"op":"teleport","x":495,"z":0}}"#;
+        assert_eq!(
+            debug_command(whole),
+            Some(SocialEvent::Debug(Box::new(DebugOpDto::Teleport {
+                x: 495,
+                z: 0
+            })))
+        );
+        // A GM teleport is not a debug command: it falls through to its own decoder.
+        assert_eq!(debug_command(br#"{"x":1,"z":2}"#), None);
+    }
 
     #[test]
     fn decodes_what_the_api_publishes() {
