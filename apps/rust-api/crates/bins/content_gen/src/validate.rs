@@ -7,7 +7,8 @@ use rb_sim_content::combat::Effect;
 use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::endgame::{
-    BossRule, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
+    BossRule, KEY_AFFIX_MAX, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_RIFT_LEVEL,
+    MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, QuestId};
@@ -17,10 +18,10 @@ use rb_sim_content::quests::{
     MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_WORLD_COUNTERS, MAX_WORLD_FLAGS, MAX_ZONE_EVENTS, Next,
     Objective, QuestDef, QuestKind, Repeat, Reward,
 };
+use rb_sim_content::seasons::{LADDER_REWARD_TOP_MAX, SEASON_GOALS_MAX};
 use rb_sim_content::world::{
     FlagScope, HOUSES, MAX_HOOKS, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
 };
-use rb_sim_content::seasons::{LADDER_REWARD_TOP_MAX, SEASON_GOALS_MAX};
 use rb_sim_content::{ContentDb, Keyed};
 
 use crate::load::Loaded;
@@ -1142,6 +1143,12 @@ fn rifts(cx: &mut Ctx) {
         || !unit(r.rewards.upgrade_chance)
         || !unit(r.rewards.legendary_chance)
         || !unit(r.rewards.legendary_per_level)
+        || r.affix_levels.len() > KEY_AFFIX_MAX
+        || r.affix_levels.windows(2).any(|w| w[0] >= w[1])
+        || r.affix_levels
+            .iter()
+            .any(|&l| !(1..=MAX_RIFT_LEVEL).contains(&l))
+        || (!r.affix_levels.is_empty() && cx.db.key_affixes.is_empty())
     {
         cx.errs
             .push("content/rifts.json: a rift value is out of range".to_owned());
@@ -1611,10 +1618,18 @@ fn rewards(cx: &mut Ctx) {
 fn utc_time(t: &str) -> bool {
     let b = t.as_bytes();
     let num = |r: std::ops::Range<usize>| -> Option<u32> {
-        t.get(r).filter(|d| d.bytes().all(|c| c.is_ascii_digit()))?.parse().ok()
+        t.get(r)
+            .filter(|d| d.bytes().all(|c| c.is_ascii_digit()))?
+            .parse()
+            .ok()
     };
-    if b.len() != 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':'
-        || b[16] != b':' || b[19] != b'Z'
+    if b.len() != 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+        || b[19] != b'Z'
     {
         return false;
     }
@@ -1633,10 +1648,20 @@ fn seasons(cx: &mut Ctx) {
     let mut last_end: Option<&str> = None;
     for (i, s) in db.seasons.rows().iter().enumerate() {
         if usize::from(s.number) != i + 1 {
-            cx.err(Kind::Season, i, &s.key, "`number` is the row's position plus one");
+            cx.err(
+                Kind::Season,
+                i,
+                &s.key,
+                "`number` is the row's position plus one",
+            );
         }
         if !utc_time(&s.starts) || !utc_time(&s.ends) {
-            cx.err(Kind::Season, i, &s.key, "`starts` and `ends` are YYYY-MM-DDTHH:MM:SSZ");
+            cx.err(
+                Kind::Season,
+                i,
+                &s.key,
+                "`starts` and `ends` are YYYY-MM-DDTHH:MM:SSZ",
+            );
         } else if s.starts >= s.ends {
             cx.err(Kind::Season, i, &s.key, "`starts` is before `ends`");
         } else if last_end.is_some_and(|e| s.starts.as_str() < e) {
@@ -1644,17 +1669,32 @@ fn seasons(cx: &mut Ctx) {
         }
         last_end = Some(&s.ends);
         if s.journey.len() > SEASON_GOALS_MAX {
-            cx.err(Kind::Season, i, &s.key, format!("at most {SEASON_GOALS_MAX} journey goals"));
+            cx.err(
+                Kind::Season,
+                i,
+                &s.key,
+                format!("at most {SEASON_GOALS_MAX} journey goals"),
+            );
         }
         let mut goals = BTreeSet::new();
         for g in &s.journey {
             let key_ok = g.id.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
                 && g.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
             if !key_ok || !goals.insert(g.id.as_str()) {
-                cx.err(Kind::Season, i, &s.key, format!("journey goal `{}`: a unique key", g.id));
+                cx.err(
+                    Kind::Season,
+                    i,
+                    &s.key,
+                    format!("journey goal `{}`: a unique key", g.id),
+                );
             }
             if g.gold == 0 && g.title.is_none() {
-                cx.err(Kind::Season, i, &s.key, format!("journey goal `{}` has no reward", g.id));
+                cx.err(
+                    Kind::Season,
+                    i,
+                    &s.key,
+                    format!("journey goal `{}` has no reward", g.id),
+                );
             }
         }
         let mut boards = BTreeSet::new();
@@ -1663,7 +1703,12 @@ fn seasons(cx: &mut Ctx) {
                 cx.err(Kind::Season, i, &s.key, "one ladder reward per board");
             }
             if !(1..=LADDER_REWARD_TOP_MAX).contains(&l.top) {
-                cx.err(Kind::Season, i, &s.key, format!("ladder `top` is 1..={LADDER_REWARD_TOP_MAX}"));
+                cx.err(
+                    Kind::Season,
+                    i,
+                    &s.key,
+                    format!("ladder `top` is 1..={LADDER_REWARD_TOP_MAX}"),
+                );
             }
         }
     }
