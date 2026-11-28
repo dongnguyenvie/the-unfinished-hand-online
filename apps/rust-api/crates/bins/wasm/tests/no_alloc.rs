@@ -8,7 +8,7 @@ mod common;
 
 use allocation_counter::measure;
 use common::{all_bots, script};
-use rb_bin_wasm::{InputMerger, SYSTEM_CAP, Sim};
+use rb_bin_wasm::{InputMerger, SYSTEM_CAP, Sim, ZoneChunks};
 use rb_sim_contract::{Command, MAX_PLAYERS};
 use rb_sim_world::World;
 
@@ -63,4 +63,19 @@ fn the_input_merger_does_not_allocate() {
     });
     assert_eq!(info.count_total, 0, "{info:?}");
     assert!(merger.dropped > 0);
+}
+
+#[test]
+fn zone_chunks_wasm_export_does_not_allocate() {
+    let mut zc = ZoneChunks::new(20_261_123);
+    zc.zone_chunk(0, 0);
+    let info = measure(|| {
+        for cz in -2..=1 {
+            for cx in -2..=1 {
+                let n = zc.zone_chunk(cx, cz);
+                std::hint::black_box((n, zc.chunk_hash_lo(), zc.chunk_hash_hi()));
+            }
+        }
+    });
+    assert_eq!(info.count_total, 0, "{info:?}");
 }

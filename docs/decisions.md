@@ -14,6 +14,80 @@
   calendar is written in UTC.
 - **Format gaps are listed per file** with a workaround each (Q, G, E, W, D, C, X, M); none blocks porting.
 
+## MMO phase P8: persistence
+
+- **Every §4.2 migration landed in P8**, the zone and social tables too (P9 and P13 build on them): files
+  `characters_core`, `characters_economy`, `zones_instances`, `social_core`, `characters_pvp`, named for
+  `check:migrations`. The users registry lists the member-data tables; `social_sanctions` is `Purge("social")` for
+  the P13 listener.
+- **Job names are `characters.save` and `characters.save-pair`.** The spec said `character.save` and
+  `character.save_pair`; the queue allows `<lane>.<kebab-job>` only and the lane is the module. mmo.md is fixed.
+- **`items` slot key is `DEFERRABLE INITIALLY DEFERRED`** (`items_place`). A save writes all of a character's
+  items in one `INSERT … ON CONFLICT (uid)`; with an immediate key two items swapping slots fail. The arbiter is
+  the primary key, so deferring the slot key is allowed.
+- **`character_flags` is a new table** (spec §16.3 named a `characters_flagged` list but no table). A rejected save
+  rolls back to a savepoint and leaves only its flag row; the job then succeeds (running it again changes nothing).
+- **Ownership check in SQL.** The item upsert updates a stored row only when it is the character's or its realm
+  stash's, or its uid has a `trade` / `pk_loot` ledger entry and it is not bound; `RETURNING uid` shows which rows
+  were someone else's. Rows of the character and the realm stash that the save does not list are deleted. Quests are
+  upserted and never deleted by a save.
+- **Fencing is checked twice**: `lock_lease` (`FOR UPDATE`) compares epoch and seq first, then the `UPDATE … WHERE
+  lease_epoch = $epoch AND save_seq < $seq` is the guard of record. A deleted character makes its saves stale.
+- **The lease lives in `rb_mod_characters`** (`UseCases::lease`, in the caller's transaction): lock, apply the
+  handoff save when `epoch = lease_epoch AND seq > save_seq` (M18), bump the epoch, build `CharacterDto`.
+  `rb_mod_zones` (P9) calls it from `/enter` and `/transfer` and writes `mmo:char:*` and the ticket.
+- **The starter kit is a table in the module** (`domain/starter.rs`), not read from `content.bin`: a module may not
+  depend on `crates/sim`. A unit test compares it with `content/classes.json`, `item_bases.json` and `looks.json`; a
+  new creatable class needs its row. Rows: Warden, Emberwright, Strider (Cyborg is not creatable, §20). Starter items are common, ilvl 1, bound, durability 100/100 (durability
+  rules are P7). A new character stores `hp`/`resource` = `i32::MAX` (`FILL_AT_LOAD`), which the node clamps to
+  the maximum, as the reference's `1e9`.
+- **Names**: NFKC, trimmed, 3–16 letters, one space, `'` or `-` between two letters, no digits, no staff words;
+  `name_key` is the lowercase NFKC form. 8 live characters per account and realm (advisory lock per account).
+- **API uid blocks**: one `incr mmo:uidblock` block per API process, its counter in memory; a restart takes a new
+  block.
+- **Save metrics** are in-process counters and structured log events (`metric = "characters_save_stale_total"`);
+  the API side has no metrics registry yet.
+- **Left for later phases**: market and mail settlement in `apply_save` (P21; the entries are already in the
+  ledger), the `characters.save-pair` handler (P20; the DTO exists), party and guild ids in `CharacterDto` (P13),
+  seasonal realms at creation (P26).
+
+## MMO phase P4: terrain port, collision grid and wasm chunk export
+
+- **Reference spatial hash and `mulberry32` ported into `rb_sim_rng` (`mmo.md` §5.3 updated).** The pencil world in
+  `packages/renderer-three/src/pencil/vendor/world` already runs the reference generator on seed `20261123`. Porting
+  `hashInt`/`hash01` and `mulberry32` (`rb_sim_rng::hash_int`, `hash01`, `Mulberry32`) with the reference decimal
+  constants (`1.4142`, `6.28`, `6.2832`, `3.14`) and `rb_sim_math` `f32` functions gives 100 % biome and prop placement
+  agreement with the pencil demo terrain (`scripts/check-terrain-parity.mjs`) while keeping native and `wasm32`
+  bit-identical. `u32_to_01` clamps the top 128 `u32` values to `f32::from_bits(0x3f7f_ffff)` so `[0, 1)` indices never
+  round to `1.0`.
+- **Shared continuous heightfield; zone bounds enforced by `ZoneTerrain` (`mmo.md` §5.1 updated).** Zone borders at
+  `±512` sit on `2 × ROAD_L` (`256`), where reference roads and even-ring sites lie; stamping a 24-unit cliff band into
+  `WorldGen` would bury those sites and diverge from `packages/renderer-three/src/pencil`. `WorldGen` stays identical
+  to the reference, while `ZoneTerrain` enforces the `1024 × 1024` 1-unit walkability bitgrid (`16 384` `u64` words =
+  128 KiB), builds the `257 × 257` 4-unit height grid for line-of-sight checks, and locates road `ZoneGate` crossings
+  along all four borders.
+- **`ZoneChunks` wasm class (`feature = "zone"`, on by default).** Like `Sim` and `NetSim`, `ZoneChunks` owns reusable
+  `WorldTextures`-shaped buffers in wasm memory (`height`, `color`, `mat`, `props_a`, `props_b`, `biome`, packed
+  `props`) so `zone_chunk(cx, cz)` allocates nothing per call without `unsafe`. `@repo/sim-wasm` wraps it with
+  `createZoneChunks`, `createDungeonChunks` and `createZoneChunkOut`.
+
+## MMO phase P3: rules port (`rb_sim_world::rpg`)
+
+- **Fixed-size, heap-free rule types.** `ItemInstance`, `Tree`, `TreeAllocation`, `Build`, `CompiledParams`,
+  `DropList`, `SalvageYield` and `DamageStatList` hold inline arrays (`Copy`, no `usize`/`isize` fields, no `HashMap`).
+  Every rule entry point (`derive`, `resolve_hit`, `generate_item`, `roll_drops`, `equip_from_bag`, `unequip`,
+  `sort_bag`, `build_tree`, `can_allocate`, `can_refund`, `compile_build`) runs with zero heap allocations so P5's
+  `ZoneWorld` can recompile dirty builds and roll loot inside `apply`/`tick`.
+- **Attributes, quality and greater affixes.** Allocated stat points (`Attributes`, 5 per level above 1, §13.3) feed
+  `Totals` as synthetic `add` modifiers in `gather_effects`, leaving `derive` unchanged. Affix and aspect rolls are
+  quantized to `u16` (`0..=65535`); World Tier III drops `ItemQuality::Sacred` (+5 ilvl, 15 % per-affix greater-affix
+  chance, aspects × 2) and World Tier IV drops `ItemQuality::Ancestral` (+10 ilvl, 25 % greater-affix chance, uniques
+  × 2), where a greater affix multiplies the rolled value by `1.5×` before whole-number rounding (§13.4, §14.1).
+- **Reference parity fixes.** `mmo.md` §13.4 now states the exact reference smart-loot numbers (`0.85` class pass in
+  `loot.ts` × `0.75` usable-base roll in `items.ts` ≈ 64 %). `content/classes.json` dropped the leftover P1 sample
+  `"bar": ["strike", "bash", "cleave"]` on `warden` (which put an unlearned skill on a level-1 Warden's bar) to match
+  `warden.ts`, where only `cyborg` overrides `bar`.
+
 ## MMO phase P1: content format and compiler
 
 - **One serde type set, two forms.** `rb_sim_content` types read JSON (string keys, through the `author` resolver
@@ -761,7 +835,6 @@ Numbers are in docs/performance.md ("Server").
   like the OTP request route (10 per 10 minutes).
 - **Risk:** while on, anyone can sign in as any address, including an existing member's. **Turn it off and delete
   the route, the flag and the lobby's email field before real users**; the lobby then needs the email-OTP flow.
-
 
 ## Open room (drop-in mode `open`, docs/specs/open-room.md)
 

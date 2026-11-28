@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rb_kernel_platform::{Deps, Module};
 use rb_mod_users::{Consumers, UsersModule};
 
-use crate::adapters::UsersAuth;
+use crate::adapters::{UsersAuth, UsersCharacters};
 
 pub(super) fn module(deps: &Deps) -> Box<dyn Module> {
     Box::new(UsersModule::new(deps, consumers(deps)))
@@ -17,5 +17,6 @@ pub(crate) fn consumers(deps: &Deps) -> Consumers {
     Consumers {
         consent: Arc::new(UsersAuth::new(deps)),
         accounts: Arc::new(UsersAuth::new(deps)),
+        game_data: Arc::new(UsersCharacters::new(deps)),
     }
 }

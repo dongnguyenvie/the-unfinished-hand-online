@@ -1,0 +1,518 @@
+//! MMO DTOs between the API, the worker and game nodes (`docs/specs/mmo.md` M12, §4.3, §4.4):
+//! the character a node loads at zone entry ([`CharacterDto`], cache `mmo:char:<id>:<epoch>`), the
+//! save a node sends ([`CharacterSaveDto`], job [`SAVE_JOB`] and the handoff record
+//! `mmo:hand:<id>`), and the cache keys both sides use. JSON through serde derives only: the API
+//! and the worker encode with `serde_json`, a node with its own encoder; this crate has no JSON
+//! library (check-structure).
+//!
+//! Persistence keys are stable strings (M5): content keys (`"strike"`, `"sword"`), never the
+//! dense ids of `content.bin`. Character, user and mail ids are hyphenated uuids.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+// ---- Cache keys, channels and job names ---------------------------------------------------------
+
+/// `mmo:char:<character_id>:<epoch>`: the [`CharacterDto`] the API wrote at entry (§4.3).
+pub const CHAR_KEY_PREFIX: &str = "mmo:char:";
+pub const CHAR_TTL_S: u64 = 120;
+/// `mmo:hand:<character_id>`: the newest [`CharacterSaveDto`] of a leaving avatar, written by the
+/// node before the client hears of the move (§4.4, §7.2).
+pub const HAND_KEY_PREFIX: &str = "mmo:hand:";
+pub const HAND_TTL_S: u64 = 120;
+/// `mmo:online:<character_id>` and `mmo:online:acct:<user_id>`: live while a node holds the
+/// character (TTL 30 s, refreshed every 10 s; §4.5).
+pub const ONLINE_KEY_PREFIX: &str = "mmo:online:";
+pub const ONLINE_TTL_S: u64 = 30;
+pub const ONLINE_REFRESH_S: u64 = 10;
+/// Pubsub channel `mmo:kick:<character_id>` (M11).
+pub const KICK_CHANNEL_PREFIX: &str = "mmo:kick:";
+/// `incr mmo:uidblock`: the 24-bit block of an item uid (§8.6), taken by a room at build and by
+/// the API for starter items.
+pub const UID_BLOCK_KEY: &str = "mmo:uidblock";
+/// The counter bits of an item uid: `uid = (block << 40) | counter`.
+pub const UID_COUNTER_BITS: u32 = 40;
+/// The largest block (24 bits).
+pub const UID_BLOCK_MAX: u64 = (1 << 24) - 1;
+/// The largest counter inside a block.
+pub const UID_COUNTER_MAX: u64 = (1 << UID_COUNTER_BITS) - 1;
+
+/// Job `characters.save`: one [`CharacterSaveDto`], applied by the worker (§4.4).
+pub const SAVE_JOB: &str = "characters.save";
+/// Job `characters.save-pair`: a trade commit, two saves in one transaction (§4.4, phase P20).
+pub const SAVE_PAIR_JOB: &str = "characters.save-pair";
+
+pub fn char_key(character_id: &str, epoch: u64) -> String {
+    format!("{CHAR_KEY_PREFIX}{character_id}:{epoch}")
+}
+
+pub fn hand_key(character_id: &str) -> String {
+    format!("{HAND_KEY_PREFIX}{character_id}")
+}
+
+pub fn online_key(character_id: &str) -> String {
+    format!("{ONLINE_KEY_PREFIX}{character_id}")
+}
+
+pub fn online_account_key(user_id: &str) -> String {
+    format!("{ONLINE_KEY_PREFIX}acct:{user_id}")
+}
+
+pub fn kick_channel(character_id: &str) -> String {
+    format!("{KICK_CHANNEL_PREFIX}{character_id}")
+}
+
+/// The item uid of `counter` in `block`; `None` when either is out of range.
+pub fn item_uid(block: u64, counter: u64) -> Option<u64> {
+    (block <= UID_BLOCK_MAX && counter <= UID_COUNTER_MAX)
+        .then_some((block << UID_COUNTER_BITS) | counter)
+}
+
+// ---- Sizes (reference `state/character.ts`) -----------------------------------------------------
+
+pub const BAG_SIZE: u16 = 33;
+/// helm, chest, gloves, legs, boots, amulet, ring1, ring2, mainhand, offhand.
+pub const EQUIP_SLOTS: [&str; 10] = [
+    "helm", "chest", "gloves", "legs", "boots", "amulet", "ring1", "ring2", "mainhand", "offhand",
+];
+pub const STASH_TABS: u16 = 3;
+pub const STASH_TAB_SIZE: u16 = 50;
+pub const BAR_SIZE: usize = 6;
+/// `hp` / `resource` that the node clamps to the maximum at load (the reference's `1e9`): a new
+/// character, whose derived stats only the sim knows.
+pub const FILL_AT_LOAD: i32 = i32::MAX;
+
+// ---- Closed sets (stored as smallint; codes are append-only) ------------------------------------
+
+macro_rules! coded {
+    ($(#[$m:meta])* $name:ident { $($(#[$vm:meta])* $v:ident = $c:literal),+ $(,)? }) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum $name { $($(#[$vm])* $v = $c),+ }
+
+        impl $name {
+            pub const ALL: &'static [$name] = &[$($name::$v),+];
+
+            /// The database code.
+            pub const fn code(self) -> i16 {
+                self as i16
+            }
+
+            pub fn from_code(c: i16) -> Option<Self> {
+                Self::ALL.iter().copied().find(|v| v.code() == c)
+            }
+        }
+    };
+}
+
+coded!(
+    /// `items.owner_kind`.
+    OwnerKind {
+        Character = 0,
+        /// The account stash (`owner_id` = user id), per realm.
+        Account = 1,
+        /// A market listing in escrow.
+        Listing = 2,
+        Mail = 3,
+    }
+);
+
+coded!(
+    /// `items.place`.
+    Place {
+        Bag = 0,
+        Equip = 1,
+        Stash = 2,
+        Escrow = 3,
+    }
+);
+
+coded!(
+    /// `items.source`.
+    ItemSource {
+        Drop = 0,
+        Vendor = 1,
+        Quest = 2,
+        Starter = 3,
+        PkLoot = 4,
+        Trade = 5,
+        Gm = 6,
+        Craft = 7,
+        Market = 8,
+    }
+);
+
+coded!(
+    /// `character_quests.state`.
+    QuestState {
+        Active = 0,
+        Done = 1,
+        Failed = 2,
+        Abandoned = 3,
+    }
+);
+
+coded!(
+    /// `character_ledger.kind` (§16.1). `amount` is signed: gold and xp deltas, or 1 / -1 for an
+    /// item in or out.
+    LedgerKind {
+        Gold = 0,
+        ItemIn = 1,
+        ItemOut = 2,
+        Xp = 3,
+        Level = 4,
+        PkKill = 5,
+        PkDeath = 6,
+        QuestReward = 7,
+        Vendor = 8,
+        /// An item or gold from the other side of a trade commit (§16.2): may move a uid
+        /// another character owns.
+        Trade = 9,
+        /// An item picked up from a red-named player's death drop (§15.5): may move a uid
+        /// another character owns.
+        PkLoot = 10,
+        Craft = 11,
+        Repair = 12,
+        MarketList = 13,
+        MarketBuy = 14,
+        MarketCancel = 15,
+        MailClaim = 16,
+        Gm = 17,
+    }
+);
+
+impl LedgerKind {
+    /// Entries that let a save take a uid another character owns (§16.3).
+    pub const fn moves_foreign_item(self) -> bool {
+        matches!(self, LedgerKind::Trade | LedgerKind::PkLoot)
+    }
+}
+
+coded!(
+    /// Why a node saved (§16.1); the `zone_save_total{reason}` label.
+    SaveReason {
+        Periodic = 0,
+        Priority = 1,
+        Leave = 2,
+        Handoff = 3,
+        Drain = 4,
+    }
+);
+
+// ---- Character parts ----------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LookDto {
+    /// A `looks` key of kind tunic.
+    pub tunic: String,
+    /// A `looks` key of kind hair.
+    pub hair: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct WaypointDto {
+    pub x: f32,
+    pub z: f32,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownSiteDto {
+    pub key: String,
+    /// Site cell.
+    pub cx: i32,
+    pub cz: i32,
+    /// A `site_kinds` key.
+    pub kind: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoonDto {
+    pub id: String,
+    pub left: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SatchelDto {
+    pub x: f32,
+    pub z: f32,
+    pub n: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DungeonDto {
+    pub key: String,
+    pub cleared: u32,
+}
+
+/// The reference `Journey` with string keys; `bounty` became a quest (§12.6).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct JourneyDto {
+    pub found: Vec<String>,
+    pub known: Vec<KnownSiteDto>,
+    pub ways: Vec<WaypointDto>,
+    pub waystone: Option<WaypointDto>,
+    pub lands: Vec<String>,
+    pub boon: Option<BoonDto>,
+    pub satchel: Option<SatchelDto>,
+    pub tips: Vec<String>,
+    pub bounties_done: u32,
+    pub dungeons: Vec<DungeonDto>,
+    /// The highest world tier unlocked (§14.1), 1..=4.
+    pub tier_unlocked: u8,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TallyDto {
+    pub kills: u64,
+    pub deaths: u64,
+    pub elites: u64,
+    pub bosses: u64,
+    pub dungeons: u64,
+    pub legendaries: u64,
+    pub pvp_kills: u64,
+    pub pvp_deaths: u64,
+}
+
+/// A saved build (§13.3).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LoadoutDto {
+    pub skill_ranks: BTreeMap<String, u8>,
+    pub attributes: BTreeMap<String, u16>,
+    pub bar: Vec<Option<String>>,
+    pub gear: Vec<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AffixDto {
+    pub id: String,
+    /// 0..=65535 across the affix's range.
+    pub roll: u16,
+    #[serde(default)]
+    pub greater: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AspectDto {
+    pub id: String,
+    pub roll: u16,
+}
+
+/// One item (an `items` row without its owner, which the context gives).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemDto {
+    pub uid: u64,
+    pub place: Place,
+    /// Bag index, equip slot index ([`EQUIP_SLOTS`]) or `tab * 50 + index` in the stash.
+    pub slot: u16,
+    pub base: String,
+    /// Index in `item_rules.rarities` (common 0 … unique 4).
+    pub rarity: u8,
+    pub ilvl: u16,
+    /// 0 normal, 1 sacred, 2 ancestral (§14.1).
+    #[serde(default)]
+    pub quality: u8,
+    #[serde(default)]
+    pub affixes: Vec<AffixDto>,
+    #[serde(default)]
+    pub aspect: Option<AspectDto>,
+    #[serde(default)]
+    pub unique_id: Option<String>,
+    #[serde(default)]
+    pub set_id: Option<String>,
+    #[serde(default)]
+    pub class: Option<String>,
+    #[serde(default)]
+    pub sockets: Vec<Option<String>>,
+    #[serde(default)]
+    pub upgrade: u8,
+    pub durability: u16,
+    pub durability_max: u16,
+    #[serde(default)]
+    pub bound: bool,
+    pub source: ItemSource,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuestDto {
+    pub quest: String,
+    pub state: QuestState,
+    #[serde(default)]
+    pub stage: u16,
+    #[serde(default)]
+    pub counters: Vec<i16>,
+    #[serde(default)]
+    pub completions: u32,
+    /// Repeatables: when it may be taken again.
+    #[serde(default)]
+    pub available_unix_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerEntryDto {
+    pub kind: LedgerKind,
+    pub amount: i64,
+    #[serde(default)]
+    pub item_uid: Option<u64>,
+    /// A reason or a key: vendor id, quest key, listing id, mail id, the other character.
+    #[serde(default, rename = "ref")]
+    pub reference: Option<String>,
+}
+
+/// A player kill (§15.9), from the killer's save.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PkKillDto {
+    pub killer: String,
+    pub victim: String,
+    pub zone_key: String,
+    pub lawful: bool,
+    pub reason: u8,
+    pub at_unix_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VendettaDto {
+    pub id: String,
+    pub target: String,
+    pub until_unix_ms: u64,
+}
+
+/// Unclaimed mail at entry (§13.7).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailDto {
+    pub id: String,
+    pub kind: u8,
+    pub gold: u64,
+    pub items: Vec<ItemDto>,
+    #[serde(default, rename = "ref")]
+    pub reference: Option<String>,
+    pub expires_unix_ms: u64,
+}
+
+/// The part of a character a save writes: every mutable column of `characters`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CharacterStateDto {
+    pub level: u16,
+    pub xp: u64,
+    pub gold: u64,
+    pub skill_ranks: BTreeMap<String, u8>,
+    pub bonus_points: u16,
+    pub stat_points: u16,
+    pub attributes: BTreeMap<String, u16>,
+    pub mastery_level: u16,
+    pub mastery_xp: u64,
+    pub mastery_board: BTreeMap<String, u8>,
+    pub loadouts: Vec<LoadoutDto>,
+    pub world_tier: u8,
+    pub rested_xp: u64,
+    /// [`BAR_SIZE`] skill keys or null.
+    pub bar: Vec<Option<String>>,
+    pub materials: BTreeMap<String, u32>,
+    pub potions: u16,
+    pub potion_tier: u8,
+    pub journey: JourneyDto,
+    /// Story flags bitset, bit i = content flag i (append-only list).
+    pub flags: Vec<u8>,
+    pub tally: TallyDto,
+    pub faction: Option<u8>,
+    pub pk_mode: u8,
+    pub pk_points: i16,
+    pub pk_decay_s: u32,
+    pub zone_key: String,
+    pub pos_x: f32,
+    pub pos_z: f32,
+    pub hp: i32,
+    pub resource: i32,
+    pub played_s: u64,
+}
+
+/// `mmo:char:<id>:<epoch>`: everything a node needs to build the avatar (§4.3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CharacterDto {
+    pub character_id: String,
+    pub user_id: String,
+    pub name: String,
+    pub class: String,
+    pub look: LookDto,
+    pub realm: u16,
+    /// The lease this record belongs to: every save of the node carries it (M7).
+    pub lease_epoch: u64,
+    pub state: CharacterStateDto,
+    /// Bag and equipment.
+    pub items: Vec<ItemDto>,
+    /// The account stash of the realm (M8).
+    pub stash: Vec<ItemDto>,
+    /// Every quest row except the done ones without a repeat timer.
+    pub quests: Vec<QuestDto>,
+    /// Keys of every done quest.
+    pub done_quests: Vec<String>,
+    pub vendettas: Vec<VendettaDto>,
+    pub party_id: Option<String>,
+    pub guild_id: Option<String>,
+    pub mail: Vec<MailDto>,
+}
+
+/// A full save of one character (§4.4): job [`SAVE_JOB`] and the handoff record. Applied only
+/// when `epoch` is the character's lease and `seq` is newer than the last applied one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CharacterSaveDto {
+    pub character_id: String,
+    pub epoch: u64,
+    /// 1, 2, … within the epoch.
+    pub seq: u64,
+    pub reason: SaveReason,
+    pub state: CharacterStateDto,
+    /// Bag and equipment: every item the character owns. Rows of the character not listed are
+    /// deleted.
+    pub items: Vec<ItemDto>,
+    /// The realm stash of the account: rows not listed are deleted.
+    pub stash: Vec<ItemDto>,
+    /// Upserted; rows not listed are kept.
+    pub quests: Vec<QuestDto>,
+    /// The changes since the previous save, appended to `character_ledger`.
+    pub ledger: Vec<LedgerEntryDto>,
+    pub pk_kills: Vec<PkKillDto>,
+    pub saved_unix_ms: u64,
+}
+
+/// Job [`SAVE_PAIR_JOB`]: a trade commit (§16.2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CharacterSavePairDto {
+    pub a: CharacterSaveDto,
+    pub b: CharacterSaveDto,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_and_uids() {
+        assert_eq!(char_key("c", 3), "mmo:char:c:3");
+        assert_eq!(hand_key("c"), "mmo:hand:c");
+        assert_eq!(online_key("c"), "mmo:online:c");
+        assert_eq!(online_account_key("u"), "mmo:online:acct:u");
+        assert_eq!(kick_channel("c"), "mmo:kick:c");
+        assert_eq!(item_uid(1, 5), Some((1 << 40) | 5));
+        assert_eq!(item_uid(UID_BLOCK_MAX + 1, 0), None);
+        assert_eq!(item_uid(0, UID_COUNTER_MAX + 1), None);
+        assert_eq!(EQUIP_SLOTS.len(), 10);
+    }
+
+    #[test]
+    fn codes_round_trip() {
+        for k in LedgerKind::ALL {
+            assert_eq!(LedgerKind::from_code(k.code()), Some(*k));
+        }
+        assert_eq!(OwnerKind::from_code(9), None);
+        assert!(LedgerKind::PkLoot.moves_foreign_item());
+        assert!(!LedgerKind::ItemIn.moves_foreign_item());
+    }
+}

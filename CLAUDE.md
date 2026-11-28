@@ -12,6 +12,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | WASM exports, culling, snapshot writing | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`                                            |
 | Rooms, shards, sockets, tickets         | `apps/rust-api/crates/game`                                                                      |
 | REST API, matchmaking, auth             | `apps/rust-api/crates/modules`                                                                   |
+| Characters, saves, epoch fencing        | `apps/rust-api/crates/modules/characters`, DTOs in `crates/game/ticket/src/mmo.rs`               |
 | Worker, tiers, clock, input, net client | `packages/engine`                                                                                |
 | 3D drawing (the only renderer)          | `packages/renderer-three`                                                                        |
 | Boot, camera, HUD, lobby                | `apps/web/src`                                                                                   |

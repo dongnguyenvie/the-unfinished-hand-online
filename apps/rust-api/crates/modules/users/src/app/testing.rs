@@ -748,6 +748,16 @@ pub async fn seed_member(db: &Db, status: &str) -> String {
 }
 
 /// The use cases and the fakes a test reads back.
+/// No game data: the export has only the account files.
+pub struct NoGameData;
+
+#[async_trait]
+impl GameDataExport for NoGameData {
+    async fn files(&self, _user_id: &str) -> Result<Vec<(String, Value)>, AppError> {
+        Ok(Vec::new())
+    }
+}
+
 pub struct Harness {
     pub cases: Arc<UseCases>,
     pub repo: Arc<FakeRepo>,
@@ -816,6 +826,7 @@ impl Harness {
             consumers: Consumers {
                 accounts: accounts.clone(),
                 consent: consent.clone(),
+                game_data: Arc::new(NoGameData),
             },
             exports_repo: exports_dyn,
             mail: Arc::new(TemplatedMailer::new(

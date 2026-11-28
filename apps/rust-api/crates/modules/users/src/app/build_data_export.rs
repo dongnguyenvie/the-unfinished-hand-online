@@ -20,6 +20,7 @@ const EXPORT_README: &str = "Boilerplate: a copy of your personal data
 
 account.json                 your account and linked sign-in methods
 consents.json                the documents you accepted
+characters.json              your characters, their items, quest log and PK history
 ";
 
 impl UseCases {
@@ -128,7 +129,7 @@ impl UseCases {
         }
     }
 
-    /// The files of a member: `account.json` and `consents.json`.
+    /// The files of a member: `account.json`, `consents.json` and the game data files.
     async fn member_files(&self, m: &User) -> Result<Vec<ExportFile>, AppError> {
         let identities = self
             .exports_repo
@@ -169,10 +170,14 @@ impl UseCases {
                 })
             })
             .collect();
-        Ok(vec![
+        let mut files = vec![
             ExportFile::json("account.json", account),
             ExportFile::json("consents.json", Value::Array(accepted)),
-        ])
+        ];
+        for (name, value) in self.consumers.game_data.files(&m.id).await? {
+            files.push(ExportFile::json(name, value));
+        }
+        Ok(files)
     }
 }
 

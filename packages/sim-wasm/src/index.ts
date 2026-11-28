@@ -1,11 +1,114 @@
 // Loads the wasm-bindgen build (packages/sim-wasm/pkg, written by `pnpm generate`) and wraps it in
 // the typed `SimWasmModule`. The `.wasm` is fetched by URL, which Vite handles (spec §0.3 #10).
-import type { SimHandle, SimWasmModule, SimWasmRaw } from './api';
+import {
+  ZONE_CHUNK_BIOME_BYTES,
+  ZONE_CHUNK_HEIGHT_FLOATS,
+  ZONE_CHUNK_PROPS_BYTES,
+  ZONE_CHUNK_PROPS_FLOATS,
+  ZONE_CHUNK_RGBA_BYTES,
+  ZONE_MAX_CHUNK_PROPS,
+  ZONE_PROP_STRIDE,
+  type DungeonThemeName,
+  type SimHandle,
+  type SimWasmModule,
+  type SimWasmRaw,
+  type ZoneChunkGenerator,
+  type ZoneChunkOut,
+  type ZoneChunksHandle,
+} from './api';
 
-export type { NetSimHandle, SimHandle, SimWasmModule } from './api';
+export {
+  ZONE_CHUNK_BIOME_BYTES,
+  ZONE_CHUNK_CELLS,
+  ZONE_CHUNK_HEIGHT_FLOATS,
+  ZONE_CHUNK_PROPS_BYTES,
+  ZONE_CHUNK_PROPS_FLOATS,
+  ZONE_CHUNK_RGBA_BYTES,
+  ZONE_CHUNK_SIZE,
+  ZONE_MAX_CHUNK_PROPS,
+  ZONE_PROP_STRIDE,
+} from './api';
+export type {
+  DungeonThemeName,
+  NetSimHandle,
+  SimHandle,
+  SimWasmModule,
+  ZoneChunkGenerator,
+  ZoneChunkOut,
+  ZoneChunksHandle,
+} from './api';
 
 const U32 = 0x1_0000_0000;
 let loaded: Promise<SimWasmModule> | null = null;
+
+/** Allocates one reusable `ZoneChunkOut` for worker / renderer chunk streaming. */
+export function createZoneChunkOut(): ZoneChunkOut {
+  return {
+    cx: 0,
+    cz: 0,
+    minH: 0,
+    maxH: 0,
+    propCount: 0,
+    height: new Float32Array(ZONE_CHUNK_HEIGHT_FLOATS),
+    color: new Uint8Array(ZONE_CHUNK_RGBA_BYTES),
+    mat: new Uint8Array(ZONE_CHUNK_RGBA_BYTES),
+    propsA: new Float32Array(ZONE_CHUNK_PROPS_FLOATS),
+    propsB: new Uint8Array(ZONE_CHUNK_PROPS_BYTES),
+    biome: new Uint8Array(ZONE_CHUNK_BIOME_BYTES),
+    props: new Float32Array(ZONE_MAX_CHUNK_PROPS * ZONE_PROP_STRIDE),
+  };
+}
+
+function wrapZoneChunks(handle: ZoneChunksHandle, memory: WebAssembly.Memory): ZoneChunkGenerator {
+  let buf: ArrayBufferLike | null = null;
+  let heightView: Float32Array | null = null;
+  let colorView: Uint8Array | null = null;
+  let matView: Uint8Array | null = null;
+  let propsAView: Float32Array | null = null;
+  let propsBView: Uint8Array | null = null;
+  let biomeView: Uint8Array | null = null;
+  let propsView: Float32Array | null = null;
+
+  const syncViews = (): void => {
+    const cur = memory.buffer;
+    if (cur === buf) return;
+    buf = cur;
+    heightView = new Float32Array(cur, handle.height_ptr(), ZONE_CHUNK_HEIGHT_FLOATS);
+    colorView = new Uint8Array(cur, handle.color_ptr(), ZONE_CHUNK_RGBA_BYTES);
+    matView = new Uint8Array(cur, handle.mat_ptr(), ZONE_CHUNK_RGBA_BYTES);
+    propsAView = new Float32Array(cur, handle.props_a_ptr(), ZONE_CHUNK_PROPS_FLOATS);
+    propsBView = new Uint8Array(cur, handle.props_b_ptr(), ZONE_CHUNK_PROPS_BYTES);
+    biomeView = new Uint8Array(cur, handle.biome_ptr(), ZONE_CHUNK_BIOME_BYTES);
+    propsView = new Float32Array(cur, handle.props_ptr(), ZONE_MAX_CHUNK_PROPS * ZONE_PROP_STRIDE);
+  };
+
+  return {
+    raw: handle,
+    zoneChunk(cx: number, cz: number, out: ZoneChunkOut): void {
+      const propCount = handle.zone_chunk(cx | 0, cz | 0);
+      syncViews();
+      out.cx = cx | 0;
+      out.cz = cz | 0;
+      out.minH = handle.min_h();
+      out.maxH = handle.max_h();
+      out.propCount = propCount;
+      out.height.set(heightView as Float32Array);
+      out.color.set(colorView as Uint8Array);
+      out.mat.set(matView as Uint8Array);
+      out.propsA.set(propsAView as Float32Array);
+      out.propsB.set(propsBView as Uint8Array);
+      out.biome.set(biomeView as Uint8Array);
+      out.props.set(propsView as Float32Array);
+    },
+    openSite: (i: number, j: number) => handle.zone_open_site(i | 0, j | 0),
+    openFind: (i: number, j: number) => handle.zone_open_find(i | 0, j | 0),
+    openHoard: () => handle.zone_open_hoard(),
+    heightAt: (x: number, z: number) => handle.height_at(x, z),
+    chunkHashLo: () => handle.chunk_hash_lo() >>> 0,
+    chunkHashHi: () => handle.chunk_hash_hi() >>> 0,
+    free: () => handle.free(),
+  };
+}
 
 /** Loads and initializes the module once per realm (main thread or worker). */
 export function loadSimWasm(): Promise<SimWasmModule> {
@@ -25,6 +128,9 @@ async function load(): Promise<SimWasmModule> {
       return new raw.Sim(lo, hi, tickHz, decoCount, botMask);
     },
     createNetSim: (maxPredict: number) => new raw.NetSim(maxPredict),
+    createZoneChunks: (seed: number) => wrapZoneChunks(new raw.ZoneChunks(seed | 0), memory),
+    createDungeonChunks: (seed: number, theme: DungeonThemeName) =>
+      wrapZoneChunks(raw.ZoneChunks.new_dungeon(seed | 0, theme === 'cave' ? 1 : 0), memory),
     netFingerprintLo: () => raw.NetSim.net_fingerprint_lo() >>> 0,
     netFingerprintHi: () => raw.NetSim.net_fingerprint_hi() >>> 0,
     memory: () => memory,
