@@ -36,6 +36,9 @@ pub struct ZoneRoomConfig {
     pub empty_close_ticks: u32,
     /// `Content::hash` of the bundle the room runs (`ZoneWelcome.content_hash`).
     pub content_hash: u64,
+    /// The content zone this instance is (its areas, NPCs and events, P15); none: no quest
+    /// content runs here.
+    pub content_zone: Option<rb_sim_content::ids::ZoneId>,
 }
 
 impl ZoneRoomConfig {
@@ -57,6 +60,7 @@ impl ZoneRoomConfig {
             reconnect_grace_ticks: 200,
             empty_close_ticks: 12_000,
             content_hash: 0,
+            content_zone: None,
         }
     }
 }

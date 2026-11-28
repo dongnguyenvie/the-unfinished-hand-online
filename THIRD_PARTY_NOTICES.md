@@ -45,6 +45,7 @@ reference file to its copy.
 | `apps/rust-api/crates/sim/world/src/zone/systems/discover.rs`                | `src/game/systems/discover.ts`                                                                                      |
 | `apps/rust-api/crates/sim/world/src/zone/systems/stakes.rs`                  | `src/game/systems/stakes.ts`, `src/game/environment.ts`                                                             |
 | `apps/rust-api/crates/sim/world/src/zone/systems/hazards.rs`                 | `src/game/systems/hazards.ts`                                                                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/quests/bounty.rs`           | `src/game/systems/bounties.ts` (the board's offer picks and pay)                                                    |
 
 ```text
 MIT License

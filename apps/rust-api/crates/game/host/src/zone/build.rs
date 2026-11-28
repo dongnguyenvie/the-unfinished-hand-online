@@ -18,6 +18,22 @@ pub(crate) fn overworld_coords(zone_key: &str) -> Option<(i32, i32)> {
     Some((x.parse().ok()?, z.parse().ok()?))
 }
 
+/// The content zone placed at `(zx, zz)` (`zones.json` `at`).
+pub(crate) fn content_zone(
+    content: &ContentDb,
+    zx: i32,
+    zz: i32,
+) -> Option<rb_sim_content::ids::ZoneId> {
+    content
+        .zones
+        .rows()
+        .iter()
+        .position(|z| {
+            z.at.is_some_and(|[x, z]| i32::from(x) == zx && i32::from(z) == zz)
+        })
+        .map(|i| rb_sim_content::ids::ZoneId(i as u16))
+}
+
 /// World tier I–IV (§14.1) → the rules' difficulty.
 const fn difficulty(tier: u8) -> Difficulty {
     match tier {
@@ -53,6 +69,7 @@ pub(crate) fn build_zone(
     let mut cfg = ZoneRoomConfig::new(b.instance, b.mode, zone, terrain);
     cfg.uid_block = b.uid_block;
     cfg.content_hash = content_hash;
+    cfg.content_zone = content_zone(content, zx, zz);
     let timeline = Arc::new(TickTimeline::new(clock.now_us(), ZONE_TICK_HZ));
     let room = ZoneRoom::new(cfg, content, timeline.clone()).map_err(|e| e.to_string())?;
     Ok((Box::new(room), timeline))

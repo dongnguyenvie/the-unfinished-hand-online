@@ -438,6 +438,10 @@ loot are spec §14.4 rules in the sim, not event fields; `tiers.min` stands in f
 
 ## 6. Format gaps (P1 → P23/P24)
 
+**P15 closed E2** (rank part: `tiers[].rank_le`; the time-left bonus is open), **E3** (world `counters` and the
+`counter` schedule), **E4** (puzzle kind `quiz`, one row per question set) and **E9** (`chance`); **E10** can use a G1
+counter.
+
 | #   | Gap                                                                                           | Workaround in P1                                                                 | Proposed                                                                                  |
 | --- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | E1  | **Event instances** (one instance per entrant group, more as players come; party/solo entry)  | the event's quest teleports into a dungeon (`teleport(dn.*)`), one row per grade | `EventDef.instance: {dungeon, max_players, gate_s}` (saga deviation 5)                    |

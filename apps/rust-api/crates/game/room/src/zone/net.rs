@@ -50,6 +50,8 @@ pub(crate) struct SlotNet {
     pub owner_tick: u32,
     pub owner_full: bool,
     pub results: Fifo<ActionResult, RESULTS>,
+    /// `DialogueView::seq` last sent.
+    pub dialogue_seq: u32,
     pub actions: u8,
     pub drop_since: Option<u32>,
 }
@@ -66,6 +68,7 @@ impl SlotNet {
             owner_tick: 0,
             owner_full: true,
             results: Fifo::new(ActionResult::default()),
+            dialogue_seq: 0,
             actions: 0,
             drop_since: None,
         }

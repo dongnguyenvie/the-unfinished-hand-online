@@ -222,6 +222,10 @@ pub struct MonsterInfo {
     pub cd_mul: f32,
     /// Only this avatar may fight it (quest spawns, §12.4).
     pub personal_to: u16,
+    /// With `personal_to`: every avatar of this party may fight it too (0 = the owner alone).
+    pub party_to: u16,
+    /// The spawn group a quest action spawned it from (`despawn`, defend waves), or [`NONE`].
+    pub group: u16,
     pub resident: bool,
     /// Spawned by the ambient spawner: despawns far from every avatar.
     pub ambient: bool,
@@ -437,6 +441,31 @@ pub struct NpcSlot {
     pub x: f32,
     pub z: f32,
     pub yaw: f32,
+    /// A quest spawn seen only by this avatar (and `party`), or [`NONE`] (§12.4).
+    pub owner: u16,
+    pub party: u16,
+    /// The spawn group it came from, or [`NONE`].
+    pub group: u16,
+}
+
+impl NpcSlot {
+    /// A slot nobody stands in (a despawned quest NPC); `spawn_group` reuses it.
+    #[inline]
+    pub const fn is_free(&self) -> bool {
+        self.npc.is_none() && self.role == 0xFF && self.site == NONE
+    }
+
+    pub const FREE: NpcSlot = NpcSlot {
+        npc: None,
+        role: 0xFF,
+        site: NONE,
+        x: 0.0,
+        z: 0.0,
+        yaw: 0.0,
+        owner: NONE,
+        party: 0,
+        group: NONE,
+    };
 }
 
 #[derive(Clone, Debug)]

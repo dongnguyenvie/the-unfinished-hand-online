@@ -124,6 +124,7 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         journey: rb_sim_world::zone::systems::discover::Journey::new(),
         satchel: None,
         progress: Default::default(),
+        quests: rb_sim_world::zone::systems::quests::QuestLog::new(),
         name: [0; rb_sim_netcode::zone::NAME_MAX],
         name_len: 0,
         look: 0,

@@ -159,6 +159,8 @@ d.c.strider.4 (the Margin. Pip at the last stone; past it, white)
 
 ## Gaps
 
+**P15 closed C1** (`carry.fragile`, broken by an evade) and **C3** (stage `requires`).
+
 Class lines inside main-quest dialogue need nothing new: P1 has the `class_is` condition for `show_if`.
 
 | #   | Gap                                                                      | Workaround                                   |

@@ -2,9 +2,11 @@
 //! in sections, each sent only when it changed. `tag · tick u32 · sections u8 · sections…`.
 //!
 //! Cooldowns and statuses are sent as the tick they end on, so they change only when something
-//! happens, not every tick. Inventory, quest log and PK points come with their phases.
+//! happens, not every tick. The quest log (P15) sends only the slots that changed. Inventory
+//! and PK points come with their phases.
 
 use rb_sim_world::zone::ZoneWorld;
+use rb_sim_world::zone::systems::quests::QUEST_SLOTS;
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
@@ -14,7 +16,9 @@ pub mod owner_sections {
     pub const VITALS: u8 = 1 << 0;
     pub const BAR: u8 = 1 << 1;
     pub const STATUSES: u8 = 1 << 2;
-    pub const ALL: u8 = VITALS | BAR | STATUSES;
+    /// Quest slots (only those in `OwnerState::quest_send`).
+    pub const QUESTS: u8 = 1 << 3;
+    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS;
 }
 
 pub const BAR_SLOTS: usize = 6;
@@ -23,6 +27,10 @@ const HEADER: usize = 6;
 const VITALS_BYTES: usize = 50;
 const BAR_BYTES: usize = BAR_SLOTS * 6;
 const STATUS_BYTES: usize = 7;
+/// `slot u8 · quest u16 · stage u8 · state u8 · done u8 · counters 4 × u16`.
+const QUEST_BYTES: usize = 14;
+/// `OwnerQuest.quest` of a free slot.
+pub const NO_QUEST: u16 = 0xFFFF;
 /// `OwnerBar.skill` of an empty bar slot.
 pub const NO_SKILL: u16 = 0xFFFF;
 
@@ -31,6 +39,31 @@ pub struct OwnerStatus {
     pub status: u16,
     pub end_tick: u32,
     pub stacks: u8,
+}
+
+/// One quest slot of the journal (§12.3): the server's progress, never the text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerQuest {
+    /// The quest id, or [`NO_QUEST`].
+    pub quest: u16,
+    pub stage: u8,
+    /// 0 active, 1 ready to hand in.
+    pub state: u8,
+    /// Bit `i`: objective `i` is done.
+    pub done: u8,
+    pub counters: [u16; 4],
+}
+
+impl Default for OwnerQuest {
+    fn default() -> Self {
+        Self {
+            quest: NO_QUEST,
+            stage: 0,
+            state: 0,
+            done: 0,
+            counters: [0; 4],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,6 +89,10 @@ pub struct OwnerState {
     pub bar: [(u16, u32); BAR_SLOTS],
     pub statuses: [OwnerStatus; OWNER_STATUSES],
     pub status_len: u8,
+    pub quests: [OwnerQuest; QUEST_SLOTS],
+    /// Bit `i`: the `QUESTS` section carries slot `i`. `fill` sets every used slot (a full
+    /// send); [`OwnerState::diff_quests`] narrows it to the slots that changed.
+    pub quest_send: u32,
 }
 
 impl Default for OwnerState {
@@ -80,6 +117,8 @@ impl Default for OwnerState {
             bar: [(NO_SKILL, 0); BAR_SLOTS],
             statuses: [OwnerStatus::default(); OWNER_STATUSES],
             status_len: 0,
+            quests: [OwnerQuest::default(); QUEST_SLOTS],
+            quest_send: 0,
         }
     }
 }
@@ -138,7 +177,37 @@ impl OwnerState {
             *o = OwnerStatus::default();
         }
         self.status_len = n as u8;
+        self.quest_send = 0;
+        if let Some(log) = w.quests(slot) {
+            for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
+                *q = if sl.is_free() {
+                    OwnerQuest::default()
+                } else {
+                    OwnerQuest {
+                        quest: sl.quest,
+                        stage: sl.stage,
+                        state: sl.state as u8,
+                        done: sl.done,
+                        counters: sl.counters,
+                    }
+                };
+                if !sl.is_free() {
+                    self.quest_send |= 1 << i;
+                }
+            }
+        }
         true
+    }
+
+    /// Sends only the quest slots that differ from `old` (a free slot is sent to clear it).
+    pub fn diff_quests(&mut self, old: &OwnerState) {
+        let mut m = 0u32;
+        for (i, (a, b)) in self.quests.iter().zip(old.quests.iter()).enumerate() {
+            if a != b {
+                m |= 1 << i;
+            }
+        }
+        self.quest_send = m;
     }
 
     /// The sections of `self` that differ from `old`.
@@ -169,6 +238,9 @@ impl OwnerState {
         if self.status_len != old.status_len || self.statuses != old.statuses {
             m |= owner_sections::STATUSES;
         }
+        if self.quests != old.quests {
+            m |= owner_sections::QUESTS;
+        }
         m
     }
 
@@ -183,6 +255,10 @@ impl OwnerState {
         }
         if sections & owner_sections::STATUSES != 0 {
             need += 1 + self.status_len as usize * STATUS_BYTES;
+        }
+        let quests = self.quest_send & ((1u32 << QUEST_SLOTS) - 1);
+        if sections & owner_sections::QUESTS != 0 {
+            need += 1 + quests.count_ones() as usize * QUEST_BYTES;
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -224,6 +300,22 @@ impl OwnerState {
                 c.u16(s.status);
                 c.u32(s.end_tick);
                 c.u8(s.stacks);
+            }
+        }
+        if sections & owner_sections::QUESTS != 0 {
+            c.u8(quests.count_ones() as u8);
+            for (i, q) in self.quests.iter().enumerate() {
+                if quests & (1 << i) == 0 {
+                    continue;
+                }
+                c.u8(i as u8);
+                c.u16(q.quest);
+                c.u8(q.stage);
+                c.u8(q.state);
+                c.u8(q.done);
+                for v in q.counters {
+                    c.u16(v);
+                }
             }
         }
         Ok(c.at)
@@ -285,6 +377,29 @@ impl OwnerState {
                 };
             }
             s.status_len = n as u8;
+        }
+        if sections & owner_sections::QUESTS != 0 {
+            let n = r.u8()? as usize;
+            if n > QUEST_SLOTS {
+                return Err(DecodeError::BadValue);
+            }
+            for _ in 0..n {
+                let i = r.u8()? as usize;
+                if i >= QUEST_SLOTS {
+                    return Err(DecodeError::BadValue);
+                }
+                let mut q = OwnerQuest {
+                    quest: r.u16()?,
+                    stage: r.u8()?,
+                    state: r.u8()?,
+                    done: r.u8()?,
+                    counters: [0; 4],
+                };
+                for v in &mut q.counters {
+                    *v = r.u16()?;
+                }
+                s.quests[i] = q;
+            }
         }
         if r.at != msg.len() {
             return Err(DecodeError::BadLength);

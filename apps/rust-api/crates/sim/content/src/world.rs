@@ -42,6 +42,10 @@ pub struct ZoneDef {
     pub ring: u8,
     #[serde(default)]
     pub vendor_tier: u8,
+    /// The overworld zone coordinates `[zx, zz]` of its `ow:<zx>:<zz>` instances (mmo.md §5.1);
+    /// the node finds the content zone of a room by them. None: not placed yet.
+    #[serde(default)]
+    pub at: Option<[i8; 2]>,
 }
 
 /// Where an area is. The world is generated from the server seed, so most areas are placed
@@ -334,4 +338,22 @@ pub struct MasteryNodeDef {
     pub requires_points: u16,
     /// Unconditional stat effects.
     pub effects: Vec<crate::combat::Effect>,
+}
+
+closed!(
+    /// When a counter goes back to 0: 00:00 UTC, Monday 00:00 UTC, the season's end, or never.
+    CounterReset { Never, Daily, Weekly, Season }
+);
+
+/// A tally quests read and write (grind.md G1, events.md E3): errand links today, open Spills
+/// in a zone. `scope` says where it lives (`account` counts as `character` in the sim, like
+/// account flags); `max` caps it.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CounterDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub scope: FlagScope,
+    pub reset: CounterReset,
+    pub max: u16,
 }

@@ -376,6 +376,8 @@ pub(crate) fn spawn_monster(
     info.speed_mul = speed_mul;
     info.cd_mul = cd_mul;
     info.personal_to = NONE;
+    info.party_to = 0;
+    info.group = NONE;
     info.resident = false;
     info.ambient = false;
     let warded = affix_mask & w.keys.a.warded != 0;
@@ -421,6 +423,21 @@ pub(crate) fn spawn_monster(
 
 /// Spawns content spawn group `group` around `(x, z)` at `level` plus each member's offset.
 pub(crate) fn spawn_group(w: &mut ZoneWorld, group: usize, x: f32, z: f32, level: u8) -> u16 {
+    spawn_group_owned(w, group, x, z, level, NONE, 0)
+}
+
+/// [`spawn_group`] for a quest action (§12.4): every member is tagged with the group and, when
+/// `owner` is an avatar, seen and fought only by it (and by party `party` when not 0). NPCs reuse
+/// a free slot first. Returns how many monsters spawned.
+pub(crate) fn spawn_group_owned(
+    w: &mut ZoneWorld,
+    group: usize,
+    x: f32,
+    z: f32,
+    level: u8,
+    owner: u16,
+    party: u16,
+) -> u16 {
     let Some(g) = w.db.spawn_groups.get(group) else {
         return 0;
     };
@@ -436,20 +453,30 @@ pub(crate) fn spawn_group(w: &mut ZoneWorld, group: usize, x: f32, z: f32, level
                     level: off,
                 } => {
                     let lvl = (i16::from(level) + i16::from(off)).clamp(1, 99) as u8;
-                    if spawn_monster(w, monster, rank, lvl, x + ox, z + oz, 0).is_some() {
+                    if let Some(r) = spawn_monster(w, monster, rank, lvl, x + ox, z + oz, 0) {
+                        let info = &mut w.monsters.info[r.slot as usize];
+                        info.group = group as u16;
+                        info.personal_to = owner;
+                        info.party_to = if owner == NONE { 0 } else { party };
                         n += 1;
                     }
                 }
                 SpawnWho::Npc { npc } => {
-                    if w.npcs.list.len() < MAX_NPCS {
-                        w.npcs.list.push(NpcSlot {
-                            npc: Some(npc),
-                            role: 0xFF,
-                            site: NONE,
-                            x: x + ox,
-                            z: z + oz,
-                            yaw: 0.0,
-                        });
+                    let slot = NpcSlot {
+                        npc: Some(npc),
+                        role: 0xFF,
+                        site: NONE,
+                        x: x + ox,
+                        z: z + oz,
+                        yaw: 0.0,
+                        owner,
+                        party: if owner == NONE { 0 } else { party },
+                        group: group as u16,
+                    };
+                    if let Some(free) = w.npcs.list.iter().position(NpcSlot::is_free) {
+                        w.npcs.list[free] = slot;
+                    } else if w.npcs.list.len() < MAX_NPCS {
+                        w.npcs.list.push(slot);
                     }
                 }
             }
@@ -472,6 +499,7 @@ pub(crate) fn summon_around(w: &mut ZoneWorld, m: usize, n: u32) {
         };
         let s = r.slot as usize;
         w.monsters.info[s].personal_to = info.personal_to;
+        w.monsters.info[s].party_to = info.party_to;
         let ai = &mut w.monsters.ai[s];
         ai.provoked = true;
         if target != NONE {
@@ -498,6 +526,9 @@ pub(crate) fn spawn_site_npcs(w: &mut ZoneWorld) {
                 x: n.x,
                 z: n.z,
                 yaw: atan2(n.x - site.x, -(n.z - site.z)),
+                owner: NONE,
+                party: 0,
+                group: NONE,
             });
         }
     }
