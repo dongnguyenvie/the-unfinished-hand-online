@@ -161,5 +161,5 @@ export const creatureFromRow = (id: string, r: MonsterLookRow): CreatureLook => 
   pencils: pens(r[6], r[7], r[8]),
 });
 
-/** Archetypes that hover: their shadow caster and their contact light ride higher (variety.md). */
+/** Archetypes that hover: their shadow caster and their contact light ride higher (bosses.md). */
 export const FLYING_ARCHETYPES: ReadonlySet<string> = new Set(['wisp', 'wickmoth', 'midge', 'gilt_kite']);

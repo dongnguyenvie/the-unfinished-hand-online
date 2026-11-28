@@ -1,4 +1,4 @@
-// The monster and boss figures of docs/content/variety.md, drawn in the pencil style of the vendored critters:
+// The monster and boss figures of docs/content/bosses.md, drawn in the pencil style of the vendored critters:
 // ray-marched signed-distance figures, hatched and outlined. Six families (scrawlhorn, wickmoth, needlewife, rubworm,
 // midge, mantlet), eight new bosses and fourteen older ones. Every shape is procedural: no mesh, no bitmap.
 // Plain JavaScript like endgame-props.js: it registers into the vendored archetype table (and so is loaded after it).

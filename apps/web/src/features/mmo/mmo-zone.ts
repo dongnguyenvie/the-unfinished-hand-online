@@ -21,6 +21,7 @@ import {
   CLASS_LOOKS,
   CREATURES,
   FX_COLORS,
+  GEAR_PIECES,
   HAIRS,
   NPC_LOOKS,
   PENCIL_GAME,
@@ -30,6 +31,8 @@ import {
   makeEntity,
   type CreatureLook,
   type MonsterLookRow,
+  rarityClass,
+  tierOf,
   type PencilEntity,
   type PencilScene,
   type PencilView,
@@ -229,6 +232,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotValues = new Uint32Array(2240);
   const slotDefs = new Int32Array(2240).fill(-1);
   const slotLevels = new Uint8Array(2240);
+  // Worn gear and item drops (docs/content/variety.md): the appearance word last seen of each slot, the outfit
+  // atlas row of an avatar, and the look row and rarity class of an item drop (-1: not an item).
+  const slotKind = new Uint8Array(2240);
+  // The figure each slot was last dressed as: a new one is dressed again.
+  const slotEntity: (PencilEntity | null)[] = new Array(2240).fill(null);
+  const slotLook = new Uint32Array(2240);
+  const slotOutfit = new Uint8Array(2240);
+  const slotDropRow = new Int16Array(2240).fill(-1);
+  const slotDropClass = new Uint8Array(2240);
+  const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(2240);
   const activeEntities: PencilEntity[] = [];
   const entityToSlot = new Map<PencilEntity, number>();
@@ -282,7 +295,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       archetype = 'humanoid';
     } else if (kind === 9) {
       pKind = 'drop';
-      archetype = 'drop';
+      archetype = (slotDropRow[slot] as number) >= 0 ? 'gear_item' : 'drop';
     } else if (kind === 10 || kind === 11) {
       pKind = 'missile';
       archetype = 'arrow';
@@ -290,6 +303,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       archetype = monsterLookOf(archDef).archetype;
     }
     if (!e || e.kind !== pKind || e.archetype !== archetype) {
+      if (e) entityToSlot.delete(e);
       e = makeEntity(pKind, archetype);
       slots[slot] = e;
       entityToSlot.set(e, slot);
@@ -303,8 +317,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const cl = CLASS_LOOKS[clsKey] ?? CLASS_LOOKS.warden!;
       e.extra = cl.kit;
       e.gear = classKitGear(cl.kit);
-      const tunicKey = content.LOOK_KEYS[look & 0xffff] ?? '';
-      const hairKey = content.LOOK_KEYS[(look >>> 16) & 0xffff] ?? '';
+      // Tunic and hair rows as bytes; the high half is a digest of the worn gear.
+      const tunicKey = content.LOOK_KEYS[look & 0xff] ?? '';
+      const hairKey = content.LOOK_KEYS[(look >>> 8) & 0xff] ?? '';
       const tunicRgb = LOOK_RGB.get(tunicKey) ?? cl.pencils[0];
       const hairRgb = LOOK_RGB.get(hairKey) ?? cl.pencils[2];
       e.colors[0] = tunicRgb;
@@ -494,6 +509,19 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       nameBytes[i] = (word >>> ((i & 3) * 8)) & 0xff;
     }
     slotNames[id] = len > 0 ? decoder.decode(nameBytes.subarray(0, len)) : '';
+    const kind = slotKind[id] ?? 0;
+    if (kind === 6) {
+      for (let i = 0; i < GEAR_PIECES; i++)
+        gearWords[i] = ((w[14 + (i >>> 1)] ?? 0xffffffff) >>> ((i & 1) * 16)) & 0xffff;
+      // Avatar slots are the first wire ids; outfit row 0 means "the class kit".
+      slotOutfit[id] = view.gear.outfit(id + 1, gearWords);
+    } else if (kind === 9) {
+      // Only an item drop has a level; its look word names a unique (row + 1).
+      const level = w[1] ?? 0;
+      const unique = (w[4] ?? 0) - 1;
+      slotDropRow[id] = level > 0 ? view.gear.look({ base: w[0] ?? 0, unique, tier: tierOf(level) }) : -1;
+      slotDropClass[id] = rarityClass(w[2] ?? 0, unique);
+    }
   };
 
   const sendAction = (action: ZoneAction): void => {
@@ -777,10 +805,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         zflags = (st >>> 16) & 0xffff;
       }
 
-      const e = ensureSlotEntity(slot, kind, archDef);
+      slotKind[slot] = kind;
       if (slotGen[slot] !== gen) {
         slotGen[slot] = gen;
         slotNames[slot] = '';
+        slotLook[slot] = 0;
+        slotOutfit[slot] = 0;
+        slotDropRow[slot] = -1;
+        slotEntity[slot] = null;
+      }
+      const e = ensureSlotEntity(slot, kind, archDef);
+      if (slotEntity[slot] !== e) {
+        slotEntity[slot] = e;
         applyLookAndColors(e, kind, archDef, rank, look);
         e.x = x;
         e.y = y;
@@ -797,11 +833,27 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         sendAction({ kind: 'info', id: slot });
       }
 
+      // A new appearance word: the avatar's info came or its gear changed, so ask for it again.
+      if (kind === 6 && look !== slotLook[slot]) {
+        slotLook[slot] = look;
+        applyLookAndColors(e, kind, archDef, rank, look);
+        infoReqGen[slot] = -1;
+      }
+
       const distMoved = Math.hypot(x - e.x, z - e.z);
       e.x = x;
       e.y = y;
       e.z = z;
       e.yaw = yaw;
+      if (kind === 6) {
+        e.outfit = slotOutfit[slot] as number;
+      } else if (e.archetype === 'gear_item') {
+        // A dropped item turns slowly, its own silhouette and rarity.
+        e.extra = slotDropRow[slot] as number;
+        e.gear = slotDropClass[slot] as number;
+        e.scale = 0.66;
+        e.yaw = scene.time * 1.4 + e.seed * TAU;
+      }
       const speed = distMoved / dt;
       e.move = damp(e.move, speed > 0.25 ? 1 : 0, 12, dt);
       e.walk += distMoved * 2.2;

@@ -1,4 +1,4 @@
-// `?bestiary`: every monster and boss figure of docs/content/variety.md in a grid on the town ground, named, for the
+// `?bestiary`: every monster and boss figure of docs/content/bosses.md in a grid on the town ground, named, for the
 // screenshot sheet (docs/content/bosses-sheet.png) and for a look at a silhouette while it is being drawn.
 // URL options: `set=families|new|older|all` (default all), `cols=n`, `sp=n` spacing, `dist=n` camera distance,
 // `pitch=r`, `yaw=r`, `act=0..5` plays that action in a loop, `guard=1` raises shields, `under=1` buries them,

@@ -59,6 +59,10 @@ is a second export of `@repo/renderer-three`, beside the arena renderer.
 | `ui/plates.ts`                                             | `apps/web/src/features/world/plates.ts` (pooled DOM, no per-frame objects)   |
 | `ui/ui.css`, `ui/game.css`                                 | `apps/web/src/features/world/styles/{ui,game}.css` (as-is)                   |
 
+Added since the port (not in the reference): worn and dropped items (`pencil/gear`,
+[content/variety.md](../content/variety.md)), with marked hooks in `archetypes/humanoid.js` and
+`passes/entities.js`.
+
 ## 4. Data the renderer reads
 
 `PencilView.render(scene, realDt)` takes a `PencilScene`: the entity list, the player, the target, the hour, the
@@ -102,7 +106,7 @@ exceptions, listed in `docs/decisions.md`, so the vendored files stay close to t
 ## 7. Variety archetypes
 
 Beyond the six reference creatures, the zone client draws every monster with its own silhouette
-([docs/content/variety.md](../content/variety.md)). They are **not vendored**: `…/pencil/variety-archetypes.js` is
+([docs/content/bosses.md](../content/bosses.md)). They are **not vendored**: `…/pencil/variety-archetypes.js` is
 original code that uses the same `registerArchetype` entry point and the shared GLSL prelude conventions as the
 reference archetypes (28 ray-marched SDF figures, no meshes, no bitmaps), and the pencil shaders draw them like any
 other figure. A monster row's `archetype` key selects one; the client reads the compiled `MONSTER_LOOK` table

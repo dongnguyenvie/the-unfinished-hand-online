@@ -9,7 +9,7 @@ use rb_sim_content::quests::{Action, ItemRef, Reward, SpawnAt, TeleportTo};
 use rb_sim_content::world::{FlagScope, SpawnWho, Visibility};
 
 use crate::rpg::inventory::{add_material, add_to_bag, material_count, spend_material};
-use crate::rpg::items::{ItemOrigin, RollOptions, generate_item};
+use crate::rpg::items::{DropSource, ItemOrigin, RollOptions, base_drops, generate_item};
 use crate::zone::state::{NONE, NpcSlot};
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{discover, progression, spawner};
@@ -363,7 +363,8 @@ pub(crate) fn drop_cargo(w: &mut ZoneWorld, a: usize, cargo: ItemRef) {
     }
 }
 
-fn base_for(w: &mut ZoneWorld, slot: Option<SlotGroup>) -> Option<ItemBaseId> {
+/// A random base for `slot` among those made for `level` in this zone.
+fn base_for(w: &mut ZoneWorld, slot: Option<SlotGroup>, level: u16) -> Option<ItemBaseId> {
     let want = match slot? {
         SlotGroup::Helm => BaseSlot::Helm,
         SlotGroup::Chest => BaseSlot::Chest,
@@ -377,12 +378,26 @@ fn base_for(w: &mut ZoneWorld, slot: Option<SlotGroup>) -> Option<ItemBaseId> {
         SlotGroup::Armor | SlotGroup::Jewelry | SlotGroup::Any => return None,
     };
     let k = BaseSlot::ALL.iter().position(|s| *s == want)?;
-    let n = w.quests.bases_by_slot[k].len() as u32;
+    let db = w.db;
+    let source = DropSource {
+        zone: w.quests.zone,
+        monster: None,
+    };
+    let fits = |b: &&ItemBaseId| {
+        db.item_bases
+            .get(b.index())
+            .is_some_and(|def| base_drops(def, level, source))
+    };
+    let n = w.quests.bases_by_slot[k].iter().filter(fits).count() as u32;
     if n == 0 {
         return None;
     }
     let i = w.quests.rng.below(n) as usize;
-    Some(w.quests.bases_by_slot[k][i])
+    w.quests.bases_by_slot[k]
+        .iter()
+        .filter(fits)
+        .nth(i)
+        .copied()
 }
 
 /// Pays one reward at quest level `level`; `pick` chooses a `choose` reward.
@@ -415,9 +430,14 @@ pub(crate) fn reward_scaled(
             count,
         } => {
             for _ in 0..*count {
-                let base = base_for(w, *slot);
+                let ilvl = u16::from(w.avatars.sheet[a].level.max(level));
+                let base = base_for(w, *slot, ilvl);
                 let opts = RollOptions {
-                    ilvl: u16::from(w.avatars.sheet[a].level.max(level)),
+                    ilvl,
+                    source: DropSource {
+                        zone: w.quests.zone,
+                        monster: None,
+                    },
                     rarity: Some(*rarity),
                     base,
                     class_id: Some(w.avatars.sheet[a].class_id),

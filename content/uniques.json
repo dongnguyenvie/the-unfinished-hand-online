@@ -28,7 +28,9 @@
           }
         }
       ]
-    }
+    },
+    "mark": "flame",
+    "tint": [214, 110, 52]
   },
   {
     "id": "ashenstaff",
@@ -57,7 +59,9 @@
           }
         }
       ]
-    }
+    },
+    "mark": "flame",
+    "tint": [224, 92, 52]
   },
   {
     "id": "wayboots",
@@ -87,7 +91,9 @@
           }
         }
       ]
-    }
+    },
+    "mark": "wings",
+    "tint": [176, 128, 84]
   },
   {
     "id": "starglass",
@@ -114,7 +120,9 @@
           }
         }
       ]
-    }
+    },
+    "mark": "star",
+    "tint": [84, 108, 200]
   },
   {
     "id": "bottomless",
@@ -138,7 +146,9 @@
           }
         }
       ]
-    }
+    },
+    "mark": "loop",
+    "tint": [70, 150, 150]
   },
   {
     "id": "longwalk",
@@ -154,6 +164,657 @@
             "value": {
               "x": 1,
               "round": true
+            }
+          }
+        }
+      ]
+    },
+    "mark": "leaf",
+    "tint": [94, 140, 78]
+  },
+  {
+    "id": "promise_kept",
+    "base": "kite_board",
+    "classes": ["warden"],
+    "min_ilvl": 14,
+    "zones": ["petalwood_verge", "the_pressing", "shallows", "withy_fens"],
+    "mark": "crest",
+    "tint": [140, 96, 52],
+    "affixes": ["might", "vigor", "block"],
+    "power": {
+      "range": [0.12, 0.2],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "hurt",
+            "when": "injured",
+            "icd": 25,
+            "actions": [
+              {
+                "barrier": {
+                  "pct": {
+                    "x": 1
+                  },
+                  "duration": 5
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "redline",
+    "base": "scraper_axe",
+    "classes": ["warden"],
+    "min_ilvl": 52,
+    "zones": ["redfield", "the_muster", "sanguine_keep"],
+    "monsters": ["overdrawn_colossus"],
+    "mark": "fang",
+    "tint": [188, 60, 52],
+    "affixes": ["might", "critChance", "dmgVsVulnerable"],
+    "power": {
+      "range": [0.7, 1.2],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "crit",
+            "icd": 0.6,
+            "actions": [
+              {
+                "explode": {
+                  "radius": 1.8,
+                  "coef": {
+                    "x": 1
+                  },
+                  "element": "physical"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "galls_nib",
+    "base": "nib_sword",
+    "classes": ["warden"],
+    "min_ilvl": 40,
+    "zones": ["kilnside", "the_ashfall", "cinder_wall", "the_clinker"],
+    "mark": "drip",
+    "tint": [112, 66, 20],
+    "affixes": ["might", "damage", "lifeOnHit"],
+    "power": {
+      "range": [3, 6],
+      "format": "int",
+      "effects": [
+        {
+          "trigger": {
+            "on": "kill",
+            "actions": [
+              {
+                "status": {
+                  "status": "rally",
+                  "duration": {
+                    "x": 1
+                  },
+                  "potency": 1,
+                  "stacks": 1,
+                  "to": "self"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "eelwife_lantern",
+    "base": "eel_lantern",
+    "classes": ["emberwright"],
+    "min_ilvl": 18,
+    "zones": ["shallows", "withy_fens"],
+    "monsters": ["grandmother_blot"],
+    "mark": "bell",
+    "tint": [136, 180, 216],
+    "affixes": ["mind", "dmgStorm", "resourceGen"],
+    "power": {
+      "range": [0.6, 1.0],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "crit",
+            "icd": 0.5,
+            "actions": [
+              {
+                "explode": {
+                  "radius": 1.6,
+                  "coef": {
+                    "x": 1
+                  },
+                  "element": "storm"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "easel_brush",
+    "base": "loaded_brush",
+    "classes": ["emberwright"],
+    "min_ilvl": 25,
+    "zones": ["firstsnow", "the_hush", "coldframe", "winter_studio"],
+    "monsters": ["study_grief"],
+    "mark": "tassel",
+    "tint": [136, 180, 216],
+    "affixes": ["mind", "dmgFrost", "statusDuration"],
+    "power": {
+      "range": [0.2, 0.35],
+      "format": "pct",
+      "effects": [
+        {
+          "on_hit": {
+            "status": "chill",
+            "duration": 3,
+            "potency": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "unfinished_hand",
+    "base": "chalk_wand",
+    "classes": ["emberwright"],
+    "min_ilvl": 64,
+    "zones": ["the_scree", "hands_stair", "the_margin"],
+    "monsters": ["study_pumice"],
+    "mark": "halo",
+    "tint": [240, 232, 210],
+    "affixes": ["mind", "critDamage", "cdr"],
+    "power": {
+      "range": [0.1, 0.18],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "damage",
+            "value": {
+              "x": 1
+            },
+            "more": true,
+            "when": "healthy"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "kitebreaker",
+    "base": "hog_recurve",
+    "classes": ["strider"],
+    "min_ilvl": 30,
+    "zones": ["hoarwood", "the_rooting", "lantern_hollow", "the_thaw"],
+    "monsters": ["gilt_kite"],
+    "mark": "wings",
+    "tint": [226, 176, 52],
+    "affixes": ["grace", "attackSpeed", "critChance"],
+    "power": {
+      "range": [1, 2],
+      "format": "int",
+      "effects": [
+        {
+          "param": {
+            "skill": "quickshot",
+            "key": "count",
+            "op": "add",
+            "value": {
+              "x": 1,
+              "round": true
+            }
+          }
+        },
+        {
+          "param": {
+            "skill": "quickshot",
+            "key": "spread",
+            "op": "set",
+            "value": 0.14
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "longshadow",
+    "base": "straw_longbow",
+    "classes": ["strider"],
+    "min_ilvl": 72,
+    "zones": ["strawmere_stubble", "the_rick", "gleaning"],
+    "mark": "eye",
+    "tint": [74, 77, 94],
+    "affixes": ["grace", "dmgVsDistant", "critDamage"],
+    "power": {
+      "range": [0.15, 0.3],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "dmgVsDistant",
+            "value": {
+              "x": 1
+            },
+            "more": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "corvins_burin",
+    "base": "engravers_burin",
+    "classes": ["strider"],
+    "min_ilvl": 42,
+    "zones": ["kilnside", "the_ashfall", "cinder_wall", "the_clinker", "queens_road", "old_court", "umber_orchards"],
+    "monsters": ["shroud_of_varnam"],
+    "mark": "thorns",
+    "tint": [120, 52, 60],
+    "affixes": ["grace", "critDamage", "lifeOnKill"],
+    "power": {
+      "range": [0.03, 0.06],
+      "format": "pct",
+      "effects": [
+        {
+          "trigger": {
+            "on": "kill",
+            "actions": [
+              {
+                "heal": {
+                  "pct": {
+                    "x": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "odettes_thimble",
+    "base": "resin_band",
+    "min_ilvl": 36,
+    "zones": ["tollbridge", "the_amber", "leafmould", "the_overdraw"],
+    "mark": "bell",
+    "tint": [226, 188, 130],
+    "affixes": ["vigor", "potionHeal", "lifePct"],
+    "power": {
+      "range": [0.15, 0.3],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "healing",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "cellar_smock",
+    "base": "studio_smock",
+    "min_ilvl": 8,
+    "zones": ["hearthmere"],
+    "monsters": ["heart_of_the_cellar"],
+    "mark": "ribbon",
+    "tint": [214, 70, 52],
+    "affixes": ["allAttrs", "lifePct", "resistAll"],
+    "power": {
+      "range": [0.04, 0.08],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "xpPct",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "pells_margin",
+    "base": "birch_locket",
+    "min_ilvl": 90,
+    "zones": ["paperbark", "whitewood", "last_fold"],
+    "monsters": ["gutter_pumice"],
+    "mark": "leaf",
+    "tint": [236, 232, 220],
+    "affixes": ["allAttrs", "cdr", "xpPct"],
+    "power": {
+      "range": [0.08, 0.14],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "cdr",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "road_coat",
+    "base": "studio_smock",
+    "min_ilvl": 12,
+    "zones": ["larkmeadow", "kitefield", "petalwood_verge", "the_pressing", "strand", "tidestones"],
+    "set": "long_walk",
+    "mark": "road",
+    "tint": [94, 140, 78],
+    "affixes": ["vigor", "lifePct", "resistAll"],
+    "power": {
+      "range": [0.04, 0.08],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "lifePct",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "road_sandals",
+    "base": "tide_sandals",
+    "min_ilvl": 12,
+    "zones": ["larkmeadow", "kitefield", "petalwood_verge", "the_pressing", "strand", "tidestones"],
+    "set": "long_walk",
+    "mark": "road",
+    "tint": [94, 140, 78],
+    "affixes": ["vigor", "moveSpeed", "dodge"],
+    "power": {
+      "range": [0.03, 0.06],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "moveSpeed",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "road_token",
+    "base": "amulet",
+    "min_ilvl": 12,
+    "zones": ["larkmeadow", "kitefield", "petalwood_verge", "the_pressing", "strand", "tidestones"],
+    "set": "long_walk",
+    "mark": "road",
+    "tint": [94, 140, 78],
+    "affixes": ["allAttrs", "resistAll", "xpPct"],
+    "power": {
+      "range": [0.03, 0.06],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "resistAll",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "sepia_casque",
+    "base": "umber_casque",
+    "classes": ["warden"],
+    "min_ilvl": 40,
+    "zones": ["kilnside", "the_ashfall", "cinder_wall", "the_clinker", "redfield", "the_muster", "sanguine_keep"],
+    "set": "sepia_oath",
+    "mark": "oath",
+    "tint": [140, 96, 52],
+    "affixes": ["might", "life", "armorPct"],
+    "power": {
+      "range": [0.03, 0.06],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "damageTaken",
+            "value": {
+              "x": -1
+            },
+            "more": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "sepia_grips",
+    "base": "kiln_gauntlets",
+    "classes": ["warden"],
+    "min_ilvl": 40,
+    "zones": ["kilnside", "the_ashfall", "cinder_wall", "the_clinker", "redfield", "the_muster", "sanguine_keep"],
+    "set": "sepia_oath",
+    "mark": "oath",
+    "tint": [140, 96, 52],
+    "affixes": ["might", "armorPct", "lifeOnHit"],
+    "power": {
+      "range": [0.08, 0.14],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "armorPct",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "sepia_gate",
+    "base": "gate_shutter",
+    "classes": ["warden"],
+    "min_ilvl": 40,
+    "zones": ["kilnside", "the_ashfall", "cinder_wall", "the_clinker", "redfield", "the_muster", "sanguine_keep"],
+    "set": "sepia_oath",
+    "mark": "oath",
+    "tint": [140, 96, 52],
+    "affixes": ["vigor", "block", "armorPct"],
+    "power": {
+      "range": [0.04, 0.08],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "block",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "graphite_brim",
+    "base": "brim_hat",
+    "classes": ["strider"],
+    "min_ilvl": 32,
+    "zones": ["hoarwood", "the_rooting", "lantern_hollow", "the_thaw", "the_washes", "the_studies", "hatchwood"],
+    "set": "graphite_layers",
+    "mark": "layers",
+    "tint": [96, 100, 116],
+    "affixes": ["grace", "critChance", "magicFind"],
+    "power": {
+      "range": [0.02, 0.04],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "critChance",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "graphite_case",
+    "base": "map_tube",
+    "classes": ["strider"],
+    "min_ilvl": 32,
+    "zones": ["hoarwood", "the_rooting", "lantern_hollow", "the_thaw", "the_washes", "the_studies", "hatchwood"],
+    "set": "graphite_layers",
+    "mark": "layers",
+    "tint": [96, 100, 116],
+    "affixes": ["grace", "critDamage", "dmgVsDistant"],
+    "power": {
+      "range": [0.06, 0.12],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "dmgRanged",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "graphite_wraps",
+    "base": "gloves",
+    "classes": ["strider"],
+    "min_ilvl": 32,
+    "zones": ["hoarwood", "the_rooting", "lantern_hollow", "the_thaw", "the_washes", "the_studies", "hatchwood"],
+    "set": "graphite_layers",
+    "mark": "layers",
+    "tint": [96, 100, 116],
+    "affixes": ["grace", "attackSpeed", "critDamage"],
+    "power": {
+      "range": [0.08, 0.16],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "critDamage",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "slate_stick",
+    "base": "chalk_wand",
+    "classes": ["emberwright"],
+    "min_ilvl": 26,
+    "zones": ["firstsnow", "the_hush", "coldframe", "winter_studio", "the_scree", "hands_stair", "the_margin"],
+    "set": "chalk_slate",
+    "mark": "slate",
+    "tint": [190, 200, 220],
+    "affixes": ["mind", "damage", "critChance"],
+    "power": {
+      "range": [0.06, 0.12],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "damage",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "slate_hood",
+    "base": "hood",
+    "classes": ["emberwright"],
+    "min_ilvl": 26,
+    "zones": ["firstsnow", "the_hush", "coldframe", "winter_studio", "the_scree", "hands_stair", "the_margin"],
+    "set": "chalk_slate",
+    "mark": "slate",
+    "tint": [190, 200, 220],
+    "affixes": ["mind", "resourceMax", "cdr"],
+    "power": {
+      "range": [0.03, 0.06],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "cdr",
+            "value": {
+              "x": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "slate_robe",
+    "base": "robe",
+    "classes": ["emberwright"],
+    "min_ilvl": 26,
+    "zones": ["firstsnow", "the_hush", "coldframe", "winter_studio", "the_scree", "hands_stair", "the_margin"],
+    "set": "chalk_slate",
+    "mark": "slate",
+    "tint": [190, 200, 220],
+    "affixes": ["mind", "lifePct", "resistAll"],
+    "power": {
+      "range": [0.06, 0.12],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "resourceGen",
+            "value": {
+              "x": 1
             }
           }
         }

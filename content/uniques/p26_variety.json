@@ -4,6 +4,8 @@
     "base": "dagger",
     "classes": ["strider"],
     "min_ilvl": 10,
+    "mark": "drip",
+    "tint": [40, 50, 90],
     "affixes": ["grace", "critChance", "dmgShadow"],
     "power": {
       "range": [0.8, 1.4],
@@ -32,6 +34,8 @@
     "id": "grandmothers_hum",
     "base": "robe",
     "min_ilvl": 22,
+    "mark": "layers",
+    "tint": [170, 170, 185],
     "affixes": ["mind", "life", "resistShadow"],
     "power": {
       "range": [0.08, 0.15],
@@ -61,6 +65,8 @@
     "id": "varnams_veil",
     "base": "hood",
     "min_ilvl": 16,
+    "mark": "eye",
+    "tint": [60, 45, 90],
     "affixes": ["grace", "dodge", "lifeRegen"],
     "power": {
       "range": [0.04, 0.08],
@@ -88,6 +94,8 @@
     "base": "mace",
     "classes": ["warden"],
     "min_ilvl": 13,
+    "mark": "drip",
+    "tint": [190, 160, 60],
     "affixes": ["might", "lifeOnHit", "dmgPoison"],
     "power": {
       "range": [0.01, 0.025],
@@ -115,6 +123,8 @@
     "id": "colossus_hand",
     "base": "gloves",
     "min_ilvl": 21,
+    "mark": "slate",
+    "tint": [150, 80, 60],
     "affixes": ["might", "armorPct", "thorns"],
     "power": {
       "range": [0.6, 1.1],
@@ -145,6 +155,8 @@
     "base": "wand",
     "classes": ["emberwright"],
     "min_ilvl": 25,
+    "mark": "fang",
+    "tint": [200, 200, 190],
     "affixes": ["mind", "dmgShadow", "cdr"],
     "power": {
       "range": [0.4, 0.8],
@@ -171,6 +183,8 @@
     "id": "gutter_gravel",
     "base": "breeches",
     "min_ilvl": 30,
+    "mark": "slate",
+    "tint": [120, 115, 110],
     "affixes": ["vigor", "armor", "life"],
     "power": {
       "range": [0.1, 0.2],
@@ -193,6 +207,8 @@
     "id": "flood_drawing",
     "base": "amulet",
     "min_ilvl": 75,
+    "mark": "loop",
+    "tint": [60, 120, 170],
     "affixes": ["mind", "resourceMax", "resistFrost"],
     "power": {
       "range": [2, 5],
@@ -219,6 +235,8 @@
     "id": "fire_study_ring",
     "base": "ring",
     "min_ilvl": 80,
+    "mark": "flame",
+    "tint": [230, 110, 40],
     "affixes": ["mind", "dmgFire", "critChance"],
     "power": {
       "range": [0.8, 1.4],
@@ -249,6 +267,8 @@
     "base": "focus",
     "classes": ["emberwright"],
     "min_ilvl": 85,
+    "mark": "ribbon",
+    "tint": [110, 100, 140],
     "affixes": ["mind", "resistShadow", "cdr"],
     "power": {
       "range": [0.15, 0.3],
@@ -270,6 +290,8 @@
     "id": "road_without_end",
     "base": "boots",
     "min_ilvl": 90,
+    "mark": "road",
+    "tint": [130, 110, 90],
     "affixes": ["vigor", "moveSpeed", "resourceGen"],
     "power": {
       "range": [0.1, 0.2],
@@ -293,6 +315,8 @@
     "base": "greataxe",
     "classes": ["warden"],
     "min_ilvl": 99,
+    "mark": "crest",
+    "tint": [190, 185, 170],
     "affixes": ["might", "critDamage", "dmgVsElite"],
     "power": {
       "range": [0.2, 0.4],
@@ -314,6 +338,8 @@
     "id": "hogs_wallow_plate",
     "base": "jerkin",
     "min_ilvl": 30,
+    "mark": "thorns",
+    "tint": [120, 85, 60],
     "affixes": ["vigor", "life", "armor"],
     "power": {
       "range": [0.03, 0.06],
@@ -340,6 +366,8 @@
     "id": "matrons_amber",
     "base": "amulet",
     "min_ilvl": 36,
+    "mark": "star",
+    "tint": [225, 165, 40],
     "affixes": ["mind", "dmgPoison", "statusDuration"],
     "power": {
       "range": [0.2, 0.4],
@@ -361,6 +389,8 @@
     "id": "posers_cuff",
     "base": "gloves",
     "min_ilvl": 26,
+    "mark": "oath",
+    "tint": [90, 90, 100],
     "affixes": ["grace", "critChance", "attackSpeed"],
     "power": {
       "range": [0.15, 0.3],
@@ -384,6 +414,8 @@
     "base": "staff",
     "classes": ["emberwright"],
     "min_ilvl": 32,
+    "mark": "halo",
+    "tint": [240, 190, 80],
     "affixes": ["mind", "dmgFire", "resourceGen"],
     "power": {
       "range": [0.5, 0.9],
@@ -414,6 +446,8 @@
     "base": "shield",
     "classes": ["warden"],
     "min_ilvl": 42,
+    "mark": "slate",
+    "tint": [80, 70, 70],
     "affixes": ["might", "block", "armorPct"],
     "power": {
       "range": [0.1, 0.18],
@@ -443,6 +477,8 @@
     "base": "shortbow",
     "classes": ["strider"],
     "min_ilvl": 76,
+    "mark": "fang",
+    "tint": [210, 175, 90],
     "affixes": ["grace", "critChance", "dmgVsDistant"],
     "power": {
       "range": [0.15, 0.3],
@@ -465,6 +501,8 @@
     "base": "quiver",
     "classes": ["strider"],
     "min_ilvl": 81,
+    "mark": "ribbon",
+    "tint": [200, 200, 215],
     "affixes": ["grace", "attackSpeed", "critChance"],
     "power": {
       "range": [0.6, 1.0],
@@ -495,6 +533,8 @@
     "base": "greatsword",
     "classes": ["warden"],
     "min_ilvl": 92,
+    "mark": "oath",
+    "tint": [160, 125, 70],
     "affixes": ["might", "critDamage", "life"],
     "power": {
       "range": [0.15, 0.3],

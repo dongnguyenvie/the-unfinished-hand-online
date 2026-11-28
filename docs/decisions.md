@@ -2,7 +2,7 @@
 
 ## Monster and boss variety
 
-What was built is [docs/content/variety.md](content/variety.md); these are the reasons.
+What was built is [docs/content/bosses.md](content/bosses.md); these are the reasons.
 
 - **Five new specials in code, everything else in data.** `volley`, `summon`, `burrow`, `frenzy` and `bulwark` are
   coded because each needs a rule the six reference specials do not have (a fan of shots, a capped add count, being
@@ -24,11 +24,32 @@ What was built is [docs/content/variety.md](content/variety.md); these are the r
   reference's shader conventions only (see look-port.md §7).
 - **Uniques sit on existing bases.** Another worker adds item bases in parallel, so each of the 20 boss uniques names
   a base that exists on main; their effects use existing trigger and stat vocabulary.
-- **`CONTENT_FORMAT_VERSION` 14.** The monster row gained `drop_unique`, the special row `group`, and the boss phase
+- **`CONTENT_FORMAT_VERSION` 15 (14 went to item variety).** The monster row gained `drop_unique`, the special row `group`, and the boss phase
   row `barrier_pct` and the `bursts` fields; the new special kinds are appended to `SpecialKind`, so old `content.bin`
   files fail to load instead of decoding wrongly.
 - **A world boss needs no new rule.** The Old Hog and the Amber Matron are `bosses` rows with the existing world rule
   and an event with a daily schedule; the zone bosses are events without it.
+
+## Item variety
+
+The design is [content/variety.md](content/variety.md); these are the reasons.
+
+- **One part list per item, read by the shader and the icon.** Two hand-made drawings of 400 looks would drift. The
+  cost is that icons are flat front views.
+- **The parts are texture data, not generated GLSL.** One program stays small and content can add looks without a
+  longer shader compile. Each look is a row of a float texture; a figure reads a part only near that piece.
+- **Worn gear is inside the humanoid's raymarch,** so it shares its pose, depth and lighting. It needed small edits
+  to two vendored files, marked `brushwild-online`: `archetypes/humanoid.js` (hooks; the class kit's weapon and
+  hood give way; the face id is read modulo 8) and `passes/entities.js` (an outline weight per part, for rarity).
+- **`shape` on item bases is gone** (nothing read it) in favour of `form`, `tint`, `levels` and `zones`. Content
+  format 14.
+- **Appearance travels in `EntityInfo`, not in frames.** It changes rarely. `EntityInfo.look` now holds tunic and
+  hair as bytes and a digest of the gear, so the render contract stays v2 and the page sees a change in the frame.
+  Zone wire fingerprint bumped.
+- **Set pieces are uniques that name a set,** so saves, trade, mail and the market need nothing new.
+- **Regional bases have an open top level** because world tiers III and IV raise every zone to 75 and 99.
+- **Uniques without sources keep dropping anywhere,** as before. A unique roll is now weighted, so loot sequences
+  for one seed differ from earlier builds.
 
 ## MMO phase P26: seasons
 
