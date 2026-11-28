@@ -12,6 +12,8 @@ mod net;
 mod smooth;
 mod snapshot;
 mod statics;
+#[cfg(feature = "zone")]
+mod zone;
 
 use rb_sim_contract::{Command, EVENT_CAP, Event, Layout, MAX_PLAYERS, registry, slot_layout};
 use rb_sim_world::{World, WorldConfig};
@@ -22,6 +24,8 @@ pub use merge::{InputMerger, SYSTEM_CAP};
 pub use net::{INBOX_BYTES, NetSim};
 pub use snapshot::{CullRect, SnapshotWriter};
 pub use statics::{STATIC_BYTES, write_static};
+#[cfg(feature = "zone")]
+pub use zone::ZoneChunks;
 
 /// Commands JS may stage per `push_inputs` call (the input ring's size).
 pub const INPUT_STAGE: u32 = 256;

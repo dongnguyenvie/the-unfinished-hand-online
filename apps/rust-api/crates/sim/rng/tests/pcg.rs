@@ -1,6 +1,6 @@
 //! T1: `Pcg32` is the reference PCG32, and its helpers stay in range.
 
-use rb_sim_rng::Pcg32;
+use rb_sim_rng::{Mulberry32, Pcg32, hash_int, hash01, u32_to_01};
 
 /// The output of `pcg32_srandom_r(&rng, 42, 54)` in the reference C library (pcg32-demo).
 #[test]
@@ -63,4 +63,22 @@ fn a_restored_state_resumes_the_stream() {
 fn streams_are_independent() {
     let (mut a, mut b) = (Pcg32::new(1, 1), Pcg32::new(1, 2));
     assert!((0..16).any(|_| a.next_u32() != b.next_u32()));
+}
+
+#[test]
+fn spatial_hash_and_mulberry32_stay_in_half_open_unit_interval() {
+    assert_eq!(hash_int(0, 0, 20_261_123), 0x897b_f343);
+    assert!(u32_to_01(u32::MAX) < 1.0);
+    assert_eq!(u32_to_01(0), 0.0);
+    for i in -32..32 {
+        let v = hash01(i, -i * 3, 20_261_123);
+        assert!((0.0..1.0).contains(&v));
+    }
+    let mut m1 = Mulberry32::new(20_261_123);
+    let mut m2 = Mulberry32::new(20_261_123);
+    for _ in 0..64 {
+        let a = m1.next_f32();
+        assert_eq!(a.to_bits(), m2.next_f32().to_bits());
+        assert!((0.0..1.0).contains(&a));
+    }
 }

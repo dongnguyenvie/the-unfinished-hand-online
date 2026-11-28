@@ -1,5 +1,9 @@
 //! Seeded PRNG whose state serializes, so a checkpoint resumes the same stream (spec §8).
 
+mod hash;
+
+pub use hash::{Mulberry32, hash_int, hash01, u32_to_01};
+
 const MULTIPLIER: u64 = 6_364_136_223_846_793_005;
 const F32_SCALE: f32 = 1.0 / 16_777_216.0;
 

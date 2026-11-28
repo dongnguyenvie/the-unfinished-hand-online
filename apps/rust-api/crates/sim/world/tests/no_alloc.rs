@@ -6,6 +6,9 @@ mod common;
 use allocation_counter::measure;
 use common::{all_bots, saved, script};
 use rb_sim_contract::{Command, EventKind};
+use rb_sim_world::zone::terrain::{
+    ChunkData, DEFAULT_WORLD_SEED, DungeonGen, DungeonTheme, WorldGen, ZoneTerrain,
+};
 use rb_sim_world::{World, WorldConfig};
 
 fn assert_no_alloc(what: &str, f: impl FnOnce()) {
@@ -100,4 +103,37 @@ fn a_clone_does_not_allocate_when_it_ticks() {
             clone.tick();
         }
     });
+}
+
+#[test]
+fn zone_chunk_generation_and_collision_move_do_not_allocate() {
+    let mut wgen = WorldGen::new(DEFAULT_WORLD_SEED);
+    let dgen = DungeonGen::new(DEFAULT_WORLD_SEED, DungeonTheme::Crypt);
+    let mut chunk = ChunkData::new();
+    let zone = ZoneTerrain::generate_overworld_rect(DEFAULT_WORLD_SEED, 0, 0, -128, -128, 256, 256);
+
+    wgen.generate_chunk(0, 0, &mut chunk);
+    assert_no_alloc(
+        "overworld and dungeon chunk generation + move_circle",
+        || {
+            for cz in -1..=1 {
+                for cx in -1..=1 {
+                    wgen.generate_chunk(cx, cz, &mut chunk);
+                    std::hint::black_box(chunk.content_hash());
+                }
+            }
+            for cz in 0..2 {
+                for cx in 0..2 {
+                    dgen.generate_chunk(cx, cz, &mut chunk);
+                    std::hint::black_box(chunk.content_hash());
+                }
+            }
+            let mut x = 3.5_f32;
+            let mut z = 6.5_f32;
+            for _ in 0..200 {
+                (x, z) = zone.move_circle(x, z, 0.15, -0.1, 0.36);
+            }
+            std::hint::black_box((x, z));
+        },
+    );
 }
