@@ -178,6 +178,7 @@ impl Rig {
             quests: Vec::new(),
             ledger: Vec::new(),
             pk_kills: Vec::new(),
+            reputation: None,
             vendettas: Vec::new(),
             saved_unix_ms: 0,
             market: Vec::new(),
