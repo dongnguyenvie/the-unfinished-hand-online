@@ -51,6 +51,8 @@ impl UseCases {
             return Err(ZonesError::BadRegion.into());
         }
         let cid = id.hyphenated().to_string();
+        // Before the ticket: the node it leads to may have to build the room (§8.6).
+        self.leases.supply_uid_blocks().await?;
         if let Some(skip) = req.skip_instance.as_deref()
             && let Ok(skip) = Uuid::parse_str(skip)
         {

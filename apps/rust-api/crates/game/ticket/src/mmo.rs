@@ -34,9 +34,19 @@ pub const ONLINE_TTL_S: u64 = 30;
 pub const ONLINE_REFRESH_S: u64 = 10;
 /// Pubsub channel `mmo:kick:<character_id>` (M11).
 pub const KICK_CHANNEL_PREFIX: &str = "mmo:kick:";
-/// `incr mmo:uidblock`: the 24-bit block of an item uid (§8.6), taken by a room at build and by
-/// the API for starter items.
+/// `mmo:uidblock`: the highest item uid block (24 bits, §8.6) given out, as far as the cache
+/// knows. Postgres holds the high-water mark (`item_uid_blocks`); the API copies it here, and
+/// the next reservation starts above the greater of the two (a database restored from a backup,
+/// and the counter of releases that had no mark in Postgres).
 pub const UID_BLOCK_KEY: &str = "mmo:uidblock";
+/// `mmo:uidpool:<incarnation>:<slot>`: blocks reserved in Postgres that zone rooms have not
+/// taken yet (a `rb_infra_cache::supply::Supply`). The API fills it before it issues a zone
+/// ticket; a game node takes one block per room it builds.
+pub const UID_POOL_KEY: &str = "mmo:uidpool";
+/// Rooms a pool can serve between two zone tickets.
+pub const UID_POOL_SLOTS: usize = 64;
+/// An untaken block of the pool is dropped after this long (and never given out again).
+pub const UID_POOL_TTL_S: u64 = 24 * 60 * 60;
 /// The counter bits of an item uid: `uid = (block << 40) | counter`.
 pub const UID_COUNTER_BITS: u32 = 40;
 /// The largest block (24 bits).

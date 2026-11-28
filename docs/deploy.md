@@ -57,18 +57,23 @@ It needs:
    Dokploy adds the Traefik labels and its network. Traefik forwards WebSocket upgrades without extra settings.
 4. The images on GHCR (next section). The server only pulls them, it does not build.
 5. A backup of the `postgres-data` volume (or Dokploy's database backup). `redis-data` holds the job queue and, with
-   MMO zones, saves not yet applied and the item uid counter (below).
+   MMO zones, saves not yet applied.
 
-**Postgres kept, Redis lost** (a restore without `redis-data`, a flush, a new Redis or `REDIS_KEY_PREFIX`). Item uids
-come from the Redis counter `mmo:uidblock` alone (mmo.md §8.6). Started at 0 again it issues uids that exist: character
-creation answers 500 and zone saves that carry a repeated uid are refused. Before `api` and `game` start, set the counter
-above every block the database has used (the result plus a margin for blocks whose items were never saved):
+**Item uids** (mmo.md §8.6). Every uid block is reserved in Postgres (`item_uid_blocks`, one row) before anything can
+use it, so a lost, flushed or replaced `redis-data` (or a new `REDIS_KEY_PREFIX`) reuses no uid and needs no step by
+hand. Redis only hands blocks to the game nodes (`<REDIS_KEY_PREFIX>mmo:uidpool:*`, which the API fills before it
+issues a zone ticket) and keeps a copy of the mark (`<REDIS_KEY_PREFIX>mmo:uidblock`). Losing those keys only wastes
+some blocks. Whatever else was only in Redis, saves not yet applied among them, is still lost with it.
 
-```sh
-psql "$DATABASE_URL" -Atc "SELECT COALESCE(MAX((uid >> 40) & 16777215), 0) + 10000 FROM (SELECT uid FROM items
-  UNION ALL SELECT item_uid FROM character_ledger WHERE item_uid IS NOT NULL) u"
-redis-cli -u "$REDIS_URL" SET "<REDIS_KEY_PREFIX>mmo:uidblock" <that number>
-```
+- **Upgrading from the Redis counter** (migration `20261129000800_characters_uid_blocks.sql`): stop `api` and every
+  `game` node, then deploy both new images. Old and new versions must not run side by side: an old node takes blocks
+  from the Redis counter on its own, and can get one the new API is reserving at that moment. A new node with an old
+  API finds no block and cannot open a room. There is nothing to set: the migration starts the mark 10000 blocks above
+  every uid in the database, and the API also starts above the old counter while Redis still has it.
+- **Going back to an earlier version:** with `api` and `game` stopped, first set `<REDIS_KEY_PREFIX>mmo:uidblock` to
+  the result of `SELECT high_water + 10000 FROM item_uid_blocks`.
+- **Restoring Postgres from a backup:** stop `api` and `game` first. With Redis kept, its copy of the mark is ahead of
+  the restored one and the API starts above it, so saves still queued keep their uids to themselves.
 
 ### Images
 

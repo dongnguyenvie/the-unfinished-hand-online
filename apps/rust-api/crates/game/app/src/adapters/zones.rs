@@ -1,5 +1,5 @@
 //! Zone ports over the shared cache and queue (mmo.md §4.3–§4.5): `mmo:char:<id>:<epoch>`
-//! (written by the API at `/enter`), `mmo:hand:<id>`, `mmo:online:*`, `incr mmo:uidblock` and
+//! (written by the API at `/enter`), `mmo:hand:<id>`, `mmo:online:*`, the item uid block pool and
 //! the `characters.save` and `characters.save-pair` jobs (run by `bins/worker`).
 
 use std::sync::Arc;
@@ -9,11 +9,12 @@ use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink,
 use rb_game_ticket::mmo::{
     ARENA_RESULT_JOB, ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto,
     CharacterSavePairDto, FLAG_JOB, RIFT_RESULT_JOB, RiftResultDto, SAVE_JOB, SAVE_PAIR_JOB,
-    TerritoryDto, TransferDto, UID_BLOCK_KEY, UID_BLOCK_MAX, WAR_SCORE_JOB, WarScoreDto,
-    ZONE_STATE_JOB, ZoneStateDto, char_key, hand_key, online_account_key, online_key,
-    territory_key, transfer_key, zone_state_key,
+    TerritoryDto, TransferDto, UID_BLOCK_MAX, UID_POOL_KEY, UID_POOL_SLOTS, UID_POOL_TTL_S,
+    WAR_SCORE_JOB, WarScoreDto, ZONE_STATE_JOB, ZoneStateDto, char_key, hand_key,
+    online_account_key, online_key, territory_key, transfer_key, zone_state_key,
 };
 use rb_infra_cache::Cache;
+use rb_infra_cache::supply::Supply;
 use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};
 
 use super::redis_directory::id_str;
@@ -165,22 +166,30 @@ impl Presence for CachePresence {
     }
 }
 
-/// One `incr mmo:uidblock` per zone room (§8.6).
+/// One block of the pool per zone room (§8.6). The API reserves the blocks in Postgres and
+/// fills the pool before it issues a zone ticket; the node never makes up a block, so a lost
+/// cache cannot make it repeat one. An empty pool fails the room: the next ticket fills it.
 pub struct CacheUidBlocks(pub Arc<dyn Cache>);
+
+const UID_POOL: Supply = Supply::new(
+    UID_POOL_KEY,
+    UID_POOL_SLOTS,
+    Duration::from_secs(UID_POOL_TTL_S),
+);
 
 #[async_trait::async_trait]
 impl UidBlocks for CacheUidBlocks {
     async fn take(&self) -> Result<u64, PortError> {
-        let b = self
-            .0
-            .incr(UID_BLOCK_KEY, Duration::ZERO)
+        let value = UID_POOL
+            .take(self.0.as_ref())
             .await
-            .map_err(down)?;
-        let b = u64::try_from(b).map_err(bad)?;
-        if b == 0 || b > UID_BLOCK_MAX {
-            return Err(bad("mmo:uidblock is out of blocks"));
-        }
-        Ok(b)
+            .map_err(down)?
+            .ok_or_else(|| PortError::Unavailable("the uid block pool is empty".into()))?;
+        std::str::from_utf8(&value)
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|b| (1..=UID_BLOCK_MAX).contains(b))
+            .ok_or_else(|| bad("a uid block of the pool is not one"))
     }
 }
 
@@ -266,5 +275,43 @@ impl SaveSink for QueueSaves {
             .await
             .map(|_| ())
             .map_err(down)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use rb_game_ticket::mmo::UID_BLOCK_KEY;
+    use rb_infra_cache::memory::MemoryCache;
+
+    use super::*;
+
+    /// A cache that lost its data gives the node nothing to count up from: it waits for a block
+    /// the API reserved.
+    #[tokio::test]
+    async fn a_room_takes_a_block_of_the_pool_and_never_makes_one_up() {
+        let cache: Arc<dyn Cache> = Arc::new(MemoryCache::new(1_000));
+        let uids = CacheUidBlocks(cache.clone());
+        assert!(uids.take().await.is_err());
+        cache
+            .set(UID_BLOCK_KEY, b"41", Duration::ZERO)
+            .await
+            .unwrap();
+        assert!(uids.take().await.is_err());
+
+        let gaps = UID_POOL.gaps(cache.as_ref()).await.unwrap();
+        let blocks = [b"42".to_vec(), b"43".to_vec()];
+        UID_POOL.fill(cache.as_ref(), gaps, &blocks).await.unwrap();
+        let mut got = vec![uids.take().await.unwrap(), uids.take().await.unwrap()];
+        got.sort_unstable();
+        assert_eq!(got, [42, 43]);
+        assert!(uids.take().await.is_err());
+
+        let gaps = UID_POOL.gaps(cache.as_ref()).await.unwrap();
+        UID_POOL
+            .fill(cache.as_ref(), gaps, &[b"0".to_vec()])
+            .await
+            .unwrap();
+        assert!(matches!(uids.take().await, Err(PortError::BadData(_))));
     }
 }

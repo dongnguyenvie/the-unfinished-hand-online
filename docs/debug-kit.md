@@ -118,8 +118,7 @@ pnpm e2e market --reuse-build  # skip cargo build when the debug binaries are al
 
 Needs Docker, Chrome (`E2E_CHANNEL`, default `chrome`; `E2E_SOFTWARE_GL=1` on a machine without a GPU), `nvm use`,
 and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
-Redis of your own: throwaway ones that belong together (both new, or both left by an earlier run), because the item uid
-counter lives in Redis ([deploy.md](deploy.md)). One run:
+Redis of your own, both throwaway: the kit writes test data into them. One run:
 
 1. starts a **throwaway** Postgres 16 and Redis 7 in Docker (names `rbe2e-<pid>-<id>-pg|redis`, free ports), migrates
    and seeds;

@@ -46,6 +46,8 @@ impl UseCases {
             return Err(ZonesError::NoRoom.into());
         };
         let cid = id.hyphenated().to_string();
+        // As in `enter`: the match room may not be built yet.
+        self.leases.supply_uid_blocks().await?;
         self.replace_other(user_id, &cid).await?;
         let handoff = self.directory.handoff(&cid).await?;
         let mut tx = self.db.begin().await?;

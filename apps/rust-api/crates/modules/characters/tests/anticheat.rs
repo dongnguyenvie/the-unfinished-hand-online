@@ -14,8 +14,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::Utc;
 use rb_game_ticket::mmo::{
-    CharacterFlagDto, CharacterSaveDto, ItemDto, MailKind, MailNoticeDto, SaveReason,
-    UID_BLOCK_KEY, mail_channel,
+    CharacterFlagDto, CharacterSaveDto, ItemDto, MailKind, MailNoticeDto, SaveReason, mail_channel,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
@@ -28,7 +27,7 @@ use rb_kernel_http::Guards;
 use rb_kernel_testkit::{Arg, exec, fetch_i64};
 use rb_mod_characters::app::{Audit, CreateCharacter, SaveOutcome, Staff, StaffAction, UseCases};
 use rb_mod_characters::domain::GiftItem;
-use rb_mod_characters::infra::{CachePresence, CacheUids, PgStore, PubSubMailBus};
+use rb_mod_characters::infra::{CachePresence, PgStore, PgUids, PubSubMailBus};
 use uuid::Uuid;
 
 /// The audit log of the test: keeps the rows, or fails as a broken one would.
@@ -79,11 +78,6 @@ impl World {
     async fn new() -> Option<Self> {
         let db = rb_kernel_testkit::migrated_db().await?;
         let cache: Arc<dyn Cache> = Arc::new(MemoryCache::new(10_000));
-        let start = u64::from(Uuid::new_v4().as_u128() as u32 >> 9) + 1;
-        cache
-            .set(UID_BLOCK_KEY, start.to_string().as_bytes(), Duration::ZERO)
-            .await
-            .unwrap();
         Some(Self {
             db,
             cache,
@@ -96,7 +90,7 @@ impl World {
         Rig {
             cases: UseCases::new(
                 Arc::new(PgStore),
-                Arc::new(CacheUids::new(self.cache.clone())),
+                Arc::new(PgUids::new(self.db.clone(), self.cache.clone())),
                 Arc::new(CachePresence(self.cache.clone())),
                 Arc::new(MemoryOutbox::new(None)),
                 self.db.clone(),

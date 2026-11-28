@@ -22,6 +22,10 @@ pub struct Lease {
 
 #[async_trait]
 pub trait CharacterLeases: Send + Sync {
+    /// Tops up the item uid blocks the game nodes build their rooms with (§8.6). Called before
+    /// a zone ticket is issued, outside any transaction.
+    async fn supply_uid_blocks(&self) -> Result<(), AppError>;
+
     /// Locks the member's character, applies `handoff` when it is newer than the last applied
     /// save, bumps the epoch. A character that is not the member's is a not-found error.
     async fn lease(
