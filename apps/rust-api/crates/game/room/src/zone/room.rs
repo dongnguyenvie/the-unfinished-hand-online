@@ -1793,10 +1793,11 @@ impl ZoneRoom {
                 }
             }
             let live = self.slots.iter().any(|s| s.state == SlotState::Live);
-            if self.status != ZoneStatus::Closed && (!live || self.effects.len() == 0) {
-                if !guarded(&mut lost, || self.queue_close()) {
-                    self.status = ZoneStatus::Closed;
-                }
+            if self.status != ZoneStatus::Closed
+                && (!live || self.effects.len() == 0)
+                && !guarded(&mut lost, || self.queue_close())
+            {
+                self.status = ZoneStatus::Closed;
             }
             if self.effects.len() == 0 {
                 return lost;
