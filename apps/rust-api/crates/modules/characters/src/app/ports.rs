@@ -68,6 +68,8 @@ pub struct Purged {
 pub trait CharacterStore: Send + Sync {
     /// Live characters of the account in the realm.
     async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError>;
+    /// The highest level among the account's live characters of the realm; 0 with none.
+    async fn max_level(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<u16, DbError>;
     /// A unique violation on `characters_name` means the name is taken.
     async fn insert(&self, tx: &mut Tx<'_>, c: &NewCharacter<'_>) -> Result<(), DbError>;
     /// The live characters of the account, oldest first.

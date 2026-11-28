@@ -116,8 +116,10 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         party: 0,
         potions: 2,
         potion_tier: 0,
-        gold: 0,
-        stock_key: 0,
+        goods: rb_sim_world::zone::systems::vendors::Goods::new(),
+        journey: rb_sim_world::zone::systems::discover::Journey::new(),
+        satchel: None,
+        progress: Default::default(),
     })
 }
 

@@ -20,6 +20,7 @@ use rb_sim_math::len2;
 use crate::rpg::inventory::BAG_SIZE;
 use crate::rpg::items::ItemInstance;
 use crate::zone::state::NONE;
+use crate::zone::systems::vendors::OP_TRADE;
 use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Both avatars stay within this distance (§16.2: 6 units).
@@ -51,8 +52,10 @@ pub enum TradeOp {
 }
 
 impl TradeOp {
-    pub const fn code(&self) -> u8 {
-        match self {
+    /// Code of the operation (`vendors::OP_TRADE` range).
+    pub const fn code(&self) -> u16 {
+        OP_TRADE
+            | match self {
             Self::Open { .. } => 0,
             Self::Offer { .. } => 1,
             Self::Withdraw { .. } => 2,
@@ -61,7 +64,7 @@ impl TradeOp {
             Self::Unlock => 5,
             Self::Confirm => 6,
             Self::Cancel => 7,
-        }
+            }
     }
 }
 
@@ -109,7 +112,7 @@ pub mod trade_event {
     pub const DONE: u32 = 5;
     /// The table closed without a trade; `flags` is the reason.
     pub const CANCELLED: u32 = 6;
-    /// An operation was refused; `flags` is the reason, `a` the op code.
+    /// An operation was refused; `flags` is the reason, `a` the op code (`0x03xx`).
     pub const REFUSED: u32 = 7;
 }
 
@@ -263,7 +266,7 @@ fn near(w: &ZoneWorld, a: usize, b: usize) -> bool {
     len2(p.x - q.x, p.z - q.z) <= TRADE_RANGE * TRADE_RANGE
 }
 
-fn event(w: &mut ZoneWorld, a: usize, other: u16, value: u32, result: TradeResult, op: u8) {
+fn event(w: &mut ZoneWorld, a: usize, other: u16, value: u32, result: TradeResult, op: u16) {
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Trade, a as u16, other)
             .value(value)

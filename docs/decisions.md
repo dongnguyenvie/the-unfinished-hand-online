@@ -1,5 +1,41 @@
 # Decisions
 
+## MMO phase P17: progression
+
+- **One place for xp.** `zone::systems::progression::grant_xp` replaces `combat::grant_xp`. Only kill xp draws on the
+  rested pool; discovery, meditation and (later) quest xp never do. Xp left over from level 99 starts the mastery bar.
+- **Mastery content** is two tables, `mastery_boards` and `mastery_nodes` (`CONTENT_FORMAT_VERSION` 3), with a point
+  gate (`requires_points` on the same board) instead of a paragon adjacency graph. The compiler writes
+  `mastery_xp_to_next`, so the sim never calls `powf` for it. The four boards (Edge, Binding, Wellspring, Wayfarer)
+  and their numbers are a first pass and hold 368 points against the cap of 300.
+- **Respec prices.** The spec's "gold × level² / 10" is read as `level² / 10` gold (90 at level 30, 980 at 99), and
+  "a single node for less" as a tenth of that. Both are free below level 20. The reference's `refundCost` is not used:
+  from level 20 it costs more than a full respec. The mastery boards can be reset too, at the same full price; the
+  spec did not say. All the numbers are in `content/progression.json`.
+- **The sage.** Respecs need an NPC with the `sage` role. Generated towns have none until content NPCs are placed, so
+  a town's warden stands in.
+- **Meditation** needs a safe town: the house common rooms and town shrines are not in the terrain yet. "Below the
+  max level reached minus 5" is the account's highest live character in the realm (`CharacterDto.account_max_level`,
+  read at lease time).
+- **Rested xp** is computed by the node at load from `rest.saved_unix_ms`, the time of the last save (new
+  `characters.rest` column). Any time without a save counts as offline, so a node crash also counts as rest from the
+  last periodic save.
+- **Derived points.** Unspent stat points are recomputed at join (`5 · (level − 1) − spent`), so characters levelled
+  before P17 get theirs. A save with more points than its level earned is rejected by `rb_mod_characters`.
+- **Loadouts hold the skill bar and gear only** (owner decision, replacing "tree, attributes, bar, gear"). With
+  points in a loadout, a build saved early or right after a respec was a free respec on every switch. Skill ranks,
+  stat points and mastery are shared; respec keeps its gold price.
+- **Switching needs 5 s out of combat** (`OUT_OF_COMBAT_S`: no damage dealt or taken), instead of a safe area. The
+  clock is its own per-avatar tick, not `AvatarLife::calm`, which only counts damage taken and which casting resets.
+  Gear is stored by uid in `EQUIP_SLOTS` order; 0, a missing item or one that cannot be worn leaves that slot as it
+  is, and a bag with no room changes nothing.
+- **Outcome op codes** are `range | index`, one range of 256 per system, listed in `vendors.rs`: inventory
+  `0x0000`, vendor `0x0100`, progression `0x0200`; the next takes `0x0300`. `OP_VENDOR` was `0x01`, so vendor codes
+  collided with inventory ones. No client reads the codes yet.
+- **Not here yet.** `Action::Progress` has no wire message until P10, and items do not reach the zone sheet yet, so
+  loadout gear only takes effect once they do. Season resets of mastery are P26. North Light, Strong Tea and the
+  repeatable xp cap (`docs/story/quests/grind.md` gaps G4–G6) belong to P15/P23.
+
 ## MMO phase P9: zone rooms, saves, ticket v2, `rb_mod_zones`
 
 - **Room kinds.** A shard holds a `RoomSlot` enum (M1): match rooms and `ZoneRoom`s side by side. Zone rooms are

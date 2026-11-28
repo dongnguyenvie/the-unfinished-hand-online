@@ -1,35 +1,38 @@
 //! `CharacterDto` ⇄ `AvatarRecord` on the side runtime (mmo.md §4.3, §4.4).
 //!
-//! The record holds what the zone simulates: sheet (bag, gear, materials), position, life, xp,
-//! tonics, kills, purse, vendor marks and buy-back, the journey of this zone and the satchel.
-//! The rest of the character (stash, quests, mail) stays in the loaded DTO and is copied into
-//! every save. Items map by content key (M5); what the sim does not carry (sockets, upgrade,
-//! set, source, the stored durability scale) is kept from the loaded row of the same uid.
+//! The record holds what the zone simulates: sheet (bag, gear, materials, tree, mastery),
+//! position, life, xp, tonics, kills, progression, purse, vendor marks and buy-back, the
+//! journey of this zone and the satchel. The rest of the character (stash, quests, mail) stays
+//! in the loaded DTO and is copied into every save. Items map by content key (M5); what the sim
+//! does not carry (sockets, upgrade, set, source, the stored durability scale) is kept from the
+//! loaded row of the same uid.
 
 use std::collections::BTreeMap;
 
 use rb_game_room::zone::{AvatarRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
     self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
-    LedgerEntryDto, LedgerKind, Place, SatchelDto, StockDto, ZoneMarksDto,
+    LedgerEntryDto, LedgerKind, LoadoutDto, Place, RestDto, SatchelDto, StockDto, ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{
-    AffixId, AspectId, BoonId, ClassId, ItemBaseId, MaterialId, SkillId, UniqueId,
+    AffixId, AspectId, BoonId, ClassId, ItemBaseId, MasteryNodeId, MaterialId, SkillId, UniqueId,
 };
 use rb_sim_world::rpg::build::CharacterSheet;
-use rb_sim_world::rpg::inventory::{BAG_SIZE, EquipSlot, Inventory};
+use rb_sim_world::rpg::inventory::{BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, Inventory};
 use rb_sim_world::rpg::items::{
     ItemInstance, ItemQuality, MAX_DURABILITY, ROLL_HALF, RolledAffix, RolledAspect,
     rarity_rank,
 };
+use rb_sim_world::rpg::mastery::MasteryAlloc;
 use rb_sim_world::rpg::stats::{Attributes, LEVEL_CAP};
-use rb_sim_world::rpg::tree::{BAR_SIZE, NodeSource, TreeAllocation, build_tree};
-use rb_sim_world::zone::NONE;
+use rb_sim_world::rpg::tree::{BAR_SIZE, NodeSource, Tree, TreeAllocation, build_tree};
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
+use rb_sim_world::zone::systems::progression::{self, LOADOUTS, Loadout};
 use rb_sim_world::zone::systems::vendors::{BUY_BACK, Goods};
 use rb_sim_world::zone::terrain::biomes::BIOMES;
+use rb_sim_world::zone::{NONE, ProgressState};
 
 const ATTRS: [&str; 4] = ["might", "grace", "vigor", "mind"];
 
@@ -249,13 +252,126 @@ fn marks_of(j: &Journey) -> ZoneMarksDto {
     }
 }
 
-// ---- Record -------------------------------------------------------------------------------
+fn tree_from(db: &ContentDb, def: &Tree, ranks: &BTreeMap<String, u8>) -> TreeAllocation {
+    let mut tree = TreeAllocation::new();
+    for (key, &rank) in ranks {
+        if let Some(n) = def.find(db, key) {
+            let max = def.get(n).map_or(0, |d| d.max);
+            tree.set_rank(n, rank.min(max));
+        }
+    }
+    tree
+}
 
-/// The avatar of a loaded character in zone `zone_key`. Unknown skill or node keys are
-/// skipped (content moved on since the save); an unknown class is an error.
+fn ranks_of(db: &ContentDb, def: &Tree, alloc: &TreeAllocation) -> BTreeMap<String, u8> {
+    let mut ranks = BTreeMap::new();
+    for n in def.nodes() {
+        let r = alloc.rank(n.index);
+        if r > 0
+            && let Some(k) = node_key(db, n.source)
+        {
+            ranks.insert(k, r);
+        }
+    }
+    ranks
+}
+
+fn attributes_from(map: &BTreeMap<String, u16>) -> Attributes {
+    let attr = |k: &str| map.get(k).copied().unwrap_or(0);
+    Attributes {
+        might: attr(ATTRS[0]),
+        grace: attr(ATTRS[1]),
+        vigor: attr(ATTRS[2]),
+        mind: attr(ATTRS[3]),
+    }
+}
+
+/// Writes `a` over `map`; a zero is only written where the key already was.
+fn put_attributes(map: &mut BTreeMap<String, u16>, a: Attributes) {
+    for (k, v) in ATTRS.into_iter().zip([a.might, a.grace, a.vigor, a.mind]) {
+        if v > 0 || map.contains_key(k) {
+            map.insert(k.to_owned(), v);
+        }
+    }
+}
+
+fn bar_from(db: &ContentDb, keys: &[Option<String>]) -> [Option<SkillId>; BAR_SIZE] {
+    let mut bar = [None; BAR_SIZE];
+    for (slot, key) in bar.iter_mut().zip(keys) {
+        *slot = key
+            .as_deref()
+            .and_then(|k| db.skills.find(k))
+            .map(|i| SkillId(i as u16));
+    }
+    bar
+}
+
+fn bar_keys(db: &ContentDb, bar: &[Option<SkillId>; BAR_SIZE]) -> Vec<Option<String>> {
+    bar.iter()
+        .map(|s| s.and_then(|s| db.skills.get(s.index()).map(|d| d.key.clone())))
+        .collect()
+}
+
+/// A saved loadout; `None` for an empty slot.
+fn loadout_from(db: &ContentDb, l: &LoadoutDto) -> Option<Loadout> {
+    if l.bar.is_empty() {
+        return None;
+    }
+    let mut gear = [0; EQUIP_SLOT_COUNT];
+    for (slot, &uid) in gear.iter_mut().zip(&l.gear) {
+        *slot = uid;
+    }
+    Some(Loadout {
+        bar: bar_from(db, &l.bar),
+        gear,
+    })
+}
+
+fn loadout_dto(db: &ContentDb, l: Option<&Loadout>) -> LoadoutDto {
+    let Some(l) = l else {
+        return LoadoutDto::default();
+    };
+    debug_assert_eq!(EQUIP_SLOTS.len(), EQUIP_SLOT_COUNT);
+    LoadoutDto {
+        bar: bar_keys(db, &l.bar),
+        gear: l.gear.to_vec(),
+    }
+}
+
+/// The progression state of a loaded character at `now_unix_ms`: the time since its last save
+/// was spent offline and fills the rested pool (§13.1).
+fn progress_of(
+    c: &CharacterDto,
+    db: &ContentDb,
+    sheet: &CharacterSheet,
+    now_unix_ms: u64,
+) -> ProgressState {
+    let st = &c.state;
+    let offline_ms = match st.rest.saved_unix_ms {
+        0 => 0,
+        saved => now_unix_ms.saturating_sub(saved),
+    };
+    let need = progression::xp_needed(db, sheet.level, sheet.mastery_level);
+    let mut loadouts = [None; LOADOUTS];
+    for (slot, l) in loadouts.iter_mut().zip(&st.loadouts) {
+        *slot = loadout_from(db, l);
+    }
+    ProgressState {
+        mastery_xp: st.mastery_xp,
+        rested_xp: progression::rested_after(db, need, st.rested_xp, offline_ms),
+        loadouts,
+        meditation_day: st.rest.meditation_day,
+        meditation_s: st.rest.meditation_s,
+        account_max_level: u8::try_from(c.account_max_level).unwrap_or(u8::MAX),
+    }
+}
+
+/// The avatar of a loaded character. Unknown skill or node keys are skipped (content moved on
+/// since the save); an unknown class is an error.
 pub(crate) fn record_of(
     c: &CharacterDto,
     db: &ContentDb,
+    now_unix_ms: u64,
     zone_key: Option<&str>,
 ) -> Result<AvatarRecord, String> {
     let class = db
@@ -265,38 +381,28 @@ pub(crate) fn record_of(
     let class_id = ClassId(class as u16);
     let st = &c.state;
     let tree_def = build_tree(db, class_id);
-    let mut tree = TreeAllocation::new();
-    for (key, &rank) in &st.skill_ranks {
-        if let Some(n) = tree_def.find(db, key) {
-            let max = tree_def.get(n).map_or(0, |d| d.max);
-            tree.set_rank(n, rank.min(max));
+    let mut mastery = MasteryAlloc::new();
+    for (key, &rank) in &st.mastery_board {
+        if let Some(i) = db.mastery_nodes.find(key) {
+            mastery.set_rank(MasteryNodeId(i as u16), rank);
         }
     }
-    let attr = |k: &str| st.attributes.get(k).copied().unwrap_or(0);
-    let mut bar = [None; BAR_SIZE];
-    for (slot, key) in bar.iter_mut().zip(&st.bar) {
-        *slot = key
-            .as_deref()
-            .and_then(|k| db.skills.find(k))
-            .map(|i| SkillId(i as u16));
-    }
     let journey = journey_of(&st.journey, zone_key, db);
-    let sheet = CharacterSheet {
+    let mut sheet = CharacterSheet {
         class_id,
         level: st.level.clamp(1, u16::from(LEVEL_CAP)) as u8,
         bonus_points: st.bonus_points,
         stat_points: st.stat_points,
-        attributes: Attributes {
-            might: attr(ATTRS[0]),
-            grace: attr(ATTRS[1]),
-            vigor: attr(ATTRS[2]),
-            mind: attr(ATTRS[3]),
-        },
-        tree,
-        bar,
+        attributes: attributes_from(&st.attributes),
+        mastery_level: st.mastery_level,
+        mastery,
+        tree: tree_from(db, &tree_def, &st.skill_ranks),
+        bar: bar_from(db, &st.bar),
         inventory: inventory_of(c, db),
         boon: journey.boon.map(|b| b.id),
     };
+    progression::reconcile(db, &mut sheet);
+    let progress = progress_of(c, db, &sheet, now_unix_ms);
     let id = parse_id(&c.character_id)?;
     let mut goods = Goods::new();
     goods.gold = purse(st.gold);
@@ -345,6 +451,7 @@ pub(crate) fn record_of(
         goods,
         journey,
         satchel,
+        progress,
     })
 }
 
@@ -417,28 +524,33 @@ pub(crate) fn save_of(
     state.xp = u64::from(rec.xp);
     state.bonus_points = sh.bonus_points;
     state.stat_points = sh.stat_points;
-    let a = sh.attributes;
-    for (k, v) in ATTRS.into_iter().zip([a.might, a.grace, a.vigor, a.mind]) {
-        if v > 0 || state.attributes.contains_key(k) {
-            state.attributes.insert(k.to_owned(), v);
-        }
-    }
+    put_attributes(&mut state.attributes, sh.attributes);
     let tree_def = build_tree(db, sh.class_id);
-    let mut ranks = BTreeMap::new();
-    for n in tree_def.nodes() {
-        let r = sh.tree.rank(n.index);
-        if r > 0
-            && let Some(k) = node_key(db, n.source)
-        {
-            ranks.insert(k, r);
-        }
-    }
-    state.skill_ranks = ranks;
-    state.bar = sh
-        .bar
+    state.skill_ranks = ranks_of(db, &tree_def, &sh.tree);
+    state.bar = bar_keys(db, &sh.bar);
+    state.mastery_level = sh.mastery_level;
+    state.mastery_board = db
+        .mastery_nodes
+        .rows()
         .iter()
-        .map(|s| s.and_then(|s| db.skills.get(s.index()).map(|d| d.key.clone())))
+        .zip(sh.mastery.ranks)
+        .filter(|(_, r)| *r > 0)
+        .map(|(n, r)| (n.key.clone(), r))
         .collect();
+    let p = &rec.progress;
+    state.mastery_xp = p.mastery_xp;
+    state.rested_xp = p.rested_xp;
+    // A character without a saved build keeps the empty list.
+    let used = p.loadouts.iter().rposition(Option::is_some);
+    state.loadouts = p.loadouts[..used.map_or(0, |i| i + 1)]
+        .iter()
+        .map(|l| loadout_dto(db, l.as_ref()))
+        .collect();
+    state.rest = RestDto {
+        saved_unix_ms: now_unix_ms,
+        meditation_day: p.meditation_day,
+        meditation_s: p.meditation_s,
+    };
     state.tally.kills = base.state.tally.kills + u64::from(rec.kills);
     state.tally.deaths = base.state.tally.deaths + u64::from(rec.deaths);
     state.pos_x = rec.x;
@@ -450,7 +562,6 @@ pub(crate) fn save_of(
     state.potion_tier = rec.potion_tier;
     // The sim's purse is `u32`: gold above it stays out of the zone and is kept.
     state.gold = base.state.gold - u64::from(purse(base.state.gold)) + u64::from(rec.goods.gold);
-
     // Materials: the sim's counts replace the loaded ones; keys it does not know are kept.
     let inv = &sh.inventory;
     for (i, &n) in inv.materials.iter().enumerate() {
@@ -579,6 +690,15 @@ pub(crate) fn save_of(
         }
     }
 
+    // A loadout names gear by uid: a uid the character no longer owns (sold, traded) is
+    // cleared, so a loadout never points at another character's item.
+    for l in &mut state.loadouts {
+        for uid in &mut l.gear {
+            if *uid != 0 && !items.iter().any(|i| i.uid == *uid) {
+                *uid = 0;
+            }
+        }
+    }
     CharacterSaveDto {
         character_id: base.character_id.clone(),
         epoch: t.epoch,
@@ -595,11 +715,139 @@ pub(crate) fn save_of(
     }
 }
 
-/// `EQUIP_SLOTS` and the sim's `EquipSlot` must agree in order (the slot index is stored).
-const _: () = assert!(EQUIP_SLOTS.len() == EquipSlot::ALL.len());
-
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use rb_game_ticket::mmo::{CharacterStateDto, JourneyDto, LookDto, TallyDto};
+    use rb_sim_content::Content;
+    use rb_sim_content::common::Attr;
+
+    use super::*;
+
+    fn content() -> Content {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../content/gen/content.bin"
+        );
+        Content::decode(&std::fs::read(path).expect("run `pnpm generate` first")).unwrap()
+    }
+
+    /// What progression changes survives a save and the next load, and the time in between
+    /// fills the rested pool.
+    #[test]
+    fn progression_round_trips_and_rests_offline() {
+        let content = content();
+        let db = &content.db;
+        let id = "00000000-0000-4000-8000-000000000001".to_owned();
+        let dto = CharacterDto {
+            character_id: id.clone(),
+            user_id: id,
+            name: "Wren".into(),
+            class: db.classes.get(0).unwrap().key.clone(),
+            look: LookDto::default(),
+            realm: 0,
+            account_max_level: 99,
+            lease_epoch: 1,
+            state: CharacterStateDto {
+                level: 99,
+                xp: 0,
+                gold: 1,
+                skill_ranks: BTreeMap::new(),
+                bonus_points: 0,
+                stat_points: 0,
+                attributes: BTreeMap::new(),
+                mastery_level: 3,
+                mastery_xp: 5,
+                mastery_board: BTreeMap::from([("keen_point".to_owned(), 2)]),
+                loadouts: Vec::new(),
+                world_tier: 1,
+                rested_xp: 0,
+                rest: RestDto::default(),
+                bar: vec![None; BAR_SIZE],
+                materials: BTreeMap::new(),
+                potions: 0,
+                potion_tier: 0,
+                journey: JourneyDto::default(),
+                flags: Vec::new(),
+                tally: TallyDto::default(),
+                faction: None,
+                pk_mode: 0,
+                pk_points: 0,
+                pk_decay_s: 0,
+                zone_key: "ow:0:0".into(),
+                pos_x: 0.0,
+                pos_z: 0.0,
+                hp: 1,
+                resource: 0,
+                played_s: 0,
+            },
+            items: Vec::new(),
+            stash: Vec::new(),
+            quests: Vec::new(),
+            done_quests: Vec::new(),
+            vendettas: Vec::new(),
+            party_id: None,
+            guild_id: None,
+            mail: Vec::new(),
+        };
+        let saved_at = 1_000_000;
+        let mut rec = record_of(&dto, db, saved_at, None).unwrap();
+        // Never saved before: nothing rested. 98 levels of points are unspent.
+        assert_eq!(rec.progress.rested_xp, 0);
+        assert_eq!(rec.sheet.stat_points, 490);
+        rec.sheet.attributes.set(Attr::Grace, 7);
+        rec.sheet.stat_points -= 7;
+        let class = rec.sheet.class_id;
+        let start = db.classes.get(class.index()).unwrap().start[0];
+        let node = build_tree(db, class).find_skill_node(start).unwrap();
+        rec.sheet.tree.set_rank(node, 1);
+        let mut gear = [0; EQUIP_SLOT_COUNT];
+        gear[8] = 42;
+        // The loadout names an item the character owns (a save clears unowned uids).
+        rec.sheet.inventory.bag[0] = Some(rb_sim_world::rpg::items::ItemInstance::new(
+            42,
+            rb_sim_content::ids::ItemBaseId(0),
+            rb_sim_content::common::Rarity::Common,
+            1,
+        ));
+        // Only the second slot is used.
+        rec.progress.loadouts[1] = Some(Loadout {
+            bar: rec.sheet.bar,
+            gear,
+        });
+        rec.progress.meditation_day = 9;
+        rec.progress.meditation_s = 600;
+
+        let ticket = SaveTicket {
+            slot: 0,
+            character_id: rec.character_id,
+            epoch: 1,
+            seq: 1,
+            reason: SaveReason::Leave,
+            requires_seq: 0,
+            trade: None,
+        };
+        let save = save_of(&dto, &rec, &ticket, db, saved_at, None, None);
+        let mut next = dto.clone();
+        next.state = save.state;
+        next.items = save.items;
+        let eight_hours = 8 * 3_600_000;
+        let back = record_of(&next, db, saved_at + eight_hours, None).unwrap();
+        assert_eq!(back.sheet, rec.sheet);
+        let rested = progression::xp_needed(db, 99, 3) * 5 / 100;
+        assert_eq!(
+            back.progress,
+            ProgressState {
+                rested_xp: rested,
+                ..rec.progress
+            }
+        );
+    }
+}
+
+#[cfg(test)]
+mod item_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use std::sync::OnceLock;
@@ -736,6 +984,7 @@ mod tests {
             class: db.classes.get(0).unwrap().key.clone(),
             look: LookDto::default(),
             realm: 0,
+            account_max_level: 9,
             lease_epoch: 4,
             state: CharacterStateDto {
                 level: 9,
@@ -751,6 +1000,7 @@ mod tests {
                 loadouts: Vec::new(),
                 world_tier: 1,
                 rested_xp: 0,
+                rest: RestDto::default(),
                 bar: vec![None; BAR_SIZE],
                 materials,
                 potions: 3,
@@ -823,7 +1073,7 @@ mod tests {
     #[test]
     fn a_save_round_trips_every_item_and_journey_field() {
         let c = character();
-        let rec = record_of(&c, db(), Some(ZONE)).unwrap();
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
         // The sim side holds what the rows say.
         let inv = &rec.sheet.inventory;
         assert_eq!(inv.bag[0].unwrap().uid, 11);
@@ -849,7 +1099,7 @@ mod tests {
         let mut again = c.clone();
         again.items = save.items.clone();
         again.state = save.state.clone();
-        let rec2 = record_of(&again, db(), Some(ZONE)).unwrap();
+        let rec2 = record_of(&again, db(), 0, Some(ZONE)).unwrap();
         let save2 = save_of(&again, &rec2, &ticket(2), db(), 0, Some(ZONE), None);
         assert_eq!(sorted(save2.items), sorted(save.items));
         assert_eq!(save2.state.journey, save.state.journey);
@@ -859,7 +1109,7 @@ mod tests {
     #[test]
     fn zone_changes_reach_the_save() {
         let c = character();
-        let mut rec = record_of(&c, db(), Some(ZONE)).unwrap();
+        let mut rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
         let inv = &mut rec.sheet.inventory;
         // Sold the legendary: out of the bag, first in buy-back.
         let legendary = inv.bag[4].take().unwrap();
@@ -908,7 +1158,7 @@ mod tests {
         gift.uid = 501;
         gift.sockets = vec![None, None, None];
         partner.items = vec![gift.clone()];
-        let mut rec = record_of(&c, db(), Some(ZONE)).unwrap();
+        let mut rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
         let given = rec.sheet.inventory.bag[0].take().unwrap();
         rec.sheet.inventory.bag[0] = item_of(&gift, db());
         let mut gave = TradeSide::EMPTY;

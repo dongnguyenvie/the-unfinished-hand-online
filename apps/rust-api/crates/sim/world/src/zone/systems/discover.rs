@@ -15,7 +15,7 @@ use crate::rpg::stats::level_at;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::DropPayload;
 use crate::zone::systems::movement::ATTUNE_RANGE;
-use crate::zone::systems::{combat, loot};
+use crate::zone::systems::{loot, progression};
 use crate::zone::terrain::biomes::{BIOMES, BiomeId, biome_weights};
 use crate::zone::terrain::finds::FindKind;
 use crate::zone::terrain::worldgen::WorldGen;
@@ -241,7 +241,7 @@ pub fn set_journey(w: &mut ZoneWorld, slot: u16, journey: &Journey) {
 
 /// `note`: xp for a find.
 fn note(w: &mut ZoneWorld, a: usize, x: f32, z: f32) {
-    combat::grant_xp(w, a, 6 + level_at(sqrt(len2(x, z))) * 4);
+    progression::grant_xp(w, a, u64::from(6 + level_at(sqrt(len2(x, z))) * 4), 0);
 }
 
 fn found_event(w: &mut ZoneWorld, a: usize, kind: u32, x: f32, z: f32) -> u16 {
@@ -305,7 +305,7 @@ fn visit(w: &mut ZoneWorld, a: usize, x: f32, z: f32) {
             if mark {
                 w.avatars.sheet[a].bonus_points = w.avatars.sheet[a].bonus_points.saturating_add(1);
             }
-            combat::grant_xp(w, a, 10 + u32::from(n) * 6);
+            progression::grant_xp(w, a, 10 + u64::from(n) * 6, 0);
             w.events.push(
                 ZoneEvent::new(ZoneEventKind::Found, a as u16, NONE)
                     .at(x, z)

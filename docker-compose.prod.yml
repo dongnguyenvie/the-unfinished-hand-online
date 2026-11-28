@@ -171,6 +171,8 @@ services:
       GAME_DRAIN_GRACE_S: ${GAME_DRAIN_GRACE_S:-30}
       # 1 runs zone rooms (mmo.md P9): needs the API's rb_mod_zones; content.bin is in the image.
       GAME_ZONES: ${GAME_ZONES:-0}
+      # true lets characters meditate for a little xp in towns (mmo.md §13.2); off by design.
+      MMO_AFK_XP: ${MMO_AFK_XP:-false}
       REDIS_URL: redis://redis:6379/0
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-app:}
       LOG_LEVEL: ${LOG_LEVEL:-info}

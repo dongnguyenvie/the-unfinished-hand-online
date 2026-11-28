@@ -232,6 +232,7 @@ impl Node {
                 presence: fake(),
                 uids: fake(),
                 content: content(),
+                afk_xp: false,
             }),
         };
         let cfg = HostConfig {
@@ -338,6 +339,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         class,
         look: LookDto::default(),
         realm: 1,
+        account_max_level: 3,
         lease_epoch: epoch,
         state: CharacterStateDto {
             level: 3,
@@ -345,7 +347,8 @@ fn new_character(epoch: u64) -> CharacterDto {
             gold: 1234,
             skill_ranks: BTreeMap::new(),
             bonus_points: 0,
-            stat_points: 2,
+            // Every point of two levels, unspent.
+            stat_points: 10,
             attributes: BTreeMap::new(),
             mastery_level: 0,
             mastery_xp: 0,
@@ -353,6 +356,7 @@ fn new_character(epoch: u64) -> CharacterDto {
             loadouts: Vec::new(),
             world_tier: 1,
             rested_xp: 0,
+            rest: Default::default(),
             bar: vec![None; BAR_SIZE],
             materials: BTreeMap::new(),
             potions: 3,

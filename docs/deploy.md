@@ -97,6 +97,7 @@ API setting means. Compose refuses to start without the first group.
 | `MATCHMAKING_TICKET_KEY`, `GAME_TICKET_KEYS` | Ed25519 seed and `1:<public key>` |
 | `MATCHMAKING_FILL_WAIT_MS` | optional, default `1000`: how long `arena8` waits for more players before bots fill the room; `0` starts a solo player at once |
 | `GAME_ZONES` | optional, default `0`: `1` runs MMO zone rooms (`POST /v1/mmo/enter`, mmo.md P9). The image ships `content.bin` and sets `GAME_CONTENT_PATH`; the API reuses the `MATCHMAKING_*` ticket key and game servers for zones |
+| `MMO_AFK_XP` | optional, default `false`: `true` lets zone rooms grant AFK meditation xp (mmo.md §13.2, off by the owner's choice) |
 | `AUTH_EMAIL_BYPASS` | **temporary**, default `false`: `true` lets anyone sign in as any email with no code (`POST /v1/auth/email-bypass`, the web lobby's email field). Turn it off and remove it before real users |
 | `SMTP_HOST`, `MAIL_FROM` | the mail server and sender; set `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` to match |
 

@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::mmo::{
     AffixDto, AspectDto, CharacterStateDto, ItemDto, ItemSource, JourneyDto, LedgerEntryDto,
-    LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place, QuestDto, QuestState, TallyDto,
-    VendettaDto,
+    LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place, QuestDto, QuestState, RestDto,
+    TallyDto, VendettaDto,
 };
 use rb_kernel_db::{Conn, DbError, Tx, first};
 use serde_json::{Value, json};
@@ -25,8 +25,8 @@ pub struct PgStore;
 
 const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold, skill_ranks, \
      bonus_points, stat_points, attributes, mastery_level, mastery_xp, mastery_board, loadouts, \
-     realm, world_tier, rested_xp, bar, materials, potions, potion_tier, journey, flags, tally, \
-     faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
+     realm, world_tier, rested_xp, rest, bar, materials, potions, potion_tier, journey, flags, \
+     tally, faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
      lease_epoch, save_seq, created_at, updated_at, deleted_at";
 
 const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
@@ -54,6 +54,7 @@ struct CharacterDbRow {
     realm: i16,
     world_tier: i16,
     rested_xp: i64,
+    rest: Json<RestDto>,
     bar: Json<Vec<Option<String>>>,
     materials: Json<BTreeMap<String, u32>>,
     potions: i16,
@@ -118,6 +119,7 @@ impl From<CharacterDbRow> for CharacterRow {
                 loadouts: r.loadouts.0,
                 world_tier: u8_of(r.world_tier),
                 rested_xp: u64_of(r.rested_xp),
+                rest: r.rest.0,
                 bar: r.bar.0,
                 materials: r.materials.0,
                 potions: u16_of(r.potions),
@@ -333,6 +335,20 @@ impl CharacterStore for PgStore {
         Ok(n)
     }
 
+    async fn max_level(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<u16, DbError> {
+        let mut g = conn.acquire().await?;
+        let (n,): (i16,) = sqlx::query_as(
+            "SELECT COALESCE(MAX(level), 0)::smallint FROM characters WHERE user_id = $1 \
+             AND realm = $2 AND deleted_at IS NULL",
+        )
+        .bind(user)
+        .bind(realm as i16)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(u16_of(n))
+    }
+
     async fn insert(&self, tx: &mut Tx<'_>, c: &NewCharacter<'_>) -> Result<(), DbError> {
         let s = c.state;
         sqlx::query(
@@ -340,9 +356,9 @@ impl CharacterStore for PgStore {
              skill_ranks, bonus_points, stat_points, attributes, mastery_level, mastery_xp, \
              mastery_board, loadouts, realm, world_tier, rested_xp, bar, materials, potions, \
              potion_tier, journey, flags, tally, faction, pk_mode, pk_points, pk_decay_s, \
-             zone_key, pos_x, pos_z, hp, resource, played_s, data_version) VALUES ($1, $2, $3, \
+             zone_key, pos_x, pos_z, hp, resource, played_s, data_version, rest) VALUES ($1, $2, $3, \
              $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, \
-             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38)",
+             $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39)",
         )
         .bind(c.id)
         .bind(c.user_id)
@@ -382,6 +398,7 @@ impl CharacterStore for PgStore {
         .bind(s.resource)
         .bind(i64_of(s.played_s))
         .bind(DATA_VERSION)
+        .bind(Json(&s.rest))
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
@@ -510,7 +527,7 @@ impl CharacterStore for PgStore {
              rested_xp = $16, bar = $17, materials = $18, potions = $19, potion_tier = $20, \
              journey = $21, flags = $22, tally = $23, faction = $24, pk_mode = $25, \
              pk_points = $26, pk_decay_s = $27, zone_key = $28, pos_x = $29, pos_z = $30, \
-             hp = $31, resource = $32, played_s = $33, save_seq = $3, updated_at = now() \
+             hp = $31, resource = $32, played_s = $33, rest = $34, save_seq = $3, updated_at = now() \
              WHERE id = $1 AND lease_epoch = $2 AND save_seq < $3 AND deleted_at IS NULL",
         )
         .bind(id)
@@ -546,6 +563,7 @@ impl CharacterStore for PgStore {
         .bind(s.hp)
         .bind(s.resource)
         .bind(i64_of(s.played_s))
+        .bind(Json(&s.rest))
         .execute(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;

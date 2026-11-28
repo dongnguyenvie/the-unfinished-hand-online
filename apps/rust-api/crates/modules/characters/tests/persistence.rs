@@ -107,6 +107,7 @@ impl Rig {
             character_id: id.hyphenated().to_string(),
             epoch,
             seq,
+            requires_seq: 0,
             reason: SaveReason::Periodic,
             state: row.state,
             items: l.0,

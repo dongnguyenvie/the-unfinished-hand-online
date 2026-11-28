@@ -151,6 +151,8 @@ pub struct ZoneProviders {
     pub uids: Arc<dyn UidBlocks>,
     /// Loaded once at start (`GAME_CONTENT_PATH`, §6.3).
     pub content: &'static ContentDb,
+    /// `MMO_AFK_XP` (§13.2): rooms allow AFK meditation. Off by default.
+    pub afk_xp: bool,
 }
 
 #[derive(Clone)]

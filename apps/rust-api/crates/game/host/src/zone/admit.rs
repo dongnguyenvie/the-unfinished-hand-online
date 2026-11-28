@@ -53,6 +53,7 @@ impl HostAdmission {
             seed: spec.seed,
             zone,
             uid_block,
+            afk_xp: z.afk_xp,
         };
         let clock = h.clock;
         let content = z.content;
@@ -110,9 +111,12 @@ impl HostAdmission {
         let base = dto.clone();
         let content = z.content;
         let here = zone_key.clone();
+        let now_unix_ms = (h.providers.unix_ms)();
         let record = h
             .side
-            .spawn(async move { record_of(&base, content, here.as_deref()).map(Box::new) })
+            .spawn(async move {
+                record_of(&base, content, now_unix_ms, here.as_deref()).map(Box::new)
+            })
             .await
             .map_err(|_| RejectCode::Internal)?
             .map_err(|e| {

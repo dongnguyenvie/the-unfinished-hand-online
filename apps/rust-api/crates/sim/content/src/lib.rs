@@ -34,13 +34,13 @@ use items::{
 };
 use quests::QuestDef;
 use world::{
-    AreaDef, ChapterDef, CueDef, FlagDef, HouseDef, NpcDef, PathDef, Progression, SiteKindDef,
-    SpawnGroupDef, TitleDef, ZoneDef,
+    AreaDef, ChapterDef, CueDef, FlagDef, HouseDef, MasteryBoardDef, MasteryNodeDef, NpcDef,
+    PathDef, Progression, SiteKindDef, SpawnGroupDef, TitleDef, ZoneDef,
 };
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 2;
+pub const CONTENT_FORMAT_VERSION: u32 = 3;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -99,6 +99,8 @@ keyed!(
     BountyDef,
     PuzzleDef,
     DailyPoolDef,
+    MasteryBoardDef,
+    MasteryNodeDef,
 );
 
 impl Keyed for String {
@@ -232,6 +234,8 @@ pub struct ContentDb {
     pub bounties: Table<BountyDef>,
     pub puzzles: Table<PuzzleDef>,
     pub daily_pools: Table<DailyPoolDef>,
+    pub mastery_boards: Table<MasteryBoardDef>,
+    pub mastery_nodes: Table<MasteryNodeDef>,
     pub clusters: Vec<ClusterDef>,
     pub item_rules: ItemRules,
     pub monster_rules: MonsterRules,

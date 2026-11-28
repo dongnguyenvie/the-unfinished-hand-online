@@ -251,6 +251,7 @@ impl ZoneRoom {
         };
         self.world
             .restore_avatar(avatar, rec.xp, rec.hp, rec.resource);
+        self.world.set_progression(avatar, &rec.progress);
         self.world.set_party(avatar, rec.party);
         self.world.set_potions(avatar, rec.potions, rec.potion_tier);
         self.world.set_goods(avatar, &rec.goods);
@@ -423,9 +424,9 @@ impl ZoneRoom {
             self.push_trade(i);
         }
 
-        // 4. World events: a level up saves at once.
+        // 4. World events: a level or mastery level saves at once.
         for e in self.world.events() {
-            if e.kind == ZoneEventKind::LevelUp
+            if matches!(e.kind, ZoneEventKind::LevelUp | ZoneEventKind::MasteryUp)
                 && let Some(&i) = self.by_avatar.get(usize::from(e.actor))
                 && let Some(s) = self.slots.get_mut(usize::from(i))
                 && s.state == SlotState::Live
@@ -678,6 +679,9 @@ impl ZoneRoom {
         rec.kills = av.progress[a].kills;
         rec.deaths = av.progress[a].deaths;
         rec.party = av.party[a];
+        if let Some(p) = self.world.progression(s.avatar) {
+            rec.progress = *p;
+        }
         rec.potions = self.world.potions(s.avatar);
         if let Some(g) = self.world.goods(s.avatar) {
             rec.goods = *g;

@@ -39,6 +39,8 @@ pub struct GameConfig {
     pub zones: bool,
     /// `content.bin` of `pnpm generate:content` (zone rooms only).
     pub content_path: String,
+    /// `MMO_AFK_XP` (mmo.md §13.2): zone rooms allow AFK meditation. Off by default.
+    pub afk_xp: bool,
     pub allowed_origins: Vec<String>,
     pub drain_grace: Duration,
     pub env: String,
@@ -77,6 +79,18 @@ fn flag(name: &'static str) -> Result<bool, AppError> {
         Some("0" | "false" | "no") => Ok(false),
         Some(v) => Err(AppError::Config(format!(
             "GAME_{name}: expected true or false, got {v:?}"
+        ))),
+    }
+}
+
+/// `MMO_*` settings are game rules rather than node settings, so they keep their own prefix.
+fn mmo_flag(name: &'static str) -> Result<bool, AppError> {
+    let v = std::env::var(format!("MMO_{name}")).unwrap_or_default();
+    match v.trim() {
+        "" | "0" | "false" | "no" => Ok(false),
+        "1" | "true" | "yes" => Ok(true),
+        v => Err(AppError::Config(format!(
+            "MMO_{name}: expected true or false, got {v:?}"
         ))),
     }
 }
@@ -140,6 +154,7 @@ impl GameConfig {
             dev_mode: parse("DEV_MODE", 1)?,
             zones: flag("ZONES")?,
             content_path: or("CONTENT_PATH", "content/gen/content.bin"),
+            afk_xp: mmo_flag("AFK_XP")?,
             allowed_origins: or("ALLOWED_ORIGINS", "")
                 .split(',')
                 .map(|s| s.trim().to_owned())

@@ -1,5 +1,6 @@
 use rb_sim_netcode::{Inbound, SessionId};
 use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::zone::ProgressState;
 use rb_sim_world::zone::systems::discover::Journey;
 use rb_sim_world::zone::systems::trade::TradeSide;
 use rb_sim_world::zone::systems::vendors::Goods;
@@ -46,6 +47,8 @@ pub struct AvatarRecord {
     pub journey: Journey,
     /// The satchel on the ground in this zone, if any.
     pub satchel: Option<SatchelSpot>,
+    /// Mastery xp, the rested pool, loadouts and meditation counters (`ZoneWorld::progression`).
+    pub progress: ProgressState,
 }
 
 /// Gold a death dropped (`stakes::Satchel` without its drop id).

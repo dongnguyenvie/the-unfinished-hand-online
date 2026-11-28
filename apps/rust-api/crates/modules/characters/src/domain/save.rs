@@ -5,7 +5,8 @@
 use std::collections::BTreeSet;
 
 use rb_game_ticket::mmo::{
-    BAG_SIZE, BAR_SIZE, CharacterSaveDto, CharacterSavePairDto, EQUIP_SLOTS, ItemDto, LedgerKind,
+    BAG_SIZE, BAR_SIZE, CharacterSaveDto, CharacterSavePairDto, EQUIP_SLOTS, ItemDto, LOADOUT_SLOTS,
+    LedgerKind, MASTERY_LEVEL_MAX,
     Place, STASH_TAB_SIZE, STASH_TABS,
 };
 
@@ -158,7 +159,26 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
         "world_tier",
     )?;
     range(s.bar.len() == BAR_SIZE, "bar")?;
-    range(s.loadouts.len() <= 2, "loadouts")?;
+    range(
+        s.loadouts.len() <= LOADOUT_SLOTS
+            && s.loadouts
+                .iter()
+                .all(|l| l.gear.len() <= EQUIP_SLOTS.len() && l.bar.len() <= BAR_SIZE),
+        "loadouts",
+    )?;
+    // §13.3: 5 stat points per level above 1; mastery only at the cap, a board point per level.
+    let stat_points: u64 =
+        s.attributes.values().map(|&v| u64::from(v)).sum::<u64>() + u64::from(s.stat_points);
+    range(stat_points <= u64::from(s.level - 1) * 5, "stat points")?;
+    range(
+        s.mastery_level <= MASTERY_LEVEL_MAX && (s.mastery_level == 0 || s.level == 99),
+        "mastery_level",
+    )?;
+    range(
+        s.mastery_board.values().map(|&v| u32::from(v)).sum::<u32>() <= u32::from(s.mastery_level),
+        "mastery_board",
+    )?;
+    range(s.rest.meditation_s <= 86_400, "meditation")?;
     range(s.pos_x.is_finite() && s.pos_z.is_finite(), "position")?;
     range(!s.zone_key.is_empty(), "zone_key")?;
     if save.ledger.len() > MAX_LEDGER {
@@ -323,6 +343,20 @@ pub(crate) mod tests {
 
         let mut s = save();
         s.state.gold = u64::MAX;
+        assert!(matches!(validate_save(&s), Err(SaveError::Range(_))));
+
+        let mut s = save();
+        s.state.stat_points = 1;
+        assert!(matches!(validate_save(&s), Err(SaveError::Range(_))));
+
+        let mut s = save();
+        s.state.mastery_level = 1;
+        assert!(matches!(validate_save(&s), Err(SaveError::Range(_))));
+
+        let mut s = save();
+        s.state.level = 99;
+        s.state.mastery_level = 1;
+        s.state.mastery_board.insert("keen_point".into(), 2);
         assert!(matches!(validate_save(&s), Err(SaveError::Range(_))));
 
         let mut s = save();
