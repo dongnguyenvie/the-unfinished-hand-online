@@ -1,5 +1,5 @@
-// The local online stack for `pnpm e2e` (docs/debug-kit.md): throwaway Postgres and Redis containers, the API and
-// the game server built WITH the `debug-tools` feature and started with DEBUG_TOOLS=1, and vite with
+// The local online stack for `pnpm e2e` (docs/debug-kit.md): throwaway Postgres and Redis containers (or the pair
+// named by E2E_DATABASE_URL and E2E_REDIS_URL), the API and the game server built WITH the `debug-tools` feature and started with DEBUG_TOOLS=1, and vite with
 // VITE_DEBUG_TOOLS=1. Every port is free-picked, every name carries the run id, so it never collides with a
 // developer's own stack or another run. `stop()` always runs (the runner calls it from `finally` and on signals).
 import { spawn, spawnSync } from 'node:child_process';
@@ -85,8 +85,19 @@ export class Stack {
     this.apiUrl = `http://127.0.0.1:${api}`;
     this.apiBase = `${this.apiUrl}/v1`;
     this.webUrl = origin;
-    const dbUrl = `postgresql://postgres:postgres@127.0.0.1:${pg}/postgres?sslmode=disable`;
-    const redisUrl = `redis://127.0.0.1:${redis}/0`;
+    // Without Docker: an existing pair. Both must be throwaway and belong together, empty or left by an earlier run:
+    // the item uid counter is in Redis (docs/deploy.md), so a new Redis beside a used database reissues uids.
+    const external = [process.env.E2E_DATABASE_URL, process.env.E2E_REDIS_URL];
+    if (external.some(Boolean) && !external.every(Boolean)) {
+      throw new Error('set both E2E_DATABASE_URL and E2E_REDIS_URL, or neither');
+    }
+    const useContainers = !external[0];
+    /** For the report. */
+    this.services = useContainers
+      ? 'Postgres and Redis containers'
+      : 'an external Postgres and Redis (`E2E_DATABASE_URL`, `E2E_REDIS_URL`)';
+    const dbUrl = external[0] || `postgresql://postgres:postgres@127.0.0.1:${pg}/postgres?sslmode=disable`;
+    const redisUrl = external[1] || `redis://127.0.0.1:${redis}/0`;
 
     const base = readEnvFile(join(RUST, '.env.example'));
     this.env = {
@@ -120,31 +131,8 @@ export class Stack {
       LOG_LEVEL: 'info',
     };
 
-    // Containers.
-    this.containerNames = [`${runId}-pg`, `${runId}-redis`];
-    log(`containers ${this.containerNames.join(', ')} on ports ${pg}, ${redis}`);
-    const up = (name, port, inner, image, extra = []) => {
-      const r = sh('docker', ['run', '-d', '--name', name, '-p', `127.0.0.1:${port}:${inner}`, ...extra, image]);
-      if (r.status !== 0) throw new Error(`docker run ${image} failed: ${r.stderr || r.stdout}`);
-      this.containers.push(name);
-    };
-    up(this.containerNames[0], pg, 5432, 'postgres:16-alpine', ['-e', 'POSTGRES_PASSWORD=postgres']);
-    up(this.containerNames[1], redis, 6379, 'redis:7-alpine');
-    await waitFor(
-      'postgres',
-      () => sh('docker', ['exec', this.containerNames[0], 'pg_isready', '-U', 'postgres']).status === 0,
-      {
-        timeoutMs: 60_000,
-      },
-    );
-    await waitFor(
-      'redis',
-      () => sh('docker', ['exec', this.containerNames[1], 'redis-cli', 'ping']).stdout.includes('PONG'),
-      {
-        timeoutMs: 30_000,
-      },
-    );
-    await sleep(1500); // pg_isready answers before the init restart ends
+    if (useContainers) await this.startContainers(pg, redis);
+    else log('using E2E_DATABASE_URL and E2E_REDIS_URL (no containers)');
 
     // Builds: the API and the game server with the kit, plus the CLI for migrations and the seed.
     if (!this.o.reuseBuild) {
@@ -196,6 +184,35 @@ export class Stack {
     );
     await waitFor('vite', async () => (await fetch(origin)).ok, { timeoutMs: 90_000, dead: () => this.dead() });
     log(`stack up: web ${origin}, api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
+  }
+
+  /** Throwaway Postgres and Redis in Docker, removed by `stop()`. */
+  async startContainers(pg, redis) {
+    const { runId, log } = this.o;
+    this.containerNames = [`${runId}-pg`, `${runId}-redis`];
+    log(`containers ${this.containerNames.join(', ')} on ports ${pg}, ${redis}`);
+    const up = (name, port, inner, image, extra = []) => {
+      const r = sh('docker', ['run', '-d', '--name', name, '-p', `127.0.0.1:${port}:${inner}`, ...extra, image]);
+      if (r.status !== 0) throw new Error(`docker run ${image} failed: ${r.stderr || r.stdout}`);
+      this.containers.push(name);
+    };
+    up(this.containerNames[0], pg, 5432, 'postgres:16-alpine', ['-e', 'POSTGRES_PASSWORD=postgres']);
+    up(this.containerNames[1], redis, 6379, 'redis:7-alpine');
+    await waitFor(
+      'postgres',
+      () => sh('docker', ['exec', this.containerNames[0], 'pg_isready', '-U', 'postgres']).status === 0,
+      {
+        timeoutMs: 60_000,
+      },
+    );
+    await waitFor(
+      'redis',
+      () => sh('docker', ['exec', this.containerNames[1], 'redis-cli', 'ping']).stdout.includes('PONG'),
+      {
+        timeoutMs: 30_000,
+      },
+    );
+    await sleep(1500); // pg_isready answers before the init restart ends
   }
 
   /** The name of a service that has exited, for `waitFor`. */
