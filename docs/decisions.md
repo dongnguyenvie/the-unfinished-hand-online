@@ -1,5 +1,19 @@
 # Decisions
 
+## Story: premise A, Pentimento (docs/story)
+
+- **The story is docs, not content rows yet.** `docs/story/saga.md` and `docs/story/quests/` are written as
+  data-ready blocks (ids, kinds, objectives, rewards in P1's vocabulary) with dialogue drafts; porting them into
+  `content/` is later work, and text goes to `content/text/en.json` then.
+- **Zone bands are content.** The story's 7 × 7 world runs 1–99, so `zones.json` should own each zone's level band
+  and `levelAt` stays the generator's default (saga.md "Contract with mmo.md", 1–2).
+- **Proposed: `quest_xp_k` per quest kind** (P1 has one value, 0.6): 1.0 for `main`, `raid` and `coop` (term
+  bosses, the Gutter, the Master's Piece), 0.3 for `weekly` and `event`, 0.1 for `daily` and `bounty`. The band's daily sum is the
+  design budget and the per-kind cap the safety net (saga.md, 12; grind.md G4).
+- **Schedules in UTC.** P1's `daily` and `weekly` schedules already fix the spec's world-time cron; the event
+  calendar is written in UTC.
+- **Format gaps are listed per file** with a workaround each (Q, G, E, W, D, C, X, M); none blocks porting.
+
 ## MMO phase P8: persistence
 
 - **Every §4.2 migration landed in P8**, the zone and social tables too (P9 and P13 build on them): files
