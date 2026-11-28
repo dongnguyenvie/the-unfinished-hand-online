@@ -1,4 +1,6 @@
-use rb_sim_netcode::{Inbound, SessionId};
+use rb_sim_netcode::{
+    CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, ChatChannel, Inbound, KickReason, SessionId,
+};
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::ProgressState;
 use rb_sim_world::zone::systems::discover::Journey;
@@ -167,12 +169,84 @@ pub enum Retired {
     Record(Box<AvatarRecord>),
 }
 
-/// Party, guild, faction and mute changes from the social bus (M11). P9 applies parties; the
-/// rest comes with chat (phase P13 wires the bus).
+/// What the node's social bus hands a zone room (M11, P14): party changes, kicks, local chat
+/// and mail notices. Plain data with inline text, so it crosses the shard queue without an
+/// allocation. Guild, house and mute live on the node (chat routing and the mute check).
+// Inline text keeps it off the heap: a box built on the side runtime would be freed on the
+// shard (D1). The shard queue holds `CTL_QUEUE` of them (about 0.9 MB per shard).
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SocialCtl {
-    /// 0 = no party.
+    /// 0 = no party. The id is the node's local number for the party (`mmo:party:<id>`).
     Party { character_id: [u8; 16], party: u16 },
+    /// `mmo:kick:<character_id>`: every lease of the character up to `max_epoch` is kicked
+    /// with `reason`, saved (`Leave`, handoff) and leaves the world at the next step.
+    Kick {
+        character_id: [u8; 16],
+        max_epoch: u64,
+        reason: KickReason,
+    },
+    /// A say or yell line, checked by the node (length, normalised, mute, rate).
+    Chat(LocalChat),
+    /// `mmo:mail:<character_id>`: new mail for an online character. The sim mailbox is P21;
+    /// until then the room counts it.
+    Mail {
+        character_id: [u8; 16],
+        mail_id: [u8; 16],
+    },
+}
+
+/// A say (30 units) or yell (the instance) line for the room to fan out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LocalChat {
+    /// Say or Yell; anything else is dropped.
+    pub channel: ChatChannel,
+    pub from_character: [u8; 16],
+    pub from: InlineStr<CHAT_FROM_MAX>,
+    pub guild_tag: InlineStr<CHAT_TAG_MAX>,
+    pub text: InlineStr<CHAT_TEXT_BYTES>,
+}
+
+impl LocalChat {
+    pub const EMPTY: LocalChat = LocalChat {
+        channel: ChatChannel::Say,
+        from_character: [0; 16],
+        from: InlineStr::EMPTY,
+        guild_tag: InlineStr::EMPTY,
+        text: InlineStr::EMPTY,
+    };
+}
+
+/// A string of at most `N` bytes stored inline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InlineStr<const N: usize> {
+    len: u16,
+    bytes: [u8; N],
+}
+
+impl<const N: usize> InlineStr<N> {
+    pub const EMPTY: Self = Self {
+        len: 0,
+        bytes: [0; N],
+    };
+
+    /// `s` cut to at most `N` bytes at a character boundary.
+    pub fn new(s: &str) -> Self {
+        let mut end = s.len().min(N);
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut bytes = [0; N];
+        bytes[..end].copy_from_slice(&s.as_bytes()[..end]);
+        Self {
+            len: end as u16,
+            bytes,
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or("")
+    }
 }
 
 /// Is `mode` a zone mode (`RoomKind::Zone`)?

@@ -9,7 +9,7 @@ use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
 use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, CharacterSavePairDto};
 use rb_sim_content::ContentDb;
-use rb_sim_netcode::{MatchId, RejectCode};
+use rb_sim_netcode::{ChatChannel, KickReason, MatchId, RejectCode};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PortError {
@@ -133,6 +133,10 @@ pub trait Presence: Send + Sync {
     ) -> Result<(), PortError>;
     /// Removes both keys; the account key only while it still names this character.
     async fn offline(&self, character_id: &str, user_id: &str) -> Result<(), PortError>;
+    /// `mmo:online:<character>` is set (on any node): a whisper target is online.
+    async fn is_online(&self, _character_id: &str) -> Result<bool, PortError> {
+        Ok(true)
+    }
 }
 
 /// `incr mmo:uidblock` (§8.6): one item-uid block per zone room.
@@ -153,6 +157,115 @@ pub struct ZoneProviders {
     pub content: &'static ContentDb,
     /// `MMO_AFK_XP` (§13.2): rooms allow AFK meditation. Off by default.
     pub afk_xp: bool,
+    /// The social bus (M11, P14); `None` runs zones without chat, parties or kicks.
+    pub social: Option<SocialProviders>,
+}
+
+/// A topic of the social bus (mmo.md §11.1, M11). Ids are hyphenated uuids.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum SocialTopic {
+    /// `mmo:party:<id>`: `PartyChanged` and party chat.
+    Party(String),
+    /// `mmo:guild:<id>`: `GuildChanged` and guild chat.
+    Guild(String),
+    /// `mmo:whisper:<character_id>`: whispers and invite notices.
+    Whisper(String),
+    /// `mmo:kick:<character_id>`.
+    Kick(String),
+    /// `mmo:mail:<character_id>`.
+    Mail(String),
+    /// `mmo:chat:zone:<zone_key>`.
+    ZoneChat(String),
+    /// `mmo:faction:<house>`.
+    Faction(u8),
+    /// `mmo:world`.
+    World,
+}
+
+/// A chat line on the bus.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BusChat {
+    pub channel: ChatChannel,
+    pub from_character: String,
+    pub from: String,
+    pub guild_tag: String,
+    pub text: String,
+    /// The whisper target.
+    pub to: Option<String>,
+}
+
+/// What a topic carries, decoded by the adapter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SocialEvent {
+    Chat(BusChat),
+    /// `PartyChanged`: the whole member list at `version`.
+    Party {
+        party_id: String,
+        version: i64,
+        members: Vec<String>,
+    },
+    /// `GuildChanged`: the whole member list at `version`.
+    Guild {
+        guild_id: String,
+        version: i64,
+        tag: String,
+        members: Vec<String>,
+    },
+    Kick {
+        reason: KickReason,
+    },
+    Mail {
+        mail_id: [u8; 16],
+    },
+    /// A message the node does not act on (invite notices reach the client with P30).
+    Other,
+}
+
+/// One topic's messages until dropped; `None` when the subscription ended (the node
+/// subscribes again).
+#[async_trait::async_trait]
+pub trait SocialSubscription: Send {
+    async fn recv(&mut self) -> Option<SocialEvent>;
+}
+
+/// The social bus (M11): `rb_infra_pubsub` in `rb_game_app`. At most once.
+#[async_trait::async_trait]
+pub trait SocialBus: Send + Sync {
+    async fn subscribe(
+        &self,
+        topic: &SocialTopic,
+    ) -> Result<Box<dyn SocialSubscription>, PortError>;
+    async fn publish(&self, topic: &SocialTopic, chat: &BusChat) -> Result<(), PortError>;
+}
+
+/// `mmo:mute:<user_id>`, written by `rb_mod_social` with the mute's remaining time (§11.5).
+#[async_trait::async_trait]
+pub trait Mutes: Send + Sync {
+    async fn muted(&self, user_id: &str) -> Result<bool, PortError>;
+}
+
+/// One line for the `chat.log` archive job (§11.1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatLogLine {
+    pub channel: ChatChannel,
+    /// The instance (say, yell), zone key, party, guild, house or whisper target.
+    pub scope: String,
+    pub from_character: String,
+    pub text: String,
+    pub unix_ms: u64,
+}
+
+/// The `chat.log` job: one batch every [`CHAT_LOG_EVERY`](crate::CHAT_LOG_EVERY).
+#[async_trait::async_trait]
+pub trait ChatLog: Send + Sync {
+    async fn append(&self, lines: &[ChatLogLine]) -> Result<(), PortError>;
+}
+
+#[derive(Clone)]
+pub struct SocialProviders {
+    pub bus: Arc<dyn SocialBus>,
+    pub mutes: Arc<dyn Mutes>,
+    pub log: Arc<dyn ChatLog>,
 }
 
 #[derive(Clone)]

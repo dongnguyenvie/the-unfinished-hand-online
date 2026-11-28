@@ -5,12 +5,12 @@ use std::time::Instant;
 
 use bytes::{Bytes, BytesMut};
 use rb_sim_netcode::{
-    Control, Inbound, Kick, KickReason, MsgTag, Pong, ResyncRequest, TickTimeline, decode_control,
-    decode_input, encode_control, peek_tag,
+    ChatSend, Control, Inbound, Kick, KickReason, MsgTag, Pong, ResyncRequest, SessionId,
+    TickTimeline, decode_control, decode_input, encode_control, peek_tag,
 };
 use tokio::sync::{mpsc, watch};
 
-use crate::admission::{Admission, Admitted, CloseReason};
+use crate::admission::{Admission, Admitted, CloseReason, SocialLink};
 use crate::limits::{SessionConfig, TokenBucket};
 use crate::transport::{ConnRx, ConnTx, Connection, Listener, NetError};
 
@@ -122,11 +122,17 @@ async fn run_session<C: Connection, A: Admission>(
         input,
         outbox,
         timeline,
+        social,
     } = admitted;
+    let (social_rx, chat) = match social {
+        Some(SocialLink { rx, chat }) => (Some(rx), Some(chat)),
+        None => (None, None),
+    };
 
     let (ctrl_tx, ctrl_rx) = mpsc::channel::<Bytes>(CTRL_DEPTH);
-    let writer = tokio::spawn(writer(tx, ctrl_rx, outbox, cfg, shutdown));
-    let why = reader(&mut rx, input, &ctrl_tx, &timeline, cfg, epoch).await;
+    let writer = tokio::spawn(writer(tx, ctrl_rx, outbox, social_rx, cfg, shutdown));
+    let chat = chat.map(|c| (session, c));
+    let why = reader(&mut rx, input, &ctrl_tx, chat, &timeline, cfg, epoch).await;
     // Dropping the producer (inside `reader`) tells the room; the ctrl sender lets the writer
     // finish what is queued.
     drop(ctrl_tx);
@@ -142,6 +148,7 @@ async fn reader<R: ConnRx>(
     rx: &mut R,
     mut input: rtrb::Producer<Inbound>,
     ctrl: &mpsc::Sender<Bytes>,
+    chat: Option<(SessionId, mpsc::Sender<(SessionId, Bytes)>)>,
     timeline: &TickTimeline,
     cfg: SessionConfig,
     epoch: Instant,
@@ -149,6 +156,7 @@ async fn reader<R: ConnRx>(
     let start = now_us(epoch);
     let mut input_rate = TokenBucket::new(cfg.input_rate, start);
     let mut ctrl_rate = TokenBucket::new(cfg.ctrl_rate, start);
+    let mut chat_rate = TokenBucket::new(cfg.chat_rate, start);
     let mut pong_buf = BytesMut::with_capacity(PONG_BUF);
     let protocol = |ctrl: &mpsc::Sender<Bytes>| {
         if let Some(f) = control_frame(&Kick {
@@ -213,6 +221,20 @@ async fn reader<R: ConnRx>(
                 };
                 let _ = input.push(Inbound::Resync(r));
             }
+            MsgTag::ChatSend => {
+                // Only zone sessions chat; elsewhere the line is ignored.
+                let Some((session, chat)) = chat.as_ref() else {
+                    continue;
+                };
+                if decode_control::<ChatSend<'_>>(&msg).is_err() {
+                    return protocol(ctrl);
+                }
+                if !chat_rate.take(now) {
+                    continue;
+                }
+                // A full queue drops the line (the node counts its own drops).
+                let _ = chat.try_send((*session, msg));
+            }
             MsgTag::Leave => {
                 let _ = input.push(Inbound::Leave);
                 return CloseReason::ClientLeft;
@@ -222,11 +244,20 @@ async fn reader<R: ConnRx>(
     }
 }
 
+/// The next frame of the social queue; never ready without one.
+async fn social_recv(social: &mut Option<mpsc::Receiver<Bytes>>) -> Option<Bytes> {
+    match social {
+        Some(rx) => rx.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The writer loop. Returns a close reason when it ended on its own.
 async fn writer<T: ConnTx>(
     mut tx: T,
     mut ctrl: mpsc::Receiver<Bytes>,
     mut outbox: mpsc::Receiver<Bytes>,
+    mut social: Option<mpsc::Receiver<Bytes>>,
     cfg: SessionConfig,
     mut shutdown: watch::Receiver<bool>,
 ) -> Option<CloseReason> {
@@ -261,6 +292,14 @@ async fn writer<T: ConnTx>(
                     return Some(CloseReason::RoomClosed);
                 }
             },
+            s = social_recv(&mut social) => match s {
+                Some(f) => f,
+                None => {
+                    // The node forgot the session's social sender: room frames go on.
+                    social = None;
+                    continue;
+                }
+            },
         };
         let write = async {
             tx.feed(first).await?;
@@ -269,7 +308,10 @@ async fn writer<T: ConnTx>(
                     Ok(f) => f,
                     Err(_) => match outbox.try_recv() {
                         Ok(f) => f,
-                        Err(_) => break,
+                        Err(_) => match social.as_mut().map(mpsc::Receiver::try_recv) {
+                            Some(Ok(f)) => f,
+                            _ => break,
+                        },
                     },
                 };
                 tx.feed(next).await?;

@@ -3634,6 +3634,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "bytes",
+ "chrono",
  "futures-util",
  "rb_game_host",
  "rb_game_net",
@@ -3642,10 +3643,12 @@ dependencies = [
  "rb_game_ticket",
  "rb_infra_cache",
  "rb_infra_observability",
+ "rb_infra_pubsub",
  "rb_infra_queue",
  "rb_sim_content",
  "rb_sim_netcode",
  "rb_sim_world",
+ "serde",
  "serde_json",
  "thiserror",
  "tokio",
@@ -3673,6 +3676,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "unicode-normalization",
  "uuid",
 ]
 

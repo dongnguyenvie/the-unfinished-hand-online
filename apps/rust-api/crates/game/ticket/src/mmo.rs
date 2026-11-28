@@ -63,6 +63,80 @@ pub fn kick_channel(character_id: &str) -> String {
     format!("{KICK_CHANNEL_PREFIX}{character_id}")
 }
 
+// The social bus (M11, P14). The API side names the same topics in `rb_mod_social_port`; the
+// game crates may not use a module crate, so both spell them (checked by tests on each side).
+
+/// `mmo:party:<party_id>`: `PartyChanged` and party chat.
+pub fn party_channel(party_id: &str) -> String {
+    format!("mmo:party:{party_id}")
+}
+
+/// `mmo:guild:<guild_id>`: `GuildChanged` and guild chat.
+pub fn guild_channel(guild_id: &str) -> String {
+    format!("mmo:guild:{guild_id}")
+}
+
+/// `mmo:whisper:<character_id>`: whispers and invite notices.
+pub fn whisper_channel(character_id: &str) -> String {
+    format!("mmo:whisper:{character_id}")
+}
+
+/// `mmo:mail:<character_id>`: new mail for an online character (§13.7), a [`MailNoticeDto`].
+pub fn mail_channel(character_id: &str) -> String {
+    format!("mmo:mail:{character_id}")
+}
+
+/// `mmo:chat:zone:<zone_key>`: zone chat across the zone's channels.
+pub fn zone_chat_channel(zone_key: &str) -> String {
+    format!("mmo:chat:zone:{zone_key}")
+}
+
+/// `mmo:faction:<house>`: house chat.
+pub fn faction_channel(house: u8) -> String {
+    format!("mmo:faction:{house}")
+}
+
+/// `mmo:world`: API and GM announcements, world events.
+pub const WORLD_CHANNEL: &str = "mmo:world";
+
+/// `mmo:mute:<user_id>`: set by `rb_mod_social` while the user is muted (TTL = time left).
+pub fn mute_key(user_id: &str) -> String {
+    format!("mmo:mute:{user_id}")
+}
+
+/// The raw kick payload of `/enter` (§4.3 step 2): `Kick{Replaced}`. A ban publishes a JSON
+/// `KickNotice` instead (§11.5).
+pub const KICK_REPLACED: &[u8] = b"replaced";
+
+/// Job `chat.log`: a batch of chat lines for reports (§11.1), run by `rb_mod_social`.
+pub const CHAT_LOG_JOB: &str = "chat.log";
+
+/// A chat line on the bus (party, guild, house, zone, whisper, world). `channel` is the
+/// lower-case channel name (`say`, `party`, `whisper`, `system`, …).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatBusDto {
+    pub channel: String,
+    /// Empty for system lines.
+    #[serde(default)]
+    pub from_character: String,
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub guild_tag: String,
+    pub text: String,
+    /// The whisper target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
+/// `mmo:mail:<character_id>`, published by the worker after the mail's commit (§13.7, P21).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailNoticeDto {
+    pub mail_id: String,
+}
+
 /// The item uid of `counter` in `block`; `None` when either is out of range.
 pub fn item_uid(block: u64, counter: u64) -> Option<u64> {
     (block <= UID_BLOCK_MAX && counter <= UID_COUNTER_MAX)
@@ -571,6 +645,13 @@ mod tests {
         assert_eq!(online_key("c"), "mmo:online:c");
         assert_eq!(online_account_key("u"), "mmo:online:acct:u");
         assert_eq!(kick_channel("c"), "mmo:kick:c");
+        // The same topics as `rb_mod_social_port` (P13).
+        assert_eq!(party_channel("p"), "mmo:party:p");
+        assert_eq!(guild_channel("g"), "mmo:guild:g");
+        assert_eq!(whisper_channel("c"), "mmo:whisper:c");
+        assert_eq!(zone_chat_channel("ow:0:0"), "mmo:chat:zone:ow:0:0");
+        assert_eq!(faction_channel(2), "mmo:faction:2");
+        assert_eq!(mute_key("u"), "mmo:mute:u");
         assert_eq!(item_uid(1, 5), Some((1 << 40) | 5));
         assert_eq!(item_uid(UID_BLOCK_MAX + 1, 0), None);
         assert_eq!(item_uid(0, UID_COUNTER_MAX + 1), None);

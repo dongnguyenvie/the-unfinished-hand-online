@@ -8,7 +8,7 @@ mod session;
 mod transport;
 mod ws;
 
-pub use admission::{Admission, Admitted, CloseReason};
+pub use admission::{Admission, Admitted, CloseReason, SocialLink};
 pub use limits::{SessionConfig, TokenBucket};
 pub use rb_sim_netcode::{MatchId, SessionId};
 pub use session::serve;
@@ -19,3 +19,7 @@ pub use ws::{WsConfig, WsConn, WsListener};
 pub const INPUT_RING: usize = 64;
 /// Room → session frames in flight.
 pub const OUTBOX_DEPTH: usize = 4;
+/// Social bus → session chat frames in flight (mmo.md §11.1).
+pub const SOCIAL_DEPTH: usize = 32;
+/// `ChatSend` lines of all sessions waiting for the node.
+pub const CHAT_QUEUE: usize = 1024;

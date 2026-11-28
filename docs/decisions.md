@@ -1,5 +1,55 @@
 # Decisions
 
+## MMO phase P14: the social bus on game nodes
+
+- **`rb_infra_pubsub` is in `GAME_SAFE_API`** (M11). `rb_game_app` adapts it (`PubSubSocial`, Redis driver on the
+  node's `REDIS_URL` and prefix, the same as the API's pubsub); `rb_game_host` sees typed topics and events only
+  (`SocialBus`, `SocialTopic`, `SocialEvent`), since it may not use `serde_json`. No new variable: a zone node
+  (`GAME_ZONES=1`) always runs the bus.
+- **Topics and payloads are spelled twice.** Game crates may not use `rb_mod_social_port`, so the channel names and
+  `ChatBusDto` / `MailNoticeDto` live in `rb_game_ticket::mmo`, and the adapter reads `PartyChanged`, `GuildChanged`
+  and `KickNotice` with its own serde structs. Tests on each side pin the names and shapes.
+- **Subscriptions per character, counted per node.** At `Entered` a character holds its kick, whisper and mail
+  topics, its party, guild and house, its zone's chat and `mmo:world`; a topic is subscribed once per node and
+  dropped with its last character. A lost subscription is tried again every second.
+- **Joining a party or guild.** The node is not subscribed to a party none of its characters is in, so
+  `rb_mod_social` now also publishes `PartyChanged` on every member's whisper channel (parties have at most 20) and
+  `GuildChanged` on the creator's or joiner's whisper channel (`SocialBus::publish_guild_to`). Changes after that
+  arrive on the party and guild channels. Older versions are ignored.
+- **Party ids in the sim are node-local `u16`s** (the sim's `party` field), given on first use and forgotten with the
+  party's last member here. Two nodes may number one party differently; nothing compares them.
+- **Kick delivery and the P20 kick window.** A kick reaches every lease of the character on the node (`max_epoch` =
+  the newest loaded when the kick arrived, so a kick that is late never hits a newer lease). The room kicks the
+  session, saves the avatar with a `Leave` save (a pending trade pair first) and takes it out at the next step. Two
+  orderings close the window: presence is written only after the kick topic is subscribed (or after 2 s), and
+  presence is cleared only after the `Leave` handoff is written (`ZoneBook::left_after_handoff`). `/enter` therefore
+  ends its kick wait with the handoff in place; a handoff that still waits on a queued trade pair answers
+  `SavePending` (P20) instead of bumping the epoch, so the pair commits instead of being aborted as
+  `lease_replaced`. `/enter` now also kicks **the same character** when it is still online (a reconnect, a second
+  tab), which before went ahead at once and left the old lease playing; the cost is one save round trip on such a
+  re-entry, or the 3 s wait against a node without P14. `trade_aborts` stays for crashes and old nodes.
+- **`Kick{Banned}`** is a new `KickReason` (appended) for `KickNotice` (a ban); `/enter`'s raw `replaced` stays
+  `Kick{Replaced}`.
+- **Wire.** `Chat` (`0x0B`, S→C) and `ChatSend` (`0x0C`, C→S) are postcard control messages; `WIRE_FINGERPRINT`
+  bumped, goldens remade. `Chat` carries `from_character` (a reply target) besides the name and guild tag, and an
+  `Offline` channel answers a whisper to a character with no `mmo:online` key: the client words it, so no prose
+  leaves the server. The arena client ignores `Chat`; the zone chat UI is P30.
+- **Rate limits.** `ChatSend` is limited in the session reader (`SessionConfig::chat_rate`, 1/s burst 5) instead of
+  `rb_infra_ratelimit` per user: one online character per account makes the session the user, and the reader drops
+  the line before it costs the node anything. House chat adds 1 per 10 s on the node. Lines past a limit, from a
+  muted user (`mmo:mute:<user_id>`), empty or too long after NFC and control stripping, or on `System`/`World` are
+  dropped (`game_chat_dropped_total`); a mute-check outage lets chat through (logged).
+- **Local chat in the room.** Say (30 units, `SAY_RANGE`) and yell (the instance) come in as `SocialCtl::Chat` with
+  inline text (no box: it would be freed on the shard, D1) and are fanned out in `ZoneRoom::publish`: one frame per
+  line from the room's arena, shared by every reader; at most 64 lines a tick. `ShardCtl` grows to about 900 bytes
+  (about 0.9 MB of queue per shard). The counting-allocator test covers say, yell and kicks.
+- **Mail notices** (`mmo:mail:<character_id>`, `MailNoticeDto`) reach the room as `SocialCtl::Mail`, which only
+  counts them: the sim mailbox is P21. Invite notices on the whisper channel are not forwarded to the client yet (P30
+  adds a notice message); the client can list invites over REST.
+- **`chat.log`.** Every accepted line (whispers under their target, say and yell under the instance, others under the
+  party, guild, house or zone key) is batched and enqueued every 2 s; the channel number is the `ChatChannel`
+  order (say 0 … world 9). Bus lines from other nodes are logged by their own node.
+
 ## MMO phase P20: item saves and direct trade
 
 - **Items are saved** (the P9 gap): `convert.rs` maps `ItemDto` ⇄ `ItemInstance` by content key (M5). Bag, gear,
@@ -24,7 +74,8 @@
   (`requires_seq`, spec §4.4). A crash before the pair reaches the queue loses the trade and everything after it for
   both (their later saves wait and then go stale with the next lease): both load as before the trade.
 - **Aborted trades** (`20261128100800_trade_aborts.sql`). A pair that will never commit (the other side's lease was
-  replaced, e.g. an `/enter` elsewhere inside the 3 s kick wait before P14 delivers kicks; or the pair was refused)
+  replaced, e.g. an `/enter` elsewhere inside the 3 s kick wait before P14 delivered kicks, or on a node without
+  P14; or the pair was refused)
   is aborted at once, without waiting for kicks: each side that still holds its lease gets a `trade_aborts` row, and
   its later saves that require the trade save apply right away. They apply without the trade: the uids it got are
   dropped from the save (they stay with their owner), the gold it got comes off the purse (not below 0), and what
@@ -102,9 +153,9 @@
   the text from `zone.<key>.name` (P10).
 - **Reject codes.** P9 has no zone messages: a missing `mmo:char` answers `MatchNotFound` (the client calls
   `/enter` again) and a full room `Busy` with a retry. P10 adds the zone codes.
-- **The kick is published, not received.** Nodes subscribe to `mmo:kick:*` with the social bus (P14); until then
-  the 3 s wait ends at the timeout when the old character is on a node, and its saves are fenced by the epoch
-  (M7).
+- **The kick is published, not received** (until P14, which delivers it). Nodes subscribe to `mmo:kick:*` with the
+  social bus (P14); until then the 3 s wait ends at the timeout when the old character is on a node, and its saves
+  are fenced by the epoch (M7).
 - **Zone state** (`ZoneEffect::ZoneStateSave`) is dropped: `mmo:zone:<key>:state` lands with world events.
 - **Only overworld keys** (`ow:<x>:<z>`) are built and placed; dungeon, raid and rift keys come with P12.
 - **From P7:** the room sets its item uid block (`set_uid_block`) and carries gold and the vendor `stock_key`

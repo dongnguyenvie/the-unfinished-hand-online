@@ -1,0 +1,360 @@
+//! Social bus ports (mmo.md §11, M11, P14) over `rb_infra_pubsub`, the shared cache and queue:
+//! topics and payloads as `rb_mod_social` (P13) and `rb_mod_zones` publish them, the
+//! `mmo:mute:<user_id>` key and the `chat.log` job.
+
+use std::sync::Arc;
+
+use rb_game_host::{
+    BusChat, ChatLog, ChatLogLine, Mutes, PortError, SocialBus, SocialEvent, SocialSubscription,
+    SocialTopic,
+};
+use rb_game_ticket::mmo::{
+    CHAT_LOG_JOB, ChatBusDto, KICK_REPLACED, MailNoticeDto, WORLD_CHANNEL, faction_channel,
+    guild_channel, kick_channel, mail_channel, mute_key, party_channel, whisper_channel,
+    zone_chat_channel,
+};
+use rb_infra_cache::Cache;
+use rb_infra_pubsub::{PubSub, Subscription};
+use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};
+use rb_sim_netcode::{ChatChannel, KickReason};
+use serde::{Deserialize, Serialize};
+
+fn down(e: impl std::fmt::Display) -> PortError {
+    PortError::Unavailable(e.to_string())
+}
+
+/// The pubsub topic of `t`.
+pub fn topic_name(t: &SocialTopic) -> String {
+    match t {
+        SocialTopic::Party(id) => party_channel(id),
+        SocialTopic::Guild(id) => guild_channel(id),
+        SocialTopic::Whisper(id) => whisper_channel(id),
+        SocialTopic::Kick(id) => kick_channel(id),
+        SocialTopic::Mail(id) => mail_channel(id),
+        SocialTopic::ZoneChat(key) => zone_chat_channel(key),
+        SocialTopic::Faction(h) => faction_channel(*h),
+        SocialTopic::World => WORLD_CHANNEL.to_owned(),
+    }
+}
+
+const CHANNELS: [(ChatChannel, &str); 11] = [
+    (ChatChannel::Say, "say"),
+    (ChatChannel::Yell, "yell"),
+    (ChatChannel::Zone, "zone"),
+    (ChatChannel::Party, "party"),
+    (ChatChannel::Raid, "raid"),
+    (ChatChannel::Guild, "guild"),
+    (ChatChannel::Faction, "faction"),
+    (ChatChannel::Whisper, "whisper"),
+    (ChatChannel::System, "system"),
+    (ChatChannel::World, "world"),
+    (ChatChannel::Offline, "offline"),
+];
+
+pub fn channel_name(c: ChatChannel) -> &'static str {
+    CHANNELS
+        .iter()
+        .find(|(k, _)| *k == c)
+        .map_or("system", |(_, n)| n)
+}
+
+fn channel_of(name: &str) -> Option<ChatChannel> {
+    CHANNELS.iter().find(|(_, n)| *n == name).map(|(c, _)| *c)
+}
+
+/// The `chat_log.channel` number: the channel's place in [`ChatChannel`] (say 0 … world 9).
+pub fn channel_code(c: ChatChannel) -> u8 {
+    CHANNELS.iter().position(|(k, _)| *k == c).unwrap_or(0) as u8
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MemberRef {
+    character_id: String,
+}
+
+/// `PartyChanged` / `GuildChanged` of `rb_mod_social_port`: the fields the node reads.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Changed {
+    id: String,
+    version: i64,
+    members: Vec<MemberRef>,
+    #[serde(default)]
+    tag: Option<String>,
+}
+
+/// `KickNotice` (a ban).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KickNotice {
+    #[allow(dead_code)]
+    character_id: String,
+}
+
+/// Decodes one payload of `topic`.
+pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
+    match topic {
+        SocialTopic::Kick(_) => {
+            if payload == KICK_REPLACED {
+                return SocialEvent::Kick {
+                    reason: KickReason::Replaced,
+                };
+            }
+            match serde_json::from_slice::<KickNotice>(payload) {
+                Ok(_) => SocialEvent::Kick {
+                    reason: KickReason::Banned,
+                },
+                Err(_) => SocialEvent::Other,
+            }
+        }
+        SocialTopic::Mail(_) => serde_json::from_slice::<MailNoticeDto>(payload)
+            .ok()
+            .and_then(|m| uuid::Uuid::parse_str(&m.mail_id).ok())
+            .map_or(SocialEvent::Other, |id| SocialEvent::Mail {
+                mail_id: *id.as_bytes(),
+            }),
+        _ => {
+            if let Ok(c) = serde_json::from_slice::<ChatBusDto>(payload) {
+                return match channel_of(&c.channel) {
+                    Some(channel) => SocialEvent::Chat(BusChat {
+                        channel,
+                        from_character: c.from_character,
+                        from: c.from,
+                        guild_tag: c.guild_tag,
+                        text: c.text,
+                        to: c.to,
+                    }),
+                    None => SocialEvent::Other,
+                };
+            }
+            let Ok(ch) = serde_json::from_slice::<Changed>(payload) else {
+                // Invite notices and anything newer.
+                return SocialEvent::Other;
+            };
+            let members = ch.members.into_iter().map(|m| m.character_id).collect();
+            let party = match topic {
+                SocialTopic::Party(_) => true,
+                SocialTopic::Guild(_) => false,
+                // On a whisper channel: a guild has a tag, a party does not.
+                _ => ch.tag.is_none(),
+            };
+            if party {
+                SocialEvent::Party {
+                    party_id: ch.id,
+                    version: ch.version,
+                    members,
+                }
+            } else {
+                SocialEvent::Guild {
+                    guild_id: ch.id,
+                    version: ch.version,
+                    tag: ch.tag.unwrap_or_default(),
+                    members,
+                }
+            }
+        }
+    }
+}
+
+pub fn encode(c: &BusChat) -> Vec<u8> {
+    let dto = ChatBusDto {
+        channel: channel_name(c.channel).to_owned(),
+        from_character: c.from_character.clone(),
+        from: c.from.clone(),
+        guild_tag: c.guild_tag.clone(),
+        text: c.text.clone(),
+        to: c.to.clone(),
+    };
+    serde_json::to_vec(&dto).unwrap_or_default()
+}
+
+/// [`SocialBus`] over any [`PubSub`] driver (Redis in production, memory in tests).
+pub struct PubSubSocial(pub Arc<dyn PubSub>);
+
+struct Sub {
+    topic: SocialTopic,
+    sub: Subscription,
+}
+
+#[async_trait::async_trait]
+impl SocialSubscription for Sub {
+    async fn recv(&mut self) -> Option<SocialEvent> {
+        let m = self.sub.recv().await?;
+        Some(decode(&self.topic, &m.payload))
+    }
+}
+
+#[async_trait::async_trait]
+impl SocialBus for PubSubSocial {
+    async fn subscribe(
+        &self,
+        topic: &SocialTopic,
+    ) -> Result<Box<dyn SocialSubscription>, PortError> {
+        let sub = self.0.subscribe(&topic_name(topic)).await.map_err(down)?;
+        Ok(Box::new(Sub {
+            topic: topic.clone(),
+            sub,
+        }))
+    }
+
+    async fn publish(&self, topic: &SocialTopic, chat: &BusChat) -> Result<(), PortError> {
+        self.0
+            .publish(&topic_name(topic), &encode(chat))
+            .await
+            .map_err(down)
+    }
+}
+
+/// `mmo:mute:<user_id>` in the shared cache.
+pub struct CacheMutes(pub Arc<dyn Cache>);
+
+#[async_trait::async_trait]
+impl Mutes for CacheMutes {
+    async fn muted(&self, user_id: &str) -> Result<bool, PortError> {
+        Ok(self
+            .0
+            .get(&mute_key(user_id))
+            .await
+            .map_err(down)?
+            .is_some())
+    }
+}
+
+/// `ChatLogEntry` / `ChatLogBatch` of `rb_mod_social_port`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LogEntry<'a> {
+    channel: u8,
+    scope: &'a str,
+    from_character: &'a str,
+    text: &'a str,
+    at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Serialize)]
+struct LogBatch<'a> {
+    entries: Vec<LogEntry<'a>>,
+}
+
+/// The `chat.log` job on the shared queue (run by `rb_mod_social` in `bins/worker`).
+pub struct QueueChatLog(pub Arc<dyn Queue>);
+
+pub fn log_batch(lines: &[ChatLogLine]) -> serde_json::Value {
+    let batch = LogBatch {
+        entries: lines
+            .iter()
+            .map(|l| LogEntry {
+                channel: channel_code(l.channel),
+                scope: &l.scope,
+                from_character: &l.from_character,
+                text: &l.text,
+                at: chrono::DateTime::from_timestamp_millis(l.unix_ms as i64).unwrap_or_default(),
+            })
+            .collect(),
+    };
+    serde_json::to_value(&batch).unwrap_or_default()
+}
+
+#[async_trait::async_trait]
+impl ChatLog for QueueChatLog {
+    async fn append(&self, lines: &[ChatLogLine]) -> Result<(), PortError> {
+        self.0
+            .enqueue_json(CHAT_LOG_JOB, &log_batch(lines), EnqueueOptions::new())
+            .await
+            .map(|_| ())
+            .map_err(down)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn decodes_what_the_api_publishes() {
+        // `PartyChanged` as `rb_mod_social` writes it (P13).
+        let party = br#"{"id":"p1","version":3,"kind":0,"lootRule":1,"leader":"c1",
+            "members":[{"characterId":"c1","slot":0},{"characterId":"c2","slot":1}]}"#;
+        assert_eq!(
+            decode(&SocialTopic::Party("p1".into()), party),
+            SocialEvent::Party {
+                party_id: "p1".into(),
+                version: 3,
+                members: vec!["c1".into(), "c2".into()],
+            }
+        );
+        // The same on a joiner's whisper channel.
+        assert!(matches!(
+            decode(&SocialTopic::Whisper("c2".into()), party),
+            SocialEvent::Party { .. }
+        ));
+        let guild = br#"{"id":"g1","version":2,"name":"Inkwell","tag":"INK","faction":1,
+            "leader":"c1","members":[{"characterId":"c1","rank":0}]}"#;
+        assert_eq!(
+            decode(&SocialTopic::Whisper("c1".into()), guild),
+            SocialEvent::Guild {
+                guild_id: "g1".into(),
+                version: 2,
+                tag: "INK".into(),
+                members: vec!["c1".into()],
+            }
+        );
+        let invite = br#"{"inviteId":"i","partyId":"p","inviterId":"c","inviterName":"W"}"#;
+        assert_eq!(
+            decode(&SocialTopic::Whisper("c2".into()), invite),
+            SocialEvent::Other
+        );
+        // `/enter` (replaced) and a ban (`KickNotice`).
+        assert_eq!(
+            decode(&SocialTopic::Kick("c".into()), b"replaced"),
+            SocialEvent::Kick {
+                reason: KickReason::Replaced
+            }
+        );
+        assert_eq!(
+            decode(
+                &SocialTopic::Kick("c".into()),
+                br#"{"characterId":"c","reason":"spam"}"#
+            ),
+            SocialEvent::Kick {
+                reason: KickReason::Banned
+            }
+        );
+    }
+
+    #[test]
+    fn chat_round_trips() {
+        let c = BusChat {
+            channel: ChatChannel::Whisper,
+            from_character: "a".into(),
+            from: "Wren".into(),
+            guild_tag: "INK".into(),
+            text: "psst".into(),
+            to: Some("b".into()),
+        };
+        assert_eq!(
+            decode(&SocialTopic::Whisper("b".into()), &encode(&c)),
+            SocialEvent::Chat(c)
+        );
+        assert_eq!(topic_name(&SocialTopic::World), "mmo:world");
+        assert_eq!(topic_name(&SocialTopic::Mail("c".into())), "mmo:mail:c");
+    }
+
+    #[test]
+    fn the_log_batch_has_the_archive_shape() {
+        let v = log_batch(&[ChatLogLine {
+            channel: ChatChannel::Party,
+            scope: "p1".into(),
+            from_character: "c1".into(),
+            text: "hi".into(),
+            unix_ms: 0,
+        }]);
+        assert_eq!(
+            v,
+            serde_json::json!({"entries": [{"channel": 3, "scope": "p1", "fromCharacter": "c1",
+                "text": "hi", "at": "1970-01-01T00:00:00Z"}]})
+        );
+    }
+}

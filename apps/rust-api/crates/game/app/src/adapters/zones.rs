@@ -102,6 +102,15 @@ impl Presence for CachePresence {
         }
         Ok(())
     }
+
+    async fn is_online(&self, character_id: &str) -> Result<bool, PortError> {
+        Ok(self
+            .cache
+            .get(&online_key(character_id))
+            .await
+            .map_err(down)?
+            .is_some())
+    }
 }
 
 /// One `incr mmo:uidblock` per zone room (§8.6).

@@ -11,6 +11,7 @@ use crate::metrics::HostMetrics;
 use crate::open_rooms::OpenRooms;
 use crate::ports::Providers;
 use crate::router::RoomRouter;
+use crate::social::SocialHub;
 use crate::zone::{ZONES_PER_SHARD, ZoneBook};
 
 pub(crate) struct ShardRef {
@@ -40,6 +41,8 @@ pub(crate) struct HostState {
     pub open_rooms: OpenRooms,
     /// Loaded characters and live zone instances.
     pub zones: ZoneBook,
+    /// Social bus subscriptions and the members they serve (P14).
+    pub social: SocialHub,
     /// Where save records go back to (`ShardConfig::saves`); `None` without zone providers.
     pub save_pool: Option<Sender<Box<AvatarRecord>>>,
 }
