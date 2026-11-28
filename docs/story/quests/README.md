@@ -105,7 +105,7 @@ The shared frame of [premises.md](../premises.md#progression-and-economy-the-sha
 give most xp; **the main chain of a term gives about a third of the term's levels**. So, for a term from level a to b,
 the term's main quests sum to about `(b − a) / 3` L, spread with small quests at 0.05–0.2 L and the term boss at
 0.5–1.0 L. The validator's per-quest cap (spec §12.7, `xp ≤ k × xp_to_next`) is proposed at **k = 1.0 for main and raid
-quests and 0.1 for repeatables** (below), with the capstone and the Master's Piece as the only quests at 1.0.
+quests, 0.3 for weeklies and events, 0.1 for dailies and bounties** (below), with the capstone and the Master's Piece as the only quests at 1.0.
 
 | Content                 | Typical xp per completion | Note                                                               |
 | ----------------------- | ------------------------- | ------------------------------------------------------------------ |
@@ -159,8 +159,8 @@ Every flag, cue, title, chapter, spawn group, area and NPC a quest names also ne
 **Per-quest xp cap.** P1's `quest_xp_k` is one number, 0.6. Term bosses at 0.5–1.0 L, the Gutter (1.0 L) and the
 Master's Piece need **1.0**, but raising the single `k` to 1.0 would also let any daily pay a whole level, and the
 daily cap (G4) does not exist yet. So the proposal is **a cap per kind**: `quest_xp_k` stays the default and
-`progression.json` gains `quest_xp_k_by_kind` (`main`, `raid`, `coop` story runs: 1.0; `daily`, `weekly`, `bounty`,
-`event`: 0.1). Until then, split the big rewards (0.6 L of xp plus a `{"boon": "studied"}` rested-xp boon).
+`progression.json` gains `quest_xp_k_by_kind` (`main`, `raid`, `coop` story runs: 1.0; `weekly` and `event`: 0.3;
+`daily` and `bounty`: 0.1). P1's sample `critique_week` (0.5) then drops to 0.3. Until then, split the big rewards (0.6 L of xp plus a `{"boon": "studied"}` rested-xp boon).
 
 ### One block converted
 

@@ -46,3 +46,47 @@ Each finding below says what changed, or why it was declined. File references ar
 
 Declined in round 1: none. The first draft proposed a single `quest_xp_k` of 1.0; after G-2 it became a per-kind
 cap, because one value of 1.0 would let a repeatable pay far more than its band's budget.
+
+## Round 2
+
+Both critics re-read the files after the round-1 commit (`4d196c2`). Both gave the verdict "ship after fixes" and found no
+blocker.
+
+### Narrative critic
+
+Nine of the twelve round-1 fixes landed cleanly; three were only half done.
+
+| #    | Severity | Finding                                                                                                          | Change                                                                                                                                                                  |
+| ---- | -------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N3'  | major    | Four places still had Aldo circling for a hundred winters (saga Act IV, dog-ears md3 row, md4 intro, his line)    | all four now match: one winter of circles in Capwood, then a hundred winters sitting still in Silverbirch, "saying his name every hour"                                  |
+| N8'  | minor    | saga.md's Term 6 cliffhanger still put the drawer notes in the disguised hand                                    | Pell's hand, with a copy of each page in the disguised hand                                                                                                             |
+| N12' | minor    | Hask's list: who reads it, and how Grisaille has it                                                             | Hask sent it up to the Margin with the Studios; Grisaille reads it aloud                                                                                                |
+| R2-1 | major    | The player is "hidden", yet Linnet turns and talks with them in front of the throne                              | `d.m6.09` now runs first, in whispers behind the screen; Linnet then steps out alone and the cue plays on the stage's completion (main-act-3 `m6.09`)                   |
+| R2-2 | minor    | Ysolde has already marked the player's sketch "Not him", so "Aldo" at the Margin needs a reason                 | `cue.aldo`: "A sketch is paper. I said not him to paper. You walk like him."                                                                                           |
+| R2-3 | minor    | Flags read but never set: `f.linnet_words_*`, `f.told_gosling_beside`, `f.proof_not_yet`, `f.linnet_trust_3/4`, `f.linnet_kept_secret` | the three `d.m6.09` choices set `f.linnet_words_*`; readers use `f.told_gosling_linnet`; `md4.06` sets `f.proof_not_yet`. Declined for the Linnet trust flags: `npc-chains.md`'s Linnet table already sets `f.linnet_trust_3`, `_4` and `f.linnet_kept_secret` (its flag column) |
+| R2-4 | minor    | Corvin mixes "is not" and "will not be" looking for you                                                         | "will not be" in both lines and in saga.md                                                                                                                              |
+| R2-5 | nit      | `c.strider.5` is at 88 but requires `md3.04` (89)                                                               | level 89                                                                                                                                                                |
+
+### Game critic
+
+The critic re-checked the numbers and found that grind.md adds up: level 70 in 29–36 days and 99 in 59–74 days.
+The PK rules, the README snippets and most of events.md were OK.
+
+| #    | Severity | Finding                                                                                                                     | Change                                                                                                                                                                 |
+| ---- | -------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2-6 | major    | The Gallery and Spill Square paid a flat xp_pct 0.10–0.20 at every grade, which is 0.40 L a day at 90–99 against a 0.25 budget | each grade has its own xp column, falling by band (I 0.15–0.25 … VI 0.03–0.05)                                                                                        |
+| R2-7 | major    | Scraper Sweeps (every 150 min, no ticket) were an uncapped xp source                                                        | only the first Sweep of the day pays xp (`repeat: Daily`); later Sweeps pay glint and tokens                                                                           |
+| R2-8 | major    | A per-kind cap of 0.1 for `weekly` and `event` would reject rows the docs ship (Mottram's Week 0.30, the Hanging 0.30, P1's `critique_week` 0.5) | the caps are 1.0 for main/raid/coop, 0.3 for weekly/event and 0.1 for daily/bounty; `critique_week` drops to 0.3 (README, saga 12, decisions). The critic suggested 0.2 for events; 0.3 was chosen instead, because the Hanging and the Grand Triptych are weekly-scheduled events whose top tier pays 0.30 at low bands |
+| R2-9 | minor    | The Oral Exam still paid xp "outside the daily cap"                                                                         | xp_pct 0.005 per answer, max 0.10, from the band's sum                                                                                                                 |
+| R2-10| minor    | Several new rules existed only in prose                                                                                     | gaps E10 (two ticketed runs a day), E11 (shared credit, gilt level gap) and W9 (the Fence's checks)                                                                     |
+| R2-11| minor    | Crossing a band mid-day reopened the dailies (`.b45` and `.b70` are separate ids)                                          | G1: a quest's band rows share one daily counter                                                                                                                        |
+| R2-12| minor    | The Muster's fixed xp at level 58 overpaid a level-40 player                                                                | tiers pay nothing below 45 and above 68                                                                                                                                |
+
+Declined in round 2: the budget's top end at 45–70 (1.02 L, with every event attended) passes the 1.0 safety cap
+by 2 %. It is left as it is: the cap is the safety net (G4), so on the rare full-attendance day it simply trims the
+last 0.02 L.
+
+## Where it ends
+
+Both critics found no blockers in round 2, and every major finding was fixed in the same commit as this log. What is
+left are the format gaps (Q, G, E, W, D, C, X, M lists), each with a workaround and the phase that removes it.

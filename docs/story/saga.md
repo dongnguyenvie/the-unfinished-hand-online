@@ -1149,7 +1149,7 @@ How this story maps onto [docs/specs/mmo.md](../specs/mmo.md), and where it need
     1–2 "a correction in the margin" (red, still served) and 3–4 "corrected" (red, refused), which matches both.
 12. **Per-quest xp cap by kind.** P1's single `quest_xp_k` is 0.6; the term bosses (0.5–1.0 L), the Gutter (1.0 L)
     and the Master's Piece need 1.0, while repeatables must stay far below that. The proposal is
-    `quest_xp_k_by_kind`: `main`, `raid` and `coop` 1.0; `daily`, `weekly`, `bounty` and `event` 0.1
+    `quest_xp_k_by_kind`: `main`, `raid` and `coop` 1.0; `weekly` and `event` 0.3; `daily` and `bounty` 0.1
     ([quests/README.md](quests/README.md#gaps), Q1). Until it lands, a big main reward is split across stages plus a
     `studied` boon. The daily sums in [quests/grind.md](quests/grind.md#the-daily-budget-at-a-glance) are the design
     budget; the per-kind cap is the safety net (G4).

@@ -87,12 +87,12 @@ anybody, so that the Hand's name is clean. He lets Wayfarers in on the half hour
 
 | Grade | Levels | Pass             | Monsters                            | Shroud hp × | Rewards (all who finish)                   | The bearer (who delivers the brush)                               |
 | ----- | ------ | ---------------- | ----------------------------------- | ----------- | ------------------------------------------ | ----------------------------------------------------------------- |
-| I     | 15–29  | Gallery Pass I   | frame-blots, hangers (families 1–2) | 1           | xp_pct 0.10–0.20 by time left, glint       | Fibre ×3, magic roll, Frame Nail                                  |
-| II    | 30–44  | Gallery Pass II  | + varnish wisps                     | 1.5         | xp_pct 0.10–0.20, Soot                     | Vellum ×1, rare roll 50 %                                         |
-| III   | 45–59  | Gallery Pass III | + gilt-frame elites                 | 2           | xp_pct 0.10–0.20, Soot / Oak Gall          | rare roll, Inlay Chip                                             |
-| IV    | 60–74  | Gallery Pass IV  | + the commission's figures (elites) | 3           | xp_pct 0.10–0.20, Oak Gall                 | rare roll, legendary 8 %, Fixative                                |
-| V     | 75–89  | Gallery Pass V   | + champions with ghost-line affixes | 4           | xp_pct 0.10–0.20, Oak Gall, Lampblack 20 % | legendary 15 %, Gold Leaf 10 %                                    |
-| VI    | 90–99  | Gallery Pass VI  | + a named commission each run       | 5           | xp_pct 0.10–0.20, Lampblack                | legendary 25 %, Gold Leaf 20 %, the season's Gallery cosmetic 2 % |
+| I     | 15–29  | Gallery Pass I   | frame-blots, hangers (families 1–2) | 1           | xp_pct 0.15–0.25 by time left, glint       | Fibre ×3, magic roll, Frame Nail                                  |
+| II    | 30–44  | Gallery Pass II  | + varnish wisps                     | 1.5         | xp_pct 0.12–0.18, Soot                     | Vellum ×1, rare roll 50 %                                         |
+| III   | 45–59  | Gallery Pass III | + gilt-frame elites                 | 2           | xp_pct 0.08–0.12, Soot / Oak Gall          | rare roll, Inlay Chip                                             |
+| IV    | 60–74  | Gallery Pass IV  | + the commission's figures (elites) | 3           | xp_pct 0.06–0.10, Oak Gall                 | rare roll, legendary 8 %, Fixative                                |
+| V     | 75–89  | Gallery Pass V   | + champions with ghost-line affixes | 4           | xp_pct 0.05–0.08, Oak Gall, Lampblack 20 % | legendary 15 %, Gold Leaf 10 %                                    |
+| VI    | 90–99  | Gallery Pass VI  | + a named commission each run       | 5           | xp_pct 0.03–0.05, Lampblack                | legendary 25 %, Gold Leaf 20 %, the season's Gallery cosmetic 2 % |
 
 **Entry.** A **Gallery Pass** of the grade, combined at Tamsin's bench (`craft combine`) from one **Frame Nail** and one
 **Varnish Drop** (both drop from any monster of the band at about 1 in 400, more from elites) and glint; or bought on
@@ -171,7 +171,9 @@ into the town. Wayfarers go down into the square and fight what comes out, wave 
   party's rank but rewards are per player. Red names refused.
 - **Scoring:** kills (2 normal, 10 elite, 50 the Pourer's pieces), damage, healing done to others (Odette's rule: "A
   student who keeps others standing gets marked up").
-- **Rewards:** every player gets xp_pct 0.10–0.20 by score; the top three of the instance get the rank column.
+- **Rewards:** every player gets xp_pct by score from the grade's band row, the same as the Gallery's (I 0.15–0.25,
+  II 0.12–0.18, III 0.08–0.12, IV 0.06–0.10, V 0.05–0.08, VI 0.03–0.05), only for the first two ticketed runs of the
+  day; the top three of the instance get the rank column.
 - **Story tie, the clock:** a Spill Square instance that kills the Pourer drains one point off **Odette's Clock**
   ([below](#odettes-clock)). Players feel the shared stake: on bad days the Square is full. **PK tie:** none: `pve`.
 
@@ -280,7 +282,8 @@ From Term 7b on, every six hours (03:20, 09:20, 15:20, 21:20 UTC), Ysolde's slee
 march on Ruddock in three columns (`ow:0:3` → `ow:1:3`). 25 minutes. Players hold three bridges (defend), kill the
 column captains (each a named knight), and the last column's **Knight-Marshal** at the Ruddock gate.
 
-- **Levels:** 51–58 (others may come; above 68 the tiers pay nothing). **Entry:** open world.
+- **Levels:** 51–58 (others may come, from 45: below 45 and above 68 the tiers pay nothing, so the fixed xp never
+  overpays a low player). **Entry:** open world.
 - **Rewards:** tiers by score (kills, defend, damage to captains): a fixed `xp` of 0.05/0.08/0.12 L at level 58 (not
   `xp_pct`, which would scale with a higher player's level), Studio rep, a rare roll at
   the top tier; the Knight-Marshal drops a **Muster Banner** (a material for Triptych gear) for every player with ≥ 1 %
@@ -298,7 +301,8 @@ lifting NPCs and figures like pages. 15 minutes. Players protect the zone's NPCs
 them, kill the lifters), break the **Sweep-Mother**'s lifting frame, and put back what was lifted (an `interact` on
 lifted outlines: Flay's glove from `m7.14` makes it faster).
 
-- **Levels:** the zone's band. **Rewards:** tiers by NPCs saved and kills: xp_pct 0.05–0.15, glint, a Kneeler's
+- **Levels:** the zone's band. **Rewards:** tiers by NPCs saved and kills: xp_pct 0.05–0.15 for the first Sweep of the
+  day only (the reward quest is `repeat: Daily`; later Sweeps pay glint and tokens), glint, a Kneeler's
   token (Flay's vendor in Sanguine Keep after Act IV: cosmetic hands, a Scraper-glove mount ribbon).
 - **Fail:** lifted NPCs are gone for an hour; their shop or quest is closed with a note ("Back soon. I think.").
   **Story tie:** the first Sweep is `m6.04` (Leafmould). After the Gutter, Sweeps become **Put-Backs**: Scrapers who
@@ -346,7 +350,7 @@ questions about the world, one every 40 seconds. Players answer by standing in o
 the bell rings (a `plates`-like answer, format gap E4: a `quiz` table of questions and answers).
 
 - **Levels:** 10+. **Entry:** be in a plaza.
-- **Rewards:** xp*pct 0.01 per right answer (outside the daily cap, max 0.20), Strong Tea for 15+, and the title \_Top of
+- **Rewards:** xp_pct 0.005 per right answer (max 0.10, from the band's daily sum), Strong Tea for 15+, and the title \_Top of
   the Class* for a 20/20 (once).
 - **Questions** come from the story the player can know (a pool per level band, never spoilers above the band): "What
   does a red pencil mark mean at the Atelier?", "How many legs does the Hand's horse study have?", "Who kept the door at
@@ -445,3 +449,5 @@ loot are spec §14.4 rules in the sim, not event fields; `tiers.min` stands in f
 | E7  | **A Studio battlefield**: per-Studio scores, caps, Underdrawn buff, merit currency            | the event's `scoring` per player only                                            | `EventDef.sides: house` with per-side score, caps and a balance boon (P28)                |
 | E8  | A **pre-phase gate** that opens 5 minutes before the start                                    | a schedule 5 minutes earlier and a first stage that waits                        | `EventDef.gate_s`                                                                         |
 | E9  | A **chance** on an event reward (a 10 % legendary roll, a casket's Gold Leaf)                | the same as [grind.md](grind.md#8-format-gaps-p1--p15p23) G9: a `roll` on a drop table | `Reward::Chance` (G9)                                                                     |
+| E10 | **Only the first two ticketed runs a day pay xp**; Triptych Writs past the first pay no xp     | a bound tally item per run (G1)                                                   | a G1 counter per event family, read by the reward step                                     |
+| E11 | **Shared kill credit** (every party with ≥ 10 % of the damage) and **no casket from a gilt more than 10 levels below** the killer | event code in the spawner                                                         | `EventDef.credit: { min_damage_pct, max_level_gap }`                                       |

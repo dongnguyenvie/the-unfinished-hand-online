@@ -366,4 +366,5 @@ a red name can earn while they fade.
 | W5  | Daily limits by count (3 registered letters, 2 carts, 3 Washes)                 | three (two) `repeat: daily` rows chained by `offer_quest`; counters (G1) later |
 | W6  | Same-victim anti-farming window (Triptych and Hanging), Hook capture cooldown  | a scoring rule in the battlefield code (gap E7)                              |
 | W7  | A condition on the player's **PK mode** (cargo needs a combat mode; Peace fails it) | `fail_if` on a coded `boon.sealed` that the mode switch removes            |
-| W8  | **Vendetta** in quests: a `signal` from the vendetta action and `KillPlayer {vendetta_target}` | the vendetta code completes the quest directly                   |
+| W8  | **Vendetta** in quests: a `signal` from the vendetta action and `KillPlayer {vendetta_target}` | the vendetta code completes the quest directly |
+| W9  | **The Fence's checks**: nothing for the same account, or for a carrier partied with the opener in the last 30 min | the Fence's vendor code                                          |
