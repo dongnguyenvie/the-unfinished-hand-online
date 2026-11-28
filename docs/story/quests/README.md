@@ -216,6 +216,9 @@ with `quest.m1_02_swept_step.title` and `.summary` in `text/en.json`.
 
 ### Gaps
 
+**P15 closed Q3** (object kinds `book`, `bell`, `easel`, `painting`, `rope`, `bed`, `grave`). An escort's alone time
+is data (`escort.alone_s`, 60 s by default; the story's escorts use 30).
+
 Gaps P1 cannot express yet, with the workaround used in the drafts. Grind gaps G1–G8 are in
 [grind.md](grind.md#8-format-gaps-p1--p15p23), event gaps E1–E8 in [events.md](events.md#6-format-gaps-p1--p23p24).
 

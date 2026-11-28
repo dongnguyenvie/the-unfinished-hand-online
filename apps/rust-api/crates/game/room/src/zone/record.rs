@@ -5,6 +5,7 @@ use rb_sim_netcode::{
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::ProgressState;
 use rb_sim_world::zone::systems::discover::Journey;
+use rb_sim_world::zone::systems::quests::QuestLog;
 use rb_sim_world::zone::systems::trade::TradeSide;
 use rb_sim_world::zone::systems::vendors::Goods;
 
@@ -16,7 +17,7 @@ use crate::zone::config::ZoneStateRecord;
 /// What a zone room knows of a character (§8.2): the sheet the rules run on (with the bag,
 /// the gear and the materials) and the saved values the zone changes. Built from a
 /// `CharacterDto` on the side runtime; everything the zone does not simulate yet (stash,
-/// quests, mail) stays on the side runtime and is merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
+/// mail) stays on the side runtime and is merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
 /// save pool, never allocated or freed on a shard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AvatarRecord {
@@ -52,6 +53,8 @@ pub struct AvatarRecord {
     pub satchel: Option<SatchelSpot>,
     /// Mastery xp, the rested pool, loadouts and meditation counters (`ZoneWorld::progression`).
     pub progress: ProgressState,
+    /// Quest slots, done and repeat lists, flags, titles, counters (`ZoneWorld::quests`, P15).
+    pub quests: QuestLog,
     /// The display name, UTF-8, `name_len` bytes cut on a char boundary (`EntityInfo`).
     pub name: [u8; NAME_MAX],
     pub name_len: u8,

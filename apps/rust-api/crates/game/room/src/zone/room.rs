@@ -161,6 +161,9 @@ impl ZoneRoom {
         let mut world = ZoneWorld::new(zone, content, cfg.terrain)?;
         // Item uids of this room (§8.6); a block is < 2^24 (`UID_BLOCK_MAX`).
         world.set_uid_block(u32::try_from(cfg.uid_block).unwrap_or(u32::MAX));
+        if let Some(z) = cfg.content_zone {
+            world.set_zone(z);
+        }
         let avatars = usize::from(zone.max_avatars);
         let terrain = world.terrain();
         let (w, d) = terrain.collision().dimensions();
@@ -330,6 +333,7 @@ impl ZoneRoom {
         self.world.set_potions(avatar, rec.potions, rec.potion_tier);
         self.world.set_goods(avatar, &rec.goods);
         self.world.set_journey(avatar, &rec.journey);
+        self.world.set_quests(avatar, &rec.quests);
         if let Some(sp) = rec.satchel {
             self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
         }
@@ -873,6 +877,9 @@ impl ZoneRoom {
         if let Some(j) = self.world.journey(s.avatar) {
             rec.journey = *j;
         }
+        if let Some(q) = self.world.quests(s.avatar) {
+            rec.quests = *q;
+        }
         rec.satchel = self.world.satchel(s.avatar).map(|sp| SatchelSpot {
             x: sp.x,
             z: sp.z,
@@ -1114,6 +1121,10 @@ impl ZoneRoom {
         let mut cur = OwnerState::default();
         if cur.fill(world, avatar) {
             let sections = net.owner_due(&cur, t);
+            if !net.owner_full {
+                // Only the quest slots that moved (a full send carries every used slot).
+                cur.diff_quests(&net.owner);
+            }
             if sections != 0
                 && let Ok(m) = arena.frame(OWNER_STATE_MAX, |out| cur.encode(sections, out))
             {
@@ -1123,6 +1134,19 @@ impl ZoneRoom {
                         net.owner_tick = t;
                         net.owner_full = false;
                     }
+                    other => return other,
+                }
+            }
+        }
+
+        // 4b. The open dialogue, when it moved (§12.2).
+        if let Some(v) = world.dialogue(avatar)
+            && v.seq != net.dialogue_seq
+        {
+            let d = rb_sim_netcode::zone::Dialogue::of(v);
+            if let Ok(m) = arena.frame(MsgTag::Dialogue.max_size(), |b| encode_control(&d, b)) {
+                match send(session, net, t, m, rep) {
+                    Sent::Ok => net.dialogue_seq = v.seq,
                     other => return other,
                 }
             }

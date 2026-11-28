@@ -386,6 +386,9 @@ A two-hour evening at level 55, Graphite, in the owner's prime time (UTC+7):
 
 ## 8. Format gaps (P1 → P15/P23)
 
+**P15 closed G1** (`counters`, `counter_ge` / `counter_lt` / `counter_add`), **G3** (`per_counter`), **G9** (`chance`)
+and **G10** (`quests_done`): use them in place of the workarounds ([content/README.md](../../../content/README.md#quests)).
+
 What the grind needs that `content/` does not express yet. Each has a workaround in P1 terms so content can start.
 
 | #   | Gap                                                                                                                         | Workaround in P1                                                                            | Proposed field                                                                                                            |

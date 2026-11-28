@@ -335,6 +335,8 @@ pub struct ZoneFrame {
     src: Vec<u16>,
     /// Wire id → the only avatar slot that sees it, or `NONE`.
     owner: Vec<u16>,
+    /// Wire id → the party that sees it with its owner (0: the owner alone, §12.4).
+    owner_party: Vec<u16>,
     prev_pos: Vec<[f32; 2]>,
     prev_gen: Vec<u8>,
     prev_live: Vec<bool>,
@@ -374,6 +376,7 @@ impl ZoneFrame {
             index: vec![NO_INDEX; n],
             src: vec![0; n],
             owner: vec![NONE; n],
+            owner_party: vec![0; n],
             prev_pos: vec![[0.0; 2]; n],
             prev_gen: vec![0; n],
             prev_live: vec![false; n],
@@ -424,6 +427,16 @@ impl ZoneFrame {
     #[inline]
     pub fn owner(&self, id: u16) -> u16 {
         self.owner.get(id as usize).copied().unwrap_or(NONE)
+    }
+
+    /// Avatar `slot` of party `party` may see `id`: nobody owns it, it owns it, or it is in the
+    /// party the quest spawn was made for (§10 visibility filter, §12.4).
+    #[inline]
+    pub fn visible_to(&self, id: u16, slot: u16, party: u16) -> bool {
+        let owner = self.owner(id);
+        owner == NONE
+            || owner == slot
+            || (party != 0 && self.owner_party.get(id as usize).copied() == Some(party))
     }
 
     #[inline]
@@ -497,6 +510,7 @@ impl ZoneFrame {
         for e in &self.list {
             self.index[e.id as usize] = NO_INDEX;
             self.owner[e.id as usize] = NONE;
+            self.owner_party[e.id as usize] = 0;
         }
         // Liveness of the last frame, for velocities.
         self.prev_live.fill(false);
@@ -646,6 +660,7 @@ impl ZoneFrame {
                 status: status_bits(&m.statuses[s]),
             };
             self.push(e, s as u16, info.personal_to, [pos.x, pos.z], dt, None);
+            self.owner_party[e.id as usize] = info.party_to;
         }
 
         // NPCs.
@@ -663,12 +678,13 @@ impl ZoneFrame {
                 vy: 0,
                 yaw: q.yaw(n.yaw),
                 hp: 255,
-                flags: 0,
+                flags: if n.owner != NONE { zflags::PERSONAL } else { 0 },
                 action: zaction::NONE,
                 action_t: 0,
                 status: 0,
             };
-            self.push(e, i as u16, NONE, [n.x, n.z], dt, Some([0.0; 2]));
+            self.push(e, i as u16, n.owner, [n.x, n.z], dt, Some([0.0; 2]));
+            self.owner_party[e.id as usize] = n.party;
         }
 
         // Drops.

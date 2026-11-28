@@ -1,0 +1,630 @@
+//! The quest engine (`docs/specs/mmo.md` §12, tick step 10): quest slots, conditions, actions,
+//! rewards, dialogue, area membership, escorts, puzzles, defend waves, world events and the
+//! bounty board. Event-driven (§12.5): the systems' [`ZoneEvent`]s and the engine's own
+//! [`QuestEvent`]s go through a listener index of active objectives, so a tick never scans every
+//! quest. Every buffer is sized in [`Quests::new`]; the step does not allocate.
+//!
+//! Quest prose is never here: the server holds ids and the client its text bundle (§12.2).
+
+mod act;
+mod areas;
+mod bounty;
+mod cond;
+mod dialogue;
+mod engine;
+mod events;
+mod instances;
+pub mod log;
+
+use rb_sim_content::ContentDb;
+use rb_sim_content::ids::{EventId, ItemBaseId, QuestId, ZoneId};
+use rb_sim_content::quests::{ItemRef, MAX_COUNTERS, ObjectKind};
+use rb_sim_rng::{Pcg32, stream};
+
+use crate::zone::state::NONE;
+use crate::zone::world::{ZoneConfig, ZoneEvent, ZoneEventKind, ZoneWorld};
+
+pub use areas::{AreaBits, ZoneArea};
+pub use bounty::{BOARD_SLOTS, Offer};
+pub use dialogue::DialogueView;
+pub use events::EventRun;
+pub use instances::{INSTANCES, Instance, InstanceKind};
+pub use log::{
+    AvatarBits, Fill, FlagBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
+    SlotState, TitleBits,
+};
+
+/// Quest events kept per tick (§12.5); more are counted in [`Quests::dropped`].
+pub const MAX_QUEST_EVENTS: usize = 1024;
+/// Quest commands latched per tick.
+pub const MAX_QUEST_OPS: usize = 256;
+/// Teleports and other requests for the room per tick.
+pub const MAX_REQUESTS: usize = 64;
+/// Range of an object an avatar uses (`Use`), and of the board.
+pub const USE_RANGE: f32 = 3.0;
+/// Party members within this range share kills, and `shared_credit` progress (§8.4, §12.4).
+pub const SHARE_RANGE: f32 = 50.0;
+
+/// What the client asks of the quest engine (latched, run by the quest step).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum QuestOp {
+    /// Talk to NPC slot `npc` (opens its dialogue, counts `talk` and `deliver`, turns in).
+    Talk {
+        npc: u16,
+    },
+    /// Pick a choice of the open dialogue's current node.
+    Choose {
+        node: u8,
+        choice: u8,
+    },
+    CloseDialogue,
+    /// Use an object of kind `object` here: a puzzle element (`element`, or `0xFF`) or the
+    /// object an `interact` objective names.
+    Use {
+        object: ObjectKind,
+        element: u8,
+    },
+    /// Take a quest from its giver (NPC in range, an offer, an item held, the board).
+    Accept {
+        quest: QuestId,
+    },
+    /// Take the board's offer `slot` (§12.6).
+    AcceptBounty {
+        slot: u8,
+    },
+    Abandon {
+        quest: QuestId,
+    },
+    /// Hand in a ready quest at its `turn_in` NPC; `pick` chooses a `choose` reward.
+    TurnIn {
+        quest: QuestId,
+        pick: u8,
+    },
+}
+
+/// `ZoneEvent::value` of a [`ZoneEventKind::Quest`] event (`other` the quest id, `a` the
+/// stage, `b` a detail).
+pub mod quest_code {
+    pub const ACCEPTED: u32 = 0;
+    /// Entered stage `a`.
+    pub const STAGE: u32 = 1;
+    /// Objective `b` of the stage moved.
+    pub const PROGRESS: u32 = 2;
+    /// Every stage is done: hand it in.
+    pub const READY: u32 = 3;
+    pub const DONE: u32 = 4;
+    pub const FAILED: u32 = 5;
+    pub const ABANDONED: u32 = 6;
+    /// A `QuestOp` was refused: `flags` is a [`super::refused`] reason.
+    pub const REFUSED: u32 = 7;
+    /// An NPC offers the quest (`offer_quest`).
+    pub const OFFER: u32 = 8;
+    /// `play_cue`: `b` the cue id.
+    pub const CUE: u32 = 9;
+    /// `mark_map`: `b` the area id.
+    pub const MARK_MAP: u32 = 10;
+    /// `open_door`: `b` the area id.
+    pub const OPEN_DOOR: u32 = 11;
+    /// `unlock_waystone`: `b` the area id.
+    pub const WAYSTONE: u32 = 12;
+    /// A title was earned: `b` the title id.
+    pub const TITLE: u32 = 13;
+    /// A world event started (`actor` NONE, `other` the event id).
+    pub const EVENT_START: u32 = 14;
+    /// A world event ended: `b` 1 on success.
+    pub const EVENT_END: u32 = 15;
+    /// The avatar joined a running event (`other` the event id).
+    pub const EVENT_JOIN: u32 = 16;
+    /// House reputation changed by `b` (signed, as `b as i16`).
+    pub const REP: u32 = 17;
+    /// PK points changed by `b` (signed).
+    pub const PK: u32 = 18;
+    /// A flag was set (`b` the flag id) or cleared (`a` = 1).
+    pub const FLAG: u32 = 19;
+    /// A puzzle step: `a` the step, `b` 1 if right.
+    pub const PUZZLE: u32 = 20;
+}
+
+/// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).
+pub mod refused {
+    pub const UNKNOWN: u8 = 0;
+    pub const FAR: u8 = 1;
+    pub const REQUIREMENTS: u8 = 2;
+    pub const DONE: u8 = 3;
+    pub const COOLDOWN: u8 = 4;
+    pub const FULL: u8 = 5;
+    pub const PARTY: u8 = 6;
+    pub const NOT_READY: u8 = 7;
+    pub const BAG_FULL: u8 = 8;
+    pub const ACTIVE: u8 = 9;
+    pub const NOT_OFFERED: u8 = 10;
+}
+
+/// What a quest event is about (§12.5).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum Ev {
+    /// `a` monster def, `b` rank index, `c` monster slot; at the monster.
+    Killed = 0,
+    /// The bag or materials changed (collect counts are re-read).
+    Inventory = 1,
+    /// `a` npc def, `b` npc slot.
+    Talked = 2,
+    /// `a` quest id.
+    Signaled = 3,
+    /// `a` area id.
+    Entered = 4,
+    /// `a` area id.
+    Left = 5,
+    /// `a` a `discover::found` kind, `b` the terrain site index or `NONE`.
+    Discovered = 6,
+    /// `a` object kind index, `b` puzzle element or `NONE`.
+    Interacted = 7,
+    /// `a` puzzle id.
+    PuzzleSolved = 8,
+    /// `a` quest id.
+    EscortArrived = 9,
+    /// `a` quest id.
+    WaveCleared = 10,
+    /// `a` site kind id or `NONE`, `b` world tier, `c` key affixes (P12, P24 push it).
+    DungeonCleared = 11,
+    /// `a` rift level, `b` seconds (P25 pushes it).
+    RiftCleared = 12,
+    /// `a` `CraftKind` index, `b` the level reached (P19 pushes it).
+    Crafted = 13,
+    /// `a` level, `b` 1 for a mastery level.
+    LevelUp = 14,
+    /// `a` skill id.
+    Cast = 15,
+    /// `a` event id, `amount` points.
+    EventScore = 16,
+    /// `a` the new house level.
+    RepChanged = 17,
+    /// `a` the victim's house or `NONE`, `b` 1 when that is an enemy house (P27 pushes it).
+    PvpKill = 18,
+    /// `a` the quest kind index of a quest turned in.
+    QuestDone = 19,
+    /// One second passed (timer objectives; written by the engine, never pushed).
+    Second = 20,
+}
+
+pub const EV_KINDS: usize = 21;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct QuestEvent {
+    pub kind: Ev,
+    /// The avatar slot.
+    pub subject: u16,
+    pub a: u16,
+    pub b: u16,
+    pub c: u16,
+    pub amount: u32,
+    pub x: f32,
+    pub z: f32,
+}
+
+impl QuestEvent {
+    pub const fn new(kind: Ev, subject: u16, a: u16) -> Self {
+        Self {
+            kind,
+            subject,
+            a,
+            b: NONE,
+            c: NONE,
+            amount: 1,
+            x: 0.0,
+            z: 0.0,
+        }
+    }
+}
+
+/// Something the room must do for the engine (P12 runs it): move the avatar to another zone.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct QuestRequest {
+    pub avatar: u16,
+    pub zone: ZoneId,
+    /// The area to land in, or `NONE` for the zone's entry.
+    pub area: u16,
+}
+
+/// One active objective an event may move: `(avatar, slot, objective, stage, quest)`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Listener {
+    pub avatar: u8,
+    pub slot: u8,
+    pub obj: u8,
+    pub stage: u8,
+    pub quest: u16,
+}
+
+/// What a content site kind means on this zone's terrain.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SiteMatch {
+    Kind(crate::zone::terrain::sites::SiteKind),
+    Den,
+    Waystone,
+    /// A `discover::found` kind (cache, stones, beacon, land).
+    Found(u32),
+    /// A story site with no terrain twin: matched by area only.
+    None,
+}
+
+/// The quest engine's state in the world.
+#[derive(Clone, Debug)]
+pub struct Quests {
+    pub(crate) logs: Vec<QuestLog>,
+    pub(crate) dialog: Vec<DialogueView>,
+    pub(crate) offered: Vec<[u16; log::OFFERED_SLOTS]>,
+    /// Areas each avatar stands in, and where it was when they were last computed.
+    pub(crate) inside: Vec<AreaBits>,
+    pub(crate) last_pos: Vec<(f32, f32)>,
+    /// Slots whose stage must be checked this tick (bit per slot).
+    pub(crate) touched: Vec<u32>,
+    pub(crate) ops: Vec<(u16, QuestOp)>,
+    pub(crate) events: Vec<QuestEvent>,
+    pub(crate) dropped: u32,
+    pub(crate) listeners: Vec<Listener>,
+    pub(crate) scratch: Vec<Listener>,
+    pub(crate) ranges: [(u32, u32); EV_KINDS],
+    pub(crate) listen_dirty: bool,
+    pub(crate) instances: Vec<Instance>,
+    pub(crate) areas: Vec<ZoneArea>,
+    /// `AreaId` → index in `areas`, or `NONE` (another zone's area).
+    pub(crate) area_local: Vec<u16>,
+    pub(crate) sites: Vec<SiteMatch>,
+    pub(crate) zone: Option<ZoneId>,
+    pub(crate) world_flags: FlagBits,
+    pub(crate) world_counters: [u16; MAX_COUNTERS],
+    pub(crate) world_counter_period: [u32; MAX_COUNTERS],
+    pub(crate) runs: Vec<EventRun>,
+    pub(crate) requests: Vec<QuestRequest>,
+    pub(crate) rng: Pcg32,
+    /// Ticks into the current second.
+    pub(crate) second: u16,
+    /// The wall-clock minute the scheduler last looked at.
+    pub(crate) minute: u64,
+    /// The world hour the scheduler last saw (`WorldHour` schedules).
+    pub(crate) hour: u8,
+    /// Quests the bounty board fills, per template (`NONE`: none).
+    pub(crate) bounty_quest: Vec<u16>,
+    /// Quests with an `auto` giver, and `(area, quest)` of those with an `area` giver.
+    pub(crate) autos: Vec<u16>,
+    pub(crate) area_givers: Vec<(u16, u16)>,
+    /// Item bases of each slot, for `roll` rewards with a slot.
+    pub(crate) bases_by_slot: Vec<Vec<ItemBaseId>>,
+    /// Per avatar this tick: [`FELL`] and [`EVADED`] (cargo).
+    pub(crate) fell: Vec<u8>,
+}
+
+pub(crate) const FELL: u8 = 1;
+pub(crate) const EVADED: u8 = 2;
+
+impl Quests {
+    pub(crate) fn new(db: &ContentDb, cfg: &ZoneConfig, na: usize) -> Self {
+        let mut bases_by_slot: Vec<Vec<ItemBaseId>> =
+            vec![Vec::new(); rb_sim_content::common::BaseSlot::ALL.len()];
+        for (i, b) in db.item_bases.rows().iter().enumerate() {
+            if let Some(k) = rb_sim_content::common::BaseSlot::ALL
+                .iter()
+                .position(|s| *s == b.slot)
+            {
+                bases_by_slot[k].push(ItemBaseId(i as u16));
+            }
+        }
+        let bounty_quest = (0..db.bounties.len())
+            .map(|b| {
+                db.quests
+                    .rows()
+                    .iter()
+                    .position(|q| q.bounty.is_some_and(|t| t.index() == b))
+                    .map_or(NONE, |q| q as u16)
+            })
+            .collect();
+        let mut autos = Vec::new();
+        let mut area_givers = Vec::new();
+        for (i, q) in db.quests.rows().iter().enumerate() {
+            match q.giver {
+                rb_sim_content::quests::Giver::Auto(_) => autos.push(i as u16),
+                rb_sim_content::quests::Giver::Area(ar) => area_givers.push((ar.0, i as u16)),
+                _ => {}
+            }
+        }
+        area_givers.sort_unstable();
+        Self {
+            autos,
+            area_givers,
+            logs: vec![QuestLog::new(); na],
+            dialog: vec![DialogueView::CLOSED; na],
+            offered: vec![[NONE; log::OFFERED_SLOTS]; na],
+            inside: vec![AreaBits::new(); na],
+            last_pos: vec![(f32::MAX, f32::MAX); na],
+            touched: vec![0; na],
+            ops: Vec::with_capacity(MAX_QUEST_OPS),
+            events: Vec::with_capacity(MAX_QUEST_EVENTS),
+            dropped: 0,
+            listeners: Vec::with_capacity(na * QUEST_SLOTS * log::OBJECTIVES),
+            scratch: Vec::with_capacity(na * QUEST_SLOTS * log::OBJECTIVES),
+            ranges: [(0, 0); EV_KINDS],
+            listen_dirty: false,
+            instances: vec![Instance::FREE; INSTANCES],
+            areas: Vec::with_capacity(db.areas.len().min(AreaBits::BITS)),
+            area_local: vec![NONE; db.areas.len()],
+            sites: areas::site_matches(db),
+            zone: None,
+            world_flags: FlagBits::new(),
+            world_counters: [0; MAX_COUNTERS],
+            world_counter_period: [0; MAX_COUNTERS],
+            runs: Vec::with_capacity(rb_sim_content::quests::MAX_ZONE_EVENTS),
+            requests: Vec::with_capacity(MAX_REQUESTS),
+            rng: Pcg32::new(cfg.seed, stream::QUEST),
+            second: 0,
+            minute: u64::MAX,
+            hour: 0xFF,
+            bounty_quest,
+            bases_by_slot,
+            fell: vec![0; na],
+        }
+    }
+
+    /// Quest events dropped this tick (the buffer was full).
+    #[inline]
+    pub fn dropped(&self) -> u32 {
+        self.dropped
+    }
+}
+
+/// Pushes a quest event (dropped and counted when the buffer is full).
+#[inline]
+pub(crate) fn push(w: &mut ZoneWorld, e: QuestEvent) {
+    let q = &mut w.quests;
+    if q.events.len() < MAX_QUEST_EVENTS {
+        q.events.push(e);
+    } else {
+        q.dropped = q.dropped.saturating_add(1);
+    }
+}
+
+/// A `Quest` zone event for avatar `a` (or `NONE`).
+#[inline]
+pub(crate) fn note(w: &mut ZoneWorld, a: u16, code: u32, quest: u16, stage: u16, detail: u32) {
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Quest, a, quest)
+            .value(code)
+            .ab(f32::from(stage), detail as f32),
+    );
+}
+
+#[inline]
+pub(crate) fn refuse(w: &mut ZoneWorld, a: u16, quest: u16, why: u8) {
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Quest, a, quest)
+            .value(quest_code::REFUSED)
+            .flags(why),
+    );
+}
+
+/// The world clock in ms: `unix_ms` once the room set it, else the tick clock (tests).
+#[inline]
+pub(crate) fn now_ms(w: &ZoneWorld) -> u64 {
+    if w.unix_ms != 0 {
+        w.unix_ms
+    } else {
+        w.tick * 1000 / u64::from(w.cfg.tick_hz.max(1))
+    }
+}
+
+/// The item `r` names as the inventory counts it.
+pub(crate) fn item_count(w: &ZoneWorld, a: usize, r: ItemRef) -> u32 {
+    let inv = &w.avatars.sheet[a].inventory;
+    match r {
+        ItemRef::Material(m) => crate::rpg::inventory::material_count(&inv.materials, m),
+        ItemRef::Base(b) => inv
+            .bag
+            .iter()
+            .flatten()
+            .filter(|it| it.base == b && it.unique.is_none())
+            .count() as u32,
+        ItemRef::Unique(u) => inv
+            .bag
+            .iter()
+            .flatten()
+            .filter(|it| it.unique == Some(u))
+            .count() as u32,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lifecycle and the public side
+
+/// A new avatar starts with an empty log until the room loads its save.
+pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
+    let q = &mut w.quests;
+    q.logs[a] = QuestLog::new();
+    q.dialog[a] = DialogueView::CLOSED;
+    q.offered[a] = [NONE; log::OFFERED_SLOTS];
+    q.inside[a] = AreaBits::new();
+    q.last_pos[a] = (f32::MAX, f32::MAX);
+    q.touched[a] = 0;
+    q.fell[a] = 0;
+    q.listen_dirty = true;
+}
+
+/// The avatar left: its instances end, its world-event scores go, its quest spawns despawn.
+pub(crate) fn forget(w: &mut ZoneWorld, a: usize) {
+    instances::forget_owner(w, a as u16);
+    events::forget(w, a);
+    act::despawn_owned(w, a as u16, NONE);
+    w.quests.ops.retain(|(s, _)| *s as usize != a);
+    w.quests.listen_dirty = true;
+}
+
+/// Replaces the log of avatar `slot` (a save was loaded), then starts what its active stages
+/// need (instances, collect counts).
+pub(crate) fn set_log(w: &mut ZoneWorld, slot: u16, log: &QuestLog) {
+    let a = slot as usize;
+    if !w.avatars.used.get(a).copied().unwrap_or(false) {
+        return;
+    }
+    w.quests.logs[a] = *log;
+    // Instance ids of another zone mean nothing here.
+    for s in 0..QUEST_SLOTS {
+        w.quests.logs[a].slots[s].instance = NONE;
+    }
+    for s in 0..QUEST_SLOTS {
+        if !w.quests.logs[a].slots[s].is_free() {
+            engine::resume_stage(w, a, s);
+        }
+    }
+    w.quests.logs[a].version = w.quests.logs[a].version.wrapping_add(1);
+    w.quests.listen_dirty = true;
+}
+
+/// Latches quest commands (run by the quest step).
+pub(crate) fn latch(w: &mut ZoneWorld, avatar: u16, op: QuestOp) {
+    if w.quests.ops.len() < MAX_QUEST_OPS {
+        w.quests.ops.push((avatar, op));
+    }
+}
+
+/// Places this zone: resolves its areas and site kinds, places its content NPCs and loads its
+/// world events. Allocation-free after `new` (the tables are sized there).
+pub(crate) fn set_zone(w: &mut ZoneWorld, zone: ZoneId) {
+    w.quests.zone = Some(zone);
+    areas::resolve(w, zone);
+    act::place_npcs(w, zone);
+    events::load(w, zone);
+    for a in 0..w.quests.last_pos.len() {
+        w.quests.last_pos[a] = (f32::MAX, f32::MAX);
+    }
+}
+
+/// A quest event from another system (dungeon or rift cleared, crafted, PvP kill).
+pub(crate) fn external(w: &mut ZoneWorld, e: QuestEvent) {
+    if e.kind != Ev::Second {
+        push(w, e);
+    }
+}
+
+/// The quest step (§8.3 step 10).
+pub fn run(w: &mut ZoneWorld) {
+    w.quests.requests.clear();
+    // 1. What happened this tick, as quest events.
+    events::translate(w);
+    engine::cargo(w);
+    areas::run(w);
+    // 2. Commands (talk, choose, use, accept, abandon, turn in).
+    let n = w.quests.ops.len();
+    for i in 0..n {
+        let (a, op) = w.quests.ops[i];
+        engine::op(w, a as usize, op);
+    }
+    w.quests.ops.clear();
+    // 3. Instances: escorts walk, plates and quizzes, defend waves.
+    instances::run(w);
+    // 4. Once a second: timers, fail conditions, the event scheduler.
+    w.quests.second += 1;
+    let second = w.quests.second >= w.cfg.tick_hz;
+    if second {
+        w.quests.second = 0;
+        engine::each_second(w);
+        events::schedule(w);
+    }
+    // 5. Events × listeners, then the touched stages. Finishing a stage writes events of its
+    //    own (a turn-in, goods taken): a few rounds settle them in the same tick.
+    let mut from = 0;
+    for _ in 0..4 {
+        if w.quests.listen_dirty {
+            engine::rebuild_listeners(w);
+        }
+        let to = w.quests.events.len();
+        engine::dispatch(w, from, to);
+        events::run(w, from, to);
+        engine::settle(w);
+        from = to;
+        if w.quests.events.len() == from {
+            break;
+        }
+    }
+    w.quests.events.clear();
+    w.quests.dropped = 0;
+    w.quests.fell.fill(0);
+}
+
+/// Hash of the quest state (§8.5).
+pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
+    let q = &w.quests;
+    for a in 0..w.avatars.used.len() {
+        if !w.avatars.used[a] {
+            continue;
+        }
+        let l = &q.logs[a];
+        for s in &l.slots {
+            h.u32(u32::from(s.quest));
+            h.u32(u32::from(s.stage) | u32::from(s.done) << 8 | (s.state as u32) << 16);
+            for c in s.counters {
+                h.u32(u32::from(c));
+            }
+        }
+        h.u32(l.done.count());
+        h.u32(l.flags.count());
+        h.u32(l.rep as u32);
+    }
+    for i in &q.instances {
+        if i.used {
+            h.u32(u32::from(i.quest));
+            h.f32(i.x);
+            h.f32(i.z);
+            h.u32(u32::from(i.step));
+        }
+    }
+    for r in &q.runs {
+        h.u32(u32::from(r.running) | u32::from(r.stage) << 8);
+    }
+    for s in q.rng.state() {
+        h.u32(s);
+    }
+}
+
+// The public read side lives on `ZoneWorld` (world.rs); these are its helpers.
+
+/// The log of avatar `slot`.
+pub fn log(w: &ZoneWorld, slot: u16) -> Option<&QuestLog> {
+    let a = slot as usize;
+    w.avatars
+        .used
+        .get(a)
+        .copied()
+        .unwrap_or(false)
+        .then(|| &w.quests.logs[a])
+}
+
+/// The dialogue avatar `slot` has open.
+pub fn dialogue(w: &ZoneWorld, slot: u16) -> Option<&DialogueView> {
+    let a = slot as usize;
+    w.avatars
+        .used
+        .get(a)
+        .copied()
+        .unwrap_or(false)
+        .then(|| &w.quests.dialog[a])
+}
+
+/// The bounty board offers for avatar `slot` (§12.6).
+pub fn board(w: &ZoneWorld, slot: u16) -> [Option<Offer>; BOARD_SLOTS] {
+    bounty::offers(w, slot as usize)
+}
+
+/// The world events of this zone.
+pub fn runs(w: &ZoneWorld) -> &[EventRun] {
+    &w.quests.runs
+}
+
+/// Starts world event `e` now (a `start_event` action, a GM).
+pub fn start_event(w: &mut ZoneWorld, e: EventId) -> bool {
+    events::start(w, e)
+}
+
+/// A world flag of this zone's realm (set by events).
+pub fn world_flag(w: &ZoneWorld, flag: u16) -> bool {
+    w.quests.world_flags.has(usize::from(flag))
+}

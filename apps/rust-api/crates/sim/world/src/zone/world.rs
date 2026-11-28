@@ -19,6 +19,7 @@ use crate::zone::state::{
 };
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
 use crate::zone::systems::progression::{ProgressOp, ProgressState};
+use crate::zone::systems::quests::{self, QuestEvent, QuestLog, QuestOp, QuestRequest};
 use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
 pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSlot};
@@ -188,6 +189,9 @@ pub enum ZoneEventKind {
     /// A direct trade step of `actor` with `other`: `value` a `trade::trade_event`, `flags` a
     /// [`trade::TradeResult`], `a` the op code of a refused operation.
     Trade = 28,
+    /// A quest step of avatar `actor` (or the zone, [`NONE`]): `value` a `quests::quest_code`,
+    /// `other` the quest (or event) id, `a` the stage, `b` a detail, `flags` a refusal reason.
+    Quest = 29,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
     SkillCast = 32,
@@ -347,6 +351,8 @@ pub enum ZoneCommandKind {
     Tonic(Tonic),
     /// A direct trade operation, run by the trade step of the next tick.
     Trade(TradeOp),
+    /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
+    Quest(QuestOp),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -584,6 +590,8 @@ pub(crate) const EMPTY_INFO: MonsterInfo = MonsterInfo {
     speed_mul: 1.0,
     cd_mul: 1.0,
     personal_to: NONE,
+    party_to: 0,
+    group: NONE,
     resident: false,
     ambient: false,
 };
@@ -650,6 +658,8 @@ pub struct ZoneWorld {
     pub(crate) skills: Skills,
     /// Direct trade tables (P20).
     pub(crate) trade: trade::TradeState,
+    /// The quest engine (P15).
+    pub(crate) quests: quests::Quests,
 }
 
 impl ZoneWorld {
@@ -763,6 +773,7 @@ impl ZoneWorld {
             unix_ms: 0,
             skills,
             trade: trade::TradeState::new(na),
+            quests: quests::Quests::new(db, &cfg, na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -798,6 +809,7 @@ impl ZoneWorld {
         discover::reset(self, slot);
         stakes::reset(self, slot);
         skills::join(self, slot);
+        quests::reset(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -856,6 +868,7 @@ impl ZoneWorld {
         trade::forget(self, slot);
         stakes::reset(self, i);
         skills::leave(self, slot);
+        quests::forget(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -924,6 +937,65 @@ impl ZoneWorld {
             self.avatars.dirty[i] = true;
             combat::recompile(self, i, true);
         }
+    }
+
+    // -- quests (P15) --------------------------------------------------------------------
+
+    /// Places this world in content zone `zone`: its areas, content NPCs and world events.
+    /// The room calls it once, before the first tick.
+    pub fn set_zone(&mut self, zone: rb_sim_content::ids::ZoneId) {
+        quests::set_zone(self, zone);
+    }
+
+    /// Replaces the quest log of avatar `slot` (a save was loaded).
+    pub fn set_quests(&mut self, slot: u16, log: &QuestLog) {
+        quests::set_log(self, slot, log);
+    }
+
+    /// The quest log of avatar `slot` (saves, `OwnerState`).
+    #[inline]
+    pub fn quests(&self, slot: u16) -> Option<&QuestLog> {
+        quests::log(self, slot)
+    }
+
+    /// The dialogue avatar `slot` has open.
+    #[inline]
+    pub fn dialogue(&self, slot: u16) -> Option<&quests::DialogueView> {
+        quests::dialogue(self, slot)
+    }
+
+    /// The bounty board's offers for avatar `slot`.
+    pub fn quest_board(&self, slot: u16) -> [Option<quests::Offer>; quests::BOARD_SLOTS] {
+        quests::board(self, slot)
+    }
+
+    /// The world events of this zone.
+    #[inline]
+    pub fn quest_runs(&self) -> &[quests::EventRun] {
+        quests::runs(self)
+    }
+
+    /// Zone changes the last tick's quests asked for (P12 runs them).
+    #[inline]
+    pub fn quest_requests(&self) -> &[QuestRequest] {
+        &self.quests.requests
+    }
+
+    /// A quest event from outside the sim's own systems (a dungeon or rift cleared, a craft, a
+    /// PvP kill); it counts in the next tick.
+    pub fn push_quest_event(&mut self, e: QuestEvent) {
+        quests::external(self, e);
+    }
+
+    /// Starts world event `e` now (a GM, a test).
+    pub fn start_event(&mut self, e: rb_sim_content::ids::EventId) -> bool {
+        quests::start_event(self, e)
+    }
+
+    /// A world flag of this zone (set by events).
+    #[inline]
+    pub fn world_flag(&self, flag: u16) -> bool {
+        quests::world_flag(self, flag)
     }
 
     /// Spawns one monster (dungeon rooms, quest spawns, tests).
@@ -998,11 +1070,12 @@ impl ZoneWorld {
                     skills::want_evade(self, i, dir_x, dir_z);
                 }
                 ZoneCommandKind::Tonic(tonic) => skills::want_tonic(self, i, tonic),
+                ZoneCommandKind::Quest(op) => quests::latch(self, c.avatar, op),
             }
         }
     }
 
-    /// Runs one tick (§8.3). P8 and later add quests, pvp and zones.
+    /// Runs one tick (§8.3). Later phases add pvp and zones.
     pub fn tick(&mut self) {
         self.events.clear();
         skills::run_actions(self);
@@ -1019,11 +1092,18 @@ impl ZoneWorld {
         stakes::run(self);
         progression::run(self);
         spawner::run(self);
+        quests::run(self);
         respawn::run(self);
         self.tick += 1;
     }
 
     // -- read side ------------------------------------------------------------------------
+
+    /// The content the world runs on.
+    #[inline]
+    pub fn content(&self) -> &'static ContentDb {
+        self.db
+    }
 
     #[inline]
     pub fn tick_count(&self) -> u64 {
@@ -1208,6 +1288,7 @@ impl ZoneWorld {
         discover::hash_state(&mut h, self);
         stakes::hash_state(&mut h, self);
         progression::hash_state(&mut h, self);
+        quests::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

@@ -2,7 +2,7 @@
 //!
 //! The record holds what the zone simulates: sheet (bag, gear, materials, tree, mastery),
 //! position, life, xp, tonics, kills, progression, purse, vendor marks and buy-back, the
-//! journey of this zone and the satchel. The rest of the character (stash, quests, mail) stays
+//! journey of this zone, the satchel and the quest log (`super::quests`). The rest (stash, mail) stays
 //! in the loaded DTO and is copied into every save. Items map by content key (M5); what the sim
 //! does not carry (sockets, upgrade, set, source, the stored durability scale) is kept from the
 //! loaded row of the same uid.
@@ -479,6 +479,7 @@ pub(crate) fn record_of(
         journey,
         satchel,
         progress,
+        quests: super::quests::log_of(c, db),
         name,
         name_len,
         look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 16,
@@ -565,6 +566,8 @@ pub(crate) fn save_of(
     partner: Option<&CharacterDto>,
 ) -> CharacterSaveDto {
     let mut state = base.state.clone();
+    state.flags = super::quests::flag_bytes(&rec.quests, db);
+    state.pk_points = rec.quests.pk_points;
     let sh = &rec.sheet;
     state.level = u16::from(sh.level);
     state.xp = u64::from(rec.xp);
@@ -758,7 +761,7 @@ pub(crate) fn save_of(
         state,
         items,
         stash: base.stash.clone(),
-        quests: base.quests.clone(),
+        quests: super::quests::rows_of(&rec.quests, base, db),
         ledger,
         pk_kills: Vec::new(),
         saved_unix_ms: now_unix_ms,
@@ -1116,6 +1119,63 @@ mod item_tests {
     fn sorted(mut v: Vec<ItemDto>) -> Vec<ItemDto> {
         v.sort_by_key(|i| i.uid);
         v
+    }
+
+    /// Quest rows, the done list, flags and PK points load into the quest log; an unchanged log
+    /// writes no rows; a ready quest and a new turn-in come back as rows (P15).
+    #[test]
+    fn the_quest_log_round_trips() {
+        use rb_game_ticket::mmo::{QuestDto, QuestState};
+        use rb_sim_world::zone::systems::quests::SlotState;
+        let keys: Vec<String> = db().quests.rows().iter().map(|q| q.key.clone()).collect();
+        let (q0, q1, q2) = (keys[0].clone(), keys[1].clone(), keys[2].clone());
+        let mut c = character();
+        c.quests = vec![QuestDto {
+            quest: q0.clone(),
+            state: QuestState::Active,
+            stage: 0,
+            counters: vec![1, 0, 0, 0],
+            completions: 0,
+            available_unix_ms: None,
+        }];
+        c.done_quests = vec![q1.clone()];
+        c.state.flags = vec![0b101];
+        c.state.pk_points = 7;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        let log = &rec.quests;
+        let id0 = db().quests.find(&q0).unwrap() as u16;
+        assert_eq!(log.slots[0].quest, id0);
+        assert_eq!(log.slots[0].counters[0], 1);
+        assert!(log.done.has(db().quests.find(&q1).unwrap()));
+        assert!(log.flags.has(0) && !log.flags.has(1) && log.flags.has(2));
+        assert_eq!(log.pk_points, 7);
+        assert_ne!(log.seed, 0, "seeded from the character id");
+
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        assert!(save.quests.is_empty(), "nothing changed: {:?}", save.quests);
+        assert_eq!(save.state.flags, c.state.flags);
+        assert_eq!(save.state.pk_points, 7);
+
+        let mut rec2 = rec;
+        rec2.quests.slots[0].state = SlotState::Ready;
+        rec2.quests.done.set(db().quests.find(&q2).unwrap());
+        rec2.quests.flags.set(1);
+        let save = save_of(&c, &rec2, &ticket(2), db(), 0, Some(ZONE), None);
+        assert!(save.quests.iter().any(|r| r.quest == q0
+            && r.state == QuestState::Active
+            && r.stage & super::super::quests::READY_BIT != 0));
+        assert!(
+            save.quests
+                .iter()
+                .any(|r| r.quest == q2 && r.state == QuestState::Done)
+        );
+        assert_eq!(save.state.flags, vec![0b111]);
+
+        // Loaded again: still ready.
+        let mut again = c.clone();
+        again.quests = save.quests.clone();
+        let rec3 = record_of(&again, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec3.quests.slots[0].state, SlotState::Ready);
     }
 
     /// Load → record → save → load again: items, materials, buy-back, stock marks, journey,

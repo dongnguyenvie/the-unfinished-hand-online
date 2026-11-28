@@ -3,13 +3,16 @@
 //! `Copy` value (text is a byte array) so the room and the client decode without allocating.
 //!
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
-//! vendor); `MoveTo`, `Interact`, `Respawn` and `Emote` answer `Unsupported` until their phases
-//! (P11, P15).
+//! vendor); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in, board) and
+//! `Interact` on an NPC (a talk). `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else
+//! answer `Unsupported` until their phases (P11, P12).
 
 use rb_sim_content::common::{Attr, BaseSlot};
-use rb_sim_content::ids::{MasteryNodeId, SkillId};
+use rb_sim_content::ids::{MasteryNodeId, QuestId, SkillId};
+use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::tree::NodeIndex;
+use rb_sim_world::zone::systems::quests::QuestOp;
 use rb_sim_world::zone::systems::trade::TradeOp;
 use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
 use rb_sim_world::zone::{
@@ -171,6 +174,36 @@ pub enum ActionOp {
     Trade(TradeAction),
     /// Skill tree, stats, bar, mastery, sage, loadouts and meditation (P17, `ProgressOp`).
     Progress(ProgressAction),
+    /// Talk to an NPC (wire id): its dialogue, `talk` and `deliver` objectives, turn-ins.
+    Talk {
+        npc: u16,
+    },
+    /// Pick choice `choice` of node `node` of the open dialogue.
+    Choose {
+        node: u8,
+        choice: u8,
+    },
+    CloseDialogue,
+    /// Use an object (`ObjectKind` index) here; `element` a puzzle element or `0xFF`.
+    UseObject {
+        object: u8,
+        element: u8,
+    },
+    QuestAccept {
+        quest: u16,
+    },
+    QuestAbandon {
+        quest: u16,
+    },
+    /// Hand in a ready quest; `pick` chooses a `choose` reward.
+    QuestTurnIn {
+        quest: u16,
+        pick: u8,
+    },
+    /// Take the bounty board's offer `slot`.
+    BoardTake {
+        slot: u8,
+    },
 }
 
 /// `TradeOp` on the wire: `with` is the other avatar's wire id.
@@ -227,11 +260,39 @@ pub struct ActionResult {
     pub code: ActionCode,
 }
 
+/// The open dialogue (§12.2): the client shows the text of `dlg` node and its allowed choices.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Dialogue {
+    /// The NPC's wire id, or `0xFFFF` (a dialogue a quest started).
     pub npc: u16,
+    /// `dialogue id << 8 | node index`, or [`Dialogue::CLOSED`].
     pub node: u32,
+    /// Bit `i`: choice `i` of the node may be picked.
     pub choices: u32,
+}
+
+impl Dialogue {
+    pub const CLOSED: u32 = u32::MAX;
+
+    /// The message for the sim's view of an avatar's dialogue.
+    pub fn of(v: &rb_sim_world::zone::systems::quests::DialogueView) -> Self {
+        if !v.is_open() {
+            return Self {
+                npc: 0xFFFF,
+                node: Self::CLOSED,
+                choices: 0,
+            };
+        }
+        Self {
+            npc: if v.npc == rb_sim_world::zone::NONE {
+                0xFFFF
+            } else {
+                NPC_BASE + v.npc
+            },
+            node: u32::from(v.dialogue) << 8 | u32::from(v.node),
+            choices: v.choices,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,6 +326,9 @@ impl Control for ZoneTransfer {
 fn equip_slot(i: u8) -> Option<EquipSlot> {
     EquipSlot::ALL.get(i as usize).copied()
 }
+
+/// NPC wire ids (`NPC_BASE..DROP_BASE`).
+const MAX_NPC_WIRE: u16 = crate::zone::entity::DROP_BASE - NPC_BASE;
 
 /// The live monster of wire id `id` with wire generation `generation`.
 fn monster_ref(w: &ZoneWorld, id: u16, generation: u8) -> Option<MonsterRef> {
@@ -427,6 +491,36 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 ProgressAction::Meditate { on } => ProgressOp::Meditate { on },
             })
         }
+        ActionOp::Talk { npc } | ActionOp::Interact { entity: npc }
+            if npc.wrapping_sub(NPC_BASE) < MAX_NPC_WIRE =>
+        {
+            ZoneCommandKind::Quest(QuestOp::Talk {
+                npc: npc - NPC_BASE,
+            })
+        }
+        ActionOp::Talk { .. } => return Err(ActionCode::Invalid),
+        ActionOp::Choose { node, choice } => {
+            ZoneCommandKind::Quest(QuestOp::Choose { node, choice })
+        }
+        ActionOp::CloseDialogue => ZoneCommandKind::Quest(QuestOp::CloseDialogue),
+        ActionOp::UseObject { object, element } => ZoneCommandKind::Quest(QuestOp::Use {
+            object: ObjectKind::ALL
+                .get(usize::from(object))
+                .copied()
+                .ok_or(ActionCode::Invalid)?,
+            element,
+        }),
+        ActionOp::QuestAccept { quest } => ZoneCommandKind::Quest(QuestOp::Accept {
+            quest: QuestId(quest),
+        }),
+        ActionOp::QuestAbandon { quest } => ZoneCommandKind::Quest(QuestOp::Abandon {
+            quest: QuestId(quest),
+        }),
+        ActionOp::QuestTurnIn { quest, pick } => ZoneCommandKind::Quest(QuestOp::TurnIn {
+            quest: QuestId(quest),
+            pick,
+        }),
+        ActionOp::BoardTake { slot } => ZoneCommandKind::Quest(QuestOp::AcceptBounty { slot }),
         ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }
         | ActionOp::Respawn

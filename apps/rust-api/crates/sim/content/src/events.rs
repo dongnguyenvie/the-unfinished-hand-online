@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::common::{PvpPolicy, closed};
-use crate::ids::{AreaId, FlagId, MaterialId, MonsterId, QuestId, SiteKindId, ZoneId};
+use crate::ids::{AreaId, CounterId, FlagId, MaterialId, MonsterId, QuestId, SiteKindId, ZoneId};
 use crate::quests::{Condition, ObjectKind, Repeat, Reward};
 
 closed!(Weekday {
@@ -45,6 +45,11 @@ pub enum Schedule {
     },
     /// Only by a `start_event` action (a story beat, a GM).
     Trigger,
+    /// When a world counter of the zone reaches `at`; the start resets it to 0 (events.md E3).
+    Counter {
+        counter: CounterId,
+        at: u16,
+    },
 }
 
 closed!(
@@ -65,6 +70,9 @@ pub struct ScoreRule {
 #[serde(deny_unknown_fields)]
 pub struct ScoreTier {
     pub min: u32,
+    /// Only the best `rank_le` scores of the run (events.md E2: top 1, 3, 5).
+    #[serde(default)]
+    pub rank_le: Option<u16>,
     pub rewards: Vec<Reward>,
 }
 
@@ -197,12 +205,13 @@ pub struct BoardSlot {
     pub fallback: Vec<crate::ids::BountyId>,
 }
 
-closed!(PuzzleKind {
-    Order,
-    Toggle,
-    Plates,
-    Match
-});
+closed!(
+    /// `order`: interact in the answer's order. `toggle`: the lit set is the answer. `plates`:
+    /// the owners stand on the answer's elements at once. `match`: each element cycles through
+    /// `elements.len()` states to the answer's. `quiz`: every `bell_s` the element an owner
+    /// stands on is its answer to the next question (events.md E4).
+    PuzzleKind { Order, Toggle, Plates, Match, Quiz }
+);
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -233,6 +242,9 @@ pub struct PuzzleDef {
     /// A wrong step resets the puzzle (else it is ignored).
     #[serde(default)]
     pub reset_on_fail: bool,
+    /// Quiz only: seconds between two questions (the bell).
+    #[serde(default)]
+    pub bell_s: u16,
 }
 
 /// A pool of repeatables: each character is offered `pick` of them per period, chosen by
