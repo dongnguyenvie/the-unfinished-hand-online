@@ -21,6 +21,8 @@ const NPCS = byId('npcs');
 const MONSTERS = byId('monsters');
 const PUZZLES = byId('puzzles');
 const GROUPS = byId('spawn_groups');
+// Training grounds of the first zone: where to fight when an objective names no area (the town is safe).
+const SPOTS = table('spots').filter((x) => x.zone === 'hearthmere' && !x.night);
 
 const HOUR_MS = 300_000;
 
@@ -172,10 +174,6 @@ export class Story {
     await this.approach(n ?? this.npcSpot(key), n ? 3 : 5);
     n = await seen();
     if (n) await this.approach(n, 3.2);
-    if (process.env.STORY_LOG) {
-      const q = await this.p.probe();
-      console.log('TALK', key, want, q.x.toFixed(1), q.z.toFixed(1), n && [n.x.toFixed(1), n.z.toFixed(1)]);
-    }
     await this.press('e', 900);
     if (!(await this.talkOpen())) {
       n = await seen();
@@ -201,6 +199,12 @@ export class Story {
   pickMonster(kill) {
     if (kill.monster) return kill.monster;
     return Object.values(MONSTERS).find((m) => m.tags?.includes(kill.tag))?.id;
+  }
+
+  /** Out to the ground where `monster` lives, or to the first one. */
+  async outside(monster) {
+    const spot = SPOTS.find((x) => x.pack.some((e) => e.monster === monster)) ?? SPOTS[0];
+    await this.approach({ x: spot.at[0], z: spot.at[1] }, spot.r);
   }
 
   /** Kills what `match` accepts around the hero; brings `monster` when there is none. */
@@ -259,7 +263,7 @@ export class Story {
       return sleep(800);
     }
     if (kind === 'interact') {
-      await goTo(area, 1.5);
+      await goTo(area, Math.max(1.5, (area.r ?? 3) * 0.6));
       await this.shot('use');
       return this.press('e', 900);
     }
@@ -278,14 +282,16 @@ export class Story {
     }
     if (kind === 'kill') {
       if (area) await goTo(area, area.r);
+      else await this.outside(this.pickMonster(arg));
       return this.fight(this.matcher(arg), this.pickMonster(arg));
     }
     if (kind === 'collect') {
       const material = arg.item.material;
-      if (area) await goTo(area, area.r);
-      await this.pickUp();
       const drops = (id) => MONSTERS[id]?.mats?.some((x) => x.material === material);
       const monster = Object.keys(MONSTERS).find(drops);
+      if (area) await goTo(area, area.r);
+      else await this.outside(monster);
+      await this.pickUp();
       await this.fight((m) => drops(m.key || m.name), monster);
       return this.pickUp();
     }
@@ -305,13 +311,19 @@ export class Story {
       return;
     }
     if (kind === 'escort') {
-      const q = await this.p.probe();
-      const n = q.npcs.find((x) => x.key === arg.npc);
-      if (n && dist(n, q) > 3) await this.teleport(n.x + 1.5, n.z + 1.5);
-      else if (!n && area) await this.teleport(area.x, area.z);
+      // Stay by the one walked (they move only with the hero near) and fight only what is at them.
+      const find = async () => (await this.p.probe()).npcs.find((x) => x.key === arg.npc);
+      let n = await find();
+      if (!n) {
+        await this.approach(this.npcSpot(arg.npc), 5);
+        n = await find();
+      }
+      if (!n) return sleep(800);
+      await this.approach(n, 5);
       await this.shot('escort');
-      await this.fight(() => true, null);
-      return;
+      const foe = (await this.p.probe()).mobs.some((m) => m.kind === 'monster' && !m.dead && dist(m, n) < 8);
+      if (foe) return this.fight((m) => dist(m, n) < 10, null);
+      return sleep(1500);
     }
     if (kind === 'defend' || kind === 'survive') {
       await goTo(area, area.r * 0.8);
@@ -354,15 +366,6 @@ export class Story {
     while (Date.now() - t0 < timeoutMs) {
       if (await this.talkOpen()) await this.converse(null);
       const s = await this.state();
-      if (process.env.STORY_LOG)
-        console.log(
-          'LOOP',
-          qid,
-          s.done.includes(qid),
-          s.open.includes(qid),
-          JSON.stringify(s.active.map((x) => [x.key, x.stage, x.done])),
-          JSON.stringify(s.talk),
-        );
       if (s.done.includes(qid)) return `done in ${((Date.now() - t0) / 1000).toFixed(0)} s`;
       const a = s.active.find((x) => x.key === qid);
       if (!a) {

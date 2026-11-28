@@ -141,7 +141,9 @@ export default {
         const before = Number(await left());
         await page.locator('.skilltree .node.can').first().click();
         const learn = page.locator('[data-testid=node-detail] [data-act=learn]');
-        if (await learn.count()) await learn.click();
+        // A click on the node already selected learns it, as in the reference: else the card's button does.
+        await sleep(600);
+        if (Number(await left()) === before) await learn.click();
         await sleep(800);
         const after = Number(await left());
         c.assert(after === before - 1, `skill points ${before} to ${after}`);
