@@ -48,6 +48,7 @@ pub fn to_op(dto: &DebugOpDto) -> Option<DebugOp> {
             x: *x as f32,
             z: *z as f32,
         },
+        DebugOpDto::TeleportArea { area } => DebugOp::TeleportArea { area: name(area)? },
         DebugOpDto::Zone { zx, zz, x, z } => DebugOp::Zone {
             zx: *zx,
             zz: *zz,

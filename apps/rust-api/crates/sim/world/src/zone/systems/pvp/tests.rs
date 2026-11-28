@@ -242,6 +242,50 @@ fn a_duel_stops_at_one_hp_without_a_death() {
     assert_eq!(w.pvp.per[a].aggressor, 0.0);
 }
 
+/// Life is fractional (regeneration, percent heals): a duel must still end, and never at less than 1 hp.
+#[test]
+fn a_duel_ends_on_fractional_life() {
+    for start in [1.2_f32, 1.5, 2.999, 17.25, 400.5] {
+        let (mut w, s) = arena(2);
+        let (a, b) = (s[0], s[1]);
+        for (x, y) in [(a, b), (b, a)] {
+            w.pvp.per[x].duel = Duel {
+                with: y as u16,
+                phase: DuelPhase::Fight,
+                ..Duel::NONE
+            };
+        }
+        w.avatars.life[b].hp = start;
+        w.avatars.life[b].barrier = 0.0;
+        // Blows of 1 and 2 points chip the life down in whole numbers, so it passes through
+        // fractions below 2 that `hp <= 1` alone never reaches.
+        for n in 0..2000 {
+            hit_avatar(
+                &mut w,
+                a,
+                b,
+                if n % 2 == 0 { 1.0 } else { 3.0 },
+                Element::Physical,
+                &[],
+                1.0,
+                0.0,
+            );
+            if w.pvp.per[b].duel.phase == DuelPhase::None {
+                break;
+            }
+        }
+        let hp = w.avatars.life[b].hp;
+        assert_eq!(
+            w.pvp.per[a].duel.phase,
+            DuelPhase::None,
+            "start {start}: the duel went on at {hp} hp"
+        );
+        assert_eq!(w.pvp.per[b].duel.phase, DuelPhase::None);
+        assert!(!w.avatars.life[b].dead, "start {start}");
+        assert!(hp >= 1.0, "start {start}: {hp} hp");
+    }
+}
+
 #[test]
 fn taking_damage_breaks_the_peace_channel() {
     let (mut w, s) = arena(1);

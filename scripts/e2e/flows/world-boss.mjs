@@ -1,6 +1,6 @@
 // The world boss of larkmeadow (event `the_inkwell`, every 240 min from minute 120 of the unix clock): the debug kit
-// warps the room clock to just before the window, the 20 minute warning shows, the clock moves into the window, the boss
-// stands in the spill basin and a geared pair kills it.
+// warps the room clock to the minute of the 20 minute warning, then into the window; the event raises the boss in the
+// spill basin (told by its `inkwell` figure) and a geared pair kills it.
 import { untilTrue } from '../lib/page.mjs';
 
 const PERIOD = 240 * 60_000;
@@ -25,44 +25,40 @@ export default {
       return 'both in ow:0:-1';
     });
 
+    // The warning is raised on the minute `warn_min` before a scheduled start, so the warp lands inside that minute.
+    const now = Date.now();
+    let start = now - (now % PERIOD) + OFFSET;
+    if (start - WARN < now) start += PERIOD;
+
     await c.step(
-      'Time warp to 19 minutes before the next the_inkwell window; the boss warning shows',
+      'Time warp to 20 minutes before the next the_inkwell window; the boss warning shows',
       async ({ shot }) => {
-        const now = Date.now();
-        let start = now - (now % PERIOD) + OFFSET;
-        if (start - WARN < now) start += PERIOD;
-        const ms = start - 19 * 60_000 - now;
+        const ms = start - WARN + 5_000 - now;
         await c.debug.op(a.id, 'warp', { ms });
-        const s = await a.waitFor('s.endgame && s.endgame.bossWarning', 20_000).catch(() => null);
+        await Promise.all([a, b].map((p) => p.waitFor('s.endgame && s.endgame.bossWarning', 20_000)));
         await shot(a, 'warning');
-        if (!s)
-          c.gap(
-            'Boss warning toast',
-            'the warp did not raise the 20 minute warning on the client (it is sent on mmo:world; the flow goes on to the window)',
-          );
-        return `warped ${(ms / 3_600_000).toFixed(2)} h${s ? '; warning shown' : ''}`;
+        return `warped ${(ms / 3_600_000).toFixed(2)} h; both heroes see the 20 minute warning`;
       },
     );
 
     let boss;
-    await c.step('Warp into the window; a boss stands beside the heroes', async ({ shot }) => {
-      await c.debug.op(a.id, 'warp', { ms: 19 * 60_000 + 30_000 });
-      await c.sleep(2000);
-      // Monsters carry no wire name, so the event's own boss cannot be told from an ambient one by name; the debug kit
-      // puts an inkwell boss at the heroes (what the event spawns, at its place) and the flow tells it by its new slot.
-      c.gap(
-        'Event boss spawn',
-        'the warp moved the room clock into the event window, but the boss the event spawns stands in the spill basin and cannot be told from ambient monsters (monsters carry no wire name), so its spawn is not verified; the flow spawns an inkwell boss beside the heroes',
-      );
-      const before = new Set((await a.probe()).mobs.map((m) => m.slot));
-      await c.debug.op(a.id, 'spawn', { monster: 'inkwell', rank: 2, level: 10 });
-      boss = await untilTrue(
-        'the boss in view',
-        async () => (await a.probe()).mobs.find((m) => m.kind === 'monster' && !before.has(m.slot)) ?? null,
-      );
-      await shot(a, 'boss');
-      return `boss in slot ${boss.slot}`;
-    });
+    await c.step(
+      'Both heroes go to the spill basin; warp into the window; the event boss rises there',
+      async ({ shot }) => {
+        await Promise.all([a, b].map((p) => c.debug.op(p.id, 'teleportArea', { area: 'spill_basin' })));
+        await c.sleep(1500);
+        const quiet = new Set((await a.probe()).mobs.filter((m) => m.archetype === 'inkwell').map((m) => m.slot));
+        c.assert(quiet.size === 0, 'no inkwell boss before the window');
+        await c.debug.op(a.id, 'warp', { ms: WARN });
+        boss = await untilTrue(
+          'the event boss in view',
+          async () => (await a.probe()).mobs.find((m) => m.archetype === 'inkwell') ?? null,
+          { timeoutMs: 30_000 },
+        );
+        await shot(a, 'boss');
+        return `the_inkwell boss in slot ${boss.slot}, rose by the event`;
+      },
+    );
 
     await c.step('Both heroes fight the boss until it falls', async ({ shot }) => {
       let mid = false;

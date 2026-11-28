@@ -255,6 +255,8 @@ export interface DebugEntity {
   key: string;
   /** NPC role, or -1. */
   role: number;
+  /** The figure it is drawn as (a monster row's `archetype`: `inkwell` is the world boss of the spill basin). */
+  archetype: string;
   x: number;
   z: number;
   /** Where the figure is drawn, in CSS pixels (-1 behind the camera): a headless run clicks it there. */
@@ -1218,6 +1220,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
                 ? (content.MONSTER_KEYS[slotDefs[sl] ?? -1] ?? '')
                 : '',
           role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
+          archetype: e.archetype,
           x: e.x,
           z: e.z,
           ...screen(e),
