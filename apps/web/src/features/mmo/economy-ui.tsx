@@ -5,7 +5,7 @@ import { rarityClass, tierOf, type ItemRef } from '@repo/renderer-three/gear';
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 
-import { t } from '../../shared/i18n';
+import { lang, t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
 import { itemIcon } from '../world/icons';
@@ -20,6 +20,7 @@ import {
   type ShopTab,
 } from './economy';
 import type { ItemView, ListingView, MailView } from './economy-api';
+import { affixValue, formatValue, uniquePower, VALUE_FORMATS, type ValueFormat } from './item-values';
 
 const NONE16 = 0xffff;
 const MATERIAL_ROWS = 24;
@@ -51,10 +52,6 @@ function text(c: ContentText, key: string): string {
   return c[key] ?? key;
 }
 
-function fmt(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
-}
-
 function itemName(i: GearItem, c: ContentText): string {
   const unique = i.unique !== NONE16 ? content.UNIQUE_KEYS[i.unique] : undefined;
   if (unique) return text(c, `unique.${unique}.name`);
@@ -64,7 +61,7 @@ function itemName(i: GearItem, c: ContentText): string {
 
 function affixLine(a: { id: number; value: number }, c: ContentText): string {
   const key = content.AFFIX_KEYS[a.id] ?? '';
-  return text(c, `affix.${key}.text`).replace('{v}', fmt(a.value));
+  return text(c, `affix.${key}.text`).replace('{v}', affixValue(a.id, a.value, lang));
 }
 
 function gemName(id: number, c: ContentText): string {
@@ -99,10 +96,10 @@ function ItemIcon({ item, rarity }: { item: ItemRef; rarity: number }) {
   return <span class="mmo-icon" dangerouslySetInnerHTML={{ __html: itemIcon(item, rarity) }} />;
 }
 
-function powerValue(v: number, format: number): string {
-  if (format === 0) return `${Math.round(v * 100)}%`;
-  if (format === 2) return t('economy.item.seconds', { n: v.toFixed(1) });
-  return fmt(v);
+/** A unique's power in words, its value filled in. */
+function powerLine(unique: string, value: number, format: ValueFormat, c: ContentText): string {
+  const seconds = (n: string): string => t('economy.item.seconds', { n });
+  return text(c, `unique.${unique}.power`).replace('{v}', formatValue(value, format, lang, seconds));
 }
 
 /** A set: its name, the pieces worn, and each bonus, bright when reached. */
@@ -144,9 +141,7 @@ function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; worn: re
       {item.aspect !== NONE16 && <small>{text(c, `aspect.${content.ASPECT_KEYS[item.aspect] ?? ''}.name`)}</small>}
       {unique && (
         <>
-          <small>
-            {text(c, `unique.${unique}.power`).replace('{v}', powerValue(item.aspectValue, item.valueFormat))}
-          </small>
+          <small>{powerLine(unique, item.aspectValue, VALUE_FORMATS[item.valueFormat] ?? 'num', c)}</small>
           <small class="flavor">{text(c, `unique.${unique}.flavor`)}</small>
           <SetLines unique={item.unique} worn={worn} c={c} />
         </>
@@ -380,8 +375,11 @@ function CraftTab({ e, c }: { e: Economy; c: ContentText }) {
       <h3>{t('economy.recipes')}</h3>
       <div class="mmo-list">
         {content.RECIPE_KEYS.map((key, id) => (
-          <div class="offer" key={key}>
-            <strong>{text(c, `recipe.${key}.name`)}</strong>
+          <div class="offer" key={key} data-recipe={key}>
+            <strong class="mmo-recipe">
+              <ItemIcon item={{ base: content.RECIPE_BASE[id] ?? -1, unique: -1, tier: 0 }} rarity={0} />
+              {text(c, `recipe.${key}.name`)}
+            </strong>
             <Btn class="btn small" data-act="craft" onClick={() => e.craft(1, id, NONE16)}>
               {t('economy.craft')}
             </Btn>
@@ -507,14 +505,23 @@ function viewName(i: ItemView, c: ContentText): string {
   return i.upgrade > 0 ? `${base} +${i.upgrade}` : base;
 }
 
+/** A market or mail unique's power, from its roll; null for anything else. */
+function viewPower(i: ItemView, c: ContentText): string | null {
+  const ref = viewRef(i);
+  const power = i.uniqueId && ref.unique >= 0 ? uniquePower(ref.unique, i.powerRoll, i.ilvl) : null;
+  return power ? powerLine(i.uniqueId as string, power.value, power.format, c) : null;
+}
+
 function ViewLines({ item, c }: { item: ItemView; c: ContentText }) {
   const ref = viewRef(item);
+  const power = viewPower(item, c);
   const set = content.UNIQUE_ART[ref.unique]?.set ?? -1;
   return (
     <div class="mmo-item">
       <ItemIcon item={ref} rarity={item.rarity} />
       <strong class={rarityStyle(item.rarity, ref.unique)}>{viewName(item, c)}</strong>
       {set >= 0 && <small class="rar-set">{text(c, `item_set.${content.ITEM_SET_KEYS[set] ?? ''}.name`)}</small>}
+      {power && <small class="mmo-power">{power}</small>}
       {item.uniqueId && <small class="flavor">{text(c, `unique.${item.uniqueId}.flavor`)}</small>}
       <small>
         {rarityName(item.rarity)} · {t('economy.item.level', { n: item.ilvl })}
@@ -612,7 +619,10 @@ function MailTab({ e, c }: { e: Economy; c: ContentText }) {
             {m.items.map((i) => (
               <span class="mmo-mail-item" key={i.uid}>
                 <ItemIcon item={viewRef(i)} rarity={i.rarity} />
-                {viewName(i, c)}
+                <span>
+                  {viewName(i, c)}
+                  {i.uniqueId && <em class="mmo-power">{viewPower(i, c)}</em>}
+                </span>
               </span>
             ))}
           </small>

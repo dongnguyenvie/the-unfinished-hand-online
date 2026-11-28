@@ -421,6 +421,84 @@ ONLINE_GAME=ws://localhost:47200/play pnpm exec playwright test --project=online
 Stop the node before timing anything else: on macOS its shard spins between ticks (about half a core). The ticket
 key is a fixed test key (`e2e/net-stack.ts`); never list it on a deployed node.
 
+## Worn gear GPU
+
+The pencil renderer (`?mmo`) with many players in view, before item variety and after it
+(`node apps/web/tools/gear-bench.mjs`, 2026-11-29).
+
+**Result.** The first version of worn gear (merged in #47) cost **4.5 times the frame** with 40 geared players and
+was replaced. Now a fully geared crowd costs **3–8 % more** than before item variety, inside the 10 % limit set for
+it, and a crowd without gear costs the same.
+
+**Machine.** Apple M4 (10-core GPU), 16 GB, macOS 15.5, Google Chrome 157.0.8103.81 headless, ANGLE Metal, Node
+24.22.1. A shared machine: load average 3–6 during the runs, and another process used headless Chrome for part of the
+time.
+
+**Method.** One page draws a fixed scene with the pencil renderer: Hearthmere's plaza at noon, N players in a grid,
+half of them walking, a still camera, 1600 × 900, the renderer's resolution adaptation held off. With N = 40 the camera
+shows 39 of them, with N = 80 it shows 65. Geared means seven pieces each. Variants are interleaved, five runs each
+(three at pixel ratio 2), each run in a fresh browser.
+
+- **Frame ms** is wall time per frame over batches of 12 frames drawn back to back (240 frames), the median batch,
+  then the median run. Frames synced one by one let the GPU clock follow the load, and a heavier frame could then read
+  as a faster one.
+- **GPU timer** is `EXT_disjoint_timer_query_webgl2` over the same batches. Its absolute value is about 2.6 times the
+  wall time (passes overlap), so only its change is quoted.
+- **Trace** is a Chrome performance trace of one more run: the GPU process's `GPUTask` time between the page's
+  marks, per frame.
+- **Compile** is compile and link of one program, with a random line added to each fragment shader so that no cache
+  answers.
+
+"Before" is the pencil renderer of `14c3365` (the last commit without gear), "#47" that of `4e9b24c`.
+
+| Players | Variant                 | Frame ms (run range)    | vs before | GPU timer, vs before | Trace GPUTask ms |
+| ------- | ----------------------- | ----------------------- | --------- | -------------------- | ---------------- |
+| 40      | before                  | 19.12 (18.28–19.94)     |           |                      | 18.09            |
+| 40      | #47, nobody geared      | 23.71 (22.99–25.76)     | +24 %     | +25 %                | 23.12            |
+| 40      | #47, all geared         | 86.95 (85.95–88.38)     | +355 %    | +360 %               | 87.62            |
+| 40      | **now, nobody geared**  | **18.79** (18.38–19.09) | −2 %      | −0 %                 | 18.55            |
+| 40      | **now, all geared**     | **19.75** (19.47–21.12) | **+3 %**  | +1 %                 | 19.14            |
+| 80      | before                  | 25.89 (24.98–26.83)     |           |                      | 27.24            |
+| 80      | #47, nobody geared      | 33.81 (33.60–34.61)     | +31 %     | +30 %                | 33.20            |
+| 80      | #47, all geared         | 130.34 (127.74–132.52)  | +403 %    | +405 %               | 129.33           |
+| 80      | **now, nobody geared**  | **25.65** (25.20–26.49) | −1 %      | −1 %                 | 25.01            |
+| 80      | **now, all geared**     | **27.91** (27.35–30.43) | **+8 %**  | +7 %                 | 26.88            |
+| 40, 2×  | before (3200 × 1800)    | 48.49 (47.21–48.59)     |           |                      |                  |
+| 40, 2×  | **now, nobody geared**  | **48.33** (47.43–48.43) | −0 %      | −0 %                 |                  |
+| 40, 2×  | **now, all geared**     | **50.88** (50.28–51.75) | **+5 %**  | +4 %                 |                  |
+
+A second matrix of five runs later the same night, without #47, read: 40 players 19.63 before, 19.59 (−0 %) nobody
+geared, 20.49 (+4 %) all geared; 80 players 26.03, 26.16 (+0 %), 28.09 (+8 %). One short run (24 frames) read +10 %
+at 80 players, so **80 geared players is the case nearest the limit**.
+
+After a last change to the gear outline widths (three runs, load average 1–3): 80 players 20.77 before, 20.98 (+1 %)
+nobody geared, 22.16 (+7 %) all geared. The 40-player runs split between two GPU clock states, about 15 and 19 ms, so
+their median says nothing; state by state, all geared read 15.77 against 15.04 (+5 %) and 19.82 against 19.18 (+3 %).
+
+| Compile ms (40 players)          | before | #47   | now   |
+| -------------------------------- | ------ | ----- | ----- |
+| Humanoid program                 | 89.7   | 155.9 | 87.7  |
+| Items: `gear_item` / gear pass   | –      | 108.9 | 35.8  |
+
+The gear pass is a new program, 36 ms once, compiled during warm-up. A look's mesh is built the first time it is
+seen: 435 looks, at most 864 vertices, about 0.07 ms each in Node.
+
+**Missed, and older than this:** at the bench's fixed resolution scale the pencil renderer takes **19 ms for 40
+players and 26 ms for 80** on this M4 without any gear, over a 60 Hz frame (16.7 ms). The game lowers its resolution
+to compensate; the bench holds that off to compare like with like. Not addressed here.
+
+**What was changed.** #47 raymarched gear inside the humanoid shader: each march step tested seven pieces and read
+their parts from a texture, which also raised the cost of figures wearing nothing (a bigger shader, a larger bound,
+more steps). Now:
+
+1. The same part lists are tessellated and drawn as instanced meshes; the humanoid is the reference's again but for
+   putting its kit away. (Geared: 82.6 → 25.7 ms in single trial runs.)
+2. Depth is set per vertex instead of written by the fragment shader, and back faces are culled. (→ 23.0 ms.)
+3. A depth-only pass first, so the pencil shading runs once a pixel. (→ about the baseline.)
+
+**Not measured:** mobile and integrated Intel or AMD GPUs, Windows (ANGLE on D3D11, where compile times differ most),
+Firefox and Safari, a large pile of dropped items, and CPU time of the instance upload.
+
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
 Same machine as the reference run (Apple M4, macOS 15.5, shared, load average about 2), cargo profile `release`

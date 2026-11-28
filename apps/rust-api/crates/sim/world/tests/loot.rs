@@ -713,6 +713,40 @@ fn selling_and_buying_back_at_a_vendor() {
     assert!(t.op_result >= 6, "every operation is reported: {t:?}");
 }
 
+/// A town stocks its own country's make beside the reference bases, and no other country's.
+#[test]
+fn vendor_stock_holds_the_zones_own_bases() {
+    let mut w = town_zone(29);
+    let larkmeadow = db().zones.find("larkmeadow").unwrap();
+    w.set_zone(rb_sim_content::ids::ZoneId(larkmeadow as u16));
+    let (a, smith) = join_at_npc(&mut w, "warden", SMITH);
+    edit_sheet(&mut w, a, |s| s.level = 14);
+    let mut regional = std::collections::BTreeSet::new();
+    let mut goods = *w.goods(a).unwrap();
+    for key in 0..60 {
+        goods.stock_key = key;
+        w.set_goods(a, &goods);
+        for i in 0..vendors::stock_size(db(), vendors::Vendor::Smith) {
+            let item =
+                vendors::stock_item(&w, a as usize, smith, vendors::Vendor::Smith, i).unwrap();
+            let base = db().item_bases.get(item.base.index()).unwrap();
+            if !base.zones.is_empty() {
+                assert!(
+                    base.zones.iter().any(|z| z.index() == larkmeadow),
+                    "{} is not made here",
+                    base.key
+                );
+                regional.insert(base.key.clone());
+            }
+        }
+    }
+    // A warden's: the hatchet and the shield. The quill is an emberwright's.
+    assert_eq!(
+        regional.into_iter().collect::<Vec<_>>(),
+        ["kindling_hatchet", "kite_board"]
+    );
+}
+
 /// Stock is the same all day for one character, sells out once, and changes with the day.
 #[test]
 fn vendor_stock_is_rolled_per_character_and_day() {

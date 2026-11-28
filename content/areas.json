@@ -957,5 +957,12 @@
     "zone": "last_fold",
     "kind": "war",
     "shape": "zone"
+  },
+  {
+    "id": "hobs_halt",
+    "zone": "firstsnow",
+    "kind": "town",
+    "shape": { "circle": { "x": -1008, "z": -2048, "r": 14 } },
+    "pvp": "safe"
   }
 ]

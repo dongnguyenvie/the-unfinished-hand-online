@@ -43,7 +43,7 @@ export interface PencilEntity {
   face: number;
   /** Gear flags of a humanoid: 1 shield, 2 two-handed blade, 4 daggers. A `gear_item` figure: its rarity class. */
   gear: number;
-  /** A player's outfit row in the gear atlas (`PencilView.gear.outfit`), 0 for the class kit. */
+  /** A player's outfit row (`PencilView.gear.outfit`), 0 for the class kit. */
   outfit: number;
   /** Drawn see-through where it hides behind the world (the player). */
   ghost: boolean;

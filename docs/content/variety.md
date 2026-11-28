@@ -11,8 +11,9 @@ that wears it. [items-sheet.png](items-sheet.png) is every one of them.
 `packages/renderer-three/src/pencil/gear` describes an item as a short list of parts (capsules, flat blades, balls,
 rings, plates, boxes, arcs, domes, frustums) in the item's own space.
 
-- **Mesh:** `gear-shader.ts` raymarches the list with the vendored pencil lighting, hatching and ink outline. Worn
-  pieces are part of the humanoid's own raymarch; `gear_item` draws one item alone (drops on the ground).
+- **Mesh:** `mesh.ts` tessellates the list and `pass.ts` draws it, instanced, with the vendored pencil lighting and
+  hatching and an inked hull for the outline. Worn pieces follow the humanoid skeleton in the vertex shader and test
+  depth against the raymarched figure; the same pass draws an item alone (drops on the ground).
 - **Icon:** `apps/web/src/features/world/icons.ts` draws the same list as SVG, front on.
 
 So an icon cannot drift from its mesh, and a new family is one function in `forms.ts`. No model or bitmap is
@@ -37,7 +38,7 @@ imported, and every shape is original.
 | unique    | rose brick | 1.9×    | crossed  |
 | set piece | leaf green | 1.9×    | one way  |
 
-Icons spread the outline weights further apart than the mesh, so that they read at 38 px.
+The table gives the relative weights; meshes and icons spread them further apart so that they read at their size.
 
 ### New bases
 
@@ -112,23 +113,37 @@ Gear replaces the class kit's weapon, shield and hood; a hero with nothing worn 
 - The room sends each avatar's appearance in `EntityInfo`: one `u16` a piece (`row | unique | tier | rarity`,
   `rb_sim_netcode::zone::appearance`), and sends it again when it changes. The high half of `EntityInfo.look` is a
   digest of it, so a client sees the change in the frame (the render contract stays v2).
-- The client writes one outfit row of a small float texture per avatar, only when it changes. A frame allocates
-  nothing: the figure carries the row number.
+- The client sets one outfit row per avatar (seven mesh ids), only when it changes. A frame allocates nothing: the
+  figure carries the row number and the pass copies its instance floats into arrays that only grow.
+- The humanoid shader only puts away the class kit (and the hood under a helm); it draws no gear itself.
+- The first version raymarched gear inside the humanoid: 40 geared players cost 4.7 times the frame. The numbers are
+  in [performance.md](../performance.md#worn-gear-gpu).
 - A dropped item is drawn as itself (a unique names its row in its `EntityInfo`).
+
+### Where the regional bases come from
+
+- **Drops** in their zones (monsters, caches, quest rolls) and the tinker's gamble there.
+- **Vendor stock:** each town tier carries its countries' bases; a smith or alchemist stocks only those of the zone it
+  stands in, from the base's level, in the same stock rows as the reference bases. No zone of Deepfir has a generated
+  village, so Firstsnow has a smith of its own (`hobs_smith`, at Hob's Halt, a safe area), the town the saga puts
+  there.
+- **Recipes** (`recipes.json` `make_<base>`, 35): any smith, from creature materials of the base's country. Magic up
+  to level 24, rare above; the item level is the base's level and up. From level 10 they wait on a chapter flag that
+  content really sets: `first_term` for levels 10–44, `overdrawn` for 45–69, `margin` from 70.
+  No content sets `chapter_2`, so nothing can wait on `low_tide`.
 
 ### Not done
 
-- Market and mail views show a unique's flavour and set, not its power value (the REST item has no rolled value).
 - The character-select preview and the `?world` demo hero keep the class kit.
-- Vendor stock holds only the reference bases, and no recipe makes a new one. The tinker's gamble can give a
-  regional base in its own zone.
-- GPU cost of worn gear is not measured. It adds a part loop to the humanoid raymarch near each piece.
+- A rank affix reads `+1 to {skill}`: the item block carries no skill (older than item variety).
+- Gear cost is measured on one machine and one browser ([performance.md](../performance.md#worn-gear-gpu)).
 
 ### Checking
 
 ```sh
 pnpm check                                          # content rules: forms, bands, sources, sets
-cargo test -p rb_sim_world --test item_variety      # drop tables and set bonuses (in apps/rust-api)
+cargo test -p rb_sim_world --test item_variety      # drop tables, set bonuses, stock and recipes (in apps/rust-api)
 pnpm --filter web test:gear                         # every base and unique draws, tiers and rarities differ
 node apps/web/tools/item-sheet.mjs                  # redraw docs/content/items-sheet.png (needs Chrome)
+node apps/web/tools/gear-bench.mjs                  # GPU frame and compile cost of worn gear (needs Chrome)
 ```

@@ -60,8 +60,9 @@ is a second export of `@repo/renderer-three`, beside the arena renderer.
 | `ui/ui.css`, `ui/game.css`                                 | `apps/web/src/features/world/styles/{ui,game}.css` (as-is)                   |
 
 Added since the port (not in the reference): worn and dropped items (`pencil/gear`,
-[content/variety.md](../content/variety.md)), with marked hooks in `archetypes/humanoid.js` and
-`passes/entities.js`.
+[content/variety.md](../content/variety.md)), drawn as meshes by their own pass, with marked edits to
+`archetypes/humanoid.js` (a geared figure puts away its kit) and `passes/entities.js` (one line calls the gear pass).
+The gear pass repeats the shading of `entities.js`, so a change to one belongs in both.
 
 ## 4. Data the renderer reads
 

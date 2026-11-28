@@ -135,8 +135,9 @@ change to the elite or champion chances moves the numbers of `pace.rs`.
 `vendors.json` is `{ buy_markup, smith: {size, slots}, alchemist: {size, slots}, tiers: [{tier, max_ilvl, rarity:
 [common, magic, rare], bases}], gamble: {base, per_level}, tonic_seconds_per_gold, refill_per_charge,
 potion_tiers: [{gold, needs: [{material, count}]}] }` (mmo.md §13.5). A zone's `vendor_tier` picks the tier; stock is
-rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and something for every class at every tier;
-`refill_per_charge` and `potion_tiers` have 5 rows.
+rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and, from bases without `zones`, something
+for every class at every tier; a regional base in a tier's list is stocked only in its own zones, so one of them has
+that `vendor_tier`. `refill_per_charge` and `potion_tiers` have 5 rows.
 
 `monster_rules.delves` is `[{theme, trash, boss}]`, one row per dungeon theme (0 crypt, 1 cave): the monsters of a
 keyed dungeon and of a boss lair of that theme.

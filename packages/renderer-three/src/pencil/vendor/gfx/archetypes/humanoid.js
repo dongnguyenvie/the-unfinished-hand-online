@@ -1,6 +1,7 @@
 // Vendored from procedural-rpg src/gfx/archetypes/humanoid.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
-// brushwild-online: worn gear (the `outfit` chunk of ../../../gear/gear-shader.ts) replaces the class kit's
-// weapons and hood, and the face id is read modulo 8 so eSpare can carry the outfit row above it.
+// brushwild-online: a figure wearing gear (../../../gear/pass.ts draws it) puts away the class kit's weapons and,
+// under a helm, its hood. eSpare bit 64 says it is geared, bit 128 that it wears a helm; the face id is read
+// modulo 8 to leave those bits alone.
 import { registerArchetype } from '../passes/entities.js';
 import { glsl } from '../shaderlib.js';
 
@@ -113,14 +114,12 @@ void basePose() {
 `;
 
 registerArchetype({
-  id: 'humanoid', boundY: 0.8, boundR: 1.16, steps: 68,
+  id: 'humanoid', boundY: 0.8, boundR: 1.08, steps: 60,
   glsl: glsl`
 ${SKELETON}
-#include <outfit>
-void entPose() { outfitLoad(); basePose(); outfitFrame(); }
+void entPose() { basePose(); }
 
 float entMap(vec3 p, out float mat) {
-  gWeight = 1.0;
   vec3 hp = p - hHead;
   float d = length(hp) - 0.33;
   mat = 0.0;
@@ -152,7 +151,7 @@ float entMap(vec3 p, out float mat) {
   } else if (eExtra < 2.5) {
     float hood = length(hp - vec3(0.0, 0.03, -0.05)) - 0.4;
     hood = max(hood, hp.z * 0.9 - hp.y * 0.35 - 0.2);
-    if (outfitHas(2)) hood = 1e3;
+    if (gearBit(128.0) > 0.5) hood = 1e3;
     accent = smin(hood, sdTaper(p, hChest + vec3(0.0, 0.12, -0.08), hHip + vec3(0.0, -0.2, -0.16), 0.2, 0.26), 0.1);
     vec3 st = hHandR + vec3(0.02, 0.0, 0.05);
     wood = sdCapsule(p, st - vec3(0.0, 0.62, 0.0), st + vec3(0.0, 0.85, 0.0), 0.03);
@@ -160,7 +159,7 @@ float entMap(vec3 p, out float mat) {
   } else {
     float hood = length(hp - vec3(0.0, 0.03, -0.05)) - 0.4;
     hood = max(hood, hp.z * 0.9 - hp.y * 0.35 - 0.2);
-    if (outfitHas(2)) hood = 1e3;
+    if (gearBit(128.0) > 0.5) hood = 1e3;
     accent = smin(hood, sdTaper(p, hChest + vec3(0.0, 0.12, -0.08), hChest + vec3(0.0, -0.16, -0.22), 0.17, 0.12), 0.08);
     if (gearBit(4.0) > 0.5) {
       metal = sdTaper(p, hHandR + hBlade * 0.08, hHandR + hBlade * 0.44, 0.032, 0.008);
@@ -176,7 +175,7 @@ float entMap(vec3 p, out float mat) {
       if (hDraw > 0.05) metal = min(metal, sdCapsule(p, hHandR, hHandL + normalize(hHandL - hHandR) * 0.18, 0.011));
     }
   }
-  if (gOutfit > 0) { metal = 1e3; wood = 1e3; glow = 1e3; shield = 1e3; }
+  if (gearBit(64.0) > 0.5) { metal = 1e3; wood = 1e3; glow = 1e3; shield = 1e3; }
   if (hair < d) { d = hair; mat = 1.0; }
 
   float torso = sdTaper(p, hHip + vec3(0.0, 0.1, 0.0), hChest + vec3(0.0, 0.04, 0.0), 0.162, 0.15);
@@ -202,7 +201,6 @@ float entMap(vec3 p, out float mat) {
   if (wood < d) { d = wood; mat = 7.0; }
   if (glow < d) { d = glow; mat = 8.0; }
   if (shield < d) { d = shield; mat = 9.0; }
-  outfitMap(p, d, mat);
   return d;
 }
 
@@ -273,7 +271,6 @@ void entFace(vec3 f, inout Surf s) {
 
 void entSurf(vec3 p, float mat, inout Surf s) {
   int m = int(mat + 0.5);
-  if (m >= 100) { outfitSurf(p, m, s); return; }
   if (m == 0) {
     s.albedo = P_APRICOT; s.cover = 0.1; s.wrap = 0.35;
     vec3 f = p - hHead;

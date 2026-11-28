@@ -1,6 +1,6 @@
 // The shape language of an item (docs/content/variety.md). An item is a short list of parts in its own space:
 // +Y runs along a held thing (up for a worn one), X is across, Z is depth, 1 unit is the hero's. The 3D shader
-// (gear-shader.ts) and the SVG icon (apps/web `features/world/icons.ts`) both read these lists, so they cannot drift.
+// (mesh.ts, pass.ts) and the SVG icon (apps/web `features/world/icons.ts`) both read these lists, so they cannot drift.
 
 export const PartKind = {
   /** Round segment a→b, radius r1→r2. */

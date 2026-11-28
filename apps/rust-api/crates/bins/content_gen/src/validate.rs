@@ -331,20 +331,24 @@ fn vendors(cx: &mut Ctx) {
         }
         for class in db.classes.rows() {
             for stock in stocks {
-                // The sim's `usable_by`, over the bases this tier carries.
+                // The sim's `usable_by`, over the bases this tier carries everywhere: a regional base
+                // is only stocked in its own zones, so it does not count.
                 let any = t.bases.iter().any(|id| {
-                    db.item_bases.get(id.index()).is_some_and(|b| {
-                        let held = |list: &[String]| {
-                            b.weapon_type.as_ref().is_some_and(|w| list.contains(w))
-                        };
-                        stock.slots.contains(&b.slot)
-                            && (!b.special || class.gear.contains(id))
-                            && match b.kind {
-                                ItemKind::Weapon => held(&class.weapons),
-                                ItemKind::Offhand => held(&class.offhands),
-                                ItemKind::Armor | ItemKind::Jewelry => true,
-                            }
-                    })
+                    db.item_bases
+                        .get(id.index())
+                        .filter(|b| b.zones.is_empty())
+                        .is_some_and(|b| {
+                            let held = |list: &[String]| {
+                                b.weapon_type.as_ref().is_some_and(|w| list.contains(w))
+                            };
+                            stock.slots.contains(&b.slot)
+                                && (!b.special || class.gear.contains(id))
+                                && match b.kind {
+                                    ItemKind::Weapon => held(&class.weapons),
+                                    ItemKind::Offhand => held(&class.offhands),
+                                    ItemKind::Armor | ItemKind::Jewelry => true,
+                                }
+                        })
                 });
                 if !any {
                     bad.push(format!(
@@ -352,6 +356,27 @@ fn vendors(cx: &mut Ctx) {
                         t.tier, class.key
                     ));
                 }
+            }
+        }
+    }
+    // A regional base in a tier's list is stocked in a town of that tier, or never.
+    for t in &v.tiers {
+        for id in &t.bases {
+            let Some(b) = db.item_bases.get(id.index()) else {
+                continue;
+            };
+            let sold = b.zones.is_empty()
+                || b.levels[0] <= t.max_ilvl
+                    && b.zones.iter().any(|z| {
+                        db.zones
+                            .get(z.index())
+                            .is_some_and(|z| z.vendor_tier == t.tier)
+                    });
+            if !sold {
+                bad.push(format!(
+                    "tier {}: `{}` is made for no town of this tier",
+                    t.tier, b.key
+                ));
             }
         }
     }

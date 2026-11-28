@@ -31,5 +31,5 @@ export {
   type Vec3,
 } from './pencil-types';
 export * from './gear';
-export { GearAtlas } from './gear/atlas';
+export { GearPass } from './gear/pass';
 export { GAME as PENCIL_GAME, VIEWS as PENCIL_VIEWS } from './vendor/config.js';

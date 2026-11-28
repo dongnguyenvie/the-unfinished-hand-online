@@ -164,6 +164,7 @@ Run from the repository root.
 | `pnpm --filter web build`            | type check and production build of the client (after `pnpm generate`)                                                                                               |
 | `pnpm --filter web test:gear`        | every item base and unique draws, and tiers and rarities differ (after `pnpm generate`)                                                                             |
 | `node apps/web/tools/item-sheet.mjs` | redraw [docs/content/items-sheet.png](docs/content/items-sheet.png) with headless Chrome ([variety](docs/content/variety.md))                                       |
+| `node apps/web/tools/gear-bench.mjs` | GPU frame and compile cost with many players, before and after a change ([performance](docs/performance.md#worn-gear-gpu))                                          |
 | `pnpm --filter web preview`          | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                    |
 | `pnpm gen renderer --keep 2d\|3d`    | remove the other renderer; preview with `--dry-run`                                                                                                                 |
 | `pnpm --filter rust-api openapi`     | write the API's `openapi.yaml`                                                                                                                                      |

@@ -6,7 +6,7 @@ use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
 use rb_sim_content::common::BaseSlot;
 use rb_sim_content::ids::Kind;
-use rb_sim_content::items::{ItemForm, ItemMark};
+use rb_sim_content::items::{AffixScale, ItemForm, ItemMark};
 use serde::Serialize;
 
 pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
@@ -89,7 +89,57 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     }
     let _ = writeln!(s, "];");
     item_art(&mut s, db);
+    item_values(&mut s, db);
     s
+}
+
+/// What the client needs to word an item it only knows by row or key: the market and mail send rolls, not values.
+fn item_values(s: &mut String, db: &ContentDb) {
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `AFFIX_KEYS` row: its value is a fraction, read as a percentage. */"
+    );
+    let _ = writeln!(s, "export const AFFIX_PCT: readonly boolean[] = [");
+    for a in db.affixes.rows() {
+        let _ = writeln!(s, "  {},", a.scale == AffixScale::Pct);
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `UNIQUE_KEYS` row: its power's `[lowest, highest]` value and how it reads. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const UNIQUE_POWER: readonly {{ range: readonly [number, number]; format: 'pct' | 'int' | 'sec' | 'num' }}[] = ["
+    );
+    for u in db.uniques.rows() {
+        let _ = writeln!(
+            s,
+            "  {{ range: [{}, {}], format: '{}' }},",
+            u.power.range[0],
+            u.power.range[1],
+            word(&u.power.format)
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `RECIPE_KEYS` row: the `ITEM_BASE_KEYS` row it makes. */"
+    );
+    let bases: Vec<String> = db
+        .recipes
+        .rows()
+        .iter()
+        .map(|r| r.base.index().to_string())
+        .collect();
+    let _ = writeln!(
+        s,
+        "export const RECIPE_BASE: readonly number[] = [{}];",
+        bases.join(", ")
+    );
 }
 
 /// The snake_case name of a closed content enum.
