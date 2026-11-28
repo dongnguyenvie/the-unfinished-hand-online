@@ -23,11 +23,12 @@ use crate::zone::systems::progression::{ProgressOp, ProgressState};
 use crate::zone::systems::quests::{self, QuestEvent, QuestLog, QuestOp, QuestRequest};
 use crate::zone::systems::skills::{self, CastRequest, Skills, Tonic};
 use crate::zone::systems::spawner::SpawnerState;
+use crate::zone::systems::spots::Spots;
 pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSlot};
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, combat, crafting, discover, loot, movement, progression, respawn, spawner, specials,
+    ai, combat, crafting, discover, loot, movement, progression, respawn, spawner, specials, spots,
     stakes, status, trade, vendors, zones,
 };
 
@@ -655,6 +656,8 @@ pub struct ZoneWorld {
     pub(crate) rng_combat: Pcg32,
     pub(crate) rng_spawn: Pcg32,
     pub(crate) spawner: SpawnerState,
+    /// The training spots of the content zone.
+    pub(crate) spots: Spots,
     pub(crate) drops: loot::Drops,
     /// Purse, tonics, durability and buy-back per avatar (`vendors`).
     pub(crate) goods: Vec<vendors::Goods>,
@@ -779,6 +782,7 @@ impl ZoneWorld {
             rng_combat: Pcg32::new(cfg.seed, stream::COMBAT),
             rng_spawn: Pcg32::new(cfg.seed, stream::SPAWN),
             spawner,
+            spots: Spots::new(),
             drops: loot::Drops::new(),
             goods: vec![vendors::Goods::new(); na],
             ops: vendors::Ops::new(),
@@ -1017,10 +1021,11 @@ impl ZoneWorld {
 
     // -- quests (P15) --------------------------------------------------------------------
 
-    /// Places this world in content zone `zone`: its areas, content NPCs and world events.
-    /// The room calls it once, before the first tick.
+    /// Places this world in content zone `zone`: its areas, content NPCs, world events and
+    /// training spots. The room calls it once, before the first tick.
     pub fn set_zone(&mut self, zone: rb_sim_content::ids::ZoneId) {
         quests::set_zone(self, zone);
+        spots::set_zone(self, zone);
     }
 
     /// Replaces the quest log of avatar `slot` (a save was loaded).
@@ -1186,6 +1191,12 @@ impl ZoneWorld {
     #[inline]
     pub fn content(&self) -> &'static ContentDb {
         self.db
+    }
+
+    /// The training spots of the content zone and the packs they hold.
+    #[inline]
+    pub fn training_spots(&self) -> &[spots::Spot] {
+        self.spots.list()
     }
 
     #[inline]
@@ -1374,6 +1385,7 @@ impl ZoneWorld {
         crafting::hash_state(&mut h, self);
         quests::hash_state(&mut h, self);
         zones::hash_state(&mut h, self);
+        spots::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

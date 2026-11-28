@@ -691,7 +691,8 @@ bitset, attributes and mastery board, 2 loadouts, aspect codex bitset, mailbox `
 7. `loot` (rolls per eligible avatar, drops, pickups, despawn), `vendors` and `crafting` (buy, sell, repair, salvage,
    craft, imprint, reroll, upgrade, socket, gamble, tonics; only next to the NPC), `market` and `mail` (§13.7),
    `progression` (xp, level up, points, durability)
-8. `spawner` (site-cell spawns around players, elites and elders, despawn far from everyone, NPCs of sites)
+8. `spawner` (training spots §13.2, site-cell spawns around players, elites and elders, despawn far from everyone,
+   NPCs of sites)
 9. `hazards` (environment hazards), `discover` (caches, standing stones and boons, beacons, waystones, lands)
 10. `quests` (event-driven objective progress, §12.5) and world events
 11. `pvp` (mode timers, aggressor flags, PK decay, guards, safe areas)
@@ -1138,11 +1139,19 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 
 - A **training spot** is content: an area in a zone with a level range, monster pack table, density, respawn time
   (fast: 20–40 s per pack) and a map mark (`content/spots.json`). Each zone has 4–8 spots covering its band; the
-  content author places them at fixed coordinates on open ground of the world seed, clear of safe sites. The spawner
-  (§8.3) is to keep their packs filled while any avatar is within 60 units (not built yet). Spots with fixed respawns are what makes the "go to the spot for your level" loop.
+  content author places them at fixed coordinates on open ground of the world seed, clear of safe sites. The spot
+  system (`zone/systems/spots.rs`, part of the spawner step of §8.3) keeps `packs` packs of the spot's level range
+  filled while an avatar is within 60 units; a pack's respawn time starts when it is cleared. Idle packs are removed
+  once nobody is within 82 units. `night` spots fill only after dark. The map mark is not built yet. Spots with fixed
+  respawns are what makes the "go to the spot for your level" loop.
 - Contested spots: personal loot (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
-  spot density scales with avatars in it (× 1 + 0.5 per extra party, cap × 3).
-- Elites and elders roam between spots (reference spawner), dropping better loot.
+  spot density scales with the parties in it (× 1 + 0.5 per extra party, cap × 3). Each channel has its own spots, and
+  all spots of one channel together hold at most `channel_cap` (320) monsters.
+- **Elite and champion packs**: a new pack may be led by an elite (5 %, plus 8 % at full night) or be a champion pack
+  (1.5 %: three elites of one kind sharing their affixes). All numbers of this section but the spots themselves are in
+  `content/spot_rules.json`.
+- Elites and elders roam between spots (reference spawner), dropping better loot; ambient packs keep out of the spot
+  circles.
 - **AFK and offline grind (optional, off by default: `MMO_AFK_XP=false`)**: no auto-combat, ever. If enabled,
   "meditation" in a house common room or a town shrine gives 1 % of a level per 10 min online, capped at 4 h per day,
   only below the account's highest level in the realm minus 5 (it helps alts catch up, not the race). Walking,
@@ -1583,7 +1592,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P15** | Quest engine in the sim: defs, listener index, conditions, actions, dialogue, visibility, escorts, puzzles, events buffer; `OwnerState` quest diffs (done: also world event runs, the bounty board, daily pools, counters, quest log saves) | `zone/systems/quests/`, `rb_sim_content` quest types, content validator rules | P5, P10 | opus / high |
 | **P16** | Quest content: tutorial chain, bounty templates (port `bounties.ts`), Long Walk, chapter 1 main arc with the sorting quest, side chains (story task supplies the premises) | `content/quests/`, `content/dialogue/`, `text/en.json` | P15 | sonnet / medium; copy polish haiku / low |
 | **P17** | Progression systems: level-up points, stat allocation, respec, loadouts, mastery levels and board, rested xp, optional AFK meditation (`MMO_AFK_XP`) | `zone/systems/progression.rs`, `rb_sim_content` (mastery boards), `rb_mod_characters` DTO fields | P6, P8 | sonnet / medium |
-| **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town (done; the spot spawner is not part of it) | `content/{zones,spots,xp_scale,vendors,chapters,flags}.json`, `rb_sim_content`, `rb_bin_content_gen`, `zone/systems/{spawner,vendors}.rs` | P7, P15 | sonnet / medium |
+| **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town (done; the spot spawner of §13.2 came after it) | `content/{zones,spots,xp_scale,vendors,chapters,flags}.json`, `rb_sim_content`, `rb_bin_content_gen`, `zone/systems/{spawner,vendors}.rs` | P7, P15 | sonnet / medium |
 | **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
 | **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
 | **P21** | Mail and marketplace: sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |

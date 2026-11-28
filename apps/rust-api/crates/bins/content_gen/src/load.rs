@@ -311,6 +311,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             progression: single(root, SINGLES[3], e),
             board: single(root, SINGLES[4], e),
             vendors: single(root, SINGLES[5], e),
+            spot_rules: single(root, SINGLES[7], e),
         };
         let xp_bands: Vec<XpBand> = single(root, SINGLES[6], e);
         set_local_scope(Vec::new());
@@ -369,7 +370,7 @@ fn stray_text_files(root: &Path, errs: &mut Vec<String>) {
 }
 
 /// The files that are one block each, not rows (in `ContentDb` field order).
-const SINGLES: [&str; 7] = [
+const SINGLES: [&str; 8] = [
     "clusters",
     "item_rules",
     "monster_rules",
@@ -377,6 +378,7 @@ const SINGLES: [&str; 7] = [
     "board",
     "vendors",
     "xp_scale",
+    "spot_rules",
 ];
 
 /// A file or folder in `content/` that no table reads is an error, so a misspelt table name

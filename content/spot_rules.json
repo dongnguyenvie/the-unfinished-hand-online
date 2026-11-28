@@ -1,0 +1,16 @@
+{
+  "active_radius": 60,
+  "despawn_radius": 82,
+  "party_margin": 12,
+  "party_step": 0.5,
+  "party_max": 3,
+  "channel_cap": 320,
+  "elite_chance": 0.05,
+  "elite_night_bonus": 0.08,
+  "champion_chance": 0.015,
+  "champion_size": 3,
+  "elite_min_level": 2,
+  "pack_spread": 2.5,
+  "spawn_clearance": 7,
+  "ambient_margin": 10
+}

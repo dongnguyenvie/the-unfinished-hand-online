@@ -14,6 +14,7 @@ pub mod respawn;
 pub mod skills;
 pub mod spawner;
 pub mod specials;
+pub mod spots;
 pub mod stakes;
 pub mod status;
 pub mod trade;

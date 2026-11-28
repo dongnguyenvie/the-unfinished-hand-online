@@ -168,6 +168,45 @@ impl VendorRules {
     }
 }
 
+/// Rows of `spots.json` a zone may place (the sim keeps one fixed state per spot).
+pub const MAX_ZONE_SPOTS: usize = 8;
+/// Packs a spot may keep when contested: `packs × spot_rules.party_max`.
+pub const MAX_SPOT_PACKS: usize = 24;
+/// Monsters in one spot pack.
+pub const MAX_SPOT_PACK_SIZE: usize = 8;
+
+/// `spot_rules.json` (mmo.md §13.2): how the sim fills the training spots of every zone.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SpotRules {
+    /// Packs are filled while an avatar is this close to a spot's centre.
+    pub active_radius: f32,
+    /// Idle spot monsters are removed once no avatar is this close to the centre.
+    pub despawn_radius: f32,
+    /// Avatars this close to the circle's edge count as hunting there (party scaling).
+    pub party_margin: f32,
+    /// Extra share of `packs` per party past the first.
+    pub party_step: f32,
+    /// The most `packs` is multiplied by.
+    pub party_max: f32,
+    /// Live spot monsters in one zone instance (a channel), over all its spots.
+    pub channel_cap: u16,
+    /// Chance that a new pack is led by an elite, and what full night adds to it.
+    pub elite_chance: f32,
+    pub elite_night_bonus: f32,
+    /// Chance that a new pack is a champion pack: `champion_size` elites sharing their affixes.
+    pub champion_chance: f32,
+    pub champion_size: u8,
+    /// Packs below this level are never promoted to elites.
+    pub elite_min_level: u8,
+    /// How far from its anchor a pack member may appear.
+    pub pack_spread: f32,
+    /// A pack tries to appear at least this far from every avatar.
+    pub spawn_clearance: f32,
+    /// The ambient spawner keeps this far outside every spot circle, so a spot keeps its levels.
+    pub ambient_margin: f32,
+}
+
 /// Where an area is. The world is generated from the server seed, so most areas are placed
 /// relative to a generated site; hand-made ones are fixed.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]

@@ -85,15 +85,15 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 ## Tables
 
-| Group      | Tables                                                                                                                                                                      |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                         |
-| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `materials`, `item_rules` (rarities, tiers, rare names)                                                                      |
-| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                               |
-| World      | `site_kinds`, `zones`, `areas`, `spots`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
-| Story      | `quests`, `dialogue`                                                                                                                                                        |
-| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                     |
-| Endgame    | `mastery_boards`, `mastery_nodes`                                                                                                                                           |
+| Group      | Tables                                                                                                                                                                                    |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                                       |
+| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `materials`, `item_rules` (rarities, tiers, rare names)                                                                                    |
+| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                             |
+| World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
+| Story      | `quests`, `dialogue`                                                                                                                                                                      |
+| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                   |
+| Endgame    | `mastery_boards`, `mastery_nodes`                                                                                                                                                         |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -110,7 +110,17 @@ multiplier on a monster's kill xp by its level, linear inside a row. It is the k
 A training spot is `{ id, zone, level: [lo, hi], at: [x, z], r, pack: [{monster, rank?, weight}], pack_size:
 [min, max], packs, respawn_s, night? }` (mmo.md §13.2). `at` is in world coordinates, like areas; the circle lies in
 its zone's square, the levels in the zone band, `respawn_s` is 20–40, and every placed zone has 4–8 spots that cover
-its band without the `night` ones.
+its band without the `night` ones. Pack members are `normal` or `elite` (not `boss`), a pack has at most 8 monsters,
+and `packs × spot_rules.party_max` is at most 24.
+
+`spot_rules.json` is how the sim fills every spot (mmo.md §13.2): `{ active_radius, despawn_radius, party_margin,
+party_step, party_max, channel_cap, elite_chance, elite_night_bonus, champion_chance, champion_size, elite_min_level,
+pack_spread, spawn_clearance, ambient_margin }`. A spot is filled while an avatar is within `active_radius` of its
+centre and idle packs are removed past `despawn_radius`. With `n` parties within `party_margin` of the circle it keeps
+`packs × min(1 + party_step·(n−1), party_max)` packs; all spots of one zone instance hold at most `channel_cap`
+monsters. A new pack of level `elite_min_level` or more is a champion pack with `champion_chance` (`champion_size`
+elites of one kind and the same affixes), else has an elite leader with `elite_chance + elite_night_bonus·night`. A
+change to the elite or champion chances moves the numbers of `pace.rs`.
 
 `vendors.json` is `{ buy_markup, smith: {size, slots}, alchemist: {size, slots}, tiers: [{tier, max_ilvl, rarity:
 [common, magic, rare], bases}], gamble: {base, per_level}, tonic_seconds_per_gold, refill_per_charge,
