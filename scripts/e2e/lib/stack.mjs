@@ -1,0 +1,233 @@
+// The local online stack for `pnpm e2e` (docs/debug-kit.md): throwaway Postgres and Redis containers, the API and
+// the game server built WITH the `debug-tools` feature and started with DEBUG_TOOLS=1, and vite with
+// VITE_DEBUG_TOOLS=1. Every port is free-picked, every name carries the run id, so it never collides with a
+// developer's own stack or another run. `stop()` always runs (the runner calls it from `finally` and on signals).
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createWriteStream, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import net from 'node:net';
+import { join, resolve } from 'node:path';
+
+export const ROOT = resolve(import.meta.dirname, '..', '..', '..');
+const RUST = join(ROOT, 'apps/rust-api');
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A free TCP port on 127.0.0.1. */
+export function freePort() {
+  return new Promise((res, rej) => {
+    const s = net.createServer();
+    s.once('error', rej);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => res(port));
+    });
+  });
+}
+
+/** `KEY=VALUE` lines of a dotenv file (quotes stripped), the way `set -a; . ./.env.example` reads the dev defaults. */
+function readEnvFile(path) {
+  const out = {};
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    const m = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line.trim());
+    if (!m) continue;
+    let v = m[2];
+    if (/^".*"$/.test(v) || /^'.*'$/.test(v)) v = v.slice(1, -1);
+    out[m[1]] = v;
+  }
+  return out;
+}
+
+function sh(cmd, args, opts = {}) {
+  return spawnSync(cmd, args, { encoding: 'utf8', ...opts });
+}
+
+export async function waitFor(what, probe, { timeoutMs = 120_000, everyMs = 500, dead } = {}) {
+  const t0 = Date.now();
+  let last;
+  while (Date.now() - t0 < timeoutMs) {
+    const gone = dead?.();
+    if (gone) throw new Error(`${gone} exited while waiting for ${what}`);
+    try {
+      const v = await probe();
+      if (v) return v;
+    } catch (e) {
+      last = e;
+    }
+    await sleep(everyMs);
+  }
+  throw new Error(`timed out after ${timeoutMs} ms waiting for ${what}${last ? `: ${last.message ?? last}` : ''}`);
+}
+
+export class Stack {
+  /**
+   * @param {{ runId: string, logDir: string, log: (m: string) => void, profile?: string, reuseBuild?: boolean }} o
+   */
+  constructor(o) {
+    this.o = o;
+    this.procs = [];
+    this.containers = [];
+    this.stopped = false;
+  }
+
+  async start() {
+    const { runId, logDir, log } = this.o;
+    mkdirSync(logDir, { recursive: true });
+    if (!existsSync(join(ROOT, 'content/gen/content.bin')) || !existsSync(join(ROOT, 'packages/contract/src/gen'))) {
+      throw new Error('content/gen and packages/contract/src/gen are missing: run `pnpm generate` once first');
+    }
+    const [pg, redis, api, game, admin, web] = await Promise.all([1, 2, 3, 4, 5, 6].map(() => freePort()));
+    this.ports = { pg, redis, api, game, admin, web };
+    const origin = `http://localhost:${web}`;
+    this.apiUrl = `http://127.0.0.1:${api}`;
+    this.apiBase = `${this.apiUrl}/v1`;
+    this.webUrl = origin;
+    const dbUrl = `postgresql://postgres:postgres@127.0.0.1:${pg}/postgres?sslmode=disable`;
+    const redisUrl = `redis://127.0.0.1:${redis}/0`;
+
+    const base = readEnvFile(join(RUST, '.env.example'));
+    this.env = {
+      ...process.env,
+      ...base,
+      DATABASE_URL: dbUrl,
+      REDIS_URL: redisUrl,
+      CACHE_DRIVER: 'redis',
+      PUBSUB_DRIVER: 'redis',
+      QUEUE_DRIVER: 'redis',
+      // The code is read from the cache by /debug/otp, so no worker and no inbox are needed.
+      AUTH_OTP_SECRET: randomBytes(32).toString('hex'),
+      AUTH_EMAIL_BYPASS: 'false',
+      ADMIN_EMAIL: 'e2e-admin@example.test',
+      ADMIN_PASSWORD: randomBytes(12).toString('hex'),
+      APP_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+      PORT: String(api),
+      PUBLIC_API_URL: this.apiUrl,
+      PUBLIC_WEB_URL: origin,
+      CORS_ALLOWED_ORIGINS: origin,
+      GAME_BIND: `127.0.0.1:${game}`,
+      GAME_ADMIN_BIND: `127.0.0.1:${admin}`,
+      GAME_PUBLIC_URL: `ws://127.0.0.1:${game}/play`,
+      GAME_ALLOWED_ORIGINS: origin,
+      GAME_ZONES: '1',
+      GAME_DIRECTORY: 'redis',
+      GAME_CONTENT_PATH: join(ROOT, 'content/gen/content.bin'),
+      DEBUG_TOOLS: '1',
+      APP_ENV: 'development',
+      NODE_ENV: 'development',
+      LOG_LEVEL: 'info',
+    };
+
+    // Containers.
+    this.containerNames = [`${runId}-pg`, `${runId}-redis`];
+    log(`containers ${this.containerNames.join(', ')} on ports ${pg}, ${redis}`);
+    const up = (name, port, inner, image, extra = []) => {
+      const r = sh('docker', ['run', '-d', '--name', name, '-p', `127.0.0.1:${port}:${inner}`, ...extra, image]);
+      if (r.status !== 0) throw new Error(`docker run ${image} failed: ${r.stderr || r.stdout}`);
+      this.containers.push(name);
+    };
+    up(this.containerNames[0], pg, 5432, 'postgres:16-alpine', ['-e', 'POSTGRES_PASSWORD=postgres']);
+    up(this.containerNames[1], redis, 6379, 'redis:7-alpine');
+    await waitFor('postgres', () => sh('docker', ['exec', this.containerNames[0], 'pg_isready', '-U', 'postgres']).status === 0, {
+      timeoutMs: 60_000,
+    });
+    await waitFor('redis', () => sh('docker', ['exec', this.containerNames[1], 'redis-cli', 'ping']).stdout.includes('PONG'), {
+      timeoutMs: 30_000,
+    });
+    await sleep(1500); // pg_isready answers before the init restart ends
+
+    // Builds: the API and the game server with the kit, plus the CLI for migrations and the seed.
+    if (!this.o.reuseBuild) {
+      log('cargo build (api and game with debug-tools; the first build is slow)');
+      this.runLogged(
+        'cargo',
+        ['build', '-p', 'rb_bin_api', '-p', 'rb_bin_game', '-p', 'rb_bin_cli', '--features', 'rb_bin_api/debug-tools,rb_bin_game/debug-tools'],
+        { cwd: RUST },
+        'build',
+      );
+    }
+    const bin = (n) => join(RUST, 'target/debug', n);
+    for (const n of ['rb_bin_api', 'rb_bin_game', 'rb_bin_cli']) {
+      if (!existsSync(bin(n))) throw new Error(`${bin(n)} is missing`);
+    }
+    log('migrate and seed');
+    this.runLogged(bin('rb_bin_cli'), ['migrate', 'up'], { cwd: RUST }, 'migrate');
+    this.runLogged(bin('rb_bin_cli'), ['seed'], { cwd: RUST }, 'seed');
+
+    this.spawnLogged('api', bin('rb_bin_api'), [], { cwd: RUST });
+    await waitFor('the API (/healthz)', async () => (await fetch(`${this.apiUrl}/healthz`)).ok, { timeoutMs: 60_000, dead: () => this.dead() });
+    const ping = await fetch(`${this.apiUrl}/debug/ping`);
+    if (!ping.ok) throw new Error(`/debug/ping answered ${ping.status}: the API was not built with debug-tools`);
+    this.spawnLogged('game', bin('rb_bin_game'), [], { cwd: RUST });
+    await waitFor('the game server', () => this.tcpOpen(game), { timeoutMs: 60_000, dead: () => this.dead() });
+
+    // vite with the flag. `--host 127.0.0.1` keeps it local.
+    this.spawnLogged('web', 'pnpm', ['--filter', 'web', 'exec', 'vite', '--port', String(web), '--strictPort', '--host', 'localhost'], {
+      cwd: ROOT,
+      env: { ...this.env, VITE_DEBUG_TOOLS: '1' },
+    });
+    await waitFor('vite', async () => (await fetch(origin)).ok, { timeoutMs: 90_000, dead: () => this.dead() });
+    log(`stack up: web ${origin}, api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
+  }
+
+  /** The name of a service that has exited, for `waitFor`. */
+  dead() {
+    const e = this.procs.find((x) => x.exited !== null);
+    return e ? `${e.name} (${e.exited}): ${this.logTail(e.name, 6).replace(/\x1b\[[0-9;]*m/g, '')}` : '';
+  }
+
+  tcpOpen(port) {
+    return new Promise((res) => {
+      const s = net.connect(port, '127.0.0.1');
+      s.once('connect', () => (s.destroy(), res(true)));
+      s.once('error', () => res(false));
+    });
+  }
+
+  /** The URL a page opens: the MMO shell, this run's API, English. */
+  pageUrl(extra = '') {
+    return `${this.webUrl}/?mmo&api=${encodeURIComponent(this.apiBase)}${extra}`;
+  }
+
+  runLogged(cmd, args, opts, name) {
+    const out = join(this.o.logDir, `${name}.log`);
+    const r = spawnSync(cmd, args, { env: this.env, ...opts, encoding: 'utf8', maxBuffer: 1 << 28 });
+    const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    createWriteStream(out).end(text);
+    if (r.status !== 0) throw new Error(`${name} failed (exit ${r.status}); log: ${out}\n${text.split('\n').slice(-25).join('\n')}`);
+  }
+
+  spawnLogged(name, cmd, args, opts) {
+    const out = createWriteStream(join(this.o.logDir, `${name}.log`));
+    const p = spawn(cmd, args, { env: this.env, ...opts, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    p.stdout.pipe(out);
+    p.stderr.pipe(out);
+    const entry = { name, p, exited: null };
+    p.once('exit', (code, sig) => {
+      entry.exited = code ?? sig;
+      if (!this.stopped) this.o.log(`WARNING: ${name} exited (${entry.exited}); see ${name}.log`);
+    });
+    this.procs.push(entry);
+  }
+
+  /** The tail of a service log, for the report when a flow fails. */
+  logTail(name, lines = 40) {
+    try {
+      return readFileSync(join(this.o.logDir, `${name}.log`), 'utf8').split('\n').slice(-lines).join('\n');
+    } catch {
+      return '';
+    }
+  }
+
+  stop() {
+    if (this.stopped) return;
+    this.stopped = true;
+    for (const { p } of this.procs.reverse()) {
+      try {
+        process.kill(-p.pid, 'SIGTERM');
+      } catch {
+        /* gone */
+      }
+    }
+    for (const c of this.containers) sh('docker', ['rm', '-f', '-v', c]);
+  }
+}

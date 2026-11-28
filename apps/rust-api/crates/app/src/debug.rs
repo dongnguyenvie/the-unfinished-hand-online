@@ -215,7 +215,10 @@ async fn otp(State(kit): State<Shared>, Query(q): Query<EmailQuery>) -> Out {
 /// The live characters of an account.
 async fn characters(State(kit): State<Shared>, Query(q): Query<EmailQuery>) -> Out {
     let rows = sqlx::query(
-        "SELECT c.id, c.name, c.class, c.level, c.zone_key, c.world_tier, c.realm \
+        "SELECT c.id, c.name, c.class, c.level, c.xp, c.gold, c.zone_key, c.world_tier, c.realm, \
+                (SELECT coalesce(json_agg(json_build_object('quest', q.quest, 'state', q.state, 'stage', q.stage) ORDER BY q.quest), '[]'::json) \
+                   FROM character_quests q WHERE q.character_id = c.id)::text AS quests, \
+                (SELECT count(*) FROM items i WHERE i.owner_kind = 0 AND i.owner_id = c.id) AS items \
          FROM characters c JOIN users u ON u.id = c.user_id \
          WHERE lower(u.email) = lower($1) AND c.deleted_at IS NULL ORDER BY c.created_at",
     )
@@ -231,6 +234,10 @@ async fn characters(State(kit): State<Shared>, Query(q): Query<EmailQuery>) -> O
                 "name": r.get::<String, _>("name"),
                 "class": r.get::<String, _>("class"),
                 "level": r.get::<i16, _>("level"),
+                "xp": r.get::<i64, _>("xp"),
+                "gold": r.get::<i64, _>("gold"),
+                "quests": serde_json::from_str::<Value>(&r.get::<String, _>("quests")).unwrap_or(Value::Null),
+                "items": r.get::<i64, _>("items"),
                 "zoneKey": r.get::<String, _>("zone_key"),
                 "worldTier": r.get::<i16, _>("world_tier"),
                 "realm": r.get::<i16, _>("realm"),

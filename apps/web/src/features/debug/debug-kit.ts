@@ -55,6 +55,10 @@ export interface DebugApi {
   screenshot(): string;
   /** Shows or hides the F9 overlay. */
   overlay(on?: boolean): boolean;
+  /** A raw zone action on the wire (`{kind:'market', ...}`): what a panel button sends. */
+  send(action: unknown): boolean;
+  /** The page's own stores (`economy.list(bag)`, `economy.buy(listing)`, `social`, `endgame`), for flows. */
+  stores(): { economy: Economy | null; social: Social | null; endgame: Endgame | null };
 }
 
 declare global {
@@ -76,7 +80,8 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
     if (typeof who === 'number') return list.find((e) => e.slot === who) ?? null;
     const me = h.where();
     const text = who.toLowerCase();
-    const pool = text === 'nearest' ? list : list.filter((e) => e.name.toLowerCase().includes(text));
+    const pool =
+      text === 'nearest' ? list : list.filter((e) => e.name.toLowerCase().includes(text) || e.key.toLowerCase() === text);
     pool.sort((a, b) => dist2(a, me) - dist2(b, me));
     return pool[0] ?? null;
   };
@@ -157,6 +162,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
         riftLevel: end.riftLevel.value,
         riftPercent: end.riftPercent.value,
         riftSeconds: end.riftSeconds.value,
+        bossWarning: end.bossWarning.value !== null,
       },
       probe: hooks()?.probe() ?? null,
     };
@@ -266,6 +272,13 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return canvas?.toDataURL('image/png') ?? '';
     },
     overlay: (on) => setOverlay(ctx, on),
+    send: (action) => {
+      const h = hooks();
+      if (!h) return false;
+      h.send(action as Parameters<typeof h.send>[0]);
+      return true;
+    },
+    stores: () => ({ economy: ctx.economy(), social: ctx.social(), endgame: ctx.endgame() }),
   };
   window.__debug = api;
   window.addEventListener('keydown', onF9);

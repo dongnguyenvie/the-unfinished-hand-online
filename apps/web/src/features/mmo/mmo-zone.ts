@@ -213,6 +213,8 @@ export interface DebugEntity {
   name: string;
   /** NPC def id, or -1. */
   def: number;
+  /** NPC content key (`bram`), or ''. NPCs carry no wire name. */
+  key: string;
   /** NPC role, or -1. */
   role: number;
   x: number;
@@ -971,6 +973,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           kind: e.kind,
           name: slotNames[sl] ?? '',
           def,
+          key: def >= 0 ? (content.NPC_KEYS[def] ?? '') : '',
           role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
           x: e.x,
           z: e.z,

@@ -148,6 +148,9 @@ pub struct Transit {
 pub struct ZonesState {
     per: Vec<Transit>,
     outs: Vec<TransferOut>,
+    /// Debug-kit transfers raised between two steps: `run` clears `outs` first, so they wait here for it.
+    #[cfg(feature = "debug-tools")]
+    pending: Vec<TransferOut>,
 }
 
 impl ZonesState {
@@ -155,6 +158,8 @@ impl ZonesState {
         Self {
             per: vec![Transit::default(); avatars],
             outs: Vec::with_capacity(avatars),
+            #[cfg(feature = "debug-tools")]
+            pending: Vec::with_capacity(avatars),
         }
     }
 }
@@ -268,6 +273,11 @@ pub(crate) fn request_event(
 /// Gates, doors, exits and jumps, after movement.
 pub fn run(w: &mut ZoneWorld) {
     w.zones.outs.clear();
+    #[cfg(feature = "debug-tools")]
+    {
+        let waiting = &mut w.zones.pending;
+        w.zones.outs.append(waiting);
+    }
     // No door, gate or waystone leaves an arena match (§15.8): it ends first.
     if w.cfg.arena {
         return;
@@ -457,7 +467,7 @@ pub(crate) fn debug_enter_dungeon(w: &mut ZoneWorld, a: usize) -> bool {
     let Some((site, theme)) = best else {
         return false;
     };
-    leave(
+    debug_leave(
         w,
         a,
         ZoneTarget::Dungeon {
@@ -574,6 +584,15 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: usize, target: ZoneTarget, entry: Zone
             .at(mv.x, mv.z)
             .value(u32::from(target.kind())),
     );
+}
+
+/// [`leave`] for a debug op, which runs between two steps: the transfer is held for the next `run`.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_leave(w: &mut ZoneWorld, a: usize, target: ZoneTarget, entry: ZoneEntry) {
+    leave(w, a, target, entry);
+    if let Some(out) = w.zones.outs.pop() {
+        w.zones.pending.push(out);
+    }
 }
 
 /// No walking, no target, no casts; monsters cannot hurt it (§7.2).

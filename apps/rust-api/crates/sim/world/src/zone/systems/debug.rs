@@ -260,7 +260,7 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             } else {
                 zones::ZoneEntry::Waystone
             };
-            zones::leave(w, a, zones::ZoneTarget::Overworld { zx, zz }, entry);
+            zones::debug_leave(w, a, zones::ZoneTarget::Overworld { zx, zz }, entry);
             DebugOutcome::Done
         }
         DebugOp::Dungeon => {
@@ -277,7 +277,7 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             if w.avatars.life[a].dead || zones::leaving(w, a) {
                 return DebugOutcome::Refused("dead or leaving");
             }
-            zones::leave(
+            zones::debug_leave(
                 w,
                 a,
                 zones::ZoneTarget::Exit,
