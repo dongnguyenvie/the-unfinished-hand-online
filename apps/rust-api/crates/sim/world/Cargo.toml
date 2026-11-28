@@ -8,6 +8,7 @@ publish = false
 workspace = true
 
 [dependencies]
+rb_sim_content = { path = "../content" }
 rb_sim_contract = { path = "../contract" }
 rb_sim_math = { path = "../math" }
 rb_sim_rng = { path = "../rng" }

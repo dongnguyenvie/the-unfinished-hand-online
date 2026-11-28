@@ -76,5 +76,197 @@
   },
   {
     "id": "hold"
+  },
+  {
+    "id": "radius"
+  },
+  {
+    "id": "pull"
+  },
+  {
+    "id": "genPerHit"
+  },
+  {
+    "id": "cooldown"
+  },
+  {
+    "id": "duration"
+  },
+  {
+    "id": "potency"
+  },
+  {
+    "id": "pct"
+  },
+  {
+    "id": "distance"
+  },
+  {
+    "id": "width"
+  },
+  {
+    "id": "invuln"
+  },
+  {
+    "id": "delay"
+  },
+  {
+    "id": "zoneDur"
+  },
+  {
+    "id": "zoneSlow"
+  },
+  {
+    "id": "echo"
+  },
+  {
+    "id": "count"
+  },
+  {
+    "id": "scatter"
+  },
+  {
+    "id": "stagger"
+  },
+  {
+    "id": "spread"
+  },
+  {
+    "id": "pierce"
+  },
+  {
+    "id": "chain"
+  },
+  {
+    "id": "chill"
+  },
+  {
+    "id": "moreVsCC"
+  },
+  {
+    "id": "explode"
+  },
+  {
+    "id": "explodeCoef"
+  },
+  {
+    "id": "burn"
+  },
+  {
+    "id": "burnDur"
+  },
+  {
+    "id": "moreVsChilled"
+  },
+  {
+    "id": "freezeChilled"
+  },
+  {
+    "id": "jumps"
+  },
+  {
+    "id": "jumpRange"
+  },
+  {
+    "id": "falloff"
+  },
+  {
+    "id": "freeze"
+  },
+  {
+    "id": "barrierPct"
+  },
+  {
+    "id": "barrierDur"
+  },
+  {
+    "id": "zoneCoef"
+  },
+  {
+    "id": "follow"
+  },
+  {
+    "id": "more"
+  },
+  {
+    "id": "crit"
+  },
+  {
+    "id": "poison"
+  },
+  {
+    "id": "poisonDur"
+  },
+  {
+    "id": "lunge"
+  },
+  {
+    "id": "slow"
+  },
+  {
+    "id": "slowDur"
+  },
+  {
+    "id": "moreVsVulnerable"
+  },
+  {
+    "id": "hasteSelf"
+  },
+  {
+    "id": "hasteDur"
+  },
+  {
+    "id": "arm"
+  },
+  {
+    "id": "volley"
+  },
+  {
+    "id": "laser"
+  },
+  {
+    "id": "shock"
+  },
+  {
+    "id": "length"
+  },
+  {
+    "id": "ticks"
+  },
+  {
+    "id": "gap"
+  },
+  {
+    "id": "heads"
+  },
+  {
+    "id": "orbital"
+  },
+  {
+    "id": "zoneFire"
+  },
+  {
+    "id": "arcs"
+  },
+  {
+    "id": "hex"
+  },
+  {
+    "id": "glitch"
+  },
+  {
+    "id": "pillar"
+  },
+  {
+    "id": "drones"
+  },
+  {
+    "id": "sigil"
+  },
+  {
+    "id": "implode"
+  },
+  {
+    "id": "implodeCoef"
   }
 ]

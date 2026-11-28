@@ -8,6 +8,7 @@ mod arena;
 mod checkpoint;
 mod config;
 mod hash;
+pub mod rpg;
 mod state;
 mod systems;
 mod world;

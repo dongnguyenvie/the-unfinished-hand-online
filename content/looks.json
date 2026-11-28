@@ -18,5 +18,60 @@
     "id": "hair_straw",
     "kind": "hair",
     "rgb": [214, 188, 120]
+  },
+  {
+    "id": "tunic_vermilion",
+    "kind": "tunic",
+    "rgb": [214, 70, 52]
+  },
+  {
+    "id": "tunic_moss",
+    "kind": "tunic",
+    "rgb": [94, 140, 78]
+  },
+  {
+    "id": "tunic_ochre",
+    "kind": "tunic",
+    "rgb": [196, 148, 52]
+  },
+  {
+    "id": "tunic_plum",
+    "kind": "tunic",
+    "rgb": [136, 84, 120]
+  },
+  {
+    "id": "tunic_teal",
+    "kind": "tunic",
+    "rgb": [70, 150, 150]
+  },
+  {
+    "id": "tunic_charcoal",
+    "kind": "tunic",
+    "rgb": [74, 77, 94]
+  },
+  {
+    "id": "hair_umber",
+    "kind": "hair",
+    "rgb": [122, 62, 44]
+  },
+  {
+    "id": "hair_wheat",
+    "kind": "hair",
+    "rgb": [226, 188, 130]
+  },
+  {
+    "id": "hair_auburn",
+    "kind": "hair",
+    "rgb": [168, 76, 46]
+  },
+  {
+    "id": "hair_silver",
+    "kind": "hair",
+    "rgb": [196, 196, 204]
+  },
+  {
+    "id": "hair_honey",
+    "kind": "hair",
+    "rgb": [214, 154, 70]
   }
 ]

@@ -20,6 +20,23 @@
   `props`) so `zone_chunk(cx, cz)` allocates nothing per call without `unsafe`. `@repo/sim-wasm` wraps it with
   `createZoneChunks`, `createDungeonChunks` and `createZoneChunkOut`.
 
+## MMO phase P3: rules port (`rb_sim_world::rpg`)
+
+- **Fixed-size, heap-free rule types.** `ItemInstance`, `Tree`, `TreeAllocation`, `Build`, `CompiledParams`,
+  `DropList`, `SalvageYield` and `DamageStatList` hold inline arrays (`Copy`, no `usize`/`isize` fields, no `HashMap`).
+  Every rule entry point (`derive`, `resolve_hit`, `generate_item`, `roll_drops`, `equip_from_bag`, `unequip`,
+  `sort_bag`, `build_tree`, `can_allocate`, `can_refund`, `compile_build`) runs with zero heap allocations so P5's
+  `ZoneWorld` can recompile dirty builds and roll loot inside `apply`/`tick`.
+- **Attributes, quality and greater affixes.** Allocated stat points (`Attributes`, 5 per level above 1, §13.3) feed
+  `Totals` as synthetic `add` modifiers in `gather_effects`, leaving `derive` unchanged. Affix and aspect rolls are
+  quantized to `u16` (`0..=65535`); World Tier III drops `ItemQuality::Sacred` (+5 ilvl, 15 % per-affix greater-affix
+  chance, aspects × 2) and World Tier IV drops `ItemQuality::Ancestral` (+10 ilvl, 25 % greater-affix chance, uniques
+  × 2), where a greater affix multiplies the rolled value by `1.5×` before whole-number rounding (§13.4, §14.1).
+- **Reference parity fixes.** `mmo.md` §13.4 now states the exact reference smart-loot numbers (`0.85` class pass in
+  `loot.ts` × `0.75` usable-base roll in `items.ts` ≈ 64 %). `content/classes.json` dropped the leftover P1 sample
+  `"bar": ["strike", "bash", "cleave"]` on `warden` (which put an unlearned skill on a level-1 Warden's bar) to match
+  `warden.ts`, where only `cyborg` overrides `bar`.
+
 ## MMO phase P1: content format and compiler
 
 - **One serde type set, two forms.** `rb_sim_content` types read JSON (string keys, through the `author` resolver
