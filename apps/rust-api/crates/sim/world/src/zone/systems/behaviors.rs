@@ -16,7 +16,7 @@ use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::skills::{
     CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, dir_from_yaw, foe, ticks,
 };
-use crate::zone::systems::{combat, monster_ref_live, pvp, status};
+use crate::zone::systems::{combat, monster_ref_live, pets, pvp, status};
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{MAX_MONSTERS, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld};
 
@@ -28,8 +28,12 @@ const SHOT_STEP: f32 = 1.0;
 const SHOT_RADIUS: f32 = 0.45;
 /// Monsters one missile can reach in one tick.
 const SHOT_CONTACTS: usize = 48;
+/// Words of a shot's companion bitset: every pet slot of a full zone.
+const PET_WORDS: usize = crate::zone::world::MAX_AVATARS * pets::PET_SLOTS / 64;
 /// A missile contact that is an avatar slot, not a monster (monster slots stay below it).
 const AVATAR_CONTACT: u16 = 0x8000;
+/// A shot contact on an enemy tamer companion: `PET_CONTACT | pet slot` (PvP).
+const PET_CONTACT: u16 = 0x4000;
 /// How far a missile's chain jumps (`chain` upgrades).
 const SHOT_CHAIN_RANGE: f32 = 6.0;
 /// A chain with no target under the cursor takes the nearest foe this close to it.
@@ -235,6 +239,8 @@ pub struct Shot {
     hit: MonsterSet,
     /// Avatars it already hit (PvP, P27), by slot bit.
     hit_av: u128,
+    /// Enemy companions it already hit (PvP), by pet slot bit.
+    hit_pet: [u64; PET_WORDS],
     pub(crate) ctx: CastCtx,
 }
 
@@ -451,6 +457,32 @@ fn hit_around(
             hit_player(w, ctx, b, coef, mult);
         }
     }
+    for p in 0..w.pets.list.len() {
+        if pet_near(w, ctx.owner as usize, p, x, z, r) {
+            hit_pet(w, ctx, p, coef, mult);
+        }
+    }
+}
+
+/// Companion `p` of another avatar is within `r` of `(x, z)` (PvP: the owner's rules decide
+/// in [`pets::hit_by_avatar`]).
+fn pet_near(w: &ZoneWorld, a: usize, p: usize, x: f32, z: f32, r: f32) -> bool {
+    let pet = &w.pets.list[p];
+    if !pet.live() || pet.owner as usize == a {
+        return false;
+    }
+    let reach = r + pet.radius;
+    len2(pet.x - x, pet.z - z) < reach * reach
+}
+
+/// One hit of a cast on another avatar's companion (PvP): damage only.
+fn hit_pet(w: &mut ZoneWorld, ctx: &CastCtx, p: usize, coef: ParamId, mult: f32) {
+    let a = ctx.owner as usize;
+    let Some(def) = w.db.skills.get(ctx.skill.index()) else {
+        return;
+    };
+    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
+    pets::hit_by_avatar(w, a, p, base, def.element);
 }
 
 /// Avatar `b` is within `r` of `(x, z)` and avatar `a` may hurt it (PvP, P27).
@@ -575,7 +607,74 @@ pub(crate) fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
         Behavior::Trap => trap(w, ctx),
         Behavior::Mark => mark(w, ctx, def),
         Behavior::Beam => beam(w, ctx),
+        Behavior::Summon => summon(w, ctx, def),
+        Behavior::Command => command(w, ctx),
+        Behavior::Rally => rally(w, ctx),
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The tamer's companion behaviours (`pets`, `docs/content/variety.md`)
+
+/// `summon`: sketch `count` of the skill's `pet`.
+fn summon(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
+    if let Some(kind) = def.pet {
+        let n = count_of(ctx, w.skills.keys.count, 1.0);
+        pets::summon(w, ctx.owner as usize, kind, n);
+    }
+}
+
+/// `command`: `order` 0 sends the companions at the cast's target (faster for `duration` by
+/// `potency`, the target Vulnerable for `vuln` seconds), 1 calls them back to guard. `pct`
+/// mends them, `barrierPct` shields them for `barrierDur`.
+fn command(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let a = ctx.owner as usize;
+    let k = w.skills.keys;
+    let order = if ctx.val(k.order) >= 0.5 {
+        pets::PetOrder::Heel
+    } else {
+        pets::PetOrder::Attack
+    };
+    let target = ctx.aim.target.filter(|&t| monster_ref_live(w, t));
+    pets::order(w, a, order, target);
+    if order == pets::PetOrder::Attack {
+        pets::boost(w, a, 0.0, ctx.val(k.potency), ctx.val(k.duration), false);
+        let vuln = ctx.val(w.keys.p.vuln);
+        if let Some(t) = target
+            && vuln > 0.0
+        {
+            let id = w.keys.s.vulnerable;
+            status::apply_monster(w, t.slot as usize, id, vuln, 0.0, 1, Some(a as u16));
+        }
+    }
+    pets::mend_all(
+        w,
+        a,
+        ctx.val(k.pct),
+        ctx.val(k.barrier_pct),
+        ctx.val(k.barrier_dur),
+    );
+}
+
+/// `rally`: `revive` sketches the fallen at once, then every companion (with `solo`, only the
+/// first) gets `more` damage and `potency` attack speed for `duration`, `pct` mending and a
+/// `barrierPct` shield.
+fn rally(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let a = ctx.owner as usize;
+    let k = w.skills.keys;
+    if ctx.val(k.revive) > 0.0 {
+        pets::revive_all(w, a);
+    }
+    let solo = ctx.val(k.solo) > 0.0;
+    let more = ctx.val(w.keys.p.more);
+    pets::boost(w, a, more, ctx.val(k.potency), ctx.val(k.duration), solo);
+    pets::mend_all(
+        w,
+        a,
+        ctx.val(k.pct),
+        ctx.val(k.barrier_pct),
+        ctx.val(k.barrier_dur),
+    );
 }
 
 /// A whole number of at least one (`Math.max(1, Math.round(P.x ?? 1))`).
@@ -675,10 +774,43 @@ fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
             best_d = d;
         }
         let Some(b) = best else {
+            strike_pet(w, ctx, mult);
             return;
         };
         struck |= 1 << b;
         hit_player(w, ctx, b, k.coef, mult);
+    }
+}
+
+/// The closest enemy companion in a swing's arc, once its monsters and players ran out.
+fn strike_pet(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
+    let a = ctx.owner as usize;
+    let k = w.skills.keys;
+    let reach = ctx.or(w.keys.p.reach, 1.9);
+    let arc = ctx.or(k.arc, 0.3);
+    let mv = w.avatars.mv[a];
+    let aim = ctx.aim;
+    let mut best = None;
+    let mut best_d = f32::MAX;
+    for p in 0..w.pets.list.len() {
+        let pet = &w.pets.list[p];
+        if !pet.live() || pet.owner as usize == a {
+            continue;
+        }
+        let (dx, dz) = (pet.x - mv.x, pet.z - mv.z);
+        let d = sqrt(len2(dx, dz));
+        if d > reach + pet.radius
+            || (d > 0.6 && (dx * aim.dir_x + dz * aim.dir_z) / d < arc)
+            || d >= best_d
+            || !pvp::can_damage(w, a, pet.owner as usize)
+        {
+            continue;
+        }
+        best = Some(p);
+        best_d = d;
+    }
+    if let Some(p) = best {
+        hit_pet(w, ctx, p, k.coef, mult);
     }
 }
 
@@ -760,6 +892,7 @@ fn launch(
         plain: false,
         hit: MonsterSet::EMPTY,
         hit_av: 0,
+        hit_pet: [0; PET_WORDS],
         ctx: *ctx,
     };
     let s = &mut w.skills;
@@ -1491,7 +1624,49 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         contacts[i] = (t, AVATAR_CONTACT | b as u16);
         n = (n + 1).min(SHOT_CONTACTS);
     }
+    // Enemy companions (PvP): only when the owner may hurt their owner.
+    for q in 0..w.pets.list.len().min(PET_WORDS * 64) {
+        let pet = w.pets.list[q];
+        if !pet.live()
+            || usize::from(pet.owner) == owner
+            || shot.hit_pet[q / 64] & (1 << (q % 64)) != 0
+        {
+            continue;
+        }
+        let Some(t) = entry_time(from, to, (pet.x, pet.z), pet.radius + shot.radius) else {
+            continue;
+        };
+        if !pvp::can_damage(w, owner, usize::from(pet.owner)) {
+            continue;
+        }
+        let mut i = n.min(SHOT_CONTACTS - 1);
+        if n == SHOT_CONTACTS && contacts[i].0 <= t {
+            continue;
+        }
+        while i > 0 && contacts[i - 1].0 > t {
+            contacts[i] = contacts[i - 1];
+            i -= 1;
+        }
+        contacts[i] = (t, PET_CONTACT | q as u16);
+        n = (n + 1).min(SHOT_CONTACTS);
+    }
     for &(t, m) in &contacts[..n] {
+        if m & PET_CONTACT != 0 {
+            let q = usize::from(m & !PET_CONTACT);
+            if !w.pets.list[q].live() {
+                continue;
+            }
+            shot.hit_pet[q / 64] |= 1 << (q % 64);
+            shot.x = from.0 + (to.0 - from.0) * t;
+            shot.z = from.1 + (to.1 - from.1) * t;
+            hit_pet(w, &shot.ctx, q, w.skills.keys.coef, shot.mult);
+            let through = shot.pierce > 0;
+            shot.pierce -= 1;
+            if !through {
+                return false;
+            }
+            continue;
+        }
         if m & AVATAR_CONTACT != 0 {
             let b = usize::from(m & !AVATAR_CONTACT);
             if w.avatars.life[b].dead {

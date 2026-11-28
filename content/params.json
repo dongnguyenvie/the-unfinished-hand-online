@@ -268,5 +268,14 @@
   },
   {
     "id": "implodeCoef"
+  },
+  {
+    "id": "order"
+  },
+  {
+    "id": "solo"
+  },
+  {
+    "id": "revive"
   }
 ]

@@ -4,16 +4,19 @@
 //! Cooldowns and statuses are sent as the tick they end on, so they change only when something
 //! happens, not every tick. The quest log (P15) sends only the slots that changed. `PVP` (P30)
 //! is the avatar's PK state (§15), with its timers as end ticks too. `ENDGAME` (P25) is the world
-//! tier, the keystone and the rift of the instance (§14). Inventory comes with its phase.
+//! tier, the keystone and the rift of the instance (§14). `PETS` is the tamer's companions
+//! (`docs/content/variety.md`). Inventory comes with its phase.
 
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::endgame;
+use rb_sim_world::zone::systems::pets::PET_SLOTS;
 use rb_sim_world::zone::systems::pvp::{DuelPhase, PEACE_IDLE_S, PkMode};
 use rb_sim_world::zone::systems::quests::QUEST_SLOTS;
 use rb_sim_world::zone::systems::rift::{self, RiftPhase};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
+use crate::zone::entity::pet_wire;
 use crate::zone::{OWNER_STATE_MAX, avatar_wire};
 
 pub mod owner_sections {
@@ -26,7 +29,9 @@ pub mod owner_sections {
     pub const PVP: u8 = 1 << 4;
     /// World tiers, the keystone and the rift of the instance.
     pub const ENDGAME: u8 = 1 << 5;
-    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP | ENDGAME;
+    /// Tamer companions: the order, the slots and each roster entry.
+    pub const PETS: u8 = 1 << 6;
+    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP | ENDGAME | PETS;
 }
 
 pub const BAR_SLOTS: usize = 6;
@@ -52,6 +57,85 @@ pub const NO_DUEL: u16 = 0xFFFF;
 const ENDGAME_BYTES: usize = 10;
 /// `OwnerEndgame.rift_level` outside a rift.
 pub const NO_RIFT: u8 = 0xFF;
+/// `order u8 · slots u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick u32)`.
+const PETS_BYTES: usize = 2 + PET_SLOTS * 10;
+/// `OwnerPet.id` of a companion not in the world, `OwnerPet.pet` of an empty entry.
+pub const NO_PET: u16 = 0xFFFF;
+
+/// One roster entry of the own companions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerPet {
+    /// Its wire id while it is out, or [`NO_PET`].
+    pub id: u16,
+    /// The `pets.json` row, or [`NO_PET`] for an empty entry.
+    pub pet: u16,
+    /// Life × 255 (0: fallen).
+    pub hp: u8,
+    pub bond: u8,
+    /// The tick a fallen companion comes back on, 0 while it is out.
+    pub ready: u32,
+}
+
+impl Default for OwnerPet {
+    fn default() -> Self {
+        Self {
+            id: NO_PET,
+            pet: NO_PET,
+            hp: 0,
+            bond: 0,
+            ready: 0,
+        }
+    }
+}
+
+/// The own companions (`pets`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerPets {
+    /// `PetOrder` as a number.
+    pub order: u8,
+    /// Entries the build opens (0 for a class without companions).
+    pub slots: u8,
+    pub entries: [OwnerPet; PET_SLOTS],
+}
+
+impl OwnerPets {
+    fn fill(w: &ZoneWorld, slot: u16, tick: u32) -> Self {
+        let Some(o) = w.pet_owner(slot) else {
+            return Self::default();
+        };
+        let mut s = Self {
+            order: o.order as u8,
+            slots: w.pet_slots(slot) as u8,
+            ..Self::default()
+        };
+        for (i, (out, e)) in s.entries.iter_mut().zip(o.roster.iter()).enumerate() {
+            let Some(kind) = e.kind else {
+                continue;
+            };
+            let p = usize::from(slot) * PET_SLOTS + i;
+            let bond = o.bonds.get(kind.index()).map_or(1, |b| b.level);
+            *out = match w.pets().get(p).filter(|x| x.live()) {
+                Some(x) => OwnerPet {
+                    id: pet_wire(p as u16),
+                    pet: kind.0,
+                    hp: ((x.hp / x.max_hp.max(1.0)).clamp(0.0, 1.0) * 255.0)
+                        .round()
+                        .max(1.0) as u8,
+                    bond,
+                    ready: 0,
+                },
+                None => OwnerPet {
+                    id: NO_PET,
+                    pet: kind.0,
+                    hp: 0,
+                    bond,
+                    ready: tick + e.respawn,
+                },
+            };
+        }
+        s
+    }
+}
 
 /// `OwnerEndgame.rift_state`.
 pub mod rift_state {
@@ -277,6 +361,7 @@ pub struct OwnerState {
     pub quest_send: u32,
     pub pvp: OwnerPvp,
     pub endgame: OwnerEndgame,
+    pub pets: OwnerPets,
 }
 
 impl Default for OwnerState {
@@ -305,6 +390,7 @@ impl Default for OwnerState {
             quest_send: 0,
             pvp: OwnerPvp::default(),
             endgame: OwnerEndgame::default(),
+            pets: OwnerPets::default(),
         }
     }
 }
@@ -365,6 +451,7 @@ impl OwnerState {
         self.status_len = n as u8;
         self.pvp = OwnerPvp::fill(w, slot, tick, dt);
         self.endgame = OwnerEndgame::fill(w, slot);
+        self.pets = OwnerPets::fill(w, slot, tick);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -435,6 +522,9 @@ impl OwnerState {
         if self.endgame != old.endgame {
             m |= owner_sections::ENDGAME;
         }
+        if self.pets != old.pets {
+            m |= owner_sections::PETS;
+        }
         m
     }
 
@@ -459,6 +549,9 @@ impl OwnerState {
         }
         if sections & owner_sections::ENDGAME != 0 {
             need += ENDGAME_BYTES;
+        }
+        if sections & owner_sections::PETS != 0 {
+            need += PETS_BYTES;
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -543,6 +636,18 @@ impl OwnerState {
                 c.u8(v);
             }
             c.u32(e.rift_end);
+        }
+        if sections & owner_sections::PETS != 0 {
+            let p = &self.pets;
+            c.u8(p.order);
+            c.u8(p.slots);
+            for e in &p.entries {
+                c.u16(e.id);
+                c.u16(e.pet);
+                c.u8(e.hp);
+                c.u8(e.bond);
+                c.u32(e.ready);
+            }
         }
         Ok(c.at)
     }
@@ -650,6 +755,26 @@ impl OwnerState {
                 rift_percent: r.u8()?,
                 rift_end: r.u32()?,
             };
+        }
+        if sections & owner_sections::PETS != 0 {
+            let mut p = OwnerPets {
+                order: r.u8()?,
+                slots: r.u8()?,
+                ..OwnerPets::default()
+            };
+            if usize::from(p.slots) > PET_SLOTS {
+                return Err(DecodeError::BadValue);
+            }
+            for e in &mut p.entries {
+                *e = OwnerPet {
+                    id: r.u16()?,
+                    pet: r.u16()?,
+                    hp: r.u8()?,
+                    bond: r.u8()?,
+                    ready: r.u32()?,
+                };
+            }
+            s.pets = p;
         }
         if r.at != msg.len() {
             return Err(DecodeError::BadLength);

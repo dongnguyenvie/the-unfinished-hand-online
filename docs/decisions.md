@@ -7,8 +7,15 @@ The design and the numbers are in [content/variety.md](content/variety.md); thes
 - **Skills are data on the existing 14 behaviours.** 42 skills, one of them the whole kit of a new class, need no
   new sim code, so the tick order, the wire and the allocation rules stay as they were.
 - **A mastery board may belong to a class** (`MasteryBoardDef.class`). One list of shared stat nodes could not tell
-  builds apart. The sim checks the class both when a point is spent and when a saved allocation is loaded.
-  `MAX_MASTERY_NODES` goes from 64 to 128 (64 used).
+  builds apart. The sim checks the class both when a point is spent and when a saved allocation is loaded (the Tamer
+  landed first with the same field, and its code for both checks is the one kept).
+  `MAX_MASTERY_NODES` goes from 64 to 128 (73 used with the Bestiary).
+- **A hero's look needs no new wire field.** The cloak travels in an avatar's `EntityInfo.rank` and the face and hair
+  style in `affix_mask`, both unused for avatars, so item variety's tunic, hair and worn-gear digest stay in `look`.
+- **Quills and inkwells have their own item forms** (`pinion`, `inkwell`): item variety draws every base from its
+  form, and two bases may not share a silhouette.
+- **The Glossator's shader branches test kit 5 exactly** (`glossator()`), so the Tamer (kit 6) keeps the tall boots
+  and short tunic it shipped with.
 - **`TreeAllocation::maxed` skips an upgrade whose skill it did not learn.** With a second ultimate in a class, the
   maxed tree (the Cyborg, tests) took upgrades of the one it had not picked, which `allocate` would refuse.
 - **New look fields are optional.** `face`, `hair_style` and `cloak` default to the old figure, so saved characters
@@ -17,6 +24,35 @@ The design and the numbers are in [content/variety.md](content/variety.md); thes
   without taking their burn or bleed away.
 - **Scattered ultimates are judged by expected damage.** Palimpsest and Call the Storm have higher upper bounds than
   Avalanche but land less on one target, so they were not lowered.
+
+## The Tamer and its companions
+
+What was built is [variety.md](content/variety.md) (Tamer); these are the reasons.
+
+- **Companions are their own pool, not monsters.** Monster code assumes a hostile with a threat table, loot, kill
+  credit and quest counters at every turn; a flag on monsters would have to be checked in all of them. A fixed
+  `Pets` pool (avatar slot `a` owns slots `3a..3a+3`) needs no free list and no allocation, and gets its own wire kind
+  (`ZKind::Pet`, ids 2240..2624, `Kind::ZonePet`). The monster AI only learned one thing: a companion with more
+  pet threat than the avatar is fought instead (`MonsterAi.pet`, `pet_threat`, `on_pet`).
+- **The save is in `journey.pets`, not a new column.** The journey is already JSON and travels with every save and
+  transfer, so no migration and no new DTO path; the node's shape check (`domain/save.rs`) bounds it.
+- **Companion PvP is the owner's PvP.** A companion hits a player only through `pvp::can_damage(owner, player)` and
+  `pvp::pet_hit_avatar`, so modes, safe areas, duels, wars, arenas and the level floor need no companion rules of
+  their own; the owner carries the flag and the kill. Companion damage on players is scaled by 0.4, measured so a
+  starter tamer wins fewer than half its duels against a starter warden (numbers in variety.md).
+- **A duel now ends on the blow that would take the last life.** Life is fractional (regeneration), so the clamp to
+  `hp − 1` could leave 1.4 life and `hp <= 1` never held: duels ran forever once both were low. Both PvP hit paths
+  end the duel when the blow covers what is left. This was a bug for every duel, found by the tamer's duel test.
+- **Class boards use `MasteryBoardDef.class`.** The class-5 work named the field; the tamer's Bestiary is the first
+  board with it. Spending refuses another class's node, the build skips its ranks and a load drops them.
+- **Companion terrain collision uses the avatar's radius.** The hound (0.69) stuck in gaps its owner (0.36) walked
+  through; the drawn size stays.
+- **The humanoid kit 6 is a marked branch in the vendored `humanoid.js`.** The skeleton is private to that file, so a
+  separate archetype would copy it; the branch only adds shapes for `eExtra > 5.5` (hat, quill, satchel, lash).
+- **Everything that hits an avatar hits a companion in its place:** special rings, charges, clouds and monster
+  shots (`pets::area_hit`, `pets::first_within`, `pets::hurt_by_monster` from `specials`), and players' missiles
+  (`PET_CONTACT` contacts in a shot's sweep, a per-shot bitset of companions already hit). A charge and a shot still
+  test avatars first, as before. Pet gear is bond levels, not items.
 
 ## Dungeon doors off the zone edge, saved spots snap to free ground
 

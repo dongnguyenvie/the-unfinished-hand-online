@@ -10,6 +10,7 @@
 //! | npc | npc def | — | role | — | — | site |
 //! | drop | item base, material or tonic tier | item level (items only) | rarity | 1: a satchel | gold or count; an item: unique row + 1 | drop id |
 //! | missile, area | element | level | `HazardKind` | affix mask | — | — |
+//! | pet | `pets.json` row | owner's level | bond level | — | — | owner's wire id |
 //!
 //! An avatar's `rank` and `affix_mask` are the upper half of its look word
 //! (`content::items::pack_look`): face shape in `affix_mask` bits 0..3, hair style in bits 3..6.

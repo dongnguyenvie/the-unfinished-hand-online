@@ -54,6 +54,13 @@ pub const CLASSES: &[StarterClass] = &[
         bar: &["inkflick", "strikethrough"],
         resource_full: true,
     },
+    StarterClass {
+        id: "tamer",
+        start: &["lash", "sketch_mastiff"],
+        gear: &[("rawhide_lash", "mainhand"), ("jerkin", "chest")],
+        bar: &["lash", "sketch_mastiff"],
+        resource_full: true,
+    },
 ];
 
 /// `(look key, kind)` of the creatable looks (house cloaks are worn, not picked).
@@ -73,6 +80,8 @@ pub const LOOKS: &[(&str, &str)] = &[
     ("hair_auburn", "hair"),
     ("hair_silver", "hair"),
     ("hair_honey", "hair"),
+    ("tunic_fern", "tunic"),
+    ("hair_bramble", "hair"),
     ("tunic_indigo", "tunic"),
     ("tunic_rose", "tunic"),
     ("tunic_sand", "tunic"),

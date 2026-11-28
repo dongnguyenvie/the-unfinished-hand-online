@@ -69,7 +69,8 @@ fn board_points_besides(db: &ContentDb, alloc: &MasteryAlloc, node: usize) -> u3
         .sum()
 }
 
-/// Whether `class` may spend points on the board of `node`.
+/// Whether class `class` may hold ranks on `node`: its board belongs to no class or to this one
+/// (a class board, `MasteryBoardDef.class`).
 pub fn node_open_to(db: &ContentDb, node: usize, class: ClassId) -> bool {
     db.mastery_nodes
         .get(node)
@@ -77,10 +78,9 @@ pub fn node_open_to(db: &ContentDb, node: usize, class: ClassId) -> bool {
         .is_some_and(|b| b.class.is_none_or(|c| c == class))
 }
 
-/// Validates spending one of a `class` character's `unspent` points on `node`.
+/// Validates spending one of `unspent` points on `node`.
 pub fn can_allocate_mastery(
     db: &ContentDb,
-    class: ClassId,
     alloc: &MasteryAlloc,
     node: MasteryNodeId,
     unspent: u32,
@@ -88,9 +88,6 @@ pub fn can_allocate_mastery(
     let Some(def) = db.mastery_nodes.get(node.index()) else {
         return Err(MasteryError::NoSuchNode);
     };
-    if !node_open_to(db, node.index(), class) {
-        return Err(MasteryError::NoSuchNode);
-    }
     if unspent == 0 {
         return Err(MasteryError::NoPoints);
     }
@@ -107,24 +104,16 @@ pub fn can_allocate_mastery(
     Ok(())
 }
 
-/// Whether a loaded allocation is one `mastery_level` points of a `class` character could have
-/// made: every rank within its node, on a board open to the class, every gate met, and no more
-/// points than levels. (The gate check is on the final
+/// Whether a loaded allocation is one `mastery_level` points could have made: every rank within
+/// its node, every gate met, and no more points than levels. (The gate check is on the final
 /// board, so two gated nodes could vouch for each other; the shipped boards cannot, one gated
 /// node needing more than the other holds.)
-pub fn mastery_valid(
-    db: &ContentDb,
-    class: ClassId,
-    alloc: &MasteryAlloc,
-    mastery_level: u16,
-) -> bool {
+pub fn mastery_valid(db: &ContentDb, alloc: &MasteryAlloc, mastery_level: u16) -> bool {
     alloc.spent() <= u32::from(mastery_level)
         && alloc.ranks.iter().enumerate().all(|(i, &r)| {
             r == 0
                 || db.mastery_nodes.get(i).is_some_and(|n| {
-                    r <= n.max
-                        && node_open_to(db, i, class)
-                        && board_points_besides(db, alloc, i) >= u32::from(n.requires_points)
+                    r <= n.max && board_points_besides(db, alloc, i) >= u32::from(n.requires_points)
                 })
         })
 }

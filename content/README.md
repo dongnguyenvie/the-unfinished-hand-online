@@ -101,7 +101,18 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
-actions). A skill's behaviour is one of 14 coded behaviours (`melee` … `beam`) with data parameters.
+actions). A skill's behaviour is one of 17 coded behaviours (`melee` … `beam`, and the tamer's `summon`, `command`,
+`rally`) with data parameters.
+
+A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
+mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
+attack_time, cooldown, taunt, resummon, cap, pencils, scale }` (text `pet.<id>.name`, `.desc`; at most 8 rows). A
+`summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A `command` skill
+reads `order` (0 attack its target, 1 heel), `potency` and `duration` (companion attack speed), `vuln`, `pct` (mend)
+and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duration`, `pct`, `revive` (sketch the fallen
+now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
+point opens a roster entry, at most 3), `petHaste` and `petSolo` (with one companion out) scale them; the skill tag
+`minion` marks companion skills.
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
@@ -146,7 +157,8 @@ rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and som
 `monster_rules.delves` is `[{theme, trash, boss}]`, one row per dungeon theme (0 crypt, 1 cave): the monsters of a
 keyed dungeon and of a boss lair of that theme.
 
-A mastery node is `{ id, board, kind: small | rare, max, requires_points?, effects }`: one point per rank, only
+A mastery board is `{ id, class? }`: with `class`, only that class spends points on it and its ranks count for that
+class only. A mastery node is `{ id, board, kind: small | rare, max, requires_points?, effects }`: one point per rank, only
 unconditional `stat` effects, `requires_points` counts points on other nodes of the same board, at most 64 nodes in
 all. Saves name nodes by key.
 

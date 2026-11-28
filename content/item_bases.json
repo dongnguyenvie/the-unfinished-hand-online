@@ -937,6 +937,41 @@
     "zones": ["tollbridge", "the_amber", "leafmould", "the_overdraw"]
   },
   {
+    "id": "rawhide_lash",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "lash",
+    "hands": 1,
+    "dmg": [6, 10],
+    "speed": 1.3,
+    "implicit": [
+      {
+        "stat": "petDamage",
+        "value": 0.06
+      }
+    ],
+    "form": "lash",
+    "tint": [176, 128, 84]
+  },
+  {
+    "id": "bone_whistle",
+    "kind": "offhand",
+    "slot": "offhand",
+    "type": "whistle",
+    "implicit": [
+      {
+        "stat": "petLife",
+        "value": 0.08
+      },
+      {
+        "stat": "resourceRegen",
+        "value": 0.05
+      }
+    ],
+    "form": "whistle",
+    "tint": [232, 226, 212]
+  },
+  {
     "id": "quill",
     "kind": "weapon",
     "slot": "weapon",

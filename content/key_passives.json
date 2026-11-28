@@ -251,6 +251,72 @@
     ]
   },
   {
+    "id": "pack_leader",
+    "class": "tamer",
+    "icon": "fan",
+    "effects": [
+      {
+        "stat": {
+          "stat": "petSlots",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "petHaste",
+          "value": 0.1,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "great_beast",
+    "class": "tamer",
+    "icon": "shield",
+    "effects": [
+      {
+        "stat": {
+          "stat": "petSolo",
+          "value": 0.6
+        }
+      },
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.3,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "bonded_hand",
+    "class": "tamer",
+    "icon": "fist",
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.25,
+          "more": true
+        }
+      },
+      {
+        "stat": {
+          "stat": "petDamage",
+          "value": 0.15
+        }
+      },
+      {
+        "stat": {
+          "stat": "lifeOnHit",
+          "value": 3
+        }
+      }
+    ]
+  },
+  {
     "id": "cinderoath",
     "class": "warden",
     "icon": "brandblade",

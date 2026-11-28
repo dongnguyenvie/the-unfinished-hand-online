@@ -550,7 +550,7 @@ pub struct MeditationRules {
 pub struct MasteryBoardDef {
     #[serde(rename = "id")]
     pub key: String,
-    /// The one class that may spend points here; `None` is a board every class shares.
+    /// The class that may spend points here; none: every class (`docs/content/variety.md`).
     #[serde(default)]
     pub class: Option<crate::ids::ClassId>,
 }

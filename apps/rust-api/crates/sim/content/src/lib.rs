@@ -25,7 +25,7 @@ use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use combat::{
-    BoonDef, ClassDef, ClusterDef, KeyPassiveDef, ParamDef, PassiveDef, SkillDef, StatDef,
+    BoonDef, ClassDef, ClusterDef, KeyPassiveDef, ParamDef, PassiveDef, PetDef, SkillDef, StatDef,
     StatusDef,
 };
 use dialogue::DialogueDef;
@@ -115,6 +115,7 @@ keyed!(
     KeyAffixDef,
     BossDef,
     SeasonDef,
+    PetDef,
 );
 
 impl Keyed for String {
@@ -259,6 +260,8 @@ pub struct ContentDb {
     pub bosses: Table<BossDef>,
     pub seasons: Table<SeasonDef>,
     pub item_sets: Table<ItemSetDef>,
+    /// Tamer companions (`docs/content/variety.md`).
+    pub pets: Table<PetDef>,
     pub clusters: Vec<ClusterDef>,
     pub item_rules: ItemRules,
     pub monster_rules: MonsterRules,

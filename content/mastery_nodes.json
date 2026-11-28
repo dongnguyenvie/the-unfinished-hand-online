@@ -481,6 +481,147 @@
     ]
   },
   {
+    "id": "heavy_inks",
+    "board": "bestiary",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "big_bones",
+    "board": "bestiary",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petSolo",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "titan_sketch",
+    "board": "bestiary",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 10,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petSolo",
+          "value": 0.15
+        }
+      },
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.05
+        }
+      }
+    ]
+  },
+  {
+    "id": "flock_feed",
+    "board": "bestiary",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petHaste",
+          "value": 0.004
+        }
+      }
+    ]
+  },
+  {
+    "id": "swarm_nibs",
+    "board": "bestiary",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petDamage",
+          "value": 0.005
+        }
+      }
+    ]
+  },
+  {
+    "id": "crowded_page",
+    "board": "bestiary",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 20,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petSlots",
+          "value": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "sure_hand",
+    "board": "bestiary",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.005
+        }
+      }
+    ]
+  },
+  {
+    "id": "kin_lines",
+    "board": "bestiary",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifePct",
+          "value": 0.003
+        }
+      }
+    ]
+  },
+  {
+    "id": "bond_of_ink",
+    "board": "bestiary",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 10,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petDamage",
+          "value": 0.05
+        }
+      },
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.05
+        }
+      }
+    ]
+  },
+  {
     "id": "blood_price",
     "board": "oathbook",
     "kind": "small",

@@ -13,6 +13,7 @@ pub mod loot;
 pub mod mail;
 pub mod market;
 pub mod movement;
+pub mod pets;
 pub mod progression;
 pub mod pvp;
 pub mod quests;

@@ -532,8 +532,12 @@ fn xp_over_the_cap_fills_mastery() {
 fn mastery_points_go_on_the_boards() {
     let node = |k: &str| MasteryNodeId(db().mastery_nodes.find(k).unwrap() as u16);
     let boards = &db().mastery_boards;
-    // Four shared boards, then one for each of four classes.
-    assert_eq!(boards.len(), 8);
+    // Four shared boards; a class board is open to its class only, one per creatable class.
+    assert_eq!(
+        boards.rows().iter().filter(|b| b.class.is_none()).count(),
+        4
+    );
+    assert_eq!(boards.len(), 9);
     let capacity: u32 = db()
         .mastery_nodes
         .rows()
@@ -551,6 +555,8 @@ fn mastery_points_go_on_the_boards() {
         op(&mut w, a, spend(node("final_draft"))).0,
         OpResult::Locked
     );
+    // A warden cannot spend on the tamer's board.
+    assert_eq!(op(&mut w, a, spend(node("heavy_inks"))).0, OpResult::Locked);
     let damage = w.avatars().build[a as usize].totals;
     for _ in 0..15 {
         assert_eq!(op(&mut w, a, spend(node("keen_point"))).0, OpResult::Ok);
@@ -602,15 +608,15 @@ fn a_class_board_is_open_only_to_its_class() {
     owners.dedup();
     assert_eq!(
         owners.len(),
-        4,
-        "a board for every class a player can create"
+        5,
+        "the Bestiary and the four boards of content variety"
     );
 
     // Every class board can be filled from an empty one, gate by gate.
     for (b, board) in boards.rows().iter().enumerate() {
-        let Some(owner) = board.class else {
+        if board.class.is_none() {
             continue;
-        };
+        }
         let mut alloc = MasteryAlloc::new();
         let own: Vec<usize> = (0..db().mastery_nodes.len())
             .filter(|&i| db().mastery_nodes.rows()[i].board.index() == b)
@@ -620,7 +626,7 @@ fn a_class_board_is_open_only_to_its_class() {
             let next = own
                 .iter()
                 .map(|&i| MasteryNodeId(i as u16))
-                .find(|&n| can_allocate_mastery(db(), owner, &alloc, n, 300).is_ok());
+                .find(|&n| can_allocate_mastery(db(), &alloc, n, 300).is_ok());
             let Some(n) = next else { break };
             alloc.set_rank(n, alloc.rank(n) + 1);
             spent += 1;
@@ -630,8 +636,8 @@ fn a_class_board_is_open_only_to_its_class() {
             .map(|&i| u32::from(db().mastery_nodes.rows()[i].max))
             .sum();
         assert_eq!(spent, full, "{}", board.key);
-        assert!(mastery_valid(db(), owner, &alloc, spent as u16));
-        assert!(!mastery_valid(db(), owner, &alloc, spent as u16 - 1));
+        assert!(mastery_valid(db(), &alloc, spent as u16));
+        assert!(!mastery_valid(db(), &alloc, spent as u16 - 1));
     }
 
     // A warden spends on its own board through the zone, and not on the Glossator's.
@@ -664,13 +670,14 @@ fn a_class_board_is_open_only_to_its_class() {
     assert_ne!(op(&mut w, a, spend(theirs)).0, OpResult::Ok);
     assert_eq!(sh(&w, a).mastery.spent(), 1);
 
-    // A loaded sheet with another class's points is not legal.
+    // A load drops the ranks on another class's board and keeps the rest.
     let mut s = sheet(99);
     s.mastery_level = 4;
     s.mastery.set_rank(MasteryNodeId(theirs as u16), 1);
     s.mastery.set_rank(node("keen_point"), 1);
     progression::reconcile(db(), &mut s);
-    assert_eq!(s.mastery.spent(), 0);
+    assert_eq!(s.mastery.rank(MasteryNodeId(theirs as u16)), 0);
+    assert_eq!(s.mastery.spent(), 1);
 }
 
 #[test]

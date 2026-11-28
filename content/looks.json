@@ -75,6 +75,16 @@
     "rgb": [214, 154, 70]
   },
   {
+    "id": "tunic_fern",
+    "kind": "tunic",
+    "rgb": [116, 140, 78]
+  },
+  {
+    "id": "hair_bramble",
+    "kind": "hair",
+    "rgb": [92, 58, 40]
+  },
+  {
     "id": "tunic_indigo",
     "kind": "tunic",
     "rgb": [74, 77, 148]

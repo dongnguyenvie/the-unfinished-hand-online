@@ -12,6 +12,10 @@
     "id": "wayfarer"
   },
   {
+    "id": "bestiary",
+    "class": "tamer"
+  },
+  {
     "id": "oathbook",
     "class": "warden"
   },

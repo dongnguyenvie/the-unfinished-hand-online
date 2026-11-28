@@ -56,6 +56,8 @@ export const CLASS_LOOKS: Record<string, ClassLook> = {
     kit: 5,
     pencils: pens([74, 77, 148], [214, 70, 52], [40, 38, 52]),
   },
+  // brushwild-online: the Tamer (docs/content/variety.md), kit 6 of the humanoid.
+  tamer: { id: 'tamer', name: 'Tamer', kit: 6, pencils: pens([116, 140, 78], [196, 148, 52], [168, 76, 46]) },
 };
 
 /** A townsperson's dress: humanoid extra, pencils (coat, trim or cloak, hair) and optional shapes. */

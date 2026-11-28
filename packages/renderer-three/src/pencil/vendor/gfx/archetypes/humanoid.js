@@ -16,7 +16,9 @@ float gearBit(float b) { return mod(spareField(b), 2.0); }
 float faceOf() { return mod(spareField(8.0), 8.0); }
 float hairStyleOf() { return mod(spareField(16384.0), 8.0); }
 float cloakOf() { return spareField(131072.0); }
-bool robed() { return (eExtra > 1.5 && eExtra < 2.5) || eExtra > 4.5; }
+// brushwild-online: the Glossator is kit 5 (the Tamer, 6, wears boots and no robe).
+bool glossator() { return eExtra > 4.5 && eExtra < 5.5; }
+bool robed() { return (eExtra > 1.5 && eExtra < 2.5) || glossator(); }
 float hemY() { return robed() ? hHip.y - 0.3 : hHip.y - 0.11; }
 vec3 kneeOf(float side) { return hHip + vec3(0.09 * side, -0.04, 0.0); }
 
@@ -222,6 +224,26 @@ float entMap(vec3 p, out float mat) {
       wood = sdCapsule(p, st - vec3(0.0, 0.62, 0.0), st + vec3(0.0, 0.85, 0.0), 0.03);
       glow = length(p - st - vec3(0.0, 0.95, 0.0)) - 0.09;
     }
+  } else if (eExtra > 5.5) {
+    // brushwild-online: the Tamer's kit (6), docs/content/variety.md. A brimmed field hat with a quill, a
+    // satchel of sketches on the hip and a rawhide lash.
+    vec3 hb = hp - vec3(0.0, 0.25, -0.02);
+    float brim = max(length(hb.xz) - 0.47, abs(hb.y + 0.01 * length(hb.xz)) - 0.025);
+    float crown = sdTaper(hp, vec3(0.0, 0.24, -0.02), vec3(0.0, 0.46, -0.04), 0.27, 0.21);
+    accent = min(brim, crown);
+    if (outfitHas(2)) accent = 1e3;
+    float quill = sdTaper(p, hHead + vec3(0.2, 0.36, -0.06), hHead + vec3(0.32, 0.7, -0.28), 0.035, 0.006);
+    metal = quill;
+    float satchel = sdRoundBox(p - hHip - vec3(-0.22, -0.02, 0.02), vec3(0.06, 0.11, 0.12), 0.03);
+    float strap = sdCapsule(p, hChest + vec3(0.14, 0.14, 0.08), hHip + vec3(-0.2, 0.08, 0.08), 0.022);
+    vec3 grip = hHandR + hBlade * 0.06;
+    float handle = sdCapsule(p, hHandR - hBlade * 0.06, hHandR + hBlade * 0.2, 0.03);
+    float act = ePose.y;
+    float crack = (act > 0.5 && act < 1.5) ? sin(saturate(ePose.z) * PI) : 0.0;
+    vec3 tip = grip + hBlade * mix(0.5, 1.1, crack) + vec3(0.0, mix(-0.38, -0.05, crack), 0.0);
+    vec3 mid = mix(grip + hBlade * 0.2, tip, 0.5) + vec3(0.0, mix(-0.12, 0.08, crack), 0.0);
+    float lash = min(sdCapsule(p, hHandR + hBlade * 0.2, mid, 0.017), sdCapsule(p, mid, tip, 0.011));
+    wood = min(min(satchel, strap), min(handle, lash));
   } else if (eExtra > 4.5) {
     // brushwild-online: the Glossator: a flat scribe's cap with a feather, a satchel on a strap,
     // a long quill in the right hand and an ink pot at the left hip.
@@ -277,7 +299,7 @@ float entMap(vec3 p, out float mat) {
   float legs = min(sdTaper(p, kneeL, hFootL + vec3(0.0, 0.06, 0.0), 0.07, 0.056),
                    sdTaper(p, kneeR, hFootR + vec3(0.0, 0.06, 0.0), 0.07, 0.056));
   if (legs < d) { d = legs; mat = 3.0; }
-  float tall = eExtra > 2.5 && eExtra < 4.5 ? 0.24 : 0.19;
+  float tall = eExtra > 2.5 && !glossator() ? 0.24 : 0.19;
   float boots = min(sdBoot(p, hFootL, kneeL, tall), sdBoot(p, hFootR, kneeR, tall));
   if (boots < d) { d = boots; mat = 4.0; }
   if (accent < d) { d = accent; mat = 5.0; }
@@ -390,14 +412,14 @@ void entSurf(vec3 p, float mat, inout Surf s) {
   else if (m == 4) {
     vec3 foot = length(p - hFootL) < length(p - hFootR) ? hFootL : hFootR;
     float along = dot(p - foot, normalize(kneeOf(sign(foot.x)) - foot));
-    float tall = eExtra > 2.5 && eExtra < 4.5 ? 0.24 : 0.19;
+    float tall = eExtra > 2.5 && !glossator() ? 0.24 : 0.19;
     s.albedo = P_UMBER; s.cover = 0.86;
     if (along > tall - 0.014) { s.albedo = P_BARK; s.cover = 0.8; }
     s.ink = penLine(along - tall + 0.014) * 0.8;
     float sole = p.y - (foot.y - 0.05);
     if (sole < 0.0) { s.albedo = INK_DARK; s.cover = 0.9; }
     s.ink = max(s.ink, penLine(sole) * 0.9);
-    if (eExtra > 2.5 && eExtra < 4.5 && along > 0.06 && along < tall - 0.03 && p.z > foot.z && abs(p.x - foot.x) < 0.035) s.ink = max(s.ink, penLine((fract(along * 30.0) - 0.5) * 0.033) * 0.7);
+    if (eExtra > 2.5 && !glossator() && along > 0.06 && along < tall - 0.03 && p.z > foot.z && abs(p.x - foot.x) < 0.035) s.ink = max(s.ink, penLine((fract(along * 30.0) - 0.5) * 0.033) * 0.7);
   }
   else if (m == 5) {
     s.albedo = eColB; s.cover = 0.86;

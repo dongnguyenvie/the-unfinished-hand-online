@@ -17,8 +17,9 @@ export type DungeonThemeName = 'crypt' | 'cave';
  * z (f32), a (f32), b (f32), value, tick]`. */
 export const ZONE_EVENT_WORDS = 8;
 /** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, the
- *  PK state (see `ZONE_OWNER.PK_*`), then the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`). */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3;
+ *  PK state (see `ZONE_OWNER.PK_*`), the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`), then the
+ *  companions (`ZONE_OWNER.PETS`, three words per roster entry). */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3;
 /** `zone_gear_items_ptr`: `GEAR_SLOTS` item blocks of `GEAR_ITEM_BYTES` (slots: bag 0..33, worn
  *  33..43, buy-back 43..55, open stock 64..80). */
 export const GEAR_SLOTS = 80;
@@ -68,6 +69,11 @@ export const ZONE_OWNER = {
   RIFT: 36,
   /** The tick the rift's time limit ends on, or (once cleared) the tick the rift closes on. */
   RIFT_END_TICK: 37,
+  /** Tamer companions: `order (0 attack, 1 guard, 2 heel) | slots open << 8`. */
+  PETS: 38,
+  /** Per roster entry `i` (0..3) at `PET + i * 3`: `[wire id | pet row << 16, hp 0..255 | bond << 8,
+   *  ready tick]`; wire id and pet row 0xffff for none; ready tick 0 while it is out. */
+  PET: 39,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
  * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */
@@ -227,6 +233,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_travel(zx: number, zz: number): number;
   /** Endgame step (P24, P25); see `ZoneSim::zone_endgame`. */
   zone_endgame(op: number, a: number): number;
+  /** Companion order (tamer): 0 attack, 1 guard, 2 heel; see `ZoneSim::zone_pet`. */
+  zone_pet(order: number): number;
 }
 
 /** Typed wrapper over `ZoneChunksHandle` that copies wasm buffers into caller-owned `ZoneChunkOut`. */
