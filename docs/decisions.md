@@ -1,5 +1,14 @@
 # Decisions
 
+## MMO phase P0: 3D only
+
+- **`pnpm gen renderer --keep 3d` ran.** `packages/renderer-pixi`, its web dependency, its ESLint glob and the
+  `gen:renderer-*` blocks are gone; `loadRenderer` is `load3d`. `?renderer=2d` no longer exists and touch mode
+  opens three.js too (touch mode still lowers decorations and the canvas size). Render contract changes from here
+  on touch one renderer (`docs/specs/mmo.md` §0). The PixiJS rows in `docs/performance.md` and `client.md` §10.2
+  stay as the record of what was built and measured.
+- **Third-party notices are unchanged:** PixiJS was an npm dependency, never ported code, so it had no row.
+
 ## Pencil look: vendored WebGL2 renderer, Preact HUD (`?world`)
 
 - **Vendored, not rewritten in three.js.** The Brushwild look is one raymarched SDF pass with hatching, paper grain,

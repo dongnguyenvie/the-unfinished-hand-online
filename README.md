@@ -4,7 +4,8 @@ A web multiplayer game boilerplate. One deterministic simulation written in Rust
 WASM, in a worker) and on the game server.
 
 - **Demo game:** top-down arena, 8 players at 60 Hz, plus up to 50,000 decorative entities as render load.
-- **Rendering:** PixiJS (2D) and three.js (3D, WebGPU or WebGL2) read the same generated render contract.
+- **Rendering:** three.js (3D, WebGPU or WebGL2) reads the generated render contract. The 2D PixiJS renderer was
+  removed with `pnpm gen renderer --keep 3d` (MMO phase P0).
 - **Netcode:** input relay with client prediction and rollback; a state-sync mode at 30 Hz.
 - **Backend:** a Rust REST API (axum, sqlx, Postgres, Redis) and a separate Rust game server (WebSocket).
 - **Performance is the design goal:** budgets are written in the [specs](docs/specs), and measured results, misses
@@ -19,7 +20,6 @@ that the server has to enable.
 
 | URL parameter | Values                                                          | Without it                             |
 | ------------- | --------------------------------------------------------------- | -------------------------------------- |
-| `renderer`    | `2d` (PixiJS), `3d` (three.js)                                  | 2D in touch mode, else 3D              |
 | `backend`     | `webgl2`, `webgpu` (3D)                                         | chosen automatically                   |
 | `mode`        | the Quick match mode, e.g. `arena8-sync`                        | `arena8`                               |
 | `tier`        | `A` (SharedArrayBuffer), `B` (postMessage), `D` (inline, debug) | `A` if cross-origin isolated, else `B` |
@@ -40,7 +40,7 @@ flowchart LR
   subgraph Browser
     Web["apps/web: input, camera, HUD"] --> Engine["@repo/engine"]
     Engine <--> Worker["worker: sim in WASM"]
-    Engine --> Renderer["renderer-pixi or renderer-three"]
+    Engine --> Renderer["renderer-three"]
   end
   Web -- REST --> API["rb_bin_api"]
   Worker -- "WebSocket /play" --> Game["rb_bin_game: shards and rooms, native sim"]
@@ -61,16 +61,16 @@ Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md
 
 ## Repository layout
 
-| Path                                                | Contents                                                                                           |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `apps/web`                                          | Vite client: boot, controls, HUD, online lobby, Playwright tests (`e2e/`)                          |
-| `apps/rust-api`                                     | the Cargo workspace ([README](apps/rust-api/README.md)), SQL migrations, Dockerfiles, fuzz targets |
-| `packages/engine`                                   | worker host, frame transport tiers, clock, input, net client, renderer interface                   |
-| `packages/renderer-pixi`, `packages/renderer-three` | the 2D and 3D renderers                                                                            |
-| `packages/contract`                                 | render contract views over the generated layout                                                    |
-| `packages/sim-wasm`                                 | TypeScript wrapper of the WASM sim (`pkg/` is generated)                                           |
-| `scripts`                                           | `pnpm check`, code generators, WASM build, benches, Cloudflare Pages build                         |
-| `patches`                                           | the pinned three.js patch                                                                          |
+| Path                      | Contents                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `apps/web`                | Vite client: boot, controls, HUD, online lobby, Playwright tests (`e2e/`)                          |
+| `apps/rust-api`           | the Cargo workspace ([README](apps/rust-api/README.md)), SQL migrations, Dockerfiles, fuzz targets |
+| `packages/engine`         | worker host, frame transport tiers, clock, input, net client, renderer interface                   |
+| `packages/renderer-three` | the 3D renderer (the only one)                                                                     |
+| `packages/contract`       | render contract views over the generated layout                                                    |
+| `packages/sim-wasm`       | TypeScript wrapper of the WASM sim (`pkg/` is generated)                                           |
+| `scripts`                 | `pnpm check`, code generators, WASM build, benches, Cloudflare Pages build                         |
+| `patches`                 | the pinned three.js patch                                                                          |
 
 Crates in `apps/rust-api/crates` are named `rb_<group>_<folder>` (`modules` → `rb_mod_*`, `bins` → `rb_bin_*`;
 `app` is `rb_app`).

@@ -13,7 +13,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Rooms, shards, sockets, tickets         | `apps/rust-api/crates/game`                                         |
 | REST API, matchmaking, auth             | `apps/rust-api/crates/modules`                                      |
 | Worker, tiers, clock, input, net client | `packages/engine`                                                   |
-| 2D and 3D drawing                       | `packages/renderer-pixi`, `packages/renderer-three`                 |
+| 3D drawing (the only renderer)          | `packages/renderer-three`                                           |
 | Boot, camera, HUD, lobby                | `apps/web/src`                                                      |
 | Pencil look and HUD (`?world`)          | `packages/renderer-three/src/pencil`, `apps/web/src/features/world` |
 
@@ -60,7 +60,8 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 - Performance is the design goal. **No allocation in hot loops** (sim tick, snapshot write, netcode, room step and
   publish, every browser frame), in Rust or TypeScript. The rules and accepted exceptions are in
   `docs/specs/client.md` §0.2 and `docs/specs/server.md` §7.
-- Both renderers read the same render contract. A change to it or to `RendererAdapter` must update both.
+- The repository is 3D only (`pnpm gen renderer --keep 3d` ran in MMO phase P0). A change to the render contract
+  or to `RendererAdapter` updates `renderer-three`.
 - `packages/contract` keeps the Rust sim and the web client in step. Its layout is generated
   (`packages/contract/src/gen`, gitignored): never edit it. After a layout change, bump `RENDER_CONTRACT_VERSION`
   in `crates/sim/contract/src/registry.rs`, run `pnpm generate:contract` and commit `contract.fingerprint`. It does
@@ -89,7 +90,7 @@ The API name and the game name can differ (`duel-dev` is `duel` on the server).
 - `AUTH_EMAIL_BYPASS` is a **temporary** sign-in without proof of identity. Do not build on it or turn it on by
   default; it is removed before real users (`docs/decisions.md`).
 - The ticket keys in `.env.example` are public. Never deploy them or commit real secrets.
-- `pnpm gen renderer --keep 2d|3d` edits the blocks marked `gen:` in the web app. Keep the markers.
+- `pnpm gen renderer --keep 2d|3d` has run (`--keep 3d`); it removed its `gen:` markers. Do not bring PixiJS back.
 - `packages/renderer-three/src/pencil/vendor` and `apps/web/src/features/world/styles` are vendored from
   procedural-rpg (MIT): keep them close to the reference and keep `THIRD_PARTY_NOTICES.md`
   ([docs/specs/look-port.md](docs/specs/look-port.md)).

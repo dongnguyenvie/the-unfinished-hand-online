@@ -26,7 +26,6 @@ export default tseslint.config(
     files: [
       'apps/web/src/**/*.{ts,tsx}',
       'packages/engine/src/**/*.ts',
-      'packages/renderer-pixi/src/**/*.ts',
       'packages/renderer-three/src/**/*.ts',
       'packages/sim-wasm/src/**/*.ts',
     ],
