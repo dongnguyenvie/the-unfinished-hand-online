@@ -27,7 +27,7 @@ charge, cloud, shot, slam, guard, plus adds, enrage and hazards).
 | [The Palace at Night](#the-atelier-at-night)  | 45–50  | the Atelier (tier II+)  | repeatable after `m6.09`                   | the Night Chamberlain, the Mirror of Not-Him                 | _Not-Him Mask_ (cosmetic 2 %)             |
 | The Long Table                                | 51–52  | Old Court               | `m7.08` (story only)                       | Lord Steward Ambry Umbrage                                   | —                                         |
 | [Sanguine Keep](#sanguine-keep)               | 55–58  | Sanguine Keep           | `m7.13`                                    | the Castellan, the Well-Keeper, the Knight of the Empty Door | _Empty Door_ (a shield)                   |
-| [The Crosshatch](#the-crosshatch)             | 61–65  | Hatchwood               | side, `s.hatchwood.the_crosshatch`         | the Hatcher                                                  | _Crosshatch Cloak_                        |
+| [The Hatched Dark](#the-hatched-dark)         | 61–65  | Hatchwood               | side, `s.hatchwood.the_hatched_dark`       | the Hatcher                                                  | _Hatched Cloak_                           |
 | The Top Flight                                | 68     | the Hand's Stair        | `m7.24` (story only)                       | Linnet (duel)                                                | —                                         |
 | [The Gutter](#the-gutter)                     | 70     | from the Margin         | `m8.02` (story), raid                      | the Pumice                                                   | raid uniques                              |
 | [The Granary](#dog-ear-dungeons)              | 74–78  | the Rick (Strawmere)    | `md1.*`                                    | the Thresher                                                 | _Flail of the Last Sheaf_                 |
@@ -133,7 +133,7 @@ she woke, the Erased came to kneel. Story run `m7.13`.
 - **Story tie:** after Act IV, Dame Hollis holds court in the keep's hall; a Warden who brings the _Door-Ward_ from
   Brinewick and the _Empty Door_ from here hangs them together over the keep's gate (a title: _Keeper of Both Doors_).
 
-### The Crosshatch
+### The Hatched Dark
 
 **61–65, Hatchwood (Bistrewood).** A maze of trees drawn in crosshatch so dense the light can't get in. A band
 dungeon between Sanguine Keep and the Hand's Stair.
@@ -142,7 +142,7 @@ dungeon between Sanguine Keep and the Hand's Stair.
   only safe ground; the crosshatch dark damages over time.
 - **The Hatcher:** a figure who draws the dark; it hatches lines across the arena that become walls; phase 2 it
   hatches over a player (the player must be cut out by the others).
-- **Story tie:** the [Strider's Pip](class-threads.md#strider) step: Pip knows a way through the Crosshatch, and a
+- **Story tie:** the [Strider's Pip](class-threads.md#strider) step: Pip knows a way through the Hatched Dark, and a
   Strider can lead the party by it (a shortcut, once per run).
 
 ---
@@ -247,7 +247,7 @@ in a fixed arena.
 | **Study of a Flood**           | 75+    | Brinewick Deep, the Tidestones' elites (tier III)                                                        | Brinewick drowning, the hour it happened: rising water, the bell, the town's people to save                                           | _Brinewick Bell_ (amulet), drowned-bell dye               |
 | **Study of a Fire**            | 80+    | the Kiln Vaults, Cinderfell's elites                                                                     | the Kiln of the First Draft, at the moment it was lit; a fire that copies the party's paths                                           | _First Coal_ (Emberwright unique)                         |
 | **Study of a Grief**           | 85+    | the Palace at Night, Umberlea's elites                                                                   | the Hand's first portrait of his daughter, before the hands; the fight is in the studio, and the boss is the sketch's eraser          | _Left Hand_ (ring), a Studies portrait frame              |
-| **Study of a Road**            | 90+    | the Crosshatch, Capwood's elites                                                                         | Aldo's first road off the page; the floor is drawn as the party walks it and erased behind                                            | _Long Road Spur_ (Strider unique)                         |
+| **Study of a Road**            | 90+    | the Hatched Dark, Capwood's elites                                                                       | Aldo's first road off the page; the floor is drawn as the party walks it and erased behind                                            | _Long Road Spur_ (Strider unique)                         |
 | **Study of the Pumice** (uber) | 99     | one chase drop's **Sealed Corner** from each of the four, and a Fair Hand's Nail from the Master's Piece | the Hand's study of the tool itself, before it was a tool: a hand of stone, three phases, each of the four Studies' mechanics in turn | the season's top cosmetics, _the Pumice's Grain_ (unique) |
 
 The weekly **Sealed Studies** ([grind.md](grind.md#3-every-week)) pays for one lair kill a week on top of its drops.
