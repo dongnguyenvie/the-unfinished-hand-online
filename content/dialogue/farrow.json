@@ -1,0 +1,130 @@
+[
+  {
+    "id": "farrow",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m1_04_first_line_strider",
+            "state": "active"
+          }
+        },
+        "node": "m104_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "farrow"
+        },
+        "text": "dlg.farrow.hello",
+        "choices": [
+          {
+            "text": "dlg.farrow.offer_m1_04_first_line_strider",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_03_pells_page",
+                    "state": "done"
+                  }
+                },
+                {
+                  "class_is": "strider"
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_04_first_line_strider",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m1_04_first_line_strider"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.farrow.offer_long_walk",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m3_01_field_term",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "long_walk",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "long_walk"
+              }
+            ],
+            "goto": {
+              "node": "walk_give"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m104_start",
+        "speaker": {
+          "npc": "farrow"
+        },
+        "text": "dlg.farrow.m104_start",
+        "choices": [
+          {
+            "text": "dlg.farrow.m104_start_c1",
+            "goto": {
+              "node": "m104_then"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m104_then",
+        "speaker": {
+          "npc": "farrow"
+        },
+        "text": "dlg.farrow.m104_then",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "walk_give",
+        "speaker": {
+          "npc": "farrow"
+        },
+        "text": "dlg.farrow.walk_give",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -17,6 +17,36 @@
 - **Not built:** ladders (no endpoint exists), training-spot marks, and a surface for rejected actions: the zone
   answers a refused vendor, craft or market op with an `OpResult` event, and the UI shows nothing for it yet.
 
+
+
+Content only, from `docs/story/saga.md` and `docs/story/quests/*`: the tutorial chain, chapter 1 to the Mending,
+m3.01, the Long Walk, Hearthmere's side quests and the first two steps of the Under chain.
+`crates/sim/world/tests/story_chapter1.rs` plays the tutorial and chapter 1 to the end with each class and each Mending
+choice. Where the engine or the world cannot yet do what the story says:
+
+- **Replaced samples.** P1 sample quests that contradicted the story are gone, with their areas, puzzle and text. Other
+  sample areas moved into their zone's square; chapter 1 areas sit on P18's Hearthmere spots.
+- **Long Walk cairns** are at the first spot's centre in each of the 16 real zones. They stand in for the story's
+  "90 % of cells", which the engine cannot count.
+- **Mapping to engine verbs.** Quest items are materials and "collect" is a monster drop. Custom discover sites are
+  interact objects, ghost objects use existing object kinds, and brewing is an interaction with the still. The ghost
+  well moved so that it can be reached on foot.
+- **Chapter 1 staging.** m1.04 is one quest per class (signature and second skill are the `core` tag). m1.01 spawns no
+  sweeping Bram, m1.10 does not despawn the blot, and the armour roll is a chest piece. m2.02 has one extra
+  `announce` stage that stands Corvin up again (the end of an escort removes its NPC). Voice lines in m2.03, m2.07
+  and m2.08 are dialogues. m2.04 starts at the swept step. m2.05 is an order puzzle, not a match. m2.06 has an extra
+  `ask` stage, and its defence is three small waves with no elite.
+- **No story instance or NPC allies yet.** The m2.07 cellar is Hearthmere areas reached by teleport, with three small
+  packs that one player meets one at a time.
+- **The Heart of the Cellar** has no phases. Its row is small (hp 55, atk 4) because the `boss` rank multiplies both,
+  and its slam is 1.2, so that one player of any class can win.
+- **Spawn levels** in quest spawn groups are offsets from the owner's level, set below it.
+- **Mending and after.** m2.09 uses a `mending_choice` NPC over three robe stages and sets the studio flag and
+  reputation only (the server's `sort_house` picks the house). m2.10 unlocks and marks the Larkmeadow areas, as there
+  is no Fallowgate yet. "After" lines are gated by flags. The Linnet at the gate is a second NPC row.
+- **Not yet ported:** Under steps 3 and later. Side quests have only the lines their beats need. The client must fill
+  the `{player_name}`, `{under_name}` and `{under_trade}` slots.
+- **Engine fix:** `place_npcs` no longer places an NPC that belongs to a spawn group, which would stand it twice.
 ## MMO phase P21: mail and marketplace
 
 - **Market ops and claims ride the save as structured lists, not only ledger refs.** `CharacterSaveDto.market`
@@ -209,9 +239,7 @@
   `zones::zone_def` now finds the row by `at`, so ring 1 needs level 10 (it was open at 1). A zone's `chapter` is the
   one that takes you there, so a dungeon door asks for the flag of the chapter before it (chapter 1 zones: their
   own, as before). Hearthmere and ring 1 doors keep `first_term_done`; ring 2 doors, open before, need `chapter_2`.
-- **Left for others.** `areas.json` still has the P1 sample's `larkmeadow` and `hoarwood` areas at coordinates around
-  (0, 0), outside their zones' squares, and chapter 1 quests of the sample use `larkmeadow`, which is now a chapter 2
-  zone with `min_level` 10. The quest content (P16) should move them to Hearthmere or into the zone's square.
+- **Left for others (done in P16).** The P1 sample's areas and chapter 1 quests now lie inside their zones.
 
 ## MMO phase P12: zone transfer, gates, instances, waystones, drain
 

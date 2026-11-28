@@ -1,0 +1,85 @@
+[
+  {
+    "id": "keyhole",
+    "entries": [
+      {
+        "node": "v_c1"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "v_c1",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.keyhole.v_c1",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "v_g1"
+            }
+          }
+        ]
+      },
+      {
+        "id": "v_g1",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.keyhole.v_g1",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "v_c2"
+            }
+          }
+        ]
+      },
+      {
+        "id": "v_c2",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.keyhole.v_c2",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "v_g2"
+            }
+          }
+        ]
+      },
+      {
+        "id": "v_g2",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.keyhole.v_g2",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "v_c3"
+            }
+          }
+        ]
+      },
+      {
+        "id": "v_c3",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.keyhole.v_c3",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -14,5 +14,85 @@
   {
     "id": "inkwell_theme",
     "kind": "music"
+  },
+  {
+    "id": "hint_camera",
+    "kind": "hint"
+  },
+  {
+    "id": "hint_attack",
+    "kind": "hint"
+  },
+  {
+    "id": "hint_stash",
+    "kind": "hint"
+  },
+  {
+    "id": "hint_skill_tree",
+    "kind": "hint"
+  },
+  {
+    "id": "hint_stat_points",
+    "kind": "hint"
+  },
+  {
+    "id": "hint_bounty_board",
+    "kind": "hint"
+  },
+  {
+    "id": "hint_duel",
+    "kind": "hint"
+  },
+  {
+    "id": "hint_ghostline",
+    "kind": "hint"
+  },
+  {
+    "id": "wet_ink_intro",
+    "kind": "cutscene"
+  },
+  {
+    "id": "swept_step_reveal",
+    "kind": "cutscene"
+  },
+  {
+    "id": "memory_lowmere",
+    "kind": "cutscene"
+  },
+  {
+    "id": "hask_cuts_blot",
+    "kind": "cutscene"
+  },
+  {
+    "id": "keyhole",
+    "kind": "cutscene"
+  },
+  {
+    "id": "heat_writing_reveal",
+    "kind": "cutscene"
+  },
+  {
+    "id": "mural",
+    "kind": "cutscene"
+  },
+  {
+    "id": "heart_settles",
+    "kind": "cutscene"
+  },
+  {
+    "id": "mend_ink",
+    "kind": "cutscene"
+  },
+  {
+    "id": "mend_beside",
+    "kind": "cutscene"
+  },
+  {
+    "id": "mend_wipe",
+    "kind": "cutscene"
+  },
+  {
+    "id": "act1_world_change",
+    "kind": "cutscene"
   }
 ]

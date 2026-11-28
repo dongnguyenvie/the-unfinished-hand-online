@@ -1,0 +1,148 @@
+[
+  {
+    "id": "whiting",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_06_whiting_bench",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "any": [
+                  {
+                    "flag": "sort_q3_sepia"
+                  },
+                  {
+                    "flag": "sort_q3_graphite"
+                  },
+                  {
+                    "flag": "sort_q3_chalk"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "node": "m206_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "whiting"
+        },
+        "text": "dlg.whiting.hello",
+        "choices": [
+          {
+            "text": "dlg.whiting.offer_m2_06_whiting_bench",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m2_05_heat_writing",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m2_06_whiting_bench",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m2_06_whiting_bench"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m206_start",
+        "speaker": {
+          "npc": "whiting"
+        },
+        "text": "dlg.whiting.m206_start",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m206_q"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m206_q",
+        "speaker": {
+          "npc": "whiting"
+        },
+        "text": "dlg.whiting.m206_q",
+        "choices": [
+          {
+            "text": "dlg.whiting.m206_q_c1",
+            "actions": [
+              {
+                "set_flag": "sort_q3_sepia"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          },
+          {
+            "text": "dlg.whiting.m206_q_c2",
+            "actions": [
+              {
+                "set_flag": "sort_q3_graphite"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          },
+          {
+            "text": "dlg.whiting.m206_q_c3",
+            "actions": [
+              {
+                "set_flag": "sort_q3_chalk"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m206_end",
+        "speaker": {
+          "npc": "whiting"
+        },
+        "text": "dlg.whiting.m206_end",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

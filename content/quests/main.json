@@ -1,82 +1,67 @@
 [
   {
-    "id": "first_lesson",
+    "id": "m1_01_wet_ink",
     "kind": "main",
     "level": 1,
     "chapter": "first_term",
     "giver": {
-      "auto": "always"
+      "auto": {
+        "level_ge": 1
+      }
     },
-    "turn_in": "grisaille",
     "stages": [
       {
-        "id": "arrive",
+        "id": "wake",
         "objectives": [
           {
             "kind": {
-              "talk": "pell"
+              "talk": "bram"
             }
           }
         ],
         "on_enter": [
           {
-            "play_cue": "hint_move"
-          },
-          {
-            "mark_map": "hearthmere_square"
+            "play_cue": "wet_ink_intro"
           }
         ],
         "next": {
-          "stage": "lesson"
+          "stage": "walk"
         }
       },
       {
-        "id": "lesson",
-        "objectives": [
-          {
-            "kind": {
-              "talk": "grisaille"
-            }
-          }
-        ],
-        "on_complete": [
-          {
-            "play_cue": "atelier_reveal"
-          }
-        ],
-        "next": {
-          "stage": "waystone"
-        }
-      },
-      {
-        "id": "waystone",
+        "id": "walk",
         "objectives": [
           {
             "kind": "reach",
-            "area": "larkmeadow_waystone",
+            "area": "atelier_steps",
             "show_on_map": true
           }
         ],
-        "on_complete": [
+        "on_enter": [
           {
-            "unlock_waystone": "larkmeadow_waystone"
+            "play_cue": "hint_move"
           }
         ],
         "next": {
-          "stage": "first_lines"
+          "stage": "look"
         }
       },
       {
-        "id": "first_lines",
+        "id": "look",
         "objectives": [
           {
             "kind": {
-              "kill": {
-                "monster": "sproutling"
+              "interact": {
+                "object": "door"
               }
             },
-            "count": 5,
-            "area": "larkmeadow_wilds"
+            "area": "atelier_steps",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "hint_camera"
           }
         ],
         "next": "done"
@@ -84,10 +69,304 @@
     ],
     "rewards": [
       {
-        "xp": 20
+        "xp_pct": 0.1
       },
       {
         "gold": 10
+      },
+      {
+        "item": {
+          "item": {
+            "material": "student_satchel"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "m1_02_swept_step",
+    "kind": "main",
+    "level": 1,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m1_01_wet_ink",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "walk",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "swept_step",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "swept_step_reveal"
+          }
+        ],
+        "next": {
+          "stage": "notice"
+        }
+      },
+      {
+        "id": "notice",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "plate"
+              }
+            },
+            "area": "swept_step",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "talk": "grisaille"
+            }
+          }
+        ],
+        "mode": "in_order",
+        "next": {
+          "stage": "dummy"
+        }
+      },
+      {
+        "id": "dummy",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "bad_dummy"
+              }
+            },
+            "count": 1,
+            "area": "swept_step",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "use_skill": {
+                "tag": "basic"
+              }
+            },
+            "count": 3
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "bad_dummy",
+              "at": {
+                "area": "swept_step"
+              },
+              "visibility": "personal"
+            }
+          },
+          {
+            "play_cue": "hint_attack"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 20
+      },
+      {
+        "item": {
+          "item": {
+            "material": "chalk_stub"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "m1_03_pells_page",
+    "kind": "main",
+    "level": 2,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "pell"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m1_02_swept_step",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "open",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "chest"
+              }
+            },
+            "area": "stash_counter",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "hint_stash"
+          }
+        ],
+        "next": {
+          "stage": "page"
+        }
+      },
+      {
+        "id": "page",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "book"
+              }
+            },
+            "area": "stash_counter",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "talk": "pell"
+            }
+          }
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "give_item": {
+              "item": {
+                "material": "unsigned_page"
+              },
+              "count": 1
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "has_page"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 15
+      }
+    ]
+  },
+  {
+    "id": "m1_04_first_line_warden",
+    "kind": "main",
+    "level": 2,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "hale"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m1_03_pells_page",
+            "state": "done"
+          }
+        },
+        {
+          "class_is": "warden"
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "lesson",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "hale"
+            }
+          },
+          {
+            "kind": {
+              "use_skill": {
+                "tag": "core"
+              }
+            },
+            "count": 5
+          }
+        ],
+        "next": {
+          "stage": "points"
+        }
+      },
+      {
+        "id": "points",
+        "objectives": [
+          {
+            "kind": {
+              "use_skill": {
+                "tag": "core"
+              }
+            },
+            "count": 3
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "hint_skill_tree"
+          },
+          {
+            "play_cue": "hint_stat_points"
+          }
+        ],
+        "next": {
+          "stage": "hedges"
+        }
+      },
+      {
+        "id": "hedges",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "sproutling"
+              }
+            },
+            "count": 8,
+            "area": "commons_hedges",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 25
       },
       {
         "roll": {
@@ -98,7 +377,1471 @@
     ]
   },
   {
-    "id": "winter_studio",
+    "id": "m1_04_first_line_emberwright",
+    "kind": "main",
+    "level": 2,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "coale"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m1_03_pells_page",
+            "state": "done"
+          }
+        },
+        {
+          "class_is": "emberwright"
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "lesson",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "coale"
+            }
+          },
+          {
+            "kind": {
+              "use_skill": {
+                "tag": "core"
+              }
+            },
+            "count": 5
+          }
+        ],
+        "next": {
+          "stage": "points"
+        }
+      },
+      {
+        "id": "points",
+        "objectives": [
+          {
+            "kind": {
+              "use_skill": {
+                "tag": "core"
+              }
+            },
+            "count": 3
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "hint_skill_tree"
+          },
+          {
+            "play_cue": "hint_stat_points"
+          }
+        ],
+        "next": {
+          "stage": "hedges"
+        }
+      },
+      {
+        "id": "hedges",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "sproutling"
+              }
+            },
+            "count": 8,
+            "area": "commons_hedges",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 25
+      },
+      {
+        "roll": {
+          "rarity": "magic",
+          "slot": "weapon"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m1_04_first_line_strider",
+    "kind": "main",
+    "level": 2,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "farrow"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m1_03_pells_page",
+            "state": "done"
+          }
+        },
+        {
+          "class_is": "strider"
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "lesson",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "farrow"
+            }
+          },
+          {
+            "kind": {
+              "use_skill": {
+                "tag": "core"
+              }
+            },
+            "count": 5
+          }
+        ],
+        "next": {
+          "stage": "points"
+        }
+      },
+      {
+        "id": "points",
+        "objectives": [
+          {
+            "kind": {
+              "use_skill": {
+                "tag": "core"
+              }
+            },
+            "count": 3
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "hint_skill_tree"
+          },
+          {
+            "play_cue": "hint_stat_points"
+          }
+        ],
+        "next": {
+          "stage": "hedges"
+        }
+      },
+      {
+        "id": "hedges",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "sproutling"
+              }
+            },
+            "count": 8,
+            "area": "commons_hedges",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 25
+      },
+      {
+        "roll": {
+          "rarity": "magic",
+          "slot": "weapon"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m1_05_the_board",
+    "kind": "main",
+    "level": 3,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "bram"
+    },
+    "requires": {
+      "any": [
+        {
+          "quest_state": {
+            "quest": "m1_04_first_line_warden",
+            "state": "done"
+          }
+        },
+        {
+          "quest_state": {
+            "quest": "m1_04_first_line_emberwright",
+            "state": "done"
+          }
+        },
+        {
+          "quest_state": {
+            "quest": "m1_04_first_line_strider",
+            "state": "done"
+          }
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "take",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "board"
+              }
+            },
+            "area": "bram_board",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "hint_bounty_board"
+          }
+        ],
+        "next": {
+          "stage": "do"
+        }
+      },
+      {
+        "id": "do",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "shellsnap"
+              }
+            },
+            "count": 6,
+            "area": "millrace",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "puff_spore"
+                }
+              }
+            },
+            "count": 4,
+            "area": "old_orchard",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "turn_in"
+        }
+      },
+      {
+        "id": "turn_in",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "bram"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "m1_06_odettes_tonics",
+    "kind": "main",
+    "level": 3,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "odette"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m1_05_the_board",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "herbs",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "feverfew"
+                }
+              }
+            },
+            "count": 5,
+            "area": "commons",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "millrace_mint"
+                }
+              }
+            },
+            "count": 3,
+            "area": "millrace",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "brew"
+        }
+      },
+      {
+        "id": "brew",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "odette"
+            }
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "lamp"
+              }
+            },
+            "area": "odette_counter",
+            "show_on_map": true
+          }
+        ],
+        "mode": "in_order",
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 20
+      },
+      {
+        "item": {
+          "item": {
+            "material": "tonic_minor"
+          },
+          "count": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "m1_07_linnets_critique",
+    "kind": "main",
+    "level": 4,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "linnet"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m1_06_odettes_tonics",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 4
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "critique",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "linnet_duelist"
+              }
+            },
+            "count": 1,
+            "area": "practice_yard",
+            "show_on_map": true
+          },
+          {
+            "kind": "survive",
+            "count": 45,
+            "area": "practice_yard"
+          }
+        ],
+        "mode": "any",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "linnet_duelist",
+              "at": {
+                "area": "practice_yard"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "linnet_bout"
+          },
+          {
+            "despawn": "linnet_duelist"
+          }
+        ],
+        "next": {
+          "stage": "after"
+        }
+      },
+      {
+        "id": "after",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "linnet"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "hint_duel"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 20
+      }
+    ]
+  },
+  {
+    "id": "m1_08_the_stone",
+    "kind": "main",
+    "level": 4,
+    "chapter": "first_term",
+    "giver": {
+      "area": "commons_stone"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m1_07_linnets_critique",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "touch",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "stone"
+              }
+            },
+            "area": "commons_stone",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "memory_lowmere"
+          }
+        ],
+        "next": {
+          "stage": "odette"
+        }
+      },
+      {
+        "id": "odette",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "odette_gathering"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "odette_gathering",
+              "at": {
+                "area": "commons_stone"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 15
+      }
+    ]
+  },
+  {
+    "id": "m1_09_lines_in_the_plaza",
+    "kind": "main",
+    "level": 5,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m1_08_the_stone",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 5
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "trace",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "mirror"
+              }
+            },
+            "area": "ghost_fountain",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "rope"
+              }
+            },
+            "area": "ghost_well",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "stone"
+              }
+            },
+            "area": "ghost_cross",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "hint_ghostline"
+          }
+        ],
+        "next": {
+          "stage": "footprint"
+        }
+      },
+      {
+        "id": "footprint",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "dig"
+              }
+            },
+            "area": "ghost_footprint",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "found_footprint"
+          }
+        ],
+        "next": {
+          "stage": "report"
+        }
+      },
+      {
+        "id": "report",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "grisaille"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 25
+      }
+    ]
+  },
+  {
+    "id": "m1_10_the_cellar",
+    "kind": "main",
+    "level": 5,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "hask"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m1_09_lines_in_the_plaza",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "steps",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "inkblot"
+              }
+            },
+            "count": 5,
+            "area": "cellar_steps",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "cellar_blots_small",
+              "at": {
+                "area": "cellar_steps"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": {
+          "stage": "the_one"
+        }
+      },
+      {
+        "id": "the_one",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "blot_that_speaks"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "blot_that_speaks",
+              "at": {
+                "area": "cellar_door"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "hask_cuts_blot"
+          },
+          {
+            "set_flag": "heard_under_name"
+          }
+        ],
+        "next": {
+          "stage": "report"
+        }
+      },
+      {
+        "id": "report",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "hask"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.25
+      },
+      {
+        "gold": 40
+      },
+      {
+        "roll": {
+          "rarity": "magic",
+          "slot": "chest"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m2_01_blots",
+    "kind": "main",
+    "level": 5,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "bram"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m1_10_the_cellar",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "settle",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "tag": "inkbound"
+              }
+            },
+            "count": 10,
+            "area": "old_orchard",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "kill": {
+                "tag": "inkbound"
+              }
+            },
+            "count": 6,
+            "area": "millrace",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "orchard_blots",
+              "at": {
+                "area": "old_orchard"
+              },
+              "visibility": "personal"
+            }
+          },
+          {
+            "spawn": {
+              "group": "millrace_blots",
+              "at": {
+                "area": "millrace"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": {
+          "stage": "scraps"
+        }
+      },
+      {
+        "id": "scraps",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "blot_scrap_word"
+                }
+              }
+            },
+            "count": 5
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "found_scraps"
+          }
+        ],
+        "next": {
+          "stage": "odette"
+        }
+      },
+      {
+        "id": "odette",
+        "objectives": [
+          {
+            "kind": {
+              "deliver": {
+                "item": {
+                  "material": "blot_scrap_word"
+                },
+                "npc": "odette"
+              }
+            },
+            "count": 5
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 50
+      },
+      {
+        "item": {
+          "item": {
+            "material": "rag"
+          },
+          "count": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "m2_02_the_herald",
+    "kind": "escort",
+    "level": 6,
+    "chapter": "first_term",
+    "giver": {
+      "area": "south_road"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m2_01_blots",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 6
+        }
+      ]
+    },
+    "fail_if": "escort_lost",
+    "stages": [
+      {
+        "id": "meet",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "corvin"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "corvin_escort",
+              "at": {
+                "area": "south_road"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": {
+          "stage": "walk"
+        }
+      },
+      {
+        "id": "walk",
+        "objectives": [
+          {
+            "kind": {
+              "escort": {
+                "npc": "corvin",
+                "path": "corvin_road",
+                "follow_radius": 10,
+                "alone_s": 60
+              }
+            },
+            "area": "atelier_steps",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "herald_arrived"
+          }
+        ],
+        "next": {
+          "stage": "announce"
+        }
+      },
+      {
+        "id": "announce",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "corvin"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "corvin_escort",
+              "at": {
+                "area": "atelier_steps"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.2
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "m2_03_through_the_keyhole",
+    "kind": "main",
+    "level": 6,
+    "chapter": "first_term",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m2_02_the_herald",
+          "state": "done"
+        }
+      }
+    },
+    "stages": [
+      {
+        "id": "keyhole",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "masters_door",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "door"
+              }
+            },
+            "area": "masters_door",
+            "show_on_map": true
+          }
+        ],
+        "mode": "in_order",
+        "on_complete": [
+          {
+            "play_cue": "keyhole"
+          },
+          {
+            "set_flag": "heard_the_second"
+          },
+          {
+            "start_dialogue": "keyhole"
+          }
+        ],
+        "next": {
+          "stage": "corridor"
+        }
+      },
+      {
+        "id": "corridor",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "corvin"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "corvin_leaving",
+              "at": {
+                "area": "great_hall"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      }
+    ]
+  },
+  {
+    "id": "m2_04_what_the_inkbound_are",
+    "kind": "main",
+    "level": 7,
+    "chapter": "first_term",
+    "giver": {
+      "area": "swept_step"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m2_03_through_the_keyhole",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 7
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "listen",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "corvin_waiting"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "corvin_waiting",
+              "at": {
+                "area": "swept_step"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": {
+          "stage": "settle"
+        }
+      },
+      {
+        "id": "settle",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "tag": "inkbound"
+              }
+            },
+            "count": 8,
+            "area": "commons",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "commons_blots",
+              "at": {
+                "area": "commons_hedges"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "knows_blots"
+          }
+        ],
+        "next": {
+          "stage": "back"
+        }
+      },
+      {
+        "id": "back",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "corvin_waiting"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.2
+      },
+      {
+        "gold": 50
+      },
+      {
+        "roll": {
+          "rarity": "magic"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m2_05_heat_writing",
+    "kind": "puzzle",
+    "level": 7,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "odette"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m2_04_what_the_inkbound_are",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "warm",
+        "objectives": [
+          {
+            "kind": {
+              "puzzle": "odettes_words"
+            },
+            "area": "odette_counter",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "heat_writing_reveal"
+          },
+          {
+            "set_flag": "read_the_hand_scraped_us"
+          }
+        ],
+        "next": {
+          "stage": "ask"
+        }
+      },
+      {
+        "id": "ask",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "odette"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 30
+      },
+      {
+        "item": {
+          "item": {
+            "material": "tonic_minor"
+          },
+          "count": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "m2_06_gall_night_watch",
+    "kind": "main",
+    "level": 8,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "gall"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m2_05_heat_writing",
+            "state": "done"
+          }
+        },
+        {
+          "world_hour_in": [18, 4]
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "ask",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "gall"
+            }
+          }
+        ],
+        "next": {
+          "stage": "watch"
+        }
+      },
+      {
+        "id": "watch",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["seal_wave_1", "seal_wave_2", "seal_wave_3"]
+              }
+            },
+            "area": "cellar_seal",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "m2_06_plumb_tracing",
+    "kind": "main",
+    "level": 8,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "plumb"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m2_05_heat_writing",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "ask",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "plumb"
+            }
+          }
+        ],
+        "next": {
+          "stage": "trace"
+        }
+      },
+      {
+        "id": "trace",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "swept_step_tracing",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "door"
+              }
+            },
+            "area": "ghost_doorframes",
+            "show_on_map": true,
+            "count": 3
+          }
+        ],
+        "on_complete": [
+          {
+            "give_item": {
+              "item": {
+                "material": "vellum_tracing"
+              },
+              "count": 1
+            }
+          }
+        ],
+        "next": {
+          "stage": "bring"
+        }
+      },
+      {
+        "id": "bring",
+        "objectives": [
+          {
+            "kind": {
+              "deliver": {
+                "item": {
+                  "material": "vellum_tracing"
+                },
+                "npc": "plumb"
+              }
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "m2_06_whiting_bench",
+    "kind": "main",
+    "level": 8,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "whiting"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m2_05_heat_writing",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "ask",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "whiting"
+            }
+          }
+        ],
+        "next": {
+          "stage": "wipe"
+        }
+      },
+      {
+        "id": "wipe",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "plate"
+              }
+            },
+            "area": "plaza_ink_stain",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "draw"
+        }
+      },
+      {
+        "id": "draw",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "oak_plank"
+                },
+                "consume": true
+              }
+            },
+            "count": 4
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "easel"
+              }
+            },
+            "area": "plaza_new_bench",
+            "show_on_map": true
+          }
+        ],
+        "mode": "in_order",
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 40
+      }
+    ]
+  },
+  {
+    "id": "m2_07_into_the_cellar",
     "kind": "main",
     "level": 9,
     "chapter": "first_term",
@@ -109,37 +1852,130 @@
       "all": [
         {
           "quest_state": {
-            "quest": "first_lesson",
+            "quest": "m2_06_gall_night_watch",
             "state": "done"
           }
         },
         {
-          "level_ge": 8
+          "quest_state": {
+            "quest": "m2_06_plumb_tracing",
+            "state": "done"
+          }
+        },
+        {
+          "quest_state": {
+            "quest": "m2_06_whiting_bench",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 9
         }
       ]
     },
+    "group": {
+      "party": {
+        "min": 1,
+        "max": 5,
+        "shared_credit": true
+      }
+    },
     "stages": [
       {
-        "id": "find",
+        "id": "down",
         "objectives": [
           {
-            "kind": {
-              "discover": "dungeon"
-            }
+            "kind": "reach",
+            "area": "cellar_red_stair",
+            "show_on_map": true
           },
           {
             "kind": {
-              "clear_dungeon": {
-                "site": "dungeon"
+              "kill": {
+                "tag": "inkbound"
               }
             },
-            "area": "hoarwood_dungeon"
+            "count": 12
           }
         ],
-        "mode": "in_order",
+        "on_enter": [
+          {
+            "teleport": {
+              "area": "cellar_foot"
+            }
+          },
+          {
+            "spawn": {
+              "group": "cellar_story_blots",
+              "at": {
+                "area": "cellar_red_stair"
+              },
+              "visibility": "party"
+            }
+          },
+          {
+            "spawn": {
+              "group": "cellar_story_blots_mural",
+              "at": {
+                "area": "cellar_mural"
+              },
+              "visibility": "party"
+            }
+          },
+          {
+            "spawn": {
+              "group": "cellar_story_blots_door",
+              "at": {
+                "area": "cellar_heart_door"
+              },
+              "visibility": "party"
+            }
+          }
+        ],
         "on_complete": [
           {
-            "set_flag": "first_term_done"
+            "start_dialogue": "dunstan"
+          }
+        ],
+        "next": {
+          "stage": "mural"
+        }
+      },
+      {
+        "id": "mural",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "cellar_mural",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "mural"
+          },
+          {
+            "set_flag": "saw_mural"
+          },
+          {
+            "start_dialogue": "cellar_mural"
+          }
+        ],
+        "next": {
+          "stage": "deeper"
+        }
+      },
+      {
+        "id": "deeper",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "cellar_heart_door",
+            "show_on_map": true
           }
         ],
         "next": "done"
@@ -147,27 +1983,451 @@
     ],
     "rewards": [
       {
-        "xp": 450
+        "xp_pct": 0.2
       },
       {
-        "title": "folio_finder"
-      },
+        "gold": 60
+      }
+    ]
+  },
+  {
+    "id": "m2_08_heart_of_the_cellar",
+    "kind": "main",
+    "level": 10,
+    "chapter": "first_term",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m2_07_into_the_cellar",
+          "state": "done"
+        }
+      }
+    },
+    "group": {
+      "party": {
+        "min": 1,
+        "max": 5,
+        "shared_credit": true
+      }
+    },
+    "stages": [
       {
-        "choose": [
+        "id": "boss",
+        "objectives": [
           {
-            "item": {
-              "item": {
-                "unique": "hearthkeeper"
+            "kind": {
+              "kill": {
+                "monster": "heart_of_the_cellar"
               }
+            },
+            "count": 1,
+            "area": "cellar_heart",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "heart_of_the_cellar",
+              "at": {
+                "area": "cellar_heart"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "heart_settles"
+          },
+          {
+            "set_flag": "heard_aldo"
+          },
+          {
+            "start_dialogue": "heart_settles"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.6
+      },
+      {
+        "gold": 120
+      },
+      {
+        "item": {
+          "item": {
+            "material": "cellar_lantern"
+          }
+        }
+      },
+      {
+        "roll": {
+          "rarity": "rare"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m2_09_the_mending",
+    "kind": "faction",
+    "level": 10,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m2_08_heart_of_the_cellar",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 10
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "plaza",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "grisaille"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "mending_choice",
+              "at": {
+                "area": "torn_lines"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "mending_ready"
+          }
+        ],
+        "next": {
+          "stage": "mend"
+        }
+      },
+      {
+        "id": "mend",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "mending_choice"
+            }
+          }
+        ],
+        "next": {
+          "by_choice": [
+            {
+              "choice": 0,
+              "stage": "ink"
+            },
+            {
+              "choice": 1,
+              "stage": "beside"
+            },
+            {
+              "choice": 2,
+              "stage": "wipe"
+            }
+          ]
+        }
+      },
+      {
+        "id": "ink",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "torn_line_ink",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "faction_rep": 200
+          },
+          {
+            "set_flag": "studio_sepia"
+          },
+          {
+            "play_cue": "mend_ink"
+          }
+        ],
+        "next": {
+          "stage": "robes_sepia"
+        }
+      },
+      {
+        "id": "beside",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "torn_line_beside",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "faction_rep": 200
+          },
+          {
+            "set_flag": "studio_graphite"
+          },
+          {
+            "play_cue": "mend_beside"
+          }
+        ],
+        "next": {
+          "stage": "robes_graphite"
+        }
+      },
+      {
+        "id": "wipe",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "torn_line_wipe",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "faction_rep": 200
+          },
+          {
+            "set_flag": "studio_chalk"
+          },
+          {
+            "play_cue": "mend_wipe"
+          }
+        ],
+        "next": {
+          "stage": "robes_chalk"
+        }
+      },
+      {
+        "id": "robes_sepia",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "scriptorium",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      },
+      {
+        "id": "robes_graphite",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "tracing_loft",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      },
+      {
+        "id": "robes_chalk",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "slate_yard",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.2
+      },
+      {
+        "gold": 100
+      },
+      {
+        "item": {
+          "item": {
+            "material": "studio_robe_cosmetic"
+          }
+        }
+      },
+      {
+        "item": {
+          "item": {
+            "material": "studio_crest_badge"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "m2_10_ask_your_master",
+    "kind": "main",
+    "level": 10,
+    "chapter": "first_term",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m2_09_the_mending",
+          "state": "done"
+        }
+      }
+    },
+    "stages": [
+      {
+        "id": "pen",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "corvin_at_pen"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "corvin_at_pen",
+              "at": {
+                "area": "south_road_pen"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "first_term_done"
+          },
+          {
+            "unlock_waystone": "larkmeadow_waystone"
+          },
+          {
+            "mark_map": "larkmeadow_wilds"
+          },
+          {
+            "play_cue": "act1_world_change"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.05
+      },
+      {
+        "gold": 20
+      }
+    ]
+  },
+  {
+    "id": "m3_01_field_term",
+    "kind": "main",
+    "level": 10,
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "all": [
+        {
+          "flag": "first_term_done"
+        },
+        {
+          "level_ge": 10
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "brief",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "grisaille"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "give_item": {
+              "item": {
+                "material": "field_term_map"
+              },
+              "count": 1
             }
           },
           {
-            "roll": {
-              "rarity": "rare",
-              "count": 2
+            "set_flag": "paired_linnet"
+          }
+        ],
+        "next": {
+          "stage": "north_gate"
+        }
+      },
+      {
+        "id": "north_gate",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "north_gate",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "talk": "linnet_gate"
             }
           }
-        ]
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "linnet_at_gate",
+              "at": {
+                "area": "north_gate"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 50
       }
     ]
   }

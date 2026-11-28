@@ -1,0 +1,98 @@
+[
+  {
+    "id": "miller",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "hearthmere_the_millrace",
+            "state": "active"
+          }
+        },
+        "node": "s_mill_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "hearthmere_the_millrace",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "s_mill_after"
+              }
+            }
+          ]
+        },
+        "node": "s_millafter_end"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "miller"
+        },
+        "text": "dlg.miller.hello",
+        "choices": [
+          {
+            "text": "dlg.miller.offer_hearthmere_the_millrace",
+            "show_if": {
+              "quest_state": {
+                "quest": "hearthmere_the_millrace",
+                "state": "not_started"
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "hearthmere_the_millrace"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "s_mill_start",
+        "speaker": {
+          "npc": "miller"
+        },
+        "text": "dlg.miller.s_mill_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "s_millafter_end",
+        "speaker": {
+          "npc": "miller"
+        },
+        "text": "dlg.miller.s_millafter_end",
+        "actions": [
+          {
+            "set_flag": "s_mill_after"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

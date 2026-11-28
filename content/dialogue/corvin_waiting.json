@@ -1,0 +1,157 @@
+[
+  {
+    "id": "corvin_waiting",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_04_what_the_inkbound_are",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "knows_blots"
+              }
+            }
+          ]
+        },
+        "node": "m204_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_04_what_the_inkbound_are",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "knows_blots"
+            }
+          ]
+        },
+        "node": "m204b_back"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "corvin_waiting"
+        },
+        "text": "dlg.corvin_waiting.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m204_start",
+        "speaker": {
+          "npc": "corvin_waiting"
+        },
+        "text": "dlg.corvin_waiting.m204_start",
+        "choices": [
+          {
+            "text": "dlg.corvin_waiting.m204_start_c1",
+            "goto": {
+              "node": "m204_blots"
+            }
+          },
+          {
+            "text": "dlg.corvin_waiting.m204_start_c2",
+            "goto": {
+              "node": "m204_step"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m204_step",
+        "speaker": {
+          "npc": "corvin_waiting"
+        },
+        "text": "dlg.corvin_waiting.m204_step",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m204_blots"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m204_blots",
+        "speaker": {
+          "npc": "corvin_waiting"
+        },
+        "text": "dlg.corvin_waiting.m204_blots",
+        "choices": [
+          {
+            "text": "dlg.corvin_waiting.m204_blots_c1",
+            "goto": {
+              "node": "m204_kind"
+            }
+          },
+          {
+            "text": "dlg.corvin_waiting.m204_blots_c2",
+            "goto": {
+              "node": "m204_hurt"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m204_hurt",
+        "speaker": {
+          "npc": "corvin_waiting"
+        },
+        "text": "dlg.corvin_waiting.m204_hurt",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m204_kind"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m204_kind",
+        "speaker": {
+          "npc": "corvin_waiting"
+        },
+        "text": "dlg.corvin_waiting.m204_kind",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m204b_back",
+        "speaker": {
+          "npc": "corvin_waiting"
+        },
+        "text": "dlg.corvin_waiting.m204b_back",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

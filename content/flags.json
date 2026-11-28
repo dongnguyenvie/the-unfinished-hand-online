@@ -54,5 +54,141 @@
   {
     "id": "chapter_5",
     "scope": "character"
+  },
+  {
+    "id": "swept_step",
+    "scope": "character"
+  },
+  {
+    "id": "swept_step_after",
+    "scope": "character"
+  },
+  {
+    "id": "has_page",
+    "scope": "character"
+  },
+  {
+    "id": "board_after",
+    "scope": "character"
+  },
+  {
+    "id": "tonics_after",
+    "scope": "character"
+  },
+  {
+    "id": "linnet_bout",
+    "scope": "character"
+  },
+  {
+    "id": "heard_lowmere",
+    "scope": "character"
+  },
+  {
+    "id": "found_footprint",
+    "scope": "character"
+  },
+  {
+    "id": "heard_under_name",
+    "scope": "character"
+  },
+  {
+    "id": "found_scraps",
+    "scope": "character"
+  },
+  {
+    "id": "herald_arrived",
+    "scope": "character"
+  },
+  {
+    "id": "heard_the_second",
+    "scope": "character"
+  },
+  {
+    "id": "knows_blots",
+    "scope": "character"
+  },
+  {
+    "id": "read_the_hand_scraped_us",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q1_sepia",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q1_graphite",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q1_chalk",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q2_sepia",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q2_graphite",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q2_chalk",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q3_sepia",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q3_graphite",
+    "scope": "character"
+  },
+  {
+    "id": "sort_q3_chalk",
+    "scope": "character"
+  },
+  {
+    "id": "saw_mural",
+    "scope": "character"
+  },
+  {
+    "id": "heard_aldo",
+    "scope": "character"
+  },
+  {
+    "id": "mending_ready",
+    "scope": "character"
+  },
+  {
+    "id": "studio_sepia",
+    "scope": "character"
+  },
+  {
+    "id": "studio_graphite",
+    "scope": "character"
+  },
+  {
+    "id": "studio_chalk",
+    "scope": "character"
+  },
+  {
+    "id": "dog_ears_open",
+    "scope": "character"
+  },
+  {
+    "id": "paired_linnet",
+    "scope": "character"
+  },
+  {
+    "id": "s_board_after",
+    "scope": "character"
+  },
+  {
+    "id": "s_marl_after",
+    "scope": "character"
+  },
+  {
+    "id": "s_mill_after",
+    "scope": "character"
   }
 ]

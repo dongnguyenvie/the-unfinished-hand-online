@@ -42,5 +42,190 @@
         "boon": "fresh_ink"
       }
     ]
+  },
+  {
+    "id": "long_walk",
+    "kind": "explore",
+    "level": 10,
+    "giver": {
+      "npc": "farrow"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m3_01_field_term",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "ring_1",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "lea_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "pressing_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "withy_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "tidestones_walk_cairn",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "give_item": {
+              "item": {
+                "material": "map_frame_1"
+              },
+              "count": 1
+            }
+          },
+          {
+            "start_dialogue": "walk_cairn"
+          }
+        ],
+        "next": {
+          "stage": "ring_2"
+        }
+      },
+      {
+        "id": "ring_2",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "coldframe_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "lantern_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "overdraw_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "clinker_walk_cairn",
+            "show_on_map": true
+          }
+        ],
+        "requires": {
+          "level_ge": 25
+        },
+        "on_complete": [
+          {
+            "start_dialogue": "walk_cairn"
+          }
+        ],
+        "next": {
+          "stage": "ring_3"
+        }
+      },
+      {
+        "id": "ring_3",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "old_court_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "muster_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "studies_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "margin_walk_cairn",
+            "show_on_map": true
+          }
+        ],
+        "requires": {
+          "level_ge": 45
+        },
+        "on_complete": [
+          {
+            "start_dialogue": "walk_cairn"
+          }
+        ],
+        "next": {
+          "stage": "ring_4"
+        }
+      },
+      {
+        "id": "ring_4",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "rick_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "hips_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "ring_hollow_walk_cairn",
+            "show_on_map": true
+          },
+          {
+            "kind": "reach",
+            "area": "paperbark_walk_cairn",
+            "show_on_map": true
+          }
+        ],
+        "requires": {
+          "all": [
+            {
+              "level_ge": 92
+            },
+            {
+              "flag": "dog_ears_open"
+            }
+          ]
+        },
+        "on_complete": [
+          {
+            "start_dialogue": "walk_cairn"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.3
+      },
+      {
+        "title": "walker"
+      },
+      {
+        "item": {
+          "item": {
+            "unique": "longwalk"
+          }
+        }
+      }
+    ]
   }
 ]

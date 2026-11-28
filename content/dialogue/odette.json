@@ -5,20 +5,79 @@
       {
         "if": {
           "quest_state": {
-            "quest": "swept_step",
+            "quest": "m1_06_odettes_tonics",
             "state": "active"
           }
         },
-        "node": "step"
+        "node": "m106_start"
       },
       {
         "if": {
-          "quest_state": {
-            "quest": "odette_fading_1",
-            "state": "active"
-          }
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m1_06_odettes_tonics",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "tonics_after"
+              }
+            }
+          ]
         },
-        "node": "fading"
+        "node": "m106after_done"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_01_blots",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "found_scraps"
+            }
+          ]
+        },
+        "node": "m201_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_05_heat_writing",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "read_the_hand_scraped_us"
+              }
+            }
+          ]
+        },
+        "node": "m205_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_05_heat_writing",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "read_the_hand_scraped_us"
+            }
+          ]
+        },
+        "node": "m205b_done"
       },
       {
         "node": "hello"
@@ -33,71 +92,220 @@
         "text": "dlg.odette.hello",
         "choices": [
           {
+            "text": "dlg.odette.offer_m1_06_odettes_tonics",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_05_the_board",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_06_odettes_tonics",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m1_06_odettes_tonics"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.odette.offer_m2_05_heat_writing",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m2_04_what_the_inkbound_are",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m2_05_heat_writing",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m2_05_heat_writing"
+              }
+            ],
+            "goto": "end"
+          },
+          {
             "text": "dlg.bye",
             "goto": "end"
           }
         ]
       },
       {
-        "id": "step",
-        "speaker": "player",
-        "text": "dlg.odette.step_q",
+        "id": "m106_start",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.m106_start",
         "choices": [
           {
-            "text": "dlg.odette.step_a",
+            "text": "dlg.odette.m106_start_c1",
             "goto": {
-              "node": "step_answer"
+              "node": "m106_bad"
+            }
+          },
+          {
+            "text": "dlg.odette.m106_start_c2",
+            "goto": {
+              "node": "m106_tonics"
             }
           }
         ]
       },
       {
-        "id": "step_answer",
+        "id": "m106_bad",
         "speaker": {
           "npc": "odette"
         },
-        "text": "dlg.odette.step_answer",
-        "actions": [
-          {
-            "signal": "swept_step"
-          }
-        ],
+        "text": "dlg.odette.m106_bad",
         "choices": [
           {
-            "text": "dlg.odette.thanks",
+            "text": "dlg.next",
+            "goto": {
+              "node": "m106_tonics"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m106_tonics",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.m106_tonics",
+        "choices": [
+          {
+            "text": "dlg.bye",
             "goto": "end"
           }
         ]
       },
       {
-        "id": "fading",
+        "id": "m106after_done",
         "speaker": {
           "npc": "odette"
         },
-        "text": "dlg.odette.fading",
+        "text": "dlg.odette.m106after_done",
+        "actions": [
+          {
+            "set_flag": "tonics_after"
+          }
+        ],
         "choices": [
           {
-            "text": "dlg.odette.keep",
-            "actions": [
-              {
-                "choose": {
-                  "quest": "odette_fading_1",
-                  "choice": 0
-                }
-              }
-            ],
+            "text": "dlg.bye",
             "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m201_start",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.m201_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m205_start",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.m205_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m205b_done",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.m205b_done",
+        "choices": [
+          {
+            "text": "dlg.odette.m205b_done_c1",
+            "goto": {
+              "node": "m205b_hand"
+            }
           },
           {
-            "text": "dlg.odette.let_go",
-            "actions": [
-              {
-                "choose": {
-                  "quest": "odette_fading_1",
-                  "choice": 1
-                }
-              }
-            ],
+            "text": "dlg.odette.m205b_done_c2",
+            "goto": {
+              "node": "m205b_queen"
+            }
+          },
+          {
+            "text": "dlg.odette.m205b_done_c3",
+            "goto": {
+              "node": "m205b_ok"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m205b_hand",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.m205b_hand",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m205b_ok"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m205b_queen",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.m205b_queen",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m205b_ok"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m205b_ok",
+        "speaker": {
+          "npc": "odette"
+        },
+        "text": "dlg.odette.m205b_ok",
+        "choices": [
+          {
+            "text": "dlg.bye",
             "goto": "end"
           }
         ]

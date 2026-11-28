@@ -1,0 +1,23 @@
+[
+  {
+    "id": "under_trade",
+    "entries": [
+      {
+        "node": "u_trade"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "u_trade",
+        "speaker": "player",
+        "text": "dlg.under_trade.u_trade",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

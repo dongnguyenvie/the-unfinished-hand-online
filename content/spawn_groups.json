@@ -1,18 +1,5 @@
 [
   {
-    "id": "corvin_walker",
-    "members": [
-      {
-        "who": {
-          "npc": {
-            "npc": "corvin"
-          }
-        },
-        "count": 1
-      }
-    ]
-  },
-  {
     "id": "road_ambush",
     "members": [
       {
@@ -125,5 +112,355 @@
       }
     ],
     "spread": 20
+  },
+  {
+    "id": "linnet_at_gate",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "linnet_gate"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "odette_gathering",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "odette_gathering"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "blot_that_speaks",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "blot_that_speaks"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "corvin_escort",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "corvin"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "corvin_leaving",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "corvin"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "corvin_waiting",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "corvin_waiting"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "corvin_at_pen",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "corvin_at_pen"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "mending_choice",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "mending_choice"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "bad_dummy",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "bad_dummy"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "linnet_duelist",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "linnet_duelist"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "cellar_blots_small",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -1
+          }
+        },
+        "count": 6
+      }
+    ],
+    "spread": 6
+  },
+  {
+    "id": "marls_rats",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 8
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "orchard_blots",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -1
+          }
+        },
+        "count": 10
+      }
+    ],
+    "spread": 14
+  },
+  {
+    "id": "millrace_blots",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -1
+          }
+        },
+        "count": 6
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "commons_blots",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -1
+          }
+        },
+        "count": 8
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "road_puffs",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "puffcap",
+            "level": -1
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "road_hogs",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "bristlehog",
+            "level": -1
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "seal_wave_1",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "seal_wave_2",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "seal_wave_3",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 4
+  },
+  {
+    "id": "cellar_story_blots",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 3
+  },
+  {
+    "id": "cellar_story_blots_mural",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 4
+      }
+    ],
+    "spread": 3
+  },
+  {
+    "id": "cellar_story_blots_door",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "level": -3
+          }
+        },
+        "count": 5
+      }
+    ],
+    "spread": 3
+  },
+  {
+    "id": "heart_of_the_cellar",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "heart_of_the_cellar",
+            "rank": "boss"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
   }
 ]

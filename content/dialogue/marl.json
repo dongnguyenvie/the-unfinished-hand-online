@@ -1,0 +1,98 @@
+[
+  {
+    "id": "marl",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "hearthmere_marls_cellar",
+            "state": "active"
+          }
+        },
+        "node": "s_marl_start"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "hearthmere_marls_cellar",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "s_marl_after"
+              }
+            }
+          ]
+        },
+        "node": "s_marlafter_end"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "marl"
+        },
+        "text": "dlg.marl.hello",
+        "choices": [
+          {
+            "text": "dlg.marl.offer_hearthmere_marls_cellar",
+            "show_if": {
+              "quest_state": {
+                "quest": "hearthmere_marls_cellar",
+                "state": "not_started"
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "hearthmere_marls_cellar"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "s_marl_start",
+        "speaker": {
+          "npc": "marl"
+        },
+        "text": "dlg.marl.s_marl_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "s_marlafter_end",
+        "speaker": {
+          "npc": "marl"
+        },
+        "text": "dlg.marl.s_marlafter_end",
+        "actions": [
+          {
+            "set_flag": "s_marl_after"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

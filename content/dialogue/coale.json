@@ -1,0 +1,90 @@
+[
+  {
+    "id": "coale",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m1_04_first_line_emberwright",
+            "state": "active"
+          }
+        },
+        "node": "m104_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "coale"
+        },
+        "text": "dlg.coale.hello",
+        "choices": [
+          {
+            "text": "dlg.coale.offer_m1_04_first_line_emberwright",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_03_pells_page",
+                    "state": "done"
+                  }
+                },
+                {
+                  "class_is": "emberwright"
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_04_first_line_emberwright",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m1_04_first_line_emberwright"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m104_start",
+        "speaker": {
+          "npc": "coale"
+        },
+        "text": "dlg.coale.m104_start",
+        "choices": [
+          {
+            "text": "dlg.coale.m104_start_c1",
+            "goto": {
+              "node": "m104_how"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m104_how",
+        "speaker": {
+          "npc": "coale"
+        },
+        "text": "dlg.coale.m104_how",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,25 @@
+[
+  {
+    "id": "dunstan",
+    "entries": [
+      {
+        "node": "m207_stair"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "m207_stair",
+        "speaker": {
+          "npc": "dunstan"
+        },
+        "text": "dlg.dunstan.m207_stair",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,113 @@
+[
+  {
+    "id": "hask",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m1_10_the_cellar",
+                "state": "active"
+              }
+            },
+            {
+              "flag": "heard_under_name"
+            }
+          ]
+        },
+        "node": "m110_hask"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "hask"
+        },
+        "text": "dlg.hask.hello",
+        "choices": [
+          {
+            "text": "dlg.hask.offer_m1_10_the_cellar",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_09_lines_in_the_plaza",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_10_the_cellar",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m1_10_the_cellar"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m110_hask",
+        "speaker": {
+          "npc": "hask"
+        },
+        "text": "dlg.hask.m110_hask",
+        "choices": [
+          {
+            "text": "dlg.hask.m110_hask_c1",
+            "goto": {
+              "node": "m110_name"
+            }
+          },
+          {
+            "text": "dlg.hask.m110_hask_c2",
+            "goto": {
+              "node": "m110_no"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m110_name",
+        "speaker": {
+          "npc": "hask"
+        },
+        "text": "dlg.hask.m110_name",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m110_no",
+        "speaker": {
+          "npc": "hask"
+        },
+        "text": "dlg.hask.m110_no",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]
