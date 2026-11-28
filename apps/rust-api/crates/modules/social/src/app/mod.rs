@@ -3,6 +3,7 @@
 mod chat;
 mod guild;
 mod house;
+mod overview;
 mod party;
 pub mod ports;
 mod purge;
@@ -17,6 +18,9 @@ use rb_kernel_http::{GuardState, Guards};
 use uuid::Uuid;
 
 pub use self::guild::GuildDetails;
+pub use self::overview::{
+    InviteSummary, PartyMemberSummary, SocialGuild, SocialInviteKind, SocialOverview, SocialParty,
+};
 pub use self::party::PartyDetails;
 pub use self::ports::{
     CharacterDirectory, CharacterHouseRow, CharacterSummary, GuildInviteRow, GuildMemberRow,

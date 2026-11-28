@@ -14,6 +14,7 @@ export {
   type NetStats,
   ZONE_CLOSE_TRANSFER,
   ZONE_STATS_FIELDS,
+  type ZoneChatLine,
   type ZoneStats,
   type ZoneTransferInfo,
 } from './net/net-types';

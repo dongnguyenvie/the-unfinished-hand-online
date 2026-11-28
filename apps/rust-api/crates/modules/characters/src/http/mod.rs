@@ -1,10 +1,12 @@
 //! The HTTP layer: one file per operation, named after its `operationId` in snake_case.
 
 mod character;
+mod character_mail;
 mod character_name_availability;
 mod create_character;
 mod delete_character;
 mod list_characters;
+mod market;
 mod schemas;
 
 use std::sync::Arc;
@@ -27,6 +29,8 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(
             character_name_availability::character_name_availability
         ))
+        .routes(routes!(character_mail::character_mail))
+        .routes(routes!(market::market))
         // gen:operations
         .with_state(cases)
 }

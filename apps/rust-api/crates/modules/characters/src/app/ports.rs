@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::mmo::{
-    CharacterStateDto, ItemDto, LedgerEntryDto, LookDto, MailDto, OwnerKind, PkKillDto, QuestDto,
-    VendettaDto,
+    CharacterStateDto, ItemDto, LedgerEntryDto, ListingStatus, LookDto, MailDto, MailKind,
+    MailNoticeDto, OwnerKind, PkKillDto, QuestDto, VendettaDto,
 };
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
@@ -65,7 +65,7 @@ pub struct Purged {
 }
 
 #[async_trait]
-pub trait CharacterStore: Send + Sync {
+pub trait CharacterStore: MarketStore + Send + Sync {
     /// Live characters of the account in the realm.
     async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError>;
     /// The highest level among the account's live characters of the realm; 0 with none.
@@ -174,7 +174,9 @@ pub trait CharacterStore: Send + Sync {
         epoch: u64,
     ) -> Result<Vec<TradeAbort>, DbError>;
     /// Records `abort`, and gives back what the side gave (`gave` uids it still owns, `gold_out`)
-    /// in one refund mail. False when the abort was already recorded (a replayed job).
+    /// in one refund mail, claimable like any mail (P21). `Err` aside: `None` when the abort
+    /// was already recorded (a replayed job), else `Some(mail)` (`None` inside when nothing
+    /// was given).
     async fn abort_trade(
         &self,
         tx: &mut Tx<'_>,
@@ -183,7 +185,7 @@ pub trait CharacterStore: Send + Sync {
         gave: &[u64],
         gold_out: u64,
         reason: &str,
-    ) -> Result<bool, DbError>;
+    ) -> Result<Option<Option<Uuid>>, DbError>;
     /// Which of `uids` are rows of `character` (bag or gear) right now.
     async fn owned_of(
         &self,
@@ -210,6 +212,8 @@ pub trait CharacterStore: Send + Sync {
     ) -> Result<Vec<ItemDto>, DbError>;
     async fn quests_of(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<QuestDto>, DbError>;
     async fn open_mail(&self, conn: Conn<'_>, character: Uuid) -> Result<Vec<MailDto>, DbError>;
+    /// Unclaimed, unexpired mails (the mail badge).
+    async fn count_open_mail(&self, conn: Conn<'_>, character: Uuid) -> Result<i64, DbError>;
     async fn vendettas_of(
         &self,
         conn: Conn<'_>,
@@ -296,4 +300,182 @@ pub struct TradeAbort {
     pub strip: Vec<u64>,
     /// Gold this side got: taken off its later saves.
     pub gold_in: u64,
+}
+
+// ---- Marketplace and mail (§13.7, P21) ------------------------------------------------------
+
+/// A listing row, locked for a buy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListingRow {
+    pub id: Uuid,
+    pub realm: u16,
+    pub seller: Uuid,
+    pub item_uid: u64,
+    pub price: u64,
+    pub status: ListingStatus,
+    pub expires_at: DateTime<Utc>,
+}
+
+/// A new listing (`market_listings`), its search columns copied from the item.
+#[derive(Debug, Clone)]
+pub struct NewListing<'a> {
+    pub id: Uuid,
+    pub realm: u16,
+    pub seller: Uuid,
+    pub item: &'a ItemDto,
+    pub price: u64,
+    pub fee: u64,
+    pub slot_kind: u8,
+    pub power: u32,
+    pub expires_at: DateTime<Utc>,
+}
+
+/// A new mail (`mail`).
+#[derive(Debug, Clone)]
+pub struct NewMail<'a> {
+    pub id: Uuid,
+    pub realm: u16,
+    pub character: Uuid,
+    pub kind: MailKind,
+    pub gold: u64,
+    pub reference: &'a str,
+    pub expires_at: DateTime<Utc>,
+}
+
+/// The filters of `GET /v1/mmo/market`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct MarketQuery {
+    pub realm: u16,
+    pub slot_kind: Option<u8>,
+    pub rarity: Option<u8>,
+    pub ilvl_min: Option<u16>,
+    pub affix: Option<String>,
+    pub class: Option<String>,
+    pub sort: MarketSort,
+    pub limit: u16,
+    pub offset: u32,
+}
+
+/// The order of a market page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum MarketSort {
+    /// Newest first.
+    #[default]
+    New,
+    PriceAsc,
+    PriceDesc,
+    /// Strongest first.
+    Power,
+}
+
+/// One open listing as the market shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListingView {
+    pub id: Uuid,
+    pub seller_name: String,
+    pub price: u64,
+    pub power: u32,
+    pub slot_kind: u8,
+    pub item: ItemDto,
+    pub expires_at: DateTime<Utc>,
+}
+
+/// A listing the expiry job closed: its item goes back to the seller by mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Expired {
+    pub id: Uuid,
+    pub realm: u16,
+    pub seller: Uuid,
+    pub item_uid: u64,
+}
+
+/// What the market and the mailbox need from Postgres. Every write runs on the save's (or
+/// the job's) transaction (M17).
+#[async_trait]
+pub trait MarketStore: Send + Sync {
+    /// Marks mail `mail` of `character` claimed by `(epoch, seq)` when it is still unclaimed,
+    /// and moves its items to the character (they take their bag slot in the save's item
+    /// upsert, or are deleted with the rows the save does not list). Its gold and item uids;
+    /// `None` when it is gone, taken or someone else's.
+    async fn claim_mail(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        mail: Uuid,
+        epoch: u64,
+        seq: u64,
+    ) -> Result<Option<(u64, Vec<u64>)>, DbError>;
+    /// Inserts a mail without items.
+    async fn insert_mail(&self, tx: &mut Tx<'_>, m: &NewMail<'_>) -> Result<(), DbError>;
+    /// Moves item rows `uids` (escrow or someone's) into mail `mail`: the count moved.
+    async fn move_to_mail(&self, tx: &mut Tx<'_>, mail: Uuid, uids: &[u64])
+    -> Result<u64, DbError>;
+    /// Writes `item` as owned by `owner` (a listing in escrow, or a mail) when its row is new
+    /// or belongs to `character` in `realm` and is not bound. False otherwise (someone else's
+    /// item: the save is refused).
+    async fn escrow_item(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        realm: u16,
+        item: &ItemDto,
+        owner_kind: OwnerKind,
+        owner: Uuid,
+    ) -> Result<bool, DbError>;
+    /// Open listings of `seller`.
+    async fn open_listings(&self, conn: Conn<'_>, seller: Uuid) -> Result<u16, DbError>;
+    /// Inserts a listing; false when the id exists (a replay).
+    async fn insert_listing(&self, tx: &mut Tx<'_>, l: &NewListing<'_>) -> Result<bool, DbError>;
+    /// `FOR UPDATE`: the listing.
+    async fn lock_listing(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<Option<ListingRow>, DbError>;
+    /// Sets the listing sold to `buyer`.
+    async fn mark_sold(&self, tx: &mut Tx<'_>, id: Uuid, buyer: Uuid) -> Result<(), DbError>;
+    /// Cancels the open listing `id` of `seller`: its realm and item uid.
+    async fn cancel_listing(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        seller: Uuid,
+    ) -> Result<Option<(u16, u64)>, DbError>;
+    /// Closes up to `limit` open listings past their `expires_at` (`SKIP LOCKED`).
+    async fn expire_listings(
+        &self,
+        tx: &mut Tx<'_>,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<Expired>, DbError>;
+    /// Up to `limit` unclaimed mails past their `expires_at`: `(mail, character)`.
+    async fn expired_mail(
+        &self,
+        conn: Conn<'_>,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<(Uuid, Uuid)>, DbError>;
+    /// Deletes the unclaimed mails `ids` and their items: the count of mails.
+    async fn delete_mail(&self, tx: &mut Tx<'_>, ids: &[Uuid]) -> Result<u64, DbError>;
+    /// One unclaimed mail with its items: `(recipient, mail)`.
+    async fn mail_by_id(
+        &self,
+        conn: Conn<'_>,
+        id: Uuid,
+    ) -> Result<Option<(Uuid, MailDto)>, DbError>;
+    /// A page of open listings.
+    async fn browse(&self, conn: Conn<'_>, q: &MarketQuery) -> Result<Vec<ListingView>, DbError>;
+}
+
+/// `mmo:mail:<character_id>` (§13.7): tells the node of an online character about new mail.
+/// At most once: a lost notice leaves the mail for the next entry.
+#[async_trait]
+pub trait MailBus: Send + Sync {
+    async fn mail(&self, character: Uuid, notice: &MailNoticeDto) -> Result<(), AppError>;
+}
+
+/// No bus (a standalone `UseCases`): mail waits for the next entry.
+pub struct NoMailBus;
+
+#[async_trait]
+impl MailBus for NoMailBus {
+    async fn mail(&self, _character: Uuid, _notice: &MailNoticeDto) -> Result<(), AppError> {
+        Ok(())
+    }
 }

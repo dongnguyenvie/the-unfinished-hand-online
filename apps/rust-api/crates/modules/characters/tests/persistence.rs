@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use chrono::Utc;
 use rb_game_ticket::mmo::{
-    CharacterSaveDto, CharacterSavePairDto, ItemDto, LedgerEntryDto, LedgerKind, OwnerKind,
-    PkKillDto, Place, QuestDto, QuestState, SaveReason, UID_BLOCK_KEY, online_key,
+    CharacterSaveDto, CharacterSavePairDto, ItemDto, LedgerEntryDto, LedgerKind, MailClaimDto,
+    OwnerKind, PkKillDto, Place, QuestDto, QuestState, SaveReason, UID_BLOCK_KEY, online_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
@@ -118,6 +118,8 @@ impl Rig {
             reputation: None,
             vendettas: Vec::new(),
             saved_unix_ms: 0,
+            market: Vec::new(),
+            mail_claims: Vec::new(),
         }
     }
 
@@ -948,4 +950,77 @@ async fn a_pair_of_a_replaced_lease_aborts_and_releases_the_other_side() {
         SaveOutcome::Stale | SaveOutcome::Aborted(_)
     ));
     assert_eq!(t.mailed(a, u).await, 1);
+}
+
+/// P21 (§13.7): the refund mail of an aborted trade (P20) is a mail like any other: taking it
+/// at a mailbox puts the item back in the bag, once.
+#[tokio::test]
+async fn the_refund_of_an_aborted_trade_is_claimable_once() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (a, b, u) = (t.a, t.b, t.u.uid);
+    let pair = t.pair().await;
+    // B enters elsewhere: the pair never commits and U comes back to A by mail.
+    let _ = t.rb.lease(b, None).await;
+    assert!(matches!(
+        t.ra.cases.apply_save_pair(&pair).await.unwrap(),
+        SaveOutcome::Aborted(_)
+    ));
+    let mail =
+        t.ra.cases
+            .mail_of(&t.ra.user(), &a.to_string())
+            .await
+            .unwrap();
+    let refund = mail.iter().find(|m| m.kind == 3).unwrap().clone();
+    assert_eq!(refund.items.iter().map(|i| i.uid).collect::<Vec<_>>(), [u]);
+
+    // A's sim (which gave U and got the 100 gold) takes the refund: U is in its bag again.
+    let mut s = t.ra.save(a, t.ea, 3).await;
+    s.requires_seq = 2;
+    s.state.gold = 120;
+    let mut it = refund.items[0].clone();
+    it.place = Place::Bag;
+    it.slot = 7;
+    s.items.push(it);
+    s.mail_claims = vec![MailClaimDto {
+        mail_id: refund.id.clone(),
+        gold: refund.gold,
+        items: vec![u],
+    }];
+    assert_eq!(
+        t.ra.cases.apply_save(&s).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let (mine, _) = t.ra.cases.lease_view(t.ra.user, a).await;
+    assert!(mine.iter().any(|i| i.uid == u && i.slot == 7));
+    assert_eq!(t.mailed(a, u).await, 0);
+    assert_eq!(t.holders(u).await, 1);
+    assert_eq!(
+        t.ra.gold(a).await,
+        20,
+        "the 100 gold of the aborted trade is taken back"
+    );
+    assert!(
+        t.ra.cases
+            .mail_of(&t.ra.user(), &a.to_string())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // A second claim of it gives nothing more.
+    // (The sim purse still holds the trade's 100 gold, which every save of this lease gives back.)
+    let mut s = t.ra.save(a, t.ea, 4).await;
+    s.state.gold = 125;
+    s.mail_claims = vec![MailClaimDto {
+        mail_id: refund.id,
+        gold: 5,
+        items: Vec::new(),
+    }];
+    assert_eq!(
+        t.ra.cases.apply_save(&s).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(t.ra.gold(a).await, 20);
+    assert_eq!(t.holders(u).await, 1);
 }

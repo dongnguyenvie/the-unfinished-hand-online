@@ -432,6 +432,7 @@ fn character(id: &str, user: &str, name: &str, epoch: u64) -> CharacterDto {
         reputation: 0,
         guild_rank: 0,
         mail: Vec::new(),
+        market_open: 0,
         entry: None,
     }
 }

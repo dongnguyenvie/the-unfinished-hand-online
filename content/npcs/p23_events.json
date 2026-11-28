@@ -19,5 +19,12 @@
     "area": "town_plaza",
     "dialogue": "registrar",
     "look": "sage"
+  },
+  {
+    "id": "plumb_life_room",
+    "role": "quest_giver",
+    "area": "life_room",
+    "dialogue": "plumb",
+    "look": "warden"
   }
 ]

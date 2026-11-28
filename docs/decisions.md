@@ -1,6 +1,5 @@
 # Decisions
 
-## MMO phase P16: story content
 
 Content only, from `docs/story/saga.md` and `docs/story/quests/*`: the tutorial chain, chapter 1 to the Mending,
 m3.01, the Long Walk, Hearthmere's side quests and the first two steps of the Under chain.
@@ -30,6 +29,54 @@ choice. Where the engine or the world cannot yet do what the story says:
 - **Not yet ported:** Under steps 3 and later. Side quests have only the lines their beats need. The client must fill
   the `{player_name}`, `{under_name}` and `{under_trade}` slots.
 - **Engine fix:** `place_npcs` no longer places an NPC that belongs to a spawn group, which would stand it twice.
+## MMO phase P21: mail and marketplace
+
+- **Market ops and claims ride the save as structured lists, not only ledger refs.** `CharacterSaveDto.market`
+  (`MarketOpDto`) and `mail_claims` (`MailClaimDto`) carry what settlement needs: a listed item may never have been
+  saved (picked up and listed in one save window), so the List op carries its `ItemDto`, and the worker has no
+  content, so it also carries the search columns (`slot_kind`, `power = ilvl + 25 × rarity + 5 × upgrade`). The
+  ledger keeps `MarketList`/`MarketBuy`/`MarketCancel`/`MailClaim` rows for the audit.
+- **Settlement order in `apply_save`** (fixes the order in mmo.md §4.4): mail claims before the item upsert, market
+  ops after it and before the delete of unlisted rows. The spec's ledger order would refuse every claim as a foreign
+  item and delete every listed item.
+- **Racing buyers.** The listing row is locked `FOR UPDATE` inside the buyer's save transaction (after its character
+  row): the first commit sells, the next buyer waits on the lock, sees `sold` and gets a refund mail. Two saves
+  buying the same two listings in opposite order can deadlock; Postgres aborts one and the job retries.
+- **A failed claim gives nothing instead of refusing the save.** A mail can disappear between delivery and claim
+  (the expiry job, a duplicate notice in another room): the claim's gold and items are taken out of the save and
+  the character flagged `mail_claim_failed`. A claim that disagrees with the stored mail (gold or uids) refuses the
+  save (`bad_mail_claim`).
+- **Mail expiry deletes** (mmo.md said "returns it (sales)"): returning an unclaimed purchase would give the seller
+  the gold and the item. Mail of characters online at that moment is kept (they may be taking it).
+- **Notices carry the mail.** `MailNoticeDto.mail` holds the whole `MailDto`, sent by an `after_commit` hook of the
+  save transaction (also when `/enter` applies a handoff save). The node converts it to a `MailDelivery` (plain
+  data, inline in `SocialCtl::Mail`) so the shard never allocates.
+- **Mailbox.** 32 mails sharing a pool of 16 item slots per avatar (a full 8-item mail per slot would be 27 KB per
+  avatar); a mail that does not fit stays in Postgres for the next entry. The record carries the mailbox for the
+  join only.
+- **Clerk and mailbox NPCs.** Generated towns have no market clerk: the site stash NPC stands in, as the warden
+  stands in for the sage (P17). Content `market_clerk` and `stash` NPCs both serve.
+- **Wire.** `ActionOp::Market` and `ActionOp::MailTake` are appended after P27's `Pvp`, and `OpResult` codes
+  `BadPrice`…`NoMail` after P27's `Outlaw`, so no earlier code moves; `ZONE_WIRE_FINGERPRINT` moves to …0005 (P30 took …0004). The
+  client UI is P29: the web locales already carry its text keys (en, vi).
+- **Outlaws at the clerk** (left open by P27): the clerk and the mailbox refuse `pvp::outlaw` (≥ 3 points) with
+  `OpResult::Outlaw`, wherever they stand.
+
+## MMO phase P30: PK and social UI
+
+- **The social HUD polls.** `GET /v1/mmo/characters/{id}/social` every 5 s and after each action carries party, guild,
+  invites and the mail count. Forwarding invite and mail notices over the zone socket needs a new wire message and a
+  node path for a list the REST API already owns; the cost is up to 5 s before an invite shows.
+- **No decline call.** "Not now" hides an invite on that client; it expires on the server.
+- **PK timers travel as end ticks** in a new `OwnerState` section (`PVP`), so the wire only changes when a timer starts
+  or stops. The client estimates the current tick from the last owner state and its own clock.
+- **Whispers need an id.** The client learns ids from chat and party lines and asks `/mmo/social/lookup/{name}` for
+  the rest; `ChatSend` keeps its character-id target.
+- **World tab sends on the zone channel**, since clients may not post on `World`.
+- **PK name plates are their own pooled nodes** (`avatar-plates.ts`, class `.np.pc`): the vendored `Plates` draws the
+  reference's actor type, and zone avatars are not actors. Same markup and sheet, plus colour rules in `mmo.css`.
+- **Party health bars show members in sight only**, matched by name against the entities the client already holds.
+
 ## MMO phase P23: world events, event instances, boss phases, saved world state
 
 - **The gate is the only thing an instanced event has in the overworld.** The instance's key carries the scheduled

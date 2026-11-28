@@ -30,11 +30,13 @@ pub use events::{
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use msg::{
-    Action, ActionCode, ActionOp, ActionResult, Dialogue, InvAction, ProgressAction, PvpAction,
-    TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome, action_command,
+    Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
+    ProgressAction, PvpAction, TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome,
+    action_command,
 };
 pub use owner::{
-    BAR_SLOTS, NO_QUEST, OWNER_STATUSES, OwnerQuest, OwnerState, OwnerStatus, owner_sections,
+    BAR_SLOTS, NO_DUEL, NO_MODE, NO_QUEST, OWNER_STATUSES, OwnerPvp, OwnerQuest, OwnerState,
+    OwnerStatus, owner_sections,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
@@ -42,8 +44,8 @@ pub use replica::{INTERP_TICKS, ZReplica, ZView};
 /// `Hello.proto` of a zone mode.
 pub const ZONE_PROTO_VERSION: u16 = 2;
 /// The zone wire layout (tags, records, field widths, flag bits, event kinds). Bump with any
-/// layout change (P27: the PK name flags, the PvP events and `ActionOp::Pvp`).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0003;
+/// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0005;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -51,8 +53,8 @@ pub const ZONE_DELTA_MAX: usize = 1024;
 pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
-/// Vitals, bar, statuses and every quest slot (25 × 14 bytes) fit.
-pub const OWNER_STATE_MAX: usize = 512;
+/// Vitals, bar, statuses, every quest slot (25 × 14 bytes) and the PK state fit.
+pub const OWNER_STATE_MAX: usize = 576;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;
 

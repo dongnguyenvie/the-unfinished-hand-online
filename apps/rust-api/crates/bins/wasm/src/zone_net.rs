@@ -12,10 +12,13 @@ use rb_sim_contract::{
     RENDER_CONTRACT_VERSION, SlotLayout, StatsHead, ZONE_INSTANCE_CAP, ZoneMeta, meta_flags,
     registry, zone_slot_layout,
 };
-use rb_sim_netcode::InputFrame;
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, NPC_BASE, ProgressAction, PvpAction,
-    TradeAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, DROP_BASE, HAZARD_BASE, MONSTER_BASE, MarketAction, NPC_BASE,
+    ProgressAction, PvpAction, TradeAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+};
+use rb_sim_netcode::{
+    CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
+    decode_control, peek_tag,
 };
 use wasm_bindgen::prelude::*;
 
@@ -30,11 +33,52 @@ pub const ZONE_TRANSFER_WORDS: u32 = 18;
 /// Words per entry of `zone_events_ptr`: `[kind | flags << 8, actor | other << 16, x, z, a, b,
 /// value, tick]` (x, z world units as f32 bits).
 pub const ZONE_EVENT_WORDS: u32 = 8;
-/// Words of `zone_owner_ptr`: 16 vitals words, then `(skill, ready tick)` per bar slot.
-pub const ZONE_OWNER_WORDS: u32 = 16 + 2 * BAR_SLOTS as u32;
+/// Words of `zone_owner_ptr`: 16 vitals words, `(skill, ready tick)` per bar slot, then the
+/// PK state `[mode | pending << 8, points (i32), channel end, cooldown end, quiet end,
+/// duel wire id | phase << 16, duel end]`.
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_PVP + 7;
+const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 /// Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`,
 /// then the name bytes (UTF-8, up to 24).
 pub const ZONE_INFO_WORDS: u32 = 8 + 6;
+
+/// Bytes of the head of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 ·
+/// tag_len u8 · text_len u16 LE`, followed by the three UTF-8 strings.
+const ZONE_CHAT_HEAD: usize = 21;
+/// Bytes of `zone_chat_ptr`.
+pub const ZONE_CHAT_BYTES: u32 =
+    (ZONE_CHAT_HEAD + CHAT_FROM_MAX + CHAT_TAG_MAX + CHAT_TEXT_BYTES) as u32;
+/// The channels a client sends on, by the number `zone_chat_send` takes.
+const CHAT_CHANNELS: [ChatChannel; 8] = [
+    ChatChannel::Say,
+    ChatChannel::Yell,
+    ChatChannel::Zone,
+    ChatChannel::Party,
+    ChatChannel::Raid,
+    ChatChannel::Guild,
+    ChatChannel::Faction,
+    ChatChannel::Whisper,
+];
+
+/// Writes the record of `zone_chat_ptr` into `out`. Returns its length, 0 when a string is
+/// over its limit.
+fn write_chat(c: &Chat<'_>, out: &mut [u8]) -> usize {
+    let (from, tag, text) = (c.from.as_bytes(), c.guild_tag.as_bytes(), c.text.as_bytes());
+    if from.len() > CHAT_FROM_MAX || tag.len() > CHAT_TAG_MAX || text.len() > CHAT_TEXT_BYTES {
+        return 0;
+    }
+    out[0] = c.channel as u8;
+    out[1..17].copy_from_slice(&c.from_character);
+    out[17] = from.len() as u8;
+    out[18] = tag.len() as u8;
+    out[19..21].copy_from_slice(&(text.len() as u16).to_le_bytes());
+    let mut at = ZONE_CHAT_HEAD;
+    for s in [from, tag, text] {
+        out[at..at + s.len()].copy_from_slice(s);
+        at += s.len();
+    }
+    at
+}
 
 const _: () = assert!(ZONE_MAX_IDS as u32 <= ZONE_INSTANCE_CAP);
 
@@ -108,6 +152,9 @@ pub struct ZoneSim {
     zone_events: Vec<u32>,
     zone_event_count: u32,
     owner: Vec<u32>,
+    /// The chat line of the last `zone_on_message` (`chat_len` bytes, 0: it was not chat).
+    chat: Vec<u8>,
+    chat_len: u32,
     info: Vec<u32>,
     transfer: Vec<u32>,
     /// Per slot: the generation drawn by the last `write_snapshot` plus 1 (0: not drawn).
@@ -188,6 +235,15 @@ impl ZoneSim {
             w[16 + i * 2] = u32::from(*skill);
             w[17 + i * 2] = *ready;
         }
+        let p = &o.pvp;
+        let w = &mut w[ZONE_OWNER_PVP as usize..];
+        w[0] = u32::from(p.mode) | (u32::from(p.pending) << 8);
+        w[1] = i32::from(p.points) as u32;
+        w[2] = p.channel_end;
+        w[3] = p.cooldown_end;
+        w[4] = p.quiet_end;
+        w[5] = u32::from(p.duel_with) | (u32::from(p.duel_phase) << 16);
+        w[6] = p.duel_end;
     }
 
     fn act(&mut self, op: ActionOp) -> u32 {
@@ -241,6 +297,8 @@ impl ZoneSim {
             zone_events: vec![0; ZONE_EVENTS_KEPT * ZONE_EVENT_WORDS as usize],
             zone_event_count: 0,
             owner: vec![0; ZONE_OWNER_WORDS as usize],
+            chat: vec![0; ZONE_CHAT_BYTES as usize],
+            chat_len: 0,
             info: vec![0; ZONE_INFO_WORDS as usize],
             transfer: vec![0; ZONE_TRANSFER_WORDS as usize],
             shown: vec![0; N],
@@ -278,7 +336,14 @@ impl ZoneSim {
     /// 3 Running, 4 Resyncing, 5 Closed); a decode error is handled by the client.
     pub fn zone_on_message(&mut self, len: u32, now_ms: f64) -> u32 {
         let n = len.min(ZONE_INBOX_BYTES) as usize;
-        let _ = self.client.on_message(&self.inbox[..n], us(now_ms));
+        self.chat_len = 0;
+        let msg = &self.inbox[..n];
+        if self.client.on_message(msg, us(now_ms)).is_ok()
+            && matches!(peek_tag(msg), Ok(MsgTag::Chat))
+            && let Ok(c) = decode_control::<Chat<'_>>(msg)
+        {
+            self.chat_len = write_chat(&c, &mut self.chat) as u32;
+        }
         self.client.state().code()
     }
 
@@ -335,6 +400,32 @@ impl ZoneSim {
 
     pub fn zone_owner_ptr(&self) -> u32 {
         ptr(&self.owner)
+    }
+
+    /// The chat line the last `zone_on_message` received: `zone_chat_len` bytes (0: none).
+    pub fn zone_chat_ptr(&self) -> u32 {
+        ptr(&self.chat)
+    }
+
+    pub fn zone_chat_len(&self) -> u32 {
+        self.chat_len
+    }
+
+    /// Sends a chat line. The inbox holds the whisper target's 16-byte character id (zeros
+    /// without `has_target`), then `len` bytes of UTF-8 text. `channel` is the `ChatChannel`
+    /// number. False when it was not queued.
+    pub fn zone_chat_send(&mut self, channel: u8, has_target: bool, len: u32) -> bool {
+        let Some(&channel) = CHAT_CHANNELS.get(usize::from(channel)) else {
+            return false;
+        };
+        let end = 16 + len.min(ZONE_INBOX_BYTES - 16) as usize;
+        let Ok(text) = core::str::from_utf8(&self.inbox[16..end]) else {
+            return false;
+        };
+        let mut target = [0u8; 16];
+        target.copy_from_slice(&self.inbox[..16]);
+        self.client
+            .send_chat(channel, has_target.then_some(target), text)
     }
 
     pub fn zone_info_ptr(&self) -> u32 {
@@ -476,6 +567,50 @@ impl ZoneSim {
             _ => return u32::MAX,
         };
         self.act(ActionOp::Trade(t))
+    }
+
+    /// A market step at clerk `npc` (wire id) (P21): `op` 0 list (`a` bag slot), 1 buy and
+    /// 2 cancel (`id0..id3` the listing's uuid bytes as four little-endian words). `price` is
+    /// the asking price (list) or the price seen (buy). Unknown ops return `u32::MAX`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn zone_market(
+        &mut self,
+        op: u8,
+        npc: u32,
+        a: u32,
+        price: u32,
+        id0: u32,
+        id1: u32,
+        id2: u32,
+        id3: u32,
+    ) -> u32 {
+        let npc = u16::try_from(npc).unwrap_or(u16::MAX);
+        let listing = uuid_words(id0, id1, id2, id3);
+        let m = match op {
+            0 => MarketAction::List {
+                npc,
+                bag: u16::try_from(a).unwrap_or(u16::MAX),
+                price,
+            },
+            1 => MarketAction::Buy {
+                npc,
+                listing,
+                price,
+            },
+            2 => MarketAction::Cancel { npc, listing },
+            _ => return u32::MAX,
+        };
+        self.act(ActionOp::Market(m))
+    }
+
+    /// Takes the mail with uuid bytes `id0..id3` (four little-endian words) at the mailbox NPC
+    /// `npc` (wire id) (P21).
+    pub fn zone_mail_take(&mut self, npc: u32, id0: u32, id1: u32, id2: u32, id3: u32) -> u32 {
+        let npc = u16::try_from(npc).unwrap_or(u16::MAX);
+        self.act(ActionOp::MailTake {
+            npc,
+            mail: uuid_words(id0, id1, id2, id3),
+        })
     }
 
     /// A progression step (P17), `ProgressOp` order: 0 learn skill (`a` tree node), 1 spend stat
@@ -713,4 +848,13 @@ impl ZoneSim {
     pub fn state_hash_hi(&self) -> u32 {
         0
     }
+}
+
+/// Sixteen uuid bytes from four little-endian words (the order the client splits them).
+fn uuid_words(a: u32, b: u32, c: u32, d: u32) -> [u8; 16] {
+    let mut out = [0; 16];
+    for (i, w) in [a, b, c, d].iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    out
 }

@@ -263,6 +263,9 @@ mod tests {
         async fn is_online(&self, _character_id: Uuid) -> Result<bool, AppError> {
             Ok(false)
         }
+        async fn unclaimed_mail(&self, _conn: Conn<'_>, _id: Uuid) -> Result<i64, AppError> {
+            Ok(0)
+        }
         async fn set_faction(
             &self,
             _tx: &mut Tx<'_>,

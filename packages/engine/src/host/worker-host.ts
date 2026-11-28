@@ -42,6 +42,8 @@ function startWorker<H extends WorkerSide>(
         zoneCb?.onEvents?.(m.words, m.count);
       } else if (m.t === 'zone-info') {
         zoneCb?.onInfo?.(m.id, m.words);
+      } else if (m.t === 'zone-chat') {
+        zoneCb?.onChat?.(m.line);
       } else if (m.t === 'fatal') {
         if (host) onFatal(m.message, m.stack);
         else reject(Object.assign(new Error(m.message), { stack: m.stack }));

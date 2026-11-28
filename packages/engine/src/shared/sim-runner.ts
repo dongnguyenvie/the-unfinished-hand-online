@@ -12,13 +12,14 @@ import {
 } from '@repo/sim-wasm';
 
 import { NetClient, arenaPort, zonePort, type NetPort } from '../net/net-client';
-import type { NetConfig, NetListener } from '../net/net-types';
+import type { NetConfig, NetListener, ZoneChatLine } from '../net/net-types';
 import type { ZoneAction } from './protocol';
 
 export interface ZoneCallbacks {
   onOwner?: (words: Uint32Array) => void;
   onEvents?: (words: Uint32Array, count: number) => void;
   onInfo?: (id: number, words: Uint32Array) => void;
+  onChat?: (line: ZoneChatLine) => void;
 }
 
 export interface SimConfig {
@@ -90,7 +91,12 @@ export class SimRunner {
       sim = s;
       port = arenaPort(s, module.netFingerprintLo(), module.netFingerprintHi());
     }
-    const net = new NetClient(port, module.memory(), { ...cfg.net, onInfo: onNet ?? ((): void => {}) });
+    const onChat = zoneCb?.onChat;
+    const net = new NetClient(port, module.memory(), {
+      ...cfg.net,
+      onInfo: onNet ?? ((): void => {}),
+      ...(onChat && { onChat }),
+    });
     const runner = new SimRunner(module, sim, net, zone, zoneCb);
     net.connect();
     return runner;
@@ -224,6 +230,12 @@ export class SimRunner {
       case 'emote':
         z.zone_emote(a.id);
         break;
+      case 'pvp':
+        z.zone_pvp(a.op, a.a);
+        break;
+      case 'chat':
+        this.sendChat(z, a.channel, a.target, a.text);
+        break;
       case 'info': {
         if (z.zone_info(a.id) && this.zoneCb?.onInfo) {
           this.refreshViews();
@@ -234,6 +246,17 @@ export class SimRunner {
       }
     }
     this.net?.flush(true);
+  }
+
+  /** Puts the target id and the text in the zone inbox (free between socket messages) and sends. */
+  private sendChat(z: ZoneSimHandle, channel: number, target: string | null, text: string): void {
+    const bytes = new TextEncoder().encode(text);
+    if (16 + bytes.length > z.zone_inbox_cap()) return;
+    const box = new Uint8Array(this.memory.buffer, z.zone_inbox_ptr(), 16 + bytes.length);
+    const hex = target?.replaceAll('-', '') ?? '';
+    for (let i = 0; i < 16; i++) box[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2) || '0', 16);
+    box.set(bytes, 16);
+    z.zone_chat_send(channel, target !== null, bytes.length);
   }
 
   /** Online: the net session's next tick deadline (ms); 0 offline or while not running. */

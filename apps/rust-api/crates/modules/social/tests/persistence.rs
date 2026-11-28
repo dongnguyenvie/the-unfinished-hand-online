@@ -142,6 +142,18 @@ impl CharacterDirectory for PgCharacterDir {
         Ok(false)
     }
 
+    async fn unclaimed_mail(&self, conn: Conn<'_>, character_id: Uuid) -> Result<i64, AppError> {
+        let mut g = conn.acquire().await.map_err(AppError::internal)?;
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM mail WHERE character_id = $1 AND claimed_at IS NULL AND expires_at > now()",
+        )
+        .bind(character_id)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(AppError::internal)?;
+        Ok(n)
+    }
+
     async fn set_faction(
         &self,
         tx: &mut Tx<'_>,

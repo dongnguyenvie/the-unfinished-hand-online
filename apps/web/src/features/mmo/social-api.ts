@@ -1,0 +1,156 @@
+// Hand-written REST client for the social endpoints (`/v1/mmo/*`, mmo.md §11).
+import { t, type MessageKey } from '../../shared/i18n';
+import { ApiError, errorLine } from '../match/email-sign-in';
+import type { MmoApi } from './mmo-api';
+
+export interface SocialMember {
+  characterId: string;
+  name: string;
+  level: number;
+  online: boolean;
+  slot: number;
+}
+
+export interface SocialParty {
+  id: string;
+  leader: string;
+  members: SocialMember[];
+}
+
+export interface SocialGuild {
+  id: string;
+  name: string;
+  tag: string;
+  house: string | null;
+  leader: string;
+  memberCount: number;
+}
+
+export interface SocialInvite {
+  id: string;
+  kind: 'party' | 'guild';
+  fromName: string;
+  guildName: string | null;
+  expiresAt: string;
+}
+
+export interface SocialOverview {
+  party: SocialParty | null;
+  guild: SocialGuild | null;
+  invites: SocialInvite[];
+  /** Mail with something still to claim. */
+  mail: number;
+}
+
+export interface CharacterHouse {
+  house: string;
+  reputation: number;
+  tier: string;
+  points: number;
+  canChangeThisSeason: boolean;
+}
+
+export interface HouseStanding {
+  house: string;
+  points: number;
+  members: number;
+}
+
+export interface CharacterRef {
+  characterId: string;
+  name: string;
+}
+
+const seg = encodeURIComponent;
+
+export class SocialApi {
+  constructor(private readonly api: MmoApi) {}
+
+  private async get<T>(path: string): Promise<T> {
+    return (await this.api.call<T>('GET', path)) as T;
+  }
+
+  private async post<T = unknown>(path: string, body?: unknown): Promise<T> {
+    return (await this.api.call<T>('POST', path, body)) as T;
+  }
+
+  overview(characterId: string): Promise<SocialOverview> {
+    return this.get(`/mmo/characters/${seg(characterId)}/social`);
+  }
+
+  lookup(name: string): Promise<CharacterRef> {
+    return this.get(`/mmo/social/lookup/${seg(name)}`);
+  }
+
+  createParty(characterId: string): Promise<{ id: string }> {
+    return this.post('/mmo/parties', { characterId });
+  }
+
+  async inviteToParty(partyId: string, characterId: string, characterName: string): Promise<void> {
+    await this.post(`/mmo/parties/${seg(partyId)}/invites`, { characterId, characterName });
+  }
+
+  async leaveParty(partyId: string, characterId: string): Promise<void> {
+    await this.post(`/mmo/parties/${seg(partyId)}/leave`, { characterId });
+  }
+
+  async kickFromParty(partyId: string, characterId: string, targetCharacterId: string): Promise<void> {
+    await this.post(`/mmo/parties/${seg(partyId)}/kick`, { characterId, targetCharacterId });
+  }
+
+  async createGuild(characterId: string, name: string, tag: string): Promise<void> {
+    await this.post('/mmo/guilds', { characterId, name, tag });
+  }
+
+  async inviteToGuild(guildId: string, characterId: string, characterName: string): Promise<void> {
+    await this.post(`/mmo/guilds/${seg(guildId)}/invites`, { characterId, characterName });
+  }
+
+  async leaveGuild(guildId: string, characterId: string): Promise<void> {
+    await this.post(`/mmo/guilds/${seg(guildId)}/leave`, { characterId });
+  }
+
+  async acceptInvite(invite: SocialInvite): Promise<void> {
+    const kind = invite.kind === 'party' ? 'parties' : 'guilds';
+    await this.post(`/mmo/${kind}/invites/${seg(invite.id)}/accept`);
+  }
+
+  /** The character's house, or null before the sorting. */
+  async house(characterId: string): Promise<CharacterHouse | null> {
+    try {
+      return await this.get<CharacterHouse>(`/mmo/characters/${seg(characterId)}/house`);
+    } catch (e) {
+      if (e instanceof ApiError && e.message.includes('(HOUSE_MISMATCH)')) return null;
+      throw e;
+    }
+  }
+
+  async houseCup(): Promise<HouseStanding[]> {
+    return (await this.get<{ standings: HouseStanding[] }>('/mmo/houses/cup')).standings;
+  }
+
+  async joinHouse(op: 'sort' | 'change', characterId: string, house: string): Promise<void> {
+    await this.post(`/mmo/houses/${op}`, { characterId, house });
+  }
+}
+
+/** The API's refusal codes the social UI words itself; others show the API's line. */
+const CODES: readonly (readonly [string, MessageKey])[] = [
+  ['ALREADY_IN_PARTY', 'social.error.inParty'],
+  ['PARTY_FULL', 'social.error.partyFull'],
+  ['INVITE_EXPIRED', 'social.error.inviteExpired'],
+  ['ALREADY_IN_GUILD', 'social.error.inGuild'],
+  ['INVALID_GUILD_NAME', 'social.error.guildName'],
+  ['GUILD_NAME_TAKEN', 'social.error.guildNameTaken'],
+  ['INVALID_GUILD_TAG', 'social.error.guildTag'],
+  ['HOUSE_LEVEL_TOO_LOW', 'social.error.houseLevel'],
+  ['HOUSE_CHANGE_COOLDOWN', 'social.error.houseCooldown'],
+  ['INSUFFICIENT_GOLD', 'social.error.gold'],
+  ['CHARACTER_ONLINE', 'social.error.online'],
+];
+
+export function socialErrorLine(e: unknown): string {
+  const line = errorLine(e);
+  const hit = CODES.find(([code]) => line.includes(`(${code})`));
+  return hit ? t(hit[1]) : line;
+}

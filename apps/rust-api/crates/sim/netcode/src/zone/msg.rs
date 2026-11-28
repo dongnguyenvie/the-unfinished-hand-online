@@ -13,6 +13,8 @@ use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::tree::NodeIndex;
 use rb_sim_world::zone::systems::crafting::CraftOp;
+use rb_sim_world::zone::systems::mail::MailOp;
+use rb_sim_world::zone::systems::market::MarketOp;
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
 use rb_sim_world::zone::systems::quests::QuestOp;
 use rb_sim_world::zone::systems::trade::TradeOp;
@@ -215,6 +217,13 @@ pub enum ActionOp {
     },
     /// A PK mode switch, a duel step or a vendetta (P27, `PvpOp`).
     Pvp(PvpAction),
+    /// List, buy or cancel at a market clerk (P21, `MarketOp`).
+    Market(MarketAction),
+    /// Take mail `mail` (its uuid bytes) at the mailbox NPC `npc` (wire id) (P21, `MailOp`).
+    MailTake {
+        npc: u16,
+        mail: [u8; 16],
+    },
 }
 
 /// `PvpOp` on the wire: `mode` a `PkMode` index, the others avatar wire ids.
@@ -224,6 +233,26 @@ pub enum PvpAction {
     Duel { target: u16 },
     DuelAnswer { from: u16, accept: bool },
     Vendetta { target: u16 },
+}
+
+/// `MarketOp` on the wire: `npc` is the clerk's wire id, `listing` the listing's uuid bytes
+/// (`market_listings.id`, as `GET /v1/mmo/market` lists it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarketAction {
+    List {
+        npc: u16,
+        bag: u16,
+        price: u32,
+    },
+    Buy {
+        npc: u16,
+        listing: [u8; 16],
+        price: u32,
+    },
+    Cancel {
+        npc: u16,
+        listing: [u8; 16],
+    },
 }
 
 /// `CraftOp` on the wire: `npc` is the smith or jeweller's wire id.
@@ -625,6 +654,42 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                     gem: GemId(gem),
                 },
             })
+        }
+        ActionOp::Market(m) => {
+            let clerk = |npc: u16| -> Result<u16, ActionCode> {
+                let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
+                if w.npcs().list.get(usize::from(idx)).is_none() {
+                    return Err(ActionCode::Invalid);
+                }
+                Ok(idx)
+            };
+            ZoneCommandKind::Market(match m {
+                MarketAction::List { npc, bag, price } => MarketOp::List {
+                    npc: clerk(npc)?,
+                    bag,
+                    price,
+                },
+                MarketAction::Buy {
+                    npc,
+                    listing,
+                    price,
+                } => MarketOp::Buy {
+                    npc: clerk(npc)?,
+                    listing,
+                    price,
+                },
+                MarketAction::Cancel { npc, listing } => MarketOp::Cancel {
+                    npc: clerk(npc)?,
+                    listing,
+                },
+            })
+        }
+        ActionOp::MailTake { npc, mail } => {
+            let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
+            if w.npcs().list.get(usize::from(idx)).is_none() {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Mail(MailOp::Take { npc: idx, mail })
         }
         ActionOp::Talk { npc } | ActionOp::Interact { entity: npc }
             if npc.wrapping_sub(NPC_BASE) < MAX_NPC_WIRE =>

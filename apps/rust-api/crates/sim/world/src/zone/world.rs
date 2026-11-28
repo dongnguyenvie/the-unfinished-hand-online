@@ -18,6 +18,8 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::crafting::{CraftLedgerEntry, CraftOp, CraftProgress, CraftState};
+pub use crate::zone::systems::mail::{MailClaim, MailDelivery, MailOp, Mailbox};
+pub use crate::zone::systems::market::{MarketEntry, MarketKind, MarketOp};
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
 use crate::zone::systems::progression::{ProgressOp, ProgressState};
 use crate::zone::systems::quests::{self, QuestEvent, QuestLog, QuestOp, QuestRequest};
@@ -28,8 +30,8 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, combat, crafting, discover, loot, movement, progression, pvp, respawn, spawner, specials,
-    spots, stakes, status, trade, vendors, zones,
+    ai, combat, crafting, discover, loot, mail, market, movement, progression, pvp, respawn,
+    spawner, specials, spots, stakes, status, trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -387,6 +389,10 @@ pub enum ZoneCommandKind {
     Trade(TradeOp),
     /// A crafting operation (`OP_CRAFTING`), run by the vendor step of the next tick.
     Craft(CraftOp),
+    /// A market operation at a clerk (`OP_MARKET`), run by the vendor step of the next tick.
+    Market(MarketOp),
+    /// Take a mail at a mailbox (`mail::OP_MAIL_TAKE`), run by the vendor step of the next tick.
+    Mail(MailOp),
     /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
     Quest(QuestOp),
     /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
@@ -706,6 +712,10 @@ pub struct ZoneWorld {
     pub(crate) quests: quests::Quests,
     /// Gates, doors and waystone jumps (P12).
     pub(crate) zones: zones::ZonesState,
+    /// Open listing counts and pending market operations (P21).
+    pub(crate) market: market::MarketState,
+    /// Mailboxes and pending claims (P21).
+    pub(crate) mail: mail::MailState,
     /// PK modes, points, duels, vendettas and guards (P27).
     pub(crate) pvp: pvp::PvpState,
 }
@@ -825,6 +835,8 @@ impl ZoneWorld {
             crafting: CraftState::new(na),
             quests: quests::Quests::new(db, &cfg, na),
             zones: zones::ZonesState::new(na),
+            market: market::MarketState::new(na),
+            mail: mail::MailState::new(na),
             pvp: pvp::PvpState::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
@@ -857,6 +869,8 @@ impl ZoneWorld {
         progression::reset(self, slot);
         vendors::reset(self, slot);
         self.crafting.reset(slot);
+        self.market.reset(slot);
+        self.mail.reset(slot);
         combat::recompile(self, slot, true);
         respawn::fill_up(self, slot);
         discover::reset(self, slot);
@@ -924,6 +938,61 @@ impl ZoneWorld {
     /// Drains buffered crafting ledger entries for avatar `slot` into `out`.
     pub fn drain_craft_ledger(&mut self, slot: u16, out: &mut [CraftLedgerEntry]) -> usize {
         self.crafting.drain_ledger(slot, out)
+    }
+
+    /// Sets the open market listings of a joined avatar (its record, §13.7).
+    pub fn set_market_open(&mut self, slot: u16, open: u16) {
+        self.market.set_open(usize::from(slot), open);
+    }
+
+    /// Open market listings of avatar `slot`, as the sim counts them.
+    pub fn market_open(&self, slot: u16) -> u16 {
+        self.market.open(usize::from(slot))
+    }
+
+    /// Drains the pending market operations of avatar `slot` into `out` (a save, P21).
+    pub fn drain_market(&mut self, slot: u16, out: &mut [MarketEntry]) -> usize {
+        self.market.drain(slot, out)
+    }
+
+    /// Drains the pending mail claims of avatar `slot` into `out` (a save, P21).
+    pub fn drain_mail_claims(&mut self, slot: u16, out: &mut [MailClaim]) -> usize {
+        self.mail.drain(slot, out)
+    }
+
+    /// Fills the mailbox of a joined avatar from its record (the unclaimed mail at entry).
+    pub fn set_mailbox(&mut self, slot: u16, mailbox: &Mailbox) {
+        let a = usize::from(slot);
+        for h in mailbox.heads.iter().filter(|h| h.used) {
+            let mut m = MailDelivery {
+                id: h.id,
+                kind: h.kind,
+                gold: h.gold,
+                ..MailDelivery::EMPTY
+            };
+            for (k, &p) in h.items.iter().enumerate() {
+                m.items[k] = mailbox.pool.get(usize::from(p)).copied().flatten();
+            }
+            mail::deliver(self, a, &m);
+        }
+    }
+
+    /// Puts a mail the node received (`mmo:mail:<id>`) into avatar `slot`'s mailbox;
+    /// false when it is there already, was taken in this room or does not fit.
+    pub fn deliver_mail(&mut self, slot: u16, m: &MailDelivery) -> bool {
+        mail::deliver(self, usize::from(slot), m)
+    }
+
+    /// The mailbox of avatar `slot`.
+    pub fn mailbox(&self, slot: u16) -> Option<&Mailbox> {
+        let a = usize::from(slot);
+        self.avatars
+            .used
+            .get(a)
+            .copied()
+            .unwrap_or(false)
+            .then(|| self.mail.mailbox(a))
+            .flatten()
     }
 
     /// Spawns a content NPC at `(x, z)`, returning its `npcs.list` index (`None` when full).
@@ -1047,6 +1116,12 @@ impl ZoneWorld {
     #[inline]
     pub fn pvp(&self, slot: u16) -> Option<&pvp::PvpSlot> {
         pvp::slot(self, slot)
+    }
+
+    /// The PK points of avatar `slot`.
+    #[inline]
+    pub fn pk_points(&self, slot: u16) -> i16 {
+        pvp::points(self, slot as usize)
     }
 
     /// The saved `pk_decay_s` of avatar `slot`.
@@ -1237,7 +1312,9 @@ impl ZoneWorld {
                 | ZoneCommandKind::Progress(_)
                 | ZoneCommandKind::Vendor { .. }
                 | ZoneCommandKind::Trade(_)
-                | ZoneCommandKind::Craft(_) => {}
+                | ZoneCommandKind::Craft(_)
+                | ZoneCommandKind::Market(_)
+                | ZoneCommandKind::Mail(_) => {}
                 ZoneCommandKind::Cast(req) => {
                     progression::want_stand(self, i);
                     skills::want_cast(self, i, req);
@@ -1476,6 +1553,8 @@ impl ZoneWorld {
         stakes::hash_state(&mut h, self);
         progression::hash_state(&mut h, self);
         crafting::hash_state(&mut h, self);
+        market::hash_state(&mut h, self);
+        mail::hash_state(&mut h, self);
         quests::hash_state(&mut h, self);
         zones::hash_state(&mut h, self);
         spots::hash_state(&mut h, self);

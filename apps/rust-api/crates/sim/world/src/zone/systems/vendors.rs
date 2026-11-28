@@ -24,6 +24,8 @@ use crate::rpg::items::{
 use crate::zone::state::NONE;
 use crate::zone::systems::crafting::{self, CraftOp};
 use crate::zone::systems::loot::{self, DropPayload};
+use crate::zone::systems::mail::{self, MailOp};
+use crate::zone::systems::market::{self, MarketOp};
 use crate::zone::systems::progression::{self, ProgressOp};
 use crate::zone::systems::{discover, pvp};
 use crate::zone::world::{
@@ -47,7 +49,7 @@ pub const MAX_OPS: usize = 256;
 const STOCK_DAY_MS: u64 = 86_400_000;
 
 // The op code of `Outcome::op` is `range | index`: each system that reports outcomes owns one
-// range of 256 codes, listed here so two never share one. The next system takes `0x0400`.
+// range of 256 codes, listed here so two never share one. The next system takes `0x0600`.
 /// [`InvOp`] codes: `0x0000..=0x00FF`.
 pub const OP_INVENTORY: u16 = 0x0000;
 /// [`VendorOp`] codes: `0x0100..=0x01FF`.
@@ -58,6 +60,8 @@ pub const OP_PROGRESS: u16 = 0x0200;
 pub const OP_TRADE: u16 = 0x0300;
 /// [`CraftOp`] codes (`crafting`): `0x0400..=0x04FF`.
 pub const OP_CRAFTING: u16 = 0x0400;
+/// `MarketOp` codes (`market`, `0x0500..=0x050F`) and mail (`mail`, `0x0510..=0x05FF`).
+pub const OP_MARKET: u16 = 0x0500;
 
 /// Tonic tiers: the starter and four the alchemist brews. Their costs and the refill prices are
 /// in `content/vendors.json`.
@@ -104,6 +108,15 @@ pub enum OpResult {
     MaxSockets,
     /// Town vendors and the market clerk turn red names of 3 points or more away (P27, §15.3).
     Outlaw,
+    // Market and mail (P21).
+    /// A price of 0 or above `market::MAX_PRICE`.
+    BadPrice,
+    /// `market::MAX_LISTINGS` open listings already.
+    TooManyListings,
+    /// Too many market or mail operations wait for the save.
+    Busy,
+    /// No such mail in the mailbox.
+    NoMail,
 }
 
 /// `Action::Inventory{op}`: bag and equipment operations, valid anywhere.
@@ -226,6 +239,8 @@ enum Op {
     Progress(ProgressOp),
     Vendor { npc: u16, op: VendorOp },
     Craft(CraftOp),
+    Market(MarketOp),
+    Mail(MailOp),
 }
 
 /// The latched operations, and the results of those the last tick ran.
@@ -618,6 +633,8 @@ pub(crate) fn latch(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
             ZoneCommandKind::Progress(op) => Op::Progress(op),
             ZoneCommandKind::Vendor { npc, op } => Op::Vendor { npc, op },
             ZoneCommandKind::Craft(op) => Op::Craft(op),
+            ZoneCommandKind::Market(op) => Op::Market(op),
+            ZoneCommandKind::Mail(op) => Op::Mail(op),
             _ => continue,
         };
         if w.ops.queue.len() < MAX_OPS {
@@ -644,6 +661,8 @@ fn run_ops(w: &mut ZoneWorld) {
             Op::Progress(op) => (op.code(), progression::run_op(w, a, op)),
             Op::Vendor { npc, op } => (op.code(), run_vendor(w, a, npc, op)),
             Op::Craft(op) => (op.code(), crafting::run_op(w, a, op)),
+            Op::Market(op) => (op.code(), market::run_op(w, a, op)),
+            Op::Mail(op) => (op.code(), mail::run_op(w, a, op)),
         };
         w.ops.results.push(Outcome {
             avatar,

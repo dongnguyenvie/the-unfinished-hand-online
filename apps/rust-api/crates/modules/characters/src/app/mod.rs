@@ -5,6 +5,7 @@ mod create;
 mod delete;
 mod export;
 mod lease;
+mod market;
 pub mod ports;
 mod purge;
 mod reads;
@@ -19,9 +20,11 @@ use uuid::Uuid;
 
 pub use self::apply_save::SaveOutcome;
 pub use self::create::CreateCharacter;
+pub use self::market::{BrowseCache, ExpiryRun};
 pub use self::ports::{
-    CharacterRow, CharacterStore, Lease, NewCharacter, NoopSocialMembership, OwnedItem, Presence,
-    Purged, SocialMembership, TradeAbort, UidSource,
+    CharacterRow, CharacterStore, Expired, Lease, ListingRow, ListingView, MailBus, MarketQuery,
+    MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NoMailBus, NoopSocialMembership,
+    OwnedItem, Presence, Purged, SocialMembership, TradeAbort, UidSource,
 };
 use crate::domain::CharactersError;
 
@@ -56,6 +59,10 @@ pub struct UseCases {
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) guards: Arc<Guards>,
+    /// `mmo:mail:<character_id>` notices after a commit (P21).
+    pub(crate) mail_bus: Arc<dyn MailBus>,
+    /// Market pages of the last 5 s (P21).
+    pub(crate) browse: BrowseCache,
     pub counters: SaveCounters,
 }
 
@@ -88,8 +95,16 @@ impl UseCases {
             db,
             clock,
             guards,
+            mail_bus: Arc::new(NoMailBus),
+            browse: BrowseCache::default(),
             counters: SaveCounters::default(),
         }
+    }
+
+    /// With the mail notices of P21 (`mmo:mail:<character_id>`).
+    pub fn with_mail_bus(mut self, bus: Arc<dyn MailBus>) -> Self {
+        self.mail_bus = bus;
+        self
     }
 
     pub fn with_social(mut self, social: Arc<dyn SocialMembership>) -> Self {

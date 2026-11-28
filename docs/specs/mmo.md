@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P23 (world events, §12.6c) and P27 (PK) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P27 (PK) and P30 (PK and social UI) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -260,7 +260,7 @@ CREATE TABLE mail (
   gold bigint NOT NULL DEFAULT 0 CHECK (gold >= 0),   -- items of this mail: items.owner_kind = 3, owner_id = mail.id
   ref text,                               -- listing id, event id …
   claimed_epoch bigint, claimed_seq bigint, claimed_at timestamptz,   -- set by the save that takes it (M17)
-  expires_at timestamptz NOT NULL,        -- 30 days, then the worker returns it (sales) or deletes it
+  expires_at timestamptz NOT NULL,        -- 30 days, then the worker deletes it with its items (P21)
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX mail_open ON mail (character_id) WHERE claimed_at IS NULL;
@@ -393,9 +393,10 @@ side: AvatarRecord → CharacterSaveDto (string ids, ledger) → rb_infra_queue 
 bins/worker: rb_mod_characters::app::apply_save (also called by the API for handoffs, M18) → one transaction:
       UPDATE characters SET … , save_seq = $seq WHERE id = $id AND lease_epoch = $epoch AND save_seq < $seq
       0 rows → stale save: drop, count `characters_save_stale_total` (normal after a transfer or a crash)
-      else upsert items of this owner (delete rows of this owner not in the save, insert/update the rest),
-           upsert character_quests, append ledger rows, insert pk_kills,
-           settle the ledger's side effects in order (§13.7): market_list, market_cancel, market_buy, mail_claim
+      else settle save.mail_claims (§13.7: mark claimed, the mail's rows become the character's),
+           upsert items of this owner, settle save.market in order (list → escrow, buy, cancel),
+           delete rows of this owner not in the save, upsert character_quests, append ledger rows,
+           insert pk_kills; the new mails are announced on mmo:mail:<id> after the commit
       a uid owned by someone else (or bound) without a trade or PK-loot entry → reject the whole save,
       `character_flags` row (§16.3); a save that fails the shape checks (slots, ranges, duplicate uids) too
 ```
@@ -419,9 +420,14 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 - **Aborted trades** (P20): a pair whose other lease was replaced, or that is refused, never commits. Each side
   still on its lease gets a `trade_aborts` row: its waiting saves apply at once, with the uids and gold it got taken
   out, and what it gave comes back by refund mail. Both sides end with their state before the trade.
-- **Market and mail** need no extra job: their ledger entries ride the save (M17) and are settled by `apply_save`.
-  Each entry is idempotent by id (listing id, hold id, mail id), so a save applied by the API at a handoff and
-  then again from the queue changes nothing the second time (the `save_seq` guard already drops it).
+- **Market and mail** (P21) need no extra job: they ride the save (M17) as `CharacterSaveDto.market`
+  (`MarketOpDto` List / Buy / Cancel, in sim order; a List carries the escrowed `ItemDto`, its fee and search
+  columns) and `mail_claims` (mail id, gold, item uids), with `MarketList`/`MarketBuy`/`MarketCancel`/`MailClaim`
+  ledger rows for the audit. `apply_save` settles them; ids are the listing (from the room uid space), hold and mail
+  ids, so a save applied by the API at a handoff and then again from the queue changes nothing the second time (the
+  `save_seq` guard already drops it). Claims settle before the item upsert (the claimed rows must be the
+  character's to be placed), market ops after it and before the delete of unlisted rows (a listed item is in
+  escrow by then).
 
 ### 4.5 Crash and recovery
 
@@ -781,6 +787,13 @@ u8 · state u8 (1 ready) · done u8 · counters 4 × u16`, only the slots that c
 `Vendetta` (41: declared or done; the pair). `TransferRefused` gains `SENTENCE` (5, the jail door; `value` points)
 and `OUTLAW` (6, a waystone; `value` points). `ZONE_WIRE_FINGERPRINT` …0003.
 
+**As built (P30).** `OwnerState` gains section `PVP` (bit 4, `OwnerPvp`): PK mode, mode on its channel, PK points,
+the tick each timer ends (channel, switch cooldown, return to Peace; 0 when idle) and the duel (opponent wire id,
+phase, end tick). It is sent when it changes, so a client counts the timers down from the end ticks and its own clock.
+`OWNER_STATE_MAX` 576, `ZONE_WIRE_FINGERPRINT` …0004. The wasm client now sends `ChatSend` (`zone_chat_send`) and
+hands received `Chat` lines to the host (`zone_chat_ptr`/`zone_chat_len`); the engine forwards them as `zone-chat`
+messages in every tier. The 35 owner words end with the PK words (`ZONE_OWNER.PK_*`).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -898,6 +911,13 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
   `SocialCtl::Party` to the room (older versions ignored). The sim uses the party for shared xp and kill credit,
   personal-spawn visibility, interest, PvP (§15) and placement.
 - Sizes: party 5, raid 20 (up to 4 parties under one raid id).
+
+**As built (P30).** `GET /v1/mmo/characters/{id}/social` (owner only) returns what the HUD shows: the party with
+member names, levels, online state and slots; the guild; pending party and guild invites with who sent them; and the
+count of mail with something left to claim. `GET /v1/mmo/social/lookup/{name}` returns a character's id for a whisper.
+The client polls the first every 5 s and after its own actions: the node does not forward invite notices, so an invite
+shows within 5 s. There is no decline call; "Not now" hides the notice on that client and the invite expires. Party
+health bars come from the entities in sight (matched by name), so a member out of view has no bar.
 
 ### 11.3 Guilds
 
@@ -1287,15 +1307,26 @@ Every op writes ledger entries (gold out, item changed) and is a priority save w
     id, listing, price}`) and forces a priority save. `apply_save` locks the listing: still open at that price → sold,
     the item goes to the buyer's **mail**, `price × 0.92` goes to the seller's mail (8 % tax is a sink); otherwise the
     hold comes back to the buyer as a refund mail. The buyer sees "pending" until the mail arrives (≤ 1 s normally).
-  - **Cancel and expiry**: cancel is a ledger entry like buy; expiry (48 h) is a worker job. Both send the item back
-    by mail. Limits: 20 open listings per character, price ≤ 10⁹.
+  - **Cancel and expiry**: cancel is a save op like buy (only the seller's open listing); expiry (48 h) is job
+    `characters.market-expiry` (every minute on `bins/worker`, `SKIP LOCKED` batches). Both send the item back by
+    mail. Limits: 20 open listings per character (the sim counts from `CharacterDto.market_open`; over the limit at
+    settlement, the item and the fee come back by a return mail), price ≤ 10⁹. Red names are refused.
+  - Ops (P21): `Action::Market{List{npc, bag, price}, Buy{npc, listing, price}, Cancel{npc, listing}}` (`0x0500..`)
+    and `MailTake{npc, mail}` (`0x0510`); arrival is an `OpResult` event `0x0511`. The clerk and the mailbox are the
+    `market_clerk` or `stash` NPC (the site stash NPC in generated towns). `GET /v1/mmo/market` takes
+    `realm`, `slot` (`BaseSlot` index), `rarity`, `ilvlMin`, `affix`, `class`, `sort` (`new`, `price_asc`,
+    `price_desc`, `power`), `limit`, `offset`; `GET /v1/mmo/characters/{id}/mail` lists unclaimed mail.
 - **Mail** is the only way items or gold reach a character from outside its zone (market, season merge, GM, event
   rewards). Unclaimed mail is in `CharacterDto` at entry; for an online character the worker publishes
-  `mmo:mail:<character_id>` after commit and the node forwards it (`SocialCtl::Mail`). The sim adds it to the
-  avatar's mailbox (deduplicated by mail id; 32 slots); taking it at a mailbox (every town) writes ledger
+  `mmo:mail:<character_id>` after commit (`MailNoticeDto` with the whole mail) and the node forwards it
+  (`SocialCtl::Mail`). The sim adds it to the avatar's mailbox (deduplicated by mail id, and by the ids taken in this
+  room; 32 mails sharing 16 item slots, a mail that does not fit waits for the next entry); taking it at a mailbox (every town) writes ledger
   `mail_claim {mail id}` and `apply_save` marks it claimed **in the same transaction** that adds the items and gold,
   only if still unclaimed. A crash before the save leaves the mail unclaimed (it comes again at the next entry), so
-  nothing is lost or doubled.
+  nothing is lost or doubled. A claim of a mail that is gone or taken gives nothing (its gold and items are taken
+  out of the save, `mail_claim_failed` flag); one naming other gold or items than the mail refuses the save. The
+  refund mail of an aborted trade (P20) is claimed the same way. Unclaimed mail past 30 days is deleted with its
+  items, except for characters online at that moment.
 
 ### 13.8 Gold sinks and economy health
 
@@ -1519,8 +1550,8 @@ zone, lawful, reason) through the save job (§4.4).
   (mode 6) on one fixed crypt layout. `pvp` is `pve`; points decay every 10 online minutes; the exit refuses
   (`SENTENCE`) while points > 0. Penance: warden Mottram's `jail_sheet` quest (survive at the desk, then talk) and the
   daily `penance` quest (−1 point) of Bram, Hearthmere's warden (the content has no shrine NPC yet).
-- **Outlaws** (≥ 3 points) are refused by waystones (`TransferRefused` `OUTLAW`) and vendors in a safe ring (an `OpResult` event, code `Outlaw`);
-  there is no market clerk yet (P21).
+- **Outlaws** (≥ 3 points) are refused by waystones (`TransferRefused` `OUTLAW`) and vendors in a safe ring (an `OpResult` event, code `Outlaw`),
+  and by the market clerk and the mailbox (P21).
 - **Duels:** invite within 10 units outside safe and pve areas; a 30 s invite; 3 s countdown; a 20-unit ring around
   the midpoint (leaving it loses); a hit that would kill stops at 1 hp and ends the duel (`WON`); no points, flags or
   penalties.
@@ -1592,6 +1623,15 @@ Out of scope for detection beyond rate limits and the hourly stats; captcha-like
   that repo"), reading `OwnerState`, `ZoneEvents` and the replica through a store like the reference `ui/store.ts`.
 - Text and item drawings are client-side from the content bundle (the reference draws every item in code).
 - 3D only: the reference shaders (`gfx/glsl/pencil.js` etc.) are ported into `renderer-three` by the render task.
+
+**As built (P30, PK and social).** In `features/mmo/`: `social.ts` holds the state as signals, `social-api.ts` the
+REST calls, `social-ui.tsx` the HUD and `avatar-plates.ts` the name plates. The pieces use the vendored pencil sheets
+(`.plate`, `.btn`, `.offer`, `#log`), with layout and the name colours in `mmo.css`. Chat tabs are Say (say, yell),
+Party (party, raid), Guild, Whisper and World; system lines show in all. Players cannot post on the world channel, so
+a line typed in World goes to the zone channel. `/w Name text` whispers from any tab. The server does not echo a
+whisper, so the client shows its own copy. Mutes are per character in the browser's storage and only hide lines.
+Clicking another player opens a card (duel, vendetta, party and guild invite, whisper, mute) and targets without
+chasing. The guild panel founds a guild through the REST call that is built today (§11.3 plans the in-game path).
 
 ---
 
@@ -1678,7 +1718,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town (done; the spot spawner of §13.2 came after it) | `content/{zones,spots,xp_scale,vendors,chapters,flags}.json`, `rb_sim_content`, `rb_bin_content_gen`, `zone/systems/{spawner,vendors}.rs` | P7, P15 | sonnet / medium |
 | **P19** | Crafting: salvage to materials and codex, recipes, imprint, reroll, upgrade +0..+10 with ward scrolls, sockets, gems and combine | `zone/systems/crafting.rs`, `content/{recipes,gems}.json` | P7 | sonnet / high |
 | **P20** | Direct trade (in-zone, `save_pair`), item saves (`ItemDto` ⇄ `ItemInstance`, buy-back, vendor marks, journey, satchel) (done) | `zone/systems/trade.rs`, `rb_mod_characters` job, `crates/game/host/src/zone/convert.rs` | P9 | opus / medium |
-| **P21** | Mail and marketplace: sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
+| **P21** | Mail and marketplace (done): sim `market` and `mail` systems, ledger settlement in `apply_save` (list, buy, cancel, claim), browse REST, expiry job, `mmo:mail:*` delivery | `zone/systems/{market,mail}.rs`, `crates/modules/characters` (`app/market`, `http/market`), `bins/worker`, `crates/game/host` | P8, P9, P14 | opus / high |
 | **P22** | Economy rollup: `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
 | **P23** | World events, dailies/weeklies, co-op and raid quests (done: §12.6c) | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |
 | **P24** | Endgame I: world tiers (statue, channels per tier, tier loot rules), dungeon keys and key affixes, boss phases as data, world bosses, boss lairs | `zone/systems/{zones,loot}.rs`, `content/{bosses,keys,tiers}.json`, `rb_mod_zones` | P19, P23 | sonnet / high |
@@ -1687,7 +1727,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P27** | PK system: modes, `can_damage`, aggressor flags, PK points and decay, name colours, safe/war/pve areas, death penalties, guards, jail zone, penance quests, vendettas, duels (done) | `zone/systems/pvp.rs`, content (`zones.json` policies, jail, guards), `rb_mod_characters` (`pk_kills`, `pk_vendettas`) | P12, P15 | opus / high |
 | **P28** | House wars and territory (event, score aggregation, ownership), house cup, arena modes through matchmaking + ratings | `zone/systems/quests/events.rs`, `rb_mod_matchmaking` mode tables (all five, CLAUDE.md), `rb_mod_zones`, worker job | P13, P23, P27 | sonnet / high |
 | **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` | P11, P17, P19, P21, UI task | sonnet / medium |
-| **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` | P14, P27, UI task | sonnet / medium |
+| **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` (done) | P14, P27, UI task | sonnet / medium |
 | **P31** | Anti-cheat and ops: per-action buckets, rejection metrics, worker hourly stats and flags, admin list of flagged characters, GM commands (teleport, give by mail, mute, kick) with audit | `zone/systems/*` checks, `crates/modules/{characters,admin}`, `bins/worker` | P9, P20, P21 | sonnet / medium |
 | **T1** | Test tickets: zone sim alloc test, rules parity, quest validator fuzz, save fencing tests (stale, reorder, crash, handoff apply), market and mail settlement under crash and replay, season merge, transfer end-to-end on the local stack | tests only | P12, P15, P21, P26 | sonnet / high |
 | **T2** | Load: `bins/loadbot` zone scenario (100 avatars wandering, fighting, chatting per instance; transfers; market traffic), budgets in `docs/performance.md` with machine and method | `crates/bins/loadbot`, `docs/performance.md` | P12, P14, P21 | opus / high |

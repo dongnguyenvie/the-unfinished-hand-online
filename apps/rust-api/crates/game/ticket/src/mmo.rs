@@ -150,10 +150,79 @@ pub struct ChatBusDto {
 }
 
 /// `mmo:mail:<character_id>`, published by the worker after the mail's commit (§13.7, P21).
+/// It carries the mail, so the node puts it into the mailbox without asking anyone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MailNoticeDto {
     pub mail_id: String,
+    /// `None` from an older worker: the node then ignores the notice (the mail comes at the
+    /// next entry).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail: Option<MailDto>,
+}
+
+// ---- Marketplace and mail (§13.7, P21) ------------------------------------------------------
+
+/// Market tax on a sale, in percent of the price (a sink, design default 11).
+pub const MARKET_TAX_PERCENT: u64 = 8;
+/// Open listings one character may have.
+pub const MARKET_MAX_LISTINGS: i64 = 20;
+/// The highest listing price.
+pub const MARKET_MAX_PRICE: u64 = 1_000_000_000;
+/// A listing expires after this long and returns by mail.
+pub const LISTING_TTL_HOURS: i64 = 48;
+/// An unclaimed mail is deleted after this long (§4.2).
+pub const MAIL_TTL_DAYS: i64 = 30;
+/// Items one mail carries (the sim mailbox, `mail::MAIL_ITEMS`).
+pub const MAIL_ITEMS_MAX: usize = 8;
+
+/// What the seller gets for a sale at `price`: the price minus the tax.
+pub const fn sale_proceeds(price: u64) -> u64 {
+    price - price * MARKET_TAX_PERCENT / 100
+}
+
+/// The listing id of a sim listing uid (`market::listing_id`): `rbmarket` then the uid.
+pub fn listing_uuid_of_uid(uid: u64) -> [u8; 16] {
+    let mut b = [0u8; 16];
+    b[..8].copy_from_slice(b"rbmarket");
+    b[8..].copy_from_slice(&uid.to_be_bytes());
+    b
+}
+
+/// One market operation of a save (§13.7, M17), settled by `apply_save` in the save's
+/// transaction. Ids are hyphenated uuids.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "op")]
+pub enum MarketOpDto {
+    /// The item left the bag into escrow and `fee` gold was paid: create the listing.
+    List {
+        listing: String,
+        item: Box<ItemDto>,
+        price: u64,
+        fee: u64,
+        /// `BaseSlot` index of the item's base (the search column, from the content).
+        slot_kind: u8,
+        /// The item's power score (the search column).
+        power: u32,
+    },
+    /// `price` gold left the purse into hold `hold`: buy the listing, or refund the hold.
+    Buy {
+        hold: u64,
+        listing: String,
+        price: u64,
+    },
+    /// Take the character's listing off the market: the item returns by mail.
+    Cancel { listing: String },
+}
+
+/// A mail taken at a mailbox (§13.7): its gold and items are in the save's purse and bag.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailClaimDto {
+    pub mail_id: String,
+    pub gold: u64,
+    /// The uids of its items, now in the bag.
+    #[serde(default)]
+    pub items: Vec<u64>,
 }
 
 /// The item uid of `counter` in `block`; `None` when either is out of range.
@@ -282,6 +351,33 @@ impl LedgerKind {
         matches!(self, LedgerKind::Trade | LedgerKind::PkLoot)
     }
 }
+
+coded!(
+    /// `mail.kind` (§4.2).
+    MailKind {
+        /// Gold for a sold listing (seller).
+        MarketSale = 0,
+        /// The item of a bought listing (buyer).
+        MarketPurchase = 1,
+        /// A cancelled, expired or refused listing's item (seller).
+        MarketReturn = 2,
+        /// Gold or items given back: a buy that lost, a trade that never committed.
+        Refund = 3,
+        Season = 4,
+        Gm = 5,
+        EventReward = 6,
+    }
+);
+
+coded!(
+    /// `market_listings.status`.
+    ListingStatus {
+        Open = 0,
+        Sold = 1,
+        Cancelled = 2,
+        Expired = 3,
+    }
+);
 
 coded!(
     /// Why a node saved (§16.1); the `zone_save_total{reason}` label.
@@ -636,6 +732,9 @@ pub struct CharacterDto {
     #[serde(default)]
     pub guild_rank: u8,
     pub mail: Vec<MailDto>,
+    /// Open market listings of the character (§13.7: at most 20).
+    #[serde(default)]
+    pub market_open: u16,
     /// Where the avatar appears when the node's zone is `state.zone_key` (§7.2): set by
     /// `/v1/mmo/transfer` and by `/enter` out of a dungeon; none = the saved position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -869,6 +968,12 @@ pub struct CharacterSaveDto {
     #[serde(default)]
     pub vendettas: Vec<VendettaDto>,
     pub saved_unix_ms: u64,
+    /// Market operations since the previous save, in order (§13.7, P21).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub market: Vec<MarketOpDto>,
+    /// Mails taken since the previous save (§13.7, P21).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mail_claims: Vec<MailClaimDto>,
 }
 
 /// Persistent state of an overworld zone (§5.4, P23): cache `mmo:zone:<realm>:<zone_key>:state`
