@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P3 (content, reference content, rules) and P8 (persistence) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain) and P8 (persistence) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -428,8 +428,9 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 - **Terrain is generated, not stored.** One world seed (`MMO_WORLD_SEED`, never changed after launch) drives the
   ported generator (§5.3). Server and client generate the same heightfield, biomes, sites, props and collision.
 - **Borders** follow the 256-unit site grid. Each zone side has 2–4 **gates** where roads cross it (the generator
-  already lays roads on `ROAD_L`); elsewhere the border is impassable scenery (cliffs, deep water, thick wood)
-  stamped by the generator in a 24-unit band. A gate is an area that starts a transfer (§7).
+  already lays roads on `ROAD_L`); `ZoneTerrain` clamps movement to the zone's `1024 × 1024` collision grid without
+  altering the shared heightfield (since `±512` sits on `2 × ROAD_L` road and site lines and chunks must match
+  `packages/renderer-three/src/pencil`). A gate is an area that starts a transfer (§7).
 - Zone metadata (name, level band, minimum level, story chapter, PvP policy, house owner, music, which towns are
   safe, training spots, vendor tier) is content (`content/zones.json`), keyed by `zone_key`. Level band = reference
   `levelAt(dist)` at the zone centre ± 3. The **level gate** (§13.9) is checked at the gate and at `/enter`.
@@ -451,12 +452,16 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 ### 5.3 Terrain port
 
 `src/world/{worldgen,biomes,sites,finds,props,dungeon,world}.js` → `rb_sim_world::zone::terrain` (Rust, `rb_sim_math`,
-`rb_sim_rng` hashing in place of `hash01`). Output per 32-unit chunk: height (f32), biome weights, ground
-material, props (type, pos, rot, scale, collision radius), and per-zone site list. The wasm exports chunk
-generation to the client worker (`zone_chunk(cx, cz, out)`), and the renderer packs it into textures as the
-reference's `worldTextures.js` does. Server-side the zone keeps only what movement and AI need: a walkability /
-collision grid (1-unit cells, 1024² bits = 128 KiB per zone), the height (for line of sight, 4-unit grid), site and
-area lists. Parity rule: a test generates N chunks in both native and wasm and compares hashes.
+`rb_sim_rng` ports `hashInt`/`hash01` and `mulberry32` so seed `20261123` matches `packages/renderer-three/src/pencil`).
+Output per 32-unit chunk: `WorldTextures`-ready `height` (`32² × 4` f32), `color` and `mat` (`32² × 4` u8), `props_a`
+(`8² × 4` f32), `props_b` (`8² × 4` u8), dominant `biome` (`32²` u8), props (type, pos, rot, scale, collision radius),
+and per-zone site and find lists. `bins/wasm` exports `ZoneChunks::zone_chunk(cx, cz)` (`@repo/sim-wasm`
+`createZoneChunks` / `createDungeonChunks`), writing reusable buffers the renderer uploads directly into textures as
+`worldTextures.js` does. Server-side `ZoneTerrain` keeps only what movement and AI need: a walkability / collision grid
+(1-unit cells, 1024² bits = 128 KiB per zone), the height (for line of sight, 4-unit `257 × 257` grid), site, find,
+gate and area lists. Parity rule: `crates/sim/world/tests/terrain.rs` and `scripts/check-terrain-parity.mjs` generate 36
+overworld and dungeon chunks in native and wasm, compare 64-bit hashes, and check overworld chunks against the pencil
+demo generator.
 
 ### 5.4 Persistent zone state
 
@@ -1402,7 +1407,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P1** | Content format and compiler: `rb_sim_content` types, `rb_bin_content_gen` (validate, `content.bin`, TS ids, text bundle), `pnpm generate` + `pnpm check` hooks, check-structure rows (done) | `crates/sim/content`, `crates/bins/content_gen`, `content/` (schema + samples), `package.json`, `tools/check_structure` | P0 | opus / high |
 | **P2** | Port reference content as data: classes (4), skills, statuses, effects, boons, items (bases, affixes, aspects, uniques, rarities), monsters, looks, NPC roles | `content/*.json`, `text/en.json`, `THIRD_PARTY_NOTICES.md` | P1 | sonnet / medium |
 | **P3** | Rules port: `rpg::{stats, damage, items, loot, inventory, tree, build}` with parity tests from `rules.test.ts` + golden values; attributes source for stat points (§13.3); quality and greater affixes (§13.4) | `crates/sim/world/src/rpg/` | P2 | sonnet / high |
-| **P4** | Terrain port (`world/*.js` → `zone::terrain`), collision grid, wasm chunk export, native-vs-wasm parity test | `crates/sim/world/src/zone/terrain/`, `crates/bins/wasm`, `packages/sim-wasm` | P1 | opus / high |
+| **P4** | Terrain port (`world/*.js` → `zone::terrain`), collision grid, wasm chunk export, native-vs-wasm parity test (done) | `crates/sim/world/src/zone/terrain/`, `crates/sim/rng`, `crates/bins/wasm`, `packages/sim-wasm`, `scripts/check-terrain-parity.mjs` | P1 | opus / high |
 | **P5** | `ZoneWorld` core: SoA, config, apply/tick, movement (shared `step_avatar`), spawner, AI + specials with threat tables, combat through `rpg`, statuses, death/respawn, kill credit and party xp | `crates/sim/world/src/zone/{world,systems/{movement,ai,specials,combat,status,spawner,respawn}}` | P3, P4 | opus / high |
 | **P6** | Skills and behaviours port (pending-action queue, all class skills, evade, potions) | `zone/systems/{skills,behaviors}` | P5 | sonnet / high |
 | **P7** | Loot, drops, pickups, inventory ops, vendors (smith, alchemist, gamble, tonics, buy-back), durability and repair, discover, hazards, stakes (night) | `zone/systems/{loot,vendors,discover,hazards,stakes}` | P5 | sonnet / medium |

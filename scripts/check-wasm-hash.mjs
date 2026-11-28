@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { checkTerrainParity } from './check-terrain-parity.mjs';
 import { loadSim, root } from './lib/sim-wasm.mjs';
 
 const FIXTURES = join(root, 'apps/rust-api/crates/sim/world/tests/fixtures');
@@ -85,6 +86,7 @@ for (const [file, ticks, count] of GOLDEN) {
   if (checked === count) console.log(`check-wasm-hash: ${file}: ${checked} hashes equal native`);
 }
 if (!failed) failed = !netReplay(raw);
+if (!failed) failed = !(await checkTerrainParity(raw));
 process.exit(failed ? 1 : 0);
 
 function netReplay(raw) {

@@ -37,6 +37,26 @@
   ledger), the `characters.save-pair` handler (P20; the DTO exists), party and guild ids in `CharacterDto` (P13),
   seasonal realms at creation (P26).
 
+## MMO phase P4: terrain port, collision grid and wasm chunk export
+
+- **Reference spatial hash and `mulberry32` ported into `rb_sim_rng` (`mmo.md` §5.3 updated).** The pencil world in
+  `packages/renderer-three/src/pencil/vendor/world` already runs the reference generator on seed `20261123`. Porting
+  `hashInt`/`hash01` and `mulberry32` (`rb_sim_rng::hash_int`, `hash01`, `Mulberry32`) with the reference decimal
+  constants (`1.4142`, `6.28`, `6.2832`, `3.14`) and `rb_sim_math` `f32` functions gives 100 % biome and prop placement
+  agreement with the pencil demo terrain (`scripts/check-terrain-parity.mjs`) while keeping native and `wasm32`
+  bit-identical. `u32_to_01` clamps the top 128 `u32` values to `f32::from_bits(0x3f7f_ffff)` so `[0, 1)` indices never
+  round to `1.0`.
+- **Shared continuous heightfield; zone bounds enforced by `ZoneTerrain` (`mmo.md` §5.1 updated).** Zone borders at
+  `±512` sit on `2 × ROAD_L` (`256`), where reference roads and even-ring sites lie; stamping a 24-unit cliff band into
+  `WorldGen` would bury those sites and diverge from `packages/renderer-three/src/pencil`. `WorldGen` stays identical
+  to the reference, while `ZoneTerrain` enforces the `1024 × 1024` 1-unit walkability bitgrid (`16 384` `u64` words =
+  128 KiB), builds the `257 × 257` 4-unit height grid for line-of-sight checks, and locates road `ZoneGate` crossings
+  along all four borders.
+- **`ZoneChunks` wasm class (`feature = "zone"`, on by default).** Like `Sim` and `NetSim`, `ZoneChunks` owns reusable
+  `WorldTextures`-shaped buffers in wasm memory (`height`, `color`, `mat`, `props_a`, `props_b`, `biome`, packed
+  `props`) so `zone_chunk(cx, cz)` allocates nothing per call without `unsafe`. `@repo/sim-wasm` wraps it with
+  `createZoneChunks`, `createDungeonChunks` and `createZoneChunkOut`.
+
 ## MMO phase P3: rules port (`rb_sim_world::rpg`)
 
 - **Fixed-size, heap-free rule types.** `ItemInstance`, `Tree`, `TreeAllocation`, `Build`, `CompiledParams`,

@@ -1,0 +1,39 @@
+# Native <-> WASM terrain chunk hashes (mmo.md §5.3).
+# Format: <kind> <seed> <cx> <cz> <fnv1a64_hex>
+# Held natively by `cargo test -p rb_sim_world --test terrain` and in wasm by `scripts/check-terrain-parity.mjs`.
+overworld 20261123 -2 -2 a4cf872dbc780650
+overworld 20261123 -1 -2 9ff2964520b56a85
+overworld 20261123 0 -2 959b87dab616021a
+overworld 20261123 1 -2 1b815080c0b242ed
+overworld 20261123 -2 -1 26ac8fa6699b1ebf
+overworld 20261123 -1 -1 fe04a1e3498180f8
+overworld 20261123 0 -1 38b0cd74df0de3c2
+overworld 20261123 1 -1 eb3b85f7ec5c162b
+overworld 20261123 -2 0 a896acbb666d1590
+overworld 20261123 -1 0 1f3b29006b6f2c68
+overworld 20261123 0 0 026b4c89df07df38
+overworld 20261123 1 0 6d44efdc88ee9eba
+overworld 20261123 -2 1 4f69da9aa2f3be5d
+overworld 20261123 -1 1 33f0fb197d46a275
+overworld 20261123 0 1 d7aedbd9823b26ae
+overworld 20261123 1 1 70d5906a2f5b4b19
+overworld 20261123 -8 -8 a00bde3e1ce0085a
+overworld 20261123 8 -6 bd47903bf3ab3cd1
+overworld 20261123 -12 5 54cc9d553cea7975
+overworld 20261123 14 11 d18e910750a9b9f5
+overworld 20261123 -5 10 40fb41b9abe72c34
+overworld 20261123 6 6 441b8c9d1a583469
+overworld 20261123 0 -10 996c5e66e80043e4
+overworld 20261123 -10 0 1d0d73cf997d0dce
+overworld 20261123 16 -16 6e7e8068f880dda8
+overworld 20261123 -16 15 b6c33748875c9ba6
+crypt 20261123 0 0 1e3fc01c0d27e8e2
+crypt 20261123 1 0 c5c29ce309b88ef5
+crypt 20261123 0 1 a7afac44e2118174
+crypt 20261123 1 1 39571c4fc294b752
+crypt 20261123 2 2 e80c8c5ac23c2e7d
+cave 20261200 0 0 e0ae57d992badcca
+cave 20261200 1 0 ea69f482e6ceee08
+cave 20261200 0 1 022eba38cd0a38db
+cave 20261200 1 1 f1af382d9c82ecfb
+cave 20261200 2 2 4d94579b42d13bd3
