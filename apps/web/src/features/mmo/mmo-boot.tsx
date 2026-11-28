@@ -116,7 +116,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       zoneName: () => zoneName,
       character: () =>
         activeCharacter
-          ? { id: activeCharacter.id, name: activeCharacter.name, class: activeCharacter.class, realm: activeCharacter.realm }
+          ? {
+              id: activeCharacter.id,
+              name: activeCharacter.name,
+              class: activeCharacter.class,
+              realm: activeCharacter.realm,
+            }
           : null,
       menu: menuOpen,
       map: mapOpen,

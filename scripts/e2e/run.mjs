@@ -4,7 +4,7 @@
 //
 //   pnpm e2e list
 //   pnpm e2e story-ch1 [--headed] [--keep] [--reuse-build] [--out <dir>]
-//   pnpm e2e all
+//   pnpm e2e all          every flow, each on its own fresh stack (one build)
 //
 //   --headed       show the browser windows
 //   --keep         leave the stack running after the flow (the ports are printed); stop it with `docker rm -f`
@@ -20,7 +20,11 @@ import { Report } from './lib/report.mjs';
 import { ROOT, sleep, Stack } from './lib/stack.mjs';
 
 const FLOW_DIR = join(import.meta.dirname, 'flows');
-const flowNames = () => readdirSync(FLOW_DIR).filter((f) => f.endsWith('.mjs')).map((f) => f.replace(/\.mjs$/, '')).sort();
+const flowNames = () =>
+  readdirSync(FLOW_DIR)
+    .filter((f) => f.endsWith('.mjs'))
+    .map((f) => f.replace(/\.mjs$/, ''))
+    .sort();
 
 const argv = process.argv.slice(2);
 const flag = (f) => argv.includes(f);
@@ -29,7 +33,9 @@ const positional = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== 
 const want = positional[0];
 
 if (!want || want === 'list' || want === '--help') {
-  console.log(`usage: pnpm e2e <flow|all|list> [--headed] [--keep] [--reuse-build] [--out dir]\nflows: ${flowNames().join(', ')}`);
+  console.log(
+    `usage: pnpm e2e <flow|all|list> [--headed] [--keep] [--reuse-build] [--out dir]\nflows: ${flowNames().join(', ')}`,
+  );
   process.exit(want ? 0 : 2);
 }
 const flows = want === 'all' ? flowNames() : [want];
@@ -126,37 +132,40 @@ async function runFlow(name, stack, browser, debug) {
   return !failed;
 }
 
-const runId = `rbe2e-${process.pid}-${Date.now().toString(36)}`;
-const logDir = join(ROOT, 'node_modules/.cache/e2e', runId);
-const stack = new Stack({ runId, logDir, log: (m) => console.log(`[stack] ${m}`), reuseBuild: flag('--reuse-build') });
-let browser;
-let code = 1;
-
-const teardown = async () => {
-  await browser?.close().catch(() => {});
-  if (flag('--keep')) {
-    console.log(`[stack] --keep: left running (web ${stack.webUrl}, api ${stack.apiBase}). Containers: ${stack.containers.join(' ')}`);
-    return;
-  }
-  stack.stop();
-};
-for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => {
+/** One flow on its own throwaway stack: the sign-in rate limit (a few codes per IP) and the world state are per run. */
+async function runOnStack(f, reuseBuild) {
+  const runId = `rbe2e-${process.pid}-${Date.now().toString(36)}`;
+  const logDir = join(ROOT, 'node_modules/.cache/e2e', runId);
+  const stack = new Stack({ runId, logDir, log: (m) => console.log(`[stack] ${m}`), reuseBuild });
+  let browser;
+  let ok = false;
+  const teardown = async () => {
+    await browser?.close().catch(() => {});
+    if (flag('--keep')) {
+      console.log(
+        `[stack] --keep: left running (web ${stack.webUrl}, api ${stack.apiBase}). Containers: ${stack.containers.join(' ')}`,
+      );
+      return;
+    }
+    stack.stop();
+  };
+  const onSignal = () => {
     teardown().finally(() => process.exit(130));
-  });
+  };
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, onSignal);
+  try {
+    await stack.start();
+    browser = await launchBrowser({ headed: flag('--headed') });
+    ok = await runFlow(f, stack, browser, new Debug(stack.apiUrl));
+  } catch (e) {
+    console.error(`e2e: ${e.stack ?? e}`);
+  } finally {
+    await teardown();
+    for (const sig of ['SIGINT', 'SIGTERM']) process.off(sig, onSignal);
+  }
+  return ok;
 }
 
-try {
-  await stack.start();
-  const debug = new Debug(stack.apiUrl);
-  browser = await launchBrowser({ headed: flag('--headed') });
-  let allOk = true;
-  for (const f of flows) allOk = (await runFlow(f, stack, browser, debug)) && allOk;
-  code = allOk ? 0 : 1;
-} catch (e) {
-  console.error(`e2e: ${e.stack ?? e}`);
-  code = 1;
-} finally {
-  await teardown();
-}
-process.exit(code);
+let allOk = true;
+for (const [i, f] of flows.entries()) allOk = (await runOnStack(f, flag('--reuse-build') || i > 0)) && allOk;
+process.exit(allOk ? 0 : 1);

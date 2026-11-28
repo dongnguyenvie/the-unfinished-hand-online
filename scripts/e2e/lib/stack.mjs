@@ -11,6 +11,9 @@ import { join, resolve } from 'node:path';
 export const ROOT = resolve(import.meta.dirname, '..', '..', '..');
 const RUST = join(ROOT, 'apps/rust-api');
 
+/** A terminal colour code, to strip from a log tail. */
+const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A free TCP port on 127.0.0.1. */
@@ -127,12 +130,20 @@ export class Stack {
     };
     up(this.containerNames[0], pg, 5432, 'postgres:16-alpine', ['-e', 'POSTGRES_PASSWORD=postgres']);
     up(this.containerNames[1], redis, 6379, 'redis:7-alpine');
-    await waitFor('postgres', () => sh('docker', ['exec', this.containerNames[0], 'pg_isready', '-U', 'postgres']).status === 0, {
-      timeoutMs: 60_000,
-    });
-    await waitFor('redis', () => sh('docker', ['exec', this.containerNames[1], 'redis-cli', 'ping']).stdout.includes('PONG'), {
-      timeoutMs: 30_000,
-    });
+    await waitFor(
+      'postgres',
+      () => sh('docker', ['exec', this.containerNames[0], 'pg_isready', '-U', 'postgres']).status === 0,
+      {
+        timeoutMs: 60_000,
+      },
+    );
+    await waitFor(
+      'redis',
+      () => sh('docker', ['exec', this.containerNames[1], 'redis-cli', 'ping']).stdout.includes('PONG'),
+      {
+        timeoutMs: 30_000,
+      },
+    );
     await sleep(1500); // pg_isready answers before the init restart ends
 
     // Builds: the API and the game server with the kit, plus the CLI for migrations and the seed.
@@ -140,7 +151,17 @@ export class Stack {
       log('cargo build (api and game with debug-tools; the first build is slow)');
       this.runLogged(
         'cargo',
-        ['build', '-p', 'rb_bin_api', '-p', 'rb_bin_game', '-p', 'rb_bin_cli', '--features', 'rb_bin_api/debug-tools,rb_bin_game/debug-tools'],
+        [
+          'build',
+          '-p',
+          'rb_bin_api',
+          '-p',
+          'rb_bin_game',
+          '-p',
+          'rb_bin_cli',
+          '--features',
+          'rb_bin_api/debug-tools,rb_bin_game/debug-tools',
+        ],
         { cwd: RUST },
         'build',
       );
@@ -154,17 +175,25 @@ export class Stack {
     this.runLogged(bin('rb_bin_cli'), ['seed'], { cwd: RUST }, 'seed');
 
     this.spawnLogged('api', bin('rb_bin_api'), [], { cwd: RUST });
-    await waitFor('the API (/healthz)', async () => (await fetch(`${this.apiUrl}/healthz`)).ok, { timeoutMs: 60_000, dead: () => this.dead() });
+    await waitFor('the API (/healthz)', async () => (await fetch(`${this.apiUrl}/healthz`)).ok, {
+      timeoutMs: 60_000,
+      dead: () => this.dead(),
+    });
     const ping = await fetch(`${this.apiUrl}/debug/ping`);
     if (!ping.ok) throw new Error(`/debug/ping answered ${ping.status}: the API was not built with debug-tools`);
     this.spawnLogged('game', bin('rb_bin_game'), [], { cwd: RUST });
     await waitFor('the game server', () => this.tcpOpen(game), { timeoutMs: 60_000, dead: () => this.dead() });
 
     // vite with the flag. `--host 127.0.0.1` keeps it local.
-    this.spawnLogged('web', 'pnpm', ['--filter', 'web', 'exec', 'vite', '--port', String(web), '--strictPort', '--host', 'localhost'], {
-      cwd: ROOT,
-      env: { ...this.env, VITE_DEBUG_TOOLS: '1' },
-    });
+    this.spawnLogged(
+      'web',
+      'pnpm',
+      ['--filter', 'web', 'exec', 'vite', '--port', String(web), '--strictPort', '--host', 'localhost'],
+      {
+        cwd: ROOT,
+        env: { ...this.env, VITE_DEBUG_TOOLS: '1' },
+      },
+    );
     await waitFor('vite', async () => (await fetch(origin)).ok, { timeoutMs: 90_000, dead: () => this.dead() });
     log(`stack up: web ${origin}, api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
   }
@@ -172,7 +201,7 @@ export class Stack {
   /** The name of a service that has exited, for `waitFor`. */
   dead() {
     const e = this.procs.find((x) => x.exited !== null);
-    return e ? `${e.name} (${e.exited}): ${this.logTail(e.name, 6).replace(/\x1b\[[0-9;]*m/g, '')}` : '';
+    return e ? `${e.name} (${e.exited}): ${this.logTail(e.name, 6).replace(ANSI, '')}` : '';
   }
 
   tcpOpen(port) {
@@ -193,7 +222,8 @@ export class Stack {
     const r = spawnSync(cmd, args, { env: this.env, ...opts, encoding: 'utf8', maxBuffer: 1 << 28 });
     const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
     createWriteStream(out).end(text);
-    if (r.status !== 0) throw new Error(`${name} failed (exit ${r.status}); log: ${out}\n${text.split('\n').slice(-25).join('\n')}`);
+    if (r.status !== 0)
+      throw new Error(`${name} failed (exit ${r.status}); log: ${out}\n${text.split('\n').slice(-25).join('\n')}`);
   }
 
   spawnLogged(name, cmd, args, opts) {
@@ -212,7 +242,10 @@ export class Stack {
   /** The tail of a service log, for the report when a flow fails. */
   logTail(name, lines = 40) {
     try {
-      return readFileSync(join(this.o.logDir, `${name}.log`), 'utf8').split('\n').slice(-lines).join('\n');
+      return readFileSync(join(this.o.logDir, `${name}.log`), 'utf8')
+        .split('\n')
+        .slice(-lines)
+        .join('\n');
     } catch {
       return '';
     }

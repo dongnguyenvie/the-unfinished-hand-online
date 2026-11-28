@@ -370,11 +370,10 @@ fn set_flag(w: &mut ZoneWorld, a: usize, flag: DebugName, on: bool) -> DebugOutc
     let Some(f) = w.db.flags.find(flag.as_str()) else {
         return DebugOutcome::Unknown("flag");
     };
-    let world_scope = w
-        .db
-        .flags
-        .get(f)
-        .is_some_and(|d| d.scope == rb_sim_content::world::FlagScope::World);
+    let world_scope =
+        w.db.flags
+            .get(f)
+            .is_some_and(|d| d.scope == rb_sim_content::world::FlagScope::World);
     if world_scope {
         if on {
             w.quests.world_flags.set(f);
@@ -451,13 +450,9 @@ fn spawn(
             (0.0, 0.0)
         } else {
             let t = f32::from(i) / f32::from(count) * core::f32::consts::TAU;
-            (
-                rb_sim_math::cos(t) * 2.5,
-                rb_sim_math::sin(t) * 2.5,
-            )
+            (rb_sim_math::cos(t) * 2.5, rb_sim_math::sin(t) * 2.5)
         };
-        if w
-            .spawn_monster(MonsterId(m as u16), rank_of(rank), level, cx + dx, cz + dz)
+        if w.spawn_monster(MonsterId(m as u16), rank_of(rank), level, cx + dx, cz + dz)
             .is_some()
         {
             spawned += 1;

@@ -15,25 +15,35 @@ export default {
     });
 
     let outer;
-    await c.step('The debug kit opens the dungeon behind the nearest door; the hero arrives in a dungeon zone', async ({ shot }) => {
-      outer = (await a.snap()).zone.key;
-      await c.debug.op(a.id, 'dungeon');
-      await a.waitFor(`s.zone.key !== '${outer}' && s.probe && s.probe.tick > 0`, 45_000);
-      await c.sleep(1500);
-      await shot(a, 'inside');
-      return `zone ${outer} to ${(await a.snap()).zone.key}`;
-    });
+    await c.step(
+      'The debug kit opens the dungeon behind the nearest door; the hero arrives in a dungeon zone',
+      async ({ shot }) => {
+        outer = (await a.snap()).zone.key;
+        await c.debug.op(a.id, 'dungeon');
+        await a.waitFor(`s.zone.key !== '${outer}' && s.probe && s.probe.tick > 0`, 45_000);
+        await c.sleep(1500);
+        await shot(a, 'inside');
+        return `zone ${outer} to ${(await a.snap()).zone.key}`;
+      },
+    );
 
     await c.step('Spawn a sproutling beside the hero and kill it with the hotbar', async ({ shot }) => {
       const before = new Set((await a.probe()).mobs.map((m) => m.slot));
       await c.debug.op(a.id, 'spawn', { monster: 'sproutling', level: 5 });
-      const mob = await untilTrue('the spawned monster in view', async () => (await a.probe()).mobs.find((m) => m.kind === 'monster' && !before.has(m.slot)) ?? null);
+      const mob = await untilTrue(
+        'the spawned monster in view',
+        async () => (await a.probe()).mobs.find((m) => m.kind === 'monster' && !before.has(m.slot)) ?? null,
+      );
       await a.target(mob.slot);
-      await untilTrue('the monster to die', async () => {
-        await a.target(mob.slot);
-        await a.cast(0);
-        return !(await a.probe()).mobs.some((m) => m.slot === mob.slot && m.gen === mob.gen);
-      }, { timeoutMs: 40_000, everyMs: 800 });
+      await untilTrue(
+        'the monster to die',
+        async () => {
+          await a.target(mob.slot);
+          await a.cast(0);
+          return !(await a.probe()).mobs.some((m) => m.slot === mob.slot && m.gen === mob.gen);
+        },
+        { timeoutMs: 40_000, everyMs: 800 },
+      );
       await shot(a, 'killed');
       return `${mob.name || 'monster'} (slot ${mob.slot}) died`;
     });

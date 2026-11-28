@@ -6,7 +6,11 @@ import { sleep } from '../lib/stack.mjs';
 const PRICE = 120;
 
 /** Runs `fn(economy, arg)` in the page against the Economy store. */
-const eco = (p, fn, arg) => p.dbg((d, a) => new Function('e', 'arg', `return (${a.src})(e, arg)`)(d.stores().economy, a.arg), { src: fn.toString(), arg });
+const eco = (p, fn, arg) =>
+  p.dbg((d, a) => new Function('e', 'arg', `return (${a.src})(e, arg)`)(d.stores().economy, a.arg), {
+    src: fn.toString(),
+    arg,
+  });
 
 async function untilTrue(what, fn, { timeoutMs = 20_000, everyMs = 500 } = {}) {
   const t0 = Date.now();
@@ -42,28 +46,36 @@ export default {
     await c.step('A walks to the market clerk, opens the market, lists the axe at 120 gold', async ({ shot }) => {
       const clerk = (await a.probe()).npcs.find((n) => n.key === 'rowan');
       c.assert(clerk, 'the market clerk (rowan) is not in view');
-      await a.walkTo(clerk.x, clerk.z, { within: 3 });
+      await a.walkTo(clerk.x, clerk.z, { within: 2 });
       await a.talk('rowan');
       await a.waitFor("s.panels.includes('market')", 5_000);
       const bag = await eco(a, (e) => e.bag.value.findIndex(Boolean));
       c.assert(bag >= 0, 'no item in the bag');
-      await eco(a, (e, n) => {
-        e.price.value = String(n.price);
-        e.list(n.bag);
-      }, { bag, price: PRICE });
+      await eco(
+        a,
+        (e, n) => {
+          e.price.value = String(n.price);
+          e.list(n.bag);
+        },
+        { bag, price: PRICE },
+      );
       await shot(a, 'listing');
       return `bag slot ${bag}`;
     });
 
     await c.step('B sees the listing in the market (REST), at 120 gold', async ({ shot }) => {
       const clerk = (await b.probe()).npcs.find((n) => n.key === 'rowan');
-      await b.walkTo(clerk.x, clerk.z, { within: 3 });
+      await b.walkTo(clerk.x, clerk.z, { within: 2 });
       await b.talk('rowan');
       await b.waitFor("s.panels.includes('market')", 5_000);
-      const listing = await untilTrue('the listing to reach the market', async () => {
-        await eco(b, (e) => e.loadMarket());
-        return eco(b, (e) => e.listings.value.find((l) => l.price === 120 && l.item.base === 'axe') ?? null);
-      }, { timeoutMs: 60_000, everyMs: 2_000 });
+      const listing = await untilTrue(
+        'the listing to reach the market',
+        async () => {
+          await eco(b, (e) => e.loadMarket());
+          return eco(b, (e) => e.listings.value.find((l) => l.price === 120 && l.item.base === 'axe') ?? null);
+        },
+        { timeoutMs: 60_000, everyMs: 2_000 },
+      );
       await shot(b, 'browse');
       return `listing ${listing.id.slice(0, 8)} at ${listing.price} gold`;
     });
@@ -77,10 +89,14 @@ export default {
     });
 
     await c.step('The axe arrives for B by mail; B claims it into the bag', async ({ shot }) => {
-      const mail = await untilTrue('B mail with the axe', async () => {
-        await eco(b, (e) => e.loadMail());
-        return eco(b, (e) => e.mail.value.find((m) => m.items.length > 0) ?? null);
-      }, { timeoutMs: 60_000, everyMs: 2_000 });
+      const mail = await untilTrue(
+        'B mail with the axe',
+        async () => {
+          await eco(b, (e) => e.loadMail());
+          return eco(b, (e) => e.mail.value.find((m) => m.items.length > 0) ?? null);
+        },
+        { timeoutMs: 60_000, everyMs: 2_000 },
+      );
       const bagBefore = (await b.snap()).economy.bag;
       await eco(b, (e, id) => e.claim(e.mail.value.find((m) => m.id === id)), mail.id);
       await b.waitFor(`s.economy.bag > ${bagBefore}`, 15_000);
@@ -90,10 +106,14 @@ export default {
 
     await c.step('The sale reaches A by mail (120 minus the fee); A claims the gold', async ({ shot }) => {
       const goldBefore = (await a.snap()).hud.gold;
-      const mail = await untilTrue('A sale mail', async () => {
-        await eco(a, (e) => e.loadMail());
-        return eco(a, (e) => e.mail.value.find((m) => m.gold > 0) ?? null);
-      }, { timeoutMs: 60_000, everyMs: 2_000 });
+      const mail = await untilTrue(
+        'A sale mail',
+        async () => {
+          await eco(a, (e) => e.loadMail());
+          return eco(a, (e) => e.mail.value.find((m) => m.gold > 0) ?? null);
+        },
+        { timeoutMs: 60_000, everyMs: 2_000 },
+      );
       await eco(a, (e, id) => e.claim(e.mail.value.find((m) => m.id === id)), mail.id);
       await a.waitFor(`s.hud.gold > ${goldBefore}`, 15_000);
       await shot(a, 'paid');

@@ -10,14 +10,17 @@ export default {
   async run(c) {
     let a;
     let open; // open ground from the click-to-move step: the fight happens there, not beside a house
-    await c.step('Sign in with the e-mail code (read from /debug/otp), create a warden, enter hearthmere', async ({ shot }) => {
-      a = await c.newPlayer({ name: 'Aria' });
-      const s = await a.snap();
-      c.assert(s.zone.key === 'ow:0:0', `zone key ${s.zone.key}`);
-      c.assert(s.hud.level === 1, `level ${s.hud.level}`);
-      await shot(a, 'arrival');
-      return `zone ${s.zone.key}, level ${s.hud.level}, at (${s.probe.x.toFixed(1)}, ${s.probe.z.toFixed(1)})`;
-    });
+    await c.step(
+      'Sign in with the e-mail code (read from /debug/otp), create a warden, enter hearthmere',
+      async ({ shot }) => {
+        a = await c.newPlayer({ name: 'Aria' });
+        const s = await a.snap();
+        c.assert(s.zone.key === 'ow:0:0', `zone key ${s.zone.key}`);
+        c.assert(s.hud.level === 1, `level ${s.hud.level}`);
+        await shot(a, 'arrival');
+        return `zone ${s.zone.key}, level ${s.hud.level}, at (${s.probe.x.toFixed(1)}, ${s.probe.z.toFixed(1)})`;
+      },
+    );
 
     await c.step('Click-to-move: moveTo a point 10 units away and arrive (playtest bug 9)', async ({ shot }) => {
       const p0 = await a.probe();
@@ -41,7 +44,10 @@ export default {
 
     const dialogue = await a.page.locator('[data-dialogue-choice], .dialogue-choice').count();
     if (dialogue === 0) {
-      c.gap('Dialogue choices', 'no quest dialogue UI in this build (docs/playtest/README.md bug 1); `choose()` finds no `[data-dialogue-choice]`. The quest UI PR adds it.');
+      c.gap(
+        'Dialogue choices',
+        'no quest dialogue UI in this build (docs/playtest/README.md bug 1); `choose()` finds no `[data-dialogue-choice]`. The quest UI PR adds it.',
+      );
     } else {
       await c.step('Pick the first dialogue choice', async ({ shot }) => {
         c.assert(await a.choose(0), 'choose(0) clicked nothing');

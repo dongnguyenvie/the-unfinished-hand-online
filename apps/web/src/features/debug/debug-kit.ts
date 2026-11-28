@@ -67,8 +67,7 @@ declare global {
   }
 }
 
-const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number =>
-  (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
 export function installDebugKit(ctx: DebugContext): DebugApi {
   const hooks = () => ctx.zone()?.debug ?? null;
@@ -81,7 +80,9 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
     const me = h.where();
     const text = who.toLowerCase();
     const pool =
-      text === 'nearest' ? list : list.filter((e) => e.name.toLowerCase().includes(text) || e.key.toLowerCase() === text);
+      text === 'nearest'
+        ? list
+        : list.filter((e) => e.name.toLowerCase().includes(text) || e.key.toLowerCase() === text);
     pool.sort((a, b) => dist2(a, me) - dist2(b, me));
     return pool[0] ?? null;
   };
@@ -170,7 +171,9 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
 
   const waitFor = (predicate: Predicate, timeoutMs = 10_000): Promise<Snapshot> => {
     const test: (s: Snapshot) => unknown =
-      typeof predicate === 'string' ? (new Function('s', `return (${predicate});`) as (s: Snapshot) => unknown) : predicate;
+      typeof predicate === 'string'
+        ? (new Function('s', `return (${predicate});`) as (s: Snapshot) => unknown)
+        : predicate;
     return new Promise((resolve, reject) => {
       const t0 = performance.now();
       const poll = (): void => {

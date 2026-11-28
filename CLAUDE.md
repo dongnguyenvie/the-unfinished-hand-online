@@ -79,6 +79,21 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
   through `t()`. Every new key needs `en`, and `vi` is expected in the same change (`pnpm check` warns about a missing
   one). Resolve strings when the UI is built: no `t()` with parameters in per-frame code.
 
+## Debug kit and end-to-end runs
+
+[docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
+(`story-ch1`, `market`, `party-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`; `pnpm e2e list`): it starts a
+throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
+to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
+set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the
+loopback-only `/debug/*` routes (ops, presets, `/debug/otp`).
+
+- The kit is **never** in a production build: new debug code goes behind `#[cfg(feature = "debug-tools")]` or
+  `import.meta.env.VITE_DEBUG_TOOLS`. `pnpm check:prod-build` proves a production web bundle and release binaries hold
+  none of it. Run it when you touch the kit. Never set `DEBUG_TOOLS` or `VITE_DEBUG_TOOLS` in a deploy.
+- `window.__mmo` is gone; `__debug.probe()` is its replacement. The admin `gm/*` commands are a separate, shipping
+  feature: do not mix them with `/debug/*`.
+
 ## Tables that must stay in step
 
 Adding or changing a game mode means checking every row:

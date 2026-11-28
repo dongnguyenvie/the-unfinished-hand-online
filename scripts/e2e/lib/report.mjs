@@ -38,7 +38,8 @@ export class Report {
   }
 
   write({ stack, error, logs = {}, extra = '' }) {
-    const verdict = this.failed || error ? 'FAILED' : this.rows.some((r) => r.status === 'gap') ? 'passed with gaps' : 'passed';
+    const verdict =
+      this.failed || error ? 'FAILED' : this.rows.some((r) => r.status === 'gap') ? 'passed with gaps' : 'passed';
     const secs = ((Date.now() - this.startedAt.getTime()) / 1000).toFixed(0);
     const lines = [
       `# e2e flow \`${this.flow}\`: ${verdict}`,

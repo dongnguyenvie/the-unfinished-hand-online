@@ -491,7 +491,9 @@ export class Social {
   }
 
   answerDuel(accept: boolean): void {
-    this.zone?.send({ kind: 'pvp', op: accept ? 2 : 3, a: 0 });
+    // The answer names the challenger's wire id: the server looks the duel up by it.
+    const from = this.duelOffer.value?.slot ?? 0;
+    this.zone?.send({ kind: 'pvp', op: accept ? 2 : 3, a: from });
     this.duelOffer.value = null;
   }
 

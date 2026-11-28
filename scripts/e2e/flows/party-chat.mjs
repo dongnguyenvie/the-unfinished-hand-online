@@ -27,16 +27,25 @@ export default {
 
     await c.step('A invites B to a party; B accepts', async ({ shot }) => {
       c.assert(await stores(a, (s, name) => s.social.inviteToParty(name), b.character.name), 'the invite was refused');
-      const invite = await untilTrue('the invite to reach B', async () => {
-        await stores(b, (s) => s.social.refresh());
-        return stores(b, (s) => s.social.overview.value?.invites?.[0] ?? null);
-      }, { timeoutMs: 30_000, everyMs: 1_500 });
+      await untilTrue(
+        'the invite to reach B',
+        async () => {
+          await stores(b, (s) => s.social.refresh());
+          return stores(b, (s) => s.social.overview.value?.invites?.[0] ?? null);
+        },
+        { timeoutMs: 30_000, everyMs: 1_500 },
+      );
       c.assert(await stores(b, (s) => s.social.accept(s.social.overview.value.invites[0])), 'accept failed');
-      const members = await untilTrue('B to be in a party of two', () => stores(b, async (s) => {
-        await s.social.refresh();
-        const m = s.social.overview.value?.party?.members.length ?? 0;
-        return m >= 2 ? m : 0;
-      }), { timeoutMs: 20_000, everyMs: 1_000 });
+      const members = await untilTrue(
+        'B to be in a party of two',
+        () =>
+          stores(b, async (s) => {
+            await s.social.refresh();
+            const m = s.social.overview.value?.party?.members.length ?? 0;
+            return m >= 2 ? m : 0;
+          }),
+        { timeoutMs: 20_000, everyMs: 1_000 },
+      );
       await shot(b, 'party');
       return `invite accepted; party of ${members}`;
     });

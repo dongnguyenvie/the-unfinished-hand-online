@@ -12,7 +12,10 @@ export class ApiError extends Error {
 async function call(method, url, { token, body } = {}) {
   const res = await fetch(url, {
     method,
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
@@ -35,7 +38,8 @@ export class Debug {
   otp = (email) => call('GET', `${this.root}/debug/otp?email=${encodeURIComponent(email)}`);
   characters = (email) => call('GET', `${this.root}/debug/characters?email=${encodeURIComponent(email)}`);
   /** One op (`{op:'setLevel', level:30}`) or several. */
-  ops = (id, ops) => call('POST', `${this.root}/debug/characters/${id}/ops`, { body: Array.isArray(ops) ? { ops } : ops });
+  ops = (id, ops) =>
+    call('POST', `${this.root}/debug/characters/${id}/ops`, { body: Array.isArray(ops) ? { ops } : ops });
   op = (id, name, fields = {}) => call('POST', `${this.root}/debug/characters/${id}/op/${name}`, { body: fields });
   preset = (id, name) => call('POST', `${this.root}/debug/characters/${id}/preset/${name}`, { body: {} });
 }
@@ -54,11 +58,15 @@ export class Account {
 
   /** Signs in through the OTP flow the web client uses, the code read by `debug.otp`. */
   async signIn(debug) {
-    const { challenge } = await call('POST', `${this.base}/auth/email-otp`, { body: { email: this.email, locale: this.locale } });
+    const { challenge } = await call('POST', `${this.base}/auth/email-otp`, {
+      body: { email: this.email, locale: this.locale },
+    });
     const { code } = await debug.otp(this.email);
     let consent;
     try {
-      const [t, p] = await Promise.all(['TERMS', 'PRIVACY'].map((k) => call('GET', `${this.base}/legal-documents/${k}`)));
+      const [t, p] = await Promise.all(
+        ['TERMS', 'PRIVACY'].map((k) => call('GET', `${this.base}/legal-documents/${k}`)),
+      );
       if (t.document && p.document) consent = { termsVersion: t.document.version, privacyVersion: p.document.version };
     } catch {
       /* no legal documents: no consent */
@@ -77,7 +85,10 @@ export class Account {
   characters = async () => (await call('GET', `${this.base}/mmo/characters`, { token: this.access })).characters ?? [];
   /** `{name, class, look}`; the look defaults to the first tunic and hair. */
   async createCharacter({ name, cls = 'warden', tunic = 'tunic_brick', hair = 'hair_ink' }) {
-    const r = await call('POST', `${this.base}/mmo/characters`, { token: this.access, body: { name, class: cls, look: { tunic, hair } } });
+    const r = await call('POST', `${this.base}/mmo/characters`, {
+      token: this.access,
+      body: { name, class: cls, look: { tunic, hair } },
+    });
     return r.character ?? r;
   }
   enter = (characterId) => call('POST', `${this.base}/mmo/enter`, { token: this.access, body: { characterId } });

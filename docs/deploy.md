@@ -104,6 +104,10 @@ API setting means. Compose refuses to start without the first group.
 Fixed in the compose file, so not variables: `APP_ENV=production`, `GAME_ENV=production`, the database and Redis
 URLs, the Redis drivers, `DEPLOY_MODE=single`, `GAME_DIRECTORY=redis`, `SMS_PROVIDER=twilio`.
 
+`DEBUG_TOOLS` and `VITE_DEBUG_TOOLS` belong to the local debug kit ([debug-kit.md](debug-kit.md)). **Never set them in a
+deploy**: the images are built without the `debug-tools` cargo feature, and a server that is started with
+`DEBUG_TOOLS=1` while `APP_ENV` or `GAME_ENV` is `production` refuses to start.
+
 `TRUST_PROXY_HOPS` is 1 (Dokploy's Traefik): the API then reads the client address from `X-Forwarded-For` for
 its rate limits. The game node does not limit by address and has no such setting.
 

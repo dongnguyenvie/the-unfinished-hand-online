@@ -156,7 +156,10 @@ pub fn router(deps: &Deps) -> Router {
 
 /// Loopback peers only; every call logged with its answer.
 async fn guard(req: Request, next: Next) -> Response {
-    let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
+    let peer = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0);
     let (method, path) = (req.method().clone(), req.uri().path().to_owned());
     if !peer.is_some_and(|p| p.ip().is_loopback()) {
         tracing::warn!(target: "debug_kit", ?peer, %method, %path, "debug call refused: not loopback");
@@ -202,14 +205,16 @@ async fn otp(State(kit): State<Shared>, Query(q): Query<EmailQuery>) -> Out {
     let secret = kit.otp_secret.clone();
     let cid = id.clone();
     let code = tokio::task::spawn_blocking(move || {
-        (0..1_000_000u32).map(|n| format!("{n:06}")).find(|c| {
-            hmac_sha256_hex(secret.as_bytes(), format!("{cid}{c}").as_bytes()) == hash
-        })
+        (0..1_000_000u32)
+            .map(|n| format!("{n:06}"))
+            .find(|c| hmac_sha256_hex(secret.as_bytes(), format!("{cid}{c}").as_bytes()) == hash)
     })
     .await
     .map_err(|e| internal("search", e))?
     .ok_or_else(|| fail(StatusCode::NOT_FOUND, "no code matches the challenge"))?;
-    Ok(Json(json!({ "email": subject, "challengeId": id, "code": code })))
+    Ok(Json(
+        json!({ "email": subject, "challengeId": id, "code": code }),
+    ))
 }
 
 /// The live characters of an account.
@@ -268,7 +273,8 @@ fn check_op(v: &Value) -> Result<(), Fail> {
 async fn send(kit: &Kit, id: Uuid, ops: &[Value]) -> Out {
     let channel = format!("mmo:gm:{}", id.hyphenated());
     for op in ops {
-        let bytes = serde_json::to_vec(&json!({ "debug": op })).map_err(|e| internal("encode", e))?;
+        let bytes =
+            serde_json::to_vec(&json!({ "debug": op })).map_err(|e| internal("encode", e))?;
         kit.pubsub
             .publish(&channel, &bytes)
             .await
@@ -315,7 +321,9 @@ fn preset_ops(name: &str) -> Option<Vec<Value>> {
     };
     let gear = |v: &mut Vec<Value>, ilvl: u16, rarity: u8| {
         for b in GEAR {
-            v.push(json!({"op": "giveItem", "base": b, "ilvl": ilvl, "rarity": rarity, "equip": true}));
+            v.push(
+                json!({"op": "giveItem", "base": b, "ilvl": ilvl, "rarity": rarity, "equip": true}),
+            );
         }
     };
     match name {

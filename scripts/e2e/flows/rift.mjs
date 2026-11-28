@@ -30,12 +30,19 @@ export default {
     await c.step('Kill a monster inside the rift', async ({ shot }) => {
       const before = new Set((await a.probe()).mobs.map((m) => m.slot));
       await c.debug.op(a.id, 'spawn', { monster: 'sproutling', level: 40 });
-      const mob = await untilTrue('the spawned monster in view', async () => (await a.probe()).mobs.find((m) => m.kind === 'monster' && !before.has(m.slot)) ?? null);
-      await untilTrue('the monster to die', async () => {
-        await a.target(mob.slot);
-        await a.cast(0);
-        return !(await a.probe()).mobs.some((m) => m.slot === mob.slot && m.gen === mob.gen);
-      }, { timeoutMs: 40_000, everyMs: 800 });
+      const mob = await untilTrue(
+        'the spawned monster in view',
+        async () => (await a.probe()).mobs.find((m) => m.kind === 'monster' && !before.has(m.slot)) ?? null,
+      );
+      await untilTrue(
+        'the monster to die',
+        async () => {
+          await a.target(mob.slot);
+          await a.cast(0);
+          return !(await a.probe()).mobs.some((m) => m.slot === mob.slot && m.gen === mob.gen);
+        },
+        { timeoutMs: 40_000, everyMs: 800 },
+      );
       await shot(a, 'killed');
       return `monster in slot ${mob.slot} died; rift ${(await a.snap()).endgame.riftPercent}%`;
     });

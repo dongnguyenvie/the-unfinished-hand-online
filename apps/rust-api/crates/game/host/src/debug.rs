@@ -41,7 +41,9 @@ pub fn to_op(dto: &DebugOpDto) -> Option<DebugOp> {
                 _ => return None,
             },
         },
-        DebugOpDto::CompleteObjective { quest } => DebugOp::CompleteObjective { quest: name(quest)? },
+        DebugOpDto::CompleteObjective { quest } => DebugOp::CompleteObjective {
+            quest: name(quest)?,
+        },
         DebugOpDto::Teleport { x, z } => DebugOp::Teleport {
             x: *x as f32,
             z: *z as f32,
