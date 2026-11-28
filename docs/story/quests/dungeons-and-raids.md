@@ -29,13 +29,14 @@ charge, cloud, shot, slam, guard, plus adds, enrage and hazards).
 | [Sanguine Keep](#sanguine-keep)               | 55–58  | Sanguine Keep           | `m7.13`                                    | the Castellan, the Well-Keeper, the Knight of the Empty Door | _Empty Door_ (a shield)                   |
 | [The Hatched Dark](#the-hatched-dark)         | 61–65  | Hatchwood               | side, `s.hatchwood.the_hatched_dark`       | the Hatcher                                                  | _Hatched Cloak_                           |
 | The Top Flight                                | 68     | the Hand's Stair        | `m7.24` (story only)                       | Linnet (duel)                                                | —                                         |
-| [The Gutter](#6-the-gutter)                     | 70     | from the Margin         | `m8.02` (story), raid                      | the Pumice                                                   | raid uniques                              |
-| [The Granary](#2-dog-ear-dungeons)              | 74–78  | the Rick (Strawmere)    | `md1.*`                                    | the Thresher                                                 | _Flail of the Last Sheaf_                 |
-| [The Hothouse](#2-dog-ear-dungeons)             | 80–85  | Stillgarden (Roseheath) | `md2.*`                                    | the Head Gardener                                            | _Secateurs_ (a dagger)                    |
-| [The Fairy Ring](#2-dog-ear-dungeons)           | 87–92  | Ring Hollow (Capwood)   | `md3.*`                                    | the Dancers (a council of four)                              | _Ring of the Long Night_                  |
-| [The Last Fold](#2-dog-ear-dungeons)            | 94–99  | the Last Fold           | `md4.*`, then the Master's Piece           | the Folded Men, the Fair Hand (99)                           | _the Hand Without Doubt_ (Master's Piece) |
+| [The Gutter](#6-the-gutter)                   | 70     | from the Margin         | `m8.02` (story), raid                      | the Pumice                                                   | raid uniques                              |
+| [The Granary](#2-dog-ear-dungeons)            | 74–78  | the Rick (Strawmere)    | `md1.*`                                    | the Thresher                                                 | _Flail of the Last Sheaf_                 |
+| [The Hothouse](#2-dog-ear-dungeons)           | 80–85  | Stillgarden (Roseheath) | `md2.*`                                    | the Head Gardener                                            | _Secateurs_ (a dagger)                    |
+| [The Fairy Ring](#2-dog-ear-dungeons)         | 87–92  | Ring Hollow (Capwood)   | `md3.*`                                    | the Dancers (a council of four)                              | _Starglass Ring_ (`unique.starglass`)     |
+| [The Last Fold](#2-dog-ear-dungeons)          | 94–99  | the Last Fold           | `md4.*`, then the Master's Piece           | the Folded Men, the Fair Hand (99)                           | _the Hand Without Doubt_ (Master's Piece) |
 
-Signature drops are uniques (`{"unique"}`), rolled per player at the boss with a low chance (2–5 %); the dungeon's
+Signature drops are uniques (`{"unique"}`; the six ported in P2 are `hearthkeeper`, `ashenstaff`, `wayboots`,
+`starglass`, `bottomless`, `longwalk`, the rest are new rows), rolled per player at the boss with a low chance (2–5 %); the dungeon's
 loot otherwise is rolls of its band (spec §13). First clear of each in a week gives a **Weekly Sealed Satchel** (a
 rare roll and the band's upgrade material).
 
@@ -127,7 +128,8 @@ generated layout through the court's corridors.
 she woke, the Erased came to kneel. Story run `m7.13`.
 
 - **The Castellan:** a knight-shaped blot of the old garrison; calls the garrison in waves.
-- **The Well-Keeper:** a Shellsnap queen in the drowned well; the floor floods in phase 2.
+- **The Well-Keeper:** a Shellsnap queen in the drowned well; the floor floods in phase 2. She drops the _Bottomless
+  Quiver_ (`unique.bottomless`, 2 %): the well's bucket, which nobody has ever seen the bottom of.
 - **The Knight of the Empty Door:** Brannoc's sworn brother, who still keeps the door Brannoc died keeping in
   Brinewick; he fights holding a door frame as a shield (`guard` from the front only: flank him).
 - **Story tie:** after Act IV, Dame Hollis holds court in the keep's hall; a Warden who brings the _Door-Ward_ from

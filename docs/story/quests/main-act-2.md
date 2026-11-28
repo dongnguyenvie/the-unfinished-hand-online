@@ -8,33 +8,33 @@ and the Tidestones are the first territories. Format: [README.md](README.md).
 
 **Training spots** per zone (spec §13.2), each with a waystone in reach:
 
-| Zone             | Spots (family, levels)                                                                                         |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| The Lea          | `ts.lea_kite_hill` (Sproutlings, 10–11), `ts.lea_stone_ring` (Craglings, 11–12), `ts.lea_millstream` (Shellsnaps, 11–13), `ts.lea_haystacks` (Bristlehogs, 12–13) |
-| Kitefield        | `ts.kite_barrows` (Craglings, 12–14), `ts.kite_gorse` (Bristlehogs, 13–14), `ts.kite_spill_edge` (blots, 14–15), `ts.kite_high_wind` (Glimmerwisps, 13–15, night) |
-| Petalwood Verge  | `ts.verge_bellflowers` (Puffcaps, 13–14), `ts.verge_presses` (Sproutlings, 14–15), `ts.verge_brook` (Shellsnaps, 14–16), `ts.verge_hollow_oak` (Bristlehogs, 15–16) |
-| The Pressing     | `ts.pressing_dried_beds` (Puffcaps, 15–16), `ts.pressing_sheaves` (Sproutlings, 16–17), `ts.pressing_seams` (blots, 16–18), `ts.pressing_gloam` (Glimmerwisps, 17–18) |
-| The Shallows     | `ts.shallows_reeds` (Shellsnaps, 17–18), `ts.shallows_weirs` (Shellsnaps, 18–19), `ts.shallows_bog` (Puffcaps, 18–20), `ts.shallows_stilts` (blots, 19–20) |
-| The Withy Fens   | `ts.withy_willows` (Sproutlings, 19–20), `ts.withy_peat` (Craglings, 20–21), `ts.withy_marshlights` (Glimmerwisps, 20–22), `ts.withy_drowned_lane` (blots, 21–22) |
-| The Strand       | `ts.strand_dunes` (Craglings, 21–22), `ts.strand_wrack` (Shellsnaps, 22–23), `ts.strand_gull_cliffs` (Bristlehogs, 22–24), `ts.strand_tidepools` (Shellsnaps, 23–24) |
-| The Tidestones   | `ts.tide_outer_ring` (Craglings, 22–23), `ts.tide_kelp` (Shellsnaps, 23–24), `ts.tide_brinewick_gate` (drowned blots, 24–25, low tide only), `ts.tide_reef` (Craglings, 24–25) |
+| Zone            | Spots (family, levels)                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The Lea         | `ts.lea_kite_hill` (Sproutlings, 10–11), `ts.lea_stone_ring` (Craglings, 11–12), `ts.lea_millstream` (Shellsnaps, 11–13), `ts.lea_haystacks` (Bristlehogs, 12–13)              |
+| Kitefield       | `ts.kite_barrows` (Craglings, 12–14), `ts.kite_gorse` (Bristlehogs, 13–14), `ts.kite_spill_edge` (blots, 14–15), `ts.kite_high_wind` (Glimmerwisps, 13–15, night)              |
+| Petalwood Verge | `ts.verge_bellflowers` (Puffcaps, 13–14), `ts.verge_presses` (Sproutlings, 14–15), `ts.verge_brook` (Shellsnaps, 14–16), `ts.verge_hollow_oak` (Bristlehogs, 15–16)            |
+| The Pressing    | `ts.pressing_dried_beds` (Puffcaps, 15–16), `ts.pressing_sheaves` (Sproutlings, 16–17), `ts.pressing_seams` (blots, 16–18), `ts.pressing_gloam` (Glimmerwisps, 17–18)          |
+| The Shallows    | `ts.shallows_reeds` (Shellsnaps, 17–18), `ts.shallows_weirs` (Shellsnaps, 18–19), `ts.shallows_bog` (Puffcaps, 18–20), `ts.shallows_stilts` (blots, 19–20)                     |
+| The Withy Fens  | `ts.withy_willows` (Sproutlings, 19–20), `ts.withy_peat` (Craglings, 20–21), `ts.withy_marshlights` (Glimmerwisps, 20–22), `ts.withy_drowned_lane` (blots, 21–22)              |
+| The Strand      | `ts.strand_dunes` (Craglings, 21–22), `ts.strand_wrack` (Shellsnaps, 22–23), `ts.strand_gull_cliffs` (Bristlehogs, 22–24), `ts.strand_tidepools` (Shellsnaps, 23–24)           |
+| The Tidestones  | `ts.tide_outer_ring` (Craglings, 22–23), `ts.tide_kelp` (Shellsnaps, 23–24), `ts.tide_brinewick_gate` (drowned blots, 24–25, low tide only), `ts.tide_reef` (Craglings, 24–25) |
 
 ---
 
 ## Term 3: Field Term (10–17)
 
-| #   | Id                        | Name                       | Lvl   | Where                      | Type                  | xp    |
-| --- | ------------------------- | -------------------------- | ----- | -------------------------- | --------------------- | ----- |
-| 1   | `m3.01.field_term`        | Field Term                 | 10    | the Atelier                | talk; Long Walk start | 0.10L |
-| 2   | `m3.02.fallowgate`        | Past the Last Line         | 10–11 | Fallowgate (the Lea)       | explore               | 0.20L |
-| 3   | `m3.03.the_child_waved`   | The Child Waved            | 11–12 | the Lea's stone ring       | discover, memory      | 0.20L |
-| 4   | `m3.04.kitefield_spill`   | The Barrow Spill           | 12–14 | Kitefield                  | co-op (solo path)     | 0.30L |
-| 5   | `m3.05.marrowby`          | Pressed for Luck           | 13–15 | Marrowby (Petalwood Verge) | side-style main       | 0.20L |
-| 6   | `m3.06.the_pressing`      | The Order of Flowers       | 15–16 | the Pressing               | puzzle (Order)        | 0.25L |
-| 7   | `m3.07.not_him`           | Not Him                    | 16    | the Pressing               | personal boss event   | 0.30L |
-| 8   | `m3.08.marrowby_inn`      | The Best in Our Year       | 16    | Marrowby inn               | talk                  | 0.05L |
-| 9   | `m3.09.the_flower_press`  | Bindweed                   | 16–17 | the Flower Press (dungeon) | dungeon boss          | 0.60L |
-| 10  | `m3.10.aldos_road`        | A Road You Never Walked    | 17    | the Atelier                | talk; cliffhanger     | 0.05L |
+| #   | Id                       | Name                    | Lvl   | Where                      | Type                  | xp    |
+| --- | ------------------------ | ----------------------- | ----- | -------------------------- | --------------------- | ----- |
+| 1   | `m3.01.field_term`       | Field Term              | 10    | the Atelier                | talk; Long Walk start | 0.10L |
+| 2   | `m3.02.fallowgate`       | Past the Last Line      | 10–11 | Fallowgate (the Lea)       | explore               | 0.20L |
+| 3   | `m3.03.the_child_waved`  | The Child Waved         | 11–12 | the Lea's stone ring       | discover, memory      | 0.20L |
+| 4   | `m3.04.kitefield_spill`  | The Barrow Spill        | 12–14 | Kitefield                  | co-op (solo path)     | 0.30L |
+| 5   | `m3.05.marrowby`         | Pressed for Luck        | 13–15 | Marrowby (Petalwood Verge) | side-style main       | 0.20L |
+| 6   | `m3.06.the_pressing`     | The Order of Flowers    | 15–16 | the Pressing               | puzzle (Order)        | 0.25L |
+| 7   | `m3.07.not_him`          | Not Him                 | 16    | the Pressing               | personal boss event   | 0.30L |
+| 8   | `m3.08.marrowby_inn`     | The Best in Our Year    | 16    | Marrowby inn               | talk                  | 0.05L |
+| 9   | `m3.09.the_flower_press` | Bindweed                | 16–17 | the Flower Press (dungeon) | dungeon boss          | 0.60L |
+| 10  | `m3.10.aldos_road`       | A Road You Never Walked | 17    | the Atelier                | talk; cliffhanger     | 0.05L |
 
 Sum: 2.25 L.
 
@@ -199,7 +199,8 @@ luck. A story quest that is mostly a tour: gathering, a small escort of a flower
       objectives: [Reach area.verge.marrowby !]
       on_complete: [unlock_waystone(ws.marrowby)]
     - id: flowers
-      objectives: [Collect mat.pressed_bellflower ×6 @area.verge.bellflowers !, Kill fam.puffcap ×10 @area.verge.bellflowers]
+      objectives:
+        [Collect mat.pressed_bellflower ×6 @area.verge.bellflowers !, Kill fam.puffcap ×10 @area.verge.bellflowers]
     - id: walk_hen
       objectives: [Escort npc.marrowby_hen → area.pressing.edge !]
   rewards: { xp: 0.20L, glint: 90 }
@@ -248,7 +249,15 @@ to be survivable, not killable: `Survive 30`, then they leave on their own).
   giver: auto(quest_state(m3.06.the_pressing, done))
   stages:
     - id: find
-      on_enter: [spawn(grp.scrapers_pip, area.pressing.pip_tree, personal), spawn(grp.linnet_frozen, area.pressing.pip_tree, personal)]
+      on_enter:
+        [
+          spawn(grp.scrapers_pip,
+          area.pressing.pip_tree,
+          personal),
+          spawn(grp.linnet_frozen,
+          area.pressing.pip_tree,
+          personal),
+        ]
       objectives: [Reach area.pressing.pip_tree !]
     - id: hold
       objectives: [Survive 30 @area.pressing.pip_tree]
@@ -368,19 +377,19 @@ d.m3.10 (Grisaille, who has seen the map before you have; he is standing very st
 
 ## Term 4: The Drowned Lesson (17–25)
 
-| #   | Id                          | Name                         | Lvl   | Where                    | Type                              | xp    |
-| --- | --------------------------- | ---------------------------- | ----- | ------------------------ | --------------------------------- | ----- |
-| 1   | `m4.01.field_trial`         | The Field Trial              | 17    | the Atelier              | talk; Studio branch               | 0.10L |
-| 2   | `m4.02.sallow_ferry`        | The Ferryman Won't Go West   | 17–18 | Sallow Ferry             | explore, kill                     | 0.20L |
-| 3   | `m4.03.grandmother_blot`    | The Lullaby in the Reeds     | 18–19 | the Shallows             | personal story boss               | 0.30L |
-| 4   | `m4.04.the_withy_fens`      | Studio Colours               | 20    | the Withy Fens           | PK intro (optional fight)         | 0.20L |
-| 5   | `m4.05.ghost_roads`         | Ghost Roads                  | 21    | the Strand               | low tide, explore                 | 0.25L |
-| 6   | `m4.06.brinewick`           | Brinewick                    | 22    | the Tidestones           | low tide, story instance          | 0.30L |
-| 7   | `m4.07.linnets_lines`       | Linnet's Lines               | 22–23 | Brinewick                | talk, heat-reading                | 0.15L |
-| 8   | `m4.08.hold_a_stone`        | Hold a Stone for One Tide    | 23    | the Tidestones           | Studio event, war-policy optional | 0.25L |
-| 9   | `m4.09.tamsins_lessons`     | Plus Seven Sulks             | 23–24 | Gullhaven / Hearthmere   | craft (Re-ink, Inlay), market     | 0.15L |
-| 10  | `m4.10.sir_brannoc`         | The Door That Isn't There    | 24–25 | Brinewick Deep (dungeon) | dungeon boss                      | 0.80L |
-| 11  | `m4.11.odette_on_the_step`  | Odette on the Step           | 25    | Hearthmere               | talk; sets `chapter_2`            | 0.05L |
+| #   | Id                         | Name                       | Lvl   | Where                    | Type                              | xp    |
+| --- | -------------------------- | -------------------------- | ----- | ------------------------ | --------------------------------- | ----- |
+| 1   | `m4.01.field_trial`        | The Field Trial            | 17    | the Atelier              | talk; Studio branch               | 0.10L |
+| 2   | `m4.02.sallow_ferry`       | The Ferryman Won't Go West | 17–18 | Sallow Ferry             | explore, kill                     | 0.20L |
+| 3   | `m4.03.grandmother_blot`   | The Lullaby in the Reeds   | 18–19 | the Shallows             | personal story boss               | 0.30L |
+| 4   | `m4.04.the_withy_fens`     | Studio Colours             | 20    | the Withy Fens           | PK intro (optional fight)         | 0.20L |
+| 5   | `m4.05.ghost_roads`        | Ghost Roads                | 21    | the Strand               | low tide, explore                 | 0.25L |
+| 6   | `m4.06.brinewick`          | Brinewick                  | 22    | the Tidestones           | low tide, story instance          | 0.30L |
+| 7   | `m4.07.linnets_lines`      | Linnet's Lines             | 22–23 | Brinewick                | talk, heat-reading                | 0.15L |
+| 8   | `m4.08.hold_a_stone`       | Hold a Stone for One Tide  | 23    | the Tidestones           | Studio event, war-policy optional | 0.25L |
+| 9   | `m4.09.tamsins_lessons`    | Plus Seven Sulks           | 23–24 | Gullhaven / Hearthmere   | craft (Re-ink, Inlay), market     | 0.15L |
+| 10  | `m4.10.sir_brannoc`        | The Door That Isn't There  | 24–25 | Brinewick Deep (dungeon) | dungeon boss                      | 0.80L |
+| 11  | `m4.11.odette_on_the_step` | Odette on the Step         | 25    | Hearthmere               | talk; sets `chapter_2`            | 0.05L |
 
 Sum: 2.75 L.
 
@@ -709,7 +718,14 @@ The Act II cliffhanger and the chapter flag.
     - id: home
       on_enter: [spawn(grp.odette_on_step, area.hearthmere.odettes_shop_step, personal)]
       objectives: [Talk npc.odette_on_step]
-      on_complete: [set_flag(chapter_2), set_flag(f.odette_confessed), unlock_waystone(ws.hobs_halt), mark_map(ow:-1:-2), play_cue(cue.act2_world_change)]
+      on_complete:
+        [
+          set_flag(chapter_2),
+          set_flag(f.odette_confessed),
+          unlock_waystone(ws.hobs_halt),
+          mark_map(ow:-1:-2),
+          play_cue(cue.act2_world_change),
+        ]
   rewards: { xp: 0.05L, glint: 100 }
   dialogue: d.m4.11
 ```

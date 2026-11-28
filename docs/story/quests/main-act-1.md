@@ -15,18 +15,18 @@ steps (spec §12.6: walk, look, fight, skill, bounty) are folded into Term 1's f
 
 ## Term 1: First Term (1–5)
 
-| #   | Id                       | Name                   | Lvl | Giver          | Teaches (tutorial)         | xp    |
-| --- | ------------------------ | ---------------------- | --- | -------------- | -------------------------- | ----- |
-| 1   | `m1.01.wet_ink`          | Wet Ink                | 1   | auto           | walk, look                 | 0.10L |
-| 2   | `m1.02.swept_step`       | The Swept Step         | 1   | Grisaille      | first skill                | 0.15L |
-| 3   | `m1.03.pells_page`       | Pell's Page            | 2   | Pell           | the stash                  | 0.10L |
-| 4   | `m1.04.first_line`       | First Line             | 2   | class master   | skill, stat points         | 0.15L |
-| 5   | `m1.05.the_board`        | The Board              | 3   | Bram           | bounties                   | 0.10L |
-| 6   | `m1.06.odettes_tonics`   | Something for the Cut  | 3   | Odette         | potions, the alchemist     | 0.10L |
-| 7   | `m1.07.linnets_critique` | A Critique             | 4   | Linnet         | duels (spec §15.8)         | 0.15L |
-| 8   | `m1.08.the_stone`        | The Stone in the Commons | 4 | auto (area)   | standing stones, Memories  | 0.15L |
-| 9   | `m1.09.lines_in_the_plaza` | Lines in the Plaza   | 5   | Grisaille      | ghost-lines                | 0.15L |
-| 10  | `m1.10.the_cellar`       | Noise in the Cellar    | 5   | Proctor Hask   | the first boss-like fight  | 0.25L |
+| #   | Id                         | Name                     | Lvl | Giver        | Teaches (tutorial)        | xp    |
+| --- | -------------------------- | ------------------------ | --- | ------------ | ------------------------- | ----- |
+| 1   | `m1.01.wet_ink`            | Wet Ink                  | 1   | auto         | walk, look                | 0.10L |
+| 2   | `m1.02.swept_step`         | The Swept Step           | 1   | Grisaille    | first skill               | 0.15L |
+| 3   | `m1.03.pells_page`         | Pell's Page              | 2   | Pell         | the stash                 | 0.10L |
+| 4   | `m1.04.first_line`         | First Line               | 2   | class master | skill, stat points        | 0.15L |
+| 5   | `m1.05.the_board`          | The Board                | 3   | Bram         | bounties                  | 0.10L |
+| 6   | `m1.06.odettes_tonics`     | Something for the Cut    | 3   | Odette       | potions, the alchemist    | 0.10L |
+| 7   | `m1.07.linnets_critique`   | A Critique               | 4   | Linnet       | duels (spec §15.8)        | 0.15L |
+| 8   | `m1.08.the_stone`          | The Stone in the Commons | 4   | auto (area)  | standing stones, Memories | 0.15L |
+| 9   | `m1.09.lines_in_the_plaza` | Lines in the Plaza       | 5   | Grisaille    | ghost-lines               | 0.15L |
+| 10  | `m1.10.the_cellar`         | Noise in the Cellar      | 5   | Proctor Hask | the first boss-like fight | 0.25L |
 
 Sum: 1.40 L.
 
@@ -229,7 +229,8 @@ and turns them in; after this the board is a daily repeatable ([grind.md](grind.
       on_enter: [play_cue(hint.bounty_board)]
       objectives: [Interact obj.board_hearthmere]
     - id: do
-      objectives: [Kill fam.shellsnap ×6 @area.hearthmere.millrace !, Collect mat.puffcap_spore ×4 @area.hearthmere.orchard !]
+      objectives:
+        [Kill fam.shellsnap ×6 @area.hearthmere.millrace !, Collect mat.puffcap_spore ×4 @area.hearthmere.orchard !]
     - id: turn_in
       objectives: [Talk npc.bram]
   rewards: { xp: 0.10L, glint: 40 }
@@ -257,7 +258,8 @@ Odette, potions and the alchemist role. First plant of her secret: she knows the
   requires: quest_state(m1.05.the_board, done)
   stages:
     - id: herbs
-      objectives: [Collect mat.feverfew ×5 @area.hearthmere.commons !, Collect mat.millrace_mint ×3 @area.hearthmere.millrace !]
+      objectives:
+        [Collect mat.feverfew ×5 @area.hearthmere.commons !, Collect mat.millrace_mint ×3 @area.hearthmere.millrace !]
     - id: brew
       objectives: [Talk npc.odette, Craft tag.tonic_minor ×1]
       mode: InOrder
@@ -443,20 +445,20 @@ wasn't mine. It thought it was."_
 
 ## Term 2: What the Inkbound Are (5–10)
 
-| #   | Id                         | Name                   | Lvl  | Giver           | Type          | xp    |
-| --- | -------------------------- | ---------------------- | ---- | --------------- | ------------- | ----- |
-| 1   | `m2.01.blots`              | Take a Bucket          | 5    | Bram            | kill, collect | 0.15L |
-| 2   | `m2.02.the_herald`         | The Herald             | 6    | auto (area)     | escort        | 0.20L |
-| 3   | `m2.03.through_the_keyhole`| Through the Keyhole    | 6    | auto            | talk, reach   | 0.10L |
-| 4   | `m2.04.what_the_inkbound_are` | What the Inkbound Are | 7 | Corvin          | talk, kill    | 0.20L |
-| 5   | `m2.05.heat_writing`       | Heat Writing           | 7    | Odette          | puzzle        | 0.15L |
-| 6a  | `m2.06.gall_night_watch`   | The Night Watch        | 8    | Master Gall     | defend        | 0.15L |
-| 6b  | `m2.06.plumb_tracing`      | A Tracing              | 8    | Master Plumb    | discover      | 0.15L |
-| 6c  | `m2.06.whiting_bench`      | A New Bench            | 8    | Master Whiting  | interact      | 0.15L |
-| 7   | `m2.07.into_the_cellar`    | Into the Cellar        | 9    | Grisaille       | story instance | 0.20L |
-| 8   | `m2.08.heart_of_the_cellar`| The Heart of the Cellar | 9–10 | auto (instance) | boss         | 0.60L |
-| 9   | `m2.09.the_mending`        | The Mending            | 10   | the three masters | **faction** (sorting) | 0.20L |
-| 10  | `m2.10.ask_your_master`    | Ask Your Master        | 10   | Corvin          | talk; sets `chapter_1` | 0.05L |
+| #   | Id                            | Name                    | Lvl  | Giver             | Type                   | xp    |
+| --- | ----------------------------- | ----------------------- | ---- | ----------------- | ---------------------- | ----- |
+| 1   | `m2.01.blots`                 | Take a Bucket           | 5    | Bram              | kill, collect          | 0.15L |
+| 2   | `m2.02.the_herald`            | The Herald              | 6    | auto (area)       | escort                 | 0.20L |
+| 3   | `m2.03.through_the_keyhole`   | Through the Keyhole     | 6    | auto              | talk, reach            | 0.10L |
+| 4   | `m2.04.what_the_inkbound_are` | What the Inkbound Are   | 7    | Corvin            | talk, kill             | 0.20L |
+| 5   | `m2.05.heat_writing`          | Heat Writing            | 7    | Odette            | puzzle                 | 0.15L |
+| 6a  | `m2.06.gall_night_watch`      | The Night Watch         | 8    | Master Gall       | defend                 | 0.15L |
+| 6b  | `m2.06.plumb_tracing`         | A Tracing               | 8    | Master Plumb      | discover               | 0.15L |
+| 6c  | `m2.06.whiting_bench`         | A New Bench             | 8    | Master Whiting    | interact               | 0.15L |
+| 7   | `m2.07.into_the_cellar`       | Into the Cellar         | 9    | Grisaille         | story instance         | 0.20L |
+| 8   | `m2.08.heart_of_the_cellar`   | The Heart of the Cellar | 9–10 | auto (instance)   | boss                   | 0.60L |
+| 9   | `m2.09.the_mending`           | The Mending             | 10   | the three masters | **faction** (sorting)  | 0.20L |
+| 10  | `m2.10.ask_your_master`       | Ask Your Master         | 10   | Corvin            | talk; sets `chapter_1` | 0.05L |
 
 Sum: about 2.3 L (6a–6c are all three required; each asks one sorting question). That is above the 1.7 L guide on
 purpose: the term boss carries the Act I finale.
@@ -508,7 +510,15 @@ nobody is near, fails after 60 s alone; ambushes at waypoints). Blots flinch fro
       objectives: [Talk npc.corvin]
     - id: walk
       objectives: [Escort npc.corvin → area.hearthmere.atelier_steps !]
-      on_enter: [spawn(grp.commons_ambush_puffcap, wp.commons_2, personal), spawn(grp.commons_ambush_hog, wp.commons_4, personal)]
+      on_enter:
+        [
+          spawn(grp.commons_ambush_puffcap,
+          wp.commons_2,
+          personal),
+          spawn(grp.commons_ambush_hog,
+          wp.commons_4,
+          personal),
+        ]
   # no fail_if needed: the Escort objective fails the quest if Corvin dies or waits 60 s alone (spec §12.4); re-offered at once
   rewards: { xp: 0.20L, glint: 40 }
   dialogue: d.m2.02
@@ -810,7 +820,15 @@ then lets them pick any (spec: "a recommended house the player may override").
   requires: quest_state(m2.08.heart_of_the_cellar, done) & level_ge(10)
   stages:
     - id: plaza
-      on_enter: [spawn(grp.three_masters_plaza, area.hearthmere.plaza, personal), spawn(grp.torn_ghostlines, area.hearthmere.plaza, personal)]
+      on_enter:
+        [
+          spawn(grp.three_masters_plaza,
+          area.hearthmere.plaza,
+          personal),
+          spawn(grp.torn_ghostlines,
+          area.hearthmere.plaza,
+          personal),
+        ]
       objectives: [Talk npc.grisaille]
     - id: mend
       objectives: [Talk npc.mending_choice]
@@ -865,7 +883,8 @@ The Act I cliffhanger and the chapter flag. Corvin, leaving Hearthmere without h
     - id: pen
       on_enter: [spawn(grp.corvin_at_pen, area.hearthmere.south_road_pen, personal)]
       objectives: [Talk npc.corvin_at_pen]
-      on_complete: [set_flag(chapter_1), unlock_waystone(ws.fallowgate), mark_map(ow:0:-1), play_cue(cue.act1_world_change)]
+      on_complete:
+        [set_flag(chapter_1), unlock_waystone(ws.fallowgate), mark_map(ow:0:-1), play_cue(cue.act1_world_change)]
   rewards: { xp: 0.05L, glint: 20 }
   dialogue: d.m2.10
 ```

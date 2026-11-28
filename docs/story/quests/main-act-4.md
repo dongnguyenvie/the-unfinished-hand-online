@@ -17,20 +17,20 @@ side until the stair, and in the Gutter everyone the player has met comes down i
 
 **Training spots** (four per zone; content may add up to eight):
 
-| Zone                 | Spots (family or tag, levels)                                                                                                                                                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The Queen's Road     | `ts.qroad_hedgerows` (umber Sproutlings, 45–46), `ts.qroad_milestones` (Craglings, 45–47), `ts.qroad_goose_commons` (Shellsnaps, 46–47), `ts.qroad_toll_wood` (Bristlehogs, 47–48) |
-| Old Court            | `ts.court_gardens` (court retainers, 47–48), `ts.court_moat` (Shellsnaps, 47–49), `ts.court_long_gallery` (portrait blots, 48–50), `ts.court_kennels` (Bristlehogs elite, 49–50)  |
-| The Orchards of Umber | `ts.orch_windfalls` (Puffcaps, 49–50), `ts.orch_hives` (Glimmerwisps, 50–51, night), `ts.orch_cider_barns` (cider blots, 50–52), `ts.orch_far_rows` (Scrapers, 51–52)          |
-| Redfield             | `ts.red_trenches` (sanguine revenants, 51–52), `ts.red_crosshatch_edge` (Craglings, 52–53), `ts.red_horse_lines` (red-chalk chargers, 52–54), `ts.red_poppy_banks` (Puffcaps, 53–54) |
-| The Muster           | `ts.muster_parade` (sleeping knights, 53–54), `ts.muster_armoury` (Craglings, 54–55), `ts.muster_camp_fires` (fire blots, 54–56), `ts.muster_drill_yard` (knight squires, 55–56)  |
-| Sanguine Keep        | `ts.keep_outer_bailey` (knights, 55–56), `ts.keep_well` (Shellsnaps, 55–57), `ts.keep_kneelers_yard` (Scrapers, 56–58), `ts.keep_battlements` (Glimmerwisps, 57–58, night)       |
-| The Washes           | `ts.washes_thin_wood` (washed Sproutlings, 57–58), `ts.washes_brown_pools` (Shellsnaps, 57–59), `ts.washes_drips` (ink blots, 58–60), `ts.washes_quillon_road` (Bristlehogs, 59–60) |
-| The Studies          | `ts.studies_horse_field` (five-legged studies, 59–60), `ts.studies_hand_glade` (hand-studies, 60–61), `ts.studies_figure_ring` (lay-figure scraps, 60–62), `ts.studies_scrapings` (Scrapers, 61–62) |
-| Hatchwood            | `ts.hatch_thicket` (crosshatch Sproutlings, 61–62), `ts.hatch_harts` (hatch harts, 62–63), `ts.hatch_dark_heart` (Glimmerwisps, 62–64, night), `ts.hatch_charcoal` (fire blots, 63–64) |
-| The Scree            | `ts.scree_slides` (Craglings, 63–64), `ts.scree_goat_ledges` (Bristlehogs, 64–65), `ts.scree_cloud_shelf` (Glimmerwisps, 64–66), `ts.scree_cairns` (Scrapers, 65–66)            |
-| The Hand's Stair     | `ts.stair_landings` (stair figures, 65–66), `ts.stair_double_steps` (drawn-twice knights, 66–67), `ts.stair_wind_gap` (Glimmerwisps, 66–68), `ts.stair_top_flight` (Scrapers elite, 67–68) |
-| The Margin           | `ts.margin_white_edge` (half-drawn things, 67–68), `ts.margin_last_grass` (Sproutlings, 68–69), `ts.margin_fold_mouth` (Gutter silt, 69–70), `ts.margin_overhang` (Craglings, 69–70) |
+| Zone                  | Spots (family or tag, levels)                                                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Queen's Road      | `ts.qroad_hedgerows` (umber Sproutlings, 45–46), `ts.qroad_milestones` (Craglings, 45–47), `ts.qroad_goose_commons` (Shellsnaps, 46–47), `ts.qroad_toll_wood` (Bristlehogs, 47–48)                  |
+| Old Court             | `ts.court_gardens` (court retainers, 47–48), `ts.court_moat` (Shellsnaps, 47–49), `ts.court_long_gallery` (portrait blots, 48–50), `ts.court_kennels` (Bristlehogs elite, 49–50)                    |
+| The Orchards of Umber | `ts.orch_windfalls` (Puffcaps, 49–50), `ts.orch_hives` (Glimmerwisps, 50–51, night), `ts.orch_cider_barns` (cider blots, 50–52), `ts.orch_far_rows` (Scrapers, 51–52)                               |
+| Redfield              | `ts.red_trenches` (sanguine revenants, 51–52), `ts.red_crosshatch_edge` (Craglings, 52–53), `ts.red_horse_lines` (red-chalk chargers, 52–54), `ts.red_poppy_banks` (Puffcaps, 53–54)                |
+| The Muster            | `ts.muster_parade` (sleeping knights, 53–54), `ts.muster_armoury` (Craglings, 54–55), `ts.muster_camp_fires` (fire blots, 54–56), `ts.muster_drill_yard` (knight squires, 55–56)                    |
+| Sanguine Keep         | `ts.keep_outer_bailey` (knights, 55–56), `ts.keep_well` (Shellsnaps, 55–57), `ts.keep_kneelers_yard` (Scrapers, 56–58), `ts.keep_battlements` (Glimmerwisps, 57–58, night)                          |
+| The Washes            | `ts.washes_thin_wood` (washed Sproutlings, 57–58), `ts.washes_brown_pools` (Shellsnaps, 57–59), `ts.washes_drips` (ink blots, 58–60), `ts.washes_quillon_road` (Bristlehogs, 59–60)                 |
+| The Studies           | `ts.studies_horse_field` (five-legged studies, 59–60), `ts.studies_hand_glade` (hand-studies, 60–61), `ts.studies_figure_ring` (lay-figure scraps, 60–62), `ts.studies_scrapings` (Scrapers, 61–62) |
+| Hatchwood             | `ts.hatch_thicket` (crosshatch Sproutlings, 61–62), `ts.hatch_harts` (hatch harts, 62–63), `ts.hatch_dark_heart` (Glimmerwisps, 62–64, night), `ts.hatch_charcoal` (fire blots, 63–64)              |
+| The Scree             | `ts.scree_slides` (Craglings, 63–64), `ts.scree_goat_ledges` (Bristlehogs, 64–65), `ts.scree_cloud_shelf` (Glimmerwisps, 64–66), `ts.scree_cairns` (Scrapers, 65–66)                                |
+| The Hand's Stair      | `ts.stair_landings` (stair figures, 65–66), `ts.stair_double_steps` (drawn-twice knights, 66–67), `ts.stair_wind_gap` (Glimmerwisps, 66–68), `ts.stair_top_flight` (Scrapers elite, 67–68)          |
+| The Margin            | `ts.margin_white_edge` (half-drawn things, 67–68), `ts.margin_last_grass` (Sproutlings, 68–69), `ts.margin_fold_mouth` (Gutter silt, 69–70), `ts.margin_overhang` (Craglings, 69–70)                |
 
 ---
 
@@ -39,16 +39,16 @@ side until the stair, and in the Gutter everyone the player has met comes down i
 A First-Draft country, alive, in umber. The emotional turn of the act: the player has spent forty-five levels
 treating the First Draft as a ghost story, and here it is home, and the player is the ghost.
 
-| #   | Id                           | Name                          | Lvl   | Where                     | Type                              | xp    |
-| --- | ---------------------------- | ----------------------------- | ----- | ------------------------- | --------------------------------- | ----- |
-| 1   | `m7.01.the_locked_classroom` | The Locked Classroom          | 45    | Hearthmere                | talk; Corvin's offer              | 0.10L |
-| 2   | `m7.02.the_queens_road`      | The Queen's Road              | 45–46 | the Queen's Road          | explore, escort (Corvin)          | 0.25L |
-| 3   | `m7.03.a_coat_for_the_ghost` | A Coat for the Ghost          | 46–47 | Umber Cross               | town intro, side hand-offs        | 0.20L |
-| 4   | `m7.04.the_heralds_rolls`    | The Herald's Rolls            | 47–48 | Corvin's house            | puzzle (order)                    | 0.25L |
-| 5   | `m7.05.old_court`            | The Court With No Throne      | 48–49 | Old Court                 | kill, discover                    | 0.30L |
-| 6   | `m7.06.goody_gosling`        | Goody Gosling's Orchard       | 49–50 | the Orchards of Umber     | talk, defend                      | 0.30L |
-| 7   | `m7.07.mittens`              | Mittens                       | 50–51 | the Orchards (stone)      | Memory                            | 0.15L |
-| 8   | `m7.08.the_long_table`       | The Long Table                | 51–52 | Old Court (story instance) | 7a boss: Lord Steward Umbrage    | 0.55L |
+| #   | Id                           | Name                     | Lvl   | Where                      | Type                          | xp    |
+| --- | ---------------------------- | ------------------------ | ----- | -------------------------- | ----------------------------- | ----- |
+| 1   | `m7.01.the_locked_classroom` | The Locked Classroom     | 45    | Hearthmere                 | talk; Corvin's offer          | 0.10L |
+| 2   | `m7.02.the_queens_road`      | The Queen's Road         | 45–46 | the Queen's Road           | explore, escort (Corvin)      | 0.25L |
+| 3   | `m7.03.a_coat_for_the_ghost` | A Coat for the Ghost     | 46–47 | Umber Cross                | town intro, side hand-offs    | 0.20L |
+| 4   | `m7.04.the_heralds_rolls`    | The Herald's Rolls       | 47–48 | Corvin's house             | puzzle (order)                | 0.25L |
+| 5   | `m7.05.old_court`            | The Court With No Throne | 48–49 | Old Court                  | kill, discover                | 0.30L |
+| 6   | `m7.06.goody_gosling`        | Goody Gosling's Orchard  | 49–50 | the Orchards of Umber      | talk, defend                  | 0.30L |
+| 7   | `m7.07.mittens`              | Mittens                  | 50–51 | the Orchards (stone)       | Memory                        | 0.15L |
+| 8   | `m7.08.the_long_table`       | The Long Table           | 51–52 | Old Court (story instance) | 7a boss: Lord Steward Umbrage | 0.55L |
 
 Sum: 2.10 L.
 
@@ -117,7 +117,8 @@ walks with the player (a follow escort with no fail state: he cannot be hurt by 
   stages:
     - id: road
       on_enter: [spawn(npc.corvin_guide, owner, personal)]
-      objectives: [Reach area.qroad.milestone_one !, Reach area.qroad.milestone_two !, Reach area.qroad.umber_cross_gate !]
+      objectives:
+        [Reach area.qroad.milestone_one !, Reach area.qroad.milestone_two !, Reach area.qroad.umber_cross_gate !]
       mode: InOrder
     - id: travellers
       objectives: [Talk npc.qroad_carter, Talk npc.qroad_pedlar]
@@ -251,7 +252,8 @@ steward's office, the queen's goose girls by name, one of them _Isel Gosling, of
     - id: court
       objectives: [Kill tag.court_retainer ×14 @area.court.galleries !, Reach area.court.throne_room !]
     - id: marks
-      objectives: [Interact obj.easel_marks @area.court.throne_room, Interact obj.goose_girl_list @area.court.stewards_office]
+      objectives:
+        [Interact obj.easel_marks @area.court.throne_room, Interact obj.goose_girl_list @area.court.stewards_office]
       on_complete: [set_flag(f.found_isels_name), mark_map(ow:3:1)]
   rewards: { xp: 0.30L, glint: 380, items: [rolled(any, rare)] }
 ```
@@ -387,14 +389,14 @@ player housing, if housing ever exists; until then a title, _Guest of the Long T
 The most contested ground in the game: two territories (Redfield, Sanguine Keep) and the Studios' war camps side by
 side at Ruddock. Ysolde's knights wake. Linnet leads them.
 
-| #   | Id                         | Name                        | Lvl   | Where                       | Type                                | xp    |
-| --- | -------------------------- | --------------------------- | ----- | --------------------------- | ----------------------------------- | ----- |
-| 9   | `m7.09.ruddock`            | Three Camps                 | 51–52 | Ruddock (Redfield)          | town intro, Studio brief            | 0.20L |
-| 10  | `m7.10.red_chalk`          | Red Chalk                   | 52–53 | Redfield                    | Studio branch (3 versions)          | 0.30L |
-| 11  | `m7.11.the_muster`         | The Muster Wakes            | 53–54 | the Muster                  | event-style; Linnet spares you      | 0.35L |
-| 12  | `m7.12.dame_hollis`        | The Knight Who Wanted to See | 54–55 | the Muster → Ruddock        | escort                              | 0.30L |
-| 13  | `m7.13.sanguine_keep`      | Sanguine Keep               | 56–57 | Sanguine Keep (dungeon)     | party dungeon, story run            | 0.65L |
-| 14  | `m7.14.the_kneelers`       | The Kneelers                | 57–58 | Sanguine Keep chapel        | talk; the Scrapers' origin          | 0.15L |
+| #   | Id                    | Name                         | Lvl   | Where                   | Type                           | xp    |
+| --- | --------------------- | ---------------------------- | ----- | ----------------------- | ------------------------------ | ----- |
+| 9   | `m7.09.ruddock`       | Three Camps                  | 51–52 | Ruddock (Redfield)      | town intro, Studio brief       | 0.20L |
+| 10  | `m7.10.red_chalk`     | Red Chalk                    | 52–53 | Redfield                | Studio branch (3 versions)     | 0.30L |
+| 11  | `m7.11.the_muster`    | The Muster Wakes             | 53–54 | the Muster              | event-style; Linnet spares you | 0.35L |
+| 12  | `m7.12.dame_hollis`   | The Knight Who Wanted to See | 54–55 | the Muster → Ruddock    | escort                         | 0.30L |
+| 13  | `m7.13.sanguine_keep` | Sanguine Keep                | 56–57 | Sanguine Keep (dungeon) | party dungeon, story run       | 0.65L |
+| 14  | `m7.14.the_kneelers`  | The Kneelers                 | 57–58 | Sanguine Keep chapel    | talk; the Scrapers' origin     | 0.15L |
 
 Sum: 1.95 L.
 
@@ -431,10 +433,10 @@ Three versions, one per Studio (`m7.10.red_chalk_sepia`, `_graphite`, `_chalk`).
 Redfield trenches where First-Draft knights lie asleep in red chalk, in rows, like a drawing of an army before
 anyone has drawn the battle.
 
-| Studio   | Ask                                                                                                                        | Objectives                                                                                         |
-| -------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Sepia    | Quartermaster Bede: ink the sleepers' boots to the ground so they cannot march. "It doesn't hurt them. It's a promise in advance." | `Interact obj.sleeper_boots ×8 @area.redfield.trenches !`, `Kill tag.sanguine_revenant ×12`          |
-| Graphite | Old Lettice: trace the sleepers' faces before they wake, so somebody remembers who they were if this goes badly.          | `Interact obj.sleeper_face ×8 @area.redfield.trenches !`, `Collect mat.red_chalk_dust ×10`           |
+| Studio   | Ask                                                                                                                                                    | Objectives                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Sepia    | Quartermaster Bede: ink the sleepers' boots to the ground so they cannot march. "It doesn't hurt them. It's a promise in advance."                     | `Interact obj.sleeper_boots ×8 @area.redfield.trenches !`, `Kill tag.sanguine_revenant ×12`                     |
+| Graphite | Old Lettice: trace the sleepers' faces before they wake, so somebody remembers who they were if this goes badly.                                       | `Interact obj.sleeper_face ×8 @area.redfield.trenches !`, `Collect mat.red_chalk_dust ×10`                      |
 | Chalk    | Kit Chalker: wipe the trench lines so the knights wake in an empty field, with nothing to fight for. Shows what it costs: a knight wakes with no face. | `Interact obj.trench_line ×6 @area.redfield.trenches !`, `Defend [grp.faceless_knight] @area.redfield.trenches` |
 
 All three end at the same place: the Muster's edge, where the knights are already waking.
@@ -582,14 +584,14 @@ off the paper so new ones can be drawn ([m8.02](#m802-the-gutter)).
 
 A wood of the Hand's early studies, in bistre, washed thin, walking about. Grisaille's trail. Pell.
 
-| #   | Id                           | Name                        | Lvl   | Where                    | Type                          | xp    |
-| --- | ---------------------------- | --------------------------- | ----- | ------------------------ | ----------------------------- | ----- |
-| 15  | `m7.15.quillon`              | Pell, With a Bag            | 57–58 | Quillon (the Washes)     | town intro; Pell joins        | 0.25L |
-| 16  | `m7.16.pells_inventory`      | Inventory                   | 58–59 | Quillon                  | talk (Pell's confession)      | 0.15L |
-| 17  | `m7.17.the_walking_studies`  | The Walking Studies         | 59–60 | the Studies              | collect, kill                 | 0.30L |
-| 18  | `m7.18.the_first_sketch`     | The First Sketch            | 60–61 | the Studies (glade)      | puzzle (toggle)               | 0.30L |
-| 19  | `m7.19.hatchwood`            | Don't Follow                | 61–63 | Hatchwood                | explore, track                | 0.30L |
-| 20  | `m7.20.the_young_hand`       | The Young Hand              | 63–64 | Hatchwood (dark heart)   | 7c boss: a self-portrait      | 0.55L |
+| #   | Id                          | Name                | Lvl   | Where                  | Type                     | xp    |
+| --- | --------------------------- | ------------------- | ----- | ---------------------- | ------------------------ | ----- |
+| 15  | `m7.15.quillon`             | Pell, With a Bag    | 57–58 | Quillon (the Washes)   | town intro; Pell joins   | 0.25L |
+| 16  | `m7.16.pells_inventory`     | Inventory           | 58–59 | Quillon                | talk (Pell's confession) | 0.15L |
+| 17  | `m7.17.the_walking_studies` | The Walking Studies | 59–60 | the Studies            | collect, kill            | 0.30L |
+| 18  | `m7.18.the_first_sketch`    | The First Sketch    | 60–61 | the Studies (glade)    | puzzle (toggle)          | 0.30L |
+| 19  | `m7.19.hatchwood`           | Don't Follow        | 61–63 | Hatchwood              | explore, track           | 0.30L |
+| 20  | `m7.20.the_young_hand`      | The Young Hand      | 63–64 | Hatchwood (dark heart) | 7c boss: a self-portrait | 0.55L |
 
 Sum: 1.85 L.
 
@@ -665,7 +667,11 @@ Post) wants study fragments to read; the player also finds Grisaille's trail: a 
   requires: quest_state(m7.16.pells_inventory, done) & level_ge(59)
   stages:
     - id: studies
-      objectives: [Collect mat.study_fragment ×12 @area.studies.horse_field !, Kill tag.walking_study ×20 @area.studies.horse_field]
+      objectives:
+        [
+          Collect mat.study_fragment ×12 @area.studies.horse_field !,
+          Kill tag.walking_study ×20 @area.studies.horse_field,
+        ]
     - id: trail
       objectives: [Interact obj.warm_tea_cup @area.studies.hand_glade !]
       on_complete: [set_flag(f.grisailles_trail)]
@@ -771,14 +777,14 @@ d.m7.20 (the Young Hand, settling into bistre on the moss)
 The climb to the edge of the page. Every Studio, Ysolde's knights and the player converge on the one staircase that
 exists in both drafts.
 
-| #   | Id                         | Name                         | Lvl   | Where                        | Type                               | xp    |
-| --- | -------------------------- | ---------------------------- | ----- | ---------------------------- | ---------------------------------- | ----- |
-| 21  | `m7.21.last_light`         | Last Light                   | 63–64 | Last Light (the Scree)       | town intro; the masters argue      | 0.20L |
-| 22  | `m7.22.the_scree`          | Anchors                      | 64–65 | the Scree                    | interact under hazard              | 0.30L |
-| 23  | `m7.23.the_hands_stair`    | One Stair, Two Drafts        | 65–67 | the Hand's Stair             | explore, hold                      | 0.35L |
-| 24  | `m7.24.linnet_on_the_stair` | Linnet on the Stair         | 67–68 | the top flight (instance)    | Act IV first boss: the duel        | 0.60L |
-| 25  | `m7.25.the_margin`         | The Edge of the Page         | 68–69 | the Margin                   | the reveal                         | 0.45L |
-| 26  | `m7.26.aldo`               | Aldo                         | 70    | the Margin                   | cliffhanger; sets `chapter_4`      | 0.10L |
+| #   | Id                          | Name                  | Lvl   | Where                     | Type                          | xp    |
+| --- | --------------------------- | --------------------- | ----- | ------------------------- | ----------------------------- | ----- |
+| 21  | `m7.21.last_light`          | Last Light            | 63–64 | Last Light (the Scree)    | town intro; the masters argue | 0.20L |
+| 22  | `m7.22.the_scree`           | Anchors               | 64–65 | the Scree                 | interact under hazard         | 0.30L |
+| 23  | `m7.23.the_hands_stair`     | One Stair, Two Drafts | 65–67 | the Hand's Stair          | explore, hold                 | 0.35L |
+| 24  | `m7.24.linnet_on_the_stair` | Linnet on the Stair   | 67–68 | the top flight (instance) | Act IV first boss: the duel   | 0.60L |
+| 25  | `m7.25.the_margin`          | The Edge of the Page  | 68–69 | the Margin                | the reveal                    | 0.45L |
+| 26  | `m7.26.aldo`                | Aldo                  | 70    | the Margin                | cliffhanger; sets `chapter_4` | 0.10L |
 
 Sum: 2.00 L. Term 7 total: 7.90 L.
 
@@ -863,7 +869,7 @@ Isel steps between them and catches Linnet's falling line, and Linnet stops.
   stages:
     - id: duel
       on_enter: [teleport(dn.top_flight), spawn(npc.linnet_champion, area.tf.flight, personal)]
-      objectives: [Kill npc.linnet_champion ×1]     # her hp floor is 1 %; the kill event fires at the floor
+      objectives: [Kill npc.linnet_champion ×1] # her hp floor is 1 %; the kill event fires at the floor
       on_complete: [play_cue(cue.isel_catches_the_line)]
     - id: words
       objectives: [Talk npc.linnet_champion]
@@ -1000,11 +1006,11 @@ and every unlawful kill since. Two versions, the same fight ([dungeons-and-raids
 - **The Gutter (raid)**, raid 6–20, `rd.gutter`: every phase with its role checks and the raid-only uniques; weekly
   loot lockout; not needed for the story.
 
-| #   | Id                     | Name              | Lvl | Where                      | Type                             | xp    |
-| --- | ---------------------- | ----------------- | --- | -------------------------- | -------------------------------- | ----- |
-| 1   | `m8.01.into_the_fold`  | Into the Fold     | 70  | the Margin                 | assemble                         | 0.10L |
-| 2   | `m8.02.the_gutter`     | The Gutter        | 70  | the Gutter (story instance) | capstone: the Pumice            | 1.00L |
-| 3   | `m8.03.proof`          | Good Evening      | 70  | the Margin                 | cliffhanger; Proof               | 0.05L |
+| #   | Id                    | Name          | Lvl | Where                       | Type                 | xp    |
+| --- | --------------------- | ------------- | --- | --------------------------- | -------------------- | ----- |
+| 1   | `m8.01.into_the_fold` | Into the Fold | 70  | the Margin                  | assemble             | 0.10L |
+| 2   | `m8.02.the_gutter`    | The Gutter    | 70  | the Gutter (story instance) | capstone: the Pumice | 1.00L |
+| 3   | `m8.03.proof`         | Good Evening  | 70  | the Margin                  | cliffhanger; Proof   | 0.05L |
 
 ### m8.01 Into the Fold
 
@@ -1130,13 +1136,13 @@ d.m8.03 (Proof, at the edge; he unrolls the sheet; it is this world, finished, p
 Both drafts share the page. The quests are personal (every change is a phase or a flag); the shared world only gets
 its Act IV change. The ids are `mg.*`.
 
-| #   | Id                          | Name                  | Lvl | Where                       | Type                          | xp    |
-| --- | --------------------------- | --------------------- | --- | --------------------------- | ----------------------------- | ----- |
-| 1   | `mg.01.both_drafts`         | Both Drafts           | 70  | Brinewick, Tollbridge, Umber Cross | tour (personal phases) | 0.15L |
-| 2   | `mg.02.the_one_under_you`   | The One Under You     | 70  | Hearthmere, the Long Wall   | the under-figure choice       | 0.10L |
-| 3   | `mg.03.bunk_nine`           | Bunk Nine             | 70  | the Warden dormitory        | the Empty Bunk choice         | 0.10L |
-| 4   | `mg.04.linnet_and_isel`     | Two Lines             | 70  | Umber Cross / the Atelier   | Linnet's choice               | 0.10L |
-| 5   | `mg.05.the_ceremony`        | Graduation            | 70  | the Atelier                 | the ceremony; Journeyman      | 0.15L |
+| #   | Id                        | Name              | Lvl | Where                              | Type                     | xp    |
+| --- | ------------------------- | ----------------- | --- | ---------------------------------- | ------------------------ | ----- |
+| 1   | `mg.01.both_drafts`       | Both Drafts       | 70  | Brinewick, Tollbridge, Umber Cross | tour (personal phases)   | 0.15L |
+| 2   | `mg.02.the_one_under_you` | The One Under You | 70  | Hearthmere, the Long Wall          | the under-figure choice  | 0.10L |
+| 3   | `mg.03.bunk_nine`         | Bunk Nine         | 70  | the Warden dormitory               | the Empty Bunk choice    | 0.10L |
+| 4   | `mg.04.linnet_and_isel`   | Two Lines         | 70  | Umber Cross / the Atelier          | Linnet's choice          | 0.10L |
+| 5   | `mg.05.the_ceremony`      | Graduation        | 70  | the Atelier                        | the ceremony; Journeyman | 0.15L |
 
 Sum: 0.60 L.
 

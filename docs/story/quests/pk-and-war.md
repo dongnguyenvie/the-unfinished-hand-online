@@ -25,11 +25,11 @@ a rule; where content needs something the rules do not give, it is listed as a g
 | Towns, waystone rings, quest hubs, the Atelier                  | `safe`                          | —          | —              | all      |
 | Open zones that are not territories                             | `normal`                        | yes        | red names only | 20+      |
 | Territories ([list](#territories)) outside the Hanging          | `normal`, Studio holdings apply | yes        | red names only | 20+      |
-| A territory during [the Hanging](#2-the-hanging)                  | `war`                           | no         | no             | 20+      |
-| [The Triptych](events.md#3-the-triptych)                          | `war`                           | no         | no             | 40+      |
+| A territory during [the Hanging](#2-the-hanging)                | `war`                           | no         | no             | 20+      |
+| [The Triptych](events.md#3-the-triptych)                        | `war`                           | no         | no             | 40+      |
 | [The Rub-Out](events.md#the-rub-out)                            | `arena` (free-for-all)          | no         | no             | 30+      |
 | The Critique Hall (arena 1v1, 2v2, 3v3), duels                  | `arena` / duel                  | no         | no             | 20+      |
-| [Cargo runs](#4-cargo) (the carrier)                              | the area's, carrier opted in    | lawful     | the cargo only | 30+      |
+| [Cargo runs](#4-cargo) (the carrier)                            | the area's, carrier opted in    | lawful     | the cargo only | 30+      |
 | [Smudge Camps](#smudge-camps)                                   | `normal`                        | yes        | red names only | 20+      |
 | Dungeons, raids, Spills, Gallery, Spill Square, story instances | `pve`                           | —          | —              | all      |
 | World boss spots, the Gilding, the Muster, Sweeps               | the area's own                  | the area's | red names only | the band |

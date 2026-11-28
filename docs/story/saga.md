@@ -48,25 +48,25 @@ and not "go back"; it is "draw both, and keep walking".
 
 **The three questions**, one per stretch of the game:
 
-| Levels | The question                                                           | Answered                                  |
-| ------ | ---------------------------------------------------------------------- | ----------------------------------------- |
-| 1–45   | _Who scraped away the First Draft, and why is it coming back?_         | Term 7, at the Margin: Ysolde did, and forgot. |
-| 45–70  | _Can a drawing that was never finished be finished now?_                | Term 8, in the Gutter: yes, by you.        |
-| 70–99  | _Who asked for the Fair Copy, a version of this page that is already finished?_ | Left open on purpose: the season hook. |
+| Levels | The question                                                                    | Answered                                       |
+| ------ | ------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 1–45   | _Who scraped away the First Draft, and why is it coming back?_                  | Term 7, at the Margin: Ysolde did, and forgot. |
+| 45–70  | _Can a drawing that was never finished be finished now?_                        | Term 8, in the Gutter: yes, by you.            |
+| 70–99  | _Who asked for the Fair Copy, a version of this page that is already finished?_ | Left open on purpose: the season hook.         |
 
 **The ladder of reveals.** Each term answers the question the last one asked and ends on a sharper one.
 
-| Term | Cliffhanger (the new question)                                                                        |
-| ---- | ---------------------------------------------------------------------------------------------------- |
-| 1    | The first Inkbound out of the Atelier cellar calls you by a name that is not yours. _Whose?_          |
-| 2    | Corvin: the mustard mark on every beast is where the Pumice slipped. "Ask your master when he last drew a line." |
-| 3    | A road you never walked is drawn on your Field Term map: _"Aldo's road. Low tide only."_              |
-| 4    | Odette's outline is fading. She is Erased, redrawn by mercy, and will not say by whom.               |
-| 5    | The easel in the Winter Studio is empty, and the brush is gone.                                     |
-| 6    | Pell is gone. His oldest drawer holds a hundred winters of notes on every Wayfarer, corrected in Grisaille's hand. |
-| 7    | Ysolde sees you at last: _"Aldo."_ Then she sees Grisaille, and remembers. The Pumice comes through the fold. |
-| 8    | Proof, a stranger from the next page, steps out of the closing Gutter carrying a finished copy of the world. |
-| Dog-Ears | On the back of the page, in a hand with no hesitation in it at all, one word: _"Approved."_      |
+| Term     | Cliffhanger (the new question)                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1        | The first Inkbound out of the Atelier cellar calls you by a name that is not yours. _Whose?_                       |
+| 2        | Corvin: the mustard mark on every beast is where the Pumice slipped. "Ask your master when he last drew a line."   |
+| 3        | A road you never walked is drawn on your Field Term map: _"Aldo's road. Low tide only."_                           |
+| 4        | Odette's outline is fading. She is Erased, redrawn by mercy, and will not say by whom.                             |
+| 5        | The easel in the Winter Studio is empty, and the brush is gone.                                                    |
+| 6        | Pell is gone. His oldest drawer holds a hundred winters of notes on every Wayfarer, corrected in Grisaille's hand. |
+| 7        | Ysolde sees you at last: _"Aldo."_ Then she sees Grisaille, and remembers. The Pumice comes through the fold.      |
+| 8        | Proof, a stranger from the next page, steps out of the closing Gutter carrying a finished copy of the world.       |
+| Dog-Ears | On the back of the page, in a hand with no hesitation in it at all, one word: _"Approved."_                        |
 
 **Voice.** Short, plain and warm, with a dry joke now and then, as in the reference ("Do not sneeze near it."). The
 darkest scene in the game is still told by someone who sounds like a person. The contrast that drives everything is a
@@ -84,18 +84,18 @@ warm sketchbook world against something that does not belong on the page.
 The world knows it is a drawing. Its physics are the physics of the art, and every system in the game has a reason
 in them.
 
-| On the page           | In the world                                                                                      | In the game                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Ink                   | Matter that stays. What is inked is real and lasting.                                             | Inkstone, Inkbound gear, Re-inking (upgrades).                 |
-| Pencil                | Matter that can still change. Most of the living world is pencil over ink.                         | Shade, weathering, the soft light of the reference look.       |
-| Bare paper            | Light. Where the paper shows, it is day.                                                          | Day and night; the reference's night bonus.                    |
-| Erasing               | Death without a body. The erased are forgotten by everyone drawn after them.                      | The Erased, the Scrapers, the Empty Bunk thread.               |
-| A smudge              | A wound. Smudges heal, or spread.                                                                 | Damage over time, Smudge Camps (outlaws), the Copy Room.       |
-| A spill               | Corruption. Ink from under the page wells up where the paper is worn thin.                         | Spills (rifts), spreading darkness, the server's open-Spill count. |
-| A fold                | A place the eraser cannot reach. Inside a fold, things last.                                      | The Gutter (the fold between pages) and the Dog-Ears (folded corners). |
-| A ghost-line          | A line that was rubbed out but left a groove in the paper. You can see it at a slant, or with heat. | The First Draft showing through: puzzles, story sites, Memories. |
-| Red pencil            | A teacher's correction.                                                                           | Red names (PK).                                                |
-| The mustard-yellow mark on every beast | The place where the Pumice slipped and nicked the drawing underneath. It still hurts. | The reference's weak spot, given a reason.                     |
+| On the page                            | In the world                                                                                        | In the game                                                            |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Ink                                    | Matter that stays. What is inked is real and lasting.                                               | Inkstone, Inkbound gear, Re-inking (upgrades).                         |
+| Pencil                                 | Matter that can still change. Most of the living world is pencil over ink.                          | Shade, weathering, the soft light of the reference look.               |
+| Bare paper                             | Light. Where the paper shows, it is day.                                                            | Day and night; the reference's night bonus.                            |
+| Erasing                                | Death without a body. The erased are forgotten by everyone drawn after them.                        | The Erased, the Scrapers, the Empty Bunk thread.                       |
+| A smudge                               | A wound. Smudges heal, or spread.                                                                   | Damage over time, Smudge Camps (outlaws), the Copy Room.               |
+| A spill                                | Corruption. Ink from under the page wells up where the paper is worn thin.                          | Spills (rifts), spreading darkness, the server's open-Spill count.     |
+| A fold                                 | A place the eraser cannot reach. Inside a fold, things last.                                        | The Gutter (the fold between pages) and the Dog-Ears (folded corners). |
+| A ghost-line                           | A line that was rubbed out but left a groove in the paper. You can see it at a slant, or with heat. | The First Draft showing through: puzzles, story sites, Memories.       |
+| Red pencil                             | A teacher's correction.                                                                             | Red names (PK).                                                        |
+| The mustard-yellow mark on every beast | The place where the Pumice slipped and nicked the drawing underneath. It still hurts.               | The reference's weak spot, given a reason.                             |
 
 ### How the world was made, and unmade
 
@@ -180,24 +180,24 @@ the First Draft and Ysolde wants revenge" (Terms 3 to 6), and "Grisaille is guil
 
 ### Names and words
 
-| Word           | Meaning                                                                                 |
-| -------------- | --------------------------------------------------------------------------------------- |
-| Wayfarer       | A player character. "Wayfarer, the second."                                             |
-| Linework       | The craft of drawing on the world; what classes and skills are.                         |
-| The Hand       | The artist who drew both drafts. Grisaille.                                             |
-| Glint          | Money (the reference's word; the spec's "gold").                                        |
-| Re-inking      | Upgrading an item (+0 to +10).                                                          |
-| Inlay          | A gem in a socket.                                                                      |
-| The Exhibition | The marketplace, held in the Atelier's gallery.                                         |
-| The Ink Post   | Mail.                                                                                   |
-| A Critique     | A duel. The Critique Hall is the arena.                                                 |
-| A Challenge    | A vendetta.                                                                             |
-| Corrections    | PK points. A red name is "corrected"; a dark red name is "struck through".              |
-| The Copy Room  | Jail.                                                                                   |
-| Circle         | A guild.                                                                                |
-| The Hanging    | The weekly territory war.                                                               |
-| The Laurel     | The season's house cup.                                                                 |
-| A Memory       | A past world event replayed at a standing stone.                                        |
+| Word           | Meaning                                                                    |
+| -------------- | -------------------------------------------------------------------------- |
+| Wayfarer       | A player character. "Wayfarer, the second."                                |
+| Linework       | The craft of drawing on the world; what classes and skills are.            |
+| The Hand       | The artist who drew both drafts. Grisaille.                                |
+| Glint          | Money (the reference's word; the spec's "gold").                           |
+| Re-inking      | Upgrading an item (+0 to +10).                                             |
+| Inlay          | A gem in a socket.                                                         |
+| The Exhibition | The marketplace, held in the Atelier's gallery.                            |
+| The Ink Post   | Mail.                                                                      |
+| A Critique     | A duel. The Critique Hall is the arena.                                    |
+| A Challenge    | A vendetta.                                                                |
+| Corrections    | PK points. A red name is "corrected"; a dark red name is "struck through". |
+| The Copy Room  | Jail.                                                                      |
+| Circle         | A guild.                                                                   |
+| The Hanging    | The weekly territory war.                                                  |
+| The Laurel     | The season's house cup.                                                    |
+| A Memory       | A past world event replayed at a standing stone.                           |
 
 ---
 
@@ -228,49 +228,49 @@ Bands are content-set per zone (spec §5.1 reads `levelAt(dist)` ± 3; see [the 
 this story overrides it). "Term" is the story term that brings you there; "Spec ch" is the progression chapter of spec
 §13.9. Territories are fought over in the weekly Hanging (spec §15.7).
 
-| Zone            | Country      | Zone name                | Levels | Term | Spec ch | Town (safe) / hub                       | Territory | Notes                                          |
-| --------------- | ------------ | ------------------------ | ------ | ---- | ------- | --------------------------------------- | --------- | ---------------------------------------------- |
-| `ow:0:0`        | Hearthmere   | Hearthmere and the Commons | 1–10 | 1–2  | 1       | Hearthmere, the Atelier                  | no        | Hub. The Commons, Millrace, the Old Orchard, the cellar Spill. |
-| `ow:0:-1`       | Larkmeadow   | The Lea                  | 10–13  | 3    | 2       | Fallowgate                               | no        | Kites, larks, the first standing stones.       |
-| `ow:1:-1`       | Larkmeadow   | Kitefield                | 12–15  | 3    | 2       | —                                       | no        | Barrows, high wind, the first open Spill.      |
-| `ow:1:0`        | Petalwood    | Petalwood Verge          | 13–16  | 3    | 2       | Marrowby                                 | no        | Pressed-flower wood.                           |
-| `ow:1:1`        | Petalwood    | The Pressing             | 15–18  | 3    | 2       | —                                       | no        | Where the pages press together; the Flower Press dungeon. |
-| `ow:0:1`        | Reedmarsh    | The Shallows             | 17–20  | 4    | 2       | Sallow Ferry                             | no        | Reed beds, eel weirs, Grandmother Blot.        |
-| `ow:-1:1`       | Reedmarsh    | The Withy Fens           | 19–22  | 4    | 2       | —                                       | yes       | First territory: PK opens at 20.               |
-| `ow:-1:0`       | Saltreach    | The Strand               | 21–24  | 4    | 2       | Gullhaven                                | no        | Aldo's road starts here; Low Tide Crossing.    |
-| `ow:-1:-1`      | Saltreach    | The Tidestones           | 22–25  | 4    | 2       | —                                       | yes       | Brinewick, the drowned town; the Inkwell.      |
-| `ow:-1:-2`      | Deepfir      | Firstsnow                | 25–27  | 5    | 3       | Hob's Halt                               | no        | Snow that rubs out footprints.                 |
-| `ow:0:-2`       | Deepfir      | The Hush                 | 26–28  | 5    | 3       | —                                       | yes       | Old fir, no birdsong.                          |
-| `ow:1:-2`       | Deepfir      | Coldframe                | 27–29  | 5    | 3       | —                                       | no        | Abandoned glasshouses.                         |
-| `ow:2:-2`       | Deepfir      | The Winter Studio        | 28–30  | 5    | 3       | —                                       | no        | The Hand's studio under the snow.              |
-| `ow:2:-1`       | Hoarwood     | Rimeholt                 | 30–32  | 5    | 3       | Rimewick                                 | no        | Frost-white wood.                              |
-| `ow:2:0`        | Hoarwood     | The Rooting              | 31–33  | 5    | 3       | —                                       | yes       | Bristlehog wallows; the Old Hog.               |
-| `ow:2:1`        | Hoarwood     | Lantern Hollow           | 32–34  | 5    | 3       | —                                       | no        | Glimmerwisp hollows.                           |
-| `ow:2:2`        | Hoarwood     | The Thaw                 | 33–35  | 5    | 3       | —                                       | no        | Where Hoarwood melts into Amberwood.           |
-| `ow:1:2`        | Amberwood    | Tollbridge               | 35–37  | 6    | 3       | Tollbridge                               | no        | The first overdrawn town.                      |
-| `ow:0:2`        | Amberwood    | The Amber                | 36–38  | 6    | 3       | —                                       | yes       | Resin trees with things caught in them.        |
-| `ow:-1:2`       | Amberwood    | Leafmould                | 37–39  | 6    | 3       | —                                       | no        | Rotting gold; Puffcap fields.                  |
-| `ow:-2:2`       | Amberwood    | The Overdraw             | 38–40  | 6    | 3       | —                                       | no        | Sanguine lines eating the amber.               |
-| `ow:-2:1`       | Cinderfell   | Kilnside                 | 40–42  | 6    | 3       | Kilnside                                 | no        | Kilns and ash, the old fires.                  |
-| `ow:-2:0`       | Cinderfell   | The Ashfall              | 41–43  | 6    | 3       | —                                       | yes       | Grey snow that is not snow.                    |
-| `ow:-2:-1`      | Cinderfell   | Cinder Wall              | 42–44  | 6    | 3       | —                                       | no        | Sepia's wall against the overdraw.             |
-| `ow:-2:-2`      | Cinderfell   | The Clinker              | 43–45  | 6    | 3       | —                                       | no        | Slag hills; Gall the Unwashed.                 |
-| `ow:3:-1`       | Umberlea     | The Queen's Road         | 45–48  | 7    | 4       | Umber Cross (First-Draft town)           | no        | The First Draft, alive again, in brown ink.    |
-| `ow:3:0`        | Umberlea     | Old Court                | 47–50  | 7    | 4       | —                                       | yes       | Ysolde's court, half drawn.                    |
-| `ow:3:1`        | Umberlea     | The Orchards of Umber    | 49–52  | 7    | 4       | —                                       | no        |                                                |
-| `ow:1:3`        | Sanguine March | Redfield               | 51–54  | 7    | 4       | Ruddock (outpost)                        | yes       | Red-chalk battlefields; the Crosshatch.        |
-| `ow:0:3`        | Sanguine March | The Muster             | 53–56  | 7    | 4       | —                                       | no        | Where Ysolde's knights wake.                   |
-| `ow:-1:3`       | Sanguine March | Sanguine Keep          | 55–58  | 7    | 4       | —                                       | yes       | Sir Brannoc's keep; Sanguine Keep dungeon.     |
-| `ow:-3:1`       | Bistrewood   | The Washes               | 57–60  | 7    | 4       | Quillon (Graphite outpost)               | no        | Brown-ink wood, washed thin.                   |
-| `ow:-3:0`       | Bistrewood   | The Studies              | 59–62  | 7    | 4       | —                                       | yes       | The Hand's early studies, walking about.       |
-| `ow:-3:-1`      | Bistrewood   | Hatchwood                | 61–64  | 7    | 4       | —                                       | no        | Trees drawn in crosshatch, very dense.         |
-| `ow:-1:-3`      | Skyfell      | The Scree                | 63–66  | 7    | 4       | Last Light (outpost)                     | no        | The climb begins.                              |
-| `ow:0:-3`       | Skyfell      | The Hand's Stair         | 65–68  | 7    | 4       | —                                       | yes       | A staircase that was there in both drafts.     |
-| `ow:1:-3`       | Skyfell      | The Margin               | 67–70  | 7–8  | 4–5     | —                                       | no        | The edge of the page; the door to the Gutter.  |
-| `ow:2:-3`, `ow:3:-3`, `ow:3:-2` | Strawmere | Stubble, the Rick, Gleaning | 70–78 | D1 | 5 | Haywick (in the Rick)                    | `ow:3:-3` | The first Dog-Ear.                             |
-| `ow:3:2`, `ow:3:3`, `ow:2:3`    | Roseheath | Briar, the Hips, Stillgarden | 77–85 | D2 | 5 | Thornby (in the Hips)                | `ow:3:3`  | The finished town (Stillgarden).               |
-| `ow:-2:3`, `ow:-3:3`, `ow:-3:2` | Capwood   | the Gills, Ring Hollow, the Spores | 84–92 | D3 | 5 | Morel (in Ring Hollow)           | `ow:-3:3` | Aldo's footprints.                             |
-| `ow:-3:-2`, `ow:-3:-3`, `ow:-2:-3` | Silverbirch | Paperbark, the Last Fold, Whitewood | 91–99 | D4 | 5 | Birchmoot (in Paperbark)    | `ow:-3:-3` | The last fold. Aldo.                           |
+| Zone                               | Country        | Zone name                           | Levels | Term | Spec ch | Town (safe) / hub              | Territory  | Notes                                                          |
+| ---------------------------------- | -------------- | ----------------------------------- | ------ | ---- | ------- | ------------------------------ | ---------- | -------------------------------------------------------------- |
+| `ow:0:0`                           | Hearthmere     | Hearthmere and the Commons          | 1–10   | 1–2  | 1       | Hearthmere, the Atelier        | no         | Hub. The Commons, Millrace, the Old Orchard, the cellar Spill. |
+| `ow:0:-1`                          | Larkmeadow     | The Lea                             | 10–13  | 3    | 2       | Fallowgate                     | no         | Kites, larks, the first standing stones.                       |
+| `ow:1:-1`                          | Larkmeadow     | Kitefield                           | 12–15  | 3    | 2       | —                              | no         | Barrows, high wind, the first open Spill.                      |
+| `ow:1:0`                           | Petalwood      | Petalwood Verge                     | 13–16  | 3    | 2       | Marrowby                       | no         | Pressed-flower wood.                                           |
+| `ow:1:1`                           | Petalwood      | The Pressing                        | 15–18  | 3    | 2       | —                              | no         | Where the pages press together; the Flower Press dungeon.      |
+| `ow:0:1`                           | Reedmarsh      | The Shallows                        | 17–20  | 4    | 2       | Sallow Ferry                   | no         | Reed beds, eel weirs, Grandmother Blot.                        |
+| `ow:-1:1`                          | Reedmarsh      | The Withy Fens                      | 19–22  | 4    | 2       | —                              | yes        | First territory: PK opens at 20.                               |
+| `ow:-1:0`                          | Saltreach      | The Strand                          | 21–24  | 4    | 2       | Gullhaven                      | no         | Aldo's road starts here; Low Tide Crossing.                    |
+| `ow:-1:-1`                         | Saltreach      | The Tidestones                      | 22–25  | 4    | 2       | —                              | yes        | Brinewick, the drowned town; the Inkwell.                      |
+| `ow:-1:-2`                         | Deepfir        | Firstsnow                           | 25–27  | 5    | 3       | Hob's Halt                     | no         | Snow that rubs out footprints.                                 |
+| `ow:0:-2`                          | Deepfir        | The Hush                            | 26–28  | 5    | 3       | —                              | yes        | Old fir, no birdsong.                                          |
+| `ow:1:-2`                          | Deepfir        | Coldframe                           | 27–29  | 5    | 3       | —                              | no         | Abandoned glasshouses.                                         |
+| `ow:2:-2`                          | Deepfir        | The Winter Studio                   | 28–30  | 5    | 3       | —                              | no         | The Hand's studio under the snow.                              |
+| `ow:2:-1`                          | Hoarwood       | Rimeholt                            | 30–32  | 5    | 3       | Rimewick                       | no         | Frost-white wood.                                              |
+| `ow:2:0`                           | Hoarwood       | The Rooting                         | 31–33  | 5    | 3       | —                              | yes        | Bristlehog wallows; the Old Hog.                               |
+| `ow:2:1`                           | Hoarwood       | Lantern Hollow                      | 32–34  | 5    | 3       | —                              | no         | Glimmerwisp hollows.                                           |
+| `ow:2:2`                           | Hoarwood       | The Thaw                            | 33–35  | 5    | 3       | —                              | no         | Where Hoarwood melts into Amberwood.                           |
+| `ow:1:2`                           | Amberwood      | Tollbridge                          | 35–37  | 6    | 3       | Tollbridge                     | no         | The first overdrawn town.                                      |
+| `ow:0:2`                           | Amberwood      | The Amber                           | 36–38  | 6    | 3       | —                              | yes        | Resin trees with things caught in them.                        |
+| `ow:-1:2`                          | Amberwood      | Leafmould                           | 37–39  | 6    | 3       | —                              | no         | Rotting gold; Puffcap fields.                                  |
+| `ow:-2:2`                          | Amberwood      | The Overdraw                        | 38–40  | 6    | 3       | —                              | no         | Sanguine lines eating the amber.                               |
+| `ow:-2:1`                          | Cinderfell     | Kilnside                            | 40–42  | 6    | 3       | Kilnside                       | no         | Kilns and ash, the old fires.                                  |
+| `ow:-2:0`                          | Cinderfell     | The Ashfall                         | 41–43  | 6    | 3       | —                              | yes        | Grey snow that is not snow.                                    |
+| `ow:-2:-1`                         | Cinderfell     | Cinder Wall                         | 42–44  | 6    | 3       | —                              | no         | Sepia's wall against the overdraw.                             |
+| `ow:-2:-2`                         | Cinderfell     | The Clinker                         | 43–45  | 6    | 3       | —                              | no         | Slag hills; Gall the Unwashed.                                 |
+| `ow:3:-1`                          | Umberlea       | The Queen's Road                    | 45–48  | 7    | 4       | Umber Cross (First-Draft town) | no         | The First Draft, alive again, in brown ink.                    |
+| `ow:3:0`                           | Umberlea       | Old Court                           | 47–50  | 7    | 4       | —                              | yes        | Ysolde's court, half drawn.                                    |
+| `ow:3:1`                           | Umberlea       | The Orchards of Umber               | 49–52  | 7    | 4       | —                              | no         |                                                                |
+| `ow:1:3`                           | Sanguine March | Redfield                            | 51–54  | 7    | 4       | Ruddock (outpost)              | yes        | Red-chalk battlefields; the Crosshatch.                        |
+| `ow:0:3`                           | Sanguine March | The Muster                          | 53–56  | 7    | 4       | —                              | no         | Where Ysolde's knights wake.                                   |
+| `ow:-1:3`                          | Sanguine March | Sanguine Keep                       | 55–58  | 7    | 4       | —                              | yes        | Sir Brannoc's keep; Sanguine Keep dungeon.                     |
+| `ow:-3:1`                          | Bistrewood     | The Washes                          | 57–60  | 7    | 4       | Quillon (Graphite outpost)     | no         | Brown-ink wood, washed thin.                                   |
+| `ow:-3:0`                          | Bistrewood     | The Studies                         | 59–62  | 7    | 4       | —                              | yes        | The Hand's early studies, walking about.                       |
+| `ow:-3:-1`                         | Bistrewood     | Hatchwood                           | 61–64  | 7    | 4       | —                              | no         | Trees drawn in crosshatch, very dense.                         |
+| `ow:-1:-3`                         | Skyfell        | The Scree                           | 63–66  | 7    | 4       | Last Light (outpost)           | no         | The climb begins.                                              |
+| `ow:0:-3`                          | Skyfell        | The Hand's Stair                    | 65–68  | 7    | 4       | —                              | yes        | A staircase that was there in both drafts.                     |
+| `ow:1:-3`                          | Skyfell        | The Margin                          | 67–70  | 7–8  | 4–5     | —                              | no         | The edge of the page; the door to the Gutter.                  |
+| `ow:2:-3`, `ow:3:-3`, `ow:3:-2`    | Strawmere      | Stubble, the Rick, Gleaning         | 70–78  | D1   | 5       | Haywick (in the Rick)          | `ow:3:-3`  | The first Dog-Ear.                                             |
+| `ow:3:2`, `ow:3:3`, `ow:2:3`       | Roseheath      | Briar, the Hips, Stillgarden        | 77–85  | D2   | 5       | Thornby (in the Hips)          | `ow:3:3`   | The finished town (Stillgarden).                               |
+| `ow:-2:3`, `ow:-3:3`, `ow:-3:2`    | Capwood        | the Gills, Ring Hollow, the Spores  | 84–92  | D3   | 5       | Morel (in Ring Hollow)         | `ow:-3:3`  | Aldo's footprints.                                             |
+| `ow:-3:-2`, `ow:-3:-3`, `ow:-2:-3` | Silverbirch    | Paperbark, the Last Fold, Whitewood | 91–99  | D4   | 5       | Birchmoot (in Paperbark)       | `ow:-3:-3` | The last fold. Aldo.                                           |
 
 Each zone has 4 to 8 training spots (spec §13.2); the quest files name them per zone. A gate warden at each hard gate
 refuses characters below the zone's minimum level with a line in their voice ("The road's not drawn for your feet yet.
@@ -291,19 +291,19 @@ The three Studios of the Atelier are the game's houses, its factions (spec §11.
 the most important question in the world: _what do we do about the First Draft?_ None of them is the villains' house.
 Each is right about something and tempted toward its own cruelty.
 
-| | **Sepia** | **Graphite** | **Chalk** |
-| --- | --- | --- | --- |
-| Medium | Pen and ink | Pencil | Chalk on slate |
-| Creed | _"What is inked stays inked."_ | _"Every line can sit on another."_ | _"Wipe it and do better."_ |
-| For the First Draft | Keep it buried. We owe the living first. | Draw both worlds on one page. | Wipe both drafts and draw a better one. |
-| Values | Duty, protection, promises kept | Curiosity, layers, reconciliation | Change, boldness, ambition |
-| Temptation | Cruelty in defence: "they're only ghosts" | Letting the dead swallow the living | Erasing people as well as lines |
-| Colours | Sepia brown on cream | Graphite grey and silver | White on slate blue-black |
-| Crest | A nib crossed with a quill over a closed inkwell | A pencil split lengthwise to show its core, ringed by three overlapping circles | An open hand wiping a slate, leaving one bright line |
-| Common room | **The Scriptorium**: east wing, long desks, a fire, a ledger of every promise the Studio has made | **The Tracing Loft**: under the roof, light tables, sketches pinned in layers on every wall | **The Slate Yard**: an open courtyard of chalkboards, rubbed clean every dawn |
-| Master | Master Aubrey Gall | Master Tobiah Plumb | Master Ione Whiting |
-| Vendor | Quartermaster Bede | Old Lettice | Kit Chalker |
-| Boon flavour (small) | Ward and endurance (toughness) | Insight (ghost-line reading, a little crit) | Momentum (move speed, a little attack speed) |
+|                           | **Sepia**                                                                                                            | **Graphite**                                                                                                                       | **Chalk**                                                                                                               |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Medium                    | Pen and ink                                                                                                          | Pencil                                                                                                                             | Chalk on slate                                                                                                          |
+| Creed                     | _"What is inked stays inked."_                                                                                       | _"Every line can sit on another."_                                                                                                 | _"Wipe it and do better."_                                                                                              |
+| For the First Draft       | Keep it buried. We owe the living first.                                                                             | Draw both worlds on one page.                                                                                                      | Wipe both drafts and draw a better one.                                                                                 |
+| Values                    | Duty, protection, promises kept                                                                                      | Curiosity, layers, reconciliation                                                                                                  | Change, boldness, ambition                                                                                              |
+| Temptation                | Cruelty in defence: "they're only ghosts"                                                                            | Letting the dead swallow the living                                                                                                | Erasing people as well as lines                                                                                         |
+| Colours                   | Sepia brown on cream                                                                                                 | Graphite grey and silver                                                                                                           | White on slate blue-black                                                                                               |
+| Crest                     | A nib crossed with a quill over a closed inkwell                                                                     | A pencil split lengthwise to show its core, ringed by three overlapping circles                                                    | An open hand wiping a slate, leaving one bright line                                                                    |
+| Common room               | **The Scriptorium**: east wing, long desks, a fire, a ledger of every promise the Studio has made                    | **The Tracing Loft**: under the roof, light tables, sketches pinned in layers on every wall                                        | **The Slate Yard**: an open courtyard of chalkboards, rubbed clean every dawn                                           |
+| Master                    | Master Aubrey Gall                                                                                                   | Master Tobiah Plumb                                                                                                                | Master Ione Whiting                                                                                                     |
+| Vendor                    | Quartermaster Bede                                                                                                   | Old Lettice                                                                                                                        | Kit Chalker                                                                                                             |
+| Boon flavour (small)      | Ward and endurance (toughness)                                                                                       | Insight (ghost-line reading, a little crit)                                                                                        | Momentum (move speed, a little attack speed)                                                                            |
 | When it holds a territory | Stable spawns, cheaper repair, guarded roads (proctor patrols), and a rota of named elites with their own drop table | First-Draft ghost-shops and a ghost-cache per territory with First-Draft cosmetics and recipes; standing-stone Memories pay double | Spawns and gathering nodes redrawn each week: richer but less predictable; story sites, waystones and stones never move |
 
 Holding effects stay inside the spec's rule: the owner house gets "a buff in that zone, house points and a share of
@@ -442,18 +442,18 @@ about a third of a band's experience (the shared progression frame); training sp
 fill the rest, so the story never outruns the hero. Every term ends on a boss and a cliffhanger. Each act ends with a
 change to the shared world.
 
-| Act | Term | Name                    | Levels | Where                                 | Spec ch (§13.9) | Ends with                                        |
-| --- | ---- | ----------------------- | ------ | ------------------------------------- | --------------- | ------------------------------------------------ |
-| I   | 1    | First Term              | 1–5    | Hearthmere, the Atelier, the Commons  | 1               | The cellar Spill opens                           |
-| I   | 2    | What the Inkbound Are   | 5–10   | Hearthmere, the cellar Spill          | 1               | The Mending (sorting); ring 1 opens              |
-| II  | 3    | Field Term              | 10–17  | Larkmeadow, Petalwood                 | 2               | A road you never walked                          |
-| II  | 4    | The Drowned Lesson      | 17–25  | Reedmarsh, Saltreach                  | 2               | Odette fading; PK at 20, market, sockets, ring 2  |
-| III | 5    | The Winter Studio       | 25–35  | Deepfir, Hoarwood                     | 3               | The empty easel                                  |
-| III | 6    | Overdrawn               | 35–45  | Amberwood, Cinderfell; the Atelier at Night | 3         | Pell's drawer; ring 3 sides, +7, tier II         |
-| IV  | 7    | The Margin              | 45–70  | Umberlea, Sanguine March, Bistrewood, Skyfell | 4       | "Aldo."; raids open                              |
-| IV  | 8    | The Gutter              | 70     | The Gutter (capstone and raid)        | 5               | Proof and the Fair Copy; tier III                |
-| —   | —    | Graduation              | 70     | Hearthmere, every country             | 5               | Journeyman; the Dog-Ears open                    |
-| —   | D1–4 | The Dog-Ears            | 70–99  | Strawmere, Roseheath, Capwood, Silverbirch | 5          | The Master's Piece; Master; tier IV path         |
+| Act | Term | Name                  | Levels | Where                                         | Spec ch (§13.9) | Ends with                                        |
+| --- | ---- | --------------------- | ------ | --------------------------------------------- | --------------- | ------------------------------------------------ |
+| I   | 1    | First Term            | 1–5    | Hearthmere, the Atelier, the Commons          | 1               | The cellar Spill opens                           |
+| I   | 2    | What the Inkbound Are | 5–10   | Hearthmere, the cellar Spill                  | 1               | The Mending (sorting); ring 1 opens              |
+| II  | 3    | Field Term            | 10–17  | Larkmeadow, Petalwood                         | 2               | A road you never walked                          |
+| II  | 4    | The Drowned Lesson    | 17–25  | Reedmarsh, Saltreach                          | 2               | Odette fading; PK at 20, market, sockets, ring 2 |
+| III | 5    | The Winter Studio     | 25–35  | Deepfir, Hoarwood                             | 3               | The empty easel                                  |
+| III | 6    | Overdrawn             | 35–45  | Amberwood, Cinderfell; the Atelier at Night   | 3               | Pell's drawer; ring 3 sides, +7, tier II         |
+| IV  | 7    | The Margin            | 45–70  | Umberlea, Sanguine March, Bistrewood, Skyfell | 4               | "Aldo."; raids open                              |
+| IV  | 8    | The Gutter            | 70     | The Gutter (capstone and raid)                | 5               | Proof and the Fair Copy; tier III                |
+| —   | —    | Graduation            | 70     | Hearthmere, every country                     | 5               | Journeyman; the Dog-Ears open                    |
+| —   | D1–4 | The Dog-Ears          | 70–99  | Strawmere, Roseheath, Capwood, Silverbirch    | 5               | The Master's Piece; Master; tier IV path         |
 
 Between terms run the **class chapters** (after Terms 2, 4, 6 and 7, and the finale in the Dog-Ears) and the NPC
 chains, which open as their term's flags are set.
@@ -931,13 +931,13 @@ designed.
 Each player is drawn over a different First-Draft person, picked from a per-player seed (spec: puzzles and some clues
 draw from a per-player seed, so a guide can say _how_, not _what_). The seed picks from content tables:
 
-| Field         | Pool (examples)                                                                       |
-| ------------- | ------------------------------------------------------------------------------------- |
-| Name          | 200 First-Draft names: Hesk, Maudry, Tobe, Ansel, Quenna, Rook, Edda, Wim, Saffy …    |
-| Trade         | 24: goose-keeper, rope-walker, lamp-trimmer, bell-founder, miller, court scribe …     |
-| Country       | Umberlea, Sanguine March, Bistrewood, or one of the four Dog-Ears                     |
-| Manner        | 12 speech patterns for their journal comments (laughs at bad news; counts things …)   |
-| Three Memories | from 60 small scenes (a wedding, a lost dog, a flood, a first kite …)                |
+| Field          | Pool (examples)                                                                     |
+| -------------- | ----------------------------------------------------------------------------------- |
+| Name           | 200 First-Draft names: Hesk, Maudry, Tobe, Ansel, Quenna, Rook, Edda, Wim, Saffy …  |
+| Trade          | 24: goose-keeper, rope-walker, lamp-trimmer, bell-founder, miller, court scribe …   |
+| Country        | Umberlea, Sanguine March, Bistrewood, or one of the four Dog-Ears                   |
+| Manner         | 12 speech patterns for their journal comments (laughs at bad news; counts things …) |
+| Three Memories | from 60 small scenes (a wedding, a lost dog, a flood, a first kite …)               |
 
 The chain runs from level 1 to 70 in eight steps, one per term, each found where the story already takes you: the name
 (Term 1, the cellar Inkbound), the trade (Term 2, a scrap from a blot), the country (Term 3, a standing stone), their
@@ -978,12 +978,12 @@ world they made.
 Each season has one theme (spec §14.5: one seasonal mechanic) and a **season journey** with cosmetic rewards. The
 first four pages are sketched:
 
-| Season | Page             | Theme (the one seasonal mechanic)                                                     | Story hook                                                             |
-| ------ | ---------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 1      | The First Page   | **Ghost-line affixes**: elites carry First-Draft affixes that can be read for bonus loot | The launch saga as written here.                                     |
-| 2      | Tracing Paper    | **Tracer Spills**: Spills that finish the cells around them; close them before the field freezes | Who asked for the Fair Copy? Proof looks for the engine's commission. |
-| 3      | The Overleaf     | **Mirror countries**: the back of the page, drawn in reverse; zones flip at night     | What is on the back of this world, and who wrote "Approved"?           |
-| 4      | The Index        | **Named figures**: every player's under-figure becomes a summonable ally for a season | Every figure ever drawn is listed somewhere. Who keeps the list?       |
+| Season | Page           | Theme (the one seasonal mechanic)                                                                | Story hook                                                            |
+| ------ | -------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| 1      | The First Page | **Ghost-line affixes**: elites carry First-Draft affixes that can be read for bonus loot         | The launch saga as written here.                                      |
+| 2      | Tracing Paper  | **Tracer Spills**: Spills that finish the cells around them; close them before the field freezes | Who asked for the Fair Copy? Proof looks for the engine's commission. |
+| 3      | The Overleaf   | **Mirror countries**: the back of the page, drawn in reverse; zones flip at night                | What is on the back of this world, and who wrote "Approved"?          |
+| 4      | The Index      | **Named figures**: every player's under-figure becomes a summonable ally for a season            | Every figure ever drawn is listed somewhere. Who keeps the list?      |
 
 New Spills each season, new corruption depth tiers, a new world boss on the next page, and the Laurel and ladders
 reset (spec §14.5–14.6). The Cyborg class is the natural content of a later season once it is designed.
@@ -995,28 +995,28 @@ reset (spec §14.5–14.6). The Cyborg class is the natural content of a later s
 The PK rules are spec §15 with the owner's answers; the story gives each one a reason and a name. Nothing here changes
 a number.
 
-| Spec rule | Lore name | Why, in the story |
-| --- | --- | --- |
-| Peace mode (default; below 20 forced, §15.2; untouchable outside war zones, owner answer 4) | **Training** | You are still a student; the Atelier's rules hold you, and the world agrees not to hurt you. |
-| Party mode | **Free study** | Bands of students with no larger loyalty. |
-| Guild mode | **Circle colours** | Your Circle against the rest. |
-| Faction mode | **Studio colours** | The question of the First Draft, fought in the field. |
-| Free-kill mode | **Uncapped ink** | The ink in you, uncapped: your outline darkens while it is on (a cosmetic only). |
-| Vendetta (30 min, 3 per day, level 30+, costs glint) | **A Challenge** | A formal grievance filed at the Critique Hall's desk. The target is told, in writing, in red. |
-| Aggressor flag (60 s) | **Smudged** | You've put your hand in someone's work; it shows on you for a minute. |
-| Unlawful kill (+1 point) | **A correction** | A teacher's red pencil on your outline. |
-| Red name 1–4 | **Corrected** | Red outline. |
-| Dark red ≥ 5 | **Struck through** | A red line through your name. |
-| Decay (−1 per 2 h online) | **Fading the red** | Red pencil fades with honest work. |
-| Guards attack ≥ 3 | **Proctors** | Proctor Hask's people, red pencil behind the ear. |
-| Refused by waystones, vendors and market at ≥ 3 | **Not on the register** | The Atelier's services are for students in good standing. |
-| Jail (≥ 5, 10 min × points) | **The Copy Room** | Copy the Hand's lines until the red fades (a tracing minigame; the Copy Room mystery). |
-| Penance shrines (−1 per daily) | **The Wash** | A basin by the roadside where red pencil washes out with water carried from somewhere awkward. |
-| Red names drop items publicly (owner answer 5) | **Confiscation** | A struck-through name's things are not theirs anymore; anyone may pick them up. |
-| Weekly territory war (§15.7) | **The Hanging** | The winning Studio's work hangs in the Gallery for the week. |
-| House cup (§11.4) | **The Laurel** | See [the Studios](#the-studios-the-houses). |
-| Duel (§15.8) | **A Critique** | A formal linework duel; nobody dies; to 1 hp. |
-| Arena 1v1, 2v2, 3v3 | **The Critique Hall**: Solo, Pair and Trio Critiques | The Atelier's ranked bouts. |
+| Spec rule                                                                                   | Lore name                                            | Why, in the story                                                                              |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Peace mode (default; below 20 forced, §15.2; untouchable outside war zones, owner answer 4) | **Training**                                         | You are still a student; the Atelier's rules hold you, and the world agrees not to hurt you.   |
+| Party mode                                                                                  | **Free study**                                       | Bands of students with no larger loyalty.                                                      |
+| Guild mode                                                                                  | **Circle colours**                                   | Your Circle against the rest.                                                                  |
+| Faction mode                                                                                | **Studio colours**                                   | The question of the First Draft, fought in the field.                                          |
+| Free-kill mode                                                                              | **Uncapped ink**                                     | The ink in you, uncapped: your outline darkens while it is on (a cosmetic only).               |
+| Vendetta (30 min, 3 per day, level 30+, costs glint)                                        | **A Challenge**                                      | A formal grievance filed at the Critique Hall's desk. The target is told, in writing, in red.  |
+| Aggressor flag (60 s)                                                                       | **Smudged**                                          | You've put your hand in someone's work; it shows on you for a minute.                          |
+| Unlawful kill (+1 point)                                                                    | **A correction**                                     | A teacher's red pencil on your outline.                                                        |
+| Red name 1–4                                                                                | **Corrected**                                        | Red outline.                                                                                   |
+| Dark red ≥ 5                                                                                | **Struck through**                                   | A red line through your name.                                                                  |
+| Decay (−1 per 2 h online)                                                                   | **Fading the red**                                   | Red pencil fades with honest work.                                                             |
+| Guards attack ≥ 3                                                                           | **Proctors**                                         | Proctor Hask's people, red pencil behind the ear.                                              |
+| Refused by waystones, vendors and market at ≥ 3                                             | **Not on the register**                              | The Atelier's services are for students in good standing.                                      |
+| Jail (≥ 5, 10 min × points)                                                                 | **The Copy Room**                                    | Copy the Hand's lines until the red fades (a tracing minigame; the Copy Room mystery).         |
+| Penance shrines (−1 per daily)                                                              | **The Wash**                                         | A basin by the roadside where red pencil washes out with water carried from somewhere awkward. |
+| Red names drop items publicly (owner answer 5)                                              | **Confiscation**                                     | A struck-through name's things are not theirs anymore; anyone may pick them up.                |
+| Weekly territory war (§15.7)                                                                | **The Hanging**                                      | The winning Studio's work hangs in the Gallery for the week.                                   |
+| House cup (§11.4)                                                                           | **The Laurel**                                       | See [the Studios](#the-studios-the-houses).                                                    |
+| Duel (§15.8)                                                                                | **A Critique**                                       | A formal linework duel; nobody dies; to 1 hp.                                                  |
+| Arena 1v1, 2v2, 3v3                                                                         | **The Critique Hall**: Solo, Pair and Trio Critiques | The Atelier's ranked bouts.                                                                    |
 
 **Why the Studios fight**, in one sentence each: Sepia fights so the overdrawn countries do not swallow the living;
 Graphite fights to keep the ghost-towns open long enough to learn from them; Chalk fights to be allowed to wipe what
@@ -1042,29 +1042,29 @@ The full PK and war content (the Triptych, the Hanging, Rub-Out, Challenges, car
 
 The economy is spec §13 with these names. Every material is something a draughtsman would know.
 
-| Spec                         | Lore name                                    | Notes                                                                             |
-| ---------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------- |
-| Gold                         | **Glint**                                    | The reference's coin.                                                             |
-| Salvage materials            | **Rag** (common), **Fibre** (magic), **Vellum** (rare), **Gold Leaf** (legendary) | Paper is made from rag; the best is vellum; gold leaf is for illumination. |
-| Upgrade (+0 → +10)           | **Re-inking**                                | Going over a line a second time. Materials: **Soot** (+1 to +4), **Oak Gall** (+5 to +7), **Lampblack** (+8 to +10). |
-| Upgrade failure at +7 and up | **The line slips**                           | Drops one level, never destroys (owner answer 9). Tamsin: "It'll sulk."          |
-| Ward scroll                  | **Fixative**                                 | Sprayed on before the Re-ink; holds the line if it slips.                         |
-| Gems (5 kinds × 5 grades)    | **Inlays** of pigment: **Vermilion**, **Ultramarine**, **Viridian**, **Ochre**, **Bone-white**; grades **Grain, Chip, Flake, Cake, Pan** | Three of a grade make one of the next (spec §13.6). |
-| Add-a-socket material        | **Burin Point**                              | The engraver's tool; cuts a new socket.                                           |
-| Aspect codex                 | **The Commonplace Book**                     | Where a Wayfarer copies a legendary's trick after salvaging it.                   |
-| Imprint                      | **Tipping in**                               | Pasting a page into a book.                                                       |
-| Reroll (enchant)             | **Erasing a stroke**                         |                                                                                  |
-| Marketplace                  | **The Exhibition**                           | 8 % tax and 2 % listing fee (owner answer 11): "the hanging fee" and "the Gallery's cut". |
-| Mail                         | **The Ink Post**                             |                                                                                  |
-| Rift / rift key / keystone   | **Spill** / **Stopper** / **Depth Stopper** (Spill depth 1–150) | A Stopper plugs a Spill's mouth so a party can go down and close it from inside. |
-| Dungeon keys and key affixes | **Folio Keys** with 1–3 **Stains**           | A torn folio leads to a sealed dungeon; stains make it worse and richer.          |
-| Boss lair materials          | **Studies**                                  | The Hand's sealed studies of the worst things he drew; summoned at the Easels.    |
-| Mastery board (after 99)     | **The Sketchbook**: four boards, **Line**, **Tone**, **Colour**, **Composition** |                                                    |
-| Rested xp                    | **A good night's sleep**                     |                                                                                  |
-| Durability and repair        | **Wear** and **mending**                     | The main glint sink.                                                              |
-| Respec                       | **Starting over at the sage**                |                                                                                  |
-| Item tiers                   | Rough, Fine, Masterwork, Starforged, **Inkbound** | The reference's tiers; Inkbound gear drops from depth bosses.               |
-| World tiers                  | I _Sketch_, II _Study_, III _Nightmare_ ("the ink runs deep"), IV _Torment_ | Spec names are the UI; the lore names are flavour. |
+| Spec                         | Lore name                                                                                                                                | Notes                                                                                                                |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Gold                         | **Glint**                                                                                                                                | The reference's coin.                                                                                                |
+| Salvage materials            | **Rag** (common), **Fibre** (magic), **Vellum** (rare), **Gold Leaf** (legendary)                                                        | Paper is made from rag; the best is vellum; gold leaf is for illumination.                                           |
+| Upgrade (+0 → +10)           | **Re-inking**                                                                                                                            | Going over a line a second time. Materials: **Soot** (+1 to +4), **Oak Gall** (+5 to +7), **Lampblack** (+8 to +10). |
+| Upgrade failure at +7 and up | **The line slips**                                                                                                                       | Drops one level, never destroys (owner answer 9). Tamsin: "It'll sulk."                                              |
+| Ward scroll                  | **Fixative**                                                                                                                             | Sprayed on before the Re-ink; holds the line if it slips.                                                            |
+| Gems (5 kinds × 5 grades)    | **Inlays** of pigment: **Vermilion**, **Ultramarine**, **Viridian**, **Ochre**, **Bone-white**; grades **Grain, Chip, Flake, Cake, Pan** | Three of a grade make one of the next (spec §13.6).                                                                  |
+| Add-a-socket material        | **Burin Point**                                                                                                                          | The engraver's tool; cuts a new socket.                                                                              |
+| Aspect codex                 | **The Commonplace Book**                                                                                                                 | Where a Wayfarer copies a legendary's trick after salvaging it.                                                      |
+| Imprint                      | **Tipping in**                                                                                                                           | Pasting a page into a book.                                                                                          |
+| Reroll (enchant)             | **Erasing a stroke**                                                                                                                     |                                                                                                                      |
+| Marketplace                  | **The Exhibition**                                                                                                                       | 8 % tax and 2 % listing fee (owner answer 11): "the hanging fee" and "the Gallery's cut".                            |
+| Mail                         | **The Ink Post**                                                                                                                         |                                                                                                                      |
+| Rift / rift key / keystone   | **Spill** / **Stopper** / **Depth Stopper** (Spill depth 1–150)                                                                          | A Stopper plugs a Spill's mouth so a party can go down and close it from inside.                                     |
+| Dungeon keys and key affixes | **Folio Keys** with 1–3 **Stains**                                                                                                       | A torn folio leads to a sealed dungeon; stains make it worse and richer.                                             |
+| Boss lair materials          | **Studies**                                                                                                                              | The Hand's sealed studies of the worst things he drew; summoned at the Easels.                                       |
+| Mastery board (after 99)     | **The Sketchbook**: four boards, **Line**, **Tone**, **Colour**, **Composition**                                                         |                                                                                                                      |
+| Rested xp                    | **A good night's sleep**                                                                                                                 |                                                                                                                      |
+| Durability and repair        | **Wear** and **mending**                                                                                                                 | The main glint sink.                                                                                                 |
+| Respec                       | **Starting over at the sage**                                                                                                            |                                                                                                                      |
+| Item tiers                   | Rough, Fine, Masterwork, Starforged, **Inkbound**                                                                                        | The reference's tiers; Inkbound gear drops from depth bosses.                                                        |
+| World tiers                  | I _Sketch_, II _Study_, III _Nightmare_ ("the ink runs deep"), IV _Torment_                                                              | Spec names are the UI; the lore names are flavour.                                                                   |
 
 **Why the grind exists, in the story.** The Atelier teaches that a line is only real if you go over it, so the world
 asks Wayfarers to go over things: the Long Walk fades unless re-inked, Spills reopen, blots come back, the errands of the
@@ -1123,10 +1123,10 @@ How this story maps onto [docs/specs/mmo.md](../specs/mmo.md), and where it need
    war zones. If it cannot, a Challenge is only useful against players in a combat mode; the story works either way.
    The §15.3 "+2 for Free-kill on Peace" rule can then only fire in war zones, where kills give no points, so it is
    dead.
-4. **Event schedules on real time.** §12.6 schedules events by "cron over world time". A world day is two real hours,
-   so a world-time schedule drifts against players' evenings. Timed events here (the calendar in
-   [quests/events.md](quests/events.md)) need real-time schedules: a `schedule.clock: real | world` field on `EventDef`,
-   with real-time crons in the server's time zone. World-time stays right for dawn, dusk and tide.
+4. **Event schedules on real time.** _Resolved by P1._ §12.6 had "cron over world time", which drifts against
+   players' evenings (a world day is two real hours). P1's closed schedule set (`every`, `daily`, `weekly` in minutes
+   after 00:00 UTC; `world_hour` for dawn, dusk and tide; `trigger`) is what [quests/events.md](quests/events.md)
+   uses. The calendar is written in UTC; a realm in another time zone shifts `at`.
 5. **Event instances.** Several timed events (the Unfinished Gallery, Spill Square, Rub-Out, the Triptych) are
    instances that open on a schedule for 1 to 20 (Rub-Out up to 40) players and close at the end. §5.2 has dungeons
    (1–5), raids (≥ 6) and arenas. They need an **event** instance kind: created by the schedule, `pve`, `war` or
@@ -1144,3 +1144,14 @@ How this story maps onto [docs/specs/mmo.md](../specs/mmo.md), and where it need
     Master at 99.
 11. **Name colours.** §15.3 makes names red at 1–4 and §15.4/§15.6 apply refusals and guards from 3. The story names
     1–2 "a correction in the margin" (red, still served) and 3–4 "corrected" (red, refused), which matches both.
+12. **Per-quest xp cap.** P1's `quest_xp_k` is 0.6; the term bosses (0.5–1.0 L), the Gutter (1.0 L) and the
+    Master's Piece need **1.0** ([quests/README.md](quests/README.md#gaps), Q1). Dailies stay small because
+    the daily budget in [quests/grind.md](quests/grind.md#the-daily-budget-at-a-glance) caps them, not `k`.
+13. **Format gaps.** Everything the story needs that P1 cannot say yet is listed with its workaround, once per file:
+    Q1–Q9 ([quests/README.md](quests/README.md#gaps)), G1–G8 ([grind](quests/grind.md#8-format-gaps-p1--p15p23)),
+    E1–E8 ([events](quests/events.md#6-format-gaps-p1--p23p24)), W1–W6 ([PK and war](quests/pk-and-war.md)),
+    D1–D5 ([dungeons](quests/dungeons-and-raids.md)), C1–C3 ([class threads](quests/class-threads.md)), X1–X4
+    ([side and exploration](quests/side-and-exploration.md)), M1–M3 ([Dog-Ears](quests/dog-ears.md#gaps)). None
+    blocks writing the content as JSON; each names the phase (P15, P23, P24) that removes the workaround.
+
+The critics' rounds and what changed are in [critique-log.md](critique-log.md).

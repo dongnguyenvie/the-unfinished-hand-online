@@ -10,42 +10,42 @@ quests, bounties and the daily loop ([grind.md](grind.md)).
 
 **Training spots** (four per zone shown; content may add up to eight):
 
-| Zone             | Spots (family or tag, levels)                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| Firstsnow        | `ts.firstsnow_drifts` (Bristlehogs, 25–26), `ts.firstsnow_icefall` (Craglings, 25–27), `ts.firstsnow_hobs_wood` (Sproutlings, 26–27), `ts.firstsnow_white_lanes` (snow blots, 26–27) |
-| The Hush         | `ts.hush_old_firs` (Sproutlings, 26–27), `ts.hush_owl_hollow` (Glimmerwisps, 27–28, night), `ts.hush_posed_glade` (lay-figure scraps, 27–28), `ts.hush_frozen_mere` (Shellsnaps, 26–28) |
-| Coldframe        | `ts.coldframe_glasshouses` (hand-studies, 27–29), `ts.coldframe_potting` (Puffcaps, 27–28), `ts.coldframe_boiler` (Craglings, 28–29), `ts.coldframe_vines` (Sproutlings, 28–29) |
-| The Winter Studio | `ts.ws_snowfield` (snow blots, 28–30), `ts.ws_easel_ridge` (Craglings, 29–30), `ts.ws_woodpile` (Bristlehogs, 28–30), `ts.ws_long_shadow` (Glimmerwisps, 29–30, night) |
-| Rimeholt         | `ts.rime_frost_wood` (Sproutlings, 30–31), `ts.rime_hoar_pools` (Shellsnaps, 30–32), `ts.rime_rime_stones` (Craglings, 31–32), `ts.rime_charcoal_burners` (Bristlehogs, 31–32) |
-| The Rooting      | `ts.rooting_wallows` (Bristlehogs, 31–33), `ts.rooting_truffle_dells` (Puffcaps, 31–32), `ts.rooting_old_sty` (Bristlehogs elite pack, 32–33), `ts.rooting_spill_edge` (blots, 32–33) |
-| Lantern Hollow   | `ts.lantern_wisp_ring` (Glimmerwisps, 32–34), `ts.lantern_mossbanks` (Puffcaps, 32–33), `ts.lantern_deep_hollow` (Glimmerwisps, 33–34, night), `ts.lantern_caves` (Craglings, 33–34) |
-| The Thaw         | `ts.thaw_meltwater` (Shellsnaps, 33–35), `ts.thaw_slush_fields` (snow blots, 33–34), `ts.thaw_amber_edge` (Sproutlings, 34–35), `ts.thaw_floes` (Craglings, 34–35) |
-| Tollbridge       | `ts.toll_river_meadow` (Sproutlings, 35–36), `ts.toll_millrace` (Shellsnaps, 35–37), `ts.toll_overdrawn_lane` (sanguine revenants, 36–37), `ts.toll_gallows_hill` (Craglings, 36–37) |
-| The Amber        | `ts.amber_resin_trees` (amber-caught, 36–38), `ts.amber_sap_pools` (Shellsnaps, 36–37), `ts.amber_hives` (Glimmerwisps, 37–38), `ts.amber_burls` (Bristlehogs, 37–38) |
-| Leafmould        | `ts.mould_puffcap_fields` (Puffcaps, 37–39), `ts.mould_rot_hollows` (Sproutlings, 37–38), `ts.mould_badger_sett` (Bristlehogs, 38–39), `ts.mould_sanguine_creep` (revenants, 38–39) |
-| The Overdraw     | `ts.overdraw_front` (revenants, 38–40), `ts.overdraw_double_wood` (Sproutlings drawn twice, 38–40), `ts.overdraw_scraper_lanes` (Scrapers, 39–40), `ts.overdraw_red_field` (Craglings, 39–40) |
-| Kilnside         | `ts.kiln_ash_yards` (Craglings, 40–41), `ts.kiln_clay_pits` (Shellsnaps, 40–42), `ts.kiln_old_fires` (fire blots, 41–42), `ts.kiln_slag_wood` (Bristlehogs, 41–42) |
-| The Ashfall      | `ts.ashfall_grey_wood` (Sproutlings, 41–43), `ts.ashfall_cinder_flats` (fire blots, 42–43), `ts.ashfall_bridge_road` (Scrapers, 42–43), `ts.ashfall_ember_drifts` (Glimmerwisps, 42–43, night) |
-| Cinder Wall      | `ts.wall_breaches` (revenants, 42–44), `ts.wall_ditch` (Shellsnaps, 42–43), `ts.wall_towers` (Craglings, 43–44), `ts.wall_far_side` (revenants elite, 43–44) |
-| The Clinker      | `ts.clinker_slag_hills` (Craglings, 43–45), `ts.clinker_furnace_mouths` (fire blots, 44–45), `ts.clinker_tailings` (Shellsnaps, 43–44), `ts.clinker_black_sty` (Bristlehogs, 44–45) |
+| Zone              | Spots (family or tag, levels)                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Firstsnow         | `ts.firstsnow_drifts` (Bristlehogs, 25–26), `ts.firstsnow_icefall` (Craglings, 25–27), `ts.firstsnow_hobs_wood` (Sproutlings, 26–27), `ts.firstsnow_white_lanes` (snow blots, 26–27)           |
+| The Hush          | `ts.hush_old_firs` (Sproutlings, 26–27), `ts.hush_owl_hollow` (Glimmerwisps, 27–28, night), `ts.hush_posed_glade` (lay-figure scraps, 27–28), `ts.hush_frozen_mere` (Shellsnaps, 26–28)        |
+| Coldframe         | `ts.coldframe_glasshouses` (hand-studies, 27–29), `ts.coldframe_potting` (Puffcaps, 27–28), `ts.coldframe_boiler` (Craglings, 28–29), `ts.coldframe_vines` (Sproutlings, 28–29)                |
+| The Winter Studio | `ts.ws_snowfield` (snow blots, 28–30), `ts.ws_easel_ridge` (Craglings, 29–30), `ts.ws_woodpile` (Bristlehogs, 28–30), `ts.ws_long_shadow` (Glimmerwisps, 29–30, night)                         |
+| Rimeholt          | `ts.rime_frost_wood` (Sproutlings, 30–31), `ts.rime_hoar_pools` (Shellsnaps, 30–32), `ts.rime_rime_stones` (Craglings, 31–32), `ts.rime_charcoal_burners` (Bristlehogs, 31–32)                 |
+| The Rooting       | `ts.rooting_wallows` (Bristlehogs, 31–33), `ts.rooting_truffle_dells` (Puffcaps, 31–32), `ts.rooting_old_sty` (Bristlehogs elite pack, 32–33), `ts.rooting_spill_edge` (blots, 32–33)          |
+| Lantern Hollow    | `ts.lantern_wisp_ring` (Glimmerwisps, 32–34), `ts.lantern_mossbanks` (Puffcaps, 32–33), `ts.lantern_deep_hollow` (Glimmerwisps, 33–34, night), `ts.lantern_caves` (Craglings, 33–34)           |
+| The Thaw          | `ts.thaw_meltwater` (Shellsnaps, 33–35), `ts.thaw_slush_fields` (snow blots, 33–34), `ts.thaw_amber_edge` (Sproutlings, 34–35), `ts.thaw_floes` (Craglings, 34–35)                             |
+| Tollbridge        | `ts.toll_river_meadow` (Sproutlings, 35–36), `ts.toll_millrace` (Shellsnaps, 35–37), `ts.toll_overdrawn_lane` (sanguine revenants, 36–37), `ts.toll_gallows_hill` (Craglings, 36–37)           |
+| The Amber         | `ts.amber_resin_trees` (amber-caught, 36–38), `ts.amber_sap_pools` (Shellsnaps, 36–37), `ts.amber_hives` (Glimmerwisps, 37–38), `ts.amber_burls` (Bristlehogs, 37–38)                          |
+| Leafmould         | `ts.mould_puffcap_fields` (Puffcaps, 37–39), `ts.mould_rot_hollows` (Sproutlings, 37–38), `ts.mould_badger_sett` (Bristlehogs, 38–39), `ts.mould_sanguine_creep` (revenants, 38–39)            |
+| The Overdraw      | `ts.overdraw_front` (revenants, 38–40), `ts.overdraw_double_wood` (Sproutlings drawn twice, 38–40), `ts.overdraw_scraper_lanes` (Scrapers, 39–40), `ts.overdraw_red_field` (Craglings, 39–40)  |
+| Kilnside          | `ts.kiln_ash_yards` (Craglings, 40–41), `ts.kiln_clay_pits` (Shellsnaps, 40–42), `ts.kiln_old_fires` (fire blots, 41–42), `ts.kiln_slag_wood` (Bristlehogs, 41–42)                             |
+| The Ashfall       | `ts.ashfall_grey_wood` (Sproutlings, 41–43), `ts.ashfall_cinder_flats` (fire blots, 42–43), `ts.ashfall_bridge_road` (Scrapers, 42–43), `ts.ashfall_ember_drifts` (Glimmerwisps, 42–43, night) |
+| Cinder Wall       | `ts.wall_breaches` (revenants, 42–44), `ts.wall_ditch` (Shellsnaps, 42–43), `ts.wall_towers` (Craglings, 43–44), `ts.wall_far_side` (revenants elite, 43–44)                                   |
+| The Clinker       | `ts.clinker_slag_hills` (Craglings, 43–45), `ts.clinker_furnace_mouths` (fire blots, 44–45), `ts.clinker_tailings` (Shellsnaps, 43–44), `ts.clinker_black_sty` (Bristlehogs, 44–45)            |
 
 ---
 
 ## Term 5: The Winter Studio (25–35)
 
-| #   | Id                           | Name                        | Lvl   | Where                    | Type                     | xp    |
-| --- | ---------------------------- | --------------------------- | ----- | ------------------------ | ------------------------ | ----- |
-| 1   | `m5.01.odettes_recipe`       | Odette's Recipe             | 25    | Hearthmere               | talk; starts Odette chain | 0.10L |
-| 2   | `m5.02.snow_is_paper_too`    | Snow Is Paper Too           | 25–26 | Firstsnow, Hob's Halt    | explore, re-ink road     | 0.30L |
-| 3   | `m5.03.perfect_lines`        | Lines Nobody Walked         | 26–27 | Firstsnow                | discover                 | 0.20L |
-| 4   | `m5.04.the_hush`             | Something Posing            | 27–28 | the Hush                 | personal stalker event   | 0.30L |
-| 5   | `m5.05.coldframe`            | A Hundred Pairs of Hands    | 28–29 | Coldframe                | discover, kill           | 0.30L |
-| 6   | `m5.06.rimewick`             | Frost and Pigs              | 30–31 | Rimeholt, Rimewick       | town intro, kill         | 0.25L |
-| 7   | `m5.07.the_old_hog`          | The Old Hog                 | 31–32 | the Rooting              | co-op world boss intro   | 0.40L |
-| 8   | `m5.08.lantern_hollow`       | Lights in the Hollow        | 32–33 | Lantern Hollow           | escort (Pip), night      | 0.25L |
-| 9   | `m5.09.linnet_goes_ahead`    | Bring a Coat                | 33–34 | the Thaw → Winter Studio | talk, reach              | 0.10L |
-| 10  | `m5.10.the_winter_studio`    | The Winter Studio           | 34–35 | the Winter Studio (dungeon) | dungeon, Lay Figure    | 0.90L |
-| 11  | `m5.11.the_empty_easel`      | The Empty Easel             | 35    | the Winter Studio        | cliffhanger              | 0.10L |
+| #   | Id                        | Name                     | Lvl   | Where                       | Type                      | xp    |
+| --- | ------------------------- | ------------------------ | ----- | --------------------------- | ------------------------- | ----- |
+| 1   | `m5.01.odettes_recipe`    | Odette's Recipe          | 25    | Hearthmere                  | talk; starts Odette chain | 0.10L |
+| 2   | `m5.02.snow_is_paper_too` | Snow Is Paper Too        | 25–26 | Firstsnow, Hob's Halt       | explore, re-ink road      | 0.30L |
+| 3   | `m5.03.perfect_lines`     | Lines Nobody Walked      | 26–27 | Firstsnow                   | discover                  | 0.20L |
+| 4   | `m5.04.the_hush`          | Something Posing         | 27–28 | the Hush                    | personal stalker event    | 0.30L |
+| 5   | `m5.05.coldframe`         | A Hundred Pairs of Hands | 28–29 | Coldframe                   | discover, kill            | 0.30L |
+| 6   | `m5.06.rimewick`          | Frost and Pigs           | 30–31 | Rimeholt, Rimewick          | town intro, kill          | 0.25L |
+| 7   | `m5.07.the_old_hog`       | The Old Hog              | 31–32 | the Rooting                 | co-op world boss intro    | 0.40L |
+| 8   | `m5.08.lantern_hollow`    | Lights in the Hollow     | 32–33 | Lantern Hollow              | escort (Pip), night       | 0.25L |
+| 9   | `m5.09.linnet_goes_ahead` | Bring a Coat             | 33–34 | the Thaw → Winter Studio    | talk, reach               | 0.10L |
+| 10  | `m5.10.the_winter_studio` | The Winter Studio        | 34–35 | the Winter Studio (dungeon) | dungeon, Lay Figure       | 0.90L |
+| 11  | `m5.11.the_empty_easel`   | The Empty Easel          | 35    | the Winter Studio           | cliffhanger               | 0.10L |
 
 Sum: 3.2 L. The Winter Studio zone is `ow:2:-2` (28–30) in the map, so the walk back from the Thaw (`ow:2:2`) to the
 studio for the term boss is long on purpose: Linnet has gone back up north alone, and the player follows her through
@@ -187,11 +187,11 @@ The journal records the handwriting as **"G."**: the first plant of the hand tha
 Short entries; full drafts are in [side-and-exploration.md](side-and-exploration.md#hoarwood) where the zone's side
 chains carry them.
 
-| Id                      | What happens                                                                                                  | Objectives (short)                                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `m5.06.rimewick`        | Rimewick, a frost-white town of charcoal burners. Its reeve wants the wallows cleared before the Old Hog wakes. | `Reach`, `unlock_waystone(ws.rimewick)`, `Kill fam.bristlehog ×20 @rooting` |
-| `m5.07.the_old_hog`     | The Old Hog of Hoarwood, introduced as a co-op fight (`Party{min:1}`, scales with nearby players). It becomes Hoarwood's scheduled world boss ([events.md](events.md#5-world-bosses)). It is the reference's Bristlehog line at its oldest: a boar the size of a barn with the mustard mark the size of a door. | `Kill boss.old_hog_story ×1` (party spawn) |
-| `m5.08.lantern_hollow`  | Pip Marrow, now a trail guide, takes the player through Lantern Hollow at night; escort with Glimmerwisp ambushes. Pip asks to be walked to the Margin one day (sets up the Strider thread). | `requires: world_hour_in(20, 4)`, `Escort npc.pip_guide → area.lantern.far_mouth` |
+| Id                     | What happens                                                                                                                                                                                                                                                                                                    | Objectives (short)                                                                |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `m5.06.rimewick`       | Rimewick, a frost-white town of charcoal burners. Its reeve wants the wallows cleared before the Old Hog wakes.                                                                                                                                                                                                 | `Reach`, `unlock_waystone(ws.rimewick)`, `Kill fam.bristlehog ×20 @rooting`       |
+| `m5.07.the_old_hog`    | The Old Hog of Hoarwood, introduced as a co-op fight (`Party{min:1}`, scales with nearby players). It becomes Hoarwood's scheduled world boss ([events.md](events.md#5-world-bosses)). It is the reference's Bristlehog line at its oldest: a boar the size of a barn with the mustard mark the size of a door. | `Kill boss.old_hog_story ×1` (party spawn)                                        |
+| `m5.08.lantern_hollow` | Pip Marrow, now a trail guide, takes the player through Lantern Hollow at night; escort with Glimmerwisp ambushes. Pip asks to be walked to the Margin one day (sets up the Strider thread).                                                                                                                    | `requires: world_hour_in(20, 4)`, `Escort npc.pip_guide → area.lantern.far_mouth` |
 
 ### m5.09 Bring a Coat
 
@@ -301,19 +301,19 @@ Ysolde, awake, begins to draw the First Draft back over the land, starting in th
 run as a world event ([events.md](events.md#scraper-sweeps)), and Amberwood is shown on the shared map as **sanguine
 creep** (server state set by the season content, never by any one player).
 
-| #   | Id                            | Name                         | Lvl   | Where                        | Type                          | xp    |
-| --- | ----------------------------- | ---------------------------- | ----- | ---------------------------- | ----------------------------- | ----- |
-| 1   | `m6.01.tollbridge`            | Drawn Twice                  | 35    | Tollbridge                   | town intro, talk              | 0.20L |
-| 2   | `m6.02.two_keys`              | Two Keys                     | 35–36 | Tollbridge                   | choice (by Studio creed)      | 0.30L |
-| 3   | `m6.03.the_amber`             | Caught in Amber              | 36–37 | the Amber                    | explore, kill                 | 0.25L |
-| 4   | `m6.04.first_sweep`           | The First Sweep              | 37–38 | Leafmould                    | world event intro             | 0.30L |
-| 5   | `m6.05.studio_split`          | The Studio Split             | 38–40 | by Studio                    | three branches                | 0.50L |
-| 6   | `m6.06.kilnside`              | The Old Fires                | 40–41 | Kilnside                     | town intro                    | 0.20L |
-| 7   | `m6.07.the_bridge`            | Dunstan Holds the Bridge     | 41–42 | the Ashfall                  | personal event; Dunstan scraped | 0.30L |
-| 8   | `m6.08.the_blank_bunk`        | The Blank Bunk               | 42    | the Atelier                  | talk; starts the Empty Bunk   | 0.10L |
-| 9   | `m6.09.atelier_at_night`      | The Atelier at Night         | 43–44 | the Atelier at Night (dungeon) | dungeon; Linnet's choice     | 0.50L |
-| 10  | `m6.10.mother_rasp`           | Mother Rasp                  | 44–45 | the Gallery of Not Him       | dungeon boss                  | 0.80L |
-| 11  | `m6.11.pells_drawer`          | Pell's Drawer                | 45    | Hearthmere stash             | cliffhanger; sets `chapter_3` | 0.05L |
+| #   | Id                       | Name                     | Lvl   | Where                          | Type                            | xp    |
+| --- | ------------------------ | ------------------------ | ----- | ------------------------------ | ------------------------------- | ----- |
+| 1   | `m6.01.tollbridge`       | Drawn Twice              | 35    | Tollbridge                     | town intro, talk                | 0.20L |
+| 2   | `m6.02.two_keys`         | Two Keys                 | 35–36 | Tollbridge                     | choice (by Studio creed)        | 0.30L |
+| 3   | `m6.03.the_amber`        | Caught in Amber          | 36–37 | the Amber                      | explore, kill                   | 0.25L |
+| 4   | `m6.04.first_sweep`      | The First Sweep          | 37–38 | Leafmould                      | world event intro               | 0.30L |
+| 5   | `m6.05.studio_split`     | The Studio Split         | 38–40 | by Studio                      | three branches                  | 0.50L |
+| 6   | `m6.06.kilnside`         | The Old Fires            | 40–41 | Kilnside                       | town intro                      | 0.20L |
+| 7   | `m6.07.the_bridge`       | Dunstan Holds the Bridge | 41–42 | the Ashfall                    | personal event; Dunstan scraped | 0.30L |
+| 8   | `m6.08.the_blank_bunk`   | The Blank Bunk           | 42    | the Atelier                    | talk; starts the Empty Bunk     | 0.10L |
+| 9   | `m6.09.atelier_at_night` | The Atelier at Night     | 43–44 | the Atelier at Night (dungeon) | dungeon; Linnet's choice        | 0.50L |
+| 10  | `m6.10.mother_rasp`      | Mother Rasp              | 44–45 | the Gallery of Not Him         | dungeon boss                    | 0.80L |
+| 11  | `m6.11.pells_drawer`     | Pell's Drawer            | 45    | Hearthmere stash               | cliffhanger; sets `chapter_3`   | 0.05L |
 
 Sum: 3.5 L.
 
@@ -351,7 +351,11 @@ Tollbridge is the same town for everyone.
       objectives: [Talk npc.tollbridge_reeve]
       next: ByChoice([(keep, sepia_way), (share, graphite_way), (rebuild, chalk_way)])
     - id: sepia_way
-      objectives: [Deliver it.house_deed_sealed → npc.pencil_family_hob, Escort npc.sanguine_family_hob → area.tollbridge.scriptorium_lodging]
+      objectives:
+        [
+          Deliver it.house_deed_sealed → npc.pencil_family_hob,
+          Escort npc.sanguine_family_hob → area.tollbridge.scriptorium_lodging,
+        ]
       on_complete: [faction_rep(sepia, +100) if faction_is(sepia), set_flag(f.two_keys_keep)]
     - id: graphite_way
       objectives: [Interact obj.house_second_door, Talk npc.both_families]
@@ -409,11 +413,11 @@ personal fallback spawn runs the Sweep for players who meet it off schedule, so 
 One chain per Studio, three quests each (any Studio can do another's chain later for half rewards and no Studio rep;
 the Studio's own is required). Each shows its Studio's temptation, plainly.
 
-| Studio   | Quests                                                                                                                                                                       | The temptation shown                                                                                                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Studio   | Quests                                                                                                                                                                     | The temptation shown                                                                                                                                                                     |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sepia    | `m6.05.sepia.1` Man the Cinder Wall (Defend 5 waves); `.2` Close the breach (Kill revenant elites ×6); `.3` The order: drive the returned out of the farms behind the wall | Gall's lieutenant orders the farms burnt so the returned have nowhere to come back to. The player may refuse (a `ByChoice`), and Gall, told, backs them: "We protect. We don't do that." |
-| Graphite | `.1` White flag in the Amber (escort Plumb's envoy); `.2` Parley with Corvin (Talk, a personal-phase meeting); `.3` Open the ghost-shop in the Amber                       | Plumb's people let a returned village keep a well that the pencil village downhill needs; downhill goes thirsty while the Loft takes notes. The player can fix it (Collect, Interact). |
-| Chalk    | `.1` Survey the Overdraw (Discover ×6); `.2` The wipe: help wipe a field clean, sanguine and pencil both; `.3` What it costs                                              | Whiting's team wipes the field and shows the player exactly what it costs: the people in it. A child in pencil is wiped with the sanguine. Whiting goes white. "That wasn't the plan." |
+| Graphite | `.1` White flag in the Amber (escort Plumb's envoy); `.2` Parley with Corvin (Talk, a personal-phase meeting); `.3` Open the ghost-shop in the Amber                       | Plumb's people let a returned village keep a well that the pencil village downhill needs; downhill goes thirsty while the Loft takes notes. The player can fix it (Collect, Interact).   |
+| Chalk    | `.1` Survey the Overdraw (Discover ×6); `.2` The wipe: help wipe a field clean, sanguine and pencil both; `.3` What it costs                                               | Whiting's team wipes the field and shows the player exactly what it costs: the people in it. A child in pencil is wiped with the sanguine. Whiting goes white. "That wasn't the plan."   |
 
 All three end in the same place: the Ashfall road, where the Studios' people are pulling back to Kilnside ahead of a
 Sweep.
@@ -437,7 +441,15 @@ too late, every time (the event's script; there is no way to save him in Term 6;
   giver: auto(quest_state(m6.06.kilnside, done) & level_ge(41))
   stages:
     - id: road
-      on_enter: [spawn(grp.dunstan_bridge, area.ashfall.bridge, personal), spawn(grp.sweep_bridge, area.ashfall.bridge_road, personal)]
+      on_enter:
+        [
+          spawn(grp.dunstan_bridge,
+          area.ashfall.bridge,
+          personal),
+          spawn(grp.sweep_bridge,
+          area.ashfall.bridge_road,
+          personal),
+        ]
       objectives: [Kill grp.sweep_bridge ×12 @area.ashfall.bridge_road !]
     - id: too_late
       on_enter: [play_cue(cue.dunstan_scraped), despawn(grp.dunstan_bridge)]
@@ -567,7 +579,14 @@ Unique drop table: **Palette Knife** (dagger, rare unique): "It lifts things. It
       on_enter: [spawn(grp.stash_pell_gone, area.hearthmere.stash, personal)]
       objectives: [Interact obj.stash_note, Interact obj.pells_oldest_drawer]
       mode: InOrder
-      on_complete: [play_cue(cue.pells_drawer), give_item(it.pells_ledger_page), set_flag(chapter_3), set_flag(f.pell_gone), play_cue(cue.act3_world_change)]
+      on_complete:
+        [
+          play_cue(cue.pells_drawer),
+          give_item(it.pells_ledger_page),
+          set_flag(chapter_3),
+          set_flag(f.pell_gone),
+          play_cue(cue.act3_world_change),
+        ]
   rewards: { xp: 0.05L, glint: 200 }
 ```
 

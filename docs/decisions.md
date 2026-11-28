@@ -1,5 +1,18 @@
 # Decisions
 
+## Story: premise A, Pentimento (docs/story)
+
+- **The story is docs, not content rows yet.** `docs/story/saga.md` and `docs/story/quests/` are written as
+  data-ready blocks (ids, kinds, objectives, rewards in P1's vocabulary) with dialogue drafts; porting them into
+  `content/` is later work, and text goes to `content/text/en.json` then.
+- **Zone bands are content.** The story's 7 × 7 world runs 1–99, so `zones.json` should own each zone's level band
+  and `levelAt` stays the generator's default (saga.md "Contract with mmo.md", 1–2).
+- **Proposed: `quest_xp_k` 1.0** (from 0.6), for term bosses, the Gutter and the Master's Piece; the daily budget,
+  not `k`, keeps repeatables small (saga.md, 12).
+- **Schedules in UTC.** P1's `daily` and `weekly` schedules already fix the spec's world-time cron; the event
+  calendar is written in UTC.
+- **Format gaps are listed per file** with a workaround each (Q, G, E, W, D, C, X, M); none blocks porting.
+
 ## MMO phase P1: content format and compiler
 
 - **One serde type set, two forms.** `rb_sim_content` types read JSON (string keys, through the `author` resolver

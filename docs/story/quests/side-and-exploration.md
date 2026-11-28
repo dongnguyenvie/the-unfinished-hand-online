@@ -15,15 +15,15 @@ twelve of something says why twelve.
 
 ## 1. Exploration
 
-| Id                  | Level | Where                                              | What                                                                                                | Reward                                          |
-| ------------------- | ----- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `x.long_walk`       | 10+   | every ring                                         | [The Long Walk](#the-long-walk): fill the Field Term map, ring by ring                              | per ring: 0.3 L, a map frame; all: _Walker_     |
-| `x.waystones`       | 1+    | every zone                                         | unlock every waystone (`unlock_waystone`), 1 per zone, 37 at launch                                 | per 10: a Strong Tea; all: _Wayfarer of Record_ |
-| `x.standing_stones` | 10+   | the Lea, Firstsnow, the Hush, Old Court, the Scree | touch 12 standing stones at night; each shows one line of a First-Draft map                         | the map (a wall cosmetic), 0.2 L                |
-| `x.vistas`          | 5+    | one per zone                                       | stand at a vista (`reach`) and the camera pulls back over the zone; the reference's postcard frames | per vista 0.05 L; all: a sketchbook cosmetic    |
-| `x.ghost_lines`     | 20+   | Act II zones                                       | heat-read 30 ghost-line walls (any class; Emberwrights at twice the speed)                          | a First-Draft alphabet (journal), 0.3 L         |
-| `x.the_two_drafts`  | 45+   | Act III zones                                      | find the 24 places where a First-Draft building stands inside a second-draft one                    | title _Of Both Drafts_                          |
-| `x.lost_kites`      | 12+   | Kitefield, then every ring                         | 20 kites stuck in trees, cliffs and once the Muster's flagpole; each has a child's name on it       | a kite cosmetic that follows the player         |
+| Id                  | Level | Where                                              | What                                                                                                | Reward                                                                            |
+| ------------------- | ----- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `x.long_walk`       | 10+   | every ring                                         | [The Long Walk](#the-long-walk): fill the Field Term map, ring by ring                              | per ring: 0.3 L, a map frame; all four: _Walker_ and the _Crown of the Long Walk_ |
+| `x.waystones`       | 1+    | every zone                                         | unlock every waystone (`unlock_waystone`), 1 per zone, 37 at launch                                 | per 10: a Strong Tea; all: _Wayfarer of Record_                                   |
+| `x.standing_stones` | 10+   | the Lea, Firstsnow, the Hush, Old Court, the Scree | touch 12 standing stones at night; each shows one line of a First-Draft map                         | the map (a wall cosmetic), 0.2 L                                                  |
+| `x.vistas`          | 5+    | one per zone                                       | stand at a vista (`reach`) and the camera pulls back over the zone; the reference's postcard frames | per vista 0.05 L; all: a sketchbook cosmetic                                      |
+| `x.ghost_lines`     | 20+   | Act II zones                                       | heat-read 30 ghost-line walls (any class; Emberwrights at twice the speed)                          | a First-Draft alphabet (journal), 0.3 L                                           |
+| `x.the_two_drafts`  | 45+   | Act III zones                                      | find the 24 places where a First-Draft building stands inside a second-draft one                    | title _Of Both Drafts_                                                            |
+| `x.lost_kites`      | 12+   | Kitefield, then every ring                         | 20 kites stuck in trees, cliffs and once the Muster's flagpole; each has a child's name on it       | a kite cosmetic that follows the player                                           |
 
 ### The Long Walk
 
@@ -66,10 +66,20 @@ cells; the server counts cells visited, gap X1).
           Reach area.studies.walk_cairn,
           Reach area.margin.walk_cairn,
         ]
-  rewards: { xp: 0.30L, title: walker }
+    - id: ring_4
+      requires: level_ge(92) & flag(f.dog_ears_open)
+      objectives:
+        [
+          Reach area.rick.walk_cairn,
+          Reach area.hips.walk_cairn,
+          Reach area.ring_hollow.walk_cairn,
+          Reach area.paperbark.walk_cairn,
+        ]
+  rewards: { xp: 0.30L, title: walker, unique: longwalk }
 ```
 
-The cairns stand in for "90 % of cells" until the server counts cells. Each cairn has a line of Farrow's in it (`talk`
+The last ring is the Dog-Ears, and its reward is the _Crown of the Long Walk_ (`unique.longwalk`, "woven from a
+thread of every country"): the Walk is done when every country has given it a thread. The cairns stand in for "90 % of cells" until the server counts cells. Each cairn has a line of Farrow's in it (`talk`
 to the cairn): "Still bored? Good."
 
 ---
@@ -111,7 +121,7 @@ Each row is one quest; the **bold** chain is the country's side chain. Monsters 
 | ----------------------------- | ----- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `s.shallows.eel_weirs`        | 17    | Sallow Ferry's ferryman | the weirs are full of ink; clear them (`interact` ×5) before Grandmother Blot's hour                                                               |
 | `s.shallows.the_ferry_toll`   | 18    | the ferryman            | escort the ferry (`escort` a raft) through Shellsnap reeds                                                                                         |
-| `s.withy.first_red_name`      | 20    | Proctor Hask            | the Withy Fens open to PK at 20; Hask explains the name colours and the Wash ([pk-and-war.md](pk-and-war.md#6-penance-the-way-back-from-red))                            |
+| `s.withy.first_red_name`      | 20    | Proctor Hask            | the Withy Fens open to PK at 20; Hask explains the name colours and the Wash ([pk-and-war.md](pk-and-war.md#6-penance-the-way-back-from-red))      |
 | **`s.withy.withy_weavers.*`** | 19–22 | Old Osier               | **The Withy Weavers** (3 steps): weave the territory's banner for whichever Studio holds it (a `craft`); the weavers do not care which, and say so |
 
 ### Saltreach (21–25)
