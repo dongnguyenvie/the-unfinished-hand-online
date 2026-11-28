@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, SaveReason, SocialCtl, ZoneEffect, ZoneJoin, ZoneRoom, ZoneRoomConfig,
+    AvatarRecord, EntryPoint, SaveReason, SocialCtl, TransferCtl, ZoneEffect, ZoneJoin, ZoneRoom,
+    ZoneRoomConfig,
 };
 use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind};
 use rb_game_shard::{
@@ -520,4 +521,52 @@ fn a_panic_in_a_social_message_fails_that_room_alone() {
             })
             .unwrap();
     });
+}
+
+#[test]
+fn a_panic_in_a_transfer_answer_fails_the_room_not_the_shard() {
+    let mut r = shard(1024, 4);
+    let outbox = Breaking {
+        on: MsgTag::ZoneTransfer,
+        armed: Arc::new(AtomicBool::new(true)),
+    };
+    r.room(9, owing(), Box::new(outbox));
+    r.ticks(10);
+    // The drain hands the avatar over: its `Handoff` save asks for a transfer token.
+    r.ctl.send(ShardCtl::Drain).unwrap();
+    loop {
+        if let Effect::ZoneSave { ticket, record, .. } = r.next() {
+            r.pool.send(record).unwrap();
+            if ticket.reason == SaveReason::Handoff {
+                break;
+            }
+        }
+    }
+    r.ctl
+        .send(ShardCtl::Transfer {
+            instance: MatchId([9; 16]),
+            msg: TransferCtl::Ready {
+                character_id: [3; 16],
+                epoch: 6,
+                token: [b'a'; 32],
+                zone: [0; 32],
+                zone_len: 0,
+                kind: 0,
+            },
+        })
+        .unwrap();
+    let mut failed = false;
+    loop {
+        match r.next() {
+            Effect::ZoneFailed { instance, .. } => failed = instance == MatchId([9; 16]),
+            Effect::ZoneSave { record, .. } => {
+                let _ = r.pool.try_send(record);
+            }
+            // The draining shard ends once the room is gone.
+            Effect::Stopped { .. } => break,
+            _ => {}
+        }
+    }
+    assert!(failed);
+    r.thread.join().unwrap();
 }
