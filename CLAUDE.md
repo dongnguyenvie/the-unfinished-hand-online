@@ -13,6 +13,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Rooms, shards, sockets, tickets         | `apps/rust-api/crates/game`                                                                      |
 | REST API, matchmaking, auth             | `apps/rust-api/crates/modules`                                                                   |
 | Characters, saves, epoch fencing        | `apps/rust-api/crates/modules/characters`, DTOs in `crates/game/ticket/src/mmo.rs`               |
+| Zone entry, placement, zone rooms       | `apps/rust-api/crates/modules/zones` (`/mmo/enter`), `crates/game/{room,shard,host}/src/zone`    |
 | Worker, tiers, clock, input, net client | `packages/engine`                                                                                |
 | 3D drawing (the only renderer)          | `packages/renderer-three`                                                                        |
 | Boot, camera, HUD, lobby                | `apps/web/src`                                                                                   |

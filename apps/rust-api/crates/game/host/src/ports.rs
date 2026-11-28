@@ -6,6 +6,9 @@ use std::time::Duration;
 use bytes::Bytes;
 use rb_game_room::MatchResult;
 use rb_game_ticket::JoinClaims;
+use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
+use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto};
+use rb_sim_content::ContentDb;
 use rb_sim_netcode::{MatchId, RejectCode};
 
 #[derive(Debug, thiserror::Error)]
@@ -26,6 +29,8 @@ pub struct MatchSpec {
     /// Bit i: slot i is a bot for the whole match (D11).
     pub bots: u8,
     pub created_unix_ms: u64,
+    /// A zone instance (mmo.md §6.4); `None` for a match.
+    pub zone: Option<ZoneSpecDto>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +70,16 @@ pub trait RoomDirectory: Send + Sync {
         room: Option<&OpenRoom>,
         ttl: Duration,
     ) -> Result<(), PortError>;
+    /// Writes `game:zone:<id>` (mmo.md §6.4) with `ttl`; `None` removes it (the room closed).
+    /// A node without zone rooms never calls it.
+    async fn zone_instance(
+        &self,
+        _id: &MatchId,
+        _load: Option<&ZoneInstanceDto>,
+        _ttl: Duration,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
 }
 
 /// At-least-once, idempotent by `match_id`.
@@ -80,6 +95,61 @@ pub trait ReplayStore: Send + Sync {
     async fn finish(&self, match_id: &MatchId) -> Result<(), PortError>;
 }
 
+/// `mmo:char:<id>:<epoch>`, written by the API at `/enter` (mmo.md §4.3).
+#[async_trait::async_trait]
+pub trait CharacterSource: Send + Sync {
+    async fn load(
+        &self,
+        character_id: &[u8; 16],
+        epoch: u64,
+    ) -> Result<Option<CharacterDto>, PortError>;
+}
+
+/// The `characters.save` job (§4.4): at-least-once, fenced by epoch and seq in the worker.
+#[async_trait::async_trait]
+pub trait SaveSink: Send + Sync {
+    async fn save(&self, save: &CharacterSaveDto) -> Result<(), PortError>;
+}
+
+/// `mmo:hand:<id>` (§4.4, M18): the last save of a character that left, read by the next
+/// `/enter` before its job may have run.
+#[async_trait::async_trait]
+pub trait HandoffStore: Send + Sync {
+    async fn put(&self, save: &CharacterSaveDto, ttl: Duration) -> Result<(), PortError>;
+}
+
+/// `mmo:online:<character>` and `mmo:online:acct:<user>` (§4.5), ids as hyphenated uuids.
+#[async_trait::async_trait]
+pub trait Presence: Send + Sync {
+    /// Sets (or refreshes) both keys with `ttl`.
+    async fn online(
+        &self,
+        character_id: &str,
+        user_id: &str,
+        ttl: Duration,
+    ) -> Result<(), PortError>;
+    /// Removes both keys; the account key only while it still names this character.
+    async fn offline(&self, character_id: &str, user_id: &str) -> Result<(), PortError>;
+}
+
+/// `incr mmo:uidblock` (§8.6): one item-uid block per zone room.
+#[async_trait::async_trait]
+pub trait UidBlocks: Send + Sync {
+    async fn take(&self) -> Result<u64, PortError>;
+}
+
+/// What zone rooms need (mmo.md P9). A node without them rejects zone tickets.
+#[derive(Clone)]
+pub struct ZoneProviders {
+    pub characters: Arc<dyn CharacterSource>,
+    pub saves: Arc<dyn SaveSink>,
+    pub handoff: Arc<dyn HandoffStore>,
+    pub presence: Arc<dyn Presence>,
+    pub uids: Arc<dyn UidBlocks>,
+    /// Loaded once at start (`GAME_CONTENT_PATH`, §6.3).
+    pub content: &'static ContentDb,
+}
+
 #[derive(Clone)]
 pub struct Providers {
     pub verifier: Arc<dyn JoinVerifier>,
@@ -87,4 +157,5 @@ pub struct Providers {
     pub results: Arc<dyn MatchResultSink>,
     pub replays: Arc<dyn ReplayStore>,
     pub unix_ms: Arc<dyn Fn() -> u64 + Send + Sync>,
+    pub zones: Option<ZoneProviders>,
 }

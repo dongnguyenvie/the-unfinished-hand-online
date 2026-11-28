@@ -77,6 +77,7 @@ fn ticket(ctx: &RunContext, seat: Seat) -> Vec<u8> {
         user_id,
         slot: seat.slot,
         exp_unix_ms: now_ms + TICKET_EXPIRY_MS,
+        zone: None,
     };
     let nonce = ctx.run_id
         ^ (u64::from(seat.generation) << 40)

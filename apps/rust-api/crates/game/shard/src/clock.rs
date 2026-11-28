@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError};
 
@@ -6,11 +6,26 @@ use crossbeam_channel::{Receiver, RecvTimeoutError};
 #[derive(Clone, Copy, Debug)]
 pub struct TickClock {
     epoch: Instant,
+    /// The wall clock at `epoch` (ms since the Unix epoch): zone rooms stamp saves with it.
+    unix_at_epoch_ms: u64,
 }
 
 impl TickClock {
     pub fn new(epoch: Instant) -> Self {
-        Self { epoch }
+        let since = epoch.elapsed();
+        let unix_now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        Self {
+            epoch,
+            unix_at_epoch_ms: unix_now.saturating_sub(since.as_millis() as u64),
+        }
+    }
+
+    /// Wall-clock ms, derived from the monotonic clock (no syscall beyond `now_us`).
+    #[inline]
+    pub fn unix_ms(&self) -> u64 {
+        self.unix_at_epoch_ms + self.now_us() / 1000
     }
 
     #[inline]

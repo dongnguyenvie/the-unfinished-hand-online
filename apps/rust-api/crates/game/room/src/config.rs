@@ -1,16 +1,27 @@
 use rb_sim_netcode::{MatchId, NetMode};
 use rb_sim_world::WorldConfig;
 
+/// Which room a mode runs in (mmo.md M1, §6.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomKind {
+    /// [`crate::Room`]: an arena match on the 8-player `World`.
+    Match,
+    /// [`crate::zone::ZoneRoom`]: a zone instance on `ZoneWorld`; its world comes from
+    /// `rb_sim_netcode::online_zone`.
+    Zone,
+}
+
 /// A game mode (the table lives in `rb_game_app::modes`).
 #[derive(Clone, Copy, Debug)]
 pub struct ModeSpec {
     pub id: u16,
     pub name: &'static str,
+    pub kind: RoomKind,
     pub net: NetMode,
     /// `deco_count 0`, `bot_mask 0`, `connected_mask 0` (D11); the seed and the bots are per
-    /// match (`RoomConfig`).
+    /// match (`RoomConfig`). A zone mode uses only its `tick_hz`.
     pub world: WorldConfig,
-    /// ≤ 8.
+    /// ≤ 8 in a match; the hard cap of a zone room (≤ 128).
     pub slots: u8,
     /// Match length in ticks.
     pub match_ticks: u32,

@@ -14,6 +14,7 @@ mod outbox;
 mod ports;
 mod router;
 mod state;
+mod zone;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -22,19 +23,26 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::time::{Duration, Instant};
 
 use rb_game_net::{NetError, SessionConfig, WsConfig, WsListener};
+use rb_game_room::zone::AvatarRecord;
 use rb_game_room::{ModeSpec, RoomDefaults};
-use rb_game_shard::{MetricsPipe, ShardConfig, ShardCtl, ShardMetrics, TickClock, spawn_shard};
+use rb_game_shard::{
+    MetricsPipe, SAVE_POOL, SavePipe, ShardConfig, ShardCtl, ShardMetrics, TickClock, spawn_shard,
+};
 
 pub use admission::HostAdmission;
 pub use drain::Draining;
 pub use metrics::HostMetrics;
 pub use outbox::TokioOutbox;
 pub use ports::{
-    JoinVerifier, MatchResultSink, MatchSpec, OpenRoom, PortError, Providers, ReplayStore,
-    RoomDirectory, ServerStatus,
+    CharacterSource, HandoffStore, JoinVerifier, MatchResultSink, MatchSpec, OpenRoom, PortError,
+    Presence, Providers, ReplayStore, RoomDirectory, SaveSink, ServerStatus, UidBlocks,
+    ZoneProviders,
 };
 
 use crate::state::{HostState, ShardRef};
+
+/// How long the shutdown waits for zone saves still being queued.
+const SAVE_FLUSH: Duration = Duration::from_secs(10);
 
 /// Effect queue depth shared by all shards.
 const EFFECT_QUEUE: usize = 4096;
@@ -87,6 +95,19 @@ pub async fn run(
     let clock = TickClock::new(epoch);
     let n = cfg.shards.len();
 
+    // The save pool (mmo.md §4.4): records go to the shards empty and come back after the job
+    // is queued. Allocated here, once.
+    let save_pool = match &p.zones {
+        Some(_) => {
+            let (tx, rx) = crossbeam_channel::bounded::<Box<AvatarRecord>>(SAVE_POOL);
+            for _ in 0..SAVE_POOL {
+                let _ = tx.try_send(Box::new(zone::empty_record()));
+            }
+            Some((tx, rx))
+        }
+        None => None,
+    };
+
     // Shards and their queues.
     let (effects_tx, effects_rx) = crossbeam_channel::bounded(EFFECT_QUEUE);
     let (full_tx, full_rx) = crossbeam_channel::bounded::<Box<ShardMetrics>>(n * 2);
@@ -95,6 +116,9 @@ pub async fn run(
     let mut threads = Vec::with_capacity(n);
     for (i, mut sc) in cfg.shards.into_iter().enumerate() {
         sc.index = i as u16;
+        if let Some((_, rx)) = &save_pool {
+            sc.saves = Some(SavePipe { empty: rx.clone() });
+        }
         let max_rooms = u32::from(sc.max_rooms);
         // One spare set per shard waits in its `empty` queue.
         let (empty_tx, empty_rx) = crossbeam_channel::bounded::<Box<ShardMetrics>>(2);
@@ -137,6 +161,8 @@ pub async fn run(
         side: rt.side.clone(),
         directory_ok: AtomicBool::new(false),
         open_rooms,
+        zones: zone::ZoneBook::default(),
+        save_pool: save_pool.map(|(tx, _)| tx),
     });
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
 
@@ -184,6 +210,7 @@ pub async fn run(
 
     // Drain.
     host.draining.set();
+    host.zones.drain();
     heartbeat::beat_once(&host).await;
     for s in &host.shards {
         let _ = s.ctl.try_send(ShardCtl::Drain);
@@ -215,6 +242,17 @@ pub async fn run(
     }
     let _ = pump.await;
     let _ = tokio::time::timeout(Duration::from_secs(5), dispatcher).await;
+    // The `Drain` saves are spawned tasks: they must reach the queue before the runtime stops.
+    let until = Instant::now() + SAVE_FLUSH;
+    while host.zones.saves_in_flight() > 0 && Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    if host.zones.saves_in_flight() > 0 {
+        tracing::error!(
+            left = host.zones.saves_in_flight(),
+            "zone saves lost at shutdown"
+        );
+    }
     tracing::info!("game node stopped");
     Ok(())
 }

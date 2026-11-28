@@ -1,0 +1,142 @@
+//! Zone ports over the shared cache and queue (mmo.md §4.3–§4.5): `mmo:char:<id>:<epoch>`
+//! (written by the API at `/enter`), `mmo:hand:<id>`, `mmo:online:*`, `incr mmo:uidblock` and
+//! the `characters.save` job (run by `bins/worker`).
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink, UidBlocks};
+use rb_game_ticket::mmo::{
+    CharacterDto, CharacterSaveDto, SAVE_JOB, UID_BLOCK_KEY, UID_BLOCK_MAX, char_key, hand_key,
+    online_account_key, online_key,
+};
+use rb_infra_cache::Cache;
+use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};
+
+use super::redis_directory::id_str;
+
+fn down(e: impl std::fmt::Display) -> PortError {
+    PortError::Unavailable(e.to_string())
+}
+
+fn bad(e: impl std::fmt::Display) -> PortError {
+    PortError::BadData(e.to_string())
+}
+
+/// `mmo:char:<id>:<epoch>`.
+pub struct CacheCharacters(pub Arc<dyn Cache>);
+
+#[async_trait::async_trait]
+impl CharacterSource for CacheCharacters {
+    async fn load(
+        &self,
+        character_id: &[u8; 16],
+        epoch: u64,
+    ) -> Result<Option<CharacterDto>, PortError> {
+        let raw = self
+            .0
+            .get(&char_key(&id_str(character_id), epoch))
+            .await
+            .map_err(down)?;
+        let Some(raw) = raw else { return Ok(None) };
+        let c: CharacterDto = serde_json::from_slice(&raw).map_err(bad)?;
+        if c.lease_epoch != epoch {
+            return Err(bad(format!(
+                "mmo:char epoch {} under key epoch {epoch}",
+                c.lease_epoch
+            )));
+        }
+        Ok(Some(c))
+    }
+}
+
+/// `mmo:hand:<id>`: the last save of a leaving character, applied by the next `/enter` (M18).
+pub struct CacheHandoff(pub Arc<dyn Cache>);
+
+#[async_trait::async_trait]
+impl HandoffStore for CacheHandoff {
+    async fn put(&self, save: &CharacterSaveDto, ttl: Duration) -> Result<(), PortError> {
+        let json = serde_json::to_vec(save).map_err(bad)?;
+        self.0
+            .set(&hand_key(&save.character_id), &json, ttl)
+            .await
+            .map_err(down)
+    }
+}
+
+/// `mmo:online:<character>` = this node's server id, `mmo:online:acct:<user>` = the character.
+pub struct CachePresence {
+    pub cache: Arc<dyn Cache>,
+    pub server_id: String,
+}
+
+#[async_trait::async_trait]
+impl Presence for CachePresence {
+    async fn online(
+        &self,
+        character_id: &str,
+        user_id: &str,
+        ttl: Duration,
+    ) -> Result<(), PortError> {
+        self.cache
+            .set(&online_key(character_id), self.server_id.as_bytes(), ttl)
+            .await
+            .map_err(down)?;
+        self.cache
+            .set(&online_account_key(user_id), character_id.as_bytes(), ttl)
+            .await
+            .map_err(down)
+    }
+
+    async fn offline(&self, character_id: &str, user_id: &str) -> Result<(), PortError> {
+        let key = online_key(character_id);
+        // Only this node's claim: after a transfer the next node owns the key.
+        let mine = self.cache.get(&key).await.map_err(down)?;
+        if mine.as_deref() == Some(self.server_id.as_bytes()) {
+            self.cache.delete(&[&key]).await.map_err(down)?;
+        }
+        let acct = online_account_key(user_id);
+        let named = self.cache.get(&acct).await.map_err(down)?;
+        if named.as_deref() == Some(character_id.as_bytes()) && mine.is_some() {
+            self.cache.delete(&[&acct]).await.map_err(down)?;
+        }
+        Ok(())
+    }
+}
+
+/// One `incr mmo:uidblock` per zone room (§8.6).
+pub struct CacheUidBlocks(pub Arc<dyn Cache>);
+
+#[async_trait::async_trait]
+impl UidBlocks for CacheUidBlocks {
+    async fn take(&self) -> Result<u64, PortError> {
+        let b = self
+            .0
+            .incr(UID_BLOCK_KEY, Duration::ZERO)
+            .await
+            .map_err(down)?;
+        let b = u64::try_from(b).map_err(bad)?;
+        if b == 0 || b > UID_BLOCK_MAX {
+            return Err(bad("mmo:uidblock is out of blocks"));
+        }
+        Ok(b)
+    }
+}
+
+/// `characters.save` on the shared queue. The dedupe id makes a retried enqueue a no-op.
+pub struct QueueSaves(pub Arc<dyn Queue>);
+
+#[async_trait::async_trait]
+impl SaveSink for QueueSaves {
+    async fn save(&self, save: &CharacterSaveDto) -> Result<(), PortError> {
+        let id = format!(
+            "{SAVE_JOB}:{}:{}:{}",
+            save.character_id, save.epoch, save.seq
+        );
+        self.0
+            .enqueue_json(SAVE_JOB, save, EnqueueOptions::new().dedupe_id(id))
+            .await
+            .map(|_| ())
+            .map_err(down)
+    }
+}

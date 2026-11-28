@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use bytes::Bytes;
 use rb_game_room::{
     JoinRequest, ModeSpec, Outbox, OutboxError, PublishReport, Room, RoomConfig, RoomDefaults,
-    RoomEffect, SessionId, StepReport,
+    RoomEffect, RoomKind, SessionId, StepReport,
 };
 use rb_sim_netcode::client::{ClientConfig, ClientSession};
 use rb_sim_netcode::{
@@ -34,6 +34,7 @@ const fn world(tick_hz: u32) -> WorldConfig {
 pub static ARENA8: ModeSpec = ModeSpec {
     id: 1,
     name: "arena8",
+    kind: RoomKind::Match,
     net: NetMode::Relay,
     world: world(60),
     slots: 8,
@@ -45,6 +46,7 @@ pub static ARENA8: ModeSpec = ModeSpec {
 pub static SYNC8: ModeSpec = ModeSpec {
     id: 3,
     name: "arena8-sync",
+    kind: RoomKind::Match,
     net: NetMode::StateSync,
     world: world(30),
     slots: 8,
@@ -62,6 +64,7 @@ pub static SHORT_SYNC: ModeSpec = ModeSpec {
 pub static OPEN: ModeSpec = ModeSpec {
     id: 4,
     name: "open",
+    kind: RoomKind::Match,
     match_ticks: 60 * 60 * 30,
     open: true,
     ..ARENA8

@@ -103,6 +103,7 @@ impl UseCases {
                 roster: Vec::new(),
                 bots: m.bot_mask(0),
                 created_unix_ms: now.timestamp_millis().max(0) as u64,
+                zone: None,
             })
             .await?;
         // A fresh match: the claim is ours.

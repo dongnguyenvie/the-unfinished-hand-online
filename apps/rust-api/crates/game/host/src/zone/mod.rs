@@ -1,0 +1,279 @@
+//! Zone rooms on the host (mmo.md §4.3–§4.5, §6.3): admission with a loaded character, the
+//! save path out of the pool, presence and the `game:zone:<id>` heartbeat.
+
+mod admit;
+mod build;
+mod convert;
+mod effects;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use rb_game_ticket::directory::{SERVER_TTL_S, ZoneInstanceDto};
+use rb_game_ticket::mmo::{CharacterDto, ONLINE_REFRESH_S, ONLINE_TTL_S};
+use rb_sim_netcode::MatchId;
+
+pub(crate) use self::effects::handle;
+use crate::state::HostState;
+
+/// Zone instances per shard thread (mmo.md §0: 4 × (sim + encode) < 50 ms).
+pub(crate) const ZONES_PER_SHARD: u32 = 4;
+
+/// A character and lease the node loaded: the base every save of it is merged on.
+struct Loaded {
+    dto: Arc<CharacterDto>,
+    instance: MatchId,
+    online: bool,
+}
+
+/// A zone room this node runs.
+struct Instance {
+    shard: u16,
+    zone_key: String,
+    players: u32,
+    capacity: u32,
+    closing: bool,
+}
+
+/// Character and instance bookkeeping of the side runtime (never touched by a shard).
+#[derive(Default)]
+pub(crate) struct ZoneBook {
+    chars: Mutex<HashMap<([u8; 16], u64), Loaded>>,
+    instances: Mutex<HashMap<MatchId, Instance>>,
+    /// Saves spawned and not yet queued: the node waits for them before it stops.
+    saves_in_flight: AtomicU32,
+}
+
+type Ids = (String, String);
+
+impl ZoneBook {
+    fn chars(&self) -> std::sync::MutexGuard<'_, HashMap<([u8; 16], u64), Loaded>> {
+        self.chars.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn instances(&self) -> std::sync::MutexGuard<'_, HashMap<MatchId, Instance>> {
+        self.instances
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn loaded(&self, key: ([u8; 16], u64), dto: Arc<CharacterDto>, instance: MatchId) {
+        let mut chars = self.chars();
+        // A reconnect with the same lease keeps the entry (and its online flag).
+        chars.entry(key).or_insert(Loaded {
+            dto,
+            instance,
+            online: false,
+        });
+    }
+
+    fn base(&self, key: &([u8; 16], u64)) -> Option<Arc<CharacterDto>> {
+        self.chars().get(key).map(|l| l.dto.clone())
+    }
+
+    /// Marks the character online; its ids for the presence keys.
+    fn entered(&self, key: &([u8; 16], u64)) -> Option<Ids> {
+        let mut chars = self.chars();
+        let l = chars.get_mut(key)?;
+        let first = !l.online;
+        l.online = true;
+        let ids = (l.dto.character_id.clone(), l.dto.user_id.clone());
+        let instance = l.instance;
+        drop(chars);
+        if first && let Some(inst) = self.instances().get_mut(&instance) {
+            inst.players += 1;
+        }
+        Some(ids)
+    }
+
+    /// Forgets a lease. The ids to clear from presence, when no other lease of the character
+    /// is loaded here.
+    fn left(&self, key: &([u8; 16], u64)) -> Option<Ids> {
+        let mut chars = self.chars();
+        let l = chars.remove(key)?;
+        let other = chars.keys().any(|(c, _)| *c == key.0);
+        drop(chars);
+        if l.online
+            && let Some(inst) = self.instances().get_mut(&l.instance)
+        {
+            inst.players = inst.players.saturating_sub(1);
+        }
+        (!other && l.online).then(|| (l.dto.character_id.clone(), l.dto.user_id.clone()))
+    }
+
+    /// A join that never reached the world: forget the lease unless it is live.
+    fn join_failed(&self, key: &([u8; 16], u64)) {
+        let mut chars = self.chars();
+        if chars.get(key).is_some_and(|l| !l.online) {
+            chars.remove(key);
+        }
+    }
+
+    fn opened(&self, id: MatchId, shard: u16, zone_key: String, capacity: u32) {
+        self.instances().insert(
+            id,
+            Instance {
+                shard,
+                zone_key,
+                players: 0,
+                capacity,
+                closing: false,
+            },
+        );
+    }
+
+    /// The room is gone: every lease loaded for it, for presence.
+    fn closed(&self, id: MatchId) -> Vec<Ids> {
+        self.instances().remove(&id);
+        let mut out = Vec::new();
+        self.chars().retain(|_, l| {
+            if l.instance != id {
+                return true;
+            }
+            if l.online {
+                out.push((l.dto.character_id.clone(), l.dto.user_id.clone()));
+            }
+            false
+        });
+        out
+    }
+
+    fn zone_key(&self, id: MatchId) -> Option<String> {
+        self.instances().get(&id).map(|i| i.zone_key.clone())
+    }
+
+    pub(crate) fn zones_on(&self, shard: u16) -> u32 {
+        self.instances()
+            .values()
+            .filter(|i| i.shard == shard)
+            .count() as u32
+    }
+
+    pub(crate) fn save_started(&self) {
+        self.saves_in_flight.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub(crate) fn save_done(&self) {
+        self.saves_in_flight.fetch_sub(1, Ordering::AcqRel);
+    }
+
+    /// Saves spawned and not yet queued (the shutdown waits for 0).
+    pub(crate) fn saves_in_flight(&self) -> u32 {
+        self.saves_in_flight.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn drain(&self) {
+        for i in self.instances().values_mut() {
+            i.closing = true;
+        }
+    }
+
+    fn online(&self) -> Vec<Ids> {
+        self.chars()
+            .values()
+            .filter(|l| l.online)
+            .map(|l| (l.dto.character_id.clone(), l.dto.user_id.clone()))
+            .collect()
+    }
+}
+
+/// Soft cap: two thirds of the hard cap (80 of 120, §0).
+const fn soft_cap(capacity: u32) -> u32 {
+    let s = capacity * 2 / 3;
+    if s == 0 { 1 } else { s }
+}
+
+/// `game:zone:<id>` for every zone room, and every [`ONLINE_REFRESH_S`] the presence keys.
+pub(crate) async fn beat(h: &HostState, beat: u64) {
+    let Some(z) = h.providers.zones.as_ref() else {
+        return;
+    };
+    let now = (h.providers.unix_ms)();
+    let draining = h.draining.get();
+    let loads: Vec<(MatchId, ZoneInstanceDto)> = h
+        .zones
+        .instances()
+        .iter()
+        .map(|(id, i)| {
+            let load = ZoneInstanceDto {
+                players: i.players,
+                capacity: i.capacity,
+                soft_cap: soft_cap(i.capacity),
+                accepting: !i.closing && !draining,
+                step_p99_us: h.metrics.zone_step_p99(i.shard),
+                updated_unix_ms: now,
+            };
+            (*id, load)
+        })
+        .collect();
+    let ttl = Duration::from_secs(SERVER_TTL_S);
+    for (id, load) in &loads {
+        if let Err(e) = h
+            .providers
+            .directory
+            .zone_instance(id, Some(load), ttl)
+            .await
+        {
+            tracing::warn!(error = %e, "zone heartbeat failed");
+        }
+    }
+    let every = (ONLINE_REFRESH_S / rb_game_ticket::directory::HEARTBEAT_S).max(1);
+    if beat.is_multiple_of(every) {
+        let ttl = Duration::from_secs(ONLINE_TTL_S);
+        for (c, u) in h.zones.online() {
+            if let Err(e) = z.presence.online(&c, &u, ttl).await {
+                tracing::warn!(error = %e, "presence refresh failed");
+            }
+        }
+    }
+}
+
+/// A blank record for the save pool; `ZoneRoom::write_save` overwrites every field.
+pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
+    use rb_sim_world::rpg::build::CharacterSheet;
+    use rb_sim_world::rpg::inventory::Inventory;
+    use rb_sim_world::rpg::stats::Attributes;
+    use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation};
+    rb_game_room::zone::AvatarRecord {
+        character_id: [0; 16],
+        user_id: [0; 16],
+        epoch: 0,
+        sheet: CharacterSheet {
+            class_id: rb_sim_content::ids::ClassId(0),
+            level: 1,
+            bonus_points: 0,
+            stat_points: 0,
+            attributes: Attributes::default(),
+            tree: TreeAllocation::new(),
+            bar: [None; BAR_SIZE],
+            inventory: Inventory::new(),
+            boon: None,
+        },
+        xp: 0,
+        x: 0.0,
+        z: 0.0,
+        hp: 0.0,
+        resource: 0.0,
+        played_s: 0,
+        kills: 0,
+        deaths: 0,
+        party: 0,
+        potions: 0,
+        potion_tier: 0,
+        gold: 0,
+        stock_key: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::soft_cap;
+
+    #[test]
+    fn soft_cap_is_two_thirds() {
+        assert_eq!(soft_cap(120), 80);
+        assert_eq!(soft_cap(1), 1);
+    }
+}

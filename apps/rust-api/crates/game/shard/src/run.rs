@@ -1,18 +1,22 @@
 //! The shard loop (§5.4). Allocation-free after `Shard::new` (D1): rooms live in a `Vec` with
-//! `max_rooms` capacity, effects that could not be sent wait in a fixed retry array.
+//! `max_rooms` capacity, effects that could not be sent wait in a fixed retry array. Match rooms
+//! and zone rooms share the loop through `RoomSlot` (mmo.md M1).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender, TrySendError};
-use rb_game_room::{Room, RoomJoinError, RoomStatus};
+use rb_game_room::RoomJoinError;
+use rb_game_room::zone::{AvatarRecord, Retired, ZoneEffect, ZoneJoinError, ZoneRoom};
 
-use crate::ShardConfig;
 use crate::clock::{TickClock, sleep_until};
 use crate::ctl::ShardCtl;
 use crate::effect::Effect;
 use crate::metrics::{MetricsPipe, ShardMetrics};
+use crate::slot::RoomSlot;
+use crate::{SavePipe, ShardConfig};
 
 const RETRY: usize = 64;
 /// A busy-ratio sample per window.
@@ -22,15 +26,91 @@ const IDLE_WAKE_US: u64 = 50_000;
 /// How long a shutdown waits for a full effect queue before giving up on an effect.
 const SHUTDOWN_WAIT_US: u64 = 2_000_000;
 
+/// The effect queue and its retry array.
+struct Out {
+    effects: Sender<Effect>,
+    retry: [Option<Effect>; RETRY],
+}
+
+impl Out {
+    /// `try_send`, or park in the retry array.
+    fn send(&mut self, e: Effect) {
+        let e = match self.effects.try_send(e) {
+            Ok(()) => return,
+            Err(TrySendError::Full(e) | TrySendError::Disconnected(e)) => e,
+        };
+        if let Some(slot) = self.retry.iter_mut().find(|s| s.is_none()) {
+            *slot = Some(e);
+        }
+        // Retry array full: the side runtime is stuck; the effect is dropped here (counted as a
+        // panic-class problem by the host's queue-depth alarm).
+    }
+
+    fn flush_retry(&mut self) {
+        for slot in &mut self.retry {
+            if let Some(e) = slot.take() {
+                match self.effects.try_send(e) {
+                    Ok(()) => {}
+                    Err(TrySendError::Full(e) | TrySendError::Disconnected(e)) => {
+                        *slot = Some(e);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The exit path may wait (bounded) for the side runtime.
+    fn send_blocking(&self, e: Effect) {
+        let _ = self
+            .effects
+            .send_timeout(e, Duration::from_micros(SHUTDOWN_WAIT_US));
+    }
+
+    /// A zone room's retired sessions and records.
+    fn zone_retired(&mut self, z: &mut ZoneRoom) {
+        while let Some(r) = z.retired() {
+            self.send(match r {
+                Retired::Session(parts) => Effect::DropSession(parts),
+                Retired::Record(rec) => Effect::DropRecord(rec),
+            });
+        }
+    }
+}
+
+/// The shard's side of the save pool: one record held back when the queue was full.
+struct Saves {
+    pipe: Option<SavePipe>,
+    spare: Option<Box<AvatarRecord>>,
+}
+
+impl Saves {
+    fn take(&mut self) -> Option<Box<AvatarRecord>> {
+        self.spare
+            .take()
+            .or_else(|| self.pipe.as_ref().and_then(|p| p.empty.try_recv().ok()))
+    }
+
+    fn take_blocking(&mut self) -> Option<Box<AvatarRecord>> {
+        self.spare.take().or_else(|| {
+            self.pipe.as_ref().and_then(|p| {
+                p.empty
+                    .recv_timeout(Duration::from_micros(SHUTDOWN_WAIT_US))
+                    .ok()
+            })
+        })
+    }
+}
+
 pub(crate) struct Shard {
     cfg: ShardConfig,
     clock: TickClock,
     ctl: Receiver<ShardCtl>,
-    effects: Sender<Effect>,
+    out: Out,
+    saves: Saves,
     pipe: MetricsPipe,
     rooms_gauge: Arc<AtomicU32>,
-    rooms: Vec<Box<Room>>,
-    retry: [Option<Effect>; RETRY],
+    rooms: Vec<RoomSlot>,
     metrics: Box<ShardMetrics>,
     spare: Option<Box<ShardMetrics>>,
     draining: bool,
@@ -39,7 +119,7 @@ pub(crate) struct Shard {
 
 impl Shard {
     pub fn new(
-        cfg: ShardConfig,
+        mut cfg: ShardConfig,
         clock: TickClock,
         ctl: Receiver<ShardCtl>,
         effects: Sender<Effect>,
@@ -48,13 +128,20 @@ impl Shard {
     ) -> Self {
         let max = usize::from(cfg.max_rooms.max(1));
         let metrics = Box::new(ShardMetrics::new(cfg.index));
+        let saves = Saves {
+            pipe: cfg.saves.take(),
+            spare: None,
+        };
         Self {
             rooms: Vec::with_capacity(max),
-            retry: core::array::from_fn(|_| None),
+            out: Out {
+                effects,
+                retry: core::array::from_fn(|_| None),
+            },
+            saves,
             cfg,
             clock,
             ctl,
-            effects,
             pipe,
             rooms_gauge,
             metrics,
@@ -76,7 +163,7 @@ impl Shard {
             if self.control() {
                 break;
             }
-            self.flush_retry();
+            self.out.flush_retry();
             self.run_rooms();
             if self.draining && self.rooms.is_empty() {
                 break;
@@ -105,7 +192,14 @@ impl Shard {
         self.shutdown_rooms();
         self.swap_metrics();
         let shard = self.cfg.index;
-        self.send_blocking(Effect::Stopped { shard });
+        self.out.send_blocking(Effect::Stopped { shard });
+    }
+
+    fn zone_mut(&mut self, instance: rb_sim_netcode::MatchId) -> Option<&mut ZoneRoom> {
+        self.rooms.iter_mut().find_map(|r| match r {
+            RoomSlot::Zone(z) if z.instance_id() == instance => Some(&mut **z),
+            _ => None,
+        })
     }
 
     /// Handles up to `ctl_batch` messages. True on `Shutdown`.
@@ -119,29 +213,40 @@ impl Shard {
                 },
             };
             match m {
-                ShardCtl::Adopt(room) => self.adopt(room),
+                ShardCtl::Adopt(room) => self.adopt(RoomSlot::Match(room)),
+                ShardCtl::AdoptZone(room) => self.adopt(RoomSlot::Zone(room)),
                 ShardCtl::Join { match_id, req } => {
-                    match self.rooms.iter_mut().find(|r| r.match_id() == match_id) {
-                        Some(room) => {
-                            if let Err((why, req)) = room.join(req) {
-                                let session = req.session;
-                                self.send(Effect::JoinFailed {
-                                    match_id,
-                                    session,
-                                    why,
-                                    req,
-                                });
-                            }
-                        }
-                        None => {
-                            let session = req.session;
-                            self.send(Effect::JoinFailed {
-                                match_id,
-                                session,
-                                why: RoomJoinError::Closed,
-                                req,
-                            });
-                        }
+                    let room = self.rooms.iter_mut().find_map(|r| match r {
+                        RoomSlot::Match(m) if m.match_id() == match_id => Some(m),
+                        _ => None,
+                    });
+                    let failed = match room {
+                        Some(room) => room.join(req).err(),
+                        None => Some((RoomJoinError::Closed, req)),
+                    };
+                    if let Some((why, req)) = failed {
+                        let session = req.session;
+                        self.out.send(Effect::JoinFailed {
+                            match_id,
+                            session,
+                            why,
+                            req,
+                        });
+                    }
+                }
+                ShardCtl::JoinZone { instance, join } => {
+                    let failed = match self.zone_mut(instance) {
+                        Some(z) => z.join(join).err(),
+                        None => Some((ZoneJoinError::Closed, join)),
+                    };
+                    if let Some((why, join)) = failed {
+                        let session = join.session;
+                        self.out.send(Effect::ZoneJoinFailed {
+                            instance,
+                            session,
+                            why,
+                            join,
+                        });
                     }
                 }
                 ShardCtl::Leave {
@@ -149,8 +254,22 @@ impl Shard {
                     slot,
                     session,
                 } => {
-                    if let Some(room) = self.rooms.iter_mut().find(|r| r.match_id() == match_id) {
-                        room.leave(slot, session);
+                    for r in self.rooms.iter_mut() {
+                        if let RoomSlot::Match(room) = r
+                            && room.match_id() == match_id
+                        {
+                            room.leave(slot, session);
+                        }
+                    }
+                }
+                ShardCtl::LeaveZone { instance, session } => {
+                    if let Some(z) = self.zone_mut(instance) {
+                        z.leave(session);
+                    }
+                }
+                ShardCtl::Social { instance, msg } => {
+                    if let Some(z) = self.zone_mut(instance) {
+                        z.social(&msg);
                     }
                 }
                 ShardCtl::Drain => self.draining = true,
@@ -160,16 +279,27 @@ impl Shard {
         false
     }
 
-    fn adopt(&mut self, room: Box<Room>) {
+    fn adopt(&mut self, room: RoomSlot) {
         let shard = self.cfg.index;
         if self.draining || self.rooms.len() >= self.rooms.capacity() {
-            self.send(Effect::RoomClosed { shard, room });
+            self.out.send(closed(shard, room));
             return;
         }
-        let match_id = room.match_id();
+        let id = room.id();
+        let started = if room.is_zone() {
+            Effect::ZoneStarted {
+                shard,
+                instance: id,
+            }
+        } else {
+            Effect::RoomStarted {
+                shard,
+                match_id: id,
+            }
+        };
         self.rooms.push(room);
         self.rooms_gauge.fetch_add(1, Ordering::Relaxed);
-        self.send(Effect::RoomStarted { shard, match_id });
+        self.out.send(started);
     }
 
     fn run_rooms(&mut self) {
@@ -177,6 +307,7 @@ impl Shard {
         let mut i = 0;
         'rooms: while i < self.rooms.len() {
             let now = self.clock.now_us();
+            let unix_ms = self.clock.unix_ms();
             let mut n = 0;
             while n < self.cfg.max_catch_up && self.rooms[i].next_deadline_us() <= now {
                 n += 1;
@@ -184,7 +315,7 @@ impl Shard {
                 ShardMetrics::rec(&mut self.metrics.lateness_us, now - deadline);
                 let room = &mut self.rooms[i];
                 let a = self.clock.now_us();
-                let step = catch_unwind(AssertUnwindSafe(|| room.step(now)));
+                let step = catch_unwind(AssertUnwindSafe(|| room.step(now, unix_ms)));
                 let b = self.clock.now_us();
                 let publish = match step {
                     Ok(s) => catch_unwind(AssertUnwindSafe(|| room.publish())).map(|p| (s, p)),
@@ -193,8 +324,14 @@ impl Shard {
                 let c = self.clock.now_us();
                 match publish {
                     Ok((s, p)) => {
+                        let zone = self.rooms[i].is_zone();
                         let m = &mut *self.metrics;
-                        ShardMetrics::rec(&mut m.step_us, b - a);
+                        let h = if zone {
+                            &mut m.zone_step_us
+                        } else {
+                            &mut m.step_us
+                        };
+                        ShardMetrics::rec(h, b - a);
                         ShardMetrics::rec(&mut m.publish_us, c - b);
                         m.c.ticks += 1;
                         m.c.input_late += u64::from(s.inputs_late);
@@ -208,21 +345,9 @@ impl Shard {
                     }
                     Err(panic) => {
                         self.metrics.c.panics += 1;
-                        let mut room = self.rooms.swap_remove(i);
+                        let room = self.rooms.swap_remove(i);
                         self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
-                        // Endpoints held by the failed room go back to the side runtime too.
-                        while let Some(parts) = room.retired() {
-                            self.send(Effect::DropSession(parts));
-                        }
-                        let match_id = room.match_id();
-                        let tick = room.tick();
-                        self.send(Effect::RoomFailed {
-                            shard,
-                            match_id,
-                            tick,
-                            room,
-                            panic,
-                        });
+                        self.failed(shard, room, panic);
                         continue 'rooms;
                     }
                 }
@@ -236,65 +361,79 @@ impl Shard {
                 self.metrics.c.ticks_dropped += u64::from(skipped);
             }
             self.forward(i);
-            if self.rooms[i].status() == RoomStatus::Closed {
+            if self.rooms[i].closed() {
                 let room = self.rooms.swap_remove(i);
                 self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
-                self.send(Effect::RoomClosed { shard, room });
+                self.out.send(closed(shard, room));
                 continue;
             }
             i += 1;
         }
     }
 
+    /// A room panicked: its endpoints and records go back to the side runtime with it.
+    fn failed(&mut self, shard: u16, room: RoomSlot, panic: Box<dyn std::any::Any + Send>) {
+        match room {
+            RoomSlot::Match(mut room) => {
+                while let Some(parts) = room.retired() {
+                    self.out.send(Effect::DropSession(parts));
+                }
+                let match_id = room.match_id();
+                let tick = room.tick();
+                self.out.send(Effect::RoomFailed {
+                    shard,
+                    match_id,
+                    tick,
+                    room,
+                    panic,
+                });
+            }
+            RoomSlot::Zone(mut room) => {
+                self.out.zone_retired(&mut room);
+                let instance = room.instance_id();
+                let tick = room.tick();
+                self.out.send(Effect::ZoneFailed {
+                    shard,
+                    instance,
+                    tick,
+                    room,
+                    panic,
+                });
+            }
+        }
+    }
+
     /// Room effects (kept by the room until sent) and retired sessions.
     fn forward(&mut self, i: usize) {
         let shard = self.cfg.index;
-        let match_id = self.rooms[i].match_id();
-        while let Some(&effect) = self.rooms[i].peek_effect() {
-            match self.effects.try_send(Effect::Room {
-                shard,
-                match_id,
-                effect,
-            }) {
-                Ok(()) => self.rooms[i].effect_sent(),
-                Err(_) => break,
-            }
-        }
-        while let Some(parts) = self.rooms[i].retired() {
-            self.send(Effect::DropSession(parts));
-        }
-    }
-
-    /// `try_send`, or park in the retry array.
-    fn send(&mut self, e: Effect) {
-        let e = match self.effects.try_send(e) {
-            Ok(()) => return,
-            Err(TrySendError::Full(e) | TrySendError::Disconnected(e)) => e,
-        };
-        if let Some(slot) = self.retry.iter_mut().find(|s| s.is_none()) {
-            *slot = Some(e);
-        }
-        // Retry array full: the side runtime is stuck; the effect is dropped here (counted as a
-        // panic-class problem by the host's queue-depth alarm).
-    }
-
-    fn flush_retry(&mut self) {
-        for slot in &mut self.retry {
-            if let Some(e) = slot.take() {
-                match self.effects.try_send(e) {
-                    Ok(()) => {}
-                    Err(TrySendError::Full(e) | TrySendError::Disconnected(e)) => {
-                        *slot = Some(e);
-                        return;
+        match &mut self.rooms[i] {
+            RoomSlot::Match(room) => {
+                let match_id = room.match_id();
+                while let Some(&effect) = room.peek_effect() {
+                    match self.out.effects.try_send(Effect::Room {
+                        shard,
+                        match_id,
+                        effect,
+                    }) {
+                        Ok(()) => room.effect_sent(),
+                        Err(_) => break,
                     }
                 }
+                while let Some(parts) = room.retired() {
+                    self.out.send(Effect::DropSession(parts));
+                }
+            }
+            RoomSlot::Zone(z) => {
+                forward_zone(shard, z, &mut self.out, &mut self.saves, &mut self.metrics);
+                self.out.zone_retired(z);
             }
         }
     }
 
     fn swap_metrics(&mut self) {
         self.metrics.c.rooms = self.rooms.len() as u32;
-        self.metrics.c.players = self.rooms.iter().map(|r| u32::from(r.connected())).sum();
+        self.metrics.c.zone_rooms = self.rooms.iter().filter(|r| r.is_zone()).count() as u32;
+        self.metrics.c.players = self.rooms.iter().map(RoomSlot::connected).sum();
         if self.spare.is_none() {
             self.spare = self.pipe.empty_rx.try_recv().ok();
         }
@@ -313,39 +452,141 @@ impl Shard {
         self.metrics.shard = self.cfg.index;
     }
 
-    /// Shutdown: every room ends as aborted, its effects and sessions are handed back.
+    /// Shutdown: every match ends as aborted, every zone avatar is saved (`Drain`); effects,
+    /// sessions and records are handed back.
     fn shutdown_rooms(&mut self) {
         let shard = self.cfg.index;
-        while let Some(mut room) = self.rooms.pop() {
+        while let Some(room) = self.rooms.pop() {
             self.rooms_gauge.fetch_sub(1, Ordering::Relaxed);
-            room.abort();
-            let match_id = room.match_id();
-            while let Some(&effect) = room.peek_effect() {
-                self.send_blocking(Effect::Room {
-                    shard,
-                    match_id,
-                    effect,
-                });
-                room.effect_sent();
+            match room {
+                RoomSlot::Match(mut room) => {
+                    room.abort();
+                    let match_id = room.match_id();
+                    while let Some(&effect) = room.peek_effect() {
+                        self.out.send_blocking(Effect::Room {
+                            shard,
+                            match_id,
+                            effect,
+                        });
+                        room.effect_sent();
+                    }
+                    while let Some(parts) = room.retired() {
+                        self.out.send_blocking(Effect::DropSession(parts));
+                    }
+                    self.out.send_blocking(Effect::RoomClosed { shard, room });
+                }
+                RoomSlot::Zone(mut z) => {
+                    z.abort();
+                    let instance = z.instance_id();
+                    while let Some(&effect) = z.peek_effect() {
+                        if let ZoneEffect::Save(ticket) = effect {
+                            // A drain save may wait for a pooled record; without one it is lost
+                            // (counted) and the last periodic save stands.
+                            match self.saves.take_blocking() {
+                                Some(mut record) => {
+                                    if z.write_save(&ticket, &mut record) {
+                                        self.metrics.c.zone_saves += 1;
+                                        self.out.send_blocking(Effect::ZoneSave {
+                                            shard,
+                                            instance,
+                                            ticket,
+                                            record,
+                                        });
+                                    } else {
+                                        self.saves.spare = Some(record);
+                                    }
+                                }
+                                None => self.metrics.c.zone_save_deferred += 1,
+                            }
+                        } else {
+                            self.out.send_blocking(Effect::Zone {
+                                shard,
+                                instance,
+                                effect,
+                            });
+                        }
+                        z.effect_sent();
+                    }
+                    while let Some(r) = z.retired() {
+                        self.out.send_blocking(match r {
+                            Retired::Session(parts) => Effect::DropSession(parts),
+                            Retired::Record(rec) => Effect::DropRecord(rec),
+                        });
+                    }
+                    self.out
+                        .send_blocking(Effect::ZoneClosed { shard, room: z });
+                }
             }
-            while let Some(parts) = room.retired() {
-                self.send_blocking(Effect::DropSession(parts));
-            }
-            self.send_blocking(Effect::RoomClosed { shard, room });
         }
-        for slot in &mut self.retry {
+        if let Some(rec) = self.saves.spare.take() {
+            self.out.send_blocking(Effect::DropRecord(rec));
+        }
+        for slot in &mut self.out.retry {
             if let Some(e) = slot.take() {
                 let _ = self
+                    .out
                     .effects
-                    .send_timeout(e, std::time::Duration::from_micros(SHUTDOWN_WAIT_US));
+                    .send_timeout(e, Duration::from_micros(SHUTDOWN_WAIT_US));
             }
         }
     }
+}
 
-    /// The exit path may wait (bounded) for the side runtime.
-    fn send_blocking(&self, e: Effect) {
-        let _ = self
-            .effects
-            .send_timeout(e, std::time::Duration::from_micros(SHUTDOWN_WAIT_US));
+fn closed(shard: u16, room: RoomSlot) -> Effect {
+    match room {
+        RoomSlot::Match(room) => Effect::RoomClosed { shard, room },
+        RoomSlot::Zone(room) => Effect::ZoneClosed { shard, room },
+    }
+}
+
+/// A zone room's effects. A save takes a record from the pool (mmo.md §4.4): with none, or a
+/// full effect queue, it stays at the front of the room's queue for the next loop.
+fn forward_zone(
+    shard: u16,
+    z: &mut ZoneRoom,
+    out: &mut Out,
+    saves: &mut Saves,
+    metrics: &mut ShardMetrics,
+) {
+    let instance = z.instance_id();
+    while let Some(&effect) = z.peek_effect() {
+        let e = match effect {
+            ZoneEffect::Save(ticket) => {
+                let Some(mut record) = saves.take() else {
+                    metrics.c.zone_save_deferred += 1;
+                    return;
+                };
+                if !z.write_save(&ticket, &mut record) {
+                    saves.spare = Some(record);
+                    z.effect_sent();
+                    continue;
+                }
+                Effect::ZoneSave {
+                    shard,
+                    instance,
+                    ticket,
+                    record,
+                }
+            }
+            effect => Effect::Zone {
+                shard,
+                instance,
+                effect,
+            },
+        };
+        match out.effects.try_send(e) {
+            Ok(()) => {
+                if matches!(effect, ZoneEffect::Save(_)) {
+                    metrics.c.zone_saves += 1;
+                }
+                z.effect_sent();
+            }
+            Err(TrySendError::Full(e) | TrySendError::Disconnected(e)) => {
+                if let Effect::ZoneSave { record, .. } = e {
+                    saves.spare = Some(record);
+                }
+                return;
+            }
+        }
     }
 }

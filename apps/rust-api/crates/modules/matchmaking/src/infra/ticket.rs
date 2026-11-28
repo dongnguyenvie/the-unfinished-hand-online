@@ -45,6 +45,7 @@ impl TicketMinter for Ed25519TicketMinter {
             user_id: *user.as_bytes(),
             slot,
             exp_unix_ms,
+            zone: None,
         };
         URL_SAFE_NO_PAD.encode(self.0.sign(&claims, server_id, rand::random()))
     }

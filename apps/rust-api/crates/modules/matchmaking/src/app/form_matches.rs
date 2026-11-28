@@ -55,6 +55,7 @@ impl UseCases {
                 .collect(),
             bots: m.bot_mask(n),
             created_unix_ms: now.timestamp_millis().max(0) as u64,
+            zone: None,
         };
         let pick_us = picking.elapsed().as_micros() as u64;
         // Before commit: an orphan spec (failed commit) just expires.

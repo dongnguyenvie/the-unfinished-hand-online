@@ -49,6 +49,13 @@ impl CharactersProvider {
             cases: Arc::new(use_cases(deps)),
         }
     }
+
+    /// With party and guild membership: the lease of a zone entry needs them (P9).
+    pub fn with_social(deps: &Deps, social: Arc<dyn app::SocialMembership>) -> Self {
+        Self {
+            cases: Arc::new(use_cases(deps).with_social(social)),
+        }
+    }
 }
 
 pub struct CharactersModule {

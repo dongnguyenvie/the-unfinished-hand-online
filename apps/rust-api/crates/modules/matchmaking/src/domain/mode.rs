@@ -64,6 +64,11 @@ pub const MODES: &[Mode] = &[
     },
 ];
 
+/// Game mode ids of zone rooms (mmo.md §6.1: 5 `zone`, 6 `dungeon`, 7 `raid`, 11 `rift`).
+/// `rb_mod_zones` places them; no queue may start one. The arena modes 8–10 are matchmaking
+/// modes and join [`MODES`] with phase P28 (§15.8).
+pub const ZONE_GAME_MODES: &[u16] = &[5, 6, 7, 11];
+
 /// The mode of `name`, if this environment serves it.
 pub fn mode(name: &str, production: bool) -> Option<&'static Mode> {
     MODES
@@ -90,5 +95,17 @@ impl Mode {
         }
         let all = |n: usize| if n >= 8 { u8::MAX } else { (1u8 << n) - 1 };
         all(usize::from(self.size)) & !all(players)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_queue_starts_a_zone_room() {
+        for m in MODES {
+            assert!(!ZONE_GAME_MODES.contains(&m.id), "{}", m.name);
+        }
     }
 }

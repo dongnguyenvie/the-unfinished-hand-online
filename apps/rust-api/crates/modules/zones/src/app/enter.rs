@@ -1,0 +1,122 @@
+//! `POST /v1/mmo/enter` (mmo.md §4.3): lease the character (applying a pending handoff save,
+//! M18), write the record the node loads, place it in an instance and mint a v2 ticket.
+
+use std::time::Duration;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use rb_game_ticket::TICKET_EXPIRY_MS;
+use rb_kernel_core::AppError;
+use uuid::Uuid;
+
+use super::UseCases;
+use crate::domain::{DEFAULT_REGION, KICK_WAIT_MS, ZonesError, target_zone, tier_of, valid_region};
+
+/// What the member asks for.
+#[derive(Debug, Clone, Default)]
+pub struct EnterRequest {
+    pub character_id: String,
+    pub region: Option<String>,
+    /// The instance whose node just answered `Reject{Full}`: placement skips it for 10 s.
+    pub skip_instance: Option<String>,
+}
+
+/// A ticket into a zone instance.
+#[derive(Debug, Clone)]
+pub struct Entered {
+    pub instance_id: Uuid,
+    pub server_url: String,
+    pub ticket: String,
+    pub expires_at: DateTime<Utc>,
+    pub zone_key: String,
+    pub channel: u16,
+    /// The display name; P9 answers the zone key (the client names it from content).
+    pub zone_name: String,
+    pub epoch: u64,
+}
+
+const KICK_POLL: Duration = Duration::from_millis(100);
+
+impl UseCases {
+    pub async fn enter(&self, user_id: &str, req: &EnterRequest) -> Result<Entered, AppError> {
+        let user = Uuid::parse_str(user_id).map_err(|_| ZonesError::NotFound)?;
+        let id = Uuid::parse_str(&req.character_id).map_err(|_| ZonesError::NotFound)?;
+        let region = req.region.as_deref().unwrap_or(DEFAULT_REGION);
+        if !valid_region(region) {
+            return Err(ZonesError::BadRegion.into());
+        }
+        let cid = id.hyphenated().to_string();
+        if let Some(skip) = req.skip_instance.as_deref()
+            && let Ok(skip) = Uuid::parse_str(skip)
+        {
+            self.directory.skip(skip, &cid).await?;
+        }
+
+        // Step 2: one online character per account (M8).
+        self.replace_other(user_id, &cid).await?;
+
+        // Steps 1, 3, 4: lock, apply the handoff, bump the epoch, in one transaction.
+        let handoff = self.directory.handoff(&cid).await?;
+        let mut tx = self.db.begin().await?;
+        let lease = self
+            .leases
+            .lease(&mut tx, user, id, handoff.as_ref())
+            .await?;
+        tx.commit().await?;
+        let ch = lease.character;
+        if lease.handoff_applied {
+            tracing::info!(character = %cid, "handoff save applied at enter");
+        }
+        // After the commit: a record of an epoch the database does not have is never loaded.
+        self.directory.put_character(&ch).await?;
+
+        // Step 5.
+        let zone_key = target_zone(&ch.state.zone_key).to_owned();
+        let tier = tier_of(ch.state.world_tier);
+        let row = self.place(&cid, &zone_key, ch.realm, tier, region).await?;
+        let now = self.clock.now();
+        let exp = now + TimeDelta::milliseconds(TICKET_EXPIRY_MS as i64);
+        let ticket = self.minter.mint(
+            row.id,
+            user,
+            id,
+            ch.lease_epoch,
+            &row.server_id,
+            exp.timestamp_millis().max(0) as u64,
+        );
+        tracing::info!(character = %cid, instance = %row.id, zone = %zone_key, channel = row.channel,
+            epoch = ch.lease_epoch, "zone enter");
+        Ok(Entered {
+            instance_id: row.id,
+            server_url: row.server_url,
+            ticket,
+            expires_at: exp,
+            zone_name: zone_key.clone(),
+            zone_key,
+            channel: row.channel,
+            epoch: ch.lease_epoch,
+        })
+    }
+
+    /// Another live character of the account is kicked (`Kick{Replaced}`); waits up to
+    /// [`KICK_WAIT_MS`] for its node to let it go. Game nodes subscribe to the kick channel in
+    /// P14: until then the wait runs out and the enter goes on.
+    async fn replace_other(&self, user_id: &str, cid: &str) -> Result<(), AppError> {
+        let Some(other) = self.directory.online_character(user_id).await? else {
+            return Ok(());
+        };
+        if other == cid {
+            // The same character again (a reconnect): the new epoch fences the old node.
+            return Ok(());
+        }
+        self.directory.kick(&other).await?;
+        let polls = KICK_WAIT_MS / KICK_POLL.as_millis() as u64;
+        for _ in 0..polls {
+            tokio::time::sleep(KICK_POLL).await;
+            if self.directory.online_character(user_id).await?.as_deref() != Some(&other) {
+                return Ok(());
+            }
+        }
+        tracing::warn!(character = %other, "replaced character still online after the kick wait");
+        Ok(())
+    }
+}

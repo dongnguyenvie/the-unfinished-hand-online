@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 rb_sim_netcode = { path = "../../sim/netcode" }
 rb_sim_world = { path = "../../sim/world" }
+rb_sim_content = { path = "../../sim/content" }
 rb_game_ticket = { path = "../ticket" }
 rb_game_room = { path = "../room" }
 rb_game_shard = { path = "../shard" }
@@ -17,6 +18,7 @@ rb_game_net = { path = "../net" }
 rb_game_host = { path = "../host" }
 rb_infra_cache = { path = "../../infra/cache", default-features = false, features = ["redis"] }
 rb_infra_observability = { path = "../../infra/observability" }
+rb_infra_queue = { path = "../../infra/queue", default-features = false, features = ["redis"] }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }

@@ -30,6 +30,7 @@ impl RoomDirectory for DevDirectory {
             // The roster is open, so no slot is known to be free for a bot.
             bots: 0,
             created_unix_ms: 0,
+            zone: None,
         }))
     }
 

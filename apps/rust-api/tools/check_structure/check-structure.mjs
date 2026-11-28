@@ -107,8 +107,13 @@ const GAME_BINS = {
   content_gen: { to: ['rb_sim_content'], deny: [...ASYNC, ...WEB] },
 };
 // An API module that may use a game crate (§3.2 last row).
-// characters reads and writes the mmo DTOs of rb_game_ticket::mmo (mmo.md M12).
-const MODULE_GAME_EDGES = { matchmaking: ['game/ticket'], characters: ['game/ticket'] };
+// characters reads and writes the mmo DTOs of rb_game_ticket::mmo (mmo.md M12); zones also
+// mints v2 tickets and writes zone specs to the game directory (P9).
+const MODULE_GAME_EDGES = {
+  matchmaking: ['game/ticket'],
+  characters: ['game/ticket'],
+  zones: ['game/ticket'],
+};
 // External crates a sim/* crate may name (normal and build deps; dev-deps are free but never
 // kernel/infra/game). A proc-macro crate (contract_derive) may also use the macro toolchain.
 const SIM_EXTERNAL_ALLOWED = ['glam', 'libm', 'serde', 'postcard', 'rand_core', 'bitflags', 'ts-rs'];
@@ -294,7 +299,7 @@ for (const [name, from] of crates) {
         fail(
           name,
           `depends on ${dep.name}${tag}`,
-          'the API never uses sim/* or game/*; only modules/matchmaking uses rb_game_ticket (§3.2)',
+          'the API never uses sim/* or game/*; only modules/{matchmaking,characters,zones} use rb_game_ticket (§3.2)',
         );
       continue;
     }

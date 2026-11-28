@@ -78,6 +78,7 @@ impl Node {
             results,
             replays: Arc::new(NoopReplayStore),
             unix_ms: Arc::new(unix_ms),
+            zones: None,
         };
         let mut cfg = HostConfig {
             server_id: SERVER.to_owned(),
@@ -140,6 +141,7 @@ impl Node {
             user_id,
             slot,
             exp_unix_ms: exp,
+            zone: None,
         };
         self.signer
             .sign(&claims, server, u64::from(room) << 8 | u64::from(slot))

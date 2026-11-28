@@ -13,6 +13,11 @@ const POLL_GAP_MS = 500;
 export const MODES = { quick: 'arena8', open: 'open', duel: 'duel-dev' } as const;
 /** Tick rate per mode (rb_sim_netcode::online_world). */
 export const MODE_HZ: Record<string, 30 | 60> = { arena8: 60, 'duel-dev': 60, 'arena8-sync': 30, open: 60 };
+/**
+ * Zone modes (mmo.md §6.1, rb_sim_netcode::online_zone): state sync at 20 Hz. They are entered
+ * through `/v1/mmo/enter`, never from this lobby; the MMO client (phase P11) reads this table.
+ */
+export const ZONE_MODE_HZ: Record<string, 20> = { zone: 20, dungeon: 20, raid: 20, rift: 20 };
 
 export interface LobbyResult {
   api: MatchApi;

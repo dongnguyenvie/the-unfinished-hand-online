@@ -9,7 +9,7 @@ pub mod observe;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rb_game_host::{HostConfig, Providers, RoomDirectory};
+use rb_game_host::{HostConfig, Providers, RoomDirectory, ZoneProviders};
 use rb_game_net::{SessionConfig, WsConfig};
 use rb_game_room::RoomDefaults;
 use rb_game_shard::ShardConfig;
@@ -18,7 +18,8 @@ use rb_game_ticket::TicketVerifier;
 pub use config::{DirectoryKind, GameConfig, LOADBOT_KIDS, parse_ticket_keys};
 
 use crate::adapters::{
-    CacheDirectory, DevDirectory, LogResultSink, NoopReplayStore, TicketJoinVerifier,
+    CacheCharacters, CacheDirectory, CacheHandoff, CachePresence, CacheUidBlocks, DevDirectory,
+    LogResultSink, NoopReplayStore, QueueSaves, TicketJoinVerifier,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -29,6 +30,10 @@ pub enum AppError {
     Observability(String),
     #[error("directory: {0}")]
     Directory(String),
+    #[error("content: {0}")]
+    Content(String),
+    #[error("queue: {0}")]
+    Queue(String),
 }
 
 fn unix_ms() -> u64 {
@@ -37,11 +42,42 @@ fn unix_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
+/// The zone ports: `content.bin` (decoded once and kept for the process), the cache and the
+/// Redis queue the API's worker reads (`QUEUE_DRIVER=redis` there, same URL and prefix).
+async fn zones(
+    cfg: &GameConfig,
+    cache: Arc<dyn rb_infra_cache::Cache>,
+) -> Result<ZoneProviders, AppError> {
+    let bytes = std::fs::read(&cfg.content_path)
+        .map_err(|e| AppError::Content(format!("GAME_CONTENT_PATH {}: {e}", cfg.content_path)))?;
+    let content = rb_sim_content::Content::decode(&bytes)
+        .map_err(|e| AppError::Content(format!("{}: {e}", cfg.content_path)))?;
+    tracing::info!(hash = content.hash, path = %cfg.content_path, "content loaded");
+    let content: &'static rb_sim_content::Content = Box::leak(Box::new(content));
+    let queue = rb_infra_queue::QueueService::connect(rb_infra_queue::QueueDriver::Redis(
+        rb_infra_queue::RedisOptions::new(cfg.redis_url.as_str(), cfg.redis_prefix.as_str()),
+    ))
+    .await
+    .map_err(|e| AppError::Queue(e.to_string()))?;
+    Ok(ZoneProviders {
+        characters: Arc::new(CacheCharacters(cache.clone())),
+        saves: Arc::new(QueueSaves(Arc::new(queue))),
+        handoff: Arc::new(CacheHandoff(cache.clone())),
+        presence: Arc::new(CachePresence {
+            cache: cache.clone(),
+            server_id: cfg.server_id.clone(),
+        }),
+        uids: Arc::new(CacheUidBlocks(cache)),
+        content: &content.db,
+    })
+}
+
 /// Host config and adapters from `cfg`. Shard thread hooks (pinning, priority) are set by the
 /// binary on the returned `ShardConfig`s.
 pub async fn build(cfg: &GameConfig) -> Result<(HostConfig, Providers), AppError> {
     let verifier = TicketVerifier::new(&cfg.server_id, &cfg.ticket_keys)
         .map_err(|e| AppError::Config(format!("GAME_TICKET_KEYS: {e}")))?;
+    let mut cache: Option<Arc<dyn rb_infra_cache::Cache>> = None;
     let directory: Arc<dyn RoomDirectory> = match cfg.directory {
         DirectoryKind::Dev => {
             tracing::warn!(
@@ -54,14 +90,25 @@ pub async fn build(cfg: &GameConfig) -> Result<(HostConfig, Providers), AppError
             })
         }
         DirectoryKind::Redis => {
-            let cache = rb_infra_cache::redis_driver::RedisCache::connect(
+            let c = rb_infra_cache::redis_driver::RedisCache::connect(
                 &cfg.redis_url,
                 &cfg.redis_prefix,
             )
             .await
             .map_err(|e| AppError::Directory(e.to_string()))?;
-            Arc::new(CacheDirectory(Arc::new(cache)))
+            let c: Arc<dyn rb_infra_cache::Cache> = Arc::new(c);
+            cache = Some(c.clone());
+            Arc::new(CacheDirectory(c))
         }
+    };
+    let zones = match (cfg.zones, cache) {
+        (true, Some(cache)) => Some(zones(cfg, cache).await?),
+        (true, None) => {
+            return Err(AppError::Config(
+                "GAME_ZONES needs GAME_DIRECTORY=redis".into(),
+            ));
+        }
+        (false, _) => None,
     };
     let providers = Providers {
         verifier: Arc::new(TicketJoinVerifier(verifier)),
@@ -69,6 +116,7 @@ pub async fn build(cfg: &GameConfig) -> Result<(HostConfig, Providers), AppError
         results: Arc::new(LogResultSink),
         replays: Arc::new(NoopReplayStore),
         unix_ms: Arc::new(unix_ms),
+        zones,
     };
     let mut ws = WsConfig::new(cfg.bind);
     ws.allowed_origins = cfg.allowed_origins.clone();

@@ -35,6 +35,10 @@ pub struct GameConfig {
     /// Key prefix shared with the API cache (`REDIS_KEY_PREFIX` there).
     pub redis_prefix: String,
     pub dev_mode: u16,
+    /// Zone rooms (mmo.md P9): characters from the cache, saves to the shared Redis queue.
+    pub zones: bool,
+    /// `content.bin` of `pnpm generate:content` (zone rooms only).
+    pub content_path: String,
     pub allowed_origins: Vec<String>,
     pub drain_grace: Duration,
     pub env: String,
@@ -134,6 +138,8 @@ impl GameConfig {
                 .or_else(|| std::env::var("REDIS_KEY_PREFIX").ok())
                 .unwrap_or_else(|| "app:".to_owned()),
             dev_mode: parse("DEV_MODE", 1)?,
+            zones: flag("ZONES")?,
+            content_path: or("CONTENT_PATH", "content/gen/content.bin"),
             allowed_origins: or("ALLOWED_ORIGINS", "")
                 .split(',')
                 .map(|s| s.trim().to_owned())
@@ -177,6 +183,12 @@ impl GameConfig {
         if self.directory == DirectoryKind::Redis && self.redis_url.is_empty() {
             return Err(AppError::Config(
                 "GAME_DIRECTORY=redis needs GAME_REDIS_URL or REDIS_URL".into(),
+            ));
+        }
+        if self.zones && self.directory != DirectoryKind::Redis {
+            return Err(AppError::Config(
+                "GAME_ZONES needs GAME_DIRECTORY=redis (characters and saves go through Redis)"
+                    .into(),
             ));
         }
         if self.production() {

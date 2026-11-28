@@ -1,6 +1,9 @@
-# Both images build from the repository root and copy apps/rust-api only.
+# Both images build from the repository root and copy apps/rust-api only; the game image also compiles
+# content/ (content.bin for zone rooms).
 **
 !apps/rust-api
+!content
+content/gen
 apps/rust-api/target
 apps/rust-api/**/target
 apps/rust-api/**/node_modules

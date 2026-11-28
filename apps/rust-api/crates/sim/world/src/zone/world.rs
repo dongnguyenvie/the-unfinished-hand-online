@@ -783,6 +783,28 @@ impl ZoneWorld {
         Some(s)
     }
 
+    /// Restores what a save kept of a joined avatar (mmo.md §4.3): xp into the current level,
+    /// hp and resource. A value that is not finite or not above 0 keeps the full value
+    /// `join_avatar` gave; hp and resource are capped at their maximum.
+    pub fn restore_avatar(&mut self, slot: u16, xp: u32, hp: f32, resource: f32) {
+        let i = slot as usize;
+        if !self.avatars.used.get(i).copied().unwrap_or(false) {
+            return;
+        }
+        if self.avatars.sheet[i].level < crate::rpg::stats::LEVEL_CAP {
+            self.avatars.progress[i].xp = xp
+                .min(crate::rpg::stats::xp_to_next(self.avatars.sheet[i].level).saturating_sub(1));
+        }
+        let max_res = self.avatars.build[i].derived.max_resource as f32;
+        let l = &mut self.avatars.life[i];
+        if hp.is_finite() && hp > 0.0 {
+            l.hp = hp.min(l.max_hp);
+        }
+        if resource.is_finite() && resource >= 0.0 {
+            l.resource = resource.min(max_res);
+        }
+    }
+
     /// Removes avatar `slot` (left the zone or disconnected).
     pub fn leave(&mut self, slot: u16) {
         let i = slot as usize;

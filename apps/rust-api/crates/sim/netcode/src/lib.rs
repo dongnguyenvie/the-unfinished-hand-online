@@ -98,3 +98,25 @@ pub fn online_world(mode: u16) -> Option<rb_sim_world::WorldConfig> {
         connected_mask: 0,
     })
 }
+
+/// The zone world of a zone game mode (mmo.md §6.1): every zone mode is state sync at 20 Hz.
+/// `seed`, `world_seed` and the world tier (difficulty) come from the instance; `None` for a
+/// mode that is not a zone mode (those have an [`online_world`]).
+/// Mode ids: 5 `zone` (overworld channel, 120 players), 6 `dungeon` (5), 7 `raid` (20, also boss
+/// lairs), 11 `rift` (5). The arena modes 8–10 join with phase P28 (§15.8).
+pub fn online_zone(mode: u16) -> Option<rb_sim_world::zone::ZoneConfig> {
+    use rb_sim_world::zone::ZoneConfig;
+    let (base, avatars) = match mode {
+        5 => (ZoneConfig::overworld(0), 120),
+        6 | 11 => (ZoneConfig::dungeon(0), 5),
+        7 => (ZoneConfig::dungeon(0), 20),
+        _ => return None,
+    };
+    Some(ZoneConfig {
+        max_avatars: avatars,
+        ..base
+    })
+}
+
+/// The tick rate of every zone mode (mmo.md §0).
+pub const ZONE_TICK_HZ: u16 = 20;

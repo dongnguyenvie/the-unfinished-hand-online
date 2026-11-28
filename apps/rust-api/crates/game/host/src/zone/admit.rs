@@ -1,0 +1,177 @@
+//! Zone admission (mmo.md §4.3, node side): load `mmo:char:<id>:<epoch>`, build the record on
+//! the side runtime, create the zone room on first join, `ShardCtl::JoinZone`.
+
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, PoisonError};
+use std::time::Instant;
+
+use rb_game_net::{Admitted, INPUT_RING, OUTBOX_DEPTH};
+use rb_game_room::RoomKind;
+use rb_game_room::zone::{EntryPoint, ZoneJoin};
+use rb_game_shard::ShardCtl;
+use rb_game_ticket::ZoneClaims;
+use rb_sim_netcode::{MatchId, RejectCode, SessionId};
+
+use super::build::{ZoneBuild, build_zone};
+use super::convert::record_of;
+use crate::admission::{HostAdmission, Seat};
+use crate::ports::MatchSpec;
+use crate::router::Route;
+
+/// P9 has no `CharacterNotFound` or `Full` on the wire yet (they come with the zone messages
+/// of P10, `docs/decisions.md`): a missing record answers `MatchNotFound` (the client asks
+/// `/enter` again) and a full room `Busy`.
+pub(crate) const CHARACTER_NOT_FOUND: RejectCode = RejectCode::MatchNotFound;
+pub(crate) const ZONE_FULL: RejectCode = RejectCode::Busy;
+
+impl HostAdmission {
+    /// First join of a zone instance on this node: uid block, terrain and room on the side
+    /// runtime, adoption by the shard with the fewest rooms that has a zone place left.
+    pub(crate) async fn create_zone(&self, spec: MatchSpec) -> Result<Route, RejectCode> {
+        let h = self.host.clone();
+        let (Some(z), Some(zone)) = (h.providers.zones.clone(), spec.zone.clone()) else {
+            tracing::warn!("zone instance on a node without zone providers");
+            return Err(RejectCode::Internal);
+        };
+        let Some(mode) = h
+            .modes
+            .iter()
+            .find(|m| m.id == spec.mode && m.kind == RoomKind::Zone)
+        else {
+            tracing::warn!(mode = spec.mode, "unknown zone mode");
+            return Err(RejectCode::Internal);
+        };
+        let (shard, ctl) = h.pick_zone_shard().ok_or(RejectCode::Busy)?;
+        let uid_block = z.uids.take().await.map_err(|e| {
+            tracing::warn!(error = %e, "no uid block");
+            RejectCode::Internal
+        })?;
+        let zone_key = zone.zone_key.clone();
+        let b = ZoneBuild {
+            instance: spec.match_id,
+            mode,
+            seed: spec.seed,
+            zone,
+            uid_block,
+        };
+        let clock = h.clock;
+        let content = z.content;
+        let built = h
+            .side
+            .spawn_blocking(move || build_zone(b, content, clock))
+            .await
+            .map_err(|_| RejectCode::Internal)?;
+        let (room, timeline) = built.map_err(|e| {
+            tracing::error!(error = %e, "zone room build failed");
+            RejectCode::Internal
+        })?;
+        if let Err(e) = ctl.try_send(ShardCtl::AdoptZone(room)) {
+            let back = e.into_inner();
+            h.side.spawn(async move { drop(back) });
+            return Err(RejectCode::Busy);
+        }
+        h.zones
+            .opened(spec.match_id, shard, zone_key, u32::from(mode.slots));
+        Ok(Route {
+            shard,
+            timeline,
+            zone: true,
+        })
+    }
+
+    pub(crate) async fn admit_zone(
+        &self,
+        id: MatchId,
+        user_id: [u8; 16],
+        claims: ZoneClaims,
+        started: Instant,
+    ) -> Result<Admitted, RejectCode> {
+        let h = self.host.clone();
+        let Some(z) = h.providers.zones.clone() else {
+            return Err(RejectCode::BadTicket);
+        };
+        let dto = match z
+            .characters
+            .load(&claims.character_id, claims.lease_epoch)
+            .await
+        {
+            Ok(Some(c)) => Arc::new(c),
+            Ok(None) => return Err(CHARACTER_NOT_FOUND),
+            Err(e) => {
+                tracing::warn!(error = %e, "character load failed");
+                return Err(RejectCode::Internal);
+            }
+        };
+        let base = dto.clone();
+        let content = z.content;
+        let record = h
+            .side
+            .spawn(async move { record_of(&base, content).map(Box::new) })
+            .await
+            .map_err(|_| RejectCode::Internal)?
+            .map_err(|e| {
+                tracing::warn!(error = %e, "bad character record");
+                RejectCode::Internal
+            })?;
+        if record.character_id != claims.character_id
+            || record.user_id != user_id
+            || record.epoch != claims.lease_epoch
+        {
+            return Err(RejectCode::BadTicket);
+        }
+        let route = self.route(id).await?;
+        if !route.zone {
+            return Err(RejectCode::BadTicket);
+        }
+        let entry = if h.zones.zone_key(id).as_deref() == Some(dto.state.zone_key.as_str()) {
+            EntryPoint::Saved
+        } else {
+            // Saved in another zone (a transfer the API placed here): the zone's centre until
+            // gates and transfers land (P12).
+            EntryPoint::At { x: 0.0, z: 0.0 }
+        };
+        let key = (claims.character_id, claims.lease_epoch);
+        h.zones.loaded(key, dto, id);
+        let (producer, consumer) = rtrb::RingBuffer::new(INPUT_RING);
+        let (tx, rx) = tokio::sync::mpsc::channel(OUTBOX_DEPTH);
+        let session = SessionId(h.next_session.fetch_add(1, Ordering::Relaxed));
+        let join = ZoneJoin {
+            session,
+            character: record,
+            epoch: claims.lease_epoch,
+            entry,
+            input: consumer,
+            outbox: Box::new(crate::outbox::TokioOutbox(tx)),
+        };
+        let ctl = h.shard_ctl(route.shard).ok_or(RejectCode::Internal)?;
+        if let Err(e) = ctl.try_send(ShardCtl::JoinZone { instance: id, join }) {
+            if let ShardCtl::JoinZone { join, .. } = e.into_inner() {
+                h.return_record(join.character);
+            }
+            h.zones.join_failed(&key);
+            return Err(RejectCode::Busy);
+        }
+        self.sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                session,
+                Seat::Zone {
+                    instance: id,
+                    shard: route.shard,
+                },
+            );
+        h.metrics.sessions.fetch_add(1, Ordering::Relaxed);
+        tracing::debug!(
+            session = session.0,
+            admit_us = started.elapsed().as_micros() as u64,
+            "zone admitted"
+        );
+        Ok(Admitted {
+            session,
+            input: producer,
+            outbox: rx,
+            timeline: route.timeline,
+        })
+    }
+}

@@ -1,5 +1,50 @@
 # Decisions
 
+## MMO phase P9: zone rooms, saves, ticket v2, `rb_mod_zones`
+
+- **Room kinds.** A shard holds a `RoomSlot` enum (M1): match rooms and `ZoneRoom`s side by side. Zone rooms are
+  capped at 4 per shard (`ZONES_PER_SHARD`, §0) and need `GAME_ZONES=1`; a node without zone providers rejects
+  v2 tickets. Zone modes 5, 6, 7, 11 are in every mode table; only mode 5 (`zone`, 120 slots, soft cap 80) is
+  placed by the API in P9.
+- **Saves** leave the shard in pooled `Box<AvatarRecord>`s (`SavePipe`, `SAVE_POOL`): the shard fills one when it
+  forwards `ZoneEffect::Save`, so a save allocates nothing on the shard. The side runtime merges the record onto
+  the loaded `CharacterDto` (`convert.rs`), writes the handoff on `Leave`/`Drain`, and queues the
+  `characters.save` job with retries. The node now waits up to 10 s at shutdown for saves still being queued
+  (spawned tasks would otherwise be cancelled with the runtime, losing `Drain` saves).
+- **`/v1/mmo/enter`** (`rb_mod_zones`) follows §4.3: row lock, one online character per account (publish
+  `mmo:kick:<char>`, wait up to 3 s), the handoff applied by `rb_mod_characters` (M18), epoch bump,
+  `mmo:char:<id>:<epoch>`, placement, `game:match:<instance>`, a v2 ticket. It reuses the `MATCHMAKING_*` ticket
+  key, kid, game servers and proto: one signing key for both ticket kinds. The module needs `rb_game_ticket`
+  (`MODULE_GAME_EDGES.zones`); `rb_app` gets the DTOs through `rb_mod_zones::app`.
+- **Placement** (§6.4) admits on `load + pending ≤ soft_cap` (`incr game:zone:<id>:pending`). Instances are
+  ranked by party, guild, fullest, then channel, but party and guild counts are 0 until presence carries them
+  (P13/P14). A new instance takes the lowest free channel under `game:zone:new:<key>:<realm>:<tier>`. The server
+  pick is lowest `rooms / capacity`, not `rooms × step_p99`: `ServerStatusDto` has no step time yet. A live row
+  with no `game:zone:<id>` for 20 s is closed; a newer one counts as empty. `game:match:<instance>` is written on
+  every placement (its TTL would end a long-lived instance otherwise). The skip key comes from the client's
+  `skipInstance` hint ("try another channel").
+- **Zone names.** The module cannot read content, so `zone.name` in the answer is the zone key; the client shows
+  the text from `zone.<key>.name` (P10).
+- **Reject codes.** P9 has no zone messages: a missing `mmo:char` answers `MatchNotFound` (the client calls
+  `/enter` again) and a full room `Busy` with a retry. P10 adds the zone codes.
+- **The kick is published, not received.** Nodes subscribe to `mmo:kick:*` with the social bus (P14); until then
+  the 3 s wait ends at the timeout when the old character is on a node, and its saves are fenced by the epoch
+  (M7).
+- **Zone state** (`ZoneEffect::ZoneStateSave`) is dropped: `mmo:zone:<key>:state` lands with world events.
+- **Only overworld keys** (`ow:<x>:<z>`) are built and placed; dungeon, raid and rift keys come with P12.
+- **From P7:** the room sets its item uid block (`set_uid_block`) and carries gold and the vendor `stock_key`
+  (the first 4 bytes of the character id) through `AvatarRecord`. Gold above `u32::MAX` stays out of the zone
+  and is kept in the save.
+
+Left for later phases:
+
+- **Items in the zone.** The sheet starts with an empty `Inventory` and the save copies the loaded item rows, so
+  loot, purchases, durability and sales are in no save yet; the journey (`set_journey`), the satchel
+  (`restore_satchel`, read `satchel()` before `leave`) and buy-back are not saved either. Mapping `ItemDto` ⇄
+  `ItemInstance` (with `durability` and uids from the block) is the next persistence step (P10/P11 owner to pick
+  it up before loot matters).
+- **Gear swaps heal** (the P5 recompile rule, see P7 below): untouched, still to gate before PvP (P27).
+
 ## MMO phase P7: loot, vendors, durability, discovery, stakes
 
 - **Files.** `zone/systems/{loot,vendors,discover,hazards,stakes}.rs`. Hooks outside them: `world.rs`; `combat.rs`

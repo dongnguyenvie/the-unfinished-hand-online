@@ -13,6 +13,7 @@ fn claims() -> JoinClaims {
         user_id: [9; 16],
         slot: 3,
         exp_unix_ms: NOW + 30_000,
+        zone: None,
     }
 }
 
@@ -126,8 +127,9 @@ fn malformed_lengths_and_versions() {
         v.verify(&vec![1u8; TICKET_MAX + 1], NOW),
         Err(TicketError::Malformed)
     );
+    // Version 2 exists now (mmo.md M12); 3 does not.
     let mut ver = t.clone();
-    ver[0] = 2;
+    ver[0] = 3;
     assert_eq!(v.verify(&ver, NOW), Err(TicketError::Malformed));
     let mut len = t.clone();
     len[2] = len[2].wrapping_add(1);
@@ -159,4 +161,40 @@ fn verifier_key_limits() {
         Some(TicketError::BadKey)
     );
     assert!(TicketVerifier::new("x", &keys[..MAX_KEYS]).is_ok());
+}
+
+fn zone_claims() -> JoinClaims {
+    JoinClaims {
+        slot: rb_game_ticket::ZONE_SLOT,
+        zone: Some(rb_game_ticket::ZoneClaims {
+            character_id: [5; 16],
+            lease_epoch: u64::MAX,
+        }),
+        ..claims()
+    }
+}
+
+/// mmo.md M12: a zone ticket is version 2, fits in 256 bytes with the longest server id, and
+/// verifies to its character and lease epoch; a match ticket stays version 1.
+#[test]
+fn v2_zone_tickets_verify_beside_v1() {
+    let s = signer(1);
+    let v = verifier(&[&s]);
+    let t = s.sign(&zone_claims(), "gs-eu-1", 7);
+    assert_eq!(t[0], rb_game_ticket::TICKET_VERSION_V2);
+    assert_eq!(v.verify(&t, NOW), Ok(zone_claims()));
+    assert_eq!(
+        s.sign(&claims(), "gs-eu-1", 7)[0],
+        rb_game_ticket::TICKET_VERSION
+    );
+    let long = "g".repeat(64);
+    let t = s.sign(&zone_claims(), &long, u64::MAX);
+    assert!(t.len() <= TICKET_MAX, "{}", t.len());
+    // A v2 body under a v1 header (or the reverse) fails the signature, then the decode.
+    let mut swapped = s.sign(&zone_claims(), "gs-eu-1", 7);
+    swapped[0] = rb_game_ticket::TICKET_VERSION;
+    assert!(v.verify(&swapped, NOW).is_err());
+    let mut bad = s.sign(&zone_claims(), "gs-eu-1", 7);
+    bad[0] = 3;
+    assert_eq!(v.verify(&bad, NOW), Err(TicketError::Malformed));
 }
