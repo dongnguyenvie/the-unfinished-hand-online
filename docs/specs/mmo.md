@@ -1559,8 +1559,52 @@ The sim code is `zone/systems/rift.rs`; the numbers are `content/rifts.json`
   pencil renderer). Clicking one opens its panel. The web client also has the ladder panel, the rift bar and clock,
   and the world boss warning sign, all through `t()` in English and Vietnamese. The panels read `ENDGAME`; the client
   repeats `unlock_tier` and the tier requirements only to word its hints, and the server decides.
-- **Not built:** `zone_instances.key_affixes` for rifts, the arena and house cup ladders on this route, ladder
-  rewards, the seasonal freeze (P26) and a `rift_runs` read API.
+- **Not built:** the arena and house cup ladders on this route and a `rift_runs` read API. Rift key affixes, ladder
+  rewards and the seasonal freeze came in P26 (§14.9).
+
+### 14.9 As built (P26)
+
+The code is `rb_mod_characters` (`app/season.rs`, `infra/season.rs`); the seasons are content
+(`content/seasons.json`, [format](../../content/README.md#seasons)), mirrored for the API in
+`domain/season.rs`. Reasons are in `docs/decisions.md`.
+
+- **Seasons.** Realm 0 is eternal; realm `n` is season `n`, and `seasons.id` is that number. Job `season.merge`
+  (worker, every 5 minutes) writes the content seasons into `seasons` first; a frozen or merged row is not rewritten.
+  Season 1 is `season_embers` (2027-01-04 to 2027-04-05). `GET /v1/mmo/seasons/current` (signed-in member) serves
+  the season that has started and not ended, or `null`.
+- **Seasonal characters.** `POST /v1/mmo/characters` with `seasonal: true` creates the character in the live
+  season's realm (`NO_SEASON` between seasons). The title screen's Seasonal card opens when a season is live.
+- **Realms never mix.** A seasonal character and an eternal one are in different realms, and every shared space
+  checks it. Placement files instances per realm (from the character row). A party invite or accept across realms
+  is `REALM_MISMATCH`. A trade pair across realms is refused by the save (`realm_mismatch`, a flag) and the items
+  given come back by refund mail. The market buys and escrows only inside the character's realm.
+- **Journey.** Each season lists goals (`level`, `world_tier`, `mastery`, `keystone`, with a target, gold and an
+  optional title); text `season.<season>.goal.<id>`. `GET /v1/mmo/characters/{id}/season` shows a seasonal
+  character's goals with its progress. `POST …/season/claim {goal}` mails the reward once (a `season_rewards` row):
+  the gold, and the title through the mail reference `title:<key>`, granted when the mail is taken. A goal not
+  reached is `NOT_REACHED`, a second claim `ALREADY_CLAIMED`, an ended season `SEASON_ENDED`. The title screen has a
+  Journey card for each seasonal hero.
+- **Season end.** From `ends_at`, a seasonal character's lease is refused (`SEASON_ENDED`) until it is merged, and
+  `put_ladder` writes nothing more for that realm. The job then runs, once per ended season and safe to repeat:
+  1. **Freeze** (once, `seasons.frozen_at`): the top of each rewarded board (season 1: the level race, the solo rift
+     board per class, the party rift board and mastery) gets the board's title by mail in the season's realm, recorded in `season_rewards` (one per board and character).
+  2. **Kick:** a seasonal character online is kicked (`mmo:kick:*`, reason `season_ended`; the node closes it with
+     `MatchEnded`), and its account waits for the next run.
+  3. **Merge**, after a 10-minute grace for the kicked saves, per account (at most 500 a run), in one transaction:
+     the open listings of the realm are cancelled and their items returned by mail; the characters, their items and
+     their mail move to realm 0 (new epoch); the seasonal stash comes by realm-0 mail, 8 items a mail, to the oldest
+     live seasonal character (else the oldest eternal one).
+  4. **Close** (once, `seasons.merged_at`), when nothing of the season is left: the house cup closes. The houses'
+     points go to `house_cup_seasons` (with their rank), the points reset to 0, and each character of the winning
+     house that scored gets the cup title (`ember_cup`) by mail.
+- **Rift key affixes.** A keystone rift runs 1, 2 or 3 `keys.json` affixes from level 5, 10 and 20
+  (`rifts.json` `affix_levels`). They are picked from the rift's key, so a rebuilt room runs the same ones. They are
+  applied in the room build, like a dungeon key's affixes, and are not written to `zone_instances.key_affixes`.
+- **Item uids** are stored as their 64 bits (`bigint` reinterpreted), so blocks from 2^23 round-trip
+  (`20261129000500_characters_item_uids.sql`).
+- **Not built:** the theme's seasonal mechanic (season 1's theme is text only); a free stash tab and cosmetic
+  rewards; the cup XP buff; a journey panel in the game HUD (it is on the title screen). After a merge, an account can hold more than 8
+  eternal characters.
 
 ---
 
@@ -1742,7 +1786,8 @@ zone, lawful, reason) through the save job (§4.4).
   rated result is queued as `arena.result` (idempotent by match id); a side is rated at its mean.
   `/mmo/arena/enter` asks for level 20.
 - **Not built:** the vendor and market tax share (the market's tax is a realm-wide sink with no house treasury, and
-  vendors levy none: it needs a design); the season-end cup reward and reset (P26); arena and war UI, and a war
+  vendors levy none: it needs a design); the cup XP buff (the season-end cup reward and reset are P26, §14.9);
+  arena and war UI, and a war
   score on screen (a later UI task: `ZoneWorld::war_report` and `war_points` are not on the wire); the story's
   Keeper, war channels with a `pve` channel for the rest, respawn outside the zone, the winner's extra reputation
   and title, per-Studio holding flavours (spawns, repair, ghost-shops) and Circle emblems.

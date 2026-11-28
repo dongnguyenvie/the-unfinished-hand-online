@@ -1,5 +1,38 @@
 # Decisions
 
+## MMO phase P26: seasons
+
+What was built and what is left is [mmo.md §14.9](specs/mmo.md); these are the reasons.
+
+- **The realm is the season number.** `seasons.id` is the realm, so a character, item, mail or listing names its
+  season with the column it already had (M16), and no join is needed to keep realms apart.
+- **Realm checks stay where the shared space is decided.** Placement already keyed instances by the character's
+  realm. Party and trade check the realms of both sides. A refused trade reuses the existing abort path: the items
+  come back by refund mail, as for any failed pair.
+- **The season ends at `ends_at`, not when the job runs.** The lease and `put_ladder` compare with the season row
+  themselves, so a late or stopped worker cannot let a seasonal character play on or improve a frozen ladder.
+  Only seasons with a `seasons` row are checked, so a realm with no row (tests, older data) is unaffected.
+- **Every step of `season.merge` is fenced in the database,** so a second run changes nothing. The ladder titles
+  and the cup title are keyed by `season_rewards (season, reward, character)`, inserted before the mail. The freeze
+  and the close set `frozen_at` and `merged_at` under a row lock. The merge moves rows out of the realm, so a merged
+  account is not found again.
+- **The merge waits out a grace and online characters.** The kicked node saves within seconds, but moving
+  characters under a live lease would fence that last save out. An account with a character still online is left
+  for the next run (every 5 minutes); the others merge one account per transaction.
+- **The seasonal stash comes by mail,** 8 items a mail, because the eternal stash's slots may be taken. It goes to
+  the oldest live seasonal character, which is the one the player most likely plays next.
+- **The house cup is closed at the merge, not at `ends_at`.** The cup has no realm, so its season is the season
+  that closes it. Its standings are kept in `house_cup_seasons`, and only the awards of the open cup count. The
+  winners are in the eternal realm by then, so their title mail is in realm 0.
+- **Rift affixes come from the level, not from an item.** The keystone is a number, not an item that could carry
+  affixes. The host picks them with the key's seed when it builds the room, so the zones module needs no content
+  and a rebuilt room runs the same affixes. `zone_instances.key_affixes` stays a dungeon key's.
+- **A season kick is not a ban.** The game node used to read every `KickNotice` as `Banned`. A `season_ended`
+  reason now closes the session with `MatchEnded`, and the next `/enter` reports `SEASON_ENDED`. The web client
+  shows the same line for every kick, so the wire format is unchanged.
+- **Item uids are stored as their 64 bits.** Blocks from 2^23 give uids over `i64::MAX`. Reinterpreting the bits
+  keeps `bigint` and every index, and the migration rewrites nothing for uids already below 2^63.
+
 ## Zone saves from rooms that panic or cannot finish their abort
 
 - **A panicked room is rolled back, not saved** (mmo.md §4.4). An earlier version of this change wrote its live state,
