@@ -13,14 +13,16 @@ pub mod infra;
 
 use std::sync::Arc;
 
-use rb_game_ticket::mmo::{ZONE_STATE_JOB, ZoneStateDto};
+use rb_game_ticket::mmo::{WAR_SCORE_JOB, WarScoreDto, ZONE_STATE_JOB, ZoneStateDto};
 use rb_infra_queue::{HandlerOptions, JobError};
 use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, QueueError};
 
-use crate::app::{CharacterLeases, Ports, UseCases};
+use crate::app::{CharacterLeases, HouseCup, Ports, UseCases};
 
 /// The module name: the tag of its operations.
 pub const NAME: &str = "zones";
+/// The schedule that sums finished wars and hands out their territories (§15.7).
+pub const WAR_SETTLE_JOB: &str = "zones.war-settle";
 
 /// The seed of the dev pair in `.env.example` (DEV ONLY, public; the same as matchmaking's):
 /// used when no key is set, which production refuses at boot.
@@ -32,6 +34,7 @@ const DEV_SEED: [u8; 32] = [
 /// What this module consumes from other modules, adapted in `rb_app`.
 pub struct Consumers {
     pub leases: Arc<dyn CharacterLeases>,
+    pub cup: Arc<dyn HouseCup>,
 }
 
 pub struct ZonesModule {
@@ -59,6 +62,8 @@ impl ZonesModule {
             Ports {
                 leases: c.leases,
                 instances: Arc::new(infra::PgInstances),
+                territories: Arc::new(infra::PgTerritories),
+                cup: c.cup,
                 directory: Arc::new(infra::CacheZoneDirectory::new(
                     deps.cache.clone(),
                     deps.pubsub.clone(),
@@ -104,6 +109,43 @@ impl Module for ZonesModule {
                         .map_err(|e| JobError::retry(e.to_string()))
                 }
             },
+        )?;
+        let cases = self.cases.clone();
+        jobs.register_typed(
+            WAR_SCORE_JOB,
+            HandlerOptions::default(),
+            move |score: WarScoreDto, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .apply_war_score(&score)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        let cases = self.cases.clone();
+        jobs.register_typed(
+            WAR_SETTLE_JOB,
+            HandlerOptions::default(),
+            move |_payload: serde_json::Value, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .settle_wars()
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        // Six fields: every 30 s.
+        jobs.schedule(
+            WAR_SETTLE_JOB,
+            "*/30 * * * * *",
+            WAR_SETTLE_JOB,
+            &serde_json::Value::Null,
         )?;
         Ok(())
     }

@@ -544,6 +544,7 @@ pub(crate) fn record_of(
         mail_claims: [Default::default(); rb_sim_world::zone::systems::mail::MAX_MAIL_PENDING],
         mail_claims_len: 0,
         pk: pk_of(c, now_unix_ms),
+        cup_points: 0,
     })
 }
 
@@ -692,7 +693,7 @@ fn stable_key(s: &str) -> u64 {
 }
 
 /// The PK record of a loaded character (P27): mode, decay, the character and guild numbers,
-/// and the live vendettas. A guild's house is not known to the node yet (`NONE`).
+/// and the live vendettas.
 fn pk_of(c: &CharacterDto, now_ms: u64) -> PkRecord {
     let mut pk = PkRecord {
         restore: PvpRestore {
@@ -703,7 +704,7 @@ fn pk_of(c: &CharacterDto, now_ms: u64) -> PkRecord {
                 .guild_id
                 .as_deref()
                 .map_or(0, |g| (stable_key(g) as u32).max(1)),
-            guild_house: NONE,
+            guild_house: c.guild_house.map_or(NONE, u16::from),
             vendettas: [Vendetta::EMPTY; VENDETTAS],
         },
         ..PkRecord::default()
@@ -1093,6 +1094,7 @@ pub(crate) fn save_of(
             .collect(),
         vendettas: vendettas_of(base, &rec.pk, now_unix_ms),
         reputation,
+        cup_points: rec.cup_points,
         saved_unix_ms: now_unix_ms,
         market,
         mail_claims,
@@ -1174,6 +1176,7 @@ mod tests {
             vendettas: Vec::new(),
             party_id: None,
             guild_id: None,
+            guild_house: None,
             reputation: 0,
             guild_rank: 0,
             mail: Vec::new(),
@@ -1440,6 +1443,7 @@ mod item_tests {
             vendettas: Vec::new(),
             party_id: None,
             guild_id: None,
+            guild_house: None,
             reputation: 0,
             guild_rank: 0,
             mail: Vec::new(),

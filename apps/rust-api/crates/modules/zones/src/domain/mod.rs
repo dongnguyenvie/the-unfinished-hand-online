@@ -3,10 +3,12 @@
 
 mod errors;
 mod place;
+mod war;
 
 pub use errors::ZonesError;
 pub use place::{Candidate, pick};
 use rb_game_ticket::mmo::{TRANSFER_TOKEN_BYTES, ZoneEntryDto, ZoneKey};
+pub use war::{HOUSE_KEYS, SCORE_MAX, SETTLE_GRACE_S, cup_winner, winner};
 
 /// Game mode ids of the zone rooms (mmo.md §6.1): overworld, dungeon, raid.
 pub const ZONE_MODE: u16 = 5;
@@ -16,6 +18,9 @@ pub const RAID_MODE: u16 = 7;
 pub const KIND_OVERWORLD: u8 = 0;
 pub const KIND_DUNGEON: u8 = 1;
 pub const KIND_RAID: u8 = 2;
+pub const KIND_ARENA: u8 = 3;
+/// The level an arena asks for (PvP opens at 20, §15.2).
+pub const ARENA_MIN_LEVEL: u16 = 20;
 pub const KIND_JAIL: u8 = 4;
 pub const KIND_EVENT: u8 = 7;
 
@@ -64,6 +69,8 @@ pub fn class_of(key: &str) -> Option<ZoneClass> {
         }
         // The jail reuses dungeon mode 6 (P27): instances of five, as many as it takes.
         ZoneKey::Jail => (KIND_JAIL, DUNGEON_MODE, DUNGEON_SOFT_CAP),
+        // Matchmaking makes arena rooms; placement never does.
+        ZoneKey::Arena { .. } => return None,
     };
     Some(ZoneClass {
         kind,
@@ -90,6 +97,8 @@ pub fn enter_target(saved: &str) -> (String, Option<ZoneEntryDto>) {
         ),
         // A sentence outlives the session (mmo.md §15.6): back into the jail's entrance.
         Some(ZoneKey::Jail) => (saved.to_owned(), Some(ZoneEntryDto::Start)),
+        // Never saved: an arena room saves nothing.
+        Some(ZoneKey::Arena { .. }) => (START_ZONE.to_owned(), Some(ZoneEntryDto::Waystone)),
         None => (START_ZONE.to_owned(), Some(ZoneEntryDto::Waystone)),
     }
 }

@@ -82,6 +82,15 @@ impl SocialMembershipProvider {
             Some((id, rank)) => (Some(id.hyphenated().to_string()), rank.clamp(0, 255) as u8),
             None => (None, 0),
         };
+        let guild_house = match guild_id.as_deref().and_then(|g| Uuid::parse_str(g).ok()) {
+            Some(g) => self
+                .store
+                .get_guild(reborrow(&mut conn), g)
+                .await?
+                .and_then(|g| g.faction)
+                .and_then(|f| u8::try_from(f).ok()),
+            None => None,
+        };
         let reputation = self
             .store
             .get_house(conn, character_id)
@@ -92,6 +101,7 @@ impl SocialMembershipProvider {
             guild_id,
             reputation,
             guild_rank,
+            guild_house,
         })
     }
 
@@ -104,6 +114,35 @@ impl SocialMembershipProvider {
     ) -> Result<(), AppError> {
         self.store
             .set_house_reputation(tx, character_id, reputation, now)
+            .await?;
+        Ok(())
+    }
+
+    /// House cup points a character earned for its house (§11.4); nothing without a house.
+    pub async fn add_cup_points(
+        &self,
+        tx: &mut rb_kernel_db::Tx<'_>,
+        character_id: Uuid,
+        points: u32,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), AppError> {
+        self.store
+            .add_house_reputation(tx, character_id, 0, i64::from(points), now)
+            .await?;
+        Ok(())
+    }
+
+    /// House cup points no character earned (a won war, §15.7), once per `source`.
+    pub async fn award_cup(
+        &self,
+        tx: &mut rb_kernel_db::Tx<'_>,
+        house: u8,
+        points: i64,
+        source: &str,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), AppError> {
+        self.store
+            .insert_cup_award(tx, i16::from(house), points, source, now)
             .await?;
         Ok(())
     }

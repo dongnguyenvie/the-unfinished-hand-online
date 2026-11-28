@@ -109,13 +109,16 @@ pub fn online_world(mode: u16) -> Option<rb_sim_world::WorldConfig> {
 /// `seed`, `world_seed` and the world tier (difficulty) come from the instance; `None` for a
 /// mode that is not a zone mode (those have an [`online_world`]).
 /// Mode ids: 5 `zone` (overworld channel, 120 players), 6 `dungeon` (5), 7 `raid` (20, also boss
-/// lairs), 11 `rift` (5). The arena modes 8–10 join with phase P28 (§15.8).
+/// lairs), 8–10 `arena1`..`arena3` (1v1 to 3v3, §15.8), 11 `rift` (5).
 pub fn online_zone(mode: u16) -> Option<rb_sim_world::zone::ZoneConfig> {
     use rb_sim_world::zone::ZoneConfig;
     let (base, avatars) = match mode {
         5 => (ZoneConfig::overworld(0), 120),
         6 | 11 => (ZoneConfig::dungeon(0), 5),
         7 => (ZoneConfig::dungeon(0), 20),
+        8 => (ZoneConfig::arena(0, 2), 2),
+        9 => (ZoneConfig::arena(0, 4), 4),
+        10 => (ZoneConfig::arena(0, 6), 6),
         _ => return None,
     };
     Some(ZoneConfig {

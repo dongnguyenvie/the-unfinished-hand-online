@@ -148,6 +148,35 @@ pub struct EventDef {
     /// Replayable later as a personal memory (docs/story layer 3).
     #[serde(default)]
     pub memory: bool,
+    /// A house war (mmo.md §15.7, P28): every place is a territory, scores are kept per house
+    /// and the best one takes the territory.
+    #[serde(default)]
+    pub war: Option<WarDef>,
+}
+
+/// The rules of a house war. The `*_pts` score for the house; the members' own tiers come
+/// from the event's `scoring`.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WarDef {
+    /// Radius of a capture point.
+    pub radius: f32,
+    /// Seconds a capture takes after the interaction; damage breaks it.
+    pub capture_s: u16,
+    /// A capture scores only when the point was another house's at least this long, …
+    pub retake_s: u16,
+    /// … and a point scores a capture at most once per this long.
+    pub cooldown_s: u16,
+    /// Kills of the same victim inside this window score nothing.
+    pub victim_s: u16,
+    pub capture_pts: u16,
+    /// Per point held for a full minute.
+    pub hold_pts: u16,
+    pub kill_pts: u16,
+    /// Holding every point when the war ends.
+    pub full_pts: u16,
+    /// House cup points the winning house gets (§11.4).
+    pub cup_points: u32,
 }
 
 impl EventDef {

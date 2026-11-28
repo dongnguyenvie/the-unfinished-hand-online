@@ -101,7 +101,13 @@ actions). A skill's behaviour is one of 14 coded behaviours (`melee` … `beam`)
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
-`xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3.
+`xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3. `cup` is
+`{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is
+`{ilvl, wait_s, countdown_s, fight_s}` (§15.8).
+
+There are three `houses`: `{id, color, min_level, holding}`, where `holding` is the status a member carries in a
+territory the house holds (§15.7). A **territory** is a placed zone with `territory: {window: [min, max], hooks:
+[[x, z]]}`: the levels that join its war and 1–3 capture points, from the zone's centre.
 
 `xp_scale.json` is a list of `{levels: [lo, hi], scale: [at_lo, at_hi]}` rows covering `1..=level_cap` in order: the
 multiplier on a monster's kill xp by its level, linear inside a row. It is the knob for the grind's pace
@@ -205,6 +211,10 @@ scoring, tiers, pvp?, success_flag?, memory?}`. `zones` adds extra `{zone, area}
   An instanced event needs an `every`, `daily` or `weekly` schedule, `gate_s` 1..=1800, `max_players` 1..=20, no
   extra `zones` and no `success_flag`; give its quest's areas a `site` or `"zone"` shape (circles are overworld
   coordinates). `heal` scores nothing yet. At most 64 world flags and 16 world counters.
+- **House wars**: an event with `war: {radius, capture_s, retake_s, cooldown_s, victim_s, capture_pts, hold_pts,
+kill_pts, full_pts, cup_points}` (mmo.md §15.7, §15.11). Every place is a territory, the schedule is `daily` or
+  `weekly`, `pvp` is `"war"`, there is no `instance`, and a territory has one war. Its quest's one phase never
+  completes by itself (a `contribute` objective): a war ends at its time.
 - **Boss phases** (`monsters` `phases?`): up to 4 phases descending by `hp_pct`, each `{hp_pct, special?, speed_mul?,
 atk_mul?, summon?, summon_count?, hazard_r?, hazard_s?, hazard_element?, enrage_s?}`. When absent, bosses use the
   default half-health enrage and summon.
@@ -235,6 +245,8 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
 - Dialogue: 1–255 nodes, every node reachable, the last entry unconditional, and every choice that grants something
   (items, gold, xp, boons, PK points, reputation) has a `show_if` the server can check. A `quest_giver` NPC has a
   dialogue.
+- Houses and wars: exactly three houses; a territory is a placed zone with a `window` within the level cap and 1–3
+  `hooks` inside the zone; the war rules above; `arena` has positive `ilvl`, `wait_s` and `fight_s`.
 - Events: one per quest, area inside the zone, tiers by `min`, at most 16 per zone, a `counter` schedule names a
   world counter. Bounties, puzzles (a quiz has `bell_s`, a fixed answer and its question texts), pools and item
   rules: ranges and sizes. `chance` is 1–100 and `per_counter` scales an amount (counted at the counter's `max` in

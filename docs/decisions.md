@@ -1,5 +1,34 @@
 # Decisions
 
+## MMO phase P28: house wars and territory, house cup, arena
+
+- **One war event, many places.** The story asks for one event row per territory because of the level windows; the
+  window sits on the zone instead (`territory.window`), so `the_hanging` is one row with 15 places and one quest.
+  It replaces the P23 placeholder in Hoarwood (not a territory), whose `stones_held` flag nothing read.
+- **War by membership.** `war` policy follows the run's members, not the area, so visitors and characters outside
+  the window are never drawn in (critique-log G-8). The story's separate war and `pve` channels are not built.
+- **Totals, not deltas.** The spec said each channel saves its score delta. Cumulative totals with a per-room `seq`
+  are idempotent and reorder-safe with an at-least-once queue.
+- **Settlement is by the clock** (90 s after the end), not by counting channels: a channel that closed or crashed
+  cannot hold the war open. A report later than that is dropped.
+- **A tie among challengers changes nothing.** "Ties go to the holder" does not say what happens when the holder is
+  behind a tie; nobody beat the others, so the holder stays and earns no cup points.
+- **The owner row is its own `zone_state` key** (`territory`), not a field of the rooms' `world` row, which every
+  state save of channel 1 would overwrite with what that room last knew. `ZoneStateDto.war_score` stays unused.
+- **The cup award goes through the zones module's own transaction** (a consumer trait adapted in `rb_app`), so the
+  owner and the points commit together; no outbox event.
+- **An arena saves nothing.** The room takes a copy of the character, so normalised gear, damage, trades and market
+  or mail ops made inside can never reach the database, and "comes back to the same spot" needs no return transfer.
+- **Arena gear is one item level for all brackets** (60): the spec's bracket is the team size, and a level bracket
+  is not designed. Ratings are per team size.
+- **A dodger is not rated.** The room knows only the characters that joined, so a match with an empty side moves no
+  rating. A leaver penalty needs the character at queue time (not designed).
+- **Matchmaking's v1 ticket is unused for arena queues**; the node refuses it for a zone room.
+- **Holding buffs are small statuses** (one per house, the spec's boon flavours). None gives xp or loot, so no house
+  is a required pick.
+- **No tax share yet.** The market (P21) burns its tax realm-wide and there is no house treasury to pay into.
+- **Content format 10.**
+
 ## MMO phase P29: economy UI
 
 - **One PR.** The wire work (`OwnerGear`, calls through wasm and the engine) is in its own first commits, the UI and
@@ -17,7 +46,7 @@
 - **Not built:** ladders (no endpoint exists), training-spot marks, and a surface for rejected actions: the zone
   answers a refused vendor, craft or market op with an `OpResult` event, and the UI shows nothing for it yet.
 
-
+## MMO phase P16: story content (tutorial, chapter 1, side chains, Long Walk)
 
 Content only, from `docs/story/saga.md` and `docs/story/quests/*`: the tutorial chain, chapter 1 to the Mending,
 m3.01, the Long Walk, Hearthmere's side quests and the first two steps of the Under chain.
@@ -47,6 +76,7 @@ choice. Where the engine or the world cannot yet do what the story says:
 - **Not yet ported:** Under steps 3 and later. Side quests have only the lines their beats need. The client must fill
   the `{player_name}`, `{under_name}` and `{under_trade}` slots.
 - **Engine fix:** `place_npcs` no longer places an NPC that belongs to a spawn group, which would stand it twice.
+
 ## MMO phase P21: mail and marketplace
 
 - **Market ops and claims ride the save as structured lists, not only ledger refs.** `CharacterSaveDto.market`

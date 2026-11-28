@@ -3,7 +3,8 @@
 use std::time::Instant;
 
 use chrono::TimeDelta;
-use rb_game_ticket::directory::{MatchSpecDto, RosterSlotDto};
+use rb_game_ticket::directory::{MatchSpecDto, RosterSlotDto, WORLD_SEED, ZoneSpecDto};
+use rb_game_ticket::mmo::ZoneKey;
 use rb_infra_queue::{JobError, JobResult};
 use rb_kernel_core::AppError;
 use uuid::Uuid;
@@ -55,7 +56,21 @@ impl UseCases {
                 .collect(),
             bots: m.bot_mask(n),
             created_unix_ms: now.timestamp_millis().max(0) as u64,
-            zone: None,
+            // An arena match is a zone room (§15.8).
+            zone: (m.team_size > 0).then(|| ZoneSpecDto {
+                zone_key: ZoneKey::Arena {
+                    team_size: m.team_size,
+                }
+                .to_string(),
+                realm: 0,
+                tier: 1,
+                channel: 1,
+                kind: ZoneKey::Arena {
+                    team_size: m.team_size,
+                }
+                .kind(),
+                world_seed: WORLD_SEED,
+            }),
         };
         let pick_us = picking.elapsed().as_micros() as u64;
         // Before commit: an orphan spec (failed commit) just expires.

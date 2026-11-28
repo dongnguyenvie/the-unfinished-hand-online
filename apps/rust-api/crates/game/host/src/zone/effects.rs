@@ -11,8 +11,9 @@ use rb_game_room::zone::{
 };
 use rb_game_shard::{Effect, ShardCtl};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S,
-    TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S, TransferDto, ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
+    ArenaPlayerDto, ArenaResultDto, CharacterDto, CharacterSaveDto, CharacterSavePairDto,
+    HAND_TTL_S, ONLINE_TTL_S, TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S, TransferDto, WarScoreDto,
+    ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{MatchId, Reject, RejectCode, encode_control};
@@ -135,6 +136,71 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
                         Ok(()) => break,
                         Err(e) => {
                             tracing::warn!(error = %e, zone = %dto.zone_key, seq = dto.seq, "zone state save not queued");
+                            tokio::time::sleep(wait).await;
+                            wait = (wait * 2).min(RETRY_MAX);
+                        }
+                    }
+                }
+                h.zones.save_done();
+            });
+        }
+        ZoneEffect::WarScore { war, seq } => {
+            let Some((zone_key, realm)) = host.zones.zone_meta(instance) else {
+                return;
+            };
+            let Some(event) = z.content.events.get(usize::from(war.event)) else {
+                return;
+            };
+            let dto = WarScoreDto {
+                zone_key,
+                realm,
+                event: event.key.clone(),
+                war: war.key,
+                ends_unix_ms: war.ends_ms,
+                instance: uuid::Uuid::from_bytes(instance.0).hyphenated().to_string(),
+                seq,
+                score: war.score,
+                cup_points: event.war.map_or(0, |w| w.cup_points),
+            };
+            host.zones.save_started();
+            let h = host.clone();
+            tokio::spawn(async move {
+                let mut wait = RETRY_FIRST;
+                for _ in 0..TRANSFER_TRIES {
+                    match z.saves.save_war_score(&dto).await {
+                        Ok(()) => break,
+                        Err(e) => {
+                            tracing::warn!(error = %e, zone = %dto.zone_key, war = dto.war, "war score not queued");
+                            tokio::time::sleep(wait).await;
+                            wait = (wait * 2).min(RETRY_MAX);
+                        }
+                    }
+                }
+                h.zones.save_done();
+            });
+        }
+        ZoneEffect::ArenaResult(r) => {
+            let dto = ArenaResultDto {
+                match_id: uuid::Uuid::from_bytes(instance.0).hyphenated().to_string(),
+                bracket: r.team_size,
+                winner: r.winner,
+                players: r.players[..usize::from(r.len).min(r.players.len())]
+                    .iter()
+                    .map(|(c, team)| ArenaPlayerDto {
+                        character_id: uuid::Uuid::from_bytes(*c).hyphenated().to_string(),
+                        team: *team,
+                    })
+                    .collect(),
+            };
+            host.zones.save_started();
+            let h = host.clone();
+            tokio::spawn(async move {
+                let mut wait = RETRY_FIRST;
+                loop {
+                    match z.saves.save_arena_result(&dto).await {
+                        Ok(()) => break,
+                        Err(e) => {
+                            tracing::warn!(error = %e, match_id = %dto.match_id, "arena result not queued");
                             tokio::time::sleep(wait).await;
                             wait = (wait * 2).min(RETRY_MAX);
                         }
@@ -321,7 +387,9 @@ fn transfer_of(
             let entry = match here {
                 ZoneKey::Dungeon { site, .. } => ZoneEntryDto::Door { site },
                 // An event instance, and the jail's way out (P27: Hearthmere's waystone).
-                ZoneKey::Event { .. } | ZoneKey::Jail => ZoneEntryDto::Waystone,
+                ZoneKey::Event { .. } | ZoneKey::Jail | ZoneKey::Arena { .. } => {
+                    ZoneEntryDto::Waystone
+                }
                 ZoneKey::Overworld { .. } => return None,
             };
             (ZoneKey::Overworld { zx, zz }, entry, 1, None, party)
@@ -468,7 +536,7 @@ fn join_failed(host: &Arc<HostState>, why: ZoneJoinError, join: ZoneJoin) {
     let (code, retry_after_ms) = match why {
         ZoneJoinError::Full => (ZONE_FULL, FULL_RETRY_MS),
         ZoneJoinError::Duplicate => (RejectCode::BadTicket, 0),
-        ZoneJoinError::Closed => (RejectCode::MatchEnded, 0),
+        ZoneJoinError::Closed | ZoneJoinError::NotInMatch => (RejectCode::MatchEnded, 0),
     };
     host.metrics.reject(code);
     host.zones

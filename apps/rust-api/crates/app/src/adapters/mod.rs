@@ -13,6 +13,7 @@ mod social_characters;
 mod users_auth;
 mod users_characters;
 mod zones_characters;
+mod zones_social;
 
 pub use admin_metrics::metric_sources;
 pub use admin_users::consumers as admin_users_consumers;
@@ -25,3 +26,4 @@ pub use social_characters::SocialCharacters;
 pub use users_auth::UsersAuth;
 pub use users_characters::UsersCharacters;
 pub use zones_characters::ZonesCharacters;
+pub use zones_social::ZonesSocial;

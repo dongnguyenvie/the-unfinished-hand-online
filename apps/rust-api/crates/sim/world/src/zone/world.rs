@@ -30,7 +30,7 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, combat, crafting, discover, loot, mail, market, movement, progression, pvp, respawn,
+    ai, arena, combat, crafting, discover, loot, mail, market, movement, progression, pvp, respawn,
     spawner, specials, spots, stakes, status, trade, vendors, zones,
 };
 
@@ -76,6 +76,8 @@ pub struct ZoneConfig {
     /// The jail (P27, `zones.json` `jail`): no PvP, points decay faster, the exit asks for a
     /// spent sentence.
     pub jail: bool,
+    /// An arena match (P28, §15.8): two sides, one life each, nothing saved.
+    pub arena: bool,
 }
 
 impl ZoneConfig {
@@ -93,6 +95,7 @@ impl ZoneConfig {
             ambient_cap: 26,
             afk_xp: false,
             jail: false,
+            arena: false,
         }
     }
 
@@ -101,6 +104,15 @@ impl ZoneConfig {
             kind: ZoneKind::Dungeon,
             spawning: false,
             ..Self::overworld(seed)
+        }
+    }
+
+    /// An arena match of `players` in all (§15.8): a dungeon's rooms, no monsters.
+    pub const fn arena(seed: u64, players: u16) -> Self {
+        Self {
+            arena: true,
+            max_avatars: players,
+            ..Self::dungeon(seed)
         }
     }
 
@@ -718,6 +730,8 @@ pub struct ZoneWorld {
     pub(crate) mail: mail::MailState,
     /// PK modes, points, duels, vendettas and guards (P27).
     pub(crate) pvp: pvp::PvpState,
+    /// The match of an arena world (P28).
+    pub(crate) arena: arena::ArenaState,
 }
 
 impl ZoneWorld {
@@ -838,6 +852,7 @@ impl ZoneWorld {
             market: market::MarketState::new(na),
             mail: mail::MailState::new(na),
             pvp: pvp::PvpState::new(na),
+            arena: arena::ArenaState::new(db.progression.arena, na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -879,6 +894,7 @@ impl ZoneWorld {
         quests::reset(self, slot);
         zones::reset(self, slot);
         pvp::reset(self, slot);
+        arena::forget(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -1030,6 +1046,7 @@ impl ZoneWorld {
         skills::leave(self, slot);
         quests::forget(self, i);
         pvp::forget(self, i);
+        arena::forget(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -1161,6 +1178,50 @@ impl ZoneWorld {
             self.avatars.dirty[i] = true;
             combat::recompile(self, i, true);
         }
+    }
+
+    // -- house wars and arena (P28) ------------------------------------------------------
+
+    /// The house holding this territory (§15.7), as the API decided it; `None` unheld.
+    pub fn set_territory_owner(&mut self, owner: Option<u8>) {
+        quests::set_territory_owner(self, owner);
+    }
+
+    /// The house holding this territory.
+    pub fn territory_owner(&self) -> Option<u8> {
+        quests::territory_owner(self)
+    }
+
+    /// This channel's score of the war running or last run here.
+    pub fn war_report(&self) -> Option<quests::WarReport> {
+        quests::war_report(self)
+    }
+
+    /// The capture points of this territory.
+    pub fn war_points(&self) -> &[quests::Hook] {
+        quests::war_points(self)
+    }
+
+    /// The house cup points avatar `slot` earned since the last call (§11.4): the room adds
+    /// them to the next save.
+    pub fn take_cup_points(&mut self, slot: u16) -> u32 {
+        quests::take_cup_points(self, slot)
+    }
+
+    /// Puts avatar `slot` on side `team` of an arena match (§15.8), after its state was
+    /// restored.
+    pub fn set_arena_team(&mut self, slot: u16, team: u8) {
+        arena::enlist(self, slot as usize, team);
+    }
+
+    /// The phase of an arena world's match.
+    pub fn arena_phase(&self) -> Option<arena::ArenaPhase> {
+        arena::phase(self)
+    }
+
+    /// How the arena match ended, once it has.
+    pub fn arena_result(&self) -> Option<arena::ArenaResult> {
+        arena::result(self)
     }
 
     // -- quests (P15) --------------------------------------------------------------------
@@ -1343,6 +1404,7 @@ impl ZoneWorld {
         combat::run(self);
         status::run(self);
         pvp::run(self);
+        arena::run(self);
         loot::run(self);
         vendors::run(self);
         trade::run(self);
@@ -1559,6 +1621,7 @@ impl ZoneWorld {
         zones::hash_state(&mut h, self);
         spots::hash_state(&mut h, self);
         pvp::hash_state(&mut h, self);
+        arena::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

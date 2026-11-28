@@ -408,6 +408,16 @@ impl SocialHub {
                 },
             ) => self.guild_changed(host, &guild_id, version, tag, &members),
             (SocialTopic::Whisper(id), SocialEvent::Invite) => self.invite_in(id),
+            (SocialTopic::World, SocialEvent::Territory(t)) => {
+                for (instance, shard) in host.zones.rooms_of(&t.zone_key, t.realm) {
+                    send_ctl(
+                        host,
+                        shard,
+                        instance,
+                        SocialCtl::Territory { owner: t.owner },
+                    );
+                }
+            }
             (topic, SocialEvent::Chat(c)) => self.chat_in(host, topic, &c),
             _ => {}
         }

@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use allocation_counter::measure;
 use bytes::Bytes;
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, InlineStr, LocalChat, Retired, SAY_RANGE, SaveReason, SocialCtl,
-    TransferCtl, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom, ZoneRoomConfig,
-    ZoneStatus,
+    ArenaRoster, AvatarRecord, EntryPoint, InlineStr, LocalChat, Retired, SAY_RANGE, SaveReason,
+    SocialCtl, TransferCtl, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError, ZoneRoom,
+    ZoneRoomConfig, ZoneStatus,
 };
 use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind, SessionId};
 use rb_sim_content::ids::ClassId;
@@ -142,6 +142,7 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         mail_claims_len: 0,
         ways: 0,
         pk: Default::default(),
+        cup_points: 0,
     })
 }
 
@@ -831,4 +832,85 @@ fn local_chat_steps_without_allocating() {
     // Clearing frees on this thread; the room frees nothing itself.
     let info = measure(|| step(&mut r, 1));
     assert_eq!(info.count_total, 0, "{info:?}");
+}
+
+/// An arena room (§15.8, P28): only its roster joins, nothing is ever saved, a rated result
+/// leaves it once and the room closes after it.
+#[test]
+fn an_arena_room_saves_nothing_and_reports_its_result() {
+    static ARENA: ModeSpec = ModeSpec {
+        id: 8,
+        name: "arena1",
+        kind: RoomKind::Zone,
+        net: NetMode::StateSync,
+        world: WorldConfig {
+            seed: 0,
+            tick_hz: 20,
+            deco_count: 0,
+            projectile_cap: 256,
+            bot_mask: 0,
+            connected_mask: 0,
+        },
+        slots: 2,
+        match_ticks: 0,
+        byte_budget: 800,
+        view_radius_cells: 8,
+        open: false,
+    };
+    let mut cfg = ZoneRoomConfig::new(
+        MatchId([8; 16]),
+        &ARENA,
+        ZoneConfig::arena(7, 2),
+        ZoneTerrain::generate_dungeon(
+            0x4152_454E,
+            rb_sim_world::zone::terrain::DungeonTheme::from_u8(0),
+        ),
+    );
+    cfg.save_every_ticks = 20;
+    let mut roster = ArenaRoster {
+        len: 2,
+        ..ArenaRoster::default()
+    };
+    roster.users[0] = [101; 16];
+    roster.users[1] = [102; 16];
+    cfg.arena = Some(roster);
+    let mut r = ZoneRoom::new(cfg, db(), Arc::new(TickTimeline::new(0, 20))).unwrap();
+
+    // Account 103 is not in this match.
+    let (stranger, _tx, _out) = join(3, 1, 3);
+    assert!(matches!(
+        r.join(stranger),
+        Err((ZoneJoinError::NotInMatch, _))
+    ));
+    let (a, _atx, _aout) = join(1, 1, 1);
+    let (b, _btx, _bout) = join(2, 1, 2);
+    r.join(a).map_err(|e| e.0).unwrap();
+    r.join(b).map_err(|e| e.0).unwrap();
+    // 5 s of countdown and 300 s of fight with nobody hitting: a draw on time.
+    let mut effects = Vec::new();
+    for _ in 0..(5 + 300 + 10) * 20 {
+        effects.extend(run(&mut r, 1));
+        if r.status() == ZoneStatus::Closed {
+            break;
+        }
+    }
+    assert_eq!(r.status(), ZoneStatus::Closed);
+    assert!(saves(&effects).is_empty(), "an arena saves nothing");
+    let results: Vec<_> = effects
+        .iter()
+        .filter_map(|(e, _)| match e {
+            ZoneEffect::ArenaResult(o) => Some(*o),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(results.len(), 1);
+    let o = results[0];
+    assert_eq!((o.winner, o.team_size, o.len), (None, 1, 2));
+    assert_eq!(o.players[0], ([1; 16], 0));
+    assert_eq!(o.players[1], ([2; 16], 1));
+    let left = effects
+        .iter()
+        .filter(|(e, _)| matches!(e, ZoneEffect::Left { .. }))
+        .count();
+    assert_eq!(left, 2, "both are offline again");
 }

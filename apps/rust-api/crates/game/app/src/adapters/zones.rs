@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink, UidBlocks};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB, TransferDto,
-    UID_BLOCK_KEY, UID_BLOCK_MAX, ZONE_STATE_JOB, ZoneStateDto, char_key, hand_key,
-    online_account_key, online_key, transfer_key, zone_state_key,
+    ARENA_RESULT_JOB, ArenaResultDto, CharacterDto, CharacterSaveDto, CharacterSavePairDto,
+    SAVE_JOB, SAVE_PAIR_JOB, TerritoryDto, TransferDto, UID_BLOCK_KEY, UID_BLOCK_MAX,
+    WAR_SCORE_JOB, WarScoreDto, ZONE_STATE_JOB, ZoneStateDto, char_key, hand_key,
+    online_account_key, online_key, territory_key, transfer_key, zone_state_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};
@@ -85,6 +86,20 @@ impl HandoffStore for CacheHandoff {
         let raw = self
             .0
             .get(&zone_state_key(realm, zone_key))
+            .await
+            .map_err(down)?;
+        let Some(raw) = raw else { return Ok(None) };
+        serde_json::from_slice(&raw).map(Some).map_err(bad)
+    }
+
+    async fn load_territory(
+        &self,
+        realm: u16,
+        zone_key: &str,
+    ) -> Result<Option<TerritoryDto>, PortError> {
+        let raw = self
+            .0
+            .get(&territory_key(realm, zone_key))
             .await
             .map_err(down)?;
         let Some(raw) = raw else { return Ok(None) };
@@ -189,6 +204,31 @@ impl SaveSink for QueueSaves {
         let id = format!("{SAVE_PAIR_JOB}:{}", pair.trade_id);
         self.0
             .enqueue_json(SAVE_PAIR_JOB, pair, EnqueueOptions::new().dedupe_id(id))
+            .await
+            .map(|_| ())
+            .map_err(down)
+    }
+
+    async fn save_war_score(&self, score: &WarScoreDto) -> Result<(), PortError> {
+        let id = format!(
+            "{WAR_SCORE_JOB}:{}:{}:{}",
+            score.instance, score.war, score.seq
+        );
+        self.0
+            .enqueue_json(WAR_SCORE_JOB, score, EnqueueOptions::new().dedupe_id(id))
+            .await
+            .map(|_| ())
+            .map_err(down)
+    }
+
+    async fn save_arena_result(&self, result: &ArenaResultDto) -> Result<(), PortError> {
+        let id = format!("{ARENA_RESULT_JOB}:{}", result.match_id);
+        self.0
+            .enqueue_json(
+                ARENA_RESULT_JOB,
+                result,
+                EnqueueOptions::new().dedupe_id(id),
+            )
             .await
             .map(|_| ())
             .map_err(down)

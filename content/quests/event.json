@@ -87,32 +87,18 @@
   {
     "id": "the_hanging",
     "kind": "faction",
-    "level": 12,
-    "giver": {
-      "event": "the_hanging"
-    },
+    "level": 20,
+    "giver": { "event": "the_hanging" },
     "requires": {
-      "level_ge": 10
+      "all": [
+        { "level_ge": 20 },
+        { "any": [{ "house_is": "sepia" }, { "house_is": "graphite" }, { "house_is": "chalk" }] }
+      ]
     },
     "stages": [
       {
-        "id": "hold",
-        "objectives": [
-          {
-            "kind": "hold",
-            "count": 600,
-            "area": "standing_stones"
-          },
-          {
-            "kind": {
-              "kill_player": {
-                "enemy_house": true
-              }
-            },
-            "count": 5
-          }
-        ],
-        "mode": "any",
+        "id": "hang",
+        "objectives": [{ "kind": { "contribute": { "event": "the_hanging" } }, "count": 65535 }],
         "next": "done"
       }
     ]

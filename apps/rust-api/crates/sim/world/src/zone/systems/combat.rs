@@ -671,6 +671,8 @@ pub(crate) fn damage_avatar(
         gain(w, a, amount / max_hp * 100.0 * per, false);
     }
     pvp::hurt(w, a);
+    // Any hit breaks a war capture (§15.7).
+    crate::zone::systems::quests::war_damaged(w, a);
     if fell {
         let who = flags & (event_flags::FROM_AVATAR | event_flags::FROM_GUARD);
         if who & event_flags::FROM_AVATAR != 0 {

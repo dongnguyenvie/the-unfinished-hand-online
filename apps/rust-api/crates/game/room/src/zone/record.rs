@@ -8,6 +8,7 @@ use rb_sim_world::zone::systems::mail::{MAX_MAIL_PENDING, MailClaim, MailDeliver
 use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketEntry};
 use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS};
 use rb_sim_world::zone::systems::quests::QuestLog;
+use rb_sim_world::zone::systems::quests::WarReport;
 use rb_sim_world::zone::systems::trade::TradeSide;
 use rb_sim_world::zone::systems::vendors::Goods;
 use rb_sim_world::zone::{
@@ -17,7 +18,7 @@ use rb_sim_world::zone::{
 use crate::config::ModeSpec;
 use crate::outbox::Outbox;
 use crate::player::SessionParts;
-use crate::zone::config::ZoneStateRecord;
+use crate::zone::config::{ARENA_PLAYERS, ZoneStateRecord};
 
 /// What a zone room knows of a character (§8.2): the sheet the rules run on (with the bag,
 /// the gear and the materials) and the saved values the zone changes. Built from a
@@ -84,6 +85,8 @@ pub struct AvatarRecord {
     pub mail_claims_len: u8,
     /// PK mode, decay, vendettas and the kills since the last save (P27).
     pub pk: PkRecord,
+    /// House cup points earned since the last save (§11.4).
+    pub cup_points: u32,
 }
 
 /// Player kills one save carries at most; more in one save interval are not recorded.
@@ -238,8 +241,29 @@ pub enum ZoneEffect {
         state: ZoneStateRecord,
         seq: u64,
     },
+    /// This channel's score of a house war (§15.7): the totals so far, at most every
+    /// [`crate::zone::WAR_REPORT_S`] and once more when the war ends or the room closes. `seq`
+    /// grows within the room.
+    WarScore {
+        war: WarReport,
+        seq: u32,
+    },
+    /// A rated arena match ended (§15.8).
+    ArenaResult(ArenaOutcome),
     /// The room closed (empty, or aborted); the last effect of a room.
     Closed,
+}
+
+/// How a rated arena match ended and who played it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArenaOutcome {
+    /// The winning side; `None` is a draw.
+    pub winner: Option<u8>,
+    /// Players per side.
+    pub team_size: u8,
+    /// The first `len` entries: each character that played, and its side.
+    pub players: [([u8; 16], u8); ARENA_PLAYERS],
+    pub len: u8,
 }
 
 /// Where a joining avatar appears.
@@ -290,6 +314,9 @@ pub enum ZoneJoinError {
     Duplicate,
     #[error("the zone room is closed")]
     Closed,
+    /// An arena match the account is not rostered in, or has already left.
+    #[error("not a player of this match")]
+    NotInMatch,
 }
 
 /// Memory a zone room gives back, freed on the side runtime (D1).
@@ -317,6 +344,9 @@ pub enum SocialCtl {
     },
     /// A say or yell line, checked by the node (length, normalised, mute, rate).
     Chat(LocalChat),
+    /// The house holding this territory (§15.7), from `mmo:world` and at each join; `None`
+    /// unheld.
+    Territory { owner: Option<u8> },
     /// `mmo:mail:<character_id>`: new mail for an online character, with its gold and items
     /// (P21): the room puts it into the avatar's mailbox.
     Mail {

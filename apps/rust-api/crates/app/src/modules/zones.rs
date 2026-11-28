@@ -5,13 +5,14 @@ use std::sync::Arc;
 use rb_kernel_platform::{Deps, Module};
 use rb_mod_zones::{Consumers, ZonesModule};
 
-use crate::adapters::ZonesCharacters;
+use crate::adapters::{ZonesCharacters, ZonesSocial};
 
 pub(super) fn module(deps: &Deps) -> Box<dyn Module> {
     Box::new(ZonesModule::new(
         deps,
         Consumers {
             leases: Arc::new(ZonesCharacters::new(deps)),
+            cup: Arc::new(ZonesSocial::new()),
         },
     ))
 }

@@ -383,6 +383,15 @@ pub trait SocialStore: Send + Sync {
         now: DateTime<Utc>,
     ) -> Result<(), DbError>;
     async fn house_cup_standings(&self, conn: Conn<'_>) -> Result<Vec<HouseCupRow>, DbError>;
+    /// A cup award of a house; a repeated `source` changes nothing.
+    async fn insert_cup_award(
+        &self,
+        tx: &mut Tx<'_>,
+        house: i16,
+        points: i64,
+        source: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError>;
 
     // ---- Reports & Sanctions & Chat Log
     async fn insert_report(&self, tx: &mut Tx<'_>, r: &ReportRow) -> Result<(), DbError>;

@@ -115,6 +115,7 @@ impl Rig {
             quests: Vec::new(),
             ledger: Vec::new(),
             pk_kills: Vec::new(),
+            cup_points: 0,
             reputation: None,
             vendettas: Vec::new(),
             saved_unix_ms: 0,
@@ -1023,4 +1024,35 @@ async fn the_refund_of_an_aborted_trade_is_claimable_once() {
     );
     assert_eq!(t.ra.gold(a).await, 20);
     assert_eq!(t.holders(u).await, 1);
+}
+
+/// A rated arena match (mmo.md §15.8, P28) moves the ratings of its characters once, however
+/// often the job runs.
+#[tokio::test]
+async fn an_arena_result_rates_each_character_once() {
+    use rb_game_ticket::mmo::{ArenaPlayerDto, ArenaResultDto};
+    let Some(rig) = Rig::new().await else { return };
+    let (a, b) = (rig.warden().await, rig.warden().await);
+    let player = |id: Uuid, team| ArenaPlayerDto {
+        character_id: id.hyphenated().to_string(),
+        team,
+    };
+    let result = ArenaResultDto {
+        match_id: Uuid::now_v7().hyphenated().to_string(),
+        bracket: 1,
+        winner: Some(1),
+        players: vec![player(a, 0), player(b, 1)],
+    };
+    assert!(rig.cases.apply_arena_result(&result).await.unwrap());
+    assert!(!rig.cases.apply_arena_result(&result).await.unwrap());
+    assert_eq!(
+        rig.cases.arena_rating(a, 1).await.unwrap(),
+        Some((1484, 0, 1))
+    );
+    assert_eq!(
+        rig.cases.arena_rating(b, 1).await.unwrap(),
+        Some((1516, 1, 0))
+    );
+    // Another bracket is another rating.
+    assert_eq!(rig.cases.arena_rating(a, 2).await.unwrap(), None);
 }

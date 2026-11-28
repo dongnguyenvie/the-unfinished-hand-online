@@ -141,6 +141,14 @@ impl UseCases {
             channel = channel.saturating_add(1);
         }
         if t.class.kind == KIND_OVERWORLD {
+            // The room's players read the territory's holder from the cache (§15.7).
+            if let Some(held) = self
+                .territories
+                .territory(self.db.conn(), zone_key, realm)
+                .await?
+            {
+                self.directory.put_territory(&held).await?;
+            }
             // One instance owns the zone's state (`owns_zone_state`): its new epoch fences
             // the saves of an older one. The others read it.
             if owns_zone_state(channel, tier) {
