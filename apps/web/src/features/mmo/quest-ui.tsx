@@ -230,9 +230,12 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
                 {t(`quest.counter.${role}` as MessageKey)}
               </Btn>
             )}
-            <Btn class="btn" data-act="goodbye" onClick={() => q.closeTalk()}>
-              {t('quest.leave')}
-            </Btn>
+            {/* A node's own lines say goodbye: one way out is enough (the × is always there). */}
+            {!row && (
+              <Btn class="btn" data-act="goodbye" onClick={() => q.closeTalk()}>
+                {t('quest.leave')}
+              </Btn>
+            )}
           </div>
         </>
       )}
