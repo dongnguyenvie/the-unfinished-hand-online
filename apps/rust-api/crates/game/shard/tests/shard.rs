@@ -2,6 +2,10 @@
 //! order and phase stagger, catch-up ≤ 3 then the epoch shift (`ticks_dropped`), `catch_unwind`
 //! isolating one room, effects retried when the effect queue is full, the metrics ping-pong,
 //! and a loop that neither allocates nor frees (D1).
+//!
+//! The tests wait for what they assert (with a generous timeout) instead of sleeping a fixed time,
+//! and bound counts by the clock's real elapsed time: a loaded machine only makes them slower.
+//! Tick lateness is a measurement of an idle machine, so that test is ignored by default.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::type_complexity)]
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -172,12 +176,26 @@ fn sleep_ms(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
 
-#[test]
-fn rooms_tick_on_their_deadlines_in_phase_order() {
+/// Polls `done` until it holds. The timeout only bounds a hang.
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+    let until = Instant::now() + Duration::from_secs(30);
+    while !done() {
+        assert!(Instant::now() < until, "timed out waiting for {what}");
+        sleep_ms(2);
+    }
+}
+
+/// Ticks of a 60 Hz room due in `us`.
+fn due(us: u64) -> u64 {
+    us * 60 / 1_000_000
+}
+
+/// Four rooms staggered by a quarter tick, run until each sent `ticks` relay frames: the first
+/// tick's time, the metric tick count and the frame log.
+fn run_staggered(ticks: usize) -> (u64, u64, Vec<(u64, u8, u32)>) {
     let (mut rig, etx, pipe) = Rig::new(1024);
     let log = Arc::new(Mutex::new(Vec::new()));
     let start = rig.clock.now_us() + 50_000;
-    // Four rooms staggered by a quarter tick.
     let mut rooms = Vec::new();
     for r in 0..4u8 {
         let (p, _) = rig.probe(r, &log);
@@ -187,28 +205,52 @@ fn rooms_tick_on_their_deadlines_in_phase_order() {
     for room in rooms {
         h.ctl.send(ShardCtl::Adopt(room)).unwrap();
     }
-    let mut m = 0u64;
-    for _ in 0..11 {
-        sleep_ms(100);
-        m += rig.metrics().iter().map(|c| c.ticks).sum::<u64>();
-    }
+    let mut counted = 0u64;
+    wait_for("every room's frames", || {
+        counted += rig.metrics().iter().map(|c| c.ticks).sum::<u64>();
+        let log = log.lock().unwrap();
+        (0..4).all(|r| log.iter().filter(|e| e.1 == r).count() >= ticks)
+    });
     h.ctl.send(ShardCtl::Shutdown).unwrap();
-    let stopped = rig.clock.now_us();
     h.thread.join().unwrap();
-    m += rig.metrics().iter().map(|c| c.ticks).sum::<u64>();
-
+    counted += rig.metrics().iter().map(|c| c.ticks).sum::<u64>();
     let log = log.lock().unwrap().clone();
-    // Each room's tick k goes out at its deadline (≤ 2 ms late on an idle machine; 5 ms bound).
-    let mut late = Vec::new();
+    (start, counted, log)
+}
+
+/// When tick `tick` of staggered room `r` is due (before any epoch shift, which only delays it).
+fn staggered_deadline(start: u64, r: u8, tick: u32) -> u64 {
+    start + u64::from(r) * 16_667 / 4 + u64::from(tick) * 1_000_000 / 60
+}
+
+#[test]
+fn rooms_tick_on_their_deadlines_in_phase_order() {
+    let (start, counted, log) = run_staggered(60);
+    // No tick goes out before its deadline, so no room runs ahead of its phase.
     for &(at, r, tick) in &log {
-        let deadline = start + u64::from(r) * 16_667 / 4 + u64::from(tick) * 1_000_000 / 60;
+        let deadline = staggered_deadline(start, r, tick);
         assert!(
             at + 200 >= deadline,
             "room {r} tick {tick} sent {} µs early",
             deadline - at
         );
-        late.push(at.saturating_sub(deadline));
     }
+    // Each room's ticks go out in order.
+    for r in 0..4 {
+        let ticks: Vec<u32> = log.iter().filter(|e| e.1 == r).map(|e| e.2).collect();
+        assert!(ticks.windows(2).all(|w| w[1] > w[0]), "room {r}: {ticks:?}");
+    }
+    assert!(counted >= 4 * 60, "{counted} ticks counted");
+}
+
+#[test]
+#[ignore = "a measurement: run alone on an idle machine (cargo test -- --ignored)"]
+fn tick_lateness_and_phase_order_on_an_idle_machine() {
+    let (start, _, log) = run_staggered(66);
+    let mut late: Vec<u64> = log
+        .iter()
+        .map(|&(at, r, tick)| at.saturating_sub(staggered_deadline(start, r, tick)))
+        .collect();
     late.sort_unstable();
     let p99 = late[late.len() * 99 / 100];
     eprintln!(
@@ -219,7 +261,7 @@ fn rooms_tick_on_their_deadlines_in_phase_order() {
         late.len()
     );
     assert!(p99 < 5_000, "p99 lateness {p99} µs");
-    // Phase order: the rooms take turns 0, 1, 2, 3, 0, …
+    // The rooms take turns 0, 1, 2, 3, 0, …
     let order: Vec<u8> = log.iter().map(|e| e.1).collect();
     let turns = order.windows(2).filter(|w| w[1] == (w[0] + 1) % 4).count();
     assert!(
@@ -227,17 +269,6 @@ fn rooms_tick_on_their_deadlines_in_phase_order() {
         "{turns} of {} in phase order",
         order.len() - 1
     );
-    // The window is 11 sleeps of 100 ms, longer on a loaded machine: count against its real length.
-    let window = stopped.saturating_sub(start);
-    let due = (window * 60 / 1_000_000) as usize;
-    for r in 0..4 {
-        let n = log.iter().filter(|e| e.1 == r).count();
-        assert!(
-            (55..=due + 2).contains(&n),
-            "room {r}: {n} ticks in {window} µs ({due} due)"
-        );
-    }
-    assert!(m > 200, "{m} ticks counted");
 }
 
 #[test]
@@ -251,19 +282,23 @@ fn a_room_far_behind_catches_up_three_ticks_then_shifts() {
     let h = spawn_shard(cfg(8), rig.clock, etx, pipe).unwrap();
     h.ctl.send(ShardCtl::Adopt(room)).unwrap();
     let mut c = Vec::new();
-    for _ in 0..5 {
-        sleep_ms(100);
+    wait_for("30 ticks", || {
         c.extend(rig.metrics());
-    }
+        c.iter().map(|c| c.ticks).sum::<u64>() >= 30
+    });
     h.ctl.send(ShardCtl::Shutdown).unwrap();
     h.thread.join().unwrap();
+    let elapsed = rig.clock.now_us() - now;
     c.extend(rig.metrics());
     let dropped: u64 = c.iter().map(|c| c.ticks_dropped).sum();
     let ticks: u64 = c.iter().map(|c| c.ticks).sum();
-    eprintln!("catch-up: ticks {ticks}, dropped {dropped}");
-    assert!((55..=62).contains(&dropped), "dropped {dropped}");
-    // 3 catch-up ticks, then ~30 in 0.5 s, no further burst.
-    assert!((30..=36).contains(&ticks), "ticks {ticks}");
+    eprintln!("catch-up: ticks {ticks}, dropped {dropped} in {elapsed} µs");
+    // The second behind is skipped, not run: only 3 of it are caught up.
+    assert!(dropped >= 55, "dropped {dropped}");
+    assert!(
+        ticks + dropped <= due(1_000_000 + elapsed) + 1,
+        "ticks {ticks} + dropped {dropped}"
+    );
     let log = log.lock().unwrap();
     // The first publish runs up to 3 ticks back to back; the relay frames carry them in order.
     assert!(log.windows(2).all(|w| w[1].2 > w[0].2));
@@ -281,10 +316,14 @@ fn a_panicking_room_is_isolated() {
     let h = spawn_shard(cfg(8), rig.clock, etx, pipe).unwrap();
     h.ctl.send(ShardCtl::Adopt(a)).unwrap();
     h.ctl.send(ShardCtl::Adopt(b)).unwrap();
-    sleep_ms(300);
+    let frames = |room: u8| log.lock().unwrap().iter().filter(|e| e.1 == room).count();
+    wait_for("both rooms ticking", || frames(0) > 5 && frames(1) > 5);
     panic_a.store(true, Ordering::Relaxed);
-    sleep_ms(500);
-    assert_eq!(h.rooms.load(Ordering::Relaxed), 1);
+    wait_for("room a to be removed", || {
+        h.rooms.load(Ordering::Relaxed) == 1
+    });
+    let at_panic = frames(1);
+    wait_for("room b to keep ticking", || frames(1) > at_panic + 25);
     h.ctl.send(ShardCtl::Shutdown).unwrap();
     h.thread.join().unwrap();
 
@@ -314,12 +353,6 @@ fn a_panicking_room_is_isolated() {
     );
     // The failed room's session came back to the side runtime.
     assert!(effects.iter().any(|e| matches!(e, Effect::DropSession(_))));
-    let log = log.lock().unwrap();
-    let after = log
-        .iter()
-        .filter(|e| e.1 == 1 && e.0 > start + 310_000)
-        .count();
-    assert!(after > 25, "room b ticked {after} times after a panicked");
     let panics: u64 = rig.metrics().iter().map(|c| c.panics).sum();
     assert_eq!(panics, 1);
 }
@@ -335,15 +368,32 @@ fn effects_wait_in_the_retry_array_while_the_queue_is_full() {
         let room = rig.room(r + 1, start, Box::new(p));
         h.ctl.send(ShardCtl::Adopt(room)).unwrap();
     }
-    // Nobody reads for 0.3 s: 12 RoomStarted + room effects (Started, PlayerConnected) back up.
-    sleep_ms(300);
+    // Nobody reads until the queue is full: 12 RoomStarted + room effects (Started,
+    // PlayerConnected) back up.
+    wait_for("a full effect queue", || {
+        h.rooms.load(Ordering::Relaxed) == 12 && rig.effects.is_full()
+    });
     let mut got = Vec::new();
-    let until = Instant::now() + Duration::from_millis(500);
-    while Instant::now() < until {
-        if let Ok(e) = rig.effects.recv_timeout(Duration::from_millis(20)) {
-            got.push(e);
-        }
-    }
+    wait_for("every start and connect", || {
+        got.extend(rig.effects.try_iter());
+        let started = got
+            .iter()
+            .filter(|e| matches!(e, Effect::RoomStarted { .. }))
+            .count();
+        let connected = got
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Effect::Room {
+                        effect: RoomEffect::PlayerConnected(0),
+                        ..
+                    }
+                )
+            })
+            .count();
+        started >= 12 && connected >= 12
+    });
     h.ctl.send(ShardCtl::Shutdown).unwrap();
     let started = got
         .iter()
@@ -372,49 +422,48 @@ fn metric_sets_ping_pong_and_count_ticks() {
     let (mut rig, etx, pipe) = Rig::new(1024);
     let log = Arc::new(Mutex::new(Vec::new()));
     let (p, _) = rig.probe(0, &log);
-    let room = rig.room(1, rig.clock.now_us() + 10_000, Box::new(p));
+    let epoch = rig.clock.now_us() + 10_000;
+    let room = rig.room(1, epoch, Box::new(p));
     let h = spawn_shard(cfg(8), rig.clock, etx, pipe).unwrap();
     h.ctl.send(ShardCtl::Adopt(room)).unwrap();
     let mut sets = Vec::new();
-    for _ in 0..5 {
-        sleep_ms(220);
+    wait_for("5 metric sets with the room", || {
         sets.extend(rig.metrics());
-    }
+        sets.iter().filter(|c| c.rooms == 1).count() >= 5
+    });
     h.ctl.send(ShardCtl::Shutdown).unwrap();
     h.thread.join().unwrap();
+    let elapsed = rig.clock.now_us().saturating_sub(epoch);
     sets.extend(rig.metrics());
-    assert!(sets.len() >= 5, "{} sets", sets.len());
-    // Each set counts its own period (≈ 12 ticks per 200 ms), not a running total.
-    let mid = &sets[1..sets.len() - 1];
-    assert!(
-        mid.iter().all(|c| (8..=16).contains(&c.ticks)),
-        "{:?}",
-        mid.iter().map(|c| c.ticks).collect::<Vec<_>>()
-    );
-    assert!(mid.iter().all(|c| c.rooms == 1 && c.players == 1));
+    // Each set counts its own period, not a running total: together they hold no more than
+    // the ticks due.
+    let ticks: u64 = sets.iter().map(|c| c.ticks).sum();
+    assert!(ticks > 0 && ticks <= due(elapsed) + 1, "{ticks} ticks");
+    assert!(sets.iter().filter(|c| c.rooms == 1).all(|c| c.players == 1));
 }
 
 #[test]
 fn drain_refuses_new_rooms_and_exits_when_empty() {
     let (mut rig, etx, pipe) = Rig::new(1024);
     let log = Arc::new(Mutex::new(Vec::new()));
-    let h = spawn_shard(cfg(8), rig.clock, etx, pipe).unwrap();
-    h.ctl.send(ShardCtl::Drain).unwrap();
+    let (shard, ctl, _) = build_shard(cfg(8), rig.clock, etx, pipe);
     let (p, _) = rig.probe(0, &log);
     let room = rig.room(1, rig.clock.now_us(), Box::new(p));
-    // An empty draining shard may exit before the Adopt arrives: the send then hands the room back.
-    let refused_by_exit = h.ctl.send(ShardCtl::Adopt(room)).is_err();
-    h.thread.join().unwrap();
+    // Both queued before the loop runs, so it reads the Adopt while draining. On a running
+    // shard the Adopt would race with the exit of the empty draining loop.
+    ctl.send(ShardCtl::Drain).unwrap();
+    ctl.send(ShardCtl::Adopt(room)).unwrap();
+    std::thread::spawn(move || shard.run()).join().unwrap();
     let e = rig.drain_effects();
     assert!(
-        refused_by_exit || matches!(e[0], Effect::RoomClosed { .. }),
+        matches!(e[0], Effect::RoomClosed { .. }),
         "the room came back unadopted"
     );
     assert!(matches!(e.last(), Some(Effect::Stopped { shard: 0 })));
 }
 
-/// One shard loop run with eight rooms for `ms`, counted on the shard thread.
-fn loop_allocs(ms: u64) -> (allocation_counter::AllocationInfo, u64) {
+/// One shard loop run with eight rooms for at least `target` ticks, counted on the shard thread.
+fn loop_allocs(target: u64) -> (allocation_counter::AllocationInfo, u64) {
     let (mut rig, etx, pipe) = Rig::new(1024);
     let start = rig.clock.now_us() + 20_000;
     let mut rooms = Vec::new();
@@ -446,10 +495,11 @@ fn loop_allocs(ms: u64) -> (allocation_counter::AllocationInfo, u64) {
         n
     });
     let mut ticks = 0;
-    for _ in 0..ms / 100 {
+    wait_for("the ticks", || {
         sleep_ms(100);
         ticks += rig.metrics().iter().map(|c| c.ticks).sum::<u64>();
-    }
+        ticks >= target
+    });
     assert_eq!(gauge.load(Ordering::Relaxed), 8);
     ctl.send(ShardCtl::Shutdown).unwrap();
     let info = t.join().unwrap();
@@ -461,21 +511,22 @@ fn loop_allocs(ms: u64) -> (allocation_counter::AllocationInfo, u64) {
 }
 
 /// D1: the loop (adopt, step, publish, effects, metric swaps, shutdown) does not allocate per
-/// tick. What the shard thread does allocate is a fixed set on its first channel wait
-/// (crossbeam's thread-local context and waker entry, ≈ 10 small blocks), the same for a 1 s and
-/// a 3 s run; what it frees is its own state when the thread exits.
+/// tick. What the shard thread does allocate is a small set on its channel waits (crossbeam's
+/// thread-local context and waker entries, ≈ 10 small blocks); what it frees is its own state
+/// when the thread exits. Some of that set is made on the first contended wait, which a run may
+/// or may not hit (seen: 2 blocks, 144 bytes, in either run), so the two runs may differ by a
+/// few blocks. An allocation per tick or per metric swap would differ by far more.
 #[test]
 fn the_shard_loop_does_not_allocate_per_tick() {
-    let (short, t1) = loop_allocs(1_000);
-    let (long, t3) = loop_allocs(3_000);
-    eprintln!("shard loop 1 s ({t1} ticks): {short:?}");
-    eprintln!("shard loop 3 s ({t3} ticks): {long:?}");
-    assert!(t3 > 2 * t1);
-    assert_eq!(
-        short.count_total, long.count_total,
-        "allocations grow with run time"
+    let (short, t1) = loop_allocs(480);
+    let (long, t4) = loop_allocs(1_920);
+    eprintln!("shard loop short ({t1} ticks): {short:?}");
+    eprintln!("shard loop long ({t4} ticks): {long:?}");
+    assert!(t4 > 2 * t1);
+    assert!(
+        long.count_total <= short.count_total + 4 && long.bytes_total <= short.bytes_total + 320,
+        "allocations grow with run time: {short:?} then {long:?}"
     );
-    assert_eq!(short.bytes_total, long.bytes_total);
     assert!(
         long.count_total <= 24 && long.bytes_total <= 2_048,
         "{long:?}"

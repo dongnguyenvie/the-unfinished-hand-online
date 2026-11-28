@@ -5,6 +5,7 @@
 //! commands; the vendor step of the next tick runs them and reports one [`Outcome`] each. Tonic
 //! counts and the tonic tier live in `skills` (`ZoneWorld::potions`).
 
+use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{BaseSlot, NpcRole, Rarity};
 use rb_sim_content::ids::{BoonId, ItemBaseId};
@@ -659,7 +660,15 @@ fn run_ops(w: &mut ZoneWorld) {
         let (code, (result, value)) = match op {
             Op::Inventory(op) => (op.code(), run_inventory(w, a, op)),
             Op::Progress(op) => (op.code(), progression::run_op(w, a, op)),
-            Op::Vendor { npc, op } => (op.code(), run_vendor(w, a, npc, op)),
+            Op::Vendor { npc, op } => {
+                let before = w.goods[a].gold;
+                let out = run_vendor(w, a, npc, op);
+                if let Some(reason) = gold_reason(&op) {
+                    let delta = i64::from(w.goods[a].gold) - i64::from(before);
+                    economy::note(w, a, reason, delta);
+                }
+                (op.code(), out)
+            }
             Op::Craft(op) => (op.code(), crafting::run_op(w, a, op)),
             Op::Market(op) => (op.code(), market::run_op(w, a, op)),
             Op::Mail(op) => (op.code(), mail::run_op(w, a, op)),
@@ -821,6 +830,22 @@ fn mend(w: &mut ZoneWorld, a: usize, slot: EquipSlot) {
         item.durability = MAX_DURABILITY;
         gear.set(slot, Some(item));
     }
+}
+
+/// The ledger reason of a vendor operation's gold; `None` for the one that moves none here
+/// (salvage writes its crafting entry).
+const fn gold_reason(op: &VendorOp) -> Option<GoldReason> {
+    Some(match op {
+        VendorOp::Buy { .. } => GoldReason::VendorBuy,
+        VendorOp::Sell { .. } | VendorOp::SellJunk | VendorOp::SellMaterials => {
+            GoldReason::VendorSell
+        }
+        VendorOp::BuyBack { .. } => GoldReason::BuyBack,
+        VendorOp::Repair { .. } | VendorOp::RepairAll => GoldReason::Repair,
+        VendorOp::Refill | VendorOp::BrewTonic | VendorOp::Tonic { .. } => GoldReason::Potions,
+        VendorOp::Gamble { .. } => GoldReason::Gamble,
+        VendorOp::Salvage { .. } => return None,
+    })
 }
 
 fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult, u32) {

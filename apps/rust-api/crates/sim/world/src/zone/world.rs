@@ -2,6 +2,7 @@
 //! `ZoneWorld` (`docs/specs/mmo.md` §8): config, pools, `apply`, `tick`, the read side and
 //! `state_hash`. Only [`ZoneWorld::new`] allocates; `apply` and `tick` are heap-free.
 
+use crate::zone::systems::economy::GoldFlows;
 use core::fmt;
 
 use rb_sim_content::ContentDb;
@@ -720,6 +721,8 @@ pub struct ZoneWorld {
     pub(crate) trade: trade::TradeState,
     /// Crafting unlocks, aspect codex and ledger (P19).
     pub(crate) crafting: CraftState,
+    /// Gold by reason since the last save, per avatar (P22).
+    pub(crate) gold_flows: Vec<GoldFlows>,
     /// The quest engine (P15).
     pub(crate) quests: quests::Quests,
     /// Gates, doors and waystone jumps (P12).
@@ -847,6 +850,7 @@ impl ZoneWorld {
             skills,
             trade: trade::TradeState::new(na),
             crafting: CraftState::new(na),
+            gold_flows: vec![GoldFlows::default(); na],
             quests: quests::Quests::new(db, &cfg, na),
             zones: zones::ZonesState::new(na),
             market: market::MarketState::new(na),
@@ -884,6 +888,7 @@ impl ZoneWorld {
         progression::reset(self, slot);
         vendors::reset(self, slot);
         self.crafting.reset(slot);
+        self.gold_flows[slot] = GoldFlows::default();
         self.market.reset(slot);
         self.mail.reset(slot);
         combat::recompile(self, slot, true);
@@ -954,6 +959,14 @@ impl ZoneWorld {
     /// Drains buffered crafting ledger entries for avatar `slot` into `out`.
     pub fn drain_craft_ledger(&mut self, slot: u16, out: &mut [CraftLedgerEntry]) -> usize {
         self.crafting.drain_ledger(slot, out)
+    }
+
+    /// Takes the gold avatar `slot` gained and lost by reason since the last take (P22).
+    pub fn take_gold_flows(&mut self, slot: u16) -> GoldFlows {
+        self.gold_flows
+            .get_mut(usize::from(slot))
+            .map(core::mem::take)
+            .unwrap_or_default()
     }
 
     /// Sets the open market listings of a joined avatar (its record, §13.7).

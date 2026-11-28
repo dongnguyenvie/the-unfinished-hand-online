@@ -3,7 +3,8 @@
 //! `characters.save`; `apply_save_pair` for trade commits, job `characters.save-pair`), the lease at zone entry for `rb_mod_zones`, the data export
 //! (`characters.json`), the account purge (`users.purged`), and the marketplace and mail (P21:
 //! settled by `apply_save`, browse REST, job `characters.market-expiry` every minute on the
-//! worker, `mmo:mail:<character_id>` notices).
+//! worker, `mmo:mail:<character_id>` notices), and the economy rollup (P22: job
+//! `characters.economy-daily` hourly on the worker, `economy_daily`).
 //!
 //! Layout as every module: [`domain`] (no IO), [`app`] (one use case per file, ports),
 //! [`infra`] (sqlx, cache), [`http`] (one file per operation).
@@ -31,6 +32,9 @@ pub const NAME: &str = "characters";
 
 /// Job and schedule of the market expiry (listings past 48 h, mail past 30 days).
 pub const MARKET_EXPIRY_JOB: &str = "characters.market-expiry";
+
+/// Job and schedule of the economy rollup (`economy_daily`, hourly).
+pub const ECONOMY_DAILY_JOB: &str = "characters.economy-daily";
 
 /// Saves retry fast and long: a save that waits for its trade save (`SaveOutcome::Waiting`)
 /// normally runs again within a second (0.5 s, 1 s, 2 s, … about 8 minutes in all).
@@ -174,6 +178,26 @@ impl Module for CharactersModule {
             },
         )?;
         let cases = self.cases.clone();
+        jobs.register_typed(
+            ECONOMY_DAILY_JOB,
+            HandlerOptions::default(),
+            move |_payload: serde_json::Value, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .roll_up_economy()
+                        .await
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        jobs.schedule(
+            ECONOMY_DAILY_JOB,
+            "10 * * * *",
+            ECONOMY_DAILY_JOB,
+            &serde_json::json!({}),
+        )?;
+        let cases = self.cases.clone();
         rb_infra_events::listen(jobs, outbox, NAME, PURGED, move |p: Purged, _delivery| {
             let cases = cases.clone();
             async move {
@@ -222,6 +246,7 @@ mod tests {
         assert!(names.contains(SAVE_JOB), "{names}");
         assert!(names.contains(SAVE_PAIR_JOB), "{names}");
         assert!(names.contains(MARKET_EXPIRY_JOB), "{names}");
+        assert!(names.contains(ECONOMY_DAILY_JOB), "{names}");
         assert!(names.contains("characters.on-users-purged"), "{names}");
     }
 }

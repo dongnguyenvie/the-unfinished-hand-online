@@ -536,6 +536,7 @@ pub(crate) fn record_of(
         craft,
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        gold_flows: Default::default(),
         ways: ways_of(&st.journey),
         mailbox: mailbox_of(&c.mail, db),
         market_open: c.market_open,
@@ -1020,6 +1021,14 @@ pub(crate) fn save_of(
         .collect();
 
     let mut ledger = Vec::new();
+    for (reason, amount) in rec.gold_flows.moved() {
+        ledger.push(LedgerEntryDto {
+            kind: LedgerKind::Gold,
+            amount,
+            item_uid: None,
+            reference: Some(reason.key().to_owned()),
+        });
+    }
     for e in rec
         .craft_ledger
         .iter()
@@ -1611,6 +1620,29 @@ mod item_tests {
         );
         assert_eq!(save.state.gold, 34);
         assert!(save.state.journey.satchel.is_none());
+    }
+
+    /// The gold the sim counted by reason becomes one `Gold` ledger row each (P22).
+    #[test]
+    fn gold_flows_become_ledger_rows() {
+        use rb_sim_world::zone::GoldReason;
+        let c = character();
+        let mut rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        rec.gold_flows.add(GoldReason::Loot, 40);
+        rec.gold_flows.add(GoldReason::Repair, -7);
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let rows: Vec<_> = save
+            .ledger
+            .iter()
+            .map(|e| (e.kind, e.amount, e.reference.as_deref()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (LedgerKind::Gold, 40, Some("loot")),
+                (LedgerKind::Gold, -7, Some("repair")),
+            ]
+        );
     }
 
     /// A trade half: the items it got are rows of the partner (their columns kept), and the

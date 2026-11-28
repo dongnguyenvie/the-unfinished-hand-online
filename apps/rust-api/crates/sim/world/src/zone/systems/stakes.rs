@@ -4,6 +4,7 @@
 //! its owner can pick back up. Night also raises aggro (`ai.rs`), damage (`combat.rs`), the
 //! elite ("night elder") chance (`spawner.rs`) and the loot bonuses (`rpg::loot`).
 
+use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_math::{sin_cos, sqrt};
 
 use crate::zone::state::NONE;
@@ -171,6 +172,7 @@ pub(crate) fn fall(w: &mut ZoneWorld, a: usize) {
     };
     if lost >= 1 && leave_satchel(w, a, x, z, lost) {
         w.goods[a].gold -= lost;
+        economy::note(w, a, GoldReason::Satchel, -i64::from(lost));
     } else {
         lost = 0;
     }

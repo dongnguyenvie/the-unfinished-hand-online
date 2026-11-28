@@ -5,6 +5,7 @@
 //! vendor step runs it and reports one [`Outcome`](crate::zone::systems::vendors::Outcome).
 //! [`run`] only counts meditation. Everything here is heap-free.
 
+use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Attr, NpcRole};
 use rb_sim_content::ids::{MasteryNodeId, SkillId};
@@ -361,6 +362,7 @@ fn need_sage(w: &ZoneWorld, a: usize, npc: u16) -> Result<(), OpResult> {
 fn pay(w: &mut ZoneWorld, a: usize, price: u32) -> Result<(), OpResult> {
     let goods = vendors::goods_mut(w, a);
     goods.gold = goods.gold.checked_sub(price).ok_or(OpResult::NoGold)?;
+    economy::note(w, a, GoldReason::Respec, -i64::from(price));
     Ok(())
 }
 
