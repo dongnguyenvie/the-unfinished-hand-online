@@ -216,7 +216,7 @@ fn spawn_group_places_its_members() {
     assert!(n > 0);
     assert_eq!(w.monster_count(), n as usize);
     let npcs_before = w.npcs().list.len();
-    let walker = db().spawn_groups.find("corvin_walker").unwrap();
+    let walker = db().spawn_groups.find("corvin_escort").unwrap();
     assert_eq!(w.spawn_group(walker, x, z, 3), 0);
     assert_eq!(w.npcs().list.len(), npcs_before + 1);
 }

@@ -21,7 +21,7 @@
     "look": "sage"
   },
   {
-    "id": "plumb",
+    "id": "plumb_life_room",
     "role": "quest_giver",
     "area": "life_room",
     "dialogue": "plumb",

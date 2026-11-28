@@ -1,0 +1,1515 @@
+# Decisions
+
+<<<<<<< HEAD
+## MMO phase P16: story content
+
+Content only, from `docs/story/saga.md` and `docs/story/quests/*`: the tutorial chain, chapter 1 to the Mending,
+m3.01, the Long Walk, Hearthmere's side quests and the first two steps of the Under chain.
+`crates/sim/world/tests/story_chapter1.rs` plays the tutorial and chapter 1 to the end with each class and each Mending
+choice. Where the engine or the world cannot yet do what the story says:
+
+- **Replaced samples.** P1 sample quests that contradicted the story are gone, with their areas, puzzle and text. Other
+  sample areas moved into their zone's square; chapter 1 areas sit on P18's Hearthmere spots.
+- **Long Walk cairns** are at the first spot's centre in each of the 16 real zones. They stand in for the story's
+  "90 % of cells", which the engine cannot count.
+- **Mapping to engine verbs.** Quest items are materials and "collect" is a monster drop. Custom discover sites are
+  interact objects, ghost objects use existing object kinds, and brewing is an interaction with the still. The ghost
+  well moved so that it can be reached on foot.
+- **Chapter 1 staging.** m1.04 is one quest per class (signature and second skill are the `core` tag). m1.01 spawns no
+  sweeping Bram, m1.10 does not despawn the blot, and the armour roll is a chest piece. m2.02 has one extra
+  `announce` stage that stands Corvin up again (the end of an escort removes its NPC). Voice lines in m2.03, m2.07
+  and m2.08 are dialogues. m2.04 starts at the swept step. m2.05 is an order puzzle, not a match. m2.06 has an extra
+  `ask` stage, and its defence is three small waves with no elite.
+- **No story instance or NPC allies yet.** The m2.07 cellar is Hearthmere areas reached by teleport, with three small
+  packs that one player meets one at a time.
+- **The Heart of the Cellar** has no phases. Its row is small (hp 55, atk 4) because the `boss` rank multiplies both,
+  and its slam is 1.2, so that one player of any class can win.
+- **Spawn levels** in quest spawn groups are offsets from the owner's level, set below it.
+- **Mending and after.** m2.09 uses a `mending_choice` NPC over three robe stages and sets the studio flag and
+  reputation only (the server's `sort_house` picks the house). m2.10 unlocks and marks the Larkmeadow areas, as there
+  is no Fallowgate yet. "After" lines are gated by flags. The Linnet at the gate is a second NPC row.
+- **Not yet ported:** Under steps 3 and later. Side quests have only the lines their beats need. The client must fill
+  the `{player_name}`, `{under_name}` and `{under_trade}` slots.
+- **Engine fix:** `place_npcs` no longer places an NPC that belongs to a spawn group, which would stand it twice.
+=======
+## MMO phase P21: mail and marketplace
+
+- **Market ops and claims ride the save as structured lists, not only ledger refs.** `CharacterSaveDto.market`
+  (`MarketOpDto`) and `mail_claims` (`MailClaimDto`) carry what settlement needs: a listed item may never have been
+  saved (picked up and listed in one save window), so the List op carries its `ItemDto`, and the worker has no
+  content, so it also carries the search columns (`slot_kind`, `power = ilvl + 25 × rarity + 5 × upgrade`). The
+  ledger keeps `MarketList`/`MarketBuy`/`MarketCancel`/`MailClaim` rows for the audit.
+- **Settlement order in `apply_save`** (fixes the order in mmo.md §4.4): mail claims before the item upsert, market
+  ops after it and before the delete of unlisted rows. The spec's ledger order would refuse every claim as a foreign
+  item and delete every listed item.
+- **Racing buyers.** The listing row is locked `FOR UPDATE` inside the buyer's save transaction (after its character
+  row): the first commit sells, the next buyer waits on the lock, sees `sold` and gets a refund mail. Two saves
+  buying the same two listings in opposite order can deadlock; Postgres aborts one and the job retries.
+- **A failed claim gives nothing instead of refusing the save.** A mail can disappear between delivery and claim
+  (the expiry job, a duplicate notice in another room): the claim's gold and items are taken out of the save and
+  the character flagged `mail_claim_failed`. A claim that disagrees with the stored mail (gold or uids) refuses the
+  save (`bad_mail_claim`).
+- **Mail expiry deletes** (mmo.md said "returns it (sales)"): returning an unclaimed purchase would give the seller
+  the gold and the item. Mail of characters online at that moment is kept (they may be taking it).
+- **Notices carry the mail.** `MailNoticeDto.mail` holds the whole `MailDto`, sent by an `after_commit` hook of the
+  save transaction (also when `/enter` applies a handoff save). The node converts it to a `MailDelivery` (plain
+  data, inline in `SocialCtl::Mail`) so the shard never allocates.
+- **Mailbox.** 32 mails sharing a pool of 16 item slots per avatar (a full 8-item mail per slot would be 27 KB per
+  avatar); a mail that does not fit stays in Postgres for the next entry. The record carries the mailbox for the
+  join only.
+- **Clerk and mailbox NPCs.** Generated towns have no market clerk: the site stash NPC stands in, as the warden
+  stands in for the sage (P17). Content `market_clerk` and `stash` NPCs both serve.
+- **Wire.** `ActionOp::Market` and `ActionOp::MailTake` are appended after P27's `Pvp`, and `OpResult` codes
+  `BadPrice`…`NoMail` after P27's `Outlaw`, so no earlier code moves; `ZONE_WIRE_FINGERPRINT` moves to …0005 (P30 took …0004). The
+  client UI is P29: the web locales already carry its text keys (en, vi).
+- **Outlaws at the clerk** (left open by P27): the clerk and the mailbox refuse `pvp::outlaw` (≥ 3 points) with
+  `OpResult::Outlaw`, wherever they stand.
+
+## MMO phase P30: PK and social UI
+
+- **The social HUD polls.** `GET /v1/mmo/characters/{id}/social` every 5 s and after each action carries party, guild,
+  invites and the mail count. Forwarding invite and mail notices over the zone socket needs a new wire message and a
+  node path for a list the REST API already owns; the cost is up to 5 s before an invite shows.
+- **No decline call.** "Not now" hides an invite on that client; it expires on the server.
+- **PK timers travel as end ticks** in a new `OwnerState` section (`PVP`), so the wire only changes when a timer starts
+  or stops. The client estimates the current tick from the last owner state and its own clock.
+- **Whispers need an id.** The client learns ids from chat and party lines and asks `/mmo/social/lookup/{name}` for
+  the rest; `ChatSend` keeps its character-id target.
+- **World tab sends on the zone channel**, since clients may not post on `World`.
+- **PK name plates are their own pooled nodes** (`avatar-plates.ts`, class `.np.pc`): the vendored `Plates` draws the
+  reference's actor type, and zone avatars are not actors. Same markup and sheet, plus colour rules in `mmo.css`.
+- **Party health bars show members in sight only**, matched by name against the entities the client already holds.
+
+>>>>>>> origin/main
+## MMO phase P23: world events, event instances, boss phases, saved world state
+
+- **The gate is the only thing an instanced event has in the overworld.** The instance's key carries the scheduled
+  minute, so every gate of that run leads to the same rooms and a room knows when to start without a message. The
+  room builds its world before the clock is set, so the run starts from the scheduler, never at load.
+- **Tickets are taken on joining the run,** not at the gate: a failed transfer costs nothing. A member who leaves a
+  running instance has no ticket left and cannot rejoin.
+- **Instances have no owner.** Solo and party entrants share channels up to `max_players`; nothing keeps a party
+  together when a channel fills. `zone_instances.kind` 7 (6 is the boss lair of §14.4).
+- **One writer for zone state: channel 1, tier 1.** Several channels writing one row would overwrite each other.
+  A world flag or counter changed in another channel or tier lives until that room closes. Placing the owner bumps
+  the epoch from the database row; a save still queued for the previous owner is then refused (the window is the
+  queue's lag after an empty room closes).
+- **World state is a `u64` and 16 counters.** `ZoneEffect` sits inline in the room's effect queue, so a 4 096-bit
+  flag set and 64 counters grew every `ZoneRoom` from 182 KB to 535 KB and overflowed the test threads' stacks.
+- **Odette's Clock is per zone, not per server** (E3 asks for a server counter): `open_spill` and `spill_night` run
+  in Larkmeadow and share its counter. A Spill Square kill cannot drain it, because an instance saves no zone state.
+- **`heal` scores nothing.** The sim has no heal on another player; crediting self-heals would score potions.
+- **The Rub-Out fights through the instance.** P27 calls every dungeon `pve`; the instance of an `arena` event
+  reports `arena` while its run is on, so P27's rules apply (party members spared, no points, no penalties). P27's
+  event-area policy now reads the run's own area, so it holds in every place of a multi-zone event.
+- **Content format 9.** P23 and P27 each took 8 for a different shape.
+- **P27 owns the NPC id `mottram`** (the jail desk), so Hearthmere's Register keeper is `clerk_mottram`.
+- **Errands are plain `chain` quests.** A quest with a `bounty` template is only taken from the board, so the
+  errand clerk cannot hand one out (G2 still open). Clerk Mottram gives one set of event tickets a day.
+- **Left open:** the ticketed xp limit (E10: the daily ticket supply bounds it for now), a time-left bonus for
+  materials, world boss hp by crowd and contribution as a share of hp (P24), the Rub-Out's shrinking floor and
+  Wipers' healing chalk, house sides (P28), North Light, attendance and caskets that open (G5–G7). The gate has no on-screen notice:
+  walking into the area during the window with a ticket moves the character.
+
+## MMO phase P27: PK system
+
+- **Mode switches are instant anywhere safe.** §15.1 says so for safe areas; the build reads it as "the policy where
+  the avatar stands is `safe`" (a town site's ring, a waystone ring, a `safe` content area or a `safe` content zone),
+  so all of Hearthmere switches at once, and the cooldown is skipped there as well.
+- **Guild mode compares guild ids only.** `guild_house` is `NONE` until guilds pick a house (P28), so the "and not of
+  my faction" clause of §15.1 waits for P28.
+- **Colour on the wire is two existing bits.** `ZEntity` flags `RED_NAME` and `AGGRESSOR` already had their slots
+  (P10); orange is `AGGRESSOR`, red `RED_NAME`, dark red both, so no layout change and no `RENDER_CONTRACT_VERSION`
+  bump. `ZONE_WIRE_FINGERPRINT` moves to …0003 for the new action and events; `ZONE_PROTO_VERSION` stays 2.
+- **The jail reuses dungeon mode 6.** One `lockup` content zone with `jail: true` on the `jail` zone key
+  (`zone_instances.kind` 4) runs as a dungeon room on one fixed crypt layout. It is `pve` (no fights in jail), and
+  its door refuses while points > 0. A new mode id and its five tables were not worth a room that differs by a flag.
+- **Jail penance is survive + talk.** The §15.6 "gather and deliver" chain needs items the jail does not drop;
+  Mottram's `jail_sheet` asks for time at the desk, then a talk, and takes a point. The daily `penance` is Bram's
+  (Hearthmere has no shrine NPC yet).
+- **Vendettas:** the per-day count is not saved, so a relog resets it (the gold cost still applies); the
+  `Vendetta` event's time is f32 unix seconds, about 2 min of precision, which is enough for a 30 min timer shown to
+  players. Targets are keyed by the save key of the target, so a relog of either side keeps the vendetta.
+- **Kill rows are capped.** A tick records up to 32 kills; one save carries the last 8 of a character
+  (`PK_KILLS_KEPT`). A failed save loses its rows (they are an audit trail, not state).
+- **Penalties stay PvE-free.** The red-name xp and item loss runs on player and guard kills only; a monster kill keeps
+  the reference rule (§15.5 row one). Guards, vendor refusals and the outlaw waystone refusal read `life.safe`, so
+  they act in town rings and not in the wild.
+- **No market clerk yet.** The outlaw refusal covers waystones and vendors; the clerk comes with the market (P21).
+
+## Ambient and den levels follow the zone's bands
+
+- **In a content zone, `levelAt` no longer sets any ambient or den level.** `levelAt` stops near 37 while the zone
+  bands run to 99, so kills between spots paid off the pace of grind.md.
+- **The range of the nearest spot** (by the distance to its edge), not the whole band: a roll over Hearthmere's 1–10
+  would put level 10 packs beside a new character. Every spot's range is inside its zone's band and a zone's spots
+  cover it (both checked by `content_gen`), so all zones keep to their band with no new content.
+- **Ambient** packs roll any level of that range, as spot packs do (the old 30 % `+1` is gone there). A **den** elite
+  is one above the range, capped at the band's top. Which monsters appear still comes from the biome.
+- **Unchanged:** a world without a content zone keeps `levelAt`. So do discovery xp and cache gold
+  (`systems/discover.rs`), which spawn no monsters.
+- **Spot map marks stay unbuilt (P29).** The client loads no spot data and has no map screen.
+
+## Training spots fill (the gap P18 left)
+
+- **A system of its own, inside the spawner pass** (`zone/systems/spots.rs`). `ZoneWorld::set_zone` takes the zone's
+  spots, so only a content zone's overworld instance has them; each channel is its own `ZoneWorld`, so counts and caps
+  are per channel. The state is fixed in size (8 spots × 24 pack slots) and part of `state_hash`.
+- **Tuning is a new block, `content/spot_rules.json`** (content format 7): radii (active 60, despawn 82), party scaling,
+  `channel_cap` 320 of the 768-monster pool, elite and champion chances, pack spread.
+- **Elite and champion packs.** One roll per new pack: 1.5 % champion (3 elites of one kind with the same affixes),
+  else 5 % elite leader, plus 8 % at full night (the ambient spawner's numbers). A pack-table member with
+  `rank: elite` is always an elite; `boss` is now rejected there. There is no new monster rank, so the wire does not
+  change. `pace.rs` counts the day-time promotions; no spot needed retuning.
+- **A pack is one slot.** Its respawn timer starts when its last member dies. A cooling slot still counts against the
+  pack target, or the spare slots kept for party scaling would refill a cleared pack at once.
+- **Parties** are counted within the circle plus `party_margin` (12); an avatar without a party counts as one. When
+  parties leave, extra packs stay until killed. When `channel_cap` is full, spots take turns.
+- **Nobody near.** Past `despawn_radius`, idle packs are removed. An untouched pack can come back at once; one that
+  had lost a member waits its respawn time.
+- **Ambient packs keep out** of spot circles plus 10 units, so `levelAt` packs do not break a spot's levels. Outside the
+  circles the ambient and den spawners use biome packs (they can wander in); for their levels see the entry above.
+- **Night spots** fill only while it is dark; packs already out stay after dawn until killed or left behind.
+- **Not built:** the spots' map mark on the client.
+
+## MMO phase P19: crafting, upgrading, socketing, and balanced sinks
+
+- **Dedicated `gems` and `recipes` tables (`CONTENT_FORMAT_VERSION = 6`).** Added `GemDef` (5 kinds × 5 grades: `vermilion`, `ultramarine`, `viridian`, `ochre`, `bone_white` × `grain`, `chip`, `flake`, `cake`, `pan`) and `RecipeDef` (chapter + house reputation + optional codex aspect gating) in `rb_sim_content` and `content/{gems,recipes}.json`. Unsocketed gems live in `Inventory.gems` (`CharacterStateDto.gems`) rather than `Inventory.materials` so `VendorOp::SellMaterials` never sells gems.
+- **Balanced gold & material sinks (`zone/systems/crafting.rs`, `OP_CRAFTING = 0x0400`).**
+  - **Upgrade (`+0 → +10`, +5% base weapon/armor/implicit stats per level):** success rates `100/100/100/100/80/65/50/40/30/20%`; gold cost `25 * next^2 + ilvl * 4 * next` (e.g. +1 at ilvl 10 = 65g; +5 at ilvl 30 = 1,225g; +10 at ilvl 60 = 4,900g); materials `soot` + `scrap` (+1..+4), `oak_gall` + `thread` (+5..+7), `lampblack` + `inkstone` (+8..+10). Failure at +7 and above drops 1 level (never destroys) unless `fixative` (ward scroll) is used.
+  - **Imprint:** `150 + ilvl * 12` gold (×2 when promoting Rare → Legendary) + `thread` + `inkstone`.
+  - **Reroll (enchant):** `(40 + ilvl * 6) * rarity_mult * 2^reroll_count` gold (`Magic=1, Rare=2, Legendary=3`) + scaling `thread` (+ `inkstone` for Legendary); locks the chosen affix slot after the first reroll.
+  - **Sockets & gems:** `AddSocket` costs `200 + ilvl * 10` gold + 1 `burin_point`; `SocketGem` is free; `UnsocketGem` costs `50 * grade^2` gold (50..1,250g) and returns the gem; `CombineGem` takes 3 gems + `100 / 400 / 1500 / 5000` gold.
+- **SavePipe integration.** `ItemInstance` carries `upgrade`, `sockets`, `reroll_slot`, `reroll_count`, synced through `ItemDto` (`convert.rs`); `JourneyDto.codex` persists unlocked aspect keys. Crafting ops spending `> 1,000` gold trigger `SaveReason::Priority` in `ZoneRoom::step` and emit `LedgerKind::Craft` entries.
+
+## MMO phase P18: progression content
+
+- **Code beside the content.** Nothing read `spots.json`, `xp_scale.json` or `vendors.json`, so P18 also added their
+  schema (`content.bin` format 5), compiler checks, the xp multiplier in `spawner::spawn_monster` and vendor stock
+  and prices read from content. `chapters.json` and `flags.json` changed too: the chapter table lives there.
+- **Zones.** All 49 launch zones are placed from the saga's zone table, which owns the bands (not `levelAt`). The
+  saga bands whole Dog-Ear countries only; the twelve zone sub-bands and their spot names are new. `larkmeadow` is
+  now The Lea (`ow:0:-1`, 10–13) and `hoarwood` Rimeholt (`ow:2:-1`, 30–32); Hearthmere is 1–10.
+- **`min_level` is the chapter's ring** (1, 10, 25, 45, 70), not each zone's band: inside a ring the monsters are the
+  soft gate. `vendor_tier` is the chapter number (1–5). Gates themselves are P12.
+- **Chapters.** `first_term`, `low_tide`, `overdrawn`, `margin`, `dog_ears`; chapter 1 keeps its flag
+  `first_term_done`, the others set `chapter_2`…`chapter_5` as the story's quests name them (the story's `chapter_1`
+  is `first_term_done`). The Margin zone (67–70) belongs to chapter 4.
+- **Training spots.** 202, with the story's `ts.*` names, families and levels for Acts I–IV. Story families without a
+  monster yet (revenants, Scrapers, knights, studies…) use inkblots, craglings and the like, so there are only the
+  eight monsters P2 ported. Glimmerwisps give about 1.6 times the xp for their hp, so wisp spots mix in craglings.
+  Centres are fixed world coordinates, checked once against the terrain of world seed `20261123` (mostly walkable dry
+  ground, clear of safe sites); they are not tied to generated camps, ruins or groves. **No sim system fills spots
+  yet**: the spawner still uses biome packs and `levelAt`.
+- **Pace** (`xp_scale.json`, minutes a level at a spot): 3–6 at levels 1–4, 10 at 5–19, 40 at 20–44, 100 at 45–84,
+  120 at 85–98, after [grind.md](story/quests/grind.md#1-the-pace-it-aims-for). `tests/pace.rs` takes the kill xp from
+  the spawner and models the kill rate: 540 unscaled monster hp a minute (about 12 kills), a solo hero at the
+  monster's level, no rested xp, party, night or xp gear. It measures no real fights. Result:
+
+  | Levels | Target (min) | Spots, fastest to slowest | Median |
+  | ------ | ------------ | ------------------------- | ------ |
+  | 5–19   | 10           | 8.1–11.2                  | 10.2   |
+  | 20–44  | 40           | 31.7–44.9                 | 41.1   |
+  | 45–69  | 100          | 81.5–109.4                | 102.1  |
+  | 70–84  | 100          | 95.7–110.3                | 102.9  |
+  | 85–98  | 120          | 116.5–131.7               | 124.3  |
+
+  Levels 1–4 have medians of 1.7–7.3 minutes (xp is a whole number, so the first levels are coarse). The multiplier
+  applies to every monster, bosses and quest spawns included.
+- **Vendors** (replaces P7's constants). Five tiers: stock level capped at 10, 25, 45, 70 and 99, rare weight 0, 8,
+  20, 28 and 40 %; tier 1 sells no greatsword, greataxe or wand. Stock stays 8 smith and 4 alchemist rows, buy price
+  sell value × 4 (§13.5), tinker `60 + 14 × level`, brewing costs the reference's, a boon 1 gold per 10 s. Refills
+  went from 3/9/27/81/243 to 3/10/30/75/160 a charge, because monster gold grows only linearly with level. These
+  numbers are not tuned against an economy measurement (P22). The tier cap does not touch the tinker.
+- **P12's gates now follow the table.** P12 merged while this was built and read the first row of a ring.
+  `zones::zone_def` now finds the row by `at`, so ring 1 needs level 10 (it was open at 1). A zone's `chapter` is the
+  one that takes you there, so a dungeon door asks for the flag of the chapter before it (chapter 1 zones: their
+  own, as before). Hearthmere and ring 1 doors keep `first_term_done`; ring 2 doors, open before, need `chapter_2`.
+- **Left for others (done in P16).** The P1 sample's areas and chapter 1 quests now lie inside their zones.
+
+## MMO phase P12: zone transfer, gates, instances, waystones, drain
+
+- **Zone keys.** Overworld `ow:<zx>:<zz>`; dungeon `dg:<zx>:<zz>:<site>:<theme>` and raid `rd:…` name the overworld
+  zone and site of their door, so `/mmo/enter` can put a character saved inside one back at that door (an instance
+  belongs to its party and does not outlive it). Any other key enters at the start zone's waystone.
+- **Level gates.** `min_level` of an overworld zone comes from its `zones.json` row (P12 took the row of its ring
+  from three sample rows; P18 placed every zone and the lookup is now by `at`). The sim refuses a gate below it (one
+  `TransferRefused` while the avatar stands in it), and `/mmo/transfer` checks it again against the leased state.
+- **Dungeon and raid instances are per owner.** Placement keys them by `(zone_key, realm, tier, owner)`, the owner
+  being the party of the leader at the door, else the character; overworld instances stay shared.
+- **The token** is 32 lowercase hex chars, stored at `mmo:transfer:<token>` for `TRANSFER_TTL_S` (60 s) and read
+  with `Cache::take` (`GETDEL`), so a replay or a double click finds nothing. When the lease answers
+  `SavePending` (a P20 trade save still queued) the API puts the token back and answers 409; the client retries a
+  few times, then falls back to `/mmo/enter`. Every other refusal rolls the epoch bump back.
+- **A leaving avatar ignores commands.** From `TransferOut` until the room takes it out, its inputs, vendor and trade
+  ops are dropped in `apply` and the latches, so nothing moves or changes hands after the handoff snapshot.
+- **The drain is a channel transfer.** Each avatar gets `TransferTo::Channel` with entry `Saved` and
+  `skip_instance` = the draining instance, `DRAIN_PER_TICK` (4) per tick; the room takes no joins and closes once
+  empty. A `Failed` handoff kicks the session, whose client then enters through `/mmo/enter`.
+- **Chapter gates read the quest log (P15).** A dungeon whose content row names a chapter opens when that chapter's
+  `done_flag` is set in the avatar's `QuestLog`, so a chapter finished this session opens the door at once; no copy of
+  the flags is kept for transfers. A dungeon or raid room has no content zone: P15's zone areas match the overworld
+  terrain.
+- **`social_e2e` speaks the zone protocol.** It still sent the match protocol, which zone rooms refuse since P10.
+
+## MMO phase P15: quest engine
+
+- **One engine for every story quest kind, closed sets only (M13).** The quest step reads the content tree in place
+  (`&'static`, no copies) and keeps fixed per-avatar `QuestLog`s and per-zone tables sized in `ZoneWorld::new`; the
+  zero-allocation test drives accepts, talks, an escort walk and its end. Listener index: a counting sort by event
+  kind, runs in avatar order and binary-searched, rebuilt only when an objective set changes (§12.5).
+- **Content gaps closed in the schema (format 4), so P16, P18 and P23 add data only:** counters with a daily, weekly or
+  season reset and `counter_ge` / `counter_lt` / `counter_add` (grind G1, events E3 with a `counter` schedule),
+  `per_counter` and `chance` rewards (G3, G9, E9), `quests_done` objectives (G10), score tiers `rank_le` (E2), puzzle
+  kind `quiz` with `bell_s` (E4), a stage `requires` (class C3), `carry.fragile` (C1), `escort.alone_s` (the story's
+  30 s, the spec's 60 s default), `fail_quest`, seven object kinds (Q3: book, bell, easel, painting, rope, bed,
+  grave), and `zones.at` (the `ow:<zx>:<zz>` a content zone is; only Hearthmere is placed, P18 places the rest).
+  Left for their phases: event instances (E1), multi-zone events (E6), house sides (E7, W1), boss phases (Q5, D2),
+  PK-mode conditions and vendettas (W7, W8), courier, ask and pay bounties (G2), attendance and xp windows (G5, G7).
+- **Shared event phases.** A world event's quest stages are counters of the run, not of each member's slot; members'
+  slots mirror them for the journal and are not saved. Score is per member; `contribute` counts everyone's score. The
+  tiers pay at the end whether or not the run succeeded (the success flag is the difference).
+- **Escort damage without NPC combat.** Monsters do not target NPCs (P5 AI); an escort takes `atk × dt` from attacking
+  monsters within 2.2 units, against `60 × level` hit points. Enough for "the escort dies" until NPC combat exists.
+- **Turn-in.** A quest with no `turn_in` completes where its last stage ends (as `rb_sim_content` documents); the spec's
+  "the giver when absent" is fixed in mmo.md §12.1. A `choose` reward needs `QuestTurnIn{pick}`; otherwise a `Talk` to
+  the turn-in NPC hands it in.
+- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage`, a bounty's fill and
+  the picked branch ride after the four counters, an active quest's fail time is `available_unix_ms`. Saves upsert
+  only rows that changed since the load. Account flags and counters live in the character's log for now; world
+  flags and counters in the zone (not persisted yet: §5.4 zone state takes them with P23/P28).
+- **Reputation and PK points in the log.** House reputation (`rep`, 100 points a level) and `pk_points` are kept in the
+  quest log so conditions and rewards work now; `pk_points` is saved through `state.pk_points`, reputation is emitted
+  as `Quest` events (`REP`) for the social module to persist (P13 owns the column).
+- **Visibility by owner and party.** Quest spawns carry `personal_to` + `party_to` (monsters) or `owner` + `party`
+  (NPCs) and their spawn group; AI, skills and the interest encoder read them through one rule
+  (`systems::may_engage`, `ZoneFrame::visible_to`).
+
+## Languages: English and Vietnamese
+
+- **A reload changes the language.** The client reads it once, so every string is resolved while the UI is built and no
+  frame allocates for text. The pickers are on screens where a reload loses nothing but a typed email.
+- **The browser's language is not read.** The owner asked for English by default: `?lang=`, then the saved choice.
+- **The fallback happens in the compiler** for content (each bundle is complete) and at lookup for web UI text, where
+  `vi.ts` is a `Partial` so a missing line warns instead of failing.
+- **The vendored world generator keeps its English.** `features/world/names.ts` translates its hour words, townsfolk
+  roles and site name patterns, so `pencil/vendor` stays close to the reference. A new pattern there needs a row here.
+- **The demo takes monster and skill names from the content bundle,** so it and the game name them alike.
+- **Left in English:** the F3 debug table, internal errors on the fatal screen (its title and button are translated)
+  and the API's problem `detail`.
+
+## MMO phase P10: zone netcode, `ZoneSim` and render contract v2
+
+- **Zone frame slot = wire id.** `ZoneSim` writes each replicated entity at instance slot `id` of
+  `zone_slot_layout()` (`ZONE_INSTANCE_CAP` 2 240 = `ZONE_MAX_IDS`), so the static ranges are the wire id blocks and
+  no slot map is kept. A removed id is hidden by a per-frame `seen` counter. Missiles and areas share the hazard
+  block, so their two ranges overlap: the renderer's shader also checks `Meta.kind` against the range kind (every
+  arena path already writes `Meta.kind` per slot, so arena modes are unchanged).
+- **`ZoneMeta` instead of new pose fields.** The per-entity fields renderers need (archetype, look, action and phase,
+  hp and flags) are four packed `u32`s at `FrameHeader.zone_offset` (the former `reserved`); arena frames leave it 0.
+  `RENDER_CONTRACT_VERSION` 2.
+- **Pose mapping.** x = zone x, y = −zone z, z = `terrain.height_at`, rot = −yaw − π/2: the arena's renderer
+  convention, with no change in `renderer-three`. The statics have `arena_half` 0 and no walls; P11 draws the
+  terrain from `ZoneChunks`.
+- **Events and owner state as flat words.** `ZoneSim` copies `ZoneEvents` into 8 words per event and `OwnerState`
+  into 28 words each advance, for the page to read without a decoder in JS. The worker ↔ page protocol for these
+  and for actions is left to P11; `SimRunner.zone` exposes the handle in the worker or inline host.
+- **Not replicated yet.** Avatar skill missiles, areas and traps are local to the sim in P10 (monster hazards are
+  sent). `FIRE` held is "stand still" (`input_flags::STAND`).
+- **`NetClient` over a `NetPort`.** The arena and zone sims differ in method names and stats; `arenaPort` and
+  `zonePort` adapt them, so one `NetClient` drives both.
+- **Placeholder geometries.** The zone kinds draw as simple bodies (capsule-like for avatars and monsters, cylinder
+  NPCs, octahedron drops, icosahedron missiles, flat disc areas) until the pencil look port takes them.
+- **Fit around P14, P17 and P20 (merged first).** P14 took tags `0x0B` and `0x0C` for `Chat` and `ChatSend`, so the
+  zone control tags moved to `0x0D..=0x11` and P10's placeholder chat structs were dropped for `rb_sim_netcode::chat`.
+  `Action` gained `Trade` (P20 `TradeOp`, the partner as a wire id) and `Progress` (P17 `ProgressOp`), appended so
+  older variants keep their numbers. A `Trade` event goes only to the two traders (`Scope::Pair`), `MasteryUp` to its
+  owner and `Meditation` to the interest set. `ZoneRoom::act` stays for host-side callers; client actions come
+  through the session inbox (`Inbound::Action`).
+- **Spec fix.** The `mmo.md` P10 row named `crates/game/room/src/zone/publish.rs`; the publish code is in
+  `zone/net.rs` and `zone/room.rs`.
+
+## MMO phase P14: the social bus on game nodes
+
+- **`rb_infra_pubsub` is in `GAME_SAFE_API`** (M11). `rb_game_app` adapts it (`PubSubSocial`, Redis driver on the
+  node's `REDIS_URL` and prefix, the same as the API's pubsub); `rb_game_host` sees typed topics and events only
+  (`SocialBus`, `SocialTopic`, `SocialEvent`), since it may not use `serde_json`. No new variable: a zone node
+  (`GAME_ZONES=1`) always runs the bus.
+- **Topics and payloads are spelled twice.** Game crates may not use `rb_mod_social_port`, so the channel names and
+  `ChatBusDto` / `MailNoticeDto` live in `rb_game_ticket::mmo`, and the adapter reads `PartyChanged`, `GuildChanged`
+  and `KickNotice` with its own serde structs. Tests on each side pin the names and shapes.
+- **Subscriptions per character, counted per node.** At `Entered` a character holds its kick, whisper and mail
+  topics, its party, guild and house, its zone's chat and `mmo:world`; a topic is subscribed once per node and
+  dropped with its last character. A lost subscription is tried again every second.
+- **Joining a party or guild.** The node is not subscribed to a party none of its characters is in, so
+  `rb_mod_social` now also publishes `PartyChanged` on every member's whisper channel (parties have at most 20) and
+  `GuildChanged` on the creator's or joiner's whisper channel (`SocialBus::publish_guild_to`). Changes after that
+  arrive on the party and guild channels. Older versions are ignored.
+- **Party ids in the sim are node-local `u16`s** (the sim's `party` field), given on first use and forgotten with the
+  party's last member here. Two nodes may number one party differently; nothing compares them.
+- **Kick delivery and the P20 kick window.** A kick reaches every lease of the character on the node (`max_epoch` =
+  the newest loaded when the kick arrived, so a kick that is late never hits a newer lease). The room kicks the
+  session, saves the avatar with a `Leave` save (a pending trade pair first) and takes it out at the next step. Two
+  orderings close the window: presence is written only after the kick topic is subscribed (or after 2 s), and
+  presence is cleared only after the `Leave` handoff is written (`ZoneBook::left_after_handoff`). `/enter` therefore
+  ends its kick wait with the handoff in place; a handoff that still waits on a queued trade pair answers
+  `SavePending` (P20) instead of bumping the epoch, so the pair commits instead of being aborted as
+  `lease_replaced`. `/enter` now also kicks **the same character** when it is still online (a reconnect, a second
+  tab), which before went ahead at once and left the old lease playing; the cost is one save round trip on such a
+  re-entry, or the 3 s wait against a node without P14. `trade_aborts` stays for crashes and old nodes.
+- **`Kick{Banned}`** is a new `KickReason` (appended) for `KickNotice` (a ban); `/enter`'s raw `replaced` stays
+  `Kick{Replaced}`.
+- **Wire.** `Chat` (`0x0B`, S→C) and `ChatSend` (`0x0C`, C→S) are postcard control messages; `WIRE_FINGERPRINT`
+  bumped, goldens remade. `Chat` carries `from_character` (a reply target) besides the name and guild tag, and an
+  `Offline` channel answers a whisper to a character with no `mmo:online` key: the client words it, so no prose
+  leaves the server. The arena client ignores `Chat`; the zone chat UI is P30.
+- **Rate limits.** `ChatSend` is limited in the session reader (`SessionConfig::chat_rate`, 1/s burst 5) instead of
+  `rb_infra_ratelimit` per user: one online character per account makes the session the user, and the reader drops
+  the line before it costs the node anything. House chat adds 1 per 10 s on the node. Lines past a limit, from a
+  muted user (`mmo:mute:<user_id>`), empty or too long after NFC and control stripping, or on `System`/`World` are
+  dropped (`game_chat_dropped_total`); a mute-check outage lets chat through (logged).
+- **Local chat in the room.** Say (30 units, `SAY_RANGE`) and yell (the instance) come in as `SocialCtl::Chat` with
+  inline text (no box: it would be freed on the shard, D1) and are fanned out in `ZoneRoom::publish`: one frame per
+  line from the room's arena, shared by every reader; at most 64 lines a tick. `ShardCtl` grows to about 900 bytes
+  (about 0.9 MB of queue per shard). The counting-allocator test covers say, yell and kicks.
+- **Mail notices** (`mmo:mail:<character_id>`, `MailNoticeDto`) reach the room as `SocialCtl::Mail`, which only
+  counts them: the sim mailbox is P21. Invite notices on the whisper channel are not forwarded to the client yet (P30
+  adds a notice message); the client can list invites over REST.
+- **`chat.log`.** Every accepted line (whispers under their target, say and yell under the instance, others under the
+  party, guild, house or zone key) is batched and enqueued every 2 s; the channel number is the `ChatChannel`
+  order (say 0 … world 9). Bus lines from other nodes are logged by their own node.
+
+## MMO phase P20: item saves and direct trade
+
+- **Items are saved** (the P9 gap): `convert.rs` maps `ItemDto` ⇄ `ItemInstance` by content key (M5). Bag, gear,
+  materials, purse, buy-back, today's vendor purchases, the journey and the satchel ride `AvatarRecord` and every
+  save. Columns the sim does not carry (sockets, upgrade, set, source, the stored `durability_max`) are kept from the
+  last stored row of the same uid (the character's, a trade partner's, or the buy-back list). A row whose base left
+  the content is kept as it was. New uids take their source from the sim (see item source below).
+- **Durability scale.** The sim counts 0..=100; a stored row keeps its own `durability_max` and the save scales
+  back (rounded up), so 37/80 loads as 46/100 and saves as 37/80.
+- **Two item columns** (`20261128100700_items_rolls.sql`): `power_roll` (a unique's power) and `rare_name` (a rare's
+  name indices). Both are gameplay or display state the P8 table had no place for.
+- **Journey keys.** Sites and finds are indices of a zone's terrain (stable per content version), stored per zone key
+  in `journey.zones` (`ZoneMarksDto`); lands are biome keys; the boon is its key and seconds left. The satchel and the
+  vendor marks name the zone they belong to and are restored only there.
+- **Buy-back** lives in `journey.buy_back`: a sold item's row left `items` with the sale; buying it back writes it
+  again. The save rejects a uid that is both in buy-back and a bag.
+- **Loadout gear** (P17) names uids: a save clears a uid the character no longer owns (sold, traded, dropped).
+- **Trade** (`zone/systems/trade.rs`, spec §16.2): mutual `Open` instead of an invite message (the zone messages are
+  P10); 8 items a side; a commit id from the room's uid counter. `ZoneRoom::act` queues actions (256 a step) for
+  P10 to call; it is also what the tests use.
+- **No dupe, no loss on crash.** A trade is saved as one pair job (both or neither) and later saves wait on it
+  (`requires_seq`, spec §4.4). A crash before the pair reaches the queue loses the trade and everything after it for
+  both (their later saves wait and then go stale with the next lease): both load as before the trade.
+- **Aborted trades** (`20261128100800_trade_aborts.sql`). A pair that will never commit (the other side's lease was
+  replaced, e.g. an `/enter` elsewhere inside the 3 s kick wait before P14 delivered kicks, or on a node without
+  P14; or the pair was refused)
+  is aborted at once, without waiting for kicks: each side that still holds its lease gets a `trade_aborts` row, and
+  its later saves that require the trade save apply right away. They apply without the trade: the uids it got are
+  dropped from the save (they stay with their owner), the gold it got comes off the purse (not below 0), and what
+  it gave (items still its rows, gold) comes back in a refund mail (kind 3). The replaced side loaded the state
+  before the trade. A pair also checks that every given uid is the giver's row right now (`not_owned`), so an item
+  stripped by an abort cannot be passed on. Residual: gold the side got and spent before the abort is not taken
+  back below 0, and an item it got and sold to a vendor in that session pays its sell value; refund mail is claimed
+  in the zone once P21 lands.
+- **Item source.** `ItemInstance::origin` (`ItemOrigin`) is set by the sim: vendor stock and tinker gambles are
+  `Vendor`, starters `Starter`, everything else `Drop`. A new uid saves with it (`items.source = vendor`); a traded-in
+  uid with no stored row saves as `trade`; a stored row keeps its own source.
+- **Full effect queue.** A room whose effect queue is full holds one pending trade per slot (the commit is saved next
+  tick; no other save of the pair goes first).
+
+## MMO phase P17: progression
+
+- **One place for xp.** `zone::systems::progression::grant_xp` replaces `combat::grant_xp`. Only kill xp draws on the
+  rested pool; discovery, meditation and (later) quest xp never do. Xp left over from level 99 starts the mastery bar.
+- **Mastery content** is two tables, `mastery_boards` and `mastery_nodes` (`CONTENT_FORMAT_VERSION` 3), with a point
+  gate (`requires_points` on the same board) instead of a paragon adjacency graph. The compiler writes
+  `mastery_xp_to_next`, so the sim never calls `powf` for it. The four boards (Edge, Binding, Wellspring, Wayfarer)
+  and their numbers are a first pass and hold 368 points against the cap of 300.
+- **Respec prices.** The spec's "gold × level² / 10" is read as `level² / 10` gold (90 at level 30, 980 at 99), and
+  "a single node for less" as a tenth of that. Both are free below level 20. The reference's `refundCost` is not used:
+  from level 20 it costs more than a full respec. The mastery boards can be reset too, at the same full price; the
+  spec did not say. All the numbers are in `content/progression.json`.
+- **The sage.** Respecs need an NPC with the `sage` role. Generated towns have none until content NPCs are placed, so
+  a town's warden stands in.
+- **Meditation** needs a safe town: the house common rooms and town shrines are not in the terrain yet. "Below the
+  max level reached minus 5" is the account's highest live character in the realm (`CharacterDto.account_max_level`,
+  read at lease time).
+- **Rested xp** is computed by the node at load from `rest.saved_unix_ms`, the time of the last save (new
+  `characters.rest` column). Any time without a save counts as offline, so a node crash also counts as rest from the
+  last periodic save.
+- **Derived points.** Unspent stat points are recomputed at join (`5 · (level − 1) − spent`), so characters levelled
+  before P17 get theirs. A save with more points than its level earned is rejected by `rb_mod_characters`.
+- **Loadouts hold the skill bar and gear only** (owner decision, replacing "tree, attributes, bar, gear"). With
+  points in a loadout, a build saved early or right after a respec was a free respec on every switch. Skill ranks,
+  stat points and mastery are shared; respec keeps its gold price.
+- **Switching needs 5 s out of combat** (`OUT_OF_COMBAT_S`: no damage dealt or taken), instead of a safe area. The
+  clock is its own per-avatar tick, not `AvatarLife::calm`, which only counts damage taken and which casting resets.
+  Gear is stored by uid in `EQUIP_SLOTS` order; 0, a missing item or one that cannot be worn leaves that slot as it
+  is, and a bag with no room changes nothing.
+- **Outcome op codes** are `range | index`, one range of 256 per system, listed in `vendors.rs`: inventory
+  `0x0000`, vendor `0x0100`, progression `0x0200`; the next takes `0x0300`. `OP_VENDOR` was `0x01`, so vendor codes
+  collided with inventory ones. No client reads the codes yet.
+- **Not here yet.** `Action::Progress` has no wire message until P10, and items do not reach the zone sheet yet, so
+  loadout gear only takes effect once they do. Season resets of mastery are P26. North Light, Strong Tea and the
+  repeatable xp cap (`docs/story/quests/grind.md` gaps G4–G6) belong to P15/P23.
+
+## MMO phase P9: zone rooms, saves, ticket v2, `rb_mod_zones`
+
+- **Room kinds.** A shard holds a `RoomSlot` enum (M1): match rooms and `ZoneRoom`s side by side. Zone rooms are
+  capped at 4 per shard (`ZONES_PER_SHARD`, §0) and need `GAME_ZONES=1`; a node without zone providers rejects
+  v2 tickets. Zone modes 5, 6, 7, 11 are in every mode table; only mode 5 (`zone`, 120 slots, soft cap 80) is
+  placed by the API in P9.
+- **Saves** leave the shard in pooled `Box<AvatarRecord>`s (`SavePipe`, `SAVE_POOL`): the shard fills one when it
+  forwards `ZoneEffect::Save`, so a save allocates nothing on the shard. The side runtime merges the record onto
+  the loaded `CharacterDto` (`convert.rs`), writes the handoff on `Leave`/`Drain`, and queues the
+  `characters.save` job with retries. The node now waits up to 10 s at shutdown for saves still being queued
+  (spawned tasks would otherwise be cancelled with the runtime, losing `Drain` saves).
+- **`/v1/mmo/enter`** (`rb_mod_zones`) follows §4.3: row lock, one online character per account (publish
+  `mmo:kick:<char>`, wait up to 3 s), the handoff applied by `rb_mod_characters` (M18), epoch bump,
+  `mmo:char:<id>:<epoch>`, placement, `game:match:<instance>`, a v2 ticket. It reuses the `MATCHMAKING_*` ticket
+  key, kid, game servers and proto: one signing key for both ticket kinds. The module needs `rb_game_ticket`
+  (`MODULE_GAME_EDGES.zones`); `rb_app` gets the DTOs through `rb_mod_zones::app`.
+- **Placement** (§6.4) admits on `load + pending ≤ soft_cap` (`incr game:zone:<id>:pending`). Instances are
+  ranked by party, guild, fullest, then channel, but party and guild counts are 0 until presence carries them
+  (P13/P14). A new instance takes the lowest free channel under `game:zone:new:<key>:<realm>:<tier>`. The server
+  pick is lowest `rooms / capacity`, not `rooms × step_p99`: `ServerStatusDto` has no step time yet. A live row
+  with no `game:zone:<id>` for 20 s is closed; a newer one counts as empty. `game:match:<instance>` is written on
+  every placement (its TTL would end a long-lived instance otherwise). The skip key comes from the client's
+  `skipInstance` hint ("try another channel").
+- **Zone names.** The module cannot read content, so `zone.name` in the answer is the zone key; the client shows
+  the text from `zone.<key>.name` (P10).
+- **Reject codes.** P9 has no zone messages: a missing `mmo:char` answers `MatchNotFound` (the client calls
+  `/enter` again) and a full room `Busy` with a retry. P10 adds the zone codes.
+- **The kick is published, not received** (until P14, which delivers it). Nodes subscribe to `mmo:kick:*` with the
+  social bus (P14); until then the 3 s wait ends at the timeout when the old character is on a node, and its saves
+  are fenced by the epoch (M7).
+- **Zone state** (`ZoneEffect::ZoneStateSave`) is dropped: `mmo:zone:<key>:state` lands with world events.
+- **Only overworld keys** (`ow:<x>:<z>`) are built and placed; dungeon, raid and rift keys come with P12.
+- **From P7:** the room sets its item uid block (`set_uid_block`) and carries gold and the vendor `stock_key`
+  (the first 4 bytes of the character id) through `AvatarRecord`. Gold above `u32::MAX` stays out of the zone
+  and is kept in the save.
+
+Left for later phases:
+
+- **Items in the zone** (done in P20). The sheet starts with an empty `Inventory` and the save copies the loaded item rows, so
+  loot, purchases, durability and sales are in no save yet; the journey (`set_journey`), the satchel
+  (`restore_satchel`, read `satchel()` before `leave`) and buy-back are not saved either. Mapping `ItemDto` ⇄
+  `ItemInstance` (with `durability` and uids from the block) is the next persistence step (P10/P11 owner to pick
+  it up before loot matters).
+- **Gear swaps heal** (the P5 recompile rule, see P7 below): untouched, still to gate before PvP (P27).
+
+## MMO phase P7: loot, vendors, durability, discovery, stakes
+
+- **Files.** `zone/systems/{loot,vendors,discover,hazards,stakes}.rs`. Hooks outside them: `world.rs`; `combat.rs`
+  (`slay` rolls the loot, `fall` takes the death wear and drops the satchel, a build skips broken items, and loot
+  shares the kill-credit rule); `skills.rs` (a `potion_tier` getter); `rpg/items.rs` (`ItemInstance::durability`).
+  Loot and death costs are direct calls, not reads of the capped event buffer, so a full buffer cannot lose them.
+- **Durability belongs to the item**, as the `items.durability` column does. A per-slot counter would not survive a
+  save, and would let a cheap item stand in for a costly one at the smith.
+- **Operations are latched.** `apply` queues inventory and vendor operations (256 per tick) and the vendor step runs
+  them, so their events are not cleared by the tick. `outcomes()` holds the last tick's results.
+- **Tonics** (count and tier) stay in the P6 skill state; respawns and waystones refill them as P6 does.
+- **Ground hazards** share the monster hazard pool and its step (before `combat`). Nothing spawns one yet.
+
+Not in the reference or the spec (tune with the vendor content, P18):
+
+- Vendor stock: 8 smith rows, 4 alchemist rows (amulets and rings), none for the tinker; common/magic/rare weights
+  by `ZoneConfig::vendor_tier`. It is rolled from `Goods::stock_key` (the room sets one per character), the NPC and
+  the UTC day, at the character's level, so a level-up also rerolls it.
+- Alchemist refill: 3, 9, 27, 81 or 243 gold per charge by tonic tier. A timed boon costs 1 gold per 10 s.
+- Tonic tier costs are constants in `vendors.rs` (the reference's `TONIC_TIERS`), not content yet.
+- A discarded item despawns after 600 s like any item (the reference keeps it): the 1024-drop pool is shared.
+- A full drop pool refuses new drops. A satchel that does not fit leaves the gold in the purse.
+
+Left for later phases:
+
+- **P9 (rooms and saves)** calls `set_uid_block`, `set_goods` (gold, `stock_key`), `set_potions`, `set_journey` and
+  `restore_satchel`, and maps `ItemInstance::durability` to the item rows. A leaving avatar's drops and satchel
+  are removed, so the room must read `satchel()` before `leave`. Today's stock purchases are in no save, so a
+  rejoin restocks them. `Journey` holds this zone's site and find indices; the save stores keys.
+- Equipping and unequipping `+maximum life` gear adds the difference to current life each time (the P5 recompile
+  rule), so swapping gear heals. Inventory operations work in combat. Gate this before PvP (P27).
+
+## MMO phase P6: skills and behaviours
+
+- **Files.** `zone/systems/skills.rs` (actions, the cast, aim, evade, tonics, triggers) and `behaviors.rs` (the 14
+  behaviours, the pending queue, missiles, blasts, areas, traps, dashes). Their state is one `Skills` field of
+  `ZoneWorld`, defined there and not in `zone/state.rs`. The hooks outside them are in `world.rs`, `combat.rs`
+  (the P5 basic attack is gone; a hit is now a `HeroHit` and fires triggers), `movement.rs` (dashes, waystone
+  tonics) and `respawn.rs`.
+- **Tick order.** Latched casts, evades and tonics run before `movement`; dashes move in `movement`; `skills` (casts,
+  pending actions, missiles, areas) runs before `combat`, which keeps regeneration and hit resolution.
+- **Volley missiles keep the reference's hit radius (parity).** `launch` reads the skill's `radius`, which for
+  `hundredarrows` and `droneswarm` is the area's (10 and 14). A missile therefore hits what is already that close
+  when it is fired, in list order (here: slot order, which is spawn order until slots are reused), whichever foe it
+  was aimed at: the random pick sets only its direction. A drone laser (`pierce` 2) reaches three foes anywhere in
+  the radius, and its `explode` upgrade bursts where the laser is at the hit, which can be beside the caster.
+- **Hit order of a swept missile.** A missile takes foes in the order its path first comes within reach of them;
+  those in reach at the same moment go in slot order. This is the reference's per-frame list order with no frame
+  length.
+
+### Deviations from Brushwild
+
+Timing and motion (20 Hz server):
+
+- Delayed actions, cooldowns and trigger cooldowns last whole ticks, rounded up (a 0.08 s beam gap is 0.1 s).
+- Missiles sweep their path: at 20 Hz a laser moves 3 units a tick. They check the ground every unit, and in a
+  dungeon a blocked cell also stops them.
+- A dash moves in steps of at most 0.4 and stops exactly at its distance (the reference moves a whole last frame).
+  Its contact hits cover the whole path, the last tick included.
+- `singularity`'s pull moves monsters through the collision grid; the reference sets their position directly.
+
+Rules:
+
+- **Two tonics share one count.** The HUD has R and F (look-port spec); the reference has one healing tonic and the
+  save has one `potions` column. F is new: it restores `potion_heal × tier` of the maximum resource. Both share the
+  count and the 1.2 s cooldown.
+- **Waystones and a respawn refill up to half the full count** (mmo.md §13.5); the reference refills all. A join
+  starts full until the caller sets the saved count (`set_potions`).
+- **`on: evade` triggers fire.** The reference fires evading only as a cast, so the one rule on `evade` (the
+  `wayboots` unique) never ran. Evading now fires both.
+- **A queued skill gets one try.** An enemy skill cast out of range walks in first (`controls.useSlot`); after that
+  try the basic attack resumes. The reference keeps it queued, which stops auto-attack while it cools down.
+- **A fallen caster stops acting.** Its pending swings, volleys, nova pulses and beam ticks are dropped and its
+  following areas end; in the reference all but the beam go on. Missiles, blasts, traps, fixed areas and chain
+  jumps go on here too. A caster who leaves the zone takes all of them along.
+
+Server (§16.3) and limits:
+
+- A named target must be within 40 units, `mark` within its range (+2 and the target's radius), points within ±10⁶.
+- Aim assist uses the reference default (0.6); it is not a per-player setting.
+- The pools are fixed (2 048 pending actions; 512 missiles, 256 blasts, 128 areas, 128 traps) and one missile takes
+  at most 48 foes a tick; a full pool drops the new entry and counts it (`Skills::dropped`).
+
+Not ported:
+
+- The Twin Cut `lunge` upgrade. The content sets the parameter and the reference never reads it.
+
+## MMO phase P5: `ZoneWorld` core
+
+- **Tick order.** `movement`, `ai` (with `specials`), monster hazards, `combat`, `status`, `spawner`, `respawn`
+  (`zone/world.rs`). The §8.3 steps P5 does not own (skills, loot, discover, quests, pvp, zones) slot in later.
+- **The avatar attack is the class's basic skill only**, hitting at its reach (melee) or at once (ranged). Skill
+  behaviours, costs, cast-bonus statuses and the pending-action queue are P6.
+- **DoTs use the reference formula**, `potency × tick × (1 − resist) × vulnerability`, not `resolve_hit` with
+  `dot: true` as §8.3 said: `status.ts` never crits, dodges or blocks a tick. mmo.md §8.3 is fixed.
+- **Monster hazards (clouds, fire patches, shots) are in `systems/specials.rs`** and run right after `ai`, at most
+  `MAX_HAZARDS` (256; a full pool drops the hazard with a `HazardDropped` event). P7's `hazards` keeps the
+  environment hazards.
+- **Threat.** Four entries per monster (§8.4); a full table replaces its lowest entry when the new value is higher.
+  Healing adds 0.5 × healed to every monster that targets the healed avatar. Kill credit is a 128-bit set of avatars
+  that hit; a credited avatar and every member of its party within 50 units of the kill share the xp
+  (`(1 + 0.1 × min(n − 1, 4)) / n` each) and gets a `Kill` event.
+- **Spawner biomes come from `WorldGen` climate** sampled once per 16-unit cell in `ZoneWorld::new`; the reference
+  reads the biome of the player's chunk. Ambient monsters despawn 82 units from every avatar unless they are
+  fighting; den elites are resident and restock once every avatar is 200 units away. Night elders and loot are P7.
+- **Boss health scales with the zone population**: × (1 + 0.75 × (avatars − 1)); the reference has one player.
+- **`MonsterRef { slot, generation }`.** `gen` is a reserved word in edition 2024.
+
+## Story: premise A, Pentimento (docs/story)
+
+- **The story is docs, not content rows yet.** `docs/story/saga.md` and `docs/story/quests/` are written as
+  data-ready blocks (ids, kinds, objectives, rewards in P1's vocabulary) with dialogue drafts; porting them into
+  `content/` is later work, and text goes to `content/text/en.json` then.
+- **Zone bands are content.** The story's 7 × 7 world runs 1–99, so `zones.json` should own each zone's level band
+  and `levelAt` stays the generator's default (saga.md "Contract with mmo.md", 1–2).
+- **Proposed: `quest_xp_k` per quest kind** (P1 has one value, 0.6): 1.0 for `main`, `raid` and `coop` (term
+  bosses, the Gutter, the Master's Piece), 0.3 for `weekly` and `event`, 0.1 for `daily` and `bounty`. The band's daily sum is the
+  design budget and the per-kind cap the safety net (saga.md, 12; grind.md G4).
+- **Schedules in UTC.** P1's `daily` and `weekly` schedules already fix the spec's world-time cron; the event
+  calendar is written in UTC.
+- **Format gaps are listed per file** with a workaround each (Q, G, E, W, D, C, X, M); none blocks porting.
+
+## MMO phase P8: persistence
+
+- **Every §4.2 migration landed in P8**, the zone and social tables too (P9 and P13 build on them): files
+  `characters_core`, `characters_economy`, `zones_instances`, `social_core`, `characters_pvp`, named for
+  `check:migrations`. The users registry lists the member-data tables; `social_sanctions` is `Purge("social")` for
+  the P13 listener.
+- **Job names are `characters.save` and `characters.save-pair`.** The spec said `character.save` and
+  `character.save_pair`; the queue allows `<lane>.<kebab-job>` only and the lane is the module. mmo.md is fixed.
+- **`items` slot key is `DEFERRABLE INITIALLY DEFERRED`** (`items_place`). A save writes all of a character's
+  items in one `INSERT … ON CONFLICT (uid)`; with an immediate key two items swapping slots fail. The arbiter is
+  the primary key, so deferring the slot key is allowed.
+- **`character_flags` is a new table** (spec §16.3 named a `characters_flagged` list but no table). A rejected save
+  rolls back to a savepoint and leaves only its flag row; the job then succeeds (running it again changes nothing).
+- **Ownership check in SQL.** The item upsert updates a stored row only when it is the character's or its realm
+  stash's, or its uid has a `trade` / `pk_loot` ledger entry and it is not bound; `RETURNING uid` shows which rows
+  were someone else's. Rows of the character and the realm stash that the save does not list are deleted. Quests are
+  upserted and never deleted by a save.
+- **Fencing is checked twice**: `lock_lease` (`FOR UPDATE`) compares epoch and seq first, then the `UPDATE … WHERE
+  lease_epoch = $epoch AND save_seq < $seq` is the guard of record. A deleted character makes its saves stale.
+- **The lease lives in `rb_mod_characters`** (`UseCases::lease`, in the caller's transaction): lock, apply the
+  handoff save when `epoch = lease_epoch AND seq > save_seq` (M18), bump the epoch, build `CharacterDto`.
+  `rb_mod_zones` (P9) calls it from `/enter` and `/transfer` and writes `mmo:char:*` and the ticket.
+- **The starter kit is a table in the module** (`domain/starter.rs`), not read from `content.bin`: a module may not
+  depend on `crates/sim`. A unit test compares it with `content/classes.json`, `item_bases.json` and `looks.json`; a
+  new creatable class needs its row. Rows: Warden, Emberwright, Strider (Cyborg is not creatable, §20). Starter items are common, ilvl 1, bound, durability 100/100 (durability
+  rules are P7). A new character stores `hp`/`resource` = `i32::MAX` (`FILL_AT_LOAD`), which the node clamps to
+  the maximum, as the reference's `1e9`.
+- **Names**: NFKC, trimmed, 3–16 letters, one space, `'` or `-` between two letters, no digits, no staff words;
+  `name_key` is the lowercase NFKC form. 8 live characters per account and realm (advisory lock per account).
+- **API uid blocks**: one `incr mmo:uidblock` block per API process, its counter in memory; a restart takes a new
+  block.
+- **Save metrics** are in-process counters and structured log events (`metric = "characters_save_stale_total"`);
+  the API side has no metrics registry yet.
+- **Left for later phases**: market and mail settlement in `apply_save` (P21; the entries are already in the
+  ledger), the `characters.save-pair` handler (P20; the DTO exists), party and guild ids in `CharacterDto` (P13),
+  seasonal realms at creation (P26).
+
+## MMO phase P4: terrain port, collision grid and wasm chunk export
+
+- **Reference spatial hash and `mulberry32` ported into `rb_sim_rng` (`mmo.md` §5.3 updated).** The pencil world in
+  `packages/renderer-three/src/pencil/vendor/world` already runs the reference generator on seed `20261123`. Porting
+  `hashInt`/`hash01` and `mulberry32` (`rb_sim_rng::hash_int`, `hash01`, `Mulberry32`) with the reference decimal
+  constants (`1.4142`, `6.28`, `6.2832`, `3.14`) and `rb_sim_math` `f32` functions gives 100 % biome and prop placement
+  agreement with the pencil demo terrain (`scripts/check-terrain-parity.mjs`) while keeping native and `wasm32`
+  bit-identical. `u32_to_01` clamps the top 128 `u32` values to `f32::from_bits(0x3f7f_ffff)` so `[0, 1)` indices never
+  round to `1.0`.
+- **Shared continuous heightfield; zone bounds enforced by `ZoneTerrain` (`mmo.md` §5.1 updated).** Zone borders at
+  `±512` sit on `2 × ROAD_L` (`256`), where reference roads and even-ring sites lie; stamping a 24-unit cliff band into
+  `WorldGen` would bury those sites and diverge from `packages/renderer-three/src/pencil`. `WorldGen` stays identical
+  to the reference, while `ZoneTerrain` enforces the `1024 × 1024` 1-unit walkability bitgrid (`16 384` `u64` words =
+  128 KiB), builds the `257 × 257` 4-unit height grid for line-of-sight checks, and locates road `ZoneGate` crossings
+  along all four borders.
+- **`ZoneChunks` wasm class (`feature = "zone"`, on by default).** Like `Sim` and `NetSim`, `ZoneChunks` owns reusable
+  `WorldTextures`-shaped buffers in wasm memory (`height`, `color`, `mat`, `props_a`, `props_b`, `biome`, packed
+  `props`) so `zone_chunk(cx, cz)` allocates nothing per call without `unsafe`. `@repo/sim-wasm` wraps it with
+  `createZoneChunks`, `createDungeonChunks` and `createZoneChunkOut`.
+
+## MMO phase P3: rules port (`rb_sim_world::rpg`)
+
+- **Fixed-size, heap-free rule types.** `ItemInstance`, `Tree`, `TreeAllocation`, `Build`, `CompiledParams`,
+  `DropList`, `SalvageYield` and `DamageStatList` hold inline arrays (`Copy`, no `usize`/`isize` fields, no `HashMap`).
+  Every rule entry point (`derive`, `resolve_hit`, `generate_item`, `roll_drops`, `equip_from_bag`, `unequip`,
+  `sort_bag`, `build_tree`, `can_allocate`, `can_refund`, `compile_build`) runs with zero heap allocations so P5's
+  `ZoneWorld` can recompile dirty builds and roll loot inside `apply`/`tick`.
+- **Attributes, quality and greater affixes.** Allocated stat points (`Attributes`, 5 per level above 1, §13.3) feed
+  `Totals` as synthetic `add` modifiers in `gather_effects`, leaving `derive` unchanged. Affix and aspect rolls are
+  quantized to `u16` (`0..=65535`); World Tier III drops `ItemQuality::Sacred` (+5 ilvl, 15 % per-affix greater-affix
+  chance, aspects × 2) and World Tier IV drops `ItemQuality::Ancestral` (+10 ilvl, 25 % greater-affix chance, uniques
+  × 2), where a greater affix multiplies the rolled value by `1.5×` before whole-number rounding (§13.4, §14.1).
+- **Reference parity fixes.** `mmo.md` §13.4 now states the exact reference smart-loot numbers (`0.85` class pass in
+  `loot.ts` × `0.75` usable-base roll in `items.ts` ≈ 64 %). `content/classes.json` dropped the leftover P1 sample
+  `"bar": ["strike", "bash", "cleave"]` on `warden` (which put an unlearned skill on a level-1 Warden's bar) to match
+  `warden.ts`, where only `cyborg` overrides `bar`.
+
+## MMO phase P1: content format and compiler
+
+- **One serde type set, two forms.** `rb_sim_content` types read JSON (string keys, through the `author` resolver
+  behind a feature only `rb_bin_content_gen` turns on) and postcard (dense ids = the row's index in file order). The
+  sim reads tables by index and never parses JSON. No generated Rust ids: Rust code finds a key with `Table::find`
+  once at load. The format and every check are in `content/README.md`; the Rust types are the schema.
+- **`content.bin`** is `RBCT`, `CONTENT_FORMAT_VERSION` (u32 LE), the FNV-1a 64 of the body (u64 LE) and the postcard
+  `ContentDb`. `CONTENT_HASH` is that hash: `Content::hash` at runtime and a const in `content-ids.ts`, not a Rust
+  const. Outputs are `content/gen/content.bin`, `content/gen/text/en.json` and
+  `packages/contract/src/gen/content-ids.ts`, all gitignored and written only when the bytes change. `pnpm check`
+  always validates and writes (there is no separate check mode); `--check` and `--write` are accepted and ignored.
+- **Text.** No prose in `content.bin`: rows carry derived keys `<kind>.<id>.<field>` (checked to exist), dialogue
+  names its keys. `TextId` is the index in the sorted bundle. The TS file holds no text keys.
+- **Houses: 3** (Sepia, Graphite, Chalk), from the owner's answer (§20.2); §11.4 said 4 and is fixed.
+- **Schedules are a closed set**, not cron: `every {minutes, offset}`, `daily {at}`, `weekly {day, at}`,
+  `world_hour {from, to}`, `trigger`. Cron is more than the zone needs and a parser to trust.
+- **Quests gained what the story quests, dailies and events needed:** kinds `world_boss`, `cargo`, `treasure`;
+  objectives `hold`, `carry`, `signal` (a dialogue choice or node completes it; `talk` takes an NPC only) and `bounty`
+  (filled from a template); conditions `rep_ge`, `escort_lost`, and `house_is` in place of `faction_is`; actions
+  `offer_quest`, `signal`, `choose` (picks a `by_choice` branch); a required `level` (the xp budget), `turn_in` and a
+  `bounty` template. Events point at a quest whose stages are their phases, with `duration_s`, reward `tiers`, a
+  `pvp` override, `success_flag` and `memory`. Dialogue has conditional `entries`. Puzzles have an area, placed
+  elements and a `fixed` or `seeded` solution. Daily pools and board slots are new tables. §12 is updated.
+- **A file in `content/` that no table reads is an error**, so a misspelt table name cannot drop its rows.
+- **Sample rows** are one vertical slice (the Warden, chapter 1, a quest of every kind, three events, the board); P2
+  ports the rest. Their numbers and names come from procedural-rpg (MIT), credited in `THIRD_PARTY_NOTICES.md`.
+
+## MMO phase P0: 3D only
+
+- **`pnpm gen renderer --keep 3d` ran.** `packages/renderer-pixi`, its web dependency, its ESLint glob and the
+  `gen:renderer-*` blocks are gone; `loadRenderer` is `load3d`. `?renderer=2d` no longer exists and touch mode
+  opens three.js too (touch mode still lowers decorations and the canvas size). Render contract changes from here
+  on touch one renderer (`docs/specs/mmo.md` §0). The PixiJS rows in `docs/performance.md` and `client.md` §10.2
+  stay as the record of what was built and measured.
+- **Third-party notices are unchanged:** PixiJS was an npm dependency, never ported code, so it had no row.
+
+## Pencil look: vendored WebGL2 renderer, Preact HUD (`?world`)
+
+- **Vendored, not rewritten in three.js.** The Brushwild look is one raymarched SDF pass with hatching, paper grain,
+  ink outlines and day/night in its shaders. A three.js port would change the pixels, and the task is to look the
+  same, so the reference `gfx`, `world` and `core` JS lives in `packages/renderer-three/src/pencil/vendor` behind a
+  typed `PencilView` (`@repo/renderer-three/pencil`). The package gains `allowJs` (with `checkJs` off) for it, and
+  ESLint and Prettier skip the vendor folder and the vendored CSS. It does not implement `RendererAdapter`: it draws
+  a `PencilScene`, not the arena render contract ([spec](specs/look-port.md)).
+- **Preact for this HUD only.** The reference HUD is Preact with signals; keeping it lets the vendored CSS apply
+  unchanged. `preact`, `@preact/signals` and three `@fontsource` packages (Alegreya, Patrick Hand, Atkinson
+  Hyperlegible) are added to `apps/web`, loaded only in the `?world` chunk. The arena HUD is untouched.
+- **Accepted per-frame allocations** (`client.md` §0.2): the vendored camera's small vector maths, the copies in
+  `renderer.holdPaper` and the `uMapRect` array in `minimap.bind`, left as in the reference so the files stay
+  comparable. In our code: the HUD signals redraw only on a changed value (primitives, rounded with `quant`), and
+  plates and damage numbers reuse pooled DOM nodes but write a `transform` string per shown node each frame.
+- **Reference-picture choices.** The camera after the title is the `above` view (pitch 0.8), as in the reference
+  screenshots; `view=behind` gives the reference's default. The hotbar has four skills plus R and F tonics as in the
+  pictures (the current reference has one tonic and an evade slot).
+- **Game rules are a local stand-in.** `apps/web/src/features/world/demo-game.ts` keeps the reference's movement,
+  walk cadence, camera-relative keys and spawn layout, with placeholder numbers, until server state drives the scene.
+
+## MMO-lite spec
+
+`docs/specs/mmo.md` (design only) makes these choices; the numbered rows there (M1–M18) give the reasons.
+
+- **Zones are a second room and world kind.** `ZoneRoom` sits beside `Room` (the shard holds a `RoomSlot` enum) and
+  `rb_sim_world::zone::ZoneWorld` beside the 8-player arena `World`. Arena modes are unchanged.
+- **The MMO world is bounded**: 7 × 7 zones of 1024 units at launch, generated from one fixed seed; borders are
+  transitions at gates, not seamless.
+- **Zones use state sync with interest only** (no relay or rollback); the client predicts only its own movement.
+- **Content is data** (`content/*.json` compiled to `content.bin`); behaviours stay a closed enum in code; no
+  scripting language in quests.
+- **Game nodes still have no database access.** Loads come through the cache, saves go through the queue; every
+  save is fenced by `lease_epoch` and `save_seq`; the API applies the handoff save at transfer.
+- **Ticket v2** adds `character_id` and `lease_epoch`; nodes accept v1 and v2.
+- **`rb_infra_pubsub` joins `GAME_SAFE_API`** so nodes carry cross-zone chat, party, mail and kick messages.
+- **One online character per account**; the stash is per account and realm.
+- **Personal loot**, except items a red-named player drops on a PK death.
+- **The reference's per-hero difficulty becomes world tiers per instance**; **seasons are realms** that never meet
+  and merge into the eternal realm at season end.
+- **Mail and the marketplace settle inside the save transaction** (escrow without database access on nodes).
+- **Factions are the houses of the magic academy.**
+- **Ported code keeps its MIT credit** in `THIRD_PARTY_NOTICES.md` and a header line per file.
+
+## No owner-specific deploy values in the tree
+
+- **`GHCR_OWNER` has no default.** Both production compose files require it (`${GHCR_OWNER:?…}`), so a deploy sets
+  it in its environment. A missing value stops compose instead of pulling someone else's images.
+- Domains, hosts and storage endpoints in docs and example files are placeholders (`*.example.com`) or localhost.
+- The comments in the three applied migrations are left as they were: sqlx checksums each file, so any edit would
+  fail `migrate` on a database that has run them.
+
+Deviations from `docs/web-game-boilerplate.md` and choices the spec leaves open, newest first.
+
+## Join latency: fill wait, long poll, lobby preload
+
+- **Where the time went** (from the code, with the production drivers): a solo `arena8` player waited `max_wait` 3 s;
+  then for the next 1 s cron tick (0–1 s); then, with `QUEUE_DRIVER=redis`, for the queue worker to pick the job up
+  (apalis-redis polls every 1 s, 0–1 s); then for the client's next 500 ms poll (0–500 ms, plus a round trip). The
+  inline `form_matches` of the enqueue never helps a solo player, because nothing has waited yet.
+- **Fill wait.** `Mode.max_wait` is gone. A mode that fills with bots waits `MATCHMAKING_FILL_WAIT_MS` (default
+  1000, 0 allowed) from the oldest queued request; a human-only mode forms as soon as `min_players` are queued. The
+  trade-off: players who queue more than about a second apart now get separate rooms. Raise the variable to bring
+  back a longer window.
+- **Long poll, not SSE or a WebSocket.** `GET /v1/matchmaking/requests/{id}?waitMs=` holds a queued request for up
+  to 5 s (`MAX_POLL_WAIT`, well under `REQUEST_TIMEOUT_MS` and the shutdown budget). It is the same operation, auth
+  header and response, so no new contract surface: `EventSource` cannot send the bearer header, and a socket would
+  need its own auth. Version skew is handled in both directions (by design; neither pairing was run): without
+  `waitMs` the API answers at once, and the web client keeps its status requests at least 500 ms apart, which is about
+  the old poll against an API that ignores the parameter.
+- **The held request forms the match.** When its fill wait ends it runs `form_matches` itself (a transaction with
+  `FOR UPDATE SKIP LOCKED`, so replicas and the cron job may race it safely). No new timer task, and the match no
+  longer depends on the cron tick or the queue poll. The cron job stays for clients that do not hold a request, and
+  for expiry.
+- **Wake-up is in-process:** a broadcast of the request ids that were matched or cancelled. A match formed by
+  another API replica is seen at the next recheck (500 ms, `POLL_RECHECK`). Redis pub/sub was not wired for this:
+  a replica's own held request forms the queue when its fill wait ends, so the recheck matters only for players who
+  share a match formed elsewhere.
+- **`created_at` comes from the application clock** (it was the database's `now()`), because the same clock
+  measures the fill wait; with a 1 s wait, skew between the two hosts would show.
+- **Lobby preload:** an `?online` page loads the renderer chunk and the sim wasm while the player is in the lobby
+  (`preloadSim` in `@repo/engine`; assets are immutable), so those downloads are not between the ticket and the
+  socket. The sim worker script is still fetched at boot.
+- **No netcode change.** The room, `Hello`/`Welcome` and `NET_PROTO_VERSION` are untouched. `packages/contract` is
+  the sim ↔ renderer layout only and holds no API types, so it did not change; the web's request types are in
+  `apps/web/src/features/match/match-api.ts`.
+- **Timings in the logs:** `match formed` has `waited_ms`, `pick_us` (game server status), `spec_us` (match spec
+  write) and `form_us`; debug lines give the ticket's `sign_us` (API) and the join's `route_us` and `admit_us`
+  (game node).
+
+## Front-end runtime performance pass
+
+- **three is patched** (`patches/three@0.187.0.patch`, `pnpm patch`). Most of what a 3D frame allocated (the total
+  fell by 77–89 %) came from a few lines in three r187 that allocate for no result: a closure that made `Attributes.update` create a
+  context on every call, string keys built per draw and per pass, `array.length = 0` and `Set.clear()` freeing
+  storage that the next frame allocated again, a new state object per WebGPU pass, hashes recomputed from
+  unchanged numbers, a frustum built although nothing is culled, and `for…of` in the per-object loops. No option
+  turns these off. Each hunk keeps three's behaviour and is marked `[patch]`; patched and unpatched builds drew
+  pixel-identical frames (docs/performance.md). **Cost:** the patch is tied to the exact pin. When three moves,
+  redo it or drop it and measure again (`heap.spec.ts` fails if the allocations come back). `pnpm gen renderer
+  --keep 2d` removes it with the renderer. Rejected: writing our own WebGL2/WebGPU renderer (0 bytes of ours,
+  but it drops three, which the spec names), and overriding three's private methods at run time (breaks
+  silently).
+- **What is not zero is explained, not hidden** (docs/performance.md, "What is left"): GPU API wrapper objects, one
+  GPU fence per frame (`gpu-queue.ts`, which prevents the uncapped 0.8 s stalls), one view per WebSocket message,
+  and numbers V8 boxes. Removing the fence or marking only every nth draw would change the stall bound, so it stays.
+- **3D backend: WebKit starts on WebGL2, and WebGPU must pass a test frame.** On an iPhone (iOS 26, Chrome, so
+  WebKit) the 3D view showed only the clear colour while the match ran. The cause is **not confirmed**: Playwright's
+  WebKit on this macOS has no `navigator.gpu`, and no device was at hand. So WebKit (detected by
+  `navigator.vendor`, which every iOS browser reports as Apple) gets WebGL2, which draws the scene in Playwright
+  WebKit; `?backend=webgpu` still asks for WebGPU. Whenever WebGPU is about to be used, a test frame is drawn on a
+  scratch canvas first (a canvas that had a `webgpu` context cannot give a `webgl2` one) and checked for GPU errors
+  and for a blank picture; failure falls back to WebGL2 with a console warning. The test costs start-up time on
+  WebGPU browsers (docs/performance.md, startup).
+- **Touch mode caps the canvas at 1920 × 1080 pixels** on top of the DPR cap of 2. A flat 2 let a 1366 × 1024
+  tablet draw 5.6 MP. Under the budget a phone stays at DPR 2 (844 × 390) or nearly (932 × 430: 1.97); that tablet
+  gets about 1.22. It is a pixel budget, not a lower DPR, so phones lose no sharpness. `?dpr=` overrides it for
+  comparing on a device. Desktop is unchanged. **Not measured:** any phone or tablet GPU.
+- **The sim and the renderer start side by side** (`createEngine` accepts a promise of the renderer): before, the
+  renderer chunk, then the worker and wasm, then the GPU set-up ran one after another. A failure on either side
+  disposes the other. This moves when the sim's first tick falls relative to the display's frames, which showed
+  up in `perf.spec` as a steady tier B 2D difference; it is the start offset, not the code (docs/performance.md,
+  "Two upload speeds"). Running only `init` after the sim did not change it and cost about 100 ms of first-frame
+  time on a slow link in 2D, so it was not kept.
+- **Net panel:** under the scoreboard on every screen size (the two overlapped on desktop); styles in `hud.css`.
+  Its graph still samples at 4 Hz and is redrawn at 1 Hz, because each redraw of this rarely run code allocated
+  about 10 KB.
+
+## Browser tests (T7, T8)
+
+- **Playwright in `apps/web/e2e`**, on the installed Google Chrome: `test:e2e` (smoke + real hidden tab),
+  `test:perf` (frames, heap, wasm timing). Both need a build first and are not part of `pnpm check`; no workflow
+  runs them. `pnpm --filter web check-types` type-checks them. Numbers: `docs/performance.md`.
+- **A really hidden tab needs raw CDP:** Playwright reports every page it controls as visible, so
+  `hidden.spec.ts` starts its own Chrome. The per-tier smoke check overrides `document.hidden`.
+- **`?zoom=` (4..400, default 28):** 220 shows the whole arena, so all 50k entities can be measured on screen.
+- **`?debug` also measures:** `EngineOptions.profile` emits `frame:acquire|app|draw|total` marks and counts
+  `EnginePerf.tornDraws` (a held slot that changed during `draw`); `window.__game.read()` exposes the numbers.
+  Both allocate, so the heap test runs without `?debug`.
+- **Fixed (M3 had never run tiers B and D in a browser; they run now):** a page opened in a hidden tab kept
+  ticking; the first frame after a return could get a wrong or negative `frameMs`; a worker failure during
+  renderer start-up was dropped; `percentiles` allocated every 30 frames after warm-up; `InstancedRange.subsOf`
+  allocated an iterator per upload and `SlotRingWriter.commit` a subarray per tick; the debug HUD clamped
+  tick µs to 9999; every load logged a favicon 404.
+- **Budgets missed, accepted for now:** 0 allocations per frame (mostly inside three.js and PixiJS) and, in
+  some runs, 2D instance upload ≤ 1 ms. The frame totals are well inside 6 ms. Spec budgets left as they are.
+
+## Netcode polish (M6: prediction, jitter buffer, lead feedback, C14, session resume)
+
+Scope narrowed by the coordinator: delta/interest/state sync (C11/C12) and `bins/loadbot` (C13) are another task.
+Prediction/reconciliation, the per-player jitter buffer and lead feedback were already in M5; this pass fixes them
+and adds the M5 gaps (C14 smoothing, session resume).
+
+- **Jitter ring bound (fix):** an input for `last + 1 + 64` shared its ring index with `last + 1` and could overwrite
+  it before the room took it. Inputs more than 64 ticks ahead (`ft > last + 64`) now count as early and are dropped.
+- **`inputs_late` counts the newest frame only:** older redundant copies in a packet are always behind the room;
+  counting them made the metric useless. A late *newest* frame is what says the client's lead is too small.
+- **Server-initiated state while Running (fix):** when a relay range leaves the applied ring (slow socket, resume
+  out of range) the room sends a full state without a Welcome; the client used to reject those chunks. It now
+  treats a chunk at offset 0 in Running as a resync (`stats.resyncs` + 1, local clock kept).
+- **Session resume without a proto bump:** `Welcome.state_len = 0` means "no state, relay from `state_tick + 1`";
+  the server only sends it to a `Hello` with `resume_tick`, which older clients never set. `JoinRequest` gained
+  `resume_tick`; `Player.resume_from` holds it until the Welcome is out. The client sends `resume_tick` only while
+  its confirmed state is good (not after a resync request), and checks `state_tick == confirmed_tick` and the slot.
+- **Relay catch-up frames:** `send_relay` sends up to 4 frames of `MAX_FRAME_TICKS` per tick (was one frame, more →
+  full state), so a resume up to 56 ticks old and a briefly full outbox recover without a state transfer.
+- **Resume catch-up:** `start_running` counts the initial catch-up from the predicted tick (already past
+  `state_tick` on a resume), not from `state_tick`.
+- **C14 smoothing in `bins/wasm/src/smooth.rs`:** around each message, the drawn position of every remote avatar is
+  kept; after a rollback the correction becomes a render offset decaying with τ = 33 ms (≈ 5 % left after 100 ms),
+  added to the pose block after `SnapshotWriter::write`. Own avatar, respawns (generation change), teleports, dead
+  avatars and corrections > 4 world units snap. A resync clears all offsets.
+- **Reconnect UX:** `Engine.netReconnect(url, ticket)` (all tiers) reconnects in place; the overlay shows a banner
+  ("reconnecting (n/4)…", "connection lost", "disconnected") and a 30 s graph of RTT, lead and rollback ticks per
+  4 Hz sample (canvas 2D, fixed Float32Array rings).
+- **Not done here (later tickets):** T3/T8 tests for the fixes above, a manual two-browser resume check (no
+  browser and server pair in this run).
+
+## Game server, matchmaking and online client (M5)
+
+Server crates (`docs/specs/server.md` fixed in the same PR where an API differs):
+
+- **`Room::new` returns `Result<Room, WorldError>`:** `World::new` can fail on a bad mode config; the shard maps
+  the error to a failed adoption instead of panicking.
+- **`Room::join` returns the request on error** (`Err((RoomJoinError, JoinRequest))`), so the shard can hand the
+  rings back in `Effect::JoinFailed` without a clone.
+- **`SessionParts` carries `session`:** the host needs the id to close the right connection.
+- **`Effect::Stopped { shard }`:** the shard thread reports that it left its loop, so shutdown can wait on it.
+- **Effects are boxed in the host pump** (`Effect(Box<Effect>)`): `Effect` holds a `Box<Room>` path and is large.
+- **`JoinFailed` mapping:** `NotInRoster` and `BadSlot` become `Reject{BadTicket}` (a valid ticket for a slot the
+  room does not know is a bad ticket from the client's point of view).
+- **Shutdown uses a `watch::Receiver<bool>`** passed to `serve` and `run`; there is no `HostHandle`.
+- **`ModeSpec` has no `quant` field:** `QuantConfig` belongs to the state-sync codec (C11), not the room table.
+- **`NetStats` is not in the render-contract registry:** it is a wasm-local view (`Layout` derive), read by a
+  hand-written TS reader (`packages/engine/src/net/net-types.ts`) until contract_gen emits it.
+- **`ClientConfig::default()`** uses `online_world` and `max_predict_cap 16`.
+- **A StateSync room still publishes relay frames** (C12 replaces that path); `Room::step` ignores `now_us` until
+  then (time comes in the packets).
+- **Game config without figment:** `rb_game_app::config` reads `GAME_*` env by hand (a dozen keys; figment would
+  pull JSON/TOML crates into the game side). `GAME_REDIS_URL`/`GAME_REDIS_KEY_PREFIX` fall back to the API's
+  `REDIS_URL`/`REDIS_KEY_PREFIX`.
+- **Dockerfile path:** `apps/rust-api/docker/game.Dockerfile`, next to the API's docker files.
+- **`GAME_ADMIN_BIND` is `127.0.0.1:7002` in `.env.example`:** the default 7001 clashes with the API's HTTP port
+  when both run on one machine.
+
+Matchmaking (`rb_mod_matchmaking`):
+
+- **JSON is camelCase** like the rest of the API (`requestId`, `serverUrl`, `ticketExpiresAt`); the spec table
+  names fields in snake_case.
+- **`slot` in the ticket body** (poll and rejoin): the client needs its player index for camera and HUD before
+  `Welcome`.
+- **`matchmaking_matches.server_url`:** stored at match time, so poll and rejoin answer without a directory read.
+- **No FK from `matchmaking_requests.user_id` to `users`:** the repo has no cross-module FKs; the table is in the
+  users registry as `Keep`. An extra partial index on `match_id` serves rejoin and `slot_in`.
+- **Migration name** `matchmaking_queues` (check-migrations needs `<module>_<what>`).
+- **`DEFAULT_REGION = "local"`**, region `[a-z0-9-]{1,32}`.
+- **New error codes** `ALREADY_QUEUED`, `UNKNOWN_MODE`, `NOT_QUEUED`, `MATCH_NOT_LIVE`.
+- **Dev signing seed:** without `MATCHMAKING_TICKET_KEY` the module signs with a fixed dev seed (its public key is
+  the `GAME_TICKET_KEYS` value in `.env.example`); production refuses to boot without the key (validate.rs).
+- `form_matches` runs every second (6-field cron) and inline after each enqueue (best effort).
+
+Online client (C10, flag F1):
+
+- **`NetSim` class instead of free `net_*` functions:** like `Sim`, a wasm-bindgen class owns the session,
+  inbox, snapshot, statics and events. It also has the `Sim` surface (`step` is a no-op), so `SimRunner`, the
+  ring/pool pipelines and the worker are reused; online is `SimConfig.net` plus a branch in `SimRunner.tick`.
+- **`net_advance(now_ms)` uses a latched input:** `push_inputs` keeps the newest `Input` command (buttons OR-ed),
+  so the engine's input ring stays the only input path; the spec's `in_lo/in_hi` arguments are gone.
+- **Feature `net` is on by default** in `rb_bin_wasm`, so `build:wasm` and the wasm32 clippy cover it.
+- **First frame before `Welcome`:** header, statics (version 1) and one frame come from a placeholder world of
+  mode 1, so the engine's contract check passes; the slot keeps that image until `Running`.
+- **Tick-loop re-anchor:** the predicted tick moves by 0..4 per wakeup (stalls, catch-up, start at the server
+  tick); `TickLoop` re-anchors the epoch after a wakeup where the tick moved by ≠ 1 (RESYNC when it moved
+  backwards or by more than 4). Offline the tick always moves by 1, so nothing changes there.
+- **Gaps:** no online decor world (F1's second, deco-only world) — online frames have no decor; no remote-avatar
+  smoothing (C14); reconnect re-boots the engine (new `NetSim`, full state from the room) instead of `Hello` with
+  `resume_tick` on the same session; the lobby takes a bearer token from `?token=` or an input (no login UI).
+- No tests in this run (later ticket): netcode golden vectors, room/shard tests, loadbot (C9/C13) and Playwright.
+
+## Client tiers B and D, clock, hidden tab (M3)
+
+- **Clock offset sign (spec fixed):** `SimClock` takes `offsetMs = mainTimeOrigin - workerTimeOrigin`. The spec
+  had the reverse; a worker starts after the page, so its `performance.now()` reads less at the same instant,
+  and `now_main + offset` must give worker time.
+- **Epoch pickup (A/D):** the ring source compares `EPOCH_SEQ` each frame (one `Atomics.load`) and re-reads the
+  seqlock when it moved, besides the re-read on a RESYNC frame. Before any epoch, `renderTick` is `+Infinity`.
+- **One tick loop for all tiers:** `shared/tick-loop.ts` (`TickLoop`: due ticks, max 3, backlog drop + RESYNC,
+  pause/resume without catch-up, telemetry) drives a `TickPipeline`: `RingPipeline` (A in the worker, D on
+  main) or `PoolPipeline` (B). The worker wraps it in `setTimeout`, the inline host calls it from rAF.
+- **Host interface:** `host/sim-host.ts` (`SimHost`) is what the engine sees; `TierAHost`, `TierBHost`
+  (`worker-host.ts`) and `InlineHost` implement it. `beforeFrame` (D ticks) and `afterFrame` (B posts input).
+- **Tier B frame buffer:** `[slot image | 32 B telemetry | events]` (`shared/pool-layout.ts`). Tier B has no
+  shared control block, so tick µs, drops, skipped snaps and worker-side lost events ride in each frame; main
+  mirrors them into a plain `Int32Array` at the `CTRL` indices, so `EnginePerf` reads all tiers the same way.
+- **Tier B seq:** the worker stamps `seq_begin`/`seq_end` (never 0) in each frame, because renderers key
+  their upload policy on seq.
+- **Tier B first frame:** the worker posts tick 0 right after `ready`; `TierBHost.start` waits for it so the
+  contract is asserted before the first rAF.
+- **Tier B allocation:** besides the `postMessage` clone, main makes a `FrameView` and one `Uint32Array` per
+  received frame, and the worker rebuilds two views per returned buffer (a transfer arrives as a new object).
+  Message objects and transfer lists are reused.
+- **Tier B skipped snapshot:** a RESYNC flag of a tick whose snapshot found no free buffer is carried to the
+  next posted frame; events keep accumulating (cap 1024, overflow counted).
+- **Tier B input:** the batch keeps its cull rect as f32 and posts only on a command or a rect change; the
+  worker's cull stays wide open until the first rect arrives.
+- **Tier D clock start:** the inline loop starts on the first rAF frame, not at load, so there is no startup
+  backlog. `stepTicks(n)` runs `n` ticks, flags the last snapshot RESYNC and restarts the clock.
+- **`preview:noisolation` / `dev:noisolation`:** Vite `--mode noisolation` drops COOP/COEP, so the page gets tier
+  B. Forcing `?tier=A` on such a page fails with an `unsupported` fatal.
+- **Not done here (later tickets):** runtime smoke of B/D (T7, no browser was available to this run), the
+  `SimClock`/pool unit tests (T6).
+## 2D renderer (M2b)
+
+- **`autoDensity: false`** (client spec §10.2 said `true`; spec fixed): `autoDensity` writes inline px sizes on the
+  canvas, which would override the page CSS and stop the `ResizeObserver` from seeing window resizes.
+- **Integer attributes:** PixiJS 8.23 binds `uint32x4` instance attributes of a `uvec4` input with
+  `vertexAttribIPointer`, so the §15 fallback (float + `floatBitsToUint`) is not needed.
+- **Ping-pong:** as in 3D, two fixed attribute pairs and a `uPrevIs1` uniform; each upload copies into the
+  buffer's own array, so GL never sees a `SharedArrayBuffer` view.
+- **Frame allocations:** `draw` passes one reused options object to `renderer.render` (passing the stage makes
+  Pixi allocate one per call). Pixi's own internals are not audited for per-frame garbage.
+- **Draw count:** 4 (ground and walls batch into one, plus decorations, projectiles, players). With `?debug`
+  the count wraps the two GL indexed draw calls (`draw-counter.ts`); otherwise `stats` reports the planned
+  count (static as 2).
+- **Renderer switch:** `loadRenderer(location.search)` owns `?renderer=2d`, so `start.ts` needs no `gen:`
+  markers. After `pnpm gen renderer --keep`, it is a constant pointing at the kept loader.
+- **Verified:** `pnpm gen renderer --keep 2d|3d` only by `pnpm check` + `vite build` in a scratch copy; the 2D
+  scene by a one-off headless Chrome screenshot (tier A, WebGL2). No Playwright, benches or T9.
+
+## Client engine + 3D (M2)
+
+- **Instanced ranges:** `Mesh` over `InstancedBufferGeometry` (with `instanceCount`), not `InstancedMesh`: the
+  transform comes from the pose attributes, so `instanceMatrix` would be dead weight.
+- **Ping-pong:** two fixed attribute pairs (`aPose0/1`, `aMeta0/1`) and a `prevIs1` uniform that picks which
+  pair is `prev`, rather than swapping `setAttribute` each frame (WebGPU bindings stay stable). Upload policy as
+  §9: same pair → nothing, one step → upload `curr` into the older pair and flip, else upload both.
+- **Hidden instances:** scale 0 (degenerate triangles), not a clip-space collapse; same cost, simpler TSL.
+- **`Uint32Array` meta:** read in TSL as `uvec4` (`gpuType = IntType`). Verified at runtime in headless Chrome,
+  WebGPU and WebGL2 backends (kind, tint, flags and generation all render correctly).
+- **three `info` counters:** `info.autoReset = false` with a manual `reset()` per `draw()`, because three's own
+  rAF loop zeroes the counters between our draw and `stats()` (they read 0 otherwise).
+- **Input merge:** commands other than `Input` (Join, Leave, invalid) queue in a 64-entry system queue in
+  arrival order; the world validates and counts the invalid ones.
+- **Projectile tint:** set from the owner's player tint on the spawn tick (snapshot writer), not stored in the
+  sim.
+- **Worker typing:** `sim-worker.ts` casts `self` to a small `WorkerScope` interface instead of adding the
+  `webworker` lib, which conflicts with `DOM` in one tsconfig.
+- **Tiers:** M2 implemented tier A only; M3 adds B and D (above). `?tier=` and `?backend=webgl2` override
+  detection.
+- **HUD pulled forward:** HP bar, respawn countdown, scoreboard, killfeed and the F3 debug panel ship in M2
+  because the brief lists HUD; M3 keeps its accessibility and layout work.
+- **Not done here (later ticket):** Playwright smoke, benches, the tier B/D paths, M2b replay.
+
+## Sim core (M1) and server chunk C0
+
+Where the code departs from `docs/specs/client.md` / `server.md`, or settles what they leave open. The specs are
+updated to match.
+
+- **`gen` fields are named `generation`.** `gen` is a reserved word in Rust 2024.
+- **`pnpm generate:contract` writes by default; `--check` is appended by the gates.** The spec put `--check` in the
+  script, but its own failure messages tell you to run the script to record a new version.
+- **`Join` marks a pending teleport mask** that the next tick's prologue moves into `players.teleport`. Setting
+  the bit in `apply` would be erased by that prologue before any snapshot saw it.
+- **`Join` for a connected player and `Leave` for an absent one are rejected** and counted, like other invalid
+  commands. This keeps a duplicated system command from respawning a player.
+- **Capacity limits live in `rb_sim_contract`** (`PROJECTILE_CAP[_MAX]`, `DECO_CAP_MAX`, `EVENT_CAP`), so
+  TypeScript gets them from the generated `C`.
+- **An event's `tick` is the tick count of the snapshot that first shows it.**
+- **A `FrameView` needs a filled slot header when it is built.** It reads capacity and offsets from it, so the M2
+  worker must write the header of every slot before `ready`.
+- **The state hash is word-wise FNV-1a 64** (one xor and multiply per u32), the cheaper of the two variants the
+  spec allowed.
+- **C0: one field walk feeds `state_hash`, `save_into` and `state_size_max`**, so they cannot cover different
+  fields. `load` is two-pass (check everything, then store) and adds `WorldError::StateValue`: its input comes from
+  the network. `Projectiles` and the event buffer implement `Clone` by hand to keep capacities for `copy_from`.
+
+## Server spec (M5/M6): `docs/specs/server.md`
+
+Design only; the implementation chunks C0–C14 follow these. Numbers match `docs/specs/server.md` §1.
+
+- **D1, the shard never allocates or frees.** Rooms are built as `Box<Room>` on the side runtime and adopted by
+  the shard. Closed or failed rooms and replaced sessions go back through the effects channel and are dropped on the
+  side runtime. This is stricter than §3.2, which only rules out allocation inside the loop.
+- **D2, accepted by `try_send` counts as delivered over WS.** Relay frames carry ticks `sent_upto+1..=t`, and
+  state-sync deltas are encoded against the last value sent. The ack-based history-ring baseline in §16.2 is deferred
+  to the datagram transport (M11). The ack fields stay in the wire format.
+- **D3, a full input ring drops the incoming packet, not the oldest.** `rtrb` cannot evict from the producer side.
+  §16.1 says "drop oldest"; the effect on the room is the same, since the ring is only full when the shard has stalled
+  for about 1 s.
+- **D4, input redundancy is 2 over WS**, sent in `Welcome`. It will be 4 over datagrams.
+- **D5, catching up past 3 ticks shifts the room's epoch instead of skipping sim ticks.** Relay mode needs every
+  tick simulated. Skipped wall-clock slots are counted in `ticks_dropped`.
+- **D6, the WebSocket library is `tokio-tungstenite` 0.30**, for both the server and the loadbot.
+  `Message::Binary(Bytes)` avoids a copy. `fastwebsockets` remains possible behind the `Transport` trait.
+- **D7, the admin endpoint (`/metrics`, `/healthz`, `/readyz`) is a hand-written HTTP/1.1 responder in
+  `rb_game_host`.** check-structure denies hyper and axum to every game crate.
+- **D8, the API knows game servers from a static list `MATCHMAKING_GAME_SERVERS`** and reads their `game:srv:<id>`
+  heartbeats through `rb_infra_cache`. That trait has no SCAN or sets. Agones or a registry stays open (§19 q6).
+- **D9, the API ↔ game DTOs (`MatchSpecDto`, `ServerStatusDto`) live in `rb_game_ticket::directory`.** That crate
+  is the only game crate the API may use.
+- **D10, `bins/loadbot` gets the `game/ticket` edge.** It signs its own tickets with a load-test kid and runs
+  against a node with `GAME_DIRECTORY=dev`. The `GAME_BINS.loadbot` rule in check-structure changes in chunk C8.
+- **D11, online worlds run with `deco_count = 0`** on both the server and the client's predicted world, so decor
+  is not ticked on the server, hashed, saved, replicated or rollback-copied. Online render decor comes from a
+  separate local deco-only `World`. client.md keeps decor in `World` for offline M1–M3; this is the online config
+  only. Since the online-bots change, D11 also covers bots (section "Online matches with bots" below).
+- **D12, the room ticks from creation and has no lobby state.** Every join receives a full state transfer. Match
+  phases are sim state.
+- **D13, the room and the session share an `Arc<TickTimeline>`** (atomic epoch) so that `Pong` reports the room's
+  fractional tick without a lock.
+- **D14, no ts-rs for control messages.** The wasm decodes every server message, so TS only moves bytes between
+  the WebSocket and the wasm.
+- **The sim API follows client.md.** `server.md` §2 uses its `Command`, `WorldConfig`, `World` and `MAX_PLAYERS = 8`
+  as they are, and asks for four additive `rb_sim_world` items (chunk C0): `save_into`/`load`, `copy_from`,
+  `state_size_max` and `RULES_VERSION`.
+- **The wire `InputFrame` is 8 B** (`buttons u16`, `move_x i16`, `move_y i16`, `aim u16`), which maps losslessly
+  to `Command::input`. Relay tick blocks are therefore at most 72 B.
+- **Match end is a room rule** (`ModeSpec.match_ticks`, scores = kills), so the sim needs no outcome API.
+- **The 100-player row needs a contract change (flag F3).** The world is fixed at 8 players. M6 runs state sync for
+  real as `arena8-sync` (8p @ 30 Hz, since 20 Hz is not an allowed `tick_hz`). The §16.6 100p @ 20 Hz budget is
+  measured on the world-agnostic encoder with a synthetic crowd (B3).
+- **State-sync mode is interpolation-only on the client in M6.** Own-entity prediction for that mode is an open item.
+
+## Client spec (M1, M2, M2b, M3): `docs/specs/client.md`
+
+Design decisions for the client rows. Each item points at the spec section that defines it.
+
+- **M2b is not a v4 row.** This run defines it as renderer-pixi plus `pnpm gen renderer --keep`, because the
+  worker rules say both renderers ship (v4 puts pixi in M9). (§0, §13)
+- **Instances channel = two blocks**, `pose[N]` (f32×4) and `meta[N]` (u32×4), same stable slot index, same
+  32 B per instance. Each block uploads with one native copy, with no JS de-interleave loop. (§4.4, §7.4)
+- **Layer order from fixed slot ranges** (players, projectiles, deco by kind), not a per-tick sort, which
+  would break stable slot indices. Renderers draw one mesh per range in that order. (§1, §10)
+- **`seq_end` is a trailer word** at the end of the slot. **The slot ring adds a `WRITING` claim word**:
+  HELD/WRITING form a Dekker handshake with seq-cst Atomics, and seq_begin/seq_end stay as a second check. (§8.2)
+- **Events go in an SPSC ring in the SAB** (tier A/D), not a per-slot block, since the reader skips slots when
+  frames drop. Tier B carries every tick's events in its frame buffer. (§8.3, §8.4)
+- **The static channel is its own SAB region**, written once per `static_version`. (§7.5, §8.2)
+- **ts-rs is not used in M1–M3.** `Command` is a byte layout in the input ring and uses the same `Layout`
+  derive as the render contract. ts-rs returns with postcard control messages (M5). (§4)
+- **New bin `rb_bin_contract_gen`** (`crates/bins/contract_gen`) writes `packages/contract/src/gen/layout.ts`
+  (gitignored) and checks `crates/sim/contract/contract.fingerprint` (committed). A proc-macro must not write
+  files, and `rb_bin_cli` may not depend on sim. `pnpm check` runs it before the `tsc` steps, so a fresh clone
+  typechecks. (§5)
+- **Renderers are workspace packages**, `packages/renderer-three` and `packages/renderer-pixi`, not
+  `templates/`. Both ship and both are type-checked. `pnpm gen renderer --keep` deletes one and strips the
+  marker blocks in `apps/web/src/app/renderer.ts`. (§10, §12)
+- **No `vite-plugin-wasm`.** wasm-bindgen `--target web` loads the `.wasm` by URL. (§7.6)
+- **wasm rustflags live in `apps/rust-api/.cargo/config.toml`** (`+simd128`, `--max-memory=64MB`), so clippy
+  wasm32 and the build share artifacts. Rust never contracts to FMA and wasm SIMD f32 lanes are IEEE, so
+  determinism holds. glam is not used in M1–M3. (§7.1)
+- **`World::tick()` takes no dt.** dt is fixed by `WorldConfig::tick_hz`. (§6.2)
+- **TS interpolates on `tick × 1/tick_hz` in f64**, and `header.sim_time` (f32) is debug only. (§8.5)
+- **HUD is vanilla DOM** (v4 open question 3) and uses prebuilt string tables. (§11)
+- **Tier B GC exception.** Tier B allocates per frame (postMessage wrappers and one FrameView per transferred
+  buffer). The zero-allocation rule holds for tiers A and D. (§0.2, §8.5)
+- **New determinism lints**: the f64 twins and the remaining transcendental methods go in
+  `crates/sim/clippy.toml`, and check-structure rejects `usize`/`isize` struct fields in sim state. (§2.3)
+
+## M0 foundation (S0 check script + M0)
+
+### Fast gate: `pnpm check`
+
+- `scripts/check.mjs` runs: `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`,
+  `cargo clippy --target wasm32-unknown-unknown -D warnings` on the wasm crates (every non-proc-macro crate
+  under `crates/sim/` plus `crates/bins/wasm`, found with `cargo metadata`), check-structure, ls-lint,
+  `prettier --check`, `eslint`, and `tsc --noEmit` for every `apps/*` / `packages/*` with a `tsconfig.json`.
+  No tests, no builds. Cargo steps run in series (they share the target lock); Node steps run in parallel.
+- Each failure prints as one line `<step>  <file:line>  <message>`; `--scope rust|web`, `--only` and `--list`
+  select steps. `gates:game` and `gates:web` call it with a scope, then build.
+
+### check-structure: §3.2 rules
+
+- Direct edges are read from each `Cargo.toml`; the transitive rules (sim on wasm32 stays inside an
+  allowlist; room/shard pull no tokio; no game-side crate pulls axum, sqlx or utoipa) use
+  `cargo tree -p <crate> -e normal` (wasm32 for sim), as §3.2 says.
+- The sim external allowlist is the spec's (`glam`, `libm`, `serde`, `postcard`, `rand_core`, `bitflags`,
+  `ts-rs`, plus `proc-macro2`/`quote`/`syn` for `contract_derive`) and their known transitive crates. A new
+  sim dependency means adding it to `SIM_EXTERNAL_ALLOWED` on purpose.
+- Source scans (HashMap, `Instant::now`, threads, serde_json in sim; clock in ticket/room; threads in
+  net/host) repeat the clippy.toml bans as a cheap text check, so a crate without a clippy.toml is caught too.
+- Sim layers (§3.5): math, rng, contract, contract_derive = 0; world = 1; netcode = 2; a crate may depend only
+  on a lower layer. An unlisted sim folder is layer 1.
+- `check-structure.test.mjs` covers the game-side rules since the M0 follow-up. Its external crates are empty
+  path stubs, so it needs no registry cache (`node --test apps/rust-api/tools/check_structure/check-structure.test.mjs`).
+
+### clippy.toml
+
+- `crates/sim/clippy.toml` and `crates/game/room/clippy.toml` repeat the root settings, because clippy does
+  not merge them. `hashbrown::HashMap` and `ahash::AHashMap` use `allow-invalid = true`: neither crate is a
+  dependency, and without the flag clippy warns that the path does not resolve.
+
+### API scope
+
+- Contents: kernel (all), infra audit, cache, events, mailer, observability, pubsub, queue, ratelimit, security,
+  sms, storage; modules auth, users, admin, appconfig (+ ports); `rb_app`; bins api, worker, cli.
+- There are no chat, file, moderation, notification, photo, realtime, safety, subscription or support modules, and
+  no image, push or store-receipt infrastructure. A game that adds such a module also adds the consumer ports it
+  needs, with their adapters.
+  - **There is no ban list.** A banned or suspended account is refused by its status, but nothing stops a purged
+    banned member from signing up again.
+  - The data export holds `account.json` and `consents.json`. The admin member search has no tier, flagged or
+    open-report filters, and the directory returns no photo.
+- The baseline migration holds only the tables of these modules.
+- **Mail templates are vendored** in `crates/infra/mailer/templates/gen` (the four the kept modules send:
+  `admin-invite`, `data-export-ready`, `email-changed-notice`, `otp-code`), because this repo has no email
+  exporter. `build.rs` fails without a `manifest.json`. Edit the files by hand.
+
+### Running the gate on Windows
+
+- `.gitattributes` pins LF: with `core.autocrlf`, prettier failed on every file and `build-wasm.mjs` could not
+  read `Cargo.lock`.
+- `check.mjs` uses a shell only for the `.cmd` shims, so a Node path with a space works.
+- `tsc packages/sim-wasm` needs `pnpm --filter rust-api build:wasm` once on a fresh clone.
+
+### Web and workspace
+
+- `apps/web`: Vite + TS, `src/{app,features,shared}`, COOP `same-origin` / COEP `require-corp` on dev and
+  preview. Root `package.json`, `pnpm-workspace.yaml`, `turbo.json` rewritten for this repo; root
+  `eslint.config.mjs`, `.ls-lint.yml`, `.prettierrc.json`, `.prettierignore` added. Prettier ignores Rust,
+  TOML, SQL and `docs/` (spec documents keep their own layout).
+
+## Sim test and bench tickets (client.md §14: T1–T5, T10, T11 for `rb_sim_*`)
+
+- T2 tests the derive `compile_error!` rules with unit tests on the two expansion functions
+  (`contract_derive/src/tests.rs`), not `trybuild`: no `.stderr` files tied to a floating `stable` compiler.
+- T4 uses `allocation-counter` (dev-dependency): it owns the `#[global_allocator]`, so no crate of ours needs
+  `unsafe` (the workspace forbids it), and it counts per thread.
+- T10: native and wasm are compared through the same committed replays
+  (`crates/sim/world/tests/fixtures/replay-*.txt`). `cargo test` holds the native build to their hashes,
+  `scripts/check-wasm-hash.mjs` holds the shipped wasm to them.
+- T11: `bench-gate` limits are absolute medians in `apps/rust-api/bench-gate.json`, about 2× the baseline and never
+  above the spec budget (docs/performance.md). T8 (Playwright) numbers are not in it. No workflow was added.
+- `pnpm gates:game` now also runs `pnpm test:game`, the wasm build, the hash check and `bench-gate`.
+  `rb_sim_netcode` is not in `test:game`: its tests belong to the netcode tickets.
+
+## State sync and loadbot (M6, chunks C11–C13)
+
+- **Baseline = last accepted frame (D2).** "Delta against the client-acked baseline" (§16.2) is met by D2 on the
+  WebSocket transport: a frame `try_send` accepts is acked, so `SyncClientState::commit` makes its records the
+  baselines and a refused frame commits nothing. The ack history ring stays with the datagram transport (M11).
+- **State sync sends no full state.** `Welcome` (`state_len = 0`) then full records; a resync is answered by a new
+  `Welcome`. A full world transfer would also bypass interest management.
+- **Shared `Bytes` covers events and state chunks only.** A `StateDelta` header has per-client fields, so equal
+  whole frames cannot occur with the §4.6 layout.
+- **The own entity is written before removals**, so it is current even under a very small budget.
+- **A projectile's `QEntity.flags` is its owner slot** (the client needs it for the tint).
+- **State-sync render time subtracts half the RTT** as well as the 2 interpolation ticks.
+- **Loadbot** takes `lexopt` 0.3.2, signs its own tickets (D10) and writes HdrHistogram percentiles into
+  `report.json`, plus `.hgrm` files with `--hdr-out`. No load was run in this change.
+
+## Server test and load tickets (server.md §10: T1–T10, B1–B3, L1–L5)
+
+Numbers are in docs/performance.md ("Server").
+
+- **The LeadController gain spans the feedback delay.** `rate = 1 − clamp(error / ((32 + 2 × rtt/dt) × dt), ±0.03)`
+  instead of `error / (8 × dt)`. The lead feedback is a minimum over 32 input packets and comes back after one RTT,
+  so at 8 × dt the clock kept speeding up through that delay and the lead swung between −0.6 and +8 ms. With the new
+  gain every T8 case settles within 2 s (±200 ppm, 0–40 ms jitter, 20–200 ms RTT). §5.10.3 is updated.
+- **Session resume keeps the client clock and waits for fresh lead feedback.** Three faults made a resumed client
+  run late or early, found by T3 at 100 ms RTT and confirmed in the browser:
+  - The resume reset `ClockSync`, so the restart target came from a single Pong. A resume now keeps the samples
+    when the tick rate is the same (`ClockSync::has_rate`).
+  - The room's lead window still held the packets sent before the outage (−85 ms), and the client snapped on it.
+    Lead feedback now counts once the room's `newest_tick` reaches `lead_from` (the restart target + 32), so the
+    window holds only packets sent after the restart.
+  - `catch_up` was capped at `max_predict` (16) and did not count the confirmed ticks of the resent backlog that move
+    the prediction forward. It is now capped at `MAX_OWED = 64` (the room's applied ring) and reduced by the ticks
+    `reconcile()` jumps. Ticks past `max_predict` stall and stay owed.
+  Result: the T3 resume restarts with 0 stalls and the lead at its 2 ms target; in the browser the lead is 2.8 ms
+  3.5 s after the resume.
+- **The browser worker wakes on the net deadline.** `TickLoop` slept on the fixed 60 Hz grid, so the rate-adjusted
+  net clock was sampled up to one frame late and the lead swung by a tick. The worker now asks the wasm for
+  `net_next_wakeup_ms` and sleeps until then (engine `net-client`, `sim-runner`, `ring-pipeline`, `pool-pipeline`,
+  `tick-loop`, `sim-worker`).
+- **Contact corrections are rollback, not snapping.** When the own player touches a remote player that was
+  predicted one RTT late, the confirmed collision moves the own player. T10 counts those frames apart (`CONTACT`)
+  and moves the duel players mirrored so they never touch; it fails on any other jump over 3× the normal step.
+- **T10 runs on the real stack through a TCP delay proxy.** The game socket is opened in the sim worker, where
+  Playwright's WebSocket routing does not reach, so each page gets its own Node TCP proxy that holds every chunk
+  50 ms each way. `page.route` rewrites `serverUrl` in the matchmaking answers to the proxy. Sign-in uses the stub SMS
+  driver's log and a random `X-Forwarded-For` per user (the API runs with `TRUST_PROXY_HOPS=1`), so reruns stay
+  under the per-IP OTP caps. `pnpm test:online` is a separate Playwright project, skipped without `ONLINE_API` and
+  `ONLINE_API_LOG`. `E2E_ISOLATED_URL` and `E2E_NOT_ISOLATED_URL` move the two previews off 4173/4174 so another
+  checkout's previews can stay up.
+- **`?mode=<id>` picks the Quick match mode** in the lobby (`apps/web/src/features/match/lobby.ts`), so T10 can queue
+  `arena8-sync` without a UI for it.
+- **The debug probe reads the own slot and every player's x** (`playerX`, `playersX`). It read slot 0, so the page in
+  slot 1 checked the other player's movement.
+- **T9 uses a recorded net replay.** `client_e2e.rs` records one client's session (seed 0x7E9, 3 players on
+  different simulated links, a join mid-run, 305 rollbacks) as text: every server message, every input and every
+  stepping advance with its predicted tick and state hash. `UPDATE_GOLDEN=1` rewrites
+  `crates/game/room/tests/fixtures/net-replay.txt`; otherwise native must reproduce it. `check-wasm-hash.mjs` feeds
+  the same messages and inputs to the shipped wasm `NetSim` at the same times and compares every advance and the end
+  stats. A change to the netcode or the sim that alters timing needs the fixture regenerated.
+- **The fuzz crate is outside the workspace** (`apps/rust-api/fuzz`, own `[workspace]`, crate `rb_fuzz`): it needs
+  nightly and `libfuzzer-sys`, which `pnpm check` and stable clippy must not build. It runs locally only (`cargo +nightly fuzz run
+  <target>`); there is no fuzz workflow.
+- **Loadbot `--rematch`** starts a new match id for a room when its match ends, so a soak keeps 40 rooms for an hour
+  with matches shorter than that. Per-bot `joined_us` and the verify bot's `resyncs` are summed over the matches
+  (they were overwritten on each match, which inflated the 1 h report's kbps about 200×).
+- **macOS load runs use `GAME_SPIN_US=6000`.** macOS coalesces the shard's timers, so lateness p99 was about 1 ms
+  with the default 250 µs spin even with the shard thread at the top QoS class. Linux is the reference platform for
+  lateness.
+- **A slow reader is closed by the writer's `write_timeout` (2 s), not by `Kick{SlowConsumer}`.** On a real socket
+  that stops reading, the writer's flush times out first and the session ends; the room's `kick_after_drop_ticks`
+  (also 2 s) only fires when the outbox fills without the flush blocking. T6 accepts either and checks that the slow
+  reader is dropped while the other player keeps playing. §5.3.2 now says so.
+- **The input rate limit drops messages, it does not kick.** §10 T6 said "rate limit → kick". A flood past the
+  reader's limit is dropped silently and the session stays; T6 tests that. A kick for sustained floods is left open.
+- **arena8-sync costs more than relay** (publish p99 about 4×, 220 against 280 stable rooms, downlink 2.8 against
+  1.3 KB/s), so the §8 rule "at most the relay column's costs" is not met. It stays far inside the absolute budgets;
+  §8 now records the measured cost.
+- **Sync mode has no kills, deaths or match events on the client.** State sync sends entity records only, so the
+  browser shows no score changes in `arena8-sync`. Reported, not built (out of scope here).
+- **Notes, not changed:** the client's `stalls` counter counts once per `advance` call while prediction sits at
+  `max_predict`, so an outage reads as about 50 stalls; the shard makes 17 one-time allocations at start-up (T4
+  counts from after them); the shard's 64-slot effects retry array drops effects when it is full; `put_zigzag`
+  masks values that do not fit their bit width without an error; random per-tick bot input makes nearly every tick
+  roll back (597 of 600), so T3 and T9 use it as a worst case.
+- **Not run:** L4 (`tc netem` needs Linux), mimalloc for L5 (no feature in `bins/game`; jemalloc and the system
+  allocator were compared), the T10 GC check over 10 s (the net path runs in the worker, outside Playwright's heap
+  metrics), and ticket verify timing.
+
+## Deploy prep (Cloudflare Pages + Dokploy, docs/deploy.md)
+
+- **Rust 1.99.1 is pinned for deploy builds** (both Dockerfiles and `scripts/build-pages.sh`, over `channel =
+  "stable"` in `rust-toolchain.toml`): the newest stable at the time did not compile `apalis-redis` 0.7.4 (never-type
+  fallback). Raise the pin together with that dependency.
+- **The runtime images are `debian:trixie-slim` with `curl`, running as uid 65532.** The game image was distroless
+  bookworm under a newer-Debian builder, and distroless has nothing to run a compose healthcheck with. The builder
+  and the runtime are now the same release.
+- **Migrations and the seed are a one-shot `migrate` service** that `api` waits for, not part of the API's start.
+- **A web build with `VITE_API_URL` ignores `?api=`.** The lobby stores the access token, so on a deployed page a
+  crafted link would otherwise send it to another host. Builds without the variable (dev, e2e) keep the override.
+- **No `VITE_GAME_WS_URL`:** the match ticket already carries `serverUrl`.
+- **COOP/COEP come from Cloudflare Pages `_headers`** (spec §15's first option), so `coi-serviceworker` is not used.
+
+## Renderer upload and allocation (follow-up to T8)
+
+- **2D uploads go straight to GL.** `InstanceUpload` writes the frame view into the buffers Pixi created, in
+  place of `data.set` + `Buffer.update()` (client.md §10.2 updated). The CPU copy of up to 1.6 MB was half of
+  the main thread's upload bytes. It uses `renderer.buffer.updateBuffer(...)` and Pixi's `GlBuffer.buffer`:
+  recheck both when the Pixi pin moves.
+- **2D bounds the GPU queue.** Uncapped, the page issued draws faster than the GPU ran them and a later
+  `bufferSubData` blocked for up to 1 s. `GpuQueue` fences uploading draws and skips `draw` when the GPU is
+  two draws further behind. The canvas keeps its last image. With vsync nothing is skipped. Uncapped rAF rates
+  therefore count skipped draws too.
+- **3D bounds the GPU queue the same way.** The cheaper 3D frame no longer throttled itself against the GPU:
+  uncapped, single `render` calls blocked for 0.2–0.8 s (`origin/main`: longest frame gap 14–18 ms). The 3D
+  `GpuQueue` marks every submitted draw (a fence on WebGL2, `onSubmittedWorkDone` on WebGPU), because a 3D draw
+  costs the GPU much even without an upload. The two renderer packages share no runtime package, so each has
+  its own small file.
+- **3D renders straight to the canvas.** three's sRGB output drew a second full-screen pass into the canvas from
+  a half-float target. The materials now encode sRGB themselves (client.md §10.1 updated): 8 draws, as the
+  draw plan says. MSAA resolves in sRGB instead of linear, so edge pixels differ slightly.
+- **3D has no three lights.** With `lighting.enabled`, three r187 walked the lights node graph on every render
+  (`LightsNode.getCacheKey(true)`). `shading.ts` reproduces the Lambert result; a new light or a lit material
+  has to be written there.
+- **`StreamDrawUsage` for 3D instance attributes.** three re-uploads `DynamicDrawUsage` attributes on every
+  render: 3.2 MB per frame at 100k instances, about half of it unchanged.
+
+## Soak follow-up: L3 disconnects, outbox drops, macOS spin default
+
+- **The L3 1 h soak's outbox drops came from the server's io threads.** With 10 CPU-bound processes beside the node
+  (the shared machine's load peaks), 320 bots saw 2 924 outbox drops in 7 min while the shard thread, at the top
+  priority since a63e193, kept its ticks. The session writers run on the `game-io` runtime at the default
+  priority, so they waited behind the other processes, and a 4-frame outbox (about 67 ms at 60 Hz) filled. On
+  macOS the `game-io` workers now start at the top thread priority, like the shard: same load, 0 drops. Linux is
+  unchanged: a node there does not share its cores, and raising a normal thread's priority there needs
+  `CAP_SYS_NICE`. The outbox depth stays 4.
+- **The 10 disconnects came from the room's send order, and the drops set them off.** A room sent each tick's
+  relay (or delta) and then the pending `MatchEvent::Ended`. With a writer that frees one outbox slot per tick, the
+  relay took that slot on every Ending tick, so `Ended` was refused each time. A successful relay send also reset
+  the drop timer, so `Kick{SlowConsumer}` never fired. The room then closed at `until_tick` and the bot saw a close
+  without `Ended`, which it counts as a disconnect. The server logged nothing, which matches the 1 h run. Now
+  `Ended` goes right after the frame of the end tick and before the Ending ticks' frames, in relay and sync. The
+  order a client sees (ticks up to the end, then `Ended`) does not change. Test
+  `ended_goes_out_through_a_slow_writer` fails on both modes without the change. §5.3 step 6 now states the order.
+- **Default spin per OS:** `DEFAULT_SPIN_US` (rb_game_shard) is 6000 µs on macOS and 250 µs elsewhere. It replaces
+  the earlier rule "macOS load runs use `GAME_SPIN_US=6000`": the default config now meets the lateness budget on
+  macOS without env changes. The cost is the shard spinning the last 6 ms of each 16.7 ms tick, about a third of a
+  core per shard. That is acceptable for a dev machine, and Linux keeps 250. `GAME_SPIN_US` still overrides it.
+- **The loadbot reports why each bot disconnected** (`disconnect_reasons` in the report: connect, no_welcome,
+  not_welcome, closed, kicked, send, session) and logs a kick's reason. The 1 h report had only the total.
+- **Two flaky shard tests made deterministic** (`rooms_tick_on_their_deadlines_in_phase_order`,
+  `drain_refuses_new_rooms_and_exits_when_empty`). The first counted ticks against "about 1 s" of eleven 100 ms
+  sleeps, which overshoot under load; it now counts against the measured window. In the second, an empty draining
+  shard may exit before the `Adopt` arrives, and the send handing the room back now also counts as refused. Both
+  also failed now and then with the old 250 µs spin.
+- **Drops at loadbot teardown, not explained:** after a run the server's `game_outbox_drops_total` rose by 0 to 44
+  (31 after the 25 min soak; 4, 44, 0 and 8 after four 60–90 s runs), each time within the second in which the 320
+  sessions closed, after the report's last scrape. Drops during the runs were 0. The bots now keep reading until the
+  close; closing the writer's outbox before the close handshake did not stop them and was reverted. The count is
+  teardown-only and not in the report.
+- **Left as recorded:** the sync mode's publish cost against relay, and sync mode having no kills or match events on
+  the client.
+
+## Mobile web: touch controls and defaults (client spec §9.5)
+
+- **Detection without user-agent sniffing:** `(pointer: coarse)` at start, then the last used input kind;
+  `?touch=1|0` forces it.
+- **Mobile defaults apply only when the page starts in touch mode:** PixiJS 2D if present (fill and draw cost
+  on phone GPUs), else three.js; 8 000 decorations instead of 50 000. Query parameters win (`?renderer=`,
+  `?deco=`, also spelled `?decos=`). The device pixel ratio cap of 2 already applied to every device and stays.
+- **Aim from a stick is a direction in `ActionState`**, not a screen point, so neither renderer takes part.
+- **Aim stick dead zone 20 %** (move stick 10 %), so a tap with a little jitter still counts as a tap.
+- **Online held fire:** `NetSim::net_advance` used to clear the latched buttons after every call. It now keeps
+  the held ones, and clears a short press only after a tick has run it, like the offline sim.
+
+## Online matches with bots (server spec D11)
+
+- **Bots fill the free slots of `arena8` and `arena8-sync`.** Matchmaking forms these with `min_players: 1` after
+  `max_wait` 3 s (was 2 players, 10 s); 8 queued players still start at once. The match spec carries
+  `bots: u8` (bit i = slot i, the slots `n..size` the roster leaves empty), `#[serde(default)]` so an older API's spec
+  means no bots. `fill_bots`, `min_players` and `max_wait` are per mode in `domain/mode.rs`. `duel-dev` stays
+  human-only, and so does the dev directory (its roster is open, so no slot is known to be free).
+- **The mask reaches the clients through the state, not the wire.** The room builds its world with
+  `bot_mask = connected_mask = bots`, so the bots exist from tick 0 at the spawn point of their slot. Every relay
+  client loads the room's full state before it simulates (D12), and that state holds each player's flags (`BOT`) and
+  bot fields (`bot_timer`, `bot_target`, wander point) and the `rng_bots` stream. The config masks are read only by
+  `World::new` and are neither saved nor hashed, so a client that builds `online_world` with masks 0 and loads the
+  state is the same world as the room's. A state-sync client renders the bots from the replica's player flags. No
+  `Welcome` field was added, so `NET_PROTO_VERSION` (and `MATCHMAKING_GAME_PROTO`) stay 1 and the goldens hold.
+- **Determinism.** Bots write their `Input` in `systems::bots`, the first system of `tick()`, from world state and
+  `rng_bots` only, in every peer's sim. They are never in `TickInputs::active` (the room never issues a bot `Join`, and
+  `TickInputs::from_world` now leaves bots out), so no bot input goes over the wire and a bot slot cannot cause a
+  rollback. Prediction and rollback re-run the bots with the rest of the world.
+- **No takeover.** A rostered human who has not connected yet, or who left, keeps today's behaviour: the slot stays
+  empty (or in the world, idle, until the grace `Leave`). A bot never takes a human slot mid-match: that would need
+  a bot `Join` at a confirmed tick and a way back for the human, which the room does not have. A session cannot
+  join a bot slot (`RoomJoinError::NotInRoster`, rejected as `BadTicket`).
+- **The room still closes when no human is connected** for `empty_close_ms`; bots do not keep it alive.
+- **HUD:** the scoreboard and killfeed name slots from the frame's player flags: `You`, `BOT n`, `Pn`
+  (n = slot + 1). Empty slots hide their row. The offline demo now shows `BOT 2`..`BOT 8` where it showed `Bot 1`..`Bot 7`.
+- **Left as is:** the match result does not mark bot slots (a bot may be the `winner`; its roster entry is `None`).
+  No backfill: a player who queues after a match formed gets the next match, not a bot's slot.
+
+## Temporary email-only sign-in (`AUTH_EMAIL_BYPASS`) — remove before real users
+
+- **What:** `POST /v1/auth/email-bypass` (`signInWithEmailBypass`, `{ "email", "consent"?, "device"? }`) signs in
+  by email alone: no code, no mail. It normalizes and checks the address like `requestEmailOtp`, then runs the same
+  sign-in as a verified email code (`UseCases::sign_in`, provider `EMAIL`): the member is found, linked or created,
+  and the response is the token pair of `verifyEmailOtp`. A sign-up without a consent pair takes the current
+  Terms/Privacy versions; without a device it opens a session on a fresh `WEB` device id.
+- **Why:** the owner wants the online lobby playable now (type an email, press play) before the OTP UI exists.
+- **Guard:** `AUTH_EMAIL_BYPASS` (default `false`; the route answers 404 when off). Production is allowed to turn it
+  on (no boot refusal); the API logs a warning at startup when it is on. Rate limited per hashed client address
+  like the OTP request route (10 per 10 minutes).
+- **Risk:** while on, anyone can sign in as any address, including an existing member's. **Turn it off and delete
+  the route, the flag and the lobby's email field before real users**; the lobby then needs the email-OTP flow.
+
+## Open room (drop-in mode `open`, docs/specs/open-room.md)
+
+- **A fourth mode, not a flag on `arena8`.** API `open` → game mode id 4 `open` (relay, 60 Hz, 8 slots, 30 min). A
+  room that never fills up with a roster needs a different join rule (any user, a bot slot is taken over), and
+  `arena8` keeps the D11 rule "no takeover" its matches were tuned for.
+- **Takeover through the relay system commands already on the wire.** A bot slot becomes a human with
+  `Leave{slot}` then `Join{slot, bot: false}` on the next tick (one system command per slot per tick); a human slot
+  goes back with `Leave{slot}` then `Join{slot, bot: true}`. Every peer applies them like any join, bots stay out of
+  `TickInputs::active`, so there is no new message, field or proto bump. The joining client gets the full state of
+  the normal join path. The room's system queue grew from 8 to 16 commands (a takeover queues two).
+- **Slots are claimed in the directory, not in Postgres.** The node publishes the human-held seats of each open
+  room (`game:open:<id>`, TTL 6 s), and the API claims a free slot with the cache's atomic `incr`
+  (`game:open:<id>:slot:<n>`, TTL 35 s, first caller wins). Room creation takes `game:open:new:<mode>:<region>` the
+  same way, so two concurrent first Plays make one room. No new table or column: the request row is inserted
+  already `matched`, so poll and rejoin read it as before.
+- **The ticket comes in the create response** (`status: "matched"`, `match`), with no queue and no poll. The
+  other modes still answer `queued`.
+- **Shorter grace in open rooms (10 s, was 30 s):** a dropped player's slot goes back to a bot sooner. Inside it
+  the slot stays theirs (rejoin keeps the slot); after it, rejoin answers `MATCH_NOT_LIVE` when someone else has it.
+- **Lobby:** "Dev duel" shows only in a dev build: production refuses `duel-dev` (`UNKNOWN_MODE [422]`), and the
+  button was visible there.
+- **Left as is:** a room whose node dies is skipped once its seats key expires (6 s) and the match is older than
+  20 s, then marked `ended`; its players see "connection lost" and press Play again. Open match results record
+  the last human of each slot only.
+
+## Netcode at real-world RTT: adaptive input delay and prediction window
+
+- **Problem:** the client predicted at most `max_predict` = 16 ticks (267 ms) past the confirmed tick. At a steady
+  depth of about `(RTT + lead) / dt + 1`, a 150 ms player sat at 15 of 16 and any jitter or TCP retransmit (which
+  holds the relay stream about one more RTT + 20 ms) stalled the picture: 8 % of the time frozen at 150 ms / 1 %
+  loss, 17 % at 300 ms (docs/performance.md, latency matrix).
+- **Window:** the ring is now sized for 48 ticks (`max_predict` 48 in `RoomDefaults`, `MAX_PREDICT_CAP`), and the
+  client adapts the window it predicts into: `ceil((2 × rtt + 20 ms + 4 × jitter + lead target) / dt) + 4 − D`,
+  between 16 and 48. A LAN player keeps 16, so a held stream stalls as early as before. The resim cost of a full
+  48-tick rollback is 40 µs native (`predictor_reconcile_48`, budget 4 ms). The predictor keeps 64 ticks of input
+  history, so 48 is the largest window that leaves room for the queued own inputs.
+- **Input delay `D` (0..=4 ticks):** one tick per 4 × dt (67 ms) of RTT, with hysteresis. The own input is sent for
+  `input_tick` as before, but simulated D ticks later, so a 150 ms player predicts 2 ticks less and a 300 ms one 4
+  less. That shortens every rollback and cuts the window needed. A LAN player has D = 0 and feels no change. It is
+  a client-only change (`input_tick` is paced by the same lead controller), so the protocol is unchanged.
+- **Jitter is the median absolute deviation** of the 16 RTT samples, not the mean: a retransmit-held Pong inflated
+  the mean about 4× and the lead target, the window and the input delay followed it.
+- **Lead snaps wait once settled.** On TCP a retransmit makes a burst of inputs late; the room's lead feedback is a
+  minimum over 32 inputs, so the spike stays in it for a while and the old controller snapped the clock a full RTT
+  early, then held it back, which froze the picture again. After 120 feedbacks within the threshold a large error
+  now has to last 160 + rtt/dt feedbacks before it snaps; the rate (±3 %) still follows drift. The clock unsettles
+  (snaps at once again) at start, resume, and when the tab dropped ticks. The 200 ms / 40 ms jitter case of
+  `lead_settles_under_drift_jitter_and_rtt` still settles within 2 s.
+- **`NetStats`** gains `input_delay` and `window` (appended; the TS reader and the wasm hash check read by index,
+  so earlier fields keep their place). The net overlay shows them.
+- **Left:** late inputs under 1 % loss at 300 ms (about 8 per second over 4 players) are TCP head-of-line blocking
+  on the uplink: the input sits behind a lost segment for an RTT. The input delay cannot cover that without being
+  RTT-sized itself. See the transport note below.
+
+## Transport: stay on WebSocket for now; WebTransport datagrams are the next step if high-RTT play matters
+
+- Measured (latency matrix, in-process TCP model): with no loss, a 300 ms player now has 0 freezes and 0 late
+  inputs. With 1 % loss, the remaining freezes (0.2 % of the time at 150 ms, 1.7 % at 300 ms) and the late inputs
+  are all head-of-line: a lost segment holds every message behind it for one RTT + 20 ms in both directions.
+- **WebTransport** (HTTP/3, QUIC) datagrams would remove that: inputs are already redundant (each `Input` carries
+  the last `input_redundancy` frames) and the relay can resend the missing ticks, so a lost datagram costs nothing
+  but the next one. It runs in Chromium and Firefox; Safari support is recent, so check the target versions first. The cost:
+  a QUIC server (`quinn`/`wtransport`), UDP through Dokploy/Traefik, a certificate the browser accepts for UDP,
+  and keeping WebSocket as the fallback.
+- **WebRTC data channels** (unreliable, unordered) give the same property, but need ICE/DTLS/SCTP and a signalling
+  step on every join; heavier than WebTransport for a client–server game.
+- **Decision:** not now. The adaptive window and input delay fix the steady case, which is what most players see
+  (loss on a decent connection is well under 1 %). Revisit WebTransport when players at ≥ 150 ms RTT on lossy
+  links (mobile) are a real share, measured from the client's `NetStats` (`stalls`, `snaps`, `window`).

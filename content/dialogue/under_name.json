@@ -1,0 +1,23 @@
+[
+  {
+    "id": "under_name",
+    "entries": [
+      {
+        "node": "u_name"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "u_name",
+        "speaker": "player",
+        "text": "dlg.under_name.u_name",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

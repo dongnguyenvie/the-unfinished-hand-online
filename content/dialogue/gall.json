@@ -1,0 +1,166 @@
+[
+  {
+    "id": "gall",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_06_gall_night_watch",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "any": [
+                  {
+                    "flag": "sort_q1_sepia"
+                  },
+                  {
+                    "flag": "sort_q1_graphite"
+                  },
+                  {
+                    "flag": "sort_q1_chalk"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "node": "m206_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "gall"
+        },
+        "text": "dlg.gall.hello",
+        "choices": [
+          {
+            "text": "dlg.gall.offer_m2_06_gall_night_watch",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m2_05_heat_writing",
+                    "state": "done"
+                  }
+                },
+                {
+                  "world_hour_in": [18, 4]
+                },
+                {
+                  "quest_state": {
+                    "quest": "m2_06_gall_night_watch",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m2_06_gall_night_watch"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m206_start",
+        "speaker": {
+          "npc": "gall"
+        },
+        "text": "dlg.gall.m206_start",
+        "choices": [
+          {
+            "text": "dlg.gall.m206_start_c1",
+            "goto": {
+              "node": "m206_danger"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m206_danger",
+        "speaker": {
+          "npc": "gall"
+        },
+        "text": "dlg.gall.m206_danger",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m206_q"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m206_q",
+        "speaker": {
+          "npc": "gall"
+        },
+        "text": "dlg.gall.m206_q",
+        "choices": [
+          {
+            "text": "dlg.gall.m206_q_c1",
+            "actions": [
+              {
+                "set_flag": "sort_q1_sepia"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          },
+          {
+            "text": "dlg.gall.m206_q_c2",
+            "actions": [
+              {
+                "set_flag": "sort_q1_graphite"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          },
+          {
+            "text": "dlg.gall.m206_q_c3",
+            "actions": [
+              {
+                "set_flag": "sort_q1_chalk"
+              }
+            ],
+            "goto": {
+              "node": "m206_end"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m206_end",
+        "speaker": {
+          "npc": "gall"
+        },
+        "text": "dlg.gall.m206_end",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

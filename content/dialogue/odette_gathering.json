@@ -1,0 +1,82 @@
+[
+  {
+    "id": "odette_gathering",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m1_08_the_stone",
+            "state": "active"
+          }
+        },
+        "node": "m108_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "odette_gathering"
+        },
+        "text": "dlg.odette_gathering.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m108_start",
+        "speaker": {
+          "npc": "odette_gathering"
+        },
+        "text": "dlg.odette_gathering.m108_start",
+        "choices": [
+          {
+            "text": "dlg.odette_gathering.m108_start_c1",
+            "goto": {
+              "node": "m108_red"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m108_red",
+        "speaker": {
+          "npc": "odette_gathering"
+        },
+        "text": "dlg.odette_gathering.m108_red",
+        "choices": [
+          {
+            "text": "dlg.odette_gathering.m108_red_c1",
+            "goto": {
+              "node": "m108_names"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m108_names",
+        "speaker": {
+          "npc": "odette_gathering"
+        },
+        "text": "dlg.odette_gathering.m108_names",
+        "actions": [
+          {
+            "set_flag": "heard_lowmere"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,33 +1,48 @@
 [
   {
-    "id": "swept_step",
+    "id": "hearthmere_marls_cellar",
     "kind": "side",
-    "level": 2,
+    "level": 3,
     "giver": {
-      "area": "hearthmere_market"
+      "npc": "marl"
     },
     "stages": [
       {
-        "id": "look",
+        "id": "rats",
         "objectives": [
           {
             "kind": {
-              "interact": {
-                "object": "door"
+              "kill": {
+                "monster": "inkblot"
               }
             },
-            "area": "hearthmere_market"
+            "count": 8,
+            "area": "inn_cellar",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "marls_rats",
+              "at": {
+                "area": "inn_cellar"
+              },
+              "visibility": "personal"
+            }
           }
         ],
         "next": {
-          "stage": "ask"
+          "stage": "tab"
         }
       },
       {
-        "id": "ask",
+        "id": "tab",
         "objectives": [
           {
-            "kind": "signal"
+            "kind": {
+              "talk": "marl"
+            }
           }
         ],
         "next": "done"
@@ -35,58 +50,92 @@
     ],
     "rewards": [
       {
-        "xp": 25
+        "xp_pct": 0.1
       },
       {
-        "gold": 15
+        "gold": 20
       }
     ]
   },
   {
-    "id": "apprentice_hands",
+    "id": "hearthmere_the_millrace",
     "kind": "side",
-    "level": 3,
+    "level": 5,
     "giver": {
-      "npc": "grisaille"
-    },
-    "requires": {
-      "quest_state": {
-        "quest": "first_lesson",
-        "state": "done"
-      }
+      "npc": "miller"
     },
     "stages": [
       {
-        "id": "salvage",
+        "id": "clear",
         "objectives": [
           {
             "kind": {
-              "craft": {
-                "what": "salvage"
+              "kill": {
+                "monster": "shellsnap"
               }
             },
-            "count": 2
-          },
-          {
-            "kind": {
-              "use_skill": {
-                "skill": "cleave"
-              }
-            },
-            "count": 10
+            "count": 6,
+            "area": "millrace",
+            "show_on_map": true
           }
         ],
         "next": {
-          "stage": "grow"
+          "stage": "watch"
         }
       },
       {
-        "id": "grow",
+        "id": "watch",
         "objectives": [
           {
             "kind": {
-              "reach_level": {
-                "level": 5
+              "interact": {
+                "object": "lever"
+              }
+            },
+            "area": "millwheel",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "tell"
+        }
+      },
+      {
+        "id": "tell",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "miller"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 35
+      }
+    ]
+  },
+  {
+    "id": "hearthmere_brams_first_board",
+    "kind": "side",
+    "level": 4,
+    "giver": {
+      "npc": "bram"
+    },
+    "stages": [
+      {
+        "id": "first",
+        "objectives": [
+          {
+            "kind": {
+              "quests_done": {
+                "kind": "bounty"
               }
             }
           }
@@ -96,10 +145,143 @@
     ],
     "rewards": [
       {
-        "xp": 30
+        "xp_pct": 0.05
       },
       {
-        "boon": "steady_hand"
+        "gold": 20
+      }
+    ]
+  },
+  {
+    "id": "hearthmere_ghost_fountain_1",
+    "kind": "side",
+    "level": 6,
+    "giver": {
+      "area": "ghost_fountain"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m1_09_lines_in_the_plaza",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "toss",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "mirror"
+              }
+            },
+            "area": "ghost_fountain",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "start_dialogue": "ghost_fountain_1"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.05
+      },
+      {
+        "gold": 10
+      }
+    ]
+  },
+  {
+    "id": "hearthmere_ghost_fountain_2",
+    "kind": "side",
+    "level": 7,
+    "giver": {
+      "area": "ghost_fountain"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "hearthmere_ghost_fountain_1",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "look",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "mirror"
+              }
+            },
+            "area": "ghost_fountain",
+            "show_on_map": true,
+            "count": 3
+          }
+        ],
+        "on_complete": [
+          {
+            "start_dialogue": "ghost_fountain_2"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.05
+      },
+      {
+        "gold": 20
+      }
+    ]
+  },
+  {
+    "id": "hearthmere_ghost_fountain_3",
+    "kind": "side",
+    "level": 9,
+    "giver": {
+      "area": "ghost_fountain"
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "hearthmere_ghost_fountain_2",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "first",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "dig"
+              }
+            },
+            "area": "ghost_footprint",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "start_dialogue": "ghost_fountain_3"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.05
+      },
+      {
+        "gold": 30
       }
     ]
   }

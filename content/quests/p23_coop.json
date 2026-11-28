@@ -4,9 +4,9 @@
     "kind": "coop",
     "level": 15,
     "giver": {
-      "npc": "plumb"
+      "npc": "plumb_life_room"
     },
-    "turn_in": "plumb",
+    "turn_in": "plumb_life_room",
     "requires": {
       "all": [
         {
@@ -75,9 +75,9 @@
     "kind": "raid",
     "level": 25,
     "giver": {
-      "npc": "plumb"
+      "npc": "plumb_life_room"
     },
-    "turn_in": "plumb",
+    "turn_in": "plumb_life_room",
     "requires": {
       "level_ge": 20
     },

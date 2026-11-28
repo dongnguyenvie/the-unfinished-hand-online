@@ -83,5 +83,85 @@
     "id": "burin_point",
     "value": 120,
     "color": [186, 192, 204]
+  },
+  {
+    "id": "student_satchel",
+    "value": 0,
+    "color": [150, 110, 70]
+  },
+  {
+    "id": "chalk_stub",
+    "value": 0,
+    "color": [230, 228, 220]
+  },
+  {
+    "id": "unsigned_page",
+    "value": 0,
+    "color": [222, 210, 180]
+  },
+  {
+    "id": "feverfew",
+    "value": 2,
+    "color": [238, 236, 210]
+  },
+  {
+    "id": "millrace_mint",
+    "value": 2,
+    "color": [112, 182, 120]
+  },
+  {
+    "id": "tonic_minor",
+    "value": 3,
+    "color": [196, 62, 58]
+  },
+  {
+    "id": "blot_scrap_word",
+    "value": 0,
+    "color": [48, 46, 60]
+  },
+  {
+    "id": "rag",
+    "value": 1,
+    "color": [180, 170, 156]
+  },
+  {
+    "id": "vellum_tracing",
+    "value": 0,
+    "color": [226, 214, 176]
+  },
+  {
+    "id": "oak_plank",
+    "value": 2,
+    "color": [160, 118, 72]
+  },
+  {
+    "id": "cellar_lantern",
+    "value": 0,
+    "color": [226, 176, 52]
+  },
+  {
+    "id": "studio_robe_cosmetic",
+    "value": 0,
+    "color": [120, 96, 78]
+  },
+  {
+    "id": "studio_crest_badge",
+    "value": 0,
+    "color": [188, 150, 70]
+  },
+  {
+    "id": "field_term_map",
+    "value": 0,
+    "color": [236, 230, 212]
+  },
+  {
+    "id": "map_frame_1",
+    "value": 0,
+    "color": [150, 120, 80]
+  },
+  {
+    "id": "under_trade_scrap",
+    "value": 0,
+    "color": [96, 70, 120]
   }
 ]

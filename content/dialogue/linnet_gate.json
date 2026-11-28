@@ -1,0 +1,47 @@
+[
+  {
+    "id": "linnet_gate",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m3_01_field_term",
+            "state": "active"
+          }
+        },
+        "node": "m301_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "linnet_gate"
+        },
+        "text": "dlg.linnet_gate.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m301_start",
+        "speaker": {
+          "npc": "linnet_gate"
+        },
+        "text": "dlg.linnet_gate.m301_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,105 @@
+[
+  {
+    "id": "hale",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m1_04_first_line_warden",
+            "state": "active"
+          }
+        },
+        "node": "m104_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "hale"
+        },
+        "text": "dlg.hale.hello",
+        "choices": [
+          {
+            "text": "dlg.hale.offer_m1_04_first_line_warden",
+            "show_if": {
+              "all": [
+                {
+                  "quest_state": {
+                    "quest": "m1_03_pells_page",
+                    "state": "done"
+                  }
+                },
+                {
+                  "class_is": "warden"
+                },
+                {
+                  "quest_state": {
+                    "quest": "m1_04_first_line_warden",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "m1_04_first_line_warden"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m104_start",
+        "speaker": {
+          "npc": "hale"
+        },
+        "text": "dlg.hale.m104_start",
+        "choices": [
+          {
+            "text": "dlg.hale.m104_start_c1",
+            "goto": {
+              "node": "m104_which"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m104_which",
+        "speaker": {
+          "npc": "hale"
+        },
+        "text": "dlg.hale.m104_which",
+        "choices": [
+          {
+            "text": "dlg.hale.m104_which_c1",
+            "goto": {
+              "node": "m104_any"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m104_any",
+        "speaker": {
+          "npc": "hale"
+        },
+        "text": "dlg.hale.m104_any",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

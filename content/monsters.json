@@ -2,7 +2,7 @@
   {
     "id": "sproutling",
     "archetype": "sproutling",
-    "scale": 1.0,
+    "scale": 1,
     "radius": 0.36,
     "height": 0.95,
     "hp": 26,
@@ -13,7 +13,7 @@
     "cooldown": 1.7,
     "aggro": 0,
     "xp": 9,
-    "stride": 2.0,
+    "stride": 2,
     "special": {
       "kind": "leap",
       "every": 5.5,
@@ -37,6 +37,11 @@
         "material": "sprout_leaf",
         "chance": 0.55,
         "count": [1, 2]
+      },
+      {
+        "material": "feverfew",
+        "chance": 0.35,
+        "count": [1, 1]
       }
     ],
     "potion": 0.05,
@@ -50,7 +55,7 @@
     "height": 1.05,
     "hp": 40,
     "atk": 7,
-    "speed": 2.0,
+    "speed": 2,
     "range": 1.2,
     "attack_time": 0.9,
     "cooldown": 1.9,
@@ -93,7 +98,7 @@
     "archetype": "bristlehog",
     "scale": 1.1,
     "radius": 0.48,
-    "height": 1.0,
+    "height": 1,
     "hp": 68,
     "atk": 10,
     "speed": 3.5,
@@ -127,6 +132,11 @@
         "material": "hog_bristle",
         "chance": 0.5,
         "count": [1, 2]
+      },
+      {
+        "material": "oak_plank",
+        "chance": 0.4,
+        "count": [1, 1]
       }
     ],
     "potion": 0.08,
@@ -135,18 +145,18 @@
   {
     "id": "wisp",
     "archetype": "wisp",
-    "scale": 1.0,
+    "scale": 1,
     "radius": 0.36,
     "height": 1.45,
     "hp": 32,
     "atk": 9,
-    "speed": 3.0,
+    "speed": 3,
     "range": 1.5,
     "attack_time": 0.7,
     "cooldown": 1.6,
     "aggro": 7,
     "xp": 18,
-    "stride": 1.0,
+    "stride": 1,
     "glow": true,
     "keep": [4.2, 7],
     "special": {
@@ -155,7 +165,7 @@
       "min": 2.5,
       "max": 10.5,
       "windup": 0.6,
-      "mult": 1.0,
+      "mult": 1,
       "element": "storm",
       "params": {
         "speed": 8.5,
@@ -219,6 +229,11 @@
         "material": "snap_claw",
         "chance": 0.5,
         "count": [1, 1]
+      },
+      {
+        "material": "millrace_mint",
+        "chance": 0.35,
+        "count": [1, 1]
       }
     ],
     "potion": 0.07,
@@ -228,7 +243,7 @@
   {
     "id": "cragling",
     "archetype": "cragling",
-    "scale": 1.0,
+    "scale": 1,
     "radius": 0.55,
     "height": 1.5,
     "hp": 125,
@@ -239,7 +254,7 @@
     "cooldown": 2.4,
     "aggro": 6,
     "xp": 40,
-    "stride": 5.0,
+    "stride": 5,
     "special": {
       "kind": "slam",
       "every": 6.5,
@@ -249,7 +264,7 @@
       "mult": 1.7,
       "params": {
         "r": 3.3,
-        "recover": 1.0
+        "recover": 1
       }
     },
     "colors": [
@@ -287,7 +302,7 @@
       "kind": "cloud",
       "every": 8,
       "min": 0,
-      "max": 3.0,
+      "max": 3,
       "windup": 0.7,
       "mult": 0.4,
       "element": "shadow",
@@ -307,6 +322,16 @@
       {
         "material": "raw_ink",
         "chance": 0.2,
+        "count": [1, 1]
+      },
+      {
+        "material": "blot_scrap_word",
+        "chance": 0.4,
+        "count": [1, 1]
+      },
+      {
+        "material": "under_trade_scrap",
+        "chance": 0.12,
         "count": [1, 1]
       }
     ],
@@ -328,13 +353,13 @@
     "cooldown": 2.8,
     "aggro": 14,
     "xp": 400,
-    "stride": 6.0,
+    "stride": 6,
     "glow": true,
     "special": {
       "kind": "slam",
       "every": 5.5,
       "min": 0,
-      "max": 5.0,
+      "max": 5,
       "windup": 1.2,
       "mult": 2.2,
       "element": "shadow",
@@ -352,15 +377,139 @@
     "mats": [
       {
         "material": "raw_ink",
-        "chance": 1.0,
+        "chance": 1,
         "count": [3, 6]
       }
     ],
-    "potion": 1.0,
+    "potion": 1,
     "resist": [
       ["shadow", 0.6],
       ["physical", 0.1]
     ],
     "tags": ["inkbound"]
+  },
+  {
+    "id": "bad_dummy",
+    "archetype": "sproutling",
+    "scale": 1,
+    "radius": 0.36,
+    "height": 0.95,
+    "hp": 40,
+    "atk": 0,
+    "speed": 0,
+    "range": 1.15,
+    "attack_time": 0.8,
+    "cooldown": 1.7,
+    "aggro": 0,
+    "xp": 1,
+    "stride": 2,
+    "special": {
+      "kind": "leap",
+      "every": 5.5,
+      "min": 2.2,
+      "max": 6.5,
+      "windup": 0.6,
+      "mult": 1.3,
+      "params": {
+        "air": 0.42,
+        "r": 1.3
+      }
+    },
+    "colors": [
+      [150, 178, 120],
+      [116, 168, 90],
+      [226, 176, 52]
+    ],
+    "gold": [0, 0],
+    "mats": [],
+    "potion": 0,
+    "tags": []
+  },
+  {
+    "id": "linnet_duelist",
+    "archetype": "bristlehog",
+    "scale": 1,
+    "radius": 0.4,
+    "height": 1.6,
+    "hp": 120,
+    "atk": 6,
+    "speed": 3.5,
+    "range": 1.35,
+    "attack_time": 0.7,
+    "cooldown": 1.8,
+    "aggro": 7.5,
+    "xp": 20,
+    "stride": 3.1,
+    "special": {
+      "kind": "charge",
+      "every": 7,
+      "min": 3.5,
+      "max": 10,
+      "windup": 0.8,
+      "mult": 1.9,
+      "params": {
+        "speed": 13,
+        "dist": 11,
+        "winded": 1.4
+      }
+    },
+    "colors": [
+      [84, 108, 156],
+      [226, 176, 52],
+      [226, 188, 130]
+    ],
+    "gold": [0, 0],
+    "mats": [],
+    "potion": 0,
+    "tags": []
+  },
+  {
+    "id": "heart_of_the_cellar",
+    "archetype": "cragling",
+    "scale": 2.2,
+    "radius": 1.2,
+    "height": 3.2,
+    "hp": 55,
+    "atk": 4,
+    "speed": 1.6,
+    "range": 2.6,
+    "attack_time": 1.3,
+    "cooldown": 2.8,
+    "aggro": 12,
+    "xp": 160,
+    "stride": 6,
+    "glow": true,
+    "special": {
+      "kind": "slam",
+      "every": 5.5,
+      "min": 0,
+      "max": 5,
+      "windup": 1.2,
+      "mult": 1.2,
+      "element": "shadow",
+      "params": {
+        "r": 5.5,
+        "recover": 1.2
+      }
+    },
+    "colors": [
+      [40, 38, 52],
+      [20, 20, 28],
+      [178, 74, 52]
+    ],
+    "gold": [30, 60],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1,
+        "count": [3, 6]
+      }
+    ],
+    "potion": 1,
+    "resist": [
+      ["shadow", 0.6],
+      ["physical", 0.1]
+    ],
+    "tags": ["inkbound", "spill"]
   }
 ]

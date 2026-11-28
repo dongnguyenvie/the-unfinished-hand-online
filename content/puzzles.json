@@ -1,36 +1,5 @@
 [
   {
-    "id": "heat_writing",
-    "kind": "order",
-    "area": "heat_wall",
-    "elements": [
-      {
-        "object": "rune",
-        "at": [-2, 0]
-      },
-      {
-        "object": "rune",
-        "at": [-1, 0]
-      },
-      {
-        "object": "rune",
-        "at": [0, 0]
-      },
-      {
-        "object": "rune",
-        "at": [1, 0]
-      },
-      {
-        "object": "rune",
-        "at": [2, 0]
-      }
-    ],
-    "solution": {
-      "fixed": [2, 0, 4, 1, 3]
-    },
-    "reset_on_fail": true
-  },
-  {
     "id": "folio_cipher",
     "kind": "toggle",
     "area": "folio_dig",
@@ -57,5 +26,54 @@
         "len": 3
       }
     }
+  },
+  {
+    "id": "odettes_words",
+    "kind": "order",
+    "area": "odette_counter",
+    "elements": [
+      {
+        "object": "book",
+        "at": [-4, 0]
+      },
+      {
+        "object": "book",
+        "at": [-3, 0]
+      },
+      {
+        "object": "book",
+        "at": [-2, 0]
+      },
+      {
+        "object": "book",
+        "at": [-1, 0]
+      },
+      {
+        "object": "book",
+        "at": [0, 0]
+      },
+      {
+        "object": "book",
+        "at": [1, 0]
+      },
+      {
+        "object": "book",
+        "at": [2, 0]
+      },
+      {
+        "object": "book",
+        "at": [3, 0]
+      },
+      {
+        "object": "book",
+        "at": [4, 0]
+      }
+    ],
+    "solution": {
+      "seeded": {
+        "len": 9
+      }
+    },
+    "reset_on_fail": false
   }
 ]

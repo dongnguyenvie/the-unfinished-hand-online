@@ -1,15 +1,19 @@
 [
   {
-    "id": "corvins_walk",
-    "zone": "larkmeadow",
-    "from": "larkmeadow_waystone",
-    "to": "road_end",
+    "id": "corvin_road",
+    "zone": "hearthmere",
+    "from": "south_road",
+    "to": "atelier_steps",
     "points": [
-      [40, 10],
-      [150, -20],
-      [280, -40],
-      [420, -60]
+      [2, -16],
+      [8, -34],
+      [14, -52],
+      [22, -68],
+      [28, -82]
     ],
-    "ambush": [[2, "road_ambush"]]
+    "ambush": [
+      [1, "road_puffs"],
+      [3, "road_hogs"]
+    ]
   }
 ]

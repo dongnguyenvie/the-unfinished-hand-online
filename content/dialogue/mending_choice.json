@@ -1,0 +1,418 @@
+[
+  {
+    "id": "mending_choice",
+    "entries": [
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_09_the_mending",
+                "state": "active"
+              }
+            },
+            {
+              "any": [
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q1_sepia"
+                    },
+                    {
+                      "flag": "sort_q2_sepia"
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q1_sepia"
+                    },
+                    {
+                      "flag": "sort_q3_sepia"
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q2_sepia"
+                    },
+                    {
+                      "flag": "sort_q3_sepia"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "node": "m209_lean_sepia"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_09_the_mending",
+                "state": "active"
+              }
+            },
+            {
+              "any": [
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q1_graphite"
+                    },
+                    {
+                      "flag": "sort_q2_graphite"
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q1_graphite"
+                    },
+                    {
+                      "flag": "sort_q3_graphite"
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q2_graphite"
+                    },
+                    {
+                      "flag": "sort_q3_graphite"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "node": "m209_lean_graphite"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m2_09_the_mending",
+                "state": "active"
+              }
+            },
+            {
+              "any": [
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q1_chalk"
+                    },
+                    {
+                      "flag": "sort_q2_chalk"
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q1_chalk"
+                    },
+                    {
+                      "flag": "sort_q3_chalk"
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "flag": "sort_q2_chalk"
+                    },
+                    {
+                      "flag": "sort_q3_chalk"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "node": "m209_lean_chalk"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m2_09_the_mending",
+            "state": "active"
+          }
+        },
+        "node": "m209_lean_puzzle"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "mending_choice"
+        },
+        "text": "dlg.mending_choice.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m209_lean_sepia",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.mending_choice.m209_lean_sepia",
+        "choices": [
+          {
+            "text": "dlg.mending_choice.m209_lean_sepia_c1",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 0
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_sepia"
+            }
+          },
+          {
+            "text": "dlg.mending_choice.m209_lean_sepia_c2",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 1
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_graphite"
+            }
+          },
+          {
+            "text": "dlg.mending_choice.m209_lean_sepia_c3",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 2
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_chalk"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m209_lean_graphite",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.mending_choice.m209_lean_graphite",
+        "choices": [
+          {
+            "text": "dlg.mending_choice.m209_lean_graphite_c1",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 0
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_sepia"
+            }
+          },
+          {
+            "text": "dlg.mending_choice.m209_lean_graphite_c2",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 1
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_graphite"
+            }
+          },
+          {
+            "text": "dlg.mending_choice.m209_lean_graphite_c3",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 2
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_chalk"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m209_lean_chalk",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.mending_choice.m209_lean_chalk",
+        "choices": [
+          {
+            "text": "dlg.mending_choice.m209_lean_chalk_c1",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 0
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_sepia"
+            }
+          },
+          {
+            "text": "dlg.mending_choice.m209_lean_chalk_c2",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 1
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_graphite"
+            }
+          },
+          {
+            "text": "dlg.mending_choice.m209_lean_chalk_c3",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 2
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_chalk"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m209_lean_puzzle",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.mending_choice.m209_lean_puzzle",
+        "choices": [
+          {
+            "text": "dlg.mending_choice.m209_lean_puzzle_c1",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 0
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_sepia"
+            }
+          },
+          {
+            "text": "dlg.mending_choice.m209_lean_puzzle_c2",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 1
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_graphite"
+            }
+          },
+          {
+            "text": "dlg.mending_choice.m209_lean_puzzle_c3",
+            "actions": [
+              {
+                "choose": {
+                  "quest": "m2_09_the_mending",
+                  "choice": 2
+                }
+              }
+            ],
+            "goto": {
+              "node": "m209_chalk"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m209_sepia",
+        "speaker": {
+          "npc": "gall"
+        },
+        "text": "dlg.mending_choice.m209_sepia",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m209_graphite",
+        "speaker": {
+          "npc": "plumb"
+        },
+        "text": "dlg.mending_choice.m209_graphite",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m209_chalk",
+        "speaker": {
+          "npc": "whiting"
+        },
+        "text": "dlg.mending_choice.m209_chalk",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]
