@@ -103,7 +103,11 @@ pub async fn build(cfg: &GameConfig) -> Result<(HostConfig, Providers), AppError
     };
     let zones = match (cfg.zones, cache) {
         (true, Some(cache)) => Some(zones(cfg, cache).await?),
-        (true, None) => return Err(AppError::Config("GAME_ZONES needs GAME_DIRECTORY=redis".into())),
+        (true, None) => {
+            return Err(AppError::Config(
+                "GAME_ZONES needs GAME_DIRECTORY=redis".into(),
+            ));
+        }
         (false, _) => None,
     };
     let providers = Providers {

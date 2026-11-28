@@ -109,7 +109,11 @@ impl UseCases {
         region: &str,
     ) -> Result<InstanceRow, AppError> {
         let Some(server) = self.picker.pick(region).await? else {
-            tracing::warn!(zone = zone_key, region, "no game server for a zone instance");
+            tracing::warn!(
+                zone = zone_key,
+                region,
+                "no game server for a zone instance"
+            );
             return Err(ZonesError::NoRoom.into());
         };
         let live = self

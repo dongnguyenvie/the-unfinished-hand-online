@@ -86,6 +86,8 @@ fn record() -> Box<AvatarRecord> {
         party: 0,
         potions: 2,
         potion_tier: 0,
+        gold: 0,
+        stock_key: 0,
     })
 }
 
@@ -180,9 +182,9 @@ fn a_zone_room_saves_through_the_pool_and_drains_at_shutdown() {
     r.ctl.send(ShardCtl::Shutdown).unwrap();
     r.thread.join().unwrap();
     let rest: Vec<Effect> = r.effects.try_iter().collect();
-    let drained = rest.iter().any(|e| {
-        matches!(e, Effect::ZoneSave { ticket, .. } if ticket.reason == SaveReason::Drain)
-    });
+    let drained = rest.iter().any(
+        |e| matches!(e, Effect::ZoneSave { ticket, .. } if ticket.reason == SaveReason::Drain),
+    );
     assert!(drained, "a Drain save at shutdown");
     assert!(rest.iter().any(|e| matches!(
         e,

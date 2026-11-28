@@ -9,9 +9,7 @@ use rb_kernel_core::AppError;
 use uuid::Uuid;
 
 use super::UseCases;
-use crate::domain::{
-    DEFAULT_REGION, KICK_WAIT_MS, ZonesError, target_zone, tier_of, valid_region,
-};
+use crate::domain::{DEFAULT_REGION, KICK_WAIT_MS, ZonesError, target_zone, tier_of, valid_region};
 
 /// What the member asks for.
 #[derive(Debug, Clone, Default)]
@@ -59,7 +57,10 @@ impl UseCases {
         // Steps 1, 3, 4: lock, apply the handoff, bump the epoch, in one transaction.
         let handoff = self.directory.handoff(&cid).await?;
         let mut tx = self.db.begin().await?;
-        let lease = self.leases.lease(&mut tx, user, id, handoff.as_ref()).await?;
+        let lease = self
+            .leases
+            .lease(&mut tx, user, id, handoff.as_ref())
+            .await?;
         tx.commit().await?;
         let ch = lease.character;
         if lease.handoff_applied {
@@ -71,9 +72,7 @@ impl UseCases {
         // Step 5.
         let zone_key = target_zone(&ch.state.zone_key).to_owned();
         let tier = tier_of(ch.state.world_tier);
-        let row = self
-            .place(&cid, &zone_key, ch.realm, tier, region)
-            .await?;
+        let row = self.place(&cid, &zone_key, ch.realm, tier, region).await?;
         let now = self.clock.now();
         let exp = now + TimeDelta::milliseconds(TICKET_EXPIRY_MS as i64);
         let ticket = self.minter.mint(

@@ -120,6 +120,8 @@ fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<Avatar
     let dto = save_of(&base, &rec, &t, z.content, (host.providers.unix_ms)());
     host.return_record(rec);
     let handoff = matches!(t.reason, SaveReason::Leave | SaveReason::Drain);
+    host.zones.save_started();
+    let h = host.clone();
     tokio::spawn(async move {
         if handoff {
             // The next `/enter` applies this even before the job runs (§4.3, M18).
@@ -127,6 +129,7 @@ fn save(host: &Arc<HostState>, instance: MatchId, t: SaveTicket, rec: Box<Avatar
             retry("handoff", &dto, || z.handoff.put(&dto, ttl)).await;
         }
         retry("save", &dto, || z.saves.save(&dto)).await;
+        h.zones.save_done();
     });
 }
 

@@ -122,8 +122,12 @@ pub trait HandoffStore: Send + Sync {
 #[async_trait::async_trait]
 pub trait Presence: Send + Sync {
     /// Sets (or refreshes) both keys with `ttl`.
-    async fn online(&self, character_id: &str, user_id: &str, ttl: Duration)
-    -> Result<(), PortError>;
+    async fn online(
+        &self,
+        character_id: &str,
+        user_id: &str,
+        ttl: Duration,
+    ) -> Result<(), PortError>;
     /// Removes both keys; the account key only while it still names this character.
     async fn offline(&self, character_id: &str, user_id: &str) -> Result<(), PortError>;
 }

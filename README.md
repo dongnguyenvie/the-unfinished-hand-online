@@ -78,13 +78,13 @@ Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md
 Crates in `apps/rust-api/crates` are named `rb_<group>_<folder>` (`modules` → `rb_mod_*`, `bins` → `rb_bin_*`;
 `app` is `rb_app`).
 
-| Group             | Contents                                                              |
-| ----------------- | --------------------------------------------------------------------- |
-| `sim`             | contract (and derive), content, math, rng, world, netcode             |
-| `game`            | game server: ticket, room, shard, net, host, app                      |
-| `bins`            | api, worker, cli, game, wasm, contract_gen, content_gen, loadbot      |
-| `modules`         | auth, users, admin, appconfig, matchmaking, and their `*_port` crates |
-| `kernel`, `infra` | shared API foundations and adapters                                   |
+| Group             | Contents                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `sim`             | contract (and derive), content, math, rng, world, netcode                                |
+| `game`            | game server: ticket, room, shard, net, host, app                                         |
+| `bins`            | api, worker, cli, game, wasm, contract_gen, content_gen, loadbot                         |
+| `modules`         | auth, users, admin, appconfig, matchmaking, characters, zones, and their `*_port` crates |
+| `kernel`, `infra` | shared API foundations and adapters                                                      |
 
 ## Quick start
 

@@ -48,7 +48,10 @@ impl TicketSigner {
                     exp_unix_ms: c.exp_unix_ms,
                     nonce,
                 };
-                (TICKET_VERSION, postcard::to_slice(&body, room).map(|b| b.len()))
+                (
+                    TICKET_VERSION,
+                    postcard::to_slice(&body, room).map(|b| b.len()),
+                )
             }
             Some(z) => {
                 let body = TicketBodyV2 {
@@ -62,7 +65,10 @@ impl TicketSigner {
                     character_id: z.character_id,
                     lease_epoch: z.lease_epoch,
                 };
-                (TICKET_VERSION_V2, postcard::to_slice(&body, room).map(|b| b.len()))
+                (
+                    TICKET_VERSION_V2,
+                    postcard::to_slice(&body, room).map(|b| b.len()),
+                )
             }
         };
         let body_len = written.unwrap_or(0);

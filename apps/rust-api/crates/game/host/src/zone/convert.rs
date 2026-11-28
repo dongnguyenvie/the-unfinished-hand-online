@@ -65,8 +65,9 @@ pub(crate) fn record_of(c: &CharacterDto, db: &ContentDb) -> Result<AvatarRecord
         inventory: Inventory::new(),
         boon: None,
     };
+    let id = parse_id(&c.character_id)?;
     Ok(AvatarRecord {
-        character_id: parse_id(&c.character_id)?,
+        character_id: id,
         user_id: parse_id(&c.user_id)?,
         epoch: c.lease_epoch,
         sheet,
@@ -82,7 +83,14 @@ pub(crate) fn record_of(c: &CharacterDto, db: &ContentDb) -> Result<AvatarRecord
         party: 0,
         potions: st.potions,
         potion_tier: st.potion_tier,
+        gold: purse(st.gold),
+        stock_key: u32::from_le_bytes([id[0], id[1], id[2], id[3]]),
     })
+}
+
+/// The part of the saved gold the zone carries.
+fn purse(gold: u64) -> u32 {
+    u32::try_from(gold).unwrap_or(u32::MAX)
 }
 
 /// The save key of a tree node (`strike`, `strike+`, `strike:a`, a passive key).
@@ -154,6 +162,8 @@ pub(crate) fn save_of(
     state.played_s = rec.played_s;
     state.potions = rec.potions;
     state.potion_tier = rec.potion_tier;
+    // The sim's purse is `u32`: gold above it stays out of the zone and is kept.
+    state.gold = base.state.gold - u64::from(purse(base.state.gold)) + u64::from(rec.gold);
     CharacterSaveDto {
         character_id: base.character_id.clone(),
         epoch: t.epoch,

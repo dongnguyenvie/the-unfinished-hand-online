@@ -36,6 +36,10 @@ pub struct AvatarRecord {
     /// Tonics carried and their tier (`ZoneWorld::set_potions`).
     pub potions: u16,
     pub potion_tier: u8,
+    /// The purse (`Goods::gold`; the sim counts in `u32`).
+    pub gold: u32,
+    /// Vendor stock is rolled from it (`Goods::stock_key`): stable per character.
+    pub stock_key: u32,
 }
 
 /// Why a save was taken (`rb_game_ticket::mmo::SaveReason`).

@@ -141,7 +141,8 @@ impl ZoneDirectory for CacheZoneDirectory {
     }
 
     async fn put_spec(&self, spec: &MatchSpecDto) -> Result<(), AppError> {
-        self.put(&match_key(&spec.match_id), spec, MATCH_TTL_S).await
+        self.put(&match_key(&spec.match_id), spec, MATCH_TTL_S)
+            .await
     }
 }
 
@@ -217,5 +218,64 @@ impl ServerPicker for CacheServerPicker {
             server_id: s.server_id.clone(),
             public_url: s.public_url.clone(),
         }))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use rb_game_ticket::mmo::kick_channel;
+    use rb_infra_cache::memory::MemoryCache;
+    use rb_infra_pubsub::memory::MemoryPubSub;
+
+    use super::*;
+
+    fn dir() -> CacheZoneDirectory {
+        CacheZoneDirectory::new(
+            Arc::new(MemoryCache::new(1024)),
+            Arc::new(MemoryPubSub::new(16)),
+        )
+    }
+
+    /// §6.4: every claim counts once; a skip is per character and instance.
+    #[tokio::test]
+    async fn claims_count_and_skips_are_per_character() {
+        let d = dir();
+        let a = Uuid::from_u128(1);
+        let b = Uuid::from_u128(2);
+        assert_eq!(d.claim(a).await.unwrap(), 1);
+        assert_eq!(d.claim(a).await.unwrap(), 2);
+        assert_eq!(d.claim(b).await.unwrap(), 1);
+        assert!(!d.skipped(a, "c1").await.unwrap());
+        d.skip(a, "c1").await.unwrap();
+        assert!(d.skipped(a, "c1").await.unwrap());
+        assert!(!d.skipped(a, "c2").await.unwrap());
+        assert!(!d.skipped(b, "c1").await.unwrap());
+    }
+
+    /// One creator per (zone, realm, tier) until it releases the lock.
+    #[tokio::test]
+    async fn the_create_lock_is_exclusive() {
+        let d = dir();
+        assert!(d.create_lock("ow:0:0", 1, 1).await.unwrap());
+        assert!(!d.create_lock("ow:0:0", 1, 1).await.unwrap());
+        assert!(d.create_lock("ow:0:0", 1, 2).await.unwrap(), "another tier");
+        assert!(
+            d.create_lock("ow:0:0", 2, 1).await.unwrap(),
+            "another realm"
+        );
+        d.release_create_lock("ow:0:0", 1, 1).await.unwrap();
+        assert!(d.create_lock("ow:0:0", 1, 1).await.unwrap());
+    }
+
+    /// §4.3 step 2: the kick reaches the node holding the other character.
+    #[tokio::test]
+    async fn a_kick_is_published_on_the_character_channel() {
+        let ps = Arc::new(MemoryPubSub::new(16));
+        let d = CacheZoneDirectory::new(Arc::new(MemoryCache::new(1024)), ps.clone());
+        let mut sub = ps.subscribe(&kick_channel("c1")).await.unwrap();
+        d.kick("c1").await.unwrap();
+        let m = sub.recv().await.unwrap();
+        assert_eq!(m.payload, b"replaced");
     }
 }

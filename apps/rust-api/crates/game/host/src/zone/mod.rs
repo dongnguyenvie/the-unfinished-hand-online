@@ -7,6 +7,7 @@ mod convert;
 mod effects;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -41,6 +42,8 @@ struct Instance {
 pub(crate) struct ZoneBook {
     chars: Mutex<HashMap<([u8; 16], u64), Loaded>>,
     instances: Mutex<HashMap<MatchId, Instance>>,
+    /// Saves spawned and not yet queued: the node waits for them before it stops.
+    saves_in_flight: AtomicU32,
 }
 
 type Ids = (String, String);
@@ -51,7 +54,9 @@ impl ZoneBook {
     }
 
     fn instances(&self) -> std::sync::MutexGuard<'_, HashMap<MatchId, Instance>> {
-        self.instances.lock().unwrap_or_else(PoisonError::into_inner)
+        self.instances
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn loaded(&self, key: ([u8; 16], u64), dto: Arc<CharacterDto>, instance: MatchId) {
@@ -146,6 +151,19 @@ impl ZoneBook {
             .count() as u32
     }
 
+    pub(crate) fn save_started(&self) {
+        self.saves_in_flight.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub(crate) fn save_done(&self) {
+        self.saves_in_flight.fetch_sub(1, Ordering::AcqRel);
+    }
+
+    /// Saves spawned and not yet queued (the shutdown waits for 0).
+    pub(crate) fn saves_in_flight(&self) -> u32 {
+        self.saves_in_flight.load(Ordering::Acquire)
+    }
+
     pub(crate) fn drain(&self) {
         for i in self.instances().values_mut() {
             i.closing = true;
@@ -192,7 +210,12 @@ pub(crate) async fn beat(h: &HostState, beat: u64) {
         .collect();
     let ttl = Duration::from_secs(SERVER_TTL_S);
     for (id, load) in &loads {
-        if let Err(e) = h.providers.directory.zone_instance(id, Some(load), ttl).await {
+        if let Err(e) = h
+            .providers
+            .directory
+            .zone_instance(id, Some(load), ttl)
+            .await
+        {
             tracing::warn!(error = %e, "zone heartbeat failed");
         }
     }
@@ -239,6 +262,8 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         party: 0,
         potions: 0,
         potion_tier: 0,
+        gold: 0,
+        stock_key: 0,
     }
 }
 

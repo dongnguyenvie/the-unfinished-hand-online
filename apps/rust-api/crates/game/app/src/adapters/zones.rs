@@ -72,7 +72,12 @@ pub struct CachePresence {
 
 #[async_trait::async_trait]
 impl Presence for CachePresence {
-    async fn online(&self, character_id: &str, user_id: &str, ttl: Duration) -> Result<(), PortError> {
+    async fn online(
+        &self,
+        character_id: &str,
+        user_id: &str,
+        ttl: Duration,
+    ) -> Result<(), PortError> {
         self.cache
             .set(&online_key(character_id), self.server_id.as_bytes(), ttl)
             .await

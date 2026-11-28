@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{Inbound, KickReason, MatchId, SessionId, TickTimeline};
+use rb_sim_world::zone::systems::vendors::Goods;
 use rb_sim_world::zone::{
     InputFrame, ZoneCommand, ZoneCommandKind, ZoneError, ZoneEventKind, ZoneWorld,
 };
@@ -116,7 +117,9 @@ impl ZoneRoom {
         }
         let mut zone = cfg.zone;
         zone.max_avatars = zone.max_avatars.min(u16::from(cfg.mode.slots));
-        let world = ZoneWorld::new(zone, content, cfg.terrain)?;
+        let mut world = ZoneWorld::new(zone, content, cfg.terrain)?;
+        // Item uids of this room (§8.6); a block is < 2^24 (`UID_BLOCK_MAX`).
+        world.set_uid_block(u32::try_from(cfg.uid_block).unwrap_or(u32::MAX));
         let avatars = usize::from(zone.max_avatars);
         Ok(ZoneRoom {
             instance_id: cfg.instance_id,
@@ -243,6 +246,10 @@ impl ZoneRoom {
             .restore_avatar(avatar, rec.xp, rec.hp, rec.resource);
         self.world.set_party(avatar, rec.party);
         self.world.set_potions(avatar, rec.potions, rec.potion_tier);
+        let mut goods = Goods::new();
+        goods.gold = rec.gold;
+        goods.stock_key = rec.stock_key;
+        self.world.set_goods(avatar, &goods);
         let ZoneJoin {
             session,
             character,
@@ -577,6 +584,9 @@ impl ZoneRoom {
         rec.deaths = av.progress[a].deaths;
         rec.party = av.party[a];
         rec.potions = self.world.potions(s.avatar);
+        if let Some(g) = self.world.goods(s.avatar) {
+            rec.gold = g.gold;
+        }
         rec.played_s = s.played_base + u64::from(t.wrapping_sub(s.joined_tick)) / hz;
     }
 

@@ -116,6 +116,8 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         party: 0,
         potions: 2,
         potion_tier: 0,
+        gold: 0,
+        stock_key: 0,
     })
 }
 
@@ -231,7 +233,8 @@ fn join_play_and_periodic_saves_carry_the_epoch_and_a_rising_seq() {
         start.0,
         last.x
     );
-    assert_eq!(last.xp, 7, "the loaded xp is restored");
+    // The loaded xp is restored; walking may add a discovery (P7).
+    assert!(last.xp >= 7, "the loaded xp is restored: {}", last.xp);
 }
 
 #[test]

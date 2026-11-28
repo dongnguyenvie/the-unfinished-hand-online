@@ -46,7 +46,12 @@ mod tests {
     #[test]
     fn party_then_guild_then_fullest_under_the_soft_cap() {
         let mut out = Vec::new();
-        let list = [c(1, 79, 0, 0), c(2, 80, 5, 5), c(3, 10, 0, 2), c(4, 40, 1, 0)];
+        let list = [
+            c(1, 79, 0, 0),
+            c(2, 80, 5, 5),
+            c(3, 10, 0, 2),
+            c(4, 40, 1, 0),
+        ];
         pick(&list, &mut out);
         // Channel 2 is at its soft cap; 4 has a party member, 3 guild members, 1 is fullest.
         assert_eq!(out, vec![3, 2, 0]);

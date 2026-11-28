@@ -183,7 +183,10 @@ fn v2_zone_tickets_verify_beside_v1() {
     let t = s.sign(&zone_claims(), "gs-eu-1", 7);
     assert_eq!(t[0], rb_game_ticket::TICKET_VERSION_V2);
     assert_eq!(v.verify(&t, NOW), Ok(zone_claims()));
-    assert_eq!(s.sign(&claims(), "gs-eu-1", 7)[0], rb_game_ticket::TICKET_VERSION);
+    assert_eq!(
+        s.sign(&claims(), "gs-eu-1", 7)[0],
+        rb_game_ticket::TICKET_VERSION
+    );
     let long = "g".repeat(64);
     let t = s.sign(&zone_claims(), &long, u64::MAX);
     assert!(t.len() <= TICKET_MAX, "{}", t.len());

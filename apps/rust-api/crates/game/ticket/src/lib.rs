@@ -11,8 +11,8 @@ mod sign;
 mod verify;
 
 pub use claims::{
-    JoinClaims, KIND_MATCH, KIND_ZONE, SERVER_ID_MAX, TICKET_EXPIRY_MS, TICKET_MAX,
-    TICKET_VERSION, TICKET_VERSION_V2, TicketBody, TicketBodyV2, ZONE_SLOT, ZoneClaims,
+    JoinClaims, KIND_MATCH, KIND_ZONE, SERVER_ID_MAX, TICKET_EXPIRY_MS, TICKET_MAX, TICKET_VERSION,
+    TICKET_VERSION_V2, TicketBody, TicketBodyV2, ZONE_SLOT, ZoneClaims,
 };
 #[cfg(feature = "sign")]
 pub use sign::TicketSigner;

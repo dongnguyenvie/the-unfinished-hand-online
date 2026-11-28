@@ -91,7 +91,9 @@ impl HostMetrics {
         shards
             .get(usize::from(shard))
             .and_then(|s| s.zone_step.as_ref())
-            .map_or(0, |h| u32::try_from(h.value_at_quantile(0.99)).unwrap_or(u32::MAX))
+            .map_or(0, |h| {
+                u32::try_from(h.value_at_quantile(0.99)).unwrap_or(u32::MAX)
+            })
     }
 
     pub fn players(&self) -> u32 {
@@ -160,7 +162,9 @@ impl HostMetrics {
             ("game_rooms", "gauge", |c| u64::from(c.rooms)),
             ("game_players", "gauge", |c| u64::from(c.players)),
             ("zone_saves_total", "counter", |c| c.zone_saves),
-            ("zone_save_deferred_total", "counter", |c| c.zone_save_deferred),
+            ("zone_save_deferred_total", "counter", |c| {
+                c.zone_save_deferred
+            }),
             ("zone_rooms", "gauge", |c| u64::from(c.zone_rooms)),
         ];
         for (name, kind, get) in counters {

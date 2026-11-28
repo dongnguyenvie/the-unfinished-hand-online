@@ -92,8 +92,12 @@ pub trait ZoneDirectory: Send + Sync {
     async fn skip(&self, instance: Uuid, character_id: &str) -> Result<(), AppError>;
     /// `incr game:zone:new:<key>:<realm>:<tier>`: true for one caller at a time.
     async fn create_lock(&self, zone_key: &str, realm: u16, tier: u8) -> Result<bool, AppError>;
-    async fn release_create_lock(&self, zone_key: &str, realm: u16, tier: u8)
-    -> Result<(), AppError>;
+    async fn release_create_lock(
+        &self,
+        zone_key: &str,
+        realm: u16,
+        tier: u8,
+    ) -> Result<(), AppError>;
     /// `game:match:<instance>` (TTL 15 min): what the node builds the room from.
     async fn put_spec(&self, spec: &MatchSpecDto) -> Result<(), AppError>;
 }

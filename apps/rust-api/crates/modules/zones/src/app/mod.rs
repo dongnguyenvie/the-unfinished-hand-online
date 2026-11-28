@@ -11,12 +11,12 @@ use rb_kernel_db::Db;
 use rb_kernel_http::{GuardState, Guards};
 
 pub use self::enter::{EnterRequest, Entered};
-/// The lease's handoff type, for the `rb_app` adapter (which does not name game crates).
-pub use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto};
 pub use self::ports::{
     CharacterLeases, InstanceRow, InstanceStore, Lease, NewInstance, PickedServer, ServerPicker,
     ZoneDirectory, ZoneTicketMinter,
 };
+/// The lease's handoff type, for the `rb_app` adapter (which does not name game crates).
+pub use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto};
 
 /// The components every use case shares.
 pub struct UseCases {

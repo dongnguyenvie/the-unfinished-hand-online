@@ -23,8 +23,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::time::{Duration, Instant};
 
 use rb_game_net::{NetError, SessionConfig, WsConfig, WsListener};
-use rb_game_room::{ModeSpec, RoomDefaults};
 use rb_game_room::zone::AvatarRecord;
+use rb_game_room::{ModeSpec, RoomDefaults};
 use rb_game_shard::{
     MetricsPipe, SAVE_POOL, SavePipe, ShardConfig, ShardCtl, ShardMetrics, TickClock, spawn_shard,
 };
@@ -40,6 +40,9 @@ pub use ports::{
 };
 
 use crate::state::{HostState, ShardRef};
+
+/// How long the shutdown waits for zone saves still being queued.
+const SAVE_FLUSH: Duration = Duration::from_secs(10);
 
 /// Effect queue depth shared by all shards.
 const EFFECT_QUEUE: usize = 4096;
@@ -239,6 +242,17 @@ pub async fn run(
     }
     let _ = pump.await;
     let _ = tokio::time::timeout(Duration::from_secs(5), dispatcher).await;
+    // The `Drain` saves are spawned tasks: they must reach the queue before the runtime stops.
+    let until = Instant::now() + SAVE_FLUSH;
+    while host.zones.saves_in_flight() > 0 && Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    if host.zones.saves_in_flight() > 0 {
+        tracing::error!(
+            left = host.zones.saves_in_flight(),
+            "zone saves lost at shutdown"
+        );
+    }
     tracing::info!("game node stopped");
     Ok(())
 }
