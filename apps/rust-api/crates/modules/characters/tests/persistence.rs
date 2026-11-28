@@ -444,7 +444,10 @@ async fn stored(rig: &Rig, id: Uuid) -> [i64; 6] {
     let mut out = [rig.gold(id).await, 0, rig.ledger_rows(id).await, 0, 0, 0];
     for (n, sql) in [
         (1, "SELECT save_seq FROM characters WHERE id = $1::uuid"),
-        (3, "SELECT count(*) FROM character_quests WHERE character_id = $1::uuid"),
+        (
+            3,
+            "SELECT count(*) FROM character_quests WHERE character_id = $1::uuid",
+        ),
         (4, "SELECT count(*) FROM items WHERE owner_id = $1::uuid"),
         (5, "SELECT count(*) FROM pk_kills WHERE killer = $1::uuid"),
     ] {

@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use rb_game_room::zone::{
-    AvatarRecord, EntryPoint, SaveReason, SaveTicket, SocialCtl, TransferCtl, ZoneEffect,
-    ZoneJoin, ZoneJoinError, ZoneRoom, ZoneRoomConfig,
+    AvatarRecord, EntryPoint, SaveReason, SaveTicket, SocialCtl, TransferCtl, ZoneEffect, ZoneJoin,
+    ZoneJoinError, ZoneRoom, ZoneRoomConfig,
 };
 use rb_game_room::{Fault, ModeSpec, Outbox, OutboxError, RoomKind};
 use rb_game_shard::{

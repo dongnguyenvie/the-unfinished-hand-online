@@ -225,12 +225,12 @@ async fn mailed_code(log: &str, email: &str) -> String {
 async fn sign_in(api: &mut Api, mail_log: &str, run: u128) {
     let email = format!("stack-{run}@example.test");
     let out = api
-        .post_ok("/auth/email-otp", &json!({ "email": email, "locale": "en" }))
+        .post_ok(
+            "/auth/email-otp",
+            &json!({ "email": email, "locale": "en" }),
+        )
         .await;
-    let challenge = out["challenge"]["challengeId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let challenge = out["challenge"]["challengeId"].as_str().unwrap().to_owned();
     let code = mailed_code(mail_log, &email).await;
     let terms = api.get("/legal-documents/TERMS").await["document"]["version"].clone();
     let privacy = api.get("/legal-documents/PRIVACY").await["document"]["version"].clone();
@@ -342,7 +342,10 @@ fn hello(content: &Content, ticket: &[u8]) -> Bytes {
 
 /// Joins the room of `entry` and reads to its `ZoneWelcome`; answers the room's tick.
 async fn join(content: &Content, entry: &Entry) -> (Ws, u32) {
-    let mut ws = tokio_tungstenite::connect_async(&entry.url).await.unwrap().0;
+    let mut ws = tokio_tungstenite::connect_async(&entry.url)
+        .await
+        .unwrap()
+        .0;
     ws.send(Message::Binary(hello(content, &entry.ticket)))
         .await
         .unwrap();
@@ -506,15 +509,17 @@ async fn a_character_travels_between_zones_on_the_local_stack() {
     // Set up what play would take hours to reach: the level ring 1 opens at, some gold, and a
     // spot just inside the east road gate of the starting zone.
     let (gx, gz, east) = gate_approach(0, GateSide::East);
-    sqlx::query("UPDATE characters SET level = $2, gold = $3, pos_x = $4, pos_z = $5 WHERE id = $1")
-        .bind(id)
-        .bind(RING_1_LEVEL)
-        .bind(GOLD)
-        .bind(gx)
-        .bind(gz)
-        .execute(&db)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE characters SET level = $2, gold = $3, pos_x = $4, pos_z = $5 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(RING_1_LEVEL)
+    .bind(GOLD)
+    .bind(gx)
+    .bind(gz)
+    .execute(&db)
+    .await
+    .unwrap();
     let start = held(&db, id).await;
     assert!(!start.items.is_empty(), "the starter kit");
 

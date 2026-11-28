@@ -28,8 +28,8 @@ use crate::zone::systems::arena::ArenaPhase;
 use crate::zone::systems::crafting::CraftOp;
 use crate::zone::systems::endgame::EndgameOp;
 use crate::zone::systems::mail::{self, OP_MAIL_ARRIVED, OP_MAIL_TAKE};
-use crate::zone::systems::progression::{self, skill_points};
 use crate::zone::systems::pets::PetOrder;
+use crate::zone::systems::progression::{self, skill_points};
 use crate::zone::systems::pvp::{self, PkMode, PvpOp, PvpRestore, VENDETTA_GOLD, duel_code};
 use crate::zone::systems::quests::{Ev, QuestEvent, QuestLog, QuestOp, quest_code};
 use crate::zone::systems::rift::{OPEN_KEYSTONE, RiftPhase};
@@ -1840,12 +1840,7 @@ fn companions_in_player_fights_and_across_a_rejoin_do_not_allocate() {
         }
         heal(&mut w, burner);
         w.set_vitals(burner, w.avatars.life[usize::from(burner)].hp, 1.0e9);
-        let pet = w
-            .pets()
-            .list
-            .iter()
-            .find(|p| p.live())
-            .map(|p| (p.x, p.z));
+        let pet = w.pets().list.iter().find(|p| p.live()).map(|p| (p.x, p.z));
         cmds[2] = ZoneCommand {
             avatar: burner,
             kind: ZoneCommandKind::Cast(CastRequest {
@@ -1887,10 +1882,7 @@ fn companions_in_player_fights_and_across_a_rejoin_do_not_allocate() {
     m.call("restoring the companions", || w.set_pets(back, &save));
     m.run(&mut w, 20 * 10);
     assert!(
-        w.pets()
-            .list
-            .iter()
-            .any(|p| p.live() && p.owner == back),
+        w.pets().list.iter().any(|p| p.live() && p.owner == back),
         "the companions came back"
     );
     m.saw(&[

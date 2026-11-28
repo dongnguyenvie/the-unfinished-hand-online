@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use chrono::Utc;
 use rb_game_ticket::mmo::{
-    CharacterSaveDto, ItemDto, MailClaimDto, MailDto, MailNoticeDto, MarketOpDto, PkKillDto,
-    Place, SaveReason, UID_BLOCK_KEY, mail_channel, sale_proceeds,
+    CharacterSaveDto, ItemDto, MailClaimDto, MailDto, MailNoticeDto, MarketOpDto, PkKillDto, Place,
+    SaveReason, UID_BLOCK_KEY, mail_channel, sale_proceeds,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
