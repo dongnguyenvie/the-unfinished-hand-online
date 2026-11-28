@@ -44,34 +44,37 @@ hangs its work there for the week. Students call the whole Sunday "the Hanging".
 
 ### Territories
 
-Fifteen zones, by band (the zone table's `Territory` column). The Hanging runs in all of them at once.
+Fifteen zones, by band (the zone table's `Territory` column). The Hanging runs in all of them at once. Each
+territory has a **level window**: its joining level to 15 above it (the last two Dog-Ears run to 99), so a 99 cannot
+farm the Withy Fens' 20s and each band has its own war.
 
-| Ring    | Territory                  | Levels to join | Keeper (neutral elite, respawns every 15 min in the war) |
+| Ring    | Territory                  | Levels (window) | Keeper (neutral elite, respawns every 15 min in the war) |
 | ------- | -------------------------- | -------------- | -------------------------------------------------------- |
-| 1       | The Withy Fens `ow:-1:1`   | 20+            | the Eel-King of the Weirs                                |
-| 1       | The Tidestones `ow:-1:-1`  | 20+            | a Drowned Bellman                                        |
-| 2       | The Hush `ow:0:-2`         | 25+            | the Hush (a fir that walks)                              |
-| 2       | The Rooting `ow:2:0`       | 28+            | a Bristlehog sow                                         |
-| 2       | The Amber `ow:0:2`         | 33+            | a thing caught in resin                                  |
-| 2       | The Ashfall `ow:-2:0`      | 38+            | an Ash Warden                                            |
-| 3       | Old Court `ow:3:0`         | 45+            | a Retainer of the Long Table                             |
-| 3       | Redfield `ow:1:3`          | 48+            | a Red Chalk Knight's squire                              |
-| 3       | Sanguine Keep `ow:-1:3`    | 52+            | a drowned-armour Warden                                  |
-| 3       | The Studies `ow:-3:0`      | 56+            | a walking Study of a dog                                 |
-| 3       | The Hand's Stair `ow:0:-3` | 62+            | the Stair's Usher                                        |
-| Dog-Ear | The Rick `ow:3:-3`         | 70+            | a Tracer of the Harvest                                  |
-| Dog-Ear | The Hips `ow:3:3`          | 77+            | a Thorn Gardener                                         |
-| Dog-Ear | Ring Hollow `ow:-3:3`      | 84+            | a Fairy-Ring Dancer                                      |
-| Dog-Ear | The Last Fold `ow:-3:-3`   | 91+            | a Folded Man                                             |
+| 1       | The Withy Fens `ow:-1:1`   | 20–35            | the Eel-King of the Weirs                                |
+| 1       | The Tidestones `ow:-1:-1`  | 20–35            | a Drowned Bellman                                        |
+| 2       | The Hush `ow:0:-2`         | 25–40            | the Hush (a fir that walks)                              |
+| 2       | The Rooting `ow:2:0`       | 28–43            | a Bristlehog sow                                         |
+| 2       | The Amber `ow:0:2`         | 33–48            | a thing caught in resin                                  |
+| 2       | The Ashfall `ow:-2:0`      | 38–53            | an Ash Warden                                            |
+| 3       | Old Court `ow:3:0`         | 45–60            | a Retainer of the Long Table                             |
+| 3       | Redfield `ow:1:3`          | 48–63            | a Red Chalk Knight's squire                              |
+| 3       | Sanguine Keep `ow:-1:3`    | 52–67            | a drowned-armour Warden                                  |
+| 3       | The Studies `ow:-3:0`      | 56–71            | a walking Study of a dog                                 |
+| 3       | The Hand's Stair `ow:0:-3` | 62–77            | the Stair's Usher                                        |
+| Dog-Ear | The Rick `ow:3:-3`         | 70–85            | a Tracer of the Harvest                                  |
+| Dog-Ear | The Hips `ow:3:3`          | 77–92            | a Thorn Gardener                                         |
+| Dog-Ear | Ring Hollow `ow:-3:3`      | 84–99            | a Fairy-Ring Dancer                                      |
+| Dog-Ear | The Last Fold `ow:-3:-3`   | 91–99            | a Folded Man                                             |
 
 ### How it runs
 
 - **When:** Sunday 13:00–14:00 UTC (20:00 UTC+7); sign-up is not needed. At 12:50 every territory warns its zone;
   at 13:00 its areas switch to `war`: Studio colours apply to everyone in a Studio whatever their mode, no PK points,
   no item drop, death sends the player to the nearest waystone outside the zone (a 30-second walk back).
-- **Who:** any Studio member at or above the territory's joining level. Players with no Studio and players below the
-  level are moved out of the zone at 12:59 ("The Proctors are clearing the hall for the hanging.") and refused at its
-  gates until 14:00.
+- **Who:** any Studio member inside the territory's level window. The war runs on the zone's **war channels**;
+  everyone else in the zone (no Studio, outside the window, or in a story phase) is moved at 12:59 to a `pve` channel
+  of the same zone ("The Proctors are clearing the hall for the hanging."), so the story never stops for PK (content
+  rule 3): the Tidestones' Low Tide Crossing and the Brinewick Deep entrance stay open on that channel.
 - **Hooks:** each territory has three **Hooks** (great picture hooks in iron frames, at fixed spots). Capturing a Hook
   is `interact` (5 s, broken by damage) and then `hold`: the Hook carries the Studio's colour until another Studio
   takes it.
@@ -80,9 +83,9 @@ Fifteen zones, by band (the zone table's `Territory` column). The Hanging runs i
   | Action                                            | Studio points |
   | ------------------------------------------------- | ------------- |
   | Each Hook held, per minute                        | 5             |
-  | Capture a Hook                                    | 20            |
+  | Capture a Hook (it was another Studio's for ≥ 2 min; a Hook scores a capture at most once per 5 min) | 20 |
   | Kill the Keeper (top-damage Studio)               | 40            |
-  | Kill a player of another Studio                   | 2             |
+  | Kill a player of another Studio (not the same victim again within 2 min) | 2 |
   | Hold all three Hooks at the end (the "full wall") | 100           |
 
 - **End:** the highest score takes the territory for the week; ties go to the holder. The result is announced on
@@ -112,7 +115,7 @@ Per player, by personal score in any one territory (kills, captures, holds, dama
   kind: faction
   level: 22
   giver: event(e.hanging.withy)
-  requires: level_ge(20) & !house_is(none)
+  requires: level_ge(20) & !level_ge(36) & (house_is(sepia) | house_is(graphite) | house_is(chalk))
   repeat: Weekly
   group: Solo
   stages:
@@ -129,7 +132,7 @@ Per player, by personal score in any one territory (kills, captures, holds, dama
   "schedule": { "weekly": { "day": "sun", "at": 780 } },
   "duration_s": 3600,
   "quest": "p_hanging_withy",
-  "requires": { "level_ge": 20 },
+  "requires": { "all": [{ "level_ge": 20 }, { "not": { "level_ge": 36 } }] },
   "scoring": [
     { "on": "capture", "points": 20 },
     { "on": "defend", "points": 5 },
@@ -138,7 +141,7 @@ Per player, by personal score in any one territory (kills, captures, holds, dama
   ],
   "tiers": [
     { "min": 20, "rewards": [{ "xp_pct": 0.1 }, { "faction_rep": 50 }] },
-    { "min": 120, "rewards": [{ "xp_pct": 0.2 }, { "item": { "base": "hanging_chest" } }] },
+    { "min": 120, "rewards": [{ "xp_pct": 0.2 }, { "item": { "material": "hanging_chest" } }] },
     { "min": 300, "rewards": [{ "xp_pct": 0.3 }, { "roll": { "rarity": "rare" } }] }
   ],
   "pvp": "war",
@@ -163,7 +166,7 @@ player who wins the Hanging at the Hand's Stair finds her name pencilled beside 
   rules: kills of other Studios score merit with streaks, killing the same player again within 2 minutes scores
   nothing (anti-farming), and respawn protection is 5 s at the camp (spec §15.2). Merit buys Triptych gear (less damage
   from players), which also helps in the Hanging.
-- **[The Rub-Out](events.md#the-rub-out)** (four times a day, 30+): the free-for-all on the shrinking slate floor;
+- **[The Rub-Out](events.md#the-rub-out)** (six times a day, every four hours, 30+): the free-for-all on the shrinking slate floor;
   `arena` policy with every player their own team. The only Atelier event that admits red names.
 - **The Critique Hall** (always open, 20+): Solo, Pair and Trio Critiques (arena 1v1, 2v2, 3v3, spec §15.8; gear
   normalised to the bracket). The season ladder's ranks are **Sketch, Study, Drawing, Painting, Masterpiece**; each
@@ -186,17 +189,20 @@ Postmistress **Ada Inkle**'s most valuable post ([the Ink Post](grind.md#ink-pos
 sealed satchel of wax-stamped letters, too valuable for a courier blot, for a town two or three zones away, over at
 least one territory.
 
-- **Take:** at any Ink Post counter, 3 a day, level 30+. Taking it puts the carrier into **Sealed** for the run: a
-  red-wax mark over their head, and **anyone in a combat mode may attack a Sealed carrier lawfully** (as if they were
-  an aggressor, spec §15.3), even if the carrier is in Training. The carrier cannot use waystones or mounts faster
-  than a walk while Sealed (a 25 % slow). That is the consent: the satchel says so on its label ("Registered. Do not
-  carry unless you mean it.").
+- **Take:** at any Ink Post counter, 3 a day, level 30+, **in a combat mode** (not Training: owner answer 4 makes a
+  Peace player untouchable outside war zones, and that holds here too). Switching to Training during the run fails it
+  and returns the satchel to Ada (gap W7). Taking it puts the carrier into **Sealed** for the run: a red-wax mark over
+  their head, and **anyone in a combat mode may attack a Sealed carrier lawfully** (as if they were an aggressor, spec
+  §15.3). The carrier cannot use waystones or mounts faster than a walk while Sealed (a 25 % slow). That is the
+  consent: the satchel says so on its label ("Registered. Do not carry unless you mean it.").
 - **Timer:** 15–25 minutes by distance (`timer_s`); late delivery pays half.
 - **Death:** the satchel drops as **public** loot (the cargo only; the carrier's own items are safe unless they are
   red). Whoever picks it up becomes Sealed in turn and has two choices:
   - deliver it to the addressee: a **finder's fee** (half the reward), and Ada marks them a "good neighbour";
-  - take it to the fence at a [Smudge Camp](#smudge-camps) and open it: **glint and a cargo casket**, and +1 PK point
-    ("Opening the post. Shame on you."). The fence never asks.
+  - take it to the fence at a [Smudge Camp](#smudge-camps) and open it: **glint worth at most 40 % of the delivery
+    pay**, no casket, and +1 PK point ("Opening the post. Shame on you."). The fence pays **nothing** when the opener
+    and the carrier share an account or were in a party in the last 30 minutes, so robbing your own runs never beats
+    delivering them. The fence never asks; the server does.
 - **Reward:** xp_pct 0.04, glint (high: a registered run is the best glint per hour of any repeatable in its band),
   2 Post stamps, and a 10 % chance of a **Wax Seal** (a material for the Ink Post cosmetics).
 
@@ -205,7 +211,7 @@ least one territory.
   kind: cargo
   level: 40 # one row per band: 30, 40, 50, 60, 70, 80, 90
   giver: npc.ada_inkle
-  requires: level_ge(30) & pk_points_le(2)
+  requires: level_ge(30) & pk_points_le(2) # & in a combat mode: gap W7
   repeat: { cooldown: 0 } # 3 a day: a counter (gap G1)
   timer_s: 1200
   stages:
@@ -224,7 +230,7 @@ Each Studio's quartermaster (Bede, Old Lettice, Kit Chalker) sends a **supply ca
 territory's nearest town to its outpost in the territory: ink for Sepia's wall, tracing paper for Graphite's ghost-shops,
 fresh slates for Chalk. A party escorts it.
 
-- **Take:** party of 2–6 of the Studio, 2 a day, the territory's joining level. The cart is an escort NPC on a path
+- **Take:** party of 2–5 of the Studio, 2 a day, the territory's joining level. The cart is an escort NPC on a path
   (`escort`, follow radius 15); players of the other two Studios in a combat mode see it on the minimap and may attack
   it (and its escorts, lawfully, while they are within 20 units of it: they are **Carting**).
 - **Fail:** the cart's hp reaches 0; its load spills as **public** material piles (Soot, Oak Gall, Lampblack by band)
@@ -245,6 +251,8 @@ Graphite's carts carry First-Draft townsfolk's letters home, and its quartermast
 The spec's **vendetta** (§15.1: 30 minutes, 3 a day, level 30+, costs gold, shown to the target). It is filed at the
 **Desk of Grievances** in the Critique Hall, kept by **Clerk Quire**, who reads every grievance aloud.
 
+- **Target:** only a player with PK points ≥ 1 or in a combat mode (the open point of saga deviation 3 is closed
+  this way: a Challenge never reaches a Peace player with a clean name), within 15 levels of the challenger.
 - **Cost:** 50 glint × the challenger's level (a sink). The target gets a red-ink letter on screen ("A Challenge has
   been filed against you by …") and the challenger's position on their map for the 30 minutes; the challenger sees
   the target's zone.
@@ -260,9 +268,9 @@ The spec's **vendetta** (§15.1: 30 minutes, 3 a day, level 30+, costs gold, sho
   timer_s: 1800
   stages:
     - id: file
-      objectives: [Signal challenge_filed] # the vendetta action signals it
+      objectives: [Signal] # the vendetta action runs signal(p.challenge): gap W8
     - id: settle
-      objectives: [KillPlayer challenge_target]
+      objectives: [KillPlayer] # only the vendetta's target counts: gap W8
   rewards: {} # no reward: a grievance is not a job
 ```
 
@@ -353,7 +361,9 @@ a red name can earn while they fade.
 | --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | W1  | Per-Studio event score, territory owner election and tax share in data          | spec §15.7 code; the event row holds the per-player tiers only               |
 | W2  | **Sealed** / **Carting**: a temporary state that makes a player a lawful target | a boon that the PvP check reads (a coded boon flag, like the aggressor flag) |
-| W3  | Public drop of a quest item on death (the satchel, the cart's load)             | `fail_if` + a coded drop rule for items with a `cargo` flag (gap Q6)         |
+| W3  | The cart's load as public material piles (the satchel is covered: P1 `carry` drops cargo on death for anyone) | a coded spill on the escort NPC's death           |
 | W4  | A Red Pencil Notice that files a vendetta at no cost                            | a `start_vendetta(target)` action                                            |
-| W5  | Daily limits by count (3 registered letters, 2 carts, 3 Washes)                 | counters (gap G1)                                                            |
-| W6  | Same-victim anti-farming window in the Triptych                                 | a scoring rule in the battlefield code (gap E7)                              |
+| W5  | Daily limits by count (3 registered letters, 2 carts, 3 Washes)                 | three (two) `repeat: daily` rows chained by `offer_quest`; counters (G1) later |
+| W6  | Same-victim anti-farming window (Triptych and Hanging), Hook capture cooldown  | a scoring rule in the battlefield code (gap E7)                              |
+| W7  | A condition on the player's **PK mode** (cargo needs a combat mode; Peace fails it) | `fail_if` on a coded `boon.sealed` that the mode switch removes            |
+| W8  | **Vendetta** in quests: a `signal` from the vendetta action and `KillPlayer {vendetta_target}` | the vendetta code completes the quest directly                   |

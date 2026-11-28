@@ -565,14 +565,14 @@ lines; no choices).
 
 ```text
 cue.keyhole (voices through a door)
-  CORVIN     — she asks only for the second.
+  CORVIN     — the court asks only for the second. For her. For when she wakes.
   GRISAILLE  (very calm) There are hundreds of them. You can't have any.
-  CORVIN     Then she will come and look for herself.
-  GRISAILLE  She can't hold anything. She can't open a door.
-  CORVIN     She has people for doors now.
+  CORVIN     Then the court will come and look for itself.
+  GRISAILLE  She's asleep, Corvin. She can't hold anything. She can't open a door.
+  CORVIN     Mother Rasp can. She has people for doors now.
 
 d.m2.03 (Corvin, in the great hall, on his way out)
-  start   CORVIN     Ah. The student. (He stops.) She is not looking for you. Please remember that later. It will matter
+  start   CORVIN     Ah. The student. (He stops.) She will not be looking for you. Please remember that later. It will matter
                      to you that she was not looking for you.
     c1 "Who is she?" → who
     c2 "Who is she looking for?" → for

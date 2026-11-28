@@ -102,8 +102,8 @@ a scene: a whole village watching.
 ```
 
 ```text
-d.m3.02 (Reeve Hollis of Fallowgate, by a windmill)
-  start   HOLLIS     Atelier students! Field Term, is it? There's a line past the barley where the drawing stops.
+d.m3.02 (Reeve Wendle of Fallowgate, by a windmill)
+  start   WENDLE     Atelier students! Field Term, is it? There's a line past the barley where the drawing stops.
                      We don't go past it. Can't. Feet won't. Would you?
   back    HOLLIS     (the whole village is on the wall, watching) It drew in. Under you. Like frost on a window. (He laughs,
                      a bit wildly.) My granddad said Wayfarers did that. I thought he was being poetic. He was never
@@ -239,7 +239,8 @@ seed }`. The Memory shows the player's order; a wrong press resets the row with 
 
 ### m3.07 Not Him
 
-Grey figures in the Pressing: the Scrapers, first seen. They have Pip Marrow pinned to a tree. A personal-phase fight;
+Grey figures in the Pressing: the Scrapers, first seen. Until Term 5 they are **Mother Rasp's own band**, lifting
+outlines for a sleeping queen's court; when Ysolde wakes (`m5.11`) they become hers. They have Pip Marrow pinned to a tree. A personal-phase fight;
 Linnet freezes (scripted: her NPC stops fighting for 20 s); the player holds three Scrapers off alone (they are tuned
 to be survivable, not killable: `Survive 30`, then they leave on their own).
 
@@ -440,7 +441,9 @@ door, leave the cup, / Aldo's never coming up."_
 Grandmother Blot, met first as a story fight in a personal phase. Later she is Reedmarsh's scheduled world boss
 ([events.md](events.md#5-world-bosses)). A vast, slow blot that hums lullabies. In the story version she does not fight
 back until the third phase; the player can choose to let her finish the lullaby (a 20 s wait) before striking. Doing
-so changes one line and gives a cosmetic, nothing else.
+so changes one line and gives a cosmetic, nothing else. The boss script tracks it: no damage dealt in her first 20 s
+sets `f.let_blot_finish` and plays `d.m4.03.let`; the cosmetic is the _Reed Lullaby_ emote (`flag` reward in the
+quest's `rewards`, given only with the flag).
 
 ```yaml
 - id: m4.03.grandmother_blot
@@ -458,6 +461,10 @@ so changes one line and gives a cosmetic, nothing else.
 d.m4.03 (cue, as she settles; the hum stops)
   BLOT       (a hundred grandmothers' voices) — and the moon will come and sit on the end of your bed, and you'll be —
   BLOT       (one voice) Who's that? Who's in my reeds? Is that you, love? You've grown.
+
+d.m4.03.let (only if the player waited: f.let_blot_finish)
+  BLOT       — and you'll be asleep before it gets up again. (The hum ends on its own, on a proper last note.)
+  BLOT       (one voice) There. Thank you, love. Nobody lets me get to the end. (She settles lower.) Go on, then.
 ```
 
 ### m4.04 Studio Colours
@@ -527,7 +534,7 @@ at the next low tide. Striders see one more set of footprints ([class-threads.md
 
 At the lowest tide the drowned town surfaces, dripping, drawn in red chalk gone pink with salt. A story instance
 (`dn.brinewick_story`, opens only in the low-tide window, stays open 30 minutes once entered). Its walls tell the
-history in pictures. Six walls, `Interact` each; the last is the lie.
+history in pictures. Four walls, `Interact` each; the last is the lie.
 
 ```yaml
 - id: m4.06.brinewick

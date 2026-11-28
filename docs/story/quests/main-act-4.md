@@ -149,7 +149,7 @@ d.m7.02.corvin (walking; he says this between the milestones, unprompted)
 
 Umber Cross (the safe town of 7a, a First-Draft market town). The town intro: vendors (the brown-ink smith, the
 tonic-seller, a First-Draft cosmetics stall), the waystone, and the side quest hand-offs of
-[side-and-exploration.md](side-and-exploration.md#umberlea). The scene that sells the act: a child, **Tib Ambergate**,
+[side-and-exploration.md](side-and-exploration.md#umberlea). The scene that sells the act: a child, **Nell Ambergate**,
 tries to put her coat on the player because "you look cold, you're all thin at the edges".
 
 ```yaml
@@ -171,16 +171,16 @@ tries to put her coat on the player because "you look cold, you're all thin at t
 warm when they finally return it.
 
 ```text
-d.m7.03.tib (Tib, seven, holding out a brown wool coat)
-  start   TIB        You're all thin at the edges. Are you cold? Mam says thin people are always cold.
+d.m7.03.nell (Nell, seven, holding out a brown wool coat)
+  start   NELL       You're all thin at the edges. Are you cold? Mam says thin people are always cold.
     c1 "I'm not cold. I'm second-draft." → second
     c2 (Take the coat.) → take
-  second  TIB        What's that?
+  second  NELL       What's that?
     c1 "It means somebody drew me later. Over somebody else." → over
-  over    TIB        Oh. (She thinks.) That's all right. My brother got my bed after me. He's nice in it.
+  over    NELL       Oh. (She thinks.) That's all right. My brother got my bed after me. He's nice in it.
           → take
-  take    TIB        It's my coat. You can have a turn. Give it back after. {give_item(it.childs_umber_coat)}
-  return  TIB        (Taking it back.) It went a bit thin where you had it. (Delighted.) Look! It's a bit thin!
+  take    NELL       It's my coat. You can have a turn. Give it back after. {give_item(it.childs_umber_coat)}
+  return  NELL       (Taking it back.) It went a bit thin where you had it. (Delighted.) Look! It's a bit thin!
 
 d.m7.03.marl (Marl, the innkeeper of the Gander and Cross)
   start   MARL       Herald's friend, are you? Then there's a room. It's a faint room, mind. We keep it for faint folk.
@@ -223,10 +223,10 @@ pz.heralds_rolls  kind: order, area: area.umber_cross.corvins_house, elements: s
 
 ```text
 d.m7.04 (Corvin, with the last roll in his lap)
-  start   CORVIN     I never unrolled this one. I wrote it the morning of the scraping. He came to court that morning,
-                     for the first time, and I could not catch him to announce him. He kept walking out of the hall.
+  start   CORVIN     I never unrolled this one. I wrote it the morning of the scraping. He came back to court that morning,
+                     from the edge, and I could not catch him to announce him. He kept walking out of the hall.
     c1 "Aldo." → aldo
-  aldo    CORVIN     You said it the way she does. (He rolls it up again.) He was kind. He was quick. He was the only
+  aldo    CORVIN     You said it the way she does. (He rolls it up again.) He was kind. He was quick. He was the first
                      thing the Hand ever finished, and she loved him more than anything that had hands. Which was
                      everything, you understand. Everything but her.
     c1 "Corvin, what did the Hand do that night?" → night
@@ -647,7 +647,8 @@ d.m7.16 (Pell, on the road, in three parts)
   three   PELL       Your page. The note. "Do not let her see you." I put one in every Wayfarer's stash, the morning
                      they were drawn. He'd leave them on my counter. I never read them. (Beat.) I read them all last
                      week. Every one of them says the same. He wrote that a hundred thousand times and never once
-                     drew a line.
+                     drew a line. (Beat.) I told you it doesn't happen, the morning you came. Something in the stash.
+                     He asked me to say that.
     c1 "Do you forgive him?" → forgive
   forgive PELL       I'm a stash-keeper. I keep. Forgiving's somebody else's drawer. (Then, quieter.) Yes. Probably.
                      Don't tell him yet.
@@ -946,8 +947,8 @@ d.m7.25 (Grisaille, sitting on the edge of the page; Pell a little way back; Lin
                      {give_item(it.original_page)}
           (The page: "Wayfarer, the second. Do not let her see you.")
     c1 "You were warning me about her." → warning
-  warning GRISAILLE  No. I was warning her about you. About what she'd see when she looked at you. Him. A hundred
-                     thousand times, him, walking about, and none of you him.
+  warning GRISAILLE  No. I was keeping you from her. So she'd never look at you and see him. A hundred thousand
+                     times, him, walking about, and none of you him.
           PELL       (From behind.) You could have told me.
           GRISAILLE  I could have told everybody, Pell. That's the whole trouble. I'm a very careful man.
 ```
@@ -974,7 +975,8 @@ Pumice comes grinding, the size of a hill, shaped like a raging hand.
 
 The `Signal` is completed by the end of `cue.aldo` (the cutscene's last frame sends `signal`). The level gate is the
 one hard gate of Term 7: a player who reached the Margin early waits at 69 with Grisaille, who has things to say
-while they wait (three idle lines, a tea cup, a joke about the edge).
+while they wait (three idle lines, a tea cup, a joke about the edge, and Proctor Hask's list: every name a blot has
+spoken since `m1.10`, kept on one long sheet, the player's under-name among them, which he reads without comment).
 
 ```text
 cue.aldo (the Margin, at dusk)
@@ -1150,7 +1152,7 @@ Sum: 0.60 L.
 
 A walk through the changed world (each stop a personal phase: `spawn(…, personal)` of the returned townsfolk):
 Brinewick standing at high tide and low; Tollbridge's two-coloured street, where the Two Keys house has the version
-the player chose; Umber Cross, where Tib's coat fits. Odette's outline holds: she is at her shop, solid at the edges
+the player chose; Umber Cross, where Nell's coat fits. Odette's outline holds: she is at her shop, solid at the edges
 for the first time since Term 4 (in the player's phase; the shared Odette still tracks the server's Spills, because
 the Spills never stop).
 

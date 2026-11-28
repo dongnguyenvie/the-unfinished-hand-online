@@ -118,7 +118,8 @@ d.md2.04.stay (Mistress Pomander, finished, smiling, at her finished tea table)
 ## md3 Capwood: the footprints (84–92)
 
 A forest of caps and gills, Puffcap spore and Ring Hollow mushrooms. The fold is creased deepest here, and in it,
-footprints: a boy's, in long boots, a hundred winters old, walking in circles.
+footprints: a boy's, in long boots, a hundred winters old, walking in circles. They are Aldo's first winter, pacing to
+keep warm before he went on to hold the last corner in Silverbirch (md4); he has not walked here since.
 
 | #   | Id                      | Title                 | Level | Where                 | Objectives (short)                                                                                        | XP    |
 | --- | ----------------------- | --------------------- | ----- | --------------------- | --------------------------------------------------------------------------------------------------------- | ----- |
@@ -129,7 +130,7 @@ footprints: a boy's, in long boots, a hundred winters old, walking in circles.
 | 5   | `md3.05.the_dancers`    | The Dancers           | 90    | Ring Hollow           | the Fairy-Ring Dancers are Tracers who learnt to dance; they want to finish the fold (party `defend`)     | 0.30L |
 | 6   | `md3.06.the_fairy_ring` | The Fairy Ring        | 92    | the Fairy Ring        | `ClearDungeon site.fairy_ring`; the Dancers (four)                                                        | 0.40L |
 
-Strider players walk md3.04 with their class chapter ([class-threads.md](class-threads.md#strider), `c.strider.5`).
+Strider players take their class chapter after md3.04, in the same spiral ([class-threads.md](class-threads.md#strider), `c.strider.5`).
 
 ```text
 d.md3.03 (Proof, sitting on a Puffcap, which is not finished and keeps sagging under him)
@@ -146,10 +147,11 @@ d.md3.03 (Proof, sitting on a Puffcap, which is not finished and keeps sagging u
 ```
 
 ```text
-cue.md3.04 (the centre of the spiral; circles worn into the fold's floor, hundreds deep; a boot-heel print at every
-  turn. In the middle, the circles stop and go on, north, into the dark, in a straight line. Proof kneels and puts
-  his hand in one print.)
-  PROOF      He was keeping warm. (Beat.) He is still keeping warm.
+cue.md3.04 (the centre of the spiral; circles worn into the fold's floor, a boot-heel print at every turn. In the
+  middle, the circles stop and go on, north, into the dark, in a straight line. Proof kneels and puts his hand in one
+  print.)
+  PROOF      He was keeping warm. (Beat.) A hundred winters old, and one winter deep. He walked here one winter, and
+             then he went north and stood still. (He looks along the straight line.) He is still keeping warm.
 ```
 
 ---
@@ -235,8 +237,8 @@ journal page that fills in). His md4 lines quote the md3.03 answer the player ga
 | ----- | ------------------------------------------------------------------- |
 | md1   | "Strawmere: they like it. One field kept on purpose. Find out why." |
 | md2   | "Stillgarden: some woke. Some stayed. Both were asked. Ask more."   |
-| md3   | `{proof_answer}` — "Keep this."                                     |
-| md4   | "Do not deliver." (Then, crossed out and written again:) "Not yet." |
+| md3   | "Capwood: he walked here to keep warm. Keep this."                  |
+| md4   | `{proof_answer}`, then: "Do not deliver." (Then, crossed out and written again:) "Not yet." |
 
 Proof is the setup for the Cyborg class (later, owner answer 1): `f.proof_not_yet` is the flag a Cyborg character's
 **Marginalia** opens from.

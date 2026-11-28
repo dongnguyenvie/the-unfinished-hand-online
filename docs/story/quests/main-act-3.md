@@ -520,9 +520,10 @@ Behind the player's own sketch, on the back, is a second sketch: the under-figur
 Drawn Over?_).
 
 ```text
-cue.linnets_choice (the throne room. Ysolde on the throne, her scribbled hands in her lap. Linnet in front of her.
-Corvin by the door, announcing nobody.)
-  YSOLDE     (not unkindly) Not him. (She looks at Linnet.) But there is somebody under you who would like a turn.
+cue.linnets_choice (the throne room, seen through a gap in the gallery's screen: the player is hidden, and Ysolde
+never sees them. Ysolde on the throne, her scribbled hands in her lap. Linnet in front of her. Corvin by the door,
+announcing nobody, holding up the player's sketch from the gallery.)
+  YSOLDE     (to the sketch, not unkindly) Not him. (She lets Corvin lower it, and looks at Linnet.) But there is somebody under you who would like a turn.
   (Isel's ghost-lines rise out of Linnet and stand beside her, a girl in an umber apron, laughing.)
   ISEL       Can I have a turn? Just a little one?
   YSOLDE     I can lift you off her. Gently. My Scrapers are very gentle when I ask. And she can walk again.
@@ -593,8 +594,9 @@ Unique drop table: **Palette Knife** (dagger, rare unique): "It lifts things. It
 In the player's phase, in the morning, Pell is gone. The stash still works: a note on the counter (_"Back soon. Take
 what's yours."_) and a stand-in clerk in the shared town, so the stash, which is shared and account-wide, is never
 closed to anyone. Its oldest drawer, the one nobody has ever seen open, is open. Inside: a hundred winters of notes on
-every Wayfarer who ever lived, the player's and Dunstan's among them, in the same disguised hand as the page. And in
-the margins, correcting the notes, small, impatient and unmistakable: the handwriting of the "G." from Coldframe, which
+every Wayfarer who ever lived, the player's and Dunstan's among them, in Pell's careful clerk's hand; pinned to each, a
+copy of that Wayfarer's page in the disguised hand. And in the margins, correcting Pell's notes, small, impatient and
+unmistakable: the handwriting of the "G." from Coldframe, which
 the player now recognises as Grisaille's ordinary hand from a hundred classroom boards.
 
 ```text

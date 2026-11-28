@@ -37,7 +37,7 @@ proposed below. No code is ported by this file; the credit is in `THIRD_PARTY_NO
 
 ## The saga in one page
 
-**Logline.** Brushwild is a drawing, and you are one of the last figures its Hand drew, drawn over the bare place
+**Logline.** The world is a drawing, and you are one of the last figures its Hand drew, drawn over the bare place
 where someone was rubbed out. You come to the Atelier, the school where Wayfarers learn to draw on the world itself,
 just as the erased world starts to show through the paper and its queen starts looking for the face she lost.
 
@@ -411,7 +411,8 @@ the Long Road. He folded the corners. Never met until level 99, always present: 
 - **Mother Rasp**, captain of the Scrapers, the Term 6 boss. An Erased woman who gave up hoping to come back and decided
   nobody else should have what she lost. _"I wanted to come back too. Then I wanted nobody to have what I lost. That's
   the whole of it. Don't make it a story."_
-- **The Scrapers.** Ysolde's hunters, made from Erased who gave up hope. Long, thin, grey figures with flat hands like
+- **The Scrapers.** Mother Rasp's band of Erased who gave up hope. While Ysolde sleeps (to Term 5) they lift outlines
+  for her court; when she wakes they are her hunters. Long, thin, grey figures with flat hands like
   palette knives. They lift Wayfarers' outlines to see who is underneath. They are the open-world threat from Term 6.
 - **Sir Brannoc of Brinewick.** A First-Draft Warden, drowned with his town, still guarding a door that is no longer
   there: Ysolde's. The Term 4 boss and the heart of the Warden thread.
@@ -568,7 +569,7 @@ Linnet. Neither of you is pleased.
    (optional, a solo path exists at lower reward).
 5. **Petalwood.** A wood of pressed flowers, flat and bright, where two pages press together. Marrowby's people press
    flowers for luck. The Pressing has an order puzzle (press the flowers in the order the Memory shows).
-6. **Linnet Freezes.** Grey figures in the Pressing: Scrapers, long and thin, with flat hands like palette knives. They
+6. **Linnet Freezes.** Grey figures in the Pressing: Mother Rasp's Scrapers, hunting for a sleeping queen's court, long and thin, with flat hands like palette knives. They
    have Pip Marrow pinned to a tree. You and Linnet fight; Linnet freezes; you hold them off alone until she moves.
 7. **Not Him.** The Scrapers lift a corner of Pip's outline, like lifting a page. Underneath is a First-Draft man,
    bewildered, drawn in umber. The Scrapers look at him, say _"Not him,"_ and let the outline fall. They leave. Pip
@@ -672,8 +673,8 @@ Some are hers.
    of the answers: Sepia (the living keep it; the returned are housed at the Studio's cost), Graphite (both share it;
    the house is drawn with two doors), Chalk (wipe the house and draw a bigger one, which costs you materials). The
    choice changes only that house and its people's lines, never the world: everyone's Tollbridge is the same town.
-3. **Scraper Sweeps.** The Scrapers come out of hiding and hunt Wayfarers across the open world (a world event from
-   this term on).
+3. **Scraper Sweeps.** The Scrapers, Ysolde's now that she is awake, come out of hiding and hunt Wayfarers across the
+   open world (a world event from this term on).
 4. **The Studio Split** (one chain per Studio). Sepia holds the Cinder Wall against the overdraw. Graphite sends you to
    parley with Corvin under a white flag in the Amber. Chalk asks you to help wipe the Overdraw zone clean, sanguine
    and pencil both, and start again, and shows you exactly what that costs: the people in it.
@@ -786,7 +787,7 @@ raid is a personal-phase story with a shared fight.)
 
 **Cliffhanger.** As the Gutter closes, something steps out of the other side of the fold, from the next page: a tall,
 exact figure with a seam down the middle of his face, carrying a rolled sheet under one arm. "Good evening. I am Proof.
-I come from the next page. There, Brushwild is already finished: every road ends, every figure is final, nobody walks
+I come from the next page. There, this world is already finished: every road ends, every figure is final, nobody walks
 off the edge of anything. I was asked to bring you the copy." He unrolls it. It is this world, finished, perfect, and
 still. "So you can stop." _Who asked for it?_
 
@@ -888,10 +889,11 @@ Emberwrights keep the last fires of the First Draft, and heat brings out ghost-l
 ink. They read the buried world best (any class can use a torch, more slowly).
 
 1. **Hidden Ink (10).** Master Brannagh Coale teaches heat-reading on a lemon-juice letter. It's a recipe for scones.
-2. **The Kilns (25, then 45).** Cinderfell's kilns have been burning since the First Draft. An Emberwright can hear
-   which ones are lit from the First Draft and which from the second; the old ones are dying.
-3. **The Cold Stove (45).** The Winter Studio's stove is cold. An Emberwright can relight it, and its warmth makes the
+2. **The Cold Stove (35).** The Winter Studio's stove is cold. An Emberwright can relight it, and its warmth makes the
    unsent letters on the mantel readable: a hundred winters of a father failing to finish his daughter's left hand.
+   (The only chapter 2 that waits past 25: it needs the Winter Studio, `m5.10`.)
+3. **The Kilns (45).** Cinderfell's kilns have been burning since the First Draft. An Emberwright can hear which ones
+   are lit from the First Draft and which from the second; the old ones are dying.
 4. **The Ashen Staff (70).** The unique, "warm to hold, even in the snow", is the Winter Studio's poker, the one the Hand
    used to stir the stove while he worked up the nerve to draw. An Emberwright takes it into the Gutter, and in phase
    three it lights the line Grisaille cannot draw.
@@ -1119,16 +1121,17 @@ How this story maps onto [docs/specs/mmo.md](../specs/mmo.md), and where it need
    differ by up to 10 levels. This follows from (1).
 3. **Peace row in §15.1 contradicts owner answer 4.** §15.1 says Peace players "can still be attacked by Free-kill
    players and vendetta hunters outside safe areas"; answer 4 says Peace players are untouchable outside war zones. The
-   story follows answer 4. Open point for the spec: whether a **Challenge** (vendetta) can reach a Peace target outside
-   war zones. If it cannot, a Challenge is only useful against players in a combat mode; the story works either way.
+   story follows answer 4. A **Challenge** (vendetta) reaches only a target with PK ≥ 1 or in a combat mode, within 15
+   levels ([quests/pk-and-war.md](quests/pk-and-war.md), W8), so it never reaches a Peace player outside war zones.
    The §15.3 "+2 for Free-kill on Peace" rule can then only fire in war zones, where kills give no points, so it is
-   dead.
+   dead; the spec should drop it.
 4. **Event schedules on real time.** _Resolved by P1._ §12.6 had "cron over world time", which drifts against
    players' evenings (a world day is two real hours). P1's closed schedule set (`every`, `daily`, `weekly` in minutes
    after 00:00 UTC; `world_hour` for dawn, dusk and tide; `trigger`) is what [quests/events.md](quests/events.md)
    uses. The calendar is written in UTC; a realm in another time zone shifts `at`.
 5. **Event instances.** Several timed events (the Unfinished Gallery, Spill Square, Rub-Out, the Triptych) are
-   instances that open on a schedule for 1 to 20 (Rub-Out up to 40) players and close at the end. §5.2 has dungeons
+   instances that open on a schedule for 1 to 20 (Rub-Out up to 40; the Triptych up to 25 per Studio, 75 an instance)
+   players and close at the end. §5.2 has dungeons
    (1–5), raids (≥ 6) and arenas. They need an **event** instance kind: created by the schedule, `pve`, `war` or
    `arena` policy per event, entry by ticket item, closed at the end.
 6. **Cargo flag.** The Ink Post's open runs carry cargo that may be robbed. Owner answer 4 forbids attacking Peace
@@ -1144,12 +1147,15 @@ How this story maps onto [docs/specs/mmo.md](../specs/mmo.md), and where it need
     Master at 99.
 11. **Name colours.** §15.3 makes names red at 1–4 and §15.4/§15.6 apply refusals and guards from 3. The story names
     1–2 "a correction in the margin" (red, still served) and 3–4 "corrected" (red, refused), which matches both.
-12. **Per-quest xp cap.** P1's `quest_xp_k` is 0.6; the term bosses (0.5–1.0 L), the Gutter (1.0 L) and the
-    Master's Piece need **1.0** ([quests/README.md](quests/README.md#gaps), Q1). Dailies stay small because
-    the daily budget in [quests/grind.md](quests/grind.md#the-daily-budget-at-a-glance) caps them, not `k`.
+12. **Per-quest xp cap by kind.** P1's single `quest_xp_k` is 0.6; the term bosses (0.5–1.0 L), the Gutter (1.0 L)
+    and the Master's Piece need 1.0, while repeatables must stay far below that. The proposal is
+    `quest_xp_k_by_kind`: `main`, `raid` and `coop` 1.0; `daily`, `weekly`, `bounty` and `event` 0.1
+    ([quests/README.md](quests/README.md#gaps), Q1). Until it lands, a big main reward is split across stages plus a
+    `studied` boon. The daily sums in [quests/grind.md](quests/grind.md#the-daily-budget-at-a-glance) are the design
+    budget; the per-kind cap is the safety net (G4).
 13. **Format gaps.** Everything the story needs that P1 cannot say yet is listed with its workaround, once per file:
-    Q1–Q9 ([quests/README.md](quests/README.md#gaps)), G1–G8 ([grind](quests/grind.md#8-format-gaps-p1--p15p23)),
-    E1–E8 ([events](quests/events.md#6-format-gaps-p1--p23p24)), W1–W6 ([PK and war](quests/pk-and-war.md)),
+    Q1–Q9 ([quests/README.md](quests/README.md#gaps)), G1–G10 ([grind](quests/grind.md#8-format-gaps-p1--p15p23)),
+    E1–E9 ([events](quests/events.md#6-format-gaps-p1--p23p24)), W1–W8 ([PK and war](quests/pk-and-war.md)),
     D1–D5 ([dungeons](quests/dungeons-and-raids.md)), C1–C3 ([class threads](quests/class-threads.md)), X1–X4
     ([side and exploration](quests/side-and-exploration.md)), M1–M3 ([Dog-Ears](quests/dog-ears.md#gaps)). None
     blocks writing the content as JSON; each names the phase (P15, P23, P24) that removes the workaround.

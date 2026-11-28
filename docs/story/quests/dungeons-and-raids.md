@@ -48,7 +48,7 @@ the girl with scribbled hands; the repeatable version (`dn.cellars`) goes deeper
 
 - **Rooms:** the Stair (blots), the Wine Store (bottles that roll), the Mural Room (the mural, `interact` for a
   Memory), the Cistern (the boss).
-- **The Cellar Mother:** a blot made of a hundred small Spills, the one Ysolde's Scrapers left in the foundations.
+- **The Cellar Mother:** a blot made of a hundred small Spills, the one Mother Rasp's Scrapers left in the foundations.
   Phase 1 _splits_ (spawns blots at 75 / 50 %); phase 2 floods the floor (ink pools that slow) and \_shot_s.
 - **Story tie:** the mural has more detail each time a player clears it in a new term (a `flag` per term shows
   another line: the girl holding a cup she can't hold; a man beside her with a brush, his back turned).

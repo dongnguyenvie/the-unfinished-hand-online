@@ -15,8 +15,8 @@ Gutter's personal variants, [main-act-4.md](main-act-4.md#term-8-the-gutter-70-t
 | Chapter | Opens after | Level | Warden                              | Emberwright                              | Strider                                         |
 | ------- | ----------- | ----- | ----------------------------------- | ---------------------------------------- | ----------------------------------------------- |
 | 1       | Term 2      | 10    | `c.warden.1.the_oath`               | `c.emberwright.1.hidden_ink`             | `c.strider.1.the_long_walk`                     |
-| 2       | Term 4      | 25    | `c.warden.2.sir_brannoc`            | `c.emberwright.2.the_kilns`              | `c.strider.2.aldos_road`                        |
-| 3       | Term 6      | 45    | `c.warden.3.the_bridge`             | `c.emberwright.3.the_cold_stove`         | `c.strider.3.pip`                               |
+| 2       | Term 4      | 25    | `c.warden.2.sir_brannoc`            | `c.emberwright.2.the_cold_stove` (35)    | `c.strider.2.aldos_road`                        |
+| 3       | Term 6      | 45    | `c.warden.3.the_bridge`             | `c.emberwright.3.the_kilns`              | `c.strider.3.pip`                               |
 | 4       | Term 7      | 70    | `c.warden.4.hearthkeepers_ward` ★   | `c.emberwright.4.the_ashen_staff` ★      | `c.strider.4.the_margin`                        |
 | 5       | Dog-Ears    | D3–D4 | `c.warden.5.the_last_door` (D4, 99) | `c.emberwright.5.the_old_fires` (D4, 97) | `c.strider.5.boots_of_the_long_road` (D3, 88) ★ |
 
@@ -91,13 +91,13 @@ Hearthmere's hearth.
 | Id                                | Level | Steps                                                                                                                                                                                                   | Reward                                                                                                  |
 | --------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `c.emberwright.1.hidden_ink`      | 10    | Coale's lemon-juice letter (`interact` with a held flame); it is a recipe for scones; bake them (`deliver` to Marl)                                                                                     | 0.3L, _Scorch-Marked Gloves_ cosmetic                                                                   |
-| `c.emberwright.2.the_kilns`       | 25    | Cinderfell road: listen to five kilns (`interact` ×5, `discover`); two are First-Draft and dying; at 38+ the Kiln Vaults coal feeds the oldest                                                          | 0.4L, recipe _Kiln-Fired Ink_ (a Re-ink material)                                                       |
-| `c.emberwright.3.the_cold_stove`  | 45    | the Winter Studio's stove: relight it (a run of the Winter Studio with the Firing's coal); read the unsent letters (one per week after)                                                                 | 0.4L, the letters (a journal set)                                                                       |
+| `c.emberwright.2.the_cold_stove`  | 35    | after `m5.10`: the Winter Studio's stove: relight it (a run of the Winter Studio, carrying a coal from Hearthmere's hearth); read the unsent letters (one per week after)                                | 0.4L, the letters (a journal set)                                                                       |
+| `c.emberwright.3.the_kilns`       | 45    | Kilnside (`m6.06`): listen to five kilns (`interact` ×5, `discover`); two are First-Draft and dying; coal from the Kiln Vaults' Firing feeds the oldest                                                 | 0.4L, recipe _Kiln-Fired Ink_ (a Re-ink material)                                                       |
 | `c.emberwright.4.the_ashen_staff` | 70    | take the Winter Studio's poker; carry it into the Gutter, where in phase three it lights the line Grisaille cannot draw                                                                                 | 0.5L, ★ **Ashen Staff** (`unique.ashenstaff`)                                                           |
 | `c.emberwright.5.the_old_fires`   | 97    | in Silverbirch, after `md4.04.aldo`: the candle stub Aldo drew to keep warm in the fold; carry it lit across the Last Fold (`carry`, it goes out if the player sprints) and relight Hearthmere's hearth | 0.6L, title _Hearth-Lighter_, the hearth's flame turns First-Draft red for the server for a day (`cue`) |
 
 ```text
-d.c.emberwright.3 (the Winter Studio, the stove lit; letters on the mantel warm into readability one by one)
+d.c.emberwright.2 (the Winter Studio, the stove lit; letters on the mantel warm into readability one by one)
   start   LETTER     Y. — Today I tried the left hand again. The thumb was right. The rest was not. I took it out. — G.
     c1 (Read the next.) → next
   next    LETTER     Y. — Today I did not try. I sat by this stove and was warm, and I hated that I was warm. — G.
@@ -106,7 +106,7 @@ d.c.emberwright.3 (the Winter Studio, the stove lit; letters on the mantel warm 
                      came in from the cold for you. Good. Good. — G.
 ```
 
-`c.emberwright.3` unlocks the weekly letter: after it, each Winter Studio clear by an Emberwright shows one more letter
+`c.emberwright.2` unlocks the weekly letter: after it, each Winter Studio clear by an Emberwright shows one more letter
 (52 letters, one year; text keys `dlg.winter_letters.<n>`).
 
 ---

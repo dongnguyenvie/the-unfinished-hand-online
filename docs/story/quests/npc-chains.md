@@ -109,7 +109,7 @@ d.n.odette.06 (Odette, in her shop after closing; she has a cup she is not drink
   start   ODETTE     Sit down, love. No, there. Where I can see you. (A pause.) You've been to Umber Cross. They
                      remembered me. Of course they did. I made their cough drops for thirty years.
     c1 "You're Erased." → erased
-    c2 "Who redrew you?" → who [if flag(f.margin_stance_seen) | quest_state(m7.04.the_heralds_rolls, done)]
+    c2 "Who redrew you?" → who [if quest_state(m6.09.atelier_at_night, done)]
   erased  ODETTE     I was. Then I begged. (She looks at the cup.) He's a soft man, the Hand. Soft men do terrible
                      things to stop feeling soft. But he did this one kind thing, and he did it for me.
     → who

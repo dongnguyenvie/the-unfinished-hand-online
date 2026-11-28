@@ -8,8 +8,13 @@ loop around them is [grind.md](grind.md); PK rules in events are in [pk-and-war.
 
 **Times.** P1 schedules are minutes after 00:00 UTC, real time (`every`, `daily`, `weekly`, `world_hour`, `trigger`).
 There is one region at launch (owner answer 6); the tables give UTC and, as the example prime time, UTC+7. A realm in
-another region shifts every time by its offset. The daily reset is **20:00 UTC** (03:00 UTC+7), the weekly reset
-Monday 20:00 UTC.
+another region shifts every time by its offset. The daily reset is P1's: **00:00 UTC** (07:00 UTC+7, after the night's last
+events), the weekly reset Monday 00:00 UTC (`Repeat::Daily`, `Repeat::Weekly`).
+
+**Xp.** Every event tier below pays `xp_pct` from the band's row and counts in the band's daily repeatable sum
+([grind.md](grind.md#1-the-pace-it-aims-for)): an event is a better way to spend the day's budget, not an extra one. A
+player's first two ticketed runs a day pay tier xp; later runs pay the tier's items and glint only, so buying
+tickets is not buying levels.
 
 **Entry rule pattern** (every ticketed event): the event's quest has `requires: all[level band, item_count_ge(ticket, 1),
 not red name]`, and its first stage's `on_enter` takes the ticket. The gate opens 5 minutes before the start
@@ -125,7 +130,7 @@ After Act IV, Varnam says "Ah, you. He _did_ finish one, in the end. Her hands. 
     "all": [
       { "level_ge": 45 },
       { "not": { "level_ge": 60 } },
-      { "item_count_ge": { "item": { "base": "gallery_pass_iii" }, "count": 1 } },
+      { "item_count_ge": { "item": { "material": "gallery_pass_iii" }, "count": 1 } },
       { "pk_points_le": 0 }
     ]
   },
@@ -206,12 +211,13 @@ Each Studio has a camp at the back of its panel (respawn, safe), and the centre 
 
 | Bracket           | Levels | Entry                                                                                        | Instance size       |
 | ----------------- | ------ | -------------------------------------------------------------------------------------------- | ------------------- |
-| Novice Triptych   | 40–59  | a Studio member; a **Triptych Writ** (one free a day from the Studio master, more for glint) | up to 40 per Studio |
-| Fellow Triptych   | 60–79  | the same                                                                                     | up to 40 per Studio |
-| Laureate Triptych | 80–99  | the same; Fellow rep or higher                                                               | up to 40 per Studio |
+| Novice Triptych   | 40–59  | a Studio member; a **Triptych Writ** (one free a day from the Studio master, more for glint) | up to 25 per Studio |
+| Fellow Triptych   | 60–79  | the same                                                                                     | up to 25 per Studio |
+| Laureate Triptych | 80–99  | the same; Fellow rep or higher                                                               | up to 25 per Studio |
 
 **Schedule:** 06:00, 12:00 and 14:00 UTC, 45 minutes (10 minutes of sign-up at the Studio master before each); the
-**Grand Triptych** on Sunday at 14:30 UTC, 60 minutes, merit doubled.
+**Grand Triptych** on Sunday at 14:30 UTC, 60 minutes, merit doubled; it replaces Sunday's 14:00 run. An instance
+holds at most 75 (spec §0: soft cap 80 per channel); more players open more instances.
 
 **Scoring** (Studio score and personal **merit**):
 
@@ -224,11 +230,11 @@ Each Studio has a camp at the back of its panel (respawn, safe), and the centre 
 | Heal or shield a Studio-mate                                                                              | —             | 1 per 1 % of their hp, capped                                |
 
 **Balance.** A Studio with fewer players in the instance gets **Underdrawn** (a stacking buff, +5 % damage and
-healing per 10 % of headcount behind the largest Studio, up to +25 %), and sign-up stops a Studio at 40 or at the
-smallest Studio + 15, whichever is lower, with a queue for the next instance.
+healing per 10 % of headcount behind the largest Studio, up to +25 %), and sign-up stops a Studio at 25 or at the
+smallest Studio + 10, whichever is lower, with a queue for the next instance.
 
-**Rewards:** the winning Studio's players: Studio rep, xp*pct 0.30 (outside the daily cap: it is an event tier); the
-second: 0.20; the third: 0.15. Personal merit buys **Triptych gear** at the Studio vendor (PvP sets with a Triptych
+**Rewards:** the winning Studio's players: Studio rep, xp_pct 0.10 at 45–70 (the band's row; inside the daily sum);
+the second: 0.07; the third: 0.05. Writs past the first of the day pay merit and rep, not xp. Personal merit buys **Triptych gear** at the Studio vendor (PvP sets with a Triptych
 affix: less damage taken from players) and counts toward weekly ranks with titles (\_Underpainter*, _Glazer_, _Master
 of the Panel_, a cape for the week's top 10 per Studio).
 
@@ -255,7 +261,9 @@ they shine on the minimap.
 | 3, the sides       | 06:00, 18:00 | 45–70  | the Gilt Retainer (Old Court)  |
 | The Dog-Ears       | 09:00, 21:00 | 70–99  | the Gilt Scarecrow (Strawmere) |
 
-- **Entry:** none; any player in the ring. Kill credit goes to the top-damage party (spec §12 kill credit).
+- **Entry:** none; any player in the ring. Kill credit is shared by every party with ≥ 10 % of the damage (spec §8.4
+  threat credit), and a gilt monster more than 10 levels below the killer drops no casket, so a 99 gains nothing in
+  ring 1.
 - **Rewards:** each gilt monster drops a **Gilt casket** ([grind.md](grind.md#6-caskets)); a gilt elite drops three
   and a rare roll. Gilt monsters are where Gallery Pass and Square Ticket parts mostly come from.
 - **Story tie:** Ormolu herself walks the ring during the event and can be talked to; she gilds the player's weapon
@@ -272,8 +280,9 @@ From Term 7b on, every six hours (03:20, 09:20, 15:20, 21:20 UTC), Ysolde's slee
 march on Ruddock in three columns (`ow:0:3` → `ow:1:3`). 25 minutes. Players hold three bridges (defend), kill the
 column captains (each a named knight), and the last column's **Knight-Marshal** at the Ruddock gate.
 
-- **Levels:** 51–58 (others may come; rewards scale to 58). **Entry:** open world.
-- **Rewards:** tiers by score (kills, defend, damage to captains): xp_pct 0.10/0.20/0.30, Studio rep, a rare roll at
+- **Levels:** 51–58 (others may come; above 68 the tiers pay nothing). **Entry:** open world.
+- **Rewards:** tiers by score (kills, defend, damage to captains): a fixed `xp` of 0.05/0.08/0.12 L at level 58 (not
+  `xp_pct`, which would scale with a higher player's level), Studio rep, a rare roll at
   the top tier; the Knight-Marshal drops a **Muster Banner** (a material for Triptych gear) for every player with ≥ 1 %
   damage.
 - **Fail:** if a column reaches Ruddock, the Studio camps are sacked for an hour (vendors leave; the waystone stays).
@@ -352,8 +361,8 @@ Studio defends (the one event where the Studios' banners fly together), on three
 the **Overdrawn Colossus** at the main gate.
 
 - **Levels:** 40+ (scaled to 45–70 for rewards; Dog-Ears players get Dog-Ears materials). **Entry:** open world.
-- **Rewards:** tiers by score: xp_pct 0.20/0.35/0.50, a rare roll, a legendary roll at the top tier (10 %), Studio
-  rep for all three Studios.
+- **Rewards:** tiers by score: xp_pct 0.10/0.15/0.20 (a weekly; inside the band's sum), a rare roll, a legendary
+  roll at the top tier (10 %, G9), Studio rep for all three Studios.
 - **Memory:** if the wall falls (`success_flag` not set), Kilnside is scorched for the week (a look; its smith charges
   more) and a weekly "Rebuild the Wall" quest opens for all. **Story tie:** Master Gall, in person, on the main gate;
   her line when it holds: "There. That's what a wall is for." **PK tie:** `pve` during the event (no Studio fights on
@@ -387,7 +396,7 @@ for real with everyone.
 | **The Footprint**              | Ring Hollow (Capwood)       | 92    | 14:00                                                    | `md3.*`            | normal (territory) | legendary 12 %; Inkbound piece (tier III+) 3 %                     |
 | **The Crease**                 | the Last Fold (Silverbirch) | 99    | 14:00; and Sun 15:30 (the week's "Great Crease", hp × 3) | `md4.*`            | normal (territory) | legendary 15 %; Inkbound 5 %; the season's world-boss cosmetic 1 % |
 
-- **Entry:** open world. Contribution ≥ 1 %. Kill credit for the zone's "first kill of the day" is recorded on the
+- **Entry:** open world, inside the boss's level window (level − 5 to level + 10). Contribution ≥ 1 %. Kill credit for the zone's "first kill of the day" is recorded on the
   Long Wall in Hearthmere (the top party's names, `memory: true`).
 - **Tier scaling:** in world tier III and IV the same bosses drop tier loot (spec §14.1) and their hp scales with the
   number of qualifying players (up to 60).
@@ -401,10 +410,10 @@ for real with everyone.
   "id": "old_hog",
   "zone": "hoarwood",
   "area": "the_rooting_wallow",
-  "schedule": { "every": { "minutes": 840, "offset": 120 } },
+  "schedule": { "daily": { "at": 120 } },
   "duration_s": 1800,
   "quest": "old_hog",
-  "requires": { "level_ge": 28 },
+  "requires": { "all": [{ "level_ge": 28 }, { "not": { "level_ge": 44 } }] },
   "scoring": [
     { "on": "damage", "points": 0.01 },
     { "on": "heal", "points": 0.01 }
@@ -415,7 +424,10 @@ for real with everyone.
 }
 ```
 
-(The schedule `every 840, offset 120` gives 02:00 and 16:00. The "1 % of hp" contribution floor and once-a-day personal
+(Two rows, `old_hog_a` at 120 and `old_hog_b` at 960 (`daily`), give 02:00 and 16:00; `every` only fits intervals
+that divide the day. The band ceiling (33 + 10) keeps a 99 from taking the kill before the band qualifies. Every world
+boss has the same rule: its level − 5 to its level + 10. P1's sample `the_inkwell` row (`every 240`) is a format test;
+the story's Inkwell is two `daily` rows at 04:00 and 18:00. The "1 % of hp" contribution floor and once-a-day personal
 loot are spec §14.4 rules in the sim, not event fields; `tiers.min` stands in for the floor in P1: format gap E5.)
 
 ---
@@ -432,3 +444,4 @@ loot are spec §14.4 rules in the sim, not event fields; `tiers.min` stands in f
 | E6  | **Multi-zone events** (the Gilding covers a ring; Sweeps pick a zone)                         | one event row per zone with the same schedule (generated rows)                   | `EventDef.zones: [..]` or `zone_pick: {pool, by: hour}`                                   |
 | E7  | **A Studio battlefield**: per-Studio scores, caps, Underdrawn buff, merit currency            | the event's `scoring` per player only                                            | `EventDef.sides: house` with per-side score, caps and a balance boon (P28)                |
 | E8  | A **pre-phase gate** that opens 5 minutes before the start                                    | a schedule 5 minutes earlier and a first stage that waits                        | `EventDef.gate_s`                                                                         |
+| E9  | A **chance** on an event reward (a 10 % legendary roll, a casket's Gold Leaf)                | the same as [grind.md](grind.md#8-format-gaps-p1--p15p23) G9: a `roll` on a drop table | `Reward::Chance` (G9)                                                                     |

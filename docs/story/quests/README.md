@@ -68,7 +68,7 @@ A YAML shorthand that maps field by field to `QuestDef` (spec §12.1). Short for
 - `mode` defaults to `All`; `next` defaults to the following stage, and the last stage to `Done`.
 - Conditions are written as spec calls: `level_ge(5) & quest_state(m1.02, done)`; `|` is `Any`, `!` is `Not`.
 - `xp` is written in **L**: a fraction of `xp_to_next` at the quest's level (`0.25L` is a quarter of a level). The
-  content generator turns it into a fixed number from `xp_scale.json`. Glint is a fixed number.
+  content generator turns it into a fixed number from `progression.json` (or keeps it as `xp_pct`). Glint is a fixed number.
 
 ```yaml
 - id: m1.02.swept_step
@@ -104,8 +104,8 @@ d.m1.02 (Grisaille, at the swept step)
 The shared frame of [premises.md](../premises.md#progression-and-economy-the-shared-frame) and spec §13.1–13.2: training spots and repeatables
 give most xp; **the main chain of a term gives about a third of the term's levels**. So, for a term from level a to b,
 the term's main quests sum to about `(b − a) / 3` L, spread with small quests at 0.05–0.2 L and the term boss at
-0.5–1.0 L. The validator's per-quest cap (spec §12.7, `xp ≤ k × xp_to_next`) is proposed at **k = 1.0**, with the
-capstone and the Master's Piece as the only quests at the cap.
+0.5–1.0 L. The validator's per-quest cap (spec §12.7, `xp ≤ k × xp_to_next`) is proposed at **k = 1.0 for main and raid
+quests and 0.1 for repeatables** (below), with the capstone and the Master's Piece as the only quests at 1.0.
 
 | Content                 | Typical xp per completion | Note                                                               |
 | ----------------------- | ------------------------- | ------------------------------------------------------------------ |
@@ -113,8 +113,8 @@ capstone and the Master's Piece as the only quests at the cap.
 | Side quest              | 0.05–0.15 L               | About 30 % of a term's side content is optional and skippable      |
 | NPC or class chain step | 0.1–0.3 L                 | Plus a title, cosmetic or unique at the end                        |
 | Bounty                  | 0.04–0.1 L                | Bram's board, three slots a day ([grind.md](grind.md#brams-board)) |
-| Daily                   | 0.03–0.3 L                | Daily repeatable quest xp capped at 1.5 L ([grind.md](grind.md))   |
-| Scheduled event         | 0.1–0.5 L                 | By score tier; outside the daily cap ([events.md](events.md))      |
+| Daily                   | 0.03–0.3 L                | Repeatable xp per day falls with the band ([grind.md](grind.md))   |
+| Scheduled event         | 0.05–0.3 L                | By score tier; inside the band's daily sum ([events.md](events.md)) |
 
 Rewards also carry glint, items (rarity named, rolled at the band's item level), materials and Studio rep. Quest
 rewards are bound (spec §13.3). Items named "rolled" are personal loot rolls at the quest's band.
@@ -143,9 +143,9 @@ mechanically; nothing below needs a design decision except the gaps at the end.
 | `rewards: { xp: 0.15L, glint: 20, items: [...] }`                                                                                  | a list: `[{"xp": N}, {"gold": 20}, {"item": {...}}]`. **L → N** is `round(L · xp_to_next(level))` from `progression.json` at the quest's `level`; or keep L as `{"xp_pct": 0.15}`. Glint is P1's `gold`.                                                                                                                                                                         |
 | "rolled rare", `rolled(rare, weapon)`                                                                                              | `{"roll": {"rarity": "rare", "slot": "weapon"}}`                                                                                                                                                                                                                                                                                                                                 |
 | `title t.x`, `rep(sepia, 50)`, `boon(x)`                                                                                           | `{"title": "x"}`, `{"faction_rep": {...}}`, `{"boon": "x"}`                                                                                                                                                                                                                                                                                                                      |
-| A ticket or key (`Gallery Pass`, `Sitting Slip`, Folio Key)                                                                        | `requires: {"all": [..., {"item_count_ge": {"item": {"base": "gallery_pass_iii"}, "count": 1}}]}` and the first stage's `on_enter: [{"take_item": ...}]`                                                                                                                                                                                                                         |
+| A ticket or key (`Gallery Pass`, `Sitting Slip`, Folio Key)                                                                        | a **material** (P1 keeps tickets as materials, like `critique_notice` and `torn_folio`; an item `base` needs a gear slot): `requires: {"all": [..., {"item_count_ge": {"item": {"material": "gallery_pass_iii"}, "count": 1}}]}` and the first stage's `on_enter: [{"take_item": ...}]`                                                                                                                                                                                                                         |
 | Studio-branched quests ("three versions", e.g. `m7.10.red_chalk`)                                                                  | three rows `m7_10_red_chalk_sepia` / `_graphite` / `_chalk`, each with `requires … {"house_is": "sepia"}`; the next quest requires any of the three (`any` of `quest_state`)                                                                                                                                                                                                     |
-| `by_choice` stages                                                                                                                 | `next: {"by_choice": [{"choice": "spare", "stage": "…"}]}`, the dialogue choice runs `{"choose": "spare"}`                                                                                                                                                                                                                                                                       |
+| `by_choice` stages                                                                                                                 | `next: {"by_choice": [{"choice": "spare", "stage": "…"}]}`, the dialogue choice runs `{"choose": {"quest": "…", "choice": 0}}` (`choice` is the branch's index, a u8; the draft's name is a comment)                                                                                                                                                                                                                                                                       |
 | Conditional dialogue lines `[if …]` at the start                                                                                   | dialogue `entries: [{"if": cond, "node": "…"}]`, the unconditional entry last                                                                                                                                                                                                                                                                                                    |
 | Choices with rewards `{give_item …}`                                                                                               | the choice's `actions`, with a `show_if` the server can check (the compiler requires it: usually `not flag` of a flag the same actions set)                                                                                                                                                                                                                                      |
 | `play_cue(cue.x)`, `spawn(grp.x, personal)`                                                                                        | `{"play_cue": "x"}`, `{"spawn": {"group": "x", "at": {...}, "visibility": "personal"}}`                                                                                                                                                                                                                                                                                          |
@@ -156,9 +156,11 @@ mechanically; nothing below needs a design decision except the gaps at the end.
 Every flag, cue, title, chapter, spawn group, area and NPC a quest names also needs its row (`flags.json`, `cues.json`,
 `titles.json`, …) and its `name` text key; the compiler names each missing one.
 
-**Per-quest xp cap.** P1's `quest_xp_k` is 0.6. Term bosses at 0.5–1.0 L, the Gutter (1.0 L) and the Master's Piece
-need **1.0**: either raise `quest_xp_k` to 1.0 in `progression.json` (proposed; dailies stay small because the daily
-cap is separate), or split those rewards (xp plus a `{"boon": "studied"}` rested-xp boon).
+**Per-quest xp cap.** P1's `quest_xp_k` is one number, 0.6. Term bosses at 0.5–1.0 L, the Gutter (1.0 L) and the
+Master's Piece need **1.0**, but raising the single `k` to 1.0 would also let any daily pay a whole level, and the
+daily cap (G4) does not exist yet. So the proposal is **a cap per kind**: `quest_xp_k` stays the default and
+`progression.json` gains `quest_xp_k_by_kind` (`main`, `raid`, `coop` story runs: 1.0; `daily`, `weekly`, `bounty`,
+`event`: 0.1). Until then, split the big rewards (0.6 L of xp plus a `{"boon": "studied"}` rested-xp boon).
 
 ### One block converted
 
@@ -219,12 +221,12 @@ Gaps P1 cannot express yet, with the workaround used in the drafts. Grind gaps G
 
 | #   | Gap                                                                         | Workaround                                                           |
 | --- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Q1  | Per-quest xp cap 0.6 L (`quest_xp_k`) below the term bosses                 | raise to 1.0 (above)                                                 |
+| Q1  | Per-quest xp cap 0.6 L (`quest_xp_k`) below the term bosses                 | a cap per kind (above); until then split the reward                  |
 | Q2  | Story instances (a dungeon copy for one party, the Gutter's phases)         | a `teleport` into the dungeon and `clear_dungeon`; phases as stages  |
 | Q3  | Object kinds the story needs: book, bell, easel, painting, rope, bed, grave | the nearest kind (`stone`, `lamp`, `chest`, `board`) at a named area |
 | Q4  | Bounty templates fetch, ask, find, pay, courier                             | hand-written `daily` quests in a pool                                |
 | Q5  | An hp floor in a duel (Linnet on the stair, 1 %) and phase-aware boss AI    | a coded boss behaviour; the quest only signals                       |
-| Q6  | Cargo state on a player (a carried letter or crate that drops on death)     | `carry` with an area, `fail_if` on death                             |
+| Q6  | A carrier who counts as hostile to every combat-mode player (cargo)         | P1 `carry` already drops the cargo on death for anyone; the hostility is W2 |
 | Q7  | Realm memory beyond a flag (the Long Wall's names, the Register's ink)      | `success_flag` and `memory: true`                                    |
 | Q8  | Personal cosmetics as rewards (emotes, dyes, mount ribbons)                 | an `item` base of a cosmetic slot                                    |
 | Q9  | Objective tracker text per stage                                            | the client derives it from the objective; a `stage.<id>` key later   |
