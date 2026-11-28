@@ -26,6 +26,8 @@ reference file to its copy.
 | `apps/web/src/features/world/demo-game.ts` (a stand-in)            | `src/game/systems/{player,ai,spawner}.ts`                 |
 | `apps/rust-api/crates/sim/content/src/{combat,items,events}.rs`    | the data shapes of `src/game/content/*.ts`, `bounties.ts` |
 | `content/*.json` sample rows (numbers and names, MMO P1)           | `src/game/content/*.ts`, `src/game/systems/bounties.ts`   |
+| `apps/rust-api/crates/sim/rng/src/hash.rs`                         | `src/core/rng.js` (`hashInt`, `hash01`, `mulberry32`)     |
+| `apps/rust-api/crates/sim/world/src/zone/terrain/*.rs`             | `src/world/*.js`, `src/core/{math,rng}.js`                |
 
 ```text
 MIT License

@@ -11,6 +11,7 @@ mod hash;
 mod state;
 mod systems;
 mod world;
+pub mod zone;
 
 pub use arena::{ARENA_HALF, ArenaMap, PILLAR_COUNT, SPAWN_COUNT, WALL_COUNT};
 pub use config::{TUNING, Tuning, WorldConfig, WorldError};
