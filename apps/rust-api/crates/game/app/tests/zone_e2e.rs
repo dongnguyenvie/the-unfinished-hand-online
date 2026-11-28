@@ -212,6 +212,7 @@ impl RoomDirectory for ZoneDirectory {
                 channel: 1,
                 kind: 0,
                 world_seed: WORLD_SEED,
+                key_affixes: Vec::new(),
             }),
         }))
     }

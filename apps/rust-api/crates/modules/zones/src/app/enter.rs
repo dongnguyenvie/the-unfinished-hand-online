@@ -78,17 +78,20 @@ impl UseCases {
             ch.state.zone_key.clone_from(&zone_key);
             ch.entry = entry;
         }
-        self.ticket_into(user, &ch, &zone_key, None, region).await
+        self.ticket_into(user, &ch, &zone_key, None, &[], region)
+            .await
     }
 
     /// Writes the record the node loads and places the character in `zone_key` (owned by
-    /// `owner` for a dungeon or raid), then mints the ticket.
+    /// `owner` for a dungeon or raid, opened with the key of `key_affixes`), then mints the
+    /// ticket.
     pub(crate) async fn ticket_into(
         &self,
         user: Uuid,
         ch: &CharacterDto,
         zone_key: &str,
         owner: Option<Uuid>,
+        key_affixes: &[String],
         region: &str,
     ) -> Result<Entered, AppError> {
         let id = Uuid::parse_str(&ch.character_id).map_err(|_| ZonesError::NotFound)?;
@@ -108,6 +111,7 @@ impl UseCases {
             owner,
             realm: ch.realm,
             tier: tier_of(ch.state.world_tier),
+            key_affixes,
         };
         let row = self.place(cid, &target, region).await?;
         let now = self.clock.now();

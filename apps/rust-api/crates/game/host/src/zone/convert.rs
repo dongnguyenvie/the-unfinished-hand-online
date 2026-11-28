@@ -852,6 +852,8 @@ pub(crate) fn save_of(
     let mut state = base.state.clone();
     state.flags = super::quests::flag_bytes(&rec.quests, db);
     state.pk_points = rec.quests.pk_points;
+    // The statue changes the tier just before the transfer's handoff save (§14.1).
+    state.world_tier = rec.quests.world_tier.max(1);
     state.pk_mode = rec.pk.restore.mode;
     state.pk_decay_s = rec.pk.restore.decay_s;
     let sh = &rec.sheet;

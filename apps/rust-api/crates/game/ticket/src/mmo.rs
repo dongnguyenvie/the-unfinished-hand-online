@@ -554,6 +554,15 @@ pub struct StockDto {
     pub sold: Vec<u8>,
 }
 
+/// One stack of equal dungeon keys (§14.2): the dungeon theme it opens and its affixes
+/// (`content/keys.json` keys).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyDto {
+    pub theme: u8,
+    pub affixes: Vec<String>,
+    pub count: u8,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DungeonDto {
     pub key: String,
@@ -586,6 +595,12 @@ pub struct JourneyDto {
     pub counters: BTreeMap<String, (u16, u32)>,
     /// Earned title keys (P23).
     pub titles: Vec<String>,
+    /// The dungeon keys held (P24).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<KeyDto>,
+    /// World bosses that paid out: `content/bosses.json` key -> the UTC day (P24, §14.4).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub boss_claims: BTreeMap<String, u32>,
     /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
     #[serde(default)]
     pub codex: Vec<String>,
@@ -842,7 +857,8 @@ pub struct CharacterDto {
 }
 
 /// A parsed zone key (§5.1): `ow:<zx>:<zz>`, a dungeon `dg:<zx>:<zz>:<site>:<theme>`, a raid
-/// `rd:<zx>:<zz>:<site>:<theme>`, or an instanced event `ev:<zx>:<zz>:<event>:<bucket>:<theme>:<cap>`.
+/// `rd:<zx>:<zz>:<site>:<theme>`, an instanced event `ev:<zx>:<zz>:<event>:<bucket>:<theme>:<cap>`,
+/// or a boss lair `lr:<zx>:<zz>:<boss>:<nonce>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoneKey {
     Overworld {
@@ -869,6 +885,14 @@ pub enum ZoneKey {
     /// An arena match (P28, §15.8): `ar:<players per side>`.
     Arena {
         team_size: u8,
+    },
+    /// A boss lair (P24, mmo.md §14.4) summoned from the town of `(zx, zz)`: `boss` is a
+    /// `content/bosses.json` row and `nonce` tells one summon from the next.
+    Lair {
+        zx: i32,
+        zz: i32,
+        boss: u16,
+        nonce: u32,
     },
 }
 
@@ -904,6 +928,12 @@ impl ZoneKey {
                 theme: it.next()?.parse().ok()?,
                 raid: tag == "rd",
             },
+            "lr" => Self::Lair {
+                zx,
+                zz,
+                boss: it.next()?.parse().ok()?,
+                nonce: it.next()?.parse().ok()?,
+            },
             "ev" => {
                 let event = it.next()?.parse().ok()?;
                 let bucket = it.next()?.parse().ok()?;
@@ -926,8 +956,8 @@ impl ZoneKey {
         it.next().is_none().then_some(k)
     }
 
-    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 7 event (5 and 6
-    /// are rift and boss lair).
+    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 6 boss lair,
+    /// 7 event (5 is rift).
     pub const fn kind(self) -> u8 {
         match self {
             Self::Overworld { .. } => 0,
@@ -936,6 +966,7 @@ impl ZoneKey {
             Self::Event { .. } => 7,
             Self::Jail => 4,
             Self::Arena { .. } => 3,
+            Self::Lair { .. } => 6,
         }
     }
 
@@ -944,7 +975,8 @@ impl ZoneKey {
         match self {
             Self::Overworld { zx, zz }
             | Self::Dungeon { zx, zz, .. }
-            | Self::Event { zx, zz, .. } => (zx, zz),
+            | Self::Event { zx, zz, .. }
+            | Self::Lair { zx, zz, .. } => (zx, zz),
             Self::Jail | Self::Arena { .. } => (0, 0),
         }
     }
@@ -978,6 +1010,20 @@ impl ZoneKey {
             }
             Self::Jail => (world_seed as u32 ^ JAIL_SEED) as i32 & i32::MAX,
             Self::Arena { .. } => (world_seed as u32 ^ ARENA_SEED) as i32 & i32::MAX,
+            Self::Lair {
+                zx,
+                zz,
+                boss,
+                nonce,
+            } => {
+                let h = (world_seed as u32)
+                    .wrapping_mul(0x9E37_79B1)
+                    .wrapping_add((zx as u32).wrapping_mul(0x85EB_CA77))
+                    .wrapping_add((zz as u32).wrapping_mul(0xC2B2_AE3D))
+                    .wrapping_add((boss as u32).wrapping_mul(0x27D4_EB2F))
+                    .wrapping_add(nonce);
+                (h ^ (h >> 15)) as i32 & i32::MAX
+            }
         }
     }
 }
@@ -1006,6 +1052,12 @@ impl std::fmt::Display for ZoneKey {
             } => write!(f, "ev:{zx}:{zz}:{event}:{bucket}:{theme}:{max_players}"),
             Self::Arena { team_size } => write!(f, "ar:{team_size}"),
             Self::Jail => f.write_str("jail"),
+            Self::Lair {
+                zx,
+                zz,
+                boss,
+                nonce,
+            } => write!(f, "lr:{zx}:{zz}:{boss}:{nonce}"),
         }
     }
 }
@@ -1041,7 +1093,7 @@ pub struct TransferDto {
     pub from_zone: String,
     /// The target zone key (§5.1).
     pub zone_key: String,
-    /// `zone_instances.kind` of the target: 0 overworld, 1 dungeon, 2 raid.
+    /// `zone_instances.kind` of the target ([`ZoneKey::kind`]).
     pub kind: u8,
     pub entry: ZoneEntryDto,
     /// The target's minimum level (§13.9); the API checks it again.
@@ -1052,6 +1104,10 @@ pub struct TransferDto {
     /// The drain: never place on this instance (§7.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip_instance: Option<String>,
+    /// The affixes of the dungeon key this door spent (`content/keys.json` keys, §14.2).
+    /// Empty: no key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub key_affixes: Vec<String>,
 }
 
 /// A full save of one character (§4.4): job [`SAVE_JOB`] and the handoff record. Applied only
@@ -1141,6 +1197,7 @@ mod tests {
             "rd:0:0:3:1",
             "ev:0:0:2:30000:0:10",
             "jail",
+            "lr:0:0:2:30000",
         ] {
             assert_eq!(ZoneKey::parse(k).map(|z| z.to_string()).as_deref(), Some(k));
         }
@@ -1151,6 +1208,7 @@ mod tests {
             Some(7)
         );
         assert_eq!(ZoneKey::parse("jail").map(ZoneKey::kind), Some(4));
+        assert_eq!(ZoneKey::parse("lr:0:0:2:30000").map(ZoneKey::kind), Some(6));
         assert_eq!(zone_state_key(1, "ow:0:0"), "mmo:zone:1:ow:0:0:state");
         for k in [
             "ow:1",

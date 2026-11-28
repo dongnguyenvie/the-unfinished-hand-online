@@ -106,7 +106,7 @@ pub fn online_world(mode: u16) -> Option<rb_sim_world::WorldConfig> {
 }
 
 /// The zone world of a zone game mode (mmo.md §6.1): every zone mode is state sync at 20 Hz.
-/// `seed`, `world_seed` and the world tier (difficulty) come from the instance; `None` for a
+/// `seed`, `world_seed` and the world tier come from the instance; `None` for a
 /// mode that is not a zone mode (those have an [`online_world`]).
 /// Mode ids: 5 `zone` (overworld channel, 120 players), 6 `dungeon` (5), 7 `raid` (20, also boss
 /// lairs), 8–10 `arena1`..`arena3` (1v1 to 3v3, §15.8), 11 `rift` (5).

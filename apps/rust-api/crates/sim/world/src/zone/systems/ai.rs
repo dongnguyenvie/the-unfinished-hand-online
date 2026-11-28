@@ -126,6 +126,40 @@ pub(crate) fn active_phase<'a>(
     }
 }
 
+/// The extra boss phase of the instance's world tier, once monster `m` is in it.
+pub(crate) fn tier_phase_def(w: &ZoneWorld, m: usize) -> Option<&'static BossPhaseDef> {
+    if !w.monsters.ai[m].tier_phase {
+        return None;
+    }
+    w.endgame.tier.and_then(|t| t.boss_phase.as_ref())
+}
+
+/// The extra phase a world tier gives every boss (§14.1: tier IV), besides the boss's own.
+fn tier_phase(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
+    if !w.monsters.info[m].boss() || w.monsters.ai[m].tier_phase {
+        return;
+    }
+    let Some(ph) = w.endgame.tier.and_then(|t| t.boss_phase.as_ref()) else {
+        return;
+    };
+    let l = w.monsters.life[m];
+    if l.hp > l.max_hp * ph.hp_pct {
+        return;
+    }
+    w.monsters.ai[m].tier_phase = true;
+    let p = w.monsters.pos[m];
+    w.events
+        .push(ZoneEvent::new(ZoneEventKind::Enraged, m as u16, NONE).at(p.x, p.z));
+    spawner::summon_around(w, m, u32::from(ph.summon_count));
+    if ph.hazard_r > 0.0 && ph.hazard_s > 0.0 {
+        let element = ph
+            .hazard_element
+            .or(def.special.element)
+            .unwrap_or(Element::Poison);
+        specials::cloud(w, m, p.x, p.z, ph.hazard_r, ph.hazard_s, 0.5, 0.45, element);
+    }
+}
+
 #[inline]
 fn active_special<'a>(w: &ZoneWorld, m: usize, def: &'a MonsterDef) -> &'a SpecialDef {
     active_phase(w, m, def)
@@ -235,6 +269,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
     let info = w.monsters.info[m];
     affixes(w, m);
     boss_phases(w, m, def);
+    tier_phase(w, m, def);
 
     let held = status::stopped(&w.monsters.statuses[m], &w.keys) || w.monsters.ai[m].stun > 0.0;
     {
@@ -259,8 +294,12 @@ fn step(w: &mut ZoneWorld, m: usize) {
                 }
         })
     };
-    let speed =
-        def.speed * info.speed_mul * status::speed_mul(&w.monsters.statuses[m], &w.keys) * phase2;
+    let tier_speed = tier_phase_def(w, m).map_or(1.0, |p| p.speed_mul);
+    let speed = def.speed
+        * info.speed_mul
+        * status::speed_mul(&w.monsters.statuses[m], &w.keys)
+        * phase2
+        * tier_speed;
     let leash = w.cfg.leash();
 
     let mut dx = 0.0;
@@ -406,6 +445,7 @@ fn step(w: &mut ZoneWorld, m: usize) {
                         ai.phase = 0;
                         ai.phase_t = 0.0;
                     }
+                    ai.tier_phase = false;
                 } else {
                     dx = hx / d * speed * dt;
                     dz = hz / d * speed * dt;

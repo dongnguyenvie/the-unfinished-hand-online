@@ -351,7 +351,9 @@ fn fill(w: &mut ZoneWorld, def: &SpotDef, x: f32, z: f32, r: f32, room: u16) -> 
         && in_band(
             roll,
             rules.champion_chance,
-            rules.elite_chance + rules.elite_night_bonus * stakes::night(w),
+            rules.elite_chance
+                + rules.elite_night_bonus * stakes::night(w)
+                + spawner::tier_elite_chance(w),
         );
     let elites = if champion {
         usize::from(rules.champion_size).min(size)

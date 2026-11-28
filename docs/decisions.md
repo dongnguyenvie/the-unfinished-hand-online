@@ -16,6 +16,37 @@
 - **`users_auth_flows` reads rows with sqlx**, not the `psql` program.
 - **Ring 1 needs level 10** (P18), so the gate test's character has it.
 
+## MMO phase P24: world tiers, dungeon keys, world bosses, boss lairs
+
+What was built and what is left is [mmo.md §14.7](specs/mmo.md); these are the reasons.
+
+- **A tier is a property of the instance, never of a monster or a player.** `ZoneConfig.world_tier` replaces the
+  difficulty that the host derived from the tier. Rooms run the reference's Normal difficulty and `tiers.json`
+  multiplies it, so II is the spec's +20 % and not the reference Veteran's ×1.6. The old mapping and mmo.md's "Story ≈ I …
+  Nightmare ≈ III" sentence disagreed with the table; the table won. The reference's per-difficulty magic find and shorter
+  Nightmare telegraphs are gone with it: the tier's rarity weights do the loot's job.
+- **Loot rules are code, tier numbers are content.** The rarity, quality and XP rules per tier already existed in
+  `rpg::items::WorldTier` (P3) with parity tests, so `tiers.json` does not repeat them.
+- **III needs the capstone's flag.** The story's Gutter sets `chapter_5` one term after `chapter_4`, and mmo.md §13.9
+  and §14.1 put tier III after the capstone. `chapters.json` (P18) also names `chapter_5` as the 70–99 chapter's done
+  flag; nothing sets either flag yet, so P24 leaves it for the capstone's quests.
+- **The statue is a transfer, not a switch.** The save carries the tier and placement reads it, so a tier change uses
+  the handoff path that gates use and needs no new API call.
+- **A spent key picks its instance by exact affixes.** Without that, a keyed door could drop a party into an unkeyed
+  channel of the same site and waste the key. A member who walks in without a key takes the row's affixes from the
+  spec, so the room is the same whoever causes it to be built.
+- **The lair key carries a nonce** (the summon's second): a second summon never lands in the first fight's room.
+- **Keys name a theme.** A site-bound key would be useless outside one overworld zone and needs a site picker the
+  client does not have.
+- **World boss loot is damage and a saved daily claim,** not the 12 s kill credit; the claim is per UTC day, as daily
+  resets are.
+- **The boss warning stays in the zone.** `mmo:world` carries raw chat lines, and sending prose through it would
+  hard-code English. A server-wide notice needs a typed message there and a client that renders quest notes; the web
+  client renders none today. The text (`boss.<id>.warn`) is in content.
+- **Content format 11, zone wire …0007, quest codes 23 and 24.** P28 and P29 landed first and took format 10, wire
+  …0006 and quest codes 21 and 22. `ZONE_RULES_VERSION` stays: avatar prediction did not change, and the
+  fingerprint already moves with the wire constant and the content hash.
+
 ## MMO phase P31: anti-cheat and ops
 
 Numbers and routes are in mmo.md §16 ("As built (P31)").
@@ -57,6 +88,7 @@ Numbers and routes are in mmo.md §16 ("As built (P31)").
   tests wait for what they assert instead of sleeping a fixed time.
   The allocation test required equal counts for its short and long runs; under load either run could make 2 more
   one-off blocks (144 bytes), so it now allows a difference of 4 blocks.
+
 
 ## MMO phase P28: house wars and territory, house cup, arena
 

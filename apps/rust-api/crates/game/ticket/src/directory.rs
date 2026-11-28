@@ -58,6 +58,9 @@ pub struct ZoneSpecDto {
     pub kind: u8,
     /// The terrain seed (`MMO_WORLD_SEED`, §5.1); the same for every zone.
     pub world_seed: i32,
+    /// The instance's dungeon key affixes (`zone_instances.key_affixes`, §14.2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub key_affixes: Vec<String>,
 }
 
 /// `game:zone:<instance_id>`: a zone room's load, written by the node every [`HEARTBEAT_S`]

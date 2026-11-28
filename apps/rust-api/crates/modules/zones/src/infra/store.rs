@@ -15,7 +15,16 @@ fn state_scope(zone_key: &str, realm: u16) -> String {
 /// Stateless: the connection comes in as a [`Conn`].
 pub struct PgInstances;
 
-type Row = (Uuid, i16, i16, String, String, i64, DateTime<Utc>);
+type Row = (
+    Uuid,
+    i16,
+    i16,
+    String,
+    String,
+    i64,
+    DateTime<Utc>,
+    Option<Vec<String>>,
+);
 
 #[async_trait]
 impl InstanceStore for PgInstances {
@@ -29,8 +38,8 @@ impl InstanceStore for PgInstances {
     ) -> Result<Vec<InstanceRow>, DbError> {
         let mut g = conn.acquire().await?;
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, channel, kind, server_id, server_url, seed, created_at FROM zone_instances \
-             WHERE status = 0 AND zone_key = $1 AND realm = $2 AND tier = $3 \
+            "SELECT id, channel, kind, server_id, server_url, seed, created_at, key_affixes \
+             FROM zone_instances WHERE status = 0 AND zone_key = $1 AND realm = $2 AND tier = $3 \
              AND owner_party IS NOT DISTINCT FROM $4 ORDER BY channel LIMIT 64",
         )
         .bind(zone_key)
@@ -43,7 +52,7 @@ impl InstanceStore for PgInstances {
         Ok(rows
             .into_iter()
             .map(
-                |(id, channel, kind, server_id, server_url, seed, created_at)| InstanceRow {
+                |(id, channel, kind, server_id, server_url, seed, created_at, keys)| InstanceRow {
                     id,
                     channel: channel.max(0) as u16,
                     kind: kind.clamp(0, 255) as u8,
@@ -51,6 +60,7 @@ impl InstanceStore for PgInstances {
                     server_url,
                     seed: seed.max(0) as u64,
                     created_at,
+                    key_affixes: keys.unwrap_or_default(),
                 },
             )
             .collect())
@@ -60,8 +70,8 @@ impl InstanceStore for PgInstances {
         let mut g = conn.acquire().await?;
         sqlx::query(
             "INSERT INTO zone_instances (id, zone_key, realm, tier, channel, kind, server_id, \
-             server_url, seed, owner_party, status) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0)",
+             server_url, seed, owner_party, key_affixes, status) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0)",
         )
         .bind(i.id)
         .bind(i.zone_key)
@@ -73,6 +83,7 @@ impl InstanceStore for PgInstances {
         .bind(i.server_url)
         .bind(i.seed as i64)
         .bind(i.owner)
+        .bind((!i.key_affixes.is_empty()).then(|| i.key_affixes.to_vec()))
         .execute(&mut *g)
         .await
         .map_err(DbError::from_sqlx)?;

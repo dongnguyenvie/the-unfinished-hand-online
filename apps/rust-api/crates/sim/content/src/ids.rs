@@ -54,13 +54,16 @@ pub enum Kind {
     MasteryNode,
     Counter,
     Spot,
+    WorldTier,
+    KeyAffix,
+    Boss,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
     Local,
 }
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 41] = [
+    pub const TABLES: [Kind; 44] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -102,6 +105,9 @@ impl Kind {
         Kind::MasteryNode,
         Kind::Counter,
         Kind::Spot,
+        Kind::WorldTier,
+        Kind::KeyAffix,
+        Kind::Boss,
     ];
 
     /// snake_case name: error messages, the text-key prefix and the generated TS table name.
@@ -148,6 +154,9 @@ impl Kind {
             Kind::MasteryNode => "mastery_node",
             Kind::Counter => "counter",
             Kind::Spot => "spot",
+            Kind::WorldTier => "world_tier",
+            Kind::KeyAffix => "key_affix",
+            Kind::Boss => "boss",
             Kind::Local => "local",
         }
     }
@@ -261,6 +270,9 @@ content_id!(LookId(u16) = Kind::Look);
 content_id!(SiteKindId(u16) = Kind::SiteKind);
 content_id!(ZoneId(u16) = Kind::Zone);
 content_id!(SpotId(u16) = Kind::Spot);
+content_id!(WorldTierId(u16) = Kind::WorldTier);
+content_id!(KeyAffixId(u16) = Kind::KeyAffix);
+content_id!(BossId(u16) = Kind::Boss);
 content_id!(AreaId(u16) = Kind::Area);
 content_id!(NpcId(u16) = Kind::Npc);
 content_id!(SpawnGroupId(u16) = Kind::SpawnGroup);

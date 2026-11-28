@@ -303,7 +303,7 @@ fn soft_cap_for(zone_key: &str, capacity: u32) -> u32 {
         Some(ZoneKey::Event { max_players, .. }) => {
             u32::from(max_players).clamp(1, capacity.max(1))
         }
-        Some(ZoneKey::Dungeon { .. }) => capacity.max(1),
+        Some(ZoneKey::Dungeon { .. } | ZoneKey::Lair { .. }) => capacity.max(1),
         _ => soft_cap(capacity),
     }
 }
