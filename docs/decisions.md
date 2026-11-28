@@ -79,9 +79,11 @@ What was built is [variety.md](content/variety.md) (Tamer); these are the reason
 
 - **`gm/level` and `gm/zone` edit the saved character, offline only.** `gm/teleport` can reach a live room over
   pub/sub, but a level or a zone change of a live avatar would need new room commands and a hand-off of the avatar's
-  zone. Writing the fenced save (next `save_seq` of the lease epoch, under the row lock, audited in the same
-  transaction) needs none of that and cannot race a node save. The cost: the GM kicks the character first (409
-  `CHARACTER_ONLINE` otherwise). Zone is limited to overworld keys, so `enter_target` takes the saved position. `x` and `z` are world metres (a zone is 1024 m wide, centred on `zone * 1024`) and default to the zone centre, which can lie
+  zone. Writing the saved row (read and written under its lock, audited in the same transaction) needs none of
+  that. It takes no `save_seq` (T1 fix): a node clears presence before the leave save is even queued, so an edit
+  counted as the next save made that save stale and lost its progress and once-only rows. Now a save still on its way
+  applies after the edit and wins. The cost: the GM kicks the character first (409 `CHARACTER_ONLINE` otherwise) and,
+  in that short window, may have to edit again. Zone is limited to overworld keys, so `enter_target` takes the saved position. `x` and `z` are world metres (a zone is 1024 m wide, centred on `zone * 1024`) and default to the zone centre, which can lie
   inside a prop; the room join snaps the saved spot to the nearest free walkable point (`walkable_near`, 32 m).
 - **Click-to-move is client-side.** The server answers `MoveTo` with `Unsupported` by design (movement is the input
   stick, which is rate-checked and predicted). The client now steers the stick at the clicked point and stops on

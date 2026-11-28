@@ -1,6 +1,7 @@
 //! The whole zone sim under the allocation counter (mmo.md §19 T1, server.md §7): town
 //! services, open-world fights, PvP, a house war, world bosses and lairs, a keyed tier IV
-//! dungeon, a rift, an arena match and an event instance. Every measured tick allocates
+//! dungeon, a rift, an arena match, an event instance and the Tamer's companions against
+//! every monster of the content. Every measured tick allocates
 //! nothing, and each scenario checks that the systems it is there for did their work: a tick
 //! that allocates nothing because nothing happened proves nothing.
 //!
@@ -28,6 +29,7 @@ use crate::zone::systems::crafting::CraftOp;
 use crate::zone::systems::endgame::EndgameOp;
 use crate::zone::systems::mail::{self, OP_MAIL_ARRIVED, OP_MAIL_TAKE};
 use crate::zone::systems::progression::{self, skill_points};
+use crate::zone::systems::pets::PetOrder;
 use crate::zone::systems::pvp::{self, PkMode, PvpOp, PvpRestore, VENDETTA_GOLD, duel_code};
 use crate::zone::systems::quests::{Ev, QuestEvent, QuestLog, QuestOp, quest_code};
 use crate::zone::systems::rift::{OPEN_KEYSTONE, RiftPhase};
@@ -1621,4 +1623,279 @@ fn an_event_instance_run_does_not_allocate() {
     step(&mut m, &mut w, 20 * 5);
     assert!(m.seen.quest[quest_code::DONE as usize], "delivered");
     m.saw(&[ZoneEventKind::Quest, ZoneEventKind::MonsterSpawned]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Companions (the Tamer) against every monster, in player fights, and across leave and rejoin
+
+/// The Tamer's bar: lash first, then its companions and their orders.
+const TAMER_BAR: [&str; BAR_SIZE] = [
+    "lash",
+    "sketch_mastiff",
+    "sketch_finch",
+    "sic",
+    "heel",
+    "redraw",
+];
+
+/// A Tamer with every skill learned and a second companion slot.
+fn tamer(level: u8) -> CharacterSheet {
+    let mut s = caster("tamer", level);
+    let tree = build_tree(db(), s.class_id);
+    assert!(s.tree.set_by_key(db(), &tree, "full_page", 1));
+    s.bar = TAMER_BAR.map(|k| {
+        let i = db().skills.find(k).expect(k);
+        Some(rb_sim_content::ids::SkillId(i as u16))
+    });
+    s
+}
+
+/// A Tamer's command for `beat`: sketches, orders, redraw and lashes in turn.
+fn tamer_command(
+    beat: usize,
+    target: Option<crate::zone::MonsterRef>,
+    point: Option<(f32, f32)>,
+) -> ZoneCommandKind {
+    let cast = |slot| {
+        ZoneCommandKind::Cast(CastRequest {
+            slot,
+            target,
+            point,
+        })
+    };
+    match beat % 90 {
+        0 => cast(1),
+        10 => cast(2),
+        30 => cast(3),
+        50 => ZoneCommandKind::Pet(PetOrder::from_u8((beat / 90 % 3) as u8).expect("order")),
+        60 => cast(5),
+        75 => cast(4),
+        n if n % 10 == 5 => cast(0),
+        _ => ZoneCommandKind::Target {
+            target,
+            pursue: true,
+        },
+    }
+}
+
+/// Every monster of the content, five at a time at boss rank, against two Tamers and a
+/// warden: each special (the bestiary's and the bosses') runs under the counter with
+/// companions in its way, and so does every death.
+#[test]
+fn every_monster_against_companions_does_not_allocate() {
+    let count = db().monsters.len();
+    let mut unused: Vec<&str> = Vec::new();
+    let (mut summoned, mut pet_hurt, mut pet_fell, mut died) = (0, 0, 0, 0);
+    for first in (0..count).step_by(5) {
+        let mut w = ZoneWorld::new(quiet(first as u64 + 1), db(), EAST.clone()).expect("zone");
+        w.set_clock(NOON_MS);
+        let home = open_ground(w.terrain(), ZONE_SIZE as f32, 0.0);
+        let party: [u16; 3] = [
+            join(&mut w, &tamer(60), home),
+            join(&mut w, &tamer(30), (home.0 + 1.0, home.1)),
+            join(&mut w, &caster("warden", 60), (home.0 - 1.0, home.1)),
+        ];
+        for (k, &a) in party.iter().enumerate() {
+            w.set_party(a, 1);
+            edit(&mut w, a, |s| s.mastery_level = k as u16);
+        }
+        let batch = first..(first + 5).min(count);
+        for (k, def) in batch.clone().enumerate() {
+            let (s, c) = rb_sim_math::sin_cos(k as f32 * 1.25);
+            w.spawn_monster(
+                MonsterId(def as u16),
+                MonsterRank::Boss,
+                30,
+                home.0 + c * 6.0,
+                home.1 + s * 6.0,
+            );
+        }
+        let mut m = Meter::new("bestiary against companions");
+        let mut specials = [false; 5];
+        let mut cmds = [ZoneCommand {
+            avatar: 0,
+            kind: ZoneCommandKind::Stop,
+        }; 3];
+        for tick in 0..20 * 45_u32 {
+            // The party steps away now and then: charges, shots and burrows want room.
+            if tick % 70 == 0 {
+                let off = if tick % 140 == 0 { 0.0 } else { 7.0 };
+                for (k, &a) in party.iter().enumerate() {
+                    stand(&mut w, a, (home.0 + off + k as f32 - 1.0, home.1));
+                }
+            }
+            for (k, (c, &a)) in cmds.iter_mut().zip(&party).enumerate() {
+                heal(&mut w, a);
+                w.set_vitals(a, w.avatars.life[usize::from(a)].hp, 1.0e9);
+                let t = nearest(&w, a, 60.0);
+                let at = t.and_then(|t| w.monster_ref(t as u16));
+                let point = t.map(|t| (w.monsters.pos[t].x, w.monsters.pos[t].z));
+                let beat = tick as usize + k * 31;
+                c.avatar = a;
+                c.kind = if k < 2 {
+                    tamer_command(beat, at, point)
+                } else if beat % 25 == 0 {
+                    ZoneCommandKind::Cast(CastRequest {
+                        slot: (beat / 25) as u8 % BAR_SIZE as u8,
+                        target: at,
+                        point,
+                    })
+                } else {
+                    ZoneCommandKind::Target {
+                        target: at,
+                        pursue: true,
+                    }
+                };
+            }
+            // Alive and healthy, then alive and badly hurt (thresholds), then dying.
+            for i in 0..w.monsters.used.len() {
+                if !w.monsters.used[i] || w.monsters.life[i].dead {
+                    continue;
+                }
+                let life = &mut w.monsters.life[i];
+                if tick < 20 * 20 {
+                    life.hp = life.max_hp;
+                } else if tick < 20 * 35 {
+                    life.hp = life.max_hp * 0.3;
+                }
+            }
+            if tick >= 20 * 35
+                && tick % 40 == 0
+                && let Some(t) = nearest(&w, party[0], 60.0)
+            {
+                weaken(&mut w, t);
+            }
+            m.tick(&mut w, &cmds);
+            for e in w.events() {
+                if e.kind == ZoneEventKind::Special {
+                    let def = w.monsters.info[usize::from(e.actor)].def.index();
+                    if batch.contains(&def) {
+                        specials[def - first] = true;
+                    }
+                }
+            }
+            m.call("the companions' save", || {
+                std::hint::black_box((w.pet_save(party[0]), w.pet_save(party[1])));
+            });
+        }
+        for def in batch {
+            let row = db().monsters.get(def).expect("monster");
+            if !specials[def - first] {
+                unused.push(&row.key);
+            }
+        }
+        summoned += m.events(ZoneEventKind::PetSummoned);
+        pet_hurt += m.events(ZoneEventKind::PetHurt);
+        pet_fell += m.events(ZoneEventKind::PetFell);
+        died += m.events(ZoneEventKind::MonsterDied);
+    }
+    assert!(
+        unused.is_empty(),
+        "of {count} monsters, these never used their special: {unused:?}"
+    );
+    assert!(
+        summoned > 0 && pet_hurt > 0 && pet_fell > 0 && died > 0,
+        "{summoned} {pet_hurt} {pet_fell} {died}"
+    );
+}
+
+/// Two Tamers and an Emberwright at free kill, companions in the way of the others' skills;
+/// one owner falls, one leaves, and the leaver's companions come back with the next join.
+#[test]
+fn companions_in_player_fights_and_across_a_rejoin_do_not_allocate() {
+    let mut w = ZoneWorld::new(quiet(11), db(), EAST.clone()).expect("zone");
+    w.set_clock(NOON_MS);
+    let (x, z) = open_ground(w.terrain(), ZONE_SIZE as f32, 0.0);
+    let sheets = [tamer(60), tamer(60)];
+    let mut ids = [0_u16; 2];
+    for (i, id) in ids.iter_mut().enumerate() {
+        *id = join(&mut w, &sheets[i], (x + i as f32 * 3.0, z));
+        w.set_pvp(*id, &pvp_restore(*id, PkMode::FreeKill));
+        give_gold(&mut w, *id, VENDETTA_GOLD * 2);
+    }
+    let [a, b] = ids;
+    let burner = join(&mut w, &caster("emberwright", 60), (x + 1.5, z + 3.0));
+    w.set_pvp(burner, &pvp_restore(burner, PkMode::FreeKill));
+    let mut m = Meter::new("companions in player fights");
+    m.run(&mut w, 20 * 12);
+    let mut cmds = [ZoneCommand {
+        avatar: 0,
+        kind: ZoneCommandKind::Stop,
+    }; 3];
+    let mut pet_hit_by_player = false;
+    for tick in 0..20 * 60_u32 {
+        for (k, (c, &me)) in cmds.iter_mut().zip(&ids).enumerate() {
+            heal(&mut w, me);
+            w.set_vitals(me, w.avatars.life[usize::from(me)].hp, 1.0e9);
+            let foe = usize::from(ids[1 - k]);
+            // Skills at the other's first companion, else at the other player.
+            let at = w
+                .pets()
+                .list
+                .iter()
+                .find(|p| p.live() && usize::from(p.owner) == foe)
+                .map_or((w.avatars.mv[foe].x, w.avatars.mv[foe].z), |p| (p.x, p.z));
+            c.avatar = me;
+            c.kind = tamer_command(tick as usize + k * 31, None, Some(at));
+        }
+        heal(&mut w, burner);
+        w.set_vitals(burner, w.avatars.life[usize::from(burner)].hp, 1.0e9);
+        let pet = w
+            .pets()
+            .list
+            .iter()
+            .find(|p| p.live())
+            .map(|p| (p.x, p.z));
+        cmds[2] = ZoneCommand {
+            avatar: burner,
+            kind: ZoneCommandKind::Cast(CastRequest {
+                slot: (tick / 25) as u8 % BAR_SIZE as u8,
+                target: None,
+                point: pet,
+            }),
+        };
+        m.tick(&mut w, &cmds);
+        pet_hit_by_player |= w
+            .events()
+            .iter()
+            .any(|e| e.kind == ZoneEventKind::PetHurt && e.flags & event_flags::FROM_AVATAR != 0);
+        // Land direct blows too, so each side's companions have someone to answer.
+        if tick % 100 == 50 {
+            m.call("a blow between players", || land_hit(&mut w, a, b, 20.0));
+            m.seen.record(&w);
+        }
+    }
+    assert!(pet_hit_by_player, "a player's skill hurt a companion");
+
+    // An owner falls with its companions out.
+    w.avatars.life[usize::from(b)].hp = 2.0;
+    m.call("a lethal blow", || land_hit(&mut w, a, b, 1.0e7));
+    m.seen.record(&w);
+    m.run(&mut w, 20 * 15);
+    heal(&mut w, b);
+
+    // The other leaves and joins again with what its save kept.
+    for t in 0..20 * 5_usize {
+        m.send(&mut w, a, tamer_command(t, None, None));
+    }
+    let mut save = w.pet_save(a);
+    m.call("the leaver's save", || save = w.pet_save(a));
+    assert!(save.roster.iter().any(Option::is_some), "companions kept");
+    m.call("a leave with companions out", || w.leave(a));
+    m.run(&mut w, 40);
+    let back = join(&mut w, &sheets[0], (x, z));
+    m.call("restoring the companions", || w.set_pets(back, &save));
+    m.run(&mut w, 20 * 10);
+    assert!(
+        w.pets()
+            .list
+            .iter()
+            .any(|p| p.live() && p.owner == back),
+        "the companions came back"
+    );
+    m.saw(&[
+        ZoneEventKind::PetSummoned,
+        ZoneEventKind::PetHurt,
+        ZoneEventKind::AvatarDied,
+    ]);
 }

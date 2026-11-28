@@ -1900,9 +1900,11 @@ ilvl}], reason}`, `POST /{id}/gm/teleport {x, z, reason}`, `POST /{id}/gm/kick {
 character (409 `CHARACTER_OFFLINE`), moves it inside its current zone (the sim finds open ground) over pub/sub
 `mmo:gm:<character_id>`, and is delivered at most once. Kick closes the session with the `Banned` kick reason and
 does not block re-entry. Level and zone (added after the playtest, `docs/playtest/README.md`) edit the *saved*
-character, so they need one no node holds (409 `CHARACTER_ONLINE`: kick it first). They write as the next save of the
-lease epoch under the row lock, with the audit row (`character.gm_level`, `character.gm_zone`, before and after) in
-the same transaction, and the character loads them on its next entry. Level 1 to 99 resets xp to 0 and sets the stat
+character, so they need one no node holds (409 `CHARACTER_ONLINE`: kick it first). They read and write the row under
+its lock and take **no save seq**: presence goes offline before the queue has applied the leave save, so such a save
+may still be on its way, and then it applies after the edit and wins (the admin edits again). The audit row
+(`character.gm_level`, `character.gm_zone`, before and after) commits in the same transaction, and the character loads
+the change on its next entry. Level 1 to 99 resets xp to 0 and sets the stat
 points the level allows (a raise adds 5 per level, a lower resets attributes); zone takes an overworld key `ow:<zx>:<zz>`
 and `x`, `z` world metres inside that zone (zones are 1024 m wide, centred on `zone * 1024`; default the centre, outside is
 422; the join lands on the nearest free walkable point); a dungeon or rift key is refused. Mute is the social sanction (`/admin/social/sanctions`), whose create and lift are now

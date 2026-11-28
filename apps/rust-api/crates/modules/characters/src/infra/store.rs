@@ -534,7 +534,7 @@ impl CharacterStore for PgStore {
         tx: &mut Tx<'_>,
         id: Uuid,
         epoch: u64,
-        seq: u64,
+        seq: Option<u64>,
         s: &CharacterStateDto,
     ) -> Result<bool, DbError> {
         let r = sqlx::query(
@@ -544,12 +544,14 @@ impl CharacterStore for PgStore {
              rested_xp = $16, bar = $17, materials = $18, potions = $19, potion_tier = $20, \
              journey = $21, flags = $22, tally = $23, faction = $24, pk_mode = $25, \
              pk_points = $26, pk_decay_s = $27, zone_key = $28, pos_x = $29, pos_z = $30, \
-             hp = $31, resource = $32, played_s = $33, rest = $34, save_seq = $3, updated_at = now() \
-             WHERE id = $1 AND lease_epoch = $2 AND save_seq < $3 AND deleted_at IS NULL",
+             hp = $31, resource = $32, played_s = $33, rest = $34, \
+             save_seq = COALESCE($3, save_seq), updated_at = now() \
+             WHERE id = $1 AND lease_epoch = $2 AND ($3::bigint IS NULL OR save_seq < $3) \
+             AND deleted_at IS NULL",
         )
         .bind(id)
         .bind(i64_of(epoch))
-        .bind(i64_of(seq))
+        .bind(seq.map(i64_of))
         .bind(s.level as i16)
         .bind(i64_of(s.xp))
         .bind(i64_of(s.gold))

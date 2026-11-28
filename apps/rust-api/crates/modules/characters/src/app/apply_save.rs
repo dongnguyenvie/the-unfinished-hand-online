@@ -360,7 +360,7 @@ impl UseCases {
         };
         if !self
             .store
-            .write_state(&mut sp, id, save.epoch, save.seq, &save.state)
+            .write_state(&mut sp, id, save.epoch, Some(save.seq), &save.state)
             .await?
         {
             return Ok(SaveOutcome::Stale);
