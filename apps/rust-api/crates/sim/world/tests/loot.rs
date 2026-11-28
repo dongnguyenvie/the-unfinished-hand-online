@@ -732,7 +732,10 @@ fn vendor_stock_is_rolled_per_character_and_day() {
         matches!(first.rarity, Rarity::Common | Rarity::Magic | Rarity::Rare),
         "vendors sell common to rare only"
     );
-    assert_eq!(stock(&w, vendors::stock_size(vendors::Vendor::Smith)), None);
+    assert_eq!(
+        stock(&w, vendors::stock_size(db(), vendors::Vendor::Smith)),
+        None
+    );
     let price = vendors::stock_price(&w, &first);
     set_gold(&mut w, a, price);
     let before = bag_items(&w, a);
@@ -835,7 +838,7 @@ fn the_tinker_gambles_an_item_of_the_slot() {
     let mut w = town_zone(25);
     let (a, tinker) = join_at_npc(&mut w, "warden", TINKER);
     let mut t = Tally::default();
-    let price = gamble_price(w.avatars().sheet[a as usize].level);
+    let price = gamble_price(db(), w.avatars().sheet[a as usize].level);
     set_gold(&mut w, a, price);
     let before = bag_items(&w, a);
     assert_eq!(
@@ -889,7 +892,7 @@ fn the_alchemist_refills_brews_and_sells_tonics() {
     assert!(charges > 0);
     set_gold(&mut w, a, 1_000_000);
     w.set_potions(a, 0, 0);
-    let cost = u32::from(charges) * vendors::REFILL_PER_CHARGE[0];
+    let cost = u32::from(charges) * db().vendors.refill_per_charge[0];
     assert_eq!(
         vendor(&mut w, &mut t, a, alch, VendorOp::Refill),
         (OpResult::Ok, cost)
@@ -922,7 +925,7 @@ fn the_alchemist_refills_brews_and_sells_tonics() {
     );
 
     let seconds = db().boons.get(0).unwrap().seconds;
-    let price = vendors::tonic_price(seconds);
+    let price = vendors::tonic_price(db(), seconds);
     assert_eq!(
         vendor(&mut w, &mut t, a, alch, VendorOp::Tonic { boon: 0 }),
         (OpResult::Ok, price)

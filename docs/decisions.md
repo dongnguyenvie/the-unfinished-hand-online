@@ -1,13 +1,60 @@
 # Decisions
 
+## MMO phase P18: progression content
+
+- **Code beside the content.** Nothing read `spots.json`, `xp_scale.json` or `vendors.json`, so P18 also added their
+  schema (`content.bin` format 5), compiler checks, the xp multiplier in `spawner::spawn_monster` and vendor stock
+  and prices read from content. `chapters.json` and `flags.json` changed too: the chapter table lives there.
+- **Zones.** All 49 launch zones are placed from the saga's zone table, which owns the bands (not `levelAt`). The
+  saga bands whole Dog-Ear countries only; the twelve zone sub-bands and their spot names are new. `larkmeadow` is
+  now The Lea (`ow:0:-1`, 10–13) and `hoarwood` Rimeholt (`ow:2:-1`, 30–32); Hearthmere is 1–10.
+- **`min_level` is the chapter's ring** (1, 10, 25, 45, 70), not each zone's band: inside a ring the monsters are the
+  soft gate. `vendor_tier` is the chapter number (1–5). Gates themselves are P12.
+- **Chapters.** `first_term`, `low_tide`, `overdrawn`, `margin`, `dog_ears`; chapter 1 keeps its flag
+  `first_term_done`, the others set `chapter_2`…`chapter_5` as the story's quests name them (the story's `chapter_1`
+  is `first_term_done`). The Margin zone (67–70) belongs to chapter 4.
+- **Training spots.** 202, with the story's `ts.*` names, families and levels for Acts I–IV. Story families without a
+  monster yet (revenants, Scrapers, knights, studies…) use inkblots, craglings and the like, so there are only the
+  eight monsters P2 ported. Glimmerwisps give about 1.6 times the xp for their hp, so wisp spots mix in craglings.
+  Centres are fixed world coordinates, checked once against the terrain of world seed `20261123` (mostly walkable dry
+  ground, clear of safe sites); they are not tied to generated camps, ruins or groves. **No sim system fills spots
+  yet**: the spawner still uses biome packs and `levelAt`.
+- **Pace** (`xp_scale.json`, minutes a level at a spot): 3–6 at levels 1–4, 10 at 5–19, 40 at 20–44, 100 at 45–84,
+  120 at 85–98, after [grind.md](story/quests/grind.md#1-the-pace-it-aims-for). `tests/pace.rs` takes the kill xp from
+  the spawner and models the kill rate: 540 unscaled monster hp a minute (about 12 kills), a solo hero at the
+  monster's level, no rested xp, party, night or xp gear. It measures no real fights. Result:
+
+  | Levels | Target (min) | Spots, fastest to slowest | Median |
+  | ------ | ------------ | ------------------------- | ------ |
+  | 5–19   | 10           | 8.1–11.2                  | 10.2   |
+  | 20–44  | 40           | 31.7–44.9                 | 41.1   |
+  | 45–69  | 100          | 81.5–109.4                | 102.1  |
+  | 70–84  | 100          | 95.7–110.3                | 102.9  |
+  | 85–98  | 120          | 116.5–131.7               | 124.3  |
+
+  Levels 1–4 have medians of 1.7–7.3 minutes (xp is a whole number, so the first levels are coarse). The multiplier
+  applies to every monster, bosses and quest spawns included.
+- **Vendors** (replaces P7's constants). Five tiers: stock level capped at 10, 25, 45, 70 and 99, rare weight 0, 8,
+  20, 28 and 40 %; tier 1 sells no greatsword, greataxe or wand. Stock stays 8 smith and 4 alchemist rows, buy price
+  sell value × 4 (§13.5), tinker `60 + 14 × level`, brewing costs the reference's, a boon 1 gold per 10 s. Refills
+  went from 3/9/27/81/243 to 3/10/30/75/160 a charge, because monster gold grows only linearly with level. These
+  numbers are not tuned against an economy measurement (P22). The tier cap does not touch the tinker.
+- **P12's gates now follow the table.** P12 merged while this was built and read the first row of a ring.
+  `zones::zone_def` now finds the row by `at`, so ring 1 needs level 10 (it was open at 1). A zone's `chapter` is the
+  one that takes you there, so a dungeon door asks for the flag of the chapter before it (chapter 1 zones: their
+  own, as before). Hearthmere and ring 1 doors keep `first_term_done`; ring 2 doors, open before, need `chapter_2`.
+- **Left for others.** `areas.json` still has the P1 sample's `larkmeadow` and `hoarwood` areas at coordinates around
+  (0, 0), outside their zones' squares, and chapter 1 quests of the sample use `larkmeadow`, which is now a chapter 2
+  zone with `min_level` 10. The quest content (P16) should move them to Hearthmere or into the zone's square.
+
 ## MMO phase P12: zone transfer, gates, instances, waystones, drain
 
 - **Zone keys.** Overworld `ow:<zx>:<zz>`; dungeon `dg:<zx>:<zz>:<site>:<theme>` and raid `rd:…` name the overworld
   zone and site of their door, so `/mmo/enter` can put a character saved inside one back at that door (an instance
   belongs to its party and does not outlive it). Any other key enters at the start zone's waystone.
-- **Level gates by ring.** `min_level` of an overworld zone comes from its ring: rings 0 and 1 need level 1, ring 2
-  needs level 10. The sim refuses a gate below it (one `TransferRefused` while the avatar stands in it), and
-  `/mmo/transfer` checks it again against the leased state.
+- **Level gates.** `min_level` of an overworld zone comes from its `zones.json` row (P12 took the row of its ring
+  from three sample rows; P18 placed every zone and the lookup is now by `at`). The sim refuses a gate below it (one
+  `TransferRefused` while the avatar stands in it), and `/mmo/transfer` checks it again against the leased state.
 - **Dungeon and raid instances are per owner.** Placement keys them by `(zone_key, realm, tier, owner)`, the owner
   being the party of the leader at the door, else the character; overworld instances stay shared.
 - **The token** is 32 lowercase hex chars, stored at `mmo:transfer:<token>` for `TRANSFER_TTL_S` (60 s) and read
@@ -24,6 +71,7 @@
   the flags is kept for transfers. A dungeon or raid room has no content zone: P15's zone areas match the overworld
   terrain.
 - **`social_e2e` speaks the zone protocol.** It still sent the match protocol, which zone rooms refuse since P10.
+
 ## MMO phase P15: quest engine
 
 - **One engine for every story quest kind, closed sets only (M13).** The quest step reads the content tree in place

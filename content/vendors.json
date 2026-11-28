@@ -1,0 +1,185 @@
+{
+  "buy_markup": 4,
+  "smith": { "size": 8, "slots": ["weapon", "offhand", "helm", "chest", "gloves", "legs", "boots"] },
+  "alchemist": { "size": 4, "slots": ["amulet", "ring"] },
+  "tiers": [
+    {
+      "tier": 1,
+      "max_ilvl": 10,
+      "rarity": [75, 25, 0],
+      "bases": [
+        "sword",
+        "axe",
+        "mace",
+        "staff",
+        "shortbow",
+        "armcannon",
+        "dagger",
+        "shield",
+        "focus",
+        "quiver",
+        "hood",
+        "jerkin",
+        "plating",
+        "robe",
+        "gloves",
+        "breeches",
+        "boots",
+        "amulet",
+        "ring"
+      ]
+    },
+    {
+      "tier": 2,
+      "max_ilvl": 25,
+      "rarity": [50, 42, 8],
+      "bases": [
+        "sword",
+        "axe",
+        "mace",
+        "greatsword",
+        "greataxe",
+        "staff",
+        "wand",
+        "shortbow",
+        "armcannon",
+        "dagger",
+        "shield",
+        "focus",
+        "quiver",
+        "hood",
+        "jerkin",
+        "plating",
+        "robe",
+        "gloves",
+        "breeches",
+        "boots",
+        "amulet",
+        "ring"
+      ]
+    },
+    {
+      "tier": 3,
+      "max_ilvl": 45,
+      "rarity": [35, 45, 20],
+      "bases": [
+        "sword",
+        "axe",
+        "mace",
+        "greatsword",
+        "greataxe",
+        "staff",
+        "wand",
+        "shortbow",
+        "armcannon",
+        "dagger",
+        "shield",
+        "focus",
+        "quiver",
+        "hood",
+        "jerkin",
+        "plating",
+        "robe",
+        "gloves",
+        "breeches",
+        "boots",
+        "amulet",
+        "ring"
+      ]
+    },
+    {
+      "tier": 4,
+      "max_ilvl": 70,
+      "rarity": [20, 52, 28],
+      "bases": [
+        "sword",
+        "axe",
+        "mace",
+        "greatsword",
+        "greataxe",
+        "staff",
+        "wand",
+        "shortbow",
+        "armcannon",
+        "dagger",
+        "shield",
+        "focus",
+        "quiver",
+        "hood",
+        "jerkin",
+        "plating",
+        "robe",
+        "gloves",
+        "breeches",
+        "boots",
+        "amulet",
+        "ring"
+      ]
+    },
+    {
+      "tier": 5,
+      "max_ilvl": 99,
+      "rarity": [10, 50, 40],
+      "bases": [
+        "sword",
+        "axe",
+        "mace",
+        "greatsword",
+        "greataxe",
+        "staff",
+        "wand",
+        "shortbow",
+        "armcannon",
+        "dagger",
+        "shield",
+        "focus",
+        "quiver",
+        "hood",
+        "jerkin",
+        "plating",
+        "robe",
+        "gloves",
+        "breeches",
+        "boots",
+        "amulet",
+        "ring"
+      ]
+    }
+  ],
+  "gamble": { "base": 60, "per_level": 14 },
+  "tonic_seconds_per_gold": 10,
+  "refill_per_charge": [3, 10, 30, 75, 160],
+  "potion_tiers": [
+    { "gold": 0, "needs": [] },
+    {
+      "gold": 120,
+      "needs": [
+        { "material": "sprout_leaf", "count": 6 },
+        { "material": "puff_spore", "count": 4 }
+      ]
+    },
+    {
+      "gold": 600,
+      "needs": [
+        { "material": "hog_bristle", "count": 6 },
+        { "material": "wisp_ember", "count": 4 }
+      ]
+    },
+    {
+      "gold": 2400,
+      "needs": [
+        { "material": "crag_shard", "count": 8 },
+        { "material": "snap_claw", "count": 6 },
+        { "material": "inkstone", "count": 1 }
+      ]
+    },
+    {
+      "gold": 9000,
+      "needs": [
+        { "material": "crag_shard", "count": 14 },
+        { "material": "wisp_ember", "count": 10 },
+        { "material": "inkstone", "count": 3 }
+      ]
+    }
+  ]
+}

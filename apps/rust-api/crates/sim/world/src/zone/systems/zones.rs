@@ -135,14 +135,26 @@ pub const fn ring_of(zx: i32, zz: i32) -> u8 {
     if r > 255 { 255 } else { r as u8 }
 }
 
-/// The `zones.json` row of overworld zone `(zx, zz)`: the row of its ring (`docs/decisions.md`).
+/// The `zones.json` row placed at overworld zone `(zx, zz)` (its `at`).
 pub fn zone_def(
     db: &rb_sim_content::ContentDb,
     zx: i32,
     zz: i32,
 ) -> Option<&rb_sim_content::world::ZoneDef> {
-    let ring = ring_of(zx, zz);
-    db.zones.rows().iter().find(|z| z.ring == ring)
+    db.zones.rows().iter().find(|z| {
+        z.at.is_some_and(|[x, z]| i32::from(x) == zx && i32::from(z) == zz)
+    })
+}
+
+/// The chapter whose end opens the dungeons of a zone of `chapter`: the one before it, and the
+/// first chapter itself for its own zones (§13.9: its end unlocks the first dungeon).
+fn dungeon_chapter(
+    db: &rb_sim_content::ContentDb,
+    chapter: rb_sim_content::ids::ChapterId,
+) -> Option<&rb_sim_content::world::ChapterDef> {
+    let own = db.chapters.get(chapter.index())?;
+    let before = own.number.saturating_sub(1).max(1);
+    db.chapters.rows().iter().find(|c| c.number == before)
 }
 
 /// The minimum level of overworld zone `(zx, zz)` (1 without a row).
@@ -321,7 +333,7 @@ fn door(w: &mut ZoneWorld, a: usize, site: u16) {
     }
     if let Some(ch) = def
         .and_then(|d| d.chapter)
-        .and_then(|c| w.db.chapters.get(c.index()))
+        .and_then(|c| dungeon_chapter(w.db, c))
     {
         // The quest log's flag (P15): a chapter done this session opens the door at once.
         if !super::quests::story_flag(w, a, ch.done_flag.index()) {

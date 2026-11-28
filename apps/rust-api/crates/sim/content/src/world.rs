@@ -5,9 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::common::{MonsterRank, NpcRole, PvpPolicy, closed};
+use crate::common::{BaseSlot, MonsterRank, NpcRole, PvpPolicy, closed};
 use crate::ids::{
-    AreaId, ChapterId, DialogueId, MasteryBoardId, MonsterId, NpcId, SiteKindId, ZoneId,
+    AreaId, ChapterId, DialogueId, ItemBaseId, MasteryBoardId, MaterialId, MonsterId, NpcId,
+    SiteKindId, ZoneId,
 };
 use crate::quests::Condition;
 
@@ -46,6 +47,125 @@ pub struct ZoneDef {
     /// the node finds the content zone of a room by them. None: not placed yet.
     #[serde(default)]
     pub at: Option<[i8; 2]>,
+}
+
+/// One row of `xp_scale.json` (mmo.md §13.1, the grind's tuning knob): monsters of levels
+/// `levels[0]..=levels[1]` give their xp times a multiplier going linearly from `scale[0]` to
+/// `scale[1]`. The rows cover `1..=level_cap` in order.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct XpBand {
+    pub levels: [u8; 2],
+    pub scale: [f32; 2],
+}
+
+/// One monster kind of a spot's packs.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpotMember {
+    pub monster: MonsterId,
+    #[serde(default = "normal")]
+    pub rank: MonsterRank,
+    /// Share of the pack's picks.
+    pub weight: u8,
+}
+
+/// A training spot (mmo.md §13.2): a circle with a level range, packs that respawn fast, and a
+/// mark on the map named `spot.<id>.name`.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpotDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub zone: ZoneId,
+    /// `[min, max]` monster level, inside the zone's band.
+    pub level: [u8; 2],
+    /// World coordinates of the centre, as areas use them.
+    pub at: [f32; 2],
+    pub r: f32,
+    pub pack: Vec<SpotMember>,
+    /// `[min, max]` monsters in one pack.
+    pub pack_size: [u8; 2],
+    /// Packs kept filled for one party.
+    pub packs: u8,
+    /// Seconds until a cleared pack returns (20–40).
+    pub respawn_s: u16,
+    /// Only filled at night.
+    #[serde(default)]
+    pub night: bool,
+}
+
+/// What a stocking vendor sells: `size` rows (at most 8, one bought bit each) over `slots`.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct StockRules {
+    pub size: u8,
+    pub slots: Vec<BaseSlot>,
+}
+
+/// The stock of one town vendor tier (`zones.json` `vendor_tier`, a story chapter).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VendorTier {
+    pub tier: u8,
+    /// Stock is rolled at the buyer's level, but never above this.
+    pub max_ilvl: u8,
+    /// Weights of common, magic and rare.
+    pub rarity: [u32; 3],
+    /// The item bases these towns carry.
+    pub bases: Vec<ItemBaseId>,
+}
+
+/// The tinker's price: `base + per_level × level`.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GamblePrice {
+    pub base: u32,
+    pub per_level: u32,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialCost {
+    pub material: MaterialId,
+    pub count: u32,
+}
+
+/// One tonic tier: what the alchemist charges and takes to brew it.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PotionTier {
+    pub gold: u32,
+    #[serde(default)]
+    pub needs: Vec<MaterialCost>,
+}
+
+/// `vendors.json` (mmo.md §13.5): stock per vendor tier and the vendor prices.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct VendorRules {
+    /// Buy price = sell value × this.
+    pub buy_markup: u32,
+    pub smith: StockRules,
+    pub alchemist: StockRules,
+    /// In tier order, starting at tier 1.
+    pub tiers: Vec<VendorTier>,
+    pub gamble: GamblePrice,
+    /// A timed tonic costs one gold per this many seconds.
+    pub tonic_seconds_per_gold: u32,
+    /// Gold per missing charge of a refill, by tonic tier.
+    pub refill_per_charge: Vec<u32>,
+    /// `potion_tiers[0]` is the starter tonic.
+    pub potion_tiers: Vec<PotionTier>,
+}
+
+impl VendorRules {
+    /// The stock rules of vendor tier `tier` (1-based), clamped to the table.
+    #[inline]
+    pub fn tier(&self, tier: u8) -> Option<&VendorTier> {
+        let i = usize::from(tier.max(1)) - 1;
+        self.tiers.get(i).or_else(|| self.tiers.last())
+    }
 }
 
 /// Where an area is. The world is generated from the server seed, so most areas are placed
@@ -251,12 +371,27 @@ pub struct Progression {
     /// (`round(xp_to_next(level_cap) · growth^m)`), for `m < mastery.cap`.
     #[serde(default)]
     pub mastery_xp_to_next: Vec<u64>,
+    /// Filled by the compiler from `xp_scale.json`: index `l` is the multiplier on the xp of a
+    /// level-`l` monster (index 0 unused).
+    #[serde(default)]
+    pub monster_xp_scale: Vec<f32>,
 }
 
 impl Progression {
     #[inline]
     pub fn xp_to_next(&self, level: u8) -> u32 {
         self.xp_to_next.get(level as usize).copied().unwrap_or(0)
+    }
+
+    /// The `xp_scale.json` multiplier of a monster of `level`; levels past the table use its
+    /// last entry, and an empty table (hand-built content) scales nothing.
+    #[inline]
+    pub fn monster_xp_scale(&self, level: u8) -> f32 {
+        self.monster_xp_scale
+            .get(usize::from(level))
+            .or_else(|| self.monster_xp_scale.last())
+            .copied()
+            .unwrap_or(1.0)
     }
 
     /// Xp from mastery level `m` to `m + 1`; 0 at the mastery cap.

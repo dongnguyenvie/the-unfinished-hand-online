@@ -115,7 +115,7 @@ fn refusals(w: &ZoneWorld, a: u16) -> Vec<(u8, u32)> {
 fn a_road_gate_leaves_for_the_next_zone_at_the_mirrored_point() {
     let mut w = world(&OW_0_0);
     let (g, (x, z)) = east_gate(&OW_0_0, 1, 14.0);
-    let a = w.join_avatar(&sheet(1), x, z).unwrap();
+    let a = w.join_avatar(&sheet(min_level(db(), 1, 0)), x, z).unwrap();
     walk_until_out(&mut w, a, 400).expect("walked into the gate");
     let out = w.transfers()[0];
     assert_eq!(out.avatar, a);
@@ -215,8 +215,9 @@ fn a_waystone_jumps_to_an_attuned_zone_only() {
     assert!(len2(x - stone.x, z - stone.z) < ATTUNE_RANGE * ATTUNE_RANGE);
 
     // Not attuned in ow:1:0.
+    let level = min_level(db(), 1, 0);
     let mut w = world(t);
-    let a = w.join_avatar(&sheet(5), x, z).unwrap();
+    let a = w.join_avatar(&sheet(level), x, z).unwrap();
     w.tick();
     travel(&mut w, a, 1, 0);
     assert!(w.transfers().is_empty());
@@ -242,7 +243,7 @@ fn a_waystone_jumps_to_an_attuned_zone_only() {
         .iter()
         .any(|s| s.waystone && len2(s.x - fx, s.z - fz) < ATTUNE_RANGE * ATTUNE_RANGE);
     assert!(!near_any);
-    let a = w.join_avatar(&sheet(5), fx, fz).unwrap();
+    let a = w.join_avatar(&sheet(level), fx, fz).unwrap();
     w.set_transit(a, 1 << bit);
     w.tick();
     travel(&mut w, a, 1, 0);
