@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use rb_game_room::zone::{AvatarRecord, PkRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
     self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
-    LedgerEntryDto, LedgerKind, LoadoutDto, MailClaimDto, MailDto, MarketOpDto, PkKillDto, Place,
-    RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto,
+    LedgerEntryDto, LedgerKind, LoadoutDto, LookDto, MailClaimDto, MailDto, MarketOpDto, PkKillDto,
+    Place, RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::BaseSlot;
@@ -22,6 +22,7 @@ use rb_sim_content::ids::{
     AffixId, AspectId, BoonId, ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, SkillId,
     UniqueId,
 };
+use rb_sim_content::items::pack_look;
 use rb_sim_netcode::zone::NAME_MAX;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, Inventory};
@@ -532,7 +533,7 @@ pub(crate) fn record_of(
         quests: super::quests::log_of(c, db),
         name,
         name_len,
-        look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 16,
+        look: look_word(db, &c.look, st.faction),
         craft,
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
@@ -765,9 +766,24 @@ fn ways_of(j: &mmo::JourneyDto) -> u64 {
     ways
 }
 
-/// A `looks` key's id (0 for an unknown key: the default look).
-fn look_of(db: &ContentDb, key: &str) -> u32 {
-    db.looks.find(key).map_or(0, |i| i as u32 & 0xFFFF)
+/// The avatar's look word (`items::pack_look`). An unknown or empty key is the default; a
+/// member of a house wears its cloak instead of the one picked at creation.
+fn look_word(db: &ContentDb, look: &LookDto, house: Option<u8>) -> u32 {
+    let id = |key: &str| db.looks.find(key).map(|i| i as u16);
+    let shape = |key: &str| db.looks.find(key).map_or(0, |i| db.looks.rows()[i].shape);
+    let house_cloak = house.and_then(|h| {
+        db.looks
+            .rows()
+            .iter()
+            .position(|l| l.house.is_some_and(|id| id.index() == usize::from(h)))
+    });
+    pack_look(
+        id(&look.tunic).unwrap_or(0),
+        id(&look.hair).unwrap_or(0),
+        house_cloak.map(|i| i as u16).or_else(|| id(&look.cloak)),
+        shape(&look.face),
+        shape(&look.hair_style),
+    )
 }
 
 /// `name` cut at `NAME_MAX` bytes on a char boundary.

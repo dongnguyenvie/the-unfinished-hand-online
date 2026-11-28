@@ -10,5 +10,21 @@
   },
   {
     "id": "wayfarer"
+  },
+  {
+    "id": "oathbook",
+    "class": "warden"
+  },
+  {
+    "id": "burnt_margin",
+    "class": "emberwright"
+  },
+  {
+    "id": "trailbook",
+    "class": "strider"
+  },
+  {
+    "id": "colophon",
+    "class": "glossator"
   }
 ]

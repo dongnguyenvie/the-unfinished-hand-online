@@ -526,6 +526,16 @@ pub struct LookDto {
     pub tunic: String,
     /// A `looks` key of kind hair.
     pub hair: String,
+    /// A `looks` key of kind face; empty is the first face.
+    #[serde(default)]
+    pub face: String,
+    /// A `looks` key of kind hair style; empty is the classic cut.
+    #[serde(default)]
+    pub hair_style: String,
+    /// A `looks` key of kind cloak; empty is no cloak. House cloaks are not saved: the zone
+    /// host puts one on a house's member.
+    #[serde(default)]
+    pub cloak: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

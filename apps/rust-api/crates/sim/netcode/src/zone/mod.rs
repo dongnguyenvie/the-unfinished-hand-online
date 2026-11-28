@@ -61,8 +61,9 @@ const _: () = assert!(
 /// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`;
 /// P29: `ActionOp::Shop` and `OwnerGear`; P24: the world tier, key and summon actions, the key and
 /// boss warning quest codes and the transfer refusals 7..=10; P25: `ActionOp::OpenRift`, the
-/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0008;
+/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11; content variety: 128
+/// mastery ranks in `OwnerGear`).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0009;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

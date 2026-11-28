@@ -40,8 +40,15 @@ export interface PencilEntity {
   lift: number;
   /** Face expression id (humanoid). */
   face: number;
-  /** Gear flags of a humanoid: 1 shield, 2 two-handed blade, 4 daggers. */
+  /**
+   * Gear flags of a humanoid hero: 1 shield, 2 two-handed blade, 4 daggers. Townsfolk dress
+   * (extra 1): 1 bare head, 2 a small cap, 4 no apron. Robed townsfolk (extra 2): 1 no staff.
+   */
   gear: number;
+  /** Humanoid hair style, 0..7 (0 the classic cut). */
+  hairStyle: number;
+  /** Humanoid cloak cut: 0 none, 1 capelet, 2 long, 3 ragged, 4 house. */
+  cloak: number;
   /** Drawn see-through where it hides behind the world (the player). */
   ghost: boolean;
   /** Under the pointer: outlined. */
@@ -103,6 +110,8 @@ export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {
     lift: 0,
     face: 0,
     gear: 0,
+    hairStyle: 0,
+    cloak: 0,
     ghost: false,
     hover: false,
     tint: null,

@@ -47,9 +47,16 @@ pub const CLASSES: &[StarterClass] = &[
         bar: &["quickshot", "arrowfan"],
         resource_full: true,
     },
+    StarterClass {
+        id: "glossator",
+        start: &["inkflick", "strikethrough"],
+        gear: &[("quill", "mainhand"), ("robe", "chest")],
+        bar: &["inkflick", "strikethrough"],
+        resource_full: true,
+    },
 ];
 
-/// `(look key, kind)` of the creatable looks.
+/// `(look key, kind)` of the creatable looks (house cloaks are worn, not picked).
 pub const LOOKS: &[(&str, &str)] = &[
     ("tunic_brick", "tunic"),
     ("tunic_slate", "tunic"),
@@ -66,6 +73,38 @@ pub const LOOKS: &[(&str, &str)] = &[
     ("hair_auburn", "hair"),
     ("hair_silver", "hair"),
     ("hair_honey", "hair"),
+    ("tunic_indigo", "tunic"),
+    ("tunic_rose", "tunic"),
+    ("tunic_sand", "tunic"),
+    ("tunic_pine", "tunic"),
+    ("tunic_bone", "tunic"),
+    ("tunic_rust", "tunic"),
+    ("hair_russet", "hair"),
+    ("hair_ash", "hair"),
+    ("hair_rose", "hair"),
+    ("hair_indigo", "hair"),
+    ("hair_snow", "hair"),
+    ("hair_moss", "hair"),
+    ("face_cheerful", "face"),
+    ("face_gentle", "face"),
+    ("face_squint", "face"),
+    ("face_grin", "face"),
+    ("face_stern", "face"),
+    ("face_wonder", "face"),
+    ("style_classic", "hair_style"),
+    ("style_crop", "hair_style"),
+    ("style_long", "hair_style"),
+    ("style_topknot", "hair_style"),
+    ("style_braids", "hair_style"),
+    ("style_curls", "hair_style"),
+    ("style_shaved", "hair_style"),
+    ("style_bob", "hair_style"),
+    ("cloak_short_red", "cloak"),
+    ("cloak_long_slate", "cloak"),
+    ("cloak_long_moss", "cloak"),
+    ("cloak_ragged_ochre", "cloak"),
+    ("cloak_short_ink", "cloak"),
+    ("cloak_ragged_plum", "cloak"),
 ];
 
 /// Reference values of a new character.
@@ -238,7 +277,7 @@ mod tests {
         }
         let wanted: Vec<(String, String)> = looks
             .iter()
-            .filter(|l| matches!(l["kind"].as_str(), Some("tunic" | "hair")))
+            .filter(|l| l["house"].is_null())
             .map(|l| {
                 (
                     l["id"].as_str().unwrap().to_owned(),

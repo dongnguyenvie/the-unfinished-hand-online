@@ -1,0 +1,63 @@
+[
+  {
+    "id": "ottilie_gesso",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "ottilie_gesso"
+        },
+        "text": "dlg.ottilie_gesso.hello",
+        "choices": [
+          {
+            "text": "dlg.ottilie_gesso.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.ottilie_gesso.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "ottilie_gesso"
+        },
+        "text": "dlg.ottilie_gesso.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "ottilie_gesso"
+        },
+        "text": "dlg.ottilie_gesso.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

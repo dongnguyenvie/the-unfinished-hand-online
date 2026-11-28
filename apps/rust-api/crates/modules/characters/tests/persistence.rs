@@ -78,6 +78,9 @@ impl Rig {
                     class: "warden",
                     tunic: "tunic_brick",
                     hair: "hair_ink",
+                    face: "",
+                    hair_style: "",
+                    cloak: "",
                 },
             )
             .await
@@ -215,6 +218,9 @@ async fn create_gives_the_starter_kit_and_unique_names() {
             class: "warden",
             tunic: "tunic_slate",
             hair: "hair_straw",
+            face: "",
+            hair_style: "",
+            cloak: "",
         }
     }
     let c = rig.cases.create(&rig.user(), input(&name)).await.unwrap();

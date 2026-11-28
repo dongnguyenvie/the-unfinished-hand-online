@@ -11,7 +11,9 @@ use rb_sim_content::endgame::{
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, QuestId};
-use rb_sim_content::items::BossPhaseDef;
+use rb_sim_content::items::{
+    BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, LookKind, MAX_LOOKS,
+};
 use rb_sim_content::quests::{
     Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
     MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_WORLD_COUNTERS, MAX_WORLD_FLAGS, MAX_ZONE_EVENTS, Next,
@@ -73,6 +75,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     puzzles(&mut cx);
     daily_pools(&mut cx);
     item_rules(&mut cx);
+    looks(&mut cx);
     gems(&mut cx);
     recipes(&mut cx);
     limits(&mut cx);
@@ -1496,6 +1499,44 @@ fn recipes(cx: &mut Ctx) {
         }
         if r.min_rep > 0 && r.house.is_none() {
             cx.err(Kind::Recipe, i, &r.key, "min_rep requires `house`");
+        }
+    }
+}
+
+/// The look word holds 7-bit ids and 4-bit shapes (`items::pack_look`); every house cosmetic
+/// is a cloak, and each shape is one the renderer draws.
+fn looks(cx: &mut Ctx) {
+    let db = cx.db;
+    if db.looks.len() > MAX_LOOKS {
+        cx.errs.push(format!(
+            "content/looks: {} rows, the look word holds {MAX_LOOKS}",
+            db.looks.len()
+        ));
+    }
+    let mut house_cloaks = [0u8; HOUSES];
+    for (i, l) in db.looks.rows().iter().enumerate() {
+        let range = match l.kind {
+            LookKind::Tunic | LookKind::Hair => 0..=0,
+            LookKind::Face => 0..=FACE_SHAPE_MAX,
+            LookKind::HairStyle => 0..=HAIR_STYLE_MAX,
+            LookKind::Cloak => 1..=CLOAK_SHAPE_MAX,
+        };
+        if !range.contains(&l.shape) {
+            cx.err(
+                Kind::Look,
+                i,
+                &l.key,
+                format!("shape is {}..={}", range.start(), range.end()),
+            );
+        }
+        let Some(house) = l.house else { continue };
+        if l.kind != LookKind::Cloak {
+            cx.err(Kind::Look, i, &l.key, "a house cosmetic is a cloak");
+        } else if let Some(n) = house_cloaks.get_mut(house.index()) {
+            *n += 1;
+            if *n > 1 {
+                cx.err(Kind::Look, i, &l.key, "a house has one cloak");
+            }
         }
     }
 }

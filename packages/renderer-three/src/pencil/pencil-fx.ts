@@ -2,6 +2,7 @@
 // THIRD_PARTY_NOTICES.md) without the game bus: the scene calls the effect methods itself. Particles come from a
 // pool, so after warm-up a frame allocates nothing.
 import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
+import { GLYPH_FX } from './pencil-glyphs';
 import type { PencilEntity, Vec3 } from './pencil-types';
 
 const MAX = 900;
@@ -41,7 +42,14 @@ export type FxType =
   | 'lane'
   | 'cloud'
   | 'ripple'
-  | 'streak';
+  | 'streak'
+  | 'arc'
+  | 'sigil'
+  | 'vortex'
+  | 'hex'
+  | 'bit'
+  | 'shock'
+  | (typeof GLYPH_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -61,6 +69,13 @@ const FX_IDS: readonly FxType[] = [
   'cloud',
   'ripple',
   'streak',
+  'arc',
+  'sigil',
+  'vortex',
+  'hex',
+  'bit',
+  'shock',
+  ...GLYPH_FX,
 ];
 
 export interface FxOpts {

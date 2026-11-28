@@ -24,7 +24,7 @@ export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3;
 export const GEAR_SLOTS = 80;
 export const GEAR_ITEM_BYTES = 96;
 export const GEAR_COUNTS = 128;
-export const GEAR_RANKS = 64;
+export const GEAR_RANKS = 128;
 /** Words of `zone_gear_words_ptr`: seq, four words of touched slot bits, `GEAR_COUNTS` counts
  *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks. */
 export const ZONE_GEAR_WORDS = 5 + GEAR_COUNTS + 6 + GEAR_RANKS;

@@ -1,13 +1,14 @@
 // MMO title screens: Email OTP (request + verify), Realm select, Character select, and Character create.
 // Styled with the vendored pencil sheets (ui.css, game.css).
 import { useState } from 'preact/hooks';
-import { CLASS_LOOKS, HAIRS, TUNICS, type Pencil } from '@repo/renderer-three/pencil';
+import { CLASS_LOOKS } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
-import { glyph, ELEMENT_PENCIL } from '../world/icons';
-import type { CharacterSummary } from './mmo-api';
+import type { CharacterLook, CharacterSummary } from './mmo-api';
 import { appleConfigured, googleConfigured } from './mmo-auth';
+import { CLASS_CHOICES, LOOK_CHOICES, type LookChoice } from './mmo-creation';
+import { skillIcon } from './skill-icons';
 
 export type MmoTitleStep = 'signin' | 'otp' | 'realm' | 'heroes' | 'create';
 
@@ -32,34 +33,8 @@ export interface MmoTitleProps {
   onSignOut(): void;
   onOpenSettings(): void;
   onOAuthHint(): void;
-  onCreateHero(name: string, cls: string, tunic: string, hair: string): void;
+  onCreateHero(name: string, cls: string, look: CharacterLook): void;
 }
-
-interface ClassDef {
-  id: string;
-  skills: readonly string[];
-  color: string;
-  lockedLevel?: number;
-}
-
-const CLASSES: readonly ClassDef[] = [
-  { id: 'warden', skills: ['strike', 'cleave'], color: ELEMENT_PENCIL.physical },
-  { id: 'emberwright', skills: ['spark', 'emberbolt'], color: ELEMENT_PENCIL.fire },
-  { id: 'strider', skills: ['quickshot', 'arrowfan'], color: ELEMENT_PENCIL.poison },
-  { id: 'cyborg', skills: ['pulselaser', 'attentionbeam'], color: ELEMENT_PENCIL.storm, lockedLevel: 99 },
-];
-
-const TUNIC_OPTIONS: readonly { key: string; pencil: Pencil }[] = TUNICS.map((p) => ({
-  key: `tunic_${p.name.toLowerCase()}`,
-  pencil: p,
-}));
-
-const HAIR_OPTIONS: readonly { key: string; pencil: Pencil }[] = HAIRS.map((p) => ({
-  key: `hair_${p.name.toLowerCase()}`,
-  pencil: p,
-}));
-
-const cssRgb = (rgb: readonly [number, number, number]): string => `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
 
 function SignInCard(props: {
   email: string;
@@ -292,6 +267,72 @@ function HeroesCard(props: {
   );
 }
 
+/** A row of round pencil swatches, one per colour. */
+function Swatches(props: {
+  label: string;
+  content: ContentText;
+  choices: readonly LookChoice[];
+  value: string;
+  busy: boolean;
+  onPick(key: string): void;
+}) {
+  return (
+    <div class="swatches" role="group" aria-label={props.label}>
+      <span>{props.label}</span>
+      {props.choices.map((o) => {
+        const name = props.content[`look.${o.key}.name`] ?? o.key;
+        return (
+          <button
+            key={o.key}
+            type="button"
+            class={`swatch ${props.value === o.key ? 'on' : ''}`}
+            style={{ backgroundColor: o.css }}
+            aria-label={name}
+            aria-pressed={props.value === o.key}
+            title={name}
+            onClick={() => props.onPick(o.key)}
+            disabled={props.busy}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/** A row of named choices: faces, hair styles and cloaks. A cloak shows its colour. */
+function Chips(props: {
+  label: string;
+  content: ContentText;
+  choices: readonly LookChoice[];
+  value: string;
+  busy: boolean;
+  /** The label of the "none" choice, whose value is empty. */
+  none?: string;
+  dots?: boolean;
+  onPick(key: string): void;
+}) {
+  const chip = (key: string, name: string, css: string) => (
+    <button
+      key={key}
+      type="button"
+      class={`mmo-chip ${props.value === key ? 'on' : ''}`}
+      aria-pressed={props.value === key}
+      onClick={() => props.onPick(key)}
+      disabled={props.busy}
+    >
+      {css && <i style={{ backgroundColor: css }} />}
+      {name}
+    </button>
+  );
+  return (
+    <div class="swatches" role="group" aria-label={props.label}>
+      <span>{props.label}</span>
+      {props.none !== undefined && chip('', props.none, '')}
+      {props.choices.map((o) => chip(o.key, props.content[`look.${o.key}.name`] ?? o.key, props.dots ? o.css : ''))}
+    </div>
+  );
+}
+
 function CreateCard(props: {
   content: ContentText;
   busy: boolean;
@@ -300,15 +341,18 @@ function CreateCard(props: {
   hasHeroes: boolean;
   onBack(): void;
   onOpenSettings(): void;
-  onCreate(name: string, cls: string, tunic: string, hair: string): void;
+  onCreate(name: string, cls: string, look: CharacterLook): void;
 }) {
-  const [cls, setCls] = useState('warden');
+  const [cls, setCls] = useState(CLASS_CHOICES[0]?.id ?? 'warden');
   const [name, setName] = useState('');
-  const [tunic, setTunic] = useState(TUNIC_OPTIONS[0]?.key ?? 'tunic_vermilion');
-  const [hair, setHair] = useState(HAIR_OPTIONS[0]?.key ?? 'hair_umber');
+  const [tunic, setTunic] = useState('tunic_vermilion');
+  const [hair, setHair] = useState('hair_umber');
+  const [face, setFace] = useState('face_cheerful');
+  const [hairStyle, setHairStyle] = useState('style_classic');
+  const [cloak, setCloak] = useState('');
 
-  const selectedDef = CLASSES.find((c) => c.id === cls);
-  const classDesc = props.content[`class.${cls}.desc`] ?? '';
+  const open = (id: string) => CLASS_CHOICES.some((c) => c.id === id && (c.creatable || props.cyborgUnlocked));
+  const classDesc = props.content[`class.${cls}.about`] ?? '';
 
   return (
     <div class="title-card create">
@@ -326,36 +370,30 @@ function CreateCard(props: {
         </div>
       </div>
 
-      <div class="classes">
-        {CLASSES.map((c) => {
-          const locked = c.id === 'cyborg' && !props.cyborgUnlocked;
+      <div class="classes mmo-classes">
+        {CLASS_CHOICES.map((c) => {
+          const locked = !open(c.id);
           const title = props.content[`class.${c.id}.name`] ?? CLASS_LOOKS[c.id]?.name ?? c.id;
-          const tagline = props.content[`class.${c.id}.role`] ?? (locked ? t('mmo.create.lockedNote') : '');
-          const active = cls === c.id;
+          const tagline = locked ? t('mmo.create.lockedNote') : (props.content[`class.${c.id}.tagline`] ?? '');
           return (
             <button
               key={c.id}
               type="button"
-              class={`class-card ${active ? 'on' : ''} ${locked ? 'locked' : ''}`}
+              class={`class-card ${cls === c.id ? 'on' : ''} ${locked ? 'locked' : ''}`}
               disabled={locked || props.busy}
               aria-disabled={locked}
+              aria-pressed={cls === c.id}
               title={locked ? t('mmo.create.lockedNote') : title}
               onClick={() => {
                 if (!locked) setCls(c.id);
               }}
             >
-              {c.lockedLevel !== undefined && (
-                <em class="class-level">{t('mmo.create.lockedBadge', { level: c.lockedLevel })}</em>
-              )}
+              {!c.creatable && <em class="class-level">{t('mmo.create.lockedBadge', { level: 99 })}</em>}
               <strong>{title}</strong>
               <small>{tagline}</small>
               <div class="class-skills">
-                {c.skills.map((sk, idx) => (
-                  <span
-                    key={sk}
-                    class="ico"
-                    dangerouslySetInnerHTML={{ __html: glyph(idx === 0 ? 'slash' : 'cleave', c.color) }}
-                  />
+                {c.start.map((sk) => (
+                  <span key={sk} class="ico" dangerouslySetInnerHTML={{ __html: skillIcon(sk) }} />
                 ))}
               </div>
             </button>
@@ -365,45 +403,54 @@ function CreateCard(props: {
 
       {classDesc && <p class="about dim">{classDesc}</p>}
 
-      <div class="swatches">
-        <span>{t('mmo.create.tunic')}</span>
-        {TUNIC_OPTIONS.map((o) => (
-          <button
-            key={o.key}
-            type="button"
-            class={`swatch ${tunic === o.key ? 'on' : ''}`}
-            style={{ backgroundColor: cssRgb(o.pencil.rgb) }}
-            aria-label={o.pencil.name}
-            title={o.pencil.name}
-            onClick={() => setTunic(o.key)}
-            disabled={props.busy}
-          />
-        ))}
-      </div>
-
-      <div class="swatches">
-        <span>{t('mmo.create.hair')}</span>
-        {HAIR_OPTIONS.map((o) => (
-          <button
-            key={o.key}
-            type="button"
-            class={`swatch ${hair === o.key ? 'on' : ''}`}
-            style={{ backgroundColor: cssRgb(o.pencil.rgb) }}
-            aria-label={o.pencil.name}
-            title={o.pencil.name}
-            onClick={() => setHair(o.key)}
-            disabled={props.busy}
-          />
-        ))}
-      </div>
+      <Swatches
+        label={t('mmo.create.tunic')}
+        content={props.content}
+        choices={LOOK_CHOICES.tunic}
+        value={tunic}
+        busy={props.busy}
+        onPick={setTunic}
+      />
+      <Swatches
+        label={t('mmo.create.hair')}
+        content={props.content}
+        choices={LOOK_CHOICES.hair}
+        value={hair}
+        busy={props.busy}
+        onPick={setHair}
+      />
+      <Chips
+        label={t('mmo.create.hairStyle')}
+        content={props.content}
+        choices={LOOK_CHOICES.hairStyle}
+        value={hairStyle}
+        busy={props.busy}
+        onPick={setHairStyle}
+      />
+      <Chips
+        label={t('mmo.create.face')}
+        content={props.content}
+        choices={LOOK_CHOICES.face}
+        value={face}
+        busy={props.busy}
+        onPick={setFace}
+      />
+      <Chips
+        label={t('mmo.create.cloak')}
+        content={props.content}
+        choices={LOOK_CHOICES.cloak}
+        value={cloak}
+        busy={props.busy}
+        none={t('mmo.create.noCloak')}
+        dots
+        onPick={setCloak}
+      />
 
       <form
         class="mmo-signin-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (selectedDef && !(selectedDef.id === 'cyborg' && !props.cyborgUnlocked)) {
-            props.onCreate(name, cls, tunic, hair);
-          }
+          if (open(cls)) props.onCreate(name, cls, { tunic, hair, face, hairStyle, cloak });
         }}
       >
         <label class="name-field">

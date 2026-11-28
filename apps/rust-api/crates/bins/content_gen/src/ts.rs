@@ -4,7 +4,8 @@ use std::fmt::Write as _;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
-use rb_sim_content::ids::Kind;
+use rb_sim_content::combat::Targeting;
+use rb_sim_content::ids::{Kind, ParamId};
 
 pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     let mut s = String::new();
@@ -85,5 +86,119 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         );
     }
     let _ = writeln!(s, "];");
+    emit_looks(&mut s, db);
+    emit_classes(&mut s, db);
     s
+}
+
+/// Appends `export const <name>: <ty> = [ rows ];` with its doc comment.
+fn list(s: &mut String, doc: &str, name: &str, ty: &str, rows: impl Iterator<Item = String>) {
+    let _ = writeln!(s);
+    let _ = writeln!(s, "/** {doc} */");
+    let _ = writeln!(s, "export const {name}: {ty} = [");
+    for row in rows {
+        let _ = writeln!(s, "  {row},");
+    }
+    let _ = writeln!(s, "];");
+}
+
+/// A key as a single-quoted TS string (content keys are `[a-z0-9_]`).
+fn quoted(key: &str) -> String {
+    format!("'{key}'")
+}
+
+fn rgb(c: [u8; 3]) -> String {
+    format!("[{}, {}, {}]", c[0], c[1], c[2])
+}
+
+/// `Targeting` as the content writes it.
+fn targeting(t: Targeting) -> &'static str {
+    match t {
+        Targeting::Enemy => "enemy",
+        Targeting::Ground => "ground",
+        Targeting::Direction => "direction",
+        Targeting::Own => "self",
+    }
+}
+
+/// Looks and townsfolk: what the client draws an avatar or an NPC with.
+fn emit_looks(s: &mut String, db: &ContentDb) {
+    list(
+        s,
+        "Per `LOOK_KEYS` row: `[kind, shape, r, g, b, house + 1 (0 = none)]`; kinds: 0 tunic, 1 hair, 2 face, 3 hair style, 4 cloak.",
+        "LOOK_INFO",
+        "readonly (readonly [number, number, number, number, number, number])[]",
+        db.looks.rows().iter().map(|l| {
+            format!(
+                "[{}, {}, {}, {}, {}, {}]",
+                l.kind as u8,
+                l.shape,
+                l.rgb[0],
+                l.rgb[1],
+                l.rgb[2],
+                l.house.map_or(0, |h| h.index() + 1)
+            )
+        }),
+    );
+    list(
+        s,
+        "The procedural look name of each `NPC_KEYS` row.",
+        "NPC_LOOK",
+        "readonly string[]",
+        db.npcs.rows().iter().map(|n| quoted(&n.look)),
+    );
+}
+
+/// Classes, skills and mastery boards: what creation, the hotbar and the effects read.
+fn emit_classes(s: &mut String, db: &ContentDb) {
+    list(
+        s,
+        "Per `CLASS_KEYS` row: the pencil kit, the three pencils, the starting skills (`SkillKey` rows) and whether creation offers it.",
+        "CLASS_INFO",
+        "readonly { readonly kit: number; readonly pencils: readonly (readonly [number, number, number])[]; readonly start: readonly number[]; readonly creatable: boolean }[]",
+        db.classes.rows().iter().map(|c| {
+            format!(
+                "{{ kit: {}, pencils: [{}], start: [{}], creatable: {} }}",
+                c.kit,
+                c.pencils.map(rgb).join(", "),
+                c.start
+                    .iter()
+                    .map(|k| k.index().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                c.unlock.is_none()
+            )
+        }),
+    );
+    let radius = db
+        .params
+        .find("radius")
+        .map(|i| ParamId(i.try_into().unwrap_or_default()));
+    list(
+        s,
+        "Per `SKILL_KEYS` row: `[icon, element, behavior, class row, targeting, radius]`; element: 0 physical, 1 fire, 2 frost, 3 storm, 4 poison, 5 shadow.",
+        "SKILL_INFO",
+        "readonly (readonly [string, number, string, number, string, number])[]",
+        db.skills.rows().iter().map(|k| {
+            format!(
+                "[{}, {}, {}, {}, {}, {}]",
+                quoted(&k.icon),
+                k.element as u8,
+                quoted(&format!("{:?}", k.behavior).to_ascii_lowercase()),
+                k.class.index(),
+                quoted(targeting(k.targeting)),
+                radius.and_then(|id| k.params.get(id)).unwrap_or(0.0)
+            )
+        }),
+    );
+    list(
+        s,
+        "Per `MASTERY_BOARD_KEYS` row: the `CLASS_KEYS` row that may spend there, or -1 for every class.",
+        "MASTERY_BOARD_CLASS",
+        "readonly number[]",
+        db.mastery_boards
+            .rows()
+            .iter()
+            .map(|b| b.class.map_or(-1, |c| c.index() as i64).to_string()),
+    );
 }

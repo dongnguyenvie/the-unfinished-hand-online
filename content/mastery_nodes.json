@@ -479,5 +479,493 @@
         }
       }
     ]
+  },
+  {
+    "id": "blood_price",
+    "board": "oathbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsBleeding",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "hearth_coals",
+    "board": "oathbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFire",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "honed_edge",
+    "board": "oathbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgPhysical",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "raised_guard",
+    "board": "oathbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "block",
+          "value": 0.002
+        }
+      }
+    ]
+  },
+  {
+    "id": "briar_mail",
+    "board": "oathbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "thorns",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "oak_vow",
+    "board": "oathbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "barrierGen",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "unbroken_vow",
+    "board": "oathbook",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 30,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damageTaken",
+          "value": -0.04
+        }
+      },
+      {
+        "stat": {
+          "stat": "block",
+          "value": 0.04
+        }
+      }
+    ]
+  },
+  {
+    "id": "red_oath",
+    "board": "oathbook",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 60,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsBleeding",
+          "value": 0.1
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgVsBurning",
+          "value": 0.1
+        }
+      }
+    ]
+  },
+  {
+    "id": "kindling_note",
+    "board": "burnt_margin",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFire",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "rime_note",
+    "board": "burnt_margin",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFrost",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "storm_note",
+    "board": "burnt_margin",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgStorm",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "scorch_mark",
+    "board": "burnt_margin",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsBurning",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "frost_flower",
+    "board": "burnt_margin",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsChilled",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "glass_pane",
+    "board": "burnt_margin",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "barrierGen",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "third_element",
+    "board": "burnt_margin",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 30,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.06,
+          "more": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "ashen_proof",
+    "board": "burnt_margin",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 60,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceRegen",
+          "value": 0.1
+        }
+      },
+      {
+        "stat": {
+          "stat": "cdr",
+          "value": 0.04
+        }
+      }
+    ]
+  },
+  {
+    "id": "nettle_sap",
+    "board": "trailbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgPoison",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "dusk_sketch",
+    "board": "trailbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgShadow",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "true_fletching",
+    "board": "trailbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgRanged",
+          "value": 0.008
+        }
+      }
+    ]
+  },
+  {
+    "id": "far_mark",
+    "board": "trailbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsDistant",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "side_step",
+    "board": "trailbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dodge",
+          "value": 0.002
+        }
+      }
+    ]
+  },
+  {
+    "id": "circled_quarry",
+    "board": "trailbook",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsMarked",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "long_road",
+    "board": "trailbook",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 30,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsVulnerable",
+          "value": 0.15
+        }
+      }
+    ]
+  },
+  {
+    "id": "night_trail",
+    "board": "trailbook",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 60,
+    "effects": [
+      {
+        "stat": {
+          "stat": "critChance",
+          "value": 0.03
+        }
+      },
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.04
+        }
+      }
+    ]
+  },
+  {
+    "id": "ink_depth",
+    "board": "colophon",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgShadow",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "red_lines",
+    "board": "colophon",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFire",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "clean_cuts",
+    "board": "colophon",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgPhysical",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "white_out",
+    "board": "colophon",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgFrost",
+          "value": 0.01
+        }
+      }
+    ]
+  },
+  {
+    "id": "circled",
+    "board": "colophon",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "dmgVsMarked",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "held_margin",
+    "board": "colophon",
+    "kind": "small",
+    "max": 15,
+    "effects": [
+      {
+        "stat": {
+          "stat": "barrierGen",
+          "value": 0.012
+        }
+      }
+    ]
+  },
+  {
+    "id": "printers_mark",
+    "board": "colophon",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 30,
+    "effects": [
+      {
+        "stat": {
+          "stat": "cdr",
+          "value": 0.05
+        }
+      },
+      {
+        "stat": {
+          "stat": "resourceMax",
+          "value": 15
+        }
+      }
+    ]
+  },
+  {
+    "id": "final_proof",
+    "board": "colophon",
+    "kind": "rare",
+    "max": 1,
+    "requires_points": 60,
+    "effects": [
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.07,
+          "more": true
+        }
+      }
+    ]
   }
 ]

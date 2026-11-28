@@ -17,6 +17,10 @@ pub struct CreateCharacter<'a> {
     pub class: &'a str,
     pub tunic: &'a str,
     pub hair: &'a str,
+    /// Empty for the default face, hair style and no cloak.
+    pub face: &'a str,
+    pub hair_style: &'a str,
+    pub cloak: &'a str,
 }
 
 /// The advisory lock key of an account's character list: the first 8 bytes of its id.
@@ -35,12 +39,21 @@ impl UseCases {
         let name = normalize_name(input.name).map_err(CharactersError::BadName)?;
         let key = name_key(&name);
         let cls = class(input.class).ok_or(CharactersError::UnknownClass)?;
-        if !look_ok(input.tunic, "tunic") || !look_ok(input.hair, "hair") {
+        let optional = |key: &str, kind: &str| key.is_empty() || look_ok(key, kind);
+        if !look_ok(input.tunic, "tunic")
+            || !look_ok(input.hair, "hair")
+            || !optional(input.face, "face")
+            || !optional(input.hair_style, "hair_style")
+            || !optional(input.cloak, "cloak")
+        {
             return Err(CharactersError::UnknownLook.into());
         }
         let look = LookDto {
             tunic: input.tunic.to_owned(),
             hair: input.hair.to_owned(),
+            face: input.face.to_owned(),
+            hair_style: input.hair_style.to_owned(),
+            cloak: input.cloak.to_owned(),
         };
         let realm = ETERNAL_REALM;
         let state = starter_state(cls);

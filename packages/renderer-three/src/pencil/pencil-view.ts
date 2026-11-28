@@ -385,7 +385,9 @@ export class PencilView {
       d[o + 20] = c[2][0];
       d[o + 21] = c[2][1];
       d[o + 22] = c[2][2];
-      d[o + 23] = (e.kind === 'player' ? e.gear : 0) + 8 * e.face;
+      // The humanoid's `eSpare`: gear + 8 face + 64 hair style + 512 cloak.
+      const dressed = e.kind === 'player' || e.kind === 'npc';
+      d[o + 23] = (dressed ? e.gear + 64 * e.hairStyle + 512 * e.cloak : 0) + 8 * e.face;
       if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
         // Insertion into the distance-sorted list.
         let j = casters++;

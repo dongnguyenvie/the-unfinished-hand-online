@@ -73,5 +73,190 @@
     "id": "hair_honey",
     "kind": "hair",
     "rgb": [214, 154, 70]
+  },
+  {
+    "id": "tunic_indigo",
+    "kind": "tunic",
+    "rgb": [74, 77, 148]
+  },
+  {
+    "id": "tunic_rose",
+    "kind": "tunic",
+    "rgb": [196, 112, 128]
+  },
+  {
+    "id": "tunic_sand",
+    "kind": "tunic",
+    "rgb": [214, 186, 132]
+  },
+  {
+    "id": "tunic_pine",
+    "kind": "tunic",
+    "rgb": [62, 104, 88]
+  },
+  {
+    "id": "tunic_bone",
+    "kind": "tunic",
+    "rgb": [222, 214, 194]
+  },
+  {
+    "id": "tunic_rust",
+    "kind": "tunic",
+    "rgb": [168, 96, 56]
+  },
+  {
+    "id": "hair_russet",
+    "kind": "hair",
+    "rgb": [150, 72, 44]
+  },
+  {
+    "id": "hair_ash",
+    "kind": "hair",
+    "rgb": [150, 142, 132]
+  },
+  {
+    "id": "hair_rose",
+    "kind": "hair",
+    "rgb": [206, 130, 128]
+  },
+  {
+    "id": "hair_indigo",
+    "kind": "hair",
+    "rgb": [84, 92, 150]
+  },
+  {
+    "id": "hair_snow",
+    "kind": "hair",
+    "rgb": [232, 226, 212]
+  },
+  {
+    "id": "hair_moss",
+    "kind": "hair",
+    "rgb": [112, 128, 82]
+  },
+  {
+    "id": "face_cheerful",
+    "kind": "face"
+  },
+  {
+    "id": "face_gentle",
+    "kind": "face",
+    "shape": 1
+  },
+  {
+    "id": "face_squint",
+    "kind": "face",
+    "shape": 2
+  },
+  {
+    "id": "face_grin",
+    "kind": "face",
+    "shape": 3
+  },
+  {
+    "id": "face_stern",
+    "kind": "face",
+    "shape": 4
+  },
+  {
+    "id": "face_wonder",
+    "kind": "face",
+    "shape": 5
+  },
+  {
+    "id": "style_classic",
+    "kind": "hair_style"
+  },
+  {
+    "id": "style_crop",
+    "kind": "hair_style",
+    "shape": 1
+  },
+  {
+    "id": "style_long",
+    "kind": "hair_style",
+    "shape": 2
+  },
+  {
+    "id": "style_topknot",
+    "kind": "hair_style",
+    "shape": 3
+  },
+  {
+    "id": "style_braids",
+    "kind": "hair_style",
+    "shape": 4
+  },
+  {
+    "id": "style_curls",
+    "kind": "hair_style",
+    "shape": 5
+  },
+  {
+    "id": "style_shaved",
+    "kind": "hair_style",
+    "shape": 6
+  },
+  {
+    "id": "style_bob",
+    "kind": "hair_style",
+    "shape": 7
+  },
+  {
+    "id": "cloak_short_red",
+    "kind": "cloak",
+    "rgb": [186, 66, 52],
+    "shape": 1
+  },
+  {
+    "id": "cloak_long_slate",
+    "kind": "cloak",
+    "rgb": [84, 98, 134],
+    "shape": 2
+  },
+  {
+    "id": "cloak_long_moss",
+    "kind": "cloak",
+    "rgb": [94, 128, 78],
+    "shape": 2
+  },
+  {
+    "id": "cloak_ragged_ochre",
+    "kind": "cloak",
+    "rgb": [184, 138, 52],
+    "shape": 3
+  },
+  {
+    "id": "cloak_short_ink",
+    "kind": "cloak",
+    "rgb": [54, 52, 76],
+    "shape": 1
+  },
+  {
+    "id": "cloak_ragged_plum",
+    "kind": "cloak",
+    "rgb": [124, 78, 112],
+    "shape": 3
+  },
+  {
+    "id": "cloak_house_sepia",
+    "kind": "cloak",
+    "rgb": [112, 66, 20],
+    "shape": 4,
+    "house": "sepia"
+  },
+  {
+    "id": "cloak_house_graphite",
+    "kind": "cloak",
+    "rgb": [70, 72, 78],
+    "shape": 4,
+    "house": "graphite"
+  },
+  {
+    "id": "cloak_house_chalk",
+    "kind": "cloak",
+    "rgb": [236, 232, 220],
+    "shape": 4,
+    "house": "chalk"
   }
 ]

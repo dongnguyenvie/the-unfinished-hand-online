@@ -211,7 +211,7 @@ pub fn reconcile(db: &ContentDb, sheet: &mut CharacterSheet) {
     } else {
         sheet.mastery_level.min(db.progression.mastery.cap)
     };
-    if !mastery_valid(db, &sheet.mastery, sheet.mastery_level) {
+    if !mastery_valid(db, sheet.class_id, &sheet.mastery, sheet.mastery_level) {
         sheet.mastery = MasteryAlloc::new();
     }
 }
@@ -453,7 +453,8 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
         }
         ProgressOp::SpendMastery { node } => {
             let sheet = &w.avatars.sheet[a];
-            can_allocate_mastery(w.db, &sheet.mastery, node, mastery_points(sheet)).map_err(
+            let points = mastery_points(sheet);
+            can_allocate_mastery(w.db, sheet.class_id, &sheet.mastery, node, points).map_err(
                 |e| match e {
                     MasteryError::NoSuchNode => OpResult::NothingThere,
                     MasteryError::NoPoints => OpResult::NoPoints,

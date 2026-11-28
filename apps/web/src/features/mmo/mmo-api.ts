@@ -1,9 +1,14 @@
 // Hand-written REST client for the MMO character and zone entry endpoints (`/v1/mmo/*`).
 import { apiError } from '../match/email-sign-in';
 
+/** `content/looks.json` keys. */
 export interface CharacterLook {
   tunic: string;
   hair: string;
+  /** Empty or absent: the first face, the classic cut and no cloak. */
+  face?: string;
+  hairStyle?: string;
+  cloak?: string;
 }
 
 export interface CharacterSummary {

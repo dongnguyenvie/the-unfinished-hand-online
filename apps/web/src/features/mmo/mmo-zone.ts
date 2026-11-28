@@ -18,13 +18,10 @@ import {
   type ZoneTransferInfo,
 } from '@repo/engine';
 import {
-  CLASS_LOOKS,
   CREATURES,
   FX_COLORS,
-  HAIRS,
-  NPC_LOOKS,
+  castSkillFx,
   PENCIL_GAME,
-  TUNICS,
   hourName,
   makeEntity,
   type PencilEntity,
@@ -43,9 +40,11 @@ import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
 import type { Economy } from './economy';
+import { applyHeroLook, applyNpcLook } from './mmo-looks';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { ZEV, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
+import { skillIcon } from './skill-icons';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -86,13 +85,6 @@ const ELEM_COLORS: readonly Vec3[] = [
   FX_COLORS.VIOLET,
 ];
 
-const LOOK_RGB = new Map<string, Vec3>();
-for (const p of TUNICS) LOOK_RGB.set(`tunic_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
-for (const p of HAIRS) LOOK_RGB.set(`hair_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
-LOOK_RGB.set('tunic_brick', [214 / 255, 70 / 255, 52 / 255]);
-LOOK_RGB.set('hair_straw', [226 / 255, 188 / 255, 130 / 255]);
-
-const NPC_ROLES = ['alchemist', 'warden', 'smith', 'stash', 'tinker', 'sage'] as const;
 const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
 const f32Scratch = new Float32Array(1);
 const u32Scratch = new Uint32Array(f32Scratch.buffer);
@@ -111,13 +103,6 @@ function dampAngle(a: number, b: number, rate: number, dt: number): number {
   if (d > Math.PI) d -= TAU;
   if (d < -Math.PI) d += TAU;
   return a + d * (1 - Math.exp(-rate * dt));
-}
-
-function classKitGear(kit: number): number {
-  if (kit === 0) return 1; // shield
-  if (kit === 2) return 2; // two-handed staff/blade
-  if (kit === 3) return 4; // daggers
-  return 0;
 }
 
 /** Wraps `PencilView` as an `@repo/engine` `RendererAdapter`. */
@@ -290,20 +275,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const applyLookAndColors = (e: PencilEntity, kind: number, def: number, rank: number, look: number): void => {
     if (kind === 6) {
-      const clsKey = content.CLASS_KEYS[def] ?? 'warden';
-      const cl = CLASS_LOOKS[clsKey] ?? CLASS_LOOKS.warden!;
-      e.extra = cl.kit;
-      e.gear = classKitGear(cl.kit);
-      const tunicKey = content.LOOK_KEYS[look & 0xffff] ?? '';
-      const hairKey = content.LOOK_KEYS[(look >>> 16) & 0xffff] ?? '';
-      const tunicRgb = LOOK_RGB.get(tunicKey) ?? cl.pencils[0];
-      const hairRgb = LOOK_RGB.get(hairKey) ?? cl.pencils[2];
-      e.colors[0] = tunicRgb;
-      e.colors[1] = cl.pencils[1];
-      e.colors[2] = hairRgb;
-      e.scale = 1;
-      e.height = 1.4;
-      e.radius = 0.36;
+      applyHeroLook(e, def, look);
     } else if (kind === 7) {
       const mKey = content.MONSTER_KEYS[def] ?? 'sproutling';
       const cr = CREATURES[mKey] ?? CREATURES.sproutling!;
@@ -314,13 +286,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.glow = cr.glow;
       e.rank = rank;
     } else if (kind === 8) {
-      const role = NPC_ROLES[rank % NPC_ROLES.length] ?? 'warden';
-      const nl = NPC_LOOKS[role] ?? NPC_LOOKS.warden!;
-      e.extra = nl.extra;
-      e.colors = nl.pencils;
-      e.scale = 1;
-      e.height = 1.4;
-      e.radius = 0.4;
+      applyNpcLook(e, def, rank);
     } else if (kind === 10 || kind === 11) {
       const elemCol = ELEM_COLORS[def % ELEM_COLORS.length] ?? FX_COLORS.WHITE;
       e.colors[0] = elemCol;
@@ -344,7 +310,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         defs.push({
           key: SLOT_KEY_LABELS[i] ?? String(i + 1),
           title,
-          icon: glyph(i === 1 ? 'cleave' : i === 2 ? 'shield' : i === 3 ? 'charge' : 'slash', ELEMENT_PENCIL.physical),
+          icon: skillIcon(sid),
           locked: false,
         });
       } else {
@@ -462,7 +428,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_EVADE) {
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
-        view.fx.sparkle(x, y - 0.3, z, FX_COLORS.FLAME, 4);
+        const info = content.SKILL_INFO[value];
+        const key = content.SKILL_KEYS[value];
+        if (info && key) {
+          const caster = slots[actor] ?? null;
+          castSkillFx(view.fx, view.world, key, info[2], info[1], info[5], caster, x, z, a, b);
+        }
       } else if (kind === ZEV_BLAST) {
         const col = ELEM_COLORS[value % ELEM_COLORS.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });

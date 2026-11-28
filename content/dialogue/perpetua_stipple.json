@@ -1,0 +1,63 @@
+[
+  {
+    "id": "perpetua_stipple",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "perpetua_stipple"
+        },
+        "text": "dlg.perpetua_stipple.hello",
+        "choices": [
+          {
+            "text": "dlg.perpetua_stipple.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.perpetua_stipple.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "perpetua_stipple"
+        },
+        "text": "dlg.perpetua_stipple.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "perpetua_stipple"
+        },
+        "text": "dlg.perpetua_stipple.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

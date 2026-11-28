@@ -371,14 +371,51 @@ pub struct TagDef {
     pub key: String,
 }
 
-closed!(LookKind { Tunic, Hair });
+closed!(LookKind {
+    Tunic,
+    Hair,
+    Face,
+    HairStyle,
+    Cloak
+});
 
-/// A character-creator pencil (the reference's `TUNICS` and `HAIRS`).
+/// A character-creator choice: a tunic or hair pencil (the reference's `TUNICS` and `HAIRS`),
+/// a face, a hair style or a cloak.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LookDef {
     #[serde(rename = "id")]
     pub key: String,
     pub kind: LookKind,
+    /// The pencil of a tunic, hair or cloak; unused by faces and hair styles.
+    #[serde(default)]
     pub rgb: Rgb,
+    /// The renderer's variant: the face (`0..=FACE_SHAPE_MAX`), the hair style
+    /// (`0..=HAIR_STYLE_MAX`) or the cloak cut (`1..=CLOAK_SHAPE_MAX`).
+    #[serde(default)]
+    pub shape: u8,
+    /// A house cosmetic: the house's members wear it, and creation does not offer it.
+    #[serde(default)]
+    pub house: Option<HouseId>,
+}
+
+/// Look ids fit 7 bits of the packed look word, with 0 spare for "no cloak" (`id + 1`).
+pub const MAX_LOOKS: usize = 127;
+pub const FACE_SHAPE_MAX: u8 = 5;
+pub const HAIR_STYLE_MAX: u8 = 7;
+pub const CLOAK_SHAPE_MAX: u8 = 4;
+
+/// An avatar's look word (`EntityInfo.look`): tunic `LookId` (bits 0..7), hair `LookId` (7..14),
+/// cloak `LookId + 1` (14..21, 0 = none), face shape (21..25) and hair style shape (25..29).
+/// The web client unpacks it (`apps/web/src/features/mmo/mmo-looks.ts`).
+pub const fn pack_look(tunic: u16, hair: u16, cloak: Option<u16>, face: u8, hair_style: u8) -> u32 {
+    let cloak = match cloak {
+        Some(id) => (id as u32 + 1) & 0x7F,
+        None => 0,
+    };
+    (tunic as u32 & 0x7F)
+        | (hair as u32 & 0x7F) << 7
+        | cloak << 14
+        | (face as u32 & 0xF) << 21
+        | (hair_style as u32 & 0xF) << 25
 }

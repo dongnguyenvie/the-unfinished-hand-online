@@ -289,5 +289,27 @@
         "value": 0.02
       }
     ]
+  },
+  {
+    "id": "quill",
+    "kind": "weapon",
+    "slot": "weapon",
+    "type": "quill",
+    "hands": 1,
+    "dmg": [10, 15],
+    "speed": 1.2,
+    "shape": 5,
+    "implicit": [{ "stat": "dmgDot", "value": 0.06 }]
+  },
+  {
+    "id": "inkwell",
+    "kind": "offhand",
+    "slot": "offhand",
+    "type": "inkwell",
+    "shape": 7,
+    "implicit": [
+      { "stat": "resourceRegen", "value": 0.1 },
+      { "stat": "dmgShadow", "value": 0.06 }
+    ]
   }
 ]

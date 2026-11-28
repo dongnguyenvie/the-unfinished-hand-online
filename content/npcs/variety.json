@@ -1,0 +1,72 @@
+[
+  {
+    "id": "isolde_vellum",
+    "role": "quest_giver",
+    "area": "isolde_vellum_spot",
+    "dialogue": "isolde_vellum",
+    "look": "isolde_vellum"
+  },
+  {
+    "id": "ottilie_gesso",
+    "role": "townsfolk",
+    "area": "ottilie_gesso_spot",
+    "dialogue": "ottilie_gesso",
+    "look": "ottilie_gesso"
+  },
+  {
+    "id": "fenwick_burnisher",
+    "role": "townsfolk",
+    "area": "fenwick_burnisher_spot",
+    "dialogue": "fenwick_burnisher",
+    "look": "fenwick_burnisher"
+  },
+  {
+    "id": "pim_smudge",
+    "role": "townsfolk",
+    "area": "pim_smudge_spot",
+    "dialogue": "pim_smudge",
+    "look": "pim_smudge"
+  },
+  {
+    "id": "hobb_wick",
+    "role": "townsfolk",
+    "area": "hobb_wick_spot",
+    "dialogue": "hobb_wick",
+    "look": "hobb_wick"
+  },
+  {
+    "id": "orla_umber",
+    "role": "quest_giver",
+    "area": "orla_umber_spot",
+    "dialogue": "orla_umber",
+    "look": "orla_umber"
+  },
+  {
+    "id": "juniper_sail",
+    "role": "quest_giver",
+    "area": "juniper_sail_spot",
+    "dialogue": "juniper_sail",
+    "look": "juniper_sail"
+  },
+  {
+    "id": "maud_wash",
+    "role": "townsfolk",
+    "area": "maud_wash_spot",
+    "dialogue": "maud_wash",
+    "look": "maud_wash"
+  },
+  {
+    "id": "eskil_deckle",
+    "role": "townsfolk",
+    "area": "eskil_deckle_spot",
+    "dialogue": "eskil_deckle",
+    "look": "eskil_deckle"
+  },
+  {
+    "id": "perpetua_stipple",
+    "role": "townsfolk",
+    "area": "perpetua_stipple_spot",
+    "dialogue": "perpetua_stipple",
+    "look": "perpetua_stipple"
+  }
+]

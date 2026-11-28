@@ -1,0 +1,143 @@
+[
+  {
+    "id": "juniper_sail",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "variety_a_long_string",
+            "state": "active"
+          }
+        },
+        "node": "active"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "variety_a_long_string",
+                "state": "done"
+              }
+            },
+            {
+              "not": {
+                "flag": "s_juniper_sail_after"
+              }
+            }
+          ]
+        },
+        "node": "after"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "juniper_sail"
+        },
+        "text": "dlg.juniper_sail.hello",
+        "choices": [
+          {
+            "text": "dlg.juniper_sail.offer_variety_a_long_string",
+            "show_if": {
+              "all": [
+                {
+                  "level_ge": 12
+                },
+                {
+                  "quest_state": {
+                    "quest": "variety_a_long_string",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "variety_a_long_string"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.juniper_sail.ask1",
+            "goto": {
+              "node": "answer1"
+            }
+          },
+          {
+            "text": "dlg.juniper_sail.ask2",
+            "goto": {
+              "node": "answer2"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "active",
+        "speaker": {
+          "npc": "juniper_sail"
+        },
+        "text": "dlg.juniper_sail.active",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "after",
+        "speaker": {
+          "npc": "juniper_sail"
+        },
+        "text": "dlg.juniper_sail.after",
+        "actions": [
+          {
+            "set_flag": "s_juniper_sail_after"
+          }
+        ],
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer1",
+        "speaker": {
+          "npc": "juniper_sail"
+        },
+        "text": "dlg.juniper_sail.answer1",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "answer2",
+        "speaker": {
+          "npc": "juniper_sail"
+        },
+        "text": "dlg.juniper_sail.answer2",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

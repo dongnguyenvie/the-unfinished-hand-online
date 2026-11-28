@@ -49,13 +49,32 @@ export const CLASS_LOOKS: Record<string, ClassLook> = {
     pencils: pens([84, 108, 156], [214, 70, 52], [226, 188, 130]),
   },
   strider: { id: 'strider', name: 'Strider', kit: 3, pencils: pens([94, 140, 78], [214, 70, 52], [74, 77, 94]) },
+  // brushwild-online's own class: its dress is the glossator branch of the humanoid shader.
+  glossator: {
+    id: 'glossator',
+    name: 'Glossator',
+    kit: 5,
+    pencils: pens([74, 77, 148], [214, 70, 52], [40, 38, 52]),
+  },
 };
 
-/** A townsfolk role: humanoid extra and pencils. */
-export interface NpcLook {
+/** A townsperson's dress: humanoid extra, pencils (coat, trim or cloak, hair) and optional shapes. */
+export interface FigureLook {
   extra: number;
-  title: string;
   pencils: Pencils;
+  /** Dress flags. Townsfolk (extra 1): 1 bare head, 2 small cap, 4 no apron. Robed (extra 2): 1 no staff. */
+  gear?: number;
+  face?: number;
+  hairStyle?: number;
+  /** Cloak cut: 1 capelet, 2 long, 3 ragged. It is drawn in the second pencil. */
+  cloak?: number;
+  /** Size against a grown figure. */
+  scale?: number;
+}
+
+/** A townsfolk role. */
+export interface NpcLook extends FigureLook {
+  title: string;
 }
 
 export const NPC_LOOKS: Record<string, NpcLook> = {
@@ -65,6 +84,86 @@ export const NPC_LOOKS: Record<string, NpcLook> = {
   stash: { extra: 1, title: 'Stash-keeper', pencils: pens([176, 128, 84], [226, 188, 130], [74, 77, 94]) },
   tinker: { extra: 1, title: 'Tinker', pencils: pens([176, 128, 84], [116, 156, 138], [150, 142, 132]) },
   sage: { extra: 2, title: 'Sage', pencils: pens([136, 90, 120], [226, 176, 52], [232, 226, 212]) },
+};
+
+/** Named townsfolk, by the `look` string of their content row. Other rows use their role's look. */
+export const NAMED_NPC_LOOKS: Record<string, FigureLook> = {
+  isolde_vellum: {
+    extra: 2,
+    gear: 1,
+    face: 1,
+    hairStyle: 3,
+    cloak: 2,
+    pencils: pens([74, 77, 148], [214, 70, 52], [196, 196, 204]),
+  },
+  ottilie_gesso: {
+    extra: 1,
+    gear: 2,
+    face: 3,
+    hairStyle: 7,
+    pencils: pens([206, 196, 170], [84, 108, 156], [122, 62, 44]),
+  },
+  fenwick_burnisher: {
+    extra: 1,
+    gear: 1,
+    face: 2,
+    hairStyle: 6,
+    pencils: pens([136, 84, 120], [196, 148, 52], [196, 196, 204]),
+  },
+  pim_smudge: {
+    extra: 1,
+    gear: 5,
+    face: 4,
+    hairStyle: 5,
+    scale: 0.72,
+    pencils: pens([70, 150, 150], [74, 77, 94], [54, 52, 60]),
+  },
+  hobb_wick: {
+    extra: 1,
+    face: 4,
+    cloak: 1,
+    pencils: pens([196, 148, 52], [168, 76, 46], [168, 76, 46]),
+  },
+  orla_umber: {
+    extra: 2,
+    face: 3,
+    hairStyle: 4,
+    cloak: 3,
+    pencils: pens([122, 92, 70], [176, 128, 84], [226, 188, 130]),
+  },
+  juniper_sail: {
+    extra: 1,
+    gear: 5,
+    face: 5,
+    hairStyle: 2,
+    cloak: 1,
+    pencils: pens([136, 180, 216], [214, 70, 52], [214, 154, 70]),
+  },
+  maud_wash: {
+    extra: 1,
+    gear: 4,
+    face: 2,
+    hairStyle: 4,
+    cloak: 2,
+    pencils: pens([94, 140, 78], [84, 108, 156], [196, 196, 204]),
+  },
+  eskil_deckle: {
+    extra: 1,
+    gear: 2,
+    face: 3,
+    hairStyle: 1,
+    cloak: 3,
+    scale: 1.08,
+    pencils: pens([74, 77, 94], [54, 52, 60], [54, 52, 60]),
+  },
+  perpetua_stipple: {
+    extra: 2,
+    gear: 1,
+    face: 0,
+    hairStyle: 7,
+    cloak: 1,
+    pencils: pens([212, 120, 140], [60, 110, 90], [212, 120, 140]),
+  },
 };
 
 /** A creature look: archetype, size, walk stride and pencils. */

@@ -199,7 +199,7 @@
     "scale": "pct",
     "slots": ["weapon", "amulet", "gloves", "ring"],
     "weight": 4,
-    "classes": ["warden", "strider"]
+    "classes": ["warden", "strider", "glossator"]
   },
   {
     "id": "dmgFire",
@@ -208,7 +208,7 @@
     "scale": "pct",
     "slots": ["weapon", "amulet", "gloves", "ring"],
     "weight": 4,
-    "classes": ["emberwright", "warden"]
+    "classes": ["emberwright", "warden", "glossator"]
   },
   {
     "id": "dmgFrost",
@@ -217,7 +217,7 @@
     "scale": "pct",
     "slots": ["weapon", "amulet", "gloves", "ring"],
     "weight": 4,
-    "classes": ["emberwright"]
+    "classes": ["emberwright", "glossator"]
   },
   {
     "id": "dmgStorm",
@@ -244,7 +244,7 @@
     "scale": "pct",
     "slots": ["weapon", "amulet", "gloves", "ring"],
     "weight": 3,
-    "classes": ["strider"]
+    "classes": ["strider", "glossator"]
   },
   {
     "id": "dmgBasic",

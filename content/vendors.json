@@ -14,10 +14,12 @@
         "staff",
         "shortbow",
         "armcannon",
+        "quill",
         "dagger",
         "shield",
         "focus",
         "quiver",
+        "inkwell",
         "hood",
         "jerkin",
         "plating",
@@ -43,10 +45,12 @@
         "wand",
         "shortbow",
         "armcannon",
+        "quill",
         "dagger",
         "shield",
         "focus",
         "quiver",
+        "inkwell",
         "hood",
         "jerkin",
         "plating",
@@ -72,10 +76,12 @@
         "wand",
         "shortbow",
         "armcannon",
+        "quill",
         "dagger",
         "shield",
         "focus",
         "quiver",
+        "inkwell",
         "hood",
         "jerkin",
         "plating",
@@ -101,10 +107,12 @@
         "wand",
         "shortbow",
         "armcannon",
+        "quill",
         "dagger",
         "shield",
         "focus",
         "quiver",
+        "inkwell",
         "hood",
         "jerkin",
         "plating",
@@ -130,10 +138,12 @@
         "wand",
         "shortbow",
         "armcannon",
+        "quill",
         "dagger",
         "shield",
         "focus",
         "quiver",
+        "inkwell",
         "hood",
         "jerkin",
         "plating",
@@ -146,39 +156,75 @@
       ]
     }
   ],
-  "gamble": { "base": 60, "per_level": 14 },
+  "gamble": {
+    "base": 60,
+    "per_level": 14
+  },
   "tonic_seconds_per_gold": 10,
   "refill_per_charge": [3, 10, 30, 75, 160],
   "potion_tiers": [
-    { "gold": 0, "needs": [] },
+    {
+      "gold": 0,
+      "needs": []
+    },
     {
       "gold": 120,
       "needs": [
-        { "material": "sprout_leaf", "count": 6 },
-        { "material": "puff_spore", "count": 4 }
+        {
+          "material": "sprout_leaf",
+          "count": 6
+        },
+        {
+          "material": "puff_spore",
+          "count": 4
+        }
       ]
     },
     {
       "gold": 600,
       "needs": [
-        { "material": "hog_bristle", "count": 6 },
-        { "material": "wisp_ember", "count": 4 }
+        {
+          "material": "hog_bristle",
+          "count": 6
+        },
+        {
+          "material": "wisp_ember",
+          "count": 4
+        }
       ]
     },
     {
       "gold": 2400,
       "needs": [
-        { "material": "crag_shard", "count": 8 },
-        { "material": "snap_claw", "count": 6 },
-        { "material": "inkstone", "count": 1 }
+        {
+          "material": "crag_shard",
+          "count": 8
+        },
+        {
+          "material": "snap_claw",
+          "count": 6
+        },
+        {
+          "material": "inkstone",
+          "count": 1
+        }
       ]
     },
     {
       "gold": 9000,
       "needs": [
-        { "material": "crag_shard", "count": 14 },
-        { "material": "wisp_ember", "count": 10 },
-        { "material": "inkstone", "count": 3 }
+        {
+          "material": "crag_shard",
+          "count": 14
+        },
+        {
+          "material": "wisp_ember",
+          "count": 10
+        },
+        {
+          "material": "inkstone",
+          "count": 3
+        }
       ]
     }
   ]

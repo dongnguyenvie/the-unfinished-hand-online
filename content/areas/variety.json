@@ -1,0 +1,122 @@
+[
+  {
+    "id": "isolde_vellum_spot",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 54,
+        "z": -30,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "ottilie_gesso_spot",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 26,
+        "z": 24,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "fenwick_burnisher_spot",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -26,
+        "z": -28,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "pim_smudge_spot",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 4,
+        "z": 28,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "hobb_wick_spot",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 218,
+        "z": -1128,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "orla_umber_spot",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 84,
+        "z": -934,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "juniper_sail_spot",
+    "zone": "kitefield",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 1072,
+        "z": -1040,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "maud_wash_spot",
+    "zone": "shallows",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -66,
+        "z": 1136,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "eskil_deckle_spot",
+    "zone": "hoarwood",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 1952,
+        "z": -926,
+        "r": 3
+      }
+    }
+  },
+  {
+    "id": "perpetua_stipple_spot",
+    "zone": "petalwood_verge",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 1060,
+        "z": 40,
+        "r": 3
+      }
+    }
+  }
+]
