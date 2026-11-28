@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1 (content) and P8 (persistence) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P3 (content, reference content, rules) and P8 (persistence) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -1048,12 +1048,12 @@ Rules are the reference's (`rules/items.ts`, `rules/loot.ts`, `content/items.ts`
 | Rarities | `common`, `magic` (1–2 affixes), `rare` (3–4), `legendary` (3 + an aspect), `unique` (fixed affixes and effect); colour and sell value from `RARITY_INFO` |
 | Item level and power | `ilvl` from the monster level (+ tier bonus §14.1); `itemPower = ilvl × 10 + RARITY_BONUS`; required level `ilvl − 2` |
 | Affixes | the reference affix pools per slot, `roll` 0..65535 between min and max for the ilvl; **greater affixes** (× 1.5 roll) only at tier III+ (§14.1) |
-| Quality | `sacred` at tier III, `ancestral` at tier IV: + ilvl band and a greater-affix chance; shown as a prefix |
+| Quality | `sacred` at tier III (+5 ilvl, 15 % greater-affix chance), `ancestral` at tier IV (+10 ilvl, 25 % greater-affix chance); shown as a prefix |
 | Sockets | 0–3 by rarity and base (weapons and chest up to 3, rings 1); rolled at drop (§13.6) |
 | Drops | `rollDrops` per eligible avatar (M9): gold, items, materials, potions; ranks `normal`/`elite`/`boss`/`chest`; `NIGHT_BONUS` at night; world tier multiplies rarity weights (§14.1) |
 | Target farming | each boss has a small fixed table of uniques and aspects (`loot_tables.json`), so players can farm a chase item |
 | Bound | quest rewards, mastery-board rewards and season rewards are bound; drops are not |
-| Smart loot | 60 % of item drops roll for the killer's class (the reference `cls` argument) |
+| Smart loot | 85 % of item drops pass the killer's class (`loot.ts`), with a 75 % class-usable base roll inside `generate_item` (`items.ts`, ≈ 64 % class-tailored) |
 
 Items render on the client from content (the reference draws every item in code).
 

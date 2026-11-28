@@ -30,7 +30,7 @@ pub const CLASSES: &[StarterClass] = &[
         id: "warden",
         start: &["strike", "cleave"],
         gear: &[("sword", "mainhand"), ("jerkin", "chest")],
-        bar: &["strike", "bash", "cleave"],
+        bar: &["strike", "cleave"],
         resource_full: false,
     },
     StarterClass {
@@ -252,7 +252,7 @@ mod tests {
         let w = class("warden").unwrap();
         let s = starter_state(w);
         assert_eq!(s.bar.len(), BAR_SIZE);
-        assert_eq!(s.bar[1].as_deref(), Some("bash"));
+        assert_eq!(s.bar[1].as_deref(), Some("cleave"));
         assert_eq!(s.skill_ranks.get("strike"), Some(&1));
         assert_eq!((s.hp, s.resource), (FILL_AT_LOAD, 0));
         let items = starter_items(w, &[7, 8]);
