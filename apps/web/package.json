@@ -21,9 +21,14 @@
     "vite": "^7.2.4"
   },
   "dependencies": {
+    "@fontsource/alegreya": "5.3.0",
+    "@fontsource/atkinson-hyperlegible": "5.3.0",
+    "@fontsource/patrick-hand": "5.3.0",
+    "@preact/signals": "2.11.4",
     "@repo/contract": "workspace:*",
     "@repo/engine": "workspace:*",
     "@repo/renderer-pixi": "workspace:*",
-    "@repo/renderer-three": "workspace:*"
+    "@repo/renderer-three": "workspace:*",
+    "preact": "10.29.8"
   }
 }

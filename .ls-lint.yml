@@ -4,6 +4,8 @@ ls:
   apps/web/src:
     .dir: kebab-case
     .ts: kebab-case
+    .tsx: kebab-case
+    .css: kebab-case
   packages/*/src:
     .dir: kebab-case
     .ts: kebab-case

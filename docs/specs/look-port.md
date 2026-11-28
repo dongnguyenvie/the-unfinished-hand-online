@@ -1,0 +1,97 @@
+# Pen-and-pencil look port
+
+The Brushwild look and HUD from [kevintngo/procedural-rpg](https://github.com/kevintngo/procedural-rpg) (MIT,
+commit `941a4008`, credit in `THIRD_PARTY_NOTICES.md`) ported into `packages/renderer-three` and `apps/web`.
+
+The target is the reference pictures (`docs/title.jpg`, `docs/fight.jpg`, `docs/night.jpg` in that repository).
+They should look the same: the same shaders, colours, world generator and HUD.
+
+## 1. Scope
+
+- 3D only. The 2D pixi renderer and the arena `ThreeRenderer` are unchanged.
+- Shaders: pencil hatching, paper grain, ink outlines, day and night, fog, the reveal hole around the hero, the hurt
+  vignette and the minimap.
+- Procedural world: ground, biomes, cobblestone, trees, houses, mushrooms, rocks and the Hearthmere town.
+- Figures: the humanoid (hero and townsfolk) and the creature archetypes (sproutling, puffcap, bristlehog, wisp,
+  cragling, shellsnap), plus drops and missiles.
+- Camera: isometric-ish chase camera. Right-drag rotates, the wheel zooms.
+- Preact HUD: player frame (level, HP, mana, gold, xp), target frame, zone toast, minimap ring with the zone and the
+  time of day, skill bar 1–4 plus R/F potions and evade, the menu buttons, name plates and damage numbers. Also the
+  title screen with "Begin". Fonts: Alegreya, Patrick Hand and Atkinson Hyperlegible.
+- Out of scope: the reference game rules (skills, loot, quests, saves, dungeons, panels behind the menu buttons). A
+  small local demo (`apps/web/src/features/world/demo-game.ts`) drives the scene until server state does.
+
+## 2. Why the shaders are vendored, not rewritten in three
+
+The reference draws everything with raw WebGL2: SDF raymarched figures, a full-screen terrain pass and post passes
+sharing a G-buffer. Rebuilding that on three materials would change the picture, and a pixel-faithful copy was asked
+for. So the reference `gfx`, `world` and `core` JS is copied as-is into `packages/renderer-three/src/pencil/vendor`
+and typed TS glue is written around it (`docs/decisions.md`). The package keeps one renderer per dimension: `./pencil`
+is a second export of `@repo/renderer-three`, beside the arena renderer.
+
+## 3. File map
+
+| Reference (`procedural-rpg/src/…`)                         | Here                                                                         |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `config.js`                                                | `packages/renderer-three/src/pencil/vendor/config.js`                        |
+| `core/math.js`, `core/rng.js`                              | `…/vendor/core/`                                                             |
+| `gfx/gl.js`, `renderer.js`, `camera.js`, `shaderlib.js`    | `…/vendor/gfx/`                                                              |
+| `gfx/glsl/{common,lighting,pencil,terrain}.js`             | `…/vendor/gfx/glsl/` (hatching, paper grain, ink outline, light)             |
+| `gfx/passes/{world,entities,fx,post,minimap}.js`           | `…/vendor/gfx/passes/` (`minimap.add` patched to write in place)             |
+| `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped)            |
+| `gfx/worldTextures.js`                                     | `…/vendor/gfx/world-textures.js` (renamed for ls-lint)                       |
+| `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (dungeon generator dropped)                                |
+| `game/environment.ts`                                      | `packages/renderer-three/src/pencil/pencil-env.ts` (allocation-free)         |
+| `game/systems/fx.ts`                                       | `…/pencil/pencil-fx.ts` (pooled, allocation-free)                            |
+| `game/content/{looks,monsters}.ts`, `classes/*`, `spawner` | `…/pencil/pencil-looks.ts` (colours and sizes only)                          |
+| `game/render.ts` (scene to batches)                        | `…/pencil/pencil-view.ts` (`PencilView`)                                     |
+| `game/types.ts` (entity fields the renderer reads)         | `…/pencil/pencil-types.ts` (`PencilEntity`, `PencilScene`)                   |
+| `main.ts` (loop, layout of the map rect)                   | `apps/web/src/features/world/world-boot.tsx`                                 |
+| `game/controls.ts`                                         | `apps/web/src/features/world/world-input.ts`                                 |
+| `game/game.ts` and systems (rules)                         | `apps/web/src/features/world/demo-game.ts` (a small local stand-in)          |
+| `ui/store.ts`                                              | `apps/web/src/features/world/hud-store.ts` (`@preact/signals`)               |
+| `ui/hud.tsx`, `ui/components.tsx`                          | `apps/web/src/features/world/hud.tsx`                                        |
+| `ui/screens.tsx` (`Title`)                                 | `apps/web/src/features/world/title.tsx`                                      |
+| `ui/icons.ts`                                              | `apps/web/src/features/world/icons.ts`                                       |
+| `ui/plates.ts`                                             | `apps/web/src/features/world/plates.ts` (pooled DOM, no per-frame objects)   |
+| `ui/ui.css`, `ui/game.css`                                 | `apps/web/src/features/world/styles/{ui,game}.css` (as-is)                   |
+
+## 4. Data the renderer reads
+
+`PencilView.render(scene, realDt)` takes a `PencilScene`: the entity list, the player, the target, the hour, the
+scene time, hurt and fade. Each `PencilEntity` is plain data (kind, archetype, position, yaw, scale, walk phase,
+action and its progress, flash, colours, rank). A server snapshot can fill the same fields later: positions and
+yaw from the instances channel, the archetype and colours from a look id. The renderer owns only `shade` and `pose`.
+
+The HUD reads only `hud-store.ts` signals (hero, target, place, clock, slots with their cooldowns and counts, toast,
+screen). Each is a primitive, so the demo writes all of them every frame and Preact redraws only what changed. A
+network client can write the same signals.
+
+## 5. Running it
+
+`/?world` boots the pencil world (a lazy chunk). Without it the page boots the arena as before, and `?online` the
+lobby. The camera, the world seed (`20261123`), the day length (720 s) and the start hour (9.5) are the reference
+values. Hearthmere (the town at the origin) has its four townsfolk, and the fields around it have creatures from
+the biome's monster list.
+
+| Parameter          | Effect                                                                     |
+| ------------------ | -------------------------------------------------------------------------- |
+| `at=x,z`           | start position (default 3.5, 6.5 in Hearthmere)                            |
+| `hour=h`           | start hour, 0–24 (default 9.5)                                             |
+| `view=above\|behind` | camera after the title: `above` (pitch 0.8, default) or `behind` (0.36) |
+| `lite`             | the reference's cheaper shader path                                        |
+| `debug`            | exposes `window.__world = { game, view }` for scripted pictures            |
+
+Controls are the reference's: left click (or hold) to walk, click a creature to fight it, WASD, 1–4 skills, R and F
+tonics, Space to evade, right-drag to turn, the wheel to zoom, Enter to begin.
+
+The default camera after the title is the reference's `above` view, the one its screenshots use; the reference
+itself starts `behind`. The hotbar follows the reference screenshot (four skills, then R and F tonics); the current
+reference has one tonic and an evade slot.
+
+## 6. Allocation
+
+The glue follows `client.md` §0.2: batches, casters, lights, fx and minimap blips are written into preallocated
+typed arrays, and plates and floaters reuse pooled DOM nodes. The vendored code still makes a few small objects per
+frame (camera vector maths, `renderer.holdPaper` copies, the `uMapRect` array in `minimap.bind`). They are accepted
+exceptions, listed in `docs/decisions.md`, so the vendored files stay close to the reference.

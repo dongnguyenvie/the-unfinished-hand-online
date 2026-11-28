@@ -1,0 +1,115 @@
+// The data the pencil renderer draws. A scene is plain data: the local demo writes it today, a server snapshot
+// can write the same fields later (docs/specs/look-port.md §4).
+
+export type Vec3 = [number, number, number];
+/** Three pencil colours of a figure (0..1): body, trim, hair or detail. What each means is up to the archetype. */
+export type Pencils = [Vec3, Vec3, Vec3];
+
+export type PencilKind = 'player' | 'monster' | 'npc' | 'drop' | 'missile';
+
+/** One drawn figure. The renderer only reads it, except for `shade` and `pose`, which it owns. */
+export interface PencilEntity {
+  kind: PencilKind;
+  /** Archetype id of the figure shader: humanoid, sproutling, puffcap, bristlehog, wisp, cragling, shellsnap, drop, arrow. */
+  archetype: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Facing, radians (0 faces +z). */
+  yaw: number;
+  scale: number;
+  /** 0..1 spawn grow-in; 0 hides the figure. */
+  grow: number;
+  radius: number;
+  height: number;
+  /** 0..1 how fast it moves (walk blend). */
+  move: number;
+  /** Walk cycle phase, grows with the distance walked. */
+  walk: number;
+  /** Action id (0 none, 1 swing or attack, 2 cast, 3 hurt, 4 lunge, 5 shoot) and its 0..1 progress. */
+  action: number;
+  actionT: number;
+  /** 0..1 white hit flash. */
+  flash: number;
+  /** 0..1 per-figure random, picks small variations. */
+  seed: number;
+  colors: Pencils;
+  /** Archetype extra: the class kit of a humanoid, a creature variant. */
+  extra: number;
+  /** Height above the ground (hops, flyers). */
+  lift: number;
+  /** Face expression id (humanoid). */
+  face: number;
+  /** Gear flags of a humanoid: 1 shield, 2 two-handed blade, 4 daggers. */
+  gear: number;
+  /** Drawn see-through where it hides behind the world (the player). */
+  ghost: boolean;
+  /** Under the pointer: outlined. */
+  hover: boolean;
+  /** Status tint mixed into the body colour, or null. */
+  tint: Vec3 | null;
+  /** Lights the ground around it at night. */
+  glow: boolean;
+  dead: boolean;
+  /** 0 common, 1 elite, 2 boss or quarry: the minimap blip. */
+  rank: number;
+  /** Renderer-owned: smoothed ground occlusion and the pose held between 12 Hz drawings. */
+  shade: number;
+  pose: Float32Array;
+}
+
+/** What the scene asks of the frame besides its figures. */
+export interface PencilScene {
+  entities: readonly PencilEntity[];
+  /** The figure the camera follows and the map centres on. */
+  player: PencilEntity;
+  target: PencilEntity | null;
+  /** Hour of day, 0..24. */
+  hour: number;
+  /** Scene seconds (animation, wind). */
+  time: number;
+  /** 0..1 red hurt vignette. */
+  hurt: number;
+  /** 0..1 fade from paper to picture. */
+  fade: number;
+  /** No reveal hole around the hero (title screen, death). */
+  paused: boolean;
+}
+
+export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {
+  return {
+    kind,
+    archetype,
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    scale: 1,
+    grow: 1,
+    radius: 0.4,
+    height: 1.4,
+    move: 0,
+    walk: 0,
+    action: 0,
+    actionT: 0,
+    flash: 0,
+    seed: Math.random(),
+    colors: [
+      [1, 1, 1],
+      [1, 1, 1],
+      [1, 1, 1],
+    ],
+    extra: 0,
+    lift: 0,
+    face: 0,
+    gear: 0,
+    ghost: false,
+    hover: false,
+    tint: null,
+    glow: false,
+    dead: false,
+    rank: 0,
+    shade: 1,
+    pose: new Float32Array([0, 0, 0, -1]),
+  };
+}

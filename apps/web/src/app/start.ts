@@ -1,4 +1,5 @@
 // Boots the single-player arena: engine (tier A worker), renderer, controls, camera and HUD (spec §12.1).
+// `?world` opens the pen-and-pencil world instead (docs/specs/look-port.md).
 // `?online` opens the match lobby first and runs the predicted online sim (server spec §5.10.6).
 import { C, Meta, Pose, StatsHead } from '@repo/contract';
 import {
@@ -34,6 +35,16 @@ export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | n
   if (!canvas) throw new Error('missing #game canvas');
   if (!hudRoot) throw new Error('missing #hud root');
   canvas.dataset.isolated = String(globalThis.crossOriginIsolated);
+  if (new URLSearchParams(location.search).has('world')) {
+    // The pen-and-pencil world and HUD (docs/specs/look-port.md), in its own chunk.
+    import('../features/world/world-boot')
+      .then((m) => m.bootWorld(canvas, hudRoot))
+      .catch((err: unknown) => {
+        const e = err instanceof Error ? err : new Error(String(err));
+        showFatal({ kind: 'unsupported', message: e.message, stack: e.stack });
+      });
+    return;
+  }
   const online = new URLSearchParams(location.search).has('online');
   if (online) warmUp(location.search);
   const run = online
