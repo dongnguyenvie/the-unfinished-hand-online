@@ -561,7 +561,7 @@ pub fn run_actions(w: &mut ZoneWorld) {
 pub(crate) fn foe(w: &ZoneWorld, a: u16, m: usize) -> bool {
     w.monsters.used[m]
         && !w.monsters.life[m].dead
-        && (w.monsters.info[m].personal_to == NONE || w.monsters.info[m].personal_to == a)
+        && crate::zone::systems::may_engage(w, m, a as usize)
 }
 
 fn distance_to(w: &ZoneWorld, a: usize, m: usize) -> f32 {

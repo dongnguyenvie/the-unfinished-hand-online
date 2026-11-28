@@ -295,8 +295,7 @@ impl ZoneEncoder {
             let gone = match frame.get(id) {
                 None => true,
                 Some(e) => {
-                    let owner = frame.owner(id);
-                    if owner != NONE && owner != slot {
+                    if !frame.visible_to(id, slot, party) {
                         true
                     } else if self.visible(e, center, hazard_q, stamp) {
                         client.out_for[i] = 0;
@@ -333,8 +332,7 @@ impl ZoneEncoder {
             if !forced && !self.visible(e, center, hazard_q, stamp) {
                 continue;
             }
-            let owner = frame.owner(e.id);
-            if owner != NONE && owner != slot {
+            if !frame.visible_to(e.id, slot, party) {
                 continue;
             }
             let cur = personal(*e, party, frame);

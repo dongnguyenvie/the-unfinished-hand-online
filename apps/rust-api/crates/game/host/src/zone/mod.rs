@@ -5,6 +5,7 @@ mod admit;
 mod build;
 mod convert;
 mod effects;
+mod quests;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -359,12 +360,14 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         journey: rb_sim_world::zone::systems::discover::Journey::new(),
         satchel: None,
         progress: Default::default(),
+        quests: rb_sim_world::zone::systems::quests::QuestLog::new(),
         name: [0; rb_sim_netcode::zone::NAME_MAX],
         name_len: 0,
         look: 0,
         craft: Default::default(),
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        ways: 0,
     }
 }
 

@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink, UidBlocks};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB, UID_BLOCK_KEY,
-    UID_BLOCK_MAX, char_key, hand_key, online_account_key, online_key,
+    CharacterDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB, TransferDto,
+    UID_BLOCK_KEY, UID_BLOCK_MAX, char_key, hand_key, online_account_key, online_key, transfer_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};
@@ -59,6 +59,19 @@ impl HandoffStore for CacheHandoff {
         let json = serde_json::to_vec(save).map_err(bad)?;
         self.0
             .set(&hand_key(&save.character_id), &json, ttl)
+            .await
+            .map_err(down)
+    }
+
+    async fn put_transfer(
+        &self,
+        token: &str,
+        transfer: &TransferDto,
+        ttl: Duration,
+    ) -> Result<(), PortError> {
+        let json = serde_json::to_vec(transfer).map_err(bad)?;
+        self.0
+            .set(&transfer_key(token), &json, ttl)
             .await
             .map_err(down)
     }

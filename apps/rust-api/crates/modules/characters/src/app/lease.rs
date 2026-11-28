@@ -117,6 +117,7 @@ impl UseCases {
             party_id: social.party_id,
             guild_id: social.guild_id,
             mail,
+            entry: None,
         })
     }
 }

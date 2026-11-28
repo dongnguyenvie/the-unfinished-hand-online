@@ -6,12 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use rb_sim_content::combat::Effect;
 use rb_sim_content::common::BaseSlot;
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
-use rb_sim_content::events::{BountyTarget, Solution};
+use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution};
 use rb_sim_content::ids::{Kind, QuestId};
 use rb_sim_content::quests::{
-    Action, Condition, Giver, MAX_OBJECTIVES, MAX_STAGES, Next, Objective, QuestDef, QuestKind,
+    Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
+    MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_ZONE_EVENTS, Next, Objective, QuestDef, QuestKind,
     Repeat, Reward,
 };
+use rb_sim_content::world::FlagScope;
 use rb_sim_content::{ContentDb, Keyed};
 
 use crate::load::Loaded;
@@ -59,6 +61,8 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     item_rules(&mut cx);
     gems(&mut cx);
     recipes(&mut cx);
+    limits(&mut cx);
+    rewards(&mut cx);
     if cx.errs.is_empty() {
         Ok(())
     } else {
@@ -217,18 +221,36 @@ fn walk_conditions<'a>(c: &'a Condition, f: &mut impl FnMut(&'a Condition)) {
     }
 }
 
-fn reward_xp(r: &Reward) -> u32 {
+/// The most a `per_counter` reward multiplies by: `1 + pct / 100 × max`.
+fn counter_mul(db: &ContentDb, counter: rb_sim_content::ids::CounterId, pct: u16) -> f64 {
+    let max = db.counters.get(counter.index()).map_or(0, |c| c.max);
+    1.0 + f64::from(pct) / 100.0 * f64::from(max)
+}
+
+fn reward_xp(db: &ContentDb, r: &Reward) -> u32 {
     match r {
         Reward::Xp(x) => *x,
-        Reward::Choose(list) => list.iter().map(reward_xp).max().unwrap_or(0),
+        Reward::Choose(list) => list.iter().map(|r| reward_xp(db, r)).max().unwrap_or(0),
+        Reward::Chance { reward, .. } => reward_xp(db, reward),
+        Reward::PerCounter {
+            counter,
+            pct,
+            reward,
+        } => (f64::from(reward_xp(db, reward)) * counter_mul(db, *counter, *pct)).round() as u32,
         _ => 0,
     }
 }
 
-fn reward_pct(r: &Reward) -> f32 {
+fn reward_pct(db: &ContentDb, r: &Reward) -> f32 {
     match r {
         Reward::XpPct(p) => *p,
-        Reward::Choose(list) => list.iter().map(reward_pct).fold(0.0, f32::max),
+        Reward::Choose(list) => list.iter().map(|r| reward_pct(db, r)).fold(0.0, f32::max),
+        Reward::Chance { reward, .. } => reward_pct(db, reward),
+        Reward::PerCounter {
+            counter,
+            pct,
+            reward,
+        } => (f64::from(reward_pct(db, reward)) * counter_mul(db, *counter, *pct)) as f32,
         _ => 0.0,
     }
 }
@@ -347,6 +369,9 @@ fn quests(cx: &mut Ctx) {
                         key,
                         "a `signal` objective needs a `signal` action naming this quest",
                     ),
+                    Objective::Escort {
+                        alone_s: Some(0), ..
+                    } => cx.err(Kind::Quest, qi, key, "an escort's `alone_s` is at least 1"),
                     Objective::Escort { .. } if q.fail_if.is_none() => cx.err(
                         Kind::Quest,
                         qi,
@@ -401,7 +426,7 @@ fn quests(cx: &mut Ctx) {
         let xp: u64 = q
             .rewards
             .iter()
-            .map(|r| u64::from(reward_xp(r)))
+            .map(|r| u64::from(reward_xp(db, r)))
             .sum::<u64>()
             + quest_actions(q)
                 .map(|a| {
@@ -425,7 +450,7 @@ fn quests(cx: &mut Ctx) {
                 ),
             );
         }
-        let pct: f32 = q.rewards.iter().map(reward_pct).sum();
+        let pct: f32 = q.rewards.iter().map(|r| reward_pct(db, r)).sum();
         if pct > db.progression.quest_xp_k {
             cx.err(
                 Kind::Quest,
@@ -642,7 +667,21 @@ fn events(cx: &mut Ctx) {
                 "needs a duration and at least one score tier",
             );
         }
-        if !e.tiers.windows(2).all(|w| w[0].min < w[1].min) {
+        if let Schedule::Counter { counter, at } = e.schedule
+            && (at == 0
+                || db
+                    .counters
+                    .get(counter.index())
+                    .is_some_and(|c| c.scope != FlagScope::World))
+        {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "a `counter` schedule needs a world counter and `at` ≥ 1",
+            );
+        }
+        if !e.tiers.windows(2).all(|w| w[0].min <= w[1].min) {
             cx.err(Kind::Event, i, &e.key, "score tiers rise by `min`");
         }
         if db
@@ -697,13 +736,52 @@ fn puzzles(cx: &mut Ctx) {
             }
             Solution::Seeded { len } => *len > 0 && n > 0,
         };
-        if n == 0 || n > 255 || !ok {
+        let steps = match &p.solution {
+            Solution::Fixed(s) => s.len(),
+            Solution::Seeded { len } => usize::from(*len),
+        };
+        if n == 0 || n > MAX_PUZZLE_ELEMENTS || steps > MAX_PUZZLE_ELEMENTS || !ok {
             cx.err(
                 Kind::Puzzle,
                 i,
                 &p.key,
-                "1..=255 elements, and a solution of element indexes",
+                format!(
+                    "1..={MAX_PUZZLE_ELEMENTS} elements, and a solution of at most \
+                     {MAX_PUZZLE_ELEMENTS} element indexes"
+                ),
             );
+        }
+        if p.kind == PuzzleKind::Match && matches!(&p.solution, Solution::Fixed(s) if s.len() != n)
+        {
+            cx.err(
+                Kind::Puzzle,
+                i,
+                &p.key,
+                "a fixed `match` answer names one state per element",
+            );
+        }
+        if p.kind == PuzzleKind::Quiz {
+            if p.bell_s == 0 || !matches!(p.solution, Solution::Fixed(_)) {
+                cx.err(
+                    Kind::Puzzle,
+                    i,
+                    &p.key,
+                    "a quiz has a `bell_s` and a fixed answer per question",
+                );
+            }
+            for q in 0..steps {
+                let k = format!("puzzle.{}.q.{q}", p.key);
+                if !cx.loaded.text.contains_key(&k) {
+                    cx.err(
+                        Kind::Puzzle,
+                        i,
+                        &p.key,
+                        format!("text key `{k}` is missing"),
+                    );
+                }
+            }
+        } else if p.bell_s != 0 {
+            cx.err(Kind::Puzzle, i, &p.key, "only a quiz has a `bell_s`");
         }
     }
 }
@@ -792,6 +870,86 @@ fn recipes(cx: &mut Ctx) {
         }
         if r.min_rep > 0 && r.house.is_none() {
             cx.err(Kind::Recipe, i, &r.key, "min_rep requires `house`");
+        }
+    }
+}
+
+/// The sizes the sim keeps fixed arrays for.
+fn limits(cx: &mut Ctx) {
+    let db = cx.db;
+    let caps = [
+        ("quests", db.quests.len(), MAX_QUESTS),
+        ("flags", db.flags.len(), MAX_FLAGS),
+        ("counters", db.counters.len(), MAX_COUNTERS),
+        ("titles", db.titles.len(), MAX_TITLES),
+    ];
+    for (name, n, cap) in caps {
+        if n > cap {
+            cx.errs
+                .push(format!("content/{name}: {n} rows, the sim holds {cap}"));
+        }
+    }
+    let mut per_zone: BTreeMap<usize, usize> = BTreeMap::new();
+    for e in db.events.rows() {
+        *per_zone.entry(e.zone.index()).or_default() += 1;
+    }
+    for (z, n) in per_zone {
+        if n > MAX_ZONE_EVENTS {
+            let key = db.zones.get(z).map_or("?", |r| r.key.as_str()).to_owned();
+            cx.errs.push(format!(
+                "content/events: zone `{key}` has {n} events, the sim runs {MAX_ZONE_EVENTS}"
+            ));
+        }
+    }
+    let mut placed = BTreeMap::new();
+    for (i, z) in db.zones.rows().iter().enumerate() {
+        if let Some(at) = z.at
+            && let Some(prev) = placed.insert(at, i)
+        {
+            let other = db.zones.rows()[prev].key.clone();
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                format!("shares `at` {at:?} with `{other}`"),
+            );
+        }
+    }
+    for (i, c) in db.counters.rows().iter().enumerate() {
+        if c.max == 0 {
+            cx.err(Kind::Counter, i, &c.key, "max is at least 1");
+        }
+    }
+}
+
+/// `chance` is 1..=100 % and `per_counter` scales an amount (xp, xp_pct, gold, an item).
+fn rewards(cx: &mut Ctx) {
+    fn bad(r: &Reward) -> Option<&'static str> {
+        match r {
+            Reward::Chance { pct, reward } => {
+                if *pct == 0 || *pct > 100 {
+                    Some("a `chance` is 1..=100")
+                } else {
+                    bad(reward)
+                }
+            }
+            Reward::PerCounter { reward, .. } => match reward.as_ref() {
+                Reward::Xp(_) | Reward::XpPct(_) | Reward::Gold(_) | Reward::Item { .. } => None,
+                _ => Some("`per_counter` scales xp, xp_pct, gold or an item"),
+            },
+            Reward::Choose(list) => list.iter().find_map(bad),
+            _ => None,
+        }
+    }
+    let db = cx.db;
+    for (qi, q) in db.quests.rows().iter().enumerate() {
+        if let Some(m) = q.rewards.iter().find_map(bad) {
+            cx.err(Kind::Quest, qi, &q.key, m);
+        }
+    }
+    for (i, e) in db.events.rows().iter().enumerate() {
+        if let Some(m) = e.tiers.iter().flat_map(|t| &t.rewards).find_map(bad) {
+            cx.err(Kind::Event, i, &e.key, m);
         }
     }
 }

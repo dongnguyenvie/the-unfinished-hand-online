@@ -26,16 +26,17 @@ use rb_game_ticket::ZoneClaims;
 use rb_game_ticket::directory::{WORLD_SEED, ZoneSpecDto};
 use rb_game_ticket::mmo::{
     BAR_SIZE, CharacterDto, CharacterSaveDto, CharacterSavePairDto, CharacterStateDto, ChatBusDto,
-    FILL_AT_LOAD, JourneyDto, LookDto, SaveReason, TallyDto, kick_channel, party_channel,
-    whisper_channel,
+    FILL_AT_LOAD, JourneyDto, LookDto, SaveReason, TallyDto, TransferDto, kick_channel,
+    party_channel, whisper_channel,
 };
 use rb_game_ticket::{JoinClaims, TICKET_EXPIRY_MS, TicketSigner, TicketVerifier, ZONE_SLOT};
 use rb_infra_pubsub::PubSub;
 use rb_infra_pubsub::memory::MemoryPubSub;
 use rb_sim_content::{Content, ContentDb};
+use rb_sim_netcode::zone::{ZONE_PROTO_VERSION, zone_fingerprint};
 use rb_sim_netcode::{
-    Chat, ChatChannel, ChatSend, Hello, Kick, KickReason, MatchId, MsgTag, NET_PROTO_VERSION,
-    Reject, decode_control, encode_control, net_fingerprint, peek_tag,
+    Chat, ChatChannel, ChatSend, Hello, Kick, KickReason, MatchId, MsgTag, Reject, decode_control,
+    encode_control, peek_tag,
 };
 use rb_sim_world::zone::terrain::ZoneTerrain;
 use tokio_tungstenite::tungstenite::Message;
@@ -153,6 +154,16 @@ impl HandoffStore for Fake {
             .lock()
             .unwrap()
             .push(format!("hand {}", save.character_id));
+        Ok(())
+    }
+
+    async fn put_transfer(
+        &self,
+        token: &str,
+        transfer: &TransferDto,
+        _ttl: Duration,
+    ) -> Result<(), PortError> {
+        let _ = (token, transfer);
         Ok(())
     }
 }
@@ -353,8 +364,8 @@ fn hello(ticket: &[u8]) -> Bytes {
     let mut buf = vec![0u8; MsgTag::Hello.max_size()];
     let n = encode_control(
         &Hello {
-            proto: NET_PROTO_VERSION,
-            fingerprint: net_fingerprint(),
+            proto: ZONE_PROTO_VERSION,
+            fingerprint: zone_fingerprint(bundle().hash),
             ticket,
             resume_tick: None,
             build: 0,
@@ -419,6 +430,7 @@ fn character(id: &str, user: &str, name: &str, epoch: u64) -> CharacterDto {
         party_id: None,
         guild_id: None,
         mail: Vec::new(),
+        entry: None,
     }
 }
 

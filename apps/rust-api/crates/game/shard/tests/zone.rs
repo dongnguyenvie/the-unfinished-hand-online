@@ -90,12 +90,14 @@ fn record() -> Box<AvatarRecord> {
         journey: rb_sim_world::zone::systems::discover::Journey::new(),
         satchel: None,
         progress: Default::default(),
+        quests: rb_sim_world::zone::systems::quests::QuestLog::new(),
         name: [0; rb_sim_netcode::zone::NAME_MAX],
         name_len: 0,
         look: 0,
         craft: Default::default(),
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        ways: 0,
     })
 }
 

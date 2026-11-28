@@ -68,8 +68,7 @@ fn dist_to(w: &ZoneWorld, m: usize, a: usize) -> f32 {
 /// May monster `m` fight avatar `a`?
 #[inline]
 fn can_fight(w: &ZoneWorld, m: usize, a: usize) -> bool {
-    let personal = w.monsters.info[m].personal_to;
-    avatar_fair(w, a) && (personal == NONE || personal as usize == a)
+    avatar_fair(w, a) && crate::zone::systems::may_engage(w, m, a)
 }
 
 /// The top threat among avatars inside the leash, ties broken by distance (§8.4).

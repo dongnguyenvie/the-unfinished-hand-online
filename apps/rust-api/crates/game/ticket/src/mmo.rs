@@ -21,6 +21,12 @@ pub const CHAR_TTL_S: u64 = 120;
 /// node before the client hears of the move (§4.4, §7.2).
 pub const HAND_KEY_PREFIX: &str = "mmo:hand:";
 pub const HAND_TTL_S: u64 = 120;
+/// `mmo:transfer:<token>` → [`TransferDto`], single use (§7.2).
+pub const TRANSFER_KEY_PREFIX: &str = "mmo:transfer:";
+/// A transfer token lives this long; then the client enters again (`/v1/mmo/enter`).
+pub const TRANSFER_TTL_S: u64 = 60;
+/// Bytes of a transfer token (hex in the key and the API body: twice as many characters).
+pub const TRANSFER_TOKEN_BYTES: usize = 32;
 /// `mmo:online:<character_id>` and `mmo:online:acct:<user_id>`: live while a node holds the
 /// character (TTL 30 s, refreshed every 10 s; §4.5).
 pub const ONLINE_KEY_PREFIX: &str = "mmo:online:";
@@ -49,6 +55,10 @@ pub fn char_key(character_id: &str, epoch: u64) -> String {
 
 pub fn hand_key(character_id: &str) -> String {
     format!("{HAND_KEY_PREFIX}{character_id}")
+}
+
+pub fn transfer_key(token: &str) -> String {
+    format!("{TRANSFER_KEY_PREFIX}{token}")
 }
 
 pub fn online_key(character_id: &str) -> String {
@@ -607,6 +617,141 @@ pub struct CharacterDto {
     pub party_id: Option<String>,
     pub guild_id: Option<String>,
     pub mail: Vec<MailDto>,
+    /// Where the avatar appears when the node's zone is `state.zone_key` (§7.2): set by
+    /// `/v1/mmo/transfer` and by `/enter` out of a dungeon; none = the saved position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<ZoneEntryDto>,
+}
+
+/// A parsed zone key (§5.1): `ow:<zx>:<zz>`, or a dungeon `dg:<zx>:<zz>:<site>:<theme>` and a raid
+/// `rd:<zx>:<zz>:<site>:<theme>` behind the door of overworld site `site` of `ow:<zx>:<zz>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneKey {
+    Overworld {
+        zx: i32,
+        zz: i32,
+    },
+    Dungeon {
+        zx: i32,
+        zz: i32,
+        site: u16,
+        theme: u8,
+        raid: bool,
+    },
+}
+
+impl ZoneKey {
+    pub fn parse(key: &str) -> Option<Self> {
+        let mut it = key.split(':');
+        let tag = it.next()?;
+        let zx = it.next()?.parse().ok()?;
+        let zz = it.next()?.parse().ok()?;
+        let k = match tag {
+            "ow" => Self::Overworld { zx, zz },
+            "dg" | "rd" => Self::Dungeon {
+                zx,
+                zz,
+                site: it.next()?.parse().ok()?,
+                theme: it.next()?.parse().ok()?,
+                raid: tag == "rd",
+            },
+            _ => return None,
+        };
+        it.next().is_none().then_some(k)
+    }
+
+    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid.
+    pub const fn kind(self) -> u8 {
+        match self {
+            Self::Overworld { .. } => 0,
+            Self::Dungeon { raid: false, .. } => 1,
+            Self::Dungeon { raid: true, .. } => 2,
+        }
+    }
+
+    /// The overworld zone this key is in or behind.
+    pub const fn overworld(self) -> (i32, i32) {
+        match self {
+            Self::Overworld { zx, zz } | Self::Dungeon { zx, zz, .. } => (zx, zz),
+        }
+    }
+
+    /// The terrain seed of a dungeon: one layout per door of the world (§5.3).
+    pub const fn dungeon_seed(self, world_seed: i32) -> i32 {
+        match self {
+            Self::Overworld { .. } => world_seed,
+            Self::Dungeon { zx, zz, site, .. } => {
+                let h = (world_seed as u32)
+                    .wrapping_mul(0x9E37_79B1)
+                    .wrapping_add((zx as u32).wrapping_mul(0x85EB_CA77))
+                    .wrapping_add((zz as u32).wrapping_mul(0xC2B2_AE3D))
+                    .wrapping_add(site as u32);
+                (h ^ (h >> 15)) as i32 & i32::MAX
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for ZoneKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Self::Overworld { zx, zz } => write!(f, "ow:{zx}:{zz}"),
+            Self::Dungeon {
+                zx,
+                zz,
+                site,
+                theme,
+                raid,
+            } => {
+                let tag = if raid { "rd" } else { "dg" };
+                write!(f, "{tag}:{zx}:{zz}:{site}:{theme}")
+            }
+        }
+    }
+}
+
+/// Where a transferred avatar appears (§7.1 `EntryPoint`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "at", rename_all = "snake_case")]
+pub enum ZoneEntryDto {
+    /// The saved position (a drain to another channel).
+    Saved,
+    /// A world point: the mirrored gate point.
+    Point { x: f32, z: f32 },
+    /// The waystone the character attuned in the zone.
+    Waystone,
+    /// The dungeon door of overworld site `site` of the zone.
+    Door { site: u16 },
+    /// A dungeon's entrance room.
+    Start,
+}
+
+/// `mmo:transfer:<token>`: written by zone A's node with the handoff, before the client hears
+/// of the transfer; read once (deleted) by `/v1/mmo/transfer` (§7.2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TransferDto {
+    pub character_id: String,
+    pub user_id: String,
+    /// The lease and seq of the handoff save (`mmo:hand`).
+    pub epoch: u64,
+    pub seq: u64,
+    /// Zone A's instance id.
+    pub from_instance: String,
+    /// Zone A's key.
+    pub from_zone: String,
+    /// The target zone key (§5.1).
+    pub zone_key: String,
+    /// `zone_instances.kind` of the target: 0 overworld, 1 dungeon, 2 raid.
+    pub kind: u8,
+    pub entry: ZoneEntryDto,
+    /// The target's minimum level (§13.9); the API checks it again.
+    pub min_level: u16,
+    /// The zone party id (dungeon and raid instances belong to the party).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub party: Option<String>,
+    /// The drain: never place on this instance (§7.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_instance: Option<String>,
 }
 
 /// A full save of one character (§4.4): job [`SAVE_JOB`] and the handoff record. Applied only
@@ -654,6 +799,15 @@ mod tests {
     fn keys_and_uids() {
         assert_eq!(char_key("c", 3), "mmo:char:c:3");
         assert_eq!(hand_key("c"), "mmo:hand:c");
+        assert_eq!(transfer_key("ab"), "mmo:transfer:ab");
+        for k in ["ow:0:0", "ow:-3:2", "dg:1:-2:7:0", "rd:0:0:3:1"] {
+            assert_eq!(ZoneKey::parse(k).map(|z| z.to_string()).as_deref(), Some(k));
+        }
+        assert_eq!(ZoneKey::parse("dg:1:2:3:0").map(ZoneKey::kind), Some(1));
+        assert_eq!(ZoneKey::parse("rd:1:2:3:0").map(ZoneKey::kind), Some(2));
+        for k in ["ow:1", "ow:1:2:3", "dg:1:2:3", "rift", "jail", "ow:a:0"] {
+            assert_eq!(ZoneKey::parse(k), None, "{k}");
+        }
         assert_eq!(online_key("c"), "mmo:online:c");
         assert_eq!(online_account_key("u"), "mmo:online:acct:u");
         assert_eq!(kick_channel("c"), "mmo:kick:c");

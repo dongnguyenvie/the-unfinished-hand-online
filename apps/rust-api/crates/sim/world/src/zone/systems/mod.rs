@@ -9,6 +9,7 @@ pub mod hazards;
 pub mod loot;
 pub mod movement;
 pub mod progression;
+pub mod quests;
 pub mod respawn;
 pub mod skills;
 pub mod spawner;
@@ -17,6 +18,7 @@ pub mod stakes;
 pub mod status;
 pub mod trade;
 pub mod vendors;
+pub mod zones;
 
 use crate::zone::state::MonsterRef;
 use crate::zone::world::ZoneWorld;
@@ -38,4 +40,14 @@ pub(crate) fn avatar_fair(w: &ZoneWorld, a: usize) -> bool {
         && w.avatars.used[a]
         && !w.avatars.life[a].dead
         && !w.avatars.life[a].safe
+}
+
+/// Avatar `a` and monster `m` may fight: the monster is nobody's quest spawn, or `a` owns it,
+/// or `a` is in the party it was spawned for (§12.4).
+#[inline]
+pub(crate) fn may_engage(w: &ZoneWorld, m: usize, a: usize) -> bool {
+    let info = &w.monsters.info[m];
+    info.personal_to == crate::zone::state::NONE
+        || info.personal_to as usize == a
+        || (info.party_to != 0 && w.avatars.party.get(a).copied() == Some(info.party_to))
 }

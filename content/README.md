@@ -85,15 +85,15 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 ## Tables
 
-| Group      | Tables                                                                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                             |
-| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `materials`, `item_rules` (rarities, tiers, rare names)                          |
-| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                   |
-| World      | `site_kinds`, `zones`, `areas`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `titles`, `cues`, `progression` |
-| Story      | `quests`, `dialogue`                                                                                                            |
-| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                         |
-| Endgame    | `mastery_boards`, `mastery_nodes`                                                                                               |
+| Group      | Tables                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                         |
+| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `materials`, `item_rules` (rarities, tiers, rare names)                                      |
+| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                               |
+| World      | `site_kinds`, `zones`, `areas`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression` |
+| Story      | `quests`, `dialogue`                                                                                                                        |
+| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                     |
+| Endgame    | `mastery_boards`, `mastery_nodes`                                                                                                           |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -111,7 +111,7 @@ all. Saves name nodes by key.
 
 ```text
 quest   { id, kind, level, chapter?, giver, turn_in?, requires?, repeat?, group?, timer_s?, stages, rewards?, fail_if?, bounty? }
-stage   { id, objectives (1–4), mode? (all | any | in_order), on_enter?, on_complete?, next }
+stage   { id, objectives (1–4), mode? (all | any | in_order), requires?, on_enter?, on_complete?, next }
 objective { kind, count?, area?, show_on_map? }
 next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
 ```
@@ -123,17 +123,31 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
   `{"party": {min, max, shared_credit}}`, `{"raid": {min}}`.
 - Objectives: `kill` (monster, tag or rank), `kill_player`, `collect`, `deliver`, `talk`, `signal`, `reach`,
   `discover`, `interact`, `puzzle`, `escort`, `defend`, `survive`, `clear_dungeon`, `clear_rift`, `craft`,
-  `reach_level`, `use_skill`, `contribute`, `reputation`, `hold`, `carry`, `bounty`.
+  `reach_level`, `use_skill`, `contribute`, `reputation`, `hold`, `carry` (`fragile`: an evade breaks it), `bounty`,
+  `quests_done` (`kind?`: turn in `count` quests while the stage is active). An `escort` may set `alone_s` (60 by
+  default). A stage's `requires` holds it open until the condition holds (its objectives count either way).
+- Objects (`interact`, puzzle elements): `lever`, `rune`, `altar`, `door`, `plate`, `mirror`, `lamp`, `stone`, `dig`,
+  `chest`, `banner`, `board`, `book`, `bell`, `easel`, `painting`, `rope`, `bed`, `grave`.
 - Conditions: `always`, `all`, `any`, `not`, `level_ge`, `class_is`, `house_is`, `realm_is`, `world_tier_ge`,
   `chapter_ge`, `quest_state`, `flag`, `item_count_ge`, `party_size_ge`, `in_area`, `world_hour_in`, `pk_points_le`,
-  `guild_rank_ge`, `event_phase`, `rep_ge`, `escort_lost`.
+  `guild_rank_ge`, `event_phase`, `rep_ge` (a level is 100 points), `escort_lost`, `counter_ge` / `counter_lt`
+  (`{counter, n}`).
 - Actions (stage enter and complete, dialogue): `spawn` (`at` an area, `"owner"` or a path start; `visibility`
   `instance`, `party` or `personal`), `despawn`, `give_item`, `take_item`, `give_gold`, `xp`, `set_flag`,
   `clear_flag`, `start_dialogue`, `start_event`, `teleport`, `open_door`, `mark_map`, `unlock_waystone`, `grant_boon`,
   `play_cue`, `pk_points`, `faction_rep`, `offer_quest`, `signal` (completes a `signal` objective), `choose` (picks a
-  `by_choice` branch).
+  `by_choice` branch), `counter_add` (`{counter, n}`, clamped to `0..=max`), `fail_quest`.
 - Rewards: `xp`, `xp_pct` (of the level), `gold`, `item`, `roll` (rarity, slot, count), `flag`, `title`,
-  `faction_rep`, `pk_points`, `boon`, `choose` (the player picks one).
+  `faction_rep`, `pk_points`, `boon`, `choose` (the player picks one), `chance` (`{pct, reward}`, 1–100 %),
+  `per_counter` (`{counter, pct, reward}`: the amount of an `xp`, `xp_pct`, `gold` or `item` reward times
+  `1 + pct / 100 × counter`).
+
+**Counters** (`counters.json`): `{id, scope (character | account | world), reset (never | daily | weekly | season), max}`.
+A character counter lives in the character's quest log (account counters too, for now), a world counter in the zone.
+Daily and weekly counters read 0 in a new day or week (00:00 UTC, Monday).
+
+**Zones** may give `at: [zx, zz]`, the overworld coordinates of their `ow:<zx>:<zz>` instances: a zone room runs the
+areas, NPCs and events of the content zone placed there (P18 places the rest of the world).
 
 Items are `{"base"}`, `{"material"}` or `{"unique"}`.
 
@@ -151,14 +165,22 @@ the text keys, never the text.
 
 - **Events** (world events, world bosses, house wars): `{id, zone, area, schedule, duration_s, quest, requires?,
 scoring, tiers, pvp?, success_flag?, memory?}`. `schedule` is `{"every": {minutes, offset}}`, `{"daily": {at}}`,
-  `{"weekly": {day, at}}`, `{"world_hour": {from, to}}` or `"trigger"` (times in minutes after 00:00 UTC). The event's
-  quest (giver `{"event"}`) holds its phases as stages; `scoring` turns `damage`, `kill`, `heal`, `defend`,
-  `capture`, `deliver`, `player_kill` or `objective` into points, and the best tier reached pays.
+  `{"weekly": {day, at}}`, `{"world_hour": {from, to}}`, `{"counter": {counter, at}}` (a world counter reached `at`;
+  the start resets it) or `"trigger"` (times in minutes after 00:00 UTC). The event's quest (giver `{"event"}`) holds
+  its phases as stages, shared by everyone who joined (alive in the area while it runs); `scoring` turns `damage`,
+  `kill`, `heal`, `defend`, `capture`, `deliver`, `player_kill` or `objective` into points, a `contribute` objective
+  counts everyone's points, and at the end the best tier each member reached pays (`rank_le`: only the best n
+  scores of the run). Success sets `success_flag` (a world flag).
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
   and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.
-- **Puzzles**: `{id, kind (order | toggle | plates | match), area, elements: [{object, at}], solution, reset_on_fail?}`;
-  `solution` is `{"fixed": [indices]}` or `{"seeded": {len}}` (drawn per owner). Never sent to the client.
+- **Puzzles**: `{id, kind (order | toggle | plates | match | quiz), area, elements: [{object, at}] (≤ 32), solution,
+reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {len}}` (drawn per owner). `order`:
+  use the elements in the answer's order; `toggle`: the lit set is the answer; `plates`: the owners stand on exactly
+  the answer's elements; `match`: each element cycles through `elements.len()` states to the answer's (a fixed
+  answer names one state per element); `quiz`: every `bell_s` seconds the element an owner stands on answers the
+  next question (text `puzzle.<id>.q.<n>` in `en.json` and `vi.json`), and the `puzzle` objective's `count` is the right answers needed. Never
+  sent to the client.
 - **Daily pools**: `{id, quests, pick, period (daily | weekly), requires?}`: each character gets `pick` of `quests` per
   period, by hash.
 
@@ -176,5 +198,8 @@ scoring, tiers, pvp?, success_flag?, memory?}`. `schedule` is `{"every": {minute
 - Dialogue: 1–255 nodes, every node reachable, the last entry unconditional, and every choice that grants something
   (items, gold, xp, boons, PK points, reputation) has a `show_if` the server can check. A `quest_giver` NPC has a
   dialogue.
-- Events: one per quest, area inside the zone, rising tiers. Bounties, puzzles, pools and item rules: ranges and
-  sizes.
+- Events: one per quest, area inside the zone, tiers by `min`, at most 16 per zone, a `counter` schedule names a
+  world counter. Bounties, puzzles (a quiz has `bell_s`, a fixed answer and its question texts), pools and item
+  rules: ranges and sizes. `chance` is 1–100 and `per_counter` scales an amount (counted at the counter's `max` in
+  the xp budget). At most 4 096 quests and flags, 64 counters and 256 titles (the sim's bitsets); zones' `at` are
+  unique. An `escort`'s `alone_s` is at least 1.

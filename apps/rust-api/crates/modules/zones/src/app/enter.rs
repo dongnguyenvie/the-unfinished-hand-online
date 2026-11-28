@@ -8,8 +8,14 @@ use rb_game_ticket::TICKET_EXPIRY_MS;
 use rb_kernel_core::AppError;
 use uuid::Uuid;
 
+use rb_game_ticket::mmo::CharacterDto;
+
 use super::UseCases;
-use crate::domain::{DEFAULT_REGION, KICK_WAIT_MS, ZonesError, target_zone, tier_of, valid_region};
+use super::place::Target;
+use crate::domain::{
+    DEFAULT_REGION, KICK_WAIT_MS, KIND_OVERWORLD, START_ZONE, ZonesError, class_of, enter_target,
+    tier_of, valid_region,
+};
 
 /// What the member asks for.
 #[derive(Debug, Clone, Default)]
@@ -62,17 +68,46 @@ impl UseCases {
             .lease(&mut tx, user, id, handoff.as_ref())
             .await?;
         tx.commit().await?;
-        let ch = lease.character;
+        let mut ch = lease.character;
         if lease.handoff_applied {
             tracing::info!(character = %cid, "handoff save applied at enter");
         }
-        // After the commit: a record of an epoch the database does not have is never loaded.
-        self.directory.put_character(&ch).await?;
+        // Step 5: a dungeon or raid is left at its door (§7.1).
+        let (zone_key, entry) = enter_target(&ch.state.zone_key);
+        if entry.is_some() {
+            ch.state.zone_key.clone_from(&zone_key);
+            ch.entry = entry;
+        }
+        self.ticket_into(user, &ch, &zone_key, None, region).await
+    }
 
-        // Step 5.
-        let zone_key = target_zone(&ch.state.zone_key).to_owned();
-        let tier = tier_of(ch.state.world_tier);
-        let row = self.place(&cid, &zone_key, ch.realm, tier, region).await?;
+    /// Writes the record the node loads and places the character in `zone_key` (owned by
+    /// `owner` for a dungeon or raid), then mints the ticket.
+    pub(crate) async fn ticket_into(
+        &self,
+        user: Uuid,
+        ch: &CharacterDto,
+        zone_key: &str,
+        owner: Option<Uuid>,
+        region: &str,
+    ) -> Result<Entered, AppError> {
+        let id = Uuid::parse_str(&ch.character_id).map_err(|_| ZonesError::NotFound)?;
+        let cid = ch.character_id.as_str();
+        // After the commit: a record of an epoch the database does not have is never loaded.
+        self.directory.put_character(ch).await?;
+        let (zone_key, class) = match class_of(zone_key) {
+            Some(c) => (zone_key, c),
+            None => (START_ZONE, class_of(START_ZONE).ok_or(ZonesError::NoRoom)?),
+        };
+        let owner = (class.kind != KIND_OVERWORLD).then(|| owner.unwrap_or(id));
+        let target = Target {
+            zone_key,
+            class,
+            owner,
+            realm: ch.realm,
+            tier: tier_of(ch.state.world_tier),
+        };
+        let row = self.place(cid, &target, region).await?;
         let now = self.clock.now();
         let exp = now + TimeDelta::milliseconds(TICKET_EXPIRY_MS as i64);
         let ticket = self.minter.mint(
@@ -90,8 +125,8 @@ impl UseCases {
             server_url: row.server_url,
             ticket,
             expires_at: exp,
-            zone_name: zone_key.clone(),
-            zone_key,
+            zone_name: zone_key.to_owned(),
+            zone_key: zone_key.to_owned(),
             channel: row.channel,
             epoch: ch.lease_epoch,
         })
@@ -102,7 +137,7 @@ impl UseCases {
     /// (P14), so the lease below applies that handoff and no save of the old lease is left in
     /// flight (a trade pair of the old lease waits instead of being aborted, P20). Waits up to
     /// [`KICK_WAIT_MS`]; a node that never answers is fenced by the epoch (M7).
-    async fn replace_other(&self, user_id: &str, _cid: &str) -> Result<(), AppError> {
+    pub(crate) async fn replace_other(&self, user_id: &str, _cid: &str) -> Result<(), AppError> {
         let Some(other) = self.directory.online_character(user_id).await? else {
             return Ok(());
         };

@@ -52,13 +52,14 @@ pub enum Kind {
     DailyPool,
     MasteryBoard,
     MasteryNode,
+    Counter,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
     Local,
 }
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 39] = [
+    pub const TABLES: [Kind; 40] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -98,6 +99,7 @@ impl Kind {
         Kind::DailyPool,
         Kind::MasteryBoard,
         Kind::MasteryNode,
+        Kind::Counter,
     ];
 
     /// snake_case name: error messages, the text-key prefix and the generated TS table name.
@@ -142,6 +144,7 @@ impl Kind {
             Kind::DailyPool => "daily_pool",
             Kind::MasteryBoard => "mastery_board",
             Kind::MasteryNode => "mastery_node",
+            Kind::Counter => "counter",
             Kind::Local => "local",
         }
     }
@@ -271,6 +274,10 @@ content_id!(PuzzleId(u16) = Kind::Puzzle);
 content_id!(DailyPoolId(u16) = Kind::DailyPool);
 content_id!(MasteryBoardId(u16) = Kind::MasteryBoard);
 content_id!(MasteryNodeId(u16) = Kind::MasteryNode);
+content_id!(
+    /// A tally with a reset (`content/counters.json`): errand links today, open Spills.
+    CounterId(u16) = Kind::Counter
+);
 content_id!(
     /// A quest stage or dialogue node, by its index in its row (≤ 255).
     LocalId(u8) = Kind::Local

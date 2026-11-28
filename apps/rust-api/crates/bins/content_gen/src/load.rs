@@ -74,6 +74,7 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::DailyPool => "daily_pools",
         Kind::MasteryBoard => "mastery_boards",
         Kind::MasteryNode => "mastery_nodes",
+        Kind::Counter => "counters",
         Kind::Local => "",
     }
 }
@@ -300,6 +301,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             daily_pools: table(Kind::DailyPool, r(Kind::DailyPool), None, e),
             mastery_boards: table(Kind::MasteryBoard, r(Kind::MasteryBoard), None, e),
             mastery_nodes: table(Kind::MasteryNode, r(Kind::MasteryNode), None, e),
+            counters: table(Kind::Counter, r(Kind::Counter), None, e),
             clusters: single(root, SINGLES[0], e),
             item_rules: single(root, SINGLES[1], e),
             monster_rules: single(root, SINGLES[2], e),

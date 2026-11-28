@@ -221,6 +221,50 @@ fn entity_info_round_trip() {
 }
 
 #[test]
+fn owner_state_sends_only_the_quest_slots_that_moved() {
+    use rb_sim_netcode::zone::{NO_QUEST, OwnerQuest};
+    let mut a = OwnerState::default();
+    a.quests[0] = OwnerQuest {
+        quest: 7,
+        stage: 1,
+        state: 0,
+        done: 1,
+        counters: [3, 0, 0, 0],
+    };
+    a.quests[4] = OwnerQuest {
+        quest: 9,
+        ..OwnerQuest::default()
+    };
+    a.quest_send = 1 | 1 << 4;
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::ALL, &mut buf).unwrap();
+    let mut client = OwnerState::default();
+    client.apply(&buf[..n]).unwrap();
+    assert_eq!(client.quests, a.quests);
+
+    // Slot 0 moves on, slot 4 is dropped: only those two are sent.
+    let mut b = a;
+    b.quests[0].counters[0] = 4;
+    b.quests[4] = OwnerQuest::default();
+    assert_eq!(b.changed(&a), owner_sections::QUESTS);
+    b.diff_quests(&a);
+    assert_eq!(b.quest_send, 1 | 1 << 4);
+    let m = b.encode(owner_sections::QUESTS, &mut buf).unwrap();
+    assert_eq!(m, 6 + 1 + 2 * 14);
+    client.apply(&buf[..m]).unwrap();
+    assert_eq!(client.quests[0].counters[0], 4);
+    assert_eq!(client.quests[4].quest, NO_QUEST);
+
+    // Every slot fits in one message.
+    let mut full = OwnerState::default();
+    for (i, q) in full.quests.iter_mut().enumerate() {
+        q.quest = i as u16;
+    }
+    full.quest_send = u32::MAX;
+    assert!(full.encode(owner_sections::ALL, &mut buf).is_ok());
+}
+
+#[test]
 fn owner_state_sends_only_changed_sections() {
     let mut a = OwnerState {
         tick: 5,

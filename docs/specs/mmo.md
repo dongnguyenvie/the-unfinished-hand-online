@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence) and P9 (zone rooms, saves, `/mmo/enter`) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P14 (social bus), P15 (quest engine), P17 (progression) and P20 (trade, item saves) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -605,6 +605,12 @@ client          zone A node (room + side)                 API (rb_mod_zones)    
   places it back from the handoff record. No item or gold can be lost: the handoff record is the newest state and
   the epoch fence blocks every older write.
 
+- Built (P12): the room snapshots the avatar and leaves the world in the same step, then sends a `Handoff` save
+  carrying the transfer; the host writes `mmo:hand`, clears presence and writes the token, then answers the room
+  `Ready` (send `ZoneTransfer`, retire the session) or `Failed` (kick). The token is single use (`GETDEL`); a
+  pending trade save (P20) answers 409 and the token is kept for a retry. Dungeon doors and waystone jumps use the
+  same path with entry `Door { site }` or `Waystone`. See `docs/decisions.md` (P12).
+
 ### 7.3 Same node
 
 When B is on the same node the flow is identical (new session). An in-process move is a later optimisation.
@@ -613,7 +619,8 @@ When B is on the same node the flow is identical (new session). An in-process mo
 
 SIGTERM on a node: `draining = true`; for each zone room the host sends `TransferOut { target: same zone_key,
 any channel elsewhere }` to every avatar, a few per tick, then closes the room. Players see a channel change.
-Arena matches drain as in server.md.
+Arena matches drain as in server.md. Built (P12): `DRAIN_PER_TICK` avatars per tick get a channel transfer with entry `Saved` and
+`skip_instance` set to the draining instance, so placement picks another channel.
 
 ---
 
@@ -743,11 +750,22 @@ attack-move / stand-still. Click-to-move destination goes in an `Action::MoveTo{
 `ZoneDelta` `0x43`, `EntityInfo` `0x44`, `ZoneEvents` `0x45`, `OwnerState` `0x46`. `Action` ops built so far: `Cast`,
 `Evade`, `Potion`, `PickUp`, `Target`, `Stop`, `Inventory`, `Vendor`, `Trade` (P20 `TradeOp`, partner by wire id) and
 `Progress` (P17 `ProgressOp`: tree, stats, bar, mastery, sage respecs, loadouts, meditation); `MoveTo`, `Interact`,
-`Respawn` and `Emote` are on the wire and answer `Unsupported` until their systems land; the rest of the list comes
+`Respawn` and `Emote` are on the wire and answer `Unsupported` until their systems land (P15: `Interact` on an NPC
+wire id is a `Talk`); the rest of the list comes
 with its phase (variants are appended: postcard numbers them in order). The session drops `Action`s past 40 per
 second (burst 40) and the room answers `RateLimited` past `ACTIONS_PER_TICK`. A `Trade` event goes only to its two
 sides. The room publishes the zone frames first, then the say and yell lines, and sends no `Chat` before
 `ZoneWelcome`.
+
+**As built (P15).** `Action` gains, appended: `Talk{npc}` (wire id), `Choose{node, choice}`, `CloseDialogue`,
+`UseObject{object, element}` (`ObjectKind` index; `element` a puzzle element or `0xFF`), `QuestAccept{quest}`,
+`QuestAbandon{quest}`, `QuestTurnIn{quest, pick}` and `BoardTake{slot}`, all run by the quest step
+(`ZoneCommandKind::Quest(QuestOp)`). `Dialogue` is `npc` (wire id or `0xFFFF`), `node` = `dialogue id << 8 | node
+index` (`u32::MAX`: closed) and the allowed-choice mask; the room sends it whenever the avatar's `DialogueView.seq`
+moved. `OwnerState` gains section `QUESTS` (bit 3): `n u8`, then per slot `slot u8 · quest u16 (0xFFFF free) · stage
+u8 · state u8 (1 ready) · done u8 · counters 4 × u16`, only the slots that changed (every used slot on a full send);
+`OWNER_STATE_MAX` 512. Quest steps reach the owner as `ZoneEvents` of kind `Quest` (29: `value` a `quest_code`,
+`other` the quest or event id; zone-wide ones, `actor` none, go to everyone). `ZONE_WIRE_FINGERPRINT` …0002.
 
 ### 9.2 `ZEntity` record
 
@@ -811,7 +829,8 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
   entity, its party members (sent at most every 10th tick when far, for the party frames and map), its current target,
   monsters with it in their threat table, its own drops.
 - Visibility filter before priority: personal drops and personal quest spawns are only for their owner (or party,
-  §12.4); invisible GM avatars never.
+  §12.4); invisible GM avatars never. As built (P15): `ZoneFrame::visible_to(id, slot, party)` reads the entity's
+  owner and owner party (monsters `personal_to` / `party_to`, NPCs `owner` / `party`).
 - Priority weight by kind: own ∞ (first), target 8, threat-on-me 6, party 6, missiles/areas 5 (only within 40
   units: they are short-lived), avatars 3, monsters 2, own drops 2, NPCs 1. Accumulator and `select_top` as today.
 - Hysteresis 20 ticks (1 s) before an out-of-range entity is removed. `EntityInfo` is resent when an entity re-enters.
@@ -911,7 +930,7 @@ QuestDef {
   level,                               // the xp budget and the journal's band (§12.7)
   chapter: Option<chapter id>,
   giver: Npc(id) | Board(site kind) | Auto(condition) | Area(area id) | Item(id) | Event(event id),
-  turn_in: Option<npc id>,             // the giver when absent
+  turn_in: Option<npc id>,             // none: it completes where its last stage ends
   requires: Condition,                 // all prerequisites
   repeat: Once | Daily | Weekly | Cooldown(seconds),
   group: Solo | Party { min, max, shared_credit } | Raid { min },
@@ -957,13 +976,15 @@ ObjectiveDef { kind, target, count, area: Option<AreaRef>, show_on_map: bool }
 **Conditions** (closed set, composable with `All`, `Any`, `Not`): `level_ge`, `class_is`, `house_is` (the faction),
 `realm_is`, `world_tier_ge`, `chapter_ge`,
 `quest_state(id, state)`, `flag(id)`, `item_count_ge`, `party_size_ge`, `in_area`, `world_hour_in`, `pk_points_le`,
-`guild_rank_ge`, `event_phase(id, phase)`, `rep_ge`, `escort_lost` (for `fail_if`).
+`guild_rank_ge`, `event_phase(id, phase)`, `rep_ge`, `escort_lost` (for `fail_if`), `counter_ge` / `counter_lt` (P15).
 
 **Actions** (on stage enter/complete, dialogue choices, rewards): `spawn(group, at, visibility: instance | party |
 personal)`, `despawn(group)`, `give_item`, `take_item`, `give_gold`, `xp`, `set_flag`, `clear_flag`,
 `start_dialogue`, `start_event`, `teleport(area | zone target)`, `open_door`, `mark_map`, `unlock_waystone`,
 `grant_boon`, `play_cue` (client cutscene or sound id), `pk_points(delta)`, `faction_rep(delta)`, `offer_quest`,
-`signal(quest)`, `choose(quest, choice)` (picks a `ByChoice` branch).
+`signal(quest)`, `choose(quest, choice)` (picks a `ByChoice` branch), `counter_add(counter, n)`, `fail_quest(quest)`
+(P15). Rewards also take `chance(pct, reward)` and `per_counter(counter, pct, reward)`; a stage may have `requires`;
+objective `quests_done(kind?)` (P15).
 
 ### 12.2 Dialogue
 
@@ -990,7 +1011,8 @@ step).
   interest filter (§10) shows it only to them, combat only lets them hit it and it only targets them. This is how
   an escort or a story boss runs in a shared overworld without other players interfering.
 - **Escort**: the NPC runs the `follow` behaviour along a content path (waypoints), waits when no owner is within
-  follow radius, fails the quest if it dies or after 60 s alone. Ambush spawn groups at waypoints.
+  follow radius, fails the quest if it dies or after `alone_s` alone (60 s by default). Ambush spawn groups at
+  waypoints.
 - **Puzzle**: `PuzzleDef { kind: Order | Toggle | Plates | Match, area, elements: [{ object, at }], solution: Fixed([index]) | Seeded { len } }`
   (`Seeded` draws the answer from `hash(owner, puzzle)`). State lives in
   the `QuestInstance` (personal or party) or in the dungeon instance. Interactions are `Interact` actions validated
@@ -1025,6 +1047,47 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 | **Dailies / weeklies** | `repeat: Daily` (reset 00:00 UTC) / `Weekly` (Monday); a daily pool picks N per character per day by hash, so everyone in a guild sees comparable dailies |
 | **Tutorial** | the reference tutorial steps (walk, look, fight, skill, bounty) become the starter chain in Hearthmere, with client hint cues (`play_cue`) |
 | **PK penance** | `kind: pk` quests from the jail warden or a shrine, reward `pk_points(−n)` (§15.6) |
+
+### 12.6b As built (P15)
+
+`rb_sim_world::zone::systems::quests` runs at tick step 10 (after the spawner):
+
+- **State.** Per avatar a `QuestLog` (fixed, `Copy`, ≈ 4 KiB): 25 `QuestSlot`s (quest, stage, state active or
+  ready, counters `[u16; 4]`, done bits, the picked branch, timer, instance, a bounty's `Fill`), done and failed
+  bitsets (4 096), 32 repeat timers, character flags (4 096), titles (256), 64 counters with their period, house,
+  reputation, PK points, guild rank, realm, tier, bounties done and a per-character seed. It travels in
+  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 15 of
+  `stage`, a bounty's fill rides in `counters[4..]`, an active quest's fail time in `available_unix_ms`), the done
+  list, `flags` and `pk_points`. Per zone: world flags and counters, 64 instances (escort, puzzle, defend), up to 16
+  world event runs, the resolved areas.
+- **Events.** The step turns the tick's `ZoneEvent`s (kill, pickup, ops, trade, found, level, mastery, cast, damage,
+  death, evade) into `QuestEvent`s, adds its own (talked, signaled, entered and left from area membership recomputed
+  when an avatar moved, interacted, puzzle solved, escort arrived, wave cleared, quest done, a second), and other
+  systems push theirs with `ZoneWorld::push_quest_event` (dungeon and rift cleared, crafted, PvP kill: P12, P19, P25,
+  P27). The listener index is a counting sort of active objectives by event kind, each run in avatar order (binary
+  searched per event), rebuilt only after an accept, advance or drop. Up to four rounds per tick settle what a
+  finished stage writes. `shared_credit` parties share interact, discover, puzzle, dungeon, rift, PvP and reach
+  progress within 50 units; kills are shared by kill credit (§8.4).
+- **Givers.** `npc` within talk range (4) or an `offer_quest` offer, `board` at a site of that kind or the quest's
+  turn-in NPC (a board with no terrain twin), `item` held, `area` on entering, `auto` checked each second, `event` by
+  joining the run. A quest in a daily pool is taken only on a day (week) it is in the character's pick
+  (`hash(seed, period)`). `Talk` turns in ready quests whose turn-in is that NPC (unless a reward is picked: then
+  `QuestTurnIn`), counts `talk` and `deliver` (the goods are taken), and opens the NPC's dialogue.
+- **Escorts** walk at 3.2 u/s along `from` + `points`, then to `to`, while an owner (or party member) is within
+  `follow_radius`; attacking monsters within 2.2 units take `atk × dt` of its `60 × level` hit points; dead or alone
+  `alone_s` sets `escort_lost`. **Puzzles** as `content/README.md` describes; seeded answers draw from the party id or
+  the character's seed. **Defend** waves spawn at the objective's area, owned like the quest, and the next comes when
+  none of the group lives. **Carry** hands over one cargo on arrival, drops it in public on death, and a `fragile`
+  carry fails on an evade.
+- **World events** start on their schedule (checked once a second, once per minute for clock schedules), end on
+  success, after `duration_s` or at a `world_hour` `to`. Members join while alive in the area; the phase objectives are
+  shared counters of the run; score accrues per `scoring` rule; at the end each member gets the best tier its score
+  and rank reach and the run's slots free. Event slots are not saved (the run belongs to the zone).
+- **Rooms.** A zone room's content zone is the `zones.json` row whose `at` is its `ow:<zx>:<zz>` (host
+  `build::content_zone`); `ZoneWorld::set_zone` places that zone's areas, its content NPCs and its events. Zone
+  teleports are `ZoneWorld::quest_requests` for P12.
+- Not yet: the quiz picks no questions from a pool (one puzzle row per pool), house wars' per-house scores (P28),
+  event instances (E1), boss phases (P24), PK modes (P27 reads `pk_points` from the log).
 
 ### 12.7 Content pipeline and validation
 
@@ -1513,7 +1576,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P12** | Zone transfer, gates and level gates, dungeon and raid instances, waystones across zones, drain handoff | `zone/systems/zones.rs`, `crates/game/{room,host}`, `rb_mod_zones` (`/transfer`), web transfer flow | P9, P10 | opus / high |
 | **P13** | `rb_mod_social`: parties, guilds, academy houses (sorting, house change, reputation), reports, sanctions, chat archive job, REST | `crates/modules/social{,_port}`, migrations, `crates/app` | P8 | sonnet / medium |
 | **P14** | Social bus on game nodes: pubsub in `GAME_SAFE_API`, subscriptions per party/guild/whisper/kick/mail, session social queue, local chat in the room, `SocialCtl` | `crates/game/{host,net,app,room}`, check-structure | P9, P13 | opus / medium |
-| **P15** | Quest engine in the sim: defs, listener index, conditions, actions, dialogue, visibility, escorts, puzzles, events buffer; `OwnerState` quest diffs | `zone/systems/quests/`, `rb_sim_content` quest types, content validator rules | P5, P10 | opus / high |
+| **P15** | Quest engine in the sim: defs, listener index, conditions, actions, dialogue, visibility, escorts, puzzles, events buffer; `OwnerState` quest diffs (done: also world event runs, the bounty board, daily pools, counters, quest log saves) | `zone/systems/quests/`, `rb_sim_content` quest types, content validator rules | P5, P10 | opus / high |
 | **P16** | Quest content: tutorial chain, bounty templates (port `bounties.ts`), Long Walk, chapter 1 main arc with the sorting quest, side chains (story task supplies the premises) | `content/quests/`, `content/dialogue/`, `text/en.json` | P15 | sonnet / medium; copy polish haiku / low |
 | **P17** | Progression systems: level-up points, stat allocation, respec, loadouts, mastery levels and board, rested xp, optional AFK meditation (`MMO_AFK_XP`) | `zone/systems/progression.rs`, `rb_sim_content` (mastery boards), `rb_mod_characters` DTO fields | P6, P8 | sonnet / medium |
 | **P18** | Progression content: `xp_scale.json`, training spots per zone, zone bands and `min_level`, the chapter table (§13.9), vendor stock tiers per town | `content/{zones,spots,xp_scale,vendors}.json` | P7, P15 | sonnet / medium |

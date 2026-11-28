@@ -4,9 +4,12 @@ use rb_sim_netcode::{
 };
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::discover::Journey;
+use rb_sim_world::zone::systems::quests::QuestLog;
 use rb_sim_world::zone::systems::trade::TradeSide;
 use rb_sim_world::zone::systems::vendors::Goods;
-use rb_sim_world::zone::{CraftLedgerEntry, CraftProgress, MAX_CRAFT_LEDGER, ProgressState};
+use rb_sim_world::zone::{
+    CraftLedgerEntry, CraftProgress, MAX_CRAFT_LEDGER, ProgressState, ZoneEntry, ZoneTarget,
+};
 
 use crate::config::ModeSpec;
 use crate::outbox::Outbox;
@@ -16,7 +19,7 @@ use crate::zone::config::ZoneStateRecord;
 /// What a zone room knows of a character (§8.2): the sheet the rules run on (with the bag,
 /// the gear and the materials) and the saved values the zone changes. Built from a
 /// `CharacterDto` on the side runtime; everything the zone does not simulate yet (stash,
-/// quests, mail) stays on the side runtime and is merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
+/// mail) stays on the side runtime and is merged back into each save there. Boxed: it travels as `Box<AvatarRecord>` and through the
 /// save pool, never allocated or freed on a shard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AvatarRecord {
@@ -52,6 +55,8 @@ pub struct AvatarRecord {
     pub satchel: Option<SatchelSpot>,
     /// Mastery xp, the rested pool, loadouts and meditation counters (`ZoneWorld::progression`).
     pub progress: ProgressState,
+    /// Quest slots, done and repeat lists, flags, titles, counters (`ZoneWorld::quests`, P15).
+    pub quests: QuestLog,
     /// The display name, UTF-8, `name_len` bytes cut on a char boundary (`EntityInfo`).
     pub name: [u8; NAME_MAX],
     pub name_len: u8,
@@ -62,6 +67,8 @@ pub struct AvatarRecord {
     /// Crafting ledger entries accumulated since the previous save (`SavePipe`).
     pub craft_ledger: [CraftLedgerEntry; MAX_CRAFT_LEDGER],
     pub craft_ledger_len: u8,
+    /// Overworld zones with an attuned waystone (`zones::zone_bit`), for waystone jumps (P12).
+    pub ways: u64,
 }
 
 impl AvatarRecord {
@@ -102,12 +109,52 @@ pub enum SaveReason {
     Leave,
     /// The node shuts down.
     Drain,
+    /// The avatar left through a gate, door or waystone, or the drain moved it (§7.2): the
+    /// side runtime writes the handoff and a transfer token, then answers with
+    /// [`TransferCtl`].
+    Handoff,
+}
+
+/// Where a transferring avatar goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TransferTo {
+    /// A gate, door, dungeon exit or waystone jump of the sim.
+    Zone(ZoneTarget),
+    /// The same zone on another channel (the drain, §7.4).
+    Channel,
+}
+
+/// The transfer half of a `Handoff` save.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransferTicket {
+    pub to: TransferTo,
+    /// Where the avatar appears in the target (`Door { site: 0 }` of a dungeon exit: the side
+    /// runtime fills the site from the dungeon's key).
+    pub entry: EntryPoint,
+}
+
+/// The side runtime's answer to a `Handoff` save (§7.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransferCtl {
+    /// `mmo:hand` and `mmo:transfer:<token>` are written: the room sends `ZoneTransfer` and
+    /// lets the session go.
+    Ready {
+        character_id: [u8; 16],
+        epoch: u64,
+        token: [u8; 32],
+        zone: [u8; 32],
+        zone_len: u8,
+        kind: u8,
+    },
+    /// No token (the store failed): the session is kicked and the client enters again
+    /// (`/v1/mmo/enter`), which applies the handoff.
+    Failed { character_id: [u8; 16], epoch: u64 },
 }
 
 /// One save to take: the shard fills a pooled `AvatarRecord` from the room
 /// ([`crate::zone::ZoneRoom::write_save`]) when it forwards this, so the record leaves the shard
 /// without an allocation (§4.4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SaveTicket {
     /// The room's avatar slot (valid until the effect is sent).
     pub slot: u16,
@@ -122,6 +169,8 @@ pub struct SaveTicket {
     pub requires_seq: u64,
     /// Set on the two saves of a trade commit.
     pub trade: Option<TradeTicket>,
+    /// Set on a `Handoff` save.
+    pub transfer: Option<TransferTicket>,
 }
 
 /// What a zone room hands the side runtime (besides retired boxes).
@@ -153,8 +202,26 @@ pub enum ZoneEffect {
 pub enum EntryPoint {
     /// The saved position of the record.
     Saved,
-    /// A gate or a door (zone transfer, §7).
+    /// A gate point (zone transfer, §7), moved to walkable ground.
     At { x: f32, z: f32 },
+    /// The waystone the character attuned in this zone (else the town's).
+    Waystone,
+    /// The dungeon door of overworld site `site` (out of a dungeon).
+    Door { site: u16 },
+    /// A dungeon's entrance room.
+    Start,
+}
+
+impl EntryPoint {
+    /// The room form of a sim entry.
+    pub const fn of(e: ZoneEntry) -> Self {
+        match e {
+            ZoneEntry::At { x, z } => Self::At { x, z },
+            ZoneEntry::Waystone => Self::Waystone,
+            ZoneEntry::Door { site } => Self::Door { site },
+            ZoneEntry::Start => Self::Start,
+        }
+    }
 }
 
 /// A session joining a zone room. On an error it comes back whole (D1).

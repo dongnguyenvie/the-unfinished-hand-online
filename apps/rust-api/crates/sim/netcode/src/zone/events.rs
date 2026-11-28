@@ -143,7 +143,8 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Tonic
         | K::Blast
         | K::Pickup
-        | K::Meditation => {
+        | K::Meditation
+        | K::TransferOut => {
             w.actor = avatar(e.actor);
             Scope::Interest(w.actor, w.other)
         }
@@ -168,7 +169,8 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Found
         | K::Boon
         | K::Recovered
-        | K::MasteryUp => {
+        | K::MasteryUp
+        | K::TransferRefused => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
         }
@@ -178,6 +180,16 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
             Scope::Pair(e.actor, e.other)
         }
         K::Nightfall | K::Daybreak => Scope::Global,
+        // `other` is a quest or event id, not an entity.
+        K::Quest => {
+            w.other = e.other;
+            if (e.actor as usize) < MAX_AVATARS_U16 as usize {
+                w.actor = avatar(e.actor);
+                Scope::Owner(e.actor)
+            } else {
+                Scope::Global
+            }
+        }
         K::HazardDropped => Scope::Skip,
     };
     (w, scope)

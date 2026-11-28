@@ -2,7 +2,7 @@
 //!
 //! The record holds what the zone simulates: sheet (bag, gear, materials, tree, mastery),
 //! position, life, xp, tonics, kills, progression, purse, vendor marks and buy-back, the
-//! journey of this zone and the satchel. The rest of the character (stash, quests, mail) stays
+//! journey of this zone, the satchel and the quest log (`super::quests`). The rest (stash, mail) stays
 //! in the loaded DTO and is copied into every save. Items map by content key (M5); what the sim
 //! does not carry (sockets, upgrade, set, source, the stored durability scale) is kept from the
 //! loaded row of the same uid.
@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use rb_game_room::zone::{AvatarRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
     self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
-    LedgerEntryDto, LedgerKind, LoadoutDto, Place, RestDto, SatchelDto, StockDto, ZoneMarksDto,
+    LedgerEntryDto, LedgerKind, LoadoutDto, Place, RestDto, SatchelDto, StockDto, ZoneKey,
+    ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::Rarity;
@@ -34,6 +35,7 @@ use rb_sim_world::zone::systems::crafting::{CodexBitset, CraftOp, CraftProgress,
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
 use rb_sim_world::zone::systems::progression::{self, LOADOUTS, Loadout};
 use rb_sim_world::zone::systems::vendors::{BUY_BACK, Goods};
+use rb_sim_world::zone::systems::zones::zone_bit;
 use rb_sim_world::zone::terrain::biomes::BIOMES;
 use rb_sim_world::zone::{NONE, ProgressState};
 
@@ -523,13 +525,31 @@ pub(crate) fn record_of(
         journey,
         satchel,
         progress,
+        quests: super::quests::log_of(c, db),
         name,
         name_len,
         look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 16,
         craft,
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
+        ways: ways_of(&st.journey),
     })
+}
+
+/// Bit [`zone_bit`] of every overworld zone where the character attuned a waystone (§5.4).
+fn ways_of(j: &mmo::JourneyDto) -> u64 {
+    let mut ways = 0;
+    for (key, marks) in &j.zones {
+        if marks.attuned.is_none() {
+            continue;
+        }
+        if let Some(ZoneKey::Overworld { zx, zz }) = ZoneKey::parse(key)
+            && let Some(bit) = zone_bit(zx, zz)
+        {
+            ways |= 1 << bit;
+        }
+    }
+    ways
 }
 
 /// A `looks` key's id (0 for an unknown key: the default look).
@@ -573,6 +593,7 @@ fn reason(r: SaveReason) -> mmo::SaveReason {
         SaveReason::Priority => mmo::SaveReason::Priority,
         SaveReason::Leave => mmo::SaveReason::Leave,
         SaveReason::Drain => mmo::SaveReason::Drain,
+        SaveReason::Handoff => mmo::SaveReason::Handoff,
     }
 }
 
@@ -612,6 +633,8 @@ pub(crate) fn save_of(
     partner: Option<&CharacterDto>,
 ) -> CharacterSaveDto {
     let mut state = base.state.clone();
+    state.flags = super::quests::flag_bytes(&rec.quests, db);
+    state.pk_points = rec.quests.pk_points;
     let sh = &rec.sheet;
     state.level = u16::from(sh.level);
     state.xp = u64::from(rec.xp);
@@ -830,7 +853,7 @@ pub(crate) fn save_of(
         state,
         items,
         stash: base.stash.clone(),
-        quests: base.quests.clone(),
+        quests: super::quests::rows_of(&rec.quests, base, db),
         ledger,
         pk_kills: Vec::new(),
         saved_unix_ms: now_unix_ms,
@@ -913,6 +936,7 @@ mod tests {
             party_id: None,
             guild_id: None,
             mail: Vec::new(),
+            entry: None,
         };
         let saved_at = 1_000_000;
         let mut rec = record_of(&dto, db, saved_at, None).unwrap();
@@ -950,6 +974,7 @@ mod tests {
             reason: SaveReason::Leave,
             requires_seq: 0,
             trade: None,
+            transfer: None,
         };
         let save = save_of(&dto, &rec, &ticket, db, saved_at, None, None);
         let mut next = dto.clone();
@@ -1174,6 +1199,7 @@ mod item_tests {
             party_id: None,
             guild_id: None,
             mail: Vec::new(),
+            entry: None,
         }
     }
 
@@ -1186,12 +1212,70 @@ mod item_tests {
             reason: SaveReason::Periodic,
             requires_seq: 0,
             trade: None,
+            transfer: None,
         }
     }
 
     fn sorted(mut v: Vec<ItemDto>) -> Vec<ItemDto> {
         v.sort_by_key(|i| i.uid);
         v
+    }
+
+    /// Quest rows, the done list, flags and PK points load into the quest log; an unchanged log
+    /// writes no rows; a ready quest and a new turn-in come back as rows (P15).
+    #[test]
+    fn the_quest_log_round_trips() {
+        use rb_game_ticket::mmo::{QuestDto, QuestState};
+        use rb_sim_world::zone::systems::quests::SlotState;
+        let keys: Vec<String> = db().quests.rows().iter().map(|q| q.key.clone()).collect();
+        let (q0, q1, q2) = (keys[0].clone(), keys[1].clone(), keys[2].clone());
+        let mut c = character();
+        c.quests = vec![QuestDto {
+            quest: q0.clone(),
+            state: QuestState::Active,
+            stage: 0,
+            counters: vec![1, 0, 0, 0],
+            completions: 0,
+            available_unix_ms: None,
+        }];
+        c.done_quests = vec![q1.clone()];
+        c.state.flags = vec![0b101];
+        c.state.pk_points = 7;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        let log = &rec.quests;
+        let id0 = db().quests.find(&q0).unwrap() as u16;
+        assert_eq!(log.slots[0].quest, id0);
+        assert_eq!(log.slots[0].counters[0], 1);
+        assert!(log.done.has(db().quests.find(&q1).unwrap()));
+        assert!(log.flags.has(0) && !log.flags.has(1) && log.flags.has(2));
+        assert_eq!(log.pk_points, 7);
+        assert_ne!(log.seed, 0, "seeded from the character id");
+
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        assert!(save.quests.is_empty(), "nothing changed: {:?}", save.quests);
+        assert_eq!(save.state.flags, c.state.flags);
+        assert_eq!(save.state.pk_points, 7);
+
+        let mut rec2 = rec;
+        rec2.quests.slots[0].state = SlotState::Ready;
+        rec2.quests.done.set(db().quests.find(&q2).unwrap());
+        rec2.quests.flags.set(1);
+        let save = save_of(&c, &rec2, &ticket(2), db(), 0, Some(ZONE), None);
+        assert!(save.quests.iter().any(|r| r.quest == q0
+            && r.state == QuestState::Active
+            && r.stage & super::super::quests::READY_BIT != 0));
+        assert!(
+            save.quests
+                .iter()
+                .any(|r| r.quest == q2 && r.state == QuestState::Done)
+        );
+        assert_eq!(save.state.flags, vec![0b111]);
+
+        // Loaded again: still ready.
+        let mut again = c.clone();
+        again.quests = save.quests.clone();
+        let rec3 = record_of(&again, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec3.quests.slots[0].state, SlotState::Ready);
     }
 
     /// Load → record → save → load again: items, materials, buy-back, stock marks, journey,

@@ -101,6 +101,16 @@ impl Cache for MemoryCache {
         Ok(())
     }
 
+    async fn take(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        self.check()?;
+        Ok(self
+            .inner
+            .remove(key)
+            .await
+            .filter(|e| e.live(Instant::now()))
+            .map(|e| e.value.as_ref().clone()))
+    }
+
     async fn incr(&self, key: &str, ttl: Duration) -> Result<i64> {
         self.check()?;
         let fail = std::sync::Mutex::new(false);
