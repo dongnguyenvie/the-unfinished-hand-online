@@ -433,3 +433,149 @@ body:not(.touch) .hud-left #chat #log {
 #economy-bar {
   pointer-events: auto;
 }
+
+/* Endgame sheets and signs (P25) */
+.mmo-tiers,
+.mmo-ladder {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mmo-tiers li,
+.mmo-ladder li {
+  display: grid;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 12px 9px;
+  border: 1.2px solid var(--faint);
+  border-radius: var(--wobble);
+}
+.mmo-tiers li {
+  grid-template-columns: 1fr auto;
+}
+.mmo-ladder li {
+  grid-template-columns: 2.4em 1fr auto;
+}
+.mmo-tiers li.on,
+.mmo-ladder li.on {
+  border-color: var(--pen);
+  background: rgba(244, 190, 62, 0.22);
+}
+.mmo-tiers strong,
+.mmo-ladder strong {
+  font-weight: 400;
+  font-size: 19px;
+}
+.mmo-tiers p,
+.mmo-ladder p {
+  color: var(--dim);
+  font-size: 15px;
+}
+.mmo-ladder b {
+  font-weight: 400;
+  font-size: 22px;
+  color: var(--red-ink);
+}
+.mmo-ladder span {
+  font-size: 16px;
+  text-align: right;
+}
+.mmo-panel .mmo-locked {
+  color: var(--red-ink);
+  font-size: 15px;
+}
+.mmo-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mmo-filter select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  padding: 3px 8px 4px;
+}
+.mmo-signs {
+  position: fixed;
+  z-index: 6;
+  top: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 32px));
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+.mmo-warning {
+  position: relative;
+  padding: 10px 34px 12px 18px;
+  text-align: center;
+  border-color: var(--red-ink);
+  pointer-events: auto;
+}
+.mmo-warning h2 {
+  margin: 0;
+  font: 400 27px/1.15 var(--hand);
+  color: var(--red-ink);
+}
+.mmo-warning p {
+  margin: 3px 0 0;
+}
+.mmo-warning-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 2px 6px;
+  font: inherit;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.mmo-rift {
+  padding: 8px 16px 10px;
+}
+.mmo-rift header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.mmo-rift strong {
+  font-weight: 400;
+  font-size: 21px;
+}
+.mmo-rift time {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.mmo-rift time.low {
+  color: var(--red-ink);
+}
+.mmo-rift p {
+  margin: 4px 0 0;
+  color: var(--dim);
+  font-size: 15px;
+}
+.mmo-progress {
+  position: relative;
+  height: 18px;
+  margin-top: 5px;
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  overflow: hidden;
+}
+.mmo-progress i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: repeating-linear-gradient(118deg, #8a63c9 0 2.5px, rgba(138, 99, 201, 0.45) 2.5px 3.6px);
+}
+.mmo-progress span {
+  position: relative;
+  display: block;
+  font-size: 14px;
+  line-height: 17px;
+  text-align: center;
+}

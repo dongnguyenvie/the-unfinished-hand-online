@@ -208,6 +208,37 @@ pub struct TerritoryDto {
     pub score: [u64; 3],
 }
 
+/// Job `rift.result` (§14.3, §14.6): one rift run, written to `rift_runs` and the ladders by
+/// `rb_mod_characters`.
+pub const RIFT_RESULT_JOB: &str = "rift.result";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RiftMemberDto {
+    pub character_id: String,
+    /// The `content/classes.json` key.
+    pub class: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RiftResultDto {
+    /// The rift's instance id: one run per instance.
+    pub instance: String,
+    pub realm: u16,
+    /// The keystone level; 0: a normal rift.
+    pub level: u8,
+    /// The run's clock: from the full halls to the guardian's fall, or to the close.
+    pub time_ms: u32,
+    /// The guardian fell within the time limit.
+    pub success: bool,
+    /// Everyone who was ever in the instance, in the order they came.
+    pub members: Vec<RiftMemberDto>,
+    /// Those of `members` in the instance when the guardian fell: they rank. Empty without a
+    /// clear.
+    pub present: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArenaPlayerDto {
@@ -595,6 +626,9 @@ pub struct JourneyDto {
     pub counters: BTreeMap<String, (u16, u32)>,
     /// Earned title keys (P23).
     pub titles: Vec<String>,
+    /// The level of the keystone held (P25, §14.3), 0 without one.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub keystone: u8,
     /// The dungeon keys held (P24).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keys: Vec<KeyDto>,
@@ -604,6 +638,10 @@ pub struct JourneyDto {
     /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
     #[serde(default)]
     pub codex: Vec<String>,
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -858,7 +896,7 @@ pub struct CharacterDto {
 
 /// A parsed zone key (§5.1): `ow:<zx>:<zz>`, a dungeon `dg:<zx>:<zz>:<site>:<theme>`, a raid
 /// `rd:<zx>:<zz>:<site>:<theme>`, an instanced event `ev:<zx>:<zz>:<event>:<bucket>:<theme>:<cap>`,
-/// or a boss lair `lr:<zx>:<zz>:<boss>:<nonce>`.
+/// a boss lair `lr:<zx>:<zz>:<boss>:<nonce>`, or a rift `rf:<zx>:<zz>:<level>:<nonce>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoneKey {
     Overworld {
@@ -892,6 +930,14 @@ pub enum ZoneKey {
         zx: i32,
         zz: i32,
         boss: u16,
+        nonce: u32,
+    },
+    /// A rift (P25, mmo.md §14.3) opened at the obelisk of the town of `(zx, zz)`: `level` is
+    /// the keystone level (0 a normal rift) and `nonce` tells one opening from the next.
+    Rift {
+        zx: i32,
+        zz: i32,
+        level: u8,
         nonce: u32,
     },
 }
@@ -928,6 +974,12 @@ impl ZoneKey {
                 theme: it.next()?.parse().ok()?,
                 raid: tag == "rd",
             },
+            "rf" => Self::Rift {
+                zx,
+                zz,
+                level: it.next()?.parse().ok()?,
+                nonce: it.next()?.parse().ok()?,
+            },
             "lr" => Self::Lair {
                 zx,
                 zz,
@@ -956,8 +1008,8 @@ impl ZoneKey {
         it.next().is_none().then_some(k)
     }
 
-    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 6 boss lair,
-    /// 7 event (5 is rift).
+    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 3 arena, 4 jail, 5 rift,
+    /// 6 boss lair, 7 event.
     pub const fn kind(self) -> u8 {
         match self {
             Self::Overworld { .. } => 0,
@@ -967,6 +1019,7 @@ impl ZoneKey {
             Self::Jail => 4,
             Self::Arena { .. } => 3,
             Self::Lair { .. } => 6,
+            Self::Rift { .. } => 5,
         }
     }
 
@@ -976,7 +1029,8 @@ impl ZoneKey {
             Self::Overworld { zx, zz }
             | Self::Dungeon { zx, zz, .. }
             | Self::Event { zx, zz, .. }
-            | Self::Lair { zx, zz, .. } => (zx, zz),
+            | Self::Lair { zx, zz, .. }
+            | Self::Rift { zx, zz, .. } => (zx, zz),
             Self::Jail | Self::Arena { .. } => (0, 0),
         }
     }
@@ -1024,6 +1078,20 @@ impl ZoneKey {
                     .wrapping_add(nonce);
                 (h ^ (h >> 15)) as i32 & i32::MAX
             }
+            Self::Rift {
+                zx,
+                zz,
+                level,
+                nonce,
+            } => {
+                let h = (world_seed as u32)
+                    .wrapping_mul(0x9E37_79B1)
+                    .wrapping_add((zx as u32).wrapping_mul(0x85EB_CA77))
+                    .wrapping_add((zz as u32).wrapping_mul(0xC2B2_AE3D))
+                    .wrapping_add((level as u32).wrapping_mul(0x27D4_EB2F))
+                    .wrapping_add(nonce.wrapping_mul(0x1656_67B1));
+                (h ^ (h >> 15)) as i32 & i32::MAX
+            }
         }
     }
 }
@@ -1058,6 +1126,12 @@ impl std::fmt::Display for ZoneKey {
                 boss,
                 nonce,
             } => write!(f, "lr:{zx}:{zz}:{boss}:{nonce}"),
+            Self::Rift {
+                zx,
+                zz,
+                level,
+                nonce,
+            } => write!(f, "rf:{zx}:{zz}:{level}:{nonce}"),
         }
     }
 }
@@ -1198,6 +1272,7 @@ mod tests {
             "ev:0:0:2:30000:0:10",
             "jail",
             "lr:0:0:2:30000",
+            "rf:0:0:12:30000",
         ] {
             assert_eq!(ZoneKey::parse(k).map(|z| z.to_string()).as_deref(), Some(k));
         }
@@ -1209,6 +1284,7 @@ mod tests {
         );
         assert_eq!(ZoneKey::parse("jail").map(ZoneKey::kind), Some(4));
         assert_eq!(ZoneKey::parse("lr:0:0:2:30000").map(ZoneKey::kind), Some(6));
+        assert_eq!(ZoneKey::parse("rf:0:0:0:7").map(ZoneKey::kind), Some(5));
         assert_eq!(zone_state_key(1, "ow:0:0"), "mmo:zone:1:ow:0:0:state");
         for k in [
             "ow:1",

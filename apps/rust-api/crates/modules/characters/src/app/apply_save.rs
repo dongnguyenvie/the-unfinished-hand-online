@@ -444,6 +444,8 @@ impl UseCases {
             .await?;
         self.record_gain(&mut sp, id, lease.user_id, &old.state, save, new_items)
             .await?;
+        self.record_ladders(&mut sp, id, lease.realm, &old.state, &save.state)
+            .await?;
         self.notify_after_commit(&mut sp, notices);
         sp.commit().await?;
         Ok(SaveOutcome::Applied)

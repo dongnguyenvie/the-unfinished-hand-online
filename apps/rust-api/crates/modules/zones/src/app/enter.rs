@@ -13,8 +13,8 @@ use rb_game_ticket::mmo::CharacterDto;
 use super::UseCases;
 use super::place::Target;
 use crate::domain::{
-    DEFAULT_REGION, KICK_WAIT_MS, KIND_EVENT, KIND_OVERWORLD, START_ZONE, ZonesError, class_of,
-    enter_target, tier_of, valid_region,
+    DEFAULT_REGION, KICK_WAIT_MS, KIND_EVENT, KIND_OVERWORLD, KIND_RIFT, RIFT_PLACEMENT_TIER,
+    START_ZONE, ZonesError, class_of, enter_target, tier_of, valid_region,
 };
 
 /// What the member asks for.
@@ -110,7 +110,11 @@ impl UseCases {
             class,
             owner,
             realm: ch.realm,
-            tier: tier_of(ch.state.world_tier),
+            tier: if class.kind == KIND_RIFT {
+                RIFT_PLACEMENT_TIER
+            } else {
+                tier_of(ch.state.world_tier)
+            },
             key_affixes,
         };
         let row = self.place(cid, &target, region).await?;

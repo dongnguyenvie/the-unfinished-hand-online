@@ -12,7 +12,7 @@ pub use rb_mod_admin_port::StaffAction;
 use rb_mod_social_port::KickNotice;
 use uuid::Uuid;
 
-use crate::domain::{EconomyRow, HourGain};
+use crate::domain::{EconomyRow, HourGain, RiftRun};
 
 /// A `characters` row.
 #[derive(Debug, Clone, PartialEq)]
@@ -80,8 +80,59 @@ pub trait EconomyStore: Send + Sync {
     ) -> Result<Vec<EconomyRow>, DbError>;
 }
 
+/// A row to put on a ladder (§14.6); the character's class and realm come from its own row.
+#[derive(Debug, Clone)]
+pub struct LadderWrite {
+    pub realm: u16,
+    pub board: u8,
+    pub character: Uuid,
+    pub score: i64,
+    pub time_ms: Option<u32>,
+    pub detail: serde_json::Value,
+    pub at: DateTime<Utc>,
+}
+
+/// One ladder entry of a live character, as served.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LadderRow {
+    pub character_id: Uuid,
+    pub name: String,
+    pub class: String,
+    pub level: u16,
+    pub score: i64,
+    pub time_ms: Option<u32>,
+    pub detail: serde_json::Value,
+    pub at: DateTime<Utc>,
+}
+
+/// `ladder_entries` and `rift_runs` (§14.3, §14.6, P25).
 #[async_trait]
-pub trait CharacterStore: MarketStore + EconomyStore + OpsStore + Send + Sync {
+pub trait LadderStore: Send + Sync {
+    /// Records a rift run; false when its instance was recorded before.
+    async fn insert_rift_run(
+        &self,
+        tx: &mut Tx<'_>,
+        run: &RiftRun,
+        at: DateTime<Utc>,
+    ) -> Result<bool, DbError>;
+    /// The character's one row on the board keeps the best entry: the higher score, then the
+    /// shorter time. A deleted character or one of another realm gets none.
+    async fn put_ladder(&self, tx: &mut Tx<'_>, entry: &LadderWrite) -> Result<(), DbError>;
+    /// The best `limit` entries: score, then time, then who was there first.
+    async fn ladder(
+        &self,
+        conn: Conn<'_>,
+        realm: u16,
+        board: u8,
+        class: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<LadderRow>, DbError>;
+}
+
+#[async_trait]
+pub trait CharacterStore:
+    MarketStore + EconomyStore + OpsStore + LadderStore + Send + Sync
+{
     /// Live characters of the account in the realm.
     async fn count_live(&self, conn: Conn<'_>, user: Uuid, realm: u16) -> Result<i64, DbError>;
     /// The highest level among the account's live characters of the realm; 0 with none.

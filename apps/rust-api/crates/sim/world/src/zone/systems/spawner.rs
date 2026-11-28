@@ -410,10 +410,12 @@ pub(crate) fn spawn(
     };
     let (tier_hp, tier_atk) = tier.map_or((1.0, 1.0), |t| (t.monster_hp, t.monster_atk));
     let key_hp = endgame::keys::spawn_mods(w, rank).0;
+    // A keystone rift's own factor (§14.3); 1 elsewhere.
+    let power = w.rift.power();
     let max_hp =
         (def.hp * (1.0 + sc.hp_per_level * k) * rs[0] * sc.diff_hp * crowd) * tier_hp * key_hp;
-    let max_hp = max_hp.round().max(1.0);
-    let atk = def.atk * (1.0 + sc.atk_per_level * k) * rs[1] * sc.diff_atk * tier_atk;
+    let max_hp = (max_hp * power).round().max(1.0);
+    let atk = def.atk * (1.0 + sc.atk_per_level * k) * rs[1] * sc.diff_atk * tier_atk * power;
     let xp_scale = w.db.progression.monster_xp_scale(level);
     let tier_xp = endgame::tier_of(w.cfg.world_tier).xp_mul();
     let xp = (def.xp as f32 * (1.0 + sc.xp_per_level * k) * rs[2] * sc.diff_xp * xp_scale * tier_xp)

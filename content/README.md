@@ -23,8 +23,8 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Seven files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
-  `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`.
+- Eight files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+  `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `rifts.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - File and folder names are snake_case (`ls-lint`); files are Prettier-formatted (`pnpm format`).
@@ -95,7 +95,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                      |
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                   |
-| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`                                                                                                                              |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`                                                                                                                     |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -164,6 +164,15 @@ monster_atk?, level_floor?, elite_chance?, elite_affix_mul?, boss_phase?, drops?
   `contribution` is the share of its max HP a player deals to get loot, once a day per boss) or
   `{"lair": {tier_min, material, count, unique_chance, theme}}` (`level` is the character level that may summon it).
   A boss's phases are on its monster row.
+- **Rifts** (`rifts.json`, one object, mmo.md §14.3): `unlock_tier` (the world tier a character must have unlocked)
+  and `tier` (the tier every rift runs on); `time_limit_s`, `max_s` (the instance closes this long after the run
+  began) and `close_s` (and this long after the guardian fell); `level_factor` (monster HP and attack per keystone
+  level); `hall_pack`, `elite_chance`, `elite_points` and `need_share` (the progress bar); `gain` (`[{left_s,
+levels}]`, ascending from `left_s` 0: the keystone levels a clear in time gives); `key_material` (what opens a
+  normal rift), `key_elite` and `key_boss` (its drop chances on `unlock_tier` and above); and `rewards` `{gold,
+gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_per_level}`. A rift's guardian is
+  the boss of its theme's delve roster. World tiers II and III also need the flags `chapter_3` and `chapter_5`
+  (`tiers.json`), which the capstone quests `m6_09_not_him` and `m8_02_the_gutter` set.
 
 ## Quests
 

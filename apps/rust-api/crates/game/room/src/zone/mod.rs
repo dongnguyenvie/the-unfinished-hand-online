@@ -10,6 +10,7 @@ mod gear;
 mod guard;
 mod net;
 mod record;
+mod rift_roll;
 mod room;
 
 pub use config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
@@ -22,4 +23,5 @@ pub use record::{
     PkRecord, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl,
     TransferTicket, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
+pub use rift_roll::{RIFT_MEMBERS, RiftOutcome};
 pub use room::{DRAIN_PER_TICK, SAY_RANGE, TRANSFER_WAIT_S, WAR_REPORT_S, ZoneRoom, ZoneStatus};

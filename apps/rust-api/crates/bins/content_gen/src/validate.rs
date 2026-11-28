@@ -7,7 +7,7 @@ use rb_sim_content::combat::Effect;
 use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::endgame::{
-    BossRule, KEY_AFFIX_ROWS, KeyEffect, MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
+    BossRule, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
 use rb_sim_content::ids::{Kind, QuestId};
@@ -67,6 +67,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     wars(&mut cx);
     monsters(&mut cx);
     endgame(&mut cx);
+    rifts(&mut cx);
     world_state(&mut cx);
     bounties(&mut cx);
     puzzles(&mut cx);
@@ -1106,6 +1107,42 @@ fn monsters(cx: &mut Ctx) {
         if !m.phases.iter().all(phase_ok) {
             cx.err(Kind::Monster, i, &m.key, PHASE_RULE);
         }
+    }
+}
+
+/// The rules of rifts (mmo.md §14.3).
+fn rifts(cx: &mut Ctx) {
+    let r = &cx.db.rifts;
+    let unit = |v: f32| (0.0..=1.0).contains(&v);
+    let gain = r.gain.first().is_some_and(|g| g.left_s == 0)
+        && r.gain.windows(2).all(|w| w[0].left_s < w[1].left_s)
+        && r.gain
+            .iter()
+            .all(|g| (1..=MAX_RIFT_GAIN).contains(&g.levels));
+    if !gain {
+        cx.errs.push(format!(
+            "content/rifts.json: `gain` ascends by `left_s` from 0, with 1..={MAX_RIFT_GAIN} levels"
+        ));
+    }
+    if !(1..=TIERS).contains(&r.unlock_tier)
+        || !(1..=TIERS).contains(&r.tier)
+        || r.time_limit_s == 0
+        || r.max_s < r.time_limit_s
+        || r.close_s == 0
+        || !(1.0..=1.2).contains(&r.level_factor)
+        || !(1..=12).contains(&r.hall_pack)
+        || !unit(r.elite_chance)
+        || r.elite_points == 0
+        || !(r.need_share > 0.0 && r.need_share <= 1.0)
+        || r.key_material.is_none()
+        || !unit(r.key_elite)
+        || !unit(r.key_boss)
+        || !unit(r.rewards.upgrade_chance)
+        || !unit(r.rewards.legendary_chance)
+        || !unit(r.rewards.legendary_per_level)
+    {
+        cx.errs
+            .push("content/rifts.json: a rift value is out of range".to_owned());
     }
 }
 

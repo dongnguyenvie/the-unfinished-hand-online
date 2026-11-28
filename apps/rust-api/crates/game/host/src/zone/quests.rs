@@ -136,6 +136,7 @@ pub(crate) fn log_of(c: &CharacterDto, db: &ContentDb) -> QuestLog {
     log.realm = c.realm;
     log.world_tier = st.world_tier;
     log.tier_unlocked = st.journey.tier_unlocked;
+    log.keystone = st.journey.keystone;
     let mut slot = 0;
     for k in &st.journey.keys {
         if let Some(mask) = affix_mask(k, db)
@@ -324,6 +325,8 @@ pub(crate) fn write_journey(
 ) {
     out.bounties_done = log.bounties_done;
     out.tier_unlocked = log.tier_unlocked.max(prior.tier_unlocked);
+    // Not a maximum: opening a rift costs the keystone a level (§14.3).
+    out.keystone = log.keystone;
 
     let mut keys: Vec<KeyDto> = (log.keys.slots.iter())
         .filter(|s| s.count > 0)

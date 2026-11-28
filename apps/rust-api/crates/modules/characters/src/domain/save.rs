@@ -19,6 +19,7 @@ const SOCKETS_MAX: usize = 3;
 /// `PkMode`: Peace, Party, Guild, Faction, FreeKill (P27).
 const PK_MODE_MAX: u8 = 4;
 const TIER_MAX: u8 = 4;
+use super::ladder::MAX_KEYSTONE;
 /// Buy-back entries a save may carry (`vendors::BUY_BACK`).
 const BUY_BACK_MAX: usize = 12;
 
@@ -164,6 +165,7 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
         (1..=TIER_MAX).contains(&s.world_tier) && s.world_tier <= s.journey.tier_unlocked.max(1),
         "world_tier",
     )?;
+    range(s.journey.keystone <= MAX_KEYSTONE, "keystone")?;
     range(s.bar.len() == BAR_SIZE, "bar")?;
     range(
         s.loadouts.len() <= LOADOUT_SLOTS

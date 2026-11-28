@@ -34,14 +34,16 @@ pub const ZONE_TRANSFER_WORDS: u32 = 18;
 /// Words per entry of `zone_events_ptr`: `[kind | flags << 8, actor | other << 16, x, z, a, b,
 /// value, tick]` (x, z world units as f32 bits).
 pub const ZONE_EVENT_WORDS: u32 = 8;
-/// Words of `zone_owner_ptr`: 16 vitals words, `(skill, ready tick)` per bar slot, then the
-/// PK state `[mode | pending << 8, points (i32), channel end, cooldown end, quiet end,
-/// duel wire id | phase << 16, duel end]`.
 /// Words of `zone_gear_words_ptr`: seq, 4 words of touched-slot bits, `COUNT_SLOTS` counts, the
 /// 4 attributes, stat points, mastery level, then one word per mastery rank.
 pub const ZONE_GEAR_WORDS: u32 = 5 + COUNT_SLOTS as u32 + 6 + GEAR_RANKS as u32;
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_PVP + 7;
+/// Words of `zone_owner_ptr`: 16 vitals words, `(skill, ready tick)` per bar slot, the PK
+/// state `[mode | pending << 8, points (i32), channel end, cooldown end, quiet end, duel wire
+/// id | phase << 16, duel end]`, then the endgame state `[world tier | highest open tier << 8
+/// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`.
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_ENDGAME + 3;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
+const ZONE_OWNER_ENDGAME: u32 = ZONE_OWNER_PVP + 7;
 /// Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`,
 /// then the name bytes (UTF-8, up to 24).
 pub const ZONE_INFO_WORDS: u32 = 8 + 6;
@@ -252,6 +254,14 @@ impl ZoneSim {
         w[4] = p.quiet_end;
         w[5] = u32::from(p.duel_with) | (u32::from(p.duel_phase) << 16);
         w[6] = p.duel_end;
+        let e = &o.endgame;
+        let w = &mut self.owner[ZONE_OWNER_ENDGAME as usize..];
+        w[0] =
+            u32::from(e.world_tier) | (u32::from(e.tier_open) << 8) | (u32::from(e.keystone) << 16);
+        w[1] = u32::from(e.rift_level)
+            | (u32::from(e.rift_state) << 8)
+            | (u32::from(e.rift_percent) << 16);
+        w[2] = e.rift_end;
     }
 
     /// Copies the gear view when a message changed it (the web reads on `gear_words[0]`).
@@ -855,6 +865,18 @@ impl ZoneSim {
             _ => return u32::MAX,
         };
         self.act(ActionOp::Pvp(p))
+    }
+
+    /// An endgame step (P24, P25) in a town: 0 move to world tier `a`, 1 open a rift (`a` 0
+    /// with a rift key, 1 with the keystone). Unknown ops return `u32::MAX` (nothing sent).
+    pub fn zone_endgame(&mut self, op: u8, a: u32) -> u32 {
+        let a = u8::try_from(a).unwrap_or(u8::MAX);
+        let action = match op {
+            0 => ActionOp::WorldTier { tier: a },
+            1 => ActionOp::OpenRift { how: a },
+            _ => return u32::MAX,
+        };
+        self.act(action)
     }
 
     // ---- The `Sim` surface the engine's SimRunner uses ----

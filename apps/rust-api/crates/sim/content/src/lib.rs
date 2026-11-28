@@ -28,7 +28,7 @@ use combat::{
     StatusDef,
 };
 use dialogue::DialogueDef;
-use endgame::{BossDef, KeyAffixDef, WorldTierDef};
+use endgame::{BossDef, KeyAffixDef, RiftRules, WorldTierDef};
 use events::{BoardSlot, BountyDef, DailyPoolDef, EventDef, PuzzleDef};
 use items::{
     AffixDef, AspectDef, EliteAffixDef, GemDef, ItemBaseDef, ItemRules, LookDef, MaterialDef,
@@ -43,7 +43,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 11;
+pub const CONTENT_FORMAT_VERSION: u32 = 12;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -263,6 +263,8 @@ pub struct ContentDb {
     pub vendors: VendorRules,
     /// How training spots fill.
     pub spot_rules: SpotRules,
+    /// The rules of rifts.
+    pub rifts: RiftRules,
 }
 
 /// What went wrong loading `content.bin`.

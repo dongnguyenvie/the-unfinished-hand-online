@@ -5,8 +5,8 @@
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
 //! vendor, trade, progress); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in,
 //! board) and `Interact` on an NPC (a talk); P12 adds `Travel`, P27 `Pvp`, P24 `WorldTier`, `UseKey` and
-//! `Summon`. `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else answer `Unsupported` until their
-//! phases (P11).
+//! `Summon`, P25 `OpenRift`. `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else answer
+//! `Unsupported` until their phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
 use rb_sim_content::endgame::TIERS;
@@ -20,6 +20,7 @@ use rb_sim_world::zone::systems::mail::MailOp;
 use rb_sim_world::zone::systems::market::MarketOp;
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
 use rb_sim_world::zone::systems::quests::{KEY_SLOTS, QuestOp};
+use rb_sim_world::zone::systems::rift::{OPEN_KEYSTONE, OPEN_NORMAL};
 use rb_sim_world::zone::systems::trade::TradeOp;
 use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
 use rb_sim_world::zone::{
@@ -242,6 +243,10 @@ pub enum ActionOp {
     /// Summon the lair of boss row `boss` (`content/bosses.json`) in a town (P24).
     Summon {
         boss: u16,
+    },
+    /// Open a rift at a town's obelisk: `how` 0 with a rift key, 1 with the keystone (P25).
+    OpenRift {
+        how: u8,
     },
 }
 
@@ -784,6 +789,12 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
             ZoneCommandKind::Endgame(EndgameOp::UseKey(slot))
         }
         ActionOp::Summon { boss } => ZoneCommandKind::Endgame(EndgameOp::Summon(boss)),
+        ActionOp::OpenRift { how } => {
+            if how != OPEN_NORMAL && how != OPEN_KEYSTONE {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Endgame(EndgameOp::OpenRift(how))
+        }
         ActionOp::Shop { .. }
         | ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }

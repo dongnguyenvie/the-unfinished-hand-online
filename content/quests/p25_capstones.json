@@ -1,0 +1,110 @@
+[
+  {
+    "id": "m6_09_not_him",
+    "kind": "main",
+    "level": 40,
+    "chapter": "overdrawn",
+    "giver": { "npc": "grisaille" },
+    "requires": { "all": [{ "flag": "first_term_done" }, { "level_ge": 40 }] },
+    "group": { "party": { "min": 1, "max": 5, "shared_credit": true } },
+    "stages": [
+      {
+        "id": "brief",
+        "objectives": [{ "kind": { "talk": "grisaille" } }],
+        "next": { "stage": "gallery" }
+      },
+      {
+        "id": "gallery",
+        "objectives": [
+          { "kind": "reach", "area": "overdraw_walk_cairn", "show_on_map": true },
+          {
+            "kind": { "kill": { "monster": "mother_rasp" } },
+            "area": "overdraw_walk_cairn"
+          }
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "mother_rasp_court",
+              "at": { "area": "overdraw_walk_cairn" },
+              "visibility": "party"
+            }
+          }
+        ],
+        "next": { "stage": "return" }
+      },
+      {
+        "id": "return",
+        "objectives": [{ "kind": { "talk": "grisaille" } }],
+        "on_complete": [{ "set_flag": "chapter_3" }],
+        "next": "done"
+      }
+    ],
+    "rewards": [{ "xp_pct": 0.5 }, { "gold": 600 }]
+  },
+  {
+    "id": "m8_02_the_gutter",
+    "kind": "main",
+    "level": 70,
+    "chapter": "dog_ears",
+    "giver": { "npc": "grisaille" },
+    "requires": { "all": [{ "flag": "chapter_3" }, { "level_ge": 70 }] },
+    "group": { "party": { "min": 1, "max": 5, "shared_credit": true } },
+    "stages": [
+      {
+        "id": "brief",
+        "objectives": [{ "kind": { "talk": "grisaille" } }],
+        "next": { "stage": "silt" }
+      },
+      {
+        "id": "silt",
+        "objectives": [
+          { "kind": "reach", "area": "margin_walk_cairn", "show_on_map": true },
+          {
+            "kind": { "kill": { "monster": "inkblot" } },
+            "area": "margin_walk_cairn",
+            "count": 10
+          }
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "gutter_silt",
+              "at": { "area": "margin_walk_cairn" },
+              "visibility": "party"
+            }
+          }
+        ],
+        "next": { "stage": "pumice" }
+      },
+      {
+        "id": "pumice",
+        "objectives": [
+          {
+            "kind": { "kill": { "monster": "gutter_pumice" } },
+            "area": "margin_walk_cairn"
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "gutter_pumice_stone",
+              "at": { "area": "margin_walk_cairn" },
+              "visibility": "party"
+            }
+          }
+        ],
+        "next": { "stage": "hands" }
+      },
+      {
+        "id": "hands",
+        "objectives": [{ "kind": { "talk": "grisaille" } }],
+        "on_complete": [{ "set_flag": "chapter_4" }, { "set_flag": "chapter_5" }],
+        "next": "done"
+      }
+    ],
+    "rewards": [{ "xp_pct": 0.6 }, { "gold": 1500 }]
+  }
+]

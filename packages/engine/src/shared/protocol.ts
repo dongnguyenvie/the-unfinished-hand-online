@@ -37,6 +37,9 @@ export type ZoneAction =
   | { kind: 'shop'; npc: number }
   /** Progression (P17), `ZoneSim::zone_progress`. */
   | { kind: 'progress'; op: number; a: number; b: number }
+  /** Endgame (P24, P25), `ZoneSim::zone_endgame`: 0 world tier `a`, 1 open a rift (`a` 0 key,
+   *  1 keystone). */
+  | { kind: 'endgame'; op: number; a: number }
   /** Market (P21): `id` is the listing's uuid as four LE words. */
   | { kind: 'market'; op: number; npc: number; a: number; price: number; id: readonly [number, number, number, number] }
   | { kind: 'mailTake'; npc: number; id: readonly [number, number, number, number] };

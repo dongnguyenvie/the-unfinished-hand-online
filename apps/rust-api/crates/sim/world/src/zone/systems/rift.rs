@@ -1,0 +1,597 @@
+//! Rifts (`docs/specs/mmo.md` §14.3): a timed dungeon with a progress bar and a guardian.
+//!
+//! A rift instance is a dungeon with [`ZoneConfig::rift`] set: `Some(0)` a normal rift,
+//! `Some(n)` a keystone rift of level `n`, whose monsters have `level_factor^n` times the HP and
+//! the attack. A few seconds after the first player arrives the halls fill and the clock starts.
+//! Kills fill the bar; a full bar brings the guardian. Its death pays the rewards and, in time,
+//! raises the keystones. The instance then closes. The numbers are content (`rifts.json`).
+//!
+//! Opening one is an endgame request at a town's rift obelisk. Heap-free after
+//! [`RiftState::new`].
+//!
+//! [`ZoneConfig::rift`]: crate::zone::world::ZoneConfig::rift
+
+use rb_sim_content::ContentDb;
+use rb_sim_content::common::{MonsterRank, Rarity};
+use rb_sim_content::endgame::{MAX_RIFT_LEVEL, RiftRules};
+use rb_sim_content::ids::GemId;
+use rb_sim_math::{TAU, cos, len2, sin};
+
+use crate::rpg::inventory::{add_gem, spend_gem, spend_material};
+use crate::rpg::items::{RollOptions, generate_item};
+use crate::rpg::rng_chance;
+use crate::zone::state::MonsterRef;
+use crate::zone::systems::economy::{self, GoldReason};
+use crate::zone::systems::loot::{self, DropPayload};
+use crate::zone::systems::quests::{self, quest_code};
+use crate::zone::systems::{endgame, spawner, zones};
+use crate::zone::terrain::DungeonRoomKind;
+use crate::zone::world::ZoneWorld;
+
+/// The most players in a rift, the opener included (a party).
+pub const RIFT_PARTY: usize = 5;
+/// Party members this close to the opener go in with it.
+const OPEN_RANGE: f32 = 30.0;
+/// The halls fill this long after the first player, so the party is in when the clock starts.
+const POPULATE_S: f32 = 3.0;
+
+/// [`endgame::EndgameOp::OpenRift`] with a rift key: a normal rift.
+pub const OPEN_NORMAL: u8 = 0;
+/// [`endgame::EndgameOp::OpenRift`] with the character's keystone.
+pub const OPEN_KEYSTONE: u8 = 1;
+
+/// How far a rift is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[repr(u8)]
+pub enum RiftPhase {
+    /// No player long enough yet.
+    #[default]
+    Waiting = 1,
+    /// The clock runs and kills fill the bar.
+    Running = 2,
+    /// The bar is full and the guardian is in.
+    Guardian = 3,
+    /// The guardian died.
+    Cleared = 4,
+}
+
+/// What clients and the room read of a rift instance.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RiftStatus {
+    /// The keystone level, 0 for a normal rift.
+    pub level: u8,
+    pub phase: RiftPhase,
+    /// The progress bar, 0..=100.
+    pub percent: u8,
+    /// While it runs, the tick the time limit ends; once cleared, the tick the instance
+    /// closes; 0 while waiting.
+    pub end_tick: u64,
+    /// Cleared within the time limit.
+    pub in_time: bool,
+    /// Milliseconds the clock ran: from the start to now, or to the guardian's death; 0 while
+    /// waiting.
+    pub run_ms: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct RiftState {
+    /// The factor on monster HP and attack.
+    power: f32,
+    phase: RiftPhase,
+    populate_t: f32,
+    start_tick: u64,
+    clear_tick: u64,
+    points: u32,
+    need: u32,
+    /// The guardian, once it is in.
+    guardian: Option<MonsterRef>,
+    guardian_level: u8,
+    /// Where the guardian died, once it did.
+    fell_at: Option<(f32, f32)>,
+}
+
+impl RiftState {
+    pub(crate) fn new(db: &ContentDb, rift: Option<u8>) -> Self {
+        let mut power = 1.0_f32;
+        for _ in 0..rift.unwrap_or(0).min(MAX_RIFT_LEVEL) {
+            power *= db.rifts.level_factor;
+        }
+        Self {
+            power,
+            phase: RiftPhase::Waiting,
+            populate_t: 0.0,
+            start_tick: 0,
+            clear_tick: 0,
+            points: 0,
+            need: 1,
+            guardian: None,
+            guardian_level: 1,
+            fell_at: None,
+        }
+    }
+
+    /// The factor on the HP and attack of every monster of this instance.
+    #[inline]
+    pub(crate) fn power(&self) -> f32 {
+        self.power
+    }
+}
+
+fn ticks(w: &ZoneWorld, secs: u16) -> u64 {
+    u64::from(secs) * u64::from(w.cfg.tick_hz.max(1))
+}
+
+/// The tick the instance closes: `max_s` after the start, sooner once cleared.
+fn close_tick(w: &ZoneWorld) -> u64 {
+    let rules = &w.db.rifts;
+    let hard = w.rift.start_tick + ticks(w, rules.max_s);
+    if w.rift.phase == RiftPhase::Cleared {
+        hard.min(w.rift.clear_tick + ticks(w, rules.close_s))
+    } else {
+        hard
+    }
+}
+
+/// Whole seconds from the start to the guardian's death.
+fn clear_secs(w: &ZoneWorld) -> u32 {
+    let run = w.rift.clear_tick.saturating_sub(w.rift.start_tick);
+    u32::try_from(run / u64::from(w.cfg.tick_hz.max(1))).unwrap_or(u32::MAX)
+}
+
+fn cleared_in_time(w: &ZoneWorld) -> bool {
+    w.rift.phase == RiftPhase::Cleared
+        && w.rift.clear_tick - w.rift.start_tick <= ticks(w, w.db.rifts.time_limit_s)
+}
+
+/// The rift of this instance, `None` elsewhere.
+pub fn status(w: &ZoneWorld) -> Option<RiftStatus> {
+    let level = w.cfg.rift?;
+    let r = &w.rift;
+    let percent = match r.phase {
+        RiftPhase::Waiting => 0,
+        RiftPhase::Running => (u64::from(r.points) * 100 / u64::from(r.need.max(1))).min(100) as u8,
+        RiftPhase::Guardian | RiftPhase::Cleared => 100,
+    };
+    let end_tick = match r.phase {
+        RiftPhase::Waiting => 0,
+        RiftPhase::Running | RiftPhase::Guardian => {
+            r.start_tick + ticks(w, w.db.rifts.time_limit_s)
+        }
+        RiftPhase::Cleared => close_tick(w),
+    };
+    let ran = match r.phase {
+        RiftPhase::Waiting => 0,
+        RiftPhase::Running | RiftPhase::Guardian => w.tick.saturating_sub(r.start_tick),
+        RiftPhase::Cleared => r.clear_tick.saturating_sub(r.start_tick),
+    };
+    let hz = u64::from(w.cfg.tick_hz.max(1));
+    Some(RiftStatus {
+        level,
+        phase: r.phase,
+        percent,
+        end_tick,
+        in_time: cleared_in_time(w),
+        run_ms: u32::try_from(ran * 1000 / hz).unwrap_or(u32::MAX),
+    })
+}
+
+/// Monster slot `m` died: it fills the bar, or it was the guardian.
+pub(crate) fn on_slay(w: &mut ZoneWorld, m: usize) {
+    if w.cfg.rift.is_none() {
+        return;
+    }
+    let guardian = w
+        .rift
+        .guardian
+        .is_some_and(|r| usize::from(r.slot) == m && r.generation == w.monsters.generation[m]);
+    match w.rift.phase {
+        RiftPhase::Running => {
+            let points = if w.monsters.info[m].elite() {
+                u32::from(w.db.rifts.elite_points)
+            } else {
+                1
+            };
+            w.rift.points = w.rift.points.saturating_add(points);
+        }
+        RiftPhase::Guardian if guardian => {
+            let p = w.monsters.pos[m];
+            w.rift.fell_at = Some((p.x, p.z));
+        }
+        _ => {}
+    }
+}
+
+/// The rift step: fill the halls, bring the guardian, pay out, close.
+pub fn run(w: &mut ZoneWorld) {
+    if w.cfg.rift.is_none() {
+        return;
+    }
+    match w.rift.phase {
+        RiftPhase::Waiting => populate(w),
+        RiftPhase::Running if w.rift.points >= w.rift.need => bring_guardian(w),
+        RiftPhase::Guardian if w.rift.fell_at.is_some() => clear(w),
+        _ => {}
+    }
+    if w.rift.phase != RiftPhase::Waiting && w.tick >= close_tick(w) {
+        close(w);
+    }
+}
+
+/// The halls fill once, a moment after the first player, and the clock starts.
+fn populate(w: &mut ZoneWorld) {
+    if w.avatars.count == 0 {
+        return;
+    }
+    w.rift.populate_t += w.dt;
+    if w.rift.populate_t < POPULATE_S {
+        return;
+    }
+    let db = w.db;
+    let rules = &db.rifts;
+    let roster = w
+        .terrain
+        .theme()
+        .and_then(|t| endgame::bosses::roster(db, t as u8))
+        .filter(|r| !r.trash.is_empty());
+    let mut next = 0;
+    let mut total = 0_u32;
+    if let Some(roster) = roster {
+        for i in 0..w.terrain.dungeon_rooms().len() {
+            let room = w.terrain.dungeon_rooms()[i];
+            if room.kind != DungeonRoomKind::Hall {
+                continue;
+            }
+            for k in 0..rules.hall_pack {
+                let def = roster.trash[next % roster.trash.len()];
+                next += 1;
+                let elite = rng_chance(&mut w.rng_spawn, rules.elite_chance);
+                let rank = if elite {
+                    MonsterRank::Elite
+                } else {
+                    MonsterRank::Normal
+                };
+                let ang = f32::from(k) / f32::from(rules.hall_pack) * TAU;
+                let (x, z) = zones::walkable_near(
+                    &w.terrain,
+                    room.x + cos(ang) * 2.5,
+                    room.z + sin(ang) * 2.5,
+                );
+                if spawner::spawn_monster(w, def, rank, 1, x, z, 0).is_some() {
+                    total += if elite {
+                        u32::from(rules.elite_points)
+                    } else {
+                        1
+                    };
+                }
+            }
+        }
+    }
+    w.rift.start_tick = w.tick;
+    // A layout without halls has an empty bar: the guardian comes at once.
+    w.rift.need = (total as f32 * rules.need_share).ceil() as u32;
+    w.rift.phase = RiftPhase::Running;
+}
+
+/// The bar is full: the theme's boss comes to the boss room.
+fn bring_guardian(w: &mut ZoneWorld) {
+    let db = w.db;
+    let Some(roster) = w
+        .terrain
+        .theme()
+        .and_then(|t| endgame::bosses::roster(db, t as u8))
+    else {
+        return;
+    };
+    let room = w
+        .terrain
+        .dungeon_rooms()
+        .iter()
+        .find(|r| r.kind == DungeonRoomKind::Boss)
+        .copied();
+    let Some(room) = room else {
+        return;
+    };
+    let (x, z) = zones::walkable_near(&w.terrain, room.x, room.z);
+    // A full monster pool tries again next tick.
+    if let Some(r) = spawner::spawn_monster(w, roster.boss, MonsterRank::Boss, 1, x, z, 0) {
+        w.rift.guardian = Some(r);
+        w.rift.guardian_level = w.monsters.info[usize::from(r.slot)].level;
+        w.rift.phase = RiftPhase::Guardian;
+    }
+}
+
+/// The keystone levels a clear with `left_s` seconds left is worth.
+pub fn keystone_gain(rules: &RiftRules, left_s: u32) -> u8 {
+    rules
+        .gain
+        .iter()
+        .take_while(|g| u32::from(g.left_s) <= left_s)
+        .last()
+        .map_or(1, |g| g.levels)
+}
+
+/// The guardian died: every player in the rift gets the rewards.
+fn clear(w: &mut ZoneWorld) {
+    let Some(level) = w.cfg.rift else {
+        return;
+    };
+    w.rift.phase = RiftPhase::Cleared;
+    w.rift.clear_tick = w.tick;
+    let secs = clear_secs(w);
+    let in_time = cleared_in_time(w);
+    let left = u32::from(w.db.rifts.time_limit_s).saturating_sub(secs);
+    let next = if !in_time {
+        0
+    } else if level == 0 {
+        1
+    } else {
+        level
+            .saturating_add(keystone_gain(&w.db.rifts, left))
+            .min(MAX_RIFT_LEVEL)
+    };
+    for a in 0..w.avatars.used.len() {
+        if !w.avatars.used[a] {
+            continue;
+        }
+        pay(w, a, level, in_time);
+        let log = &mut w.quests.logs[a];
+        if next > log.keystone {
+            log.keystone = next;
+        }
+        let keystone = log.keystone;
+        log.version = log.version.wrapping_add(1);
+        quests::note(
+            w,
+            a as u16,
+            quest_code::RIFT,
+            u16::from(in_time),
+            u16::from(keystone),
+            secs,
+        );
+        if in_time {
+            let mut e =
+                quests::QuestEvent::new(quests::Ev::RiftCleared, a as u16, u16::from(level));
+            e.b = u16::try_from(secs).unwrap_or(u16::MAX);
+            quests::external(w, e);
+        }
+    }
+}
+
+/// Gold, gems, gem upgrades and the legendary roll of avatar `a`. A clear over the time limit
+/// pays half and neither upgrades nor keystone levels.
+fn pay(w: &mut ZoneWorld, a: usize, level: u8, in_time: bool) {
+    let rewards = w.db.rifts.rewards;
+    let share = if in_time { 1.0 } else { 0.5 };
+
+    let gold = rewards.gold + rewards.gold_per_level * u32::from(level);
+    let gold = if in_time { gold } else { gold / 2 };
+    if let Some(g) = w.goods.get_mut(a) {
+        let before = g.gold;
+        g.gold = g.gold.saturating_add(gold);
+        let got = i64::from(g.gold - before);
+        economy::note(w, a, GoldReason::Rift, got);
+    }
+
+    let gems = if in_time {
+        rewards.gems
+    } else {
+        rewards.gems.div_ceil(2)
+    };
+    for _ in 0..gems {
+        first_grade_gem(w, a);
+    }
+    if in_time {
+        for _ in 0..rewards.gem_upgrades {
+            if rng_chance(&mut w.rng_loot, rewards.upgrade_chance) {
+                upgrade_gem(w, a);
+            }
+        }
+    }
+
+    let chance =
+        (rewards.legendary_chance + rewards.legendary_per_level * f32::from(level)).min(1.0);
+    if rng_chance(&mut w.rng_loot, chance * share) {
+        let uid = loot::take_uid(w);
+        let tier = loot::world_tier(w);
+        let item = generate_item(
+            w.db,
+            &mut w.rng_loot,
+            uid,
+            &RollOptions {
+                ilvl: u16::from(w.rift.guardian_level),
+                rarity: Some(Rarity::Legendary),
+                class_id: Some(w.avatars.sheet[a].class_id),
+                tier,
+                ..RollOptions::default()
+            },
+        );
+        let (x, z) = w
+            .rift
+            .fell_at
+            .unwrap_or((w.avatars.mv[a].x, w.avatars.mv[a].z));
+        loot::scatter_one(w, DropPayload::Item(item), a as u16, x, z);
+    }
+}
+
+/// One random gem of the lowest grade.
+fn first_grade_gem(w: &mut ZoneWorld, a: usize) {
+    let db = w.db;
+    let firsts = || {
+        db.gems
+            .rows()
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| g.grade == 1)
+    };
+    let n = firsts().count() as u32;
+    if n == 0 {
+        return;
+    }
+    let pick = w.rng_loot.below(n) as usize;
+    if let Some((i, _)) = firsts().nth(pick) {
+        add_gem(&mut w.avatars.sheet[a].inventory.gems, GemId(i as u16), 1);
+    }
+}
+
+/// One of the lowest graded gems avatar `a` owns goes up a grade.
+fn upgrade_gem(w: &mut ZoneWorld, a: usize) {
+    let gems = &mut w.avatars.sheet[a].inventory.gems;
+    let lowest =
+        w.db.gems
+            .rows()
+            .iter()
+            .enumerate()
+            .filter(|&(i, g)| g.next.is_some() && gems.get(i).is_some_and(|&n| n > 0))
+            .min_by_key(|(_, g)| g.grade);
+    if let Some((i, def)) = lowest
+        && let Some(next) = def.next
+        && spend_gem(gems, GemId(i as u16), 1)
+    {
+        add_gem(gems, next, 1);
+    }
+}
+
+/// Everyone still in goes back out.
+fn close(w: &mut ZoneWorld) {
+    for a in 0..w.avatars.used.len() {
+        if w.avatars.used[a] && !w.avatars.life[a].dead && !zones::leaving(w, a) {
+            zones::leave(
+                w,
+                a,
+                zones::ZoneTarget::Exit,
+                zones::ZoneEntry::Door { site: 0 },
+            );
+        }
+    }
+}
+
+/// May avatar `a` go into a rift right now?
+fn ready(w: &ZoneWorld, a: usize) -> bool {
+    w.avatars.used[a]
+        && !w.avatars.life[a].dead
+        && !zones::leaving(w, a)
+        && endgame::in_town(w, a)
+        && endgame::allowed_tier(w, a) >= w.db.rifts.unlock_tier
+}
+
+/// Opens a rift at the town's obelisk: the opener pays the rift key or stakes its keystone, and
+/// it and the party members standing with it leave for the rift. A keystone drops by one level
+/// as it opens a rift; only a clear in time raises it again.
+pub(crate) fn open(w: &mut ZoneWorld, a: usize, how: u8) {
+    if !endgame::in_town(w, a) {
+        zones::refuse(w, a, zones::refused::NO_STATUE, 0);
+        return;
+    }
+    let unlock = w.db.rifts.unlock_tier;
+    let allowed = endgame::allowed_tier(w, a);
+    if allowed < unlock {
+        zones::refuse(w, a, zones::refused::TIER_LOCKED, u32::from(unlock));
+        return;
+    }
+    let level = match how {
+        OPEN_NORMAL => {
+            let Some(key) = w.db.rifts.key_material else {
+                return;
+            };
+            if !spend_material(&mut w.avatars.sheet[a].inventory.materials, key, 1) {
+                zones::refuse(w, a, zones::refused::NO_MATERIAL, u32::from(key.0));
+                return;
+            }
+            0
+        }
+        OPEN_KEYSTONE => {
+            let level = w.quests.logs[a].keystone;
+            if level == 0 {
+                zones::refuse(w, a, zones::refused::NO_KEYSTONE, 0);
+                return;
+            }
+            w.quests.logs[a].keystone = (level - 1).max(1);
+            level.min(MAX_RIFT_LEVEL)
+        }
+        _ => return,
+    };
+    let log = &mut w.quests.logs[a];
+    log.tier_unlocked = log.tier_unlocked.max(allowed);
+    log.version = log.version.wrapping_add(1);
+
+    // The nonce names this rift's instance: no later or other opening may land in it.
+    let seconds = (quests::now_ms(w) / 1000) as u32;
+    let target = zones::ZoneTarget::Rift {
+        level,
+        nonce: seconds.wrapping_mul(0x9E37_79B1) ^ w.rng_spawn.next_u32(),
+    };
+    let party = w.avatars.party[a];
+    let at = (w.avatars.mv[a].x, w.avatars.mv[a].z);
+    let mut group = 1;
+    for c in 0..w.avatars.used.len() {
+        if c == a || party == 0 || w.avatars.party[c] != party || group >= RIFT_PARTY {
+            continue;
+        }
+        let v = &w.avatars.mv[c];
+        if len2(v.x - at.0, v.z - at.1) > OPEN_RANGE * OPEN_RANGE || !ready(w, c) {
+            continue;
+        }
+        group += 1;
+        zones::leave(w, c, target, zones::ZoneEntry::Start);
+    }
+    zones::leave(w, a, target, zones::ZoneEntry::Start);
+}
+
+/// The rift key drop of a kill by avatar `b`: elites and bosses, from the unlock tier up.
+pub(crate) fn key_drop(w: &mut ZoneWorld, b: usize, rank: MonsterRank, x: f32, z: f32) {
+    let rules = &w.db.rifts;
+    if w.cfg.world_tier < rules.unlock_tier {
+        return;
+    }
+    let chance = match rank {
+        MonsterRank::Elite => rules.key_elite,
+        MonsterRank::Boss => rules.key_boss,
+        MonsterRank::Normal => return,
+    };
+    let key = rules.key_material;
+    if chance > 0.0
+        && rng_chance(&mut w.rng_loot, chance)
+        && let Some(id) = key
+    {
+        loot::scatter_one(w, DropPayload::Material { id, count: 1 }, b as u16, x, z);
+    }
+}
+
+pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
+    let Some(level) = w.cfg.rift else {
+        return;
+    };
+    let r = &w.rift;
+    h.u32(u32::from(level) | (r.phase as u32) << 8);
+    h.f32(r.populate_t);
+    h.u64(r.start_tick);
+    h.u64(r.clear_tick);
+    h.u32(r.points);
+    h.u32(r.need);
+    h.u32(r.guardian.map_or(u32::MAX, |g| u32::from(g.slot)));
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use rb_sim_content::endgame::{RiftGain, RiftRules};
+
+    use super::keystone_gain;
+
+    #[test]
+    fn the_time_left_sets_the_keystone_gain() {
+        let gain = [(0, 1), (180, 2), (300, 3), (420, 4), (540, 5)];
+        let rules = RiftRules {
+            gain: gain
+                .into_iter()
+                .map(|(left_s, levels)| RiftGain { left_s, levels })
+                .collect(),
+            ..RiftRules::default()
+        };
+        assert_eq!(keystone_gain(&rules, 0), 1);
+        assert_eq!(keystone_gain(&rules, 179), 1);
+        assert_eq!(keystone_gain(&rules, 180), 2);
+        assert_eq!(keystone_gain(&rules, 539), 4);
+        assert_eq!(keystone_gain(&rules, 900), 5);
+    }
+}

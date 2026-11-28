@@ -13,7 +13,7 @@ use crate::rpg::loot::{DropContext, DropList, LootPayload, roll_drops};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::movement::AVATAR_RADIUS;
-use crate::zone::systems::{combat, endgame, stakes, vendors};
+use crate::zone::systems::{combat, endgame, rift, stakes, vendors};
 use crate::zone::world::{MAX_AVATARS, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Drop pool size (§0: drops 1024).
@@ -174,6 +174,7 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
             scatter_one_spread(w, (*loot).into(), b as u16, x, z, spread);
         }
         endgame::keys::tier_drops(w, b, info.rank, x, z);
+        rift::key_drop(w, b, info.rank, x, z);
         endgame::bosses::lair_unique(w, m, b, x, z);
     }
 }

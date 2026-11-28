@@ -7,6 +7,7 @@ use rb_kernel_db::{Conn, DbError};
 use uuid::Uuid;
 
 use crate::app::{InstanceRow, InstanceStore, NewInstance};
+use crate::domain::rift_level_of;
 
 fn state_scope(zone_key: &str, realm: u16) -> String {
     format!("{zone_key}@r{realm}")
@@ -70,8 +71,8 @@ impl InstanceStore for PgInstances {
         let mut g = conn.acquire().await?;
         sqlx::query(
             "INSERT INTO zone_instances (id, zone_key, realm, tier, channel, kind, server_id, \
-             server_url, seed, owner_party, key_affixes, status) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0)",
+             server_url, seed, owner_party, key_affixes, rift_level, status) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0)",
         )
         .bind(i.id)
         .bind(i.zone_key)
@@ -84,6 +85,7 @@ impl InstanceStore for PgInstances {
         .bind(i.seed as i64)
         .bind(i.owner)
         .bind((!i.key_affixes.is_empty()).then(|| i.key_affixes.to_vec()))
+        .bind(rift_level_of(i.zone_key).map(i16::from))
         .execute(&mut *g)
         .await
         .map_err(DbError::from_sqlx)?;

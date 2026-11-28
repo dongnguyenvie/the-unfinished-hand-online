@@ -59,17 +59,21 @@ pub enum ZoneTarget {
     Tier { tier: u8 },
     /// The lair of `bosses.json` row `boss` (§5.2); `nonce` names this summon's instance.
     Lair { boss: u16, nonce: u32 },
+    /// A rift (§14.3): `level` is the keystone level, 0 for a normal rift; `nonce` names
+    /// this opening's instance.
+    Rift { level: u8, nonce: u32 },
 }
 
 impl ZoneTarget {
-    /// The instance kind of the target (§5.2): 0 overworld, 1 dungeon, 2 raid, 4 jail, 6 boss
-    /// lair, 7 event (`zone_instances.kind`).
+    /// The instance kind of the target (§5.2): 0 overworld, 1 dungeon, 2 raid, 4 jail, 5 rift,
+    /// 6 boss lair, 7 event (`zone_instances.kind`).
     pub const fn kind(self) -> u8 {
         match self {
             Self::Overworld { .. } | Self::Exit | Self::Tier { .. } => 0,
             Self::Dungeon { raid: false, .. } => 1,
             Self::Dungeon { raid: true, .. } => 2,
             Self::Jail => 4,
+            Self::Rift { .. } => 5,
             Self::Lair { .. } => 6,
             Self::Event { .. } => 7,
         }
@@ -121,8 +125,10 @@ pub mod refused {
     pub const NO_STATUE: u8 = 8;
     /// No key in that slot, or the zone's world tier is below III.
     pub const BAD_KEY: u8 = 9;
-    /// Not enough of the summoning material (`value` its id).
+    /// Not enough of the summoning material or rift keys (`value` its id).
     pub const NO_MATERIAL: u8 = 10;
+    /// A keystone rift needs a keystone: clear a normal rift first.
+    pub const NO_KEYSTONE: u8 = 11;
 }
 
 /// Transfer state of one avatar.

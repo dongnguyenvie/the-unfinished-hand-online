@@ -21,6 +21,7 @@ use crate::outbox::Outbox;
 use crate::player::SessionParts;
 use crate::zone::config::{ARENA_PLAYERS, ZoneStateRecord};
 use crate::zone::guard::{FlagKind, RejectCounts};
+use crate::zone::rift_roll::RiftOutcome;
 
 /// What a zone room knows of a character (§8.2): the sheet the rules run on (with the bag,
 /// the gear and the materials) and the saved values the zone changes. Built from a
@@ -254,6 +255,8 @@ pub enum ZoneEffect {
     },
     /// A rated arena match ended (§15.8).
     ArenaResult(ArenaOutcome),
+    /// A rift run ended (§14.3): once per rift instance.
+    RiftResult(RiftOutcome),
     /// A character whose client keeps sending what the room refuses (§16.3, P31): the node
     /// files it as a `character_flags` row. At most once per kind and window.
     Flag {

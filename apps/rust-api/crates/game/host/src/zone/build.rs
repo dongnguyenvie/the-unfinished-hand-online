@@ -22,7 +22,8 @@ pub(crate) fn overworld_coords(zone_key: &str) -> Option<(i32, i32)> {
         | ZoneKey::Event { .. }
         | ZoneKey::Jail
         | ZoneKey::Arena { .. }
-        | ZoneKey::Lair { .. } => None,
+        | ZoneKey::Lair { .. }
+        | ZoneKey::Rift { .. } => None,
     }
 }
 
@@ -139,6 +140,15 @@ pub(crate) fn build_zone(
                 None,
                 None,
             )
+        }
+        // A rift (P25, §14.3): a dungeon layout of the instance's own, on the rift tier
+        // (`rifts.json` `tier`), whatever tier its entrants play.
+        ZoneKey::Rift { level, .. } if b.mode.id == 11 => {
+            zone.rift = Some(level);
+            zone.world_tier = content.rifts.tier.clamp(1, TIERS);
+            let seed = key.dungeon_seed(b.zone.world_seed);
+            let theme = DungeonTheme::from_u8((seed & 1) as u8);
+            (ZoneTerrain::generate_dungeon(seed, theme), None, None)
         }
         // The jail (P27, mmo.md §15.6) runs in dungeon mode 6 on one crypt layout, with the
         // content zone that sets `jail` (its desk, warden and penance quests).

@@ -29,7 +29,9 @@ pub enum Flow {
 /// lowers it) and tax, the satchel (what is not picked up again).
 pub fn flow_of(reason: &str) -> Flow {
     match reason {
-        "loot" | "quest" | "vendor_sell" | "mail_season" | "mail_gm" | "mail_event" => Flow::Faucet,
+        "loot" | "quest" | "rift" | "vendor_sell" | "mail_season" | "mail_gm" | "mail_event" => {
+            Flow::Faucet
+        }
         "trade" | "market_buy" | "market_cancel" | "mail_sale" | "mail_purchase"
         | "mail_refund" | "mail" => Flow::Transfer,
         _ => Flow::Sink,

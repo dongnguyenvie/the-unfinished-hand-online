@@ -13,8 +13,9 @@ use rb_game_room::zone::{
 use rb_game_shard::{Effect, ShardCtl};
 use rb_game_ticket::mmo::{
     ArenaPlayerDto, ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto,
-    CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S, TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S,
-    TransferDto, WarScoreDto, ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
+    CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S, RiftMemberDto, RiftResultDto,
+    TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S, TransferDto, WarScoreDto, ZONE_STATE_TTL_S, ZoneEntryDto,
+    ZoneKey,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::endgame::KEY_AFFIX_ROWS;
@@ -203,6 +204,53 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
                         Ok(()) => break,
                         Err(e) => {
                             tracing::warn!(error = %e, match_id = %dto.match_id, "arena result not queued");
+                            tokio::time::sleep(wait).await;
+                            wait = (wait * 2).min(RETRY_MAX);
+                        }
+                    }
+                }
+                h.zones.save_done();
+            });
+        }
+        ZoneEffect::RiftResult(r) => {
+            let Some((_, realm)) = host.zones.zone_meta(instance) else {
+                tracing::warn!(instance = ?instance.0, "rift result of an unknown instance");
+                return;
+            };
+            let id = |c: &[u8; 16]| uuid::Uuid::from_bytes(*c).hyphenated().to_string();
+            let dto = RiftResultDto {
+                instance: uuid::Uuid::from_bytes(instance.0).hyphenated().to_string(),
+                realm,
+                level: r.level,
+                time_ms: r.time_ms,
+                success: r.success,
+                members: r
+                    .members()
+                    .iter()
+                    .filter_map(|(c, class)| {
+                        Some(RiftMemberDto {
+                            character_id: id(c),
+                            class: z.content.classes.get(class.index())?.key.clone(),
+                        })
+                    })
+                    .collect(),
+                present: r
+                    .members()
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| r.present & (1 << k) != 0)
+                    .map(|(_, (c, _))| id(c))
+                    .collect(),
+            };
+            host.zones.save_started();
+            let h = host.clone();
+            tokio::spawn(async move {
+                let mut wait = RETRY_FIRST;
+                loop {
+                    match z.saves.save_rift_result(&dto).await {
+                        Ok(()) => break,
+                        Err(e) => {
+                            tracing::warn!(error = %e, instance = %dto.instance, "rift result not queued");
                             tokio::time::sleep(wait).await;
                             wait = (wait * 2).min(RETRY_MAX);
                         }
@@ -436,6 +484,19 @@ fn transfer_of(
             };
             (key, ZoneEntryDto::Start, need, None, party)
         }
+        // A rift opened at the obelisk (P25, §14.3): the party's own instance.
+        TransferTo::Zone(ZoneTarget::Rift { level, nonce }) => {
+            let ZoneKey::Overworld { .. } = here else {
+                return None;
+            };
+            let key = ZoneKey::Rift {
+                zx,
+                zz,
+                level,
+                nonce,
+            };
+            (key, ZoneEntryDto::Start, min_level(db, zx, zz), None, party)
+        }
         TransferTo::Zone(ZoneTarget::Event {
             event,
             bucket,
@@ -464,10 +525,11 @@ fn transfer_of(
         TransferTo::Zone(ZoneTarget::Exit) => {
             let entry = match here {
                 ZoneKey::Dungeon { site, .. } => ZoneEntryDto::Door { site },
-                // An event instance, a boss lair, an arena, and the jail's way out (P27:
+                // An event instance, a boss lair, a rift, an arena, and the jail's way out (P27:
                 // Hearthmere's waystone).
                 ZoneKey::Event { .. }
                 | ZoneKey::Lair { .. }
+                | ZoneKey::Rift { .. }
                 | ZoneKey::Jail
                 | ZoneKey::Arena { .. } => ZoneEntryDto::Waystone,
                 ZoneKey::Overworld { .. } => return None,
