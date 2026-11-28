@@ -531,7 +531,11 @@ fn xp_over_the_cap_fills_mastery() {
 fn mastery_points_go_on_the_boards() {
     let node = |k: &str| MasteryNodeId(db().mastery_nodes.find(k).unwrap() as u16);
     let boards = &db().mastery_boards;
-    assert_eq!(boards.len(), 4);
+    // Four shared boards; a class board (the tamer's Bestiary) is open to its class only.
+    assert_eq!(
+        boards.rows().iter().filter(|b| b.class.is_none()).count(),
+        4
+    );
     let capacity: u32 = db()
         .mastery_nodes
         .rows()
@@ -549,6 +553,8 @@ fn mastery_points_go_on_the_boards() {
         op(&mut w, a, spend(node("final_draft"))).0,
         OpResult::Locked
     );
+    // A warden cannot spend on the tamer's board.
+    assert_eq!(op(&mut w, a, spend(node("heavy_inks"))).0, OpResult::Locked);
     let damage = w.avatars().build[a as usize].totals;
     for _ in 0..15 {
         assert_eq!(op(&mut w, a, spend(node("keen_point"))).0, OpResult::Ok);

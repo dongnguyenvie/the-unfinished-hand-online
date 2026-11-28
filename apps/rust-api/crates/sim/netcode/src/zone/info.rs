@@ -10,6 +10,7 @@
 //! | npc | npc def | — | role | — | — | site |
 //! | drop | item base, material or tonic tier | item level | rarity | 1: a satchel | gold or count | drop id |
 //! | missile, area | element | level | `HazardKind` | affix mask | — | — |
+//! | pet | `pets.json` row | owner's level | bond level | — | — | owner's wire id |
 //!
 //! Guild tag, faction, PK colour and title come with their phases (P13, P27): the record has no
 //! room for them yet and grows with a `ZONE_WIRE_FINGERPRINT` bump.

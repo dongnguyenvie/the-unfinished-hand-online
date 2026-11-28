@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::common::{Attr, Cluster, Element, Rgb, SkillCategory, SkillTag, closed};
-use crate::ids::{ClassId, ItemBaseId, ParamId, SkillId, StatId, StatusId};
+use crate::ids::{ClassId, ItemBaseId, ParamId, PetId, SkillId, StatId, StatusId};
 use crate::num::{Num, Params};
 
 closed!(TriggerOn {
@@ -132,8 +132,9 @@ pub enum Effect {
 }
 
 closed!(
-    /// The 14 skill behaviours (mmo.md M4). Code, with data parameters.
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam }
+    /// The 17 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`).
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally }
 );
 closed!(Anim {
     Swing,
@@ -178,6 +179,9 @@ pub struct SkillDef {
     pub params: Params,
     #[serde(default)]
     pub status: Option<StatusId>,
+    /// The companion a `summon` skill sketches to life.
+    #[serde(default)]
+    pub pet: Option<PetId>,
     pub enhance: Power,
     pub upgrades: [Upgrade; 2],
 }
@@ -323,4 +327,48 @@ pub struct StatDef {
 pub struct ParamDef {
     #[serde(rename = "id")]
     pub key: String,
+}
+
+/// The most companion kinds `content/pets.json` holds (the sim keeps per-kind arrays).
+pub const MAX_PET_KINDS: usize = 8;
+
+closed!(
+    /// How a companion fights: `melee` bites in reach, `ranged` spits from range, `mend` heals
+    /// its owner and the other companions between weak hits.
+    PetAttack { Melee, Ranged, Mend }
+);
+
+/// A tamer companion (text `pet.<id>.name`, `.desc`; `docs/content/variety.md`). Numbers at
+/// level 1 and per tamer level: `value = base + per_level · (level − 1)`.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PetDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub attack: PetAttack,
+    pub element: Element,
+    /// `[base, per level]` life.
+    pub life: [f32; 2],
+    /// `[base, per level]` damage of one attack.
+    pub damage: [f32; 2],
+    /// `[base, per level]` armor.
+    pub armor: [f32; 2],
+    /// Walk speed, units per second.
+    pub speed: f32,
+    /// Attack reach from the body's edge.
+    pub range: f32,
+    pub radius: f32,
+    /// Seconds of the attack; it lands halfway.
+    pub attack_time: f32,
+    /// Seconds between attacks.
+    pub cooldown: f32,
+    /// Threat its damage draws onto itself, as a multiple of the damage.
+    pub taunt: f32,
+    /// Seconds before a fallen companion is sketched again.
+    pub resummon: f32,
+    /// The most of this kind one tamer keeps at once (the build's slots cap it too).
+    pub cap: u8,
+    /// The pencil look: the archetype draws these three colours.
+    pub pencils: [Rgb; 3],
+    pub scale: f32,
 }

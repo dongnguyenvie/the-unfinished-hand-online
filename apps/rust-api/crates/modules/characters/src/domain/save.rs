@@ -11,6 +11,12 @@ use rb_game_ticket::mmo::{
 
 use super::{MAX_LEDGER, MAX_PK_KILLS, MAX_QUESTS, MAX_VENDETTAS};
 
+/// Companions a tamer keeps, kinds in `content/pets.json` at most, and the bond cap
+/// (`rb_sim_world::zone::systems::pets`; the module does not read the sim).
+const PET_ROSTER_MAX: usize = 3;
+const PET_KINDS_MAX: usize = 8;
+const PET_BOND_MAX: u8 = 20;
+
 /// The highest rarity index (unique).
 const RARITY_MAX: u8 = 4;
 const QUALITY_MAX: u8 = 2;
@@ -166,6 +172,22 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
         "world_tier",
     )?;
     range(s.journey.keystone <= MAX_KEYSTONE, "keystone")?;
+    range(
+        s.journey.pets.as_ref().is_none_or(|p| {
+            p.roster.len() <= PET_ROSTER_MAX
+                && p.order <= 1
+                && p.bonds.len() <= PET_KINDS_MAX
+                && p.bonds
+                    .values()
+                    .all(|b| (1..=PET_BOND_MAX).contains(&b.level))
+                && p.roster.iter().flatten().all(|e| {
+                    e.pet.len() <= 64
+                        && (0.0..=1.0).contains(&e.hp)
+                        && (0.0..=600.0).contains(&e.respawn_s)
+                })
+        }),
+        "pets",
+    )?;
     range(s.bar.len() == BAR_SIZE, "bar")?;
     range(
         s.loadouts.len() <= LOADOUT_SLOTS

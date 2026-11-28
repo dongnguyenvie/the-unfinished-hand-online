@@ -6,7 +6,7 @@ use super::starter::STARTER_DURABILITY;
 
 /// The `item_bases` ids of the content. The module may not read the sim's content, so the
 /// list is mirrored here and `gm_bases_match_content` keeps it in step.
-pub const ITEM_BASES: [&str; 22] = [
+pub const ITEM_BASES: [&str; 24] = [
     "sword",
     "axe",
     "mace",
@@ -29,6 +29,8 @@ pub const ITEM_BASES: [&str; 22] = [
     "boots",
     "amulet",
     "ring",
+    "rawhide_lash",
+    "bone_whistle",
 ];
 
 /// The most gold of one gift.

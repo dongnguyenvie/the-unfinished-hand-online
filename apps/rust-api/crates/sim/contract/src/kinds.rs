@@ -20,4 +20,6 @@ pub enum Kind {
     ZoneMissile = 10,
     /// A monster cloud or fire patch.
     ZoneArea = 11,
+    /// A tamer companion.
+    ZonePet = 12,
 }

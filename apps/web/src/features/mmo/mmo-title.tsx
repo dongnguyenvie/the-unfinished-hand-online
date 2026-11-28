@@ -1,7 +1,7 @@
 // MMO title screens: Email OTP (request + verify), Realm select, Character select, and Character create.
 // Styled with the vendored pencil sheets (ui.css, game.css).
 import { useState } from 'preact/hooks';
-import { CLASS_LOOKS, HAIRS, TUNICS, type Pencil } from '@repo/renderer-three/pencil';
+import { CLASS_LOOKS, EXTRA_HAIRS, EXTRA_TUNICS, HAIRS, TUNICS, type Pencil } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
@@ -46,15 +46,16 @@ const CLASSES: readonly ClassDef[] = [
   { id: 'warden', skills: ['strike', 'cleave'], color: ELEMENT_PENCIL.physical },
   { id: 'emberwright', skills: ['spark', 'emberbolt'], color: ELEMENT_PENCIL.fire },
   { id: 'strider', skills: ['quickshot', 'arrowfan'], color: ELEMENT_PENCIL.poison },
+  { id: 'tamer', skills: ['lash', 'sketch_mastiff'], color: ELEMENT_PENCIL.poison },
   { id: 'cyborg', skills: ['pulselaser', 'attentionbeam'], color: ELEMENT_PENCIL.storm, lockedLevel: 99 },
 ];
 
-const TUNIC_OPTIONS: readonly { key: string; pencil: Pencil }[] = TUNICS.map((p) => ({
+const TUNIC_OPTIONS: readonly { key: string; pencil: Pencil }[] = [...TUNICS, ...EXTRA_TUNICS].map((p) => ({
   key: `tunic_${p.name.toLowerCase()}`,
   pencil: p,
 }));
 
-const HAIR_OPTIONS: readonly { key: string; pencil: Pencil }[] = HAIRS.map((p) => ({
+const HAIR_OPTIONS: readonly { key: string; pencil: Pencil }[] = [...HAIRS, ...EXTRA_HAIRS].map((p) => ({
   key: `hair_${p.name.toLowerCase()}`,
   pencil: p,
 }));

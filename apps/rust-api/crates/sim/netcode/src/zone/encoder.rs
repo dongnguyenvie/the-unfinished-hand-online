@@ -263,6 +263,12 @@ impl ZoneEncoder {
         for &id in frame.own_drops(slot) {
             self.mark_force(id, W_OWN_DROP);
         }
+        // The own companions are always held (the HUD frames read them).
+        for id in frame.pets_of(slot) {
+            if id != NONE {
+                self.mark_force(id, W_PARTY);
+            }
+        }
         let party_tick = self.tick.is_multiple_of(self.cfg.party_far_every.max(1));
         if party != 0 {
             for e in &frame.list {
@@ -444,6 +450,7 @@ fn kind_weight(kind: u8) -> f32 {
         Some(ZKind::Npc) => W_NPC,
         Some(ZKind::Drop) => W_OWN_DROP,
         Some(ZKind::Missile | ZKind::Area) => W_HAZARD,
+        Some(ZKind::Pet) => W_MONSTER,
         None => 1.0,
     }
 }

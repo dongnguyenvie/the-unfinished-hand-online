@@ -57,13 +57,15 @@ pub enum Kind {
     WorldTier,
     KeyAffix,
     Boss,
+    /// A tamer companion (`content/pets.json`).
+    Pet,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
     Local,
 }
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 44] = [
+    pub const TABLES: [Kind; 45] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -108,6 +110,7 @@ impl Kind {
         Kind::WorldTier,
         Kind::KeyAffix,
         Kind::Boss,
+        Kind::Pet,
     ];
 
     /// snake_case name: error messages, the text-key prefix and the generated TS table name.
@@ -157,6 +160,7 @@ impl Kind {
             Kind::WorldTier => "world_tier",
             Kind::KeyAffix => "key_affix",
             Kind::Boss => "boss",
+            Kind::Pet => "pet",
             Kind::Local => "local",
         }
     }
@@ -273,6 +277,10 @@ content_id!(SpotId(u16) = Kind::Spot);
 content_id!(WorldTierId(u16) = Kind::WorldTier);
 content_id!(KeyAffixId(u16) = Kind::KeyAffix);
 content_id!(BossId(u16) = Kind::Boss);
+content_id!(
+    /// A tamer companion kind (`content/pets.json`).
+    PetId(u16) = Kind::Pet
+);
 content_id!(AreaId(u16) = Kind::Area);
 content_id!(NpcId(u16) = Kind::Npc);
 content_id!(SpawnGroupId(u16) = Kind::SpawnGroup);

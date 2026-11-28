@@ -6,6 +6,7 @@ import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
 import { INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
+import './pet-archetypes.js';
 import { World } from './vendor/world/world.js';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';

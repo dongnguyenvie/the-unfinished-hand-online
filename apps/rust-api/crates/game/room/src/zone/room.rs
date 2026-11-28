@@ -463,6 +463,7 @@ impl ZoneRoom {
         self.world.set_market_open(avatar, rec.market_open);
         self.world.set_mailbox(avatar, &rec.mailbox);
         self.world.set_pvp(avatar, &rec.pk.restore);
+        self.world.set_pets(avatar, &rec.pets);
         if let Some(sp) = rec.satchel {
             self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
         }
@@ -1394,6 +1395,7 @@ impl ZoneRoom {
         if let Some(j) = self.world.journey(s.avatar) {
             rec.journey = *j;
         }
+        rec.pets = self.world.pet_save(s.avatar);
         if let Some(c) = self.world.craft_progress(s.avatar) {
             rec.craft = *c;
         }

@@ -27,6 +27,8 @@ import { MmoAuth } from './mmo-auth';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
 import { EndgameOverlays } from './endgame-ui';
+import { Pets } from './pets';
+import { PetFrames } from './pets-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -98,6 +100,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const economy = signal<Economy | null>(null);
   /** The world tier, rifts, ladders and boss warnings. */
   const endgame = signal<Endgame | null>(null);
+  /** The tamer's companion frames (a class without companions shows none). */
+  const pets = new Pets(content);
 
   const titlePlayer = makeEntity('player', 'humanoid');
   titlePlayer.x = 3.5;
@@ -187,6 +191,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       social: social.value as Social,
       economy: economy.value as Economy,
       endgame: endgame.value as Endgame,
+      pets,
       content,
       ticket,
       heroName: c.name,
@@ -294,7 +299,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           extras={
             s
               ? {
-                  left: <SocialLeft s={s} />,
+                  left: (
+                    <>
+                      <PetFrames p={pets} />
+                      <SocialLeft s={s} />
+                    </>
+                  ),
                   center: <SocialCentre s={s} />,
                   right: (
                     <>

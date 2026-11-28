@@ -742,3 +742,96 @@ fn match_and_zone_protocol_versions_cannot_collide() {
     assert_eq!(NET_PROTO_VERSION & ZONE_PROTO_BIT, 0);
     assert_eq!(ZONE_PROTO_VERSION & ZONE_PROTO_BIT, ZONE_PROTO_BIT);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Tamer companions (`docs/content/variety.md`)
+
+#[test]
+fn owner_state_carries_the_companions() {
+    use rb_sim_netcode::zone::{NO_PET, OwnerPet};
+    let mut a = OwnerState::default();
+    a.pets.order = 1;
+    a.pets.slots = 2;
+    a.pets.entries[0] = OwnerPet {
+        id: 2300,
+        pet: 0,
+        hp: 200,
+        bond: 4,
+        ready: 0,
+    };
+    a.pets.entries[1] = OwnerPet {
+        id: NO_PET,
+        pet: 1,
+        hp: 0,
+        bond: 1,
+        ready: 940,
+    };
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::ALL, &mut buf).unwrap();
+    assert!(n <= OWNER_STATE_MAX);
+    let mut client = OwnerState::default();
+    assert_eq!(client.apply(&buf[..n]).unwrap(), owner_sections::ALL);
+    assert_eq!(client.pets, a.pets);
+    let mut b = a;
+    b.pets.entries[0].hp = 150;
+    assert_eq!(b.changed(&a), owner_sections::PETS);
+}
+
+#[test]
+fn a_summoned_companion_is_in_the_frame_with_its_info_and_owner_state() {
+    use rb_sim_netcode::zone::{PET_BASE, ZKind};
+    use rb_sim_world::rpg::tree::{TreeAllocation, build_tree};
+    use rb_sim_world::zone::CastRequest;
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let (x, z) = spawn(&terrain);
+    let mut world = ZoneWorld::new(
+        ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(3)
+        },
+        db(),
+        terrain,
+    )
+    .unwrap();
+    let class = ClassId(db().classes.find("tamer").unwrap() as u16);
+    let mut rng = Pcg32::new(1, 1);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
+    sheet.level = 12;
+    let tree = build_tree(db(), class);
+    sheet.tree = TreeAllocation::new();
+    assert!(sheet.tree.set_by_key(db(), &tree, "lash", 1));
+    assert!(sheet.tree.set_by_key(db(), &tree, "sketch_mastiff", 1));
+    let a = world.join_avatar(&sheet, x, z).unwrap();
+    world.tick();
+    world.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Cast(CastRequest {
+            slot: 1,
+            target: None,
+            point: None,
+        }),
+    }]);
+    for _ in 0..20 {
+        world.tick();
+    }
+    let mut frame = ZoneFrame::new();
+    frame.fill(&world);
+    let id = frame.pets_of(a)[0];
+    assert_eq!(id, PET_BASE + a * 3);
+    let e = *frame.get(id).unwrap();
+    assert_eq!(e.kind, ZKind::Pet as u8);
+    assert!(e.hp > 200);
+    let info = frame.info(&world, id).unwrap();
+    assert_eq!(
+        usize::from(info.def),
+        db().pets.find("blotmastiff").unwrap()
+    );
+    assert_eq!(info.value, u32::from(avatar_wire(a)));
+    assert_eq!(info.level, 12);
+    let mut owner = OwnerState::default();
+    assert!(owner.fill(&world, a));
+    assert_eq!(owner.pets.slots, 1);
+    assert_eq!(owner.pets.entries[0].id, id);
+    assert_eq!(owner.pets.entries[0].hp, 255);
+}

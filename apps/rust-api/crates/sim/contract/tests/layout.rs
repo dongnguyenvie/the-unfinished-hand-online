@@ -115,7 +115,7 @@ fn enums_round_trip_and_reject_unknown_values() {
     for v in 0..32 {
         assert_eq!(
             Kind::from_u32(v).map(ContractEnum::to_u32),
-            (v <= 11).then_some(v)
+            (v <= 12).then_some(v)
         );
         assert_eq!(
             EventKind::from_u32(v).map(ContractEnum::to_u32),
