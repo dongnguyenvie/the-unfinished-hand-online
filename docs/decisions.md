@@ -32,6 +32,9 @@ What was built is [docs/content/bosses.md](content/bosses.md); these are the rea
   empty; each now uses the grid point nearest the old rule that `spawner::clear` accepts all round. Six caster and
   summoner families paid 1.5 to 1.8 times too much xp for their hp (`a_level_takes_its_bands_time_at_a_spot`), so their
   xp was cut by that ratio; the Inkmidge spots no longer straddle the level 19/20 band edge.
+- **Pumice Thumb starts at item level 97, not 99.** Only the last zone band (95-99) rolls level 99, so the
+  `random_drops_keep_to_level_bands_zones_and_sources` sweep dropped it only by luck of the seed, and the Tamer's new
+  bases moved the seed. At 97 it still drops only in the last zone and is a late chase.
 - **A world boss needs no new rule.** The Old Hog and the Amber Matron are `bosses` rows with the existing world rule
   and an event with a daily schedule; the zone bosses are events without it.
 

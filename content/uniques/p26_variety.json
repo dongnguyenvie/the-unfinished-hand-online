@@ -314,7 +314,7 @@
     "id": "pumice_thumb",
     "base": "greataxe",
     "classes": ["warden"],
-    "min_ilvl": 99,
+    "min_ilvl": 97,
     "mark": "crest",
     "tint": [190, 185, 170],
     "affixes": ["might", "critDamage", "dmgVsElite"],
