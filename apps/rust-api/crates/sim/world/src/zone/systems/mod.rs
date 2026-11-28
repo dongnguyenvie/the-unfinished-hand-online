@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod behaviors;
 pub mod combat;
+pub mod crafting;
 pub mod discover;
 pub mod hazards;
 pub mod loot;

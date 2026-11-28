@@ -380,6 +380,9 @@ pub struct JourneyDto {
     /// The last sold items, newest first (§13.5). Their rows left `items` with the sale; a
     /// buy-back writes them again.
     pub buy_back: Vec<ItemDto>,
+    /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
+    #[serde(default)]
+    pub codex: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -480,6 +483,12 @@ pub struct ItemDto {
     /// A rare's two name indices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rare_name: Option<[u16; 2]>,
+    /// Affix slot locked by the first reroll/enchant (§13.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reroll_slot: Option<u8>,
+    /// Number of rerolls performed on this item.
+    #[serde(default)]
+    pub reroll_count: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -559,6 +568,9 @@ pub struct CharacterStateDto {
     /// [`BAR_SIZE`] skill keys or null.
     pub bar: Vec<Option<String>>,
     pub materials: BTreeMap<String, u32>,
+    /// Unsocketed gems (`content/gems.json` key -> count).
+    #[serde(default)]
+    pub gems: BTreeMap<String, u32>,
     pub potions: u16,
     pub potion_tier: u8,
     pub journey: JourneyDto,

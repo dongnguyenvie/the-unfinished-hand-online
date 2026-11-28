@@ -3,12 +3,13 @@ use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, ChatChannel, Inbound, KickReason, SessionId,
 };
 use rb_sim_world::rpg::build::CharacterSheet;
-use rb_sim_world::zone::ProgressState;
 use rb_sim_world::zone::systems::discover::Journey;
 use rb_sim_world::zone::systems::quests::QuestLog;
 use rb_sim_world::zone::systems::trade::TradeSide;
 use rb_sim_world::zone::systems::vendors::Goods;
-use rb_sim_world::zone::{ZoneEntry, ZoneTarget};
+use rb_sim_world::zone::{
+    CraftLedgerEntry, CraftProgress, MAX_CRAFT_LEDGER, ProgressState, ZoneEntry, ZoneTarget,
+};
 
 use crate::config::ModeSpec;
 use crate::outbox::Outbox;
@@ -61,6 +62,11 @@ pub struct AvatarRecord {
     pub name_len: u8,
     /// Tunic and hair `LookId`s: `tunic | hair << 16` (`EntityInfo.look`).
     pub look: u32,
+    /// Crafting unlocks and aspect codex (`ZoneWorld::craft_progress`).
+    pub craft: CraftProgress,
+    /// Crafting ledger entries accumulated since the previous save (`SavePipe`).
+    pub craft_ledger: [CraftLedgerEntry; MAX_CRAFT_LEDGER],
+    pub craft_ledger_len: u8,
     /// Overworld zones with an attuned waystone (`zones::zone_bit`), for waystone jumps (P12).
     pub ways: u64,
 }

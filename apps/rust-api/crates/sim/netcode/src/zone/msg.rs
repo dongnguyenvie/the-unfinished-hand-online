@@ -8,10 +8,11 @@
 //! `Interact` on anything else answer `Unsupported` until their phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
-use rb_sim_content::ids::{MasteryNodeId, QuestId, SkillId};
+use rb_sim_content::ids::{AspectId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::tree::NodeIndex;
+use rb_sim_world::zone::systems::crafting::CraftOp;
 use rb_sim_world::zone::systems::quests::QuestOp;
 use rb_sim_world::zone::systems::trade::TradeOp;
 use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
@@ -174,6 +175,8 @@ pub enum ActionOp {
     Trade(TradeAction),
     /// Skill tree, stats, bar, mastery, sage, loadouts and meditation (P17, `ProgressOp`).
     Progress(ProgressAction),
+    /// Crafting, upgrading, imprinting, rerolling and socketing (P19, `CraftOp`).
+    Craft(CraftAction),
     /// Talk to an NPC (wire id): its dialogue, `talk` and `deliver` objectives, turn-ins.
     Talk {
         npc: u16,
@@ -208,6 +211,54 @@ pub enum ActionOp {
     Travel {
         zx: i8,
         zz: i8,
+    },
+}
+
+/// `CraftOp` on the wire: `npc` is the smith or jeweller's wire id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CraftAction {
+    Salvage {
+        npc: u16,
+        bag: u16,
+    },
+    Craft {
+        npc: u16,
+        recipe: u16,
+        aspect: Option<u16>,
+    },
+    Imprint {
+        npc: u16,
+        bag: u16,
+        aspect: u16,
+    },
+    Reroll {
+        npc: u16,
+        bag: u16,
+        affix: u8,
+    },
+    Upgrade {
+        npc: u16,
+        bag: u16,
+        use_ward: bool,
+    },
+    AddSocket {
+        npc: u16,
+        bag: u16,
+    },
+    SocketGem {
+        npc: u16,
+        bag: u16,
+        socket: u8,
+        gem: u16,
+    },
+    UnsocketGem {
+        npc: u16,
+        bag: u16,
+        socket: u8,
+    },
+    CombineGem {
+        npc: u16,
+        gem: u16,
     },
 }
 
@@ -494,6 +545,73 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 ProgressAction::SaveLoadout { slot } => ProgressOp::SaveLoadout { slot },
                 ProgressAction::SwitchLoadout { slot } => ProgressOp::SwitchLoadout { slot },
                 ProgressAction::Meditate { on } => ProgressOp::Meditate { on },
+            })
+        }
+        ActionOp::Craft(c) => {
+            let npc_idx = |npc: u16| -> Result<u16, ActionCode> {
+                let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
+                if w.npcs()
+                    .list
+                    .get(idx as usize)
+                    .is_none_or(|n| n.npc.is_none())
+                {
+                    return Err(ActionCode::Invalid);
+                }
+                Ok(idx)
+            };
+            ZoneCommandKind::Craft(match c {
+                CraftAction::Salvage { npc, bag } => CraftOp::Salvage {
+                    npc: npc_idx(npc)?,
+                    bag,
+                },
+                CraftAction::Craft {
+                    npc,
+                    recipe,
+                    aspect,
+                } => CraftOp::Craft {
+                    npc: npc_idx(npc)?,
+                    recipe: RecipeId(recipe),
+                    aspect: aspect.map(AspectId),
+                },
+                CraftAction::Imprint { npc, bag, aspect } => CraftOp::Imprint {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    aspect: AspectId(aspect),
+                },
+                CraftAction::Reroll { npc, bag, affix } => CraftOp::Reroll {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    affix,
+                },
+                CraftAction::Upgrade { npc, bag, use_ward } => CraftOp::Upgrade {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    use_ward,
+                },
+                CraftAction::AddSocket { npc, bag } => CraftOp::AddSocket {
+                    npc: npc_idx(npc)?,
+                    bag,
+                },
+                CraftAction::SocketGem {
+                    npc,
+                    bag,
+                    socket,
+                    gem,
+                } => CraftOp::SocketGem {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    socket,
+                    gem: GemId(gem),
+                },
+                CraftAction::UnsocketGem { npc, bag, socket } => CraftOp::UnsocketGem {
+                    npc: npc_idx(npc)?,
+                    bag,
+                    socket,
+                },
+                CraftAction::CombineGem { npc, gem } => CraftOp::CombineGem {
+                    npc: npc_idx(npc)?,
+                    gem: GemId(gem),
+                },
             })
         }
         ActionOp::Talk { npc } | ActionOp::Interact { entity: npc }

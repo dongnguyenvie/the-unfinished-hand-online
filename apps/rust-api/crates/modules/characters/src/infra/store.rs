@@ -124,6 +124,7 @@ impl From<CharacterDbRow> for CharacterRow {
                 rest: r.rest.0,
                 bar: r.bar.0,
                 materials: r.materials.0,
+                gems: BTreeMap::new(),
                 potions: u16_of(r.potions),
                 potion_tier: u8_of(r.potion_tier),
                 journey: r.journey.0,
@@ -208,6 +209,8 @@ impl TryFrom<ItemDbRow> for ItemDto {
                 .rare_name
                 .filter(|v| v.len() == 2)
                 .map(|v| [u16_of(v[0]), u16_of(v[1])]),
+            reroll_slot: None,
+            reroll_count: 0,
         })
     }
 }

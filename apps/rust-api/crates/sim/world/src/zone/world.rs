@@ -6,7 +6,7 @@ use core::fmt;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Difficulty, Element, MonsterRank};
-use rb_sim_content::ids::{ClassId, MonsterId, ParamId, StatusId};
+use rb_sim_content::ids::{ClassId, MonsterId, NpcId, ParamId, StatusId};
 use rb_sim_rng::{Pcg32, stream};
 
 use crate::StateHasher;
@@ -17,6 +17,7 @@ use crate::zone::state::{
     MonsterAi, MonsterInfo, MonsterLife, MonsterPos, MonsterRef, Monsters, NONE, Npcs,
     SpecialState, Statuses, Threat,
 };
+use crate::zone::systems::crafting::{CraftLedgerEntry, CraftOp, CraftProgress, CraftState};
 use crate::zone::systems::movement::{AvatarMove, InputFrame};
 use crate::zone::systems::progression::{ProgressOp, ProgressState};
 use crate::zone::systems::quests::{self, QuestEvent, QuestLog, QuestOp, QuestRequest};
@@ -26,8 +27,8 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, combat, discover, loot, movement, progression, respawn, spawner, specials, stakes, status,
-    trade, vendors, zones,
+    ai, combat, crafting, discover, loot, movement, progression, respawn, spawner, specials,
+    stakes, status, trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -359,6 +360,8 @@ pub enum ZoneCommandKind {
     Tonic(Tonic),
     /// A direct trade operation, run by the trade step of the next tick.
     Trade(TradeOp),
+    /// A crafting operation (`OP_CRAFTING`), run by the vendor step of the next tick.
+    Craft(CraftOp),
     /// Talk, choose, use, accept, abandon or turn in: run by the quest step.
     Quest(QuestOp),
     /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
@@ -668,6 +671,8 @@ pub struct ZoneWorld {
     pub(crate) skills: Skills,
     /// Direct trade tables (P20).
     pub(crate) trade: trade::TradeState,
+    /// Crafting unlocks, aspect codex and ledger (P19).
+    pub(crate) crafting: CraftState,
     /// The quest engine (P15).
     pub(crate) quests: quests::Quests,
     /// Gates, doors and waystone jumps (P12).
@@ -785,6 +790,7 @@ impl ZoneWorld {
             unix_ms: 0,
             skills,
             trade: trade::TradeState::new(na),
+            crafting: CraftState::new(na),
             quests: quests::Quests::new(db, &cfg, na),
             zones: zones::ZonesState::new(na),
         };
@@ -817,6 +823,7 @@ impl ZoneWorld {
         a.count += 1;
         progression::reset(self, slot);
         vendors::reset(self, slot);
+        self.crafting.reset(slot);
         combat::recompile(self, slot, true);
         respawn::fill_up(self, slot);
         discover::reset(self, slot);
@@ -867,6 +874,42 @@ impl ZoneWorld {
     #[inline]
     pub fn progression(&self, slot: u16) -> Option<&ProgressState> {
         progression::state(self, slot)
+    }
+
+    /// Restores the crafting unlocks and codex of a joined avatar (§4.3, P19).
+    pub fn set_craft_progress(&mut self, slot: u16, p: &CraftProgress) {
+        crafting::set_progress(self, slot, p);
+    }
+
+    /// The crafting unlocks and codex of avatar `slot`.
+    #[inline]
+    pub fn craft_progress(&self, slot: u16) -> Option<&CraftProgress> {
+        crafting::progress(self, slot)
+    }
+
+    /// Drains buffered crafting ledger entries for avatar `slot` into `out`.
+    pub fn drain_craft_ledger(&mut self, slot: u16, out: &mut [CraftLedgerEntry]) -> usize {
+        self.crafting.drain_ledger(slot, out)
+    }
+
+    /// Spawns a content NPC at `(x, z)`, returning its `npcs.list` index (`None` when full).
+    pub fn spawn_npc(&mut self, npc: NpcId, x: f32, z: f32) -> Option<u16> {
+        if self.npcs.list.len() >= MAX_NPCS {
+            return None;
+        }
+        let idx = self.npcs.list.len() as u16;
+        self.npcs.list.push(crate::zone::state::NpcSlot {
+            npc: Some(npc),
+            role: 0xFF,
+            site: NONE,
+            x,
+            z,
+            yaw: 0.0,
+            owner: NONE,
+            party: 0,
+            group: NONE,
+        });
+        Some(idx)
     }
 
     /// Removes avatar `slot` (left the zone or disconnected).
@@ -1097,7 +1140,8 @@ impl ZoneWorld {
                 | ZoneCommandKind::Inventory(_)
                 | ZoneCommandKind::Progress(_)
                 | ZoneCommandKind::Vendor { .. }
-                | ZoneCommandKind::Trade(_) => {}
+                | ZoneCommandKind::Trade(_)
+                | ZoneCommandKind::Craft(_) => {}
                 ZoneCommandKind::Cast(req) => {
                     progression::want_stand(self, i);
                     skills::want_cast(self, i, req);
@@ -1327,6 +1371,7 @@ impl ZoneWorld {
         discover::hash_state(&mut h, self);
         stakes::hash_state(&mut h, self);
         progression::hash_state(&mut h, self);
+        crafting::hash_state(&mut h, self);
         quests::hash_state(&mut h, self);
         zones::hash_state(&mut h, self);
         h.u64(self.unix_ms);

@@ -364,6 +364,7 @@ impl ZoneRoom {
         self.world.set_potions(avatar, rec.potions, rec.potion_tier);
         self.world.set_goods(avatar, &rec.goods);
         self.world.set_journey(avatar, &rec.journey);
+        self.world.set_craft_progress(avatar, &rec.craft);
         self.world.set_quests(avatar, &rec.quests);
         if let Some(sp) = rec.satchel {
             self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
@@ -622,9 +623,14 @@ impl ZoneRoom {
             self.drain_some();
         }
 
-        // 4. World events: a level or mastery level saves at once.
+        // 4. World events: a level, mastery level, or high-value craft (> 1 000 gold) saves at once.
         for e in self.world.events() {
-            if matches!(e.kind, ZoneEventKind::LevelUp | ZoneEventKind::MasteryUp)
+            let priority_craft = e.kind == ZoneEventKind::OpResult
+                && e.flags == rb_sim_world::zone::systems::vendors::OpResult::Ok as u8
+                && (e.value as u16) & 0xFF00 == rb_sim_world::zone::systems::vendors::OP_CRAFTING
+                && (e.a as u32) > rb_sim_world::zone::systems::crafting::PRIORITY_GOLD;
+            if (matches!(e.kind, ZoneEventKind::LevelUp | ZoneEventKind::MasteryUp)
+                || priority_craft)
                 && let Some(&i) = self.by_avatar.get(usize::from(e.actor))
                 && let Some(s) = self.slots.get_mut(usize::from(i))
                 && s.state == SlotState::Live
@@ -965,6 +971,16 @@ impl ZoneRoom {
         if let Some(j) = self.world.journey(s.avatar) {
             rec.journey = *j;
         }
+        if let Some(c) = self.world.craft_progress(s.avatar) {
+            rec.craft = *c;
+        }
+        let start = usize::from(rec.craft_ledger_len);
+        if start < rec.craft_ledger.len() {
+            let added = self
+                .world
+                .drain_craft_ledger(s.avatar, &mut rec.craft_ledger[start..]);
+            rec.craft_ledger_len = (start + added) as u8;
+        }
         if let Some(q) = self.world.quests(s.avatar) {
             rec.quests = *q;
         }
@@ -987,9 +1003,11 @@ impl ZoneRoom {
             return false;
         }
         self.snapshot(i);
-        match self.slots[i].record.as_deref() {
+        let rec = self.slots[i].record.as_mut();
+        match rec {
             Some(rec) => {
-                *out = *rec;
+                *out = **rec;
+                rec.craft_ledger_len = 0;
                 true
             }
             None => false,

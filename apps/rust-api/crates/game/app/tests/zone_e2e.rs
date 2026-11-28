@@ -392,6 +392,7 @@ fn new_character(epoch: u64) -> CharacterDto {
             rest: Default::default(),
             bar: vec![None; BAR_SIZE],
             materials: BTreeMap::new(),
+            gems: BTreeMap::new(),
             potions: 3,
             potion_tier: 1,
             journey: JourneyDto::default(),
@@ -475,6 +476,8 @@ fn sword(uid: u64) -> ItemDto {
         source: ItemSource::Drop,
         power_roll: None,
         rare_name: None,
+        reroll_slot: None,
+        reroll_count: 0,
     }
 }
 

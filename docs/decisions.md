@@ -1,5 +1,15 @@
 # Decisions
 
+## MMO phase P19: crafting, upgrading, socketing, and balanced sinks
+
+- **Dedicated `gems` and `recipes` tables (`CONTENT_FORMAT_VERSION = 6`).** Added `GemDef` (5 kinds × 5 grades: `vermilion`, `ultramarine`, `viridian`, `ochre`, `bone_white` × `grain`, `chip`, `flake`, `cake`, `pan`) and `RecipeDef` (chapter + house reputation + optional codex aspect gating) in `rb_sim_content` and `content/{gems,recipes}.json`. Unsocketed gems live in `Inventory.gems` (`CharacterStateDto.gems`) rather than `Inventory.materials` so `VendorOp::SellMaterials` never sells gems.
+- **Balanced gold & material sinks (`zone/systems/crafting.rs`, `OP_CRAFTING = 0x0400`).**
+  - **Upgrade (`+0 → +10`, +5% base weapon/armor/implicit stats per level):** success rates `100/100/100/100/80/65/50/40/30/20%`; gold cost `25 * next^2 + ilvl * 4 * next` (e.g. +1 at ilvl 10 = 65g; +5 at ilvl 30 = 1,225g; +10 at ilvl 60 = 4,900g); materials `soot` + `scrap` (+1..+4), `oak_gall` + `thread` (+5..+7), `lampblack` + `inkstone` (+8..+10). Failure at +7 and above drops 1 level (never destroys) unless `fixative` (ward scroll) is used.
+  - **Imprint:** `150 + ilvl * 12` gold (×2 when promoting Rare → Legendary) + `thread` + `inkstone`.
+  - **Reroll (enchant):** `(40 + ilvl * 6) * rarity_mult * 2^reroll_count` gold (`Magic=1, Rare=2, Legendary=3`) + scaling `thread` (+ `inkstone` for Legendary); locks the chosen affix slot after the first reroll.
+  - **Sockets & gems:** `AddSocket` costs `200 + ilvl * 10` gold + 1 `burin_point`; `SocketGem` is free; `UnsocketGem` costs `50 * grade^2` gold (50..1,250g) and returns the gem; `CombineGem` takes 3 gems + `100 / 400 / 1500 / 5000` gold.
+- **SavePipe integration.** `ItemInstance` carries `upgrade`, `sockets`, `reroll_slot`, `reroll_count`, synced through `ItemDto` (`convert.rs`); `JourneyDto.codex` persists unlocked aspect keys. Crafting ops spending `> 1,000` gold trigger `SaveReason::Priority` in `ZoneRoom::step` and emit `LedgerKind::Craft` entries.
+
 ## MMO phase P18: progression content
 
 - **Code beside the content.** Nothing read `spots.json`, `xp_scale.json` or `vendors.json`, so P18 also added their

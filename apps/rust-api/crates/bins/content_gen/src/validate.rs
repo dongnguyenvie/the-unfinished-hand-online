@@ -61,6 +61,8 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     puzzles(&mut cx);
     daily_pools(&mut cx);
     item_rules(&mut cx);
+    gems(&mut cx);
+    recipes(&mut cx);
     limits(&mut cx);
     rewards(&mut cx);
     if cx.errs.is_empty() {
@@ -978,6 +980,54 @@ fn item_rules(cx: &mut Ctx) {
     if slots.len() != r.rare_second.len() {
         cx.errs
             .push("content/item_rules.json: rare_second lists a slot twice".to_owned());
+    }
+}
+
+fn gems(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, g) in db.gems.rows().iter().enumerate() {
+        if !(1..=5).contains(&g.grade) {
+            cx.err(Kind::Gem, i, &g.key, "grade must be 1..=5");
+        }
+        if let Some(next_id) = g.next {
+            if let Some(next) = db.gems.get(next_id.index())
+                && (next.grade != g.grade + 1 || next.kind != g.kind)
+            {
+                cx.err(
+                    Kind::Gem,
+                    i,
+                    &g.key,
+                    "next gem must be grade + 1 of the same kind",
+                );
+            }
+        } else if g.grade < 5 {
+            cx.err(Kind::Gem, i, &g.key, "grades 1..=4 must set `next`");
+        }
+    }
+}
+
+fn recipes(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, r) in db.recipes.rows().iter().enumerate() {
+        if r.ilvl[0] == 0 || r.ilvl[0] > r.ilvl[1] {
+            cx.err(
+                Kind::Recipe,
+                i,
+                &r.key,
+                "ilvl must be [min, max] with 1 <= min <= max",
+            );
+        }
+        if r.materials.is_empty() {
+            cx.err(
+                Kind::Recipe,
+                i,
+                &r.key,
+                "recipe must require at least one material",
+            );
+        }
+        if r.min_rep > 0 && r.house.is_none() {
+            cx.err(Kind::Recipe, i, &r.key, "min_rep requires `house`");
+        }
     }
 }
 
