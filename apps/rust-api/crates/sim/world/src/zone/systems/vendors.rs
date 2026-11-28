@@ -7,7 +7,9 @@
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{BaseSlot, NpcRole, Rarity};
-use rb_sim_content::ids::{BoonId, ItemBaseId, MaterialId};
+use rb_sim_content::ids::{BoonId, ItemBaseId};
+use rb_sim_content::items::ItemBaseDef;
+use rb_sim_content::world::{StockRules, VendorRules, VendorTier};
 use rb_sim_math::len2;
 use rb_sim_rng::{Pcg32, hash_int, stream};
 
@@ -37,8 +39,6 @@ pub const HITS_PER_POINT: u8 = 40;
 pub const DEATH_LOSS: u8 = 10;
 /// How close an avatar must be to use an NPC (`dist <= 2.6` in `player.ts`).
 pub const VENDOR_RANGE: f32 = 2.6;
-/// Vendor price = item value × 4 (§13.5).
-pub const BUY_MARKUP: u32 = 4;
 /// Starting purse (`newCharacter`: 20 glint).
 pub const START_GOLD: u32 = 20;
 /// Operations latched between two ticks; more are counted in `dropped`.
@@ -59,38 +59,9 @@ pub const OP_TRADE: u16 = 0x0300;
 /// [`CraftOp`] codes (`crafting`): `0x0400..=0x04FF`.
 pub const OP_CRAFTING: u16 = 0x0400;
 
-/// One tonic tier (`TONIC_TIERS`): what the alchemist charges and takes to brew the next one.
-pub struct PotionTier {
-    pub glint: u32,
-    pub needs: &'static [(&'static str, u32)],
-}
-
-/// `POTION_TIERS[0]` is the starter tonic; `BrewTonic` moves the avatar to the next row.
-pub const POTION_TIERS: [PotionTier; 5] = [
-    PotionTier {
-        glint: 0,
-        needs: &[],
-    },
-    PotionTier {
-        glint: 120,
-        needs: &[("sprout_leaf", 6), ("puff_spore", 4)],
-    },
-    PotionTier {
-        glint: 600,
-        needs: &[("hog_bristle", 6), ("wisp_ember", 4)],
-    },
-    PotionTier {
-        glint: 2400,
-        needs: &[("crag_shard", 8), ("snap_claw", 6), ("inkstone", 1)],
-    },
-    PotionTier {
-        glint: 9000,
-        needs: &[("crag_shard", 14), ("wisp_ember", 10), ("inkstone", 3)],
-    },
-];
-
-/// Gold per missing charge of an alchemist refill, by potion tier (§13.5 "cost by tier").
-pub const REFILL_PER_CHARGE: [u32; 5] = [3, 9, 27, 81, 243];
+/// Tonic tiers: the starter and four the alchemist brews. Their costs and the refill prices are
+/// in `content/vendors.json`.
+pub const POTION_TIERS: usize = 5;
 
 /// Why an operation was refused (`Outcome.reason`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -282,23 +253,6 @@ pub enum Vendor {
     Tinker = 2,
 }
 
-/// Stock rows per vendor; the tinker sells nothing (gamble only).
-const STOCK_SIZE: [u8; 3] = [8, 4, 0];
-/// Item slots each stocking vendor holds.
-const STOCK_SLOTS: [&[BaseSlot]; 2] = [
-    &[
-        BaseSlot::Weapon,
-        BaseSlot::Offhand,
-        BaseSlot::Helm,
-        BaseSlot::Chest,
-        BaseSlot::Gloves,
-        BaseSlot::Legs,
-        BaseSlot::Boots,
-    ],
-    &[BaseSlot::Amulet, BaseSlot::Ring],
-];
-/// Stock rarity weights (common, magic, rare) per zone vendor tier 1..=3.
-const STOCK_RARITY: [[u32; 3]; 3] = [[70, 30, 0], [40, 45, 15], [20, 50, 30]];
 /// `sell_materials` keeps the crafting materials.
 const KEEP_MATERIALS: [&str; 3] = ["scrap", "thread", "inkstone"];
 
@@ -424,36 +378,52 @@ fn charges(w: &ZoneWorld, a: usize) -> u16 {
 
 /// The tonic tier of avatar `a`, within [`POTION_TIERS`].
 fn tonic_tier(w: &ZoneWorld, a: usize) -> u8 {
-    w.potion_tier(a as u16).min(POTION_TIERS.len() as u8 - 1)
+    w.potion_tier(a as u16).min(POTION_TIERS as u8 - 1)
 }
 
-/// The `n`-th base of `slots` that `cls` can use.
+/// Whether base `i` is in `slots`, usable by `cls` and, for vendor stock, one of `carried`.
+fn offered(
+    cls: &rb_sim_content::combat::ClassDef,
+    slots: &[BaseSlot],
+    carried: Option<&[ItemBaseId]>,
+    i: usize,
+    base: &ItemBaseDef,
+) -> bool {
+    let id = ItemBaseId(i as u16);
+    slots.contains(&base.slot)
+        && usable_by(cls, id, base)
+        && carried.is_none_or(|list| list.contains(&id))
+}
+
+/// The `n`-th offered base.
 fn nth_usable(
     db: &ContentDb,
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
+    carried: Option<&[ItemBaseId]>,
     n: u32,
 ) -> Option<ItemBaseId> {
-    let mut left = n;
-    for (i, base) in db.item_bases.rows().iter().enumerate() {
-        if !slots.contains(&base.slot) || !usable_by(cls, ItemBaseId(i as u16), base) {
-            continue;
-        }
-        if left == 0 {
-            return Some(ItemBaseId(i as u16));
-        }
-        left -= 1;
-    }
-    None
-}
-
-/// How many bases of `slots` `cls` can use.
-fn usable_count(db: &ContentDb, cls: &rb_sim_content::combat::ClassDef, slots: &[BaseSlot]) -> u32 {
     db.item_bases
         .rows()
         .iter()
         .enumerate()
-        .filter(|(i, b)| slots.contains(&b.slot) && usable_by(cls, ItemBaseId(*i as u16), b))
+        .filter(|(i, b)| offered(cls, slots, carried, *i, b))
+        .nth(n as usize)
+        .map(|(i, _)| ItemBaseId(i as u16))
+}
+
+/// How many bases are offered.
+fn usable_count(
+    db: &ContentDb,
+    cls: &rb_sim_content::combat::ClassDef,
+    slots: &[BaseSlot],
+    carried: Option<&[ItemBaseId]>,
+) -> u32 {
+    db.item_bases
+        .rows()
+        .iter()
+        .enumerate()
+        .filter(|(i, b)| offered(cls, slots, carried, *i, b))
         .count() as u32
 }
 
@@ -502,15 +472,28 @@ pub fn vendor_at(w: &ZoneWorld, a: usize, npc: u16) -> Result<Vendor, OpResult> 
     Ok(role)
 }
 
-/// How many stock items `vendor` offers.
+/// What `vendor` stocks; the tinker sells nothing (gamble only).
 #[inline]
-pub const fn stock_size(vendor: Vendor) -> u8 {
-    STOCK_SIZE[vendor as usize]
+fn stock_rules(rules: &VendorRules, vendor: Vendor) -> Option<&StockRules> {
+    match vendor {
+        Vendor::Smith => Some(&rules.smith),
+        Vendor::Alchemist => Some(&rules.alchemist),
+        Vendor::Tinker => None,
+    }
 }
 
+/// How many stock items `vendor` offers.
 #[inline]
-fn stock_slots(vendor: Vendor) -> &'static [BaseSlot] {
-    STOCK_SLOTS[(vendor as usize).min(1)]
+pub fn stock_size(db: &ContentDb, vendor: Vendor) -> u8 {
+    stock_rules(&db.vendors, vendor).map_or(0, |s| s.size)
+}
+
+/// The stock tier of this zone's town: its content zone's `vendor_tier`, else the config's.
+fn vendor_tier(w: &ZoneWorld) -> Option<&VendorTier> {
+    let zone = w.quests.zone.and_then(|z| w.db.zones.get(z.index()));
+    let tier = zone.map_or(0, |z| z.vendor_tier);
+    w.db.vendors
+        .tier(if tier == 0 { w.cfg.vendor_tier } else { tier })
 }
 
 fn stock_seed(key: u32, npc: u16, i: u8, day: u32) -> u32 {
@@ -531,22 +514,23 @@ pub fn stock_item(
     vendor: Vendor,
     i: u8,
 ) -> Option<ItemInstance> {
-    if i >= stock_size(vendor) {
+    let db = w.db;
+    let rules = stock_rules(&db.vendors, vendor)?;
+    if i >= rules.size {
         return None;
     }
-    let db = w.db;
+    let tier = vendor_tier(w)?;
     let sheet = &w.avatars.sheet[a];
     let cls = db.classes.get(sheet.class_id.index())?;
     let seed = stock_seed(w.goods[a].stock_key, npc, i, stock_day(w));
     let mut rng = Pcg32::new(u64::from(seed), stream::LOOT);
-    let slots = stock_slots(vendor);
-    let count = usable_count(db, cls, slots);
+    let carried = Some(tier.bases.as_slice());
+    let count = usable_count(db, cls, &rules.slots, carried);
     if count == 0 {
         return None;
     }
-    let base = nth_usable(db, cls, slots, rng.below(count))?;
-    let tier = (w.cfg.vendor_tier.max(1) as usize).min(STOCK_RARITY.len()) - 1;
-    let weights = STOCK_RARITY[tier];
+    let base = nth_usable(db, cls, &rules.slots, carried, rng.below(count))?;
+    let weights = tier.rarity;
     let total = weights.iter().sum::<u32>().max(1);
     let mut roll = rng.below(total);
     let mut rarity = Rarity::Rare;
@@ -557,7 +541,7 @@ pub fn stock_item(
         }
         roll -= wt;
     }
-    let level = u16::from(sheet.level.max(1));
+    let level = u16::from(sheet.level.clamp(1, tier.max_ilvl.max(1)));
     Some(generate_item(
         db,
         &mut rng,
@@ -581,19 +565,21 @@ pub fn stock_bought(w: &ZoneWorld, a: usize, npc: u16, i: u8) -> bool {
         && g.sold[npc as usize] & (1 << (i & 7)) != 0
 }
 
-/// Vendor price of `item`.
+/// Vendor price of `item`: its sell value times `buy_markup` (§13.5).
 pub fn stock_price(w: &ZoneWorld, item: &ItemInstance) -> u32 {
-    sell_value(w.db, item).saturating_mul(BUY_MARKUP)
+    sell_value(w.db, item).saturating_mul(w.db.vendors.buy_markup)
 }
 
-/// `gamblePrice`: `round(60 + level * 14)`.
-pub fn gamble_price(level: u8) -> u32 {
-    60 + u32::from(level) * 14
+/// The tinker's price at `level`.
+pub fn gamble_price(db: &ContentDb, level: u8) -> u32 {
+    let g = db.vendors.gamble;
+    g.base
+        .saturating_add(u32::from(level).saturating_mul(g.per_level))
 }
 
-/// Price of the tonic boon `def`: one gold per ten seconds.
-pub fn tonic_price(seconds: u32) -> u32 {
-    (seconds / 10).max(1)
+/// Price of a tonic boon lasting `seconds`.
+pub fn tonic_price(db: &ContentDb, seconds: u32) -> u32 {
+    (seconds / db.vendors.tonic_seconds_per_gold.max(1)).max(1)
 }
 
 /// The gear that gives stats: worn items that are not broken.
@@ -980,7 +966,8 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 return (NothingToRefill, 0);
             }
             let tier = tonic_tier(w, a);
-            let cost = u32::from(missing) * REFILL_PER_CHARGE[tier as usize];
+            let per_charge = w.db.vendors.refill_per_charge.get(usize::from(tier));
+            let cost = u32::from(missing) * per_charge.copied().unwrap_or(0);
             if w.goods[a].gold < cost {
                 return (NoGold, 0);
             }
@@ -993,42 +980,39 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 return (e, 0);
             }
             let tier = tonic_tier(w, a);
-            let Some(next) = POTION_TIERS.get(tier as usize + 1) else {
+            let db = w.db;
+            let Some(next) = db.vendors.potion_tiers.get(usize::from(tier) + 1) else {
                 return (AtMaxTier, 0);
             };
-            if w.goods[a].gold < next.glint {
+            if w.goods[a].gold < next.gold {
                 return (NoGold, 0);
             }
             let materials = &w.avatars.sheet[a].inventory.materials;
-            for &(key, n) in next.needs {
-                let have =
-                    w.db.materials
-                        .find(key)
-                        .map_or(0, |i| material_count(materials, MaterialId(i as u16)));
-                if have < n {
-                    return (MissingMaterials, 0);
-                }
+            if next
+                .needs
+                .iter()
+                .any(|c| material_count(materials, c.material) < c.count)
+            {
+                return (MissingMaterials, 0);
             }
-            for &(key, n) in next.needs {
-                if let Some(i) = w.db.materials.find(key) {
-                    spend_material(
-                        &mut w.avatars.sheet[a].inventory.materials,
-                        MaterialId(i as u16),
-                        n,
-                    );
-                }
+            for c in &next.needs {
+                spend_material(
+                    &mut w.avatars.sheet[a].inventory.materials,
+                    c.material,
+                    c.count,
+                );
             }
-            w.goods[a].gold -= next.glint;
+            w.goods[a].gold -= next.gold;
             let full = charges(w, a);
             w.set_potions(a as u16, full, tier + 1);
-            (Ok, next.glint)
+            (Ok, next.gold)
         }
         VendorOp::Gamble { slot } => {
             if let Err(e) = need_vendor(w, a, npc, Vendor::Tinker) {
                 return (e, 0);
             }
             let level = w.avatars.sheet[a].level;
-            let price = gamble_price(level);
+            let price = gamble_price(w.db, level);
             if w.goods[a].gold < price {
                 return (NoGold, 0);
             }
@@ -1040,12 +1024,12 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 None => return (NoStock, 0),
             };
             let slots = core::slice::from_ref(&slot);
-            let count = usable_count(w.db, cls, slots);
+            let count = usable_count(w.db, cls, slots, None);
             if count == 0 {
                 return (NoStock, 0);
             }
             let pick = w.rng_loot.below(count);
-            let Some(base) = nth_usable(w.db, cls, slots, pick) else {
+            let Some(base) = nth_usable(w.db, cls, slots, None, pick) else {
                 return (NoStock, 0);
             };
             let tier = loot::world_tier(w);
@@ -1090,7 +1074,7 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             if discover::has_boon(w, a) {
                 return (BoonActive, 0);
             }
-            let price = tonic_price(def.seconds);
+            let price = tonic_price(w.db, def.seconds);
             if w.goods[a].gold < price {
                 return (NoGold, 0);
             }

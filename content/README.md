@@ -23,8 +23,8 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Five files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
-  `monster_rules.json`, `progression.json`, `board.json`.
+- Seven files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+  `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - File and folder names are snake_case (`ls-lint`); files are Prettier-formatted (`pnpm format`).
@@ -49,7 +49,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
   | `affix`                                                                                                                            | `text`, `adj`                                                        |
   | `unique`                                                                                                                           | `name`, `flavor`, `power`                                            |
   | `house`                                                                                                                            | `name`, `motto`                                                      |
-  | `mastery_board`, `mastery_node`                                                                                                    | `name`                                                               |
+  | `mastery_board`, `mastery_node`, `spot`                                                                                            | `name`                                                               |
   | `quest`                                                                                                                            | `title`, `summary`                                                   |
   | `bounty`                                                                                                                           | `title`, `track` (slots `{n}`, `{name}`, `{place}`)                  |
 
@@ -85,15 +85,15 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 ## Tables
 
-| Group      | Tables                                                                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                         |
-| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `materials`, `item_rules` (rarities, tiers, rare names)                                      |
-| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                               |
-| World      | `site_kinds`, `zones`, `areas`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression` |
-| Story      | `quests`, `dialogue`                                                                                                                        |
-| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                     |
-| Endgame    | `mastery_boards`, `mastery_nodes`                                                                                                           |
+| Group      | Tables                                                                                                                                                                      |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                         |
+| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `materials`, `item_rules` (rarities, tiers, rare names)                                                                      |
+| Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                               |
+| World      | `site_kinds`, `zones`, `areas`, `spots`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
+| Story      | `quests`, `dialogue`                                                                                                                                                        |
+| Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                     |
+| Endgame    | `mastery_boards`, `mastery_nodes`                                                                                                                                           |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -102,6 +102,21 @@ actions). A skill's behaviour is one of 14 coded behaviours (`melee` … `beam`)
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
 `xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3.
+
+`xp_scale.json` is a list of `{levels: [lo, hi], scale: [at_lo, at_hi]}` rows covering `1..=level_cap` in order: the
+multiplier on a monster's kill xp by its level, linear inside a row. It is the knob for the grind's pace
+([grind.md](../docs/story/quests/grind.md) §1); `crates/sim/world/tests/pace.rs` checks the result.
+
+A training spot is `{ id, zone, level: [lo, hi], at: [x, z], r, pack: [{monster, rank?, weight}], pack_size:
+[min, max], packs, respawn_s, night? }` (mmo.md §13.2). `at` is in world coordinates, like areas; the circle lies in
+its zone's square, the levels in the zone band, `respawn_s` is 20–40, and every placed zone has 4–8 spots that cover
+its band without the `night` ones.
+
+`vendors.json` is `{ buy_markup, smith: {size, slots}, alchemist: {size, slots}, tiers: [{tier, max_ilvl, rarity:
+[common, magic, rare], bases}], gamble: {base, per_level}, tonic_seconds_per_gold, refill_per_charge,
+potion_tiers: [{gold, needs: [{material, count}]}] }` (mmo.md §13.5). A zone's `vendor_tier` picks the tier; stock is
+rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and something for every class at every tier;
+`refill_per_charge` and `potion_tiers` have 5 rows.
 
 A mastery node is `{ id, board, kind: small | rare, max, requires_points?, effects }`: one point per rank, only
 unconditional `stat` effects, `requires_points` counts points on other nodes of the same board, at most 64 nodes in
@@ -147,7 +162,8 @@ A character counter lives in the character's quest log (account counters too, fo
 Daily and weekly counters read 0 in a new day or week (00:00 UTC, Monday).
 
 **Zones** may give `at: [zx, zz]`, the overworld coordinates of their `ow:<zx>:<zz>` instances: a zone room runs the
-areas, NPCs and events of the content zone placed there (P18 places the rest of the world).
+areas, NPCs and events of the content zone placed there. All 49 launch zones are placed
+([saga](../docs/story/saga.md#the-map-7--7-zones-and-level-bands)).
 
 Items are `{"base"}`, `{"material"}` or `{"unique"}`.
 

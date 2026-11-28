@@ -11,6 +11,7 @@ use std::path::Path;
 
 use rb_sim_content::author::{Keys, set_local_scope, with_keys};
 use rb_sim_content::ids::Kind;
+use rb_sim_content::world::XpBand;
 use rb_sim_content::{ContentDb, Keyed, Table};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -75,6 +76,7 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::MasteryBoard => "mastery_boards",
         Kind::MasteryNode => "mastery_nodes",
         Kind::Counter => "counters",
+        Kind::Spot => "spots",
         Kind::Local => "",
     }
 }
@@ -302,14 +304,18 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             mastery_boards: table(Kind::MasteryBoard, r(Kind::MasteryBoard), None, e),
             mastery_nodes: table(Kind::MasteryNode, r(Kind::MasteryNode), None, e),
             counters: table(Kind::Counter, r(Kind::Counter), None, e),
+            spots: table(Kind::Spot, r(Kind::Spot), None, e),
             clusters: single(root, SINGLES[0], e),
             item_rules: single(root, SINGLES[1], e),
             monster_rules: single(root, SINGLES[2], e),
             progression: single(root, SINGLES[3], e),
             board: single(root, SINGLES[4], e),
+            vendors: single(root, SINGLES[5], e),
         };
+        let xp_bands: Vec<XpBand> = single(root, SINGLES[6], e);
         set_local_scope(Vec::new());
         fill_xp(&mut db);
+        fill_xp_scale(&mut db, &xp_bands, e);
         db
     });
     if !errs.is_empty() {
@@ -363,12 +369,14 @@ fn stray_text_files(root: &Path, errs: &mut Vec<String>) {
 }
 
 /// The files that are one block each, not rows (in `ContentDb` field order).
-const SINGLES: [&str; 5] = [
+const SINGLES: [&str; 7] = [
     "clusters",
     "item_rules",
     "monster_rules",
     "progression",
     "board",
+    "vendors",
+    "xp_scale",
 ];
 
 /// A file or folder in `content/` that no table reads is an error, so a misspelt table name
@@ -412,6 +420,36 @@ fn stray_files(root: &Path, errs: &mut Vec<String>) {
 fn valid_key(k: &str) -> bool {
     k.starts_with(|c: char| c.is_ascii_alphabetic())
         && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Writes `xp_scale.json` as one multiplier per level, so the sim reads a table. The rows must
+/// cover `1..=level_cap` in order, with positive multipliers.
+fn fill_xp_scale(db: &mut ContentDb, bands: &[XpBand], errs: &mut Vec<String>) {
+    let cap = u16::from(db.progression.level_cap);
+    let mut table = vec![1.0_f32];
+    let mut next = 1_u16;
+    for band in bands {
+        let [lo, hi] = band.levels.map(u16::from);
+        if lo != next || hi < lo || hi > cap || band.scale.iter().any(|s| *s <= 0.0) {
+            errs.push(format!(
+                "content/xp_scale.json: levels [{lo}, {hi}]: rows cover 1..={cap} in order, with positive scales"
+            ));
+            return;
+        }
+        let [from, to] = band.scale;
+        for l in lo..=hi {
+            let t = f32::from(l - lo) / f32::from((hi - lo).max(1));
+            table.push(from + (to - from) * t);
+        }
+        next = hi + 1;
+    }
+    if next != cap + 1 {
+        errs.push(format!(
+            "content/xp_scale.json: the rows stop at level {}, the cap is {cap}",
+            next - 1
+        ));
+    }
+    db.progression.monster_xp_scale = table;
 }
 
 /// `xp_to_next(l) = round(base · l^exp)` for 1..=cap (the reference's `xpToNext`), so the sim

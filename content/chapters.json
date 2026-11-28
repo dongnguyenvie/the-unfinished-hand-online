@@ -3,7 +3,87 @@
     "id": "first_term",
     "number": 1,
     "level": [1, 10],
-    "zones": ["hearthmere", "larkmeadow"],
+    "zones": ["hearthmere"],
     "done_flag": "first_term_done"
+  },
+  {
+    "id": "low_tide",
+    "number": 2,
+    "level": [10, 25],
+    "zones": [
+      "larkmeadow",
+      "kitefield",
+      "petalwood_verge",
+      "the_pressing",
+      "shallows",
+      "withy_fens",
+      "strand",
+      "tidestones"
+    ],
+    "done_flag": "chapter_2"
+  },
+  {
+    "id": "overdrawn",
+    "number": 3,
+    "level": [25, 45],
+    "zones": [
+      "firstsnow",
+      "the_hush",
+      "coldframe",
+      "winter_studio",
+      "hoarwood",
+      "the_rooting",
+      "lantern_hollow",
+      "the_thaw",
+      "tollbridge",
+      "the_amber",
+      "leafmould",
+      "the_overdraw",
+      "kilnside",
+      "the_ashfall",
+      "cinder_wall",
+      "the_clinker"
+    ],
+    "done_flag": "chapter_3"
+  },
+  {
+    "id": "margin",
+    "number": 4,
+    "level": [45, 70],
+    "zones": [
+      "queens_road",
+      "old_court",
+      "umber_orchards",
+      "redfield",
+      "the_muster",
+      "sanguine_keep",
+      "the_washes",
+      "the_studies",
+      "hatchwood",
+      "the_scree",
+      "hands_stair",
+      "the_margin"
+    ],
+    "done_flag": "chapter_4"
+  },
+  {
+    "id": "dog_ears",
+    "number": 5,
+    "level": [70, 99],
+    "zones": [
+      "strawmere_stubble",
+      "the_rick",
+      "gleaning",
+      "briar",
+      "the_hips",
+      "stillgarden",
+      "the_gills",
+      "ring_hollow",
+      "the_spores",
+      "paperbark",
+      "whitewood",
+      "last_fold"
+    ],
+    "done_flag": "chapter_5"
   }
 ]

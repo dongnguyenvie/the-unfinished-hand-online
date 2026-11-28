@@ -38,5 +38,21 @@
   {
     "id": "cyborg_unlocked",
     "scope": "account"
+  },
+  {
+    "id": "chapter_2",
+    "scope": "character"
+  },
+  {
+    "id": "chapter_3",
+    "scope": "character"
+  },
+  {
+    "id": "chapter_4",
+    "scope": "character"
+  },
+  {
+    "id": "chapter_5",
+    "scope": "character"
   }
 ]

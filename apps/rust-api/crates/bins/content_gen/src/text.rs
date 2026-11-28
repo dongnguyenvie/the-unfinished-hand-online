@@ -149,6 +149,7 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.npcs, "npc", &["name"]);
     each(o, &db.houses, "house", &["name", "motto"]);
     each(o, &db.chapters, "chapter", &["name"]);
+    each(o, &db.spots, "spot", &["name"]);
     each(o, &db.titles, "title", &["name"]);
     each(o, &db.quests, "quest", &["title", "summary"]);
     each(o, &db.events, "event", &["name"]);

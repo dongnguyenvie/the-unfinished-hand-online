@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rb_sim_content::combat::Effect;
-use rb_sim_content::common::BaseSlot;
+use rb_sim_content::common::{BaseSlot, ItemKind};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution};
 use rb_sim_content::ids::{Kind, QuestId};
@@ -50,6 +50,8 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     texts(&mut cx);
     classes(&mut cx);
     progression(&mut cx);
+    spots(&mut cx);
+    vendors(&mut cx);
     mastery(&mut cx);
     quests(&mut cx);
     prerequisites(&mut cx);
@@ -136,6 +138,161 @@ fn progression(cx: &mut Ctx) {
             );
         }
     }
+}
+
+/// The side of an overworld zone in world units (mmo.md §5.1).
+const ZONE_SIDE: f32 = 1024.0;
+/// The tonic tiers the sim knows (`POTION_TIERS`).
+const POTION_TIERS: usize = 5;
+
+/// Training spots (mmo.md §13.2): sane packs inside their zone, and 4–8 per placed zone that
+/// cover its band by day.
+fn spots(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, s) in db.spots.rows().iter().enumerate() {
+        let Some(zone) = db.zones.get(s.zone.index()) else {
+            continue;
+        };
+        let [lo, hi] = s.level;
+        if lo > hi || lo < zone.band[0] || hi > zone.band[1] {
+            cx.err(
+                Kind::Spot,
+                i,
+                &s.key,
+                "level is [min, max] inside the zone band",
+            );
+        }
+        if s.pack.is_empty()
+            || s.pack.iter().any(|m| m.weight == 0)
+            || s.pack_size[0] == 0
+            || s.pack_size[0] > s.pack_size[1]
+            || s.packs == 0
+        {
+            cx.err(
+                Kind::Spot,
+                i,
+                &s.key,
+                "needs weighted monsters, a pack size and packs",
+            );
+        }
+        if !(20..=40).contains(&s.respawn_s) {
+            cx.err(Kind::Spot, i, &s.key, "respawn_s is 20..=40");
+        }
+        let inside = zone.at.is_some_and(|at| {
+            (0..2).all(|k| (s.at[k] - f32::from(at[k]) * ZONE_SIDE).abs() + s.r <= ZONE_SIDE / 2.0)
+        });
+        if s.r <= 0.0 || !inside {
+            cx.err(
+                Kind::Spot,
+                i,
+                &s.key,
+                "the circle lies inside its placed zone",
+            );
+        }
+    }
+    for (z, zone) in db.zones.rows().iter().enumerate() {
+        if zone.at.is_none() {
+            continue;
+        }
+        let here = || db.spots.rows().iter().filter(|s| s.zone.index() == z);
+        let n = here().count();
+        if !(4..=8).contains(&n) {
+            cx.err(
+                Kind::Zone,
+                z,
+                &zone.key,
+                format!("has {n} training spots, needs 4..=8"),
+            );
+        }
+        let gap = (zone.band[0]..=zone.band[1])
+            .find(|l| !here().any(|s| !s.night && (s.level[0]..=s.level[1]).contains(l)));
+        if let Some(l) = gap {
+            cx.err(
+                Kind::Zone,
+                z,
+                &zone.key,
+                format!("no day-time training spot for level {l}"),
+            );
+        }
+    }
+}
+
+/// `vendors.json`: what the sim's stock bits and tonic tiers can hold, and a stock for every
+/// class at every tier.
+fn vendors(cx: &mut Ctx) {
+    let db = cx.db;
+    let v = &db.vendors;
+    let mut bad = Vec::new();
+    if v.buy_markup == 0 || v.tonic_seconds_per_gold == 0 {
+        bad.push("buy_markup and tonic_seconds_per_gold are positive".to_owned());
+    }
+    if v.potion_tiers.len() != POTION_TIERS || v.refill_per_charge.len() != POTION_TIERS {
+        bad.push(format!(
+            "potion_tiers and refill_per_charge hold {POTION_TIERS} rows"
+        ));
+    }
+    let numbered = v
+        .tiers
+        .iter()
+        .enumerate()
+        .all(|(i, t)| usize::from(t.tier) == i + 1);
+    if v.tiers.is_empty() || !numbered {
+        bad.push("tiers are numbered 1, 2, … in order".to_owned());
+    }
+    let stocks = [&v.smith, &v.alchemist];
+    if stocks
+        .iter()
+        .any(|s| s.size == 0 || s.size > 8 || s.slots.is_empty())
+    {
+        bad.push("a stock has 1..=8 rows and at least one slot".to_owned());
+    }
+    for t in &v.tiers {
+        if t.max_ilvl == 0 || t.rarity.iter().sum::<u32>() == 0 {
+            bad.push(format!(
+                "tier {}: max_ilvl and a rarity weight are positive",
+                t.tier
+            ));
+        }
+        for class in db.classes.rows() {
+            for stock in stocks {
+                // The sim's `usable_by`, over the bases this tier carries.
+                let any = t.bases.iter().any(|id| {
+                    db.item_bases.get(id.index()).is_some_and(|b| {
+                        let held = |list: &[String]| {
+                            b.weapon_type.as_ref().is_some_and(|w| list.contains(w))
+                        };
+                        stock.slots.contains(&b.slot)
+                            && (!b.special || class.gear.contains(id))
+                            && match b.kind {
+                                ItemKind::Weapon => held(&class.weapons),
+                                ItemKind::Offhand => held(&class.offhands),
+                                ItemKind::Armor | ItemKind::Jewelry => true,
+                            }
+                    })
+                });
+                if !any {
+                    bad.push(format!(
+                        "tier {}: a stock has nothing for class `{}`",
+                        t.tier, class.key
+                    ));
+                }
+            }
+        }
+    }
+    for (i, z) in db.zones.rows().iter().enumerate() {
+        if usize::from(z.vendor_tier) > v.tiers.len() {
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                "vendor_tier has no row in vendors.json",
+            );
+        }
+    }
+    cx.errs.extend(
+        bad.into_iter()
+            .map(|m| format!("content/vendors.json: {m}")),
+    );
 }
 
 /// Mastery boards (mmo.md §13.3): what the sim's fixed allocation can hold and apply.
