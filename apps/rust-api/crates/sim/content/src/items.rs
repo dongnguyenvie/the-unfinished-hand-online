@@ -125,7 +125,9 @@ closed!(
         Locket,
         Charm,
         Band,
-        Signet
+        Signet,
+        Lash,
+        Whistle
     }
 );
 

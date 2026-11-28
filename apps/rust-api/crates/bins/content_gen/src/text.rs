@@ -160,6 +160,7 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
     each(o, &db.world_tiers, "world_tier", &["name", "desc"]);
     each(o, &db.key_affixes, "key_affix", &["name", "desc"]);
     each(o, &db.bosses, "boss", &["name"]);
+    each(o, &db.pets, "pet", &["name", "desc"]);
     for b in db.bosses.rows() {
         if matches!(b.rule, BossRule::World { .. }) {
             o.push(format!("boss.{}.warn", b.key));

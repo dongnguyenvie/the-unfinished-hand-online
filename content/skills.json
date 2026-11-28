@@ -3219,5 +3219,706 @@
         ]
       }
     ]
+  },
+  {
+    "id": "lash",
+    "class": "tamer",
+    "category": "basic",
+    "tags": ["basic", "melee", "physical"],
+    "element": "physical",
+    "icon": "slash",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "enemy",
+    "range": 2.6,
+    "params": {
+      "coef": 0.7,
+      "generate": 10,
+      "castTime": 0.45,
+      "reach": 2.8,
+      "arc": 0.2,
+      "targets": 1,
+      "hits": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "lash",
+            "key": "generate",
+            "op": "add",
+            "value": 4
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "lash",
+              "key": "vuln",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "lash",
+              "key": "targets",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "lash",
+              "key": "arc",
+              "op": "set",
+              "value": 0.6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sic",
+    "class": "tamer",
+    "category": "basic",
+    "tags": ["basic", "minion", "shout"],
+    "element": "physical",
+    "icon": "charge",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 14,
+    "params": {
+      "order": 0,
+      "cooldown": 4,
+      "castTime": 0.3,
+      "duration": 4,
+      "potency": 0.2,
+      "vuln": 2
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "sic",
+            "key": "potency",
+            "op": "add",
+            "value": 0.1
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "sic",
+              "key": "vuln",
+              "op": "add",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "sic",
+              "key": "pct",
+              "op": "set",
+              "value": 0.08
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sketch_mastiff",
+    "class": "tamer",
+    "category": "core",
+    "tags": ["core", "minion"],
+    "element": "physical",
+    "icon": "orb",
+    "behavior": "summon",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 2,
+      "cost": 30,
+      "castTime": 0.6,
+      "count": 1
+    },
+    "pet": "blotmastiff",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "sketch_mastiff",
+            "key": "cost",
+            "op": "add",
+            "value": -10
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "stat": {
+              "stat": "petLife",
+              "value": 0.15
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "stat": {
+              "stat": "petDamage",
+              "value": 0.12
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sketch_finch",
+    "class": "tamer",
+    "category": "core",
+    "tags": ["core", "minion", "ranged"],
+    "element": "physical",
+    "icon": "fan",
+    "behavior": "summon",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 1,
+      "cost": 18,
+      "castTime": 0.6,
+      "count": 1
+    },
+    "pet": "quillfinch",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "sketch_finch",
+            "key": "cost",
+            "op": "add",
+            "value": -6
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "sketch_finch",
+              "key": "count",
+              "op": "set",
+              "value": 2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "stat": {
+              "stat": "petHaste",
+              "value": 0.08
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "heel",
+    "class": "tamer",
+    "category": "defensive",
+    "tags": ["defensive", "minion", "shout"],
+    "element": "physical",
+    "icon": "shield",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "order": 1,
+      "cooldown": 10,
+      "castTime": 0.3,
+      "pct": 0.12,
+      "barrierPct": 0.15,
+      "barrierDur": 4
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "heel",
+            "key": "cooldown",
+            "op": "add",
+            "value": -3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "heel",
+              "key": "pct",
+              "op": "add",
+              "value": 0.1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "heel",
+              "key": "barrierPct",
+              "op": "add",
+              "value": 0.15
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sketch_beetle",
+    "class": "tamer",
+    "category": "defensive",
+    "tags": ["defensive", "minion", "poison"],
+    "element": "poison",
+    "icon": "armor",
+    "behavior": "summon",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 2,
+      "cost": 24,
+      "castTime": 0.6,
+      "count": 1
+    },
+    "pet": "hatchbeetle",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "sketch_beetle",
+            "key": "cost",
+            "op": "add",
+            "value": -8
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "stat": {
+              "stat": "petLife",
+              "value": 0.12
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "stat": {
+              "stat": "dmgPoison",
+              "value": 0.1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "redraw",
+    "class": "tamer",
+    "category": "defensive",
+    "tags": ["defensive", "minion", "heal"],
+    "element": "physical",
+    "icon": "heart",
+    "behavior": "rally",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 20,
+      "castTime": 0.5,
+      "pct": 0.35,
+      "revive": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "redraw",
+            "key": "cooldown",
+            "op": "add",
+            "value": -5
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "redraw",
+              "key": "pct",
+              "op": "add",
+              "value": 0.2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "redraw",
+              "key": "barrierPct",
+              "op": "set",
+              "value": 0.25
+            }
+          },
+          {
+            "param": {
+              "skill": "redraw",
+              "key": "barrierDur",
+              "op": "set",
+              "value": 5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "scamper",
+    "class": "tamer",
+    "category": "mobility",
+    "tags": ["mobility", "movement"],
+    "element": "physical",
+    "icon": "step",
+    "behavior": "dash",
+    "anim": "lunge",
+    "targeting": "direction",
+    "range": 5,
+    "params": {
+      "cooldown": 6,
+      "distance": 5,
+      "speed": 26,
+      "width": 1,
+      "coef": 0,
+      "invuln": 0.25
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "scamper",
+            "key": "cooldown",
+            "op": "add",
+            "value": -1.5
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "scamper",
+              "key": "invuln",
+              "op": "add",
+              "value": 0.2
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "scamper",
+              "key": "distance",
+              "op": "add",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sketch_moth",
+    "class": "tamer",
+    "category": "mastery",
+    "tags": ["mastery", "minion", "heal", "shadow"],
+    "element": "shadow",
+    "icon": "spark",
+    "behavior": "summon",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 2,
+      "cost": 26,
+      "castTime": 0.6,
+      "count": 1
+    },
+    "pet": "smudgemoth",
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "sketch_moth",
+            "key": "cost",
+            "op": "add",
+            "value": -8
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "stat": {
+              "stat": "petLife",
+              "value": 0.1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "stat": {
+              "stat": "healing",
+              "value": 0.1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bold_strokes",
+    "class": "tamer",
+    "category": "mastery",
+    "tags": ["mastery", "minion", "buff"],
+    "element": "physical",
+    "icon": "horn",
+    "behavior": "rally",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 16,
+      "castTime": 0.4,
+      "duration": 8,
+      "more": 0.3,
+      "potency": 0.15
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "bold_strokes",
+            "key": "duration",
+            "op": "add",
+            "value": 3
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "bold_strokes",
+              "key": "more",
+              "op": "add",
+              "value": 0.15
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "bold_strokes",
+              "key": "pct",
+              "op": "set",
+              "value": 0.15
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "crowded_margin",
+    "class": "tamer",
+    "category": "ultimate",
+    "tags": ["ultimate", "minion", "buff"],
+    "element": "physical",
+    "icon": "banner",
+    "behavior": "rally",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 60,
+      "castTime": 0.6,
+      "duration": 10,
+      "more": 0.5,
+      "potency": 0.3,
+      "revive": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "crowded_margin",
+            "key": "cooldown",
+            "op": "add",
+            "value": -15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "crowded_margin",
+              "key": "duration",
+              "op": "add",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "crowded_margin",
+              "key": "pct",
+              "op": "set",
+              "value": 0.5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "great_sketch",
+    "class": "tamer",
+    "category": "ultimate",
+    "tags": ["ultimate", "minion", "buff"],
+    "element": "physical",
+    "icon": "eye",
+    "behavior": "rally",
+    "anim": "cast",
+    "targeting": "self",
+    "range": 0,
+    "params": {
+      "cooldown": 60,
+      "castTime": 0.7,
+      "duration": 12,
+      "more": 1.0,
+      "potency": 0.2,
+      "solo": 1,
+      "pct": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "great_sketch",
+            "key": "cooldown",
+            "op": "add",
+            "value": -15
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "great_sketch",
+              "key": "duration",
+              "op": "add",
+              "value": 6
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "great_sketch",
+              "key": "barrierPct",
+              "op": "set",
+              "value": 0.4
+            }
+          },
+          {
+            "param": {
+              "skill": "great_sketch",
+              "key": "barrierDur",
+              "op": "set",
+              "value": 8
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

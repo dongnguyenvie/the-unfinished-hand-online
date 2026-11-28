@@ -113,6 +113,7 @@ fn record(id: u8, x: f32, z: f32) -> Box<AvatarRecord> {
         ways: 0,
         pk: Default::default(),
         cup_points: 0,
+        pets: rb_sim_world::zone::systems::pets::PetSave::EMPTY,
     })
 }
 

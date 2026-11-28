@@ -550,6 +550,9 @@ pub struct MeditationRules {
 pub struct MasteryBoardDef {
     #[serde(rename = "id")]
     pub key: String,
+    /// The class that may spend points here; none: every class (`docs/content/variety.md`).
+    #[serde(default)]
+    pub class: Option<crate::ids::ClassId>,
 }
 
 /// The most mastery nodes all boards hold together (the sim's allocation is a fixed array).

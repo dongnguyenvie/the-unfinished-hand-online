@@ -522,8 +522,15 @@ pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> Ga
     }
 
     // Mastery board nodes, each once per rank.
-    for (node, &rank) in db.mastery_nodes.rows().iter().zip(&input.mastery.ranks) {
-        if rank == 0 {
+    for (i, (node, &rank)) in db
+        .mastery_nodes
+        .rows()
+        .iter()
+        .zip(&input.mastery.ranks)
+        .enumerate()
+    {
+        // A class board's ranks count for its class only.
+        if rank == 0 || !crate::rpg::mastery::node_open_to(db, i, input.class_id) {
             continue;
         }
         for e in &node.effects {

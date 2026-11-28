@@ -715,4 +715,26 @@ export const FORMS: Record<content.ItemForm, Form> = {
     ...from(t, 3, ball(glow, 0, 0.17 + 0.006 * t, 0.03)),
     ...from(t, 4, blade(trim, 0.11, -0.06, 0.2, 0.03, 0.036, 0, { mirror: true })),
   ]),
+  // brushwild-online: the Tamer's (docs/content/variety.md). A short rawhide lash: a wrapped grip and the coiled
+  // thong; better tiers braid it, cap it and add a cracker.
+  lash: held(Hold.hand, [0, 0.12, 0.03], (t) => [
+    taper(wood, 0, -0.1, 0, 0.18, 0.03, 0.022),
+    taper(leather, 0, -0.1, 0, 0.02, 0.036),
+    arc(leather, 0.09, 0.24, 0.09, 0.014, 0, 2.6),
+    arc(leather, 0.08, 0.27, 0.07 + 0.006 * t, 0.012, 0.4, 2.4),
+    taper(leather, 0.17, 0.25, 0.26, 0.04 - 0.02 * t, 0.01, 0.004),
+    ...from(t, 1, ring(trim, 0, 0.12, 0.034, 0.01)),
+    ...from(t, 2, ball(trim, 0, -0.12, 0.032)),
+    ...from(t, 3, arc(cloth, 0.08, 0.27, 0.05, 0.01, 0.8, 2.2)),
+    ...from(t, 4, blade(glow, 0.26, 0.04 - 0.08, 0.31, -0.08, 0.026, 0)),
+  ]),
+  whistle: held(Hold.trinket, [0, 0.16, 0.02], (t) => [
+    taper(paper, -0.12, -0.03, 0.12, 0.03, 0.04, 0.032),
+    box(ink, -0.02, 0.025, 0.022, 0.012, 0.01, { z: 0.035 }),
+    arc(leather, -0.13, 0.08, 0.1, 0.01, HALF, 1.4),
+    ...from(t, 1, ring(trim, 0.1, 0.025, 0.036, 0.01)),
+    ...from(t, 2, ball(paper, -0.15, -0.035, 0.03)),
+    ...from(t, 3, taper(trim, 0.02, 0.06, 0.08, 0.12, 0.01, 0.004)),
+    ...from(t, 4, ball(glow, 0.15, 0.035, 0.024)),
+  ]),
 };

@@ -85,5 +85,25 @@
     },
     "start_level": 99,
     "bar": ["pulselaser", "attentionbeam", "gradientdescent", "firewall", "phaseshift", "scalinglaw"]
+  },
+  {
+    "id": "tamer",
+    "primary": "vigor",
+    "resource": {
+      "max": 100,
+      "regen": 7,
+      "start_full": true,
+      "color": [150, 160, 70]
+    },
+    "weapons": ["lash"],
+    "offhands": ["whistle"],
+    "kit": 6,
+    "pencils": [
+      [116, 140, 78],
+      [196, 148, 52],
+      [168, 76, 46]
+    ],
+    "start": ["lash", "sketch_mastiff"],
+    "gear": ["rawhide_lash", "jerkin"]
   }
 ]

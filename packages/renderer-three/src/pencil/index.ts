@@ -13,6 +13,8 @@ export { createEnv, hourName, updateEnv, type PencilEnv } from './pencil-env';
 export {
   CLASS_LOOKS,
   CREATURES,
+  EXTRA_HAIRS,
+  EXTRA_TUNICS,
   HAIRS,
   NPC_LOOKS,
   TUNICS,

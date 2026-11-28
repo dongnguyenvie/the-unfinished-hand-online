@@ -15,7 +15,7 @@ use crate::rpg::inventory::EquipSlot;
 use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
-use crate::zone::systems::{arena, combat, quests, zones};
+use crate::zone::systems::{arena, combat, pets, quests, zones};
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 
@@ -657,12 +657,18 @@ pub(crate) fn hit_avatar(
     }
     let duel = dueling(w, a, b);
     let mut amount = res.amount;
+    // A duel stops at 1 life: a blow that would take the rest ends it (life may be fractional,
+    // so `hp <= 1` alone can miss the end).
+    let mut finished = false;
     if duel {
         let l = &w.avatars.life[b];
         let room = (l.hp + l.barrier - 1.0).max(0.0);
+        finished = amount as f32 >= room;
         amount = amount.min(room as u32);
     }
     acted(w, a, b);
+    pets::note_foe(w, a, b as u16);
+    pets::note_foe(w, b, a as u16);
     let mut flags = event_flags::FROM_AVATAR;
     if res.crit {
         flags |= event_flags::CRIT;
@@ -671,7 +677,83 @@ pub(crate) fn hit_avatar(
         flags |= event_flags::BLOCKED;
     }
     combat::damage_avatar(w, b, amount, a as u16, element, flags);
-    if duel && w.avatars.life[b].hp <= 1.0 {
+    if duel && (finished || w.avatars.life[b].hp <= 1.0) {
+        end_duel(w, a, b);
+    }
+}
+
+/// One hit of a companion of avatar `a` on avatar `b` (`pets`): the same gate as every PvP hit
+/// ([`can_damage`]: area policy, safe spots, level floor, duel, PK modes), the owner takes the
+/// aggressor flag and the kill, and a duel stops at 1 hp. `base` is already scaled for PvP.
+pub(crate) fn pet_hit_avatar(
+    w: &mut ZoneWorld,
+    a: usize,
+    b: usize,
+    base: f32,
+    element: Element,
+    x: f32,
+    z: f32,
+) {
+    if base <= 0.0 || !can_damage(w, a, b) {
+        return;
+    }
+    if w.avatars.life[b].invuln > 0.0 {
+        combat::miss_avatar(w, b, miss::UNTOUCHED);
+        return;
+    }
+    let mb = w.avatars.mv[b];
+    let distance = sqrt(len2(mb.x - x, mb.z - z));
+    let res = {
+        let att = AttackerView {
+            level: w.avatars.sheet[a].level,
+            totals: None,
+            main_mult: 1.0,
+            crit_chance: 0.0,
+            crit_mult: 1.0,
+            hp_frac: 1.0,
+            is_player: false,
+        };
+        let d = &w.avatars.build[b].derived;
+        let lb = &w.avatars.life[b];
+        let dv = DefenderView {
+            level: w.avatars.sheet[b].level,
+            armor: d.armor,
+            resist: d.resist,
+            taken: d.taken,
+            dodge: d.dodge,
+            block: d.block,
+            statuses: w.avatars.statuses[b].as_slice(),
+            hp_frac: frac(lb.hp, lb.max_hp),
+            elite: false,
+            is_player: true,
+            distance,
+        };
+        let spec = HitSpec::new(base, element, &[SkillTag::Minion], false);
+        resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
+    };
+    if res.dodged {
+        combat::miss_avatar(w, b, miss::DODGED);
+        return;
+    }
+    let duel = dueling(w, a, b);
+    let mut amount = res.amount;
+    // A duel stops at 1 life: a blow that would take the rest ends it (life may be fractional,
+    // so `hp <= 1` alone can miss the end).
+    let mut finished = false;
+    if duel {
+        let l = &w.avatars.life[b];
+        let room = (l.hp + l.barrier - 1.0).max(0.0);
+        finished = amount as f32 >= room;
+        amount = amount.min(room as u32);
+    }
+    acted(w, a, b);
+    pets::note_foe(w, b, a as u16);
+    let mut flags = event_flags::FROM_AVATAR;
+    if res.blocked {
+        flags |= event_flags::BLOCKED;
+    }
+    combat::damage_avatar(w, b, amount, a as u16, element, flags);
+    if duel && (finished || w.avatars.life[b].hp <= 1.0) {
         end_duel(w, a, b);
     }
 }

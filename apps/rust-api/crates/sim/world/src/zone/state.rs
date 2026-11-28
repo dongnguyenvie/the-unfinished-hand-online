@@ -306,6 +306,13 @@ pub struct MonsterAi {
     pub tier_phase: bool,
     /// The grudge key affix already raised this elite (§14.2).
     pub grudge: bool,
+    /// The tamer companion it fights (`pets`): pool slot + 1, 0 for none, with that slot's
+    /// generation and the threat the companion drew.
+    pub pet: u16,
+    pub pet_gen: u16,
+    pub pet_threat: f32,
+    /// Its current attack is on the companion, not on `target`.
+    pub on_pet: bool,
 }
 
 /// One state for every special (`LeapState`, `ChargeState`, `TimedState`, `GuardState`).

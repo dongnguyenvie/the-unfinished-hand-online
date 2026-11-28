@@ -11,16 +11,17 @@ use std::collections::BTreeMap;
 
 use rb_game_room::zone::{AvatarRecord, PkRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
-    self, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
+    self, BondDto, BoonDto, CharacterDto, CharacterSaveDto, EQUIP_SLOTS, ItemDto, ItemSource,
     LedgerEntryDto, LedgerKind, LoadoutDto, MAIL_TITLE_REF, MailClaimDto, MailDto, MarketOpDto,
-    PkKillDto, Place, RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto,
+    PetEntryDto, PetsDto, PkKillDto, Place, RestDto, SatchelDto, StockDto, VendettaDto, ZoneKey,
+    ZoneMarksDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::BaseSlot;
 use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{
-    AffixId, AspectId, BoonId, ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, SkillId,
-    UniqueId,
+    AffixId, AspectId, BoonId, ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, PetId,
+    SkillId, UniqueId,
 };
 use rb_sim_netcode::zone::NAME_MAX;
 use rb_sim_world::rpg::build::CharacterSheet;
@@ -36,6 +37,7 @@ use rb_sim_world::zone::systems::crafting::{CodexBitset, CraftOp, CraftProgress,
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
 use rb_sim_world::zone::systems::mail::{MAIL_ITEMS, MailDelivery, Mailbox, NO_TITLE};
 use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketKind};
+use rb_sim_world::zone::systems::pets::{BOND_CAP, Bond, PetOrder, PetSave};
 use rb_sim_world::zone::systems::progression::{self, LOADOUTS, Loadout};
 use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS, Vendetta};
 use rb_sim_world::zone::systems::vendors::{BUY_BACK, Goods};
@@ -550,6 +552,89 @@ pub(crate) fn record_of(
         mail_claims_len: 0,
         pk: pk_of(c, now_unix_ms),
         cup_points: 0,
+        pets: pets_of(st.journey.pets.as_ref(), db),
+    })
+}
+
+// ---- Tamer companions ------------------------------------------------------------------------
+
+/// The sim form of `journey.pets`; unknown keys (a companion that left the content) drop out.
+fn pets_of(p: Option<&PetsDto>, db: &ContentDb) -> PetSave {
+    let mut out = PetSave::EMPTY;
+    let Some(p) = p else {
+        return out;
+    };
+    out.order = PetOrder::from_u8(p.order)
+        .filter(|o| *o != PetOrder::Heel)
+        .unwrap_or_default();
+    for (o, e) in out.roster.iter_mut().zip(&p.roster) {
+        *o = e.as_ref().and_then(|e| {
+            let id = PetId(db.pets.find(&e.pet)? as u16);
+            let hp = if e.hp.is_finite() {
+                e.hp.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            let left = if e.respawn_s.is_finite() {
+                e.respawn_s.clamp(0.0, 600.0)
+            } else {
+                0.0
+            };
+            Some((id, hp, left))
+        });
+    }
+    for (key, b) in &p.bonds {
+        if let Some(i) = db.pets.find(key)
+            && let Some(slot) = out.bonds.get_mut(i)
+        {
+            *slot = Bond {
+                level: b.level.clamp(1, BOND_CAP),
+                xp: b.xp,
+            };
+        }
+    }
+    out
+}
+
+/// `journey.pets` of a save; `None` for a character that never kept a companion.
+fn pets_dto(p: &PetSave, db: &ContentDb) -> Option<PetsDto> {
+    let any_roster = p.roster.iter().any(Option::is_some);
+    let any_bond = p.bonds.iter().any(|b| *b != Bond::START);
+    if !any_roster && !any_bond {
+        return None;
+    }
+    let roster = p
+        .roster
+        .iter()
+        .map(|e| {
+            e.and_then(|(id, hp, left)| {
+                Some(PetEntryDto {
+                    pet: db.pets.get(id.index())?.key.clone(),
+                    hp,
+                    respawn_s: left,
+                })
+            })
+        })
+        .collect();
+    let bonds = p
+        .bonds
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| **b != Bond::START)
+        .filter_map(|(i, b)| {
+            Some((
+                db.pets.get(i)?.key.clone(),
+                BondDto {
+                    level: b.level,
+                    xp: b.xp,
+                },
+            ))
+        })
+        .collect();
+    Some(PetsDto {
+        roster,
+        order: p.order as u8,
+        bonds,
     })
 }
 
@@ -1033,6 +1118,7 @@ pub(crate) fn save_of(
         zone: zone_key.unwrap_or_default().to_owned(),
     });
     super::quests::write_journey(&rec.quests, &base.state.journey, &mut state.journey, db);
+    state.journey.pets = pets_dto(&rec.pets, db);
     state.journey.codex = (0..db.aspects.len())
         .filter(|&i| rec.craft.codex.has(AspectId(i as u16)))
         .filter_map(|i| db.aspects.get(i).map(|a| a.key.clone()))
@@ -1709,5 +1795,67 @@ mod item_tests {
             save.ledger[0].reference.as_deref(),
             Some(partner.character_id.as_str())
         );
+    }
+}
+
+#[cfg(test)]
+mod pet_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+
+    fn db() -> &'static ContentDb {
+        use std::sync::OnceLock;
+        static C: OnceLock<rb_sim_content::Content> = OnceLock::new();
+        &C.get_or_init(|| {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../../content/gen/content.bin"
+            );
+            let bytes = std::fs::read(path).expect("run `pnpm generate:content` first");
+            rb_sim_content::Content::decode(&bytes).expect("valid content.bin")
+        })
+        .db
+    }
+
+    /// `journey.pets` → the sim's save → `journey.pets`: the roster, the order and the bonds.
+    #[test]
+    fn companions_round_trip_through_the_journey() {
+        let dto = PetsDto {
+            roster: vec![
+                Some(PetEntryDto {
+                    pet: "blotmastiff".into(),
+                    hp: 0.5,
+                    respawn_s: 0.0,
+                }),
+                None,
+                Some(PetEntryDto {
+                    pet: "quillfinch".into(),
+                    hp: 0.0,
+                    respawn_s: 4.0,
+                }),
+            ],
+            order: 1,
+            bonds: [("quillfinch".to_owned(), BondDto { level: 6, xp: 12 })].into(),
+        };
+        let save = pets_of(Some(&dto), db());
+        assert_eq!(save.order, PetOrder::Guard);
+        assert!(save.roster[1].is_none());
+        assert_eq!(
+            save.roster[0].map(|r| (r.1, r.2)),
+            Some((0.5, 0.0)),
+            "life kept"
+        );
+        assert_eq!(pets_dto(&save, db()), Some(dto));
+        // A companion that left the content drops out; no companions at all saves nothing.
+        let gone = PetsDto {
+            roster: vec![Some(PetEntryDto {
+                pet: "no_such_pet".into(),
+                hp: 1.0,
+                respawn_s: 0.0,
+            })],
+            ..PetsDto::default()
+        };
+        assert_eq!(pets_dto(&pets_of(Some(&gone), db()), db()), None);
+        assert_eq!(pets_of(None, db()), PetSave::EMPTY);
     }
 }

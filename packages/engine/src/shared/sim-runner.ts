@@ -270,6 +270,9 @@ export class SimRunner {
       case 'endgame':
         z.zone_endgame(a.op, a.a);
         break;
+      case 'pet':
+        z.zone_pet(a.order);
+        break;
       case 'progress':
         z.zone_progress(a.op, a.a, a.b);
         break;
