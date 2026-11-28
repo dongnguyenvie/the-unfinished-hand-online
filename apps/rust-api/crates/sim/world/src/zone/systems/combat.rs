@@ -13,7 +13,7 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, LEVEL_CAP, xp_factor, xp_to_next};
 use crate::zone::state::{AiState, Cast, MonsterRef, NONE};
 use crate::zone::systems::movement::yaw_from_dir;
-use crate::zone::systems::{avatar_fair, monster_ref_live, specials, status};
+use crate::zone::systems::{avatar_fair, monster_ref_live, specials, status, vendors};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
 
@@ -74,9 +74,12 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     }
     let sheet = &w.avatars.sheet[a];
     let tree = &w.trees[sheet.class_id.index().min(w.trees.len() - 1)];
+    let gear = vendors::effective_gear(w, a);
     let input = BuildInput {
         statuses: w.avatars.statuses[a].as_slice(),
         when,
+        // A broken item (0 durability, §13.5) gives no stats until repaired.
+        equipment: &gear,
         ..sheet.build_input()
     };
     let build = compile_build_with_tree(w.db, tree, &input);
