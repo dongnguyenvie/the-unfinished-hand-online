@@ -135,6 +135,7 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
         ways: 0,
+        pk: Default::default(),
     })
 }
 

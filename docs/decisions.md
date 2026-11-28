@@ -1,5 +1,31 @@
 # Decisions
 
+## MMO phase P27: PK system
+
+- **Mode switches are instant anywhere safe.** §15.1 says so for safe areas; the build reads it as "the policy where
+  the avatar stands is `safe`" (a town site's ring, a waystone ring, a `safe` content area or a `safe` content zone),
+  so all of Hearthmere switches at once, and the cooldown is skipped there as well.
+- **Guild mode compares guild ids only.** `guild_house` is `NONE` until guilds pick a house (P28), so the "and not of
+  my faction" clause of §15.1 waits for P28.
+- **Colour on the wire is two existing bits.** `ZEntity` flags `RED_NAME` and `AGGRESSOR` already had their slots
+  (P10); orange is `AGGRESSOR`, red `RED_NAME`, dark red both, so no layout change and no `RENDER_CONTRACT_VERSION`
+  bump. `ZONE_WIRE_FINGERPRINT` moves to …0003 for the new action and events; `ZONE_PROTO_VERSION` stays 2.
+- **The jail reuses dungeon mode 6.** One `lockup` content zone with `jail: true` on the `jail` zone key
+  (`zone_instances.kind` 4) runs as a dungeon room on one fixed crypt layout. It is `pve` (no fights in jail), and
+  its door refuses while points > 0. A new mode id and its five tables were not worth a room that differs by a flag.
+- **Jail penance is survive + talk.** The §15.6 "gather and deliver" chain needs items the jail does not drop;
+  Mottram's `jail_sheet` asks for time at the desk, then a talk, and takes a point. The daily `penance` is Bram's
+  (Hearthmere has no shrine NPC yet).
+- **Vendettas:** the per-day count is not saved, so a relog resets it (the gold cost still applies); the
+  `Vendetta` event's time is f32 unix seconds, about 2 min of precision, which is enough for a 30 min timer shown to
+  players. Targets are keyed by the save key of the target, so a relog of either side keeps the vendetta.
+- **Kill rows are capped.** A tick records up to 32 kills; one save carries the last 8 of a character
+  (`PK_KILLS_KEPT`). A failed save loses its rows (they are an audit trail, not state).
+- **Penalties stay PvE-free.** The red-name xp and item loss runs on player and guard kills only; a monster kill keeps
+  the reference rule (§15.5 row one). Guards, vendor refusals and the outlaw waystone refusal read `life.safe`, so
+  they act in town rings and not in the wild.
+- **No market clerk yet.** The outlaw refusal covers waystones and vendors; the clerk comes with the market (P21).
+
 ## Ambient and den levels follow the zone's bands
 
 - **In a content zone, `levelAt` no longer sets any ambient or den level.** `levelAt` stops near 37 while the zone

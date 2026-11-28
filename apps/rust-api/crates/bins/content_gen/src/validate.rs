@@ -1133,6 +1133,29 @@ fn limits(cx: &mut Ctx) {
             );
         }
     }
+    let mut jail = None;
+    for (i, z) in db.zones.rows().iter().enumerate() {
+        if !z.jail {
+            continue;
+        }
+        if z.at.is_some() {
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                "a jail is not an overworld zone: no `at`",
+            );
+        }
+        if let Some(prev) = jail.replace(i) {
+            let other = db.zones.rows()[prev].key.clone();
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                format!("a second jail after `{other}`"),
+            );
+        }
+    }
     for (i, c) in db.counters.rows().iter().enumerate() {
         if c.max == 0 {
             cx.err(Kind::Counter, i, &c.key, "max is at least 1");

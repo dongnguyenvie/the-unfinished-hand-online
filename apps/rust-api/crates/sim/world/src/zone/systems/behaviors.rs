@@ -11,11 +11,12 @@ use rb_sim_content::ids::ParamId;
 use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 
 use crate::zone::state::MonsterRef;
+use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::skills::{
     CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, dir_from_yaw, foe, ticks,
 };
-use crate::zone::systems::{combat, monster_ref_live, status};
+use crate::zone::systems::{combat, monster_ref_live, pvp, status};
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{MAX_MONSTERS, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld};
 
@@ -27,6 +28,8 @@ const SHOT_STEP: f32 = 1.0;
 const SHOT_RADIUS: f32 = 0.45;
 /// Monsters one missile can reach in one tick.
 const SHOT_CONTACTS: usize = 48;
+/// A missile contact that is an avatar slot, not a monster (monster slots stay below it).
+const AVATAR_CONTACT: u16 = 0x8000;
 /// How far a missile's chain jumps (`chain` upgrades).
 const SHOT_CHAIN_RANGE: f32 = 6.0;
 /// A chain with no target under the cursor takes the nearest foe this close to it.
@@ -230,6 +233,8 @@ pub struct Shot {
     /// No statuses, explosion or chain.
     plain: bool,
     hit: MonsterSet,
+    /// Avatars it already hit (PvP, P27), by slot bit.
+    hit_av: u128,
     pub(crate) ctx: CastCtx,
 }
 
@@ -441,6 +446,31 @@ fn hit_around(
             hit(w, ctx, m, coef, mult, from, false);
         }
     }
+    for b in 0..w.avatars.used.len() {
+        if avatar_near(w, ctx.owner as usize, b, x, z, r) {
+            hit_player(w, ctx, b, coef, mult);
+        }
+    }
+}
+
+/// Avatar `b` is within `r` of `(x, z)` and avatar `a` may hurt it (PvP, P27).
+fn avatar_near(w: &ZoneWorld, a: usize, b: usize, x: f32, z: f32, r: f32) -> bool {
+    if b == a || !w.avatars.used[b] || w.avatars.life[b].dead {
+        return false;
+    }
+    let mv = &w.avatars.mv[b];
+    let reach = r + AVATAR_RADIUS;
+    len2(mv.x - x, mv.z - z) < reach * reach && pvp::can_damage(w, a, b)
+}
+
+/// One hit of a cast on avatar `b` (PvP, P27): damage only, no statuses, knock or triggers.
+fn hit_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize, coef: ParamId, mult: f32) {
+    let a = ctx.owner as usize;
+    let Some(def) = w.db.skills.get(ctx.skill.index()) else {
+        return;
+    };
+    let base = combat::weapon_roll(w, a) * ctx.val(coef) * mult;
+    pvp::hit_avatar(w, a, b, base, def.element, &def.tags, ctx.more, ctx.crit);
 }
 
 fn blast_event(w: &mut ZoneWorld, a: u16, x: f32, z: f32, r: f32, el: Element) {
@@ -512,6 +542,11 @@ pub(crate) fn explode(
             );
         }
     }
+    for b in 0..w.avatars.used.len() {
+        if avatar_near(w, a, b, x, z, radius) {
+            pvp::hit_avatar(w, a, b, base, element, &tags, 0.0, 0.0);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -574,6 +609,7 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
     let mv = w.avatars.mv[a];
     let aim = ctx.aim;
     let mut struck = MonsterSet::EMPTY;
+    let mut n = 0;
     for _ in 0..targets {
         let mut best = None;
         let mut best_d = f32::MAX;
@@ -599,10 +635,50 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) {
             }
         }
         let Some(m) = best else {
+            // No monster left in the arc: the rest of the swing may find players (P27).
+            strike_players(w, ctx, mult, targets - n);
             return;
         };
+        n += 1;
         struck.insert(m);
         hit(w, ctx, m, k.coef, mult, None, false);
+    }
+}
+
+/// The players a swing reaches once its monsters ran out, closest first.
+fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
+    let a = ctx.owner as usize;
+    let k = w.skills.keys;
+    let reach = ctx.or(w.keys.p.reach, 1.9);
+    let arc = ctx.or(k.arc, 0.3);
+    let mv = w.avatars.mv[a];
+    let aim = ctx.aim;
+    let mut struck: u128 = 0;
+    for _ in 0..targets {
+        let mut best = None;
+        let mut best_d = f32::MAX;
+        for b in 0..w.avatars.used.len().min(128) {
+            if b == a || struck & (1 << b) != 0 || !w.avatars.used[b] || w.avatars.life[b].dead {
+                continue;
+            }
+            let p = &w.avatars.mv[b];
+            let (dx, dz) = (p.x - mv.x, p.z - mv.z);
+            let d = sqrt(len2(dx, dz));
+            if d > reach + AVATAR_RADIUS
+                || (d > 0.6 && (dx * aim.dir_x + dz * aim.dir_z) / d < arc)
+                || d >= best_d
+                || !pvp::can_damage(w, a, b)
+            {
+                continue;
+            }
+            best = Some(b);
+            best_d = d;
+        }
+        let Some(b) = best else {
+            return;
+        };
+        struck |= 1 << b;
+        hit_player(w, ctx, b, k.coef, mult);
     }
 }
 
@@ -683,6 +759,7 @@ fn launch(
         mult,
         plain: false,
         hit: MonsterSet::EMPTY,
+        hit_av: 0,
         ctx: *ctx,
     };
     let s = &mut w.skills;
@@ -925,6 +1002,13 @@ fn area_tick(w: &mut ZoneWorld, area: &mut Area) {
             let id = w.keys.s.burn;
             let potency = w.avatars.build[a].derived.weapon.max * 0.3;
             status::apply_monster(w, m, id, 1.5, potency, 1, Some(ctx.owner));
+        }
+    }
+    if area.damage {
+        for b in 0..w.avatars.used.len() {
+            if avatar_near(w, a, b, area.x, area.z, area.r) {
+                hit_player(w, &ctx, b, coef, 1.0);
+            }
         }
     }
 }
@@ -1382,7 +1466,48 @@ fn step_shot(w: &mut ZoneWorld, shot: &mut Shot) -> bool {
         contacts[i] = (t, m as u16);
         n = (n + 1).min(SHOT_CONTACTS);
     }
+    // Players the owner may hurt (P27), as `AVATAR_CONTACT | slot`.
+    let owner = shot.ctx.owner as usize;
+    for b in 0..w.avatars.used.len().min(128) {
+        if b == owner || shot.hit_av & (1 << b) != 0 || !w.avatars.used[b] || w.avatars.life[b].dead
+        {
+            continue;
+        }
+        let p = w.avatars.mv[b];
+        let Some(t) = entry_time(from, to, (p.x, p.z), AVATAR_RADIUS + shot.radius) else {
+            continue;
+        };
+        if !pvp::can_damage(w, owner, b) {
+            continue;
+        }
+        let mut i = n.min(SHOT_CONTACTS - 1);
+        if n == SHOT_CONTACTS && contacts[i].0 <= t {
+            continue;
+        }
+        while i > 0 && contacts[i - 1].0 > t {
+            contacts[i] = contacts[i - 1];
+            i -= 1;
+        }
+        contacts[i] = (t, AVATAR_CONTACT | b as u16);
+        n = (n + 1).min(SHOT_CONTACTS);
+    }
     for &(t, m) in &contacts[..n] {
+        if m & AVATAR_CONTACT != 0 {
+            let b = usize::from(m & !AVATAR_CONTACT);
+            if w.avatars.life[b].dead {
+                continue;
+            }
+            shot.hit_av |= 1 << b;
+            shot.x = from.0 + (to.0 - from.0) * t;
+            shot.z = from.1 + (to.1 - from.1) * t;
+            hit_player(w, &shot.ctx, b, w.skills.keys.coef, shot.mult);
+            let through = shot.pierce > 0;
+            shot.pierce -= 1;
+            if !through {
+                return false;
+            }
+            continue;
+        }
         let m = m as usize;
         if w.monsters.life[m].dead {
             continue;

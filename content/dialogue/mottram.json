@@ -1,0 +1,71 @@
+[
+  {
+    "id": "mottram",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "mottram"
+        },
+        "text": "dlg.mottram.hello",
+        "choices": [
+          {
+            "text": "dlg.mottram.sheet",
+            "show_if": {
+              "all": [
+                {
+                  "not": {
+                    "pk_points_le": 0
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "jail_sheet",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "jail_sheet"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.mottram.free",
+            "show_if": {
+              "pk_points_le": 0
+            },
+            "goto": {
+              "node": "free"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "free",
+        "speaker": {
+          "npc": "mottram"
+        },
+        "text": "dlg.mottram.out",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

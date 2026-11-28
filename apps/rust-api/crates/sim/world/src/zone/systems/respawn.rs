@@ -3,7 +3,7 @@
 //! corpses are cleared.
 
 use crate::zone::state::NONE;
-use crate::zone::systems::{combat, skills, spawner};
+use crate::zone::systems::{combat, pvp, skills, spawner};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Seconds a monster corpse stays before its slot is freed.
@@ -80,6 +80,7 @@ fn revive(w: &mut ZoneWorld, a: usize) {
     l.invuln = RESPAWN_INVULN;
     l.calm = 10.0;
     skills::waystone_refill(w, a);
+    pvp::revived(w, a);
     w.events
         .push(ZoneEvent::new(ZoneEventKind::AvatarRespawned, a as u16, NONE).at(x, z));
 }

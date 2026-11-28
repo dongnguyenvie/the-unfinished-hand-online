@@ -23,9 +23,9 @@ use crate::rpg::items::{
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::crafting::{self, CraftOp};
-use crate::zone::systems::discover;
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::progression::{self, ProgressOp};
+use crate::zone::systems::{discover, pvp};
 use crate::zone::world::{
     MAX_AVATARS, MAX_NPCS, ZoneCommand, ZoneCommandKind, ZoneEvent, ZoneEventKind, ZoneWorld,
     event_flags,
@@ -102,6 +102,8 @@ pub enum OpResult {
     WrongRarity,
     NoSockets,
     MaxSockets,
+    /// Town vendors and the market clerk turn red names of 3 points or more away (P27, §15.3).
+    Outlaw,
 }
 
 /// `Action::Inventory{op}`: bag and equipment operations, valid anywhere.
@@ -469,6 +471,9 @@ pub fn vendor_at(w: &ZoneWorld, a: usize, npc: u16) -> Result<Vendor, OpResult> 
             _ => return Err(OpResult::UnknownVendor),
         },
     };
+    if w.avatars.life[a].safe && pvp::outlaw(w, a) {
+        return Err(OpResult::Outlaw);
+    }
     Ok(role)
 }
 

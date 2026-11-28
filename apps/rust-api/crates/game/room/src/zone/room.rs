@@ -13,6 +13,7 @@ use rb_sim_netcode::{
     CHAT_MAX, Chat, ChatChannel, DeltaHeader, Inbound, KickReason, MatchId, MsgTag, NO_OWN_ID,
     SessionId, TickTimeline, encode_control, sanitize,
 };
+use rb_sim_world::zone::systems::pvp::vendetta_code;
 use rb_sim_world::zone::systems::trade::TradeCommit;
 use rb_sim_world::zone::systems::zones::{entry_point, walkable_near};
 use rb_sim_world::zone::{
@@ -29,9 +30,9 @@ use crate::zone::net::{
     ACTIONS_PER_TICK, EARLY_MAX, KICK_AFTER_DROP_TICKS, SLOT_BYTES, SlotNet, or_empty, send,
 };
 use crate::zone::record::{
-    AvatarRecord, EntryPoint, LocalChat, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl,
-    TradeTicket, TransferCtl, TransferTicket, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
-    is_zone,
+    AvatarRecord, EntryPoint, LocalChat, PK_KILLS_KEPT, PkKillRow, Retired, SatchelSpot,
+    SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl, TransferTicket, TransferTo,
+    ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
 };
 
 /// Inputs drained per session per tick.
@@ -366,6 +367,7 @@ impl ZoneRoom {
         self.world.set_journey(avatar, &rec.journey);
         self.world.set_craft_progress(avatar, &rec.craft);
         self.world.set_quests(avatar, &rec.quests);
+        self.world.set_pvp(avatar, &rec.pk.restore);
         if let Some(sp) = rec.satchel {
             self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
         }
@@ -638,6 +640,7 @@ impl ZoneRoom {
                 s.priority = true;
             }
         }
+        self.record_pk(unix_ms);
 
         // 5. Saves due, then the grace.
         let mut occupied = false;
@@ -940,6 +943,51 @@ impl ZoneRoom {
     }
 
     /// Copies the avatar's live values into its slot record.
+    /// PK kills and declared vendettas of this tick into the records (P27): the killer's save
+    /// carries the `pk_kills` row; a vendetta names its target by character id.
+    fn record_pk(&mut self, unix_ms: u64) {
+        for k in 0..self.world.pk_kills().len() {
+            let kill = self.world.pk_kills()[k];
+            let victim = self
+                .room_slot(kill.victim)
+                .and_then(|j| self.slots[j].character());
+            let (Some(i), Some(victim)) = (self.room_slot(kill.killer), victim) else {
+                continue;
+            };
+            if let Some(rec) = self.slots[i].record.as_mut() {
+                let n = usize::from(rec.pk.kill_count);
+                if n < PK_KILLS_KEPT {
+                    rec.pk.kills[n] = PkKillRow {
+                        victim,
+                        lawful: kill.lawful,
+                        reason: kill.reason,
+                        at_unix_ms: unix_ms,
+                    };
+                    rec.pk.kill_count += 1;
+                }
+            }
+        }
+        for e in self.world.events() {
+            if e.kind != ZoneEventKind::Vendetta || e.value != vendetta_code::DECLARED {
+                continue;
+            }
+            let key = self.world.pvp(e.other).map_or(0, |p| p.key);
+            let at = self
+                .world
+                .pvp(e.actor)
+                .and_then(|p| p.vendettas.iter().position(|v| key != 0 && v.target == key));
+            let target = self
+                .room_slot(e.other)
+                .and_then(|j| self.slots[j].character());
+            let (Some(i), Some(at), Some(target)) = (self.room_slot(e.actor), at, target) else {
+                continue;
+            };
+            if let Some(rec) = self.slots[i].record.as_mut() {
+                rec.pk.vendetta_targets[at] = target;
+            }
+        }
+    }
+
     fn snapshot(&mut self, i: usize) {
         let hz = u64::from(self.world.config().tick_hz.max(1));
         let t = self.tick();
@@ -984,6 +1032,11 @@ impl ZoneRoom {
         if let Some(q) = self.world.quests(s.avatar) {
             rec.quests = *q;
         }
+        if let Some(p) = self.world.pvp(s.avatar) {
+            rec.pk.restore.mode = p.mode as u8;
+            rec.pk.restore.vendettas = p.vendettas;
+        }
+        rec.pk.restore.decay_s = self.world.pk_decay_s(s.avatar);
         if let Some(tr) = self.world.transit(s.avatar) {
             rec.ways = tr.ways;
         }
@@ -1008,6 +1061,8 @@ impl ZoneRoom {
             Some(rec) => {
                 *out = **rec;
                 rec.craft_ledger_len = 0;
+                // The kills travel with this save once.
+                rec.pk.kill_count = 0;
                 true
             }
             None => false,

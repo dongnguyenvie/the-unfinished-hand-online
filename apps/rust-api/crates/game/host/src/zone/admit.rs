@@ -39,7 +39,7 @@ fn entry_of(here: Option<&str>, dto: &CharacterDto) -> EntryPoint {
         };
     }
     match here.and_then(ZoneKey::parse) {
-        Some(ZoneKey::Dungeon { .. }) => EntryPoint::Start,
+        Some(ZoneKey::Dungeon { .. } | ZoneKey::Jail) => EntryPoint::Start,
         _ => EntryPoint::Waystone,
     }
 }

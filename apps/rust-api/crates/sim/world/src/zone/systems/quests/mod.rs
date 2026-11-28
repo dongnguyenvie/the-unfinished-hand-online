@@ -413,6 +413,46 @@ pub(crate) fn now_ms(w: &ZoneWorld) -> u64 {
     }
 }
 
+/// The PvP policy content gives `(x, z)` (§15.4): a running event's area, then an area of the
+/// zone, then the zone row. `None` is no rule (the caller's default).
+pub(crate) fn pvp_policy(
+    w: &ZoneWorld,
+    x: f32,
+    z: f32,
+) -> Option<rb_sim_content::common::PvpPolicy> {
+    for r in &w.quests.runs {
+        if !r.running {
+            continue;
+        }
+        if let Some(d) = w.db.events.get(usize::from(r.event))
+            && let Some(p) = d.pvp
+            && areas::contains(w, d.area.0, x, z)
+        {
+            return Some(p);
+        }
+    }
+    for zone_area in &w.quests.areas {
+        if let Some(p) =
+            w.db.areas
+                .get(usize::from(zone_area.area))
+                .and_then(|d| d.pvp)
+            && zone_area.contains(x, z)
+        {
+            return Some(p);
+        }
+    }
+    w.quests
+        .zone
+        .and_then(|z| w.db.zones.get(z.index()))
+        .map(|d| d.pvp)
+}
+
+/// Adds `d` PK points to avatar `a` (never below 0) for the PvP system.
+#[inline]
+pub(crate) fn add_pk_points(w: &mut ZoneWorld, a: usize, d: i16) {
+    act::add_pk_points(w, a, d);
+}
+
 /// The item `r` names as the inventory counts it.
 pub(crate) fn item_count(w: &ZoneWorld, a: usize, r: ItemRef) -> u32 {
     let inv = &w.avatars.sheet[a].inventory;

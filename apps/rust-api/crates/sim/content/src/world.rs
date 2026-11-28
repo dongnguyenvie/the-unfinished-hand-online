@@ -47,6 +47,10 @@ pub struct ZoneDef {
     /// the node finds the content zone of a room by them. None: not placed yet.
     #[serde(default)]
     pub at: Option<[i8; 2]>,
+    /// The jail (mmo.md §15.6): the `jail` zone key runs this zone, a dungeon terrain where PK
+    /// points decay faster and the way out waits for the sentence. At most one zone sets it.
+    #[serde(default)]
+    pub jail: bool,
 }
 
 /// One row of `xp_scale.json` (mmo.md §13.1, the grind's tuning knob): monsters of levels
@@ -220,6 +224,8 @@ pub enum AreaShape {
     Site { kind: SiteKindId, r: f32 },
     /// The whole zone.
     Zone,
+    /// A circle around the start of a dungeon terrain (the entrance room; the jail's desk).
+    Entrance { r: f32 },
 }
 
 closed!(AreaKind {

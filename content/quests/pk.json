@@ -104,7 +104,54 @@
         ],
         "on_complete": [
           {
-            "pk_points": -20
+            "pk_points": -1
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "jail_sheet",
+    "kind": "pk",
+    "level": 1,
+    "giver": {
+      "npc": "mottram"
+    },
+    "repeat": {
+      "cooldown": 600
+    },
+    "requires": {
+      "not": {
+        "pk_points_le": 0
+      }
+    },
+    "stages": [
+      {
+        "id": "sit",
+        "objectives": [
+          {
+            "kind": "survive",
+            "count": 300,
+            "area": "lockup_desk"
+          }
+        ],
+        "next": {
+          "stage": "report"
+        }
+      },
+      {
+        "id": "report",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "mottram"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "pk_points": -1
           }
         ],
         "next": "done"
