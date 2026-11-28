@@ -118,6 +118,10 @@ pub enum DebugOpDto {
         x: i32,
         z: i32,
     },
+    /// To the centre of a named area of the zone the character is in (`content/areas.json`).
+    TeleportArea {
+        area: String,
+    },
     Zone {
         zx: i8,
         zz: i8,

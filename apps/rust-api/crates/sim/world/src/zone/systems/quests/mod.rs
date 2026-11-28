@@ -7,7 +7,7 @@
 //! Quest prose is never here: the server holds ids and the client its text bundle (§12.2).
 
 mod act;
-mod areas;
+pub(crate) mod areas;
 mod bounty;
 mod cond;
 mod dialogue;

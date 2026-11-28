@@ -27,6 +27,25 @@ The design and the numbers are in [content/variety.md](content/variety.md); thes
 - **Scattered ultimates are judged by expected damage.** Palimpsest and Call the Storm have higher upper bounds than
   Avalanche but land less on one target, so they were not lowered.
 
+## The Inkwell never rose: its spill basin was a site the terrain does not have
+
+`the_inkwell`, the larkmeadow world boss, spawns its boss `at: spill_basin`. The area was defined as a terrain site of
+kind `spill`, but the terrain generator has no such site, so the area was never placed in the zone and the spawn
+action returned without spawning: the warning toast fired every four hours and nothing came. Found by driving the
+event with the debug clock (`pnpm e2e world-boss`) and pinned by `the_inkwell_warns_twenty_minutes_ahead_and_rises_in_the_basin_at_its_window`.
+
+- **A fixed circle, not a site.** `spill_basin` is now a circle (20, -970), r 30, on open ground
+  (`the_overworld_areas_lie_in_their_zone_on_open_ground` lists it). The `spill` site kind stays in
+  `content/site_kinds.json`; nothing references it any more.
+- **The room clock was already driven (#53), the flow was not.** The warning fires only on the minute that is
+  `warn_min` before a start, so a warp that jumps over that minute shows nothing. The flow lands inside it
+  (start - 20 min + 5 s) and then warps 20 minutes into the window.
+- **`teleportArea { area }`** is a new kit op: the centre of a named area of the zone, so a flow does not hard-code
+  coordinates. `DebugEntity.archetype` lets a flow tell the event's boss (`inkwell`) from ambient monsters, which carry
+  no wire name.
+- **The duel 1-hp stall needed no new code.** The tamer PR (#49) added the `finished` flag that ends a duel when a
+  blow takes the rest of the life, fractional or not; `a_duel_ends_on_fractional_life` pins it.
+
 ## Debug kit: test the game end to end, compiled out of production
 
 What it is and how to use it is [debug-kit.md](debug-kit.md); these are the reasons.
