@@ -19,8 +19,7 @@
       [122, 62, 44]
     ],
     "start": ["strike", "cleave"],
-    "gear": ["sword", "jerkin"],
-    "bar": ["strike", "bash", "cleave"]
+    "gear": ["sword", "jerkin"]
   },
   {
     "id": "emberwright",
