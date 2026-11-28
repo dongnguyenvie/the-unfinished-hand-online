@@ -1,5 +1,42 @@
 # Decisions
 
+## MMO phase P8: persistence
+
+- **Every §4.2 migration landed in P8**, the zone and social tables too (P9 and P13 build on them): files
+  `characters_core`, `characters_economy`, `zones_instances`, `social_core`, `characters_pvp`, named for
+  `check:migrations`. The users registry lists the member-data tables; `social_sanctions` is `Purge("social")` for
+  the P13 listener.
+- **Job names are `characters.save` and `characters.save-pair`.** The spec said `character.save` and
+  `character.save_pair`; the queue allows `<lane>.<kebab-job>` only and the lane is the module. mmo.md is fixed.
+- **`items` slot key is `DEFERRABLE INITIALLY DEFERRED`** (`items_place`). A save writes all of a character's
+  items in one `INSERT … ON CONFLICT (uid)`; with an immediate key two items swapping slots fail. The arbiter is
+  the primary key, so deferring the slot key is allowed.
+- **`character_flags` is a new table** (spec §16.3 named a `characters_flagged` list but no table). A rejected save
+  rolls back to a savepoint and leaves only its flag row; the job then succeeds (running it again changes nothing).
+- **Ownership check in SQL.** The item upsert updates a stored row only when it is the character's or its realm
+  stash's, or its uid has a `trade` / `pk_loot` ledger entry and it is not bound; `RETURNING uid` shows which rows
+  were someone else's. Rows of the character and the realm stash that the save does not list are deleted. Quests are
+  upserted and never deleted by a save.
+- **Fencing is checked twice**: `lock_lease` (`FOR UPDATE`) compares epoch and seq first, then the `UPDATE … WHERE
+  lease_epoch = $epoch AND save_seq < $seq` is the guard of record. A deleted character makes its saves stale.
+- **The lease lives in `rb_mod_characters`** (`UseCases::lease`, in the caller's transaction): lock, apply the
+  handoff save when `epoch = lease_epoch AND seq > save_seq` (M18), bump the epoch, build `CharacterDto`.
+  `rb_mod_zones` (P9) calls it from `/enter` and `/transfer` and writes `mmo:char:*` and the ticket.
+- **The starter kit is a table in the module** (`domain/starter.rs`), not read from `content.bin`: a module may not
+  depend on `crates/sim`. A unit test compares it with `content/classes.json`, `item_bases.json` and `looks.json`; a
+  new creatable class needs its row. Rows: Warden, Emberwright, Strider (Cyborg is not creatable, §20). Starter items are common, ilvl 1, bound, durability 100/100 (durability
+  rules are P7). A new character stores `hp`/`resource` = `i32::MAX` (`FILL_AT_LOAD`), which the node clamps to
+  the maximum, as the reference's `1e9`.
+- **Names**: NFKC, trimmed, 3–16 letters, one space, `'` or `-` between two letters, no digits, no staff words;
+  `name_key` is the lowercase NFKC form. 8 live characters per account and realm (advisory lock per account).
+- **API uid blocks**: one `incr mmo:uidblock` block per API process, its counter in memory; a restart takes a new
+  block.
+- **Save metrics** are in-process counters and structured log events (`metric = "characters_save_stale_total"`);
+  the API side has no metrics registry yet.
+- **Left for later phases**: market and mail settlement in `apply_save` (P21; the entries are already in the
+  ledger), the `characters.save-pair` handler (P20; the DTO exists), party and guild ids in `CharacterDto` (P13),
+  seasonal realms at creation (P26).
+
 ## MMO phase P4: terrain port, collision grid and wasm chunk export
 
 - **Reference spatial hash and `mulberry32` ported into `rb_sim_rng` (`mmo.md` §5.3 updated).** The pencil world in
@@ -784,7 +821,6 @@ Numbers are in docs/performance.md ("Server").
   like the OTP request route (10 per 10 minutes).
 - **Risk:** while on, anyone can sign in as any address, including an existing member's. **Turn it off and delete
   the route, the flag and the lobby's email field before real users**; the lobby then needs the email-OTP flow.
-
 
 ## Open room (drop-in mode `open`, docs/specs/open-room.md)
 

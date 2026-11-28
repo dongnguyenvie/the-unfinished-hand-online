@@ -3510,6 +3510,7 @@ dependencies = [
  "rb_mod_admin",
  "rb_mod_appconfig",
  "rb_mod_auth",
+ "rb_mod_characters",
  "rb_mod_matchmaking",
  "rb_mod_users",
  "serde_json",
@@ -4091,6 +4092,41 @@ dependencies = [
  "chrono",
  "serde",
  "utoipa",
+]
+
+[[package]]
+name = "rb_mod_characters"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "rb_game_ticket",
+ "rb_infra_cache",
+ "rb_infra_events",
+ "rb_infra_queue",
+ "rb_kernel_core",
+ "rb_kernel_db",
+ "rb_kernel_http",
+ "rb_kernel_platform",
+ "rb_kernel_testkit",
+ "rb_mod_characters_port",
+ "rb_mod_users_port",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "unicode-normalization",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "rb_mod_characters_port"
+version = "0.0.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

@@ -1,0 +1,22 @@
+//! Character rules without IO: names, the starter kit, save validation and errors.
+
+pub mod errors;
+pub mod name;
+pub mod save;
+pub mod starter;
+
+pub use errors::CharactersError;
+pub use name::{NameError, name_key, normalize_name};
+pub use save::{SaveError, validate_save};
+pub use starter::{CLASSES, LOOKS, StarterClass, starter_items, starter_state};
+
+/// Live characters per account and realm.
+pub const MAX_PER_REALM: usize = 8;
+/// Realm of new characters until seasons open (P26).
+pub const ETERNAL_REALM: u16 = 0;
+/// `characters.data_version` this code writes.
+pub const DATA_VERSION: i16 = 1;
+/// The longest a save may be (items in bag + equipment, stash, ledger, quests).
+pub const MAX_LEDGER: usize = 4096;
+pub const MAX_QUESTS: usize = 1024;
+pub const MAX_PK_KILLS: usize = 256;

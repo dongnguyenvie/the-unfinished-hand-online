@@ -72,7 +72,8 @@ pub use members::MemberRow;
 pub use my_identities::MemberIdentity;
 pub use notifications_reads::NotificationsReadsProvider;
 pub use ports::{
-    AdminUserQuery, ConsentCheck, Consumers, DirectoryCursor, DirectoryQuery, Repository,
+    AdminUserQuery, ConsentCheck, Consumers, DirectoryCursor, DirectoryQuery, GameDataExport,
+    Repository,
 };
 pub use safety_reads::SafetyReadsProvider;
 pub use subscriptions_reads::SubscriptionsReadsProvider;

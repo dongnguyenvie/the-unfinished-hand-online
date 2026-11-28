@@ -28,8 +28,9 @@ use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, Q
 
 pub use crate::app::{
     Accounts, AdminDirectoryProvider, AdminListItem, AdminSearch, AppleGrant, AuthMembersProvider,
-    ChatsReadsProvider, ConsentCheck, Consumers, MemberMetricsProvider, NotificationsReadsProvider,
-    SafetyReadsProvider, SubscriptionsReadsProvider, SupportReadsProvider,
+    ChatsReadsProvider, ConsentCheck, Consumers, GameDataExport, MemberMetricsProvider,
+    NotificationsReadsProvider, SafetyReadsProvider, SubscriptionsReadsProvider,
+    SupportReadsProvider,
 };
 use crate::app::{Components, UseCases};
 use crate::domain::jobs::{

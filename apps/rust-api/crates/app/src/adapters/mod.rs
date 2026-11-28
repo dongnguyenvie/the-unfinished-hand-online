@@ -8,6 +8,7 @@ mod appconfig_admin;
 mod auth_appconfig;
 mod auth_users;
 mod users_auth;
+mod users_characters;
 
 pub use admin_metrics::metric_sources;
 pub use admin_users::consumers as admin_users_consumers;
@@ -15,3 +16,4 @@ pub use appconfig_admin::AppConfigAdmin;
 pub use auth_appconfig::AuthAppConfig;
 pub use auth_users::AuthUsers;
 pub use users_auth::UsersAuth;
+pub use users_characters::UsersCharacters;

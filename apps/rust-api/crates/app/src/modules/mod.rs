@@ -16,6 +16,7 @@ use crate::AppRunError;
 mod admin;
 mod appconfig;
 mod auth;
+mod characters;
 mod matchmaking;
 mod users;
 
@@ -30,6 +31,7 @@ pub fn build(deps: &Deps) -> Result<Vec<Box<dyn Module>>, AppRunError> {
         auth::module(deps)?,
         admin::module(deps)?,
         matchmaking::module(deps),
+        characters::module(deps),
     ])
 }
 

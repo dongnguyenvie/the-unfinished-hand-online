@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **design only, no code yet**. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain) and P8 (persistence) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -79,7 +79,7 @@ Each is also in `docs/decisions.md` ("MMO-lite spec").
  browser ──HTTPS──► bins/api  (auth, users, characters, zones, social, matchmaking)  ──► Postgres
     │                  │  writes mmo:char:*, game:match:*        reads game:zone:*, game:srv:*
     │                  ▼                                                     ▲
-    │              Redis (cache + pubsub + queue) ◄───── jobs: character.save, chat.log, pk.log ─── bins/worker ──► Postgres
+    │              Redis (cache + pubsub + queue) ◄───── jobs: characters.save, chat.log, pk.log ─── bins/worker ──► Postgres
     │                  ▲   ▲ pubsub mmo:party:* mmo:guild:* mmo:whisper:* mmo:kick:*
     │                  │   │
     └──WS binary──► bins/game (one or more nodes)
@@ -211,7 +211,8 @@ CREATE TABLE items (
   bound boolean NOT NULL DEFAULT false,   -- soulbound: never drops on PK death, never trades or lists
   source smallint NOT NULL,               -- 0 drop, 1 vendor, 2 quest, 3 starter, 4 pk-loot, 5 trade, 6 gm, 7 craft, 8 market
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (owner_kind, owner_id, realm, place, slot)
+  -- checked at commit, so one save can swap two items' slots
+  CONSTRAINT items_place UNIQUE (owner_kind, owner_id, realm, place, slot) DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE TABLE character_quests (
@@ -236,7 +237,17 @@ CREATE TABLE character_ledger (
   at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX character_ledger_char ON character_ledger (character_id, at);
+
+-- Saves refused for review (§16.3): a uid owned by someone else without a trade or PK-loot entry, or a
+-- save that breaks the item rules. The admin list of flagged characters (P31).
+CREATE TABLE character_flags (
+  id bigserial PRIMARY KEY, character_id uuid NOT NULL, epoch bigint NOT NULL, seq bigint NOT NULL,
+  reason text NOT NULL, detail jsonb NOT NULL, reviewed_at timestamptz, at timestamptz NOT NULL DEFAULT now()
+);
 ```
+
+Migration files follow `check:migrations` (`<ts>_<module>_<what>.sql`): `characters_core`, `characters_economy`,
+`zones_instances`, `social_core`, `characters_pvp`, all added in P8.
 
 ```sql
 -- <ts>_economy.sql  (rb_mod_characters: mail, market, seasons, ladders; §13.7, §14.5, §14.6)
@@ -375,7 +386,7 @@ the side runtime and sends it with `ShardCtl::Join`. A missing record → `Rejec
 
 ```
 ZoneWorld (shard)  ──SavePipe (pool of 256 Box<AvatarRecord>, bounded(256) full ⇄ bounded(256) empty)──►  side runtime
-side: AvatarRecord → CharacterSaveDto (string ids, ledger) → rb_infra_queue job "character.save" (JSON, Redis driver)
+side: AvatarRecord → CharacterSaveDto (string ids, ledger) → rb_infra_queue job "characters.save" (JSON, Redis driver)
       + for handoff/leave: also cache set mmo:hand:<id> (TTL 120 s) BEFORE the client is told to move (§7)
 bins/worker: rb_mod_characters::app::apply_save (also called by the API for handoffs, M18) → one transaction:
       UPDATE characters SET … , save_seq = $seq WHERE id = $id AND lease_epoch = $epoch AND save_seq < $seq
@@ -383,7 +394,8 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
       else upsert items of this owner (delete rows of this owner not in the save, insert/update the rest),
            upsert character_quests, append ledger rows, insert pk_kills,
            settle the ledger's side effects in order (§13.7): market_list, market_cancel, market_buy, mail_claim
-      unique violation on items.uid owned by someone else → reject the whole save, flag for review (§16.3)
+      a uid owned by someone else (or bound) without a trade or PK-loot entry → reject the whole save,
+      `character_flags` row (§16.3); a save that fails the shape checks (slots, ranges, duplicate uids) too
 ```
 
 - `seq` increases per save within an epoch; the queue may reorder, the `save_seq < $seq` guard keeps the newest.
@@ -391,7 +403,7 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   Postgres; batched items upsert (`UNNEST`) keeps it to ~6 statements per save.
 - The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
   counts `zone_save_deferred_total`; a defer of more than 5 s is a warn.
-- **Trade commit** (two characters in one zone, §16.2) is one job `character.save_pair` with both saves, written in
+- **Trade commit** (two characters in one zone, §16.2) is one job `characters.save-pair` with both saves, written in
   one transaction, so an item can never be in both or neither.
 - **Market and mail** need no extra job: their ledger entries ride the save (M17) and are settled by `apply_save`.
   Each entry is idempotent by id (listing id, hold id, mail id), so a save applied by the API at a handoff and
@@ -517,7 +529,7 @@ kills, chat) → interest + encode in `publish`.
 - `rb_game_shard`: `RoomSlot` enum (M1); `ShardCtl::{AdoptZone, JoinZone, Social}`; the `SavePipe` pool next to the
   metrics pipe; per-room cost metric so the host can see a hot zone (`game_room_step_us{kind}` summary, label is the
   kind, never the room).
-- `rb_game_host`: ports `CharacterSource` (load `AvatarRecord`), `SaveSink` (`character.save`, `character.save_pair`,
+- `rb_game_host`: ports `CharacterSource` (load `AvatarRecord`), `SaveSink` (`characters.save`, `characters.save-pair`,
   `zone.save` jobs), `HandoffStore` (`mmo:hand:*`, `mmo:transfer:*`), `SocialBus` (pubsub, M11), `Presence`
   (`mmo:online:*` refresh); the router keys zone rooms by instance id like matches.
 - `rb_game_app`: adapters for those ports, the zone mode rows, `ContentDb` loaded once at start
@@ -557,7 +569,7 @@ client          zone A node (room + side)                 API (rb_mod_zones)    
   │                 room: final save (reason=handoff, seq n) through SavePipe
   │                 side: SET mmo:hand:<char> {epoch e, seq n, CharacterSaveDto}   ┐ both before the client
   │                       SET mmo:transfer:<token> {char, from, target, entry, party} ┘ hears of the transfer
-  │                       enqueue character.save (e, n)
+  │                       enqueue characters.save (e, n)
   │ ◄─ ZoneTransfer{token, target name, hint} (then room retires the session)
   │ ── POST /v1/mmo/transfer {token} ───────────────────────►  read token (single use: delete), check member owns char
   │                                                           enter() steps 3–5: apply handoff save (e, n), epoch e+1
@@ -1083,7 +1095,7 @@ Every op writes ledger entries (gold out, item changed) and is a priority save w
 
 ### 13.7 Trading, marketplace and mail
 
-- **Direct trade** in one zone room (§16.2, `character.save_pair`).
+- **Direct trade** in one zone room (§16.2, `characters.save-pair`).
 - **Marketplace** (per realm, all zones): list and buy only at a market clerk in a town; browse anywhere through
   REST (`GET /v1/mmo/market?slot=&rarity=&ilvlMin=&affix=&class=&sort=` on `market_listings`, read-only, cached 5 s).
   - **List**: the sim checks the item (not bound, in the bag), takes the listing fee (2 % of the price, minimum 10
@@ -1315,7 +1327,7 @@ overflow forces a save).
   mail (§13.7: market, season merge, GM). The API never edits a live character (it would race the sim); it refuses
   writes while `mmo:online:<id>` is live and sends mail instead.
 - **Trade** (phase P20): both avatars in one zone room, both within 6 units; offer → lock → confirm (both) →
-  commit inside one tick → `character.save_pair` (§4.4). Bound items cannot be offered.
+  commit inside one tick → `characters.save-pair` (§4.4). Bound items cannot be offered.
 - Sinks and the weekly sink target: §13.8.
 
 ### 16.3 Server authority and validation
@@ -1328,7 +1340,7 @@ overflow forces a save).
   (§15). A failed check answers `ActionResult{reason}` and counts `zone_action_rejected_total{reason}`.
 - Content and rules versions must match (`Hello` fingerprint).
 - Duplicate protection: item uids are unique in Postgres; a save that would put an existing uid under another owner
-  without a trade or PK-loot ledger entry is rejected and the character is flagged (`characters_flagged` admin list).
+  without a trade or PK-loot ledger entry is rejected and the character is flagged (a `character_flags` row, the admin list of P31).
 - Input floods: the reader task's rate limiter (exists) plus per-action buckets.
 
 ### 16.4 Detection (offline)
@@ -1372,7 +1384,7 @@ compose files, and `docs/deploy.md`.
 `characters_save_stale_total` (worker), `characters_save_rejected_total{reason}`, `zone_transfer_ms` (API: token to
 ticket), `zone_action_rejected_total{reason}`, `zone_pk_kills_total{lawful}`, `chat_messages_total{channel}`,
 `chat_dropped_total`, `market_listings_open`, `market_settle_total{result}`, `mail_unclaimed`, `economy_gold_net`
-(worker, per realm), `rift_runs_total{success}`, queue age of `character.save`. No room or character labels.
+(worker, per realm), `rift_runs_total{success}`, queue age of `characters.save`. No room or character labels.
 
 ### 18.3 Third-party notices
 

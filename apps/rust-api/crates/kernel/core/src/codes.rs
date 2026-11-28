@@ -132,3 +132,15 @@ pub const UNKNOWN_MODE: &str = "UNKNOWN_MODE";
 pub const NOT_QUEUED: &str = "NOT_QUEUED";
 /// `MATCH_NOT_LIVE`.
 pub const MATCH_NOT_LIVE: &str = "MATCH_NOT_LIVE";
+
+// ---- Characters (docs/specs/mmo.md §4).
+/// `INVALID_CHARACTER_NAME`.
+pub const INVALID_CHARACTER_NAME: &str = "INVALID_CHARACTER_NAME";
+/// `NAME_TAKEN`.
+pub const NAME_TAKEN: &str = "NAME_TAKEN";
+/// `UNKNOWN_CLASS`.
+pub const UNKNOWN_CLASS: &str = "UNKNOWN_CLASS";
+/// `CHARACTER_LIMIT`.
+pub const CHARACTER_LIMIT: &str = "CHARACTER_LIMIT";
+/// `CHARACTER_ONLINE`.
+pub const CHARACTER_ONLINE: &str = "CHARACTER_ONLINE";
