@@ -300,8 +300,13 @@ export class Economy {
   toggle(panel: Panel): void {
     if (this.panel.value === panel) this.close();
     else {
+      // At a sage, the sheet and the skill tree both offer its refunds.
+      const sage = this.sage.value && (panel === 'character' || panel === 'skills') ? this.npc.value : -1;
       this.close();
-      this.sage.value = false;
+      if (sage >= 0) {
+        this.npc.value = sage;
+        this.sage.value = true;
+      }
       this.picked.value = -1;
       this.panel.value = panel;
     }
@@ -312,6 +317,7 @@ export class Economy {
     this.panel.value = '';
     this.npc.value = -1;
     this.role.value = -1;
+    this.sage.value = false;
   }
 
   /** A click on NPC `slot`. Opens the panel its role asks for; true when it did. */
