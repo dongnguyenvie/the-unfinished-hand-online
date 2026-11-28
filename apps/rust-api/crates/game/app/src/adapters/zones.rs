@@ -8,10 +8,10 @@ use std::time::Duration;
 use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink, UidBlocks};
 use rb_game_ticket::mmo::{
     ARENA_RESULT_JOB, ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto,
-    CharacterSavePairDto, FLAG_JOB, SAVE_JOB, SAVE_PAIR_JOB, TerritoryDto, TransferDto,
-    UID_BLOCK_KEY, UID_BLOCK_MAX, WAR_SCORE_JOB, WarScoreDto, ZONE_STATE_JOB, ZoneStateDto,
-    char_key, hand_key, online_account_key, online_key, territory_key, transfer_key,
-    zone_state_key,
+    CharacterSavePairDto, FLAG_JOB, RIFT_RESULT_JOB, RiftResultDto, SAVE_JOB, SAVE_PAIR_JOB,
+    TerritoryDto, TransferDto, UID_BLOCK_KEY, UID_BLOCK_MAX, WAR_SCORE_JOB, WarScoreDto,
+    ZONE_STATE_JOB, ZoneStateDto, char_key, hand_key, online_account_key, online_key,
+    territory_key, transfer_key, zone_state_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};
@@ -230,6 +230,15 @@ impl SaveSink for QueueSaves {
                 result,
                 EnqueueOptions::new().dedupe_id(id),
             )
+            .await
+            .map(|_| ())
+            .map_err(down)
+    }
+
+    async fn save_rift_result(&self, result: &RiftResultDto) -> Result<(), PortError> {
+        let id = format!("{RIFT_RESULT_JOB}:{}", result.instance);
+        self.0
+            .enqueue_json(RIFT_RESULT_JOB, result, EnqueueOptions::new().dedupe_id(id))
             .await
             .map(|_| ())
             .map_err(down)

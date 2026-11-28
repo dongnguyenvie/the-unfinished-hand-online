@@ -8,6 +8,10 @@ use super::biomes::BiomeId;
 use super::props::PropId;
 
 pub const MAX_SITE_STRUCTURES: usize = 20;
+/// Where a town's tier statue (west) and rift obelisk (east) stand, from its centre: inside the
+/// plaza, off the road axes, clear of the townsfolk, lamps, stalls and well.
+const ENDGAME_PROP_DX: f32 = 10.5;
+const ENDGAME_PROP_DZ: f32 = 3.2;
 pub const MAX_SITE_NPCS: usize = 4;
 
 #[repr(u8)]
@@ -366,6 +370,26 @@ fn town_layout(x: f32, z: f32, seed_off: f32) -> ([StructureSpec; MAX_SITE_STRUC
             pal: 0,
         },
     );
+    // The endgame props (mmo.md §14.2, §14.3): the world tier statue and the rift obelisk.
+    for (prop, dx) in [
+        (PropId::TierStatue, -ENDGAME_PROP_DX),
+        (PropId::RiftObelisk, ENDGAME_PROP_DX),
+    ] {
+        let (px, pz) = (x + dx, z + ENDGAME_PROP_DZ);
+        push_struct(
+            &mut structures,
+            &mut n,
+            StructureSpec {
+                prop,
+                x: px,
+                z: pz,
+                rot: face_toward(px, pz, x, z),
+                scale: 1.0,
+                seed: None,
+                pal: 0,
+            },
+        );
+    }
     (structures, n)
 }
 

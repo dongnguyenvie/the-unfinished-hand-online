@@ -338,6 +338,8 @@ pub struct QuestLog {
     pub world_tier: u8,
     /// The highest world tier the character ever unlocked (0: only tier I so far).
     pub tier_unlocked: u8,
+    /// The level of the character's keystone (§14.3); 0 until it cleared a rift.
+    pub keystone: u8,
     pub keys: KeyRing,
     pub boss_claims: [BossClaim; BOSS_CLAIMS],
     /// Bounties turned in (the board's rotation, §12.6).
@@ -375,6 +377,7 @@ impl QuestLog {
             realm: 0,
             world_tier: 0,
             tier_unlocked: 0,
+            keystone: 0,
             keys: KeyRing::EMPTY,
             boss_claims: [BossClaim::EMPTY; BOSS_CLAIMS],
             bounties_done: 0,

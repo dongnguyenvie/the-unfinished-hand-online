@@ -1,6 +1,13 @@
 // The Brushwild pen-and-pencil renderer: a raymarched paper world with hatched figures and ink outlines, ported
 // from procedural-rpg (MIT, THIRD_PARTY_NOTICES.md). docs/specs/look-port.md maps the reference files to these.
-export { PencilView, type Biome, type PencilViewOptions, type ScreenPoint, type Site } from './pencil-view';
+export {
+  PencilView,
+  type Biome,
+  type Landmark,
+  type PencilViewOptions,
+  type ScreenPoint,
+  type Site,
+} from './pencil-view';
 export { PencilFx, FX_COLORS, type FxOpts, type FxType, type Particle } from './pencil-fx';
 export { createEnv, hourName, updateEnv, type PencilEnv } from './pencil-env';
 export {

@@ -119,7 +119,9 @@ fn hearthmere_matches_the_pencil_demo_start() {
     assert_eq!(site.display_name(), "Hearthmere");
     assert_eq!((site.x, site.z, site.h, site.safe), (0.0, 0.0, 3.0, 30.0));
     assert!(site.town && site.waystone);
-    assert_eq!(site.structures().len(), 17);
+    assert_eq!(site.structures().len(), 19);
+    assert_eq!(site.structures()[17].prop, PropId::TierStatue);
+    assert_eq!(site.structures()[18].prop, PropId::RiftObelisk);
     assert_eq!(site.structures()[0].prop, PropId::Waystone);
     assert_eq!(site.npcs().len(), 4);
     assert_eq!(site.npc_name(&site.npcs()[0]), "Odette");

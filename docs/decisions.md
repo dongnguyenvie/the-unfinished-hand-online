@@ -1,5 +1,36 @@
 # Decisions
 
+## MMO phase P25: rifts, keystones, ladders, capstone quests
+
+What was built and what is left is [mmo.md §14.8](specs/mmo.md); these are the reasons.
+
+- **A rift is a dungeon with one more setting.** It stays `ZoneKind::Dungeon` with `ZoneConfig.rift`, so terrain,
+  exits and loot need no new zone kind. The system runs in the fixed tick order and allocates nothing.
+- **Placement uses one fixed tier for rifts.** Instances are filed per tier, and party members can play different
+  tiers. Filing every rift under tier 3 keeps the party in one instance; P24 dungeons and lairs still split such a
+  party.
+- **The keystone drops when the rift opens.** Lowering it only on failure would let a player keep the level by
+  leaving, disconnecting or crashing the run. Opening takes one level and only a clear in time gives it back and more.
+- **The keystone is one number in the quest log's journey.** It is saved by the path that already saves the character,
+  so it needs no new column, job or fence.
+- **Solo means nobody else ever entered.** Counting who is present at the end would let a helper fill the bar and
+  leave before the guardian dies. Only members present at the clear get a ladder row.
+- **Normal and late runs do not rank,** and a room that closes on an unfinished run still reports it, so `rift_runs`
+  counts failures.
+- **Four boards on one route.** Arena ratings and the house cup already live in their own tables (P28): the cup has
+  its own route (`/v1/mmo/houses/cup`) and ratings have no REST read yet. Copying either into `ladder_entries` is left
+  for later. The realm is a query parameter because boards are per realm and a viewer may look at another realm's.
+- **Rift gold is a faucet** in the economy rollup, as other rewards are.
+- **The capstone is two quests, not the whole story.** `m6_09_not_him` and `m8_02_the_gutter` are authored so tiers
+  II to IV open in play. The Gutter also sets `chapter_4`, because the story's order puts it there and nothing else
+  sets it. The 70–99 chapter's done flag moved to `dog_ears_done`: it shared `chapter_5` with the capstone, which
+  would have finished that chapter before it began.
+- **The statue and the obelisk are real props,** with the same type ids and sizes in the Rust terrain and the pencil
+  renderer, so what blocks the way is what is drawn. They live in `pencil/endgame-props.js`; the vendored `sites.js`
+  only imports and places them.
+- **Content format 12, zone wire …0008, quest code 25.** `ZONE_RULES_VERSION` stays: avatar prediction did not
+  change.
+
 ## Broken tests on main, and zone saves under a full effect queue
 
 - **The shard holds a refused save instead of rebuilding it.** `ZoneRoom::write_save` clears the once-only rows, and

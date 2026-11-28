@@ -75,6 +75,9 @@ export interface Site {
   town?: boolean;
   npcs: { id: string; name: string; role: string; x: number; z: number }[];
 }
+/** The props of a site a player can click (mmo.md §14.2, §14.3; endgame-props.js). */
+export type Landmark = 'tier_statue' | 'rift_obelisk';
+
 export interface Biome {
   id: string;
   name: string;
@@ -288,6 +291,28 @@ export class PencilView {
       }
     }
     return best;
+  }
+
+  /** The landmark of the site around the player under a screen point, or null. Input-rate. */
+  pickLandmark(sx: number, sy: number, px: number, pz: number): Landmark | null {
+    const site = this.world.sites.near(px, pz) as { structures?: { id: string; x: number; z: number }[] } | null;
+    if (!site?.structures) return null;
+    const ray = this.camera.ray(sx * 2 - 1, 1 - sy * 2);
+    const o = ray.origin as V3;
+    const d = ray.dir as V3;
+    for (const s of site.structures) {
+      if (s.id !== 'tier_statue' && s.id !== 'rift_obelisk') continue;
+      const base = this.world.surface(s.x, s.z) as number;
+      for (let lift = 0.7; lift < 3.5; lift += 0.9) {
+        const ox = s.x - o[0];
+        const oy = base + lift - o[1];
+        const oz = s.z - o[2];
+        const t = ox * d[0] + oy * d[1] + oz * d[2];
+        if (t < 0) continue;
+        if (Math.hypot(d[0] * t - ox, d[1] * t - oy, d[2] * t - oz) < 0.8) return s.id;
+      }
+    }
+    return null;
   }
 
   private batch(id: string): Batch {

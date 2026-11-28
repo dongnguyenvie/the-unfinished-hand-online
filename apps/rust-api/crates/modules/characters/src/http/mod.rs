@@ -11,6 +11,7 @@ mod character_mail;
 mod character_name_availability;
 mod create_character;
 mod delete_character;
+mod ladder;
 mod list_characters;
 mod market;
 mod schemas;
@@ -37,6 +38,7 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         ))
         .routes(routes!(character_mail::character_mail))
         .routes(routes!(market::market))
+        .routes(routes!(ladder::ladder))
         .routes(routes!(admin_flagged_characters::admin_flagged_characters))
         .routes(routes!(admin_character_flags::admin_character_flags))
         .routes(routes!(

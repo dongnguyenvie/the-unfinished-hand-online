@@ -68,7 +68,8 @@ export interface GearItem {
   repair: number;
 }
 
-export type Panel = '' | 'bag' | 'character' | 'shop' | 'market';
+/** The one sheet open over the zone; the last three are the endgame's (endgame-ui.tsx). */
+export type Panel = '' | 'bag' | 'character' | 'shop' | 'market' | 'tier' | 'rift' | 'ladder';
 export type ShopTab = 'buy' | 'sell' | 'craft';
 export type MarketTab = 'browse' | 'sell' | 'mine' | 'mail';
 

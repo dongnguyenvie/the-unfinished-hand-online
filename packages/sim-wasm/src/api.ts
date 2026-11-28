@@ -16,9 +16,9 @@ export type DungeonThemeName = 'crypt' | 'cave';
 /** Words per `ZoneSim.zone_events_ptr` entry: `[kind | flags << 8, actor | other << 16, x (f32),
  * z (f32), a (f32), b (f32), value, tick]`. */
 export const ZONE_EVENT_WORDS = 8;
-/** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, then
- *  the PK state (see `ZONE_OWNER.PK_*`). */
-export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7;
+/** Words of `zone_owner_ptr`: 16 vitals (see `ZONE_OWNER`), `(skill, ready tick)` per bar slot, the
+ *  PK state (see `ZONE_OWNER.PK_*`), then the endgame state (`ZONE_OWNER.TIERS`, `RIFT*`). */
+export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3;
 /** `zone_gear_items_ptr`: `GEAR_SLOTS` item blocks of `GEAR_ITEM_BYTES` (slots: bag 0..33, worn
  *  33..43, buy-back 43..55, open stock 64..80). */
 export const GEAR_SLOTS = 80;
@@ -61,6 +61,13 @@ export const ZONE_OWNER = {
   /** `other duellist's wire id | phase << 16` (phase 0 none, 1 invited them, 2 countdown, 3 fight). */
   PK_DUEL: 33,
   PK_DUEL_END: 34,
+  /** `world tier | highest open tier << 8 | keystone level << 16`. */
+  TIERS: 35,
+  /** `rift level | rift state << 8 | rift percent << 16`; level 255: not a rift. State: 1 waiting,
+   *  2 running, 3 guardian, 4 cleared in time, 5 cleared late. */
+  RIFT: 36,
+  /** The tick the rift's time limit ends on, or (once cleared) the tick the rift closes on. */
+  RIFT_END_TICK: 37,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, then
  * the UTF-8 name (24 bytes). */
@@ -218,6 +225,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_progress(op: number, a: number, b: number): number;
   /** Waystone travel (P12) to zone `ow:<zx>:<zz>`; answered by a transfer or a `TransferRefused` event. */
   zone_travel(zx: number, zz: number): number;
+  /** Endgame step (P24, P25); see `ZoneSim::zone_endgame`. */
+  zone_endgame(op: number, a: number): number;
 }
 
 /** Typed wrapper over `ZoneChunksHandle` that copies wasm buffers into caller-owned `ZoneChunkOut`. */

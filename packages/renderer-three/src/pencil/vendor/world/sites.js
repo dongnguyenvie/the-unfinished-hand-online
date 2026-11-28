@@ -1,6 +1,8 @@
 // Vendored from procedural-rpg src/world/sites.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { WORLD } from '../config.js';
 import { hash01 } from '../core/rng.js';
+// brushwild-online: registers the tier statue and rift obelisk used by townLayout.
+import '../../endgame-props.js';
 
 const L = WORLD.ROAD_L;
 const kinds = new Map();
@@ -85,6 +87,9 @@ function townLayout(x, z, seedOff) {
   structures.push({ id: 'stall', x: x - 9.5, z: z - 4.5, rot: faceToward(x - 9.5, z - 4.5, x, z), seed: (0.8 + seedOff) % 1 });
   structures.push({ id: 'well', x: x - 6.5, z: z + 8.5, rot: 0.4 });
   structures.push({ id: 'chest', x, z: z - 12.5, rot: 0 });
+  // brushwild-online: the endgame props (../../endgame-props.ts), as in the Rust terrain's sites.rs.
+  structures.push({ id: 'tier_statue', x: x - 10.5, z: z + 3.2, rot: faceToward(x - 10.5, z + 3.2, x, z) });
+  structures.push({ id: 'rift_obelisk', x: x + 10.5, z: z + 3.2, rot: faceToward(x + 10.5, z + 3.2, x, z) });
   return structures;
 }
 const townsfolk = (x, z, names) => [

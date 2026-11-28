@@ -1,7 +1,8 @@
 // Ported from Brushwild (MIT) src/world/props.js — see THIRD_PARTY_NOTICES.md
 
-/// Prop ids in the exact registration order of `src/world/props.js` (`1..=32` matches `pr.type`
-/// in the pencil terrain raymarch shader).
+/// Prop ids in the exact registration order of the pencil renderer (`1..=34` matches `pr.type` in
+/// its terrain raymarch shader): `vendor/world/props.js` registers `1..=32`, then
+/// `pencil/endgame-props.ts` the two endgame props of P25.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PropId {
@@ -37,9 +38,11 @@ pub enum PropId {
     Signpost = 30,
     Delve = 31,
     Torch = 32,
+    TierStatue = 33,
+    RiftObelisk = 34,
 }
 
-pub const PROP_COUNT: usize = 32;
+pub const PROP_COUNT: usize = 34;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PropLight {
@@ -474,6 +477,34 @@ pub const PROPS: [PropDef; PROP_COUNT] = [
             color: [1.0, 0.7, 0.36],
             radius: 8.0,
             y: 2.05,
+            forward: 0.0,
+            always: true,
+        }),
+    },
+    PropDef {
+        id: PropId::TierStatue,
+        key: "tier_statue",
+        see_through: false,
+        reach: 1.0,
+        height: 3.3,
+        collide: 0.7,
+        scale: [1.0, 1.0],
+        map: [0.9, 0.78, 0.4],
+        light: None,
+    },
+    PropDef {
+        id: PropId::RiftObelisk,
+        key: "rift_obelisk",
+        see_through: false,
+        reach: 0.9,
+        height: 4.1,
+        collide: 0.6,
+        scale: [1.0, 1.0],
+        map: [0.62, 0.45, 0.95],
+        light: Some(PropLight {
+            color: [0.62, 0.42, 1.0],
+            radius: 7.0,
+            y: 3.6,
             forward: 0.0,
             always: true,
         }),

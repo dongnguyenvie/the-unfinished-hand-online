@@ -9,7 +9,7 @@ use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
 use rb_game_ticket::mmo::{
     ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto, CharacterSavePairDto,
-    TerritoryDto, TransferDto, WarScoreDto, ZoneStateDto,
+    RiftResultDto, TerritoryDto, TransferDto, WarScoreDto, ZoneStateDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{ChatChannel, KickReason, MatchId, RejectCode};
@@ -125,6 +125,10 @@ pub trait SaveSink: Send + Sync {
     }
     /// A rated arena match (`arena.result`, §15.8, P28).
     async fn save_arena_result(&self, _result: &ArenaResultDto) -> Result<(), PortError> {
+        Ok(())
+    }
+    /// A finished rift run (`rift.result`, §14.3, P25).
+    async fn save_rift_result(&self, _result: &RiftResultDto) -> Result<(), PortError> {
         Ok(())
     }
     /// An anti-cheat flag (`characters.flag`, §16.3, P31).

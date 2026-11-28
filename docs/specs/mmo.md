@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P24 (world tiers, keys, bosses, §14.7), P27 (PK), P28 (house wars, house cup, arena, §15.11), P30 (PK and social UI) and P31 (anti-cheat and ops, §16) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace), P23 (world events, §12.6c), P24 (world tiers, keys, bosses, §14.7), P25 (rifts and ladders, §14.8), P27 (PK), P28 (house wars, house cup, arena, §15.11), P30 (PK and social UI) and P31 (anti-cheat and ops, §16) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -812,6 +812,14 @@ slot) and `NO_MATERIAL` (10; `value` the material id). `quest_code` gains `KEY` 
 ring; `other` the dungeon theme, `value` the affix mask) and `BOSS_WARN` (24, zone-wide: `other` the boss row,
 `value` the minutes left). `ZONE_WIRE_FINGERPRINT` …0007. Keys are not in `OwnerState` yet (P29).
 
+**As built (P25).** `Action` gains, appended, `OpenRift{how}` (the design's `OpenRift{key}`: 0 with a rift key, 1
+with the character's keystone). `TransferRefused` gains `NO_KEYSTONE` (11). `OwnerState` gains section `ENDGAME`
+(bit 5, `OwnerEndgame`, 10 bytes): `world_tier u8 · tier_open u8 · keystone u8 · rift_level u8 (0xFF outside a rift) ·
+rift_state u8 (0 none, 1 waiting, 2 running, 3 guardian, 4 cleared, 5 cleared late) · rift_percent u8 · rift_end u32`
+(the tick the time limit ends, once cleared the tick the rift closes). `quest_code` gains `RIFT` (25, the avatar's
+own: `other` 1 in time, `value` the keystone it holds now, then the clear time in seconds). `ZONE_WIRE_FINGERPRINT`
+…0008.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1223,7 +1231,7 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   content author places them at fixed coordinates on open ground of the world seed, clear of safe sites. The spot
   system (`zone/systems/spots.rs`, part of the spawner step of §8.3) keeps `packs` packs of the spot's level range
   filled while an avatar is within 60 units; a pack's respawn time starts when it is cleared. Idle packs are removed
-  once nobody is within 82 units. `night` spots fill only after dark. The map mark is not built (P29 skipped it). Spots with fixed
+  once nobody is within 82 units. `night` spots fill only after dark. The web client's zone map marks them. Spots with fixed
   respawns are what makes the "go to the spot for your level" loop.
 - Contested spots: personal loot (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
   spot density scales with the parties in it (× 1 + 0.5 per extra party, cap × 3). Each channel has its own spots, and
@@ -1418,8 +1426,9 @@ same zone on that tier (§7). Party members must share a tier to share an instan
   dungeon generator, monster density from content, a 15-minute timer, a progress bar filled by kills (elites more),
   and a **rift guardian** boss at 100 %. Open with a **rift key** (normal rift: rewards, gems) or a **keystone**
   (rift level 1–150, monster hp and damage × 1.17^level).
-- Success in time: the next keystone level + up to 5 (by time left), gem upgrade attempts, legendary chance by
-  level; fail: half rewards, no level up. Each run writes `rift_runs` and updates the rift ladders (§14.6) through
+- A keystone goes down one level (never below 1) when it opens a rift. Success in time: the keystone becomes the
+  rift's level + up to 5 (by time left), plus gem upgrade attempts and a legendary chance by level; fail: half
+  rewards, no level up. Each run writes `rift_runs` and updates the rift ladders (§14.6) through
   the zone's `Audit`-style effect → queue job `rift.result`.
 - Rift instances are mode `rift` (§6.1), party ≤ 5, closed 60 s after the run.
 
@@ -1451,8 +1460,9 @@ Boss mechanics are data (phase list of behaviour ids with parameters) over the c
 
 Boards in `ladder_entries`: level race (first to 99 per class), rift solo per class and rift party (level, then time),
 arena per bracket (rating), house cup (sum of house points), mastery. Written by worker jobs from the save ledger
-(`level`, `mastery`), `rift.result`, the arena result sink and house points. `GET /v1/mmo/ladders/{board}?class=`
-serves the top 1 000 (cached 60 s). Ladder rewards are titles and cosmetics only.
+(`level`, `mastery`), `rift.result`, the arena result sink and house points.
+`GET /v1/mmo/ladders/{board}?realm=&class=` serves the top 1 000 of one realm (cached 60 s). Ladder rewards are titles
+and cosmetics only. What is built is in §14.8: the arena and house cup boards are not served here yet.
 
 ### 14.7 As built (P24)
 
@@ -1463,12 +1473,10 @@ The sim code is `zone/systems/endgame/`; the numbers are `content/{tiers,keys,bo
   counted from 1. The tier sets monster HP, attack, level floor, elite chance, elite affix count and XP, the rules'
   loot tier (item quality, rarity weights, greater affixes, legendary and unique weights), and on IV an extra boss
   phase. Unlocks: II flag `chapter_3`; III flag `chapter_5` (the story's capstone, the Gutter, sets it) and level 70;
-  IV the same flag and level 99. Tiers open in order. The "capstone on tier III" condition of IV is not checked. No
-  authored quest sets `chapter_3` or `chapter_5` yet, so only tier I opens in play. `chapters.json` still names
-  `chapter_5` as the done flag of the 70–99 chapter, which the story opens after the capstone: the quests that
-  author the capstone have to settle that.
-- **Statue.** `WorldTier{tier}` anywhere in a town's safe area (the statue prop and the tier panel are not built; P29 shows the saved tier read-only). It is a transfer
-  to the same zone and position; the saved `world_tier` places the character. A saved `tier_unlocked` high-water mark,
+  IV the same flag and level 99. Tiers open in order. The "capstone on tier III" condition of IV is not checked. The
+  quests that set the two flags came with P25 (§14.8).
+- **Statue.** `WorldTier{tier}` anywhere in a town's safe area (the statue prop and the tier panel came with P25). It
+  is a transfer to the same zone and position; the saved `world_tier` places the character. A saved `tier_unlocked` high-water mark,
   written when the statue is used, keeps a tier open.
 - **Keys** (III+). Each avatar that earns an elite or boss kill rolls its tier's `key_*` and `scrap_*` chances. A key
   names a dungeon **theme** (crypt or cave), not a site, has no level and 1–3 affixes, and sits in the character's
@@ -1486,8 +1494,8 @@ The sim code is `zone/systems/endgame/`; the numbers are `content/{tiers,keys,bo
   player of its level range within 40 units, up to `max_players`; it never shrinks. A player who dealt
   `contribution` of its final max HP gets loot, once per UTC day per boss (saved in `journey`); healing counts for
   nothing. Every channel's zone runs the schedule, so each gets its own boss. `warn_min` before a scheduled start the
-  zone sends `BOSS_WARN` to everyone in it. **Not built:** the warning on `mmo:world` (that topic carries chat text
-  only, so a server-wide notice needs its own message type) and any on-screen notice in the web client. A boss
+  zone sends `BOSS_WARN` to everyone in it; the web client shows it as a sign (P25). **Not built:** the warning on
+  `mmo:world` (that topic carries chat text only, so a server-wide notice needs its own message type). A boss
   spawned for one player's quest is a plain boss. Levels follow the authored monsters (Inkwell 10, Grandmother Blot
   22).
 - **Lairs.** `Summon{boss}` in town, on `tier_min` or higher, at the boss's level and with its materials (the
@@ -1499,6 +1507,48 @@ The sim code is `zone/systems/endgame/`; the numbers are `content/{tiers,keys,bo
   Pumice takes four `sealed_corner`s of any Study and no Fair Hand's Nail), the named chase uniques and dyes, the
   key affixes Bleed-Through, Fold and Ghost-Line, Damp's slow (Tide Line is a plain floor burst), and raid-boss role
   checks.
+
+### 14.8 As built (P25)
+
+The sim code is `zone/systems/rift.rs`; the numbers are `content/rifts.json`
+([format](../../content/README.md#endgame)). Reasons are in `docs/decisions.md`.
+
+- **Opening.** `OpenRift{how}` anywhere in a town's safe area, on a character whose open tiers reach III
+  (`unlock_tier`). A normal rift spends one `rift_key`; a keystone rift spends nothing and lowers the keystone by one
+  level (not below 1) at once. Ready party members within 30 units go too, five in all. The instance is
+  `rf:<zx>:<zz>:<level>:<nonce>` (`zone_instances.kind` 5, mode 11, `rift_level` set, owned by the party). Its crypt
+  or cave layout follows from the instance seed. Placement files every rift under tier 3, so one party meets in one
+  instance whatever tiers its members play; the node runs it on `rifts.json` `tier`.
+- **The run.** 3 s after the first player arrives, each hall fills with `hall_pack` monsters of the theme and the
+  15-minute clock starts. A keystone level multiplies monster HP and attack by 1.17^level. A kill adds 1 point and an
+  elite 4; the bar is full at 75 % of the points that were placed. The theme's boss then comes to the boss room.
+- **Clear and close.** The guardian's death pays every avatar in the instance: gold, two first-grade gems, up to three
+  gem upgrades and a legendary roll that grows with the level. Over the time limit: half the gold, one gem, no
+  upgrades, half the legendary chance, no keystone. In time, a normal rift gives keystone 1 and a keystone rift gives
+  its level + 1..5 (180, 300, 420 and 540 s left give 2, 3, 4 and 5), up to 150. A better keystone replaces the held
+  one; a clear never lowers it. The rift closes 60 s after the clear, or 30 minutes after the clock started, and sends
+  those still inside to the overworld waystone.
+- **Keys and keystone.** Elites and bosses on tier III or higher drop `rift_key` (2 % and 25 %). The keystone is one
+  number in the character's saved `journey`.
+- **Result.** The room keeps the characters that ever entered (at most 8) and who is there at the guardian's death.
+  It sends one `ZoneEffect::RiftResult` per instance, also when the room closes on a started run that never cleared;
+  the host queues job `rift.result` for `bins/worker`. `rb_mod_characters` records `rift_runs` (a repeated job
+  changes nothing) and, for a keystone cleared in time, one `ladder_entries` row for each member present. The run is
+  solo when only one character ever entered it, else party. A member keeps one best row per board: higher level,
+  then shorter time. Normal and late runs rank nowhere.
+- **Ladders.** `GET /v1/mmo/ladders/{board}?realm=&class=` (signed-in member) serves `level-race` (first to level 99),
+  `rift-solo`, `rift-party` and `mastery`, ordered by score, then time, then when it was set; `class` filters and
+  ranks from 1. The save job writes the level race and mastery rows. Each API process caches a page for 60 s.
+- **Capstone quests.** `m6_09_not_him` (level 40, the Overdraw) sets `chapter_3`, which opens tier II.
+  `m8_02_the_gutter` (needs `chapter_3` and level 70, the Margin) sets `chapter_4` and `chapter_5`, which open III at
+  level 70 and IV at 99. `chapters.json` now names `dog_ears_done` as the done flag of the 70–99 chapter, so
+  `chapter_5` means only the capstone. No quest sets that new flag or `chapter_2` yet.
+- **Town and web.** Each town has a tier statue and a rift obelisk (`PropId` 33 and 34, in the Rust terrain and the
+  pencil renderer). Clicking one opens its panel. The web client also has the ladder panel, the rift bar and clock,
+  and the world boss warning sign, all through `t()` in English and Vietnamese. The panels read `ENDGAME`; the client
+  repeats `unlock_tier` and the tier requirements only to word its hints, and the server decides.
+- **Not built:** `zone_instances.key_affixes` for rifts, the arena and house cup ladders on this route, ladder
+  rewards, the seasonal freeze (P26) and a `rift_runs` read API.
 
 ---
 
@@ -1877,11 +1927,11 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P22** | Economy rollup (done: §13.8): `economy_daily` job, sink metrics, the economy table in `docs/performance.md` | `bins/worker`, `crates/modules/characters`, `docs/performance.md` | P21 | sonnet / low |
 | **P23** | World events, dailies/weeklies, co-op and raid quests (done: §12.6c) | `zone/systems/quests/events.rs`, content | P12, P15 | sonnet / high |
 | **P24** | Endgame I: world tiers (statue, channels per tier, tier loot rules), dungeon keys and key affixes, boss phases as data, world bosses, boss lairs | `zone/systems/{zones,loot}.rs`, `content/{bosses,keys,tiers}.json`, `rb_mod_zones` | P19, P23 | sonnet / high |
-| **P25** | Rifts and ladders: rift instances, timer, progress, guardian, keystones, `rift.result` job, `ladder_entries`, ladder REST | `zone/systems/rift.rs`, `crates/modules/{zones,characters}`, `bins/worker` | P24 | sonnet / high |
+| **P25** | Rifts and ladders: rift instances, timer, progress, guardian, keystones, `rift.result` job, `ladder_entries`, ladder REST (done: §14.8) | `zone/systems/rift.rs`, `crates/modules/{zones,characters}`, `bins/worker` | P24 | sonnet / high |
 | **P26** | Seasons: realm checks in placement, party, trade and market; seasonal character creation; season journey; `season.merge` job; ladder freeze and rewards by mail | `crates/modules/{characters,zones,social}`, `bins/worker`, content | P21, P25 | opus / high |
 | **P27** | PK system: modes, `can_damage`, aggressor flags, PK points and decay, name colours, safe/war/pve areas, death penalties, guards, jail zone, penance quests, vendettas, duels (done) | `zone/systems/pvp.rs`, content (`zones.json` policies, jail, guards), `rb_mod_characters` (`pk_kills`, `pk_vendettas`) | P12, P15 | opus / high |
 | **P28** | House wars and territory (event, score aggregation, ownership), house cup, arena modes through matchmaking + ratings | `zone/systems/quests/events.rs`, `rb_mod_matchmaking` mode tables (all five, CLAUDE.md), `rb_mod_zones`, worker job | P13, P23, P27 | sonnet / high |
-| **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` (done, except ladders, tier statue and spot marks) | P11, P17, P19, P21, UI task | sonnet / medium |
+| **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` (done; spot marks came with the P29 follow-ups, ladders and the tier statue with P25) | P11, P17, P19, P21, UI task | sonnet / medium |
 | **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` (done) | P14, P27, UI task | sonnet / medium |
 | **P31** | Anti-cheat and ops: per-action buckets, rejection metrics, worker hourly stats and flags, admin list of flagged characters, GM commands (teleport, give by mail, mute, kick) with audit | `zone/systems/*` checks, `crates/modules/{characters,admin}`, `bins/worker` | P9, P20, P21 | sonnet / medium |
 | **T1** | Test tickets: zone sim alloc test, rules parity, quest validator fuzz, save fencing tests (stale, reorder, crash, handoff apply), market and mail settlement under crash and replay, season merge, transfer end-to-end on the local stack | tests only | P12, P15, P21, P26 | sonnet / high |

@@ -33,7 +33,7 @@ pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
     ai, arena, combat, crafting, discover, loot, mail, market, movement, progression, pvp, respawn,
-    spawner, specials, spots, stakes, status, trade, vendors, zones,
+    rift, spawner, specials, spots, stakes, status, trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -86,6 +86,8 @@ pub struct ZoneConfig {
     pub key_affixes: u16,
     /// The `bosses.json` row of a boss lair instance, or [`NONE`].
     pub lair: u16,
+    /// A rift instance (§14.3): the keystone level, 0 for a normal rift.
+    pub rift: Option<u8>,
 }
 
 impl ZoneConfig {
@@ -107,6 +109,7 @@ impl ZoneConfig {
             world_tier: 1,
             key_affixes: 0,
             lair: NONE,
+            rift: None,
         }
     }
 
@@ -749,6 +752,8 @@ pub struct ZoneWorld {
     pub(crate) arena: arena::ArenaState,
     /// World tier, keys, world bosses and lairs (P24).
     pub(crate) endgame: endgame::EndgameState,
+    /// The run of a rift instance (P25).
+    pub(crate) rift: rift::RiftState,
 }
 
 impl ZoneWorld {
@@ -872,6 +877,7 @@ impl ZoneWorld {
             pvp: pvp::PvpState::new(na),
             arena: arena::ArenaState::new(db.progression.arena, na),
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
+            rift: rift::RiftState::new(db, cfg.rift),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -1464,6 +1470,7 @@ impl ZoneWorld {
         progression::run(self);
         spawner::run(self);
         endgame::run(self);
+        rift::run(self);
         quests::run(self);
         respawn::run(self);
         self.tick += 1;
@@ -1675,6 +1682,7 @@ impl ZoneWorld {
         pvp::hash_state(&mut h, self);
         arena::hash_state(&mut h, self);
         endgame::hash_state(&mut h, self);
+        rift::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

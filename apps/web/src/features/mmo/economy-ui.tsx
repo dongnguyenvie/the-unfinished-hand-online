@@ -28,7 +28,7 @@ const blurAfterClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
   if (e.detail) e.currentTarget.blur();
 };
 
-function Btn({ children, onClick, ...rest }: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { onClick(): void }) {
+export function Btn({ children, onClick, ...rest }: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { onClick(): void }) {
   return (
     <button
       type="button"
@@ -115,7 +115,7 @@ function Cell({ item, c, on, onClick }: { item: GearItem | null; c: ContentText;
   );
 }
 
-function EPanel({ e, title, children }: { e: Economy; title: string; children: ComponentChildren }) {
+export function EPanel({ e, title, children }: { e: Economy; title: string; children: ComponentChildren }) {
   return (
     <section class="plate mmo-panel wide" role="dialog" aria-label={title}>
       <header>
@@ -586,7 +586,7 @@ function MarketPanel({ e, c }: { e: Economy; c: ContentText }) {
 
 // ---- Entry points ---------------------------------------------------------------------------------------------
 
-/** The buttons under the social bar: bag and character. */
+/** The buttons under the social bar: bag, character and ladders. */
 export function EconomyBar({ e }: { e: Economy }) {
   return (
     <section id="economy-bar" class="mmo-actions" aria-label={t('economy.bar')}>
@@ -600,6 +600,14 @@ export function EconomyBar({ e }: { e: Economy }) {
         onClick={() => e.toggle('character')}
       >
         {t('economy.character.title')}
+      </Btn>
+      <Btn
+        class="btn small"
+        id="ladder-button"
+        aria-expanded={e.panel.value === 'ladder'}
+        onClick={() => e.toggle('ladder')}
+      >
+        {t('endgame.ladder.title')}
       </Btn>
     </section>
   );

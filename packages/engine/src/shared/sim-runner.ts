@@ -267,6 +267,9 @@ export class SimRunner {
       case 'shop':
         z.zone_shop(a.npc);
         break;
+      case 'endgame':
+        z.zone_endgame(a.op, a.a);
+        break;
       case 'progress':
         z.zone_progress(a.op, a.a, a.b);
         break;

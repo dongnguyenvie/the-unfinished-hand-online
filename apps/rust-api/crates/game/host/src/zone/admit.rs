@@ -44,7 +44,8 @@ fn entry_of(here: Option<&str>, dto: &CharacterDto) -> EntryPoint {
             | ZoneKey::Event { .. }
             | ZoneKey::Jail
             | ZoneKey::Arena { .. }
-            | ZoneKey::Lair { .. },
+            | ZoneKey::Lair { .. }
+            | ZoneKey::Rift { .. },
         ) => EntryPoint::Start,
         _ => EntryPoint::Waystone,
     }

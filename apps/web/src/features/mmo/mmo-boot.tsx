@@ -25,6 +25,8 @@ import { Plates } from '../world/plates';
 import { MmoApi, type CharacterSummary } from './mmo-api';
 import { MmoAuth } from './mmo-auth';
 import { Economy } from './economy';
+import { Endgame } from './endgame';
+import { EndgameOverlays } from './endgame-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -89,9 +91,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     social.value = null;
     economy.value?.dispose();
     economy.value = null;
+    endgame.value?.dispose();
+    endgame.value = null;
   };
   /** The character's bag, gear and economy panels; it outlives zone transfers too. */
   const economy = signal<Economy | null>(null);
+  /** The world tier, rifts, ladders and boss warnings. */
+  const endgame = signal<Endgame | null>(null);
 
   const titlePlayer = makeEntity('player', 'humanoid');
   titlePlayer.x = 3.5;
@@ -169,6 +175,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       dropSocial();
       social.value = new Social(new SocialApi(api), c.id, c.name);
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name);
+      endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
     }
     if (economy.value) economy.value.worldTier.value = c.worldTier;
     const plates = new Plates(view, plateRoot, floatRoot);
@@ -179,6 +186,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       plateRoot,
       social: social.value as Social,
       economy: economy.value as Economy,
+      endgame: endgame.value as Endgame,
       content,
       ticket,
       heroName: c.name,
@@ -277,6 +285,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   function MmoShell() {
     const s = social.value;
     const eco = economy.value;
+    const end = endgame.value;
     return (
       <>
         <App
@@ -307,6 +316,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         )}
         {s && <SocialOverlays s={s} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
+        {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {hud.screen.value === 'title' && (
           <MmoTitle
             step={step.value}

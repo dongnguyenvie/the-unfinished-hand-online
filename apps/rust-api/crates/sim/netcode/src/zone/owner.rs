@@ -3,12 +3,14 @@
 //!
 //! Cooldowns and statuses are sent as the tick they end on, so they change only when something
 //! happens, not every tick. The quest log (P15) sends only the slots that changed. `PVP` (P30)
-//! is the avatar's PK state (§15), with its timers as end ticks too. Inventory comes with its
-//! phase.
+//! is the avatar's PK state (§15), with its timers as end ticks too. `ENDGAME` (P25) is the world
+//! tier, the keystone and the rift of the instance (§14). Inventory comes with its phase.
 
 use rb_sim_world::zone::ZoneWorld;
+use rb_sim_world::zone::systems::endgame;
 use rb_sim_world::zone::systems::pvp::{DuelPhase, PEACE_IDLE_S, PkMode};
 use rb_sim_world::zone::systems::quests::QUEST_SLOTS;
+use rb_sim_world::zone::systems::rift::{self, RiftPhase};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
@@ -22,7 +24,9 @@ pub mod owner_sections {
     pub const QUESTS: u8 = 1 << 3;
     /// PK mode, points, switch timers and the duel.
     pub const PVP: u8 = 1 << 4;
-    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP;
+    /// World tiers, the keystone and the rift of the instance.
+    pub const ENDGAME: u8 = 1 << 5;
+    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP | ENDGAME;
 }
 
 pub const BAR_SLOTS: usize = 6;
@@ -44,6 +48,83 @@ const PVP_BYTES: usize = 23;
 pub const NO_MODE: u8 = 0xFF;
 /// `OwnerPvp.duel_with` outside a duel.
 pub const NO_DUEL: u16 = 0xFFFF;
+/// `world_tier u8 · tier_open u8 · keystone u8 · rift level, state, percent u8 · rift end u32`.
+const ENDGAME_BYTES: usize = 10;
+/// `OwnerEndgame.rift_level` outside a rift.
+pub const NO_RIFT: u8 = 0xFF;
+
+/// `OwnerEndgame.rift_state`.
+pub mod rift_state {
+    /// Not a rift instance.
+    pub const NONE: u8 = 0;
+    /// The halls are not full yet.
+    pub const WAITING: u8 = 1;
+    /// The clock runs and kills fill the bar.
+    pub const RUNNING: u8 = 2;
+    /// The guardian is in.
+    pub const GUARDIAN: u8 = 3;
+    /// Cleared within the time limit.
+    pub const CLEARED: u8 = 4;
+    /// Cleared after the time limit.
+    pub const LATE: u8 = 5;
+}
+
+/// The avatar's endgame state (§14).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerEndgame {
+    /// The instance's world tier, 1..=4.
+    pub world_tier: u8,
+    /// The highest world tier the avatar may pick.
+    pub tier_open: u8,
+    /// The level of its keystone, 0 without one.
+    pub keystone: u8,
+    /// The keystone level of this rift instance (0 a normal rift), or [`NO_RIFT`].
+    pub rift_level: u8,
+    /// A [`rift_state`].
+    pub rift_state: u8,
+    /// The rift's progress bar, 0..=100.
+    pub rift_percent: u8,
+    /// The tick the time limit ends; once cleared, the tick the rift closes; 0 while it waits.
+    pub rift_end: u32,
+}
+
+impl Default for OwnerEndgame {
+    fn default() -> Self {
+        Self {
+            world_tier: 1,
+            tier_open: 1,
+            keystone: 0,
+            rift_level: NO_RIFT,
+            rift_state: rift_state::NONE,
+            rift_percent: 0,
+            rift_end: 0,
+        }
+    }
+}
+
+impl OwnerEndgame {
+    fn fill(w: &ZoneWorld, slot: u16) -> Self {
+        let mut e = Self {
+            world_tier: w.config().world_tier,
+            tier_open: endgame::tier_open(w, slot),
+            keystone: w.quests(slot).map_or(0, |log| log.keystone),
+            ..Self::default()
+        };
+        if let Some(r) = rift::status(w) {
+            e.rift_level = r.level;
+            e.rift_state = match r.phase {
+                RiftPhase::Waiting => rift_state::WAITING,
+                RiftPhase::Running => rift_state::RUNNING,
+                RiftPhase::Guardian => rift_state::GUARDIAN,
+                RiftPhase::Cleared if r.in_time => rift_state::CLEARED,
+                RiftPhase::Cleared => rift_state::LATE,
+            };
+            e.rift_percent = r.percent;
+            e.rift_end = u32::try_from(r.end_tick).unwrap_or(u32::MAX);
+        }
+        e
+    }
+}
 
 /// The avatar's own PK state (§15). Every `*_end` is the tick a timer ends on, 0 when it is
 /// not running.
@@ -195,6 +276,7 @@ pub struct OwnerState {
     /// send); [`OwnerState::diff_quests`] narrows it to the slots that changed.
     pub quest_send: u32,
     pub pvp: OwnerPvp,
+    pub endgame: OwnerEndgame,
 }
 
 impl Default for OwnerState {
@@ -222,6 +304,7 @@ impl Default for OwnerState {
             quests: [OwnerQuest::default(); QUEST_SLOTS],
             quest_send: 0,
             pvp: OwnerPvp::default(),
+            endgame: OwnerEndgame::default(),
         }
     }
 }
@@ -281,6 +364,7 @@ impl OwnerState {
         }
         self.status_len = n as u8;
         self.pvp = OwnerPvp::fill(w, slot, tick, dt);
+        self.endgame = OwnerEndgame::fill(w, slot);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -348,6 +432,9 @@ impl OwnerState {
         if self.pvp != old.pvp {
             m |= owner_sections::PVP;
         }
+        if self.endgame != old.endgame {
+            m |= owner_sections::ENDGAME;
+        }
         m
     }
 
@@ -369,6 +456,9 @@ impl OwnerState {
         }
         if sections & owner_sections::PVP != 0 {
             need += PVP_BYTES;
+        }
+        if sections & owner_sections::ENDGAME != 0 {
+            need += ENDGAME_BYTES;
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -439,6 +529,20 @@ impl OwnerState {
             c.u16(p.duel_with);
             c.u8(p.duel_phase);
             c.u32(p.duel_end);
+        }
+        if sections & owner_sections::ENDGAME != 0 {
+            let e = &self.endgame;
+            for v in [
+                e.world_tier,
+                e.tier_open,
+                e.keystone,
+                e.rift_level,
+                e.rift_state,
+                e.rift_percent,
+            ] {
+                c.u8(v);
+            }
+            c.u32(e.rift_end);
         }
         Ok(c.at)
     }
@@ -534,6 +638,17 @@ impl OwnerState {
                 duel_with: r.u16()?,
                 duel_phase: r.u8()?,
                 duel_end: r.u32()?,
+            };
+        }
+        if sections & owner_sections::ENDGAME != 0 {
+            s.endgame = OwnerEndgame {
+                world_tier: r.u8()?,
+                tier_open: r.u8()?,
+                keystone: r.u8()?,
+                rift_level: r.u8()?,
+                rift_state: r.u8()?,
+                rift_percent: r.u8()?,
+                rift_end: r.u32()?,
             };
         }
         if r.at != msg.len() {

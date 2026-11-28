@@ -136,6 +136,9 @@ pub mod quest_code {
     /// A world boss starts soon (`actor` NONE, `other` its event's quest): `a` its
     /// `bosses.json` row, `b` the minutes left.
     pub const BOSS_WARN: u32 = 24;
+    /// A rift's guardian died (§14.3): `other` 1 when in time, else 0; `a` the player's
+    /// keystone level now, `b` the seconds it took.
+    pub const RIFT: u32 = 25;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).
