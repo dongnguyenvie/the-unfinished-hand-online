@@ -12,7 +12,8 @@ use crate::common::{
     SlotGroup, closed,
 };
 use crate::ids::{
-    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, MaterialId, StatId, TagId,
+    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, MaterialId, SpawnGroupId, StatId,
+    TagId,
 };
 use crate::num::Params;
 
@@ -235,6 +236,36 @@ pub struct MatDrop {
     pub count: [u8; 2],
 }
 
+const fn one_f32() -> f32 {
+    1.0
+}
+
+/// A boss phase triggered once health drops to or below `hp_pct` of max health (mmo.md §8.4,
+/// §14.4).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BossPhaseDef {
+    pub hp_pct: f32,
+    #[serde(default)]
+    pub special: Option<SpecialDef>,
+    #[serde(default = "one_f32")]
+    pub speed_mul: f32,
+    #[serde(default = "one_f32")]
+    pub atk_mul: f32,
+    #[serde(default)]
+    pub summon: Option<SpawnGroupId>,
+    #[serde(default)]
+    pub summon_count: u8,
+    #[serde(default)]
+    pub hazard_r: f32,
+    #[serde(default)]
+    pub hazard_s: f32,
+    #[serde(default)]
+    pub hazard_element: Option<Element>,
+    #[serde(default)]
+    pub enrage_s: f32,
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MonsterDef {
@@ -258,6 +289,9 @@ pub struct MonsterDef {
     #[serde(default)]
     pub keep: Option<[f32; 2]>,
     pub special: SpecialDef,
+    /// Optional multi-phase boss transitions sorted descending by `hp_pct` (§8.4, §14.4).
+    #[serde(default)]
+    pub phases: Vec<BossPhaseDef>,
     pub colors: [Rgb; 3],
     pub gold: [u32; 2],
     #[serde(default)]

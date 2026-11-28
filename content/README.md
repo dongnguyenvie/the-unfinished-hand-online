@@ -191,14 +191,23 @@ the text keys, never the text.
 
 ## Repeatable content
 
-- **Events** (world events, world bosses, house wars): `{id, zone, area, schedule, duration_s, quest, requires?,
-scoring, tiers, pvp?, success_flag?, memory?}`. `schedule` is `{"every": {minutes, offset}}`, `{"daily": {at}}`,
-  `{"weekly": {day, at}}`, `{"world_hour": {from, to}}`, `{"counter": {counter, at}}` (a world counter reached `at`;
-  the start resets it) or `"trigger"` (times in minutes after 00:00 UTC). The event's quest (giver `{"event"}`) holds
-  its phases as stages, shared by everyone who joined (alive in the area while it runs); `scoring` turns `damage`,
-  `kill`, `heal`, `defend`, `capture`, `deliver`, `player_kill` or `objective` into points, a `contribute` objective
-  counts everyone's points, and at the end the best tier each member reached pays (`rank_le`: only the best n
-  scores of the run). Success sets `success_flag` (a world flag).
+- **Events** (world events, world bosses, house wars): `{id, zone, area, zones?, zone_pick?, instance?, gate_s?, schedule, duration_s, quest, requires?,
+scoring, tiers, pvp?, success_flag?, memory?}`. `zones` adds extra `{zone, area}` places (run at once when `zone_pick`
+  is `"all"`, or rotating hourly when `"by_hour"`). `instance: {theme, max_players}` runs the event inside dedicated
+  `ev:<zx>:<zz>:…` event instances, with `gate_s` opening the entry gate before start. `schedule` is
+  `{"every": {minutes, offset}}`, `{"daily": {at}}`, `{"weekly": {day, at}}`, `{"world_hour": {from, to}}`,
+  `{"counter": {counter, at}}` (a world counter reached `at`; the start resets it) or `"trigger"` (times in minutes
+  after 00:00 UTC). The event's quest (giver `{"event"}`) holds its phases as stages, shared by everyone who joined
+  (alive in the area while it runs); `scoring` turns `damage`, `kill`, `heal`, `defend`, `capture`, `deliver`,
+  `player_kill` or `objective` into points, a `contribute` objective counts everyone's points, and at the end the best
+  tier each member reached pays (`rank_le`: only the best n scores of the run; `time_left_mul`: scales rewards by
+  `1 + time_left_mul · remaining_fraction` on early completion). Success sets `success_flag` (a world flag).
+  An instanced event needs an `every`, `daily` or `weekly` schedule, `gate_s` 1..=1800, `max_players` 1..=20, no
+  extra `zones` and no `success_flag`; give its quest's areas a `site` or `"zone"` shape (circles are overworld
+  coordinates). `heal` scores nothing yet. At most 64 world flags and 16 world counters.
+- **Boss phases** (`monsters` `phases?`): up to 4 phases descending by `hp_pct`, each `{hp_pct, special?, speed_mul?,
+atk_mul?, summon?, summon_count?, hazard_r?, hazard_s?, hazard_element?, enrage_s?}`. When absent, bosses use the
+  default half-health enrage and summon.
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
   and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.

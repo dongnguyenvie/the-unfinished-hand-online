@@ -30,6 +30,35 @@ choice. Where the engine or the world cannot yet do what the story says:
 - **Not yet ported:** Under steps 3 and later. Side quests have only the lines their beats need. The client must fill
   the `{player_name}`, `{under_name}` and `{under_trade}` slots.
 - **Engine fix:** `place_npcs` no longer places an NPC that belongs to a spawn group, which would stand it twice.
+## MMO phase P23: world events, event instances, boss phases, saved world state
+
+- **The gate is the only thing an instanced event has in the overworld.** The instance's key carries the scheduled
+  minute, so every gate of that run leads to the same rooms and a room knows when to start without a message. The
+  room builds its world before the clock is set, so the run starts from the scheduler, never at load.
+- **Tickets are taken on joining the run,** not at the gate: a failed transfer costs nothing. A member who leaves a
+  running instance has no ticket left and cannot rejoin.
+- **Instances have no owner.** Solo and party entrants share channels up to `max_players`; nothing keeps a party
+  together when a channel fills. `zone_instances.kind` 7 (6 is the boss lair of §14.4).
+- **One writer for zone state: channel 1, tier 1.** Several channels writing one row would overwrite each other.
+  A world flag or counter changed in another channel or tier lives until that room closes. Placing the owner bumps
+  the epoch from the database row; a save still queued for the previous owner is then refused (the window is the
+  queue's lag after an empty room closes).
+- **World state is a `u64` and 16 counters.** `ZoneEffect` sits inline in the room's effect queue, so a 4 096-bit
+  flag set and 64 counters grew every `ZoneRoom` from 182 KB to 535 KB and overflowed the test threads' stacks.
+- **Odette's Clock is per zone, not per server** (E3 asks for a server counter): `open_spill` and `spill_night` run
+  in Larkmeadow and share its counter. A Spill Square kill cannot drain it, because an instance saves no zone state.
+- **`heal` scores nothing.** The sim has no heal on another player; crediting self-heals would score potions.
+- **The Rub-Out fights through the instance.** P27 calls every dungeon `pve`; the instance of an `arena` event
+  reports `arena` while its run is on, so P27's rules apply (party members spared, no points, no penalties). P27's
+  event-area policy now reads the run's own area, so it holds in every place of a multi-zone event.
+- **Content format 9.** P23 and P27 each took 8 for a different shape.
+- **P27 owns the NPC id `mottram`** (the jail desk), so Hearthmere's Register keeper is `clerk_mottram`.
+- **Errands are plain `chain` quests.** A quest with a `bounty` template is only taken from the board, so the
+  errand clerk cannot hand one out (G2 still open). Clerk Mottram gives one set of event tickets a day.
+- **Left open:** the ticketed xp limit (E10: the daily ticket supply bounds it for now), a time-left bonus for
+  materials, world boss hp by crowd and contribution as a share of hp (P24), the Rub-Out's shrinking floor and
+  Wipers' healing chalk, house sides (P28), North Light, attendance and caskets that open (G5–G7). The gate has no on-screen notice:
+  walking into the area during the window with a ticket moves the character.
 
 ## MMO phase P27: PK system
 

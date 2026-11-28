@@ -1,0 +1,90 @@
+[
+  {
+    "id": "clerk_mottram",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "clerk_mottram"
+        },
+        "text": "dlg.clerk_mottram.hello",
+        "choices": [
+          {
+            "text": "dlg.clerk_mottram.ask_week",
+            "show_if": {
+              "quest_state": {
+                "quest": "mottram_week",
+                "state": "not_started"
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "mottram_week"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.clerk_mottram.take_kit",
+            "show_if": {
+              "counter_lt": {
+                "counter": "mottram_kit_today",
+                "n": 1
+              }
+            },
+            "actions": [
+              {
+                "counter_add": {
+                  "counter": "mottram_kit_today",
+                  "n": 1
+                }
+              },
+              {
+                "give_item": {
+                  "item": {
+                    "material": "gallery_pass_i"
+                  },
+                  "count": 1
+                }
+              },
+              {
+                "give_item": {
+                  "item": {
+                    "material": "square_ticket_i"
+                  },
+                  "count": 1
+                }
+              },
+              {
+                "give_item": {
+                  "item": {
+                    "material": "eraser_stub"
+                  },
+                  "count": 1
+                }
+              },
+              {
+                "give_item": {
+                  "item": {
+                    "material": "sitting_slip"
+                  },
+                  "count": 1
+                }
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

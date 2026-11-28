@@ -1,21 +1,24 @@
 use rb_sim_netcode::MatchId;
 use rb_sim_world::zone::ZoneConfig;
+use rb_sim_world::zone::systems::quests::WorldState;
 use rb_sim_world::zone::terrain::ZoneTerrain;
 
 use crate::config::ModeSpec;
 
 /// The persistent state of a zone (§5.4): territory owner, war score and world-event progress
-/// that spans restarts, GM flags. Loaded from `mmo:zone:<zone_key>:state`, saved through the
-/// `zone.save` job with the instance epoch.
+/// that spans restarts, GM flags. Loaded from `mmo:zone:<realm>:<zone_key>:state`, saved through
+/// the `zones.save` job with the instance epoch.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ZoneStateRecord {
     /// Fences the saves of this instance like a character lease (M7).
     pub epoch: u64,
-    /// The house that holds the zone (§15.7); `None` = unclaimed.
+    /// Owning house of a territory zone (§15.2), if any.
     pub owner_house: Option<u8>,
     pub war_score: i32,
     /// GM flags and world-event bits.
     pub flags: u64,
+    /// Content world flags and counters set by events and quests (P23).
+    pub world: WorldState,
 }
 
 pub struct ZoneRoomConfig {
@@ -23,6 +26,7 @@ pub struct ZoneRoomConfig {
     pub mode: &'static ModeSpec,
     /// Seed, kind, world tier and pool sizes; `max_avatars` is capped at `mode.slots`.
     pub zone: ZoneConfig,
+    /// The zone's collision grid, heights, sites and gates (built on the side runtime).
     /// The zone's collision grid, heights, sites and gates (built on the side runtime).
     pub terrain: ZoneTerrain,
     /// High 24 bits of every item uid this room issues (§8.6).
@@ -39,6 +43,9 @@ pub struct ZoneRoomConfig {
     /// The content zone this instance is (its areas, NPCs and events, P15); none: no quest
     /// content runs here.
     pub content_zone: Option<rb_sim_content::ids::ZoneId>,
+    /// Dedicated event instance (`ev:<zx>:<zz>:…`, P23): the event and the minute
+    /// (unix ms / 60 000) its one run starts.
+    pub event_instance: Option<(rb_sim_content::ids::EventId, u32)>,
 }
 
 impl ZoneRoomConfig {
@@ -61,6 +68,7 @@ impl ZoneRoomConfig {
             empty_close_ticks: 12_000,
             content_hash: 0,
             content_zone: None,
+            event_instance: None,
         }
     }
 }

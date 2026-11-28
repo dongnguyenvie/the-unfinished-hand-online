@@ -158,6 +158,7 @@ fn set_flag(w: &mut ZoneWorld, a: u16, f: u16, on: bool) {
             .is_some_and(|d| d.scope == FlagScope::World);
     if world {
         w.quests.world_flags.put(usize::from(f), on);
+        w.quests.world_version = w.quests.world_version.wrapping_add(1);
         for b in 0..w.avatars.used.len() {
             if w.avatars.used[b] {
                 engine::touch_all(w, b);
@@ -192,6 +193,7 @@ pub(crate) fn counter_add(w: &mut ZoneWorld, a: u16, c: usize, n: i16) {
         w.quests.world_counters[c] =
             (i32::from(cur) + i32::from(n)).clamp(0, i32::from(d.max)) as u16;
         w.quests.world_counter_period[c] = p;
+        w.quests.world_version = w.quests.world_version.wrapping_add(1);
     } else if let Some(i) = avatar(w, a) {
         let l = &mut w.quests.logs[i];
         l.counter_add(c, n, d.reset, d.max, now);
@@ -381,11 +383,18 @@ fn base_for(w: &mut ZoneWorld, slot: Option<SlotGroup>) -> Option<ItemBaseId> {
 
 /// Pays one reward at quest level `level`; `pick` chooses a `choose` reward.
 pub(crate) fn reward(w: &mut ZoneWorld, a: usize, r: &'static Reward, level: u8, pick: u8) {
-    scaled(w, a, r, level, pick, 100);
+    reward_scaled(w, a, r, level, pick, 100);
 }
 
-/// [`reward`] with amounts times `mul_pct` / 100 (`per_counter`).
-fn scaled(w: &mut ZoneWorld, a: usize, r: &'static Reward, level: u8, pick: u8, mul_pct: u64) {
+/// [`reward`] with amounts times `mul_pct` / 100 (`per_counter`, `time_left_mul`).
+pub(crate) fn reward_scaled(
+    w: &mut ZoneWorld,
+    a: usize,
+    r: &'static Reward,
+    level: u8,
+    pick: u8,
+    mul_pct: u64,
+) {
     let scale = |n: u64| n * mul_pct / 100;
     match r {
         Reward::Xp(n) => progression::grant_xp(w, a, scale(u64::from(*n)), 0),
@@ -427,12 +436,12 @@ fn scaled(w: &mut ZoneWorld, a: usize, r: &'static Reward, level: u8, pick: u8, 
         Reward::Boon(b) => discover::grant_boon(w, a, *b),
         Reward::Choose(list) => {
             if let Some(r) = list.get(usize::from(pick)).or_else(|| list.first()) {
-                scaled(w, a, r, level, 0, mul_pct);
+                reward_scaled(w, a, r, level, 0, mul_pct);
             }
         }
         Reward::Chance { pct, reward } => {
             if w.quests.rng.below(100) < u32::from(*pct) {
-                scaled(w, a, reward, level, pick, mul_pct);
+                reward_scaled(w, a, reward, level, pick, mul_pct);
             }
         }
         Reward::PerCounter {
@@ -442,7 +451,7 @@ fn scaled(w: &mut ZoneWorld, a: usize, r: &'static Reward, level: u8, pick: u8, 
         } => {
             let c = u64::from(super::cond::counter(w, a, counter.index()));
             let mul = mul_pct * (100 + u64::from(*pct) * c) / 100;
-            scaled(w, a, reward, level, pick, mul);
+            reward_scaled(w, a, reward, level, pick, mul);
         }
     }
 }

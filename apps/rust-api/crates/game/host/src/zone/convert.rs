@@ -864,6 +864,7 @@ pub(crate) fn save_of(
         n: s.n,
         zone: zone_key.unwrap_or_default().to_owned(),
     });
+    super::quests::write_journey(&rec.quests, &base.state.journey, &mut state.journey, db);
     state.journey.codex = (0..db.aspects.len())
         .filter(|&i| rec.craft.codex.has(AspectId(i as u16)))
         .filter_map(|i| db.aspects.get(i).map(|a| a.key.clone()))
@@ -913,6 +914,9 @@ pub(crate) fn save_of(
             }
         }
     }
+    // The zone's value while the character is online. Sent with every save of a sorted
+    // character, so a value that returns to the loaded one is written too.
+    let reputation = (rec.quests.house != NONE).then_some(rec.quests.rep.max(0));
     CharacterSaveDto {
         character_id: base.character_id.clone(),
         epoch: t.epoch,
@@ -938,6 +942,7 @@ pub(crate) fn save_of(
             })
             .collect(),
         vendettas: vendettas_of(base, &rec.pk, now_unix_ms),
+        reputation,
         saved_unix_ms: now_unix_ms,
     }
 }
@@ -1017,6 +1022,8 @@ mod tests {
             vendettas: Vec::new(),
             party_id: None,
             guild_id: None,
+            reputation: 0,
+            guild_rank: 0,
             mail: Vec::new(),
             entry: None,
         };
@@ -1280,6 +1287,8 @@ mod item_tests {
             vendettas: Vec::new(),
             party_id: None,
             guild_id: None,
+            reputation: 0,
+            guild_rank: 0,
             mail: Vec::new(),
             entry: None,
         }

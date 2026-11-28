@@ -17,6 +17,13 @@ pub const KIND_OVERWORLD: u8 = 0;
 pub const KIND_DUNGEON: u8 = 1;
 pub const KIND_RAID: u8 = 2;
 pub const KIND_JAIL: u8 = 4;
+pub const KIND_EVENT: u8 = 7;
+
+/// The instance whose world flags and counters are saved (§5.4): channel 1 of world tier 1.
+/// The game node applies the same rule (`rb_game_host`).
+pub const fn owns_zone_state(channel: u16, tier: u8) -> bool {
+    channel == 1 && tier == 1
+}
 /// Where a character with no valid zone goes (`rb_mod_characters` starter zone).
 pub const START_ZONE: &str = "ow:0:0";
 /// Placement fills an instance the node has not published yet up to this (2/3 of the zone
@@ -46,6 +53,15 @@ pub fn class_of(key: &str) -> Option<ZoneClass> {
         ZoneKey::Overworld { .. } => (KIND_OVERWORLD, ZONE_MODE, DEFAULT_SOFT_CAP),
         ZoneKey::Dungeon { raid: false, .. } => (KIND_DUNGEON, DUNGEON_MODE, DUNGEON_SOFT_CAP),
         ZoneKey::Dungeon { raid: true, .. } => (KIND_RAID, RAID_MODE, RAID_SOFT_CAP),
+        ZoneKey::Event { max_players, .. } => {
+            let cap = u32::from(max_players.clamp(1, 20));
+            let mode = if cap <= DUNGEON_SOFT_CAP {
+                DUNGEON_MODE
+            } else {
+                RAID_MODE
+            };
+            (KIND_EVENT, mode, cap)
+        }
         // The jail reuses dungeon mode 6 (P27): instances of five, as many as it takes.
         ZoneKey::Jail => (KIND_JAIL, DUNGEON_MODE, DUNGEON_SOFT_CAP),
     };
@@ -58,14 +74,19 @@ pub fn class_of(key: &str) -> Option<ZoneClass> {
 
 /// Where `/enter` puts a character saved in `saved`, and where in it: an overworld zone as
 /// saved (`None`: the saved position); a dungeon or raid at the door of its overworld site
-/// (an instance belongs to its party and does not outlive it, §7.1); the jail at its entrance
-/// (P27); any other key at the start zone's waystone.
+/// (an instance belongs to its party and does not outlive it, §7.1); an event instance at the
+/// waystone of its overworld zone; the jail at its entrance (P27); any other key at the start
+/// zone's waystone.
 pub fn enter_target(saved: &str) -> (String, Option<ZoneEntryDto>) {
     match ZoneKey::parse(saved) {
         Some(ZoneKey::Overworld { .. }) => (saved.to_owned(), None),
         Some(ZoneKey::Dungeon { zx, zz, site, .. }) => (
             ZoneKey::Overworld { zx, zz }.to_string(),
             Some(ZoneEntryDto::Door { site }),
+        ),
+        Some(ZoneKey::Event { zx, zz, .. }) => (
+            ZoneKey::Overworld { zx, zz }.to_string(),
+            Some(ZoneEntryDto::Waystone),
         ),
         // A sentence outlives the session (mmo.md §15.6): back into the jail's entrance.
         Some(ZoneKey::Jail) => (saved.to_owned(), Some(ZoneEntryDto::Start)),

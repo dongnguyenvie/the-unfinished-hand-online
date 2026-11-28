@@ -8,7 +8,8 @@ use std::time::Duration;
 use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink, UidBlocks};
 use rb_game_ticket::mmo::{
     CharacterDto, CharacterSaveDto, CharacterSavePairDto, SAVE_JOB, SAVE_PAIR_JOB, TransferDto,
-    UID_BLOCK_KEY, UID_BLOCK_MAX, char_key, hand_key, online_account_key, online_key, transfer_key,
+    UID_BLOCK_KEY, UID_BLOCK_MAX, ZONE_STATE_JOB, ZoneStateDto, char_key, hand_key,
+    online_account_key, online_key, transfer_key, zone_state_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_queue::{EnqueueOptions, Queue, QueueExt};
@@ -72,6 +73,28 @@ impl HandoffStore for CacheHandoff {
         let json = serde_json::to_vec(transfer).map_err(bad)?;
         self.0
             .set(&transfer_key(token), &json, ttl)
+            .await
+            .map_err(down)
+    }
+
+    async fn load_zone_state(
+        &self,
+        realm: u16,
+        zone_key: &str,
+    ) -> Result<Option<ZoneStateDto>, PortError> {
+        let raw = self
+            .0
+            .get(&zone_state_key(realm, zone_key))
+            .await
+            .map_err(down)?;
+        let Some(raw) = raw else { return Ok(None) };
+        serde_json::from_slice(&raw).map(Some).map_err(bad)
+    }
+
+    async fn put_zone_state(&self, state: &ZoneStateDto, ttl: Duration) -> Result<(), PortError> {
+        let json = serde_json::to_vec(state).map_err(bad)?;
+        self.0
+            .set(&zone_state_key(state.realm, &state.zone_key), &json, ttl)
             .await
             .map_err(down)
     }
@@ -166,6 +189,18 @@ impl SaveSink for QueueSaves {
         let id = format!("{SAVE_PAIR_JOB}:{}", pair.trade_id);
         self.0
             .enqueue_json(SAVE_PAIR_JOB, pair, EnqueueOptions::new().dedupe_id(id))
+            .await
+            .map(|_| ())
+            .map_err(down)
+    }
+
+    async fn save_zone_state(&self, state: &ZoneStateDto) -> Result<(), PortError> {
+        let id = format!(
+            "{ZONE_STATE_JOB}:{}:{}:{}:{}",
+            state.realm, state.zone_key, state.epoch, state.seq
+        );
+        self.0
+            .enqueue_json(ZONE_STATE_JOB, state, EnqueueOptions::new().dedupe_id(id))
             .await
             .map(|_| ())
             .map_err(down)

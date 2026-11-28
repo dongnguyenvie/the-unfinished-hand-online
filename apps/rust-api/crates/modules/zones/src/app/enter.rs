@@ -13,8 +13,8 @@ use rb_game_ticket::mmo::CharacterDto;
 use super::UseCases;
 use super::place::Target;
 use crate::domain::{
-    DEFAULT_REGION, KICK_WAIT_MS, KIND_OVERWORLD, START_ZONE, ZonesError, class_of, enter_target,
-    tier_of, valid_region,
+    DEFAULT_REGION, KICK_WAIT_MS, KIND_EVENT, KIND_OVERWORLD, START_ZONE, ZonesError, class_of,
+    enter_target, tier_of, valid_region,
 };
 
 /// What the member asks for.
@@ -99,7 +99,9 @@ impl UseCases {
             Some(c) => (zone_key, c),
             None => (START_ZONE, class_of(START_ZONE).ok_or(ZonesError::NoRoom)?),
         };
-        let owner = (class.kind != KIND_OVERWORLD).then(|| owner.unwrap_or(id));
+        // The overworld and event instances are shared; the rest belong to a party or character.
+        let owner =
+            (!matches!(class.kind, KIND_OVERWORLD | KIND_EVENT)).then(|| owner.unwrap_or(id));
         let target = Target {
             zone_key,
             class,

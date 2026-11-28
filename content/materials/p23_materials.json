@@ -1,0 +1,37 @@
+[
+  {
+    "id": "gallery_pass_i",
+    "value": 25,
+    "color": [214, 188, 120]
+  },
+  {
+    "id": "square_ticket_i",
+    "value": 25,
+    "color": [84, 108, 156]
+  },
+  {
+    "id": "eraser_stub",
+    "value": 30,
+    "color": [236, 232, 220]
+  },
+  {
+    "id": "sitting_slip",
+    "value": 15,
+    "color": [196, 148, 52]
+  },
+  {
+    "id": "gallery_brush",
+    "value": 0,
+    "color": [178, 74, 52]
+  },
+  {
+    "id": "gilt_casket",
+    "value": 45,
+    "color": [226, 176, 52]
+  },
+  {
+    "id": "blotter",
+    "value": 20,
+    "color": [226, 214, 180]
+  }
+]

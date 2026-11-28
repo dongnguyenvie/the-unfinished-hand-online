@@ -3,12 +3,13 @@
 use std::sync::Arc;
 
 use rb_game_room::ModeSpec;
-use rb_game_room::zone::{ZoneRoom, ZoneRoomConfig};
+use rb_game_room::zone::{ZoneRoom, ZoneRoomConfig, ZoneStateRecord};
 use rb_game_shard::TickClock;
 use rb_game_ticket::directory::ZoneSpecDto;
 use rb_game_ticket::mmo::ZoneKey;
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::Difficulty;
+use rb_sim_content::ids::EventId;
 use rb_sim_netcode::{MatchId, TickTimeline, ZONE_TICK_HZ, online_zone};
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 
@@ -17,7 +18,7 @@ use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 pub(crate) fn overworld_coords(zone_key: &str) -> Option<(i32, i32)> {
     match ZoneKey::parse(zone_key)? {
         ZoneKey::Overworld { zx, zz } => Some((zx, zz)),
-        ZoneKey::Dungeon { .. } | ZoneKey::Jail => None,
+        ZoneKey::Dungeon { .. } | ZoneKey::Event { .. } | ZoneKey::Jail => None,
     }
 }
 
@@ -63,6 +64,7 @@ pub(crate) struct ZoneBuild {
     pub zone: ZoneSpecDto,
     pub uid_block: u64,
     pub afk_xp: bool,
+    pub state: ZoneStateRecord,
 }
 
 pub(crate) fn build_zone(
@@ -82,18 +84,36 @@ pub(crate) fn build_zone(
     zone.afk_xp = b.afk_xp;
     zone.world_seed = b.zone.world_seed;
     zone.difficulty = difficulty(b.zone.tier);
-    // The quest engine's zone (P15) matches areas on the overworld terrain; a dungeon or raid
-    // has its own terrain and no zone areas.
-    let (terrain, zone_row) = match key {
+    let (terrain, zone_row, event_row) = match key {
         ZoneKey::Overworld { zx, zz } if b.mode.id == 5 => (
             ZoneTerrain::generate_overworld(b.zone.world_seed, zx, zz),
             content_zone(content, zx, zz),
+            None,
         ),
         ZoneKey::Dungeon { theme, .. } if theme <= 1 && matches!(b.mode.id, 6 | 7) => {
             let theme = DungeonTheme::from_u8(theme);
             (
                 ZoneTerrain::generate_dungeon(key.dungeon_seed(b.zone.world_seed), theme),
                 None,
+                None,
+            )
+        }
+        ZoneKey::Event {
+            event,
+            bucket,
+            theme,
+            max_players,
+            ..
+        } if theme <= 1
+            && matches!(b.mode.id, 6 | 7)
+            && content.events.get(usize::from(event)).is_some() =>
+        {
+            zone.max_avatars = zone.max_avatars.min(u16::from(max_players.max(1)));
+            let theme = DungeonTheme::from_u8(theme);
+            (
+                ZoneTerrain::generate_dungeon(key.dungeon_seed(b.zone.world_seed), theme),
+                None,
+                Some((EventId(event), bucket)),
             )
         }
         // The jail (P27, mmo.md §15.6) runs in dungeon mode 6 on one crypt layout, with the
@@ -106,6 +126,7 @@ pub(crate) fn build_zone(
                     DungeonTheme::from_u8(0),
                 ),
                 jail_zone(content),
+                None,
             )
         }
         _ => {
@@ -117,8 +138,10 @@ pub(crate) fn build_zone(
     };
     let mut cfg = ZoneRoomConfig::new(b.instance, b.mode, zone, terrain);
     cfg.uid_block = b.uid_block;
+    cfg.state = b.state;
     cfg.content_hash = content_hash;
     cfg.content_zone = zone_row;
+    cfg.event_instance = event_row;
     let timeline = Arc::new(TickTimeline::new(clock.now_us(), ZONE_TICK_HZ));
     let room = ZoneRoom::new(cfg, content, timeline.clone()).map_err(|e| e.to_string())?;
     Ok((Box::new(room), timeline))

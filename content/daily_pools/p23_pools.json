@@ -1,0 +1,38 @@
+[
+  {
+    "id": "lark_dailies",
+    "quests": ["lark_kites", "lark_stones", "lark_blots"],
+    "pick": 2,
+    "period": "daily",
+    "requires": {
+      "level_ge": 8
+    }
+  },
+  {
+    "id": "sepia_dailies",
+    "quests": ["sepia_study"],
+    "pick": 1,
+    "period": "daily",
+    "requires": {
+      "house_is": "sepia"
+    }
+  },
+  {
+    "id": "graphite_dailies",
+    "quests": ["graphite_study"],
+    "pick": 1,
+    "period": "daily",
+    "requires": {
+      "house_is": "graphite"
+    }
+  },
+  {
+    "id": "chalk_dailies",
+    "quests": ["chalk_study"],
+    "pick": 1,
+    "period": "daily",
+    "requires": {
+      "house_is": "chalk"
+    }
+  }
+]

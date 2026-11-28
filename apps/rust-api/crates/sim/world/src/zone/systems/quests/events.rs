@@ -3,13 +3,13 @@
 //! the quest's stages are the event's phases (shared by everyone in it), contributions earn
 //! score, and the score tiers pay at the end.
 
-use rb_sim_content::events::{EventDef, Schedule, ScoreOn, Weekday};
+use rb_sim_content::events::{EventDef, Schedule, ScoreOn, Weekday, ZonePick};
 use rb_sim_content::ids::EventId;
 use rb_sim_content::quests::{Next, Objective, StageMode};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::discover::found;
-use crate::zone::systems::stakes;
+use crate::zone::systems::{stakes, zones};
 use crate::zone::world::{MAX_AVATARS, ZoneEventKind, ZoneWorld, event_flags};
 
 use super::log::{AvatarBits, OBJECTIVES, QuestSlot};
@@ -23,6 +23,10 @@ use super::{
 pub struct EventRun {
     pub event: u16,
     pub quest: u16,
+    /// `AreaId` of this event in this zone, or [`NONE`] inside a dedicated event instance.
+    pub area: u16,
+    pub place_idx: u8,
+    pub place_count: u8,
     pub running: bool,
     /// The current phase (its quest's stage).
     pub stage: u8,
@@ -36,6 +40,9 @@ pub struct EventRun {
     pub score: [f32; MAX_AVATARS],
     /// The minute it last started (a schedule fires once per minute).
     pub last_start: u64,
+    /// Inside an event instance: the minute (unix ms / 60 000) the run starts at, until it has
+    /// started once; 0 after that and everywhere else.
+    pub opens_min: u32,
 }
 
 impl EventRun {
@@ -43,6 +50,9 @@ impl EventRun {
         Self {
             event,
             quest,
+            area: NONE,
+            place_idx: 0,
+            place_count: 1,
             running: false,
             stage: 0,
             counters: [0; OBJECTIVES],
@@ -52,6 +62,16 @@ impl EventRun {
             joined: AvatarBits::new(),
             score: [0.0; MAX_AVATARS],
             last_start: u64::MAX,
+            opens_min: 0,
+        }
+    }
+
+    const fn with_place(event: u16, quest: u16, area: u16, place_idx: u8, place_count: u8) -> Self {
+        Self {
+            area,
+            place_idx,
+            place_count,
+            ..Self::new(event, quest)
         }
     }
 }
@@ -149,19 +169,57 @@ pub(crate) fn translate(w: &mut ZoneWorld) {
 // ---------------------------------------------------------------------------------------------
 // Runs
 
-/// Loads the events of `zone`.
+/// Loads the events of `zone` (including multi-zone events naming `zone`, P23).
 pub(crate) fn load(w: &mut ZoneWorld, zone: rb_sim_content::ids::ZoneId) {
     w.quests.runs.clear();
     for (i, e) in w.db.events.rows().iter().enumerate() {
-        if e.zone == zone && w.quests.runs.len() < w.quests.runs.capacity() {
-            w.quests.runs.push(EventRun::new(i as u16, e.quest.0));
+        let count = (1 + e.zones.len()).min(255) as u8;
+        if let Some((idx, p)) = e.places().enumerate().find(|(_, p)| p.zone == zone)
+            && w.quests.runs.len() < w.quests.runs.capacity()
+        {
+            w.quests.runs.push(EventRun::with_place(
+                i as u16,
+                e.quest.0,
+                p.area.0,
+                idx.min(255) as u8,
+                count,
+            ));
         }
+    }
+}
+
+/// Loads the one event of a dedicated `ev:<zx>:<zz>:…` room. The run starts on the first
+/// scheduler second at or after minute `opens_min`, and happens once. (The room builds the world
+/// before it has set the clock, so nothing may start here.)
+pub(crate) fn load_instance(w: &mut ZoneWorld, e: EventId, opens_min: u32) {
+    w.quests.runs.clear();
+    if let Some(d) = w.db.events.get(e.index())
+        && w.quests.runs.len() < w.quests.runs.capacity()
+    {
+        w.quests.runs.push(EventRun {
+            opens_min: opens_min.max(1),
+            ..EventRun::new(e.0, d.quest.0)
+        });
     }
 }
 
 #[inline]
 fn def(w: &ZoneWorld, r: usize) -> Option<&'static EventDef> {
     w.db.events.get(usize::from(w.quests.runs.get(r)?.event))
+}
+
+#[inline]
+fn is_overworld_portal(w: &ZoneWorld, d: &EventDef) -> bool {
+    d.instance.is_some() && w.quests.event_instance.is_none()
+}
+
+#[inline]
+fn inside_run_area(w: &ZoneWorld, a: usize, run: &EventRun) -> bool {
+    if run.area == NONE {
+        true
+    } else {
+        areas::inside(w, a, run.area)
+    }
 }
 
 /// Adds score to avatar `a` in every running event it joined, by each rule on `on`.
@@ -197,7 +255,8 @@ pub(crate) fn score(w: &mut ZoneWorld, r: usize, a: usize, on: ScoreOn, units: f
     push(w, e);
 }
 
-/// Starts event `e` if it is one of this zone's and not running.
+/// Starts event `e` if it is one of this zone's and not running. An instanced event has no run
+/// in the overworld (only its gate), so it cannot be started there.
 pub(crate) fn start(w: &mut ZoneWorld, e: EventId) -> bool {
     let Some(r) = w.quests.runs.iter().position(|r| r.event == e.0) else {
         return false;
@@ -208,19 +267,33 @@ pub(crate) fn start(w: &mut ZoneWorld, e: EventId) -> bool {
     let Some(d) = def(w, r) else {
         return false;
     };
+    if is_overworld_portal(w, d) {
+        return false;
+    }
     let now = now_ms(w);
+    begin(w, r, d, now);
+    true
+}
+
+/// Starts run `r` as of `started_ms` and enters its first phase.
+fn begin(w: &mut ZoneWorld, r: usize, d: &EventDef, started_ms: u64) {
     let run = &mut w.quests.runs[r];
-    let (event, quest) = (run.event, run.quest);
+    let (event, quest, area, place_idx, place_count) = (
+        run.event,
+        run.quest,
+        run.area,
+        run.place_idx,
+        run.place_count,
+    );
     *run = EventRun {
         running: true,
-        started_ms: now,
-        ends_ms: now + u64::from(d.duration_s) * 1000,
-        last_start: now / 60_000,
-        ..EventRun::new(event, quest)
+        started_ms,
+        ends_ms: started_ms + u64::from(d.duration_s) * 1000,
+        last_start: started_ms / 60_000,
+        ..EventRun::with_place(event, quest, area, place_idx, place_count)
     };
     note(w, NONE, quest_code::EVENT_START, event, 0, 0);
     enter(w, r, 0);
-    true
 }
 
 fn enter(w: &mut ZoneWorld, r: usize, stage: u8) {
@@ -275,13 +348,22 @@ fn mirror(w: &mut ZoneWorld, r: usize) {
     }
 }
 
-/// Ends run `r`: tiers pay by score and rank, members' slots free, the flag is set on success.
+/// Ends run `r`: tiers pay by score and rank (plus `time_left_mul`), members' slots free, the
+/// flag is set on success.
 fn end(w: &mut ZoneWorld, r: usize, success: bool) {
     let Some(d) = def(w, r) else {
         return;
     };
     let run = w.quests.runs[r];
-    let level = engine::def(w, run.quest).map_or(1, |q| q.level);
+    let now = now_ms(w);
+    let dur_ms = run.ends_ms.saturating_sub(run.started_ms);
+    let left_frac = if success && dur_ms > 0 && run.ends_ms > now {
+        (run.ends_ms - now) as f64 / dur_ms as f64
+    } else {
+        0.0
+    };
+    let (level, kind) =
+        engine::def(w, run.quest).map_or((1, 0), |q| (q.level, engine::kind_index(q.kind) as u16));
     for a in 0..w.avatars.used.len() {
         if !run.joined.has(a) || !w.avatars.used[a] {
             continue;
@@ -297,9 +379,19 @@ fn end(w: &mut ZoneWorld, r: usize, success: bool) {
             .rev()
             .find(|t| mine >= t.min as f32 && t.rank_le.is_none_or(|n| rank <= n));
         if let Some(t) = tier {
+            let mul_pct = if success && t.time_left_mul > 0.0 {
+                (100.0 + f64::from(t.time_left_mul) * left_frac * 100.0).round() as u64
+            } else {
+                100
+            };
             for rw in &t.rewards {
-                act::reward(w, a, rw, level, 0);
+                act::reward_scaled(w, a, rw, level, 0, mul_pct);
             }
+        }
+        // An event counts as done (`quests_done`) for a member who earned a tier or saw it
+        // succeed.
+        if success || tier.is_some() {
+            push(w, QuestEvent::new(Ev::QuestDone, a as u16, kind));
         }
         if let Some(s) = w.quests.logs[a].slot_of(run.quest) {
             let l = &mut w.quests.logs[a];
@@ -322,13 +414,14 @@ fn end(w: &mut ZoneWorld, r: usize, success: bool) {
     }
     if success && let Some(f) = d.success_flag {
         w.quests.world_flags.set(f.index());
+        w.quests.world_version = w.quests.world_version.wrapping_add(1);
     }
     instances::end_run(w, r);
     act::despawn_quest(w, NONE, run.quest);
     let ev = run.event;
     w.quests.runs[r] = EventRun {
         last_start: run.last_start,
-        ..EventRun::new(ev, run.quest)
+        ..EventRun::with_place(ev, run.quest, run.area, run.place_idx, run.place_count)
     };
     w.quests.listen_dirty = true;
     note(w, NONE, quest_code::EVENT_END, ev, 0, u32::from(success));
@@ -385,6 +478,9 @@ pub(crate) fn run(w: &mut ZoneWorld, from: usize, to: usize) {
             if !mine {
                 continue;
             }
+            if e.kind == Ev::PvpKill && e.subject != NONE {
+                score(w, r, a, ScoreOn::PlayerKill, 1.0);
+            }
             for (o, obj) in st.objectives.iter().enumerate().take(OBJECTIVES) {
                 let cur = w.quests.runs[r];
                 if st.mode == StageMode::InOrder && cur.done & ((1u8 << o) - 1) != (1u8 << o) - 1 {
@@ -413,13 +509,35 @@ pub(crate) fn run(w: &mut ZoneWorld, from: usize, to: usize) {
                 let Some(p) = progress else {
                     continue;
                 };
-                if e.subject != NONE {
-                    score(w, r, a, ScoreOn::Objective, 1.0);
-                }
                 let v = match p {
                     engine::Progress::Add(n) => (cur.counters[o] + n).min(goal),
                     engine::Progress::Set(n) => u32::from(n).min(goal),
                 };
+                if e.subject != NONE && v > cur.counters[o] {
+                    match &obj.kind {
+                        Objective::Deliver { item, .. } => {
+                            act::take(w, a, *item, u32::from(obj.count));
+                            score(w, r, a, ScoreOn::Deliver, 1.0);
+                        }
+                        Objective::Carry { cargo, .. } => {
+                            act::take(w, a, *cargo, 1);
+                            score(w, r, a, ScoreOn::Deliver, 1.0);
+                        }
+                        _ => {}
+                    }
+                    score(w, r, a, ScoreOn::Objective, 1.0);
+                }
+                // A puzzle or a wave is solved by the run: every member earns it.
+                if e.subject == NONE
+                    && v > cur.counters[o]
+                    && matches!(obj.kind, Objective::Puzzle(_) | Objective::Defend { .. })
+                {
+                    for b in 0..w.avatars.used.len() {
+                        if w.avatars.used[b] && cur.joined.has(b) {
+                            score(w, r, b, ScoreOn::Objective, 1.0);
+                        }
+                    }
+                }
                 let run = &mut w.quests.runs[r];
                 run.counters[o] = run.counters[o].max(v);
                 if run.counters[o] >= goal {
@@ -454,6 +572,75 @@ fn advance(w: &mut ZoneWorld, r: usize) {
     }
 }
 
+fn minute_due(schedule: Schedule, minute: u64) -> bool {
+    let m = (minute % 1440) as u16;
+    match schedule {
+        Schedule::Every { minutes, offset } => {
+            minutes > 0 && m >= offset && (m - offset).is_multiple_of(minutes)
+        }
+        Schedule::Daily { at } => m == at,
+        Schedule::Weekly { day, at } => {
+            let wd = ((minute / 1440 + 3) % 7) as usize;
+            Weekday::ALL.get(wd) == Some(&day) && m == at
+        }
+        _ => false,
+    }
+}
+
+fn zone_active_for_minute(d: &EventDef, run: &EventRun, minute: u64) -> bool {
+    match d.zone_pick {
+        ZonePick::All => true,
+        ZonePick::ByHour => {
+            let n = u64::from(run.place_count.max(1));
+            (minute / 60) % n == u64::from(run.place_idx)
+        }
+    }
+}
+
+/// When `d` is an instanced event, returns the upcoming scheduled minute whose gate window
+/// (`gate_s` before the start) is open, if any: the gate closes at the start (events.md E8).
+fn gate_bucket(d: &EventDef, run: &EventRun, now_ms: u64) -> Option<u32> {
+    if d.gate_s == 0 {
+        return None;
+    }
+    let minute = now_ms / 60_000;
+    let horizon_ms = now_ms.saturating_add(u64::from(d.gate_s.min(1800)) * 1000);
+    let max_m = horizon_ms / 60_000;
+    for m in (minute + 1)..=max_m {
+        if m * 60_000 <= horizon_ms
+            && minute_due(d.schedule, m)
+            && zone_active_for_minute(d, run, m)
+        {
+            return Some(m as u32);
+        }
+    }
+    None
+}
+
+/// Transfers qualifying avatars standing in the overworld portal area into the event instance.
+fn portal_second(w: &mut ZoneWorld, r: usize, d: &'static EventDef, bucket: u32) {
+    let Some(inst) = d.instance else {
+        return;
+    };
+    let run = w.quests.runs[r];
+    let Some(q) = engine::def(w, run.quest) else {
+        return;
+    };
+    for a in 0..w.avatars.used.len() {
+        if !w.avatars.used[a] || w.avatars.life[a].dead {
+            continue;
+        }
+        if !inside_run_area(w, a, &run)
+            || w.quests.logs[a].free_slot().is_none()
+            || !cond::eval(w, a, &d.requires, None)
+            || !cond::eval(w, a, &q.requires, None)
+        {
+            continue;
+        }
+        zones::request_event(w, a, run.event, bucket, inst.theme, inst.max_players);
+    }
+}
+
 /// Once a second: the schedule, the end of time, joins, and the seconds of hold, survive and
 /// defend phases.
 pub(crate) fn schedule(w: &mut ZoneWorld) {
@@ -464,15 +651,22 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
     let hour = stakes::world_hour(now) as u8;
     let new_hour = hour != w.quests.hour;
     w.quests.hour = hour;
+    let in_event_instance = w.quests.event_instance.is_some();
     for r in 0..w.quests.runs.len() {
         let Some(d) = def(w, r) else {
             continue;
         };
         let run = w.quests.runs[r];
+        if is_overworld_portal(w, d) {
+            if let Some(bucket) = gate_bucket(d, &run, now) {
+                portal_second(w, r, d, bucket);
+            }
+            continue;
+        }
         if run.running {
             let late = now >= run.ends_ms;
-            let hour_over =
-                matches!(d.schedule, Schedule::WorldHour { to, .. } if new_hour && hour == to);
+            let hour_over = !in_event_instance
+                && matches!(d.schedule, Schedule::WorldHour { to, .. } if new_hour && hour == to);
             if late || hour_over {
                 end(w, r, false);
             } else {
@@ -480,15 +674,24 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
             }
             continue;
         }
-        let due = match d.schedule {
-            Schedule::Every { minutes, offset } => {
-                let m = (minute % 1440) as u16;
-                new_minute && minutes > 0 && m >= offset && (m - offset).is_multiple_of(minutes)
+        if in_event_instance {
+            // Its one run, at the scheduled minute; a room built after it is over stays idle.
+            let opens_ms = u64::from(run.opens_min) * 60_000;
+            if run.opens_min != 0 && now >= opens_ms {
+                if now < opens_ms + u64::from(d.duration_s) * 1000 {
+                    begin(w, r, d, opens_ms);
+                } else {
+                    w.quests.runs[r].opens_min = 0;
+                }
             }
-            Schedule::Daily { at } => new_minute && (minute % 1440) as u16 == at,
-            Schedule::Weekly { day, at } => {
-                let wd = ((minute / 1440 + 3) % 7) as usize;
-                new_minute && Weekday::ALL.get(wd) == Some(&day) && (minute % 1440) as u16 == at
+            continue;
+        }
+        if !zone_active_for_minute(d, &run, minute) {
+            continue;
+        }
+        let due = match d.schedule {
+            Schedule::Every { .. } | Schedule::Daily { .. } | Schedule::Weekly { .. } => {
+                new_minute && minute_due(d.schedule, minute)
             }
             Schedule::WorldHour { from, .. } => new_hour && hour == from,
             Schedule::Trigger => false,
@@ -502,6 +705,7 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
                 let c = counter.index();
                 if c < w.quests.world_counters.len() {
                     w.quests.world_counters[c] = 0;
+                    w.quests.world_version = w.quests.world_version.wrapping_add(1);
                 }
             }
             start(w, EventId(run.event));
@@ -520,7 +724,7 @@ fn second(w: &mut ZoneWorld, r: usize, d: &'static EventDef) {
         if !w.avatars.used[a] || w.avatars.life[a].dead || run.joined.has(a) {
             continue;
         }
-        if !areas::inside(w, a, d.area.0)
+        if !inside_run_area(w, a, &run)
             || !cond::eval(w, a, &d.requires, None)
             || !cond::eval(w, a, &q.requires, None)
         {
@@ -539,6 +743,23 @@ fn second(w: &mut ZoneWorld, r: usize, d: &'static EventDef) {
         l.version = l.version.wrapping_add(1);
         w.quests.runs[r].joined.set(a);
         w.quests.runs[r].score[a] = 0.0;
+        if let Some(st0) = q.stages.first() {
+            for act in &st0.on_enter {
+                match act {
+                    rb_sim_content::quests::Action::TakeItem { item, count } => {
+                        act::take(w, a, *item, u32::from(*count));
+                    }
+                    rb_sim_content::quests::Action::CounterAdd { counter, n }
+                        if w.db.counters.get(counter.index()).is_some_and(|c| {
+                            c.scope != rb_sim_content::world::FlagScope::World
+                        }) =>
+                    {
+                        act::counter_add(w, a as u16, counter.index(), *n);
+                    }
+                    _ => {}
+                }
+            }
+        }
         note(
             w,
             a as u16,
@@ -563,21 +784,29 @@ fn second(w: &mut ZoneWorld, r: usize, d: &'static EventDef) {
             }
             continue;
         }
+        let default_area = (run.area != NONE)
+            .then_some(rb_sim_content::ids::AreaId(run.area))
+            .or(Some(d.area));
         let (area, on) = match obj.kind {
             Objective::Hold => (obj.area, Some(ScoreOn::Capture)),
             Objective::Survive => (obj.area, None),
-            Objective::Defend { .. } => (obj.area.or(Some(d.area)), Some(ScoreOn::Defend)),
+            Objective::Defend { .. } => (obj.area.or(default_area), Some(ScoreOn::Defend)),
             _ => continue,
-        };
-        let Some(area) = area else {
-            continue;
         };
         let mut present = false;
         for a in 0..w.avatars.used.len() {
+            let in_area = match area {
+                Some(ar)
+                    if w.quests.area_local.get(ar.index()).copied().unwrap_or(NONE) != NONE =>
+                {
+                    areas::inside(w, a, ar.0)
+                }
+                _ => inside_run_area(w, a, &run),
+            };
             if w.quests.runs[r].joined.has(a)
                 && w.avatars.used[a]
                 && !w.avatars.life[a].dead
-                && areas::inside(w, a, area.0)
+                && in_area
             {
                 present = true;
                 if let Some(on) = on {
