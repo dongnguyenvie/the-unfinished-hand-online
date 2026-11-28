@@ -7,10 +7,10 @@ import { PoolSource } from '../frame/pool-source';
 import { RingSource } from '../frame/ring-source';
 import { InputRingWriter } from '../shared/input-ring';
 import { INPUT_BATCH_CAP, computePoolLayout } from '../shared/pool-layout';
-import type { ContractInfo, FromWorker, ToWorker } from '../shared/protocol';
+import type { ContractInfo, FromWorker, ToWorker, ZoneAction } from '../shared/protocol';
 import { CONTROL_BYTES, controlView, writeCullRect, type SabLayout } from '../shared/sab-layout';
 import type { NetListener } from '../net/net-types';
-import type { SimConfig } from '../shared/sim-runner';
+import type { SimConfig, ZoneCallbacks } from '../shared/sim-runner';
 import type { InputSink, SimHost } from './sim-host';
 
 type Ready = Extract<FromWorker, { t: 'ready' }>;
@@ -27,6 +27,7 @@ function startWorker<H extends WorkerSide>(
   build: (worker: Worker, ready: Ready) => H,
   onFatal: FatalFn,
   onNet?: NetListener,
+  zoneCb?: ZoneCallbacks,
 ): Promise<H> {
   const worker = new Worker(new URL('../worker/sim-worker.ts', import.meta.url), { type: 'module' });
   return new Promise<H>((resolve, reject) => {
@@ -35,6 +36,12 @@ function startWorker<H extends WorkerSide>(
       const m = e.data;
       if (m.t === 'net') {
         onNet?.(m.info);
+      } else if (m.t === 'zone-owner') {
+        zoneCb?.onOwner?.(m.words);
+      } else if (m.t === 'zone-events') {
+        zoneCb?.onEvents?.(m.words, m.count);
+      } else if (m.t === 'zone-info') {
+        zoneCb?.onInfo?.(m.id, m.words);
       } else if (m.t === 'fatal') {
         if (host) onFatal(m.message, m.stack);
         else reject(Object.assign(new Error(m.message), { stack: m.stack }));
@@ -91,8 +98,8 @@ export class TierAHost implements SimHost, WorkerSide {
     this.input = new InputRingWriter(this.sab, this.layout);
   }
 
-  static start(sim: SimConfig, onFatal: FatalFn, onNet?: NetListener): Promise<TierAHost> {
-    return startWorker('A', sim, (w, ready) => new TierAHost(w, ready, sim.tickHz), onFatal, onNet);
+  static start(sim: SimConfig, onFatal: FatalFn, onNet?: NetListener, zoneCb?: ZoneCallbacks): Promise<TierAHost> {
+    return startWorker('A', sim, (w, ready) => new TierAHost(w, ready, sim.tickHz), onFatal, onNet, zoneCb);
   }
 
   onMessage(): void {}
@@ -120,6 +127,10 @@ export class TierAHost implements SimHost, WorkerSide {
 
   netReconnect(url: string, ticket: Uint8Array): void {
     this.worker.postMessage({ t: 'net-reconnect', url, ticket } satisfies ToWorker);
+  }
+
+  sendZoneAction(action: ZoneAction): void {
+    this.worker.postMessage({ t: 'zone-action', action } satisfies ToWorker);
   }
 
   dispose(): void {
@@ -223,8 +234,13 @@ export class TierBHost implements SimHost, WorkerSide {
   }
 
   /** Resolves once the first frame (tick 0) is in, so the contract can be checked on it. */
-  static async start(sim: SimConfig, onFatal: FatalFn, onNet?: NetListener): Promise<TierBHost> {
-    const host = await startWorker('B', sim, (w, ready) => new TierBHost(w, ready, sim.tickHz), onFatal, onNet);
+  static async start(
+    sim: SimConfig,
+    onFatal: FatalFn,
+    onNet?: NetListener,
+    zoneCb?: ZoneCallbacks,
+  ): Promise<TierBHost> {
+    const host = await startWorker('B', sim, (w, ready) => new TierBHost(w, ready, sim.tickHz), onFatal, onNet, zoneCb);
     await new Promise<void>((resolve) => {
       if (host.source.newest()) resolve();
       else host.firstFrame = resolve;
@@ -266,6 +282,10 @@ export class TierBHost implements SimHost, WorkerSide {
 
   netReconnect(url: string, ticket: Uint8Array): void {
     this.worker.postMessage({ t: 'net-reconnect', url, ticket } satisfies ToWorker);
+  }
+
+  sendZoneAction(action: ZoneAction): void {
+    this.worker.postMessage({ t: 'zone-action', action } satisfies ToWorker);
   }
 
   dispose(): void {

@@ -47,6 +47,15 @@ export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | n
       });
     return;
   }
+  if (new URLSearchParams(location.search).has('mmo')) {
+    import('../features/mmo/mmo-boot')
+      .then((m) => m.bootMmo(canvas, hudRoot))
+      .catch((err: unknown) => {
+        const e = err instanceof Error ? err : new Error(String(err));
+        showFatal({ kind: 'unsupported', message: e.message, stack: e.stack });
+      });
+    return;
+  }
   const online = new URLSearchParams(location.search).has('online');
   if (online) warmUp(location.search);
   const run = online

@@ -1,14 +1,29 @@
 // One tick of the worker pipeline over the wasm `Sim` (§8.4). Used by the worker (A/B) and the
 // inline host (D).
 import { C, Event, content } from '@repo/contract';
-import { loadSimWasm, type SimHandle, type SimWasmModule, type ZoneSimHandle } from '@repo/sim-wasm';
+import {
+  ZONE_EVENT_WORDS,
+  ZONE_INFO_WORDS,
+  ZONE_OWNER_WORDS,
+  loadSimWasm,
+  type SimHandle,
+  type SimWasmModule,
+  type ZoneSimHandle,
+} from '@repo/sim-wasm';
 
 import { NetClient, arenaPort, zonePort, type NetPort } from '../net/net-client';
 import type { NetConfig, NetListener } from '../net/net-types';
+import type { ZoneAction } from './protocol';
+
+export interface ZoneCallbacks {
+  onOwner?: (words: Uint32Array) => void;
+  onEvents?: (words: Uint32Array, count: number) => void;
+  onInfo?: (id: number, words: Uint32Array) => void;
+}
 
 export interface SimConfig {
   seed: number;
-  tickHz: 30 | 60;
+  tickHz: 20 | 30 | 60;
   decoCount: number;
   botMask: number;
   /** Online (server spec §5.10): the sim is a predicted `NetSim` fed by a room over WebSocket;
@@ -30,12 +45,27 @@ export class SimRunner {
   private readonly net: NetClient | null;
   /** The zone client in zone mode: its `zone_*` calls (actions, events, owner state). */
   readonly zone: ZoneSimHandle | null;
+  private zoneOwner!: Uint32Array;
+  private zoneEvents!: Uint32Array;
+  private zoneInfo!: Uint32Array;
+  private readonly prevOwner = new Uint32Array(ZONE_OWNER_WORDS);
+  private hasOwner = false;
+  private readonly zoneEventScratch = new Uint32Array(64 * ZONE_EVENT_WORDS);
+  private readonly zoneInfoScratch = new Uint32Array(ZONE_INFO_WORDS);
+  private readonly zoneCb: ZoneCallbacks | undefined;
 
-  private constructor(module: SimWasmModule, sim: SimHandle, net: NetClient | null, zone: ZoneSimHandle | null) {
+  private constructor(
+    module: SimWasmModule,
+    sim: SimHandle,
+    net: NetClient | null,
+    zone: ZoneSimHandle | null,
+    zoneCb?: ZoneCallbacks,
+  ) {
     this.module = module;
     this.sim = sim;
     this.net = net;
     this.zone = zone;
+    this.zoneCb = zoneCb;
     this.memory = module.memory();
     this.slotBytes = sim.snapshot_len();
     this.staticBytes = sim.static_len();
@@ -43,7 +73,7 @@ export class SimRunner {
   }
 
   /** `onNet` receives the online state and stats (unused offline). */
-  static async create(cfg: SimConfig, onNet?: NetListener): Promise<SimRunner> {
+  static async create(cfg: SimConfig, onNet?: NetListener, zoneCb?: ZoneCallbacks): Promise<SimRunner> {
     const module = await loadSimWasm();
     if (!cfg.net) {
       return new SimRunner(module, module.createSim(cfg.seed, cfg.tickHz, cfg.decoCount, cfg.botMask), null, null);
@@ -61,7 +91,7 @@ export class SimRunner {
       port = arenaPort(s, module.netFingerprintLo(), module.netFingerprintHi());
     }
     const net = new NetClient(port, module.memory(), { ...cfg.net, onInfo: onNet ?? ((): void => {}) });
-    const runner = new SimRunner(module, sim, net, zone);
+    const runner = new SimRunner(module, sim, net, zone, zoneCb);
     net.connect();
     return runner;
   }
@@ -76,6 +106,12 @@ export class SimRunner {
     this.snap = new Uint8Array(buf, s.snapshot_ptr(), this.slotBytes);
     this.events = new Uint32Array(buf, s.events_ptr(), C.EVENT_CAP * Event.WORDS);
     this.statics = new Uint8Array(buf, s.static_ptr(), this.staticBytes);
+    if (this.zone) {
+      const z = this.zone;
+      this.zoneOwner = new Uint32Array(buf, z.zone_owner_ptr(), ZONE_OWNER_WORDS);
+      this.zoneEvents = new Uint32Array(buf, z.zone_events_ptr(), 64 * ZONE_EVENT_WORDS);
+      this.zoneInfo = new Uint32Array(buf, z.zone_info_ptr(), ZONE_INFO_WORDS);
+    }
   }
 
   inputView(): Uint32Array {
@@ -116,10 +152,88 @@ export class SimRunner {
     if (nInputs > 0) s.push_inputs(nInputs);
     // Online: the session runs its own due ticks (prediction, rollback); the returned tick may
     // jump, and TickLoop re-epochs on a jump.
-    if (this.net) this.net.advance(performance.now());
-    else s.step();
+    if (this.net) {
+      this.net.advance(performance.now());
+      if (this.zone) this.emitZone();
+    } else s.step();
     if (snapshot) s.write_snapshot(cam[0] as number, cam[1] as number, cam[2] as number, cam[3] as number, flags);
     return s.tick();
+  }
+
+  private emitZone(): void {
+    const z = this.zone;
+    const cb = this.zoneCb;
+    if (!z || !cb) return;
+    this.refreshViews();
+    if (cb.onOwner) {
+      let changed = !this.hasOwner;
+      const o = this.zoneOwner;
+      const p = this.prevOwner;
+      for (let i = 0; i < ZONE_OWNER_WORDS; i++) {
+        if (o[i] !== p[i]) {
+          p[i] = o[i] as number;
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.hasOwner = true;
+        cb.onOwner(p);
+      }
+    }
+    const n = z.zone_event_count();
+    if (n > 0 && cb.onEvents) {
+      const words = n * ZONE_EVENT_WORDS;
+      const src = this.zoneEvents;
+      const dst = this.zoneEventScratch;
+      for (let i = 0; i < words; i++) dst[i] = src[i] as number;
+      cb.onEvents(dst, n);
+    }
+  }
+
+  dispatchZoneAction(a: ZoneAction): void {
+    const z = this.zone;
+    if (!z) return;
+    switch (a.kind) {
+      case 'cast':
+        z.zone_cast(a.slot, a.target, a.generation, a.hasPoint, a.x, a.z);
+        break;
+      case 'evade':
+        z.zone_evade(a.dirX, a.dirZ);
+        break;
+      case 'potion':
+        z.zone_potion(a.tonic);
+        break;
+      case 'pickUp':
+        z.zone_pick_up(a.drop);
+        break;
+      case 'target':
+        z.zone_target(a.entity, a.generation, a.pursue);
+        break;
+      case 'stop':
+        z.zone_stop();
+        break;
+      case 'moveTo':
+        z.zone_move_to(a.x, a.z);
+        break;
+      case 'interact':
+        z.zone_interact(a.entity);
+        break;
+      case 'respawn':
+        z.zone_respawn();
+        break;
+      case 'emote':
+        z.zone_emote(a.id);
+        break;
+      case 'info': {
+        if (z.zone_info(a.id) && this.zoneCb?.onInfo) {
+          this.refreshViews();
+          this.zoneInfoScratch.set(this.zoneInfo);
+          this.zoneCb.onInfo(a.id, this.zoneInfoScratch);
+        }
+        break;
+      }
+    }
+    this.net?.flush(true);
   }
 
   /** Online: the net session's next tick deadline (ms); 0 offline or while not running. */

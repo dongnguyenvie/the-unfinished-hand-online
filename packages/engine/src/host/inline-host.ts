@@ -6,10 +6,10 @@ import { SimClock } from '../clock/sim-clock';
 import { RingSource } from '../frame/ring-source';
 import { InputRingWriter } from '../shared/input-ring';
 import type { NetListener } from '../net/net-types';
-import type { ContractInfo } from '../shared/protocol';
+import type { ContractInfo, ZoneAction } from '../shared/protocol';
 import { RingPipeline } from '../shared/ring-pipeline';
 import { WorkerFlag, computeSabLayout, writeCullRect, type SabLayout } from '../shared/sab-layout';
-import { SimRunner, type SimConfig } from '../shared/sim-runner';
+import { SimRunner, type SimConfig, type ZoneCallbacks } from '../shared/sim-runner';
 import { TickLoop } from '../shared/tick-loop';
 import type { SimHost } from './sim-host';
 
@@ -45,8 +45,8 @@ export class InlineHost implements SimHost {
     this.staticView = new StaticView(this.buf, this.layout.staticOffset, this.layout.staticBytes);
   }
 
-  static async create(sim: SimConfig, onNet?: NetListener): Promise<InlineHost> {
-    return new InlineHost(await SimRunner.create(sim, onNet), sim.tickHz);
+  static async create(sim: SimConfig, onNet?: NetListener, zoneCb?: ZoneCallbacks): Promise<InlineHost> {
+    return new InlineHost(await SimRunner.create(sim, onNet, zoneCb), sim.tickHz);
   }
 
   /** Runs the due ticks (max 3 per frame, a larger backlog is dropped with a RESYNC). */
@@ -91,6 +91,10 @@ export class InlineHost implements SimHost {
 
   netReconnect(url: string, ticket: Uint8Array): void {
     this.runner.netReconnect(url, ticket);
+  }
+
+  sendZoneAction(action: ZoneAction): void {
+    this.runner.dispatchZoneAction(action);
   }
 
   dispose(): void {
