@@ -1,0 +1,148 @@
+[
+  {
+    "id": "life_room_sitting",
+    "kind": "coop",
+    "level": 15,
+    "giver": {
+      "npc": "plumb"
+    },
+    "turn_in": "plumb",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 15
+        },
+        {
+          "item_count_ge": {
+            "item": {
+              "material": "sitting_slip"
+            },
+            "count": 1
+          }
+        }
+      ]
+    },
+    "repeat": "daily",
+    "group": {
+      "party": {
+        "min": 2,
+        "max": 5,
+        "shared_credit": true
+      }
+    },
+    "stages": [
+      {
+        "id": "pose",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["life_room_wave_1", "life_room_wave_2"]
+              }
+            },
+            "area": "life_room"
+          }
+        ],
+        "on_enter": [
+          {
+            "take_item": {
+              "item": {
+                "material": "sitting_slip"
+              },
+              "count": 1
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 75
+      },
+      {
+        "roll": {
+          "rarity": "magic"
+        }
+      }
+    ]
+  },
+  {
+    "id": "cellar_raid",
+    "kind": "raid",
+    "level": 25,
+    "giver": {
+      "npc": "plumb"
+    },
+    "turn_in": "plumb",
+    "requires": {
+      "level_ge": 20
+    },
+    "repeat": "weekly",
+    "group": {
+      "raid": {
+        "min": 6
+      }
+    },
+    "stages": [
+      {
+        "id": "breach",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["wall_wave_1", "wall_wave_2"]
+              }
+            },
+            "area": "slate_cellar_deep"
+          }
+        ],
+        "next": {
+          "stage": "colossus"
+        }
+      },
+      {
+        "id": "colossus",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "overdrawn_colossus"
+              }
+            },
+            "area": "slate_cellar_deep"
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "colossus_pack",
+              "at": {
+                "area": "slate_cellar_deep"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.35
+      },
+      {
+        "gold": 300
+      },
+      {
+        "roll": {
+          "rarity": "legendary",
+          "count": 1
+        }
+      }
+    ]
+  }
+]

@@ -131,6 +131,7 @@ pub struct ZoneRoom {
     uid_block: u64,
     state: ZoneStateRecord,
     state_seq: u64,
+    world_state_ver: u32,
     world: ZoneWorld,
     timeline: Arc<TickTimeline>,
     slots: Vec<Slot>,
@@ -185,9 +186,14 @@ impl ZoneRoom {
         let mut world = ZoneWorld::new(zone, content, cfg.terrain)?;
         // Item uids of this room (§8.6); a block is < 2^24 (`UID_BLOCK_MAX`).
         world.set_uid_block(u32::try_from(cfg.uid_block).unwrap_or(u32::MAX));
+        world.set_world_state(&cfg.state.world);
         if let Some(z) = cfg.content_zone {
             world.set_zone(z);
         }
+        if let Some((ev, opens_min)) = cfg.event_instance {
+            world.set_event_instance(ev, opens_min);
+        }
+        let world_state_ver = world.world_state_version();
         let avatars = usize::from(zone.max_avatars);
         let terrain = world.terrain();
         let (w, d) = terrain.collision().dimensions();
@@ -215,6 +221,7 @@ impl ZoneRoom {
             uid_block: cfg.uid_block,
             state: cfg.state,
             state_seq: 0,
+            world_state_ver,
             world,
             timeline,
             slots: (0..slots).map(|_| Slot::free()).collect(),
@@ -703,6 +710,18 @@ impl ZoneRoom {
                 s.priority = false;
                 s.next_save = t.wrapping_add(self.save_every);
             }
+        }
+
+        // 5b. World flags and counters changed by events or quest actions (P23).
+        let wv = self.world.world_state_version();
+        if wv != self.world_state_ver && self.effects.len() < EFFECTS {
+            self.world_state_ver = wv;
+            self.sync_zone_state();
+            self.state_seq += 1;
+            self.effects.push(ZoneEffect::ZoneStateSave {
+                state: self.state,
+                seq: self.state_seq,
+            });
         }
 
         // 6. Empty close (the zone state is saved first); a drained room closes at once.
@@ -1491,6 +1510,10 @@ impl ZoneRoom {
         self.close(KickReason::ServerShutdown);
     }
 
+    fn sync_zone_state(&mut self) {
+        self.state.world = self.world.world_state();
+    }
+
     fn close(&mut self, reason: KickReason) {
         for i in 0..self.slots.len() {
             if let Some(mut parts) = self.slots[i].session.take() {
@@ -1498,6 +1521,7 @@ impl ZoneRoom {
                 self.retire(Retired::Session(parts));
             }
         }
+        self.sync_zone_state();
         self.state_seq += 1;
         self.effects.push(ZoneEffect::ZoneStateSave {
             state: self.state,

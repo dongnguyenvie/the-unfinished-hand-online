@@ -38,6 +38,13 @@ pub enum ZoneTarget {
     Overworld { zx: i8, zz: i8 },
     /// A dungeon behind the door of site `site` of this zone (`raid`: the raid instance).
     Dungeon { site: u16, theme: u8, raid: bool },
+    /// An instanced world event (`ev:<zx>:<zz>:<event>:<bucket>:<theme>:<cap>`, P23).
+    Event {
+        event: u16,
+        bucket: u32,
+        theme: u8,
+        max_players: u8,
+    },
     /// Out of this dungeon, back to its door (out of the jail: Hearthmere's waystone).
     Exit,
     /// The jail (P27): a guard killed a dark red name.
@@ -45,7 +52,7 @@ pub enum ZoneTarget {
 }
 
 impl ZoneTarget {
-    /// The instance kind of the target (§5.2): 0 overworld, 1 dungeon, 2 raid, 4 jail
+    /// The instance kind of the target (§5.2): 0 overworld, 1 dungeon, 2 raid, 4 jail, 7 event
     /// (`zone_instances.kind`).
     pub const fn kind(self) -> u8 {
         match self {
@@ -53,6 +60,7 @@ impl ZoneTarget {
             Self::Dungeon { raid: false, .. } => 1,
             Self::Dungeon { raid: true, .. } => 2,
             Self::Jail => 4,
+            Self::Event { .. } => 7,
         }
     }
 }
@@ -204,6 +212,31 @@ pub(crate) fn want_travel(w: &mut ZoneWorld, a: usize, zx: i8, zz: i8) {
 
 pub(crate) fn transfers(w: &ZoneWorld) -> &[TransferOut] {
     &w.zones.outs
+}
+
+/// Transfers avatar `a` into an event instance when an event gate admits it (P23).
+pub(crate) fn request_event(
+    w: &mut ZoneWorld,
+    a: usize,
+    event: u16,
+    bucket: u32,
+    theme: u8,
+    max_players: u8,
+) {
+    if a >= w.avatars.used.len() || !w.avatars.used[a] || w.avatars.life[a].dead || leaving(w, a) {
+        return;
+    }
+    leave(
+        w,
+        a,
+        ZoneTarget::Event {
+            event,
+            bucket,
+            theme,
+            max_players,
+        },
+        ZoneEntry::Start,
+    );
 }
 
 /// Gates, doors, exits and jumps, after movement.

@@ -438,7 +438,7 @@ loot are spec §14.4 rules in the sim, not event fields; `tiers.min` stands in f
 
 ## 6. Format gaps (P1 → P23/P24)
 
-**P15 closed E2** (rank part: `tiers[].rank_le`; the time-left bonus is open), **E3** (world `counters` and the
+**P23 closed E1, E6, E8 and E2's time-left bonus** (`instance`, `zones` / `zone_pick`, `gate_s`, `tiers[].time_left_mul`; as built: [mmo.md §12.6c](../../specs/mmo.md)). **P15 closed E2** (rank part: `tiers[].rank_le`), **E3** (world `counters` and the
 `counter` schedule), **E4** (puzzle kind `quiz`, one row per question set) and **E9** (`chance`); **E10** can use a G1
 counter.
 

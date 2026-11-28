@@ -4,7 +4,7 @@
 
 use rb_sim_content::common::Element;
 use rb_sim_content::ids::ParamId;
-use rb_sim_content::items::{MonsterDef, SpecialKind};
+use rb_sim_content::items::{SpecialDef, SpecialKind};
 use rb_sim_math::{PI, cos, len2, sin, sqrt};
 
 use crate::zone::state::{Hazard, HazardKind, MonsterRef, NONE, SpecialState};
@@ -14,8 +14,8 @@ use crate::zone::systems::{avatar_fair, monster_ref_live};
 use crate::zone::world::{MAX_HAZARDS, ZoneEvent, ZoneEventKind, ZoneWorld, miss, telegraph_shape};
 
 #[inline]
-fn param(def: &MonsterDef, key: ParamId, or: f32) -> f32 {
-    def.special.params.get(key).unwrap_or(or)
+fn param(sp: &SpecialDef, key: ParamId, or: f32) -> f32 {
+    sp.params.get(key).unwrap_or(or)
 }
 
 #[inline]
@@ -46,11 +46,11 @@ fn telegraph(w: &mut ZoneWorld, m: usize, x: f32, z: f32, r: f32, t: f32, shape:
 }
 
 /// Starts the special of monster `m` at its target.
-pub(crate) fn begin(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
+pub(crate) fn begin(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) {
     let k = w.keys.p;
     let rm = reach_mul(w, m);
     let elite = w.monsters.info[m].elite();
-    let wind = def.special.windup * if elite { 0.85 } else { 1.0 } * w.scales.telegraph;
+    let wind = sp_def.windup * if elite { 0.85 } else { 1.0 } * w.scales.telegraph;
     let p = w.monsters.pos[m];
     let t = w.monsters.ai[m].target;
     let (tx, tz) = if t == NONE {
@@ -75,18 +75,18 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
     sp.vx = ux;
     sp.vz = uz;
     w.monsters.pos[m].yaw = yaw_from_dir(ux, uz);
-    match def.special.kind {
+    match sp_def.kind {
         SpecialKind::Leap => {
-            sp.r = param(def, k.r, 2.2) * rm;
+            sp.r = param(sp_def, k.r, 2.2) * rm;
             telegraph(w, m, tx, tz, sp.r, wind, telegraph_shape::CIRCLE);
         }
         SpecialKind::Charge => {
-            sp.left = param(def, k.dist, 11.0) * rm;
+            sp.left = param(sp_def, k.dist, 11.0) * rm;
             sp.r = w.monsters.info[m].radius;
             telegraph(w, m, p.x, p.z, sp.left, wind, telegraph_shape::LANE);
         }
         SpecialKind::Cloud => {
-            sp.r = param(def, k.r, 3.0) * rm;
+            sp.r = param(sp_def, k.r, 3.0) * rm;
             telegraph(w, m, tx, tz, sp.r, wind, telegraph_shape::CIRCLE);
         }
         SpecialKind::Shot => {
@@ -94,14 +94,14 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
             telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::LANE);
         }
         SpecialKind::Slam => {
-            sp.r = param(def, k.r, 3.5) * rm;
+            sp.r = param(sp_def, k.r, 3.5) * rm;
             sp.lx = p.x;
             sp.lz = p.z;
             telegraph(w, m, p.x, p.z, sp.r, wind, telegraph_shape::CIRCLE);
         }
         SpecialKind::Guard => {
-            sp.r = param(def, k.r, 3.0) * rm;
-            sp.left = param(def, k.hold, 1.5);
+            sp.r = param(sp_def, k.r, 3.0) * rm;
+            sp.left = param(sp_def, k.hold, 1.5);
             w.monsters.life[m].guard = true;
         }
     }
@@ -109,7 +109,7 @@ pub(crate) fn begin(w: &mut ZoneWorld, m: usize, def: &MonsterDef) {
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Special, m as u16, t)
             .at(p.x, p.z)
-            .value(kind_index(def.special.kind)),
+            .value(kind_index(sp_def.kind)),
     );
 }
 
@@ -139,11 +139,11 @@ fn miss_target(w: &mut ZoneWorld, m: usize, reason: u32) {
 }
 
 /// One tick of the special. Returns the monster's displacement and whether it ended.
-pub(crate) fn update(w: &mut ZoneWorld, m: usize, def: &MonsterDef) -> (f32, f32, bool) {
+pub(crate) fn update(w: &mut ZoneWorld, m: usize, sp_def: &SpecialDef) -> (f32, f32, bool) {
     let dt = w.dt;
     let k = w.keys.p;
-    let mult = def.special.mult;
-    let el = def.special.element.unwrap_or(Element::Physical);
+    let mult = sp_def.mult;
+    let el = sp_def.element.unwrap_or(Element::Physical);
     let mut sp = w.monsters.sp[m];
     if sp.done {
         return (0.0, 0.0, true);
@@ -153,20 +153,20 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, def: &MonsterDef) -> (f32, f32
     let mut out = (0.0, 0.0);
     // Phase 2 is the recovery after the effect, shared by every kind.
     if sp.phase == 2 {
-        let recover = match def.special.kind {
+        let recover = match sp_def.kind {
             SpecialKind::Leap => 0.35,
             SpecialKind::Charge | SpecialKind::Cloud => 0.4,
             SpecialKind::Shot => 0.3,
-            SpecialKind::Slam => param(def, k.recover, 1.0),
+            SpecialKind::Slam => param(sp_def, k.recover, 1.0),
             SpecialKind::Guard => 0.45,
         };
         sp.done = sp.t >= recover;
         w.monsters.sp[m] = sp;
         return (0.0, 0.0, sp.done);
     }
-    match def.special.kind {
+    match sp_def.kind {
         SpecialKind::Leap => {
-            let air = param(def, k.air, 0.42);
+            let air = param(sp_def, k.air, 0.42);
             if sp.phase == 0 {
                 if sp.t >= sp.wind {
                     sp.phase = 1;
@@ -189,7 +189,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, def: &MonsterDef) -> (f32, f32
             }
         }
         SpecialKind::Charge => {
-            let speed = param(def, k.speed, 13.0);
+            let speed = param(sp_def, k.speed, 13.0);
             if sp.phase == 0 {
                 if sp.t >= sp.wind {
                     sp.phase = 1;
@@ -223,7 +223,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, def: &MonsterDef) -> (f32, f32
                     sp.t = 0.0;
                 } else if sp.left <= 0.0 || sp.stuck > 0.08 {
                     // Winded: the charge missed and the monster is open.
-                    w.monsters.ai[m].stun = param(def, k.winded, 1.4);
+                    w.monsters.ai[m].stun = param(sp_def, k.winded, 1.4);
                     w.events.push(
                         ZoneEvent::new(ZoneEventKind::Miss, NONE, m as u16)
                             .at(p.x, p.z)
@@ -241,9 +241,9 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, def: &MonsterDef) -> (f32, f32
         }
         SpecialKind::Cloud => {
             if sp.t >= sp.wind {
-                let el = def.special.element.unwrap_or(Element::Poison);
-                let tick = param(def, k.tick, 0.55);
-                let life = param(def, k.life, 4.0);
+                let el = sp_def.element.unwrap_or(Element::Poison);
+                let tick = param(sp_def, k.tick, 0.55);
+                let life = param(sp_def, k.life, 4.0);
                 cloud(w, m, sp.lx, sp.lz, sp.r, life, tick, mult, el);
                 sp.phase = 2;
                 sp.t = 0.0;
@@ -263,11 +263,11 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, def: &MonsterDef) -> (f32, f32
                         uz = dz / d;
                     }
                 }
-                shot(w, m, def, ux, uz, mult, el);
+                shot(w, m, sp_def, ux, uz, mult, el);
                 if w.monsters.info[m].boss() {
                     for side in [-0.3_f32, 0.3] {
                         let (s, c) = (sin(side), cos(side));
-                        shot(w, m, def, ux * c - uz * s, ux * s + uz * c, mult, el);
+                        shot(w, m, sp_def, ux * c - uz * s, ux * s + uz * c, mult, el);
                     }
                 }
                 sp.phase = 2;
@@ -326,6 +326,7 @@ fn push_hazard(w: &mut ZoneWorld, h: Hazard) {
 fn hazard_from(w: &ZoneWorld, m: usize, kind: HazardKind, el: Element) -> Hazard {
     let info = &w.monsters.info[m];
     let p = &w.monsters.pos[m];
+    let atk = combat::striker(w, m).atk;
     Hazard {
         id: 0,
         kind,
@@ -333,7 +334,7 @@ fn hazard_from(w: &ZoneWorld, m: usize, kind: HazardKind, el: Element) -> Hazard
             slot: m as u16,
             generation: w.monsters.generation[m],
         },
-        atk: info.atk,
+        atk,
         level: info.level,
         affix_mask: info.affix_mask,
         x: p.x,
@@ -381,17 +382,25 @@ pub(crate) fn patch(w: &mut ZoneWorld, m: usize, r: f32, life: f32, mult: f32, e
 }
 
 /// A shot along `(ux, uz)`.
-fn shot(w: &mut ZoneWorld, m: usize, def: &MonsterDef, ux: f32, uz: f32, mult: f32, el: Element) {
+fn shot(
+    w: &mut ZoneWorld,
+    m: usize,
+    sp_def: &SpecialDef,
+    ux: f32,
+    uz: f32,
+    mult: f32,
+    el: Element,
+) {
     let k = w.keys.p;
-    let speed = param(def, k.speed, 8.5);
+    let speed = param(sp_def, k.speed, 8.5);
     let mut h = hazard_from(w, m, HazardKind::Shot, el);
     h.x += ux * 0.5;
     h.z += uz * 0.5;
     h.y = w.terrain.surface_at(h.x, h.z) + 0.9;
     h.vx = ux * speed;
     h.vz = uz * speed;
-    h.r = param(def, k.r, 0.4);
-    h.left = param(def, k.life, 1.7);
+    h.r = param(sp_def, k.r, 0.4);
+    h.left = param(sp_def, k.life, 1.7);
     h.mult = mult;
     push_hazard(w, h);
 }

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "oral_exam_quiz",
+    "kind": "quiz",
+    "area": "town_plaza",
+    "elements": [
+      {
+        "object": "plate",
+        "at": [-4, -4]
+      },
+      {
+        "object": "plate",
+        "at": [4, -4]
+      },
+      {
+        "object": "plate",
+        "at": [-4, 4]
+      },
+      {
+        "object": "plate",
+        "at": [4, 4]
+      }
+    ],
+    "solution": {
+      "fixed": [0, 2, 1, 3]
+    },
+    "bell_s": 30
+  }
+]

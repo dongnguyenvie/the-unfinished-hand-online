@@ -187,6 +187,9 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
     range(s.rest.meditation_s <= 86_400, "meditation")?;
     range(s.pos_x.is_finite() && s.pos_z.is_finite(), "position")?;
     range(!s.zone_key.is_empty(), "zone_key")?;
+    if let Some(rep) = save.reputation {
+        range((0..=1_000_000).contains(&rep), "reputation")?;
+    }
     if save.ledger.len() > MAX_LEDGER {
         return Err(SaveError::TooLong("ledger"));
     }
@@ -351,6 +354,7 @@ pub(crate) mod tests {
             quests: Vec::new(),
             ledger: Vec::new(),
             pk_kills: Vec::new(),
+            reputation: None,
             vendettas: Vec::new(),
             saved_unix_ms: 0,
             market: Vec::new(),

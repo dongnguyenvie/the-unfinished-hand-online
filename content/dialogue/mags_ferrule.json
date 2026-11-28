@@ -1,0 +1,70 @@
+[
+  {
+    "id": "mags_ferrule",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "mags_ferrule"
+        },
+        "text": "dlg.mags_ferrule.hello",
+        "choices": [
+          {
+            "text": "dlg.mags_ferrule.unroll_cull",
+            "show_if": {
+              "counter_lt": {
+                "counter": "errand_today",
+                "n": 10
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "errand_cull"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.mags_ferrule.unroll_gather",
+            "show_if": {
+              "counter_lt": {
+                "counter": "errand_today",
+                "n": 10
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "errand_gather"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.mags_ferrule.milestone",
+            "show_if": {
+              "counter_ge": {
+                "counter": "errand_week",
+                "n": 20
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "errand_week_milestone"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -484,6 +484,10 @@ pub const MAX_QUESTS: usize = 4096;
 pub const MAX_FLAGS: usize = 4096;
 /// Counters (both scopes share the id space).
 pub const MAX_COUNTERS: usize = 64;
+/// World-scoped flags and counters a zone saves (§5.4). The save travels inline in the room's
+/// effect queue, so both stay small.
+pub const MAX_WORLD_FLAGS: usize = 64;
+pub const MAX_WORLD_COUNTERS: usize = 16;
 /// Titles a character can hold.
 pub const MAX_TITLES: usize = 256;
 /// Elements of one puzzle and steps of its answer.

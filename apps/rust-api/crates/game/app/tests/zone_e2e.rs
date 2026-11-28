@@ -416,6 +416,8 @@ fn new_character(epoch: u64) -> CharacterDto {
         vendettas: Vec::new(),
         party_id: None,
         guild_id: None,
+        reputation: 0,
+        guild_rank: 0,
         mail: Vec::new(),
         market_open: 0,
         entry: None,
@@ -429,6 +431,9 @@ fn reentered(prev: &CharacterDto, hand: &CharacterSaveDto) -> CharacterDto {
     c.state = hand.state.clone();
     c.items = hand.items.clone();
     c.stash = hand.stash.clone();
+    if let Some(r) = hand.reputation {
+        c.reputation = r;
+    }
     c
 }
 

@@ -12,7 +12,7 @@ use rb_game_room::zone::{
 use rb_game_shard::{Effect, ShardCtl};
 use rb_game_ticket::mmo::{
     CharacterDto, CharacterSaveDto, CharacterSavePairDto, HAND_TTL_S, ONLINE_TTL_S,
-    TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S, TransferDto, ZoneEntryDto, ZoneKey,
+    TRANSFER_TOKEN_BYTES, TRANSFER_TTL_S, TransferDto, ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{MatchId, Reject, RejectCode, encode_control};
@@ -110,9 +110,38 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
                 });
             }
         }
-        ZoneEffect::ZoneStateSave { seq, .. } => {
-            // `mmo:zone:<key>:state` lands with world events (docs/decisions.md).
-            tracing::debug!(instance = ?instance.0, seq, "zone state save dropped");
+        ZoneEffect::ZoneStateSave { state, seq } => {
+            // A read-only copy (see `admit`).
+            if state.epoch == 0 {
+                return;
+            }
+            let Some((zone_key, realm)) = host.zones.zone_meta(instance) else {
+                return;
+            };
+            if !matches!(ZoneKey::parse(&zone_key), Some(ZoneKey::Overworld { .. })) {
+                return;
+            }
+            let dto = super::quests::zone_state_dto(&zone_key, realm, &state, seq, z.content);
+            host.zones.save_started();
+            let h = host.clone();
+            tokio::spawn(async move {
+                let ttl = Duration::from_secs(ZONE_STATE_TTL_S);
+                if let Err(e) = z.handoff.put_zone_state(&dto, ttl).await {
+                    tracing::warn!(error = %e, zone = %dto.zone_key, "zone state cache write failed");
+                }
+                let mut wait = RETRY_FIRST;
+                for _ in 0..TRANSFER_TRIES {
+                    match z.saves.save_zone_state(&dto).await {
+                        Ok(()) => break,
+                        Err(e) => {
+                            tracing::warn!(error = %e, zone = %dto.zone_key, seq = dto.seq, "zone state save not queued");
+                            tokio::time::sleep(wait).await;
+                            wait = (wait * 2).min(RETRY_MAX);
+                        }
+                    }
+                }
+                h.zones.save_done();
+            });
         }
         // Saves travel as `Effect::ZoneSave`; the close as `Effect::ZoneClosed`.
         ZoneEffect::Save(_) | ZoneEffect::Closed => {}
@@ -232,8 +261,14 @@ fn transfer_of(
         EntryPoint::Start => ZoneEntryDto::Start,
     };
     let from_instance = uuid::Uuid::from_bytes(instance.0).hyphenated().to_string();
-    let (target, entry, min, skip) = match tr.to {
-        TransferTo::Channel => (here, ZoneEntryDto::Saved, 1, Some(from_instance.clone())),
+    let (target, entry, min, skip, party) = match tr.to {
+        TransferTo::Channel => (
+            here,
+            ZoneEntryDto::Saved,
+            1,
+            Some(from_instance.clone()),
+            party,
+        ),
         TransferTo::Zone(ZoneTarget::Overworld { zx, zz }) => {
             let (zx, zz) = (i32::from(zx), i32::from(zz));
             (
@@ -241,6 +276,7 @@ fn transfer_of(
                 entry,
                 min_level(db, zx, zz),
                 None,
+                party,
             )
         }
         TransferTo::Zone(ZoneTarget::Dungeon { site, theme, raid }) => {
@@ -254,23 +290,44 @@ fn transfer_of(
                 theme,
                 raid,
             };
-            (key, entry, min_level(db, zx, zz), None)
+            (key, entry, min_level(db, zx, zz), None, party)
         }
-        TransferTo::Zone(ZoneTarget::Exit) if matches!(here, ZoneKey::Dungeon { .. }) => {
-            let ZoneKey::Dungeon { site, .. } = here else {
+        TransferTo::Zone(ZoneTarget::Event {
+            event,
+            bucket,
+            theme,
+            max_players,
+        }) => {
+            let ZoneKey::Overworld { .. } = here else {
                 return None;
             };
-            let out = ZoneKey::Overworld { zx, zz };
-            (out, ZoneEntryDto::Door { site }, 1, None)
+            let need = db
+                .events
+                .get(usize::from(event))
+                .and_then(|ev| db.quests.get(ev.quest.index()))
+                .map_or(1, |q| q.level.max(1));
+            let key = ZoneKey::Event {
+                zx,
+                zz,
+                event,
+                bucket,
+                theme,
+                max_players,
+            };
+            // Event instances fill shared channels across solo and party entrants (`party: None`).
+            (key, ZoneEntryDto::Start, need, None, None)
         }
-        // The jail's way out (P27): Hearthmere's waystone.
-        TransferTo::Zone(ZoneTarget::Exit) if here == ZoneKey::Jail => {
-            let out = ZoneKey::Overworld { zx, zz };
-            (out, ZoneEntryDto::Waystone, 1, None)
+        TransferTo::Zone(ZoneTarget::Exit) => {
+            let entry = match here {
+                ZoneKey::Dungeon { site, .. } => ZoneEntryDto::Door { site },
+                // An event instance, and the jail's way out (P27: Hearthmere's waystone).
+                ZoneKey::Event { .. } | ZoneKey::Jail => ZoneEntryDto::Waystone,
+                ZoneKey::Overworld { .. } => return None,
+            };
+            (ZoneKey::Overworld { zx, zz }, entry, 1, None, party)
         }
-        TransferTo::Zone(ZoneTarget::Exit) => return None,
         // A guard's kill at five points or more (mmo.md §15.6), from any zone.
-        TransferTo::Zone(ZoneTarget::Jail) => (ZoneKey::Jail, ZoneEntryDto::Start, 1, None),
+        TransferTo::Zone(ZoneTarget::Jail) => (ZoneKey::Jail, ZoneEntryDto::Start, 1, None, party),
     };
     Some(TransferDto {
         character_id: base.character_id.clone(),

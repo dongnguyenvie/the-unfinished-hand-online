@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use rb_game_ticket::directory::{SERVER_TTL_S, ZoneInstanceDto};
-use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto, ONLINE_REFRESH_S, ONLINE_TTL_S};
+use rb_game_ticket::mmo::{
+    CharacterDto, CharacterSaveDto, ONLINE_REFRESH_S, ONLINE_TTL_S, ZoneKey,
+};
 use rb_sim_netcode::MatchId;
 
 pub(crate) use self::effects::handle;
@@ -33,6 +35,7 @@ struct Loaded {
 struct Instance {
     shard: u16,
     zone_key: String,
+    realm: u16,
     players: u32,
     capacity: u32,
     closing: bool,
@@ -197,12 +200,13 @@ impl ZoneBook {
         }
     }
 
-    fn opened(&self, id: MatchId, shard: u16, zone_key: String, capacity: u32) {
+    fn opened(&self, id: MatchId, shard: u16, zone_key: String, realm: u16, capacity: u32) {
         self.instances().insert(
             id,
             Instance {
                 shard,
                 zone_key,
+                realm,
                 players: 0,
                 capacity,
                 closing: false,
@@ -234,6 +238,12 @@ impl ZoneBook {
 
     pub(crate) fn zone_key(&self, id: MatchId) -> Option<String> {
         self.instances().get(&id).map(|i| i.zone_key.clone())
+    }
+
+    pub(crate) fn zone_meta(&self, id: MatchId) -> Option<(String, u16)> {
+        self.instances()
+            .get(&id)
+            .map(|i| (i.zone_key.clone(), i.realm))
     }
 
     pub(crate) fn zones_on(&self, shard: u16) -> u32 {
@@ -277,6 +287,18 @@ const fn soft_cap(capacity: u32) -> u32 {
     if s == 0 { 1 } else { s }
 }
 
+/// Soft cap: two thirds of the hard cap for overworld rooms, full cap for dungeons/raids, or the
+/// event's `max_players` for event instances.
+fn soft_cap_for(zone_key: &str, capacity: u32) -> u32 {
+    match ZoneKey::parse(zone_key) {
+        Some(ZoneKey::Event { max_players, .. }) => {
+            u32::from(max_players).clamp(1, capacity.max(1))
+        }
+        Some(ZoneKey::Dungeon { .. }) => capacity.max(1),
+        _ => soft_cap(capacity),
+    }
+}
+
 /// `game:zone:<id>` for every zone room, and every [`ONLINE_REFRESH_S`] the presence keys.
 pub(crate) async fn beat(h: &HostState, beat: u64) {
     let Some(z) = h.providers.zones.as_ref() else {
@@ -289,10 +311,16 @@ pub(crate) async fn beat(h: &HostState, beat: u64) {
         .instances()
         .iter()
         .map(|(id, i)| {
+            let cap = match ZoneKey::parse(&i.zone_key) {
+                Some(ZoneKey::Event { max_players, .. }) => {
+                    u32::from(max_players).clamp(1, i.capacity.max(1))
+                }
+                _ => i.capacity,
+            };
             let load = ZoneInstanceDto {
                 players: i.players,
-                capacity: i.capacity,
-                soft_cap: soft_cap(i.capacity),
+                capacity: cap,
+                soft_cap: soft_cap_for(&i.zone_key, i.capacity),
                 accepting: !i.closing && !draining,
                 step_p99_us: h.metrics.zone_step_p99(i.shard),
                 updated_unix_ms: now,

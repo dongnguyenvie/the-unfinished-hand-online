@@ -48,6 +48,15 @@ pub const UID_COUNTER_MAX: u64 = (1 << UID_COUNTER_BITS) - 1;
 pub const SAVE_JOB: &str = "characters.save";
 /// Job `characters.save-pair`: a trade commit, two saves in one transaction (§4.4, phase P20).
 pub const SAVE_PAIR_JOB: &str = "characters.save-pair";
+/// `mmo:zone:<realm>:<zone_key>:state`: persistent state of an overworld zone (§5.4, P23).
+pub const ZONE_STATE_KEY_PREFIX: &str = "mmo:zone:";
+pub const ZONE_STATE_TTL_S: u64 = 24 * 60 * 60;
+/// Job `zones.save`: fenced write of [`ZoneStateDto`] to `zone_state` (§5.4, P23).
+pub const ZONE_STATE_JOB: &str = "zones.save";
+
+pub fn zone_state_key(realm: u16, zone_key: &str) -> String {
+    format!("{ZONE_STATE_KEY_PREFIX}{realm}:{zone_key}:state")
+}
 
 pub fn char_key(character_id: &str, epoch: u64) -> String {
     format!("{CHAR_KEY_PREFIX}{character_id}:{epoch}")
@@ -476,6 +485,10 @@ pub struct JourneyDto {
     /// The last sold items, newest first (§13.5). Their rows left `items` with the sale; a
     /// buy-back writes them again.
     pub buy_back: Vec<ItemDto>,
+    /// Character and account quest counters: `counter_key -> (value, period)` (P23).
+    pub counters: BTreeMap<String, (u16, u32)>,
+    /// Earned title keys (P23).
+    pub titles: Vec<String>,
     /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
     #[serde(default)]
     pub codex: Vec<String>,
@@ -712,6 +725,12 @@ pub struct CharacterDto {
     pub vendettas: Vec<VendettaDto>,
     pub party_id: Option<String>,
     pub guild_id: Option<String>,
+    /// Academy house reputation points (`character_houses.reputation`, P23).
+    #[serde(default)]
+    pub reputation: i32,
+    /// Guild member rank (`guild_members.rank`, P23).
+    #[serde(default)]
+    pub guild_rank: u8,
     pub mail: Vec<MailDto>,
     /// Open market listings of the character (§13.7: at most 20).
     #[serde(default)]
@@ -722,8 +741,8 @@ pub struct CharacterDto {
     pub entry: Option<ZoneEntryDto>,
 }
 
-/// A parsed zone key (§5.1): `ow:<zx>:<zz>`, or a dungeon `dg:<zx>:<zz>:<site>:<theme>` and a raid
-/// `rd:<zx>:<zz>:<site>:<theme>` behind the door of overworld site `site` of `ow:<zx>:<zz>`.
+/// A parsed zone key (§5.1): `ow:<zx>:<zz>`, a dungeon `dg:<zx>:<zz>:<site>:<theme>`, a raid
+/// `rd:<zx>:<zz>:<site>:<theme>`, or an instanced event `ev:<zx>:<zz>:<event>:<bucket>:<theme>:<cap>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoneKey {
     Overworld {
@@ -736,6 +755,14 @@ pub enum ZoneKey {
         site: u16,
         theme: u8,
         raid: bool,
+    },
+    Event {
+        zx: i32,
+        zz: i32,
+        event: u16,
+        bucket: u32,
+        theme: u8,
+        max_players: u8,
     },
     /// The jail (P27, mmo.md §15.5): one zone for the whole world, key `jail`.
     Jail,
@@ -762,17 +789,36 @@ impl ZoneKey {
                 theme: it.next()?.parse().ok()?,
                 raid: tag == "rd",
             },
+            "ev" => {
+                let event = it.next()?.parse().ok()?;
+                let bucket = it.next()?.parse().ok()?;
+                let theme = it.next()?.parse().ok()?;
+                let max_players: u8 = it.next()?.parse().ok()?;
+                if !(1..=120).contains(&max_players) {
+                    return None;
+                }
+                Self::Event {
+                    zx,
+                    zz,
+                    event,
+                    bucket,
+                    theme,
+                    max_players,
+                }
+            }
             _ => return None,
         };
         it.next().is_none().then_some(k)
     }
 
-    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 4 jail.
+    /// `zone_instances.kind`: 0 overworld, 1 dungeon, 2 raid, 4 jail, 7 event (3, 5 and 6 are
+    /// arena, rift and boss lair).
     pub const fn kind(self) -> u8 {
         match self {
             Self::Overworld { .. } => 0,
             Self::Dungeon { raid: false, .. } => 1,
             Self::Dungeon { raid: true, .. } => 2,
+            Self::Event { .. } => 7,
             Self::Jail => 4,
         }
     }
@@ -780,12 +826,14 @@ impl ZoneKey {
     /// The overworld zone this key is in or behind (the jail: Hearthmere's, `ow:0:0`).
     pub const fn overworld(self) -> (i32, i32) {
         match self {
-            Self::Overworld { zx, zz } | Self::Dungeon { zx, zz, .. } => (zx, zz),
+            Self::Overworld { zx, zz }
+            | Self::Dungeon { zx, zz, .. }
+            | Self::Event { zx, zz, .. } => (zx, zz),
             Self::Jail => (0, 0),
         }
     }
 
-    /// The terrain seed of a dungeon: one layout per door of the world (§5.3).
+    /// The terrain seed of a dungeon: one layout per door or scheduled event run (§5.3).
     pub const fn dungeon_seed(self, world_seed: i32) -> i32 {
         match self {
             Self::Overworld { .. } => world_seed,
@@ -795,6 +843,21 @@ impl ZoneKey {
                     .wrapping_add((zx as u32).wrapping_mul(0x85EB_CA77))
                     .wrapping_add((zz as u32).wrapping_mul(0xC2B2_AE3D))
                     .wrapping_add(site as u32);
+                (h ^ (h >> 15)) as i32 & i32::MAX
+            }
+            Self::Event {
+                zx,
+                zz,
+                event,
+                bucket,
+                ..
+            } => {
+                let h = (world_seed as u32)
+                    .wrapping_mul(0x9E37_79B1)
+                    .wrapping_add((zx as u32).wrapping_mul(0x85EB_CA77))
+                    .wrapping_add((zz as u32).wrapping_mul(0xC2B2_AE3D))
+                    .wrapping_add((event as u32).wrapping_mul(0x27D4_EB2F))
+                    .wrapping_add(bucket);
                 (h ^ (h >> 15)) as i32 & i32::MAX
             }
             Self::Jail => (world_seed as u32 ^ JAIL_SEED) as i32 & i32::MAX,
@@ -816,6 +879,14 @@ impl std::fmt::Display for ZoneKey {
                 let tag = if raid { "rd" } else { "dg" };
                 write!(f, "{tag}:{zx}:{zz}:{site}:{theme}")
             }
+            Self::Event {
+                zx,
+                zz,
+                event,
+                bucket,
+                theme,
+                max_players,
+            } => write!(f, "ev:{zx}:{zz}:{event}:{bucket}:{theme}:{max_players}"),
             Self::Jail => f.write_str("jail"),
         }
     }
@@ -889,6 +960,9 @@ pub struct CharacterSaveDto {
     /// The changes since the previous save, appended to `character_ledger`.
     pub ledger: Vec<LedgerEntryDto>,
     pub pk_kills: Vec<PkKillDto>,
+    /// Updated academy house reputation when it changed during the session (`character_houses`, P23).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reputation: Option<i32>,
     /// The character's live vendettas (P27): upserted by id; live rows of the hunter not
     /// listed are done (the kill, or a save after they ran out).
     #[serde(default)]
@@ -900,6 +974,23 @@ pub struct CharacterSaveDto {
     /// Mails taken since the previous save (§13.7, P21).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mail_claims: Vec<MailClaimDto>,
+}
+
+/// Persistent state of an overworld zone (§5.4, P23): cache `mmo:zone:<realm>:<zone_key>:state`
+/// and job [`ZONE_STATE_JOB`]. Content flags and counters are stored by stable key (M5).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ZoneStateDto {
+    pub zone_key: String,
+    pub realm: u16,
+    pub epoch: u64,
+    pub seq: u64,
+    pub owner_house: Option<u8>,
+    pub war_score: i32,
+    pub flags: u64,
+    pub world_flags: Vec<String>,
+    /// `counter_key -> (value, period)`.
+    pub world_counters: BTreeMap<String, (u16, u32)>,
 }
 
 /// Job [`SAVE_PAIR_JOB`]: a trade commit (§16.2). Both saves are applied in one transaction,
@@ -921,13 +1012,34 @@ mod tests {
         assert_eq!(char_key("c", 3), "mmo:char:c:3");
         assert_eq!(hand_key("c"), "mmo:hand:c");
         assert_eq!(transfer_key("ab"), "mmo:transfer:ab");
-        for k in ["ow:0:0", "ow:-3:2", "dg:1:-2:7:0", "rd:0:0:3:1", "jail"] {
+        for k in [
+            "ow:0:0",
+            "ow:-3:2",
+            "dg:1:-2:7:0",
+            "rd:0:0:3:1",
+            "ev:0:0:2:30000:0:10",
+            "jail",
+        ] {
             assert_eq!(ZoneKey::parse(k).map(|z| z.to_string()).as_deref(), Some(k));
         }
         assert_eq!(ZoneKey::parse("dg:1:2:3:0").map(ZoneKey::kind), Some(1));
         assert_eq!(ZoneKey::parse("rd:1:2:3:0").map(ZoneKey::kind), Some(2));
+        assert_eq!(
+            ZoneKey::parse("ev:0:0:2:30000:0:10").map(ZoneKey::kind),
+            Some(7)
+        );
         assert_eq!(ZoneKey::parse("jail").map(ZoneKey::kind), Some(4));
-        for k in ["ow:1", "ow:1:2:3", "dg:1:2:3", "rift", "jail:0:0", "ow:a:0"] {
+        assert_eq!(zone_state_key(1, "ow:0:0"), "mmo:zone:1:ow:0:0:state");
+        for k in [
+            "ow:1",
+            "ow:1:2:3",
+            "dg:1:2:3",
+            "ev:0:0:1:2:0:0",
+            "ev:0:0:1:2:0:121",
+            "rift",
+            "jail:0:0",
+            "ow:a:0",
+        ] {
             assert_eq!(ZoneKey::parse(k), None, "{k}");
         }
         assert_eq!(online_key("c"), "mmo:online:c");

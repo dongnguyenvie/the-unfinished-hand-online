@@ -9,6 +9,7 @@ use rb_sim_math::len2;
 
 use crate::zone::state::NONE;
 use crate::zone::systems::discover::found;
+use crate::zone::terrain::DungeonRoomKind;
 use crate::zone::terrain::sites::{Site, SiteKind};
 use crate::zone::world::ZoneWorld;
 
@@ -103,6 +104,12 @@ pub(crate) fn resolve(w: &mut ZoneWorld, zone: ZoneId) {
         if def.zone != zone || w.quests.areas.len() >= AreaBits::BITS {
             continue;
         }
+        // A dungeon-shaped event instance has no place for overworld coordinates.
+        if w.quests.event_instance.is_some()
+            && matches!(def.shape, AreaShape::Circle { .. } | AreaShape::Rect { .. })
+        {
+            continue;
+        }
         let placed = match def.shape {
             AreaShape::Circle { x, z, r } => Some((Shape::Circle { x, z, r2: r * r }, x, z)),
             AreaShape::Rect { x0, z0, x1, z1 } => Some((
@@ -124,6 +131,27 @@ pub(crate) fn resolve(w: &mut ZoneWorld, zone: ZoneId) {
                     let d = len2(s.x - cx, s.z - cz);
                     if best.is_none_or(|b| d < b.0) {
                         best = Some((d, s.x, s.z));
+                    }
+                }
+                if best.is_none() && !w.terrain.dungeon_rooms().is_empty() {
+                    let rooms = w.terrain.dungeon_rooms();
+                    let want = match w.quests.sites.get(kind.index()) {
+                        Some(
+                            SiteMatch::Waystone
+                            | SiteMatch::Kind(SiteKind::Town | SiteKind::Market),
+                        ) => DungeonRoomKind::Entrance,
+                        Some(SiteMatch::Kind(SiteKind::Shrine)) => DungeonRoomKind::Hoard,
+                        Some(
+                            SiteMatch::Den | SiteMatch::Kind(SiteKind::Dungeon | SiteKind::Ruin),
+                        ) => DungeonRoomKind::Boss,
+                        _ => DungeonRoomKind::Hall,
+                    };
+                    if let Some(rm) = rooms
+                        .iter()
+                        .find(|rm| rm.kind == want)
+                        .or_else(|| rooms.first())
+                    {
+                        best = Some((0.0, rm.x, rm.z));
                     }
                 }
                 best.map(|(_, x, z)| (Shape::Circle { x, z, r2: r * r }, x, z))

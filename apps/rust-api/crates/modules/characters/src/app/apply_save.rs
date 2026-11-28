@@ -422,6 +422,11 @@ impl UseCases {
             .append_ledger(&mut sp, id, save.epoch, save.seq, &save.ledger)
             .await?;
         self.store.insert_pk_kills(&mut sp, &save.pk_kills).await?;
+        if let Some(rep) = save.reputation {
+            self.social
+                .set_reputation(&mut sp, id, rep, self.clock.now())
+                .await?;
+        }
         self.store
             .put_vendettas(&mut sp, id, &save.vendettas)
             .await?;

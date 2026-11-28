@@ -140,4 +140,8 @@ pub struct ChatLogBatch {
 pub struct CharacterSocial {
     pub party_id: Option<String>,
     pub guild_id: Option<String>,
+    #[serde(default)]
+    pub reputation: i32,
+    #[serde(default)]
+    pub guild_rank: u8,
 }
