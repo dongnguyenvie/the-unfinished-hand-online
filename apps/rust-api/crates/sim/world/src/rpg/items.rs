@@ -1158,6 +1158,8 @@ pub const SOURCED_UNIQUE_WEIGHT: f32 = 3.0;
 /// Whether `base` can come up at random at `ilvl` from `source` (its level band and zones).
 #[inline]
 pub fn base_drops(base: &ItemBaseDef, ilvl: u16, source: DropSource) -> bool {
+    // A level past the cap still rolls what the cap rolls.
+    let ilvl = ilvl.min(u16::from(LEVEL_CAP));
     ilvl >= u16::from(base.levels[0])
         && ilvl <= u16::from(base.levels[1])
         && (base.zones.is_empty() || source.zone.is_some_and(|z| base.zones.contains(&z)))

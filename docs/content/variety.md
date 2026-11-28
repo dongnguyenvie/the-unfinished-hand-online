@@ -120,7 +120,8 @@ Gear replaces the class kit's weapon, shield and hood; a hero with nothing worn 
 
 - Market and mail views show a unique's flavour and set, not its power value (the REST item has no rolled value).
 - The character-select preview and the `?world` demo hero keep the class kit.
-- Vendors sell only the reference bases; regional bases are found, not bought, and have no recipes yet.
+- Vendor stock holds only the reference bases, and no recipe makes a new one. The tinker's gamble can give a
+  regional base in its own zone.
 - GPU cost of worn gear is not measured. It adds a part loop to the humanoid raymarch near each piece.
 
 ### Checking

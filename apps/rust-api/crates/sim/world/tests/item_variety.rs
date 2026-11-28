@@ -197,6 +197,17 @@ fn a_sourced_unique_comes_from_its_zones_and_monsters_only() {
 }
 
 #[test]
+fn a_level_past_the_cap_still_rolls_a_base() {
+    let any = db()
+        .item_bases
+        .rows()
+        .iter()
+        .filter(|b| base_drops(b, 120, DropSource::default()))
+        .count();
+    assert!(any > 0);
+}
+
+#[test]
 fn every_class_finds_a_weapon_in_every_zone() {
     for (zone, key, [lo, _]) in placed() {
         for name in ["warden", "emberwright", "strider"] {
