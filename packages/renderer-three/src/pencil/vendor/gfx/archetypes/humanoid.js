@@ -156,6 +156,26 @@ float entMap(vec3 p, out float mat) {
     vec3 st = hHandR + vec3(0.02, 0.0, 0.05);
     wood = sdCapsule(p, st - vec3(0.0, 0.62, 0.0), st + vec3(0.0, 0.85, 0.0), 0.03);
     glow = length(p - st - vec3(0.0, 0.95, 0.0)) - 0.09;
+  } else if (eExtra > 5.5) {
+    // brushwild-online: the Tamer's kit (6), docs/content/variety.md. A brimmed field hat with a quill, a
+    // satchel of sketches on the hip and a rawhide lash.
+    vec3 hb = hp - vec3(0.0, 0.25, -0.02);
+    float brim = max(length(hb.xz) - 0.47, abs(hb.y + 0.01 * length(hb.xz)) - 0.025);
+    float crown = sdTaper(hp, vec3(0.0, 0.24, -0.02), vec3(0.0, 0.46, -0.04), 0.27, 0.21);
+    accent = min(brim, crown);
+    if (gearBit(128.0) > 0.5) accent = 1e3;
+    float quill = sdTaper(p, hHead + vec3(0.2, 0.36, -0.06), hHead + vec3(0.32, 0.7, -0.28), 0.035, 0.006);
+    metal = quill;
+    float satchel = sdRoundBox(p - hHip - vec3(-0.22, -0.02, 0.02), vec3(0.06, 0.11, 0.12), 0.03);
+    float strap = sdCapsule(p, hChest + vec3(0.14, 0.14, 0.08), hHip + vec3(-0.2, 0.08, 0.08), 0.022);
+    vec3 grip = hHandR + hBlade * 0.06;
+    float handle = sdCapsule(p, hHandR - hBlade * 0.06, hHandR + hBlade * 0.2, 0.03);
+    float act = ePose.y;
+    float crack = (act > 0.5 && act < 1.5) ? sin(saturate(ePose.z) * PI) : 0.0;
+    vec3 tip = grip + hBlade * mix(0.5, 1.1, crack) + vec3(0.0, mix(-0.38, -0.05, crack), 0.0);
+    vec3 mid = mix(grip + hBlade * 0.2, tip, 0.5) + vec3(0.0, mix(-0.12, 0.08, crack), 0.0);
+    float lash = min(sdCapsule(p, hHandR + hBlade * 0.2, mid, 0.017), sdCapsule(p, mid, tip, 0.011));
+    wood = min(min(satchel, strap), min(handle, lash));
   } else {
     float hood = length(hp - vec3(0.0, 0.03, -0.05)) - 0.4;
     hood = max(hood, hp.z * 0.9 - hp.y * 0.35 - 0.2);

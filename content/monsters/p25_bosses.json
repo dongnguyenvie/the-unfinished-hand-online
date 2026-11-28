@@ -1,7 +1,7 @@
 [
   {
     "id": "mother_rasp",
-    "archetype": "wisp",
+    "archetype": "rasp_mother",
     "scale": 1.9,
     "radius": 0.7,
     "height": 2.7,
@@ -23,7 +23,11 @@
       "windup": 0.65,
       "mult": 1.2,
       "element": "shadow",
-      "params": { "speed": 9.0, "r": 0.45, "life": 1.7 }
+      "params": {
+        "speed": 9.0,
+        "r": 0.45,
+        "life": 1.7
+      }
     },
     "phases": [
       {
@@ -39,7 +43,11 @@
           "windup": 0.8,
           "mult": 1.7,
           "element": "physical",
-          "params": { "r": 2.6, "air": 0.7, "recover": 0.9 }
+          "params": {
+            "r": 2.6,
+            "air": 0.7,
+            "recover": 0.9
+          }
         }
       },
       {
@@ -57,14 +65,24 @@
       [214, 188, 120]
     ],
     "gold": [60, 120],
-    "mats": [{ "material": "raw_ink", "chance": 1.0, "count": [2, 4] }],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [2, 4]
+      }
+    ],
     "potion": 1.0,
     "resist": [["shadow", 0.4]],
-    "tags": ["inkbound"]
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "rasp_comb",
+      "chance": 0.15
+    }
   },
   {
     "id": "gutter_pumice",
-    "archetype": "cragling",
+    "archetype": "pumice_gutter",
     "scale": 2.8,
     "radius": 1.45,
     "height": 4.0,
@@ -86,7 +104,10 @@
       "windup": 1.15,
       "mult": 2.0,
       "element": "physical",
-      "params": { "r": 5.4, "recover": 1.1 }
+      "params": {
+        "r": 5.4,
+        "recover": 1.1
+      }
     },
     "phases": [
       {
@@ -115,12 +136,22 @@
       [236, 232, 220]
     ],
     "gold": [120, 240],
-    "mats": [{ "material": "raw_ink", "chance": 1.0, "count": [4, 8] }],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [4, 8]
+      }
+    ],
     "potion": 1.0,
     "resist": [
       ["physical", 0.25],
       ["shadow", 0.35]
     ],
-    "tags": ["inkbound"]
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "gutter_gravel",
+      "chance": 0.15
+    }
   }
 ]

@@ -15,7 +15,7 @@ import { render } from 'preact';
 import { signal } from '@preact/signals';
 
 import { chooseLang, lang, t } from '../../shared/i18n';
-import { loadContentText } from '../../shared/i18n/content-text';
+import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
 import { errorLine, normalizeEmail } from '../match/email-sign-in';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
@@ -27,6 +27,8 @@ import { MmoAuth } from './mmo-auth';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
 import { EndgameOverlays } from './endgame-ui';
+import { Pets } from './pets';
+import { PetFrames } from './pets-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -78,6 +80,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const menuOpen = signal(false);
   const mapOpen = signal(false);
   let zoneKey = '';
+  let zoneName = '';
   const settingsOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
 
@@ -101,6 +104,34 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const economy = signal<Economy | null>(null);
   /** The world tier, rifts, ladders and boss warnings. */
   const endgame = signal<Endgame | null>(null);
+  /** The tamer's companion frames (a class without companions shows none). */
+  const pets = new Pets(content);
+
+  // The debug kit (docs/debug-kit.md): `window.__debug` and the F9 overlay. The flag is a build-time literal, so a build
+  // without `VITE_DEBUG_TOOLS=1` drops this branch and the module with it.
+  if (import.meta.env.VITE_DEBUG_TOOLS === '1') {
+    const { installDebugKit } = await import('../debug/debug-kit');
+    installDebugKit({
+      zone: () => zoneHandle,
+      economy: () => economy.value,
+      social: () => social.value,
+      endgame: () => endgame.value,
+      zoneKey: () => zoneKey,
+      zoneName: () => zoneName,
+      character: () =>
+        activeCharacter
+          ? {
+              id: activeCharacter.id,
+              name: activeCharacter.name,
+              class: activeCharacter.class,
+              realm: activeCharacter.realm,
+            }
+          : null,
+      menu: menuOpen,
+      map: mapOpen,
+      settings: settingsOpen,
+    });
+  }
 
   const titlePlayer = makeEntity('player', 'humanoid');
   titlePlayer.x = 3.5;
@@ -192,6 +223,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       social: social.value as Social,
       economy: economy.value as Economy,
       endgame: endgame.value as Endgame,
+      pets,
       content,
       ticket,
       heroName: c.name,
@@ -208,23 +240,23 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       },
       onFatal: showFatal,
     });
-    Object.assign(window, { __mmo: { zone: zoneHandle } });
     zoneKey = ticket.zone.key;
+    zoneName = ticket.zone.name;
     mapOpen.value = false;
-    showToast(ticket.zone.name, '', 2.5);
+    showToast(zoneLabel(content, ticket.zone.key, ticket.zone.name), '', 2.5);
     requestAnimationFrame(() => zoneHandle?.layout());
   };
 
   const handleTransfer = async (tr: ZoneTransferInfo): Promise<void> => {
     if (!zoneApi || !activeCharacter) return;
     const lines = travelLines();
-    showToast(lines.going, tr.zoneKey, 3);
+    showToast(lines.going, zoneLabel(content, tr.zoneKey), 3);
     try {
       const res = await zoneApi.travel(activeCharacter.id, tr, region);
       zoneHandle?.dispose();
       zoneHandle = null;
       await launchTicket(activeCharacter, res.ticket);
-      if (res.via === 'enter') showToast(lines.back, res.ticket.zone.name, 3);
+      if (res.via === 'enter') showToast(lines.back, zoneLabel(content, res.ticket.zone.key, res.ticket.zone.name), 3);
     } catch (e) {
       showToast(errorLine(e), '', 4);
       zoneHandle?.dispose();
@@ -299,7 +331,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           extras={
             s
               ? {
-                  left: <SocialLeft s={s} />,
+                  left: (
+                    <>
+                      <PetFrames p={pets} />
+                      <SocialLeft s={s} />
+                    </>
+                  ),
                   center: <SocialCentre s={s} />,
                   right: (
                     <>

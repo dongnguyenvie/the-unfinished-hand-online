@@ -47,6 +47,13 @@ pub const CLASSES: &[StarterClass] = &[
         bar: &["quickshot", "arrowfan"],
         resource_full: true,
     },
+    StarterClass {
+        id: "tamer",
+        start: &["lash", "sketch_mastiff"],
+        gear: &[("rawhide_lash", "mainhand"), ("jerkin", "chest")],
+        bar: &["lash", "sketch_mastiff"],
+        resource_full: true,
+    },
 ];
 
 /// `(look key, kind)` of the creatable looks.
@@ -66,6 +73,8 @@ pub const LOOKS: &[(&str, &str)] = &[
     ("hair_auburn", "hair"),
     ("hair_silver", "hair"),
     ("hair_honey", "hair"),
+    ("tunic_fern", "tunic"),
+    ("hair_bramble", "hair"),
 ];
 
 /// Reference values of a new character.

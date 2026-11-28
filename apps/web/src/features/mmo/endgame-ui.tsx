@@ -41,6 +41,14 @@ const TIER_NEEDS: readonly ({ line: MessageKey; quest: string } | null)[] = [
 
 // ---- The tier statue ------------------------------------------------------------------------------
 
+/** What an empty board tells a new character: how a name gets on it. */
+const EMPTY_HINT = {
+  'level-race': 'endgame.ladder.empty.levelRace',
+  'rift-solo': 'endgame.ladder.empty',
+  'rift-party': 'endgame.ladder.empty',
+  mastery: 'endgame.ladder.empty.mastery',
+} as const;
+
 function TierPanel({ g, e, c }: { g: Endgame; e: Economy; c: ContentText }) {
   const current = g.tier.value;
   const open = g.tierOpen.value;
@@ -145,7 +153,7 @@ function LadderPanel({ g, e, c }: { g: Endgame; e: Economy; c: ContentText }) {
       </label>
       {g.ladderLoading.value && <p class="mmo-hint">{t('endgame.ladder.loading')}</p>}
       {error && <p class="mmo-error">{error}</p>}
-      {!g.ladderLoading.value && !error && rows.length === 0 && <p class="mmo-hint">{t('endgame.ladder.empty')}</p>}
+      {!g.ladderLoading.value && !error && rows.length === 0 && <p class="mmo-hint">{t(EMPTY_HINT[g.board.value])}</p>}
       <ol class="mmo-list mmo-ladder" id="ladder-list">
         {rows.map((r) => (
           <li key={r.rank} class={r.characterId === g.characterId ? 'on' : ''}>

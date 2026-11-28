@@ -30,6 +30,10 @@ export const HAIRS: readonly Pencil[] = [
   { name: 'Honey', rgb: [214, 154, 70] },
 ];
 
+/** brushwild-online: creatable looks added with the Tamer (`content/looks.json` `tunic_fern`, `hair_bramble`). */
+export const EXTRA_TUNICS: readonly Pencil[] = [{ name: 'Fern', rgb: [116, 140, 78] }];
+export const EXTRA_HAIRS: readonly Pencil[] = [{ name: 'Bramble', rgb: [92, 58, 40] }];
+
 export const pencilOf = (p: Pencil): Vec3 => pen(p.rgb);
 
 /** A hero class look: the humanoid kit (weapon and dress) and its three pencils. */
@@ -49,6 +53,8 @@ export const CLASS_LOOKS: Record<string, ClassLook> = {
     pencils: pens([84, 108, 156], [214, 70, 52], [226, 188, 130]),
   },
   strider: { id: 'strider', name: 'Strider', kit: 3, pencils: pens([94, 140, 78], [214, 70, 52], [74, 77, 94]) },
+  // brushwild-online: the Tamer (docs/content/variety.md), kit 6 of the humanoid.
+  tamer: { id: 'tamer', name: 'Tamer', kit: 6, pencils: pens([116, 140, 78], [196, 148, 52], [168, 76, 46]) },
 };
 
 /** A townsfolk role: humanoid extra and pencils. */
@@ -144,3 +150,22 @@ export const CREATURES: Record<string, CreatureLook> = {
     [226, 188, 130],
   ]),
 };
+
+/** One generated `MONSTER_LOOK` row (content-ids.ts): archetype, scale, radius, height, stride, glow (1), three pencils. */
+export type MonsterLookRow = readonly [string, number, number, number, number, number, Rgb, Rgb, Rgb];
+
+/** The look of a monster from its generated row. Built once per content table, never per frame. */
+export const creatureFromRow = (id: string, r: MonsterLookRow): CreatureLook => ({
+  id,
+  name: id,
+  archetype: r[0],
+  scale: r[1],
+  radius: r[2],
+  height: r[3],
+  stride: r[4],
+  glow: r[5] === 1,
+  pencils: pens(r[6], r[7], r[8]),
+});
+
+/** Archetypes that hover: their shadow caster and their contact light ride higher (bosses.md). */
+export const FLYING_ARCHETYPES: ReadonlySet<string> = new Set(['wisp', 'wickmoth', 'midge', 'gilt_kite']);

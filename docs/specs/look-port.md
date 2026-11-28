@@ -41,7 +41,8 @@ is a second export of `@repo/renderer-three`, beside the arena renderer.
 | `gfx/gl.js`, `renderer.js`, `camera.js`, `shaderlib.js`    | `…/vendor/gfx/`                                                              |
 | `gfx/glsl/{common,lighting,pencil,terrain}.js`             | `…/vendor/gfx/glsl/` (hatching, paper grain, ink outline, light)             |
 | `gfx/passes/{world,entities,fx,post,minimap}.js`           | `…/vendor/gfx/passes/` (`minimap.add` patched to write in place)             |
-| `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped)            |
+| `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped; humanoid kit 6, the Tamer's hat, satchel and lash, added in one marked branch) |
+| (none: brushwild-online's own)                             | `…/pencil/pet-archetypes.js`: the Tamer's four companions (`docs/content/variety.md`), drawn with the vendored shader library |
 | `gfx/worldTextures.js`                                     | `…/vendor/gfx/world-textures.js` (renamed for ls-lint)                       |
 | `world/{world,worldgen,biomes,props,sites,finds}.js`       | `…/vendor/world/` (dungeon generator dropped)                                |
 | `game/environment.ts`                                      | `packages/renderer-three/src/pencil/pencil-env.ts` (allocation-free)         |
@@ -103,3 +104,16 @@ The glue follows `client.md` §0.2: batches, casters, lights, fx and minimap bli
 typed arrays, and plates and floaters reuse pooled DOM nodes. The vendored code still makes a few small objects per
 frame (camera vector maths, `renderer.holdPaper` copies, the `uMapRect` array in `minimap.bind`). They are accepted
 exceptions, listed in `docs/decisions.md`, so the vendored files stay close to the reference.
+
+## 7. Variety archetypes
+
+Beyond the six reference creatures, the zone client draws every monster with its own silhouette
+([docs/content/bosses.md](../content/bosses.md)). They are **not vendored**: `…/pencil/variety-archetypes.js` is
+original code that uses the same `registerArchetype` entry point and the shared GLSL prelude conventions as the
+reference archetypes (28 ray-marched SDF figures, no meshes, no bitmaps), and the pencil shaders draw them like any
+other figure. A monster row's `archetype` key selects one; the client reads the compiled `MONSTER_LOOK` table
+(`[archetype, scale, radius, height, stride, glow, three colours]`) through `creatureFromRow`, so a new monster needs
+no TypeScript. `PencilEntity.extra` is a bitmask for monsters: 1 a shield (or guard) is up, 2 burrowed, which the
+bulwark plate and the burrow mound read. Flying archetypes (`FLYING_ARCHETYPES`) lift a little off the ground.
+The `?bestiary` page (`apps/web/src/features/world/bestiary-boot.ts`) draws every figure for review and for the
+screenshot sheet `docs/content/bosses-sheet.png`.

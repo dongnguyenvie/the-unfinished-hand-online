@@ -654,3 +654,25 @@ body:not(.touch) .hud-left #chat #log {
   padding-left: 18px;
   font-size: 14px;
 }
+
+/* The tamer's pet frames (pets-ui.tsx), under the hero plate like the party frames. */
+#pets {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  flex: none;
+}
+.mmo-pet .bar.hp i {
+  background: #8cb44e;
+}
+.mmo-pet.empty .who {
+  font-size: 15px;
+}
+.mmo-pet-orders {
+  display: flex;
+  gap: 6px;
+}
+.mmo-pet-orders .btn.on {
+  border-width: 2px;
+  font-weight: 700;
+}

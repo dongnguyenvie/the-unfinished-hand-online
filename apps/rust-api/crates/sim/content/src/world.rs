@@ -280,6 +280,9 @@ pub struct NpcDef {
     pub role: NpcRole,
     /// Where the NPC stands.
     pub area: AreaId,
+    /// Offset `[x, z]` from the area's centre, so NPCs of one area do not stand on one point.
+    #[serde(default)]
+    pub at: [f32; 2],
     #[serde(default)]
     pub dialogue: Option<DialogueId>,
     /// A look for the renderer (archetype name).
@@ -547,6 +550,9 @@ pub struct MeditationRules {
 pub struct MasteryBoardDef {
     #[serde(rename = "id")]
     pub key: String,
+    /// The class that may spend points here; none: every class (`docs/content/variety.md`).
+    #[serde(default)]
+    pub class: Option<crate::ids::ClassId>,
 }
 
 /// The most mastery nodes all boards hold together (the sim's allocation is a fixed array).

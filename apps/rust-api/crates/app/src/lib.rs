@@ -14,6 +14,8 @@
 //! - [`seed()`]: every module's seeder, in module order.
 
 pub mod adapters;
+#[cfg(feature = "debug-tools")]
+mod debug;
 pub mod deploy;
 pub mod drivers;
 mod error;

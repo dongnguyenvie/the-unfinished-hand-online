@@ -1,0 +1,185 @@
+[
+  {
+    "id": "old_hog",
+    "kind": "world_boss",
+    "level": 32,
+    "giver": {
+      "event": "old_hog"
+    },
+    "stages": [
+      {
+        "id": "rises",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "old_hog"
+              }
+            },
+            "area": "old_hog_arena",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "old_hog_pack",
+              "at": {
+                "area": "old_hog_arena"
+              },
+              "visibility": "instance"
+            }
+          },
+          {
+            "play_cue": "inkwell_theme"
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "amber_matron",
+    "kind": "world_boss",
+    "level": 38,
+    "giver": {
+      "event": "amber_matron"
+    },
+    "stages": [
+      {
+        "id": "rises",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "amber_matron"
+              }
+            },
+            "area": "amber_matron_arena",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "amber_matron_pack",
+              "at": {
+                "area": "amber_matron_arena"
+              },
+              "visibility": "instance"
+            }
+          },
+          {
+            "play_cue": "inkwell_theme"
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "hush_poser",
+    "kind": "event",
+    "level": 28,
+    "giver": {
+      "event": "hush_poser"
+    },
+    "stages": [
+      {
+        "id": "rises",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "hush_poser"
+              }
+            },
+            "area": "hush_poser_arena"
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "hush_poser_pack",
+              "at": {
+                "area": "hush_poser_arena"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "lantern_mother",
+    "kind": "event",
+    "level": 34,
+    "giver": {
+      "event": "lantern_mother"
+    },
+    "stages": [
+      {
+        "id": "rises",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "lantern_mother"
+              }
+            },
+            "area": "lantern_mother_arena"
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "lantern_mother_pack",
+              "at": {
+                "area": "lantern_mother_arena"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  },
+  {
+    "id": "gall_the_unwashed",
+    "kind": "event",
+    "level": 44,
+    "giver": {
+      "event": "gall_the_unwashed"
+    },
+    "stages": [
+      {
+        "id": "rises",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "gall_the_unwashed"
+              }
+            },
+            "area": "gall_the_unwashed_arena"
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "gall_the_unwashed_pack",
+              "at": {
+                "area": "gall_the_unwashed_arena"
+              },
+              "visibility": "instance"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  }
+]

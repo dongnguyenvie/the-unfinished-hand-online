@@ -15,7 +15,9 @@ use crate::rpg::build::CharacterSheet;
 use crate::rpg::inventory::{
     EQUIP_SLOT_COUNT, EquipSlot, Inventory, InventoryError, equip_from_bag, slots_for,
 };
-use crate::rpg::mastery::{MasteryAlloc, MasteryError, can_allocate_mastery, mastery_valid};
+use crate::rpg::mastery::{
+    MasteryAlloc, MasteryError, can_allocate_mastery, mastery_valid, node_open_to,
+};
 use crate::rpg::stats::{Attributes, LEVEL_CAP, stat_points_earned, xp_to_next};
 use crate::rpg::tree::{
     BAR_SIZE, NodeIndex, Tree, TreeAllocation, TreeError, can_allocate, can_refund, locked_nodes,
@@ -211,6 +213,13 @@ pub fn reconcile(db: &ContentDb, sheet: &mut CharacterSheet) {
     } else {
         sheet.mastery_level.min(db.progression.mastery.cap)
     };
+    // Ranks on another class's board do not load.
+    let class = sheet.class_id;
+    for (i, r) in sheet.mastery.ranks.iter_mut().enumerate() {
+        if !node_open_to(db, i, class) {
+            *r = 0;
+        }
+    }
     if !mastery_valid(db, &sheet.mastery, sheet.mastery_level) {
         sheet.mastery = MasteryAlloc::new();
     }
@@ -306,6 +315,23 @@ fn level_up(w: &mut ZoneWorld, a: usize) {
             .at(mv.x, mv.z)
             .value(u32::from(level)),
     );
+}
+
+/// Debug kit: sets avatar `a`'s level directly, with the stat points of that level.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_set_level(w: &mut ZoneWorld, a: usize, level: u8) {
+    let level = level.clamp(1, LEVEL_CAP);
+    let sheet = &mut w.avatars.sheet[a];
+    let (before, after) = (stat_points_earned(sheet.level), stat_points_earned(level));
+    sheet.stat_points = if after >= before {
+        sheet.stat_points.saturating_add(after - before)
+    } else {
+        sheet.stat_points.saturating_sub(before - after)
+    };
+    sheet.level = level;
+    w.avatars.progress[a].xp = 0;
+    combat::recompile(w, a, true);
+    refill(w, a);
 }
 
 /// A level (or mastery level) fills life, and the resource of classes that start full. The dead
@@ -453,6 +479,9 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
         }
         ProgressOp::SpendMastery { node } => {
             let sheet = &w.avatars.sheet[a];
+            if !node_open_to(w.db, node.index(), sheet.class_id) {
+                return Err(OpResult::Locked);
+            }
             can_allocate_mastery(w.db, &sheet.mastery, node, mastery_points(sheet)).map_err(
                 |e| match e {
                     MasteryError::NoSuchNode => OpResult::NothingThere,

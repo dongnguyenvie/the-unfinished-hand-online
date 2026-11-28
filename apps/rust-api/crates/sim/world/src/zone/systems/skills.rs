@@ -151,7 +151,7 @@ skill_keys! {
     haste_self => "hasteSelf", heads => "heads", hit_at => "hitAt", hits => "hits",
     implode => "implode", implode_coef => "implodeCoef", invuln => "invuln",
     jump_range => "jumpRange", jumps => "jumps", laser => "laser", length => "length",
-    life => "life",
+    life => "life", order => "order", revive => "revive", solo => "solo",
     pct => "pct", pierce => "pierce", potency => "potency", radius => "radius",
     scatter => "scatter", speed => "speed", spread => "spread",
     stagger => "stagger", targets => "targets", tick => "tick", ticks => "ticks",
@@ -487,6 +487,17 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.blasts.retain(|b| b.ctx.owner != a);
     w.skills.areas.retain(|z| z.ctx.owner != a);
     w.skills.traps.retain(|t| t.ctx.owner != a);
+}
+
+/// Debug kit: every skill, evade and tonic cooldown of avatar `a` is over, and the tonics are full.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_clear_cooldowns(w: &mut ZoneWorld, a: usize) {
+    let potions = w.avatars.build[a].derived.potion_charges.max(0) as u16;
+    let s = &mut w.skills.avatars[a];
+    s.cooldowns = [0; SKILL_SLOTS];
+    s.evade_cd = 0;
+    s.tonic_cd = 0;
+    s.potions = potions;
 }
 
 /// Avatar `a` fell.

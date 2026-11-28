@@ -36,6 +36,8 @@ Add `?world` instead to open the pen-and-pencil world: the Brushwild look and HU
 demo of Hearthmere and the creatures around it. Its options are `at=x,z` (start position), `hour=h` (start hour),
 `view=above|behind` (camera), `lite` (cheaper shaders) and `debug` (`window.__world`).
 [docs/specs/look-port.md](docs/specs/look-port.md) has the details.
+`?bestiary` draws every monster and boss silhouette on the town plaza for review
+([docs/content/bosses.md](docs/content/bosses.md) lists its options; the sheet is `docs/content/bosses-sheet.png`).
 
 ## Architecture
 
@@ -156,20 +158,22 @@ To run the production images instead, see [Run the stack locally](docs/deploy.md
 
 Run from the repository root.
 
-| Command                              | What it does                                                                                                                                                        |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`                         | the fast gate: format, clippy (native and wasm32), contract, content, structure, naming, ESLint, types. No tests or builds. `--list`, `--only`, `--scope rust\|web` |
-| `pnpm format`                        | Prettier and `cargo fmt`                                                                                                                                            |
-| `pnpm generate`                      | render contract TypeScript, content, and the WASM sim; `pnpm generate:contract` or `pnpm generate:content` for one part                                             |
-| `pnpm --filter web build`            | type check and production build of the client (after `pnpm generate`)                                                                                               |
-| `pnpm --filter web test:gear`        | every item base and unique draws, and tiers and rarities differ (after `pnpm generate`)                                                                             |
-| `node apps/web/tools/item-sheet.mjs` | redraw [docs/content/items-sheet.png](docs/content/items-sheet.png) with headless Chrome ([variety](docs/content/variety.md))                                       |
+| Command                              | What it does                                                                                                                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                         | the fast gate: format, clippy (native and wasm32), contract, content, structure, naming, ESLint, types. No tests or builds. `--list`, `--only`, `--scope rust\|web`               |
+| `pnpm format`                        | Prettier and `cargo fmt`                                                                                                                                                          |
+| `pnpm generate`                      | render contract TypeScript, content, and the WASM sim; `pnpm generate:contract` or `pnpm generate:content` for one part                                                           |
+| `pnpm --filter web build`            | type check and production build of the client (after `pnpm generate`)                                                                                                             |
+| `pnpm --filter web test:gear`        | every item base and unique draws, and tiers and rarities differ (after `pnpm generate`)                                                                                           |
+| `node apps/web/tools/item-sheet.mjs` | redraw [docs/content/items-sheet.png](docs/content/items-sheet.png) with headless Chrome ([variety](docs/content/variety.md))                                                     |
 | `node apps/web/tools/gear-bench.mjs` | GPU frame and compile cost with many players, before and after a change ([performance](docs/performance.md#worn-gear-gpu))                                          |
-| `pnpm --filter web preview`          | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                    |
-| `pnpm gen renderer --keep 2d\|3d`    | remove the other renderer; preview with `--dry-run`                                                                                                                 |
-| `pnpm --filter rust-api openapi`     | write the API's `openapi.yaml`                                                                                                                                      |
-| `pnpm gates:game`                    | **slow:** Rust tests, wasm build, native ↔ wasm hash, bench gate                                                                                                    |
-| `pnpm gates:web`                     | web checks, wasm parity, web build                                                                                                                                  |
+| `pnpm --filter web preview`          | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                                  |
+| `pnpm gen renderer --keep 2d\|3d`    | remove the other renderer; preview with `--dry-run`                                                                                                                               |
+| `pnpm --filter rust-api openapi`     | write the API's `openapi.yaml`                                                                                                                                                    |
+| `pnpm gates:game`                    | **slow:** Rust tests, wasm build, native ↔ wasm hash, bench gate                                                                                                                  |
+| `pnpm gates:web`                     | web checks, wasm parity, web build                                                                                                                                                |
+| `pnpm e2e <flow>`                    | an end-to-end run on a throwaway local stack with the debug kit; report and screenshots in `docs/playtest/runs/<flow>/` ([docs/debug-kit.md](docs/debug-kit.md)); `pnpm e2e list` |
+| `pnpm check:prod-build`              | **slow:** builds the production web bundle and the release servers and fails if any debug-kit code is in them (`--web`, `--server`, `--control`, `--profile dev`)                 |
 
 Tests, benches and load tools are not part of `pnpm check`. [docs/performance.md](docs/performance.md) says how to
 run the benches, the Playwright suites (`test:e2e`, `test:perf`, `test:online` in `apps/web`) and the load bot

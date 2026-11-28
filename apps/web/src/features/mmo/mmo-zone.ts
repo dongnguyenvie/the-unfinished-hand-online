@@ -20,14 +20,19 @@ import {
 import {
   CLASS_LOOKS,
   CREATURES,
+  EXTRA_HAIRS,
+  EXTRA_TUNICS,
   FX_COLORS,
   GEAR_PIECES,
   HAIRS,
   NPC_LOOKS,
   PENCIL_GAME,
   TUNICS,
+  creatureFromRow,
   hourName,
   makeEntity,
+  type CreatureLook,
+  type MonsterLookRow,
   rarityClass,
   tierOf,
   type PencilEntity,
@@ -37,7 +42,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
-import type { ContentText } from '../../shared/i18n/content-text';
+import { zoneLabel, type ContentText } from '../../shared/i18n/content-text';
 import { ZONE_MODE_HZ } from '../match/lobby';
 import { ticketBytes } from '../match/match-api';
 import { hud, quant, showToast, type SlotDef } from '../world/hud-store';
@@ -46,6 +51,7 @@ import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
 import type { Economy } from './economy';
+import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { ZEV, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
@@ -55,10 +61,15 @@ const TAU = Math.PI * 2;
 const HOLD_EVERY = 0.14;
 const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, KeyR: 4, KeyF: 5 };
 
+/** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
+const KIND_PET = 12;
+
 /** `ZEntity.flags` bits (rb_sim_netcode::zone::zflags). */
 const ZFLAG_DEAD = 1 << 0;
+const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
+const ZFLAG_GUARD = 1 << 12;
 
 /** `ZoneEventKind` codes (rb_sim_world::zone::ZoneEventKind). */
 const ZEV_DAMAGE = 1;
@@ -74,6 +85,11 @@ const ZEV_EVADE = 33;
 const ZEV_TONIC = 34;
 const ZEV_BLAST = 35;
 const ZEV_CHAIN = 36;
+/** Tamer companions (`ZoneEventKind::Pet*`); `other` (`actor` for a mend) is the companion's wire id. */
+const ZEV_PET_SUMMONED = 42;
+const ZEV_PET_HURT = 43;
+const ZEV_PET_FELL = 44;
+const ZEV_PET_MEND = 45;
 
 /** `event_flags` bits. */
 const EFLAG_CRIT = 1 << 2;
@@ -92,9 +108,15 @@ const ELEM_COLORS: readonly Vec3[] = [
 const LOOK_RGB = new Map<string, Vec3>();
 for (const p of TUNICS) LOOK_RGB.set(`tunic_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
 for (const p of HAIRS) LOOK_RGB.set(`hair_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
+for (const p of EXTRA_TUNICS)
+  LOOK_RGB.set(`tunic_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
+for (const p of EXTRA_HAIRS)
+  LOOK_RGB.set(`hair_${p.name.toLowerCase()}`, [p.rgb[0] / 255, p.rgb[1] / 255, p.rgb[2] / 255]);
 LOOK_RGB.set('tunic_brick', [214 / 255, 70 / 255, 52 / 255]);
 LOOK_RGB.set('hair_straw', [226 / 255, 188 / 255, 130 / 255]);
 
+/** Metres from a click-to-move goal at which the hero counts as arrived. */
+const GOAL_REACHED = 0.5;
 const NPC_ROLES = ['alchemist', 'warden', 'smith', 'stash', 'tinker', 'sage'] as const;
 const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
 const f32Scratch = new Float32Array(1);
@@ -186,6 +208,7 @@ export interface MmoZoneOptions {
   social: Social;
   economy: Economy;
   endgame: Endgame;
+  pets: Pets;
   content: ContentText;
   ticket: ZoneTicket;
   heroName: string;
@@ -201,38 +224,72 @@ export interface MmoZoneHandle {
   useSlot(i: number): void;
   layout(): void;
   dispose(): void;
-  probe(): object;
-  /** The same as clicking the town folk in slot `slot` (headless runs). */
-  touch(slot: number): void;
-  /** Sends a raw zone action (headless runs). */
-  send(action: ZoneAction): void;
-  /** Walks the hero to (x, z) (headless runs). */
-  moveTo(x: number, z: number): void;
   /** Where the hero stands (world x, z). */
   where(): { x: number; z: number };
+  /** The debug kit's view into the zone (`docs/debug-kit.md`). Only set in a `VITE_DEBUG_TOOLS=1` build. */
+  debug?: ZoneDebugHooks;
+}
+
+/** One entity in view, for the debug overlay and headless runs. */
+export interface DebugEntity {
+  /** The wire id (slot). */
+  slot: number;
+  gen: number;
+  kind: string;
+  name: string;
+  /** NPC def id, or -1. */
+  def: number;
+  /** NPC content key (`bram`), or ''. NPCs carry no wire name. */
+  key: string;
+  /** NPC role, or -1. */
+  role: number;
+  x: number;
+  z: number;
+}
+
+/** What a debug-kit build adds to a zone handle. */
+export interface ZoneDebugHooks {
+  probe(): Record<string, unknown>;
+  /** Sends a raw zone action. */
+  send(action: ZoneAction): void;
+  /** The same as clicking the town folk in `slot`. */
+  touch(slot: number): void;
+  moveTo(x: number, z: number): void;
+  where(): { x: number; z: number };
+  /** Targets the entity in `slot`; false when it is not in view. */
+  target(slot: number, pursue: boolean): boolean;
+  entities(): DebugEntity[];
+  tick(): number;
+  targetSlot(): number;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
   const { canvas, view, plates, content: contentText, ticket, social, economy, endgame } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
-  const slots: (PencilEntity | null)[] = new Array(2240).fill(null);
-  const slotGen = new Int16Array(2240).fill(-1);
-  const infoReqGen = new Int16Array(2240).fill(-1);
-  const slotNames: string[] = new Array(2240).fill('');
-  const slotValues = new Uint32Array(2240);
-  const slotDefs = new Int32Array(2240).fill(-1);
-  const slotLevels = new Uint8Array(2240);
+  // The look of every monster row, built once: a monster draws from the generated `MONSTER_LOOK` (variety.md).
+  const monsterLooks: CreatureLook[] = content.MONSTER_LOOK.map((row, i) =>
+    creatureFromRow(content.MONSTER_KEYS[i] ?? 'sproutling', row as MonsterLookRow),
+  );
+  const monsterLookOf = (def: number): CreatureLook => monsterLooks[def] ?? CREATURES.sproutling!;
+  const N = C.ZONE_INSTANCE_CAP;
+  const slots: (PencilEntity | null)[] = new Array(N).fill(null);
+  const slotGen = new Int16Array(N).fill(-1);
+  const infoReqGen = new Int16Array(N).fill(-1);
+  const slotNames: string[] = new Array(N).fill('');
+  const slotValues = new Uint32Array(N);
+  const slotDefs = new Int32Array(N).fill(-1);
+  const slotLevels = new Uint8Array(N);
   // Worn gear and item drops (docs/content/variety.md): the appearance word last seen of each slot, the outfit
   // atlas row of an avatar, and the look row and rarity class of an item drop (-1: not an item).
-  const slotKind = new Uint8Array(2240);
+  const slotKind = new Uint8Array(N);
   // The figure each slot was last dressed as: a new one is dressed again.
-  const slotEntity: (PencilEntity | null)[] = new Array(2240).fill(null);
-  const slotLook = new Uint32Array(2240);
-  const slotOutfit = new Uint8Array(2240);
-  const slotDropRow = new Int16Array(2240).fill(-1);
-  const slotDropClass = new Uint8Array(2240);
+  const slotEntity: (PencilEntity | null)[] = new Array(N).fill(null);
+  const slotLook = new Uint32Array(N);
+  const slotOutfit = new Uint8Array(N);
+  const slotDropRow = new Int16Array(N).fill(-1);
+  const slotDropClass = new Uint8Array(N);
   const gearWords = new Uint16Array(GEAR_PIECES);
-  const infoAskedAt = new Float64Array(2240);
+  const infoAskedAt = new Float64Array(N);
   const activeEntities: PencilEntity[] = [];
   const entityToSlot = new Map<PencilEntity, number>();
 
@@ -289,9 +346,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     } else if (kind === 10 || kind === 11) {
       pKind = 'missile';
       archetype = 'arrow';
+    } else if (kind === KIND_PET) {
+      // A tamer companion: its archetype is its `pets.json` key (pet-archetypes.js).
+      archetype = content.PET_KEYS[archDef] ?? 'blotmastiff';
     } else {
-      const mKey = content.MONSTER_KEYS[archDef] ?? 'sproutling';
-      archetype = CREATURES[mKey] ? mKey : 'sproutling';
+      archetype = monsterLookOf(archDef).archetype;
     }
     if (!e || e.kind !== pKind || e.archetype !== archetype) {
       if (e) entityToSlot.delete(e);
@@ -320,8 +379,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.height = 1.4;
       e.radius = 0.36;
     } else if (kind === 7) {
-      const mKey = content.MONSTER_KEYS[def] ?? 'sproutling';
-      const cr = CREATURES[mKey] ?? CREATURES.sproutling!;
+      const cr = monsterLookOf(def);
       e.colors = cr.pencils;
       e.scale = cr.scale * (rank === 2 ? 1.55 : rank === 1 ? 1.28 : 1);
       e.height = cr.height;
@@ -336,6 +394,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.scale = 1;
       e.height = 1.4;
       e.radius = 0.4;
+    } else if (kind === KIND_PET) {
+      const look = content.PET_LOOK[def];
+      if (look) {
+        e.colors[0] = [(look[2] ?? 0) / 255, (look[3] ?? 0) / 255, (look[4] ?? 0) / 255];
+        e.colors[1] = [(look[5] ?? 0) / 255, (look[6] ?? 0) / 255, (look[7] ?? 0) / 255];
+        e.colors[2] = [(look[8] ?? 0) / 255, (look[9] ?? 0) / 255, (look[10] ?? 0) / 255];
+        e.scale = look[0] ?? 1;
+      }
+      e.height = 0.9;
+      e.radius = 0.4;
+      e.rank = 0;
     } else if (kind === 10 || kind === 11) {
       const elemCol = ELEM_COLORS[def % ELEM_COLORS.length] ?? FX_COLORS.WHITE;
       e.colors[0] = elemCol;
@@ -391,6 +460,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     social.onOwner(w);
     economy.setGold(w[ZONE_OWNER.GOLD] ?? 0);
     endgame.onOwner(w, serverTickHz);
+    opts.pets.onOwner(w, currentTick, serverTickHz);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
@@ -485,6 +555,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         view.fx.sparkle((x + a) * 0.5, y - 0.4, (z + b) * 0.5, FX_COLORS.SKY, 5);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
+      } else if (kind === ZEV_PET_SUMMONED) {
+        view.fx.spawn('ring', x, y - 0.8, z, { size: 1.4, life: 0.5, color: FX_COLORS.LEAFY, ground: true });
+        view.fx.sparkle(x, y - 0.4, z, FX_COLORS.LEAFY, 6);
+      } else if (kind === ZEV_PET_HURT && (flags & EFLAG_QUIET) === 0) {
+        plates.float(null, x, y - 0.3, z, String(value), '');
+        const ent = slots[other];
+        if (ent) ent.flash = 1;
+      } else if (kind === ZEV_PET_FELL) {
+        view.fx.dust(x, y - 0.9, z, 8);
+      } else if (kind === ZEV_PET_MEND) {
+        view.fx.sparkle(x, y - 0.3, z, FX_COLORS.LEAFY, 5);
       } else if (kind === ZEV_TONIC) {
         const ent = slots[actor];
         if (ent) view.fx.heal(ent, value === 0 ? FX_COLORS.LEAFY : FX_COLORS.SKY);
@@ -516,11 +597,26 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
   };
 
+  /** The ground point a click asked the hero to walk to; null when none (keys, death or arrival cancel it). */
+  let goalX = 0;
+  let goalZ = 0;
+  let goalOn = false;
+  let goalT = 0;
+  let goalLastD = 0;
+  const walkTo = (x: number, z: number): void => {
+    goalX = x;
+    goalZ = z;
+    goalOn = true;
+    goalT = 0;
+    goalLastD = Infinity;
+  };
+
   const sendAction = (action: ZoneAction): void => {
     engine?.sendZoneAction(action);
   };
   economy.bind({ send: sendAction, npcDef: (slot) => slotDefs[slot] ?? -1, npcName: (slot) => slotNames[slot] ?? '' });
   endgame.bind(sendAction);
+  opts.pets.bind(sendAction);
   social.bind({ send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId }, serverTickHz);
 
   const useSlot = (i: number): void => {
@@ -569,7 +665,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const picked = view.pickEntity(mx, my, activeEntities, scene.player);
       if (picked) {
         const s = entityToSlot.get(picked) ?? -1;
-        if (s >= 0) {
+        // A companion is not a target: the click walks there instead.
+        if (s >= 0 && slotKind[s] !== KIND_PET) {
           const gen = Math.max(0, slotGen[s] ?? 0);
           if (picked.kind === 'drop') {
             sendAction({ kind: 'pickUp', drop: slotValues[s] ?? 0 });
@@ -603,7 +700,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const ground = view.pickGround(mx, my);
     if (ground) {
       if (!repeatHold) view.fx.click(ground.x, ground.y, ground.z);
-      sendAction({ kind: 'moveTo', x: ground.x, z: ground.z });
+      // The server has no move-to command: the client walks there by steering the stick (bug 9 of the playtest).
+      walkTo(ground.x, ground.z);
     }
   };
 
@@ -714,7 +812,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   window.addEventListener('keyup', onKeyUp);
 
   hud.name.value = opts.heroName;
-  hud.place.value = ticket.zone.name;
+  hud.place.value = zoneLabel(contentText, ticket.zone.key, ticket.zone.name);
   buildHotbar();
 
   const onFrame = (ctx: FrameContext): void => {
@@ -819,7 +917,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       // The info can arrive after the entity does: a player still without a name is asked for again.
       const nameless = kind === 6 && !slotNames[slot] && scene.time - (infoAskedAt[slot] ?? 0) > 1;
-      if (nameless || (infoReqGen[slot] !== gen && (kind === 6 || kind === 7 || kind === 8 || kind === 9))) {
+      if (
+        nameless ||
+        (infoReqGen[slot] !== gen && (kind === 6 || kind === 7 || kind === 8 || kind === 9 || kind === KIND_PET))
+      ) {
         infoReqGen[slot] = gen;
         infoAskedAt[slot] = scene.time;
         sendAction({ kind: 'info', id: slot });
@@ -856,6 +957,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.ghost = slot === ownId;
       if (kind === 7) {
         e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
+        // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
+        e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
       }
       if (slot === ownId) {
         ownEntity = e;
@@ -918,10 +1021,30 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const len = Math.hypot(wx, wz) || 1;
       st.moveX = wx / len;
       st.moveY = -wz / len;
+    } else if (!dead && goalOn) {
+      // Click-to-move: steer at the goal; give up on arrival or after a second without getting closer (a wall).
+      const gx = goalX - ownEntity.x;
+      const gz = goalZ - ownEntity.z;
+      const gd = Math.hypot(gx, gz);
+      goalT += dt;
+      if (gd < GOAL_REACHED) goalOn = false;
+      else if (gd < goalLastD - 0.5) {
+        goalLastD = gd;
+        goalT = 0;
+      } else if (goalT > 1) goalOn = false;
+      if (goalOn) {
+        st.moveX = gx / gd;
+        st.moveY = gz / gd;
+      } else {
+        st.moveX = 0;
+        st.moveY = 0;
+      }
     } else {
+      goalOn = false;
       st.moveX = 0;
       st.moveY = 0;
     }
+    if (f !== 0 || r !== 0) goalOn = false;
     engine!.input.sample(
       ownEntity.x - Math.sin(ownEntity.yaw) * 4,
       -(ownEntity.z + Math.cos(ownEntity.yaw) * 4),
@@ -986,10 +1109,62 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   layout();
   engine.start();
 
-  return {
+  const makeDebugHooks = (): ZoneDebugHooks => {
+    const entities = (): DebugEntity[] =>
+      activeEntities.map((e) => {
+        const sl = entityToSlot.get(e) ?? -1;
+        const def = e.kind === 'npc' ? (slotDefs[sl] ?? -1) : -1;
+        return {
+          slot: sl,
+          gen: Math.max(0, slotGen[sl] ?? 0),
+          kind: e.kind,
+          name: slotNames[sl] ?? '',
+          def,
+          key: def >= 0 ? (content.NPC_KEYS[def] ?? '') : '',
+          role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
+          x: e.x,
+          z: e.z,
+        };
+      });
+    return {
+      send: (action) => sendAction(action),
+      touch: (slot) => {
+        sendAction({ kind: 'interact', entity: slot });
+        economy.openNpc(slot);
+      },
+      moveTo: (x, z) => walkTo(x, z),
+      where: () => ({ x: scene.player.x, z: scene.player.z }),
+      target: (slot, pursue) => {
+        if (!slots[slot]) return false;
+        sendAction({ kind: 'target', entity: slot, generation: Math.max(0, slotGen[slot] ?? 0), pursue });
+        return true;
+      },
+      entities,
+      tick: () => currentTick,
+      targetSlot: () => targetSlot,
+      probe: () => ({
+        tier: engine?.tier ?? '',
+        netState,
+        netClose,
+        ownId,
+        tick: currentTick,
+        x: scene.player.x,
+        y: scene.player.y,
+        z: scene.player.z,
+        entities: activeEntities.length,
+        dead,
+        target: targetSlot,
+        mobs: entities().filter((e) => e.kind === 'monster' || e.kind === 'player'),
+        npcs: entities().filter((e) => e.kind === 'npc'),
+      }),
+    };
+  };
+
+  const handle: MmoZoneHandle = {
     respawn: () => sendAction({ kind: 'respawn' }),
     useSlot,
     layout,
+    where: () => ({ x: scene.player.x, z: scene.player.z }),
     dispose: () => {
       observer.disconnect();
       window.removeEventListener('resize', layout);
@@ -1006,46 +1181,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       avatarPlates.dispose();
       engine?.dispose();
     },
-    touch: (slot) => {
-      sendAction({ kind: 'interact', entity: slot });
-      economy.openNpc(slot);
-    },
-    send: (action) => sendAction(action),
-    moveTo: (x, z) => sendAction({ kind: 'moveTo', x, z }),
-    where: () => ({ x: scene.player.x, z: scene.player.z }),
-    probe: () => ({
-      tier: engine?.tier ?? '',
-      netState,
-      netClose,
-      ownId,
-      tick: currentTick,
-      x: scene.player.x,
-      y: scene.player.y,
-      z: scene.player.z,
-      entities: activeEntities.length,
-      dead,
-      // Monsters and other players in view, for headless runs: slot, generation, where.
-      mobs: activeEntities
-        .filter((e) => e.kind === 'monster' || e.kind === 'player')
-        .map((e) => {
-          const s = entityToSlot.get(e) ?? -1;
-          return { slot: s, gen: Math.max(0, slotGen[s] ?? 0), kind: e.kind, x: e.x, z: e.z };
-        }),
-      // The town folk in view, for headless runs: where each stands and what it is.
-      npcs: activeEntities
-        .filter((e) => e.kind === 'npc')
-        .map((e) => {
-          const s = entityToSlot.get(e) ?? -1;
-          const def = slotDefs[s] ?? -1;
-          return {
-            slot: s,
-            name: slotNames[s] ?? '',
-            def,
-            role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
-            x: e.x,
-            z: e.z,
-          };
-        }),
-    }),
   };
+  if (import.meta.env.VITE_DEBUG_TOOLS === '1') handle.debug = makeDebugHooks();
+  return handle;
 }

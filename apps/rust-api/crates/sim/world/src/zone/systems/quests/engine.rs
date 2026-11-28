@@ -751,6 +751,24 @@ pub(crate) fn refusal(w: &ZoneWorld, a: usize, q: u16) -> Option<u8> {
     None
 }
 
+/// Debug kit: every objective of the current stage of slot `s` is met; the next quest step
+/// advances the stage or readies the quest as for a played one.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_complete_stage(w: &mut ZoneWorld, a: usize, s: usize) {
+    let slot = w.quests.logs[a].slots[s];
+    let Some(d) = def(w, slot.quest) else {
+        return;
+    };
+    let Some(stage) = d.stages.get(usize::from(slot.stage)) else {
+        return;
+    };
+    for (o, obj) in stage.objectives.iter().enumerate() {
+        let goal = target(obj, &slot.fill);
+        bump(w, a, s, o, Progress::Set(goal));
+    }
+    w.quests.touched[a] |= 1 << s;
+}
+
 /// Takes quest `q` into a free slot (the giver was checked by the caller).
 pub(crate) fn accept(w: &mut ZoneWorld, a: usize, q: u16, fill: Fill) -> Result<usize, u8> {
     if let Some(why) = refusal(w, a, q) {

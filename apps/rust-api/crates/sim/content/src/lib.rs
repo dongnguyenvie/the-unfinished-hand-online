@@ -25,7 +25,7 @@ use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use combat::{
-    BoonDef, ClassDef, ClusterDef, KeyPassiveDef, ParamDef, PassiveDef, SkillDef, StatDef,
+    BoonDef, ClassDef, ClusterDef, KeyPassiveDef, ParamDef, PassiveDef, PetDef, SkillDef, StatDef,
     StatusDef,
 };
 use dialogue::DialogueDef;
@@ -45,7 +45,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 14;
+pub const CONTENT_FORMAT_VERSION: u32 = 16;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -115,6 +115,7 @@ keyed!(
     KeyAffixDef,
     BossDef,
     SeasonDef,
+    PetDef,
 );
 
 impl Keyed for String {
@@ -259,6 +260,8 @@ pub struct ContentDb {
     pub bosses: Table<BossDef>,
     pub seasons: Table<SeasonDef>,
     pub item_sets: Table<ItemSetDef>,
+    /// Tamer companions (`docs/content/variety.md`).
+    pub pets: Table<PetDef>,
     pub clusters: Vec<ClusterDef>,
     pub item_rules: ItemRules,
     pub monster_rules: MonsterRules,

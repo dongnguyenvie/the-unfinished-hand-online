@@ -341,7 +341,7 @@
   },
   {
     "id": "inkwell",
-    "archetype": "cragling",
+    "archetype": "inkwell",
     "scale": 2.6,
     "radius": 1.4,
     "height": 3.8,
@@ -386,7 +386,11 @@
       ["shadow", 0.6],
       ["physical", 0.1]
     ],
-    "tags": ["inkbound"]
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "nib_of_the_well",
+      "chance": 0.12
+    }
   },
   {
     "id": "bad_dummy",
@@ -465,7 +469,7 @@
   },
   {
     "id": "heart_of_the_cellar",
-    "archetype": "cragling",
+    "archetype": "cellar_heart",
     "scale": 2.2,
     "radius": 1.2,
     "height": 3.2,

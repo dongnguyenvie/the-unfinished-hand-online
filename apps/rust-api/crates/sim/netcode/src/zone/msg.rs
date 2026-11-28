@@ -5,7 +5,7 @@
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
 //! vendor, trade, progress); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in,
 //! board) and `Interact` on an NPC (a talk); P12 adds `Travel`, P27 `Pvp`, P24 `WorldTier`, `UseKey` and
-//! `Summon`, P25 `OpenRift`. `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else answer
+//! `Summon`, P25 `OpenRift`, the tamer `Pet`. `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else answer
 //! `Unsupported` until their phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
@@ -18,6 +18,7 @@ use rb_sim_world::zone::systems::crafting::CraftOp;
 use rb_sim_world::zone::systems::endgame::{EndgameOp, NO_KEY};
 use rb_sim_world::zone::systems::mail::MailOp;
 use rb_sim_world::zone::systems::market::MarketOp;
+use rb_sim_world::zone::systems::pets::PetOrder;
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
 use rb_sim_world::zone::systems::quests::{KEY_SLOTS, QuestOp};
 use rb_sim_world::zone::systems::rift::{OPEN_KEYSTONE, OPEN_NORMAL};
@@ -247,6 +248,10 @@ pub enum ActionOp {
     /// Open a rift at a town's obelisk: `how` 0 with a rift key, 1 with the keystone (P25).
     OpenRift {
         how: u8,
+    },
+    /// An order to the own companions (`PetOrder`: 0 attack, 1 guard, 2 heel).
+    Pet {
+        order: u8,
     },
 }
 
@@ -794,6 +799,9 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 return Err(ActionCode::Invalid);
             }
             ZoneCommandKind::Endgame(EndgameOp::OpenRift(how))
+        }
+        ActionOp::Pet { order } => {
+            ZoneCommandKind::Pet(PetOrder::from_u8(order).ok_or(ActionCode::Invalid)?)
         }
         ActionOp::Shop { .. }
         | ActionOp::MoveTo { .. }

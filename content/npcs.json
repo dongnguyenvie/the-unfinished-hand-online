@@ -10,6 +10,7 @@
     "id": "pell",
     "role": "stash",
     "area": "hearthmere_square",
+    "at": [4, -2],
     "dialogue": "pell",
     "look": "pell"
   },
@@ -17,6 +18,7 @@
     "id": "odette",
     "role": "alchemist",
     "area": "hearthmere_market",
+    "at": [-4, -3],
     "dialogue": "odette",
     "look": "odette"
   },
@@ -24,6 +26,7 @@
     "id": "bram",
     "role": "warden",
     "area": "hearthmere_square",
+    "at": [-4, -6],
     "dialogue": "bram",
     "look": "bram"
   },
@@ -31,6 +34,7 @@
     "id": "tamsin",
     "role": "smith",
     "area": "hearthmere_market",
+    "at": [4, -3],
     "look": "tamsin"
   },
   {
@@ -50,24 +54,28 @@
     "id": "alder",
     "role": "sage",
     "area": "hearthmere_square",
+    "at": [-5, 5],
     "look": "sage"
   },
   {
     "id": "vesper",
     "role": "jeweller",
     "area": "hearthmere_market",
+    "at": [-4, 3],
     "look": "jeweller"
   },
   {
     "id": "rowan",
     "role": "market_clerk",
     "area": "hearthmere_market",
+    "at": [4, 3],
     "look": "market_clerk"
   },
   {
     "id": "hal",
     "role": "guard",
     "area": "hearthmere_square",
+    "at": [6, 6],
     "look": "guard"
   },
   {
