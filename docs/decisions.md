@@ -1,5 +1,41 @@
 # Decisions
 
+## T1: test hardening (mmo.md §19)
+
+Tests only, plus the bugs they exposed. The GM edit fix is in the GM bullet below, the panic fixes in "A panic in a
+join, a social message or an adoption".
+
+- **Once-only rows are ordered with `requires_seq`, not merged into the next save.** A save applied ahead of an
+  earlier one dropped its market ops, mail claims, PK kills and cup points (a listed item destroyed, a mail's gold
+  paid twice). Repeating the rows in later saves until one is acknowledged would need an acknowledgement path from the
+  worker back to the room, and every settlement to be idempotent on its own. The wait the trade save already uses
+  needs neither (mmo.md §4.4). Cost: after such a save, a later one may wait a retry. A required save that was
+  **refused** releases the order: its rows are lost with it, and holding the rest would freeze the character until
+  the job gave up.
+- **Zone rules parity compares two builds, not golden files.** `scripts/check-rules-parity.mjs` runs the same scripts
+  natively and in wasm32 and compares the traces, so a rules or content change moves both sides and nothing needs
+  re-recording. The scripts live in the wasm bin behind its `parity` feature, so the shipped wasm has none of them.
+- **The quest fuzz has two stages** because `rb_sim_world` may not depend on the content compiler: the compiler's test
+  mutates the sources and writes what it accepts, the sim's test runs the engine over it. It found that
+  `start_dialogue` node actions may not form a cycle (the sim recurses while a node opens); the compiler now refuses
+  one whatever its conditions say, which is stricter than the sim needs and simple to explain.
+- **`fault-injection` instead of a fake room.** A leave, a drain and an adoption have nothing a test can break from
+  outside, and the shard takes the concrete rooms. The feature of `rb_game_room` is turned on only by
+  `rb_game_shard`'s dev-dependencies, so no release build compiles it.
+- **Two transfer runs, one per question.** `apps/rust-api/scripts/transfer-e2e.sh` drives the protocol with its own
+  client over real processes (no containers, no browser, no debug kit): token reuse and loss, the `/enter` fallback,
+  node drains. The kit's `pnpm e2e transfer` walks the real web client through the gates. The script's test does
+  nothing without `STACK_API_URL`, so `cargo test --workspace` stays self-contained.
+- **The kit also runs on a Postgres and Redis you give it** (`E2E_DATABASE_URL` and `E2E_REDIS_URL`), for machines
+  without Docker. Both or neither: the item uid counter lives in Redis and must match the rows in Postgres.
+- **A debug op that does not decode is logged on the game node.** The API answers 200 before the node reads the op,
+  and a fractional `x` was dropped without a word. Checking the shape in the API would need `rb_app` to use a
+  `rb_game_*` crate, which `check:structure` forbids; the rule stays.
+- **Not fixed: item uid blocks come from Redis alone.** Found by the transfer run: with an old Postgres and an empty
+  Redis, character creation fails on `items_pkey` and zone saves would repeat uids. Production Redis is persisted, so
+  it takes a lost or replaced `redis-data`; [deploy.md](deploy.md) now says how to set the counter. Seeding it from
+  the database at boot, or moving it to a Postgres sequence, is a design change for its own ticket.
+
 ## The Inkwell never rose: its spill basin was a site the terrain does not have
 
 `the_inkwell`, the larkmeadow world boss, spawns its boss `at: spill_basin`. The area was defined as a terrain site of
@@ -204,10 +240,14 @@ What was built and what is left is [mmo.md §14.9](specs/mmo.md); these are the 
 - **Item uids are stored as their 64 bits.** Blocks from 2^23 give uids over `i64::MAX`. Reinterpreting the bits
   keeps `bigint` and every index, and the migration rewrites nothing for uids already below 2^63.
 
-## A panic in a join or a social message
+## A panic in a join, a social message or an adoption
 
-- **Every control call on a room is under `catch_unwind`**, match rooms included: join, leave, social, transfer and
-  drain. A panic there used to end the shard thread, and with it every room on it and their queued saves.
+- **Every control call on a room is under `catch_unwind`**, match rooms included: join, leave, social, transfer,
+  drain and the adoption of a new room (T1: a panic while the shard took a room in still ended the thread). A panic
+  there used to end the shard thread, and with it every room on it and their queued saves.
+- **The host records a zone instance as open before it sends the room** to the shard, and takes it back when the send
+  fails. In the old order a room that failed at once could report closed first, and leave an instance advertised that
+  no shard holds (T1).
 - **Same rollback as a step panic** (mmo.md §4.4). A control call queues its effects after the last completed step,
   so the committed cut-off already drops them.
 - **The failing join gets no answer.** The request was moved into the room; its channels close, which ends the

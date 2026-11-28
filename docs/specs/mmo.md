@@ -402,6 +402,13 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
 ```
 
 - `seq` increases per save within an epoch; the queue may reorder, the `save_seq < $seq` guard keeps the newest.
+- **Rows that travel once keep their order** (T1): market operations, mail claims, PK kills and cup points ride one
+  save and no later one. If a later save were applied first, theirs would be dropped as stale while the later state
+  already shows their effect (a listed item gone, a claim's gold kept). So every save carries `requires_seq` = the
+  last earlier save of the lease that had such rows (or the trade save below, whichever is newer), and waits for it
+  like a save after a trade. Audit rows (gold flows, the craft ledger) need no order. A required save that was
+  **refused** for review (its `character_flags` row) releases the saves that wait for it: its rows are lost with it,
+  and the character is not stuck until the job gives up.
 - A save is a **full** character (≈ 10–40 KB JSON). At 30 s cadence and 3 000 players: 100 jobs/s, ≈ 3 MB/s into
   Postgres; batched items upsert (`UNNEST`) keeps it to ~6 statements per save.
 - The pool is the only way out of the shard (D1: no allocation there). An empty pool defers the save one tick and
@@ -749,7 +756,8 @@ zone ticket). `state_hash` exists for tests and replays (not exchanged with clie
 
 `uid = (uid_block << 40) | counter` (u64, stored as `bigint`). `uid_block` (24 bits) is taken once per room from
 `incr mmo:uidblock` (Redis, side runtime) when the room is built; 2⁴⁰ items per room. Vendor and quest items use the
-same counter. The API mints starter items with blocks from the same counter.
+same counter. The API mints starter items with blocks from the same counter. The counter lives in Redis only, so a
+Postgres kept without its Redis needs the counter set again before the services start ([deploy.md](../deploy.md)).
 
 ---
 
