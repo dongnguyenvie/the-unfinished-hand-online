@@ -1,0 +1,25 @@
+[
+  {
+    "id": "corvin",
+    "entries": [
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "corvin"
+        },
+        "text": "dlg.corvin.hello",
+        "choices": [
+          {
+            "text": "dlg.corvin.go",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

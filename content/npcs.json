@@ -1,0 +1,43 @@
+[
+  {
+    "id": "grisaille",
+    "role": "quest_giver",
+    "area": "atelier",
+    "dialogue": "grisaille",
+    "look": "grisaille"
+  },
+  {
+    "id": "pell",
+    "role": "stash",
+    "area": "hearthmere_square",
+    "dialogue": "pell",
+    "look": "pell"
+  },
+  {
+    "id": "odette",
+    "role": "alchemist",
+    "area": "hearthmere_market",
+    "dialogue": "odette",
+    "look": "odette"
+  },
+  {
+    "id": "bram",
+    "role": "warden",
+    "area": "hearthmere_square",
+    "dialogue": "bram",
+    "look": "bram"
+  },
+  {
+    "id": "tamsin",
+    "role": "smith",
+    "area": "hearthmere_market",
+    "look": "tamsin"
+  },
+  {
+    "id": "corvin",
+    "role": "townsfolk",
+    "area": "larkmeadow_waystone",
+    "dialogue": "corvin",
+    "look": "corvin"
+  }
+]

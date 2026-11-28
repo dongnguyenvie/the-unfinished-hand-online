@@ -1,0 +1,18 @@
+[
+  {
+    "id": "hint_move",
+    "kind": "hint"
+  },
+  {
+    "id": "atelier_reveal",
+    "kind": "cutscene"
+  },
+  {
+    "id": "spill_alarm",
+    "kind": "sound"
+  },
+  {
+    "id": "inkwell_theme",
+    "kind": "music"
+  }
+]

@@ -1,0 +1,82 @@
+[
+  {
+    "id": "torn_folio",
+    "kind": "treasure",
+    "level": 7,
+    "giver": {
+      "item": {
+        "material": "torn_folio"
+      }
+    },
+    "stages": [
+      {
+        "id": "find",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "folio_dig"
+          }
+        ],
+        "on_complete": [
+          {
+            "spawn": {
+              "group": "folio_guard",
+              "at": "owner",
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": {
+          "stage": "dig"
+        }
+      },
+      {
+        "id": "dig",
+        "objectives": [
+          {
+            "kind": {
+              "puzzle": "folio_cipher"
+            }
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "dig"
+              }
+            },
+            "area": "folio_dig"
+          }
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "take_item": {
+              "item": {
+                "material": "torn_folio"
+              }
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "folio_read"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 200
+      },
+      {
+        "title": "folio_finder"
+      },
+      {
+        "roll": {
+          "rarity": "legendary"
+        }
+      }
+    ]
+  }
+]

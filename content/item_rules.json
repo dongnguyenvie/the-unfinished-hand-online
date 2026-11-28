@@ -1,0 +1,58 @@
+{
+  "rarities": [
+    {
+      "rarity": "common",
+      "affixes": [0, 0],
+      "sell": 1
+    },
+    {
+      "rarity": "magic",
+      "affixes": [1, 2],
+      "sell": 2
+    },
+    {
+      "rarity": "rare",
+      "affixes": [3, 4],
+      "sell": 4
+    },
+    {
+      "rarity": "legendary",
+      "affixes": [3, 3],
+      "sell": 8
+    },
+    {
+      "rarity": "unique",
+      "affixes": [3, 3],
+      "sell": 10
+    }
+  ],
+  "tiers": [
+    {
+      "min_ilvl": 1
+    },
+    {
+      "min_ilvl": 10
+    },
+    {
+      "min_ilvl": 22
+    },
+    {
+      "min_ilvl": 36
+    },
+    {
+      "min_ilvl": 55
+    }
+  ],
+  "rare_first": 24,
+  "rare_second": [
+    ["weapon", 9],
+    ["offhand", 6],
+    ["helm", 5],
+    ["chest", 5],
+    ["gloves", 5],
+    ["legs", 4],
+    ["boots", 5],
+    ["amulet", 5],
+    ["ring", 5]
+  ]
+}

@@ -1,0 +1,279 @@
+// Shapes from Brushwild (MIT) src/game/content/{items,monsters,looks}.ts, src/game/rules/{items,loot}.ts — see THIRD_PARTY_NOTICES.md
+//! Items, materials, monsters and looks: the data form of the reference's `content/items.ts`,
+//! `monsters.ts` and `looks.ts`. Prose is text: `item_base.<id>.name`, `affix.<id>.text` and
+//! `.adj`, `aspect.<id>.name` / `.desc`, `unique.<id>.name` / `.flavor`, `material.<id>.name` /
+//! `.desc`, `monster.<id>.name`, `elite_affix.<id>.name` / `.desc`, `look.<id>.name`.
+
+use serde::{Deserialize, Serialize};
+
+use crate::combat::Effect;
+use crate::common::{
+    BaseSlot, Difficulty, Element, ItemKind, MonsterRank, Range, Rarity, Rgb, SkillCategory,
+    SlotGroup, closed,
+};
+use crate::ids::{AffixId, ClassId, ItemBaseId, MaterialId, StatId, TagId};
+use crate::num::Params;
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Implicit {
+    pub stat: StatId,
+    pub value: f32,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemBaseDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub kind: ItemKind,
+    pub slot: BaseSlot,
+    #[serde(default, rename = "type")]
+    pub weapon_type: Option<String>,
+    #[serde(default)]
+    pub hands: Option<u8>,
+    #[serde(default)]
+    pub dmg: Option<Range>,
+    #[serde(default)]
+    pub speed: Option<f32>,
+    #[serde(default)]
+    pub armor: Option<f32>,
+    #[serde(default)]
+    pub implicit: Vec<Implicit>,
+    pub shape: u8,
+    #[serde(default)]
+    pub special: bool,
+}
+
+closed!(AffixScale {
+    Flat,
+    Attr,
+    Pct,
+    None
+});
+closed!(ValueFormat { Pct, Int, Sec, Num });
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AffixDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    /// A stat, or the pseudo-stat `ranks` (with `category`).
+    pub stat: StatId,
+    pub range: Range,
+    pub scale: AffixScale,
+    pub slots: Vec<SlotGroup>,
+    pub weight: u16,
+    #[serde(default)]
+    pub group: Option<String>,
+    #[serde(default)]
+    pub min_ilvl: Option<u8>,
+    #[serde(default)]
+    pub whole: bool,
+    #[serde(default)]
+    pub classes: Vec<ClassId>,
+    #[serde(default)]
+    pub category: Option<SkillCategory>,
+}
+
+/// A legendary aspect, or a unique's power. Every `x` in its effects is the rolled value `v`.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AspectDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub range: Range,
+    pub format: ValueFormat,
+    #[serde(default)]
+    pub classes: Vec<ClassId>,
+    pub slots: Vec<SlotGroup>,
+    pub effects: Vec<Effect>,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UniqueDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub base: ItemBaseId,
+    #[serde(default)]
+    pub classes: Vec<ClassId>,
+    pub affixes: Vec<AffixId>,
+    /// Text `unique.<id>.power`.
+    pub power: UniquePower,
+    pub min_ilvl: u8,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UniquePower {
+    pub range: Range,
+    pub format: ValueFormat,
+    pub effects: Vec<Effect>,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RarityDef {
+    pub rarity: Rarity,
+    pub affixes: [u8; 2],
+    pub sell: f32,
+}
+
+/// An item tier by item level (text `tier.<n>.name`, n from 0).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemTierDef {
+    pub min_ilvl: u8,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub value: u32,
+    pub color: Rgb,
+}
+
+/// The item rules that are not rows: rarities, tiers and rare-name parts (`items.json`).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ItemRules {
+    pub rarities: Vec<RarityDef>,
+    pub tiers: Vec<ItemTierDef>,
+    /// Text keys of the first and second halves of rare names: `rare.first.<n>`,
+    /// `rare.<slot>.<n>`; these are counts.
+    pub rare_first: u16,
+    pub rare_second: Vec<(BaseSlot, u16)>,
+}
+
+closed!(
+    /// Monster specials (mmo.md M4): code, with data parameters.
+    SpecialKind { Leap, Charge, Cloud, Shot, Slam, Guard }
+);
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecialDef {
+    pub kind: SpecialKind,
+    pub every: f32,
+    pub min: f32,
+    pub max: f32,
+    pub windup: f32,
+    pub mult: f32,
+    #[serde(default)]
+    pub element: Option<Element>,
+    /// The rest of the reference's open fields (`air`, `r`, `life`, `tick`, …).
+    #[serde(default)]
+    pub params: Params,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MatDrop {
+    pub material: MaterialId,
+    pub chance: f32,
+    pub count: [u8; 2],
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MonsterDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub archetype: String,
+    pub scale: f32,
+    pub radius: f32,
+    pub height: f32,
+    pub hp: f32,
+    pub atk: f32,
+    pub speed: f32,
+    pub range: f32,
+    pub attack_time: f32,
+    pub cooldown: f32,
+    pub aggro: f32,
+    pub xp: u32,
+    pub stride: f32,
+    #[serde(default)]
+    pub glow: bool,
+    #[serde(default)]
+    pub keep: Option<[f32; 2]>,
+    pub special: SpecialDef,
+    pub colors: [Rgb; 3],
+    pub gold: [u32; 2],
+    #[serde(default)]
+    pub mats: Vec<MatDrop>,
+    pub potion: f32,
+    #[serde(default)]
+    pub resist: Vec<(Element, f32)>,
+    /// Families and roles quests can target: `kill: { tag }`.
+    #[serde(default)]
+    pub tags: Vec<TagId>,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EliteAffixDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    #[serde(default)]
+    pub speed_mul: Option<f32>,
+    #[serde(default)]
+    pub cd_mul: Option<f32>,
+    #[serde(default)]
+    pub taken: Option<f32>,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RankScale {
+    pub rank: MonsterRank,
+    pub hp: f32,
+    pub atk: f32,
+    pub xp: f32,
+    pub size: f32,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DifficultyScale {
+    pub difficulty: Difficulty,
+    pub hp: f32,
+    pub atk: f32,
+    pub xp: f32,
+    pub find: f32,
+    pub telegraph: f32,
+}
+
+/// Monster scaling that is not a row (`monster_rules.json`).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct MonsterRules {
+    pub ranks: Vec<RankScale>,
+    pub difficulties: Vec<DifficultyScale>,
+    /// Per level above 1: `hp × (1 + hp_per_level·k)`, likewise atk and xp.
+    pub hp_per_level: f32,
+    pub atk_per_level: f32,
+    pub xp_per_level: f32,
+}
+
+/// A monster tag of `content/tags.json`.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TagDef {
+    #[serde(rename = "id")]
+    pub key: String,
+}
+
+closed!(LookKind { Tunic, Hair });
+
+/// A character-creator pencil (the reference's `TUNICS` and `HAIRS`).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub kind: LookKind,
+    pub rgb: Rgb,
+}

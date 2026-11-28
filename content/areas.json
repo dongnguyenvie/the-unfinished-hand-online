@@ -1,0 +1,153 @@
+[
+  {
+    "id": "hearthmere_square",
+    "zone": "hearthmere",
+    "kind": "town",
+    "shape": {
+      "circle": {
+        "x": 0,
+        "z": 0,
+        "r": 40
+      }
+    }
+  },
+  {
+    "id": "atelier",
+    "zone": "hearthmere",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 18,
+        "z": -12,
+        "r": 8
+      }
+    }
+  },
+  {
+    "id": "hearthmere_market",
+    "zone": "hearthmere",
+    "kind": "market",
+    "shape": {
+      "rect": {
+        "x0": -30,
+        "z0": 10,
+        "x1": -10,
+        "z1": 30
+      }
+    }
+  },
+  {
+    "id": "larkmeadow_waystone",
+    "zone": "larkmeadow",
+    "kind": "waystone",
+    "shape": {
+      "site": {
+        "kind": "waystone",
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "larkmeadow_wilds",
+    "zone": "larkmeadow",
+    "kind": "wild",
+    "shape": "zone"
+  },
+  {
+    "id": "faded_cells",
+    "zone": "larkmeadow",
+    "kind": "wild",
+    "shape": {
+      "circle": {
+        "x": 120,
+        "z": 40,
+        "r": 160
+      }
+    }
+  },
+  {
+    "id": "road_end",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 420,
+        "z": -60,
+        "r": 10
+      }
+    }
+  },
+  {
+    "id": "ghost_road",
+    "zone": "larkmeadow",
+    "kind": "story",
+    "shape": {
+      "rect": {
+        "x0": 200,
+        "z0": 80,
+        "x1": 360,
+        "z1": 120
+      }
+    }
+  },
+  {
+    "id": "spill_basin",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "site": {
+        "kind": "spill",
+        "r": 30
+      }
+    }
+  },
+  {
+    "id": "heat_wall",
+    "zone": "larkmeadow",
+    "kind": "story",
+    "shape": {
+      "circle": {
+        "x": 260,
+        "z": 210,
+        "r": 6
+      }
+    }
+  },
+  {
+    "id": "folio_dig",
+    "zone": "larkmeadow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -140,
+        "z": 300,
+        "r": 4
+      }
+    }
+  },
+  {
+    "id": "standing_stones",
+    "zone": "hoarwood",
+    "kind": "war",
+    "shape": {
+      "circle": {
+        "x": 0,
+        "z": 0,
+        "r": 60
+      }
+    },
+    "pvp": "war"
+  },
+  {
+    "id": "hoarwood_dungeon",
+    "zone": "hoarwood",
+    "kind": "dungeon",
+    "shape": {
+      "site": {
+        "kind": "dungeon",
+        "r": 12
+      }
+    },
+    "pvp": "pve"
+  }
+]

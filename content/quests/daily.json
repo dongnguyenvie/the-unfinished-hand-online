@@ -1,0 +1,115 @@
+[
+  {
+    "id": "reink_near",
+    "kind": "daily",
+    "level": 2,
+    "giver": {
+      "npc": "pell"
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "reink",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "stone"
+              }
+            },
+            "count": 3,
+            "area": "faded_cells",
+            "show_on_map": true
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.1
+      },
+      {
+        "gold": 20
+      }
+    ]
+  },
+  {
+    "id": "reink_lanes",
+    "kind": "daily",
+    "level": 2,
+    "giver": {
+      "npc": "pell"
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "reink",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "stone"
+              }
+            },
+            "count": 5,
+            "area": "ghost_road"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.12
+      },
+      {
+        "gold": 25
+      }
+    ]
+  },
+  {
+    "id": "critique_week",
+    "kind": "weekly",
+    "level": 10,
+    "giver": {
+      "npc": "grisaille"
+    },
+    "repeat": "weekly",
+    "stages": [
+      {
+        "id": "show",
+        "objectives": [
+          {
+            "kind": {
+              "clear_rift": {
+                "level_ge": 5,
+                "time_le_s": 900
+              }
+            }
+          },
+          {
+            "kind": {
+              "reputation": {
+                "level_ge": 1
+              }
+            }
+          }
+        ],
+        "mode": "any",
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.5
+      },
+      {
+        "roll": {
+          "rarity": "rare",
+          "count": 2
+        }
+      }
+    ]
+  }
+]

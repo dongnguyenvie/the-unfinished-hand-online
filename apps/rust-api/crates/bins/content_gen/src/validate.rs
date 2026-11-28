@@ -1,0 +1,674 @@
+//! The checks of mmo.md §12.7 that the types cannot express. References to other rows were
+//! resolved while loading (an unknown key fails there); this checks the shape of the graph.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use rb_sim_content::common::BaseSlot;
+use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
+use rb_sim_content::events::{BountyTarget, Solution};
+use rb_sim_content::ids::{Kind, QuestId};
+use rb_sim_content::quests::{
+    Action, Condition, Giver, MAX_OBJECTIVES, MAX_STAGES, Next, Objective, QuestDef, QuestKind,
+    Repeat, Reward,
+};
+use rb_sim_content::{ContentDb, Keyed};
+
+use crate::load::Loaded;
+use crate::text;
+
+struct Ctx<'a> {
+    db: &'a ContentDb,
+    loaded: &'a Loaded,
+    errs: Vec<String>,
+}
+
+impl Ctx<'_> {
+    fn err(&mut self, kind: Kind, index: usize, key: &str, msg: impl AsRef<str>) {
+        let file = self
+            .loaded
+            .files
+            .get(&kind)
+            .and_then(|f| f.get(index))
+            .map_or("content", String::as_str);
+        self.errs
+            .push(format!("{file}: {kind} `{key}`: {}", msg.as_ref()));
+    }
+}
+
+pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
+    let db = &loaded.db;
+    let mut cx = Ctx {
+        db,
+        loaded,
+        errs: Vec::new(),
+    };
+    texts(&mut cx);
+    classes(&mut cx);
+    progression(&mut cx);
+    quests(&mut cx);
+    prerequisites(&mut cx);
+    dialogues(&mut cx);
+    events(&mut cx);
+    bounties(&mut cx);
+    puzzles(&mut cx);
+    daily_pools(&mut cx);
+    item_rules(&mut cx);
+    if cx.errs.is_empty() {
+        Ok(())
+    } else {
+        Err(cx.errs)
+    }
+}
+
+fn texts(cx: &mut Ctx) {
+    let have: BTreeSet<&str> = cx.db.texts.rows().iter().map(String::as_str).collect();
+    for key in text::derived(cx.db) {
+        if !have.contains(key.as_str()) {
+            cx.errs
+                .push(format!("content/text/en.json: missing `{key}`"));
+        }
+    }
+    for (key, line) in &cx.loaded.text {
+        if line.trim().is_empty() {
+            cx.errs
+                .push(format!("content/text/en.json: `{key}` is empty"));
+        }
+    }
+}
+
+fn classes(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, c) in db.classes.rows().iter().enumerate() {
+        for s in c.start.iter().chain(&c.bar) {
+            if db
+                .skills
+                .get(s.index())
+                .is_some_and(|k| k.class.index() != i)
+            {
+                cx.err(
+                    Kind::Class,
+                    i,
+                    &c.key,
+                    format!(
+                        "skill `{}` belongs to another class",
+                        db.skills.rows()[s.index()].key
+                    ),
+                );
+            }
+        }
+    }
+    for (i, p) in db.passives.rows().iter().enumerate() {
+        if p.max == 0 {
+            cx.err(Kind::Passive, i, &p.key, "`max` is at least 1");
+        }
+    }
+}
+
+fn progression(cx: &mut Ctx) {
+    let p = &cx.db.progression;
+    if p.level_cap == 0 || p.xp_base <= 0.0 || p.quest_xp_k <= 0.0 {
+        cx.errs.push(
+            "content/progression.json: level_cap, xp_base and quest_xp_k must be positive"
+                .to_owned(),
+        );
+    }
+    for (i, z) in cx.db.zones.rows().iter().enumerate() {
+        if z.band[0] > z.band[1] || z.band[1] > p.level_cap {
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                "band is [min, max] within the level cap",
+            );
+        }
+    }
+}
+
+/// Every action and condition of a quest, for the walks below.
+fn quest_actions(q: &QuestDef) -> impl Iterator<Item = &Action> {
+    q.stages
+        .iter()
+        .flat_map(|s| s.on_enter.iter().chain(&s.on_complete))
+}
+
+fn walk_conditions<'a>(c: &'a Condition, f: &mut impl FnMut(&'a Condition)) {
+    f(c);
+    match c {
+        Condition::All(list) | Condition::Any(list) => {
+            list.iter().for_each(|c| walk_conditions(c, f))
+        }
+        Condition::Not(c) => walk_conditions(c, f),
+        _ => {}
+    }
+}
+
+fn reward_xp(r: &Reward) -> u32 {
+    match r {
+        Reward::Xp(x) => *x,
+        Reward::Choose(list) => list.iter().map(reward_xp).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn reward_pct(r: &Reward) -> f32 {
+    match r {
+        Reward::XpPct(p) => *p,
+        Reward::Choose(list) => list.iter().map(reward_pct).fold(0.0, f32::max),
+        _ => 0.0,
+    }
+}
+
+/// Every `signal` action anywhere in the content, by quest.
+fn signals(db: &ContentDb) -> BTreeSet<QuestId> {
+    let mut out = BTreeSet::new();
+    let mut add = |a: &Action| {
+        if let Action::Signal(q) = a {
+            out.insert(*q);
+        }
+    };
+    for q in db.quests.rows() {
+        quest_actions(q).for_each(&mut add);
+    }
+    for d in db.dialogues.rows() {
+        for n in &d.nodes {
+            n.actions.iter().for_each(&mut add);
+            n.choices.iter().flat_map(|c| &c.actions).for_each(&mut add);
+        }
+    }
+    out
+}
+
+fn quests(cx: &mut Ctx) {
+    let db = cx.db;
+    let signalled = signals(db);
+    let events_of: BTreeMap<usize, usize> = db
+        .events
+        .rows()
+        .iter()
+        .enumerate()
+        .map(|(e, ev)| (ev.quest.index(), e))
+        .collect();
+    for (qi, q) in db.quests.rows().iter().enumerate() {
+        let key = q.key.as_str();
+        let n = q.stages.len();
+        if n == 0 || n > usize::from(MAX_STAGES) {
+            cx.err(
+                Kind::Quest,
+                qi,
+                key,
+                format!("has {n} stages (1..={MAX_STAGES})"),
+            );
+            continue;
+        }
+        if q.level == 0 || q.level > db.progression.level_cap {
+            cx.err(Kind::Quest, qi, key, "level is 1..=level_cap");
+        }
+        // Stage graph: every stage reachable from the first, and the end reachable from each.
+        let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut ends = vec![false; n];
+        for (si, s) in q.stages.iter().enumerate() {
+            let o = s.objectives.len();
+            if o == 0 || o > usize::from(MAX_OBJECTIVES) {
+                cx.err(
+                    Kind::Quest,
+                    qi,
+                    key,
+                    format!(
+                        "stage `{}` has {o} objectives (1..={MAX_OBJECTIVES})",
+                        s.key
+                    ),
+                );
+            }
+            match &s.next {
+                Next::Stage(t) => edges[si].push(t.index()),
+                Next::ByChoice(branches) => {
+                    let choices: BTreeSet<u8> = branches.iter().map(|b| b.choice).collect();
+                    if branches.is_empty() || choices.len() != branches.len() {
+                        cx.err(
+                            Kind::Quest,
+                            qi,
+                            key,
+                            format!("stage `{}`: by_choice needs distinct choices", s.key),
+                        );
+                    }
+                    edges[si].extend(branches.iter().map(|b| b.stage.index()));
+                }
+                Next::Done => ends[si] = true,
+            }
+            for obj in &s.objectives {
+                let needs_area = matches!(
+                    obj.kind,
+                    Objective::Reach
+                        | Objective::Survive
+                        | Objective::Hold
+                        | Objective::Carry { .. }
+                );
+                if needs_area && obj.area.is_none() {
+                    cx.err(
+                        Kind::Quest,
+                        qi,
+                        key,
+                        format!("stage `{}`: {:?} needs an `area`", s.key, obj.kind),
+                    );
+                }
+                if obj.count == 0 {
+                    cx.err(
+                        Kind::Quest,
+                        qi,
+                        key,
+                        format!("stage `{}`: count is at least 1", s.key),
+                    );
+                }
+                match &obj.kind {
+                    Objective::Bounty if q.bounty.is_none() => cx.err(
+                        Kind::Quest,
+                        qi,
+                        key,
+                        "a `bounty` objective needs the quest's `bounty` template",
+                    ),
+                    Objective::Signal if !signalled.contains(&QuestId(qi as u16)) => cx.err(
+                        Kind::Quest,
+                        qi,
+                        key,
+                        "a `signal` objective needs a `signal` action naming this quest",
+                    ),
+                    Objective::Escort { .. } if q.fail_if.is_none() => cx.err(
+                        Kind::Quest,
+                        qi,
+                        key,
+                        "an escort needs `fail_if` (escort_lost)",
+                    ),
+                    Objective::Contribute { event }
+                        if events_of.get(&qi) != Some(&event.index()) =>
+                    {
+                        cx.err(
+                            Kind::Quest,
+                            qi,
+                            key,
+                            "`contribute` names the event that owns this quest",
+                        )
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let reach = |from: usize, edges: &Vec<Vec<usize>>| {
+            let mut seen = vec![false; n];
+            let mut stack = vec![from];
+            while let Some(s) = stack.pop() {
+                if s < n && !seen[s] {
+                    seen[s] = true;
+                    stack.extend(&edges[s]);
+                }
+            }
+            seen
+        };
+        let from_start = reach(0, &edges);
+        for (si, s) in q.stages.iter().enumerate() {
+            if !from_start[si] {
+                cx.err(
+                    Kind::Quest,
+                    qi,
+                    key,
+                    format!("stage `{}` is not reachable from the first stage", s.key),
+                );
+            }
+            if !reach(si, &edges).iter().zip(&ends).any(|(r, e)| *r && *e) {
+                cx.err(
+                    Kind::Quest,
+                    qi,
+                    key,
+                    format!("stage `{}` never reaches `done`", s.key),
+                );
+            }
+        }
+        // Reward budget (§12.7): xp per quest ≤ k × xp_to_next(level).
+        let xp: u64 = q
+            .rewards
+            .iter()
+            .map(|r| u64::from(reward_xp(r)))
+            .sum::<u64>()
+            + quest_actions(q)
+                .map(|a| {
+                    if let Action::Xp(x) = a {
+                        u64::from(*x)
+                    } else {
+                        0
+                    }
+                })
+                .sum::<u64>();
+        let budget =
+            f64::from(db.progression.quest_xp_k) * f64::from(db.progression.xp_to_next(q.level));
+        if xp as f64 > budget {
+            cx.err(
+                Kind::Quest,
+                qi,
+                key,
+                format!(
+                    "xp {xp} is over the budget {budget:.0} for level {}",
+                    q.level
+                ),
+            );
+        }
+        let pct: f32 = q.rewards.iter().map(reward_pct).sum();
+        if pct > db.progression.quest_xp_k {
+            cx.err(
+                Kind::Quest,
+                qi,
+                key,
+                format!("xp_pct {pct} is over quest_xp_k"),
+            );
+        }
+        // Givers and kinds that only make sense together.
+        let event_kind = matches!(
+            q.kind,
+            QuestKind::Event | QuestKind::WorldBoss | QuestKind::Faction
+        );
+        match &q.giver {
+            Giver::Event(e) => {
+                if db
+                    .events
+                    .get(e.index())
+                    .is_some_and(|ev| ev.quest.index() != qi)
+                {
+                    cx.err(
+                        Kind::Quest,
+                        qi,
+                        key,
+                        "giver `event` names an event whose `quest` is another quest",
+                    );
+                }
+                if !event_kind {
+                    cx.err(
+                        Kind::Quest,
+                        qi,
+                        key,
+                        "an event's quest is kind event, world_boss or faction",
+                    );
+                }
+            }
+            _ if events_of.contains_key(&qi) => {
+                cx.err(Kind::Quest, qi, key, "an event's quest has giver `event`");
+            }
+            _ => {}
+        }
+        if matches!(q.kind, QuestKind::Daily) && !matches!(q.repeat, Repeat::Daily) {
+            cx.err(Kind::Quest, qi, key, "kind daily repeats daily");
+        }
+        if matches!(q.kind, QuestKind::Weekly) && !matches!(q.repeat, Repeat::Weekly) {
+            cx.err(Kind::Quest, qi, key, "kind weekly repeats weekly");
+        }
+        if matches!(q.kind, QuestKind::Bounty) != q.bounty.is_some() {
+            cx.err(
+                Kind::Quest,
+                qi,
+                key,
+                "kind bounty and a `bounty` template go together",
+            );
+        }
+    }
+}
+
+/// No cycles through `quest_state` prerequisites (a quest that needs itself, directly or not).
+fn prerequisites(cx: &mut Ctx) {
+    let db = cx.db;
+    let n = db.quests.len();
+    let mut deps: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (qi, q) in db.quests.rows().iter().enumerate() {
+        walk_conditions(&q.requires, &mut |c| {
+            if let Condition::QuestState { quest, .. } = c {
+                deps[qi].push(quest.index());
+            }
+        });
+    }
+    // 0 new, 1 on the stack, 2 done.
+    let mut mark = vec![0u8; n];
+    for start in 0..n {
+        if mark[start] != 0 {
+            continue;
+        }
+        let mut stack = vec![(start, 0usize)];
+        mark[start] = 1;
+        while let Some((q, next)) = stack.pop() {
+            if let Some(&d) = deps[q].get(next) {
+                stack.push((q, next + 1));
+                match mark.get(d).copied() {
+                    Some(0) => {
+                        mark[d] = 1;
+                        stack.push((d, 0));
+                    }
+                    Some(1) => {
+                        let key = db.quests.rows()[q].key();
+                        let dep = db.quests.rows()[d].key();
+                        cx.err(
+                            Kind::Quest,
+                            q,
+                            key,
+                            format!("prerequisites form a cycle through `{dep}`"),
+                        );
+                    }
+                    _ => {}
+                }
+            } else {
+                mark[q] = 2;
+            }
+        }
+    }
+}
+
+/// Actions that hand something out: a choice that runs one must be gated by a condition, or a
+/// player could repeat the talk for free.
+fn grants(a: &Action) -> bool {
+    matches!(
+        a,
+        Action::GiveItem { .. }
+            | Action::GiveGold(_)
+            | Action::Xp(_)
+            | Action::GrantBoon(_)
+            | Action::PkPoints(_)
+            | Action::FactionRep(_)
+    )
+}
+
+fn dialogues(cx: &mut Ctx) {
+    let db = cx.db;
+    for (di, d) in db.dialogues.rows().iter().enumerate() {
+        dialogue(cx, di, d);
+    }
+    for (i, npc) in db.npcs.rows().iter().enumerate() {
+        if matches!(npc.role, rb_sim_content::common::NpcRole::QuestGiver) && npc.dialogue.is_none()
+        {
+            cx.err(Kind::Npc, i, &npc.key, "a quest giver has a dialogue");
+        }
+    }
+}
+
+fn dialogue(cx: &mut Ctx, di: usize, d: &DialogueDef) {
+    let n = d.nodes.len();
+    if n == 0 || n > MAX_NODES || d.entries.is_empty() {
+        cx.err(
+            Kind::Dialogue,
+            di,
+            &d.key,
+            format!("{n} nodes (1..={MAX_NODES}) and at least one entry"),
+        );
+        return;
+    }
+    if !d.entries.last().is_some_and(|e| e.when.is_always()) {
+        cx.err(
+            Kind::Dialogue,
+            di,
+            &d.key,
+            "the last entry has no condition (the fallback greeting)",
+        );
+    }
+    let mut seen = vec![false; n];
+    let mut stack: Vec<usize> = d.entries.iter().map(|e| e.node.index()).collect();
+    while let Some(i) = stack.pop() {
+        if i < n && !seen[i] {
+            seen[i] = true;
+            for c in &d.nodes[i].choices {
+                if let Goto::Node(t) = c.goto {
+                    stack.push(t.index());
+                }
+            }
+        }
+    }
+    for (i, node) in d.nodes.iter().enumerate() {
+        if !seen[i] {
+            cx.err(
+                Kind::Dialogue,
+                di,
+                &d.key,
+                format!("node `{}` is not reachable from an entry", node.key),
+            );
+        }
+        for (ci, c) in node.choices.iter().enumerate() {
+            if c.actions.iter().any(grants) && c.show_if.is_always() {
+                cx.err(
+                    Kind::Dialogue,
+                    di,
+                    &d.key,
+                    format!(
+                        "node `{}` choice {ci} grants something: give it a `show_if`",
+                        node.key
+                    ),
+                );
+            }
+        }
+    }
+}
+
+fn events(cx: &mut Ctx) {
+    let db = cx.db;
+    let mut owner = BTreeMap::new();
+    for (i, e) in db.events.rows().iter().enumerate() {
+        if let Some(prev) = owner.insert(e.quest.index(), i) {
+            let other = db.events.rows()[prev].key.clone();
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                format!("shares its quest with `{other}`"),
+            );
+        }
+        if db
+            .areas
+            .get(e.area.index())
+            .is_some_and(|a| a.zone != e.zone)
+        {
+            cx.err(Kind::Event, i, &e.key, "its area is in another zone");
+        }
+        if e.duration_s == 0 || e.tiers.is_empty() {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "needs a duration and at least one score tier",
+            );
+        }
+        if !e.tiers.windows(2).all(|w| w[0].min < w[1].min) {
+            cx.err(Kind::Event, i, &e.key, "score tiers rise by `min`");
+        }
+        if db
+            .quests
+            .get(e.quest.index())
+            .is_some_and(|q| !matches!(q.giver, Giver::Event(g) if g.index() == i))
+        {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "its quest's giver is `{ \"event\": <this event> }`",
+            );
+        }
+    }
+}
+
+fn bounties(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, b) in db.bounties.rows().iter().enumerate() {
+        let empty = match &b.target {
+            BountyTarget::Monsters { pool, pick } => {
+                pool.is_empty() || pick.width == 0 || usize::from(pick.back) >= pool.len()
+            }
+            BountyTarget::Materials { pool, pick } => {
+                pool.is_empty() || pick.width == 0 || usize::from(pick.back) >= pool.len()
+            }
+            BountyTarget::Sites(s) => s.radius <= 0.0,
+        };
+        if empty {
+            cx.err(
+                Kind::Bounty,
+                i,
+                &b.key,
+                "the target pool is empty (or `back` ≥ its size, or `width` 0)",
+            );
+        }
+    }
+    if db.board.iter().any(|s| s.rotate.is_empty()) {
+        cx.errs
+            .push("content/board.json: every slot rotates at least one bounty".to_owned());
+    }
+}
+
+fn puzzles(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, p) in db.puzzles.rows().iter().enumerate() {
+        let n = p.elements.len();
+        let ok = match &p.solution {
+            Solution::Fixed(steps) => {
+                !steps.is_empty() && steps.iter().all(|s| usize::from(*s) < n)
+            }
+            Solution::Seeded { len } => *len > 0 && n > 0,
+        };
+        if n == 0 || n > 255 || !ok {
+            cx.err(
+                Kind::Puzzle,
+                i,
+                &p.key,
+                "1..=255 elements, and a solution of element indexes",
+            );
+        }
+    }
+}
+
+fn daily_pools(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, p) in db.daily_pools.rows().iter().enumerate() {
+        if !matches!(p.period, Repeat::Daily | Repeat::Weekly) {
+            cx.err(Kind::DailyPool, i, &p.key, "period is daily or weekly");
+        }
+        if p.pick == 0 || usize::from(p.pick) > p.quests.len() {
+            cx.err(Kind::DailyPool, i, &p.key, "pick is 1..=the pool size");
+        }
+        for q in &p.quests {
+            if db
+                .quests
+                .get(q.index())
+                .is_some_and(|d| d.repeat != p.period)
+            {
+                let k = db.quests.rows()[q.index()].key.clone();
+                cx.err(
+                    Kind::DailyPool,
+                    i,
+                    &p.key,
+                    format!("quest `{k}` repeats on another period"),
+                );
+            }
+        }
+    }
+}
+
+fn item_rules(cx: &mut Ctx) {
+    let r = &cx.db.item_rules;
+    if !r.tiers.windows(2).all(|w| w[0].min_ilvl < w[1].min_ilvl) {
+        cx.errs
+            .push("content/item_rules.json: tiers rise by min_ilvl".to_owned());
+    }
+    let slots: BTreeSet<BaseSlot> = r.rare_second.iter().map(|(s, _)| *s).collect();
+    if slots.len() != r.rare_second.len() {
+        cx.errs
+            .push("content/item_rules.json: rare_second lists a slot twice".to_owned());
+    }
+}

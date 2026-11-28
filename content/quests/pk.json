@@ -1,0 +1,114 @@
+[
+  {
+    "id": "critique_notice",
+    "kind": "pk",
+    "level": 12,
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "all": [
+        {
+          "level_ge": 10
+        },
+        {
+          "not": {
+            "house_is": "chalk"
+          }
+        }
+      ]
+    },
+    "repeat": {
+      "cooldown": 86400
+    },
+    "stages": [
+      {
+        "id": "deliver",
+        "objectives": [
+          {
+            "kind": {
+              "carry": {
+                "cargo": {
+                  "material": "critique_notice"
+                }
+              }
+            },
+            "area": "standing_stones"
+          }
+        ],
+        "on_enter": [
+          {
+            "give_item": {
+              "item": {
+                "material": "critique_notice"
+              }
+            }
+          }
+        ],
+        "next": {
+          "stage": "reply"
+        }
+      },
+      {
+        "id": "reply",
+        "objectives": [
+          {
+            "kind": {
+              "kill_player": {
+                "enemy_house": true
+              }
+            },
+            "count": 3
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 300
+      },
+      {
+        "faction_rep": 50
+      },
+      {
+        "pk_points": 0
+      }
+    ]
+  },
+  {
+    "id": "penance",
+    "kind": "pk",
+    "level": 10,
+    "giver": {
+      "npc": "bram"
+    },
+    "repeat": "daily",
+    "requires": {
+      "not": {
+        "pk_points_le": 0
+      }
+    },
+    "stages": [
+      {
+        "id": "atone",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "rank": "elite"
+              }
+            },
+            "count": 5
+          }
+        ],
+        "on_complete": [
+          {
+            "pk_points": -20
+          }
+        ],
+        "next": "done"
+      }
+    ]
+  }
+]

@@ -1,0 +1,129 @@
+[
+  {
+    "id": "corvin_walker",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "corvin"
+          }
+        },
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "road_ambush",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "bristlehog"
+          }
+        },
+        "count": 2
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "sproutling"
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 5
+  },
+  {
+    "id": "spill_wave_1",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 6
+      }
+    ],
+    "spread": 10
+  },
+  {
+    "id": "spill_wave_2",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 8
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "rank": "elite",
+            "level": 1
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 12
+  },
+  {
+    "id": "inkwell_rises",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkwell",
+            "rank": "boss",
+            "level": 2
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot"
+          }
+        },
+        "count": 6
+      }
+    ],
+    "spread": 14
+  },
+  {
+    "id": "folio_guard",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "cragling",
+            "rank": "elite"
+          }
+        },
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "gutter_wave",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "inkblot",
+            "rank": "elite",
+            "level": 3
+          }
+        },
+        "count": 12
+      }
+    ],
+    "spread": 20
+  }
+]

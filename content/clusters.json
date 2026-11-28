@@ -1,0 +1,30 @@
+[
+  {
+    "id": "basic",
+    "req": 0
+  },
+  {
+    "id": "core",
+    "req": 1
+  },
+  {
+    "id": "defensive",
+    "req": 4
+  },
+  {
+    "id": "mobility",
+    "req": 7
+  },
+  {
+    "id": "mastery",
+    "req": 11
+  },
+  {
+    "id": "ultimate",
+    "req": 16
+  },
+  {
+    "id": "key",
+    "req": 22
+  }
+]

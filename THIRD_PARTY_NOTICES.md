@@ -24,6 +24,8 @@ reference file to its copy.
 | `apps/web/src/features/world/icons.ts`, `plates.ts`                | `src/ui/icons.ts`, `src/ui/plates.ts`                     |
 | `apps/web/src/features/world/world-boot.tsx`, `world-input.ts`     | `src/main.ts`, `src/game/systems/controls.ts`             |
 | `apps/web/src/features/world/demo-game.ts` (a stand-in)            | `src/game/systems/{player,ai,spawner}.ts`                 |
+| `apps/rust-api/crates/sim/content/src/{combat,items,events}.rs`    | the data shapes of `src/game/content/*.ts`, `bounties.ts` |
+| `content/*.json` sample rows (numbers and names, MMO P1)           | `src/game/content/*.ts`, `src/game/systems/bounties.ts`   |
 
 ```text
 MIT License

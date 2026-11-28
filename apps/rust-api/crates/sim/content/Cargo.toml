@@ -1,0 +1,16 @@
+[package]
+name = "rb_sim_content"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# Lets ids deserialize from their string keys (the JSON sources). Only rb_bin_content_gen needs it.
+author = []
+
+[dependencies]
+serde = { workspace = true }
+postcard = { workspace = true }

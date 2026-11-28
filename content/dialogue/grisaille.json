@@ -1,0 +1,81 @@
+[
+  {
+    "id": "grisaille",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "first_lesson",
+            "state": "active"
+          }
+        },
+        "node": "lesson"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.hello",
+        "choices": [
+          {
+            "text": "dlg.grisaille.ask_work",
+            "goto": {
+              "node": "work"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "lesson",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.lesson",
+        "choices": [
+          {
+            "text": "dlg.grisaille.ready",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "work",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.work",
+        "choices": [
+          {
+            "text": "dlg.grisaille.take_hands",
+            "show_if": {
+              "quest_state": {
+                "quest": "apprentice_hands",
+                "state": "not_started"
+              }
+            },
+            "actions": [
+              {
+                "offer_quest": "apprentice_hands"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

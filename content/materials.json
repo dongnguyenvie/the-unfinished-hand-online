@@ -1,0 +1,47 @@
+[
+  {
+    "id": "sprout_leaf",
+    "value": 4,
+    "color": [116, 168, 90]
+  },
+  {
+    "id": "puff_spore",
+    "value": 6,
+    "color": [224, 92, 70]
+  },
+  {
+    "id": "hog_bristle",
+    "value": 9,
+    "color": [176, 128, 84]
+  },
+  {
+    "id": "wisp_ember",
+    "value": 12,
+    "color": [136, 180, 216]
+  },
+  {
+    "id": "crag_shard",
+    "value": 18,
+    "color": [150, 142, 132]
+  },
+  {
+    "id": "snap_claw",
+    "value": 8,
+    "color": [226, 176, 52]
+  },
+  {
+    "id": "raw_ink",
+    "value": 30,
+    "color": [40, 38, 52]
+  },
+  {
+    "id": "torn_folio",
+    "value": 0,
+    "color": [226, 214, 180]
+  },
+  {
+    "id": "critique_notice",
+    "value": 0,
+    "color": [236, 232, 220]
+  }
+]

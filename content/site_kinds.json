@@ -1,0 +1,27 @@
+[
+  {
+    "id": "waystone",
+    "discoverable": true
+  },
+  {
+    "id": "shrine",
+    "discoverable": true
+  },
+  {
+    "id": "den",
+    "discoverable": true
+  },
+  {
+    "id": "dungeon",
+    "discoverable": true,
+    "story_ring": 2
+  },
+  {
+    "id": "spill",
+    "discoverable": false
+  },
+  {
+    "id": "warden_board",
+    "discoverable": false
+  }
+]

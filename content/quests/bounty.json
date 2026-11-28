@@ -1,0 +1,122 @@
+[
+  {
+    "id": "bounty_cull",
+    "kind": "bounty",
+    "level": 1,
+    "giver": {
+      "board": "warden_board"
+    },
+    "turn_in": "bram",
+    "repeat": {
+      "cooldown": 0
+    },
+    "stages": [
+      {
+        "id": "hunt",
+        "objectives": [
+          {
+            "kind": "bounty"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "bounty": "cull"
+  },
+  {
+    "id": "bounty_gather",
+    "kind": "bounty",
+    "level": 1,
+    "giver": {
+      "board": "warden_board"
+    },
+    "turn_in": "bram",
+    "repeat": {
+      "cooldown": 0
+    },
+    "stages": [
+      {
+        "id": "hunt",
+        "objectives": [
+          {
+            "kind": "bounty"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "bounty": "gather"
+  },
+  {
+    "id": "bounty_elder",
+    "kind": "bounty",
+    "level": 1,
+    "giver": {
+      "board": "warden_board"
+    },
+    "turn_in": "bram",
+    "repeat": {
+      "cooldown": 0
+    },
+    "stages": [
+      {
+        "id": "hunt",
+        "objectives": [
+          {
+            "kind": "bounty"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "bounty": "elder"
+  },
+  {
+    "id": "bounty_scout",
+    "kind": "bounty",
+    "level": 1,
+    "giver": {
+      "board": "warden_board"
+    },
+    "turn_in": "bram",
+    "repeat": {
+      "cooldown": 0
+    },
+    "stages": [
+      {
+        "id": "hunt",
+        "objectives": [
+          {
+            "kind": "bounty"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "bounty": "scout"
+  },
+  {
+    "id": "bounty_delve",
+    "kind": "bounty",
+    "level": 1,
+    "giver": {
+      "board": "warden_board"
+    },
+    "turn_in": "bram",
+    "repeat": {
+      "cooldown": 0
+    },
+    "stages": [
+      {
+        "id": "hunt",
+        "objectives": [
+          {
+            "kind": "bounty"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "bounty": "delve"
+  }
+]

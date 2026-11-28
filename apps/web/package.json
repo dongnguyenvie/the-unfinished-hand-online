@@ -27,7 +27,6 @@
     "@preact/signals": "2.11.4",
     "@repo/contract": "workspace:*",
     "@repo/engine": "workspace:*",
-    "@repo/renderer-pixi": "workspace:*",
     "@repo/renderer-three": "workspace:*",
     "preact": "10.29.8"
   }

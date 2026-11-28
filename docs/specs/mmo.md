@@ -55,7 +55,7 @@ Each is also in `docs/decisions.md` ("MMO-lite spec").
 | M1 | A zone instance is a **new room kind, `ZoneRoom`**, beside `Room` in `rb_game_room`; the shard holds `enum RoomSlot { Match(Box<Room>), Zone(Box<ZoneRoom>) }`. Arena modes are unchanged. | The arena `World` is fixed at 8 players (server.md F3) and relay-first. A second world type behind one shard loop keeps every existing mode and test as is. |
 | M2 | The zone world is **`rb_sim_world::zone::ZoneWorld`**, a second hand-written SoA world in the same crate, with the rules in `rb_sim_world::rpg`. It keeps the sim rules (no clock, no threads, no `HashMap`, `rb_sim_math`, PCG streams). | The task puts the rules in `crates/sim/world`. Determinism makes server tests replayable and lets the client predict its own avatar with the same code (§9.3). |
 | M3 | **State sync + interest** only, for every zone room. No relay, no rollback. The client predicts its own movement and evade, and interpolates everything else. | Relay needs ≤ 8 players and every input on every peer; an MMO zone has 100. |
-| M4 | **Content is data** in `content/` (JSON, one file per table), compiled by `rb_bin_content_gen` into `content.bin` (postcard) plus generated id tables for Rust and TS. Sim code reads a `&'static ContentDb`. Skill and monster *behaviours* stay code (a closed enum of behaviours, each with data parameters). | Quests, dialogue, items and monsters are authored without code changes. Closures in the reference (`fire: () => void`) cannot be data; the behaviour enum keeps them typed. |
+| M4 | **Content is data** in `content/` (JSON, one file or folder per table), compiled by `rb_bin_content_gen` into `content/gen/content.bin` (postcard) plus a generated id table for TS; Rust reads ids from the decoded `ContentDb` (no generated Rust). Sim code reads a `&'static ContentDb`. Skill and monster *behaviours* stay code (a closed enum of behaviours, each with data parameters). | Quests, dialogue, items and monsters are authored without code changes. Closures in the reference (`fire: () => void`) cannot be data; the behaviour enum keeps them typed. |
 | M5 | **Persistence keys are stable string ids**, sim keys are dense `u16` ids. The side runtime converts at load and save. | A content rebuild may renumber; a save must not break. |
 | M6 | Game nodes still have **no database access** (check-structure denies `sqlx` for game crates). Loads come from the cache (written by the API), saves go through the queue to `bins/worker`. | Keeps server.md's split. The API and worker are the only Postgres writers. |
 | M7 | **Lease epoch fencing.** `characters.lease_epoch` is bumped by the API every time a character enters a zone; every save carries `(epoch, seq)` and is applied only if `epoch = lease_epoch AND seq > save_seq`. | A zombie node or a reordered job can never overwrite newer progress or duplicate items. |
@@ -592,8 +592,8 @@ Arena matches drain as in server.md.
 
 | New code | Holds | Ported from (reference `src/`) |
 |---|---|---|
-| `crates/sim/content` (`rb_sim_content`) | `ContentDb` types, postcard decode, id newtypes, `CONTENT_HASH` | `game/content/*.ts` (as data) |
-| `crates/bins/content_gen` (`rb_bin_content_gen`) | reads `content/*.json`, validates, writes `content.bin`, `packages/contract/src/gen/content-ids.ts`, text bundle for the web | — |
+| `crates/sim/content` (`rb_sim_content`) | `ContentDb` types, postcard decode, id newtypes; `CONTENT_HASH` is `Content::hash`, read from the file header (built, P1) | `game/content/*.ts` (as data) |
+| `crates/bins/content_gen` (`rb_bin_content_gen`) | reads `content/`, validates, writes `content/gen/content.bin`, `content/gen/text/en.json` (text bundle) and `packages/contract/src/gen/content-ids.ts` (built, P1; format in `content/README.md`) | — |
 | `rb_sim_world::rpg::stats` | `STAT_IDS` as `enum StatId`, `Totals` (`[f32; N]` add + more), `derive`, `xp_to_next`, `xp_factor`, `level_at` | `game/rules/stats.ts` |
 | `rpg::damage` | `AttackerView`, `DefenderView`, `HitSpec`, `resolve_hit`, `armor_mitigation`, `circumstance` | `game/rules/damage.ts` |
 | `rpg::items`, `rpg::loot`, `rpg::inventory` | `ItemInstance` (fixed size), `generate_item`, `roll_rarity`, `roll_drops`, equip/unequip/move/salvage rules | `game/rules/{items,loot,inventory}.ts` |
@@ -806,7 +806,7 @@ in-game path, which keeps gold changes in the sim). Ranks: leader, officer, memb
 The world's factions are the **houses of the magic academy** in Hearthmere. "Faction" in this spec, in code and
 in the `faction` columns always means a house.
 
-- **Count and names** come from the story task; this spec assumes **4 houses**, each with a colour, crest, common
+- **Count and names**: **3 houses**, the studios Sepia, Graphite and Chalk of story A (§20.2), each with a colour, crest, common
   room (a safe area in the academy with the house's vendor and quest board) and a stat flavour for its house
   boons (cosmetic and small: no house is a required pick for a class).
 - **Sorting**: at level 10 the main story's chapter 1 ends with the sorting quest (`kind: faction`). The player
@@ -834,8 +834,12 @@ Data in `content/quests/*.json` and `content/dialogue/*.json`, compiled to dense
 
 ```
 QuestDef {
-  id, kind: main | side | chain | explore | bounty | escort | puzzle | coop | raid | event | daily | weekly | pk | faction,
+  id, kind: main | side | chain | explore | bounty | escort | puzzle | coop | raid | event | daily | weekly | pk | faction
+          | world_boss | cargo | treasure,
+  level,                               // the xp budget and the journal's band (§12.7)
+  chapter: Option<chapter id>,
   giver: Npc(id) | Board(site kind) | Auto(condition) | Area(area id) | Item(id) | Event(event id),
+  turn_in: Option<npc id>,             // the giver when absent
   requires: Condition,                 // all prerequisites
   repeat: Once | Daily | Weekly | Cooldown(seconds),
   group: Solo | Party { min, max, shared_credit } | Raid { min },
@@ -843,6 +847,7 @@ QuestDef {
   stages: [StageDef],                  // ≤ 16
   rewards: [Reward],                   // xp (or xp-by-level table), gold, items (fixed or rolled), materials, flag, title, faction rep, pk_points(-n)
   fail_if: Condition,                  // e.g. escort npc dead, left instance
+  bounty: Option<bounty template>,     // kind bounty only (§12.6)
 }
 StageDef { id, objectives: [ObjectiveDef] (≤ 4), mode: All | Any | InOrder,
            on_enter: [Action], on_complete: [Action], next: Stage(id) | ByChoice([(choice, stage)]) | Done }
@@ -857,7 +862,8 @@ ObjectiveDef { kind, target, count, area: Option<AreaRef>, show_on_map: bool }
 | `KillPlayer` | `PvpKill` | lawful only, faction filter, area (war zones) |
 | `Collect` | `Picked` / inventory count | item base or material, count, consume on turn-in |
 | `Deliver` | `Talked` + inventory check | item, npc |
-| `Talk` | `Talked` | npc, dialogue node reached |
+| `Talk` | `Talked` | npc (a dialogue node reached is a `Signal`) |
+| `Signal` | `Signaled` | done by a `signal(quest)` action from a dialogue choice or node |
 | `Reach` | `Entered` | area or site key, radius |
 | `Discover` | `Discovered` | site kind (cache, standing stone, beacon, waystone, land), count |
 | `Interact` | `Interacted` | object (lever, rune, altar, door), optional order |
@@ -872,26 +878,31 @@ ObjectiveDef { kind, target, count, area: Option<AreaRef>, show_on_map: bool }
 | `UseSkill` | `Cast` | skill tag, count (training quests) |
 | `Contribute` | `EventScore` | world event id, score ≥ |
 | `Reputation` | `RepChanged` | faction, level ≥ |
+| `Hold` | timer | seconds the party holds an area (war stones, the raid's last stand) |
+| `Carry` | `Entered` | cargo item, destination area; dropped on death (cargo runs, PK notices) |
+| `Bounty` | per template | the board fills the target and count at offer time (§12.6) |
 
-**Conditions** (closed set, composable with `All`, `Any`, `Not`): `level_ge`, `class_is`, `faction_is`, `realm_is`,
-`world_tier_ge`, `chapter_ge`,
+**Conditions** (closed set, composable with `All`, `Any`, `Not`): `level_ge`, `class_is`, `house_is` (the faction),
+`realm_is`, `world_tier_ge`, `chapter_ge`,
 `quest_state(id, state)`, `flag(id)`, `item_count_ge`, `party_size_ge`, `in_area`, `world_hour_in`, `pk_points_le`,
-`guild_rank_ge`, `event_phase(id, phase)`.
+`guild_rank_ge`, `event_phase(id, phase)`, `rep_ge`, `escort_lost` (for `fail_if`).
 
 **Actions** (on stage enter/complete, dialogue choices, rewards): `spawn(group, at, visibility: instance | party |
 personal)`, `despawn(group)`, `give_item`, `take_item`, `give_gold`, `xp`, `set_flag`, `clear_flag`,
 `start_dialogue`, `start_event`, `teleport(area | zone target)`, `open_door`, `mark_map`, `unlock_waystone`,
-`grant_boon`, `play_cue` (client cutscene or sound id), `pk_points(delta)`, `faction_rep(delta)`.
+`grant_boon`, `play_cue` (client cutscene or sound id), `pk_points(delta)`, `faction_rep(delta)`, `offer_quest`,
+`signal(quest)`, `choose(quest, choice)` (picks a `ByChoice` branch).
 
 ### 12.2 Dialogue
 
 ```
-DialogueDef { id, nodes: [Node { id, speaker: Npc(id) | Player, text: TextKey,
+DialogueDef { id, entries: [Entry { if: Condition, node: NodeId }],
+              nodes: [Node { id, speaker: Npc(id) | Player, text: TextKey, actions: [Action],
               choices: [Choice { text: TextKey, show_if: Condition, actions: [Action], goto: NodeId | End }] }] }
 ```
 
 The server holds the graph, never the text. `Talk{npc}` starts at the NPC's entry node for that character (the first
-node whose condition holds, so one NPC serves many quests); the server sends `Dialogue{node, allowed choices}`;
+node of the first `entries` row whose condition holds, so one NPC serves many quests); the server sends `Dialogue{node, allowed choices}`;
 `Choose{node, choice}` is checked (dialogue open, node current, choice allowed, avatar within 4 units of the NPC)
 before its actions run. Text, names and voice cues live in the client content bundle (`text/en.json`, later more
 languages).
@@ -909,7 +920,8 @@ step).
   an escort or a story boss runs in a shared overworld without other players interfering.
 - **Escort**: the NPC runs the `follow` behaviour along a content path (waypoints), waits when no owner is within
   follow radius, fails the quest if it dies or after 60 s alone. Ambush spawn groups at waypoints.
-- **Puzzle**: `PuzzleDef { kind: Order | Toggle | Plates | Match, elements: [entity spawn], solution }`. State lives in
+- **Puzzle**: `PuzzleDef { kind: Order | Toggle | Plates | Match, area, elements: [{ object, at }], solution: Fixed([index]) | Seeded { len } }`
+  (`Seeded` draws the answer from `hash(owner, puzzle)`). State lives in
   the `QuestInstance` (personal or party) or in the dungeon instance. Interactions are `Interact` actions validated
   by range. Solutions are never sent to the client.
 - **Co-op**: `group: Party{min}` blocks acceptance and progress unless the party is big enough; `shared_credit`
@@ -938,7 +950,7 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 | **Escort** | `Escort` objective + personal/party spawn + `fail_if` npc dead (§12.4) |
 | **Puzzle** | `Puzzle` / ordered `Interact` objectives (§12.4) |
 | **Co-op / raid** | `group: Party{min}` / `Raid{min}`, raid instance, boss `Killed` |
-| **World events** | zone-owned **event quests**: the zone runs `EventDef { schedule (cron over world time), area, phases: [stage], scoring }`; avatars in the area auto-join an `event` quest slot, earn `EventScore` per contribution (damage, defense, captures), rewards by score tier at the end. Faction wars are world events (§15.7) |
+| **World events** | zone-owned **event quests**: the zone runs `EventDef { schedule: Every{minutes, offset} \| Daily{at} \| Weekly{day, at} \| WorldHour{from, to} \| Trigger, area, quest (its stages are the phases), scoring, tiers, pvp?, success_flag?, memory }`; avatars in the area auto-join an `event` quest slot, earn `EventScore` per contribution (damage, defense, captures), rewards by score tier at the end. Faction wars are world events (§15.7) |
 | **Dailies / weeklies** | `repeat: Daily` (reset 00:00 UTC) / `Weekly` (Monday); a daily pool picks N per character per day by hash, so everyone in a guild sees comparable dailies |
 | **Tutorial** | the reference tutorial steps (walk, look, fight, skill, bounty) become the starter chain in Hearthmere, with client hint cues (`play_cue`) |
 | **PK penance** | `kind: pk` quests from the jail warden or a shrine, reward `pk_points(−n)` (§15.6) |
@@ -949,8 +961,10 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
 committed) checks: every id referenced exists (npcs, monsters, items, areas, flags, dialogue nodes); every stage is
 reachable and every quest can finish; no cycles in prerequisites; rewards within the level band's budget (xp per
 quest ≤ k × `xp_to_next(level)`); dialogue choices with actions have a server-checkable condition; text keys exist
-in `text/en.json`. `pnpm check` runs it in check mode. A content change bumps nothing by hand: `CONTENT_HASH` is the
-hash of `content.bin`, and the client and node must match (`Hello` fingerprint).
+in `text/en.json`. `pnpm check` runs it (it always checks and writes). A content change bumps nothing by hand:
+`CONTENT_HASH` is the FNV-1a 64 of `content.bin`'s body, in its header and in `content-ids.ts`, and the client and
+node must match (`Hello` fingerprint). A table shape change bumps `CONTENT_FORMAT_VERSION`. The format, every check and
+the text key rules are in `content/README.md`; the Rust types in `crates/sim/content` are the schema.
 
 ---
 
@@ -1373,7 +1387,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | # | Deliverable | Files touched | Deps | Model / effort |
 |---|---|---|---|---|
 | **P0** | 3D only: run `pnpm gen renderer --keep 3d`; `THIRD_PARTY_NOTICES.md` kept up to date | `packages/renderer-pixi` (removed), web `gen:` blocks | — | haiku / low |
-| **P1** | Content format and compiler: `rb_sim_content` types, `rb_bin_content_gen` (validate, `content.bin`, TS ids, text bundle), `pnpm generate` + `pnpm check` hooks, check-structure rows | `crates/sim/content`, `crates/bins/content_gen`, `content/` (schema + samples), `package.json`, `tools/check_structure` | P0 | opus / high |
+| **P1** | Content format and compiler: `rb_sim_content` types, `rb_bin_content_gen` (validate, `content.bin`, TS ids, text bundle), `pnpm generate` + `pnpm check` hooks, check-structure rows (done) | `crates/sim/content`, `crates/bins/content_gen`, `content/` (schema + samples), `package.json`, `tools/check_structure` | P0 | opus / high |
 | **P2** | Port reference content as data: classes (4), skills, statuses, effects, boons, items (bases, affixes, aspects, uniques, rarities), monsters, looks, NPC roles | `content/*.json`, `text/en.json`, `THIRD_PARTY_NOTICES.md` | P1 | sonnet / medium |
 | **P3** | Rules port: `rpg::{stats, damage, items, loot, inventory, tree, build}` with parity tests from `rules.test.ts` + golden values; attributes source for stat points (§13.3); quality and greater affixes (§13.4) | `crates/sim/world/src/rpg/` | P2 | sonnet / high |
 | **P4** | Terrain port (`world/*.js` → `zone::terrain`), collision grid, wasm chunk export, native-vs-wasm parity test | `crates/sim/world/src/zone/terrain/`, `crates/bins/wasm`, `packages/sim-wasm` | P1 | opus / high |

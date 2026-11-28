@@ -1,0 +1,174 @@
+[
+  {
+    "id": "first_lesson",
+    "kind": "main",
+    "level": 1,
+    "chapter": "first_term",
+    "giver": {
+      "auto": "always"
+    },
+    "turn_in": "grisaille",
+    "stages": [
+      {
+        "id": "arrive",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "pell"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "play_cue": "hint_move"
+          },
+          {
+            "mark_map": "hearthmere_square"
+          }
+        ],
+        "next": {
+          "stage": "lesson"
+        }
+      },
+      {
+        "id": "lesson",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "grisaille"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "atelier_reveal"
+          }
+        ],
+        "next": {
+          "stage": "waystone"
+        }
+      },
+      {
+        "id": "waystone",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "larkmeadow_waystone",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "unlock_waystone": "larkmeadow_waystone"
+          }
+        ],
+        "next": {
+          "stage": "first_lines"
+        }
+      },
+      {
+        "id": "first_lines",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "sproutling"
+              }
+            },
+            "count": 5,
+            "area": "larkmeadow_wilds"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 20
+      },
+      {
+        "gold": 10
+      },
+      {
+        "roll": {
+          "rarity": "magic",
+          "slot": "weapon"
+        }
+      }
+    ]
+  },
+  {
+    "id": "winter_studio",
+    "kind": "main",
+    "level": 9,
+    "chapter": "first_term",
+    "giver": {
+      "npc": "grisaille"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "first_lesson",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 8
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "find",
+        "objectives": [
+          {
+            "kind": {
+              "discover": "dungeon"
+            }
+          },
+          {
+            "kind": {
+              "clear_dungeon": {
+                "site": "dungeon"
+              }
+            },
+            "area": "hoarwood_dungeon"
+          }
+        ],
+        "mode": "in_order",
+        "on_complete": [
+          {
+            "set_flag": "first_term_done"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp": 450
+      },
+      {
+        "title": "folio_finder"
+      },
+      {
+        "choose": [
+          {
+            "item": {
+              "item": {
+                "unique": "hearthkeeper"
+              }
+            }
+          },
+          {
+            "roll": {
+              "rarity": "rare",
+              "count": 2
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

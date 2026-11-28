@@ -1,5 +1,41 @@
 # Decisions
 
+## MMO phase P1: content format and compiler
+
+- **One serde type set, two forms.** `rb_sim_content` types read JSON (string keys, through the `author` resolver
+  behind a feature only `rb_bin_content_gen` turns on) and postcard (dense ids = the row's index in file order). The
+  sim reads tables by index and never parses JSON. No generated Rust ids: Rust code finds a key with `Table::find`
+  once at load. The format and every check are in `content/README.md`; the Rust types are the schema.
+- **`content.bin`** is `RBCT`, `CONTENT_FORMAT_VERSION` (u32 LE), the FNV-1a 64 of the body (u64 LE) and the postcard
+  `ContentDb`. `CONTENT_HASH` is that hash: `Content::hash` at runtime and a const in `content-ids.ts`, not a Rust
+  const. Outputs are `content/gen/content.bin`, `content/gen/text/en.json` and
+  `packages/contract/src/gen/content-ids.ts`, all gitignored and written only when the bytes change. `pnpm check`
+  always validates and writes (there is no separate check mode); `--check` and `--write` are accepted and ignored.
+- **Text.** No prose in `content.bin`: rows carry derived keys `<kind>.<id>.<field>` (checked to exist), dialogue
+  names its keys. `TextId` is the index in the sorted bundle. The TS file holds no text keys.
+- **Houses: 3** (Sepia, Graphite, Chalk), from the owner's answer (§20.2); §11.4 said 4 and is fixed.
+- **Schedules are a closed set**, not cron: `every {minutes, offset}`, `daily {at}`, `weekly {day, at}`,
+  `world_hour {from, to}`, `trigger`. Cron is more than the zone needs and a parser to trust.
+- **Quests gained what the story quests, dailies and events needed:** kinds `world_boss`, `cargo`, `treasure`;
+  objectives `hold`, `carry`, `signal` (a dialogue choice or node completes it; `talk` takes an NPC only) and `bounty`
+  (filled from a template); conditions `rep_ge`, `escort_lost`, and `house_is` in place of `faction_is`; actions
+  `offer_quest`, `signal`, `choose` (picks a `by_choice` branch); a required `level` (the xp budget), `turn_in` and a
+  `bounty` template. Events point at a quest whose stages are their phases, with `duration_s`, reward `tiers`, a
+  `pvp` override, `success_flag` and `memory`. Dialogue has conditional `entries`. Puzzles have an area, placed
+  elements and a `fixed` or `seeded` solution. Daily pools and board slots are new tables. §12 is updated.
+- **A file in `content/` that no table reads is an error**, so a misspelt table name cannot drop its rows.
+- **Sample rows** are one vertical slice (the Warden, chapter 1, a quest of every kind, three events, the board); P2
+  ports the rest. Their numbers and names come from procedural-rpg (MIT), credited in `THIRD_PARTY_NOTICES.md`.
+
+## MMO phase P0: 3D only
+
+- **`pnpm gen renderer --keep 3d` ran.** `packages/renderer-pixi`, its web dependency, its ESLint glob and the
+  `gen:renderer-*` blocks are gone; `loadRenderer` is `load3d`. `?renderer=2d` no longer exists and touch mode
+  opens three.js too (touch mode still lowers decorations and the canvas size). Render contract changes from here
+  on touch one renderer (`docs/specs/mmo.md` §0). The PixiJS rows in `docs/performance.md` and `client.md` §10.2
+  stay as the record of what was built and measured.
+- **Third-party notices are unchanged:** PixiJS was an npm dependency, never ported code, so it had no row.
+
 ## Pencil look: vendored WebGL2 renderer, Preact HUD (`?world`)
 
 - **Vendored, not rewritten in three.js.** The Brushwild look is one raymarched SDF pass with hatching, paper grain,
