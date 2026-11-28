@@ -5,6 +5,7 @@
 //! `NET_PROTO_VERSION`. The two are numbered apart (`ZONE_PROTO_BIT`). Every buffer is sized in a
 //! constructor: encode, publish and the client frame do not allocate.
 
+mod appearance;
 mod client;
 mod delta;
 mod encoder;
@@ -17,14 +18,18 @@ mod owner;
 mod predict;
 mod replica;
 
+pub use appearance::{
+    BARE, GEAR_LOOK_SLOTS, GEAR_PIECES, GearLook, NO_PIECE, gear_digest, gear_look,
+};
 pub use client::{
     ZONE_EVENTS_KEPT, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneStats, action_code,
 };
 pub use delta::{ZDeltaReader, ZDeltaWriter, ZRecord};
 pub use encoder::{ZoneClientSync, ZoneEncoder, ZoneSyncConfig};
 pub use entity::{
-    AVATAR_BASE, DROP_BASE, HAZARD_BASE, IdMap, MONSTER_BASE, NAME_MAX, NPC_BASE, ZEntity, ZKind,
-    ZONE_MAX_IDS, ZoneFrame, ZoneQuant, avatar_wire, monster_wire, zaction, zflags,
+    AVATAR_BASE, DROP_BASE, HAZARD_BASE, IdMap, MONSTER_BASE, NAME_MAX, NPC_BASE, PET_BASE,
+    PET_IDS, ZEntity, ZKind, ZONE_MAX_IDS, ZoneFrame, ZoneQuant, avatar_wire, monster_wire,
+    pet_wire, zaction, zflags,
 };
 pub use events::{
     EVENT_BYTES, NO_WIRE, Scope, WireEvent, ZoneEventsReader, ZoneEventsWriter, event_scope,
@@ -42,8 +47,8 @@ pub use msg::{
     action_command,
 };
 pub use owner::{
-    BAR_SLOTS, NO_DUEL, NO_MODE, NO_QUEST, NO_RIFT, OWNER_STATUSES, OwnerEndgame, OwnerPvp,
-    OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
+    BAR_SLOTS, NO_DUEL, NO_MODE, NO_PET, NO_QUEST, NO_RIFT, OWNER_STATUSES, OwnerEndgame, OwnerPet,
+    OwnerPets, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
@@ -61,8 +66,11 @@ const _: () = assert!(
 /// layout change (P30: the `PVP` owner section; P21: `ActionOp::Market` and `ActionOp::MailTake`;
 /// P29: `ActionOp::Shop` and `OwnerGear`; P24: the world tier, key and summon actions, the key and
 /// boss warning quest codes and the transfer refusals 7..=10; P25: `ActionOp::OpenRift`, the
-/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0008;
+/// `ENDGAME` owner section, the rift quest code and the transfer refusal 11; item variety: the
+/// worn gear of an avatar in `EntityInfo`, and its tunic and hair as bytes of `look`; the tamer:
+/// `ZKind::Pet` and its id block, the `PETS` owner section, `ActionOp::Pet` and event kinds
+/// 42..=46).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_000a;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -70,8 +78,8 @@ pub const ZONE_DELTA_MAX: usize = 1024;
 pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
-/// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state and the endgame state
-/// fit.
+/// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
+/// the companions fit (565 bytes).
 pub const OWNER_STATE_MAX: usize = 576;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;

@@ -6,6 +6,7 @@ use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::discover::Journey;
 use rb_sim_world::zone::systems::mail::{MAX_MAIL_PENDING, MailClaim, MailDelivery, Mailbox};
 use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketEntry};
+use rb_sim_world::zone::systems::pets::PetSave;
 use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS};
 use rb_sim_world::zone::systems::quests::QuestLog;
 use rb_sim_world::zone::systems::quests::WarReport;
@@ -67,7 +68,7 @@ pub struct AvatarRecord {
     /// The display name, UTF-8, `name_len` bytes cut on a char boundary (`EntityInfo`).
     pub name: [u8; NAME_MAX],
     pub name_len: u8,
-    /// Tunic and hair `LookId`s: `tunic | hair << 16` (`EntityInfo.look`).
+    /// Tunic and hair `LookId`s: `tunic | hair << 8` (`EntityInfo.look`).
     pub look: u32,
     /// Crafting unlocks and aspect codex (`ZoneWorld::craft_progress`).
     pub craft: CraftProgress,
@@ -92,6 +93,9 @@ pub struct AvatarRecord {
     pub pk: PkRecord,
     /// House cup points earned since the last save (§11.4).
     pub cup_points: u32,
+    /// The tamer's companions (`ZoneWorld::pet_save`), restored at join: they follow the
+    /// character through every transfer.
+    pub pets: PetSave,
 }
 
 impl AvatarRecord {
@@ -150,6 +154,7 @@ impl AvatarRecord {
             ways: 0,
             pk: Default::default(),
             cup_points: 0,
+            pets: PetSave::EMPTY,
         }
     }
 }

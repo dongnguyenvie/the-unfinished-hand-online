@@ -52,6 +52,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
   | `mastery_board`, `mastery_node`, `spot`                                                                                            | `name`                                                               |
   | `quest`                                                                                                                            | `title`, `summary`                                                   |
   | `bounty`                                                                                                                           | `title`, `track` (slots `{n}`, `{name}`, `{place}`)                  |
+  | `item_set`                                                                                                                         | `name`, and `bonus.<n>` per bonus                                    |
   | `world_tier`, `key_affix`                                                                                                          | `name`, `desc`                                                       |
   | `boss`                                                                                                                             | `name`, and `warn` for a world boss                                  |
   | `season`                                                                                                                           | `name`, `theme`, and `goal.<goal>` per journey goal                  |
@@ -91,7 +92,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | Group      | Tables                                                                                                                                                                                    |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                                       |
-| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `materials`, `item_rules` (rarities, tiers, rare names)                                                                                    |
+| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities, tiers, rare names)                                                                       |
 | Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                             |
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                      |
@@ -100,7 +101,18 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
-actions). A skill's behaviour is one of 14 coded behaviours (`melee` … `beam`) with data parameters.
+actions). A skill's behaviour is one of 17 coded behaviours (`melee` … `beam`, and the tamer's `summon`, `command`,
+`rally`) with data parameters.
+
+A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
+mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
+attack_time, cooldown, taunt, resummon, cap, pencils, scale }` (text `pet.<id>.name`, `.desc`; at most 8 rows). A
+`summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A `command` skill
+reads `order` (0 attack its target, 1 heel), `potency` and `duration` (companion attack speed), `vuln`, `pct` (mend)
+and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duration`, `pct`, `revive` (sketch the fallen
+now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
+point opens a roster entry, at most 3), `petHaste` and `petSolo` (with one companion out) scale them; the skill tag
+`minion` marks companion skills.
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
@@ -140,7 +152,8 @@ rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and som
 `monster_rules.delves` is `[{theme, trash, boss}]`, one row per dungeon theme (0 crypt, 1 cave): the monsters of a
 keyed dungeon and of a boss lair of that theme.
 
-A mastery node is `{ id, board, kind: small | rare, max, requires_points?, effects }`: one point per rank, only
+A mastery board is `{ id, class? }`: with `class`, only that class spends points on it and its ranks count for that
+class only. A mastery node is `{ id, board, kind: small | rare, max, requires_points?, effects }`: one point per rank, only
 unconditional `stat` effects, `requires_points` counts points on other nodes of the same board, at most 64 nodes in
 all. Saves name nodes by key.
 
@@ -192,6 +205,24 @@ rows into Postgres.
   `rift_party`, `mastery`), `top` 1–100. The ladders of a season freeze when it ends and the title goes out by mail.
 - `cup_title`: the title every member of the house that won the season's house cup gets by mail.
 
+## Items
+
+The design is in [docs/content/variety.md](../docs/content/variety.md).
+
+- **Bases** (`item_bases.json`): besides the reference's fields, `form` is the silhouette family the client draws
+  (mesh and icon; a closed set, each for one slot and weapon type), `tint` its pencil, `levels` `[min, max]` the
+  item levels it drops at (`[1, 99]` when left out) and `zones` the only zones it drops in (anywhere when left out).
+- **Uniques** (`uniques.json`): `min_ilvl` and `max_ilvl` (99) bound them; `zones` and `monsters` are their sources
+  (drop in those zones or from those monsters; both empty: anywhere); `mark` and `tint` are the ornament added to the
+  base's silhouette; `set` names the set the piece belongs to.
+- **Sets** (`item_sets.json`, at most 16): `{id, house?, color, bonuses: [{pieces, effects}]}`. The pieces are the
+  uniques that name the set (2–6, wearable together). A bonus is active with `pieces` or more distinct pieces worn;
+  a number `x` in its effects is 1. Text: `item_set.<id>.name` and `item_set.<id>.bonus.<n>` (`n` from 0).
+
+The compiler checks that a form fits its base's slot and type, that bands are ordered, that every source zone is
+placed and its level band meets the item's, that sets can be worn and their bonuses rise, and that item and unique
+rows (512) and looks (256) fit an avatar's appearance.
+
 ## Quests
 
 ```text
@@ -226,6 +257,9 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
   `faction_rep`, `pk_points`, `boon`, `choose` (the player picks one), `chance` (`{pct, reward}`, 1–100 %),
   `per_counter` (`{counter, pct, reward}`: the amount of an `xp`, `xp_pct`, `gold` or `item` reward times
   `1 + pct / 100 × counter`).
+
+**NPCs** (`npcs.json`) stand at the centre of their `area`; `at: [dx, dz]` moves one off that centre so the NPCs of
+one area (the market's smith, alchemist, jeweller and clerk) do not share a point.
 
 **Counters** (`counters.json`): `{id, scope (character | account | world), reset (never | daily | weekly | season), max}`.
 A character counter lives in the character's quest log (account counters too, for now), a world counter in the zone.
@@ -270,8 +304,18 @@ kill_pts, full_pts, cup_points}` (mmo.md §15.7, §15.11). Every place is a terr
   `weekly`, `pvp` is `"war"`, there is no `instance`, and a territory has one war. Its quest's one phase never
   completes by itself (a `contribute` objective): a war ends at its time.
 - **Boss phases** (`monsters` `phases?`): up to 4 phases descending by `hp_pct`, each `{hp_pct, special?, speed_mul?,
-atk_mul?, summon?, summon_count?, hazard_r?, hazard_s?, hazard_element?, enrage_s?}`. When absent, bosses use the
-  default half-health enrage and summon. A world tier's `boss_phase` takes the same shape and the same checks.
+atk_mul?, summon?, summon_count?, hazard_r?, hazard_s?, hazard_element?, enrage_s?, barrier_pct?, bursts?, burst_every?,
+burst_r?, burst_warn?, burst_mult?, burst_element?}`. `barrier_pct` is a barrier (share of max HP) put up on entering
+  the phase. `bursts` circles of radius `burst_r` land on the floor round the boss (the first under its target) on
+  entering the phase and every `burst_every` seconds (0: once), each drawn `burst_warn` seconds ahead and then hitting
+  for `burst_mult` of the boss's attack. When absent, bosses use the default half-health enrage and summon. A world
+  tier's `boss_phase` takes the same shape and the same checks.
+- **Monster variety** ([docs/content/bosses.md](../docs/content/bosses.md)): a monster's `special.kind` is one of
+  `leap`, `charge`, `cloud`, `shot`, `slam`, `guard` and the newer `volley` (params `count`, `spread`, `speed`, `r`,
+  `life`), `summon` (special `group`, param `cap`), `burrow` (`r`), `frenzy` (`r`, `hold`, `haste`) and `bulwark` (`r`,
+  `hold`, `block`). `archetype` names the pencil silhouette (28 more were added, see `variety-archetypes.js`; the
+  compiler writes `MONSTER_LOOK` for the client from it). `drop_unique: {unique, chance}` is a boss's own unique: each
+  eligible player rolls it on the kill. Text key `monster.<id>.lore` is the boss's one-line lore.
 - **Bounties**: templates `cull`, `gather`, `elder`, `scout`, `delve` with a target pool or site pick, a need formula
   and xp and gold formulas (the reference `bounties.ts`). `board.json` lists the board's slots; a `bounty` quest with
   a `"bounty"` objective takes its target and rewards from its template.

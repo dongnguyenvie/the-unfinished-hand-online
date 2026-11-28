@@ -14,6 +14,7 @@ use crate::zone::entity::{
 };
 use crate::zone::events::{NO_WIRE, Scope, WireEvent, ZoneEventsWriter, event_scope};
 use crate::zone::info::EntityInfoWriter;
+use rb_sim_world::zone::world::MAX_AVATARS;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ZoneSyncConfig {
@@ -73,6 +74,8 @@ pub struct ZoneClientSync {
     /// Ids whose `EntityInfo` the client still needs, oldest first.
     info_due: Vec<u16>,
     info_queued: Vec<bool>,
+    /// Per avatar slot: the gear digest the client has, or is queued to get.
+    gear_sent: Vec<u16>,
 }
 
 impl ZoneClientSync {
@@ -87,6 +90,7 @@ impl ZoneClientSync {
             pending: Vec::with_capacity(records),
             info_due: Vec::with_capacity(n),
             info_queued: vec![false; n],
+            gear_sent: vec![0; MAX_AVATARS],
         }
     }
 
@@ -98,6 +102,7 @@ impl ZoneClientSync {
         self.pending.clear();
         self.info_due.clear();
         self.info_queued.fill(false);
+        self.gear_sent.fill(0);
     }
 
     /// The last `ZoneDelta` was accepted: its records are the client's baselines, and the
@@ -129,6 +134,27 @@ impl ZoneClientSync {
             .copied()
             .unwrap_or(false)
             .then(|| &self.last_sent[i])
+    }
+
+    /// Owes the `EntityInfo` of a held avatar again when what it wears changed. Once per tick,
+    /// before `encode_info`.
+    pub fn refresh_gear(&mut self, frame: &ZoneFrame) {
+        for slot in 0..MAX_AVATARS as u16 {
+            let id = avatar_wire(slot);
+            let i = usize::from(id);
+            if !self.sent[i] {
+                continue;
+            }
+            let digest = frame.gear_digest_of(slot);
+            if self.gear_sent[usize::from(slot)] == digest {
+                continue;
+            }
+            self.gear_sent[usize::from(slot)] = digest;
+            if !self.info_queued[i] && self.info_due.len() < self.info_due.capacity() {
+                self.info_queued[i] = true;
+                self.info_due.push(id);
+            }
+        }
     }
 
     /// `EntityInfo` records still owed.
@@ -262,6 +288,12 @@ impl ZoneEncoder {
         }
         for &id in frame.own_drops(slot) {
             self.mark_force(id, W_OWN_DROP);
+        }
+        // The own companions are always held (the HUD frames read them).
+        for id in frame.pets_of(slot) {
+            if id != NONE {
+                self.mark_force(id, W_PARTY);
+            }
         }
         let party_tick = self.tick.is_multiple_of(self.cfg.party_far_every.max(1));
         if party != 0 {
@@ -444,6 +476,7 @@ fn kind_weight(kind: u8) -> f32 {
         Some(ZKind::Npc) => W_NPC,
         Some(ZKind::Drop) => W_OWN_DROP,
         Some(ZKind::Missile | ZKind::Area) => W_HAZARD,
+        Some(ZKind::Pet) => W_MONSTER,
         None => 1.0,
     }
 }

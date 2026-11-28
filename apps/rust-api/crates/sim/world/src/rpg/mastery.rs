@@ -2,7 +2,7 @@
 //! where it is asked to. Node effects are applied by `rpg::build::gather_effects`.
 
 use rb_sim_content::ContentDb;
-use rb_sim_content::ids::MasteryNodeId;
+use rb_sim_content::ids::{ClassId, MasteryNodeId};
 use rb_sim_content::world::MAX_MASTERY_NODES;
 
 /// Ranks per mastery node, indexed by [`MasteryNodeId`].
@@ -67,6 +67,15 @@ fn board_points_besides(db: &ContentDb, alloc: &MasteryAlloc, node: usize) -> u3
         .filter(|(i, (n, _))| *i != node && n.board == def.board)
         .map(|(_, (_, &r))| u32::from(r))
         .sum()
+}
+
+/// Whether class `class` may hold ranks on `node`: its board belongs to no class or to this one
+/// (a class board, `MasteryBoardDef.class`).
+pub fn node_open_to(db: &ContentDb, node: usize, class: ClassId) -> bool {
+    db.mastery_nodes
+        .get(node)
+        .and_then(|n| db.mastery_boards.get(n.board.index()))
+        .is_some_and(|b| b.class.is_none_or(|c| c == class))
 }
 
 /// Validates spending one of `unspent` points on `node`.

@@ -13,9 +13,10 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS, GEAR_SLOTS, HAZARD_BASE,
-    ITEM_BYTES, InvAction, MONSTER_BASE, MarketAction, NPC_BASE, ProgressAction, PvpAction,
-    TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, BARE, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS, GEAR_SLOTS,
+    HAZARD_BASE, ITEM_BYTES, InvAction, MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PET_BASE,
+    ProgressAction, PvpAction, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS,
+    ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
@@ -40,13 +41,18 @@ pub const ZONE_GEAR_WORDS: u32 = 5 + COUNT_SLOTS as u32 + 6 + GEAR_RANKS as u32;
 /// Words of `zone_owner_ptr`: 16 vitals words, `(skill, ready tick)` per bar slot, the PK
 /// state `[mode | pending << 8, points (i32), channel end, cooldown end, quiet end, duel wire
 /// id | phase << 16, duel end]`, then the endgame state `[world tier | highest open tier << 8
-/// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`.
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_ENDGAME + 3;
+/// | keystone << 16, rift level | rift state << 8 | rift percent << 16, rift end tick]`, then
+/// the companions `[order | slots << 8]` and per roster entry `[wire id | pet << 16, hp | bond
+/// << 8, ready tick]` (wire id and pet `0xFFFF` for none).
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
 const ZONE_OWNER_ENDGAME: u32 = ZONE_OWNER_PVP + 7;
+const ZONE_OWNER_PETS: u32 = ZONE_OWNER_ENDGAME + 3;
+const PET_ENTRIES: usize = 3;
 /// Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`,
-/// then the name bytes (UTF-8, up to 24).
-pub const ZONE_INFO_WORDS: u32 = 8 + 6;
+/// then the name bytes (UTF-8, up to 24), then four words of worn gear (an avatar's
+/// `GearLook`, two pieces a word, `0xFFFF` none).
+pub const ZONE_INFO_WORDS: u32 = 8 + 6 + 4;
 
 /// Bytes of the head of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 ·
 /// tag_len u8 · text_len u16 LE`, followed by the three UTF-8 strings.
@@ -94,21 +100,23 @@ const META: usize = Meta::WORDS as usize;
 const ZMETA: usize = ZoneMeta::WORDS as usize;
 /// The own avatar's tint, then the tint per `ZKind`.
 const OWN_TINT: u32 = 0xF2C1_4EFF;
-const KIND_TINT: [u32; 6] = [
+const KIND_TINT: [u32; 7] = [
     0x4C9B_E8FF,
     0xE457_2EFF,
     0x76B0_41FF,
     0xB45E_E8FF,
     0xF776_8EFF,
     0xA0A4_ABFF,
+    0x8CB4_4EFF,
 ];
-const KIND_OF: [Kind; 6] = [
+const KIND_OF: [Kind; 7] = [
     Kind::ZoneAvatar,
     Kind::ZoneMonster,
     Kind::ZoneNpc,
     Kind::ZoneDrop,
     Kind::ZoneMissile,
     Kind::ZoneArea,
+    Kind::ZonePet,
 ];
 
 fn us(ms: f64) -> u64 {
@@ -122,12 +130,13 @@ fn rot_of(yaw: f32) -> f32 {
 }
 
 /// The slot ranges of a zone frame, by wire id block.
-fn zone_ranges() -> [(u32, u32, u32); 6] {
-    let (m, n, d, h) = (
+fn zone_ranges() -> [(u32, u32, u32); 7] {
+    let (m, n, d, h, p) = (
         u32::from(MONSTER_BASE),
         u32::from(NPC_BASE),
         u32::from(DROP_BASE),
         u32::from(HAZARD_BASE),
+        u32::from(PET_BASE),
     );
     let end = u32::from(ZONE_MAX_IDS);
     [
@@ -135,8 +144,9 @@ fn zone_ranges() -> [(u32, u32, u32); 6] {
         (Kind::ZoneMonster as u32, m, n - m),
         (Kind::ZoneNpc as u32, n, d - n),
         (Kind::ZoneDrop as u32, d, h - d),
-        (Kind::ZoneMissile as u32, h, end - h),
-        (Kind::ZoneArea as u32, h, end - h),
+        (Kind::ZoneMissile as u32, h, p - h),
+        (Kind::ZoneArea as u32, h, p - h),
+        (Kind::ZonePet as u32, p, end - p),
     ]
 }
 
@@ -262,6 +272,14 @@ impl ZoneSim {
             | (u32::from(e.rift_state) << 8)
             | (u32::from(e.rift_percent) << 16);
         w[2] = e.rift_end;
+        let p = &o.pets;
+        let w = &mut self.owner[ZONE_OWNER_PETS as usize..];
+        w[0] = u32::from(p.order) | (u32::from(p.slots) << 8);
+        for (i, e) in p.entries.iter().enumerate().take(PET_ENTRIES) {
+            w[1 + i * 3] = u32::from(e.id) | (u32::from(e.pet) << 16);
+            w[2 + i * 3] = u32::from(e.hp) | (u32::from(e.bond) << 8);
+            w[3 + i * 3] = e.ready;
+        }
     }
 
     /// Copies the gear view when a message changed it (the web reads on `gear_words[0]`).
@@ -518,12 +536,18 @@ impl ZoneSim {
         w[6] = u32::from(e.radius_q);
         let name = e.name();
         w[7] = name.len() as u32;
-        for (i, c) in w[8..].chunks_mut(1).enumerate() {
+        for (i, c) in w[8..14].chunks_mut(1).enumerate() {
             let mut b = [0u8; 4];
             for (k, v) in b.iter_mut().enumerate() {
                 *v = name.get(i * 4 + k).copied().unwrap_or(0);
             }
             c[0] = u32::from_le_bytes(b);
+        }
+        // Worn gear, two pieces a word; no piece (and no gear at all) reads 0xFFFF.
+        let gear = e.gear.unwrap_or(BARE);
+        for (i, out) in w[14..18].iter_mut().enumerate() {
+            let piece = |k: usize| u32::from(gear.get(k).copied().unwrap_or(NO_PIECE));
+            *out = piece(i * 2) | (piece(i * 2 + 1) << 16);
         }
         true
     }
@@ -879,6 +903,15 @@ impl ZoneSim {
         self.act(action)
     }
 
+    /// An order to the own companions: 0 attack the target, 1 guard, 2 heel. Unknown orders
+    /// return `u32::MAX` (nothing sent).
+    pub fn zone_pet(&mut self, order: u8) -> u32 {
+        if order > 2 {
+            return u32::MAX;
+        }
+        self.act(ActionOp::Pet { order })
+    }
+
     // ---- The `Sim` surface the engine's SimRunner uses ----
 
     pub fn input_ptr(&self) -> u32 {
@@ -956,7 +989,7 @@ impl ZoneSim {
             self.snap[p + 3] = rot_of(v.yaw).to_bits();
             let m = meta_at + slot * META;
             let zk = usize::from(v.kind).min(KIND_OF.len() - 1);
-            if v.id >= HAZARD_BASE {
+            if v.id >= HAZARD_BASE && v.id < PET_BASE {
                 self.snap[m + word!(Meta, kind)] = KIND_OF[zk] as u32;
                 self.snap[m + word!(Meta, tint)] = KIND_TINT[zk];
             } else if v.id == own {

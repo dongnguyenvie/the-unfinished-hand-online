@@ -9,11 +9,12 @@ use rb_sim_content::ContentDb;
 use rb_sim_content::combat::{ParamOp, SkillDef, TriggerOn, When};
 use rb_sim_content::common::{Rarity, SkillCategory, SkillTag};
 use rb_sim_content::ids::{BoonId, ClassId, ParamId, SkillId, StatusId};
+use rb_sim_content::items::MAX_ITEM_SETS;
 use rb_sim_content::num::Params;
 use rb_sim_rng::Pcg32;
 
 use crate::rpg::damage::StatusInstance;
-use crate::rpg::inventory::{Equipment, Inventory, slots_for};
+use crate::rpg::inventory::{EQUIP_SLOT_COUNT, Equipment, Inventory, slots_for};
 use crate::rpg::items::{
     ResolvedEffect, RollOptions, TriggerActions, generate_item, item_effects, resolve_effect,
     starter_item, weapon_of,
@@ -460,6 +461,28 @@ impl CharacterSheet {
     }
 }
 
+/// Worn pieces of each item set (index: `item_sets.json` row). The same piece worn twice (two
+/// rings) counts once.
+pub fn set_pieces(db: &ContentDb, equipment: &Equipment) -> [u8; MAX_ITEM_SETS] {
+    let mut out = [0u8; MAX_ITEM_SETS];
+    let mut seen = [None; EQUIP_SLOT_COUNT];
+    for (n, (_, item)) in equipment.iter().enumerate() {
+        let Some(unique) = item.unique else {
+            continue;
+        };
+        if seen.contains(&Some(unique)) {
+            continue;
+        }
+        seen[n] = Some(unique);
+        if let Some(set) = db.uniques.get(unique.index()).and_then(|u| u.set)
+            && let Some(count) = out.get_mut(set.index())
+        {
+            *count += 1;
+        }
+    }
+    out
+}
+
 /// Gathers every active `(effect, scale)` from the skill tree, synthetic `"attributes"` source
 /// (`mmo.md` §13.3), worn gear, shrine boon, and active statuses (`gatherEffects` in `build.ts`).
 pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> GatheredEffects {
@@ -499,8 +522,15 @@ pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> Ga
     }
 
     // Mastery board nodes, each once per rank.
-    for (node, &rank) in db.mastery_nodes.rows().iter().zip(&input.mastery.ranks) {
-        if rank == 0 {
+    for (i, (node, &rank)) in db
+        .mastery_nodes
+        .rows()
+        .iter()
+        .zip(&input.mastery.ranks)
+        .enumerate()
+    {
+        // A class board's ranks count for its class only.
+        if rank == 0 || !crate::rpg::mastery::node_open_to(db, i, input.class_id) {
             continue;
         }
         for e in &node.effects {
@@ -513,6 +543,18 @@ pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> Ga
     for (_, item) in input.equipment.iter() {
         for &e in item_effects(db, item).as_slice() {
             out.push(e, 1.0);
+        }
+    }
+
+    // Set bonuses (docs/content/variety.md): every bonus its worn pieces reach.
+    let worn = set_pieces(db, input.equipment);
+    for (set, &pieces) in db.item_sets.rows().iter().zip(&worn) {
+        for bonus in set.bonuses.iter().filter(|b| b.pieces <= pieces) {
+            for e in &bonus.effects {
+                if let Some(resolved) = resolve_effect(db, e, 1.0) {
+                    out.push(resolved, 1.0);
+                }
+            }
         }
     }
 

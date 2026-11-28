@@ -81,6 +81,8 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::KeyAffix => "keys",
         Kind::Boss => "bosses",
         Kind::Season => "seasons",
+        Kind::ItemSet => "item_sets",
+        Kind::Pet => "pets",
         Kind::Local => "",
     }
 }
@@ -313,6 +315,8 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             key_affixes: table(Kind::KeyAffix, r(Kind::KeyAffix), None, e),
             bosses: table(Kind::Boss, r(Kind::Boss), None, e),
             seasons: table(Kind::Season, r(Kind::Season), None, e),
+            item_sets: table(Kind::ItemSet, r(Kind::ItemSet), None, e),
+            pets: table(Kind::Pet, r(Kind::Pet), None, e),
             clusters: single(root, SINGLES[0], e),
             item_rules: single(root, SINGLES[1], e),
             monster_rules: single(root, SINGLES[2], e),

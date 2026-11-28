@@ -2,14 +2,18 @@
 //! from a `ZoneWorld` once, before encoding for every client.
 //!
 //! Wire ids: avatars `0..128` (the avatar slot), monsters `128..896` (the pool slot), NPCs
-//! `896..960`, drops `960..1984` and monster hazards (clouds, shots) `1984..2240`. Drops and
-//! hazards have stable world ids; an [`IdMap`] gives each a wire slot while it lives, with a
-//! generation bump on reuse.
+//! `896..960`, drops `960..1984`, monster hazards (clouds, shots) `1984..2240` and tamer
+//! companions `2240..2624` (the pet pool slot: avatar slot · 3 + entry). Drops and hazards have
+//! stable world ids; an [`IdMap`] gives each a wire slot while it lives, with a generation bump
+//! on reuse.
 
+use rb_sim_world::zone::systems::pets::PET_SLOTS;
+use rb_sim_world::zone::systems::pets::PetState;
 use rb_sim_world::zone::systems::pvp::NameColour;
 use rb_sim_world::zone::{AiState, HazardKind, MAX_AVATARS, MAX_MONSTERS, NONE, ZoneWorld};
 
 use crate::interest::GridItem;
+use crate::zone::appearance::{BARE, GearLook, gear_digest, gear_look};
 use crate::zone::info::EntityInfo;
 
 pub const AVATAR_BASE: u16 = 0;
@@ -21,8 +25,11 @@ pub const DROP_BASE: u16 = NPC_BASE + NPC_IDS;
 const DROP_IDS: u16 = 1024;
 pub const HAZARD_BASE: u16 = DROP_BASE + DROP_IDS;
 const HAZARD_IDS: u16 = 256;
+/// Tamer companions: one block of [`PET_SLOTS`] per avatar slot.
+pub const PET_BASE: u16 = HAZARD_BASE + HAZARD_IDS;
+pub const PET_IDS: u16 = MAX_AVATARS as u16 * PET_SLOTS as u16;
 /// Every wire id is below this (fits the 12-bit id field).
-pub const ZONE_MAX_IDS: u16 = HAZARD_BASE + HAZARD_IDS;
+pub const ZONE_MAX_IDS: u16 = PET_BASE + PET_IDS;
 /// An avatar name on the wire, in bytes (UTF-8).
 pub const NAME_MAX: usize = 24;
 
@@ -40,6 +47,12 @@ pub const fn monster_wire(slot: u16) -> u16 {
     MONSTER_BASE + slot
 }
 
+/// Wire id of companion pool slot `slot`.
+#[inline]
+pub const fn pet_wire(slot: u16) -> u16 {
+    PET_BASE + slot
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ZKind {
@@ -51,6 +64,8 @@ pub enum ZKind {
     Missile = 4,
     /// A monster cloud or fire patch.
     Area = 5,
+    /// A tamer companion.
+    Pet = 6,
 }
 
 impl ZKind {
@@ -62,6 +77,7 @@ impl ZKind {
             3 => Self::Drop,
             4 => Self::Missile,
             5 => Self::Area,
+            6 => Self::Pet,
             _ => return None,
         })
     }
@@ -359,6 +375,8 @@ pub struct ZoneFrame {
     names: Vec<[u8; NAME_MAX]>,
     name_len: Vec<u8>,
     looks: Vec<u32>,
+    /// What each avatar wears this tick.
+    gear: Vec<GearLook>,
 }
 
 impl Default for ZoneFrame {
@@ -395,6 +413,7 @@ impl ZoneFrame {
             names: vec![[0; NAME_MAX]; a],
             name_len: vec![0; a],
             looks: vec![0; a],
+            gear: vec![BARE; a],
         }
     }
 
@@ -406,7 +425,14 @@ impl ZoneFrame {
         }
     }
 
-    /// The name (UTF-8, cut at `NAME_MAX` bytes on a char boundary) and look of avatar `slot`.
+    /// The digest of what avatar `slot` wears in this frame.
+    #[inline]
+    pub fn gear_digest_of(&self, slot: u16) -> u16 {
+        self.gear.get(slot as usize).map_or(0, gear_digest)
+    }
+
+    /// The name (UTF-8, cut at `NAME_MAX` bytes on a char boundary) and look (tunic `LookId`
+    /// and hair `LookId` as the two low bytes) of avatar `slot`.
     pub fn set_avatar_ident(&mut self, slot: u16, name: &[u8], look: u32) {
         let s = slot as usize;
         if s >= self.names.len() {
@@ -458,6 +484,18 @@ impl ZoneFrame {
             return &[];
         }
         &self.threat_items[self.threat_start[s] as usize..self.threat_start[s + 1] as usize]
+    }
+
+    /// Wire ids of avatar `slot`'s companions that are in this frame (`NONE` for an empty one).
+    pub fn pets_of(&self, slot: u16) -> [u16; PET_SLOTS] {
+        let mut out = [NONE; PET_SLOTS];
+        for (i, o) in out.iter_mut().enumerate() {
+            let id = pet_wire(slot * PET_SLOTS as u16 + i as u16);
+            if usize::from(slot) < MAX_AVATARS && self.get(id).is_some() {
+                *o = id;
+            }
+        }
+        out
     }
 
     /// Wire ids of the personal drops of avatar `slot`.
@@ -537,6 +575,7 @@ impl ZoneFrame {
             if !used {
                 continue;
             }
+            self.gear[s] = gear_look(w.content(), &av.sheet[s].inventory.equipment);
             let mv = &av.mv[s];
             let life = &av.life[s];
             let act = &av.act[s];
@@ -631,8 +670,12 @@ impl ZoneFrame {
             if !info.ambient {
                 flags |= zflags::HOSTILE;
             }
-            if life.guard {
+            // A raised shield reads as a guard; a burrowed monster as untouchable (variety.md).
+            if life.guard || life.shield {
                 flags |= zflags::GUARD;
+            }
+            if life.under {
+                flags |= zflags::INVULN;
             }
             if info.personal_to != NONE {
                 flags |= zflags::PERSONAL;
@@ -757,6 +800,46 @@ impl ZoneFrame {
             self.push(e, i as u16, NONE, [h.x, h.z], dt, Some(vel));
         }
 
+        // Tamer companions.
+        let pets = &w.pets().list;
+        for (s, p) in pets.iter().enumerate().take(PET_IDS as usize) {
+            if !p.used {
+                continue;
+            }
+            let mut flags = 0u16;
+            if p.dead {
+                flags |= zflags::DEAD;
+            }
+            if usize::from(p.owner) < av.used.len() && av.life[usize::from(p.owner)].safe {
+                flags |= zflags::SAFE;
+            }
+            let (action, action_t) = if p.dead {
+                (zaction::DEATH, 0)
+            } else if p.action {
+                (zaction::ATTACK, phase(p.action_t, 1.0))
+            } else if p.state == PetState::Return {
+                (zaction::DASH, 0)
+            } else {
+                (zaction::NONE, 0)
+            };
+            let e = ZEntity {
+                id: pet_wire(s as u16),
+                generation: p.generation as u8,
+                kind: ZKind::Pet as u8,
+                x: q.pos(p.x, 0),
+                y: q.pos(p.z, 1),
+                vx: 0,
+                vy: 0,
+                yaw: q.yaw(p.yaw),
+                hp: if p.dead { 0 } else { fraction(p.hp, p.max_hp) },
+                flags,
+                action,
+                action_t,
+                status: 0,
+            };
+            self.push(e, s as u16, NONE, [p.x, p.z], dt, None);
+        }
+
         self.build_threat(w);
         self.build_own_drops();
     }
@@ -845,7 +928,9 @@ impl ZoneFrame {
                 let sheet = av.sheet.get(src)?;
                 info.def = sheet.class_id.0;
                 info.level = sheet.level;
-                info.look = self.looks[src];
+                let gear = self.gear[src];
+                info.look = (self.looks[src] & 0xFFFF) | (u32::from(gear_digest(&gear)) << 16);
+                info.gear = Some(gear);
                 info.value = u32::from(av.party[src]);
                 info.radius_q = radius_q(av.mv[src].radius);
                 let n = self.name_len[src] as usize;
@@ -877,6 +962,7 @@ impl ZoneFrame {
                         info.def = it.base.0;
                         info.level = it.ilvl.min(255) as u8;
                         info.rank = it.rarity as u8;
+                        info.look = it.unique.map_or(0, |u| u32::from(u.0) + 1);
                     }
                     DropPayload::Material { id, count } => {
                         info.def = id.0;
@@ -885,6 +971,18 @@ impl ZoneFrame {
                     DropPayload::Potion(t) => info.def = u16::from(*t),
                 }
                 info.affix_mask = u8::from(d.satchel);
+            }
+            ZKind::Pet => {
+                let p = w.pets().get(src)?;
+                info.def = p.kind.0;
+                info.level = w
+                    .avatars()
+                    .sheet
+                    .get(usize::from(p.owner))
+                    .map_or(1, |s| s.level);
+                info.rank = p.bond;
+                info.value = u32::from(avatar_wire(p.owner));
+                info.radius_q = radius_q(p.radius);
             }
             ZKind::Missile | ZKind::Area => {
                 let h = w.hazards().list.get(src)?;

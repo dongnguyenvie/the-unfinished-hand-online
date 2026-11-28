@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./pencil": "./src/pencil/index.ts"
+    "./pencil": "./src/pencil/index.ts",
+    "./gear": "./src/pencil/gear/index.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit"

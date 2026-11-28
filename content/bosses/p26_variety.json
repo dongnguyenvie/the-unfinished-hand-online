@@ -1,0 +1,76 @@
+[
+  {
+    "id": "old_hog",
+    "monster": "old_hog",
+    "level": 32,
+    "rule": {
+      "world": {
+        "event": "old_hog",
+        "contribution": 0.01,
+        "hp_per_player": 0.5,
+        "max_players": 60,
+        "warn_min": 20,
+        "level_below": 5,
+        "level_above": 10
+      }
+    }
+  },
+  {
+    "id": "amber_matron",
+    "monster": "amber_matron",
+    "level": 38,
+    "rule": {
+      "world": {
+        "event": "amber_matron",
+        "contribution": 0.01,
+        "hp_per_player": 0.5,
+        "max_players": 60,
+        "warn_min": 20,
+        "level_below": 5,
+        "level_above": 10
+      }
+    }
+  },
+  {
+    "id": "undermarker",
+    "monster": "undermarker",
+    "level": 78,
+    "rule": {
+      "lair": {
+        "tier_min": 3,
+        "material": "study_scrap",
+        "count": 3,
+        "unique_chance": 0.25,
+        "theme": 1
+      }
+    }
+  },
+  {
+    "id": "thread_widow",
+    "monster": "thread_widow",
+    "level": 83,
+    "rule": {
+      "lair": {
+        "tier_min": 3,
+        "material": "study_scrap",
+        "count": 3,
+        "unique_chance": 0.25,
+        "theme": 0
+      }
+    }
+  },
+  {
+    "id": "the_last_frame",
+    "monster": "the_last_frame",
+    "level": 94,
+    "rule": {
+      "lair": {
+        "tier_min": 3,
+        "material": "study_scrap",
+        "count": 3,
+        "unique_chance": 0.3,
+        "theme": 1
+      }
+    }
+  }
+]

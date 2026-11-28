@@ -644,6 +644,40 @@ pub struct JourneyDto {
     /// Aspect keys unlocked in the character's codex by salvaging legendaries (§13.6).
     #[serde(default)]
     pub codex: Vec<String>,
+    /// The tamer's companions (`docs/content/variety.md`): the roster, the order and every
+    /// kind's bond. In the journey JSON, so no column changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pets: Option<PetsDto>,
+}
+
+/// One companion of the roster: its `content/pets.json` key, its life fraction (0: fallen) and
+/// the seconds until a fallen one comes back.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PetEntryDto {
+    pub pet: String,
+    pub hp: f32,
+    pub respawn_s: f32,
+}
+
+/// A companion kind's bond level and the xp into it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BondDto {
+    pub level: u8,
+    pub xp: u32,
+}
+
+/// The tamer's companions (`journey.pets`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PetsDto {
+    /// One entry per roster slot (up to 3); `None` for an empty one.
+    pub roster: Vec<Option<PetEntryDto>>,
+    /// 0 attack, 1 guard.
+    pub order: u8,
+    /// Per `content/pets.json` key.
+    pub bonds: BTreeMap<String, BondDto>,
 }
 
 fn is_zero_u8(v: &u8) -> bool {

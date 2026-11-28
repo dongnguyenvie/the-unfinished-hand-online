@@ -6,15 +6,16 @@
 use std::sync::OnceLock;
 
 use allocation_counter::measure;
-use rb_sim_content::ids::ClassId;
+use rb_sim_content::common::Rarity;
+use rb_sim_content::ids::{ClassId, UniqueId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_netcode::zone::{
     ENTITY_INFO_MAX, EntityInfo, EntityInfoReader, EntityInfoWriter, IdMap, NAME_MAX,
     OWNER_STATE_MAX, OwnerState, TerrainKey, WireEvent, ZDeltaReader, ZDeltaWriter, ZEntity,
     ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_BIT, ZONE_PROTO_VERSION, ZRecord, ZReplica,
     ZoneClient, ZoneClientState, ZoneClientSync, ZoneEncoder, ZoneEventsReader, ZoneEventsWriter,
-    ZoneFrame, ZoneSyncConfig, ZoneWelcome, avatar_wire, owner_sections, zone_fingerprint,
-    zone_input,
+    ZoneFrame, ZoneSyncConfig, ZoneWelcome, avatar_wire, gear_digest, gear_look, owner_sections,
+    zone_fingerprint, zone_input,
 };
 use rb_sim_netcode::{
     DeltaHeader, InputFrame, MsgTag, NET_PROTO_VERSION, NO_OWN_ID, decode_input, encode_control,
@@ -22,6 +23,8 @@ use rb_sim_netcode::{
 };
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::rpg::inventory::EquipSlot;
+use rb_sim_world::rpg::items::ItemInstance;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneWorld};
 
@@ -191,6 +194,8 @@ fn entity_info_round_trip() {
             radius_q: 32,
             name,
             name_len: 4,
+            // An avatar's worn gear, with an empty slot.
+            gear: Some([0x2001, 0xFFFF, 0x0613, 0x8A05, 0, 0x1234, 0xFFFF]),
         },
         EntityInfo {
             id: 200,
@@ -205,6 +210,7 @@ fn entity_info_round_trip() {
             radius_q: 48,
             name: [0; NAME_MAX],
             name_len: 0,
+            gear: None,
         },
     ];
     let mut buf = [0u8; ENTITY_INFO_MAX];
@@ -220,6 +226,14 @@ fn entity_info_round_trip() {
     }
     assert_eq!(got, infos);
     assert_eq!(got[0].name(), b"Wren");
+    // A message cut inside the gear words is refused.
+    let first = infos[0].encoded_len() + 2;
+    let mut one = [0u8; ENTITY_INFO_MAX];
+    let mut w = EntityInfoWriter::new(&mut one);
+    assert!(w.push(&infos[0]));
+    assert_eq!(w.finish().unwrap(), first);
+    let mut cut = EntityInfoReader::new(&one[..first - 1]).unwrap();
+    assert!(cut.next_info().is_err());
 }
 
 #[test]
@@ -573,6 +587,7 @@ impl Server {
             .unwrap();
         self.sync.commit();
         deliver(&self.buf[..n]);
+        self.sync.refresh_gear(&self.frame);
         if let Some((n, covered)) =
             self.encoder
                 .encode_info(&self.frame, &self.world, &self.sync, &mut self.buf)
@@ -666,6 +681,51 @@ fn server_to_client_loopback_replicates_predicts_and_does_not_allocate() {
     assert_eq!(c.state(), &ZoneClientState::Running);
 }
 
+/// Worn gear travels in the avatar's `EntityInfo`: it is sent again when it changes, once, and the
+/// high half of `look` (what a frame carries) changes with it.
+#[test]
+fn a_change_of_gear_sends_the_avatar_info_again() {
+    let mut s = Server::new();
+    let mut c = ZoneClient::new(content().hash);
+    let mut now = 1_000_000;
+    c.hello(b"ticket", now);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    let own = avatar_wire(s.slot);
+    run(&mut s, &mut c, &mut now, 5, 0);
+
+    let mut sheet = s.world.avatars().sheet[usize::from(s.slot)];
+    let before = c.replica().info(own).copied().expect("own EntityInfo");
+    assert_eq!(
+        before.gear,
+        Some(gear_look(db(), &sheet.inventory.equipment))
+    );
+
+    // A legendary-looking unique in the main hand.
+    let unique = UniqueId(db().uniques.find("galls_nib").unwrap() as u16);
+    let base = db().uniques.get(unique.index()).unwrap().base;
+    let mut blade = ItemInstance::new(900, base, Rarity::Unique, 40);
+    blade.unique = Some(unique);
+    sheet
+        .inventory
+        .equipment
+        .set(EquipSlot::Mainhand, Some(blade));
+    s.world.set_sheet(s.slot, &sheet);
+    run(&mut s, &mut c, &mut now, 3, 0);
+
+    let after = c.replica().info(own).copied().expect("own EntityInfo");
+    let gear = after.gear.expect("an avatar's gear");
+    // Unique row, tier 3 (item level 40), rarity 4.
+    assert_eq!(gear[0], unique.0 | (1 << 9) | (3 << 10) | (4 << 13));
+    assert_eq!(gear, gear_look(db(), &sheet.inventory.equipment));
+    assert_eq!(after.look & 0xFFFF, before.look & 0xFFFF, "tunic and hair");
+    assert_eq!(after.look >> 16, u32::from(gear_digest(&gear)));
+    assert_ne!(after.look, before.look);
+    assert_eq!(s.sync.info_due(), 0, "nothing left owed");
+    run(&mut s, &mut c, &mut now, 3, 0);
+    assert_eq!(s.sync.info_due(), 0, "unchanged gear is not sent again");
+}
+
 /// P17 and P20 actions ride the zone `Action` message: they fit its size, round-trip, and map to
 /// the sim's `ProgressOp` and `TradeOp` (wire ids become slots; bad ones are refused).
 #[test]
@@ -741,4 +801,97 @@ fn match_and_zone_protocol_versions_cannot_collide() {
     // Not by this bump either: each stays in its own half.
     assert_eq!(NET_PROTO_VERSION & ZONE_PROTO_BIT, 0);
     assert_eq!(ZONE_PROTO_VERSION & ZONE_PROTO_BIT, ZONE_PROTO_BIT);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tamer companions (`docs/content/variety.md`)
+
+#[test]
+fn owner_state_carries_the_companions() {
+    use rb_sim_netcode::zone::{NO_PET, OwnerPet};
+    let mut a = OwnerState::default();
+    a.pets.order = 1;
+    a.pets.slots = 2;
+    a.pets.entries[0] = OwnerPet {
+        id: 2300,
+        pet: 0,
+        hp: 200,
+        bond: 4,
+        ready: 0,
+    };
+    a.pets.entries[1] = OwnerPet {
+        id: NO_PET,
+        pet: 1,
+        hp: 0,
+        bond: 1,
+        ready: 940,
+    };
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::ALL, &mut buf).unwrap();
+    assert!(n <= OWNER_STATE_MAX);
+    let mut client = OwnerState::default();
+    assert_eq!(client.apply(&buf[..n]).unwrap(), owner_sections::ALL);
+    assert_eq!(client.pets, a.pets);
+    let mut b = a;
+    b.pets.entries[0].hp = 150;
+    assert_eq!(b.changed(&a), owner_sections::PETS);
+}
+
+#[test]
+fn a_summoned_companion_is_in_the_frame_with_its_info_and_owner_state() {
+    use rb_sim_netcode::zone::{PET_BASE, ZKind};
+    use rb_sim_world::rpg::tree::{TreeAllocation, build_tree};
+    use rb_sim_world::zone::CastRequest;
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let (x, z) = spawn(&terrain);
+    let mut world = ZoneWorld::new(
+        ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(3)
+        },
+        db(),
+        terrain,
+    )
+    .unwrap();
+    let class = ClassId(db().classes.find("tamer").unwrap() as u16);
+    let mut rng = Pcg32::new(1, 1);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
+    sheet.level = 12;
+    let tree = build_tree(db(), class);
+    sheet.tree = TreeAllocation::new();
+    assert!(sheet.tree.set_by_key(db(), &tree, "lash", 1));
+    assert!(sheet.tree.set_by_key(db(), &tree, "sketch_mastiff", 1));
+    let a = world.join_avatar(&sheet, x, z).unwrap();
+    world.tick();
+    world.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Cast(CastRequest {
+            slot: 1,
+            target: None,
+            point: None,
+        }),
+    }]);
+    for _ in 0..20 {
+        world.tick();
+    }
+    let mut frame = ZoneFrame::new();
+    frame.fill(&world);
+    let id = frame.pets_of(a)[0];
+    assert_eq!(id, PET_BASE + a * 3);
+    let e = *frame.get(id).unwrap();
+    assert_eq!(e.kind, ZKind::Pet as u8);
+    assert!(e.hp > 200);
+    let info = frame.info(&world, id).unwrap();
+    assert_eq!(
+        usize::from(info.def),
+        db().pets.find("blotmastiff").unwrap()
+    );
+    assert_eq!(info.value, u32::from(avatar_wire(a)));
+    assert_eq!(info.level, 12);
+    let mut owner = OwnerState::default();
+    assert!(owner.fill(&world, a));
+    assert_eq!(owner.pets.slots, 1);
+    assert_eq!(owner.pets.entries[0].id, id);
+    assert_eq!(owner.pets.entries[0].hp, 255);
 }

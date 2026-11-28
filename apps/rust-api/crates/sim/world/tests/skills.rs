@@ -865,6 +865,152 @@ fn cyborg_scalinglaw_lands_one_huge_blast() {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// The Tamer (docs/content/variety.md): companions do the work, so most tests read the pool.
+
+fn pet_id(key: &str) -> rb_sim_content::ids::PetId {
+    rb_sim_content::ids::PetId(db().pets.find(key).unwrap() as u16)
+}
+
+impl Arena {
+    /// Live companions of the avatar under test: `(pool slot, kind)`.
+    fn pets(&self) -> Vec<(usize, rb_sim_content::ids::PetId)> {
+        use rb_sim_world::zone::systems::pets::{PET_SLOTS, Pets};
+        (0..PET_SLOTS)
+            .map(|i| Pets::slot_of(self.i(), i))
+            .filter_map(|p| {
+                self.w
+                    .pets()
+                    .get(p)
+                    .filter(|x| x.live())
+                    .map(|x| (p, x.kind))
+            })
+            .collect()
+    }
+
+    /// Puts `kind` in the first roster entry: out at once, or fallen with `left` seconds to go.
+    fn give_pet(&mut self, kind: &str, out: bool, left: f32) {
+        let mut save = rb_sim_world::zone::systems::pets::PetSave::EMPTY;
+        save.roster[0] = Some((pet_id(kind), if out { 1.0 } else { 0.0 }, left));
+        self.w.set_pets(self.a, &save);
+    }
+}
+
+#[test]
+fn tamer_lash_cracks_a_foe_in_reach() {
+    let mut t = Arena::new("lash");
+    let m = t.foe(2.2, 0.0);
+    let log = t.cast_and_run(Some(m), 2.2, 0.0, 0.6);
+    assert_eq!(log.hits_on(m), 1, "{log:?}");
+}
+
+#[test]
+fn tamer_sic_sends_the_companions_and_leaves_the_target_vulnerable() {
+    let mut t = Arena::new("sic");
+    t.give_pet("blotmastiff", true, 0.0);
+    let m = t.foe(6.0, 0.0);
+    let log = t.cast_and_run(Some(m), 6.0, 0.0, 0.2);
+    assert_eq!(log.hits_on(m), 0, "Sic itself does not hit");
+    assert!(t.on(m, "vulnerable"));
+    let later = t.run(3.0);
+    assert!(later.hits_on(m) >= 1, "the hound bites: {later:?}");
+}
+
+#[test]
+fn tamer_sketch_mastiff_draws_one_hound() {
+    let mut t = Arena::new("sketch_mastiff");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(
+        t.pets().iter().map(|p| p.1).collect::<Vec<_>>(),
+        vec![pet_id("blotmastiff")]
+    );
+}
+
+#[test]
+fn tamer_sketch_finch_draws_a_finch() {
+    let mut t = Arena::new("sketch_finch");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(
+        t.pets().iter().map(|p| p.1).collect::<Vec<_>>(),
+        vec![pet_id("quillfinch")]
+    );
+}
+
+#[test]
+fn tamer_heel_calls_the_companions_back_with_a_barrier() {
+    let mut t = Arena::new("heel");
+    t.give_pet("blotmastiff", true, 0.0);
+    t.cast_and_run(None, 0.0, 2.0, 0.3);
+    let (p, _) = t.pets()[0];
+    assert!(t.w.pets().get(p).unwrap().barrier > 0.0);
+    let order = t.w.pet_owner(t.a).unwrap().order;
+    assert_ne!(order, rb_sim_world::zone::systems::pets::PetOrder::Attack);
+}
+
+#[test]
+fn tamer_sketch_beetle_draws_a_beetle() {
+    let mut t = Arena::new("sketch_beetle");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(
+        t.pets().iter().map(|p| p.1).collect::<Vec<_>>(),
+        vec![pet_id("hatchbeetle")]
+    );
+}
+
+#[test]
+fn tamer_redraw_brings_a_fallen_companion_back_at_once() {
+    let mut t = Arena::new("redraw");
+    t.give_pet("blotmastiff", false, 30.0);
+    assert!(t.pets().is_empty());
+    t.cast_and_run(None, 0.0, 2.0, 0.6);
+    assert_eq!(t.pets().len(), 1);
+}
+
+#[test]
+fn tamer_scamper_darts_away() {
+    let mut t = Arena::new("scamper");
+    t.cast_and_run(None, 5.0, 0.0, 0.5);
+    assert!((t.moved() - 5.0).abs() < 0.3, "moved {}", t.moved());
+}
+
+#[test]
+fn tamer_sketch_moth_draws_a_moth() {
+    let mut t = Arena::new("sketch_moth");
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(
+        t.pets().iter().map(|p| p.1).collect::<Vec<_>>(),
+        vec![pet_id("smudgemoth")]
+    );
+}
+
+#[test]
+fn tamer_bold_strokes_boosts_every_companion() {
+    let mut t = Arena::new("bold_strokes");
+    t.give_pet("quillfinch", true, 0.0);
+    t.cast_and_run(None, 0.0, 2.0, 0.5);
+    let b = t.w.pet_owner(t.a).unwrap().boost;
+    assert!(b.more >= 0.3 && b.haste > 0.0 && b.left > 5.0, "{b:?}");
+}
+
+#[test]
+fn tamer_crowded_margin_redraws_the_fallen_and_boosts_the_pack() {
+    let mut t = Arena::new("crowded_margin");
+    t.give_pet("hatchbeetle", false, 30.0);
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    assert_eq!(t.pets().len(), 1);
+    assert!(t.w.pet_owner(t.a).unwrap().boost.more >= 0.5);
+}
+
+#[test]
+fn tamer_great_sketch_boosts_the_first_companion_only() {
+    let mut t = Arena::new("great_sketch");
+    t.give_pet("blotmastiff", true, 0.0);
+    t.cast_and_run(None, 0.0, 2.0, 0.8);
+    let o = t.w.pet_owner(t.a).unwrap();
+    assert!(o.solo.more >= 1.0, "{:?}", o.solo);
+    assert_eq!(o.boost.more, 0.0);
+}
+
 #[test]
 fn every_class_skill_has_a_test_above() {
     let source = include_str!("skills.rs");

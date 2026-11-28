@@ -10,5 +10,9 @@
   },
   {
     "id": "wayfarer"
+  },
+  {
+    "id": "bestiary",
+    "class": "tamer"
   }
 ]

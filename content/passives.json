@@ -604,5 +604,161 @@
       }
     ],
     "icon": "spark"
+  },
+  {
+    "id": "kennel_lore",
+    "class": "tamer",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.06
+        }
+      }
+    ],
+    "icon": "heart"
+  },
+  {
+    "id": "quick_lines",
+    "class": "tamer",
+    "cluster": "basic",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petHaste",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "step"
+  },
+  {
+    "id": "sharp_nibs",
+    "class": "tamer",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petDamage",
+          "value": 0.06
+        }
+      }
+    ],
+    "icon": "fist"
+  },
+  {
+    "id": "loyal_ink",
+    "class": "tamer",
+    "cluster": "core",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "lifePct",
+          "value": 0.04
+        }
+      }
+    ],
+    "icon": "orb"
+  },
+  {
+    "id": "thick_hide",
+    "class": "tamer",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.08
+        }
+      }
+    ],
+    "icon": "shield"
+  },
+  {
+    "id": "shared_breath",
+    "class": "tamer",
+    "cluster": "defensive",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "resourceRegen",
+          "value": 0.1
+        }
+      }
+    ],
+    "icon": "drop"
+  },
+  {
+    "id": "wild_margins",
+    "class": "tamer",
+    "cluster": "mobility",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "moveSpeed",
+          "value": 0.03
+        }
+      }
+    ],
+    "icon": "boot"
+  },
+  {
+    "id": "full_page",
+    "class": "tamer",
+    "cluster": "mastery",
+    "max": 1,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petSlots",
+          "value": 1
+        }
+      }
+    ],
+    "icon": "star"
+  },
+  {
+    "id": "one_true_beast",
+    "class": "tamer",
+    "cluster": "mastery",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petSolo",
+          "value": 0.15
+        }
+      }
+    ],
+    "icon": "eye"
+  },
+  {
+    "id": "menagerie",
+    "class": "tamer",
+    "cluster": "ultimate",
+    "max": 3,
+    "effects": [
+      {
+        "stat": {
+          "stat": "petDamage",
+          "value": 0.05
+        }
+      },
+      {
+        "stat": {
+          "stat": "damage",
+          "value": 0.03
+        }
+      }
+    ],
+    "icon": "star"
   }
 ]

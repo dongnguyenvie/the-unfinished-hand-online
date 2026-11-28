@@ -1,15 +1,19 @@
 //! `EntityInfo` (S→C, `docs/specs/mmo.md` §9.1): what a client needs once per entity per
-//! interest entry, batched. `tag · count u8 · count × (21 fixed bytes · name)`.
+//! interest entry, batched. `tag · count u8 · count × (21 fixed bytes · name · gear)`.
 //!
 //! Field use per kind:
 //!
 //! | kind | def | level | rank | affix_mask | look | value |
 //! |---|---|---|---|---|---|---|
-//! | avatar | class id | level | — | — | look (tunic, hair `LookId`s) | party id |
+//! | avatar | class id | level | — | — | tunic `LookId` u8, hair u8, gear digest u16 | party id |
 //! | monster | monster def | level | `MonsterRank` | affix mask | — | personal-to slot |
 //! | npc | npc def | — | role | — | — | site |
-//! | drop | item base, material or tonic tier | item level | rarity | 1: a satchel | gold or count | drop id |
+//! | drop | item base, material or tonic tier | item level (items only) | rarity | 1: a satchel | gold or count; an item: unique row + 1 | drop id |
 //! | missile, area | element | level | `HazardKind` | affix mask | — | — |
+//! | pet | `pets.json` row | owner's level | bond level | — | — | owner's wire id |
+//!
+//! The byte after the name length counts the gear words after the name: an avatar's
+//! [`GearLook`] (7), 0 otherwise.
 //!
 //! Guild tag, faction, PK colour and title come with their phases (P13, P27): the record has no
 //! room for them yet and grows with a `ZONE_WIRE_FINGERPRINT` bump.
@@ -17,11 +21,12 @@
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
 use crate::zone::ENTITY_INFO_MAX;
+use crate::zone::appearance::{BARE, GEAR_PIECES, GearLook};
 use crate::zone::entity::NAME_MAX;
 
 const FIXED: usize = 21;
 /// One record at most.
-pub const INFO_BYTES_MAX: usize = FIXED + NAME_MAX;
+pub const INFO_BYTES_MAX: usize = FIXED + NAME_MAX + GEAR_PIECES * 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EntityInfo {
@@ -38,6 +43,8 @@ pub struct EntityInfo {
     pub radius_q: u16,
     pub name: [u8; NAME_MAX],
     pub name_len: u8,
+    /// An avatar's worn gear; `None` for every other kind.
+    pub gear: Option<GearLook>,
 }
 
 impl EntityInfo {
@@ -47,7 +54,12 @@ impl EntityInfo {
 
     #[inline]
     pub fn encoded_len(&self) -> usize {
-        FIXED + (self.name_len as usize).min(NAME_MAX)
+        let gear = if self.gear.is_some() {
+            GEAR_PIECES * 2
+        } else {
+            0
+        };
+        FIXED + (self.name_len as usize).min(NAME_MAX) + gear
     }
 }
 
@@ -88,7 +100,14 @@ impl<'a> EntityInfoWriter<'a> {
         let name = e.name();
         o[19] = name.len() as u8;
         o[20] = 0;
-        o[FIXED..].copy_from_slice(name);
+        o[FIXED..FIXED + name.len()].copy_from_slice(name);
+        if let Some(gear) = &e.gear {
+            o[20] = GEAR_PIECES as u8;
+            let tail = &mut o[FIXED + name.len()..];
+            for (b, p) in tail.as_chunks_mut::<2>().0.iter_mut().zip(gear) {
+                *b = p.to_le_bytes();
+            }
+        }
         self.at += n;
         self.count += 1;
         true
@@ -151,7 +170,12 @@ impl<'a> EntityInfoReader<'a> {
         if n > NAME_MAX {
             return Err(DecodeError::BadValue);
         }
-        if a + FIXED + n > m.len() {
+        let pieces = m[a + 20] as usize;
+        if pieces != 0 && pieces != GEAR_PIECES {
+            return Err(DecodeError::BadValue);
+        }
+        let end = a + FIXED + n + pieces * 2;
+        if end > m.len() {
             return Err(DecodeError::Truncated);
         }
         let half = |i: usize| u16::from_le_bytes([m[a + i], m[a + i + 1]]);
@@ -170,9 +194,17 @@ impl<'a> EntityInfoReader<'a> {
             radius_q: half(17),
             name: [0; NAME_MAX],
             name_len: n as u8,
+            gear: None,
         };
         e.name[..n].copy_from_slice(&m[a + FIXED..a + FIXED + n]);
-        self.at = a + FIXED + n;
+        if pieces != 0 {
+            let mut gear = BARE;
+            for (g, i) in gear.iter_mut().zip((a + FIXED + n..end).step_by(2)) {
+                *g = u16::from_le_bytes([m[i], m[i + 1]]);
+            }
+            e.gear = Some(gear);
+        }
+        self.at = end;
         Ok(Some(e))
     }
 }

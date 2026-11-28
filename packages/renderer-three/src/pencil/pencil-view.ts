@@ -6,9 +6,14 @@ import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
 import { INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
+import './variety-archetypes.js';
+import './pet-archetypes.js';
 import { World } from './vendor/world/world.js';
+import { GearAtlas } from './gear/atlas';
+import './gear/gear-shader';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
+import { FLYING_ARCHETYPES } from './pencil-looks';
 import type { PencilEntity, PencilScene } from './pencil-types';
 
 type V3 = [number, number, number];
@@ -102,6 +107,8 @@ export interface ScreenPoint {
 export class PencilView {
   readonly world: World;
   readonly renderer: Renderer;
+  /** Item looks and worn outfits, for the figures that show gear. */
+  readonly gear: GearAtlas;
   readonly camera = new Camera();
   readonly env: PencilEnv = createEnv();
   readonly fx = new PencilFx();
@@ -130,6 +137,7 @@ export class PencilView {
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = new World(opts.seed ?? GAME.SEED);
     this.renderer = new Renderer(canvas, this.world, { lite: !!opts.lite });
+    this.gear = new GearAtlas(this.renderer.gl);
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
     this.groundAt = (x, z) => this.world.surface(x, z);
     this.ambient = {
@@ -385,7 +393,8 @@ export class PencilView {
       d[o + 20] = c[2][0];
       d[o + 21] = c[2][1];
       d[o + 22] = c[2][2];
-      d[o + 23] = (e.kind === 'player' ? e.gear : 0) + 8 * e.face;
+      d[o + 23] =
+        e.archetype === 'gear_item' ? e.gear : (e.kind === 'player' ? e.gear + 64 * e.outfit : 0) + 8 * e.face;
       if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
         // Insertion into the distance-sorted list.
         let j = casters++;
@@ -405,7 +414,7 @@ export class PencilView {
       const r = Math.max(e.radius, e.height * 0.33) * e.scale * e.grow;
       const o = i * 4;
       f.casters[o] = e.x;
-      f.casters[o + 1] = e.y + r * 1.05 + e.lift + (e.archetype === 'wisp' ? 0.6 : 0);
+      f.casters[o + 1] = e.y + r * 1.05 + e.lift + (FLYING_ARCHETYPES.has(e.archetype) ? 0.6 : 0);
       f.casters[o + 2] = e.z;
       f.casters[o + 3] = r;
     }

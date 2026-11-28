@@ -11,8 +11,10 @@ use rb_sim_content::endgame::{
     MAX_WORLD_BOSSES, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
-use rb_sim_content::ids::{Kind, QuestId};
-use rb_sim_content::items::BossPhaseDef;
+use rb_sim_content::ids::{Kind, QuestId, ZoneId};
+use rb_sim_content::items::{
+    BossPhaseDef, ItemForm, MAX_APPEARANCE_ROWS, MAX_ITEM_SETS, MAX_LOOKS, SpecialKind,
+};
 use rb_sim_content::quests::{
     Action, Condition, Giver, MAX_COUNTERS, MAX_FLAGS, MAX_OBJECTIVES, MAX_PUZZLE_ELEMENTS,
     MAX_QUESTS, MAX_STAGES, MAX_TITLES, MAX_WORLD_COUNTERS, MAX_WORLD_FLAGS, MAX_ZONE_EVENTS, Next,
@@ -62,6 +64,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     spots(&mut cx);
     vendors(&mut cx);
     mastery(&mut cx);
+    pets(&mut cx);
     quests(&mut cx);
     prerequisites(&mut cx);
     dialogues(&mut cx);
@@ -75,6 +78,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     puzzles(&mut cx);
     daily_pools(&mut cx);
     item_rules(&mut cx);
+    item_variety(&mut cx);
     gems(&mut cx);
     recipes(&mut cx);
     limits(&mut cx);
@@ -131,6 +135,53 @@ fn classes(cx: &mut Ctx) {
     for (i, p) in db.passives.rows().iter().enumerate() {
         if p.max == 0 {
             cx.err(Kind::Passive, i, &p.key, "`max` is at least 1");
+        }
+    }
+}
+
+/// Tamer companions (`docs/content/variety.md`): a `summon` skill names one, nothing else does,
+/// and every number is in the range the sim's fixed pools hold.
+fn pets(cx: &mut Ctx) {
+    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS};
+    let db = cx.db;
+    if db.pets.len() > MAX_PET_KINDS {
+        cx.errs.push(format!(
+            "content/pets.json: at most {MAX_PET_KINDS} companions"
+        ));
+    }
+    for (i, p) in db.pets.rows().iter().enumerate() {
+        let positive = [
+            p.life[0],
+            p.damage[0],
+            p.speed,
+            p.radius,
+            p.attack_time,
+            p.cooldown,
+            p.resummon,
+            p.scale,
+        ];
+        let non_negative = [
+            p.life[1],
+            p.damage[1],
+            p.armor[0],
+            p.armor[1],
+            p.range,
+            p.taunt,
+        ];
+        if positive.iter().any(|v| !(v.is_finite() && *v > 0.0))
+            || non_negative.iter().any(|v| !(v.is_finite() && *v >= 0.0))
+        {
+            cx.err(Kind::Pet, i, &p.key, "a number is out of range");
+        }
+        if !(1..=3).contains(&p.cap) {
+            cx.err(Kind::Pet, i, &p.key, "`cap` is 1..=3");
+        }
+    }
+    for (i, s) in db.skills.rows().iter().enumerate() {
+        match (s.behavior == Behavior::Summon, s.pet) {
+            (true, None) => cx.err(Kind::Skill, i, &s.key, "a `summon` skill names its `pet`"),
+            (false, Some(_)) => cx.err(Kind::Skill, i, &s.key, "only a `summon` skill has a `pet`"),
+            _ => {}
         }
     }
 }
@@ -1166,6 +1217,28 @@ fn world_state(cx: &mut Ctx) {
 fn monsters(cx: &mut Ctx) {
     let db = cx.db;
     for (i, m) in db.monsters.rows().iter().enumerate() {
+        let specials =
+            std::iter::once(&m.special).chain(m.phases.iter().filter_map(|p| p.special.as_ref()));
+        for sp in specials {
+            if sp.kind == SpecialKind::Summon && sp.group.is_none() {
+                cx.err(
+                    Kind::Monster,
+                    i,
+                    &m.key,
+                    "a `summon` special needs a `group`",
+                );
+            }
+        }
+        if let Some(d) = &m.drop_unique
+            && (!(d.chance > 0.0 && d.chance <= 1.0) || d.unique.index() >= db.uniques.len())
+        {
+            cx.err(
+                Kind::Monster,
+                i,
+                &m.key,
+                "`drop_unique` needs an existing unique and a `chance` in (0, 1]",
+            );
+        }
         if m.phases.is_empty() {
             continue;
         }
@@ -1394,7 +1467,7 @@ fn endgame(cx: &mut Ctx) {
     }
 }
 
-const PHASE_RULE: &str = "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration";
+const PHASE_RULE: &str = "a boss phase needs `hp_pct` in (0, 1), positive speed/atk multipliers, and matching hazard radius/duration, `barrier_pct` in [0, 1], and bursts with a radius and a multiplier";
 
 fn phase_ok(p: &BossPhaseDef) -> bool {
     p.hp_pct > 0.0
@@ -1405,6 +1478,9 @@ fn phase_ok(p: &BossPhaseDef) -> bool {
         && p.hazard_s >= 0.0
         && p.enrage_s >= 0.0
         && (p.hazard_r > 0.0) == (p.hazard_s > 0.0)
+        && (0.0..=1.0).contains(&p.barrier_pct)
+        && (p.bursts == 0 || (p.burst_r > 0.0 && p.burst_warn >= 0.0 && p.burst_mult > 0.0))
+        && p.burst_every >= 0.0
 }
 
 fn bounties(cx: &mut Ctx) {
@@ -1531,6 +1607,143 @@ fn item_rules(cx: &mut Ctx) {
     if slots.len() != r.rare_second.len() {
         cx.errs
             .push("content/item_rules.json: rare_second lists a slot twice".to_owned());
+    }
+}
+
+/// The slot, and for held things the type, that a silhouette family is drawn for.
+const fn form_place(form: ItemForm) -> (BaseSlot, Option<&'static str>) {
+    use BaseSlot as S;
+    use ItemForm as F;
+    match form {
+        F::Sword | F::Sabre | F::Leafblade | F::Nib => (S::Weapon, Some("sword")),
+        F::Axe | F::Hatchet | F::Crescent => (S::Weapon, Some("axe")),
+        F::Mace | F::Stamp => (S::Weapon, Some("mace")),
+        F::Greatsword | F::Ruler => (S::Weapon, Some("greatsword")),
+        F::Greataxe | F::Scraper => (S::Weapon, Some("greataxe")),
+        F::Staff | F::Brush | F::Lantern | F::Branch => (S::Weapon, Some("staff")),
+        F::Wand | F::Quill | F::Chalkstick => (S::Weapon, Some("wand")),
+        F::Shortbow | F::Longbow | F::Recurve => (S::Weapon, Some("bow")),
+        F::Dagger | F::Burin => (S::Weapon, Some("dagger")),
+        F::Cannon => (S::Weapon, Some("cannon")),
+        F::Round | F::Kite | F::Tower | F::Palette => (S::Offhand, Some("shield")),
+        F::Orb | F::Inkpot | F::Sketchbook => (S::Offhand, Some("focus")),
+        F::Quiver | F::Tube => (S::Offhand, Some("quiver")),
+        F::Hood | F::Cap | F::Helm | F::Hat | F::Circlet => (S::Helm, None),
+        F::Jerkin | F::Robe | F::Smock | F::Mail | F::Plate | F::Plating => (S::Chest, None),
+        F::Gloves | F::Wraps | F::Gauntlets => (S::Gloves, None),
+        F::Breeches | F::Greaves | F::Kilt => (S::Legs, None),
+        F::Boots | F::Sandals | F::Sabatons => (S::Boots, None),
+        F::Pendant | F::Locket | F::Charm => (S::Amulet, None),
+        F::Band | F::Signet => (S::Ring, None),
+        // The tamer's (docs/content/variety.md, Tamer).
+        F::Lash => (S::Weapon, Some("lash")),
+        F::Whistle => (S::Offhand, Some("whistle")),
+    }
+}
+
+/// Item forms, level bands, drop sources and sets (docs/content/variety.md).
+fn item_variety(cx: &mut Ctx) {
+    let db = cx.db;
+    // A source zone must be able to roll the band at all (its monsters are in `zone.band`).
+    let meets = |zone: &ZoneId, lo: u8, hi: u8| {
+        db.zones
+            .get(zone.index())
+            .is_some_and(|z| z.at.is_some() && lo <= z.band[1] && hi >= z.band[0])
+    };
+    if db.item_bases.len() > MAX_APPEARANCE_ROWS || db.uniques.len() > MAX_APPEARANCE_ROWS {
+        cx.errs.push(format!(
+            "content: at most {MAX_APPEARANCE_ROWS} item bases and uniques fit an avatar's appearance"
+        ));
+    }
+    if db.looks.len() > MAX_LOOKS {
+        cx.errs
+            .push(format!("content/looks.json: at most {MAX_LOOKS} rows"));
+    }
+    for (i, b) in db.item_bases.rows().iter().enumerate() {
+        let (slot, kind) = form_place(b.form);
+        if b.slot != slot || kind.is_some_and(|k| b.weapon_type.as_deref() != Some(k)) {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "`form` is not for this slot and type",
+            );
+        }
+        let [lo, hi] = b.levels;
+        if lo == 0 || lo > hi || hi > 99 {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "`levels` is [min, max] in 1..=99",
+            );
+        }
+        if !b.zones.iter().all(|z| meets(z, lo, hi)) {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "every source zone is placed and its band meets `levels`",
+            );
+        }
+    }
+    for (i, u) in db.uniques.rows().iter().enumerate() {
+        if u.min_ilvl == 0 || u.min_ilvl > u.max_ilvl || u.max_ilvl > 99 {
+            cx.err(
+                Kind::Unique,
+                i,
+                &u.key,
+                "`min_ilvl`..`max_ilvl` is in 1..=99",
+            );
+        }
+        if !u.zones.iter().all(|z| meets(z, u.min_ilvl, u.max_ilvl)) {
+            cx.err(
+                Kind::Unique,
+                i,
+                &u.key,
+                "every source zone is placed and its band meets the unique's levels",
+            );
+        }
+    }
+    if db.item_sets.len() > MAX_ITEM_SETS {
+        cx.errs.push(format!(
+            "content/item_sets.json: at most {MAX_ITEM_SETS} sets"
+        ));
+    }
+    for (i, set) in db.item_sets.rows().iter().enumerate() {
+        let mut slots = Vec::new();
+        for u in db.uniques.rows() {
+            if u.set.is_some_and(|s| s.index() == i)
+                && let Some(b) = db.item_bases.get(u.base.index())
+            {
+                slots.push(b.slot);
+            }
+        }
+        let rings = slots.iter().filter(|s| **s == BaseSlot::Ring).count();
+        let distinct: BTreeSet<BaseSlot> = slots.iter().copied().collect();
+        if !(2..=6).contains(&slots.len()) || slots.len() - distinct.len() > usize::from(rings == 2)
+        {
+            cx.err(
+                Kind::ItemSet,
+                i,
+                &set.key,
+                "a set has 2..=6 pieces that can be worn together",
+            );
+        }
+        let mut last = 1;
+        let rising = set.bonuses.iter().all(|b| {
+            let ok = b.pieces > last && usize::from(b.pieces) <= slots.len();
+            last = b.pieces;
+            ok && !b.effects.is_empty()
+        });
+        if set.bonuses.is_empty() || !rising {
+            cx.err(
+                Kind::ItemSet,
+                i,
+                &set.key,
+                "bonuses rise from 2 pieces up to the set's size, each with an effect",
+            );
+        }
     }
 }
 

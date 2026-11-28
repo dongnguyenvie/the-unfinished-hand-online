@@ -1,0 +1,1752 @@
+[
+  {
+    "id": "scrawlhorn",
+    "archetype": "scrawlhorn",
+    "scale": 1.1,
+    "radius": 0.5,
+    "height": 1.1,
+    "hp": 82,
+    "atk": 11,
+    "speed": 3.3,
+    "range": 1.4,
+    "attack_time": 0.8,
+    "cooldown": 1.9,
+    "aggro": 7.5,
+    "xp": 26,
+    "stride": 3.4,
+    "special": {
+      "kind": "charge",
+      "every": 6.5,
+      "min": 3.0,
+      "max": 10.0,
+      "windup": 0.75,
+      "mult": 1.8,
+      "params": {
+        "speed": 13.5,
+        "dist": 11.0,
+        "winded": 1.3
+      }
+    },
+    "colors": [
+      [188, 120, 84],
+      [74, 77, 94],
+      [226, 188, 130]
+    ],
+    "gold": [4, 10],
+    "mats": [
+      {
+        "material": "hog_bristle",
+        "chance": 0.45,
+        "count": [1, 2]
+      },
+      {
+        "material": "scrap",
+        "chance": 0.3,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "tags": ["inkbound", "charger"]
+  },
+  {
+    "id": "hatchhorn",
+    "archetype": "scrawlhorn",
+    "scale": 1.2,
+    "radius": 0.54,
+    "height": 1.2,
+    "hp": 74,
+    "atk": 10,
+    "speed": 3.1,
+    "range": 1.5,
+    "attack_time": 0.8,
+    "cooldown": 1.9,
+    "aggro": 8.0,
+    "xp": 28,
+    "stride": 3.2,
+    "special": {
+      "kind": "frenzy",
+      "every": 9.0,
+      "min": 0.0,
+      "max": 9.0,
+      "windup": 0.8,
+      "mult": 1.0,
+      "params": {
+        "r": 7.5,
+        "hold": 5.0,
+        "haste": 1.45
+      }
+    },
+    "colors": [
+      [74, 77, 94],
+      [214, 70, 52],
+      [236, 232, 220]
+    ],
+    "gold": [5, 11],
+    "mats": [
+      {
+        "material": "hog_bristle",
+        "chance": 0.5,
+        "count": [1, 2]
+      },
+      {
+        "material": "thread",
+        "chance": 0.3,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.08,
+    "tags": ["inkbound", "charger"]
+  },
+  {
+    "id": "slaghorn",
+    "archetype": "scrawlhorn",
+    "scale": 1.35,
+    "radius": 0.62,
+    "height": 1.3,
+    "hp": 160,
+    "atk": 17,
+    "speed": 2.7,
+    "range": 1.6,
+    "attack_time": 1.0,
+    "cooldown": 2.1,
+    "aggro": 8.0,
+    "xp": 54,
+    "stride": 3.0,
+    "special": {
+      "kind": "slam",
+      "every": 6.0,
+      "min": 0.0,
+      "max": 3.6,
+      "windup": 1.0,
+      "mult": 1.9,
+      "element": "fire",
+      "params": {
+        "r": 3.8,
+        "recover": 1.0
+      }
+    },
+    "colors": [
+      [84, 78, 84],
+      [226, 120, 52],
+      [214, 188, 120]
+    ],
+    "gold": [8, 18],
+    "mats": [
+      {
+        "material": "soot",
+        "chance": 0.5,
+        "count": [1, 2]
+      },
+      {
+        "material": "crag_shard",
+        "chance": 0.4,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["fire", 0.4]],
+    "tags": ["inkbound", "charger"]
+  },
+  {
+    "id": "wickmoth",
+    "archetype": "wickmoth",
+    "scale": 1.0,
+    "radius": 0.36,
+    "height": 1.5,
+    "hp": 44,
+    "atk": 9,
+    "speed": 3.0,
+    "range": 1.5,
+    "attack_time": 0.7,
+    "cooldown": 1.7,
+    "aggro": 8.0,
+    "xp": 15,
+    "stride": 1.2,
+    "glow": true,
+    "special": {
+      "kind": "shot",
+      "every": 2.8,
+      "min": 2.5,
+      "max": 10.5,
+      "windup": 0.65,
+      "mult": 1.05,
+      "element": "fire",
+      "params": {
+        "speed": 8.5,
+        "r": 0.4,
+        "life": 1.7
+      }
+    },
+    "colors": [
+      [236, 214, 150],
+      [226, 120, 52],
+      [74, 77, 94]
+    ],
+    "gold": [4, 10],
+    "mats": [
+      {
+        "material": "wisp_ember",
+        "chance": 0.5,
+        "count": [1, 1]
+      },
+      {
+        "material": "lampblack",
+        "chance": 0.25,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["fire", 0.4]],
+    "tags": ["inkbound", "caster"]
+  },
+  {
+    "id": "candlewright",
+    "archetype": "wickmoth",
+    "scale": 1.25,
+    "radius": 0.42,
+    "height": 1.7,
+    "hp": 70,
+    "atk": 12,
+    "speed": 2.4,
+    "range": 1.6,
+    "attack_time": 0.8,
+    "cooldown": 1.9,
+    "aggro": 9.0,
+    "xp": 24,
+    "stride": 1.0,
+    "glow": true,
+    "special": {
+      "kind": "volley",
+      "every": 5.0,
+      "min": 3.0,
+      "max": 11.0,
+      "windup": 0.85,
+      "mult": 0.85,
+      "element": "fire",
+      "params": {
+        "speed": 8.5,
+        "r": 0.4,
+        "life": 1.7,
+        "count": 3,
+        "spread": 0.32
+      }
+    },
+    "colors": [
+      [226, 188, 130],
+      [214, 70, 52],
+      [248, 232, 190]
+    ],
+    "gold": [6, 14],
+    "mats": [
+      {
+        "material": "wisp_ember",
+        "chance": 0.55,
+        "count": [1, 2]
+      },
+      {
+        "material": "fixative",
+        "chance": 0.2,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["fire", 0.5]],
+    "tags": ["inkbound", "caster"]
+  },
+  {
+    "id": "gloam_cantor",
+    "archetype": "wickmoth",
+    "scale": 1.4,
+    "radius": 0.46,
+    "height": 1.9,
+    "hp": 96,
+    "atk": 14,
+    "speed": 2.3,
+    "range": 1.7,
+    "attack_time": 0.9,
+    "cooldown": 2.0,
+    "aggro": 10.0,
+    "xp": 33,
+    "stride": 1.0,
+    "glow": true,
+    "special": {
+      "kind": "cloud",
+      "every": 8.0,
+      "min": 0.0,
+      "max": 7.5,
+      "windup": 0.9,
+      "mult": 0.5,
+      "element": "shadow",
+      "params": {
+        "r": 3.2,
+        "life": 4.5,
+        "tick": 0.55
+      }
+    },
+    "colors": [
+      [84, 108, 156],
+      [40, 38, 52],
+      [226, 214, 180]
+    ],
+    "gold": [8, 18],
+    "mats": [
+      {
+        "material": "wisp_ember",
+        "chance": 0.5,
+        "count": [1, 2]
+      },
+      {
+        "material": "lampblack",
+        "chance": 0.4,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [
+      ["shadow", 0.5],
+      ["fire", -0.2]
+    ],
+    "tags": ["inkbound", "caster"]
+  },
+  {
+    "id": "needlewife",
+    "archetype": "needlewife",
+    "scale": 1.05,
+    "radius": 0.4,
+    "height": 1.6,
+    "hp": 66,
+    "atk": 8,
+    "speed": 2.2,
+    "range": 1.4,
+    "attack_time": 0.9,
+    "cooldown": 2.0,
+    "aggro": 9.0,
+    "xp": 23,
+    "stride": 2.0,
+    "special": {
+      "kind": "summon",
+      "every": 11.0,
+      "min": 0.0,
+      "max": 12.0,
+      "windup": 1.0,
+      "mult": 1.0,
+      "group": "needle_blots",
+      "params": {
+        "cap": 4
+      }
+    },
+    "colors": [
+      [150, 142, 132],
+      [136, 84, 120],
+      [226, 214, 180]
+    ],
+    "gold": [6, 12],
+    "mats": [
+      {
+        "material": "thread",
+        "chance": 0.5,
+        "count": [1, 2]
+      },
+      {
+        "material": "rag",
+        "chance": 0.4,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["shadow", 0.25]],
+    "tags": ["inkbound", "summoner"]
+  },
+  {
+    "id": "bobbin_sexton",
+    "archetype": "needlewife",
+    "scale": 1.25,
+    "radius": 0.46,
+    "height": 1.8,
+    "hp": 92,
+    "atk": 11,
+    "speed": 2.0,
+    "range": 1.5,
+    "attack_time": 1.0,
+    "cooldown": 2.2,
+    "aggro": 9.0,
+    "xp": 31,
+    "stride": 1.8,
+    "special": {
+      "kind": "summon",
+      "every": 10.0,
+      "min": 0.0,
+      "max": 12.0,
+      "windup": 1.0,
+      "mult": 1.0,
+      "group": "sexton_blots",
+      "params": {
+        "cap": 6
+      }
+    },
+    "colors": [
+      [74, 77, 94],
+      [176, 128, 84],
+      [236, 232, 220]
+    ],
+    "gold": [8, 16],
+    "mats": [
+      {
+        "material": "thread",
+        "chance": 0.5,
+        "count": [1, 2]
+      },
+      {
+        "material": "soot",
+        "chance": 0.35,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["shadow", 0.3]],
+    "tags": ["inkbound", "summoner"]
+  },
+  {
+    "id": "quill_widow",
+    "archetype": "needlewife",
+    "scale": 1.45,
+    "radius": 0.52,
+    "height": 2.0,
+    "hp": 130,
+    "atk": 14,
+    "speed": 1.9,
+    "range": 1.6,
+    "attack_time": 1.0,
+    "cooldown": 2.3,
+    "aggro": 10.0,
+    "xp": 44,
+    "stride": 1.6,
+    "special": {
+      "kind": "summon",
+      "every": 9.0,
+      "min": 0.0,
+      "max": 12.0,
+      "windup": 1.1,
+      "mult": 1.0,
+      "group": "widow_blots",
+      "params": {
+        "cap": 6
+      }
+    },
+    "colors": [
+      [40, 38, 52],
+      [214, 70, 52],
+      [226, 214, 180]
+    ],
+    "gold": [10, 22],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 0.4,
+        "count": [1, 2]
+      },
+      {
+        "material": "thread",
+        "chance": 0.45,
+        "count": [1, 3]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["shadow", 0.4]],
+    "tags": ["inkbound", "summoner"]
+  },
+  {
+    "id": "rubworm",
+    "archetype": "rubworm",
+    "scale": 1.1,
+    "radius": 0.5,
+    "height": 0.8,
+    "hp": 90,
+    "atk": 12,
+    "speed": 3.0,
+    "range": 1.4,
+    "attack_time": 0.8,
+    "cooldown": 1.8,
+    "aggro": 8.0,
+    "xp": 30,
+    "stride": 2.6,
+    "special": {
+      "kind": "burrow",
+      "every": 7.0,
+      "min": 3.0,
+      "max": 9.0,
+      "windup": 0.9,
+      "mult": 1.7,
+      "params": {
+        "r": 2.4
+      }
+    },
+    "colors": [
+      [236, 190, 170],
+      [188, 84, 60],
+      [226, 214, 180]
+    ],
+    "gold": [4, 10],
+    "mats": [
+      {
+        "material": "rag",
+        "chance": 0.3,
+        "count": [1, 1]
+      },
+      {
+        "material": "scrap",
+        "chance": 0.4,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.08,
+    "tags": ["inkbound", "burrower"]
+  },
+  {
+    "id": "shaleworm",
+    "archetype": "rubworm",
+    "scale": 1.4,
+    "radius": 0.64,
+    "height": 1.0,
+    "hp": 190,
+    "atk": 20,
+    "speed": 2.6,
+    "range": 1.6,
+    "attack_time": 1.0,
+    "cooldown": 2.0,
+    "aggro": 9.0,
+    "xp": 66,
+    "stride": 2.4,
+    "special": {
+      "kind": "burrow",
+      "every": 7.5,
+      "min": 3.5,
+      "max": 10.0,
+      "windup": 1.1,
+      "mult": 2.1,
+      "params": {
+        "r": 3.2
+      }
+    },
+    "colors": [
+      [150, 142, 132],
+      [84, 108, 156],
+      [214, 188, 120]
+    ],
+    "gold": [10, 22],
+    "mats": [
+      {
+        "material": "crag_shard",
+        "chance": 0.55,
+        "count": [1, 3]
+      },
+      {
+        "material": "inkstone",
+        "chance": 0.2,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["physical", 0.25]],
+    "tags": ["inkbound", "burrower"]
+  },
+  {
+    "id": "chalkworm",
+    "archetype": "rubworm",
+    "scale": 1.25,
+    "radius": 0.56,
+    "height": 0.9,
+    "hp": 140,
+    "atk": 16,
+    "speed": 2.7,
+    "range": 1.5,
+    "attack_time": 0.9,
+    "cooldown": 1.9,
+    "aggro": 8.5,
+    "xp": 48,
+    "stride": 2.5,
+    "special": {
+      "kind": "cloud",
+      "every": 8.5,
+      "min": 0.0,
+      "max": 6.0,
+      "windup": 0.8,
+      "mult": 0.5,
+      "element": "poison",
+      "params": {
+        "r": 3.0,
+        "life": 4.5,
+        "tick": 0.55
+      }
+    },
+    "colors": [
+      [236, 232, 220],
+      [226, 120, 52],
+      [150, 142, 132]
+    ],
+    "gold": [8, 18],
+    "mats": [
+      {
+        "material": "chalk_stub",
+        "chance": 0.5,
+        "count": [1, 2]
+      },
+      {
+        "material": "puff_spore",
+        "chance": 0.3,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["poison", 0.4]],
+    "tags": ["inkbound", "burrower"]
+  },
+  {
+    "id": "inkmidge",
+    "archetype": "midge",
+    "scale": 0.7,
+    "radius": 0.26,
+    "height": 0.6,
+    "hp": 20,
+    "atk": 5,
+    "speed": 3.6,
+    "range": 1.0,
+    "attack_time": 0.6,
+    "cooldown": 1.4,
+    "aggro": 8.5,
+    "xp": 9,
+    "stride": 6.0,
+    "special": {
+      "kind": "leap",
+      "every": 4.5,
+      "min": 1.5,
+      "max": 6.0,
+      "windup": 0.45,
+      "mult": 1.2,
+      "params": {
+        "air": 0.35,
+        "r": 1.0
+      }
+    },
+    "colors": [
+      [40, 38, 52],
+      [226, 176, 52],
+      [236, 232, 220]
+    ],
+    "gold": [1, 4],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 0.2,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "tags": ["inkbound", "swarm"]
+  },
+  {
+    "id": "lintmoth",
+    "archetype": "midge",
+    "scale": 0.8,
+    "radius": 0.28,
+    "height": 0.8,
+    "hp": 26,
+    "atk": 6,
+    "speed": 3.4,
+    "range": 1.0,
+    "attack_time": 0.6,
+    "cooldown": 1.5,
+    "aggro": 8.5,
+    "xp": 11,
+    "stride": 5.0,
+    "special": {
+      "kind": "frenzy",
+      "every": 10.0,
+      "min": 0.0,
+      "max": 8.0,
+      "windup": 0.6,
+      "mult": 1.0,
+      "params": {
+        "r": 6.0,
+        "hold": 4.0,
+        "haste": 1.5
+      }
+    },
+    "colors": [
+      [226, 214, 180],
+      [150, 142, 132],
+      [226, 176, 52]
+    ],
+    "gold": [1, 5],
+    "mats": [
+      {
+        "material": "thread",
+        "chance": 0.3,
+        "count": [1, 1]
+      },
+      {
+        "material": "rag",
+        "chance": 0.2,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "tags": ["inkbound", "swarm"]
+  },
+  {
+    "id": "paperwasp",
+    "archetype": "midge",
+    "scale": 0.9,
+    "radius": 0.3,
+    "height": 0.9,
+    "hp": 34,
+    "atk": 8,
+    "speed": 3.8,
+    "range": 1.1,
+    "attack_time": 0.6,
+    "cooldown": 1.4,
+    "aggro": 9.0,
+    "xp": 16,
+    "stride": 6.0,
+    "special": {
+      "kind": "charge",
+      "every": 6.0,
+      "min": 3.0,
+      "max": 9.0,
+      "windup": 0.6,
+      "mult": 1.6,
+      "params": {
+        "speed": 14.0,
+        "dist": 9.0,
+        "winded": 0.9
+      }
+    },
+    "colors": [
+      [236, 220, 170],
+      [226, 176, 52],
+      [74, 77, 94]
+    ],
+    "gold": [2, 6],
+    "mats": [
+      {
+        "material": "unsigned_page",
+        "chance": 0.2,
+        "count": [1, 1]
+      },
+      {
+        "material": "scrap",
+        "chance": 0.3,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "tags": ["inkbound", "swarm"]
+  },
+  {
+    "id": "mantlet",
+    "archetype": "mantlet",
+    "scale": 1.2,
+    "radius": 0.55,
+    "height": 1.5,
+    "hp": 110,
+    "atk": 12,
+    "speed": 2.2,
+    "range": 1.5,
+    "attack_time": 1.0,
+    "cooldown": 2.1,
+    "aggro": 8.0,
+    "xp": 38,
+    "stride": 2.4,
+    "special": {
+      "kind": "bulwark",
+      "every": 7.5,
+      "min": 0.0,
+      "max": 3.2,
+      "windup": 0.7,
+      "mult": 1.6,
+      "params": {
+        "r": 2.6,
+        "hold": 2.4,
+        "block": 0.85
+      }
+    },
+    "colors": [
+      [176, 128, 84],
+      [84, 108, 156],
+      [226, 188, 130]
+    ],
+    "gold": [6, 14],
+    "mats": [
+      {
+        "material": "oak_plank",
+        "chance": 0.5,
+        "count": [1, 2]
+      },
+      {
+        "material": "scrap",
+        "chance": 0.3,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["physical", 0.2]],
+    "tags": ["inkbound", "shieldbearer"]
+  },
+  {
+    "id": "frame_bearer",
+    "archetype": "mantlet",
+    "scale": 1.35,
+    "radius": 0.6,
+    "height": 1.7,
+    "hp": 150,
+    "atk": 15,
+    "speed": 2.1,
+    "range": 1.6,
+    "attack_time": 1.0,
+    "cooldown": 2.2,
+    "aggro": 8.5,
+    "xp": 56,
+    "stride": 2.3,
+    "special": {
+      "kind": "bulwark",
+      "every": 8.5,
+      "min": 0.0,
+      "max": 3.6,
+      "windup": 0.8,
+      "mult": 1.9,
+      "params": {
+        "r": 3.0,
+        "hold": 3.0,
+        "block": 0.9
+      }
+    },
+    "colors": [
+      [122, 62, 44],
+      [226, 176, 52],
+      [236, 232, 220]
+    ],
+    "gold": [8, 18],
+    "mats": [
+      {
+        "material": "oak_plank",
+        "chance": 0.5,
+        "count": [1, 3]
+      },
+      {
+        "material": "burin_point",
+        "chance": 0.2,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [["physical", 0.25]],
+    "tags": ["inkbound", "shieldbearer"]
+  },
+  {
+    "id": "gilt_warden",
+    "archetype": "mantlet",
+    "scale": 1.55,
+    "radius": 0.7,
+    "height": 1.9,
+    "hp": 240,
+    "atk": 22,
+    "speed": 2.0,
+    "range": 1.7,
+    "attack_time": 1.1,
+    "cooldown": 2.3,
+    "aggro": 9.0,
+    "xp": 88,
+    "stride": 2.2,
+    "special": {
+      "kind": "bulwark",
+      "every": 8.0,
+      "min": 0.0,
+      "max": 3.8,
+      "windup": 0.9,
+      "mult": 2.2,
+      "element": "physical",
+      "params": {
+        "r": 3.4,
+        "hold": 3.0,
+        "block": 0.92
+      }
+    },
+    "colors": [
+      [214, 188, 120],
+      [40, 38, 52],
+      [226, 214, 180]
+    ],
+    "gold": [12, 26],
+    "mats": [
+      {
+        "material": "inkstone",
+        "chance": 0.4,
+        "count": [1, 2]
+      },
+      {
+        "material": "fixative",
+        "chance": 0.3,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 0.08,
+    "resist": [
+      ["physical", 0.3],
+      ["shadow", 0.2]
+    ],
+    "tags": ["inkbound", "shieldbearer"]
+  },
+  {
+    "id": "old_hog",
+    "archetype": "old_hog",
+    "scale": 2.7,
+    "radius": 1.45,
+    "height": 3.0,
+    "hp": 1000,
+    "atk": 30,
+    "speed": 2.2,
+    "range": 2.5,
+    "attack_time": 1.2,
+    "cooldown": 2.6,
+    "aggro": 15,
+    "xp": 480,
+    "stride": 3.2,
+    "special": {
+      "kind": "charge",
+      "every": 6.0,
+      "min": 3.5,
+      "max": 11.0,
+      "windup": 0.9,
+      "mult": 1.8,
+      "params": {
+        "speed": 14.0,
+        "dist": 12.0,
+        "winded": 1.6
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.7,
+        "speed_mul": 1.12,
+        "atk_mul": 1.15,
+        "summon": "hog_litter",
+        "bursts": 2,
+        "burst_every": 7.0,
+        "burst_r": 2.6,
+        "burst_warn": 1.2,
+        "burst_mult": 0.9,
+        "burst_element": "physical"
+      },
+      {
+        "hp_pct": 0.4,
+        "speed_mul": 1.25,
+        "atk_mul": 1.3,
+        "barrier_pct": 0.1,
+        "bursts": 3,
+        "burst_every": 5.5,
+        "burst_r": 2.8,
+        "burst_warn": 1.1,
+        "burst_mult": 1.0,
+        "burst_element": "physical",
+        "special": {
+          "kind": "slam",
+          "every": 5.0,
+          "min": 0.0,
+          "max": 4.8,
+          "windup": 1.0,
+          "mult": 2.0,
+          "element": "physical",
+          "params": {
+            "r": 5.0,
+            "recover": 1.0
+          }
+        }
+      },
+      {
+        "hp_pct": 0.15,
+        "speed_mul": 1.45,
+        "atk_mul": 1.5,
+        "summon_count": 2,
+        "summon": "hog_litter",
+        "enrage_s": 45.0
+      }
+    ],
+    "colors": [
+      [74, 77, 94],
+      [226, 176, 52],
+      [226, 188, 130]
+    ],
+    "gold": [70, 140],
+    "mats": [
+      {
+        "material": "hog_bristle",
+        "chance": 1.0,
+        "count": [4, 8]
+      },
+      {
+        "material": "raw_ink",
+        "chance": 0.6,
+        "count": [1, 3]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["physical", 0.3],
+      ["frost", 0.3]
+    ],
+    "tags": ["inkbound", "beast"],
+    "drop_unique": {
+      "unique": "hogs_wallow_plate",
+      "chance": 0.15
+    }
+  },
+  {
+    "id": "amber_matron",
+    "archetype": "amber_matron",
+    "scale": 2.6,
+    "radius": 1.5,
+    "height": 3.4,
+    "hp": 1250,
+    "atk": 34,
+    "speed": 1.8,
+    "range": 2.6,
+    "attack_time": 1.3,
+    "cooldown": 2.8,
+    "aggro": 15,
+    "xp": 560,
+    "stride": 2.4,
+    "glow": true,
+    "special": {
+      "kind": "summon",
+      "every": 9.0,
+      "min": 0.0,
+      "max": 14.0,
+      "windup": 1.2,
+      "mult": 1.0,
+      "group": "matron_brood",
+      "params": {
+        "cap": 8
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.7,
+        "speed_mul": 1.1,
+        "atk_mul": 1.15,
+        "barrier_pct": 0.15,
+        "hazard_r": 4.5,
+        "hazard_s": 7.0,
+        "hazard_element": "poison",
+        "special": {
+          "kind": "cloud",
+          "every": 6.5,
+          "min": 0.0,
+          "max": 6.0,
+          "windup": 0.9,
+          "mult": 0.55,
+          "element": "poison",
+          "params": {
+            "r": 3.6,
+            "life": 5.0,
+            "tick": 0.5
+          }
+        }
+      },
+      {
+        "hp_pct": 0.4,
+        "speed_mul": 1.2,
+        "atk_mul": 1.3,
+        "summon": "matron_brood",
+        "bursts": 3,
+        "burst_every": 6.0,
+        "burst_r": 3.0,
+        "burst_warn": 1.2,
+        "burst_mult": 0.9,
+        "burst_element": "poison",
+        "special": {
+          "kind": "bulwark",
+          "every": 8.0,
+          "min": 0.0,
+          "max": 4.0,
+          "windup": 0.9,
+          "mult": 2.1,
+          "element": "poison",
+          "params": {
+            "r": 4.6,
+            "hold": 2.8,
+            "block": 0.9
+          }
+        }
+      },
+      {
+        "hp_pct": 0.18,
+        "speed_mul": 1.4,
+        "atk_mul": 1.5,
+        "summon_count": 2,
+        "summon": "matron_brood",
+        "enrage_s": 50.0,
+        "special": {
+          "kind": "summon",
+          "every": 6.0,
+          "min": 0.0,
+          "max": 14.0,
+          "windup": 1.0,
+          "mult": 1.0,
+          "group": "matron_brood",
+          "params": {
+            "cap": 10
+          }
+        }
+      }
+    ],
+    "colors": [
+      [226, 176, 52],
+      [136, 84, 120],
+      [248, 232, 190]
+    ],
+    "gold": [90, 170],
+    "mats": [
+      {
+        "material": "puff_spore",
+        "chance": 1.0,
+        "count": [3, 6]
+      },
+      {
+        "material": "raw_ink",
+        "chance": 0.7,
+        "count": [1, 3]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["poison", 0.5],
+      ["fire", -0.2]
+    ],
+    "tags": ["inkbound", "beast"],
+    "drop_unique": {
+      "unique": "matrons_amber",
+      "chance": 0.15
+    }
+  },
+  {
+    "id": "hush_poser",
+    "archetype": "hush_poser",
+    "scale": 2.3,
+    "radius": 1.1,
+    "height": 3.6,
+    "hp": 720,
+    "atk": 26,
+    "speed": 2.0,
+    "range": 2.3,
+    "attack_time": 1.1,
+    "cooldown": 2.4,
+    "aggro": 14,
+    "xp": 380,
+    "stride": 3.0,
+    "special": {
+      "kind": "bulwark",
+      "every": 7.0,
+      "min": 0.0,
+      "max": 6.0,
+      "windup": 1.0,
+      "mult": 1.8,
+      "element": "physical",
+      "params": {
+        "r": 4.2,
+        "hold": 2.4,
+        "block": 0.9
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.7,
+        "speed_mul": 1.1,
+        "atk_mul": 1.15,
+        "bursts": 2,
+        "burst_every": 6.5,
+        "burst_r": 2.4,
+        "burst_warn": 1.1,
+        "burst_mult": 0.9,
+        "burst_element": "shadow",
+        "special": {
+          "kind": "charge",
+          "every": 6.0,
+          "min": 3.0,
+          "max": 11.0,
+          "windup": 0.7,
+          "mult": 1.8,
+          "params": {
+            "speed": 15.0,
+            "dist": 10.0,
+            "winded": 1.1
+          }
+        }
+      },
+      {
+        "hp_pct": 0.4,
+        "speed_mul": 1.2,
+        "atk_mul": 1.3,
+        "barrier_pct": 0.12,
+        "special": {
+          "kind": "volley",
+          "every": 4.5,
+          "min": 2.5,
+          "max": 11.0,
+          "windup": 0.8,
+          "mult": 0.9,
+          "element": "shadow",
+          "params": {
+            "speed": 8.5,
+            "r": 0.45,
+            "life": 1.8,
+            "count": 3,
+            "spread": 0.3
+          }
+        }
+      },
+      {
+        "hp_pct": 0.15,
+        "speed_mul": 1.4,
+        "atk_mul": 1.5,
+        "enrage_s": 40.0,
+        "bursts": 4,
+        "burst_every": 4.5,
+        "burst_r": 2.2,
+        "burst_warn": 1.0,
+        "burst_mult": 0.9,
+        "burst_element": "shadow"
+      }
+    ],
+    "colors": [
+      [232, 226, 212],
+      [74, 77, 94],
+      [196, 196, 204]
+    ],
+    "gold": [50, 100],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [2, 4]
+      },
+      {
+        "material": "chalk_stub",
+        "chance": 0.6,
+        "count": [1, 3]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["shadow", 0.4],
+      ["frost", 0.3]
+    ],
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "posers_cuff",
+      "chance": 0.15
+    }
+  },
+  {
+    "id": "lantern_mother",
+    "archetype": "lantern_mother",
+    "scale": 2.4,
+    "radius": 1.2,
+    "height": 3.6,
+    "hp": 860,
+    "atk": 28,
+    "speed": 1.9,
+    "range": 2.4,
+    "attack_time": 1.1,
+    "cooldown": 2.4,
+    "aggro": 15,
+    "xp": 430,
+    "stride": 1.4,
+    "glow": true,
+    "special": {
+      "kind": "volley",
+      "every": 4.2,
+      "min": 3.0,
+      "max": 11.0,
+      "windup": 0.9,
+      "mult": 1.0,
+      "element": "fire",
+      "params": {
+        "speed": 8.5,
+        "r": 0.45,
+        "life": 1.8,
+        "count": 3,
+        "spread": 0.3
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.65,
+        "speed_mul": 1.1,
+        "atk_mul": 1.2,
+        "summon": "lantern_moths",
+        "hazard_r": 4.5,
+        "hazard_s": 7.0,
+        "hazard_element": "fire"
+      },
+      {
+        "hp_pct": 0.35,
+        "speed_mul": 1.25,
+        "atk_mul": 1.35,
+        "barrier_pct": 0.12,
+        "bursts": 4,
+        "burst_every": 4.0,
+        "burst_r": 2.2,
+        "burst_warn": 1.0,
+        "burst_mult": 0.7,
+        "burst_element": "fire",
+        "special": {
+          "kind": "volley",
+          "every": 3.6,
+          "min": 3.0,
+          "max": 11.0,
+          "windup": 0.8,
+          "mult": 1.0,
+          "element": "fire",
+          "params": {
+            "speed": 9.0,
+            "r": 0.45,
+            "life": 1.8,
+            "count": 5,
+            "spread": 0.22
+          }
+        }
+      },
+      {
+        "hp_pct": 0.15,
+        "speed_mul": 1.4,
+        "atk_mul": 1.5,
+        "summon_count": 2,
+        "summon": "lantern_moths",
+        "enrage_s": 50.0
+      }
+    ],
+    "colors": [
+      [226, 176, 52],
+      [214, 70, 52],
+      [248, 232, 190]
+    ],
+    "gold": [60, 120],
+    "mats": [
+      {
+        "material": "wisp_ember",
+        "chance": 1.0,
+        "count": [3, 6]
+      },
+      {
+        "material": "lampblack",
+        "chance": 0.7,
+        "count": [1, 3]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["fire", 0.5],
+      ["frost", -0.2]
+    ],
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "mothers_wick",
+      "chance": 0.15
+    }
+  },
+  {
+    "id": "gall_the_unwashed",
+    "archetype": "gall",
+    "scale": 2.9,
+    "radius": 1.5,
+    "height": 4.0,
+    "hp": 1150,
+    "atk": 34,
+    "speed": 1.7,
+    "range": 2.6,
+    "attack_time": 1.3,
+    "cooldown": 2.6,
+    "aggro": 16,
+    "xp": 620,
+    "stride": 2.6,
+    "glow": true,
+    "special": {
+      "kind": "bulwark",
+      "every": 8.0,
+      "min": 0.0,
+      "max": 5.0,
+      "windup": 1.0,
+      "mult": 2.0,
+      "element": "fire",
+      "params": {
+        "r": 5.0,
+        "hold": 2.6,
+        "block": 0.9
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.7,
+        "speed_mul": 1.12,
+        "atk_mul": 1.2,
+        "summon": "gall_guards",
+        "hazard_r": 4.5,
+        "hazard_s": 6.0,
+        "hazard_element": "fire"
+      },
+      {
+        "hp_pct": 0.4,
+        "speed_mul": 1.25,
+        "atk_mul": 1.35,
+        "barrier_pct": 0.15,
+        "bursts": 2,
+        "burst_every": 6.0,
+        "burst_r": 2.8,
+        "burst_warn": 1.1,
+        "burst_mult": 1.0,
+        "burst_element": "fire",
+        "special": {
+          "kind": "slam",
+          "every": 5.2,
+          "min": 0.0,
+          "max": 5.0,
+          "windup": 1.05,
+          "mult": 2.1,
+          "element": "fire",
+          "params": {
+            "r": 5.6,
+            "recover": 1.0
+          }
+        }
+      },
+      {
+        "hp_pct": 0.2,
+        "speed_mul": 1.35,
+        "atk_mul": 1.5,
+        "enrage_s": 45.0,
+        "summon_count": 2,
+        "summon": "gall_guards"
+      }
+    ],
+    "colors": [
+      [84, 78, 84],
+      [226, 120, 52],
+      [214, 188, 120]
+    ],
+    "gold": [100, 190],
+    "mats": [
+      {
+        "material": "soot",
+        "chance": 1.0,
+        "count": [3, 6]
+      },
+      {
+        "material": "crag_shard",
+        "chance": 0.8,
+        "count": [2, 4]
+      },
+      {
+        "material": "raw_ink",
+        "chance": 0.6,
+        "count": [1, 3]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["fire", 0.6],
+      ["physical", 0.25],
+      ["frost", -0.25]
+    ],
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "galls_slag_hand",
+      "chance": 0.15
+    }
+  },
+  {
+    "id": "undermarker",
+    "archetype": "undermarker",
+    "scale": 2.7,
+    "radius": 1.35,
+    "height": 2.4,
+    "hp": 1500,
+    "atk": 36,
+    "speed": 2.0,
+    "range": 2.6,
+    "attack_time": 1.2,
+    "cooldown": 2.4,
+    "aggro": 18,
+    "xp": 700,
+    "stride": 2.4,
+    "special": {
+      "kind": "burrow",
+      "every": 6.0,
+      "min": 3.0,
+      "max": 12.0,
+      "windup": 1.0,
+      "mult": 2.2,
+      "params": {
+        "r": 3.4
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.66,
+        "speed_mul": 1.12,
+        "atk_mul": 1.2,
+        "summon": "undermarker_grubs",
+        "bursts": 3,
+        "burst_every": 6.0,
+        "burst_r": 2.6,
+        "burst_warn": 1.1,
+        "burst_mult": 0.9,
+        "burst_element": "physical"
+      },
+      {
+        "hp_pct": 0.33,
+        "speed_mul": 1.3,
+        "atk_mul": 1.4,
+        "barrier_pct": 0.1,
+        "enrage_s": 75.0,
+        "bursts": 4,
+        "burst_every": 4.5,
+        "burst_r": 2.6,
+        "burst_warn": 1.0,
+        "burst_mult": 1.0,
+        "burst_element": "physical",
+        "special": {
+          "kind": "burrow",
+          "every": 4.5,
+          "min": 3.0,
+          "max": 12.0,
+          "windup": 0.8,
+          "mult": 2.4,
+          "params": {
+            "r": 4.2
+          }
+        }
+      }
+    ],
+    "colors": [
+      [150, 142, 132],
+      [74, 77, 94],
+      [214, 188, 120]
+    ],
+    "gold": [120, 240],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [4, 8]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["physical", 0.3],
+      ["shadow", 0.35]
+    ],
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "undermarkers_pencil",
+      "chance": 0.2
+    }
+  },
+  {
+    "id": "thread_widow",
+    "archetype": "thread_widow",
+    "scale": 2.6,
+    "radius": 1.3,
+    "height": 3.8,
+    "hp": 1450,
+    "atk": 38,
+    "speed": 1.9,
+    "range": 2.6,
+    "attack_time": 1.2,
+    "cooldown": 2.4,
+    "aggro": 18,
+    "xp": 720,
+    "stride": 1.6,
+    "special": {
+      "kind": "summon",
+      "every": 8.5,
+      "min": 0.0,
+      "max": 14.0,
+      "windup": 1.1,
+      "mult": 1.0,
+      "group": "widow_threads",
+      "params": {
+        "cap": 8
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.66,
+        "speed_mul": 1.12,
+        "atk_mul": 1.2,
+        "hazard_r": 5.0,
+        "hazard_s": 6.0,
+        "hazard_element": "shadow",
+        "special": {
+          "kind": "volley",
+          "every": 4.2,
+          "min": 3.0,
+          "max": 12.0,
+          "windup": 0.8,
+          "mult": 1.0,
+          "element": "shadow",
+          "params": {
+            "speed": 9.0,
+            "r": 0.45,
+            "life": 1.8,
+            "count": 5,
+            "spread": 0.2
+          }
+        }
+      },
+      {
+        "hp_pct": 0.33,
+        "speed_mul": 1.3,
+        "atk_mul": 1.4,
+        "barrier_pct": 0.12,
+        "enrage_s": 75.0,
+        "summon": "widow_threads",
+        "bursts": 4,
+        "burst_every": 4.5,
+        "burst_r": 2.2,
+        "burst_warn": 1.0,
+        "burst_mult": 0.8,
+        "burst_element": "shadow"
+      }
+    ],
+    "colors": [
+      [40, 38, 52],
+      [214, 70, 52],
+      [226, 214, 180]
+    ],
+    "gold": [130, 250],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [4, 8]
+      },
+      {
+        "material": "thread",
+        "chance": 0.8,
+        "count": [2, 4]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["shadow", 0.45],
+      ["physical", 0.15]
+    ],
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "widows_thread",
+      "chance": 0.2
+    }
+  },
+  {
+    "id": "the_last_frame",
+    "archetype": "last_frame",
+    "scale": 3.0,
+    "radius": 1.6,
+    "height": 4.2,
+    "hp": 2000,
+    "atk": 44,
+    "speed": 1.7,
+    "range": 2.8,
+    "attack_time": 1.3,
+    "cooldown": 2.6,
+    "aggro": 18,
+    "xp": 900,
+    "stride": 2.2,
+    "special": {
+      "kind": "bulwark",
+      "every": 7.5,
+      "min": 0.0,
+      "max": 5.5,
+      "windup": 1.0,
+      "mult": 2.2,
+      "element": "physical",
+      "params": {
+        "r": 5.2,
+        "hold": 2.8,
+        "block": 0.95
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.7,
+        "speed_mul": 1.1,
+        "atk_mul": 1.2,
+        "summon": "frame_guards",
+        "hazard_r": 5.0,
+        "hazard_s": 7.0,
+        "hazard_element": "physical"
+      },
+      {
+        "hp_pct": 0.4,
+        "speed_mul": 1.25,
+        "atk_mul": 1.35,
+        "barrier_pct": 0.15,
+        "bursts": 3,
+        "burst_every": 5.0,
+        "burst_r": 2.8,
+        "burst_warn": 1.0,
+        "burst_mult": 1.0,
+        "burst_element": "physical",
+        "special": {
+          "kind": "slam",
+          "every": 5.0,
+          "min": 0.0,
+          "max": 5.2,
+          "windup": 1.0,
+          "mult": 2.2,
+          "element": "physical",
+          "params": {
+            "r": 5.8,
+            "recover": 1.0
+          }
+        }
+      },
+      {
+        "hp_pct": 0.2,
+        "speed_mul": 1.35,
+        "atk_mul": 1.5,
+        "enrage_s": 70.0,
+        "summon_count": 2,
+        "summon": "frame_guards"
+      }
+    ],
+    "colors": [
+      [214, 188, 120],
+      [122, 62, 44],
+      [236, 232, 220]
+    ],
+    "gold": [160, 300],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [6, 10]
+      },
+      {
+        "material": "oak_plank",
+        "chance": 0.8,
+        "count": [2, 4]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["physical", 0.35],
+      ["shadow", 0.3]
+    ],
+    "tags": ["inkbound"],
+    "drop_unique": {
+      "unique": "last_frame_plate",
+      "chance": 0.2
+    }
+  }
+]

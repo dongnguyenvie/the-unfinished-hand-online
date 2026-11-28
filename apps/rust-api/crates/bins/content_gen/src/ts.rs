@@ -4,7 +4,10 @@ use std::fmt::Write as _;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
+use rb_sim_content::common::BaseSlot;
 use rb_sim_content::ids::Kind;
+use rb_sim_content::items::{ItemForm, ItemMark};
+use serde::Serialize;
 
 pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     let mut s = String::new();
@@ -85,5 +88,183 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         );
     }
     let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Per `MONSTER_KEYS` row, what the renderer draws: `[archetype, scale, radius, height, stride, glow (1), pencil rgb ×3]`. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const MONSTER_LOOK: readonly (readonly [string, number, number, number, number, number, readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]])[] = ["
+    );
+    for m in db.monsters.rows() {
+        let c = |i: usize| {
+            format!(
+                "[{}, {}, {}]",
+                m.colors[i][0], m.colors[i][1], m.colors[i][2]
+            )
+        };
+        let _ = writeln!(
+            s,
+            "  ['{}', {}, {}, {}, {}, {}, {}, {}, {}],",
+            m.archetype,
+            m.scale,
+            m.radius,
+            m.height,
+            m.stride,
+            u8::from(m.glow),
+            c(0),
+            c(1),
+            c(2)
+        );
+    }
+    let _ = writeln!(s, "];");
+    item_art(&mut s, db);
+    let _ = writeln!(
+        s,
+        "/** Per `PET_KEYS` row: `[scale, attack (0 melee, 1 ranged, 2 mend), ...three pencils as r, g, b]` (0..255). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const PET_LOOK: readonly (readonly number[])[] = ["
+    );
+    for p in db.pets.rows() {
+        let c = &p.pencils;
+        let _ = writeln!(
+            s,
+            "  [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}],",
+            p.scale,
+            p.attack as u8,
+            c[0][0],
+            c[0][1],
+            c[0][2],
+            c[1][0],
+            c[1][1],
+            c[1][2],
+            c[2][0],
+            c[2][1],
+            c[2][2]
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Overworld instance key `ow:<zx>:<zz>` to the zone key of its content row (text key `zone.<key>.name`). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ZONE_BY_INSTANCE: {{ readonly [instance: string]: string }} = {{"
+    );
+    for z in db.zones.rows() {
+        if let Some([x, y]) = z.at {
+            let _ = writeln!(s, "  'ow:{x}:{y}': '{}',", z.key);
+        }
+    }
+    let _ = writeln!(s, "}};");
     s
+}
+
+/// The snake_case name of a closed content enum.
+fn word<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn words<T: Serialize>(s: &mut String, name: &str, ty: &str, all: &[T]) {
+    let _ = writeln!(s);
+    let _ = writeln!(s, "export const {name} = [");
+    for v in all {
+        let _ = writeln!(s, "  '{}',", word(v));
+    }
+    let _ = writeln!(s, "] as const;");
+    let _ = writeln!(s, "export type {ty} = (typeof {name})[number];");
+}
+
+/// What the client draws an item from: the mesh and the icon (`renderer-three` `pencil/gear`).
+fn item_art(s: &mut String, db: &ContentDb) {
+    words(s, "ITEM_FORMS", "ItemForm", ItemForm::ALL);
+    words(s, "ITEM_MARKS", "ItemMark", ItemMark::ALL);
+    words(s, "ITEM_SLOTS", "ItemSlot", BaseSlot::ALL);
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** The first item level of each item tier (`tier.<n>.name`). */"
+    );
+    let tiers: Vec<String> = db
+        .item_rules
+        .tiers
+        .iter()
+        .map(|t| t.min_ilvl.to_string())
+        .collect();
+    let _ = writeln!(
+        s,
+        "export const ITEM_TIER_ILVL: readonly number[] = [{}];",
+        tiers.join(", ")
+    );
+    let rgb = |c: [u8; 3]| format!("[{}, {}, {}]", c[0], c[1], c[2]);
+    let _ = writeln!(s);
+    let _ = writeln!(s, "/** Per `ITEM_BASE_KEYS` row. */");
+    let _ = writeln!(
+        s,
+        "export const ITEM_BASE_ART: readonly {{ form: ItemForm; slot: ItemSlot; tint: readonly [number, number, number] }}[] = ["
+    );
+    for b in db.item_bases.rows() {
+        let _ = writeln!(
+            s,
+            "  {{ form: '{}', slot: '{}', tint: {} }},",
+            word(&b.form),
+            word(&b.slot),
+            rgb(b.tint)
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `UNIQUE_KEYS` row; `set` is -1 outside a set. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const UNIQUE_ART: readonly {{ base: number; mark: ItemMark; set: number; tint: readonly [number, number, number] }}[] = ["
+    );
+    for u in db.uniques.rows() {
+        let _ = writeln!(
+            s,
+            "  {{ base: {}, mark: '{}', set: {}, tint: {} }},",
+            u.base.index(),
+            word(&u.mark),
+            u.set.map_or(-1, |set| i32::from(set.0)),
+            rgb(u.tint)
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ITEM_SET_KEYS` row: its pencil, its pieces (unique ids) and the pieces each bonus needs. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ITEM_SET_ART: readonly {{ color: readonly [number, number, number]; pieces: readonly number[]; bonuses: readonly number[] }}[] = ["
+    );
+    for (i, set) in db.item_sets.rows().iter().enumerate() {
+        let pieces: Vec<String> = db
+            .uniques
+            .rows()
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| u.set.is_some_and(|s| s.index() == i))
+            .map(|(n, _)| n.to_string())
+            .collect();
+        let bonuses: Vec<String> = set.bonuses.iter().map(|b| b.pieces.to_string()).collect();
+        let _ = writeln!(
+            s,
+            "  {{ color: {}, pieces: [{}], bonuses: [{}] }},",
+            rgb(set.color),
+            pieces.join(", "),
+            bonuses.join(", ")
+        );
+    }
+    let _ = writeln!(s, "];");
 }

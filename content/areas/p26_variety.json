@@ -1,0 +1,62 @@
+[
+  {
+    "id": "old_hog_arena",
+    "zone": "the_rooting",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 2348,
+        "z": -240,
+        "r": 30
+      }
+    }
+  },
+  {
+    "id": "amber_matron_arena",
+    "zone": "the_amber",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -280,
+        "z": 1828,
+        "r": 30
+      }
+    }
+  },
+  {
+    "id": "hush_poser_arena",
+    "zone": "the_hush",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 260,
+        "z": -1848,
+        "r": 26
+      }
+    }
+  },
+  {
+    "id": "lantern_mother_arena",
+    "zone": "lantern_hollow",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": 2298,
+        "z": 794,
+        "r": 26
+      }
+    }
+  },
+  {
+    "id": "gall_the_unwashed_arena",
+    "zone": "the_clinker",
+    "kind": "spot",
+    "shape": {
+      "circle": {
+        "x": -1788,
+        "z": -2288,
+        "r": 26
+      }
+    }
+  }
+]
