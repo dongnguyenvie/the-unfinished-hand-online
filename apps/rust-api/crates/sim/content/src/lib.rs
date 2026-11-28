@@ -9,6 +9,7 @@ pub mod author;
 pub mod combat;
 pub mod common;
 pub mod dialogue;
+pub mod endgame;
 pub mod events;
 pub mod ids;
 pub mod items;
@@ -27,6 +28,7 @@ use combat::{
     StatusDef,
 };
 use dialogue::DialogueDef;
+use endgame::{BossDef, KeyAffixDef, WorldTierDef};
 use events::{BoardSlot, BountyDef, DailyPoolDef, EventDef, PuzzleDef};
 use items::{
     AffixDef, AspectDef, EliteAffixDef, GemDef, ItemBaseDef, ItemRules, LookDef, MaterialDef,
@@ -41,7 +43,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 10;
+pub const CONTENT_FORMAT_VERSION: u32 = 11;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -106,6 +108,9 @@ keyed!(
     MasteryNodeDef,
     CounterDef,
     SpotDef,
+    WorldTierDef,
+    KeyAffixDef,
+    BossDef,
 );
 
 impl Keyed for String {
@@ -245,6 +250,9 @@ pub struct ContentDb {
     pub mastery_nodes: Table<MasteryNodeDef>,
     pub counters: Table<CounterDef>,
     pub spots: Table<SpotDef>,
+    pub world_tiers: Table<WorldTierDef>,
+    pub key_affixes: Table<KeyAffixDef>,
+    pub bosses: Table<BossDef>,
     pub clusters: Vec<ClusterDef>,
     pub item_rules: ItemRules,
     pub monster_rules: MonsterRules,

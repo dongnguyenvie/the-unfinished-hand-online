@@ -43,6 +43,8 @@ pub struct InstanceRow {
     pub server_url: String,
     pub seed: u64,
     pub created_at: DateTime<Utc>,
+    /// The dungeon key it was opened with (§14.2); empty without one.
+    pub key_affixes: Vec<String>,
 }
 
 /// The row of a new instance.
@@ -59,6 +61,7 @@ pub struct NewInstance<'a> {
     pub seed: u64,
     /// The party (or solo character) a dungeon or raid instance belongs to.
     pub owner: Option<Uuid>,
+    pub key_affixes: &'a [String],
 }
 
 #[async_trait]

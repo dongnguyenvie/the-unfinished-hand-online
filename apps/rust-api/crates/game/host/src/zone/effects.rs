@@ -17,6 +17,7 @@ use rb_game_ticket::mmo::{
     TransferDto, WarScoreDto, ZONE_STATE_TTL_S, ZoneEntryDto, ZoneKey,
 };
 use rb_sim_content::ContentDb;
+use rb_sim_content::endgame::KEY_AFFIX_ROWS;
 use rb_sim_netcode::{MatchId, Reject, RejectCode, encode_control};
 use rb_sim_world::zone::ZoneTarget;
 use rb_sim_world::zone::systems::zones::min_level;
@@ -378,6 +379,7 @@ fn transfer_of(
         EntryPoint::Start => ZoneEntryDto::Start,
     };
     let from_instance = uuid::Uuid::from_bytes(instance.0).hyphenated().to_string();
+    let mut key_affixes = Vec::new();
     let (target, entry, min, skip, party) = match tr.to {
         TransferTo::Channel => (
             here,
@@ -396,7 +398,12 @@ fn transfer_of(
                 party,
             )
         }
-        TransferTo::Zone(ZoneTarget::Dungeon { site, theme, raid }) => {
+        TransferTo::Zone(ZoneTarget::Dungeon {
+            site,
+            theme,
+            raid,
+            affixes,
+        }) => {
             let ZoneKey::Overworld { .. } = here else {
                 return None;
             };
@@ -407,7 +414,27 @@ fn transfer_of(
                 theme,
                 raid,
             };
+            key_affixes = (db.key_affixes.rows().iter().enumerate())
+                .filter(|(i, _)| *i < KEY_AFFIX_ROWS && affixes & (1 << i) != 0)
+                .map(|(_, a)| a.key.clone())
+                .collect();
             (key, entry, min_level(db, zx, zz), None, party)
+        }
+        // The town statue (§14.1): the same zone, where the avatar stood. The handoff save
+        // carries the new tier, which placement reads.
+        TransferTo::Zone(ZoneTarget::Tier { .. }) => (here, entry, 1, None, party),
+        TransferTo::Zone(ZoneTarget::Lair { boss, nonce }) => {
+            let ZoneKey::Overworld { .. } = here else {
+                return None;
+            };
+            let need = db.bosses.get(usize::from(boss))?.level;
+            let key = ZoneKey::Lair {
+                zx,
+                zz,
+                boss,
+                nonce,
+            };
+            (key, ZoneEntryDto::Start, need, None, party)
         }
         TransferTo::Zone(ZoneTarget::Event {
             event,
@@ -437,10 +464,12 @@ fn transfer_of(
         TransferTo::Zone(ZoneTarget::Exit) => {
             let entry = match here {
                 ZoneKey::Dungeon { site, .. } => ZoneEntryDto::Door { site },
-                // An event instance, and the jail's way out (P27: Hearthmere's waystone).
-                ZoneKey::Event { .. } | ZoneKey::Jail | ZoneKey::Arena { .. } => {
-                    ZoneEntryDto::Waystone
-                }
+                // An event instance, a boss lair, an arena, and the jail's way out (P27:
+                // Hearthmere's waystone).
+                ZoneKey::Event { .. }
+                | ZoneKey::Lair { .. }
+                | ZoneKey::Jail
+                | ZoneKey::Arena { .. } => ZoneEntryDto::Waystone,
                 ZoneKey::Overworld { .. } => return None,
             };
             (ZoneKey::Overworld { zx, zz }, entry, 1, None, party)
@@ -461,6 +490,7 @@ fn transfer_of(
         min_level: u16::from(min),
         party,
         skip_instance: skip,
+        key_affixes,
     })
 }
 

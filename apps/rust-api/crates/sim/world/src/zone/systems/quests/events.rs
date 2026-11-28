@@ -3,6 +3,7 @@
 //! the quest's stages are the event's phases (shared by everyone in it), contributions earn
 //! score, and the score tiers pay at the end.
 
+use rb_sim_content::endgame::BossRule;
 use rb_sim_content::events::{EventDef, Schedule, ScoreOn, Weekday, ZonePick};
 use rb_sim_content::ids::EventId;
 use rb_sim_content::quests::{Next, Objective, StageMode};
@@ -625,6 +626,33 @@ fn zone_active_for_minute(d: &EventDef, run: &EventRun, minute: u64) -> bool {
     }
 }
 
+/// A world boss's warning (§14.4): `warn_min` before a scheduled start of its event here.
+fn warn_boss(w: &mut ZoneWorld, d: &EventDef, run: &EventRun, minute: u64) {
+    let db = w.db;
+    for (row, boss) in db.bosses.rows().iter().enumerate() {
+        let BossRule::World {
+            event, warn_min, ..
+        } = boss.rule
+        else {
+            continue;
+        };
+        let starts = minute + u64::from(warn_min);
+        if event.0 == run.event
+            && minute_due(d.schedule, starts)
+            && zone_active_for_minute(d, run, starts)
+        {
+            note(
+                w,
+                NONE,
+                quest_code::BOSS_WARN,
+                run.quest,
+                row as u16,
+                u32::from(warn_min),
+            );
+        }
+    }
+}
+
 /// When `d` is an instanced event, returns the upcoming scheduled minute whose gate window
 /// (`gate_s` before the start) is open, if any: the gate closes at the start (events.md E8).
 fn gate_bucket(d: &EventDef, run: &EventRun, now_ms: u64) -> Option<u32> {
@@ -685,6 +713,9 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
             continue;
         };
         let run = w.quests.runs[r];
+        if new_minute && !in_event_instance {
+            warn_boss(w, d, &run, minute);
+        }
         if is_overworld_portal(w, d) {
             if let Some(bucket) = gate_bucket(d, &run, now) {
                 portal_second(w, r, d, bucket);

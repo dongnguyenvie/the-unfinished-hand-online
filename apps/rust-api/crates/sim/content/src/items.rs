@@ -12,8 +12,8 @@ use crate::common::{
     SlotGroup, closed,
 };
 use crate::ids::{
-    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, MaterialId, SpawnGroupId, StatId,
-    TagId,
+    AffixId, ChapterId, ClassId, GemId, HouseId, ItemBaseId, MaterialId, MonsterId, SpawnGroupId,
+    StatId, TagId,
 };
 use crate::num::Params;
 
@@ -348,6 +348,19 @@ pub struct MonsterRules {
     pub hp_per_level: f32,
     pub atk_per_level: f32,
     pub xp_per_level: f32,
+    /// Who lives in a keyed dungeon of each theme (§14.2).
+    #[serde(default)]
+    pub delves: Vec<DelveRoster>,
+}
+
+/// The monsters of a keyed dungeon: packs in its halls and one boss in its boss room.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DelveRoster {
+    /// 0 crypt, 1 cave.
+    pub theme: u8,
+    pub trash: Vec<MonsterId>,
+    pub boss: MonsterId,
 }
 
 /// A monster tag of `content/tags.json`.

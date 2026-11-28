@@ -18,7 +18,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::movement::water_depth;
-use crate::zone::systems::spots;
+use crate::zone::systems::{endgame, spots};
 use crate::zone::terrain::{BIOME_COUNT, BiomeId, WorldGen, ZoneTerrain, biome_weights};
 use crate::zone::world::{
     MAX_NPCS, ZoneConfig, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, rank_index,
@@ -290,7 +290,8 @@ fn ambient(w: &mut ZoneWorld) {
             (level_at(sqrt(len2(x, z))) + bump).clamp(1, 99) as u8
         }
     };
-    let elite_chance = 0.05
+    let elite_chance = tier_elite_chance(w)
+        + 0.05
         + 0.08 * w.night
         + match w.cfg.difficulty {
             Difficulty::Veteran => 0.03,
@@ -313,6 +314,16 @@ fn ambient(w: &mut ZoneWorld) {
     }
 }
 
+/// What the instance's world tier adds to the chance of an elite (§14.1).
+pub(crate) fn tier_elite_chance(w: &ZoneWorld) -> f32 {
+    w.endgame.tier.map_or(0.0, |t| t.elite_chance)
+}
+
+/// The HP factor of a boss for the `avatars` in its instance when it spawns.
+pub(crate) fn boss_crowd(avatars: u16) -> f32 {
+    1.0 + 0.75 * f32::from(avatars.max(1) - 1)
+}
+
 /// Elite affixes of a monster: row indexes and how many.
 pub(crate) type Affixes = ([u8; AFFIX_SLOTS], u8);
 
@@ -325,7 +336,14 @@ fn roll_affixes(w: &mut ZoneWorld, rank: MonsterRank, level: u8, min: u8) -> Aff
     } else {
         min.max(1 + u8::from(level >= 15) + u8::from(rank == MonsterRank::Boss && level >= 30))
     };
-    let n = (n as usize).min(rows).min(AFFIX_SLOTS);
+    let n = if rank == MonsterRank::Normal {
+        usize::from(n)
+    } else {
+        // The world tier multiplies an elite's affixes; the key's Overdraw adds to them.
+        let mul = w.endgame.tier.map_or(1.0, |t| t.elite_affix_mul);
+        (f32::from(n) * mul).ceil() as usize + usize::from(endgame::keys::spawn_mods(w, rank).1)
+    };
+    let n = n.min(rows).min(AFFIX_SLOTS);
     let mut pool = [0_u8; 8];
     for (i, p) in pool.iter_mut().enumerate() {
         *p = i as u8;
@@ -365,7 +383,8 @@ pub(crate) fn spawn(
 ) -> Option<MonsterRef> {
     let def = w.db.monsters.get(def_id.index())?;
     let slot = w.monsters.free.pop()? as usize;
-    let level = level.clamp(1, 99);
+    let tier = w.endgame.tier;
+    let level = level.max(tier.map_or(0, |t| t.level_floor)).clamp(1, 99);
     let (affixes, affix_len) = match shared {
         Some(a) => a,
         None => roll_affixes(w, rank, level, min_affixes),
@@ -385,17 +404,20 @@ pub(crate) fn spawn(
     let k = f32::from(level - 1);
     let boss = rank == MonsterRank::Boss;
     let crowd = if boss {
-        1.0 + 0.75 * f32::from(w.avatars.count.max(1) - 1)
+        boss_crowd(w.avatars.count)
     } else {
         1.0
     };
-    let max_hp = (def.hp * (1.0 + sc.hp_per_level * k) * rs[0] * sc.diff_hp * crowd)
-        .round()
-        .max(1.0);
-    let atk = def.atk * (1.0 + sc.atk_per_level * k) * rs[1] * sc.diff_atk;
+    let (tier_hp, tier_atk) = tier.map_or((1.0, 1.0), |t| (t.monster_hp, t.monster_atk));
+    let key_hp = endgame::keys::spawn_mods(w, rank).0;
+    let max_hp =
+        (def.hp * (1.0 + sc.hp_per_level * k) * rs[0] * sc.diff_hp * crowd) * tier_hp * key_hp;
+    let max_hp = max_hp.round().max(1.0);
+    let atk = def.atk * (1.0 + sc.atk_per_level * k) * rs[1] * sc.diff_atk * tier_atk;
     let xp_scale = w.db.progression.monster_xp_scale(level);
-    let xp = (def.xp as f32 * (1.0 + sc.xp_per_level * k) * rs[2] * sc.diff_xp * xp_scale).round()
-        as u32;
+    let tier_xp = endgame::tier_of(w.cfg.world_tier).xp_mul();
+    let xp = (def.xp as f32 * (1.0 + sc.xp_per_level * k) * rs[2] * sc.diff_xp * xp_scale * tier_xp)
+        .round() as u32;
     let elite = rank != MonsterRank::Normal;
     let radius = def.radius * if elite { 1.4 } else { 1.0 } * if boss { 1.25 } else { 1.0 };
 
@@ -499,6 +521,10 @@ pub(crate) fn spawn_group_owned(
                         info.group = group as u16;
                         info.personal_to = owner;
                         info.party_to = if owner == NONE { 0 } else { party };
+                        // An event's boss, not one of a player's quest.
+                        if owner == NONE {
+                            endgame::bosses::track(w, r);
+                        }
                         n += 1;
                     }
                 }

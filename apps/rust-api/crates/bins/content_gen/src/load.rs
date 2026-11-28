@@ -77,6 +77,9 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::MasteryNode => "mastery_nodes",
         Kind::Counter => "counters",
         Kind::Spot => "spots",
+        Kind::WorldTier => "tiers",
+        Kind::KeyAffix => "keys",
+        Kind::Boss => "bosses",
         Kind::Local => "",
     }
 }
@@ -305,6 +308,9 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             mastery_nodes: table(Kind::MasteryNode, r(Kind::MasteryNode), None, e),
             counters: table(Kind::Counter, r(Kind::Counter), None, e),
             spots: table(Kind::Spot, r(Kind::Spot), None, e),
+            world_tiers: table(Kind::WorldTier, r(Kind::WorldTier), None, e),
+            key_affixes: table(Kind::KeyAffix, r(Kind::KeyAffix), None, e),
+            bosses: table(Kind::Boss, r(Kind::Boss), None, e),
             clusters: single(root, SINGLES[0], e),
             item_rules: single(root, SINGLES[1], e),
             monster_rules: single(root, SINGLES[2], e),

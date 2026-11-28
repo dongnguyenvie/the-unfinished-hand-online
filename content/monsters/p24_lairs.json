@@ -1,0 +1,474 @@
+[
+  {
+    "id": "study_flood",
+    "archetype": "puffcap",
+    "scale": 2.4,
+    "radius": 1.25,
+    "height": 3.48,
+    "hp": 1200,
+    "atk": 30,
+    "speed": 1.8,
+    "range": 2.5,
+    "attack_time": 1.2,
+    "cooldown": 2.4,
+    "aggro": 18,
+    "xp": 600,
+    "stride": 4.5,
+    "glow": true,
+    "special": {
+      "kind": "cloud",
+      "every": 6.0,
+      "min": 0,
+      "max": 4.0,
+      "windup": 0.8,
+      "mult": 0.55,
+      "element": "frost",
+      "params": {
+        "r": 3.8,
+        "life": 5.0,
+        "tick": 0.5
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.66,
+        "speed_mul": 1.15,
+        "atk_mul": 1.2,
+        "summon": "pourer_splits",
+        "hazard_r": 5.0,
+        "hazard_s": 7.0,
+        "hazard_element": "frost"
+      },
+      {
+        "hp_pct": 0.33,
+        "speed_mul": 1.3,
+        "atk_mul": 1.4,
+        "hazard_r": 6.5,
+        "hazard_s": 8.0,
+        "hazard_element": "frost",
+        "special": {
+          "kind": "slam",
+          "every": 5.5,
+          "min": 0,
+          "max": 4.8,
+          "windup": 1.05,
+          "mult": 2.0,
+          "element": "frost",
+          "params": {
+            "r": 5.0,
+            "recover": 1.0
+          }
+        },
+        "enrage_s": 75.0
+      }
+    ],
+    "colors": [
+      [84, 108, 156],
+      [40, 38, 52],
+      [226, 214, 180]
+    ],
+    "gold": [90, 180],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [4, 8]
+      },
+      {
+        "material": "sealed_corner",
+        "chance": 1.0,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["frost", 0.5],
+      ["shadow", 0.3]
+    ],
+    "tags": ["inkbound"]
+  },
+  {
+    "id": "study_fire",
+    "archetype": "cragling",
+    "scale": 2.5,
+    "radius": 1.3,
+    "height": 3.62,
+    "hp": 1300,
+    "atk": 33,
+    "speed": 1.9,
+    "range": 2.5,
+    "attack_time": 1.2,
+    "cooldown": 2.4,
+    "aggro": 18,
+    "xp": 600,
+    "stride": 4.5,
+    "glow": true,
+    "special": {
+      "kind": "slam",
+      "every": 5.5,
+      "min": 0,
+      "max": 4.8,
+      "windup": 1.05,
+      "mult": 2.0,
+      "element": "fire",
+      "params": {
+        "r": 5.0,
+        "recover": 1.0
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.66,
+        "speed_mul": 1.2,
+        "atk_mul": 1.2,
+        "hazard_r": 4.5,
+        "hazard_s": 8.0,
+        "hazard_element": "fire",
+        "special": {
+          "kind": "charge",
+          "every": 6.0,
+          "min": 3.0,
+          "max": 12.0,
+          "windup": 0.85,
+          "mult": 1.7,
+          "element": "fire",
+          "params": {
+            "speed": 14.0,
+            "dist": 12.0,
+            "recover": 0.9
+          }
+        }
+      },
+      {
+        "hp_pct": 0.33,
+        "speed_mul": 1.35,
+        "atk_mul": 1.4,
+        "summon": "wall_wave_1",
+        "special": {
+          "kind": "shot",
+          "every": 2.4,
+          "min": 1.5,
+          "max": 11.0,
+          "windup": 0.65,
+          "mult": 1.35,
+          "element": "fire",
+          "params": {
+            "speed": 9.0,
+            "r": 0.5,
+            "life": 1.8
+          }
+        },
+        "enrage_s": 70.0
+      }
+    ],
+    "colors": [
+      [178, 74, 52],
+      [40, 38, 52],
+      [226, 176, 52]
+    ],
+    "gold": [90, 180],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [4, 8]
+      },
+      {
+        "material": "sealed_corner",
+        "chance": 1.0,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["fire", 0.6],
+      ["physical", 0.15]
+    ],
+    "tags": ["inkbound"]
+  },
+  {
+    "id": "study_grief",
+    "archetype": "wisp",
+    "scale": 2.2,
+    "radius": 1.14,
+    "height": 3.19,
+    "hp": 1150,
+    "atk": 35,
+    "speed": 2.6,
+    "range": 2.5,
+    "attack_time": 1.2,
+    "cooldown": 2.4,
+    "aggro": 18,
+    "xp": 600,
+    "stride": 4.5,
+    "glow": true,
+    "special": {
+      "kind": "shot",
+      "every": 3.0,
+      "min": 1.5,
+      "max": 11.0,
+      "windup": 0.65,
+      "mult": 1.35,
+      "element": "shadow",
+      "params": {
+        "speed": 9.0,
+        "r": 0.5,
+        "life": 1.8
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.65,
+        "speed_mul": 1.15,
+        "atk_mul": 1.2,
+        "summon": "gallery_adds"
+      },
+      {
+        "hp_pct": 0.3,
+        "speed_mul": 1.3,
+        "atk_mul": 1.45,
+        "special": {
+          "kind": "cloud",
+          "every": 5.0,
+          "min": 0,
+          "max": 4.0,
+          "windup": 0.8,
+          "mult": 0.7,
+          "element": "shadow",
+          "params": {
+            "r": 4.4,
+            "life": 5.0,
+            "tick": 0.5
+          }
+        },
+        "hazard_r": 4.0,
+        "hazard_s": 6.0,
+        "hazard_element": "shadow",
+        "enrage_s": 70.0
+      }
+    ],
+    "colors": [
+      [226, 214, 180],
+      [74, 77, 94],
+      [122, 62, 44]
+    ],
+    "gold": [90, 180],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [4, 8]
+      },
+      {
+        "material": "sealed_corner",
+        "chance": 1.0,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [["shadow", 0.55]],
+    "tags": ["inkbound"]
+  },
+  {
+    "id": "study_road",
+    "archetype": "bristlehog",
+    "scale": 2.4,
+    "radius": 1.25,
+    "height": 3.48,
+    "hp": 1400,
+    "atk": 34,
+    "speed": 2.8,
+    "range": 2.5,
+    "attack_time": 1.2,
+    "cooldown": 2.4,
+    "aggro": 18,
+    "xp": 600,
+    "stride": 4.5,
+    "glow": true,
+    "special": {
+      "kind": "charge",
+      "every": 6.0,
+      "min": 3.0,
+      "max": 12.0,
+      "windup": 0.85,
+      "mult": 1.7,
+      "element": "physical",
+      "params": {
+        "speed": 14.0,
+        "dist": 12.0,
+        "recover": 0.9
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.66,
+        "speed_mul": 1.2,
+        "atk_mul": 1.2,
+        "summon": "blot_brood",
+        "hazard_r": 4.0,
+        "hazard_s": 6.0,
+        "hazard_element": "shadow"
+      },
+      {
+        "hp_pct": 0.33,
+        "speed_mul": 1.35,
+        "atk_mul": 1.4,
+        "special": {
+          "kind": "slam",
+          "every": 4.8,
+          "min": 0,
+          "max": 4.8,
+          "windup": 1.05,
+          "mult": 2.0,
+          "element": "physical",
+          "params": {
+            "r": 5.0,
+            "recover": 1.0
+          }
+        },
+        "enrage_s": 70.0
+      }
+    ],
+    "colors": [
+      [176, 128, 84],
+      [74, 77, 94],
+      [226, 176, 52]
+    ],
+    "gold": [90, 180],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [4, 8]
+      },
+      {
+        "material": "sealed_corner",
+        "chance": 1.0,
+        "count": [1, 1]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [["physical", 0.35]],
+    "tags": ["inkbound"]
+  },
+  {
+    "id": "study_pumice",
+    "archetype": "cragling",
+    "scale": 3.0,
+    "radius": 1.56,
+    "height": 4.35,
+    "hp": 2200,
+    "atk": 42,
+    "speed": 1.8,
+    "range": 2.5,
+    "attack_time": 1.2,
+    "cooldown": 2.4,
+    "aggro": 18,
+    "xp": 600,
+    "stride": 4.5,
+    "glow": true,
+    "special": {
+      "kind": "slam",
+      "every": 5.5,
+      "min": 0,
+      "max": 4.8,
+      "windup": 1.05,
+      "mult": 2.3,
+      "element": "physical",
+      "params": {
+        "r": 6.0,
+        "recover": 1.0
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.7,
+        "speed_mul": 1.15,
+        "atk_mul": 1.2,
+        "summon": "pourer_splits",
+        "special": {
+          "kind": "cloud",
+          "every": 6.0,
+          "min": 0,
+          "max": 4.0,
+          "windup": 0.8,
+          "mult": 0.55,
+          "element": "frost",
+          "params": {
+            "r": 3.8,
+            "life": 5.0,
+            "tick": 0.5
+          }
+        },
+        "hazard_r": 5.5,
+        "hazard_s": 7.0,
+        "hazard_element": "frost"
+      },
+      {
+        "hp_pct": 0.4,
+        "speed_mul": 1.25,
+        "atk_mul": 1.35,
+        "summon": "wall_wave_1",
+        "special": {
+          "kind": "shot",
+          "every": 2.4,
+          "min": 1.5,
+          "max": 11.0,
+          "windup": 0.65,
+          "mult": 1.35,
+          "element": "fire",
+          "params": {
+            "speed": 9.0,
+            "r": 0.5,
+            "life": 1.8
+          }
+        },
+        "hazard_r": 5.5,
+        "hazard_s": 7.0,
+        "hazard_element": "fire"
+      },
+      {
+        "hp_pct": 0.1,
+        "speed_mul": 1.5,
+        "atk_mul": 1.6,
+        "summon_count": 3,
+        "special": {
+          "kind": "charge",
+          "every": 6.0,
+          "min": 3.0,
+          "max": 12.0,
+          "windup": 0.85,
+          "mult": 1.7,
+          "element": "physical",
+          "params": {
+            "speed": 14.0,
+            "dist": 12.0,
+            "recover": 0.9
+          }
+        },
+        "enrage_s": 60.0
+      }
+    ],
+    "colors": [
+      [150, 142, 132],
+      [74, 77, 94],
+      [236, 232, 220]
+    ],
+    "gold": [90, 180],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1.0,
+        "count": [4, 8]
+      }
+    ],
+    "potion": 1.0,
+    "resist": [
+      ["physical", 0.3],
+      ["shadow", 0.3],
+      ["fire", 0.2],
+      ["frost", 0.2]
+    ],
+    "tags": ["inkbound"]
+  }
+]

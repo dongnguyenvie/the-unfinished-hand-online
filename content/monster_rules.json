@@ -58,5 +58,9 @@
   ],
   "hp_per_level": 0.32,
   "atk_per_level": 0.21,
-  "xp_per_level": 0.38
+  "xp_per_level": 0.38,
+  "delves": [
+    { "theme": 0, "trash": ["frame_hanger", "inkblot", "wisp"], "boss": "shroud_of_varnam" },
+    { "theme": 1, "trash": ["puffcap", "inkblot", "shellsnap"], "boss": "the_pourer" }
+  ]
 }

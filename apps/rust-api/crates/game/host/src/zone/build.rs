@@ -8,7 +8,7 @@ use rb_game_shard::TickClock;
 use rb_game_ticket::directory::ZoneSpecDto;
 use rb_game_ticket::mmo::ZoneKey;
 use rb_sim_content::ContentDb;
-use rb_sim_content::common::Difficulty;
+use rb_sim_content::endgame::{BossRule, KEY_AFFIX_ROWS, TIERS};
 use rb_sim_content::ids::EventId;
 use rb_sim_netcode::{MatchId, TickTimeline, ZONE_TICK_HZ, online_zone};
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
@@ -18,9 +18,11 @@ use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 pub(crate) fn overworld_coords(zone_key: &str) -> Option<(i32, i32)> {
     match ZoneKey::parse(zone_key)? {
         ZoneKey::Overworld { zx, zz } => Some((zx, zz)),
-        ZoneKey::Dungeon { .. } | ZoneKey::Event { .. } | ZoneKey::Jail | ZoneKey::Arena { .. } => {
-            None
-        }
+        ZoneKey::Dungeon { .. }
+        | ZoneKey::Event { .. }
+        | ZoneKey::Jail
+        | ZoneKey::Arena { .. }
+        | ZoneKey::Lair { .. } => None,
     }
 }
 
@@ -50,13 +52,13 @@ pub(crate) fn jail_zone(content: &ContentDb) -> Option<rb_sim_content::ids::Zone
         .map(|i| rb_sim_content::ids::ZoneId(i as u16))
 }
 
-/// World tier I–IV (§14.1) → the rules' difficulty.
-const fn difficulty(tier: u8) -> Difficulty {
-    match tier {
-        0 | 1 => Difficulty::Normal,
-        2 => Difficulty::Veteran,
-        _ => Difficulty::Nightmare,
-    }
+/// The sim's key affix bits (`keys.json` rows) for the saved keys. A key this build's content
+/// does not have is left out.
+fn affix_mask(keys: &[String], content: &ContentDb) -> u16 {
+    keys.iter()
+        .filter_map(|k| content.key_affixes.find(k))
+        .filter(|&i| i < KEY_AFFIX_ROWS)
+        .fold(0, |mask, i| mask | (1 << i))
 }
 
 pub(crate) struct ZoneBuild {
@@ -87,7 +89,10 @@ pub(crate) fn build_zone(
     zone.seed = b.seed;
     zone.afk_xp = b.afk_xp;
     zone.world_seed = b.zone.world_seed;
-    zone.difficulty = difficulty(b.zone.tier);
+    zone.world_tier = b.zone.tier.clamp(1, TIERS);
+    if matches!(key, ZoneKey::Dungeon { .. }) {
+        zone.key_affixes = affix_mask(&b.zone.key_affixes, content);
+    }
     let (terrain, zone_row, event_row) = match key {
         ZoneKey::Overworld { zx, zz } if b.mode.id == 5 => (
             ZoneTerrain::generate_overworld(b.zone.world_seed, zx, zz),
@@ -118,6 +123,21 @@ pub(crate) fn build_zone(
                 ZoneTerrain::generate_dungeon(key.dungeon_seed(b.zone.world_seed), theme),
                 None,
                 Some((EventId(event), bucket)),
+            )
+        }
+        // A boss lair (P24, §14.4): the boss row names the theme; the sim places the boss.
+        ZoneKey::Lair { boss, .. } if b.mode.id == 7 => {
+            let Some(BossRule::Lair { theme, .. }) =
+                content.bosses.get(usize::from(boss)).map(|d| d.rule)
+            else {
+                return Err(format!("zone key {:?} names no lair", b.zone.zone_key));
+            };
+            zone.lair = boss;
+            let theme = DungeonTheme::from_u8(theme);
+            (
+                ZoneTerrain::generate_dungeon(key.dungeon_seed(b.zone.world_seed), theme),
+                None,
+                None,
             )
         }
         // The jail (P27, mmo.md §15.6) runs in dungeon mode 6 on one crypt layout, with the
