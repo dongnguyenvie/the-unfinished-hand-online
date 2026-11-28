@@ -2,7 +2,7 @@
 
 A hero walks through a road gate into the next zone and back; zone, level, gold and bag carry over.
 
-Run 2026-11-28T22:23:09.194Z, 30 s, by `pnpm e2e transfer` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: an external Postgres and Redis (`E2E_DATABASE_URL`, `E2E_REDIS_URL`), `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-28T22:43:46.558Z, 36 s, by `pnpm e2e transfer` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: an external Postgres and Redis (`E2E_DATABASE_URL`, `E2E_REDIS_URL`), `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
@@ -22,5 +22,5 @@ Run 2026-11-28T22:23:09.194Z, 30 s, by `pnpm e2e transfer` ([docs/debug-kit.md](
 ![04-aria-reloaded.jpg](04-aria-reloaded.jpg)
 
 
-Ports: web 55820, api 55817, game 55818.
+Ports: web 59940, api 59937, game 59938.
 
