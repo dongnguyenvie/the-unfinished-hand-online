@@ -530,7 +530,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const talkTo = (slot: number): void => {
     const e = slots[slot];
     if (!e) return;
-    quests.talkTo(slot, slotDefs[slot] ?? -1, Math.hypot(e.x - scene.player.x, e.z - scene.player.z));
+    quests.talkAt(slot, slotDefs[slot] ?? -1, Math.hypot(e.x - scene.player.x, e.z - scene.player.z));
   };
   social.bind({ send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId }, serverTickHz);
 
@@ -935,7 +935,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const wz = -f * Math.cos(cyaw) - r * Math.sin(cyaw);
       const len = Math.hypot(wx, wz) || 1;
       st.moveX = wx / len;
-      st.moveY = -wz / len;
+      // A zone takes the stick as world (x, z) (`zone_input`): no flip, unlike the arena's y-up ground plane.
+      st.moveY = wz / len;
     } else {
       st.moveX = 0;
       st.moveY = 0;
@@ -1034,39 +1035,66 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     send: (action) => sendAction(action),
     moveTo: (x, z) => sendAction({ kind: 'moveTo', x, z }),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
-    probe: () => ({
-      tier: engine?.tier ?? '',
-      netState,
-      netClose,
-      ownId,
-      tick: currentTick,
-      x: scene.player.x,
-      y: scene.player.y,
-      z: scene.player.z,
-      entities: activeEntities.length,
-      dead,
-      // Monsters and other players in view, for headless runs: slot, generation, where.
-      mobs: activeEntities
-        .filter((e) => e.kind === 'monster' || e.kind === 'player')
-        .map((e) => {
-          const s = entityToSlot.get(e) ?? -1;
-          return { slot: s, gen: Math.max(0, slotGen[s] ?? 0), kind: e.kind, x: e.x, z: e.z };
-        }),
-      // The town folk in view, for headless runs: where each stands and what it is.
-      npcs: activeEntities
-        .filter((e) => e.kind === 'npc')
-        .map((e) => {
-          const s = entityToSlot.get(e) ?? -1;
-          const def = slotDefs[s] ?? -1;
-          return {
-            slot: s,
-            name: slotNames[s] ?? '',
-            def,
-            role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
-            x: e.x,
-            z: e.z,
-          };
-        }),
-    }),
+    probe: () => {
+      // Where a figure is drawn, in CSS pixels, so a headless run can click it as a player does.
+      const at = { x: 0, y: 0, w: 0 };
+      const r = canvas.getBoundingClientRect();
+      const screen = (e: PencilEntity): { sx: number; sy: number } => {
+        const seen = view.project(e.x, e.y + e.lift + e.height * e.scale * 0.5, e.z, at);
+        return { sx: seen ? r.left + at.x * r.width : -1, sy: seen ? r.top + at.y * r.height : -1 };
+      };
+      const slotOf = (e: PencilEntity): number => entityToSlot.get(e) ?? -1;
+      return {
+        tier: engine?.tier ?? '',
+        netState,
+        netClose,
+        ownId,
+        tick: currentTick,
+        x: scene.player.x,
+        y: scene.player.y,
+        z: scene.player.z,
+        yaw: view.camera.yaw,
+        entities: activeEntities.length,
+        dead,
+        target: targetSlot,
+        // Monsters and other players in view: slot, generation, where.
+        mobs: activeEntities
+          .filter((e) => e.kind === 'monster' || e.kind === 'player')
+          .map((e) => {
+            const s = slotOf(e);
+            return {
+              slot: s,
+              gen: Math.max(0, slotGen[s] ?? 0),
+              kind: e.kind,
+              def: content.MONSTER_KEYS[slotDefs[s] ?? -1] ?? '',
+              archetype: e.archetype,
+              dead: e.dead,
+              x: e.x,
+              z: e.z,
+              ...screen(e),
+            };
+          }),
+        drops: activeEntities
+          .filter((e) => e.kind === 'drop')
+          .map((e) => ({ slot: slotOf(e), value: slotValues[slotOf(e)] ?? 0, x: e.x, z: e.z, ...screen(e) })),
+        // The town folk in view: where each stands and what it is.
+        npcs: activeEntities
+          .filter((e) => e.kind === 'npc')
+          .map((e) => {
+            const s = slotOf(e);
+            const def = slotDefs[s] ?? -1;
+            return {
+              slot: s,
+              name: slotNames[s] ?? '',
+              def,
+              key: def >= 0 ? (content.NPC_KEYS[def] ?? '') : '',
+              role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
+              x: e.x,
+              z: e.z,
+              ...screen(e),
+            };
+          }),
+      };
+    },
   };
 }

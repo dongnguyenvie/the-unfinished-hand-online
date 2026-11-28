@@ -59,6 +59,11 @@ export interface ActiveQuest {
   counters: readonly number[];
 }
 
+/** How an NPC is marked: nothing, a quest to give, a quest waiting for them. */
+export const NPC_MARK = { none: 0, offer: 1, waiting: 2 } as const;
+/** Folk this close stand on one spot: a click or E reaches the one with a quest, the window lists the rest. */
+const STACKED = 0.8;
+
 /** A dialogue window: who is speaking, the server's node, and a quest held out for the player's yes. */
 export interface Talk {
   /** The NPC's content id. */
@@ -67,6 +72,8 @@ export interface Talk {
   slot: number;
   node: { dialogue: number; node: number; choices: number } | null;
   offer: number;
+  /** The others standing on the same spot. */
+  others: readonly { slot: number; npc: number }[];
 }
 
 /** A place or person the map, the minimap and the guide arrow point to. */
@@ -153,6 +160,11 @@ export class Quests {
   readonly level = signal(1);
   /** Where the guide points and what the maps mark; rebuilt when the quests move. */
   readonly marks = signal<readonly Mark[]>([]);
+  /** `NPC_MARK` per NPC content id, kept with the quests. */
+  readonly npcMarks = new Uint8Array(story.NPCS.length);
+  /** The folk in view, from the last `frame`. */
+  private npcs: readonly NpcSeen[] = [];
+  private npcCount = 0;
   /** The mark of the tracked quest the guide arrow follows. */
   goal: Mark | null = null;
   /** The marks again as a list the minimap reads every frame (rewritten in place). */
@@ -277,7 +289,8 @@ export class Quests {
     if (!row) return;
     const slot = npcWire === NONE16 ? -1 : npcWire;
     const npc = talk && talk.slot === slot && slot >= 0 ? talk.npc : this.npcOfDialogue(dialogue, row.speaker);
-    this.talk.value = { npc, slot, node: { dialogue, node: at, choices }, offer: talk?.offer ?? -1 };
+    const others = talk && talk.slot === slot ? talk.others : [];
+    this.talk.value = { npc, slot, node: { dialogue, node: at, choices }, offer: talk?.offer ?? -1, others };
   }
 
   private npcOfDialogue(dialogue: number, speaker: number): number {
@@ -318,7 +331,7 @@ export class Quests {
         const talk = this.talk.peek();
         if (!q) break;
         if (talk) this.talk.value = { ...talk, offer: quest };
-        else this.talk.value = { npc: q.giverNpc, slot: -1, node: null, offer: quest };
+        else this.talk.value = { npc: q.giverNpc, slot: -1, node: null, offer: quest, others: [] };
         break;
       }
       case CODE.title:
@@ -336,6 +349,23 @@ export class Quests {
 
   // ---- What the player does ------------------------------------------------------------------------
 
+  /** The folk standing on the spot of wire slot `slot`, the one with the most to say first. */
+  private spotOf(slot: number): NpcSeen[] {
+    const seen = this.npcs.slice(0, this.npcCount);
+    const at = seen.find((n) => n.slot === slot);
+    if (!at) return [];
+    return seen
+      .filter((n) => n.def >= 0 && Math.hypot(n.x - at.x, n.z - at.z) <= STACKED)
+      .sort((a, b) => (this.npcMarks[b.def] ?? 0) - (this.npcMarks[a.def] ?? 0) || Number(b === at) - Number(a === at));
+  }
+
+  /** A click on, or E beside, the figure in wire slot `slot`, `distance` away: talks to whoever there has a quest. */
+  talkAt(slot: number, npc: number, distance: number): void {
+    const first = this.spotOf(slot)[0];
+    if (first) this.talkTo(first.slot, first.def, distance);
+    else this.talkTo(slot, npc, distance);
+  }
+
   /** Talks to the NPC in wire slot `slot`, `distance` away. */
   talkTo(slot: number, npc: number, distance: number): void {
     const zone = this.zone;
@@ -349,10 +379,12 @@ export class Quests {
     const row = story.NPCS[npc];
     const role = content.NPC_ROLE[npc] ?? -1;
     // A counter with nothing to say and no quest of its own opens at once.
-    if (row && row.dialogue < 0 && this.questsAt(npc).length === 0 && SERVICE_ROLES.includes(role)) {
-      if (zone.openNpc(slot)) return;
-    }
-    this.talk.value = { npc, slot, node: null, offer: -1 };
+    const others = this.spotOf(slot).flatMap((n) => (n.slot === slot ? [] : [{ slot: n.slot, npc: n.def }]));
+    const quiet = row !== undefined && row.dialogue < 0 && this.questsAt(npc).length === 0;
+    if (quiet && others.length === 0 && SERVICE_ROLES.includes(role) && zone.openNpc(slot)) return;
+    const talk = this.talk.peek();
+    if (talk?.node && talk.slot !== slot) zone.send({ kind: 'closeDialogue' });
+    this.talk.value = { npc, slot, node: null, offer: -1, others };
   }
 
   /** The quests NPC `npc` can take or hand over outside its dialogue lines. */
@@ -429,7 +461,7 @@ export class Quests {
     }
     const n = this.nearNpc;
     if (this.promptKind === 2 && n) {
-      this.talkTo(n.slot, n.def, Math.hypot(n.x - hx, n.z - hz));
+      this.talkAt(n.slot, n.def, Math.hypot(n.x - hx, n.z - hz));
       return true;
     }
     return false;
@@ -600,6 +632,7 @@ export class Quests {
       if (m) marks.unshift(m);
     }
     this.uses = uses;
+    this.markFolk();
     this.goal = marks[0] ?? null;
     this.minimap.length = 0;
     for (const m of marks) this.minimap.push({ x: m.x, z: m.z });
@@ -607,6 +640,27 @@ export class Quests {
     this.prompt.value = null;
     this.marks.value = marks;
     this.hint.value = this.currentHint(list);
+  }
+
+  private markFolk(): void {
+    this.npcMarks.fill(NPC_MARK.none);
+    for (const id of this.open.peek()) {
+      const q = questAt(id);
+      if (q?.giver === 'npc' && q.giverNpc >= 0) this.npcMarks[q.giverNpc] = NPC_MARK.offer;
+    }
+    for (const a of this.active.peek()) {
+      const q = questAt(a.quest);
+      if (!q) continue;
+      if (a.ready) {
+        if (q.turnIn >= 0) this.npcMarks[q.turnIn] = NPC_MARK.waiting;
+        continue;
+      }
+      q.stages[a.stage]?.objectives.forEach((o, i) => {
+        if ((o.kind === 'talk' || o.kind === 'deliver') && ((a.done >> i) & 1) === 0) {
+          this.npcMarks[o.npc] = NPC_MARK.waiting;
+        }
+      });
+    }
   }
 
   private currentHint(active: readonly ActiveQuest[]): Hint | null {
@@ -627,6 +681,8 @@ export class Quests {
 
   /** What the hero is near: the prompt follows it, and a dialogue left behind closes. */
   frame(hx: number, hz: number, npcs: readonly NpcSeen[], count: number): void {
+    this.npcs = npcs;
+    this.npcCount = count;
     let use: Use | null = null;
     let useAt = -1;
     let best = Infinity;
@@ -641,12 +697,16 @@ export class Quests {
     }
     let npc: NpcSeen | null = null;
     let near = (TALK_RANGE - 0.25) * (TALK_RANGE - 0.25);
+    let weight = -1;
     for (let i = 0; i < count; i++) {
       const n = npcs[i] as NpcSeen;
       const d = (n.x - hx) * (n.x - hx) + (n.z - hz) * (n.z - hz);
-      if (n.def >= 0 && d <= near) {
+      const w = n.def >= 0 ? (this.npcMarks[n.def] ?? 0) : 0;
+      // The nearer one; on the same spot, the one with a quest.
+      if (n.def >= 0 && (d < near - 0.5 || (d <= near + 0.5 && w > weight && d <= (TALK_RANGE - 0.25) ** 2))) {
         near = d;
         npc = n;
+        weight = w;
       }
     }
     this.nearUse = use;

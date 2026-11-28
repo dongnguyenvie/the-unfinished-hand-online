@@ -549,6 +549,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.object.16': 'sợi dây',
   'quest.object.17': 'chiếc giường',
   'quest.object.18': 'ngôi mộ',
+  'quest.alsoHere': 'Cũng ở đây:',
   'quest.rewards': 'Phần thưởng',
   'quest.reward.xp': '{n} kinh nghiệm',
   'quest.reward.gold': '{n} vàng',

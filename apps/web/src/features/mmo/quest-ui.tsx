@@ -208,6 +208,22 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
               </Btn>
             ),
           )}
+          {talk.others.length > 0 && (
+            <div class="mmo-actions" data-testid="also-here">
+              <span class="dim">{t('quest.alsoHere')}</span>
+              {talk.others.map((o) => (
+                <Btn
+                  key={o.slot}
+                  class={`btn small ${q.npcMarks[o.npc] ? 'primary' : ''}`}
+                  data-act="also"
+                  data-npc={content.NPC_KEYS[o.npc] ?? ''}
+                  onClick={() => q.talkTo(o.slot, o.npc, 0)}
+                >
+                  {npcName(q.content, o.npc)}
+                </Btn>
+              ))}
+            </div>
+          )}
           <div class="mmo-actions">
             {talk.slot >= 0 && SERVICE_ROLES.includes(role) && (
               <Btn class="btn" data-act="counter" onClick={() => q.openCounter()}>

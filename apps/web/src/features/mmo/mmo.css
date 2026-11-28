@@ -535,6 +535,10 @@ body:not(.touch) #panels > .panel.p-dialogue {
   text-align: center;
   text-decoration: none;
 }
+/* The sheet's attributes carry their "+" (the reference spends them elsewhere). */
+.p-character .attrs .attr {
+  grid-template-columns: 1fr auto 34px;
+}
 .skilltree .tabs {
   gap: 4px;
 }

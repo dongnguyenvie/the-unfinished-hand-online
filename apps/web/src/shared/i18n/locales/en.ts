@@ -549,6 +549,7 @@ export const en = {
   'quest.object.16': 'rope',
   'quest.object.17': 'bed',
   'quest.object.18': 'grave',
+  'quest.alsoHere': 'Also here:',
   'quest.rewards': 'Rewards',
   'quest.reward.xp': '{n} xp',
   'quest.reward.gold': '{n} gold',
