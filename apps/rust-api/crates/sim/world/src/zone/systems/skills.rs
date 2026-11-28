@@ -390,6 +390,14 @@ impl ZoneWorld {
             .map_or(0, |s| s.potions)
     }
 
+    /// The tonic tier of avatar `slot` (0 = the starter tonic).
+    pub fn potion_tier(&self, slot: u16) -> u8 {
+        self.skills
+            .avatars
+            .get(slot as usize)
+            .map_or(0, |s| s.potion_tier)
+    }
+
     /// Sets the carried tonics and the tonic tier (a loaded save, a vendor).
     pub fn set_potions(&mut self, slot: u16, potions: u16, tier: u8) {
         if let Some(s) = self.skills.avatars.get_mut(slot as usize) {

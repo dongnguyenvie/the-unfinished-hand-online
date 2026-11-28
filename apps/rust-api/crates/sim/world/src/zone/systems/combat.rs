@@ -14,8 +14,8 @@ use crate::rpg::build::{
 use crate::rpg::damage::{AttackerView, DefenderView, HitSpec, resolve_hit};
 use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, LEVEL_CAP, xp_factor, xp_to_next};
-use crate::zone::state::{AiState, MonsterRef, NONE};
-use crate::zone::systems::{avatar_fair, skills, specials, status};
+use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
+use crate::zone::systems::{avatar_fair, loot, skills, specials, stakes, status, vendors};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
 
@@ -61,9 +61,12 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     }
     let sheet = &w.avatars.sheet[a];
     let tree = &w.trees[sheet.class_id.index().min(w.trees.len() - 1)];
+    let gear = vendors::effective_gear(w, a);
     let input = BuildInput {
         statuses: w.avatars.statuses[a].as_slice(),
         when,
+        // A broken item (0 durability, §13.5) gives no stats until repaired.
+        equipment: &gear,
         ..sheet.build_input()
     };
     let build = compile_build_with_tree(w.db, tree, &input);
@@ -726,6 +729,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         }
     }
     grant_kill(w, m);
+    loot::drop_from(w, m);
     if let Some(s) = killer {
         let a = s as usize;
         let d = w.avatars.build[a].derived;
@@ -741,34 +745,36 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
     }
 }
 
+/// Whether avatar `b` shares the kill of a monster with threat table `threat` at `pos`: alive,
+/// and credited or within [`PARTY_RANGE`] in the party of a credited avatar. Xp and loot (M9)
+/// both follow it.
+pub(crate) fn earns_kill(w: &ZoneWorld, threat: &Threat, pos: (f32, f32), b: usize) -> bool {
+    if !w.avatars.used[b] || w.avatars.life[b].dead {
+        return false;
+    }
+    if threat.has_credit(b as u16) {
+        return true;
+    }
+    let party = w.avatars.party[b];
+    if party == 0 {
+        return false;
+    }
+    let mv = &w.avatars.mv[b];
+    if len2(mv.x - pos.0, mv.z - pos.1) > PARTY_RANGE * PARTY_RANGE {
+        return false;
+    }
+    (0..w.avatars.used.len())
+        .any(|c| w.avatars.used[c] && w.avatars.party[c] == party && threat.has_credit(c as u16))
+}
+
 /// Kill credit and party xp (§8.4): every avatar that damaged the monster gets the kill; party
 /// members within [`PARTY_RANGE`] of the kill share its xp as `xp·(1 + 0.1·min(4, n − 1))/n`.
 fn grant_kill(w: &mut ZoneWorld, m: usize) {
     let threat = w.monsters.threat[m];
     let info = w.monsters.info[m];
     let pos = w.monsters.pos[m];
-    let r2 = PARTY_RANGE * PARTY_RANGE;
     let n = w.avatars.used.len();
-    let eligible = |w: &ZoneWorld, b: usize| -> bool {
-        if !w.avatars.used[b] || w.avatars.life[b].dead {
-            return false;
-        }
-        let s = b as u16;
-        if threat.has_credit(s) {
-            return true;
-        }
-        let party = w.avatars.party[b];
-        if party == 0 {
-            return false;
-        }
-        let mv = &w.avatars.mv[b];
-        if len2(mv.x - pos.x, mv.z - pos.z) > r2 {
-            return false;
-        }
-        (0..w.avatars.used.len()).any(|c| {
-            w.avatars.used[c] && w.avatars.party[c] == party && threat.has_credit(c as u16)
-        })
-    };
+    let eligible = |w: &ZoneWorld, b: usize| earns_kill(w, &threat, (pos.x, pos.z), b);
     for b in 0..n {
         if !eligible(w, b) {
             continue;
@@ -863,6 +869,8 @@ pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16) {
     let mv = w.avatars.mv[a];
     w.events
         .push(ZoneEvent::new(ZoneEventKind::AvatarDied, a as u16, src).at(mv.x, mv.z));
+    vendors::wear_death(w, a);
+    stakes::fall(w, a);
     forget_avatar(w, a as u16);
 }
 
