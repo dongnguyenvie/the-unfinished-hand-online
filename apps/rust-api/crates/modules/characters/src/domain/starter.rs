@@ -112,6 +112,7 @@ pub fn starter_state(c: &StarterClass) -> CharacterStateDto {
         rest: RestDto::default(),
         bar,
         materials: BTreeMap::new(),
+        gems: BTreeMap::new(),
         potions: START_POTIONS,
         potion_tier: 0,
         journey: JourneyDto {
@@ -161,6 +162,8 @@ pub fn starter_items(c: &StarterClass, uids: &[u64]) -> Vec<ItemDto> {
             source: ItemSource::Starter,
             power_roll: None,
             rare_name: None,
+            reroll_slot: None,
+            reroll_count: 0,
         })
         .collect()
 }

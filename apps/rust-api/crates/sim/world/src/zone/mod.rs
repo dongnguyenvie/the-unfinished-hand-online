@@ -11,6 +11,9 @@ pub use state::{AiState, HazardKind, MonsterRef, NONE};
 /// (`docs/specs/mmo.md` §9: part of the zone fingerprint).
 pub const ZONE_RULES_VERSION: u32 = 1;
 pub use systems::behaviors::{Area, Blast, DashMove, Shot, Trap, step_dash};
+pub use systems::crafting::{
+    CodexBitset, CraftLedgerEntry, CraftOp, CraftProgress, FlagBitset, MAX_CRAFT_LEDGER,
+};
 pub use systems::movement::{AvatarMove, InputFrame, step_avatar};
 pub use systems::progression::{Loadout, ProgressOp, ProgressState};
 pub use systems::skills::{

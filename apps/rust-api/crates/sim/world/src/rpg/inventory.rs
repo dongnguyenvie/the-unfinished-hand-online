@@ -6,7 +6,7 @@ use core::cmp::Ordering;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::BaseSlot;
-use rb_sim_content::ids::{ClassId, MaterialId};
+use rb_sim_content::ids::{ClassId, GemId, MaterialId};
 
 use crate::rpg::items::{EquipError, ItemInstance, can_equip, item_power, rarity_rank};
 
@@ -24,6 +24,9 @@ pub const STASH_TABS: usize = 3;
 
 /// Maximum distinct material ids (`mmo.md` §8.2: `materials [_; 64]`).
 pub const MATERIAL_CAP: usize = 64;
+
+/// Maximum distinct gem ids (`5 kinds × 5 grades = 25`, padded to 64).
+pub const GEM_CAP: usize = 64;
 
 /// Every equipment slot (`EQUIP_SLOTS` in `types.ts`).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -114,12 +117,13 @@ impl Equipment {
     }
 }
 
-/// Fixed-size character inventory (bag + worn equipment + crafting materials).
+/// Fixed-size character inventory (bag + worn equipment + crafting materials + gems).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Inventory {
     pub bag: [Option<ItemInstance>; BAG_SIZE],
     pub equipment: Equipment,
     pub materials: [u32; MATERIAL_CAP],
+    pub gems: [u32; GEM_CAP],
 }
 
 impl Default for Inventory {
@@ -135,6 +139,7 @@ impl Inventory {
             bag: [None; BAG_SIZE],
             equipment: Equipment::new(),
             materials: [0; MATERIAL_CAP],
+            gems: [0; GEM_CAP],
         }
     }
 }
@@ -400,6 +405,33 @@ pub fn add_material(materials: &mut [u32; MATERIAL_CAP], id: MaterialId, n: u32)
 #[inline]
 pub fn spend_material(materials: &mut [u32; MATERIAL_CAP], id: MaterialId, n: u32) -> bool {
     let Some(slot) = materials.get_mut(id.index()) else {
+        return false;
+    };
+    if *slot < n {
+        return false;
+    }
+    *slot -= n;
+    true
+}
+
+/// Current count of `id` in `gems`.
+#[inline]
+pub fn gem_count(gems: &[u32; GEM_CAP], id: GemId) -> u32 {
+    gems.get(id.index()).copied().unwrap_or(0)
+}
+
+/// Adds `n` units of `id` to `gems`.
+#[inline]
+pub fn add_gem(gems: &mut [u32; GEM_CAP], id: GemId, n: u32) {
+    if let Some(slot) = gems.get_mut(id.index()) {
+        *slot = slot.saturating_add(n);
+    }
+}
+
+/// Spends `n` units of `id` from `gems`, returning `false` if insufficient.
+#[inline]
+pub fn spend_gem(gems: &mut [u32; GEM_CAP], id: GemId, n: u32) -> bool {
+    let Some(slot) = gems.get_mut(id.index()) else {
         return false;
     };
     if *slot < n {

@@ -40,18 +40,18 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - Stage ids (inside a quest) and node ids (inside a dialogue) are local to their row.
 - No prose goes in the tables. Each row's names come from derived keys `<kind>.<id>.<field>`, which must exist:
 
-  | Table                                                                                                                    | Keys                                                                 |
-  | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-  | `class`                                                                                                                  | `name`, `tagline`, `about`, `resource`                               |
-  | `skill`                                                                                                                  | `name`, `desc`, `enhance`, `upgrade.0.name` / `.desc`, `upgrade.1.*` |
-  | `passive`, `key_passive`, `status`, `boon`, `aspect`, `material`, `elite_affix`                                          | `name`, `desc`                                                       |
-  | `stat`, `item_base`, `monster`, `tag`, `look`, `site_kind`, `zone`, `area`, `npc`, `chapter`, `title`, `event`, `puzzle` | `name`                                                               |
-  | `affix`                                                                                                                  | `text`, `adj`                                                        |
-  | `unique`                                                                                                                 | `name`, `flavor`, `power`                                            |
-  | `house`                                                                                                                  | `name`, `motto`                                                      |
-  | `mastery_board`, `mastery_node`                                                                                          | `name`                                                               |
-  | `quest`                                                                                                                  | `title`, `summary`                                                   |
-  | `bounty`                                                                                                                 | `title`, `track` (slots `{n}`, `{name}`, `{place}`)                  |
+  | Table                                                                                                                              | Keys                                                                 |
+  | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+  | `class`                                                                                                                            | `name`, `tagline`, `about`, `resource`                               |
+  | `skill`                                                                                                                            | `name`, `desc`, `enhance`, `upgrade.0.name` / `.desc`, `upgrade.1.*` |
+  | `passive`, `key_passive`, `status`, `boon`, `aspect`, `material`, `gem`, `elite_affix`                                             | `name`, `desc`                                                       |
+  | `stat`, `item_base`, `recipe`, `monster`, `tag`, `look`, `site_kind`, `zone`, `area`, `npc`, `chapter`, `title`, `event`, `puzzle` | `name`                                                               |
+  | `affix`                                                                                                                            | `text`, `adj`                                                        |
+  | `unique`                                                                                                                           | `name`, `flavor`, `power`                                            |
+  | `house`                                                                                                                            | `name`, `motto`                                                      |
+  | `mastery_board`, `mastery_node`                                                                                                    | `name`                                                               |
+  | `quest`                                                                                                                            | `title`, `summary`                                                   |
+  | `bounty`                                                                                                                           | `title`, `track` (slots `{n}`, `{name}`, `{place}`)                  |
 
   Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names).
   Dialogue names its text keys explicitly (`dlg.<npc>.<line>`). A `TextId` is the key's index in the sorted bundle.

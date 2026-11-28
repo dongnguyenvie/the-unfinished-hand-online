@@ -1,0 +1,106 @@
+[
+  {
+    "id": "apprentice_sword",
+    "base": "sword",
+    "rarity": "magic",
+    "ilvl": [4, 8],
+    "gold": 40,
+    "materials": [{ "material": "scrap", "count": 4 }]
+  },
+  {
+    "id": "apprentice_jerkin",
+    "base": "jerkin",
+    "rarity": "magic",
+    "ilvl": [4, 8],
+    "gold": 40,
+    "materials": [{ "material": "scrap", "count": 4 }]
+  },
+  {
+    "id": "apprentice_hood",
+    "base": "hood",
+    "rarity": "magic",
+    "ilvl": [4, 8],
+    "gold": 35,
+    "materials": [{ "material": "scrap", "count": 3 }]
+  },
+  {
+    "id": "apprentice_ring",
+    "base": "ring",
+    "rarity": "magic",
+    "ilvl": [5, 10],
+    "gold": 60,
+    "materials": [
+      { "material": "scrap", "count": 4 },
+      { "material": "thread", "count": 1 }
+    ]
+  },
+  {
+    "id": "journeyman_sword",
+    "base": "sword",
+    "rarity": "rare",
+    "ilvl": [12, 18],
+    "gold": 180,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "journeyman_plating",
+    "base": "plating",
+    "rarity": "rare",
+    "ilvl": [12, 18],
+    "gold": 180,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "sepia_amulet",
+    "base": "amulet",
+    "rarity": "legendary",
+    "ilvl": [20, 28],
+    "gold": 800,
+    "materials": [
+      { "material": "thread", "count": 8 },
+      { "material": "inkstone", "count": 2 }
+    ],
+    "chapter": "first_term",
+    "house": "sepia",
+    "min_rep": 100,
+    "uses_aspect": true
+  },
+  {
+    "id": "graphite_greatsword",
+    "base": "greatsword",
+    "rarity": "legendary",
+    "ilvl": [20, 28],
+    "gold": 900,
+    "materials": [
+      { "material": "thread", "count": 10 },
+      { "material": "inkstone", "count": 2 }
+    ],
+    "chapter": "first_term",
+    "house": "graphite",
+    "min_rep": 100,
+    "uses_aspect": true
+  },
+  {
+    "id": "chalk_focus",
+    "base": "focus",
+    "rarity": "legendary",
+    "ilvl": [20, 28],
+    "gold": 850,
+    "materials": [
+      { "material": "thread", "count": 9 },
+      { "material": "inkstone", "count": 2 }
+    ],
+    "chapter": "first_term",
+    "house": "chalk",
+    "min_rep": 100,
+    "uses_aspect": true
+  }
+]

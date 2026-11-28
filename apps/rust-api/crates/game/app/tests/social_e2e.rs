@@ -394,6 +394,7 @@ fn character(id: &str, user: &str, name: &str, epoch: u64) -> CharacterDto {
             rest: Default::default(),
             bar: vec![None; BAR_SIZE],
             materials: BTreeMap::new(),
+            gems: BTreeMap::new(),
             potions: 3,
             potion_tier: 1,
             journey: JourneyDto::default(),

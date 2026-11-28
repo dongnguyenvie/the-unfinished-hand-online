@@ -17,18 +17,20 @@ use rb_game_ticket::mmo::{
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{
-    AffixId, AspectId, BoonId, ClassId, ItemBaseId, MasteryNodeId, MaterialId, SkillId, UniqueId,
+    AffixId, AspectId, BoonId, ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, SkillId,
+    UniqueId,
 };
 use rb_sim_netcode::zone::NAME_MAX;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, Inventory};
 use rb_sim_world::rpg::items::{
-    ItemInstance, ItemOrigin, ItemQuality, MAX_DURABILITY, ROLL_HALF, RolledAffix, RolledAspect,
-    rarity_rank,
+    ItemInstance, ItemOrigin, ItemQuality, MAX_DURABILITY, MAX_SOCKETS, MAX_UPGRADE, ROLL_HALF,
+    RolledAffix, RolledAspect, rarity_rank,
 };
 use rb_sim_world::rpg::mastery::MasteryAlloc;
 use rb_sim_world::rpg::stats::{Attributes, LEVEL_CAP};
 use rb_sim_world::rpg::tree::{BAR_SIZE, NodeSource, Tree, TreeAllocation, build_tree};
+use rb_sim_world::zone::systems::crafting::{CodexBitset, CraftOp, CraftProgress, FlagBitset};
 use rb_sim_world::zone::systems::discover::{BITS, BoonState, Journey};
 use rb_sim_world::zone::systems::progression::{self, LOADOUTS, Loadout};
 use rb_sim_world::zone::systems::vendors::{BUY_BACK, Goods};
@@ -122,6 +124,17 @@ pub(crate) fn item_of(d: &ItemDto, db: &ContentDb) -> Option<ItemInstance> {
         .map(|i| ClassId(i as u16));
     it.bound = d.bound;
     it.origin = origin_of(d.source);
+    it.upgrade = d.upgrade.min(MAX_UPGRADE);
+    let sc = d.sockets.len().min(MAX_SOCKETS);
+    it.socket_count = sc as u8;
+    for (i, s) in d.sockets.iter().take(sc).enumerate() {
+        it.sockets[i] = s
+            .as_deref()
+            .and_then(|k| db.gems.find(k))
+            .map(|id| GemId(id as u16));
+    }
+    it.reroll_slot = d.reroll_slot;
+    it.reroll_count = d.reroll_count;
     it.durability = if d.durability_max == 0 {
         MAX_DURABILITY
     } else {
@@ -190,14 +203,18 @@ pub(crate) fn item_dto(
         class: it
             .class_id
             .and_then(|c| db.classes.get(c.index()).map(|d| d.key.clone())),
-        sockets: prior.map(|p| p.sockets.clone()).unwrap_or_default(),
-        upgrade: prior.map_or(0, |p| p.upgrade),
+        sockets: (0..usize::from(it.socket_count).min(MAX_SOCKETS))
+            .map(|i| it.sockets[i].and_then(|g| db.gems.get(g.index()).map(|d| d.key.clone())))
+            .collect(),
+        upgrade: it.upgrade,
         durability: durability.min(max),
         durability_max: max,
         bound: it.bound,
         source: prior.map_or(source, |p| p.source),
         power_roll: (it.power_roll != ROLL_HALF).then_some(it.power_roll),
         rare_name: it.rare_name,
+        reroll_slot: it.reroll_slot,
+        reroll_count: it.reroll_count,
     })
 }
 
@@ -225,6 +242,13 @@ fn inventory_of(c: &CharacterDto, db: &ContentDb) -> Inventory {
             && let Some(m) = inv.materials.get_mut(i)
         {
             *m = n;
+        }
+    }
+    for (key, &n) in &c.state.gems {
+        if let Some(i) = db.gems.find(key)
+            && let Some(g) = inv.gems.get_mut(i)
+        {
+            *g = n;
         }
     }
     inv
@@ -458,6 +482,26 @@ pub(crate) fn record_of(
             n: s.n,
         })
     });
+    let mut codex = CodexBitset::new();
+    for k in &st.journey.codex {
+        if let Some(i) = db.aspects.find(k) {
+            codex.set(AspectId(i as u16));
+        }
+    }
+    let mut flags = FlagBitset::new();
+    for (byte_i, &b) in st.flags.iter().enumerate() {
+        for bit in 0..8 {
+            if (b & (1 << bit)) != 0 {
+                flags.set(byte_i * 8 + bit);
+            }
+        }
+    }
+    let craft = CraftProgress {
+        codex,
+        flags,
+        house: st.faction,
+        house_rep: 0,
+    };
     Ok(AvatarRecord {
         character_id: id,
         user_id: parse_id(&c.user_id)?,
@@ -482,6 +526,9 @@ pub(crate) fn record_of(
         name,
         name_len,
         look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 16,
+        craft,
+        craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
+        craft_ledger_len: 0,
     })
 }
 
@@ -619,6 +666,15 @@ pub(crate) fn save_of(
             }
         }
     }
+    for (i, &n) in inv.gems.iter().enumerate() {
+        if let Some(g) = db.gems.get(GemId(i as u16).index()) {
+            if n > 0 {
+                state.gems.insert(g.key.clone(), n);
+            } else {
+                state.gems.remove(&g.key);
+            }
+        }
+    }
 
     // Items: the sim's bag and gear. A loaded row whose base the content no longer has never
     // reached the sim: it is kept in its slot unless the sim put something there.
@@ -716,8 +772,24 @@ pub(crate) fn save_of(
         n: s.n,
         zone: zone_key.unwrap_or_default().to_owned(),
     });
+    state.journey.codex = (0..db.aspects.len())
+        .filter(|&i| rec.craft.codex.has(AspectId(i as u16)))
+        .filter_map(|i| db.aspects.get(i).map(|a| a.key.clone()))
+        .collect();
 
     let mut ledger = Vec::new();
+    for e in rec
+        .craft_ledger
+        .iter()
+        .take(usize::from(rec.craft_ledger_len))
+    {
+        ledger.push(LedgerEntryDto {
+            kind: LedgerKind::Craft,
+            amount: -i64::from(e.gold_spent),
+            item_uid: (e.item_uid != 0).then_some(e.item_uid),
+            reference: Some(CraftOp::ledger_ref(e.op).to_owned()),
+        });
+    }
     if let Some(tr) = t.trade {
         let other = id_string(&tr.partner);
         let entry = |amount: i64, item_uid: Option<u64>| LedgerEntryDto {
@@ -816,6 +888,7 @@ mod tests {
                 rest: RestDto::default(),
                 bar: vec![None; BAR_SIZE],
                 materials: BTreeMap::new(),
+                gems: BTreeMap::new(),
                 potions: 0,
                 potion_tier: 0,
                 journey: JourneyDto::default(),
@@ -953,6 +1026,8 @@ mod item_tests {
             source: ItemSource::Drop,
             power_roll: None,
             rare_name: None,
+            reroll_slot: None,
+            reroll_count: 0,
         }
     }
 
@@ -994,7 +1069,7 @@ mod item_tests {
         let mut worn = row(14, Place::Equip, 1, 3);
         worn.durability = 37;
         worn.durability_max = 80;
-        worn.sockets = vec![Some("ruby".into()), None];
+        worn.sockets = vec![Some("vermilion_grain".into()), None];
         worn.upgrade = 4;
         worn.set_id = Some("set_a".into());
         worn.class = Some(db.classes.get(0).unwrap().key.clone());
@@ -1053,6 +1128,7 @@ mod item_tests {
                 rest: RestDto::default(),
                 bar: vec![None; BAR_SIZE],
                 materials,
+                gems: BTreeMap::new(),
                 potions: 3,
                 potion_tier: 1,
                 journey: JourneyDto {

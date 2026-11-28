@@ -58,5 +58,30 @@
     "id": "inkstone",
     "value": 20,
     "color": [74, 77, 94]
+  },
+  {
+    "id": "soot",
+    "value": 5,
+    "color": [54, 52, 58]
+  },
+  {
+    "id": "oak_gall",
+    "value": 15,
+    "color": [112, 84, 52]
+  },
+  {
+    "id": "lampblack",
+    "value": 40,
+    "color": [26, 25, 30]
+  },
+  {
+    "id": "fixative",
+    "value": 150,
+    "color": [232, 224, 198]
+  },
+  {
+    "id": "burin_point",
+    "value": 120,
+    "color": [186, 192, 204]
   }
 ]
