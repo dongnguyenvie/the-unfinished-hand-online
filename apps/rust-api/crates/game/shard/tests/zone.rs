@@ -88,6 +88,9 @@ fn record() -> Box<AvatarRecord> {
         potion_tier: 0,
         gold: 0,
         stock_key: 0,
+        name: [0; rb_sim_netcode::zone::NAME_MAX],
+        name_len: 0,
+        look: 0,
     })
 }
 

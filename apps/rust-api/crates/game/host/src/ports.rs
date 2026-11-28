@@ -148,6 +148,8 @@ pub struct ZoneProviders {
     pub uids: Arc<dyn UidBlocks>,
     /// Loaded once at start (`GAME_CONTENT_PATH`, §6.3).
     pub content: &'static ContentDb,
+    /// `Content::hash` of the same bundle: zone clients must run it (`zone_fingerprint`).
+    pub content_hash: u64,
 }
 
 #[derive(Clone)]

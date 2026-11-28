@@ -69,6 +69,7 @@ async fn zones(
         }),
         uids: Arc::new(CacheUidBlocks(cache)),
         content: &content.db,
+        content_hash: content.hash,
     })
 }
 

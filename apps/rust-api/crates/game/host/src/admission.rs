@@ -9,6 +9,7 @@ use std::time::Instant;
 use rb_game_net::{Admission, Admitted, CloseReason, INPUT_RING, OUTBOX_DEPTH};
 use rb_game_room::JoinRequest;
 use rb_game_shard::ShardCtl;
+use rb_sim_netcode::zone::{ZONE_PROTO_VERSION, zone_fingerprint};
 use rb_sim_netcode::{
     Hello, MatchId, NET_PROTO_VERSION, Reject, RejectCode, SessionId, decode_control,
     net_fingerprint,
@@ -126,10 +127,17 @@ impl HostAdmission {
         let h = &self.host;
         let started = Instant::now();
         let hello = decode_control::<Hello<'_>>(hello).map_err(|_| RejectCode::ProtoMismatch)?;
-        if hello.proto != NET_PROTO_VERSION {
+        // A zone client speaks the zone protocol (mmo.md §9.1); its fingerprint covers the
+        // content bundle, so a node with other content refuses it here.
+        let zone_proto = hello.proto == ZONE_PROTO_VERSION;
+        if zone_proto {
+            let hash = h.providers.zones.as_ref().map(|z| z.content_hash);
+            if hash.map(zone_fingerprint) != Some(hello.fingerprint) {
+                return Err(RejectCode::FingerprintMismatch);
+            }
+        } else if hello.proto != NET_PROTO_VERSION {
             return Err(RejectCode::ProtoMismatch);
-        }
-        if hello.fingerprint != net_fingerprint() {
+        } else if hello.fingerprint != net_fingerprint() {
             return Err(RejectCode::FingerprintMismatch);
         }
         let claims = h
@@ -140,8 +148,10 @@ impl HostAdmission {
         if h.draining.get() && !h.router.is_live(id) {
             return Err(RejectCode::Draining);
         }
-        if let Some(zone) = claims.zone {
-            return self.admit_zone(id, claims.user_id, zone, started).await;
+        match (claims.zone, zone_proto) {
+            (Some(zone), true) => return self.admit_zone(id, claims.user_id, zone, started).await,
+            (Some(_), false) | (None, true) => return Err(RejectCode::ProtoMismatch),
+            (None, false) => {}
         }
         let routing = Instant::now();
         let route = self.route(id).await?;

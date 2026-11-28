@@ -1,9 +1,10 @@
 //! `ZoneRoom` (`docs/specs/mmo.md` §6.2): one zone instance on a `ZoneWorld`. Same rules as
 //! [`crate::Room`]: synchronous, clockless, alloc-free after `new`, built and freed on the side
-//! runtime. Phase P9 runs the world, the sessions, the saves and the lifecycle; the zone wire
-//! protocol (interest, `ZEntity` records) is phase P10 (`publish` sends nothing yet).
+//! runtime. It runs the world, the sessions, the saves and the lifecycle (P9) and the zone wire
+//! protocol: tick inputs, actions, interest and `ZEntity` records (P10).
 
 mod config;
+mod net;
 mod record;
 mod room;
 

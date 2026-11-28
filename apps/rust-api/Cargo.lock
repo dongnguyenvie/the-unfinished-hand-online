@@ -4312,7 +4312,10 @@ dependencies = [
  "criterion",
  "postcard",
  "proptest",
+ "rb_sim_content",
  "rb_sim_contract",
+ "rb_sim_math",
+ "rb_sim_rng",
  "rb_sim_world",
  "serde",
 ]

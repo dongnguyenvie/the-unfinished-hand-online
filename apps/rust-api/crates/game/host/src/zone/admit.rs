@@ -56,9 +56,10 @@ impl HostAdmission {
         };
         let clock = h.clock;
         let content = z.content;
+        let content_hash = z.content_hash;
         let built = h
             .side
-            .spawn_blocking(move || build_zone(b, content, clock))
+            .spawn_blocking(move || build_zone(b, content, content_hash, clock))
             .await
             .map_err(|_| RejectCode::Internal)?;
         let (room, timeline) = built.map_err(|e| {

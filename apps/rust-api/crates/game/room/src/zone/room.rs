@@ -1,19 +1,30 @@
-//! `ZoneRoom`: lifecycle, join/leave, `step`, saves (§6.2, §4.4). Alloc-free after `new`.
+//! `ZoneRoom`: lifecycle, join/leave, `step`, saves (§6.2, §4.4) and the zone wire protocol
+//! (§9, §10; per-slot wire state in [`super::net`]). Alloc-free after `new`.
 
 use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
-use rb_sim_netcode::{Inbound, KickReason, MatchId, SessionId, TickTimeline};
-use rb_sim_world::zone::systems::vendors::Goods;
-use rb_sim_world::zone::{
-    InputFrame, ZoneCommand, ZoneCommandKind, ZoneError, ZoneEventKind, ZoneWorld,
+use rb_sim_netcode::zone::{
+    ActionCode, ENTITY_INFO_MAX, OWNER_STATE_MAX, OwnerState, TerrainKey, ZONE_DELTA_MAX,
+    ZONE_EVENTS_MAX, ZONE_PROTO_VERSION, ZoneEncoder, ZoneFrame, ZoneSyncConfig, ZoneWelcome,
+    action_command, avatar_wire, zone_input,
 };
+use rb_sim_netcode::{
+    DeltaHeader, Inbound, KickReason, MatchId, MsgTag, NO_OWN_ID, SessionId, TickTimeline,
+    encode_control, sanitize,
+};
+use rb_sim_world::zone::systems::vendors::Goods;
+use rb_sim_world::zone::{ZoneCommand, ZoneCommandKind, ZoneError, ZoneEventKind, ZoneWorld};
 
 use crate::arena::FrameArena;
 use crate::config::ModeSpec;
 use crate::player::{Link, SessionParts};
+use crate::relay_mode::Sent;
 use crate::room::{Fifo, PublishReport, StepReport};
 use crate::zone::config::{ZoneRoomConfig, ZoneStateRecord};
+use crate::zone::net::{
+    ACTIONS_PER_TICK, EARLY_MAX, KICK_AFTER_DROP_TICKS, SLOT_BYTES, SlotNet, or_empty, send,
+};
 use crate::zone::record::{
     AvatarRecord, EntryPoint, Retired, SaveReason, SaveTicket, SocialCtl, ZoneEffect, ZoneJoin,
     ZoneJoinError, is_zone,
@@ -23,9 +34,8 @@ use crate::zone::record::{
 const DRAIN_MAX: usize = 64;
 /// Effects kept until the shard forwards them: a drain of a full channel queues two per avatar.
 const EFFECTS: usize = 512;
-/// The arena only holds `Kick` frames in P9.
-const ARENA_BYTES: usize = 1024;
-const STICK_MAX: f32 = 32767.0;
+/// `Kick` frames outside a publish.
+const KICK_BYTES: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoneStatus {
@@ -95,6 +105,13 @@ pub struct ZoneRoom {
     effects: Fifo<ZoneEffect, EFFECTS>,
     retired: Vec<Option<Retired>>,
     arena: FrameArena,
+    /// Per room slot: inputs, lead, what the client holds and is owed.
+    nets: Vec<SlotNet>,
+    /// The quantized world of this tick, shared by every client's encode.
+    frame: ZoneFrame,
+    encoder: ZoneEncoder,
+    content_hash: u64,
+    terrain_key: TerrainKey,
     status: ZoneStatus,
     empty_since: Option<u32>,
     unix_ms: u64,
@@ -121,6 +138,23 @@ impl ZoneRoom {
         // Item uids of this room (§8.6); a block is < 2^24 (`UID_BLOCK_MAX`).
         world.set_uid_block(u32::try_from(cfg.uid_block).unwrap_or(u32::MAX));
         let avatars = usize::from(zone.max_avatars);
+        let terrain = world.terrain();
+        let (w, d) = terrain.collision().dimensions();
+        let sync = ZoneSyncConfig {
+            zone_size: w.max(d) as f32,
+            view_radius_cells: cfg.mode.view_radius_cells.max(1),
+            byte_budget: cfg.mode.byte_budget.clamp(64, ZONE_DELTA_MAX as u32),
+            // 1 s.
+            hysteresis_ticks: zone.tick_hz.max(1),
+            ..ZoneSyncConfig::default()
+        };
+        let terrain_key = match terrain.theme() {
+            Some(theme) => TerrainKey::Dungeon { theme: theme as u8 },
+            None => {
+                let (zx, zz) = terrain.zone_coords();
+                TerrainKey::Overworld { zx, zz }
+            }
+        };
         Ok(ZoneRoom {
             instance_id: cfg.instance_id,
             mode: cfg.mode,
@@ -134,10 +168,15 @@ impl ZoneRoom {
             timeline,
             slots: (0..slots).map(|_| Slot::free()).collect(),
             by_avatar: vec![u16::MAX; avatars],
-            cmds: Vec::with_capacity(slots),
+            cmds: Vec::with_capacity(slots * (1 + usize::from(ACTIONS_PER_TICK))),
             effects: Fifo::new(ZoneEffect::Closed),
             retired: (0..2 * slots + 8).map(|_| None).collect(),
-            arena: FrameArena::new(ARENA_BYTES),
+            arena: FrameArena::new(KICK_BYTES + slots * SLOT_BYTES),
+            nets: (0..slots).map(|_| SlotNet::new(&sync)).collect(),
+            frame: ZoneFrame::new(),
+            encoder: ZoneEncoder::new(sync),
+            content_hash: cfg.content_hash,
+            terrain_key,
             status: ZoneStatus::Running,
             empty_since: Some(0),
             unix_ms: 0,
@@ -280,6 +319,12 @@ impl ZoneRoom {
         if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
             *b = i as u16;
         }
+        // A new avatar in the world slot: clients drop what they held of the last one.
+        self.frame.bump_avatar(avatar);
+        if let Some(rec) = self.slots[i].record.as_deref() {
+            self.frame.set_avatar_ident(avatar, rec.name(), rec.look);
+        }
+        self.nets[i].restart();
         self.empty_since = None;
         self.effects.push(ZoneEffect::Entered {
             character_id: cid,
@@ -310,6 +355,7 @@ impl ZoneRoom {
             outbox,
         });
         s.link = Link::Connected;
+        self.nets[i].restart();
     }
 
     /// A newer lease of the same character: the avatar leaves without a save.
@@ -392,7 +438,7 @@ impl ZoneRoom {
         self.unix_ms = unix_ms;
         let t = self.tick().wrapping_add(1);
 
-        // 1. Inputs: the newest stick of each session (the zone wire protocol is phase P10).
+        // 1. Inputs: the frame of tick `t` of each session, and its actions.
         self.cmds.clear();
         for i in 0..self.slots.len() {
             self.drain(i, t, &mut rep);
@@ -460,56 +506,91 @@ impl ZoneRoom {
         rep
     }
 
+    /// Takes the session's inputs into the slot's tick ring and its actions into commands, then
+    /// applies the frame of tick `t` (the last one again when it is missing; FIRE held = stand,
+    /// as the client predicts it).
     fn drain(&mut self, i: usize, t: u32, rep: &mut StepReport) {
         let mut popped = 0;
-        let mut newest = None;
         let mut gone = false;
-        {
-            let s = &mut self.slots[i];
-            if s.state != SlotState::Live {
-                return;
+        let s = &mut self.slots[i];
+        if s.state != SlotState::Live {
+            return;
+        }
+        let Some(parts) = s.session.as_mut() else {
+            return;
+        };
+        let avatar = s.avatar;
+        let net = &mut self.nets[i];
+        net.actions = 0;
+        loop {
+            if popped == DRAIN_MAX {
+                rep.overflow = rep.overflow.saturating_add(1);
+                break;
             }
-            let Some(parts) = s.session.as_mut() else {
-                return;
+            let Ok(m) = parts.input.pop() else {
+                gone = parts.input.is_abandoned();
+                break;
             };
-            loop {
-                if popped == DRAIN_MAX {
-                    rep.overflow = rep.overflow.saturating_add(1);
-                    break;
-                }
-                let Ok(m) = parts.input.pop() else {
-                    gone = parts.input.is_abandoned();
-                    break;
-                };
-                popped += 1;
-                match m {
-                    Inbound::Input(pk) => {
-                        if pk.count > 0 {
-                            newest = Some(pk.frames[0]);
+            popped += 1;
+            match m {
+                Inbound::Input(pk) => {
+                    let deadline = self.timeline.deadline_us(pk.newest_tick);
+                    net.lead.push(deadline as i64 - pk.recv_us as i64);
+                    let n = usize::from(pk.count).min(pk.frames.len());
+                    for (k, f) in pk.frames[..n].iter().enumerate() {
+                        let ft = pk.newest_tick.wrapping_sub(k as u32);
+                        if ft < t {
+                            // Older redundant copies are expected; a late newest frame means
+                            // the client's lead is too small.
+                            if k == 0 {
+                                rep.inputs_late = rep.inputs_late.saturating_add(1);
+                            }
+                        } else if ft > t.wrapping_add(EARLY_MAX) {
+                            rep.inputs_early = rep.inputs_early.saturating_add(1);
+                        } else {
+                            net.buffer.put(ft, sanitize(*f));
                         }
                     }
-                    Inbound::Resync(_) => {}
-                    Inbound::Leave => {
-                        gone = true;
-                        break;
-                    }
+                }
+                Inbound::Action(a) => {
+                    let code = if net.actions >= ACTIONS_PER_TICK {
+                        ActionCode::RateLimited
+                    } else {
+                        match action_command(&a.op, &self.world) {
+                            Ok(kind) => {
+                                net.actions += 1;
+                                self.cmds.push(ZoneCommand { avatar, kind });
+                                ActionCode::Ok
+                            }
+                            Err(code) => code,
+                        }
+                    };
+                    net.answer(a.seq, code);
+                }
+                // The client dropped its replica: welcome it again and start from nothing.
+                Inbound::Resync(_) => net.welcomed = false,
+                Inbound::Leave => {
+                    gone = true;
+                    break;
                 }
             }
-        }
-        if let Some(f) = newest {
-            let avatar = self.slots[i].avatar;
-            self.cmds.push(ZoneCommand {
-                avatar,
-                kind: ZoneCommandKind::Input(InputFrame {
-                    move_x: (f32::from(f.move_x) / STICK_MAX).clamp(-1.0, 1.0),
-                    move_z: (f32::from(f.move_y) / STICK_MAX).clamp(-1.0, 1.0),
-                    flags: 0,
-                }),
-            });
         }
         if gone {
             self.disconnect(i, t);
+            return;
         }
+        let f = match net.buffer.take(t) {
+            Some(f) => f,
+            None => {
+                rep.inputs_missing = rep.inputs_missing.saturating_add(1);
+                net.last_input
+            }
+        };
+        net.last_input = f;
+        self.cmds.push(ZoneCommand {
+            avatar,
+            kind: ZoneCommandKind::Input(zone_input(&f)),
+        });
     }
 
     /// Queues a save of slot `i`. False when the effect queue is full (retried next tick).
@@ -607,13 +688,191 @@ impl ZoneRoom {
         }
     }
 
-    /// Kicks nothing yet: the zone records and `Welcome` are phase P10. Reports the kicks of
-    /// replaced sessions.
+    /// Quantizes the world once, then sends every connected client what it is owed this tick.
+    /// Alloc-free (the arena is sized for every slot in `new`).
     pub fn publish(&mut self) -> PublishReport {
-        PublishReport {
+        let mut rep = PublishReport {
             kicks: core::mem::take(&mut self.kicks),
             ..PublishReport::default()
+        };
+        if self.status == ZoneStatus::Closed {
+            return rep;
         }
+        let t = self.tick();
+        self.frame.fill(&self.world);
+        self.encoder.prepare(&self.frame, self.world.events());
+        let connected = self
+            .slots
+            .iter()
+            .filter(|s| s.state == SlotState::Live && s.session.is_some())
+            .count();
+        self.arena.begin(connected * SLOT_BYTES);
+        for i in 0..self.slots.len() {
+            if self.slots[i].state != SlotState::Live || self.slots[i].session.is_none() {
+                continue;
+            }
+            match self.publish_slot(i, t, &mut rep) {
+                Sent::Ok => {}
+                Sent::Full => {
+                    let since = self.nets[i].drop_since.unwrap_or(t);
+                    if t.wrapping_sub(since) >= KICK_AFTER_DROP_TICKS {
+                        if let Some(mut parts) = self.slots[i].session.take() {
+                            self.kick(&mut parts, KickReason::SlowConsumer);
+                            self.slots[i].session = Some(parts);
+                        }
+                        self.disconnect(i, t);
+                    }
+                }
+                Sent::Closed => self.disconnect(i, t),
+            }
+        }
+        rep.kicks = rep.kicks.saturating_add(core::mem::take(&mut self.kicks));
+        rep.arena_grew = self.arena.take_grew() > 0;
+        rep
+    }
+
+    /// `ZoneWelcome` (once per session), then `ZoneDelta`, owed `EntityInfo`, `ZoneEvents`,
+    /// changed `OwnerState` sections and queued `ActionResult`s. A refused frame stops the slot
+    /// for this tick; nothing it would have committed is (§10, as `sync_mode`).
+    fn publish_slot(&mut self, i: usize, t: u32, rep: &mut PublishReport) -> Sent {
+        let avatar = self.slots[i].avatar;
+        let own_id = avatar_wire(avatar);
+        let own = self.frame.get(own_id).copied();
+        let Self {
+            slots,
+            nets,
+            arena,
+            frame,
+            encoder,
+            world,
+            ..
+        } = self;
+        let session = &mut slots[i].session;
+        let net = &mut nets[i];
+
+        if !net.welcomed {
+            let welcome = ZoneWelcome {
+                proto: ZONE_PROTO_VERSION,
+                session: session.as_ref().map_or(0, |p| p.session.0),
+                instance: u64::from_le_bytes(prefix8(&self.instance_id.0)),
+                mode: self.mode.id,
+                channel: 0,
+                own_id,
+                own_gen: own.map_or(0, |e| e.generation),
+                world_seed: world.terrain().seed(),
+                terrain: self.terrain_key,
+                origin: world.terrain().origin(),
+                tick_hz: world.config().tick_hz,
+                server_tick: t,
+                unix_ms: self.unix_ms,
+                input_redundancy: rb_sim_netcode::MAX_REDUNDANCY as u8,
+                content_hash: self.content_hash,
+            };
+            let Ok(m) = arena.frame(MsgTag::ZoneWelcome.max_size(), |b| {
+                encode_control(&welcome, b)
+            }) else {
+                return Sent::Ok;
+            };
+            match send(session, net, t, m, rep) {
+                Sent::Ok => {
+                    net.sync.reset();
+                    net.welcomed = true;
+                    net.owner_full = true;
+                }
+                other => return other,
+            }
+        }
+
+        // 1. The delta.
+        let header = DeltaHeader {
+            tick: t,
+            ack_input_tick: net.buffer.newest,
+            lead_100us: net.lead.lead_100us(),
+            own_id: if own.is_some() { own_id } else { NO_OWN_ID },
+            count: 0,
+        };
+        let sync = &mut net.sync;
+        let Ok(m) = arena.frame(ZONE_DELTA_MAX, |out| {
+            encoder.encode(frame, sync, avatar, &header, out)
+        }) else {
+            net.sync.discard();
+            return Sent::Ok;
+        };
+        match send(session, net, t, m, rep) {
+            Sent::Ok => net.sync.commit(),
+            other => {
+                net.sync.discard();
+                return other;
+            }
+        }
+
+        // 2. `EntityInfo` for what entered the client's view.
+        if net.sync.info_due() > 0 {
+            let mut covered = 0;
+            let sync = &net.sync;
+            let r = arena.frame(ENTITY_INFO_MAX, |out| {
+                or_empty(encoder.encode_info(frame, world, sync, out).map(|(n, c)| {
+                    covered = c;
+                    n
+                }))
+            });
+            if let Ok(m) = r {
+                if m.is_empty() {
+                    net.sync.info_sent(covered);
+                } else {
+                    match send(session, net, t, m, rep) {
+                        Sent::Ok => net.sync.info_sent(covered),
+                        other => return other,
+                    }
+                }
+            }
+        }
+
+        // 3. Events in the client's interest (after the commit: the held set).
+        let sync = &net.sync;
+        if let Ok(m) = arena.frame(ZONE_EVENTS_MAX, |out| {
+            or_empty(encoder.encode_events(sync, avatar, out))
+        }) && !m.is_empty()
+        {
+            // Events are not resent: a full outbox loses them like a dropped frame.
+            if let s @ (Sent::Full | Sent::Closed) = send(session, net, t, m, rep) {
+                return s;
+            }
+        }
+
+        // 4. The own avatar's private state.
+        let mut cur = OwnerState::default();
+        if cur.fill(world, avatar) {
+            let sections = net.owner_due(&cur, t);
+            if sections != 0 {
+                if let Ok(m) = arena.frame(OWNER_STATE_MAX, |out| cur.encode(sections, out)) {
+                    match send(session, net, t, m, rep) {
+                        Sent::Ok => {
+                            net.owner = cur;
+                            net.owner_tick = t;
+                            net.owner_full = false;
+                        }
+                        other => return other,
+                    }
+                }
+            }
+        }
+
+        // 5. Action answers.
+        while let Some(&r) = net.results.peek() {
+            let Ok(m) = arena.frame(MsgTag::ActionResult.max_size(), |b| encode_control(&r, b))
+            else {
+                net.results.pop();
+                continue;
+            };
+            match send(session, net, t, m, rep) {
+                Sent::Ok => {
+                    net.results.pop();
+                }
+                other => return other,
+            }
+        }
+        Sent::Ok
     }
 
     /// Every avatar is saved (`Drain`) and leaves; the zone state is saved; the room closes.
@@ -694,4 +953,11 @@ impl ZoneRoom {
     pub fn retired(&mut self) -> Option<Retired> {
         self.retired.iter_mut().find_map(Option::take)
     }
+}
+
+#[inline]
+fn prefix8(id: &[u8; 16]) -> [u8; 8] {
+    let mut b = [0; 8];
+    b.copy_from_slice(&id[..8]);
+    b
 }

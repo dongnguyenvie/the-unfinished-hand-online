@@ -1,0 +1,412 @@
+//! The postcard zone messages (`docs/specs/mmo.md` §9.1): `ZoneWelcome`, `Action`,
+//! `ActionResult`, `Dialogue`, `Chat`, `ChatSend`, `ZoneTransfer`. Every message is a fixed-size
+//! `Copy` value (text is a byte array) so the room and the client decode without allocating.
+//!
+//! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
+//! vendor); `MoveTo`, `Interact`, `Respawn` and `Emote` answer `Unsupported` until their phases
+//! (P11, P15).
+
+use rb_sim_content::common::BaseSlot;
+use rb_sim_world::rpg::inventory::EquipSlot;
+use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
+use rb_sim_world::zone::{CastRequest, MonsterRef, Tonic, ZoneCommandKind, ZoneWorld};
+use serde::{Deserialize, Serialize};
+
+use crate::msg::{Control, MsgTag};
+use crate::zone::entity::{MONSTER_BASE, NPC_BASE};
+
+/// The terrain the client generates (it has the same generator as the server).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TerrainKey {
+    Overworld {
+        zx: i32,
+        zz: i32,
+    },
+    /// A `DungeonTheme` index.
+    Dungeon {
+        theme: u8,
+    },
+}
+
+impl Default for TerrainKey {
+    fn default() -> Self {
+        Self::Overworld { zx: 0, zz: 0 }
+    }
+}
+
+/// Replaces `Welcome` in zone modes. A full `OwnerState` follows it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneWelcome {
+    pub proto: u16,
+    pub session: u64,
+    /// The zone instance (room) id.
+    pub instance: u64,
+    /// The mode id.
+    pub mode: u16,
+    pub channel: u16,
+    /// The own avatar's wire id and generation.
+    pub own_id: u16,
+    pub own_gen: u8,
+    /// The terrain generator seed and key.
+    pub world_seed: i32,
+    pub terrain: TerrainKey,
+    /// The zone minimum corner: wire positions are relative to it.
+    pub origin: (i32, i32),
+    pub tick_hz: u16,
+    /// Room tick at send time.
+    pub server_tick: u32,
+    /// Server wall clock (day and night, vendor days).
+    pub unix_ms: u64,
+    pub input_redundancy: u8,
+    pub content_hash: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InvAction {
+    /// `slot`: an `EquipSlot` index, or none for the item's own slot.
+    Equip {
+        bag: u16,
+        slot: Option<u8>,
+    },
+    Unequip {
+        slot: u8,
+        to: Option<u16>,
+    },
+    Move {
+        from: u16,
+        to: u16,
+    },
+    Sort,
+    Junk {
+        bag: u16,
+        junk: bool,
+    },
+    Discard {
+        bag: u16,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VendorAction {
+    Buy {
+        item: u8,
+    },
+    Sell {
+        bag: u16,
+    },
+    SellJunk,
+    SellMaterials,
+    BuyBack {
+        item: u8,
+    },
+    /// An `EquipSlot` index.
+    Repair {
+        slot: u8,
+    },
+    RepairAll,
+    Salvage {
+        bag: u16,
+    },
+    Refill,
+    BrewTonic,
+    /// A `BaseSlot` index.
+    Gamble {
+        slot: u8,
+    },
+    Tonic {
+        boon: u8,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ActionOp {
+    /// Bar slot `slot` at monster `target` (wire id, generation) and/or a world point.
+    Cast {
+        slot: u8,
+        target: Option<(u16, u8)>,
+        point: Option<(f32, f32)>,
+    },
+    Evade {
+        dir_x: f32,
+        dir_z: f32,
+    },
+    /// A `Tonic` index.
+    Potion {
+        tonic: u8,
+    },
+    /// A drop id (`EntityInfo.value` of a drop).
+    PickUp {
+        drop: u32,
+    },
+    /// Select (and maybe walk to) a monster; `entity` `0xFFFF` clears.
+    Target {
+        entity: u16,
+        generation: u8,
+        pursue: bool,
+    },
+    Stop,
+    Inventory(InvAction),
+    /// `npc` is the NPC's wire id.
+    Vendor {
+        npc: u16,
+        op: VendorAction,
+    },
+    MoveTo {
+        x: f32,
+        z: f32,
+    },
+    Interact {
+        entity: u16,
+    },
+    Respawn,
+    Emote {
+        id: u8,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Action {
+    pub seq: u16,
+    pub op: ActionOp,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ActionCode {
+    /// Queued for the next tick (its outcome comes in `ZoneEvents`).
+    #[default]
+    Ok,
+    RateLimited,
+    /// Names something that does not exist, or a bad value.
+    Invalid,
+    /// Not handled by this server yet.
+    Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionResult {
+    pub seq: u16,
+    pub code: ActionCode,
+}
+
+/// `Chat` and `ChatSend` text: at most 200 characters (§11), UTF-8.
+pub const CHAT_BYTES: usize = 800;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatText {
+    pub len: u16,
+    #[serde(with = "serde_big_array")]
+    pub bytes: [u8; CHAT_BYTES],
+}
+
+/// A chat line from the client. Defined in P10, routed in P14.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatSend {
+    pub channel: u8,
+    pub text: ChatText,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chat {
+    pub channel: u8,
+    pub from: [u8; 24],
+    pub from_len: u8,
+    pub guild: [u8; 5],
+    pub text: ChatText,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dialogue {
+    pub npc: u16,
+    pub node: u32,
+    pub choices: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneTransfer {
+    pub token: [u8; 32],
+    pub zone: [u8; 32],
+    pub zone_len: u8,
+    pub kind: u8,
+}
+
+impl Control for ZoneWelcome {
+    const TAG: MsgTag = MsgTag::ZoneWelcome;
+}
+impl Control for Action {
+    const TAG: MsgTag = MsgTag::Action;
+}
+impl Control for ActionResult {
+    const TAG: MsgTag = MsgTag::ActionResult;
+}
+impl Control for ChatSend {
+    const TAG: MsgTag = MsgTag::ChatSend;
+}
+impl Control for Chat {
+    const TAG: MsgTag = MsgTag::Chat;
+}
+impl Control for Dialogue {
+    const TAG: MsgTag = MsgTag::Dialogue;
+}
+impl Control for ZoneTransfer {
+    const TAG: MsgTag = MsgTag::ZoneTransfer;
+}
+
+/// Byte arrays past 32 entries for serde (no extra crate: a tuple of chunks).
+mod serde_big_array {
+    use serde::de::{Error, SeqAccess, Visitor};
+    use serde::ser::SerializeTuple;
+    use serde::{Deserializer, Serializer};
+
+    use super::CHAT_BYTES;
+
+    pub fn serialize<S: Serializer>(v: &[u8; CHAT_BYTES], s: S) -> Result<S::Ok, S::Error> {
+        let mut t = s.serialize_tuple(CHAT_BYTES)?;
+        for b in v {
+            t.serialize_element(b)?;
+        }
+        t.end()
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[u8; CHAT_BYTES], D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = [u8; CHAT_BYTES];
+            fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str("chat bytes")
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                let mut out = [0u8; CHAT_BYTES];
+                for (i, b) in out.iter_mut().enumerate() {
+                    *b = seq
+                        .next_element()?
+                        .ok_or_else(|| A::Error::invalid_length(i, &self))?;
+                }
+                Ok(out)
+            }
+        }
+        d.deserialize_tuple(CHAT_BYTES, V)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Action → sim command
+
+#[inline]
+fn equip_slot(i: u8) -> Option<EquipSlot> {
+    EquipSlot::ALL.get(i as usize).copied()
+}
+
+/// The live monster of wire id `id` with wire generation `generation`.
+fn monster_ref(w: &ZoneWorld, id: u16, generation: u8) -> Option<MonsterRef> {
+    let slot = id.checked_sub(MONSTER_BASE)?;
+    let r = w.monster_ref(slot)?;
+    (r.generation as u8 == generation).then_some(r)
+}
+
+/// What `op` asks of the sim, checked against `w`. `Err` is the code to answer with.
+pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, ActionCode> {
+    let finite = |v: f32| v.is_finite();
+    Ok(match *op {
+        ActionOp::Cast {
+            slot,
+            target,
+            point,
+        } => {
+            if slot as usize >= rb_sim_world::zone::SKILL_SLOTS {
+                return Err(ActionCode::Invalid);
+            }
+            let target = match target {
+                Some((id, g)) => Some(monster_ref(w, id, g).ok_or(ActionCode::Invalid)?),
+                None => None,
+            };
+            if point.is_some_and(|(x, z)| !finite(x) || !finite(z)) {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Cast(CastRequest {
+                slot,
+                target,
+                point,
+            })
+        }
+        ActionOp::Evade { dir_x, dir_z } => {
+            if !finite(dir_x) || !finite(dir_z) {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Evade { dir_x, dir_z }
+        }
+        ActionOp::Potion { tonic } => ZoneCommandKind::Tonic(match tonic {
+            0 => Tonic::Healing,
+            1 => Tonic::Resource,
+            _ => return Err(ActionCode::Invalid),
+        }),
+        ActionOp::PickUp { drop } => ZoneCommandKind::PickUp { drop },
+        ActionOp::Target {
+            entity,
+            generation,
+            pursue,
+        } => ZoneCommandKind::Target {
+            target: if entity == u16::MAX {
+                None
+            } else {
+                Some(monster_ref(w, entity, generation).ok_or(ActionCode::Invalid)?)
+            },
+            pursue,
+        },
+        ActionOp::Stop => ZoneCommandKind::Stop,
+        ActionOp::Inventory(inv) => ZoneCommandKind::Inventory(match inv {
+            InvAction::Equip { bag, slot } => InvOp::Equip {
+                bag,
+                slot: match slot {
+                    Some(s) => Some(equip_slot(s).ok_or(ActionCode::Invalid)?),
+                    None => None,
+                },
+            },
+            InvAction::Unequip { slot, to } => InvOp::Unequip {
+                slot: equip_slot(slot).ok_or(ActionCode::Invalid)?,
+                to,
+            },
+            InvAction::Move { from, to } => InvOp::Move { from, to },
+            InvAction::Sort => InvOp::Sort,
+            InvAction::Junk { bag, junk } => InvOp::Junk { bag, junk },
+            InvAction::Discard { bag } => InvOp::Discard { bag },
+        }),
+        ActionOp::Vendor { npc, op } => {
+            let idx = npc.checked_sub(NPC_BASE).ok_or(ActionCode::Invalid)?;
+            if w.npcs()
+                .list
+                .get(idx as usize)
+                .is_none_or(|n| n.npc.is_none())
+            {
+                return Err(ActionCode::Invalid);
+            }
+            ZoneCommandKind::Vendor {
+                npc: idx,
+                op: match op {
+                    VendorAction::Buy { item } => VendorOp::Buy { item },
+                    VendorAction::Sell { bag } => VendorOp::Sell { bag },
+                    VendorAction::SellJunk => VendorOp::SellJunk,
+                    VendorAction::SellMaterials => VendorOp::SellMaterials,
+                    VendorAction::BuyBack { item } => VendorOp::BuyBack { item },
+                    VendorAction::Repair { slot } => VendorOp::Repair {
+                        slot: equip_slot(slot).ok_or(ActionCode::Invalid)?,
+                    },
+                    VendorAction::RepairAll => VendorOp::RepairAll,
+                    VendorAction::Salvage { bag } => VendorOp::Salvage { bag },
+                    VendorAction::Refill => VendorOp::Refill,
+                    VendorAction::BrewTonic => VendorOp::BrewTonic,
+                    VendorAction::Gamble { slot } => VendorOp::Gamble {
+                        slot: BaseSlot::ALL
+                            .get(slot as usize)
+                            .copied()
+                            .ok_or(ActionCode::Invalid)?,
+                    },
+                    VendorAction::Tonic { boon } => VendorOp::Tonic { boon },
+                },
+            }
+        }
+        ActionOp::MoveTo { .. }
+        | ActionOp::Interact { .. }
+        | ActionOp::Respawn
+        | ActionOp::Emote { .. } => return Err(ActionCode::Unsupported),
+    })
+}

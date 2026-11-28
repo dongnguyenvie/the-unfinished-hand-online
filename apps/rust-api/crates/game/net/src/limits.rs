@@ -9,6 +9,8 @@ pub struct SessionConfig {
     /// (refill per second, burst).
     pub input_rate: (u32, u32),
     pub ctrl_rate: (u32, u32),
+    /// Zone `Action`s; past it they are dropped here (the room answers `RateLimited` from 20/s).
+    pub action_rate: (u32, u32),
 }
 
 impl Default for SessionConfig {
@@ -19,6 +21,7 @@ impl Default for SessionConfig {
             idle_timeout: Duration::from_secs(10),
             input_rate: (120, 30),
             ctrl_rate: (10, 10),
+            action_rate: (40, 40),
         }
     }
 }

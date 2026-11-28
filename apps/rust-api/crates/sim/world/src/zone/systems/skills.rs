@@ -19,6 +19,7 @@ use crate::rpg::items::ResolvedTriggerAction;
 use crate::rpg::rng_chance;
 use crate::rpg::tree::BAR_SIZE;
 use crate::zone::state::{Cast, MonsterRef, NONE};
+use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Pending, Shot, Trap};
 use crate::zone::systems::movement::yaw_from_dir;
 use crate::zone::systems::{combat, monster_ref_live, status};
@@ -209,6 +210,15 @@ impl AvatarSkills {
     }
 }
 
+/// Read-only view of an avatar's movement-related skill state ([`ZoneWorld::avatar_motion`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AvatarMotion {
+    pub dash: Option<DashMove>,
+    pub winding: bool,
+    pub evade_cd: u16,
+    pub tonic_cd: u16,
+}
+
 /// The skill state of a zone: per avatar, the pending-action queue and the missiles and areas.
 #[derive(Clone, Debug)]
 pub struct Skills {
@@ -379,6 +389,31 @@ impl ZoneWorld {
         ) {
             (Some(s), Some(&o)) => f32::from(s.cooldowns[o as usize]) * self.dt,
             _ => 0.0,
+        }
+    }
+
+    /// What the wire and the client's prediction need of avatar `slot`'s skill state: the dash in
+    /// progress, whether a cast is winding up, and the evade and tonic cooldowns in ticks.
+    pub fn avatar_motion(&self, slot: u16) -> AvatarMotion {
+        self.skills
+            .avatars
+            .get(slot as usize)
+            .map_or(AvatarMotion::default(), |s| AvatarMotion {
+                dash: s.dash.map(|d| d.motion),
+                winding: s.winding.is_some(),
+                evade_cd: s.evade_cd,
+                tonic_cd: s.tonic_cd,
+            })
+    }
+
+    /// Ticks left on bar skill `ordinal` (the skill's position among its class's skills).
+    pub fn cooldown_ticks(&self, slot: u16, skill: SkillId) -> u16 {
+        match (
+            self.skills.avatars.get(slot as usize),
+            self.skills.ordinal.get(skill.index()),
+        ) {
+            (Some(s), Some(&o)) => s.cooldowns[o as usize],
+            _ => 0,
         }
     }
 

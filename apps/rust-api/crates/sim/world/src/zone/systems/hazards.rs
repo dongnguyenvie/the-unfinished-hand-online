@@ -43,7 +43,8 @@ pub fn ground(
         return false;
     }
     let tick = if tick > 0.0 { tick } else { PATCH_TICK };
-    w.hazards.list.push(Hazard {
+    w.hazards.push(Hazard {
+        id: 0,
         kind: HazardKind::Cloud,
         src: MonsterRef {
             slot: NONE,

@@ -1,3 +1,4 @@
+use rb_sim_netcode::zone::NAME_MAX;
 use rb_sim_netcode::{Inbound, SessionId};
 use rb_sim_world::rpg::build::CharacterSheet;
 
@@ -40,6 +41,17 @@ pub struct AvatarRecord {
     pub gold: u32,
     /// Vendor stock is rolled from it (`Goods::stock_key`): stable per character.
     pub stock_key: u32,
+    /// The display name, UTF-8, `name_len` bytes cut on a char boundary (`EntityInfo`).
+    pub name: [u8; NAME_MAX],
+    pub name_len: u8,
+    /// Tunic and hair `LookId`s: `tunic | hair << 16` (`EntityInfo.look`).
+    pub look: u32,
+}
+
+impl AvatarRecord {
+    pub fn name(&self) -> &[u8] {
+        &self.name[..usize::from(self.name_len).min(NAME_MAX)]
+    }
 }
 
 /// Why a save was taken (`rb_game_ticket::mmo::SaveReason`).

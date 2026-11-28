@@ -571,6 +571,7 @@ pub(crate) const EMPTY_INFO: MonsterInfo = MonsterInfo {
 };
 
 const EMPTY_HAZARD: Hazard = Hazard {
+    id: 0,
     kind: HazardKind::Cloud,
     src: MonsterRef {
         slot: NONE,
@@ -701,6 +702,7 @@ impl ZoneWorld {
         let mut hazards = Hazards {
             list: Vec::with_capacity(MAX_HAZARDS),
             dropped: 0,
+            next_id: 0,
         };
         hazards.list.push(EMPTY_HAZARD);
         hazards.list.clear();

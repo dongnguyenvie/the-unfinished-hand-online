@@ -315,7 +315,7 @@ pub(crate) fn update(w: &mut ZoneWorld, m: usize, def: &MonsterDef) -> (f32, f32
 
 fn push_hazard(w: &mut ZoneWorld, h: Hazard) {
     if w.hazards.list.len() < MAX_HAZARDS {
-        w.hazards.list.push(h);
+        w.hazards.push(h);
     } else {
         w.hazards.dropped = w.hazards.dropped.saturating_add(1);
         w.events
@@ -327,6 +327,7 @@ fn hazard_from(w: &ZoneWorld, m: usize, kind: HazardKind, el: Element) -> Hazard
     let info = &w.monsters.info[m];
     let p = &w.monsters.pos[m];
     Hazard {
+        id: 0,
         kind,
         src: MonsterRef {
             slot: m as u16,

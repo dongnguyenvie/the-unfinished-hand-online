@@ -1,0 +1,645 @@
+//! The zone client (`docs/specs/mmo.md` §9.3): handshake, one `Input` per local tick, the
+//! replica of what the server sends, own-avatar prediction, `Action`s, and the events of the
+//! last messages for the renderer. Time is passed in (µs on the caller's clock). Every buffer is
+//! sized in `new`; the terrain the prediction walks on is generated once per zone, at
+//! `ZoneWelcome`.
+
+use rb_sim_contract::Layout;
+use rb_sim_world::zone::ZoneEventKind;
+use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
+
+use crate::clock::{ClockSync, LeadController};
+use crate::error::DecodeError;
+use crate::input::{InputFrame, MAX_REDUNDANCY, encode_input, sanitize};
+use crate::msg::{
+    Control, Hello, Kick, KickReason, MsgTag, Ping, Pong, Reject, RejectCode, ResyncReason,
+    ResyncRequest, decode_control, encode_control, peek_tag,
+};
+use crate::zone::events::{NO_WIRE, WireEvent, ZoneEventsReader};
+use crate::zone::msg::{
+    Action, ActionCode, ActionOp, ActionResult, Chat, Dialogue, TerrainKey, ZoneTransfer,
+    ZoneWelcome,
+};
+use crate::zone::owner::OwnerState;
+use crate::zone::predict::OwnPredictor;
+use crate::zone::replica::{INTERP_TICKS, ZReplica, ZView};
+use crate::zone::{MAX_EVENTS_PER_TICK, ZONE_PROTO_VERSION, zone_fingerprint};
+
+const PING_EVERY_US: u64 = 250_000;
+const OUTBOX_CAP: usize = 4096;
+/// Due ticks run per `advance`; more are dropped (the lead feedback recovers).
+const MAX_DUE: u32 = 4;
+const LOCAL: usize = 16;
+/// Events kept between two `clear_events` (a few ticks' worth).
+pub const ZONE_EVENTS_KEPT: usize = MAX_EVENTS_PER_TICK * 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneCloseCause {
+    Rejected(RejectCode),
+    Kicked(KickReason),
+    /// The server sent something this client cannot follow, or other content.
+    Protocol,
+    /// `ZoneTransfer`: reconnect with its token (P11).
+    Transfer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneClientState {
+    Idle,
+    AwaitWelcome,
+    Running,
+    /// A `ResyncRequest` is out; deltas are dropped until the next `ZoneWelcome`.
+    Resyncing,
+    Closed(ZoneCloseCause),
+}
+
+impl ZoneClientState {
+    /// The `zone_state()` code: 0 Idle, 1 AwaitWelcome, 3 Running, 4 Resyncing, 5 Closed (as
+    /// the arena `net_state()`).
+    pub fn code(&self) -> u32 {
+        match self {
+            Self::Idle => 0,
+            Self::AwaitWelcome => 1,
+            Self::Running => 3,
+            Self::Resyncing => 4,
+            Self::Closed(_) => 5,
+        }
+    }
+
+    /// 0 open, 1 protocol, 2 transfer, 100 + `RejectCode`, 200 + `KickReason`.
+    pub fn close_code(&self) -> u32 {
+        match self {
+            Self::Closed(ZoneCloseCause::Protocol) => 1,
+            Self::Closed(ZoneCloseCause::Transfer) => 2,
+            Self::Closed(ZoneCloseCause::Rejected(c)) => 100 + *c as u32,
+            Self::Closed(ZoneCloseCause::Kicked(k)) => 200 + *k as u32,
+            _ => 0,
+        }
+    }
+}
+
+/// Read by JS through `zone_stats_ptr()`: all fields 4 bytes.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, Layout)]
+pub struct ZoneStats {
+    pub state: u32,
+    pub close: u32,
+    pub own_id: u32,
+    pub tick_hz: u32,
+    pub rtt_us: u32,
+    pub jitter_us: u32,
+    pub lead_us: i32,
+    pub rate: f32,
+    /// Newest `ZoneDelta` tick.
+    pub server_tick: u32,
+    /// Newest own input tick.
+    pub input_tick: u32,
+    /// Render tick × 256.
+    pub render_q8: u32,
+    pub entities: u32,
+    pub corrections: u32,
+    /// Last correction distance (world units).
+    pub correction: f32,
+    pub resyncs: u32,
+    pub snaps: u32,
+    pub bytes_in: u32,
+    pub bytes_out: u32,
+    pub msgs_in: u32,
+    pub msgs_out: u32,
+    pub dropped_out: u32,
+    pub events_dropped: u32,
+    /// Bumped on every `OwnerState`.
+    pub owner_seq: u32,
+    pub action_seq: u32,
+    /// `ActionCode` of `action_seq`.
+    pub action_code: u32,
+}
+
+pub struct ZoneClient {
+    content_hash: u64,
+    state: ZoneClientState,
+    welcome: ZoneWelcome,
+    welcome_at_us: u64,
+    dt_us: u32,
+    clock: ClockSync,
+    lead: LeadController,
+    next_tick_us: u64,
+    last_ping_us: u64,
+    local: [InputFrame; LOCAL],
+    input_tick: u32,
+    first_input: u32,
+    acked_input: u32,
+    render_q8: u32,
+    replica: ZReplica,
+    owner: OwnerState,
+    predictor: OwnPredictor,
+    /// The terrain of `terrain_key`.
+    terrain: Option<Box<ZoneTerrain>>,
+    terrain_key: Option<(i32, TerrainKey)>,
+    pending_evade: Option<(f32, f32)>,
+    next_seq: u16,
+    events: Vec<WireEvent>,
+    /// The tick each kept event came in on.
+    event_ticks: Vec<u32>,
+    dialogue: Option<Dialogue>,
+    transfer: Option<ZoneTransfer>,
+    out: Vec<u8>,
+    stats: ZoneStats,
+}
+
+impl ZoneClient {
+    /// `content_hash` is the client's content bundle (`Content::hash`): the server must run the
+    /// same.
+    pub fn new(content_hash: u64) -> Self {
+        Self {
+            content_hash,
+            state: ZoneClientState::Idle,
+            welcome: ZoneWelcome::default(),
+            welcome_at_us: 0,
+            dt_us: 50_000,
+            clock: ClockSync::new(20),
+            lead: LeadController::default(),
+            next_tick_us: 0,
+            last_ping_us: 0,
+            local: [InputFrame::default(); LOCAL],
+            input_tick: 0,
+            first_input: 0,
+            acked_input: 0,
+            render_q8: 0,
+            replica: ZReplica::new(),
+            owner: OwnerState::default(),
+            predictor: OwnPredictor::new(0.05),
+            terrain: None,
+            terrain_key: None,
+            pending_evade: None,
+            next_seq: 1,
+            events: Vec::with_capacity(ZONE_EVENTS_KEPT),
+            event_ticks: Vec::with_capacity(ZONE_EVENTS_KEPT),
+            dialogue: None,
+            transfer: None,
+            out: Vec::with_capacity(OUTBOX_CAP),
+            stats: ZoneStats::default(),
+        }
+    }
+
+    pub fn fingerprint(&self) -> u64 {
+        zone_fingerprint(self.content_hash)
+    }
+
+    /// Starts (or restarts, on reconnect) the handshake: queues `Hello`.
+    pub fn hello(&mut self, ticket: &[u8], now_us: u64) {
+        self.out.clear();
+        self.clock.reset();
+        self.lead.reset();
+        self.last_ping_us = now_us;
+        self.transfer = None;
+        self.dialogue = None;
+        let hello = Hello {
+            proto: ZONE_PROTO_VERSION,
+            fingerprint: self.fingerprint(),
+            ticket,
+            resume_tick: None,
+            build: 0,
+        };
+        self.push_control(&hello);
+        self.state = ZoneClientState::AwaitWelcome;
+        self.sync_stats();
+    }
+
+    pub fn state(&self) -> &ZoneClientState {
+        &self.state
+    }
+
+    pub fn stats(&self) -> &ZoneStats {
+        &self.stats
+    }
+
+    pub fn welcome(&self) -> &ZoneWelcome {
+        &self.welcome
+    }
+
+    pub fn replica(&self) -> &ZReplica {
+        &self.replica
+    }
+
+    pub fn owner(&self) -> &OwnerState {
+        &self.owner
+    }
+
+    pub fn predictor(&self) -> &OwnPredictor {
+        &self.predictor
+    }
+
+    pub fn terrain(&self) -> Option<&ZoneTerrain> {
+        self.terrain.as_deref()
+    }
+
+    /// The last `Dialogue` (P15), until `take_dialogue`.
+    pub fn take_dialogue(&mut self) -> Option<Dialogue> {
+        self.dialogue.take()
+    }
+
+    /// The `ZoneTransfer` that closed the session (P11).
+    pub fn transfer(&self) -> Option<&ZoneTransfer> {
+        self.transfer.as_ref()
+    }
+
+    /// The events received since the last `clear_events`.
+    pub fn events(&self) -> &[WireEvent] {
+        &self.events
+    }
+
+    /// The server tick of `events()[i]`.
+    pub fn event_tick(&self, i: usize) -> u32 {
+        self.event_ticks.get(i).copied().unwrap_or(0)
+    }
+
+    pub fn clear_events(&mut self) {
+        self.events.clear();
+        self.event_ticks.clear();
+    }
+
+    /// The next local tick deadline (0 when not running).
+    pub fn next_wakeup_us(&self) -> u64 {
+        match self.state {
+            ZoneClientState::Running | ZoneClientState::Resyncing => self.next_tick_us,
+            _ => 0,
+        }
+    }
+
+    /// Queued messages, `[len u16 LE][msg]…`.
+    pub fn outgoing(&self) -> &[u8] {
+        &self.out
+    }
+
+    pub fn clear_outgoing(&mut self) {
+        self.out.clear();
+    }
+
+    fn push_raw(&mut self, msg: &[u8]) {
+        if self.out.len() + 2 + msg.len() > OUTBOX_CAP {
+            self.stats.dropped_out += 1;
+            return;
+        }
+        self.out
+            .extend_from_slice(&(msg.len() as u16).to_le_bytes());
+        self.out.extend_from_slice(msg);
+        self.stats.msgs_out += 1;
+        self.stats.bytes_out = self.stats.bytes_out.wrapping_add(msg.len() as u32);
+    }
+
+    fn push_control<T: Control + serde::Serialize>(&mut self, msg: &T) {
+        let mut buf = [0u8; 1024];
+        if let Ok(n) = encode_control(msg, &mut buf) {
+            self.push_raw(&buf[..n]);
+        }
+    }
+
+    fn close(&mut self, cause: ZoneCloseCause) {
+        self.state = ZoneClientState::Closed(cause);
+        self.sync_stats();
+    }
+
+    fn request_resync(&mut self, reason: ResyncReason) {
+        let tick = self.replica.newest_tick().unwrap_or(0);
+        self.push_control(&ResyncRequest {
+            reason,
+            tick,
+            client_hash: 0,
+        });
+        self.state = ZoneClientState::Resyncing;
+        self.stats.resyncs += 1;
+    }
+
+    pub fn on_message(&mut self, msg: &[u8], now_us: u64) -> Result<(), DecodeError> {
+        self.stats.msgs_in += 1;
+        self.stats.bytes_in = self.stats.bytes_in.wrapping_add(msg.len() as u32);
+        let tag = peek_tag(msg)?;
+        let r = match tag {
+            MsgTag::ZoneWelcome => self.on_welcome(decode_control(msg)?, now_us),
+            MsgTag::ZoneDelta => self.on_delta(msg),
+            MsgTag::EntityInfo => self.on_info(msg),
+            MsgTag::ZoneEvents => self.on_events(msg),
+            MsgTag::OwnerState => {
+                self.owner.apply(msg)?;
+                self.predictor
+                    .set_body(self.owner.move_speed, self.owner.radius);
+                self.stats.owner_seq = self.stats.owner_seq.wrapping_add(1);
+                Ok(())
+            }
+            MsgTag::ActionResult => {
+                let a: ActionResult = decode_control(msg)?;
+                self.stats.action_seq = u32::from(a.seq);
+                self.stats.action_code = a.code as u32;
+                Ok(())
+            }
+            MsgTag::Dialogue => {
+                self.dialogue = Some(decode_control(msg)?);
+                Ok(())
+            }
+            // Chat is routed in P14; decoded so a bad one is caught.
+            MsgTag::Chat => decode_control::<Chat>(msg).map(|_| ()),
+            MsgTag::ZoneTransfer => {
+                self.transfer = Some(decode_control(msg)?);
+                self.close(ZoneCloseCause::Transfer);
+                Ok(())
+            }
+            MsgTag::Pong => {
+                let p: Pong = decode_control(msg)?;
+                self.clock.on_pong(&p, now_us);
+                Ok(())
+            }
+            MsgTag::Reject => {
+                let r: Reject = decode_control(msg)?;
+                self.close(ZoneCloseCause::Rejected(r.code));
+                Ok(())
+            }
+            MsgTag::Kick => {
+                let k: Kick = decode_control(msg)?;
+                self.close(ZoneCloseCause::Kicked(k.reason));
+                Ok(())
+            }
+            _ => Err(DecodeError::BadTag),
+        };
+        self.sync_stats();
+        r
+    }
+
+    fn on_welcome(&mut self, w: ZoneWelcome, now_us: u64) -> Result<(), DecodeError> {
+        if !matches!(
+            self.state,
+            ZoneClientState::AwaitWelcome | ZoneClientState::Resyncing
+        ) {
+            return Err(DecodeError::BadValue);
+        }
+        if w.proto != ZONE_PROTO_VERSION || w.content_hash != self.content_hash || w.tick_hz == 0 {
+            self.close(ZoneCloseCause::Protocol);
+            return Err(DecodeError::BadValue);
+        }
+        let key = (w.world_seed, w.terrain);
+        if self.terrain_key != Some(key) {
+            // A new zone: its terrain (the one allocation after `new`).
+            let t = match w.terrain {
+                TerrainKey::Overworld { zx, zz } => {
+                    ZoneTerrain::generate_overworld(w.world_seed, zx, zz)
+                }
+                TerrainKey::Dungeon { theme } => {
+                    ZoneTerrain::generate_dungeon(w.world_seed, DungeonTheme::from_u8(theme))
+                }
+            };
+            self.terrain = Some(Box::new(t));
+            self.terrain_key = Some(key);
+        }
+        let resync = self.state == ZoneClientState::Resyncing;
+        self.welcome = w;
+        self.welcome_at_us = now_us;
+        self.dt_us = 1_000_000 / u32::from(w.tick_hz);
+        self.replica.reset(w.origin);
+        self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);
+        self.predictor
+            .set_body(self.owner.move_speed, self.owner.radius);
+        self.pending_evade = None;
+        self.state = ZoneClientState::Running;
+        if resync {
+            // The local clock goes on; the server dropped its baselines.
+            return Ok(());
+        }
+        self.owner = OwnerState::default();
+        if !self.clock.has_rate(w.tick_hz) {
+            self.clock = ClockSync::new(w.tick_hz);
+        }
+        let tick = w.server_tick.saturating_add(2);
+        self.input_tick = tick;
+        self.first_input = tick + 1;
+        self.acked_input = tick;
+        self.render_q8 = 0;
+        self.next_tick_us = now_us + u64::from(self.dt_us);
+        self.clear_events();
+        self.push_control(&Ping {
+            client_us: now_us as u32,
+        });
+        self.last_ping_us = now_us;
+        Ok(())
+    }
+
+    fn on_delta(&mut self, msg: &[u8]) -> Result<(), DecodeError> {
+        match self.state {
+            ZoneClientState::Running => {}
+            // Deltas in flight before the new welcome: their baselines are gone.
+            ZoneClientState::Resyncing => return Ok(()),
+            _ => return Err(DecodeError::BadValue),
+        }
+        let header = match self.replica.apply_delta(msg) {
+            Ok(h) => h,
+            Err(e) => {
+                self.request_resync(ResyncReason::Decode);
+                return Err(e);
+            }
+        };
+        self.acked_input = self.acked_input.max(header.ack_input_tick);
+        self.stats.lead_us = i32::from(header.lead_100us) * 100;
+        let before = self.lead.snap_pending();
+        self.lead.on_feedback(
+            header.lead_100us,
+            self.clock.rtt_us(),
+            self.clock.jitter_us(),
+            self.dt_us,
+        );
+        if !before && self.lead.snap_pending() {
+            self.stats.snaps += 1;
+        }
+        let own_id = self.welcome.own_id;
+        if let (Some(own), Some(terrain)) = (self.replica.get(own_id), self.terrain.as_deref()) {
+            let own = *own;
+            let q = *self.replica.quant();
+            if !self.predictor.started() || own.generation != self.welcome.own_gen {
+                // First record, or a new body (P10 keeps one generation per session).
+                self.welcome.own_gen = own.generation;
+                self.predictor.reset(
+                    &q,
+                    &own,
+                    header.tick.max(self.input_tick),
+                    self.owner.move_speed,
+                    self.owner.radius,
+                );
+            } else {
+                self.stats.correction = self.predictor.reconcile(terrain, &q, &own, header.tick);
+            }
+        }
+        Ok(())
+    }
+
+    fn on_info(&mut self, msg: &[u8]) -> Result<(), DecodeError> {
+        match self.state {
+            ZoneClientState::Running => {}
+            ZoneClientState::Resyncing => return Ok(()),
+            _ => return Err(DecodeError::BadValue),
+        }
+        self.replica.apply_info(msg).map(|_| ())
+    }
+
+    fn on_events(&mut self, msg: &[u8]) -> Result<(), DecodeError> {
+        if !matches!(
+            self.state,
+            ZoneClientState::Running | ZoneClientState::Resyncing
+        ) {
+            return Err(DecodeError::BadValue);
+        }
+        let r = ZoneEventsReader::new(msg)?;
+        let tick = r.tick;
+        for e in r {
+            if e.kind == ZoneEventKind::LevelUp as u8 && e.actor != NO_WIRE {
+                self.replica.set_level(e.actor, e.value.min(255) as u8);
+            }
+            if self.events.len() >= ZONE_EVENTS_KEPT {
+                self.stats.events_dropped += 1;
+                continue;
+            }
+            self.events.push(e);
+            self.event_ticks.push(tick);
+        }
+        Ok(())
+    }
+
+    /// Queues an `Action`; returns its `seq` (0 when not running). An evade is predicted from
+    /// the next tick.
+    pub fn send_action(&mut self, op: ActionOp) -> u16 {
+        if self.state != ZoneClientState::Running {
+            return 0;
+        }
+        let seq = self.next_seq;
+        self.next_seq = self.next_seq.wrapping_add(1).max(1);
+        if let ActionOp::Evade { dir_x, dir_z } = op
+            && !self.predictor.dashing()
+        {
+            self.pending_evade = Some((dir_x, dir_z));
+        }
+        self.push_control(&Action { seq, op });
+        self.sync_stats();
+        seq
+    }
+
+    /// Runs the local ticks that are due with `input`: one `Input` per tick, the own avatar's
+    /// prediction, a `Ping` every 250 ms, and the render time. Returns the ticks run.
+    pub fn advance(&mut self, now_us: u64, input: InputFrame) -> u32 {
+        if !matches!(
+            self.state,
+            ZoneClientState::Running | ZoneClientState::Resyncing
+        ) {
+            return 0;
+        }
+        if now_us.saturating_sub(self.last_ping_us) >= PING_EVERY_US {
+            self.last_ping_us = now_us;
+            self.push_control(&Ping {
+                client_us: now_us as u32,
+            });
+        }
+        let snap = self.lead.snap_ticks();
+        let step_us = (self.dt_us as f32 / self.lead.rate()) as u64;
+        let mut due = 0u32;
+        while now_us >= self.next_tick_us && due < MAX_DUE {
+            self.next_tick_us += step_us.max(1);
+            due += 1;
+        }
+        if now_us >= self.next_tick_us {
+            // Far behind (tab in background): drop the rest, the lead feedback recovers.
+            self.next_tick_us = now_us + step_us;
+            self.lead.unsettle();
+        }
+        let mut run = due;
+        if snap > 0 {
+            run += (snap as u32).min(MAX_DUE);
+        } else if snap < 0 {
+            run = run.saturating_sub(snap.unsigned_abs());
+        }
+        let input = sanitize(input);
+        let redundancy = u32::from(self.welcome.input_redundancy).clamp(1, MAX_REDUNDANCY as u32);
+        for _ in 0..run {
+            self.input_tick = self.input_tick.wrapping_add(1);
+            let tick = self.input_tick;
+            self.local[tick as usize % LOCAL] = input;
+            let n = redundancy
+                .min(tick.saturating_sub(self.acked_input))
+                .min(tick.saturating_sub(self.first_input) + 1)
+                .max(1);
+            let mut frames = [InputFrame::default(); MAX_REDUNDANCY];
+            for (i, f) in frames.iter_mut().take(n as usize).enumerate() {
+                *f = self.local[(tick - i as u32) as usize % LOCAL];
+            }
+            let ack = self.replica.newest_tick().unwrap_or(0);
+            let mut buf = [0u8; 80];
+            if let Ok(len) = encode_input(&mut buf, tick, ack, &frames[..n as usize]) {
+                self.push_raw(&buf[..len]);
+            }
+            if self.state == ZoneClientState::Running
+                && let Some(terrain) = self.terrain.as_deref()
+            {
+                let evade = self.pending_evade.take();
+                self.predictor.step(terrain, tick, &input, evade);
+            }
+        }
+        // A delta of server tick T arrives half an RTT after T.
+        let dt = u64::from(self.dt_us.max(1));
+        let server_q8 = self.clock.server_tick_q8(now_us).map_or_else(
+            || {
+                let since = now_us.saturating_sub(self.welcome_at_us) * 256 / dt;
+                (u64::from(self.welcome.server_tick) << 8) + since
+            },
+            u64::from,
+        );
+        let behind = u64::from(self.clock.rtt_us() / 2) * 256 / dt + (INTERP_TICKS as u64) * 256;
+        let q8 = server_q8.saturating_sub(behind).min(u64::from(u32::MAX)) as u32;
+        self.render_q8 = self.render_q8.max(q8);
+        self.sync_stats();
+        run
+    }
+
+    pub fn render_tick_q8(&self) -> u32 {
+        self.render_q8
+    }
+
+    /// The entities to draw now: the replica at the render tick, the own avatar at its
+    /// prediction.
+    pub fn sample(&mut self) -> &[ZView] {
+        let render = f64::from(self.render_q8) / 256.0;
+        let own = self.welcome.own_id;
+        let started = self.predictor.started();
+        let (px, pz, pyaw) = self.predictor.drawn();
+        let views = {
+            self.replica.sample(render);
+            self.replica.views_mut()
+        };
+        if started && let Some(v) = views.iter_mut().find(|v| v.id == own) {
+            v.x = px;
+            v.z = pz;
+            v.yaw = pyaw;
+        }
+        self.stats.entities = views.len() as u32;
+        self.replica.views()
+    }
+
+    fn sync_stats(&mut self) {
+        let s = &mut self.stats;
+        s.state = self.state.code();
+        s.close = self.state.close_code();
+        s.own_id = u32::from(self.welcome.own_id);
+        s.tick_hz = u32::from(self.welcome.tick_hz);
+        s.rtt_us = self.clock.rtt_us();
+        s.jitter_us = self.clock.jitter_us();
+        s.rate = self.lead.rate();
+        s.server_tick = self.replica.newest_tick().unwrap_or(0);
+        s.input_tick = self.input_tick;
+        s.render_q8 = self.render_q8;
+        s.corrections = self.predictor.corrections();
+    }
+}
+
+/// `ActionCode` from `ZoneStats.action_code`.
+pub fn action_code(v: u32) -> ActionCode {
+    match v {
+        1 => ActionCode::RateLimited,
+        2 => ActionCode::Invalid,
+        3 => ActionCode::Unsupported,
+        _ => ActionCode::Ok,
+    }
+}

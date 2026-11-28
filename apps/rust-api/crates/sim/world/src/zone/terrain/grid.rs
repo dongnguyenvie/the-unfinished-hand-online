@@ -329,6 +329,8 @@ pub struct ZoneTerrain {
     gates: Vec<ZoneGate>,
     areas: Vec<ZoneArea>,
     dungeon_rooms: Vec<DungeonRoom>,
+    /// `Some` for a dungeon: the client rebuilds the same terrain from the seed and the theme.
+    theme: Option<DungeonTheme>,
 }
 
 impl ZoneTerrain {
@@ -554,6 +556,7 @@ impl ZoneTerrain {
             gates,
             areas,
             dungeon_rooms: Vec::new(),
+            theme: None,
         }
     }
 
@@ -618,6 +621,7 @@ impl ZoneTerrain {
             gates: Vec::new(),
             areas,
             dungeon_rooms,
+            theme: Some(theme),
         }
     }
 
@@ -629,6 +633,18 @@ impl ZoneTerrain {
     #[inline]
     pub const fn zone_coords(&self) -> (i32, i32) {
         (self.zx, self.zz)
+    }
+
+    /// The dungeon theme, or `None` for an overworld zone.
+    #[inline]
+    pub const fn theme(&self) -> Option<DungeonTheme> {
+        self.theme
+    }
+
+    /// The zone minimum corner (the wire's zone-local origin, `docs/specs/mmo.md` §9.2).
+    #[inline]
+    pub const fn origin(&self) -> (i32, i32) {
+        self.collision.origin()
     }
 
     #[inline]

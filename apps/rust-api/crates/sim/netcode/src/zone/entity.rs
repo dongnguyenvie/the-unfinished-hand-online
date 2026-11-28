@@ -1,0 +1,880 @@
+//! The `ZEntity` record (`docs/specs/mmo.md` §9.2) and the per-tick frame the room quantizes
+//! from a `ZoneWorld` once, before encoding for every client.
+//!
+//! Wire ids: avatars `0..128` (the avatar slot), monsters `128..896` (the pool slot), NPCs
+//! `896..960`, drops `960..1984` and monster hazards (clouds, shots) `1984..2240`. Drops and
+//! hazards have stable world ids; an [`IdMap`] gives each a wire slot while it lives, with a
+//! generation bump on reuse.
+
+use rb_sim_world::zone::{AiState, HazardKind, MAX_AVATARS, MAX_MONSTERS, NONE, ZoneWorld};
+
+use crate::interest::GridItem;
+use crate::zone::info::EntityInfo;
+
+pub const AVATAR_BASE: u16 = 0;
+pub(crate) const MAX_AVATARS_U16: u16 = MAX_AVATARS as u16;
+pub const MONSTER_BASE: u16 = AVATAR_BASE + MAX_AVATARS as u16;
+pub const NPC_BASE: u16 = MONSTER_BASE + MAX_MONSTERS as u16;
+const NPC_IDS: u16 = 64;
+pub const DROP_BASE: u16 = NPC_BASE + NPC_IDS;
+const DROP_IDS: u16 = 1024;
+pub const HAZARD_BASE: u16 = DROP_BASE + DROP_IDS;
+const HAZARD_IDS: u16 = 256;
+/// Every wire id is below this (fits the 12-bit id field).
+pub const ZONE_MAX_IDS: u16 = HAZARD_BASE + HAZARD_IDS;
+/// An avatar name on the wire, in bytes (UTF-8).
+pub const NAME_MAX: usize = 24;
+
+const NO_INDEX: u16 = u16::MAX;
+
+/// Wire id of avatar slot `slot`.
+#[inline]
+pub const fn avatar_wire(slot: u16) -> u16 {
+    AVATAR_BASE + slot
+}
+
+/// Wire id of monster slot `slot`.
+#[inline]
+pub const fn monster_wire(slot: u16) -> u16 {
+    MONSTER_BASE + slot
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ZKind {
+    Avatar = 0,
+    Monster = 1,
+    Npc = 2,
+    Drop = 3,
+    /// A monster shot.
+    Missile = 4,
+    /// A monster cloud or fire patch.
+    Area = 5,
+}
+
+impl ZKind {
+    pub const fn from_u8(v: u8) -> Option<Self> {
+        Some(match v {
+            0 => Self::Avatar,
+            1 => Self::Monster,
+            2 => Self::Npc,
+            3 => Self::Drop,
+            4 => Self::Missile,
+            5 => Self::Area,
+            _ => return None,
+        })
+    }
+}
+
+/// `ZEntity.flags` (16 bits).
+pub mod zflags {
+    pub const DEAD: u16 = 1 << 0;
+    pub const CASTING: u16 = 1 << 1;
+    pub const INVULN: u16 = 1 << 2;
+    pub const ELITE: u16 = 1 << 3;
+    pub const BOSS: u16 = 1 << 4;
+    /// PK (mmo.md §15): not set before P27.
+    pub const RED_NAME: u16 = 1 << 5;
+    pub const AGGRESSOR: u16 = 1 << 6;
+    /// The avatar stands in a safe area.
+    pub const SAFE: u16 = 1 << 7;
+    /// In the receiving client's party (set per client by the encoder).
+    pub const PARTY: u16 = 1 << 8;
+    /// Hostile to the receiving client.
+    pub const HOSTILE: u16 = 1 << 9;
+    /// Only the receiving client sees it (a personal drop or spawn).
+    pub const PERSONAL: u16 = 1 << 10;
+    pub const DASHING: u16 = 1 << 11;
+    /// A monster guarding (blocking).
+    pub const GUARD: u16 = 1 << 12;
+    /// Stunned or frozen: the stick does nothing.
+    pub const HELD: u16 = 1 << 13;
+    /// Walking slowed (casting).
+    pub const SLOWED: u16 = 1 << 14;
+    /// Facing is locked (casting).
+    pub const LOCK_YAW: u16 = 1 << 15;
+}
+
+/// `ZEntity.action`: the animation, with `action_t` its phase (`0..=255` of its length).
+/// Drops carry their payload kind (gold 0, item 1, material 2, potion 3) instead.
+pub mod zaction {
+    pub const NONE: u8 = 0;
+    pub const ATTACK: u8 = 1;
+    pub const CAST: u8 = 2;
+    pub const SPECIAL: u8 = 3;
+    pub const DASH: u8 = 4;
+    pub const DEATH: u8 = 5;
+    pub const LEAP: u8 = 6;
+}
+
+/// One replicated zone entity, quantized (§9.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ZEntity {
+    pub id: u16,
+    pub generation: u8,
+    pub kind: u8,
+    /// Zone-local, 1/64 unit (origin = the zone minimum corner).
+    pub x: u32,
+    /// Zone-local world z.
+    pub y: u32,
+    pub vx: i16,
+    pub vy: i16,
+    /// `0..1024` of a turn.
+    pub yaw: u16,
+    /// Hit points as a fraction × 255 (0 when dead).
+    pub hp: u8,
+    pub flags: u16,
+    pub action: u8,
+    pub action_t: u8,
+    /// Bit `i`: status id `i` (`< 16`) is on.
+    pub status: u16,
+}
+
+impl GridItem for ZEntity {
+    #[inline]
+    fn grid_pos(&self) -> [u32; 2] {
+        [self.x, self.y]
+    }
+
+    #[inline]
+    fn grid_id(&self) -> u16 {
+        self.id
+    }
+}
+
+/// Zone-local quantization: 1/64 unit positions (18 bits, 4 096 units), 1/16 u/s velocities
+/// (12 bits), 10-bit yaw.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZoneQuant {
+    pub origin: [f32; 2],
+}
+
+pub(crate) const POS_SCALE: f32 = 64.0;
+pub(crate) const POS_BITS: u32 = 18;
+pub(crate) const VEL_SCALE: f32 = 16.0;
+pub(crate) const VEL_BITS: u32 = 12;
+pub(crate) const YAW_BITS: u32 = 10;
+const TAU: f32 = core::f32::consts::TAU;
+
+impl ZoneQuant {
+    pub const fn new(origin: (i32, i32)) -> Self {
+        Self {
+            origin: [origin.0 as f32, origin.1 as f32],
+        }
+    }
+
+    #[inline]
+    pub fn pos(&self, p: f32, axis: usize) -> u32 {
+        let max = (1u32 << POS_BITS) - 1;
+        (((p - self.origin[axis]) * POS_SCALE).round() as u32).min(max)
+    }
+
+    #[inline]
+    pub fn vel(&self, v: f32) -> i16 {
+        let half = 1i32 << (VEL_BITS - 1);
+        ((v * VEL_SCALE).round() as i32).clamp(-half, half - 1) as i16
+    }
+
+    #[inline]
+    pub fn yaw(&self, yaw: f32) -> u16 {
+        let steps = 1i32 << YAW_BITS;
+        (((yaw / TAU * steps as f32).round() as i32) & (steps - 1)) as u16
+    }
+
+    /// Quantized position → world units.
+    #[inline]
+    pub fn world(&self, q: u32, axis: usize) -> f32 {
+        q as f32 / POS_SCALE + self.origin[axis]
+    }
+
+    #[inline]
+    pub fn world_vel(&self, v: i16) -> f32 {
+        f32::from(v) / VEL_SCALE
+    }
+
+    /// Radians, `0..τ`.
+    #[inline]
+    pub fn world_yaw(&self, yaw: u16) -> f32 {
+        f32::from(yaw) * (TAU / (1u32 << YAW_BITS) as f32)
+    }
+}
+
+#[inline]
+fn fraction(v: f32, max: f32) -> u8 {
+    if !(v > 0.0) || !(max > 0.0) {
+        return 0;
+    }
+    ((v / max * 255.0).round() as u32).clamp(1, 255) as u8
+}
+
+#[inline]
+fn phase(t: f32, dur: f32) -> u8 {
+    if !(dur > 0.0) {
+        return 0;
+    }
+    ((t / dur).clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+fn status_bits(s: &rb_sim_world::zone::state::Statuses) -> u16 {
+    let mut bits = 0u16;
+    for st in s.as_slice() {
+        if st.id.0 < 16 {
+            bits |= 1 << st.id.0;
+        }
+    }
+    bits
+}
+
+// ---------------------------------------------------------------------------------------------
+// IdMap
+
+/// Stable wire slots for world ids that come and go (drops, hazards). `begin`, `keep` every
+/// live key, `end`; then `slot` looks keys up. Allocation-free after `new`.
+#[derive(Clone, Debug)]
+pub struct IdMap {
+    /// `(key, slot)` of this frame, sorted by key after `end`.
+    cur: Vec<(u32, u16)>,
+    prev: Vec<(u32, u16)>,
+    free: Vec<u16>,
+    generation: Vec<u8>,
+    mark: Vec<u32>,
+    epoch: u32,
+}
+
+const UNASSIGNED: u16 = u16::MAX;
+
+impl IdMap {
+    pub fn new(cap: u16) -> Self {
+        let n = cap as usize;
+        Self {
+            cur: Vec::with_capacity(n),
+            prev: Vec::with_capacity(n),
+            // Popped from the back: slot 0 first.
+            free: (0..cap).rev().collect(),
+            generation: vec![0; n],
+            mark: vec![0; n],
+            epoch: 0,
+        }
+    }
+
+    pub fn begin(&mut self) {
+        core::mem::swap(&mut self.cur, &mut self.prev);
+        self.cur.clear();
+        self.epoch = self.epoch.wrapping_add(1);
+    }
+
+    /// Marks `key` live this frame. Keys past the capacity are not replicated.
+    pub fn keep(&mut self, key: u32) {
+        if self.cur.len() == self.cur.capacity() {
+            return;
+        }
+        let slot = match self.prev.binary_search_by_key(&key, |e| e.0) {
+            Ok(i) => {
+                let s = self.prev[i].1;
+                self.mark[s as usize] = self.epoch;
+                s
+            }
+            Err(_) => UNASSIGNED,
+        };
+        self.cur.push((key, slot));
+    }
+
+    /// Frees the slots of keys gone since the last frame and gives new keys a slot.
+    pub fn end(&mut self) {
+        for &(_, s) in &self.prev {
+            if self.mark[s as usize] != self.epoch {
+                self.free.push(s);
+            }
+        }
+        for e in &mut self.cur {
+            if e.1 != UNASSIGNED {
+                continue;
+            }
+            if let Some(s) = self.free.pop() {
+                self.generation[s as usize] = self.generation[s as usize].wrapping_add(1);
+                self.mark[s as usize] = self.epoch;
+                e.1 = s;
+            }
+        }
+        self.cur.retain(|e| e.1 != UNASSIGNED);
+        self.cur.sort_unstable_by_key(|e| e.0);
+    }
+
+    /// The wire slot and generation of `key` (after `end`).
+    #[inline]
+    pub fn slot(&self, key: u32) -> Option<(u16, u8)> {
+        self.cur.binary_search_by_key(&key, |e| e.0).ok().map(|i| {
+            let s = self.cur[i].1;
+            (s, self.generation[s as usize])
+        })
+    }
+
+    pub fn len(&self) -> usize {
+        self.cur.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.cur.is_empty()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// ZoneFrame
+
+/// The quantized zone of one tick and the per-avatar lists the encoder needs (§10). Built once
+/// per tick with [`ZoneFrame::fill`]; every buffer is sized in `new`.
+pub struct ZoneFrame {
+    pub tick: u32,
+    pub quant: ZoneQuant,
+    /// The live entities of this tick (avatars, monsters, NPCs, drops, hazards in that order).
+    pub list: Vec<ZEntity>,
+    /// Wire id → index in `list`.
+    index: Vec<u16>,
+    /// Wire id → index in its world pool (drop and hazard list index, NPC index, slot).
+    src: Vec<u16>,
+    /// Wire id → the only avatar slot that sees it, or `NONE`.
+    owner: Vec<u16>,
+    prev_pos: Vec<[f32; 2]>,
+    prev_gen: Vec<u8>,
+    prev_live: Vec<bool>,
+    avatar_gen: Vec<u8>,
+    avatar_used: Vec<bool>,
+    drops: IdMap,
+    hazards: IdMap,
+    /// Per avatar slot: the target's wire id or `NONE`.
+    target: Vec<u16>,
+    /// Per avatar slot: party id (0 = none).
+    party: Vec<u16>,
+    /// Monsters with avatar `a` in their threat table: `threat_items[threat_start[a]..[a+1]]`.
+    threat_start: Vec<u16>,
+    threat_items: Vec<u16>,
+    /// Personal drops per owner slot.
+    own_start: Vec<u16>,
+    own_items: Vec<u16>,
+    names: Vec<[u8; NAME_MAX]>,
+    name_len: Vec<u8>,
+    looks: Vec<u32>,
+}
+
+impl Default for ZoneFrame {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ZoneFrame {
+    pub fn new() -> Self {
+        let n = ZONE_MAX_IDS as usize;
+        let a = MAX_AVATARS;
+        Self {
+            tick: 0,
+            quant: ZoneQuant::new((0, 0)),
+            list: Vec::with_capacity(n),
+            index: vec![NO_INDEX; n],
+            src: vec![0; n],
+            owner: vec![NONE; n],
+            prev_pos: vec![[0.0; 2]; n],
+            prev_gen: vec![0; n],
+            prev_live: vec![false; n],
+            avatar_gen: vec![0; a],
+            avatar_used: vec![false; a],
+            drops: IdMap::new(DROP_IDS),
+            hazards: IdMap::new(HAZARD_IDS),
+            target: vec![NONE; a],
+            party: vec![0; a],
+            threat_start: vec![0; a + 1],
+            threat_items: vec![0; MAX_MONSTERS * 4],
+            own_start: vec![0; a + 1],
+            own_items: vec![0; DROP_IDS as usize],
+            names: vec![[0; NAME_MAX]; a],
+            name_len: vec![0; a],
+            looks: vec![0; a],
+        }
+    }
+
+    /// A new avatar took slot `slot` (a join): its generation moves on, so clients that held
+    /// the previous one get a full record and a new `EntityInfo`.
+    pub fn bump_avatar(&mut self, slot: u16) {
+        if let Some(g) = self.avatar_gen.get_mut(slot as usize) {
+            *g = g.wrapping_add(1);
+        }
+    }
+
+    /// The name (UTF-8, cut at `NAME_MAX` bytes on a char boundary) and look of avatar `slot`.
+    pub fn set_avatar_ident(&mut self, slot: u16, name: &[u8], look: u32) {
+        let s = slot as usize;
+        if s >= self.names.len() {
+            return;
+        }
+        let n = name.len().min(NAME_MAX);
+        self.names[s][..n].copy_from_slice(&name[..n]);
+        self.name_len[s] = n as u8;
+        self.looks[s] = look;
+    }
+
+    /// The live entity of wire id `id`.
+    #[inline]
+    pub fn get(&self, id: u16) -> Option<&ZEntity> {
+        let i = *self.index.get(id as usize)?;
+        self.list.get(i as usize)
+    }
+
+    /// The only avatar slot that may see `id`, or `NONE`.
+    #[inline]
+    pub fn owner(&self, id: u16) -> u16 {
+        self.owner.get(id as usize).copied().unwrap_or(NONE)
+    }
+
+    #[inline]
+    pub fn target_of(&self, slot: u16) -> u16 {
+        self.target.get(slot as usize).copied().unwrap_or(NONE)
+    }
+
+    #[inline]
+    pub fn party_of(&self, slot: u16) -> u16 {
+        self.party.get(slot as usize).copied().unwrap_or(0)
+    }
+
+    /// Monster wire ids with avatar `slot` in their threat table.
+    pub fn threat_on(&self, slot: u16) -> &[u16] {
+        let s = slot as usize;
+        if s + 1 >= self.threat_start.len() {
+            return &[];
+        }
+        &self.threat_items[self.threat_start[s] as usize..self.threat_start[s + 1] as usize]
+    }
+
+    /// Wire ids of the personal drops of avatar `slot`.
+    pub fn own_drops(&self, slot: u16) -> &[u16] {
+        let s = slot as usize;
+        if s + 1 >= self.own_start.len() {
+            return &[];
+        }
+        &self.own_items[self.own_start[s] as usize..self.own_start[s + 1] as usize]
+    }
+
+    /// The wire id of drop `id` (a `ZoneEventKind::LootDropped` value).
+    pub fn drop_wire(&self, id: u32) -> Option<u16> {
+        self.drops.slot(id).map(|(s, _)| DROP_BASE + s)
+    }
+
+    fn push(
+        &mut self,
+        e: ZEntity,
+        src: u16,
+        owner: u16,
+        pos: [f32; 2],
+        dt: f32,
+        vel: Option<[f32; 2]>,
+    ) {
+        let id = e.id as usize;
+        let mut e = e;
+        let v = vel.unwrap_or_else(|| {
+            if self.prev_live[id] && self.prev_gen[id] == e.generation && dt > 0.0 {
+                [
+                    (pos[0] - self.prev_pos[id][0]) / dt,
+                    (pos[1] - self.prev_pos[id][1]) / dt,
+                ]
+            } else {
+                [0.0; 2]
+            }
+        });
+        e.vx = self.quant.vel(v[0]);
+        e.vy = self.quant.vel(v[1]);
+        self.index[id] = self.list.len() as u16;
+        self.src[id] = src;
+        self.owner[id] = owner;
+        self.prev_pos[id] = pos;
+        self.list.push(e);
+    }
+
+    /// Quantizes `w` (after its tick). The world's origin sets the quantization.
+    pub fn fill(&mut self, w: &ZoneWorld) {
+        self.tick = w.tick_count() as u32;
+        self.quant = ZoneQuant::new(w.terrain().origin());
+        let dt = w.dt();
+        for e in &self.list {
+            self.index[e.id as usize] = NO_INDEX;
+            self.owner[e.id as usize] = NONE;
+        }
+        // Liveness of the last frame, for velocities.
+        self.prev_live.fill(false);
+        for i in 0..self.list.len() {
+            let e = self.list[i];
+            self.prev_live[e.id as usize] = true;
+            self.prev_gen[e.id as usize] = e.generation;
+        }
+        self.list.clear();
+        let q = self.quant;
+
+        // Avatars.
+        let av = w.avatars();
+        for s in 0..MAX_AVATARS.min(av.used.len()) {
+            let used = av.used[s];
+            if used && !self.avatar_used[s] {
+                self.avatar_gen[s] = self.avatar_gen[s].wrapping_add(1);
+            }
+            self.avatar_used[s] = used;
+            self.target[s] = NONE;
+            self.party[s] = 0;
+            if !used {
+                continue;
+            }
+            let mv = &av.mv[s];
+            let life = &av.life[s];
+            let act = &av.act[s];
+            let motion = w.avatar_motion(s as u16);
+            self.target[s] = act
+                .target
+                .filter(|t| w.monster_ref(t.slot) == Some(*t))
+                .map_or(NONE, |t| monster_wire(t.slot));
+            self.party[s] = av.party[s];
+            let mut flags = 0u16;
+            if life.dead {
+                flags |= zflags::DEAD;
+            }
+            if act.cast.is_some() || motion.winding {
+                flags |= zflags::CASTING;
+            }
+            if life.invuln > 0.0 {
+                flags |= zflags::INVULN;
+            }
+            if life.safe {
+                flags |= zflags::SAFE;
+            }
+            if motion.dash.is_some() {
+                flags |= zflags::DASHING;
+            }
+            if mv.held {
+                flags |= zflags::HELD;
+            }
+            if mv.slow < 1.0 {
+                flags |= zflags::SLOWED;
+            }
+            if mv.lock_yaw {
+                flags |= zflags::LOCK_YAW;
+            }
+            let (action, action_t) = if life.dead {
+                (zaction::DEATH, 0)
+            } else if motion.dash.is_some() {
+                (zaction::DASH, 0)
+            } else if let Some(c) = act.cast {
+                (zaction::CAST, phase(c.t, c.dur))
+            } else {
+                (zaction::NONE, 0)
+            };
+            let e = ZEntity {
+                id: avatar_wire(s as u16),
+                generation: self.avatar_gen[s],
+                kind: ZKind::Avatar as u8,
+                x: q.pos(mv.x, 0),
+                y: q.pos(mv.z, 1),
+                vx: 0,
+                vy: 0,
+                yaw: q.yaw(mv.yaw),
+                hp: if life.dead {
+                    0
+                } else {
+                    fraction(life.hp, life.max_hp)
+                },
+                flags,
+                action,
+                action_t,
+                status: status_bits(&av.statuses[s]),
+            };
+            self.push(e, s as u16, NONE, [mv.x, mv.z], dt, None);
+        }
+
+        // Monsters.
+        let m = w.monsters();
+        for s in 0..MAX_MONSTERS.min(m.used.len()) {
+            if !m.used[s] {
+                continue;
+            }
+            let info = &m.info[s];
+            let pos = &m.pos[s];
+            let life = &m.life[s];
+            let ai = &m.ai[s];
+            let mut flags = 0u16;
+            if life.dead {
+                flags |= zflags::DEAD;
+            }
+            if info.elite() {
+                flags |= zflags::ELITE;
+            }
+            if info.boss() {
+                flags |= zflags::BOSS;
+            }
+            if !info.ambient {
+                flags |= zflags::HOSTILE;
+            }
+            if life.guard {
+                flags |= zflags::GUARD;
+            }
+            if info.personal_to != NONE {
+                flags |= zflags::PERSONAL;
+            }
+            let (action, action_t) = if life.dead {
+                (zaction::DEATH, 0)
+            } else if pos.lift > 0.0 {
+                (zaction::LEAP, 0)
+            } else if ai.state == AiState::Special {
+                (zaction::SPECIAL, phase(ai.action_t, ai.action_dur))
+            } else if ai.action {
+                (zaction::ATTACK, phase(ai.action_t, ai.action_dur))
+            } else {
+                (zaction::NONE, 0)
+            };
+            let e = ZEntity {
+                id: monster_wire(s as u16),
+                generation: m.generation[s] as u8,
+                kind: ZKind::Monster as u8,
+                x: q.pos(pos.x, 0),
+                y: q.pos(pos.z, 1),
+                vx: 0,
+                vy: 0,
+                yaw: q.yaw(pos.yaw),
+                hp: if life.dead {
+                    0
+                } else {
+                    fraction(life.hp, life.max_hp)
+                },
+                flags,
+                action,
+                action_t,
+                status: status_bits(&m.statuses[s]),
+            };
+            self.push(e, s as u16, info.personal_to, [pos.x, pos.z], dt, None);
+        }
+
+        // NPCs.
+        for (i, n) in w.npcs().list.iter().enumerate().take(NPC_IDS as usize) {
+            if n.npc.is_none() {
+                continue;
+            }
+            let e = ZEntity {
+                id: NPC_BASE + i as u16,
+                generation: 0,
+                kind: ZKind::Npc as u8,
+                x: q.pos(n.x, 0),
+                y: q.pos(n.z, 1),
+                vx: 0,
+                vy: 0,
+                yaw: q.yaw(n.yaw),
+                hp: 255,
+                flags: 0,
+                action: zaction::NONE,
+                action_t: 0,
+                status: 0,
+            };
+            self.push(e, i as u16, NONE, [n.x, n.z], dt, Some([0.0; 2]));
+        }
+
+        // Drops.
+        let drops = w.drops();
+        self.drops.begin();
+        for d in drops {
+            self.drops.keep(d.id);
+        }
+        self.drops.end();
+        for (i, d) in drops.iter().enumerate() {
+            let Some((slot, generation)) = self.drops.slot(d.id) else {
+                continue;
+            };
+            let e = ZEntity {
+                id: DROP_BASE + slot,
+                generation,
+                kind: ZKind::Drop as u8,
+                x: q.pos(d.x, 0),
+                y: q.pos(d.z, 1),
+                vx: 0,
+                vy: 0,
+                yaw: 0,
+                hp: 0,
+                flags: if d.owner != NONE { zflags::PERSONAL } else { 0 },
+                action: d.payload.kind(),
+                action_t: 0,
+                status: 0,
+            };
+            self.push(e, i as u16, d.owner, [d.x, d.z], dt, None);
+        }
+
+        // Monster hazards.
+        let hz = &w.hazards().list;
+        self.hazards.begin();
+        for h in hz {
+            self.hazards.keep(h.id);
+        }
+        self.hazards.end();
+        for (i, h) in hz.iter().enumerate() {
+            let Some((slot, generation)) = self.hazards.slot(h.id) else {
+                continue;
+            };
+            let (kind, vel) = match h.kind {
+                HazardKind::Shot => (ZKind::Missile, [h.vx, h.vz]),
+                HazardKind::Cloud => (ZKind::Area, [0.0; 2]),
+            };
+            let e = ZEntity {
+                id: HAZARD_BASE + slot,
+                generation,
+                kind: kind as u8,
+                x: q.pos(h.x, 0),
+                y: q.pos(h.z, 1),
+                vx: 0,
+                vy: 0,
+                yaw: 0,
+                hp: 0,
+                flags: zflags::HOSTILE,
+                action: zaction::NONE,
+                action_t: 0,
+                status: 0,
+            };
+            self.push(e, i as u16, NONE, [h.x, h.z], dt, Some(vel));
+        }
+
+        self.build_threat(w);
+        self.build_own_drops();
+    }
+
+    /// Counting sort of the threat entries by avatar slot.
+    fn build_threat(&mut self, w: &ZoneWorld) {
+        let m = w.monsters();
+        self.threat_start.fill(0);
+        let each = |f: &mut dyn FnMut(usize, u16)| {
+            for s in 0..MAX_MONSTERS.min(m.used.len()) {
+                if !m.used[s] || m.life[s].dead {
+                    continue;
+                }
+                for &(a, amount) in &m.threat[s].entries {
+                    if a != NONE && amount > 0.0 && (a as usize) < MAX_AVATARS {
+                        f(a as usize, monster_wire(s as u16));
+                    }
+                }
+            }
+        };
+        let cap = self.threat_items.len() as u16;
+        let mut total = 0u16;
+        let starts = &mut self.threat_start;
+        each(&mut |a, _| {
+            if total < cap {
+                starts[a + 1] += 1;
+                total += 1;
+            }
+        });
+        for a in 0..MAX_AVATARS {
+            starts[a + 1] += starts[a];
+        }
+        // Fill backwards from the ends, then the starts are where they began.
+        let mut ends = [0u16; MAX_AVATARS];
+        ends.copy_from_slice(&starts[1..]);
+        let items = &mut self.threat_items;
+        let mut placed = 0u16;
+        each(&mut |a, id| {
+            if placed < total {
+                ends[a] -= 1;
+                items[ends[a] as usize] = id;
+                placed += 1;
+            }
+        });
+    }
+
+    fn build_own_drops(&mut self) {
+        self.own_start.fill(0);
+        for e in &self.list {
+            if e.kind == ZKind::Drop as u8 {
+                let o = self.owner[e.id as usize];
+                if (o as usize) < MAX_AVATARS {
+                    self.own_start[o as usize + 1] += 1;
+                }
+            }
+        }
+        for a in 0..MAX_AVATARS {
+            self.own_start[a + 1] += self.own_start[a];
+        }
+        let mut ends = [0u16; MAX_AVATARS];
+        ends.copy_from_slice(&self.own_start[1..]);
+        for e in self.list.iter().rev() {
+            if e.kind == ZKind::Drop as u8 {
+                let o = self.owner[e.id as usize];
+                if (o as usize) < MAX_AVATARS {
+                    ends[o as usize] -= 1;
+                    self.own_items[ends[o as usize] as usize] = e.id;
+                }
+            }
+        }
+    }
+
+    /// The `EntityInfo` of live entity `id`, read from `w` (the world this frame was filled from).
+    pub fn info(&self, w: &ZoneWorld, id: u16) -> Option<EntityInfo> {
+        let e = self.get(id)?;
+        let src = self.src[id as usize] as usize;
+        let mut info = EntityInfo {
+            id,
+            generation: e.generation,
+            kind: e.kind,
+            ..EntityInfo::default()
+        };
+        match ZKind::from_u8(e.kind)? {
+            ZKind::Avatar => {
+                let av = w.avatars();
+                let sheet = av.sheet.get(src)?;
+                info.def = sheet.class_id.0;
+                info.level = sheet.level;
+                info.look = self.looks[src];
+                info.value = u32::from(av.party[src]);
+                info.radius_q = radius_q(av.mv[src].radius);
+                let n = self.name_len[src] as usize;
+                info.name[..n].copy_from_slice(&self.names[src][..n]);
+                info.name_len = n as u8;
+            }
+            ZKind::Monster => {
+                let mi = w.monsters().info.get(src)?;
+                info.def = mi.def.0;
+                info.level = mi.level;
+                info.rank = mi.rank as u8;
+                info.affix_mask = mi.affix_mask;
+                info.value = u32::from(mi.personal_to);
+                info.radius_q = radius_q(mi.radius);
+            }
+            ZKind::Npc => {
+                let n = w.npcs().list.get(src)?;
+                info.def = n.npc.map_or(0, |n| n.0);
+                info.rank = n.role;
+                info.value = u32::from(n.site);
+            }
+            ZKind::Drop => {
+                use rb_sim_world::zone::systems::loot::DropPayload;
+                let d = w.drops().get(src)?;
+                info.value = d.id;
+                match &d.payload {
+                    DropPayload::Gold(g) => info.look = *g,
+                    DropPayload::Item(it) => {
+                        info.def = it.base.0;
+                        info.level = it.ilvl.min(255) as u8;
+                        info.rank = it.rarity as u8;
+                    }
+                    DropPayload::Material { id, count } => {
+                        info.def = id.0;
+                        info.look = u32::from(*count);
+                    }
+                    DropPayload::Potion(t) => info.def = u16::from(*t),
+                }
+                info.affix_mask = u8::from(d.satchel);
+            }
+            ZKind::Missile | ZKind::Area => {
+                let h = w.hazards().list.get(src)?;
+                info.def = h.element as u16;
+                info.level = h.level;
+                info.rank = h.kind as u8;
+                info.affix_mask = h.affix_mask;
+                info.radius_q = radius_q(h.r);
+            }
+        }
+        Some(info)
+    }
+}
+
+#[inline]
+fn radius_q(r: f32) -> u16 {
+    ((r.max(0.0) * POS_SCALE).round() as u32).min(u32::from(u16::MAX)) as u16
+}

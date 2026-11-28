@@ -34,6 +34,8 @@ pub struct ZoneRoomConfig {
     pub reconnect_grace_ticks: u32,
     /// 12 000 (10 min); 0 = never (jail).
     pub empty_close_ticks: u32,
+    /// `Content::hash` of the bundle the room runs (`ZoneWelcome.content_hash`).
+    pub content_hash: u64,
 }
 
 impl ZoneRoomConfig {
@@ -54,6 +56,7 @@ impl ZoneRoomConfig {
             save_every_ticks: 600,
             reconnect_grace_ticks: 200,
             empty_close_ticks: 12_000,
+            content_hash: 0,
         }
     }
 }

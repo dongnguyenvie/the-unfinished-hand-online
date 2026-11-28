@@ -29,9 +29,10 @@ use rb_game_ticket::{
     JoinClaims, TICKET_EXPIRY_MS, TicketSigner, TicketVerifier, ZONE_SLOT, ZoneClaims,
 };
 use rb_sim_content::{Content, ContentDb};
+use rb_sim_netcode::zone::{ZONE_PROTO_VERSION, ZoneWelcome, zone_fingerprint};
 use rb_sim_netcode::{
-    Hello, InputFrame, MatchId, MsgTag, NET_PROTO_VERSION, Reject, decode_control, encode_control,
-    encode_input, net_fingerprint, peek_tag,
+    Hello, InputFrame, MatchId, MsgTag, Reject, decode_control, encode_control, encode_input,
+    peek_tag,
 };
 use rb_sim_world::zone::terrain::ZoneTerrain;
 use tokio_tungstenite::tungstenite::Message;
@@ -55,18 +56,20 @@ fn free_addr() -> SocketAddr {
 }
 
 fn content() -> &'static ContentDb {
+    &bundle().db
+}
+
+fn bundle() -> &'static Content {
     static CONTENT: OnceLock<Content> = OnceLock::new();
-    &CONTENT
-        .get_or_init(|| {
-            let path = concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../../../../content/gen/content.bin"
-            );
-            let bytes = std::fs::read(path)
-                .expect("content/gen/content.bin missing; run `pnpm generate:content` first");
-            Content::decode(&bytes).expect("valid content.bin")
-        })
-        .db
+    CONTENT.get_or_init(|| {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../content/gen/content.bin"
+        );
+        let bytes = std::fs::read(path)
+            .expect("content/gen/content.bin missing; run `pnpm generate:content` first");
+        Content::decode(&bytes).expect("valid content.bin")
+    })
 }
 
 /// Open ground in `ow:0:0` with room to walk east (as the node builds that zone).
@@ -224,6 +227,7 @@ impl Node {
                 presence: fake(),
                 uids: fake(),
                 content: content(),
+                content_hash: bundle().hash,
             }),
         };
         let cfg = HostConfig {
@@ -307,8 +311,8 @@ fn hello(ticket: &[u8]) -> Bytes {
     let mut buf = vec![0u8; MsgTag::Hello.max_size()];
     let n = encode_control(
         &Hello {
-            proto: NET_PROTO_VERSION,
-            fingerprint: net_fingerprint(),
+            proto: ZONE_PROTO_VERSION,
+            fingerprint: zone_fingerprint(bundle().hash),
             ticket,
             resume_tick: None,
             build: 0,
@@ -387,23 +391,23 @@ fn reentered(prev: &CharacterDto, hand: &CharacterSaveDto) -> CharacterDto {
 type Ws =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-/// Joins with `ticket`, waits until the avatar is in the world (presence online), then holds
-/// the stick to `move_x` for `ms` (the zone streams nothing yet: its messages are P10). The
-/// socket comes back open: the node's drain saves the avatar.
+/// Joins with `ticket`, waits until the avatar is in the world (presence online) and the
+/// `ZoneWelcome`, then holds the stick to `move_x` for `ms`, tagging inputs from the welcome's
+/// tick (the room applies each frame at its tick). The socket comes back open: the node's drain
+/// saves the avatar.
 async fn play(url: &str, ticket: &[u8], backend: &Backend, move_x: i16, ms: u64) -> Ws {
     let mut ws = tokio_tungstenite::connect_async(url).await.unwrap().0;
     ws.send(Message::Binary(hello(ticket))).await.unwrap();
     let online = format!("+{CHARACTER}");
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
-    loop {
-        let entered = {
+    let mut welcome_tick = None;
+    let mut entered = false;
+    while !entered || welcome_tick.is_none() {
+        entered |= {
             let mut p = backend.presence.lock().unwrap();
             let at = p.iter().position(|e| *e == online);
             at.map(|i| p.remove(i)).is_some()
         };
-        if entered {
-            break;
-        }
         assert!(
             tokio::time::Instant::now() < deadline,
             "never entered the world"
@@ -412,6 +416,9 @@ async fn play(url: &str, ticket: &[u8], backend: &Backend, move_x: i16, ms: u64)
             match m.unwrap() {
                 Message::Binary(b) if peek_tag(&b) == Ok(MsgTag::Reject) => {
                     panic!("rejected: {:?}", decode_control::<Reject>(&b));
+                }
+                Message::Binary(b) if peek_tag(&b) == Ok(MsgTag::ZoneWelcome) => {
+                    welcome_tick = Some(decode_control::<ZoneWelcome>(&b).unwrap().server_tick);
                 }
                 Message::Close(c) => panic!("closed before entering: {c:?}"),
                 _ => {}
@@ -426,7 +433,8 @@ async fn play(url: &str, ticket: &[u8], backend: &Backend, move_x: i16, ms: u64)
     };
     let mut buf = [0u8; 64];
     let until = tokio::time::Instant::now() + Duration::from_millis(ms);
-    let mut tick = 1u32;
+    // Two ticks of lead, so the first frames arrive before their ticks.
+    let mut tick = welcome_tick.unwrap_or(0) + 2;
     while tokio::time::Instant::now() < until {
         let n = encode_input(&mut buf, tick, 0, &[frame]).unwrap();
         ws.send(Message::Binary(Bytes::copy_from_slice(&buf[..n])))

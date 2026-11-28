@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bytes::{Bytes, BytesMut};
+use rb_sim_netcode::zone::{Action, ChatSend};
 use rb_sim_netcode::{
     Control, Inbound, Kick, KickReason, MsgTag, Pong, ResyncRequest, TickTimeline, decode_control,
     decode_input, encode_control, peek_tag,
@@ -149,6 +150,7 @@ async fn reader<R: ConnRx>(
     let start = now_us(epoch);
     let mut input_rate = TokenBucket::new(cfg.input_rate, start);
     let mut ctrl_rate = TokenBucket::new(cfg.ctrl_rate, start);
+    let mut action_rate = TokenBucket::new(cfg.action_rate, start);
     let mut pong_buf = BytesMut::with_capacity(PONG_BUF);
     let protocol = |ctrl: &mpsc::Sender<Bytes>| {
         if let Some(f) = control_frame(&Kick {
@@ -212,6 +214,24 @@ async fn reader<R: ConnRx>(
                     return protocol(ctrl);
                 };
                 let _ = input.push(Inbound::Resync(r));
+            }
+            MsgTag::Action => {
+                if !action_rate.take(now) {
+                    continue;
+                }
+                let Ok(a) = decode_control::<Action>(&msg) else {
+                    return protocol(ctrl);
+                };
+                let _ = input.push(Inbound::Action(a));
+            }
+            // Chat is routed in P14: checked and dropped.
+            MsgTag::ChatSend => {
+                if !ctrl_rate.take(now) {
+                    continue;
+                }
+                if decode_control::<ChatSend>(&msg).is_err() {
+                    return protocol(ctrl);
+                }
             }
             MsgTag::Leave => {
                 let _ = input.push(Inbound::Leave);

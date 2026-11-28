@@ -11,6 +11,7 @@ use rb_game_room::zone::{AvatarRecord, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{self, CharacterDto, CharacterSaveDto};
 use rb_sim_content::ContentDb;
 use rb_sim_content::ids::{ClassId, SkillId};
+use rb_sim_netcode::zone::NAME_MAX;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::Inventory;
 use rb_sim_world::rpg::stats::{Attributes, LEVEL_CAP};
@@ -66,6 +67,7 @@ pub(crate) fn record_of(c: &CharacterDto, db: &ContentDb) -> Result<AvatarRecord
         boon: None,
     };
     let id = parse_id(&c.character_id)?;
+    let (name, name_len) = name_bytes(&c.name);
     Ok(AvatarRecord {
         character_id: id,
         user_id: parse_id(&c.user_id)?,
@@ -85,7 +87,26 @@ pub(crate) fn record_of(c: &CharacterDto, db: &ContentDb) -> Result<AvatarRecord
         potion_tier: st.potion_tier,
         gold: purse(st.gold),
         stock_key: u32::from_le_bytes([id[0], id[1], id[2], id[3]]),
+        name,
+        name_len,
+        look: look_of(db, &c.look.tunic) | look_of(db, &c.look.hair) << 16,
     })
+}
+
+/// A `looks` key's id (0 for an unknown key: the default look).
+fn look_of(db: &ContentDb, key: &str) -> u32 {
+    db.looks.find(key).map_or(0, |i| i as u32 & 0xFFFF)
+}
+
+/// `name` cut at `NAME_MAX` bytes on a char boundary.
+fn name_bytes(name: &str) -> ([u8; NAME_MAX], u8) {
+    let mut n = name.len().min(NAME_MAX);
+    while !name.is_char_boundary(n) {
+        n -= 1;
+    }
+    let mut out = [0; NAME_MAX];
+    out[..n].copy_from_slice(&name.as_bytes()[..n]);
+    (out, n as u8)
 }
 
 /// The part of the saved gold the zone carries.

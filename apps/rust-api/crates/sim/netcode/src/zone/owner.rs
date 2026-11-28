@@ -1,0 +1,344 @@
+//! `OwnerState` (S→C, `docs/specs/mmo.md` §9.1): the private state of the client's own avatar,
+//! in sections, each sent only when it changed. `tag · tick u32 · sections u8 · sections…`.
+//!
+//! Cooldowns and statuses are sent as the tick they end on, so they change only when something
+//! happens, not every tick. Inventory, quest log and PK points come with their phases.
+
+use rb_sim_world::zone::ZoneWorld;
+
+use crate::error::{DecodeError, EncodeError};
+use crate::msg::MsgTag;
+use crate::zone::OWNER_STATE_MAX;
+
+pub mod owner_sections {
+    pub const VITALS: u8 = 1 << 0;
+    pub const BAR: u8 = 1 << 1;
+    pub const STATUSES: u8 = 1 << 2;
+    pub const ALL: u8 = VITALS | BAR | STATUSES;
+}
+
+pub const BAR_SLOTS: usize = 6;
+pub const OWNER_STATUSES: usize = 8;
+const HEADER: usize = 6;
+const VITALS_BYTES: usize = 50;
+const BAR_BYTES: usize = BAR_SLOTS * 6;
+const STATUS_BYTES: usize = 7;
+/// `OwnerBar.skill` of an empty bar slot.
+pub const NO_SKILL: u16 = 0xFFFF;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OwnerStatus {
+    pub status: u16,
+    pub end_tick: u32,
+    pub stacks: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OwnerState {
+    pub tick: u32,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub resource: f32,
+    pub max_resource: f32,
+    pub barrier: f32,
+    pub gold: u32,
+    pub xp: u32,
+    pub level: u8,
+    pub potions: u16,
+    pub potion_tier: u8,
+    pub evade_ready_tick: u32,
+    pub tonic_ready_tick: u32,
+    pub stat_points: u16,
+    /// Walk speed (world units per second, before slows): the prediction's `AvatarMove.speed`.
+    pub move_speed: f32,
+    pub radius: f32,
+    /// `(skill id or NO_SKILL, ready tick)` per bar slot.
+    pub bar: [(u16, u32); BAR_SLOTS],
+    pub statuses: [OwnerStatus; OWNER_STATUSES],
+    pub status_len: u8,
+}
+
+impl Default for OwnerState {
+    fn default() -> Self {
+        Self {
+            tick: 0,
+            hp: 0.0,
+            max_hp: 0.0,
+            resource: 0.0,
+            max_resource: 0.0,
+            barrier: 0.0,
+            gold: 0,
+            xp: 0,
+            level: 0,
+            potions: 0,
+            potion_tier: 0,
+            evade_ready_tick: 0,
+            tonic_ready_tick: 0,
+            stat_points: 0,
+            move_speed: 0.0,
+            radius: 0.0,
+            bar: [(NO_SKILL, 0); BAR_SLOTS],
+            statuses: [OwnerStatus::default(); OWNER_STATUSES],
+            status_len: 0,
+        }
+    }
+}
+
+impl OwnerState {
+    /// The state of avatar `slot` after the world's tick. False when the slot is empty.
+    pub fn fill(&mut self, w: &ZoneWorld, slot: u16) -> bool {
+        let s = slot as usize;
+        let av = w.avatars();
+        if !av.used.get(s).copied().unwrap_or(false) {
+            return false;
+        }
+        let tick = w.tick_count() as u32;
+        let dt = w.dt();
+        let life = &av.life[s];
+        let sheet = &av.sheet[s];
+        let derived = &av.build[s].derived;
+        let motion = w.avatar_motion(slot);
+        self.tick = tick;
+        self.hp = life.hp;
+        self.max_hp = life.max_hp;
+        self.resource = life.resource;
+        self.max_resource = derived.max_resource as f32;
+        self.barrier = life.barrier;
+        self.gold = w.goods(slot).map_or(0, |g| g.gold);
+        self.xp = av.progress[s].xp;
+        self.level = sheet.level;
+        self.potions = w.potions(slot);
+        self.potion_tier = w.potion_tier(slot);
+        self.evade_ready_tick = tick + u32::from(motion.evade_cd);
+        self.tonic_ready_tick = tick + u32::from(motion.tonic_cd);
+        self.stat_points = sheet.stat_points;
+        self.move_speed = av.mv[s].speed;
+        self.radius = av.mv[s].radius;
+        for (b, skill) in self.bar.iter_mut().zip(sheet.bar.iter()) {
+            *b = match skill {
+                Some(id) => (id.0, tick + u32::from(w.cooldown_ticks(slot, *id))),
+                None => (NO_SKILL, 0),
+            };
+        }
+        let list = av.statuses[s].as_slice();
+        let n = list.len().min(OWNER_STATUSES);
+        for (o, st) in self.statuses.iter_mut().zip(list.iter().take(n)) {
+            let left = if dt > 0.0 {
+                (st.left / dt).ceil().max(0.0) as u32
+            } else {
+                0
+            };
+            *o = OwnerStatus {
+                status: st.id.0,
+                end_tick: tick + left,
+                stacks: st.stacks,
+            };
+        }
+        for o in self.statuses.iter_mut().skip(n) {
+            *o = OwnerStatus::default();
+        }
+        self.status_len = n as u8;
+        true
+    }
+
+    /// The sections of `self` that differ from `old`.
+    pub fn changed(&self, old: &OwnerState) -> u8 {
+        let mut m = 0;
+        let vitals = |s: &OwnerState| {
+            (
+                s.hp.to_bits(),
+                s.max_hp.to_bits(),
+                s.resource.to_bits(),
+                s.max_resource.to_bits(),
+                s.barrier.to_bits(),
+                s.gold,
+                s.xp,
+                s.level,
+                s.potions,
+                s.potion_tier,
+                (s.evade_ready_tick, s.tonic_ready_tick, s.stat_points),
+                (s.move_speed.to_bits(), s.radius.to_bits()),
+            )
+        };
+        if vitals(self) != vitals(old) {
+            m |= owner_sections::VITALS;
+        }
+        if self.bar != old.bar {
+            m |= owner_sections::BAR;
+        }
+        if self.status_len != old.status_len || self.statuses != old.statuses {
+            m |= owner_sections::STATUSES;
+        }
+        m
+    }
+
+    pub fn encode(&self, sections: u8, out: &mut [u8]) -> Result<usize, EncodeError> {
+        let sections = sections & owner_sections::ALL;
+        let mut need = HEADER;
+        if sections & owner_sections::VITALS != 0 {
+            need += VITALS_BYTES;
+        }
+        if sections & owner_sections::BAR != 0 {
+            need += BAR_BYTES;
+        }
+        if sections & owner_sections::STATUSES != 0 {
+            need += 1 + self.status_len as usize * STATUS_BYTES;
+        }
+        if need > out.len() || need > OWNER_STATE_MAX {
+            return Err(EncodeError::Overflow);
+        }
+        let mut c = Cursor { out, at: 0 };
+        c.u8(MsgTag::OwnerState as u8);
+        c.u32(self.tick);
+        c.u8(sections);
+        if sections & owner_sections::VITALS != 0 {
+            for v in [
+                self.hp,
+                self.max_hp,
+                self.resource,
+                self.max_resource,
+                self.barrier,
+            ] {
+                c.u32(v.to_bits());
+            }
+            c.u32(self.gold);
+            c.u32(self.xp);
+            c.u8(self.level);
+            c.u16(self.potions);
+            c.u8(self.potion_tier);
+            c.u32(self.evade_ready_tick);
+            c.u32(self.tonic_ready_tick);
+            c.u16(self.stat_points);
+            c.u32(self.move_speed.to_bits());
+            c.u32(self.radius.to_bits());
+        }
+        if sections & owner_sections::BAR != 0 {
+            for (skill, ready) in self.bar {
+                c.u16(skill);
+                c.u32(ready);
+            }
+        }
+        if sections & owner_sections::STATUSES != 0 {
+            c.u8(self.status_len);
+            for s in &self.statuses[..self.status_len as usize] {
+                c.u16(s.status);
+                c.u32(s.end_tick);
+                c.u8(s.stacks);
+            }
+        }
+        Ok(c.at)
+    }
+
+    /// Applies the sections of `msg` to `self`. Returns the section mask.
+    pub fn apply(&mut self, msg: &[u8]) -> Result<u8, DecodeError> {
+        if msg.len() > OWNER_STATE_MAX {
+            return Err(DecodeError::BadLength);
+        }
+        let mut r = Reader { msg, at: 0 };
+        if r.u8()? != MsgTag::OwnerState as u8 {
+            return Err(DecodeError::BadTag);
+        }
+        let tick = r.u32()?;
+        let sections = r.u8()?;
+        if sections & !owner_sections::ALL != 0 {
+            return Err(DecodeError::BadValue);
+        }
+        // Decode into a copy: a bad message leaves `self` as it was.
+        let mut s = *self;
+        s.tick = tick;
+        if sections & owner_sections::VITALS != 0 {
+            s.hp = r.f32()?;
+            s.max_hp = r.f32()?;
+            s.resource = r.f32()?;
+            s.max_resource = r.f32()?;
+            s.barrier = r.f32()?;
+            s.gold = r.u32()?;
+            s.xp = r.u32()?;
+            s.level = r.u8()?;
+            s.potions = r.u16()?;
+            s.potion_tier = r.u8()?;
+            s.evade_ready_tick = r.u32()?;
+            s.tonic_ready_tick = r.u32()?;
+            s.stat_points = r.u16()?;
+            s.move_speed = r.f32()?;
+            s.radius = r.f32()?;
+        }
+        if sections & owner_sections::BAR != 0 {
+            for b in &mut s.bar {
+                *b = (r.u16()?, r.u32()?);
+            }
+        }
+        if sections & owner_sections::STATUSES != 0 {
+            let n = r.u8()? as usize;
+            if n > OWNER_STATUSES {
+                return Err(DecodeError::BadValue);
+            }
+            for i in 0..OWNER_STATUSES {
+                s.statuses[i] = if i < n {
+                    OwnerStatus {
+                        status: r.u16()?,
+                        end_tick: r.u32()?,
+                        stacks: r.u8()?,
+                    }
+                } else {
+                    OwnerStatus::default()
+                };
+            }
+            s.status_len = n as u8;
+        }
+        if r.at != msg.len() {
+            return Err(DecodeError::BadLength);
+        }
+        *self = s;
+        Ok(sections)
+    }
+}
+
+struct Cursor<'a> {
+    out: &'a mut [u8],
+    at: usize,
+}
+
+impl Cursor<'_> {
+    fn bytes(&mut self, b: &[u8]) {
+        self.out[self.at..self.at + b.len()].copy_from_slice(b);
+        self.at += b.len();
+    }
+    fn u8(&mut self, v: u8) {
+        self.bytes(&[v]);
+    }
+    fn u16(&mut self, v: u16) {
+        self.bytes(&v.to_le_bytes());
+    }
+    fn u32(&mut self, v: u32) {
+        self.bytes(&v.to_le_bytes());
+    }
+}
+
+struct Reader<'a> {
+    msg: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn take<const N: usize>(&mut self) -> Result<[u8; N], DecodeError> {
+        let end = self.at + N;
+        let s = self.msg.get(self.at..end).ok_or(DecodeError::Truncated)?;
+        let mut b = [0u8; N];
+        b.copy_from_slice(s);
+        self.at = end;
+        Ok(b)
+    }
+    fn u8(&mut self) -> Result<u8, DecodeError> {
+        Ok(self.take::<1>()?[0])
+    }
+    fn u16(&mut self) -> Result<u16, DecodeError> {
+        Ok(u16::from_le_bytes(self.take()?))
+    }
+    fn u32(&mut self) -> Result<u32, DecodeError> {
+        Ok(u32::from_le_bytes(self.take()?))
+    }
+    fn f32(&mut self) -> Result<f32, DecodeError> {
+        Ok(f32::from_le_bytes(self.take()?))
+    }
+}
