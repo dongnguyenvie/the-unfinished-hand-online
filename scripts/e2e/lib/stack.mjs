@@ -74,7 +74,7 @@ export class Stack {
   }
 
   async start() {
-    const { runId, logDir, log } = this.o;
+    const { logDir, log } = this.o;
     mkdirSync(logDir, { recursive: true });
     if (!existsSync(join(ROOT, 'content/gen/content.bin')) || !existsSync(join(ROOT, 'packages/contract/src/gen'))) {
       throw new Error('content/gen and packages/contract/src/gen are missing: run `pnpm generate` once first');

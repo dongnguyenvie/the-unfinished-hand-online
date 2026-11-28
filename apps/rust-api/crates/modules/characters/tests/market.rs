@@ -808,7 +808,11 @@ async fn a_failed_apply_settles_nothing_and_the_redelivery_settles_once() {
     }];
     assert!(x.rig.cases.apply_save(&broken).await.is_err());
     assert_eq!(w.listing_status(listing).await, 0, "not sold");
-    assert_eq!(x.rig.mail(x.id).await, [sale.clone()], "not claimed");
+    assert_eq!(
+        x.rig.mail(x.id).await,
+        std::slice::from_ref(&sale),
+        "not claimed"
+    );
     assert!(other.rig.mail(other.id).await.is_empty(), "no proceeds");
     assert_eq!(x.rig.gold(x.id).await, before);
 

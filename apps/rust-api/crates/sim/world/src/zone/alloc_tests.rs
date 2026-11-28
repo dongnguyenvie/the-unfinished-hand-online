@@ -1734,7 +1734,7 @@ fn every_monster_against_companions_does_not_allocate() {
                 c.avatar = a;
                 c.kind = if k < 2 {
                     tamer_command(beat, at, point)
-                } else if beat % 25 == 0 {
+                } else if beat.is_multiple_of(25) {
                     ZoneCommandKind::Cast(CastRequest {
                         slot: (beat / 25) as u8 % BAR_SIZE as u8,
                         target: at,
