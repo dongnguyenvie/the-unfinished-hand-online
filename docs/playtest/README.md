@@ -30,7 +30,7 @@ Sign-in used the real e-mail OTP read from Mailpit; `AUTH_EMAIL_BYPASS` was neve
 | Rift                                    | **not reached again**: needs tier 3 (set in the DB) and the obelisk; in the rerun the obelisk was not found near the market centre | 25 |
 | Tier statue panel                       | ok     | 24                                            |
 | Ladders panel                           | opens on Level race with a hint text (fixed, bug 8) | 22, 23, 37       |
-| World boss warning                      | **not reached**: needs a boss event window, no GM command starts one | -                |
+| World boss warning                      | reached by `pnpm e2e world-boss`: the debug kit `warp` puts the room clock in the event window | -                |
 
 The rerun used the new `gm/level` and `gm/zone` (audited like the other P31 commands) to level both heroes and place
 them. "Not reachable" still means the walk could not get there; it does not mean the feature is broken.
@@ -72,10 +72,10 @@ Status after the fix PR (the second pass of the playtest):
 - Found by the debug kit's `pk-duel` flow: accepting a duel always named avatar wire id 0 as the challenger
   (`Social.answerDuel` sent `a: 0`), so the accept worked only when the challenger was that avatar. Fixed: it sends the
   challenger's slot from the offer.
-- Found by the same flow, **not fixed** (sim rule, outside the kit): a duel ends at `hp <= 1.0`, but the hit is clamped
-  with `room as u32` (`pvp.rs`, truncating), so a fractional hp stops above 1 and the duel can stall with both near
-  1 hp until someone leaves the ring. The flow ends it by stepping out of the ring and records a gap.
-- Not reached: rift entry (tier 3 set by SQL, obelisk not found) and the world boss warning (needs an event window).
+- Found by the same flow: a duel could stall with both near 1 hp (`room as u32` truncated the clamp). The `finished`
+  flag of the tamer PR (#49) ends it when a blow takes the rest of the life above 1 hp, whatever the fraction;
+  `a_duel_ends_on_fractional_life` (`pvp/tests.rs`) now pins it.
+- Not reached then, reached now by the kit: rift entry (`pnpm e2e rift`: preset `lvl60-tier3`, the statue panel, a keystone) and the world boss warning and spawn (`pnpm e2e world-boss`: `warp` moves the room clock, see [debug-kit.md](../debug-kit.md)).
 
 ## Code change in this PR
 

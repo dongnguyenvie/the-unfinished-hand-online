@@ -69,6 +69,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `setQuest`              | `quest`, `state` = `clear` / `active` / `done`          | a quest's state                                                                |
 | `completeObjective`     | `quest`                                                 | completes the open objective of an active quest                                |
 | `teleport`              | `x`, `z`                                                | inside the zone (world metres, a zone is 1024 m wide)                          |
+| `teleportArea`          | `area`                                                  | to the centre of a named area of this zone (`content/areas.json`, `spill_basin`) |
 | `zone`                  | `zx`, `zz`, `x?`, `z?`                                  | to another overworld zone (`ow:zx:zz`), the zone centre by default             |
 | `dungeon` / `exitZone`  |                                                         | into the dungeon behind the nearest door; out of a dungeon or a rift           |
 | `spawn`                 | `monster`, `rank?` (0 normal, 1 elite, 2 boss), `level?`, `count?`, `x?`, `z?` | monsters from `content/monsters.json`, 4 m in front by default  |
@@ -144,10 +145,10 @@ Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, run(ctx)}` with `ctx.n
 | `story-ch1`  | arrival, click-to-move, the first quest giver, a fight, the chapter preset in the database                |
 | `market`     | A lists an item at the market clerk, B buys it, both get mail, both claim                                  |
 | `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
-| `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends (a gap: a duel can stall near 1 hp, see [playtest](playtest/README.md)) |
+| `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends at 1 hp |
 | `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
 | `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |
-| `world-boss` | warps the room clock to the `the_inkwell` window, a boss by the debug kit, two heroes kill it              |
+| `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.
 
