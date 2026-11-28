@@ -15,6 +15,8 @@ const TOMBSTONE: Duration = Duration::from_secs(60);
 pub struct Route {
     pub shard: u16,
     pub timeline: Arc<TickTimeline>,
+    /// A zone room (`ShardCtl::JoinZone`), not a match.
+    pub zone: bool,
 }
 
 #[derive(Default)]

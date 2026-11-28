@@ -20,10 +20,23 @@ use crate::state::HostState;
 
 pub struct HostAdmission {
     pub(crate) host: Arc<HostState>,
-    sessions: Mutex<HashMap<SessionId, (MatchId, u8, u16)>>,
+    pub(crate) sessions: Mutex<HashMap<SessionId, Seat>>,
 }
 
-fn reject(code: RejectCode) -> Reject {
+/// Where a session plays.
+pub(crate) enum Seat {
+    Match {
+        match_id: MatchId,
+        slot: u8,
+        shard: u16,
+    },
+    Zone {
+        instance: MatchId,
+        shard: u16,
+    },
+}
+
+pub(crate) fn reject(code: RejectCode) -> Reject {
     let retry_after_ms = match code {
         RejectCode::Busy => 1000,
         RejectCode::Draining => 2000,
@@ -43,7 +56,7 @@ impl HostAdmission {
         }
     }
 
-    async fn route(&self, id: MatchId) -> Result<Route, RejectCode> {
+    pub(crate) async fn route(&self, id: MatchId) -> Result<Route, RejectCode> {
         let h = &self.host;
         let cell = match h.router.lookup(id) {
             Lookup::Ended => return Err(RejectCode::MatchEnded),
@@ -77,6 +90,9 @@ impl HostAdmission {
         if spec.server_id != h.server_id {
             return Err(RejectCode::WrongServer);
         }
+        if spec.zone.is_some() {
+            return self.create_zone(spec).await;
+        }
         let Some(mode) = h.modes.iter().find(|m| m.id == spec.mode) else {
             tracing::warn!(mode = spec.mode, "unknown game mode");
             return Err(RejectCode::Internal);
@@ -99,7 +115,11 @@ impl HostAdmission {
             h.side.spawn(async move { drop(back) });
             return Err(RejectCode::Busy);
         }
-        Ok(Route { shard, timeline })
+        Ok(Route {
+            shard,
+            timeline,
+            zone: false,
+        })
     }
 
     async fn admit_inner(&self, hello: &[u8]) -> Result<Admitted, RejectCode> {
@@ -120,8 +140,15 @@ impl HostAdmission {
         if h.draining.get() && !h.router.is_live(id) {
             return Err(RejectCode::Draining);
         }
+        if let Some(zone) = claims.zone {
+            return self.admit_zone(id, claims.user_id, zone, started).await;
+        }
         let routing = Instant::now();
         let route = self.route(id).await?;
+        if route.zone {
+            // A match ticket for a zone room.
+            return Err(RejectCode::BadTicket);
+        }
         // The directory lookup and room build, for the first join of a match.
         let route_us = routing.elapsed().as_micros() as u64;
         let (producer, consumer) = rtrb::RingBuffer::new(INPUT_RING);
@@ -143,7 +170,14 @@ impl HostAdmission {
         self.sessions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(session, (id, claims.slot, route.shard));
+            .insert(
+                session,
+                Seat::Match {
+                    match_id: id,
+                    slot: claims.slot,
+                    shard: route.shard,
+                },
+            );
         h.metrics.sessions.fetch_add(1, Ordering::Relaxed);
         tracing::debug!(
             session = session.0,
@@ -181,17 +215,28 @@ impl Admission for HostAdmission {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&session);
-        let Some((match_id, slot, shard)) = entry else {
+        let Some(seat) = entry else {
             return;
         };
         self.host.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
         tracing::debug!(session = session.0, ?why, "session closed");
-        if let Some(ctl) = self.host.shard_ctl(shard) {
-            let _ = ctl.try_send(ShardCtl::Leave {
+        let (shard, msg) = match seat {
+            Seat::Match {
                 match_id,
                 slot,
-                session,
-            });
+                shard,
+            } => (
+                shard,
+                ShardCtl::Leave {
+                    match_id,
+                    slot,
+                    session,
+                },
+            ),
+            Seat::Zone { instance, shard } => (shard, ShardCtl::LeaveZone { instance, session }),
+        };
+        if let Some(ctl) = self.host.shard_ctl(shard) {
+            let _ = ctl.try_send(msg);
         }
     }
 }

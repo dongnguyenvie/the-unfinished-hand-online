@@ -70,6 +70,9 @@ pub(crate) async fn dispatch(
 }
 
 fn handle(host: &Arc<HostState>, e: Effect) {
+    let Some(e) = crate::zone::handle(host, e) else {
+        return;
+    };
     match e {
         Effect::RoomStarted { shard, match_id } => {
             tracing::info!(shard, match_id = ?match_id.0, "room started");
@@ -137,6 +140,14 @@ fn handle(host: &Arc<HostState>, e: Effect) {
             drop(req);
         }
         Effect::Stopped { shard } => tracing::info!(shard, "shard stopped"),
+        // Handled by `zone::handle`.
+        Effect::ZoneStarted { .. }
+        | Effect::Zone { .. }
+        | Effect::ZoneSave { .. }
+        | Effect::DropRecord(_)
+        | Effect::ZoneClosed { .. }
+        | Effect::ZoneFailed { .. }
+        | Effect::ZoneJoinFailed { .. } => {}
     }
 }
 

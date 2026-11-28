@@ -1,0 +1,126 @@
+//! What the use cases need from the outside; `infra` and `rb_app` implement them.
+
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use rb_game_ticket::directory::{MatchSpecDto, ZoneInstanceDto};
+use rb_game_ticket::mmo::{CharacterDto, CharacterSaveDto};
+use rb_kernel_core::AppError;
+use rb_kernel_db::{Conn, DbError, Tx};
+use uuid::Uuid;
+
+/// The lease of `rb_mod_characters` (§4.3 steps 1, 3, 4), adapted in `rb_app`
+/// (`adapters/zones_characters.rs`).
+#[derive(Debug, Clone)]
+pub struct Lease {
+    /// With the new epoch.
+    pub character: CharacterDto,
+    /// The handoff save was applied in the lease transaction (M18).
+    pub handoff_applied: bool,
+}
+
+#[async_trait]
+pub trait CharacterLeases: Send + Sync {
+    /// Locks the member's character, applies `handoff` when it is newer than the last applied
+    /// save, bumps the epoch. A character that is not the member's is a not-found error.
+    async fn lease(
+        &self,
+        tx: &mut Tx<'_>,
+        user: Uuid,
+        id: Uuid,
+        handoff: Option<&CharacterSaveDto>,
+    ) -> Result<Lease, AppError>;
+}
+
+/// A live `zone_instances` row.
+#[derive(Debug, Clone)]
+pub struct InstanceRow {
+    pub id: Uuid,
+    pub channel: u16,
+    pub kind: u8,
+    pub server_id: String,
+    pub server_url: String,
+    pub seed: u64,
+    pub created_at: DateTime<Utc>,
+}
+
+/// The row of a new instance.
+#[derive(Debug, Clone)]
+pub struct NewInstance<'a> {
+    pub id: Uuid,
+    pub zone_key: &'a str,
+    pub realm: u16,
+    pub tier: u8,
+    pub channel: u16,
+    pub kind: u8,
+    pub server_id: &'a str,
+    pub server_url: &'a str,
+    pub seed: u64,
+}
+
+#[async_trait]
+pub trait InstanceStore: Send + Sync {
+    /// Live instances of `(zone_key, realm, tier)`, lowest channel first.
+    async fn live(
+        &self,
+        conn: Conn<'_>,
+        zone_key: &str,
+        realm: u16,
+        tier: u8,
+    ) -> Result<Vec<InstanceRow>, DbError>;
+    async fn insert(&self, conn: Conn<'_>, i: &NewInstance<'_>) -> Result<(), DbError>;
+    /// Live → closed (its room is gone).
+    async fn close(&self, conn: Conn<'_>, id: Uuid) -> Result<(), DbError>;
+}
+
+/// The MMO keys of the shared cache (mmo.md §4.3, §6.4).
+#[async_trait]
+pub trait ZoneDirectory: Send + Sync {
+    /// `mmo:hand:<id>`: the last save of a node that let the character go.
+    async fn handoff(&self, character_id: &str) -> Result<Option<CharacterSaveDto>, AppError>;
+    /// `mmo:char:<id>:<epoch>` (TTL 120 s): what the node loads at admission.
+    async fn put_character(&self, c: &CharacterDto) -> Result<(), AppError>;
+    /// `mmo:online:acct:<user>`: the account's live character, if any.
+    async fn online_character(&self, user_id: &str) -> Result<Option<String>, AppError>;
+    /// Publishes `mmo:kick:<character>` (`Kick{Replaced}`).
+    async fn kick(&self, character_id: &str) -> Result<(), AppError>;
+    /// `game:zone:<id>`: the node's load of the instance.
+    async fn load(&self, instance: Uuid) -> Result<Option<ZoneInstanceDto>, AppError>;
+    /// `incr game:zone:<id>:pending` (TTL 10 s): the count with this claim.
+    async fn claim(&self, instance: Uuid) -> Result<u32, AppError>;
+    /// `game:zone:<id>:skip:<character>`: the instance rejected the character as full.
+    async fn skipped(&self, instance: Uuid, character_id: &str) -> Result<bool, AppError>;
+    async fn skip(&self, instance: Uuid, character_id: &str) -> Result<(), AppError>;
+    /// `incr game:zone:new:<key>:<realm>:<tier>`: true for one caller at a time.
+    async fn create_lock(&self, zone_key: &str, realm: u16, tier: u8) -> Result<bool, AppError>;
+    async fn release_create_lock(&self, zone_key: &str, realm: u16, tier: u8)
+    -> Result<(), AppError>;
+    /// `game:match:<instance>` (TTL 15 min): what the node builds the room from.
+    async fn put_spec(&self, spec: &MatchSpecDto) -> Result<(), AppError>;
+}
+
+/// A game server that can take one more room.
+#[derive(Debug, Clone)]
+pub struct PickedServer {
+    pub server_id: String,
+    pub public_url: String,
+}
+
+#[async_trait]
+pub trait ServerPicker: Send + Sync {
+    /// Same region, same proto, not draining, the lowest load; `None` when none fits.
+    async fn pick(&self, region: &str) -> Result<Option<PickedServer>, AppError>;
+}
+
+/// Mints a v2 (zone) join ticket.
+pub trait ZoneTicketMinter: Send + Sync {
+    /// The ticket, base64url without padding.
+    fn mint(
+        &self,
+        instance: Uuid,
+        user: Uuid,
+        character: Uuid,
+        epoch: u64,
+        server_id: &str,
+        exp_unix_ms: u64,
+    ) -> String;
+}

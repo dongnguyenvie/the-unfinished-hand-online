@@ -84,6 +84,8 @@ fn record() -> Box<AvatarRecord> {
         kills: 0,
         deaths: 0,
         party: 0,
+        potions: 2,
+        potion_tier: 0,
     })
 }
 

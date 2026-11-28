@@ -75,6 +75,11 @@ pub struct ZoneInstanceDto {
     pub updated_unix_ms: u64,
 }
 
+/// The terrain seed every zone of the world shares ([`ZoneSpecDto::world_seed`]): the API writes
+/// it, the node builds the terrain from it. Equals `rb_sim_world`'s `DEFAULT_WORLD_SEED` (a host
+/// test checks it).
+pub const WORLD_SEED: i32 = 20_261_123;
+
 /// `game:zone:<id>`.
 pub const ZONE_KEY_PREFIX: &str = "game:zone:";
 /// `game:zone:<id>:pending`: the API's `incr` count of tickets not yet connected.
@@ -91,6 +96,10 @@ pub fn zone_key(instance_id: &str) -> String {
 
 pub fn zone_pending_key(instance_id: &str) -> String {
     format!("{ZONE_KEY_PREFIX}{instance_id}:pending")
+}
+
+pub fn zone_skip_key(instance_id: &str, character_id: &str) -> String {
+    format!("{ZONE_KEY_PREFIX}{instance_id}:skip:{character_id}")
 }
 
 pub fn zone_new_key(zone_key: &str, realm: u16, tier: u8) -> String {

@@ -78,6 +78,7 @@ impl Node {
             results,
             replays: Arc::new(NoopReplayStore),
             unix_ms: Arc::new(unix_ms),
+            zones: None,
         };
         let mut cfg = HostConfig {
             server_id: SERVER.to_owned(),

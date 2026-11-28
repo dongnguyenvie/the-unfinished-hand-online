@@ -242,6 +242,7 @@ impl ZoneRoom {
         self.world
             .restore_avatar(avatar, rec.xp, rec.hp, rec.resource);
         self.world.set_party(avatar, rec.party);
+        self.world.set_potions(avatar, rec.potions, rec.potion_tier);
         let ZoneJoin {
             session,
             character,
@@ -575,6 +576,7 @@ impl ZoneRoom {
         rec.kills = av.progress[a].kills;
         rec.deaths = av.progress[a].deaths;
         rec.party = av.party[a];
+        rec.potions = self.world.potions(s.avatar);
         rec.played_s = s.played_base + u64::from(t.wrapping_sub(s.joined_tick)) / hz;
     }
 

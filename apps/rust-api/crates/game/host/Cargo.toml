@@ -9,6 +9,8 @@ workspace = true
 
 [dependencies]
 rb_sim_netcode = { path = "../../sim/netcode" }
+rb_sim_content = { path = "../../sim/content" }
+rb_sim_world = { path = "../../sim/world" }
 rb_game_room = { path = "../room" }
 rb_game_shard = { path = "../shard" }
 rb_game_net = { path = "../net" }
@@ -21,3 +23,4 @@ crossbeam-channel = { workspace = true }
 hdrhistogram = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
+uuid = { workspace = true }

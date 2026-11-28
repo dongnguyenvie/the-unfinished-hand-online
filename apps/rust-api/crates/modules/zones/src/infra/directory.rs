@@ -1,0 +1,221 @@
+//! The shared cache: MMO keys (`mmo:*`), zone loads and claims (`game:zone:*`), server statuses
+//! and zone specs (`game:srv:*`, `game:match:*`).
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use async_trait::async_trait;
+use rb_game_ticket::directory::{
+    MATCH_TTL_S, MatchSpecDto, ServerStatusDto, ZONE_NEW_TTL_S, ZONE_PENDING_TTL_S,
+    ZONE_SKIP_TTL_S, ZoneInstanceDto, match_key, server_key, zone_key, zone_new_key,
+    zone_pending_key, zone_skip_key,
+};
+use rb_game_ticket::mmo::{
+    CHAR_TTL_S, CharacterDto, CharacterSaveDto, char_key, hand_key, kick_channel,
+    online_account_key,
+};
+use rb_infra_cache::Cache;
+use rb_infra_pubsub::PubSub;
+use rb_kernel_core::AppError;
+use serde::de::DeserializeOwned;
+use uuid::Uuid;
+
+use crate::app::{PickedServer, ServerPicker, ZoneDirectory};
+
+pub struct CacheZoneDirectory {
+    cache: Arc<dyn Cache>,
+    pubsub: Arc<dyn PubSub>,
+}
+
+impl CacheZoneDirectory {
+    pub fn new(cache: Arc<dyn Cache>, pubsub: Arc<dyn PubSub>) -> Self {
+        Self { cache, pubsub }
+    }
+
+    async fn json<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, AppError> {
+        let Some(raw) = self.cache.get(key).await.map_err(AppError::internal)? else {
+            return Ok(None);
+        };
+        match serde_json::from_slice(&raw) {
+            Ok(v) => Ok(Some(v)),
+            Err(e) => {
+                tracing::warn!(key, error = %e, "bad cache entry");
+                Ok(None)
+            }
+        }
+    }
+
+    async fn put<T: serde::Serialize>(&self, key: &str, v: &T, ttl_s: u64) -> Result<(), AppError> {
+        let json = serde_json::to_vec(v).map_err(AppError::internal)?;
+        self.cache
+            .set(key, &json, Duration::from_secs(ttl_s))
+            .await
+            .map_err(AppError::internal)
+    }
+}
+
+fn id(u: Uuid) -> String {
+    u.hyphenated().to_string()
+}
+
+#[async_trait]
+impl ZoneDirectory for CacheZoneDirectory {
+    async fn handoff(&self, character_id: &str) -> Result<Option<CharacterSaveDto>, AppError> {
+        self.json(&hand_key(character_id)).await
+    }
+
+    async fn put_character(&self, c: &CharacterDto) -> Result<(), AppError> {
+        self.put(&char_key(&c.character_id, c.lease_epoch), c, CHAR_TTL_S)
+            .await
+    }
+
+    async fn online_character(&self, user_id: &str) -> Result<Option<String>, AppError> {
+        let raw = self
+            .cache
+            .get(&online_account_key(user_id))
+            .await
+            .map_err(AppError::internal)?;
+        Ok(raw.and_then(|r| String::from_utf8(r).ok()))
+    }
+
+    async fn kick(&self, character_id: &str) -> Result<(), AppError> {
+        self.pubsub
+            .publish(&kick_channel(character_id), b"replaced")
+            .await
+            .map_err(AppError::internal)
+    }
+
+    async fn load(&self, instance: Uuid) -> Result<Option<ZoneInstanceDto>, AppError> {
+        self.json(&zone_key(&id(instance))).await
+    }
+
+    async fn claim(&self, instance: Uuid) -> Result<u32, AppError> {
+        let n = self
+            .cache
+            .incr(
+                &zone_pending_key(&id(instance)),
+                Duration::from_secs(ZONE_PENDING_TTL_S),
+            )
+            .await
+            .map_err(AppError::internal)?;
+        Ok(n.clamp(0, i64::from(u32::MAX)) as u32)
+    }
+
+    async fn skipped(&self, instance: Uuid, character_id: &str) -> Result<bool, AppError> {
+        Ok(self
+            .cache
+            .get(&zone_skip_key(&id(instance), character_id))
+            .await
+            .map_err(AppError::internal)?
+            .is_some())
+    }
+
+    async fn skip(&self, instance: Uuid, character_id: &str) -> Result<(), AppError> {
+        self.cache
+            .set(
+                &zone_skip_key(&id(instance), character_id),
+                b"1",
+                Duration::from_secs(ZONE_SKIP_TTL_S),
+            )
+            .await
+            .map_err(AppError::internal)
+    }
+
+    async fn create_lock(&self, zone: &str, realm: u16, tier: u8) -> Result<bool, AppError> {
+        let n = self
+            .cache
+            .incr(
+                &zone_new_key(zone, realm, tier),
+                Duration::from_secs(ZONE_NEW_TTL_S),
+            )
+            .await
+            .map_err(AppError::internal)?;
+        Ok(n == 1)
+    }
+
+    async fn release_create_lock(&self, zone: &str, realm: u16, tier: u8) -> Result<(), AppError> {
+        self.cache
+            .delete(&[&zone_new_key(zone, realm, tier)])
+            .await
+            .map_err(AppError::internal)
+    }
+
+    async fn put_spec(&self, spec: &MatchSpecDto) -> Result<(), AppError> {
+        self.put(&match_key(&spec.match_id), spec, MATCH_TTL_S).await
+    }
+}
+
+/// How long the status list is reused.
+const CACHE_FOR: Duration = Duration::from_secs(1);
+
+/// Reads `game:srv:<id>` for each configured id (`MATCHMAKING_GAME_SERVERS`).
+pub struct CacheServerPicker {
+    cache: Arc<dyn Cache>,
+    servers: Vec<String>,
+    proto: u16,
+    seen: Mutex<Option<(Instant, Arc<Vec<ServerStatusDto>>)>>,
+}
+
+impl CacheServerPicker {
+    pub fn new(cache: Arc<dyn Cache>, servers: Vec<String>, proto: u16) -> Self {
+        Self {
+            cache,
+            servers,
+            proto,
+            seen: Mutex::new(None),
+        }
+    }
+
+    async fn statuses(&self) -> Result<Arc<Vec<ServerStatusDto>>, AppError> {
+        if let Ok(g) = self.seen.lock()
+            && let Some((at, list)) = g.as_ref()
+            && at.elapsed() < CACHE_FOR
+        {
+            return Ok(list.clone());
+        }
+        let mut list = Vec::with_capacity(self.servers.len());
+        for id in &self.servers {
+            let raw = self
+                .cache
+                .get(&server_key(id))
+                .await
+                .map_err(AppError::internal)?;
+            let Some(raw) = raw else { continue };
+            match serde_json::from_slice::<ServerStatusDto>(&raw) {
+                Ok(s) => list.push(s),
+                Err(e) => tracing::warn!(server = %id, error = %e, "bad game server status"),
+            }
+        }
+        let list = Arc::new(list);
+        if let Ok(mut g) = self.seen.lock() {
+            *g = Some((Instant::now(), list.clone()));
+        }
+        Ok(list)
+    }
+}
+
+/// `rooms / capacity` as a comparable fraction (cross-multiplied).
+fn less_loaded(a: &ServerStatusDto, b: &ServerStatusDto) -> bool {
+    u64::from(a.rooms) * u64::from(b.capacity.max(1))
+        < u64::from(b.rooms) * u64::from(a.capacity.max(1))
+}
+
+#[async_trait]
+impl ServerPicker for CacheServerPicker {
+    async fn pick(&self, region: &str) -> Result<Option<PickedServer>, AppError> {
+        let list = self.statuses().await?;
+        let mut best: Option<&ServerStatusDto> = None;
+        for s in list.iter() {
+            if s.region != region || s.proto != self.proto || s.draining || s.rooms >= s.capacity {
+                continue;
+            }
+            if best.is_none_or(|b| less_loaded(s, b)) {
+                best = Some(s);
+            }
+        }
+        Ok(best.map(|s| PickedServer {
+            server_id: s.server_id.clone(),
+            public_url: s.public_url.clone(),
+        }))
+    }
+}

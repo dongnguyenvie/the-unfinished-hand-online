@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use rb_game_host::{MatchSpec, OpenRoom, PortError, RoomDirectory, ServerStatus};
 use rb_game_ticket::directory::{
-    MatchSpecDto, OpenRoomDto, ServerStatusDto, match_key, open_room_key, server_key,
+    MatchSpecDto, OpenRoomDto, ServerStatusDto, ZoneInstanceDto, match_key, open_room_key,
+    server_key, zone_key,
 };
 use rb_infra_cache::Cache;
 use rb_sim_netcode::MatchId;
@@ -36,6 +37,7 @@ fn from_dto(d: MatchSpecDto) -> Result<MatchSpec, PortError> {
         roster,
         bots: d.bots,
         created_unix_ms: d.created_unix_ms,
+        zone: d.zone,
     })
 }
 
@@ -88,6 +90,23 @@ impl RoomDirectory for CacheDirectory {
                 };
                 let json =
                     serde_json::to_vec(&dto).map_err(|e| PortError::BadData(e.to_string()))?;
+                self.0.set(&key, &json, ttl).await
+            }
+            None => self.0.delete(&[&key]).await,
+        };
+        r.map_err(|e| PortError::Unavailable(e.to_string()))
+    }
+
+    async fn zone_instance(
+        &self,
+        id: &MatchId,
+        load: Option<&ZoneInstanceDto>,
+        ttl: Duration,
+    ) -> Result<(), PortError> {
+        let key = zone_key(&id_str(&id.0));
+        let r = match load {
+            Some(l) => {
+                let json = serde_json::to_vec(l).map_err(|e| PortError::BadData(e.to_string()))?;
                 self.0.set(&key, &json, ttl).await
             }
             None => self.0.delete(&[&key]).await,

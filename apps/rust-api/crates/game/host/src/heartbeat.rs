@@ -38,12 +38,17 @@ pub(crate) async fn beat_once(h: &HostState) {
     }
 }
 
-/// `ServerStatus` every 2 s, TTL 6 s.
+/// `ServerStatus` and the zone instances every 2 s, TTL 6 s.
 pub(crate) async fn run(h: Arc<HostState>, mut stop: tokio::sync::watch::Receiver<bool>) {
     let mut every = tokio::time::interval(Duration::from_secs(HEARTBEAT_S));
+    let mut n = 0u64;
     loop {
         tokio::select! {
-            _ = every.tick() => beat_once(&h).await,
+            _ = every.tick() => {
+                beat_once(&h).await;
+                crate::zone::beat(&h, n).await;
+                n = n.wrapping_add(1);
+            }
             _ = stop.changed() => if *stop.borrow() { return },
         }
     }

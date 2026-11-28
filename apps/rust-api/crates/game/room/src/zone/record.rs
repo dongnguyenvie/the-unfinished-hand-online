@@ -33,6 +33,9 @@ pub struct AvatarRecord {
     pub deaths: u32,
     /// Party id in the zone sim (0 = none).
     pub party: u16,
+    /// Tonics carried and their tier (`ZoneWorld::set_potions`).
+    pub potions: u16,
+    pub potion_tier: u8,
 }
 
 /// Why a save was taken (`rb_game_ticket::mmo::SaveReason`).

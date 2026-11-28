@@ -13,6 +13,7 @@ type CounterOf = fn(&Counters) -> u64;
 pub(crate) struct ShardSnap {
     total: Counters,
     step: Option<Histogram<u32>>,
+    zone_step: Option<Histogram<u32>>,
     publish: Option<Histogram<u32>>,
     lateness: Option<Histogram<u32>>,
 }
@@ -31,6 +32,7 @@ impl HostMetrics {
                     .map(|_| ShardSnap {
                         total: Counters::default(),
                         step: None,
+                        zone_step: None,
                         publish: None,
                         lateness: None,
                     })
@@ -67,13 +69,29 @@ impl HostMetrics {
             t.panics += c.panics;
             t.kicks += c.kicks;
             t.arena_grew += c.arena_grew;
+            t.zone_saves += c.zone_saves;
+            t.zone_save_deferred += c.zone_save_deferred;
             t.rooms = c.rooms;
+            t.zone_rooms = c.zone_rooms;
             t.players = c.players;
             s.step = Some(m.step_us.clone());
+            s.zone_step = Some(m.zone_step_us.clone());
             s.publish = Some(m.publish_us.clone());
             s.lateness = Some(m.lateness_us.clone());
         }
         m.reset();
+    }
+
+    /// The p99 zone room step of a shard in the last period (`game:zone:<id>`, §6.4).
+    pub fn zone_step_p99(&self, shard: u16) -> u32 {
+        let shards = self
+            .shards
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        shards
+            .get(usize::from(shard))
+            .and_then(|s| s.zone_step.as_ref())
+            .map_or(0, |h| u32::try_from(h.value_at_quantile(0.99)).unwrap_or(u32::MAX))
     }
 
     pub fn players(&self) -> u32 {
@@ -109,7 +127,25 @@ impl HostMetrics {
                 let _ = writeln!(o, "{name}_count{{shard=\"{i}\"}} {}", h.len());
             }
         }
-        let counters: [(&str, &str, CounterOf); 13] = [
+        // Per-room cost by kind (mmo.md M1): a hot zone shows next to the matches.
+        let _ = writeln!(o, "# TYPE game_room_step_us summary");
+        let kinds: [(&str, HistOf); 2] = [
+            ("match", |s| s.step.as_ref()),
+            ("zone", |s| s.zone_step.as_ref()),
+        ];
+        for (kind, get) in kinds {
+            for (i, s) in shards.iter().enumerate() {
+                let Some(h) = get(s) else { continue };
+                for q in [0.5, 0.99] {
+                    let _ = writeln!(
+                        o,
+                        "game_room_step_us{{shard=\"{i}\",kind=\"{kind}\",quantile=\"{q}\"}} {}",
+                        h.value_at_quantile(q)
+                    );
+                }
+            }
+        }
+        let counters: [(&str, &str, CounterOf); 16] = [
             ("game_ticks_total", "counter", |c| c.ticks),
             ("game_ticks_dropped_total", "counter", |c| c.ticks_dropped),
             ("game_outbox_drops_total", "counter", |c| c.outbox_drops),
@@ -123,6 +159,9 @@ impl HostMetrics {
             ("game_frames_total", "counter", |c| c.frames),
             ("game_rooms", "gauge", |c| u64::from(c.rooms)),
             ("game_players", "gauge", |c| u64::from(c.players)),
+            ("zone_saves_total", "counter", |c| c.zone_saves),
+            ("zone_save_deferred_total", "counter", |c| c.zone_save_deferred),
+            ("zone_rooms", "gauge", |c| u64::from(c.zone_rooms)),
         ];
         for (name, kind, get) in counters {
             let _ = writeln!(o, "# TYPE {name} {kind}");

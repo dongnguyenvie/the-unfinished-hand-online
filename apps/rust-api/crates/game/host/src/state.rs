@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use crossbeam_channel::Sender;
+use rb_game_room::zone::AvatarRecord;
 use rb_game_room::{ModeSpec, RoomDefaults};
 use rb_game_shard::{ShardCtl, TickClock};
 
@@ -10,6 +11,7 @@ use crate::metrics::HostMetrics;
 use crate::open_rooms::OpenRooms;
 use crate::ports::Providers;
 use crate::router::RoomRouter;
+use crate::zone::{ZONES_PER_SHARD, ZoneBook};
 
 pub(crate) struct ShardRef {
     pub ctl: Sender<ShardCtl>,
@@ -36,6 +38,10 @@ pub(crate) struct HostState {
     pub directory_ok: std::sync::atomic::AtomicBool,
     /// The seats of this node's open rooms, published in the directory.
     pub open_rooms: OpenRooms,
+    /// Loaded characters and live zone instances.
+    pub zones: ZoneBook,
+    /// Where save records go back to (`ShardConfig::saves`); `None` without zone providers.
+    pub save_pool: Option<Sender<Box<AvatarRecord>>>,
 }
 
 impl HostState {
@@ -47,6 +53,26 @@ impl HostState {
             .filter(|(_, s)| s.rooms.load(Ordering::Relaxed) < s.max_rooms)
             .min_by_key(|(_, s)| s.rooms.load(Ordering::Relaxed))
             .map(|(i, s)| (i as u16, s.ctl.clone()))
+    }
+
+    /// [`Self::pick_shard`] among the shards with fewer than [`ZONES_PER_SHARD`] zone rooms.
+    pub fn pick_zone_shard(&self) -> Option<(u16, Sender<ShardCtl>)> {
+        self.shards
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| {
+                s.rooms.load(Ordering::Relaxed) < s.max_rooms
+                    && self.zones.zones_on(*i as u16) < ZONES_PER_SHARD
+            })
+            .min_by_key(|(_, s)| s.rooms.load(Ordering::Relaxed))
+            .map(|(i, s)| (i as u16, s.ctl.clone()))
+    }
+
+    /// A record back to the save pool (or freed here when the pool is full or absent).
+    pub fn return_record(&self, rec: Box<AvatarRecord>) {
+        if let Some(tx) = &self.save_pool {
+            let _ = tx.try_send(rec);
+        }
     }
 
     pub fn shard_ctl(&self, shard: u16) -> Option<&Sender<ShardCtl>> {

@@ -20,6 +20,7 @@ mod characters;
 mod matchmaking;
 mod social;
 mod users;
+mod zones;
 
 pub(crate) use users::consumers as users_consumers;
 
@@ -34,6 +35,7 @@ pub fn build(deps: &Deps) -> Result<Vec<Box<dyn Module>>, AppRunError> {
         matchmaking::module(deps),
         characters::module(deps),
         social::module(deps),
+        zones::module(deps),
     ])
 }
 

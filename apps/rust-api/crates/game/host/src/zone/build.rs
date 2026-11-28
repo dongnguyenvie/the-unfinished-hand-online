@@ -1,0 +1,77 @@
+//! Builds a zone room on the side runtime (blocking pool: the terrain takes a while).
+
+use std::sync::Arc;
+
+use rb_game_room::ModeSpec;
+use rb_game_room::zone::{ZoneRoom, ZoneRoomConfig};
+use rb_game_shard::TickClock;
+use rb_game_ticket::directory::ZoneSpecDto;
+use rb_sim_content::ContentDb;
+use rb_sim_content::common::Difficulty;
+use rb_sim_netcode::{MatchId, TickTimeline, ZONE_TICK_HZ, online_zone};
+use rb_sim_world::zone::terrain::ZoneTerrain;
+
+/// `ow:<zx>:<zz>` (§5.1). Dungeon, raid and rift keys come with their instances (P12).
+pub(crate) fn overworld_coords(zone_key: &str) -> Option<(i32, i32)> {
+    let rest = zone_key.strip_prefix("ow:")?;
+    let (x, z) = rest.split_once(':')?;
+    Some((x.parse().ok()?, z.parse().ok()?))
+}
+
+/// World tier I–IV (§14.1) → the rules' difficulty.
+const fn difficulty(tier: u8) -> Difficulty {
+    match tier {
+        0 | 1 => Difficulty::Normal,
+        2 => Difficulty::Veteran,
+        _ => Difficulty::Nightmare,
+    }
+}
+
+pub(crate) struct ZoneBuild {
+    pub instance: MatchId,
+    pub mode: &'static ModeSpec,
+    pub seed: u64,
+    pub zone: ZoneSpecDto,
+    pub uid_block: u64,
+}
+
+pub(crate) fn build_zone(
+    b: ZoneBuild,
+    content: &'static ContentDb,
+    clock: TickClock,
+) -> Result<(Box<ZoneRoom>, Arc<TickTimeline>), String> {
+    let mut zone = online_zone(b.mode.id).ok_or("not a zone mode")?;
+    let (zx, zz) = overworld_coords(&b.zone.zone_key)
+        .ok_or_else(|| format!("zone key {:?} is not an overworld zone", b.zone.zone_key))?;
+    zone.seed = b.seed;
+    zone.world_seed = b.zone.world_seed;
+    zone.difficulty = difficulty(b.zone.tier);
+    let terrain = ZoneTerrain::generate_overworld(b.zone.world_seed, zx, zz);
+    let mut cfg = ZoneRoomConfig::new(b.instance, b.mode, zone, terrain);
+    cfg.uid_block = b.uid_block;
+    let timeline = Arc::new(TickTimeline::new(clock.now_us(), ZONE_TICK_HZ));
+    let room = ZoneRoom::new(cfg, content, timeline.clone()).map_err(|e| e.to_string())?;
+    Ok((Box::new(room), timeline))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::overworld_coords;
+
+    #[test]
+    fn overworld_keys_parse() {
+        assert_eq!(overworld_coords("ow:0:0"), Some((0, 0)));
+        assert_eq!(overworld_coords("ow:-3:2"), Some((-3, 2)));
+        assert_eq!(overworld_coords("dg:crypt:1"), None);
+        assert_eq!(overworld_coords("ow:1"), None);
+    }
+
+    /// The API writes `WORLD_SEED` into every zone spec; the sim's default terrain is the same.
+    #[test]
+    fn world_seed_matches_the_sim() {
+        assert_eq!(
+            rb_game_ticket::directory::WORLD_SEED,
+            rb_sim_world::zone::terrain::DEFAULT_WORLD_SEED
+        );
+    }
+}
