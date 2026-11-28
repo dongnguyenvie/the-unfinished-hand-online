@@ -12,9 +12,18 @@ project when you port a file.
   generation (`src/world`), the pencil shaders (`src/gfx`) and the HUD (`src/ui`), as planned in
   `docs/specs/mmo.md`.
 
-| Ported file in this repository | Source file |
-| ------------------------------ | ----------- |
-| _none yet_                     |             |
+The pen-and-pencil look and HUD (`?world`) came first. [docs/specs/look-port.md](docs/specs/look-port.md) maps each
+reference file to its copy.
+
+| Ported file in this repository                                     | Source file                                               |
+| ------------------------------------------------------------------ | --------------------------------------------------------- |
+| `packages/renderer-three/src/pencil/vendor/**` (small changes)     | `src/gfx`, `src/world`, `src/core`, `src/config.js`       |
+| `packages/renderer-three/src/pencil/*.ts`                          | `src/gfx` (renderer, camera, fx, looks)                   |
+| `apps/web/src/features/world/styles/ui.css`, `game.css` (as-is)    | `src/ui/ui.css`, `src/ui/game.css`                        |
+| `apps/web/src/features/world/hud.tsx`, `hud-store.ts`, `title.tsx` | `src/ui/hud.tsx`, `src/ui/store.ts`, `src/ui/screens.tsx` |
+| `apps/web/src/features/world/icons.ts`, `plates.ts`                | `src/ui/icons.ts`, `src/ui/plates.ts`                     |
+| `apps/web/src/features/world/world-boot.tsx`, `world-input.ts`     | `src/main.ts`, `src/game/systems/controls.ts`             |
+| `apps/web/src/features/world/demo-game.ts` (a stand-in)            | `src/game/systems/{player,ai,spawner}.ts`                 |
 
 ```text
 MIT License

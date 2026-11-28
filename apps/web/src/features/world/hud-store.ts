@@ -1,0 +1,63 @@
+// What the pencil HUD shows, as signals (procedural-rpg src/ui/store.ts, MIT, THIRD_PARTY_NOTICES.md). The demo game
+// writes them today; a network client can write the same ones. Values are primitives, so writing an unchanged value
+// does not re-render anything: a frame writes every field and the HUD only redraws what changed.
+import { signal } from '@preact/signals';
+
+export type Screen = 'title' | 'game';
+
+export interface Toast {
+  id: number;
+  title: string;
+  sub: string;
+  seconds: number;
+}
+
+/** One hotbar button. */
+export interface SlotDef {
+  /** Bound key, shown on the tab above the slot. */
+  key: string;
+  title: string;
+  /** SVG markup. */
+  icon: string;
+  locked: boolean;
+}
+
+export const SLOT_COUNT = 6;
+
+export const hud = {
+  screen: signal<Screen>('title'),
+  name: signal(''),
+  level: signal(1),
+  gold: signal(0),
+  hp: signal(1),
+  maxHp: signal(1),
+  mana: signal(0),
+  maxMana: signal(1),
+  /** 0..1, two decimals. */
+  xp: signal(0),
+  low: signal(false),
+  /** Empty when there is no target. */
+  targetName: signal(''),
+  targetLevel: signal(0),
+  /** 0..1, three decimals. */
+  targetHp: signal(1),
+  place: signal(''),
+  clock: signal(''),
+  slots: signal<readonly SlotDef[]>([]),
+  /** Per slot 0..1 of the cooldown left, two decimals. */
+  cool: Array.from({ length: SLOT_COUNT }, () => signal(0)),
+  /** Per slot the stack count, or -1 for none. */
+  count: Array.from({ length: SLOT_COUNT }, () => signal(-1)),
+  /** Briefly pressed (key or click), for the pressed look. */
+  fired: Array.from({ length: SLOT_COUNT }, () => signal(false)),
+  toast: signal<Toast | null>(null),
+};
+
+let toastId = 0;
+
+export function showToast(title: string, sub = '', seconds = 4): void {
+  hud.toast.value = { id: ++toastId, title, sub, seconds };
+}
+
+/** Rounds to `step` so a signal only changes when the drawn value would. */
+export const quant = (v: number, step: number): number => Math.round(v / step) * step;

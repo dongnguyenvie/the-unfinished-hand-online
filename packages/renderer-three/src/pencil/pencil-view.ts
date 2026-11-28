@@ -1,0 +1,506 @@
+// Owns the pencil renderer (vendored raw WebGL2, see ./vendor) and turns a PencilScene into its frame. Port of
+// procedural-rpg src/game/view.ts and the render half of src/game/game.ts (MIT, THIRD_PARTY_NOTICES.md),
+// rewritten so building a frame allocates nothing: casters and lights live in fixed arrays sorted in place, the
+// pose is a per-figure Float32Array, the site blips are cached.
+import { GAME, RENDER, WORLD } from './vendor/config.js';
+import { Camera } from './vendor/gfx/camera.js';
+import { INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
+import { Renderer } from './vendor/gfx/renderer.js';
+import { World } from './vendor/world/world.js';
+import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
+import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
+import type { PencilEntity, PencilScene } from './pencil-types';
+
+type V3 = [number, number, number];
+type M4 = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
+const DRAW_RANGE = 78;
+const CASTER_RANGE = 45;
+const LIGHT_RANGE = 44;
+const MAX_LIGHT_SLOTS = 96;
+const MAX_FIGURES = 512;
+const SITE_REFRESH = 8;
+const MAX_SITES = 24;
+
+interface Batch {
+  data: Float32Array;
+  count: number;
+}
+interface LightSlot {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  k: number;
+  d: number;
+}
+interface PropLight {
+  always?: boolean;
+  y: number;
+  radius: number;
+  forward?: number;
+}
+interface Prop {
+  def: { light?: PropLight };
+  rot: number;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+}
+export interface Site {
+  name: string;
+  kind: string;
+  x: number;
+  z: number;
+  clear?: number;
+  safe?: number;
+  town?: boolean;
+  npcs: { id: string; name: string; role: string; x: number; z: number }[];
+}
+export interface Biome {
+  id: string;
+  name: string;
+  rock: number[];
+  particles: string;
+  monsters?: [string, number][];
+}
+
+export interface PencilViewOptions {
+  seed?: number;
+  /** Lower internal resolution and the cheap world shader (phones, weak GPUs). */
+  lite?: boolean;
+}
+
+/** A point on screen: x, y in 0..1 from the top left, `w` the clip depth. */
+export interface ScreenPoint {
+  x: number;
+  y: number;
+  w: number;
+}
+
+export class PencilView {
+  readonly world: World;
+  readonly renderer: Renderer;
+  readonly camera = new Camera();
+  readonly env: PencilEnv = createEnv();
+  readonly fx = new PencilFx();
+  /** Follows the scene's target with a ground ring. */
+  private mark: Particle | null = null;
+  private markFollow: PencilEntity | null = null;
+  private readonly batches = new Map<string, Batch>();
+  private readonly look = { hurt: 0, fade: 0 };
+  private readonly frame;
+  private readonly casterIdx = new Int32Array(MAX_FIGURES);
+  private readonly casterDist = new Float32Array(MAX_FIGURES);
+  private readonly lights: LightSlot[] = [];
+  private lightN = 0;
+  private readonly sites: Site[] = [];
+  private sitesAt: [number, number] = [Infinity, Infinity];
+  private readonly camTarget = [0, 0, 0];
+  private readonly groundAt: (x: number, z: number) => number;
+  private readonly ambient: AmbientContext;
+  private readonly addPropLight: (p: Prop) => void;
+  private tick = -1;
+  private warmed = false;
+  private night = 0;
+  private px = 0;
+  private pz = 0;
+
+  constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
+    this.world = new World(opts.seed ?? GAME.SEED);
+    this.renderer = new Renderer(canvas, this.world, { lite: !!opts.lite });
+    for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
+    this.groundAt = (x, z) => this.world.surface(x, z);
+    this.ambient = {
+      x: 0,
+      z: 0,
+      night: 0,
+      particles: 'pollen',
+      wind: this.env.wind,
+      surface: this.groundAt,
+    };
+    this.addPropLight = (pr) => {
+      const l = pr.def.light;
+      if (!l) return;
+      const k = l.always ? 0.3 + 0.7 * this.night : this.night;
+      if (k < 0.05) return;
+      const o = l.forward ?? 0;
+      this.pushLight(
+        pr.x - Math.sin(pr.rot) * o,
+        pr.y + l.y * pr.scale,
+        pr.z + Math.cos(pr.rot) * o,
+        l.radius,
+        k * (l.always ? 0.55 : 1),
+      );
+    };
+    this.frame = {
+      camera: this.camera,
+      env: this.env,
+      focus: this.camera.target,
+      time: 0,
+      timeTwos: 0,
+      far: 600,
+      dpr: 1,
+      look: this.look,
+      casters: new Float32Array(RENDER.MAX_CASTERS * 4),
+      casterCount: 0,
+      lightPos: new Float32Array(RENDER.MAX_LIGHTS * 4),
+      lightCol: new Float32Array(RENDER.MAX_LIGHTS * 3),
+      lightCount: 0,
+      batches: this.batches,
+      fx: this.fx,
+      reveal: [0, 0, 0, 0],
+    };
+  }
+
+  /** Builds the world textures around a point at once (a load screen, not a frame). */
+  fill(x: number, z: number): void {
+    while (this.renderer.worldTex.update(x, z, 16) > 0) {
+      /* keep building */
+    }
+  }
+
+  /** Puts the camera on its goal and its target without the glide. */
+  snap(x: number, y: number, z: number): void {
+    const c = this.camera;
+    c.target[0] = x;
+    c.target[1] = y + 1;
+    c.target[2] = z;
+    c.yaw = c.goal.yaw;
+    c.pitch = c.goal.pitch;
+    c.distance = c.goal.distance;
+  }
+
+  resize(cssW: number, cssH: number, dpr: number): void {
+    this.renderer.resize(Math.max(1, Math.round(cssW)), Math.max(1, Math.round(cssH)), Math.min(dpr || 1, 2));
+  }
+
+  /** Where the minimap is drawn, in CSS pixels from the canvas' top left; radius 0 hides it. */
+  setMapRect(cx: number, cy: number, radius: number, width: number): void {
+    const r = this.renderer.minimap.rect;
+    r[0] = cx;
+    r[1] = cy;
+    r[2] = radius;
+    r[3] = 0.62 * Math.max(1, 150 / Math.max(width, 1));
+  }
+
+  biomeAt(x: number, z: number): Biome {
+    return this.world.biome(x, z) as Biome;
+  }
+
+  /** The site (town, camp, shrine, ...) whose ground the point is on, or null. */
+  siteAt(x: number, z: number): Site | null {
+    const s = this.world.sites.near(x, z) as Site | null;
+    if (!s) return null;
+    const reach = s.clear ?? 12;
+    return (s.x - x) ** 2 + (s.z - z) ** 2 < reach * reach ? s : null;
+  }
+
+  nearestSite(x: number, z: number): Site | null {
+    return this.world.sites.near(x, z) as Site | null;
+  }
+
+  /** Draws one frame. `real` is the wall-clock step in seconds. */
+  render(scene: PencilScene, real: number): void {
+    const p = scene.player;
+    const r = this.renderer;
+    const biome = this.biomeAt(p.x, p.z);
+    updateEnv(this.env, scene.hour, biome.rock);
+    this.env.cloud = 0.36 + 0.24 * Math.sin(scene.time / 83 + p.x * 0.002) * Math.cos(scene.time / 131 + p.z * 0.0017);
+    this.look.hurt = scene.hurt;
+    this.look.fade = scene.fade;
+
+    const a = this.ambient;
+    a.x = p.x;
+    a.z = p.z;
+    a.night = this.env.night;
+    a.particles = biome.particles;
+    this.fx.update(real, a);
+
+    r.worldTex.update(p.x, p.z, 2);
+    this.camTarget[0] = p.x;
+    this.camTarget[1] = p.y + 1;
+    this.camTarget[2] = p.z;
+    this.camera.update(real, this.camTarget, r.size.cssW / r.size.cssH, this.groundAt);
+    if (!this.warmed) this.warmed = r.warm();
+    r.adapt(real * 1000);
+    r.render(this.build(scene));
+  }
+
+  /** Projects a world point; false when it is behind the camera. Allocates nothing. */
+  project(x: number, y: number, z: number, out: ScreenPoint): boolean {
+    const m = this.camera.viewProj as unknown as M4;
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (w <= 0.05) return false;
+    out.x = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w) * 0.5 + 0.5;
+    out.y = 0.5 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * 0.5;
+    out.w = w;
+    return true;
+  }
+
+  /** The ground under a screen point (0..1 from the top left), or null. Input-rate, may allocate. */
+  pickGround(sx: number, sy: number): { x: number; y: number; z: number } | null {
+    const ray = this.camera.ray(sx * 2 - 1, 1 - sy * 2);
+    return this.world.raycast(ray.origin, ray.dir);
+  }
+
+  /** The nearest live figure under a screen point, or null. Input-rate. */
+  pickEntity(sx: number, sy: number, list: readonly PencilEntity[], skip: PencilEntity | null): PencilEntity | null {
+    const ray = this.camera.ray(sx * 2 - 1, 1 - sy * 2);
+    const o = ray.origin as V3;
+    const d = ray.dir as V3;
+    let best: PencilEntity | null = null;
+    let bestT = Infinity;
+    for (const e of list) {
+      if (e === skip || e.dead || e.grow < 0.5 || e.kind === 'missile') continue;
+      const s = e.scale * e.grow;
+      const cy = e.y + e.lift + e.height * s * 0.5;
+      const ox = e.x - o[0];
+      const oy = cy - o[1];
+      const oz = e.z - o[2];
+      const t = ox * d[0] + oy * d[1] + oz * d[2];
+      if (t < 0) continue;
+      const qx = o[0] + d[0] * t - e.x;
+      const qy = o[1] + d[1] * t - cy;
+      const qz = o[2] + d[2] * t - e.z;
+      const rr = Math.max(e.radius * s + 0.35, e.height * s * 0.5);
+      if (qx * qx + qy * qy * 0.6 + qz * qz < rr * rr && t < bestT) {
+        bestT = t;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  private batch(id: string): Batch {
+    let b = this.batches.get(id);
+    if (!b) this.batches.set(id, (b = { data: new Float32Array(INSTANCE_FLOATS * 16), count: 0 }));
+    return b;
+  }
+
+  private build(scene: PencilScene) {
+    const p = scene.player;
+    const f = this.frame;
+    const cam = this.camera;
+    const world = this.world;
+    for (const b of this.batches.values()) b.count = 0;
+    const ents = scene.entities;
+    const time = scene.time;
+    const tick = Math.floor(time * 12);
+    const newDrawing = tick !== this.tick;
+    this.tick = tick;
+    f.timeTwos = tick / 12;
+    let casters = 0;
+    const N = WORLD.CHUNK;
+    for (let i = 0; i < ents.length; i++) {
+      const e = ents[i] as PencilEntity;
+      const dist = Math.hypot(e.x - p.x, e.z - p.z);
+      if (dist > DRAW_RANGE || e.grow <= 0.01) continue;
+      const occ = world.chunk(Math.floor(e.x / N), Math.floor(e.z / N)).height[
+        ((Math.floor(e.z) & (N - 1)) * N + (Math.floor(e.x) & (N - 1))) * 4 + 1
+      ] as number;
+      e.shade += (1 - occ * 0.75 - e.shade) * 0.12;
+
+      const b = this.batch(e.archetype);
+      if ((b.count + 1) * INSTANCE_FLOATS > b.data.length) {
+        const bigger = new Float32Array(b.data.length * 2);
+        bigger.set(b.data);
+        b.data = bigger;
+      }
+      const d = b.data;
+      const o = b.count++ * INSTANCE_FLOATS;
+      const c = e.colors;
+      const pose = e.pose;
+      if (newDrawing || pose[3]! < 0) {
+        pose[0] = e.yaw;
+        pose[1] = e.walk;
+        pose[2] = e.action;
+        pose[3] = e.actionT;
+      }
+      d[o] = e.x;
+      d[o + 1] = e.y + e.lift;
+      d[o + 2] = e.z;
+      d[o + 3] = e.scale * e.grow;
+      d[o + 4] = pose[0]!;
+      d[o + 5] = pose[1]!;
+      d[o + 6] = pose[2]!;
+      d[o + 7] = pose[3]!;
+      d[o + 8] = e.seed;
+      d[o + 9] = e.flash;
+      d[o + 10] = e.shade;
+      d[o + 11] = (e.ghost ? 1 : 0) + (e.hover || e === scene.target ? 2 : 0);
+      const t = e.tint;
+      const k = t ? 0.45 : 0;
+      d[o + 12] = c[0][0] + (t ? (t[0] - c[0][0]) * k : 0);
+      d[o + 13] = c[0][1] + (t ? (t[1] - c[0][1]) * k : 0);
+      d[o + 14] = c[0][2] + (t ? (t[2] - c[0][2]) * k : 0);
+      d[o + 15] = e.kind === 'drop' ? 0 : e.move;
+      d[o + 16] = c[1][0];
+      d[o + 17] = c[1][1];
+      d[o + 18] = c[1][2];
+      d[o + 19] = e.extra;
+      d[o + 20] = c[2][0];
+      d[o + 21] = c[2][1];
+      d[o + 22] = c[2][2];
+      d[o + 23] = (e.kind === 'player' ? e.gear : 0) + 8 * e.face;
+      if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
+        // Insertion into the distance-sorted list.
+        let j = casters++;
+        while (j > 0 && (this.casterDist[j - 1] as number) > dist) {
+          this.casterDist[j] = this.casterDist[j - 1] as number;
+          this.casterIdx[j] = this.casterIdx[j - 1] as number;
+          j--;
+        }
+        this.casterDist[j] = dist;
+        this.casterIdx[j] = i;
+      }
+    }
+
+    f.casterCount = Math.min(casters, RENDER.MAX_CASTERS);
+    for (let i = 0; i < f.casterCount; i++) {
+      const e = ents[this.casterIdx[i] as number] as PencilEntity;
+      const r = Math.max(e.radius, e.height * 0.33) * e.scale * e.grow;
+      const o = i * 4;
+      f.casters[o] = e.x;
+      f.casters[o + 1] = e.y + r * 1.05 + e.lift + (e.archetype === 'wisp' ? 0.6 : 0);
+      f.casters[o + 2] = e.z;
+      f.casters[o + 3] = r;
+    }
+
+    this.collectLights(scene);
+    this.markTarget(scene.target);
+
+    const rv = f.reveal;
+    const hs = this.scratch;
+    if (!scene.paused && !p.dead && this.project(p.x, p.y + 0.8, p.z, hs)) {
+      rv[0] = hs.x * 2 - 1;
+      rv[1] = 1 - hs.y * 2;
+      rv[2] = 0.3;
+      const cp = cam.pos as V3;
+      rv[3] = Math.hypot(cp[0] - p.x, cp[1] - p.y - 0.8, cp[2] - p.z);
+    } else rv[2] = 0;
+
+    f.time = time;
+    f.focus = cam.target;
+    this.fx.write();
+    this.minimap(scene);
+    return f;
+  }
+
+  private readonly scratch: ScreenPoint = { x: 0, y: 0, w: 0 };
+
+  private pushLight(x: number, y: number, z: number, r: number, k: number): void {
+    if (this.lightN >= MAX_LIGHT_SLOTS) return;
+    const l = this.lights[this.lightN++] as LightSlot;
+    l.x = x;
+    l.y = y;
+    l.z = z;
+    l.r = r;
+    l.k = k;
+    l.d = Math.hypot(x - this.px, z - this.pz);
+  }
+
+  private collectLights(scene: PencilScene): void {
+    const p = scene.player;
+    const f = this.frame;
+    const night = this.env.night;
+    this.night = night;
+    this.px = p.x;
+    this.pz = p.z;
+    this.lightN = 0;
+    this.world.forEachProp(p.x, p.z, LIGHT_RANGE, this.addPropLight);
+    if (night > 0.05) {
+      for (const e of scene.entities) if (e.glow && !e.dead) this.pushLight(e.x, e.y + 1, e.z, 4.5, night * 0.7);
+    }
+    for (const l of this.fx.lights) this.pushLight(l.x, l.y, l.z, l.r, (l.life / l.max) * (0.25 + 0.75 * night));
+    // Insertion sort by distance: a few dozen lights at most.
+    const L = this.lights;
+    for (let i = 1; i < this.lightN; i++) {
+      const cur = L[i] as LightSlot;
+      let j = i - 1;
+      while (j >= 0 && (L[j] as LightSlot).d > cur.d) {
+        L[j + 1] = L[j] as LightSlot;
+        j--;
+      }
+      L[j + 1] = cur;
+    }
+    f.lightCount = Math.min(this.lightN, RENDER.MAX_LIGHTS);
+    for (let i = 0; i < f.lightCount; i++) {
+      const l = L[i] as LightSlot;
+      f.lightPos[i * 4] = l.x;
+      f.lightPos[i * 4 + 1] = l.y;
+      f.lightPos[i * 4 + 2] = l.z;
+      f.lightPos[i * 4 + 3] = l.r;
+      f.lightCol[i * 3] = l.k;
+      f.lightCol[i * 3 + 1] = 0;
+      f.lightCol[i * 3 + 2] = 0;
+    }
+  }
+
+  private markTarget(t: PencilEntity | null): void {
+    if (this.mark && (!t || this.markFollow !== t || t.dead)) {
+      this.fx.release(this.mark);
+      this.mark = null;
+      this.markFollow = null;
+    }
+    if (t && !t.dead && !this.mark && t.kind !== 'drop') {
+      this.mark = this.fx.spawn('mark', t.x, t.y, t.z, {
+        size: t.radius * 2.1 + 0.25,
+        color: t.kind === 'monster' ? MARK_FOE : MARK_FRIEND,
+        ground: true,
+        hold: true,
+        follow: t,
+        dy: 0.1,
+        alpha: 1.2,
+      });
+      this.markFollow = t;
+    }
+  }
+
+  private minimap(scene: PencilScene): void {
+    const p = scene.player;
+    const mm = this.renderer.minimap;
+    mm.clear();
+    const pl = mm.player;
+    pl[0] = p.x;
+    pl[1] = p.z;
+    pl[2] = p.yaw;
+    if (Math.hypot(p.x - this.sitesAt[0], p.z - this.sitesAt[1]) > SITE_REFRESH) {
+      this.sitesAt[0] = p.x;
+      this.sitesAt[1] = p.z;
+      this.sites.length = 0;
+      for (const s of this.world.sites.inRange(p.x, p.z, 110) as Site[])
+        if (this.sites.length < MAX_SITES) this.sites.push(s);
+    }
+    for (const s of this.sites) {
+      mm.add(s.x, s.z, s.kind === 'dungeon' ? 4 : 2, s.kind === 'town' || s.kind === 'dungeon' ? 4 : 3.2);
+    }
+    for (const e of scene.entities) {
+      if (e.kind === 'npc') mm.add(e.x, e.z, 1, 2.6);
+      else if (e.kind === 'monster' && !e.dead)
+        mm.add(e.x, e.z, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
+      else if (e.kind === 'drop') mm.add(e.x, e.z, 3, 1.4);
+    }
+  }
+}
+
+const MARK_FOE: [number, number, number] = [0.84, 0.28, 0.2];
+const MARK_FRIEND: [number, number, number] = [0.33, 0.42, 0.61];

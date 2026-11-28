@@ -13,3 +13,6 @@ apps/rust-api/crates/**/tests/fixtures
 docs
 packages/contract/src/gen
 packages/sim-wasm/pkg
+# Vendored from procedural-rpg (MIT, THIRD_PARTY_NOTICES.md): kept as close to upstream as possible.
+packages/renderer-three/src/pencil/vendor
+apps/web/src/features/world/styles

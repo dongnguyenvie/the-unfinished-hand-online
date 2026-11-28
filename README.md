@@ -27,6 +27,12 @@ that the server has to enable.
 [`apps/web/src/app/config.ts`](apps/web/src/app/config.ts) reads the others (`seed`, `deco`, `hz`, `dpr`, `zoom`,
 `debug`).
 
+Add `?world` instead to open the pen-and-pencil world: the Brushwild look and HUD, ported from
+[procedural-rpg](https://github.com/kevintngo/procedural-rpg) (MIT, [notices](THIRD_PARTY_NOTICES.md)), with a local
+demo of Hearthmere and the creatures around it. Its options are `at=x,z` (start position), `hour=h` (start hour),
+`view=above|behind` (camera), `lite` (cheaper shaders) and `debug` (`window.__world`).
+[docs/specs/look-port.md](docs/specs/look-port.md) has the details.
+
 ## Architecture
 
 ```mermaid

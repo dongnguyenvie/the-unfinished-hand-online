@@ -1,5 +1,26 @@
 # Decisions
 
+## Pencil look: vendored WebGL2 renderer, Preact HUD (`?world`)
+
+- **Vendored, not rewritten in three.js.** The Brushwild look is one raymarched SDF pass with hatching, paper grain,
+  ink outlines and day/night in its shaders. A three.js port would change the pixels, and the task is to look the
+  same, so the reference `gfx`, `world` and `core` JS lives in `packages/renderer-three/src/pencil/vendor` behind a
+  typed `PencilView` (`@repo/renderer-three/pencil`). The package gains `allowJs` (with `checkJs` off) for it, and
+  ESLint and Prettier skip the vendor folder and the vendored CSS. It does not implement `RendererAdapter`: it draws
+  a `PencilScene`, not the arena render contract ([spec](specs/look-port.md)).
+- **Preact for this HUD only.** The reference HUD is Preact with signals; keeping it lets the vendored CSS apply
+  unchanged. `preact`, `@preact/signals` and three `@fontsource` packages (Alegreya, Patrick Hand, Atkinson
+  Hyperlegible) are added to `apps/web`, loaded only in the `?world` chunk. The arena HUD is untouched.
+- **Accepted per-frame allocations** (`client.md` §0.2): the vendored camera's small vector maths, the copies in
+  `renderer.holdPaper` and the `uMapRect` array in `minimap.bind`, left as in the reference so the files stay
+  comparable. In our code: the HUD signals redraw only on a changed value (primitives, rounded with `quant`), and
+  plates and damage numbers reuse pooled DOM nodes but write a `transform` string per shown node each frame.
+- **Reference-picture choices.** The camera after the title is the `above` view (pitch 0.8), as in the reference
+  screenshots; `view=behind` gives the reference's default. The hotbar has four skills plus R and F tonics as in the
+  pictures (the current reference has one tonic and an evade slot).
+- **Game rules are a local stand-in.** `apps/web/src/features/world/demo-game.ts` keeps the reference's movement,
+  walk cadence, camera-relative keys and spawn layout, with placeholder numbers, until server state drives the scene.
+
 ## MMO-lite spec
 
 `docs/specs/mmo.md` (design only) makes these choices; the numbered rows there (M1–M18) give the reasons.

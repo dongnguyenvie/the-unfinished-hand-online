@@ -4,17 +4,18 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 
 ## Project map
 
-| Task                                    | Where                                                     |
-| --------------------------------------- | --------------------------------------------------------- |
-| Game rules, state, physics, bots        | `apps/rust-api/crates/sim/world`                          |
-| Render data layout                      | `apps/rust-api/crates/sim/contract` → `packages/contract` |
-| Wire protocol, prediction, state sync   | `apps/rust-api/crates/sim/netcode`                        |
-| WASM exports, culling, snapshot writing | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`     |
-| Rooms, shards, sockets, tickets         | `apps/rust-api/crates/game`                               |
-| REST API, matchmaking, auth             | `apps/rust-api/crates/modules`                            |
-| Worker, tiers, clock, input, net client | `packages/engine`                                         |
-| 2D and 3D drawing                       | `packages/renderer-pixi`, `packages/renderer-three`       |
-| Boot, camera, HUD, lobby                | `apps/web/src`                                            |
+| Task                                    | Where                                                               |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| Game rules, state, physics, bots        | `apps/rust-api/crates/sim/world`                                    |
+| Render data layout                      | `apps/rust-api/crates/sim/contract` → `packages/contract`           |
+| Wire protocol, prediction, state sync   | `apps/rust-api/crates/sim/netcode`                                  |
+| WASM exports, culling, snapshot writing | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`               |
+| Rooms, shards, sockets, tickets         | `apps/rust-api/crates/game`                                         |
+| REST API, matchmaking, auth             | `apps/rust-api/crates/modules`                                      |
+| Worker, tiers, clock, input, net client | `packages/engine`                                                   |
+| 2D and 3D drawing                       | `packages/renderer-pixi`, `packages/renderer-three`                 |
+| Boot, camera, HUD, lobby                | `apps/web/src`                                                      |
+| Pencil look and HUD (`?world`)          | `packages/renderer-three/src/pencil`, `apps/web/src/features/world` |
 
 More rules: [apps/rust-api/CLAUDE.md](apps/rust-api/CLAUDE.md), [packages/engine/CLAUDE.md](packages/engine/CLAUDE.md).
 
@@ -89,6 +90,9 @@ The API name and the game name can differ (`duel-dev` is `duel` on the server).
   default; it is removed before real users (`docs/decisions.md`).
 - The ticket keys in `.env.example` are public. Never deploy them or commit real secrets.
 - `pnpm gen renderer --keep 2d|3d` edits the blocks marked `gen:` in the web app. Keep the markers.
+- `packages/renderer-three/src/pencil/vendor` and `apps/web/src/features/world/styles` are vendored from
+  procedural-rpg (MIT): keep them close to the reference and keep `THIRD_PARTY_NOTICES.md`
+  ([docs/specs/look-port.md](docs/specs/look-port.md)).
 - `pnpm check:strip` is the fork guide's leftover check ([docs/new-project.md](docs/new-project.md)). It fails in
   this repository by design and is not part of `pnpm check`.
 

@@ -1,0 +1,227 @@
+// The pencil HUD: hero plate, target, zone toast, minimap ring and place, hotbar and menu. Port of procedural-rpg
+// src/ui/hud.tsx and src/ui/App.tsx (MIT, THIRD_PARTY_NOTICES.md); the same markup and classes, so the vendored
+// styles (./styles) apply unchanged. It reads only `hud` signals.
+import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+
+import { hud } from './hud-store';
+import { glyph, MENU_ICONS } from './icons';
+import { Title } from './title';
+
+/** What the HUD's buttons do. */
+export interface HudActions {
+  begin(): void;
+  useSlot(i: number): void;
+  menu(id: string): void;
+}
+
+const pct = (v: number): string => `scaleX(${Math.max(0, Math.min(1, v)).toFixed(3)})`;
+
+function Icon({ svg }: { svg: string }) {
+  return <span class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
+const HEART = glyph('heart', '#d8584a');
+const MANA = glyph('drop', '#4f86b4');
+
+function Status() {
+  const hp = hud.hp.value;
+  const max = hud.maxHp.value;
+  const mana = hud.mana.value;
+  const maxMana = hud.maxMana.value;
+  return (
+    <section id="status" class="plate" aria-label="Your hero">
+      <div class="badge" title="Level">
+        {hud.level.value}
+      </div>
+      <div class="bars">
+        <div class="who">
+          <span id="pname">{hud.name.value}</span>
+          <span class="coin" title="Gold">
+            {hud.gold.value}
+          </span>
+        </div>
+        <div class="meter">
+          <Icon svg={HEART} />
+          <div
+            class={`bar hp ${hud.low.value ? 'low' : ''}`}
+            role="meter"
+            aria-label="Health"
+            aria-valuemin={0}
+            aria-valuemax={max}
+            aria-valuenow={hp}
+          >
+            <i style={{ transform: pct(hp / max) }} />
+          </div>
+          <b>
+            {hp} / {max}
+          </b>
+        </div>
+        <div class="meter">
+          <Icon svg={MANA} />
+          <div
+            class="bar res"
+            style={{ '--res': '#4f86b4' } as JSX.CSSProperties}
+            role="meter"
+            aria-label="Mana"
+            aria-valuemin={0}
+            aria-valuemax={maxMana}
+            aria-valuenow={mana}
+          >
+            <i style={{ transform: pct(mana / maxMana) }} />
+          </div>
+          <b>
+            {mana} / {maxMana}
+          </b>
+        </div>
+        <div class="bar xp" role="meter" aria-label="Experience toward the next level">
+          <i style={{ transform: pct(hud.xp.value) }} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Target() {
+  const name = hud.targetName.value;
+  if (!name) return null;
+  return (
+    <section id="target" class="plate" aria-label="Your target">
+      <div class="who">
+        <span>{name}</span>
+        <span class="dim">Level {hud.targetLevel.value}</span>
+      </div>
+      <div class="bar hp" role="meter" aria-label={`${name} health`}>
+        <i style={{ transform: pct(hud.targetHp.value) }} />
+      </div>
+    </section>
+  );
+}
+
+function Toast() {
+  const t = hud.toast.value;
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (!t) return;
+    setShown(t.id);
+    const h = setTimeout(() => setShown(0), t.seconds * 1000);
+    return () => clearTimeout(h);
+  }, [t?.id]);
+  return (
+    <div id="toast" class={`plate ${t && shown === t.id ? 'show' : ''}`} role="status" aria-live="polite">
+      {t && (
+        <>
+          <strong>{t.title}</strong>
+          {t.sub && <span>{t.sub}</span>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Compass({ act }: { act: HudActions }) {
+  return (
+    <section id="compass" aria-label="Map and place">
+      <button type="button" id="map-ring" title="Map" aria-label="Map" onClick={() => act.menu('map')} />
+      <div id="place" class="plate small">
+        <span id="zone">{hud.place.value}</span>
+        <span id="clock" class="dim">
+          {hud.clock.value}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function Slot({ i, act }: { i: number; act: HudActions }) {
+  const s = hud.slots.value[i];
+  const cool = hud.cool[i]?.value ?? 0;
+  const count = hud.count[i]?.value ?? -1;
+  if (!s) return null;
+  const state = s.locked ? 'locked' : count === 0 ? 'empty' : '';
+  return (
+    <button
+      type="button"
+      class={`slot s${i} ${state} ${hud.fired[i]?.value ? 'fired' : ''}`}
+      title={s.title}
+      aria-label={`${s.title}, ${s.key}`}
+      onClick={(e) => {
+        act.useSlot(i);
+        if (e.detail) (e.currentTarget as HTMLElement).blur();
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <Icon svg={s.icon} />
+      <span class="cool" style={{ '--left': `${Math.round(cool * 100)}%` } as JSX.CSSProperties} />
+      <span class="key">{s.key}</span>
+      {count >= 0 && <span class="count">{count}</span>}
+    </button>
+  );
+}
+
+function Hotbar({ act }: { act: HudActions }) {
+  return (
+    <section id="hotbar" aria-label="Skills and tonics">
+      <Slot i={0} act={act} />
+      <Slot i={1} act={act} />
+      <Slot i={2} act={act} />
+      <Slot i={3} act={act} />
+      <div class="sep" />
+      <Slot i={4} act={act} />
+      <Slot i={5} act={act} />
+    </section>
+  );
+}
+
+const MENU: readonly [string, string, string][] = [
+  ['character', 'Character', 'C'],
+  ['inventory', 'Inventory', 'I'],
+  ['skills', 'Skill tree', 'K'],
+  ['journal', 'Journal', 'J'],
+  ['menu', 'Menu', 'Esc'],
+];
+
+function Menu({ act }: { act: HudActions }) {
+  return (
+    <nav id="menu" aria-label="Menus">
+      {MENU.map(([id, name, key]) => (
+        <button
+          type="button"
+          key={id}
+          title={`${name} (${key})`}
+          aria-label={name}
+          onClick={() => act.menu(id)}
+          dangerouslySetInnerHTML={{ __html: MENU_ICONS[id] ?? '' }}
+        />
+      ))}
+    </nav>
+  );
+}
+
+export function App({ act }: { act: HudActions }) {
+  return (
+    <>
+      <div id="ui">
+        <div id="plates" />
+        <div id="floaters" />
+        <div class="hud-col hud-left">
+          <Status />
+        </div>
+        <div class="hud-col hud-center">
+          <Target />
+          <Toast />
+        </div>
+        <div class="hud-col hud-right">
+          <Compass act={act} />
+        </div>
+        <div class="hud-dock">
+          <div class="hud-row">
+            <Hotbar act={act} />
+            <Menu act={act} />
+          </div>
+        </div>
+      </div>
+      {hud.screen.value === 'title' && <Title onBegin={act.begin} />}
+    </>
+  );
+}

@@ -12,6 +12,8 @@ export default tseslint.config(
       '**/.turbo/**',
       'packages/contract/src/gen/**',
       'packages/sim-wasm/pkg/**',
+      // Vendored from procedural-rpg (MIT, THIRD_PARTY_NOTICES.md): kept as close to upstream as possible.
+      'packages/renderer-three/src/pencil/vendor/**',
     ],
   },
   js.configs.recommended,
@@ -22,7 +24,7 @@ export default tseslint.config(
   },
   {
     files: [
-      'apps/web/src/**/*.ts',
+      'apps/web/src/**/*.{ts,tsx}',
       'packages/engine/src/**/*.ts',
       'packages/renderer-pixi/src/**/*.ts',
       'packages/renderer-three/src/**/*.ts',

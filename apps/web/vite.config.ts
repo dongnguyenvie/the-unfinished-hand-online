@@ -21,6 +21,8 @@ export default defineConfig(({ mode }) => {
     server: { headers },
     preview: { headers },
     worker: { format: 'es' },
+    // The pencil world's HUD is Preact (src/features/world).
+    esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
     build: {
       target: 'es2022',
       // Splits a large renderer dependency out of its renderer's lazy chunk. Match single files only: a
