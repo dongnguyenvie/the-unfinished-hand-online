@@ -27,6 +27,11 @@ What was built is [docs/content/bosses.md](content/bosses.md); these are the rea
 - **`CONTENT_FORMAT_VERSION` 15 (14 went to item variety).** The monster row gained `drop_unique`, the special row `group`, and the boss phase
   row `barrier_pct` and the `bursts` fields; the new special kinds are appended to `SpecialKind`, so old `content.bin`
   files fail to load instead of decoding wrongly.
+- **Spots sit on clear ground and the xp is set by the pace test.** The first 38 spots were placed on a grid without
+  looking at the terrain, so 23 stood in water or on blocked ground and `every_spot_fills_inside_its_band` found them
+  empty; each now uses the grid point nearest the old rule that `spawner::clear` accepts all round. Six caster and
+  summoner families paid 1.5 to 1.8 times too much xp for their hp (`a_level_takes_its_bands_time_at_a_spot`), so their
+  xp was cut by that ratio; the Inkmidge spots no longer straddle the level 19/20 band edge.
 - **A world boss needs no new rule.** The Old Hog and the Amber Matron are `bosses` rows with the existing world rule
   and an event with a daily schedule; the zone bosses are events without it.
 

@@ -49,7 +49,7 @@ old spots keep their ground.
 | Rubworm       | strand 21-24, tidestones 22-25                                           |
 | Shaleworm     | the_scree 63-66, hands_stair 65-68                                       |
 | Chalkworm     | the_washes 57-60, the_margin 67-70                                       |
-| Inkmidge      | shallows 17-20, withy_fens 19-22                                         |
+| Inkmidge      | shallows 17-19, withy_fens 21-22                                         |
 | Lintmoth      | leafmould 37-39, the_thaw 33-35                                          |
 | Paperwasp     | strawmere_stubble 70-73, gleaning 75-78                                  |
 | Mantlet       | redfield 51-54, the_muster 53-56                                         |

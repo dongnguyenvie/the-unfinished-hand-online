@@ -3,7 +3,7 @@
     "id": "scrawlhorn_kitefield",
     "zone": "kitefield",
     "level": [12, 15],
-    "at": [1104, -784],
+    "at": [1264, -784],
     "r": 16,
     "pack": [
       {
@@ -51,7 +51,7 @@
     "id": "hatchhorn_hoarwood",
     "zone": "hoarwood",
     "level": [30, 32],
-    "at": [2288, -1264],
+    "at": [2288, -1224],
     "r": 16,
     "pack": [
       {
@@ -67,7 +67,7 @@
     "id": "hatchhorn_the_rooting",
     "zone": "the_rooting",
     "level": [31, 33],
-    "at": [1808, 160],
+    "at": [2288, -200],
     "r": 16,
     "pack": [
       {
@@ -83,7 +83,7 @@
     "id": "slaghorn_kilnside",
     "zone": "kilnside",
     "level": [40, 42],
-    "at": [-1888, 784],
+    "at": [-2248, 784],
     "r": 16,
     "pack": [
       {
@@ -99,7 +99,7 @@
     "id": "slaghorn_cinder_wall",
     "zone": "cinder_wall",
     "level": [42, 44],
-    "at": [-1808, -864],
+    "at": [-1808, -984],
     "r": 16,
     "pack": [
       {
@@ -147,7 +147,7 @@
     "id": "wickmoth_lantern_hollow",
     "zone": "lantern_hollow",
     "level": [32, 34],
-    "at": [2288, 1224],
+    "at": [2288, 1104],
     "r": 16,
     "pack": [
       {
@@ -163,7 +163,7 @@
     "id": "candlewright_tollbridge",
     "zone": "tollbridge",
     "level": [35, 37],
-    "at": [784, 2248],
+    "at": [1264, 1968],
     "r": 16,
     "pack": [
       {
@@ -195,7 +195,7 @@
     "id": "gloam_cantor_old_court",
     "zone": "old_court",
     "level": [47, 50],
-    "at": [2832, 240],
+    "at": [2992, 240],
     "r": 16,
     "pack": [
       {
@@ -259,7 +259,7 @@
     "id": "bobbin_sexton_the_overdraw",
     "zone": "the_overdraw",
     "level": [38, 40],
-    "at": [-1808, 2288],
+    "at": [-2288, 2288],
     "r": 16,
     "pack": [
       {
@@ -291,7 +291,7 @@
     "id": "quill_widow_the_studies",
     "zone": "the_studies",
     "level": [59, 62],
-    "at": [-2872, -240],
+    "at": [-3312, -240],
     "r": 16,
     "pack": [
       {
@@ -307,7 +307,7 @@
     "id": "quill_widow_hatchwood",
     "zone": "hatchwood",
     "level": [61, 64],
-    "at": [-2832, -1264],
+    "at": [-2832, -1224],
     "r": 16,
     "pack": [
       {
@@ -323,7 +323,7 @@
     "id": "rubworm_strand",
     "zone": "strand",
     "level": [21, 24],
-    "at": [-784, 240],
+    "at": [-824, 240],
     "r": 16,
     "pack": [
       {
@@ -371,7 +371,7 @@
     "id": "shaleworm_hands_stair",
     "zone": "hands_stair",
     "level": [65, 68],
-    "at": [240, -3152],
+    "at": [240, -3112],
     "r": 16,
     "pack": [
       {
@@ -387,7 +387,7 @@
     "id": "chalkworm_the_washes",
     "zone": "the_washes",
     "level": [57, 60],
-    "at": [-2832, 784],
+    "at": [-2832, 824],
     "r": 16,
     "pack": [
       {
@@ -403,7 +403,7 @@
     "id": "chalkworm_the_margin",
     "zone": "the_margin",
     "level": [67, 70],
-    "at": [784, -2832],
+    "at": [1264, -2832],
     "r": 16,
     "pack": [
       {
@@ -418,7 +418,7 @@
   {
     "id": "inkmidge_shallows",
     "zone": "shallows",
-    "level": [17, 20],
+    "level": [17, 19],
     "at": [240, 1264],
     "r": 16,
     "pack": [
@@ -434,8 +434,8 @@
   {
     "id": "inkmidge_withy_fens",
     "zone": "withy_fens",
-    "level": [19, 22],
-    "at": [-1024, 784],
+    "level": [21, 22],
+    "at": [-1264, 1184],
     "r": 16,
     "pack": [
       {
@@ -451,7 +451,7 @@
     "id": "lintmoth_leafmould",
     "zone": "leafmould",
     "level": [37, 39],
-    "at": [-784, 2248],
+    "at": [-824, 2288],
     "r": 16,
     "pack": [
       {
@@ -467,7 +467,7 @@
     "id": "lintmoth_the_thaw",
     "zone": "the_thaw",
     "level": [33, 35],
-    "at": [1808, 1808],
+    "at": [1848, 1808],
     "r": 16,
     "pack": [
       {
@@ -483,7 +483,7 @@
     "id": "paperwasp_strawmere_stubble",
     "zone": "strawmere_stubble",
     "level": [70, 73],
-    "at": [2288, -2832],
+    "at": [2168, -2872],
     "r": 16,
     "pack": [
       {
@@ -499,7 +499,7 @@
     "id": "paperwasp_gleaning",
     "zone": "gleaning",
     "level": [75, 78],
-    "at": [2832, -2288],
+    "at": [2832, -1808],
     "r": 16,
     "pack": [
       {
@@ -547,7 +547,7 @@
     "id": "frame_bearer_queens_road",
     "zone": "queens_road",
     "level": [45, 48],
-    "at": [3312, -784],
+    "at": [3272, -784],
     "r": 16,
     "pack": [
       {
@@ -563,7 +563,7 @@
     "id": "frame_bearer_sanguine_keep",
     "zone": "sanguine_keep",
     "level": [55, 58],
-    "at": [-784, 2912],
+    "at": [-784, 2872],
     "r": 16,
     "pack": [
       {
@@ -579,7 +579,7 @@
     "id": "gilt_warden_briar",
     "zone": "briar",
     "level": [77, 80],
-    "at": [3312, 2168],
+    "at": [3312, 2288],
     "r": 16,
     "pack": [
       {

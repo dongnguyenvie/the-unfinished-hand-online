@@ -160,7 +160,7 @@
     "attack_time": 0.7,
     "cooldown": 1.7,
     "aggro": 8.0,
-    "xp": 24,
+    "xp": 15,
     "stride": 1.2,
     "glow": true,
     "special": {
@@ -212,7 +212,7 @@
     "attack_time": 0.8,
     "cooldown": 1.9,
     "aggro": 9.0,
-    "xp": 40,
+    "xp": 24,
     "stride": 1.0,
     "glow": true,
     "special": {
@@ -266,7 +266,7 @@
     "attack_time": 0.9,
     "cooldown": 2.0,
     "aggro": 10.0,
-    "xp": 56,
+    "xp": 33,
     "stride": 1.0,
     "glow": true,
     "special": {
@@ -321,7 +321,7 @@
     "attack_time": 0.9,
     "cooldown": 2.0,
     "aggro": 9.0,
-    "xp": 34,
+    "xp": 23,
     "stride": 2.0,
     "special": {
       "kind": "summon",
@@ -370,7 +370,7 @@
     "attack_time": 1.0,
     "cooldown": 2.2,
     "aggro": 9.0,
-    "xp": 52,
+    "xp": 31,
     "stride": 1.8,
     "special": {
       "kind": "summon",
@@ -419,7 +419,7 @@
     "attack_time": 1.0,
     "cooldown": 2.3,
     "aggro": 10.0,
-    "xp": 78,
+    "xp": 44,
     "stride": 1.6,
     "special": {
       "kind": "summon",
