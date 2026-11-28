@@ -9,14 +9,15 @@ use rb_game_ticket::mmo::{
     LOADOUT_SLOTS, LedgerKind, MASTERY_LEVEL_MAX, Place, STASH_TAB_SIZE, STASH_TABS,
 };
 
-use super::{MAX_LEDGER, MAX_PK_KILLS, MAX_QUESTS};
+use super::{MAX_LEDGER, MAX_PK_KILLS, MAX_QUESTS, MAX_VENDETTAS};
 
 /// The highest rarity index (unique).
 const RARITY_MAX: u8 = 4;
 const QUALITY_MAX: u8 = 2;
 const UPGRADE_MAX: u8 = 10;
 const SOCKETS_MAX: usize = 3;
-const PK_MODE_MAX: u8 = 3;
+/// `PkMode`: Peace, Party, Guild, Faction, FreeKill (P27).
+const PK_MODE_MAX: u8 = 4;
 const TIER_MAX: u8 = 4;
 /// Buy-back entries a save may carry (`vendors::BUY_BACK`).
 const BUY_BACK_MAX: usize = 12;
@@ -195,6 +196,9 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
     if save.pk_kills.len() > MAX_PK_KILLS {
         return Err(SaveError::TooLong("pk_kills"));
     }
+    if save.vendettas.len() > MAX_VENDETTAS {
+        return Err(SaveError::TooLong("vendettas"));
+    }
     let mut uids = BTreeSet::new();
     check_set(
         &save.items,
@@ -237,6 +241,13 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
     {
         return Err(SaveError::Killer);
     }
+    let bad = |s: &str| uuid::Uuid::parse_str(s).is_err();
+    range(
+        save.vendettas
+            .iter()
+            .all(|v| !bad(&v.id) && !bad(&v.target) && v.target != save.character_id),
+        "vendetta",
+    )?;
     Ok(())
 }
 
@@ -340,6 +351,7 @@ pub(crate) mod tests {
             quests: Vec::new(),
             ledger: Vec::new(),
             pk_kills: Vec::new(),
+            vendettas: Vec::new(),
             saved_unix_ms: 0,
             market: Vec::new(),
             mail_claims: Vec::new(),

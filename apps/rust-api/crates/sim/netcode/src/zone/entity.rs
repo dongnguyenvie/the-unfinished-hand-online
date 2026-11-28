@@ -6,6 +6,7 @@
 //! hazards have stable world ids; an [`IdMap`] gives each a wire slot while it lives, with a
 //! generation bump on reuse.
 
+use rb_sim_world::zone::systems::pvp::NameColour;
 use rb_sim_world::zone::{AiState, HazardKind, MAX_AVATARS, MAX_MONSTERS, NONE, ZoneWorld};
 
 use crate::interest::GridItem;
@@ -73,7 +74,8 @@ pub mod zflags {
     pub const INVULN: u16 = 1 << 2;
     pub const ELITE: u16 = 1 << 3;
     pub const BOSS: u16 = 1 << 4;
-    /// PK (mmo.md §15): not set before P27.
+    /// The PK name colour (mmo.md §15.3, P27): neither white, `AGGRESSOR` orange (flagged or in
+    /// FreeKill), `RED_NAME` red (1..=4 points), both dark red (5 or more).
     pub const RED_NAME: u16 = 1 << 5;
     pub const AGGRESSOR: u16 = 1 << 6;
     /// The avatar stands in a safe area.
@@ -557,6 +559,12 @@ impl ZoneFrame {
             if life.safe {
                 flags |= zflags::SAFE;
             }
+            flags |= match w.name_colour(s as u16) {
+                NameColour::White => 0,
+                NameColour::Orange => zflags::AGGRESSOR,
+                NameColour::Red => zflags::RED_NAME,
+                NameColour::DarkRed => zflags::RED_NAME | zflags::AGGRESSOR,
+            };
             if motion.dash.is_some() {
                 flags |= zflags::DASHING;
             }

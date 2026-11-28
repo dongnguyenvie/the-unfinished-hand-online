@@ -488,5 +488,14 @@
     "pvp": "normal",
     "ring": 3,
     "vendor_tier": 5
+  },
+  {
+    "id": "lockup",
+    "band": [1, 99],
+    "min_level": 1,
+    "pvp": "pve",
+    "ring": 0,
+    "vendor_tier": 1,
+    "jail": true
   }
 ]

@@ -256,13 +256,21 @@ fn transfer_of(
             };
             (key, entry, min_level(db, zx, zz), None)
         }
-        TransferTo::Zone(ZoneTarget::Exit) => {
+        TransferTo::Zone(ZoneTarget::Exit) if matches!(here, ZoneKey::Dungeon { .. }) => {
             let ZoneKey::Dungeon { site, .. } = here else {
                 return None;
             };
             let out = ZoneKey::Overworld { zx, zz };
             (out, ZoneEntryDto::Door { site }, 1, None)
         }
+        // The jail's way out (P27): Hearthmere's waystone.
+        TransferTo::Zone(ZoneTarget::Exit) if here == ZoneKey::Jail => {
+            let out = ZoneKey::Overworld { zx, zz };
+            (out, ZoneEntryDto::Waystone, 1, None)
+        }
+        TransferTo::Zone(ZoneTarget::Exit) => return None,
+        // A guard's kill at five points or more (mmo.md §15.6), from any zone.
+        TransferTo::Zone(ZoneTarget::Jail) => (ZoneKey::Jail, ZoneEntryDto::Start, 1, None),
     };
     Some(TransferDto {
         character_id: base.character_id.clone(),

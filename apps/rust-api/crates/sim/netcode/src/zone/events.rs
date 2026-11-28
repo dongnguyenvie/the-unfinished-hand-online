@@ -128,8 +128,26 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         }
         K::AvatarDied => {
             w.actor = avatar(e.actor);
-            w.other = monster(e.other);
+            w.other = if e.flags & event_flags::FROM_AVATAR != 0 {
+                avatar(e.other)
+            } else {
+                monster(e.other)
+            };
             Scope::Interest(w.actor, w.other)
+        }
+        K::PkKill => {
+            w.actor = avatar(e.actor);
+            w.other = avatar(e.other);
+            Scope::Interest(w.actor, w.other)
+        }
+        K::PkMode | K::PvpRefused => {
+            w.actor = avatar(e.actor);
+            Scope::Owner(e.actor)
+        }
+        K::Duel | K::Vendetta => {
+            w.actor = avatar(e.actor);
+            w.other = avatar(e.other);
+            Scope::Pair(e.actor, e.other)
         }
         K::Strike | K::SkillCast | K::Chain => {
             w.actor = avatar(e.actor);

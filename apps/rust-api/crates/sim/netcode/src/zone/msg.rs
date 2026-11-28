@@ -4,7 +4,7 @@
 //!
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
 //! vendor, trade, progress); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in,
-//! board) and `Interact` on an NPC (a talk); P12 adds `Travel`. `MoveTo`, `Respawn`, `Emote` and
+//! board) and `Interact` on an NPC (a talk); P12 adds `Travel`, P27 `Pvp`. `MoveTo`, `Respawn`, `Emote` and
 //! `Interact` on anything else answer `Unsupported` until their phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
@@ -15,6 +15,7 @@ use rb_sim_world::rpg::tree::NodeIndex;
 use rb_sim_world::zone::systems::crafting::CraftOp;
 use rb_sim_world::zone::systems::mail::MailOp;
 use rb_sim_world::zone::systems::market::MarketOp;
+use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
 use rb_sim_world::zone::systems::quests::QuestOp;
 use rb_sim_world::zone::systems::trade::TradeOp;
 use rb_sim_world::zone::systems::vendors::{InvOp, VendorOp};
@@ -214,6 +215,8 @@ pub enum ActionOp {
         zx: i8,
         zz: i8,
     },
+    /// A PK mode switch, a duel step or a vendetta (P27, `PvpOp`).
+    Pvp(PvpAction),
     /// List, buy or cancel at a market clerk (P21, `MarketOp`).
     Market(MarketAction),
     /// Take mail `mail` (its uuid bytes) at the mailbox NPC `npc` (wire id) (P21, `MailOp`).
@@ -221,6 +224,15 @@ pub enum ActionOp {
         npc: u16,
         mail: [u8; 16],
     },
+}
+
+/// `PvpOp` on the wire: `mode` a `PkMode` index, the others avatar wire ids.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PvpAction {
+    Mode { mode: u8 },
+    Duel { target: u16 },
+    DuelAnswer { from: u16, accept: bool },
+    Vendetta { target: u16 },
 }
 
 /// `MarketOp` on the wire: `npc` is the clerk's wire id, `listing` the listing's uuid bytes
@@ -715,6 +727,30 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 return Err(ActionCode::Invalid);
             }
             ZoneCommandKind::Travel { zx, zz }
+        }
+        ActionOp::Pvp(p) => {
+            let avatar = |id: u16| {
+                if id.wrapping_sub(AVATAR_BASE) < MAX_AVATARS as u16 {
+                    Ok(id - AVATAR_BASE)
+                } else {
+                    Err(ActionCode::Invalid)
+                }
+            };
+            ZoneCommandKind::Pvp(match p {
+                PvpAction::Mode { mode } => {
+                    PvpOp::Mode(PkMode::from_u8(mode).ok_or(ActionCode::Invalid)?)
+                }
+                PvpAction::Duel { target } => PvpOp::Duel {
+                    target: avatar(target)?,
+                },
+                PvpAction::DuelAnswer { from, accept } => PvpOp::DuelAnswer {
+                    from: avatar(from)?,
+                    accept,
+                },
+                PvpAction::Vendetta { target } => PvpOp::Vendetta {
+                    target: avatar(target)?,
+                },
+            })
         }
         ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }

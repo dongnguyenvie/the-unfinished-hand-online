@@ -20,6 +20,7 @@ use rb_sim_content::common::NpcRole;
 use rb_sim_math::len2;
 
 use crate::rpg::items::ItemInstance;
+use crate::zone::systems::pvp;
 use crate::zone::systems::vendors::{OP_MARKET, OpResult, VENDOR_RANGE};
 use crate::zone::world::ZoneWorld;
 
@@ -34,8 +35,6 @@ pub const MIN_FEE: u32 = 10;
 /// Market operations one avatar may have waiting for its save. Each forces a priority save,
 /// so this many in one save window is already a flood.
 pub const MAX_MARKET_PENDING: usize = 8;
-/// Pk points from which a character is a red name and the clerk refuses it (§15.4).
-pub const RED_NAME_POINTS: i16 = 3;
 /// The site NPC role (`SiteNpcRole::Stash`) that stands in for the market clerk and the
 /// mailbox: generated towns have no clerk of their own until content NPCs are placed.
 pub(crate) const SITE_CLERK_ROLE: u8 = 3;
@@ -183,7 +182,7 @@ impl MarketState {
 }
 
 /// Avatar `a` stands next to a market clerk (or the stash NPC of a generated town) and is not a
-/// red name. Also the mailbox check of `mail`.
+/// red name (`pvp::outlaw`). Also the mailbox check of `mail`.
 pub(crate) fn need_clerk(w: &ZoneWorld, a: usize, npc: u16) -> Result<(), OpResult> {
     let Some(n) = w.npcs.list.get(usize::from(npc)) else {
         return Err(OpResult::UnknownVendor);
@@ -199,7 +198,8 @@ pub(crate) fn need_clerk(w: &ZoneWorld, a: usize, npc: u16) -> Result<(), OpResu
     if !clerk {
         return Err(OpResult::WrongVendor);
     }
-    if w.quests.logs[a].pk_points >= RED_NAME_POINTS {
+    // Red names are refused by the clerk (P27, §15.3), as by the town vendors.
+    if pvp::outlaw(w, a) {
         return Err(OpResult::Outlaw);
     }
     Ok(())

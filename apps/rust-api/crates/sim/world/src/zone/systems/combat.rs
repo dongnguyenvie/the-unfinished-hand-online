@@ -16,7 +16,7 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    avatar_fair, loot, progression, skills, specials, stakes, status, vendors,
+    avatar_fair, loot, progression, pvp, skills, specials, stakes, status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -74,13 +74,16 @@ pub(crate) fn recompile(w: &mut ZoneWorld, a: usize, force: bool) {
     let build = compile_build_with_tree(w.db, tree, &input);
     w.avatars.build[a] = build;
     w.avatars.dirty[a] = false;
+    // P7 (§15.6): in a fight with players a gear swap gives no free life.
+    let engaged = pvp::engaged(w, a);
     let l = &mut w.avatars.life[a];
     let before = l.max_hp;
     l.max_hp = build.derived.max_life as f32;
-    // First compile: full. A higher max adds the difference; a lower one clamps.
+    // First compile: full. A higher max adds the difference (not while engaged in PvP); a lower
+    // one clamps.
     l.hp = if before <= 1.0 {
         l.max_hp
-    } else if l.max_hp > before {
+    } else if l.max_hp > before && !engaged {
         l.max_hp.min(l.hp + (l.max_hp - before))
     } else {
         l.max_hp.min(l.hp)
@@ -637,7 +640,7 @@ pub(crate) fn damage_avatar(
     }
     progression::mark_combat(w, a);
     let mv = w.avatars.mv[a];
-    let from = if src == NONE {
+    let from = if src == NONE || flags & event_flags::FROM_AVATAR != 0 {
         0
     } else {
         event_flags::FROM_MONSTER
@@ -655,8 +658,15 @@ pub(crate) fn damage_avatar(
     {
         gain(w, a, amount / max_hp * 100.0 * per, false);
     }
+    pvp::hurt(w, a);
     if fell {
-        fall(w, a, src);
+        let who = flags & (event_flags::FROM_AVATAR | event_flags::FROM_GUARD);
+        if who & event_flags::FROM_AVATAR != 0 {
+            pvp::on_kill(w, usize::from(src), a);
+        } else if who & event_flags::FROM_GUARD != 0 {
+            pvp::on_guard_kill(w, a);
+        }
+        fall(w, a, src, who);
     }
 }
 
@@ -816,7 +826,7 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
 }
 
 /// `fall`: avatar `a` died; monsters drop it from their threat tables.
-pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16) {
+pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16, flags: u8) {
     if w.avatars.life[a].dead {
         return;
     }
@@ -834,8 +844,11 @@ pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16) {
     skills::interrupt(w, a);
     w.avatars.progress[a].deaths += 1;
     let mv = w.avatars.mv[a];
-    w.events
-        .push(ZoneEvent::new(ZoneEventKind::AvatarDied, a as u16, src).at(mv.x, mv.z));
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::AvatarDied, a as u16, src)
+            .at(mv.x, mv.z)
+            .flags(flags),
+    );
     vendors::wear_death(w, a);
     stakes::fall(w, a);
     forget_avatar(w, a as u16);

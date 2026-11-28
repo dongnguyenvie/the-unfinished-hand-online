@@ -422,6 +422,9 @@ impl UseCases {
             .append_ledger(&mut sp, id, save.epoch, save.seq, &save.ledger)
             .await?;
         self.store.insert_pk_kills(&mut sp, &save.pk_kills).await?;
+        self.store
+            .put_vendettas(&mut sp, id, &save.vendettas)
+            .await?;
         self.notify_after_commit(&mut sp, notices);
         sp.commit().await?;
         Ok(SaveOutcome::Applied)

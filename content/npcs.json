@@ -69,5 +69,12 @@
     "role": "guard",
     "area": "hearthmere_square",
     "look": "guard"
+  },
+  {
+    "id": "mottram",
+    "role": "quest_giver",
+    "area": "lockup_desk",
+    "dialogue": "mottram",
+    "look": "guard"
   }
 ]

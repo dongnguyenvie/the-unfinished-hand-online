@@ -11,6 +11,7 @@ pub mod mail;
 pub mod market;
 pub mod movement;
 pub mod progression;
+pub mod pvp;
 pub mod quests;
 pub mod respawn;
 pub mod skills;

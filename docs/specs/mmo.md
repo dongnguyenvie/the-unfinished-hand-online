@@ -5,7 +5,7 @@
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
-> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves) and P21 (mail and marketplace) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
+> Status: **P1–P4 (content, reference content, rules, terrain), P5 (`ZoneWorld` core), P6–P7 (skills, loot and vendors), P8 (persistence), P9 (zone rooms, saves, `/mmo/enter`), P10 (zone netcode), P12 (zone transfer), P14 (social bus), P15 (quest engine), P17 (progression), P20 (trade, item saves), P21 (mail and marketplace) and P27 (PK) are built**; the rest is design. Types, tables and wire layouts below are the contract implementation tasks
 > follow. If one is wrong, fix this file in the same PR and say so in the report. Choices are logged in
 > `docs/decisions.md` ("MMO-lite spec").
 
@@ -776,6 +776,15 @@ u8 · state u8 (1 ready) · done u8 · counters 4 × u16`, only the slots that c
 `OWNER_STATE_MAX` 512. Quest steps reach the owner as `ZoneEvents` of kind `Quest` (29: `value` a `quest_code`,
 `other` the quest or event id; zone-wide ones, `actor` none, go to everyone). `ZONE_WIRE_FINGERPRINT` …0002.
 
+**As built (P27).** `Action` gains, appended, `Pvp(PvpAction)`: `Mode{mode}` (a `PkMode` index), `Duel{target}`,
+`DuelAnswer{from, accept}` and `Vendetta{target}` (avatar wire ids), run by `ZoneCommandKind::Pvp(PvpOp)`; wasm
+`zone_pvp(op, a)`. `ZEntity` flags `RED_NAME` (bit 5) and `AGGRESSOR` (bit 6) carry the name colour: neither white,
+`AGGRESSOR` orange, `RED_NAME` red, both dark red. `ZoneEvents` kinds `PkMode` (37: `value` the mode, `flags` 0 set,
+1 channel started, 2 channel cancelled; owner), `PvpRefused` (38: `flags` a `pvp::refused` code, owner), `PkKill`
+(39: `value` points gained, `flags` a `kill_reason`; interest), `Duel` (40: `value` a `duel_code`; the pair) and
+`Vendetta` (41: declared or done; the pair). `TransferRefused` gains `SENTENCE` (5, the jail door; `value` points)
+and `OUTLAW` (6, a waystone; `value` points). `ZONE_WIRE_FINGERPRINT` …0003.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1465,6 +1474,46 @@ Saved with the character: `pk_mode`, `pk_points`, `pk_decay_s`, aggressor flag (
 vendettas (`pk_vendettas`), PvP tally. Every player kill is a `PkKill` effect → `pk_kills` row (killer, victim,
 zone, lawful, reason) through the save job (§4.4).
 
+### 15.10 As built (P27)
+
+- **One module.** `zone::systems::pvp` holds the per-avatar `PvpSlot` (mode, pending mode and channel, cooldown,
+  idle, aggressor, protect, decay ticks, save key, guild, vendettas, duel, guard timers, jail flag) sized in
+  `ZoneWorld::new`; the step runs after statuses. Points stay in `QuestLog::pk_points` (penance rewards write them).
+  Every player hit goes through `pvp::hit_avatar`, which calls `can_damage` first, so area skills and missiles obey it.
+- **Policy where the avatar stands:** a dungeon, raid or the jail is `pve`; `life.safe` (a town site's ring, a
+  waystone ring, a `safe` content area) is `safe`; then a running event's area, a content area's `pvp`, the content
+  zone's `pvp`; else `normal`. Hearthmere (`ow:0:0`) is `safe`; Hoarwood's `standing_stones` area is `war`.
+- **War:** two players of different houses can always hurt each other, Peace included, and their kills give no
+  points and no death penalty. Arena pairs by the same rule until P28 builds arena teams.
+- **Faction mode** needs a house (`QuestLog::house`); the guild table uses the guild id the ticket gives
+  (`guild_house` is `NONE` until guilds pick a house, P28).
+- **Mode switches:** in a safe area every switch is instant and skips the cooldown. Peace → combat channels 10 s
+  (`PkMode` event flags 1; taking damage cancels it, flags 2); combat → Peace is refused (`ENGAGED`) inside 60 s of
+  the last PvP hit or while flagged. Below level 20 a saved combat mode loads as Peace.
+- **Kills:** unlawful +1, Free-kill on Peace +2; lawful reasons `HOSTILE`, `AGGRESSOR`, `VENDETTA`, `WAR`, `ARENA`.
+  A lawful kill outside the level gap sends a `PvpKill` quest event (`b` 1 when the houses differ). Up to
+  `MAX_KILLS` (32) kills per tick are recorded; a save carries the last 8 (`PK_KILLS_KEPT`) as `pk_kills` rows.
+- **Death penalties** (§15.5) run on any player or guard kill of a red name: `points %` of the level's xp, and
+  `10 % × points` per equipped non-bound item (cap 100 % and 2 items when red, 50 % and 4 items when dark red),
+  dropped as public loot. Monster kills keep the reference rule.
+- **Guards:** a content NPC of role `guard` or a site `warden` within 14 units of an outlaw (≥ 3 points) standing in
+  a safe ring strikes after 2 s in sight, then every 1 s, for 20 % of max life. Killed by a guard at ≥ 5 points →
+  `TransferOut` to `ZoneTarget::Jail` on the first alive tick after the respawn.
+- **Jail:** content zone `lockup` (`jail: true`) on the `jail` zone key, `zone_instances.kind` 4, a dungeon room
+  (mode 6) on one fixed crypt layout. `pvp` is `pve`; points decay every 10 online minutes; the exit refuses
+  (`SENTENCE`) while points > 0. Penance: warden Mottram's `jail_sheet` quest (survive at the desk, then talk) and the
+  daily `penance` quest (−1 point) of Bram, Hearthmere's warden (the content has no shrine NPC yet).
+- **Outlaws** (≥ 3 points) are refused by waystones (`TransferRefused` `OUTLAW`) and vendors in a safe ring (an `OpResult` event, code `Outlaw`),
+  and by the market clerk and the mailbox (P21).
+- **Duels:** invite within 10 units outside safe and pve areas; a 30 s invite; 3 s countdown; a 20-unit ring around
+  the midpoint (leaving it loses); a hit that would kill stops at 1 hp and ends the duel (`WON`); no points, flags or
+  penalties.
+- **Vendettas:** level 30, 500 gold, at most 3 live and 3 declared per UTC day (the day count is not saved: a relog
+  resets it), 30 min of wall clock (`set_clock`), keyed by the target's character key so they survive a relog of
+  either side. Saved in `pk_vendettas` (`VendettaDto`), restored through `PvpRestore`.
+- **Heal gate (P7):** a recompile that raises max life adds the difference to hp only when the avatar is not engaged
+  (aggressor, a PvP hit in the last 60 s, or a duel fight), so a gear swap is no free heal in PvP.
+
 ---
 
 ## 16. Saves and anti-cheat
@@ -1619,7 +1668,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P24** | Endgame I: world tiers (statue, channels per tier, tier loot rules), dungeon keys and key affixes, boss phases as data, world bosses, boss lairs | `zone/systems/{zones,loot}.rs`, `content/{bosses,keys,tiers}.json`, `rb_mod_zones` | P19, P23 | sonnet / high |
 | **P25** | Rifts and ladders: rift instances, timer, progress, guardian, keystones, `rift.result` job, `ladder_entries`, ladder REST | `zone/systems/rift.rs`, `crates/modules/{zones,characters}`, `bins/worker` | P24 | sonnet / high |
 | **P26** | Seasons: realm checks in placement, party, trade and market; seasonal character creation; season journey; `season.merge` job; ladder freeze and rewards by mail | `crates/modules/{characters,zones,social}`, `bins/worker`, content | P21, P25 | opus / high |
-| **P27** | PK system: modes, `can_damage`, aggressor flags, PK points and decay, name colours, safe/war/pve areas, death penalties, guards, jail zone, penance quests, vendettas, duels | `zone/systems/pvp.rs`, content (`zones.json` policies, jail, guards), `rb_mod_characters` (`pk_kills`, `pk_vendettas`) | P12, P15 | opus / high |
+| **P27** | PK system: modes, `can_damage`, aggressor flags, PK points and decay, name colours, safe/war/pve areas, death penalties, guards, jail zone, penance quests, vendettas, duels (done) | `zone/systems/pvp.rs`, content (`zones.json` policies, jail, guards), `rb_mod_characters` (`pk_kills`, `pk_vendettas`) | P12, P15 | opus / high |
 | **P28** | House wars and territory (event, score aggregation, ownership), house cup, arena modes through matchmaking + ratings | `zone/systems/quests/events.rs`, `rb_mod_matchmaking` mode tables (all five, CLAUDE.md), `rb_mod_zones`, worker job | P13, P23, P27 | sonnet / high |
 | **P29** | Progression and economy UI: inventory with sockets and upgrade levels, vendor and crafting panels, stat allocation, mastery board, market browse, mail, tier statue, ladders | `apps/web/src/features/mmo/` | P11, P17, P19, P21, UI task | sonnet / medium |
 | **P30** | PK and social UI: mode button and timers, name colours, vendetta and duel dialogs, chat tabs, party frames, house panel | `apps/web/src/features/mmo/` | P14, P27, UI task | sonnet / medium |

@@ -30,8 +30,8 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, combat, crafting, discover, loot, mail, market, movement, progression, respawn, spawner,
-    specials, spots, stakes, status, trade, vendors, zones,
+    ai, combat, crafting, discover, loot, mail, market, movement, progression, pvp, respawn,
+    spawner, specials, spots, stakes, status, trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -73,6 +73,9 @@ pub struct ZoneConfig {
     pub vendor_tier: u8,
     /// AFK meditation xp (§13.2, `MMO_AFK_XP`); off unless the node turns it on.
     pub afk_xp: bool,
+    /// The jail (P27, `zones.json` `jail`): no PvP, points decay faster, the exit asks for a
+    /// spent sentence.
+    pub jail: bool,
 }
 
 impl ZoneConfig {
@@ -89,6 +92,7 @@ impl ZoneConfig {
             vendor_tier: 1,
             ambient_cap: 26,
             afk_xp: false,
+            jail: false,
         }
     }
 
@@ -149,7 +153,8 @@ pub enum ZoneEventKind {
     Xp = 5,
     /// Avatar `actor` reached level `value`.
     LevelUp = 6,
-    /// Avatar `actor` fell; `other` is the monster (or `NONE` for a DoT).
+    /// Avatar `actor` fell; `other` is the monster (or `NONE` for a DoT and a guard), or the
+    /// avatar when `flags` has [`event_flags::FROM_AVATAR`].
     AvatarDied = 7,
     AvatarRespawned = 8,
     /// Monster `actor` spawned (`value` def id, `other` rank).
@@ -202,7 +207,7 @@ pub enum ZoneEventKind {
     /// `value` the level or chapter it needs.
     TransferRefused = 30,
     /// Avatar `actor` leaves the zone (§7.1): `value` the target kind (0 overworld, 1 dungeon,
-    /// 2 raid). The room takes it out and hands it over.
+    /// 2 raid, 4 jail). The room takes it out and hands it over.
     TransferOut = 31,
     // 32 and up: skills (16..32 are left for the systems before them).
     /// Avatar `actor` began skill `value` toward `a, b`; `other` is the target monster or `NONE`.
@@ -215,6 +220,20 @@ pub enum ZoneEventKind {
     Blast = 35,
     /// Avatar `actor` arced from `x, z` to `a, b`; `other` is the monster or `NONE`.
     Chain = 36,
+    // 37 and up: PvP (P27, `pvp`).
+    /// PK mode of avatar `actor`: `value` the `PkMode`, `flags` 0 switched, 1 channel started,
+    /// 2 channel cancelled.
+    PkMode = 37,
+    /// A PvP operation of avatar `actor` was refused: `flags` a `pvp::refused` reason.
+    PvpRefused = 38,
+    /// Avatar `actor` killed avatar `other`: `value` the PK points it gained, `flags` a
+    /// `pvp::kill_reason`.
+    PkKill = 39,
+    /// A duel step of `actor` and `other`: `value` a `pvp::duel_code`, `x, z` the ring.
+    Duel = 40,
+    /// A vendetta of `actor` on `other`: `value` a `pvp::vendetta_code`, `a` when it ends (unix
+    /// seconds).
+    Vendetta = 41,
 }
 
 pub mod event_flags {
@@ -227,6 +246,11 @@ pub mod event_flags {
     pub const BLOCKED: u8 = 1 << 4;
     /// No floating number (cloud ticks).
     pub const QUIET: u8 = 1 << 5;
+    /// The source (`actor`) is an avatar: a PvP hit or kill (P27). The wire leaves it out: a
+    /// source without [`FROM_MONSTER`] already decodes as an avatar.
+    pub const FROM_AVATAR: u8 = 1 << 6;
+    /// The source is a town guard (`actor` is `NONE`).
+    pub const FROM_GUARD: u8 = 1 << 7;
 }
 
 pub mod miss {
@@ -373,6 +397,8 @@ pub enum ZoneCommandKind {
     Quest(QuestOp),
     /// Jump from the waystone in reach to the attuned waystone of overworld zone `(zx, zz)`.
     Travel { zx: i8, zz: i8 },
+    /// A PK mode switch, a duel step or a vendetta (P27).
+    Pvp(pvp::PvpOp),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -690,6 +716,8 @@ pub struct ZoneWorld {
     pub(crate) market: market::MarketState,
     /// Mailboxes and pending claims (P21).
     pub(crate) mail: mail::MailState,
+    /// PK modes, points, duels, vendettas and guards (P27).
+    pub(crate) pvp: pvp::PvpState,
 }
 
 impl ZoneWorld {
@@ -809,6 +837,7 @@ impl ZoneWorld {
             zones: zones::ZonesState::new(na),
             market: market::MarketState::new(na),
             mail: mail::MailState::new(na),
+            pvp: pvp::PvpState::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -849,6 +878,7 @@ impl ZoneWorld {
         skills::join(self, slot);
         quests::reset(self, slot);
         zones::reset(self, slot);
+        pvp::reset(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -999,6 +1029,7 @@ impl ZoneWorld {
         stakes::reset(self, i);
         skills::leave(self, slot);
         quests::forget(self, i);
+        pvp::forget(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -1071,6 +1102,44 @@ impl ZoneWorld {
     #[inline]
     pub fn transfers(&self) -> &[TransferOut] {
         zones::transfers(self)
+    }
+
+    // -- pvp (P27) -----------------------------------------------------------------------
+
+    /// Restores the PK state of avatar `slot` from its save (after [`ZoneWorld::set_quests`],
+    /// which holds the points).
+    pub fn set_pvp(&mut self, slot: u16, restore: &pvp::PvpRestore) {
+        pvp::restore(self, slot, restore);
+    }
+
+    /// The PK state of avatar `slot` (saves: mode, decay, vendettas).
+    #[inline]
+    pub fn pvp(&self, slot: u16) -> Option<&pvp::PvpSlot> {
+        pvp::slot(self, slot)
+    }
+
+    /// The saved `pk_decay_s` of avatar `slot`.
+    #[inline]
+    pub fn pk_decay_s(&self, slot: u16) -> u32 {
+        pvp::decay_s(self, slot as usize)
+    }
+
+    /// The player kills of the last tick (`pk_kills` rows).
+    #[inline]
+    pub fn pk_kills(&self) -> &[pvp::PkKill] {
+        pvp::kills(self)
+    }
+
+    /// The name colour of avatar `slot` (§15.3).
+    #[inline]
+    pub fn name_colour(&self, slot: u16) -> pvp::NameColour {
+        pvp::name_colour(self, slot)
+    }
+
+    /// Avatar `a` may hurt avatar `b` now (§15.1).
+    #[inline]
+    pub fn can_damage(&self, a: u16, b: u16) -> bool {
+        pvp::can_damage(self, a as usize, b as usize)
     }
 
     /// Replaces what avatar `slot` found (a save was applied).
@@ -1229,11 +1298,12 @@ impl ZoneWorld {
                 ZoneCommandKind::Tonic(tonic) => skills::want_tonic(self, i, tonic),
                 ZoneCommandKind::Quest(op) => quests::latch(self, c.avatar, op),
                 ZoneCommandKind::Travel { zx, zz } => zones::want_travel(self, i, zx, zz),
+                ZoneCommandKind::Pvp(op) => pvp::latch(self, i, op),
             }
         }
     }
 
-    /// Runs one tick (§8.3). Later phases add pvp and zones.
+    /// Runs one tick (§8.3).
     pub fn tick(&mut self) {
         self.events.clear();
         skills::run_actions(self);
@@ -1244,6 +1314,7 @@ impl ZoneWorld {
         skills::run(self);
         combat::run(self);
         status::run(self);
+        pvp::run(self);
         loot::run(self);
         vendors::run(self);
         trade::run(self);
@@ -1459,6 +1530,7 @@ impl ZoneWorld {
         quests::hash_state(&mut h, self);
         zones::hash_state(&mut h, self);
         spots::hash_state(&mut h, self);
+        pvp::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

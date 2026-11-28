@@ -200,6 +200,10 @@ pub(crate) fn counter_add(w: &mut ZoneWorld, a: u16, c: usize, n: i16) {
     }
 }
 
+pub(super) fn add_pk_points(w: &mut ZoneWorld, a: usize, d: i16) {
+    pk_points(w, a, d);
+}
+
 fn pk_points(w: &mut ZoneWorld, a: usize, d: i16) {
     let l = &mut w.quests.logs[a];
     l.pk_points = l.pk_points.saturating_add(d).max(0);

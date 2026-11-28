@@ -141,6 +141,7 @@ fn record(id: u8, epoch: u64) -> Box<AvatarRecord> {
         mail_claims: [Default::default(); rb_sim_world::zone::systems::mail::MAX_MAIL_PENDING],
         mail_claims_len: 0,
         ways: 0,
+        pk: Default::default(),
     })
 }
 

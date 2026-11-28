@@ -374,6 +374,7 @@ pub(crate) fn empty_record() -> rb_game_room::zone::AvatarRecord {
         mail_claims: [Default::default(); rb_sim_world::zone::systems::mail::MAX_MAIL_PENDING],
         mail_claims_len: 0,
         ways: 0,
+        pk: Default::default(),
     }
 }
 

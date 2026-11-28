@@ -9,8 +9,8 @@
 use rb_sim_math::len2;
 
 use crate::zone::state::NONE;
-use crate::zone::systems::discover;
 use crate::zone::systems::movement::{ATTUNE_RANGE, AVATAR_RADIUS};
+use crate::zone::systems::{discover, pvp};
 use crate::zone::terrain::{
     DungeonRoomKind, GateSide, ZONE_HALF, ZONE_SIZE, ZoneAreaKind, ZoneTerrain,
 };
@@ -38,17 +38,21 @@ pub enum ZoneTarget {
     Overworld { zx: i8, zz: i8 },
     /// A dungeon behind the door of site `site` of this zone (`raid`: the raid instance).
     Dungeon { site: u16, theme: u8, raid: bool },
-    /// Out of this dungeon, back to its door.
+    /// Out of this dungeon, back to its door (out of the jail: Hearthmere's waystone).
     Exit,
+    /// The jail (P27): a guard killed a dark red name.
+    Jail,
 }
 
 impl ZoneTarget {
-    /// The instance kind of the target (§5.2): 0 overworld, 1 dungeon, 2 raid.
+    /// The instance kind of the target (§5.2): 0 overworld, 1 dungeon, 2 raid, 4 jail
+    /// (`zone_instances.kind`).
     pub const fn kind(self) -> u8 {
         match self {
             Self::Overworld { .. } | Self::Exit => 0,
             Self::Dungeon { raid: false, .. } => 1,
             Self::Dungeon { raid: true, .. } => 2,
+            Self::Jail => 4,
         }
     }
 }
@@ -87,6 +91,10 @@ pub mod refused {
     pub const NO_WAYSTONE: u8 = 3;
     /// The edge of the world.
     pub const EDGE: u8 = 4;
+    /// The jail's door stays shut while PK points are left (`value` the points).
+    pub const SENTENCE: u8 = 5;
+    /// Waystones turn red names of 3 points or more away (`value` the points, §15.3).
+    pub const OUTLAW: u8 = 6;
 }
 
 /// Transfer state of one avatar.
@@ -231,7 +239,7 @@ pub fn run(w: &mut ZoneWorld) {
             None => {}
             Some(Trigger::Gate(g)) => gate(w, a, g),
             Some(Trigger::Door(site)) => door(w, a, site),
-            Some(Trigger::Exit) => leave(w, a, ZoneTarget::Exit, ZoneEntry::Door { site: 0 }),
+            Some(Trigger::Exit) => exit(w, a),
         }
     }
 }
@@ -361,9 +369,29 @@ fn door(w: &mut ZoneWorld, a: usize, site: u16) {
     );
 }
 
+fn exit(w: &mut ZoneWorld, a: usize) {
+    let points = pvp::points(w, a);
+    if w.cfg.jail && points > 0 {
+        refuse(w, a, refused::SENTENCE, points as u32);
+        return;
+    }
+    leave(w, a, ZoneTarget::Exit, ZoneEntry::Door { site: 0 });
+}
+
+/// Sends avatar `a` to the jail (a guard killed it at dark red, §15.5).
+pub(crate) fn send_to_jail(w: &mut ZoneWorld, a: usize) {
+    if !w.zones.per[a].leaving {
+        leave(w, a, ZoneTarget::Jail, ZoneEntry::Start);
+    }
+}
+
 fn jump(w: &mut ZoneWorld, a: usize, zx: i32, zz: i32) {
     if w.cfg.kind != ZoneKind::Overworld {
         refuse(w, a, refused::NO_WAYSTONE, 0);
+        return;
+    }
+    if pvp::outlaw(w, a) {
+        refuse(w, a, refused::OUTLAW, pvp::points(w, a) as u32);
         return;
     }
     let (x, z) = (w.avatars.mv[a].x, w.avatars.mv[a].z);

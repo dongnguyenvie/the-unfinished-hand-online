@@ -149,5 +149,15 @@
       }
     },
     "pvp": "pve"
+  },
+  {
+    "id": "lockup_desk",
+    "zone": "lockup",
+    "kind": "spot",
+    "shape": {
+      "entrance": {
+        "r": 10
+      }
+    }
   }
 ]

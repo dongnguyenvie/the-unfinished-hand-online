@@ -31,7 +31,7 @@ pub use events::{
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
-    ProgressAction, TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome,
+    ProgressAction, PvpAction, TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome,
     action_command,
 };
 pub use owner::{
@@ -42,8 +42,10 @@ pub use replica::{INTERP_TICKS, ZReplica, ZView};
 
 /// `Hello.proto` of a zone mode.
 pub const ZONE_PROTO_VERSION: u16 = 2;
-/// The zone wire layout (tags, records, field widths). Bump with any layout change.
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0002;
+/// The zone wire layout (tags, records, field widths, flag bits, event kinds). Bump with any
+/// layout change (P27: the PK name flags, the PvP events and `ActionOp::Pvp`; P21:
+/// `ActionOp::Market` and `ActionOp::MailTake`).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_0004;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
