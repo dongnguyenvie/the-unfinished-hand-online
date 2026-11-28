@@ -103,6 +103,11 @@ export class Story {
   async approach(at, within = 3) {
     const near = async () => dist(await this.p.probe(), at) <= within;
     if (await near()) return true;
+    // A short way is walked first: a teleport lands on the nearest free point, which may not be any closer.
+    if (dist(await this.p.probe(), at) < 25) {
+      await this.p.walkTo(at.x, at.z, { within, timeoutMs: 12_000 }).catch(() => {});
+      if (await near()) return true;
+    }
     for (const [dx, dz] of AROUND) {
       await this.teleport(at.x + dx, at.z + dz);
       if (await near()) return true;
@@ -311,19 +316,27 @@ export class Story {
       return;
     }
     if (kind === 'escort') {
-      // Stay by the one walked (they move only with the hero near) and fight only what is at them.
-      const find = async () => (await this.p.probe()).npcs.find((x) => x.key === arg.npc);
-      let n = await find();
+      // The one walked moves only with the hero near, and is lost when left: short steps, one hop to stay close.
+      let q = await this.p.probe();
+      let n = q.npcs.find((x) => x.key === arg.npc);
       if (!n) {
         await this.approach(this.npcSpot(arg.npc), 5);
-        n = await find();
+        return sleep(500);
       }
-      if (!n) return sleep(800);
-      await this.approach(n, 5);
+      // Walked, not teleported: the kit's teleport lands on a free point that can be outside the follow radius.
+      if (dist(n, q) > 4) {
+        await this.p.moveTo(n.x, n.z);
+        await sleep(300);
+        q = await this.p.probe();
+      }
       await this.shot('escort');
-      const foe = (await this.p.probe()).mobs.some((m) => m.kind === 'monster' && !m.dead && dist(m, n) < 8);
-      if (foe) return this.fight((m) => dist(m, n) < 10, null);
-      return sleep(1500);
+      const foe = q.mobs.find((m) => m.kind === 'monster' && !m.dead && dist(m, n) < 8);
+      if (foe) {
+        await this.p.target(foe.slot);
+        await this.p.cast(0);
+        await this.p.cast(1);
+      }
+      return sleep(500);
     }
     if (kind === 'defend' || kind === 'survive') {
       await goTo(area, area.r * 0.8);
