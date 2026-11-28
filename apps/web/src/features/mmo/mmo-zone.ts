@@ -14,6 +14,7 @@ import {
   type RendererAdapter,
   type ViewRect,
   type ZoneAction,
+  type ZoneChatLine,
   type ZoneTransferInfo,
 } from '@repo/engine';
 import {
@@ -40,6 +41,8 @@ import { hud, quant, showToast, type SlotDef } from '../world/hud-store';
 import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
+import { AvatarPlates } from './avatar-plates';
+import { ZEV, type Social } from './social';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -172,6 +175,8 @@ export interface MmoZoneOptions {
   canvas: HTMLCanvasElement;
   view: PencilView;
   plates: Plates;
+  plateRoot: HTMLElement;
+  social: Social;
   content: ContentText;
   ticket: ZoneTicket;
   heroName: string;
@@ -191,12 +196,15 @@ export interface MmoZoneHandle {
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
-  const { canvas, view, plates, content: contentText, ticket } = opts;
+  const { canvas, view, plates, content: contentText, ticket, social } = opts;
+  const avatarPlates = new AvatarPlates(view, opts.plateRoot);
   const slots: (PencilEntity | null)[] = new Array(2240).fill(null);
   const slotGen = new Int16Array(2240).fill(-1);
   const infoReqGen = new Int16Array(2240).fill(-1);
   const slotNames: string[] = new Array(2240).fill('');
   const slotValues = new Uint32Array(2240);
+  const slotLevels = new Uint8Array(2240);
+  const infoAskedAt = new Float64Array(2240);
   const activeEntities: PencilEntity[] = [];
   const entityToSlot = new Map<PencilEntity, number>();
 
@@ -350,6 +358,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const onZoneOwner = (w: Uint32Array): void => {
     currentTick = w[ZONE_OWNER.TICK] ?? 0;
+    social.onOwner(w);
     const hp = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.HP_F] ?? 0)));
     const maxHp = Math.max(1, Math.round(bitsToF32(w[ZONE_OWNER.MAX_HP_F] ?? 1)));
     const res = Math.max(0, Math.round(bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0)));
@@ -435,6 +444,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
       } else if (kind === ZEV_CHAIN) {
         view.fx.sparkle((x + a) * 0.5, y - 0.4, (z + b) * 0.5, FX_COLORS.SKY, 5);
+      } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
+        social.onPvpEvent(kind, flags, actor, other, value);
       } else if (kind === ZEV_TONIC) {
         const ent = slots[actor];
         if (ent) view.fx.heal(ent, value === 0 ? FX_COLORS.LEAFY : FX_COLORS.SKY);
@@ -455,6 +466,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const sendAction = (action: ZoneAction): void => {
     engine?.sendZoneAction(action);
   };
+  social.bind({ send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId }, serverTickHz);
 
   const useSlot = (i: number): void => {
     if (dead || !engine) return;
@@ -515,7 +527,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           targetSlot = s;
           targetGen = gen;
           scene.target = picked;
-          sendAction({ kind: 'target', entity: s, generation: gen, pursue: true });
+          // A player is picked for their card, not chased: attacking one takes a PK mode or a duel.
+          const player = picked.kind === 'player' && s !== ownId;
+          social.pick.value =
+            player && slotNames[s] ? { slot: s, name: slotNames[s] as string, level: slotLevels[s] ?? 1 } : null;
+          sendAction({ kind: 'target', entity: s, generation: gen, pursue: !player });
           return;
         }
       }
@@ -660,6 +676,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     activeEntities.length = 0;
     let ownEntity = scene.player;
     const cap = curr.instanceCap;
+    avatarPlates.begin();
     for (let slot = 0; slot < cap; slot++) {
       const mAt = slot * Meta.WORDS;
       const flagsCurr = curr.meta[mAt + Meta.FLAGS] as number;
@@ -711,6 +728,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const e = ensureSlotEntity(slot, kind, archDef);
       if (slotGen[slot] !== gen) {
         slotGen[slot] = gen;
+        slotNames[slot] = '';
         applyLookAndColors(e, kind, archDef, rank, look);
         e.x = x;
         e.y = y;
@@ -719,8 +737,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.grow = 1;
         e.flash = 0;
       }
-      if (infoReqGen[slot] !== gen && (kind === 6 || kind === 7 || kind === 8 || kind === 9)) {
+      // The info can arrive after the entity does: a player still without a name is asked for again.
+      const nameless = kind === 6 && !slotNames[slot] && scene.time - (infoAskedAt[slot] ?? 0) > 1;
+      if (nameless || (infoReqGen[slot] !== gen && (kind === 6 || kind === 7 || kind === 8 || kind === 9))) {
         infoReqGen[slot] = gen;
+        infoAskedAt[slot] = scene.time;
         sendAction({ kind: 'info', id: slot });
       }
 
@@ -758,8 +779,20 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
       }
+      if (kind === 6) {
+        slotLevels[slot] = level;
+        const name = slotNames[slot] as string;
+        const own = slot === ownId;
+        if (!own) social.seeMember(name, e.dead ? 0 : hpFrac);
+        avatarPlates.show(slot, e, name, level, hpFrac, zflags, own, scene.player.x, scene.player.z);
+      }
       activeEntities.push(e);
     }
+    avatarPlates.end();
+    social.endFrame();
+    social.frame(performance.now());
+    const picked = social.pick.value;
+    if (picked && picked.slot !== targetSlot) social.pick.value = null;
     scene.player = ownEntity;
     if (targetSlot < 0) {
       hud.targetName.value = '';
@@ -822,6 +855,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       if (info.zone) {
         ownId = info.zone.ownId;
         serverTickHz = info.zone.tickHz || tickHz;
+        social.tickRate(serverTickHz);
       }
       if (info.transfer && !transferHandled) {
         transferHandled = true;
@@ -833,6 +867,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onOwner: onZoneOwner,
       onEvents: onZoneEvents,
       onInfo: onZoneInfo,
+      onChat: (line: ZoneChatLine) => social.onChat(line),
     },
   });
 
@@ -869,6 +904,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      avatarPlates.dispose();
       engine?.dispose();
     },
     probe: () => ({

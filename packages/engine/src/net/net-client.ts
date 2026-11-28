@@ -2,7 +2,7 @@
 // worker (tiers A/B) or on the main thread (tier D). Messages go straight into the wasm inbox;
 // after each `advance` the outbox is flushed. The same client drives an arena `NetSim` and an MMO
 // zone `ZoneSim` (`mmo.md` §9.4) through a `NetPort`.
-import { ZONE_TRANSFER_WORDS, type NetSimHandle, type ZoneSimHandle } from '@repo/sim-wasm';
+import { ZONE_CHAT_HEAD, ZONE_TRANSFER_WORDS, type NetSimHandle, type ZoneSimHandle } from '@repo/sim-wasm';
 
 import {
   NetState,
@@ -16,6 +16,7 @@ import {
   type NetConfig,
   type NetListener,
   type NetStats,
+  type ZoneChatLine,
   type ZoneStats,
   type ZoneTransferInfo,
 } from './net-types';
@@ -28,6 +29,7 @@ const MAX_OUT_VIEWS = 64;
 
 export interface NetClientOptions extends NetConfig {
   onInfo: NetListener;
+  onChat?: (line: ZoneChatLine) => void;
 }
 
 /** The wasm side of a `NetClient`: inbox, outbox, ticks and stats. */
@@ -48,6 +50,8 @@ export interface NetPort {
   statsView(buf: ArrayBufferLike, ptr: number): DataView;
   readStats(v: DataView, net: NetStats, zone: ZoneStats | undefined): void;
   readonly zone: boolean;
+  /** The chat line the last message carried, or null (zone mode only; allocates per line). */
+  chat?(buf: ArrayBufferLike): ZoneChatLine | null;
   /** The `ZoneTransfer` the zone client closed on, or null (zone mode only; allocates, once). */
   transfer?(buf: ArrayBufferLike): ZoneTransferInfo | null;
 }
@@ -60,6 +64,28 @@ export function readZoneTransfer(sim: ZoneSimHandle, buf: ArrayBufferLike): Zone
   const bytes = new Uint8Array(buf, at + 8, 64);
   const ascii = (from: number, n: number): string => String.fromCharCode(...bytes.subarray(from, from + n));
   return { kind: words[0] as number, token: ascii(0, 32), zoneKey: ascii(32, Math.min(words[1] as number, 32)) };
+}
+
+const utf8 = new TextDecoder();
+
+/** Reads `zone_chat_ptr` after a message; null when it was not a chat line. */
+export function readZoneChat(sim: ZoneSimHandle, buf: ArrayBufferLike): ZoneChatLine | null {
+  const len = sim.zone_chat_len();
+  if (len === 0) return null;
+  // A copy: `TextDecoder` refuses views of shared memory. Chat is rare.
+  const b = new Uint8Array(buf, sim.zone_chat_ptr(), len).slice();
+  let from = '';
+  for (let i = 1; i <= 16; i++) from += (b[i] as number).toString(16).padStart(2, '0');
+  const nameEnd = ZONE_CHAT_HEAD + (b[17] as number);
+  const tagEnd = nameEnd + (b[18] as number);
+  const textEnd = tagEnd + ((b[19] as number) | ((b[20] as number) << 8));
+  return {
+    channel: b[0] as number,
+    from: `${from.slice(0, 8)}-${from.slice(8, 12)}-${from.slice(12, 16)}-${from.slice(16, 20)}-${from.slice(20)}`,
+    name: utf8.decode(b.subarray(ZONE_CHAT_HEAD, nameEnd)),
+    guildTag: utf8.decode(b.subarray(nameEnd, tagEnd)),
+    text: utf8.decode(b.subarray(tagEnd, textEnd)),
+  };
 }
 
 /** An arena match's `NetSim` (server spec §5.10.5). */
@@ -102,6 +128,7 @@ export function zonePort(sim: ZoneSimHandle): NetPort {
       if (zone) readZoneStats(v, zone);
     },
     transfer: (buf) => readZoneTransfer(sim, buf),
+    chat: (buf) => readZoneChat(sim, buf),
   };
 }
 
@@ -172,6 +199,10 @@ export class NetClient {
       this.inbox.set(src);
       const now = performance.now();
       this.sim.onMessage(src.length, now);
+      if (this.opts.onChat) {
+        const line = this.sim.chat?.(this.memory.buffer);
+        if (line) this.opts.onChat(line);
+      }
       // Pongs, resync requests, acks queued while handling the message.
       this.flush(true);
       this.report(now, false);

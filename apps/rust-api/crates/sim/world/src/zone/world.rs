@@ -1049,6 +1049,12 @@ impl ZoneWorld {
         pvp::slot(self, slot)
     }
 
+    /// The PK points of avatar `slot`.
+    #[inline]
+    pub fn pk_points(&self, slot: u16) -> i16 {
+        pvp::points(self, slot as usize)
+    }
+
     /// The saved `pk_decay_s` of avatar `slot`.
     #[inline]
     pub fn pk_decay_s(&self, slot: u16) -> u32 {

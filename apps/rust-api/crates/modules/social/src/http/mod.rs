@@ -9,6 +9,7 @@ mod admin_social_reports;
 mod admin_social_sanctions;
 mod change_house;
 mod character_house;
+mod character_social;
 mod create_guild;
 mod create_party;
 mod create_report;
@@ -21,6 +22,7 @@ mod kick_guild;
 mod kick_party;
 mod leave_guild;
 mod leave_party;
+mod lookup_character;
 mod schemas;
 mod set_guild_rank;
 mod sort_house;
@@ -61,6 +63,8 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
             admin_create_sanction::admin_create_sanction
         ))
         .routes(routes!(admin_lift_sanction::admin_lift_sanction))
+        .routes(routes!(character_social::character_social))
+        .routes(routes!(lookup_character::lookup_character))
         // gen:operations
         .with_state(cases)
 }

@@ -60,7 +60,8 @@ export class MmoApi {
     });
   }
 
-  private async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T | null> {
+  /** One authorised request; null for a 204. Renews the access token once on a 401. */
+  async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T | null> {
     let res = await this.send(method, path, body, signal);
     if (res.status === 401 && this.renew) {
       this.token = await this.renew();

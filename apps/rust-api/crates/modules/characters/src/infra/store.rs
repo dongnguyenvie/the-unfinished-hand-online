@@ -1063,6 +1063,19 @@ impl CharacterStore for PgStore {
             .collect())
     }
 
+    async fn count_open_mail(&self, conn: Conn<'_>, character: Uuid) -> Result<i64, DbError> {
+        let mut g = conn.acquire().await?;
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM mail WHERE character_id = $1 AND claimed_at IS NULL \
+             AND expires_at > now()",
+        )
+        .bind(character)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(n)
+    }
+
     async fn vendettas_of(
         &self,
         conn: Conn<'_>,

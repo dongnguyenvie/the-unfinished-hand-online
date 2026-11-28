@@ -1,0 +1,675 @@
+// The PK and social HUD (mmo.md §11, §15; P30), drawn with the vendored pencil sheets (`.plate`, `.btn`, `.offer`,
+// `.panel`, `#log`) plus the few rules of mmo.css. It reads only `Social` signals.
+import type { JSX } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+
+import { t, type MessageKey } from '../../shared/i18n';
+import type { ContentText } from '../../shared/i18n/content-text';
+import { hud } from '../world/hud-store';
+import { modeName, PK_MODES } from './pk';
+import { CHANNEL, CHAT_TABS, type ChatEntry, type ChatTab, type Social } from './social';
+import type { SocialInvite } from './social-api';
+
+const TAB_NAMES: Record<ChatTab, MessageKey> = {
+  say: 'social.tab.say',
+  party: 'social.tab.party',
+  guild: 'social.tab.guild',
+  whisper: 'social.tab.whisper',
+  world: 'social.tab.world',
+};
+const HOUSES = ['sepia', 'graphite', 'chalk'] as const;
+/** `pvp::VENDETTA_GOLD` and `pvp::VENDETTA_MS`. */
+const VENDETTA_GOLD = 500;
+const VENDETTA_MINUTES = 30;
+const LINES_SHOWN = 8;
+
+const channelClass: Record<number, string> = {
+  [CHANNEL.yell]: 'yell',
+  [CHANNEL.party]: 'party',
+  [CHANNEL.raid]: 'party',
+  [CHANNEL.guild]: 'guild',
+  [CHANNEL.whisper]: 'whisper',
+  [CHANNEL.offline]: 'system',
+  [CHANNEL.system]: 'system',
+  [CHANNEL.zone]: 'zone',
+  [CHANNEL.world]: 'zone',
+};
+
+const blurAfterClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
+  // A focused button would take the next Space or Enter meant for the game.
+  if (e.detail) e.currentTarget.blur();
+};
+
+function Btn({ children, onClick, ...rest }: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { onClick(): void }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      onClick={(e) => {
+        blurAfterClick(e);
+        onClick();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ---- Left column: party frames and chat -----------------------------------------------------------
+
+function PartyFrames({ s }: { s: Social }) {
+  const party = s.overview.value?.party;
+  const rows = s.partyRows.value;
+  if (!party || rows.length === 0) return null;
+  return (
+    <section id="party" class="plate" aria-label={t('social.party.title')}>
+      {rows.map((r) => {
+        const hp = r.hp.value;
+        return (
+          <button
+            type="button"
+            key={r.member.characterId}
+            class={`mmo-member ${r.member.online ? '' : 'away'}`}
+            onClick={() => (s.panel.value = 'social')}
+          >
+            <span class="who">
+              <span>
+                {party.leader === r.member.characterId ? '★ ' : ''}
+                {r.member.name}
+              </span>
+              <span class="dim small">
+                {r.member.online ? t('hud.level', { level: r.member.level }) : t('social.party.offline')}
+              </span>
+            </span>
+            <span class={`bar hp ${hp < 0 ? 'unseen' : ''}`}>
+              <i style={{ transform: `scaleX(${hp < 0 ? 0 : hp})` }} />
+            </span>
+          </button>
+        );
+      })}
+    </section>
+  );
+}
+
+function Line({ s, line }: { s: Social; line: ChatEntry }) {
+  const cls = channelClass[line.channel] ?? '';
+  const label = line.sent ? t('social.chat.to', { name: line.name }) : line.name;
+  return (
+    <p class={cls}>
+      {line.guildTag && <span class="dim">[{line.guildTag}] </span>}
+      {line.name && (
+        <>
+          <button
+            type="button"
+            class="mmo-speaker"
+            title={t('social.player.whisper')}
+            onClick={() => void s.whisper(line.name)}
+          >
+            {label}
+          </button>
+          {': '}
+        </>
+      )}
+      {line.text}
+    </p>
+  );
+}
+
+function Chat({ s }: { s: Social }) {
+  const tab = s.tab.value;
+  const bit = 1 << CHAT_TABS.indexOf(tab);
+  const unread = s.unread.value;
+  const lines = s.chat.value.filter((l) => (l.tabs & bit) !== 0).slice(-LINES_SHOWN);
+  const to = s.whisperTo.value;
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.code !== 'Enter' || e.repeat || e.target !== document.body) return;
+      e.preventDefault();
+      input.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <section id="chat" aria-label={t('social.chat.title')}>
+      <div id="log" role="log" aria-live="polite">
+        {lines.map((l) => (
+          <Line s={s} line={l} key={l.id} />
+        ))}
+      </div>
+      <div class="mmo-tabs" role="tablist">
+        {CHAT_TABS.map((id, i) => (
+          <Btn
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            data-tab={id}
+            class={`btn small ${tab === id ? 'on' : ''} ${(unread & (1 << i)) !== 0 ? 'unread' : ''}`}
+            onClick={() => s.openTab(id)}
+          >
+            {t(TAB_NAMES[id])}
+          </Btn>
+        ))}
+      </div>
+      <form
+        class="mmo-say"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void s.say();
+        }}
+      >
+        <input
+          ref={input}
+          id="chat-input"
+          maxLength={400}
+          autocomplete="off"
+          aria-label={t('social.chat.input')}
+          placeholder={
+            tab === 'whisper'
+              ? to
+                ? t('social.chat.to', { name: to.name })
+                : t('social.chat.whisperHint')
+              : t('social.chat.placeholder')
+          }
+          value={s.draft.value}
+          onInput={(e) => (s.draft.value = e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' || (e.key === 'Enter' && !s.draft.value.trim())) {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+            e.stopPropagation();
+          }}
+        />
+      </form>
+    </section>
+  );
+}
+
+export function SocialLeft({ s }: { s: Social }) {
+  return (
+    <>
+      <PartyFrames s={s} />
+      <Chat s={s} />
+    </>
+  );
+}
+
+// ---- Centre column: the picked player, the running duel, invite notices -----------------------------
+
+function PlayerCard({ s }: { s: Social }) {
+  const p = s.pick.value;
+  if (!p) return null;
+  const muted = s.muted.value.includes(p.name.toLowerCase());
+  const busy = s.busy.value;
+  return (
+    <section id="player-card" class="plate" aria-label={t('social.player.title', { name: p.name })}>
+      <div class="who">
+        <span>{p.name}</span>
+        <span class="dim">{t('hud.level', { level: p.level })}</span>
+        <Btn class="btn small" aria-label={t('social.close')} onClick={() => (s.pick.value = null)}>
+          ✕
+        </Btn>
+      </div>
+      <div class="mmo-actions">
+        <Btn class="btn small" data-act="duel" onClick={() => (s.confirm.value = { kind: 'duel', pick: p })}>
+          {t('social.player.duel')}
+        </Btn>
+        <Btn class="btn small" data-act="vendetta" onClick={() => (s.confirm.value = { kind: 'vendetta', pick: p })}>
+          {t('pk.vendetta')}
+        </Btn>
+        <Btn class="btn small" data-act="party" disabled={busy} onClick={() => void s.inviteToParty(p.name)}>
+          {t('social.player.inviteParty')}
+        </Btn>
+        {s.overview.value?.guild && (
+          <Btn class="btn small" data-act="guild" disabled={busy} onClick={() => void s.inviteToGuild(p.name)}>
+            {t('social.player.inviteGuild')}
+          </Btn>
+        )}
+        <Btn class="btn small" data-act="whisper" onClick={() => void s.whisper(p.name)}>
+          {t('social.player.whisper')}
+        </Btn>
+        <Btn class="btn small" data-act="mute" onClick={() => s.toggleMute(p.name)}>
+          {t(muted ? 'social.player.unmute' : 'social.player.mute')}
+        </Btn>
+      </div>
+    </section>
+  );
+}
+
+function DuelStatus({ s }: { s: Social }) {
+  const phase = s.pk.duelPhase.value;
+  if (phase === 0) return null;
+  const name = s.pk.duelName.value;
+  const seconds = s.pk.duelS.value;
+  let line: string;
+  if (phase === 1) line = t('social.duel.waiting', { name, seconds });
+  else if (phase === 2) line = t('social.duel.starting', { name, seconds });
+  else line = t('social.duel.fighting', { name });
+  return (
+    <section id="duel-status" class="plate small" role="status">
+      {line}
+    </section>
+  );
+}
+
+function Invites({ s }: { s: Social }) {
+  const dismissed = s.dismissed.value;
+  const invites = s.overview.value?.invites.filter((i) => !dismissed.includes(i.id)) ?? [];
+  const first = invites[0];
+  if (!first) return null;
+  return <InviteNotice s={s} invite={first} />;
+}
+
+function InviteNotice({ s, invite }: { s: Social; invite: SocialInvite }) {
+  const line =
+    invite.kind === 'party'
+      ? t('social.invite.party', { name: invite.fromName })
+      : t('social.invite.guild', { name: invite.fromName, guild: invite.guildName ?? '' });
+  return (
+    <section class="plate mmo-invite" role="alert">
+      <p>{line}</p>
+      <div class="mmo-actions">
+        <Btn class="btn small primary" data-act="accept" disabled={s.busy.value} onClick={() => void s.accept(invite)}>
+          {t('social.invite.join')}
+        </Btn>
+        <Btn class="btn small" onClick={() => s.dismiss(invite)}>
+          {t('social.invite.dismiss')}
+        </Btn>
+      </div>
+    </section>
+  );
+}
+
+export function SocialCentre({ s }: { s: Social }) {
+  return (
+    <>
+      <PlayerCard s={s} />
+      <DuelStatus s={s} />
+      <Invites s={s} />
+    </>
+  );
+}
+
+// ---- Right column: PK mode button, social, house and mail ------------------------------------------
+
+function pkTimer(s: Social): string {
+  const pk = s.pk;
+  if (pk.pending.value >= 0 && pk.channelS.value > 0) {
+    return t('social.pk.channel', { mode: modeName(pk.pending.value), seconds: pk.channelS.value });
+  }
+  if (pk.cooldownS.value > 0) return t('social.pk.cooldown', { seconds: pk.cooldownS.value });
+  if (pk.quietS.value > 0) return t('social.pk.quiet', { seconds: pk.quietS.value });
+  return '';
+}
+
+export function SocialRight({ s }: { s: Social }) {
+  const o = s.overview.value;
+  const dismissed = s.dismissed.value;
+  const invites = o?.invites.filter((i) => !dismissed.includes(i.id)).length ?? 0;
+  const mail = o?.mail ?? 0;
+  const mode = s.pk.mode.value;
+  const timer = pkTimer(s);
+  const toggle = (panel: 'social' | 'pk'): void => {
+    s.panel.value = s.panel.value === panel ? '' : panel;
+  };
+  return (
+    <section id="social-bar" aria-label={t('social.title')}>
+      <Btn
+        class={`btn ${mode === 0 ? '' : 'danger'}`}
+        id="pk-button"
+        aria-expanded={s.panel.value === 'pk'}
+        onClick={() => toggle('pk')}
+      >
+        {t('social.pk.button', { mode: modeName(mode) })}
+      </Btn>
+      {timer && (
+        <p id="pk-timer" class="plate small" role="status">
+          {timer}
+        </p>
+      )}
+      <div class="mmo-actions">
+        <Btn class="btn small" id="social-button" onClick={() => toggle('social')}>
+          {t('social.title')}
+          {invites > 0 && <b class="mmo-badge">{invites}</b>}
+        </Btn>
+        <Btn class="btn small" id="house-button" onClick={() => void s.openHouse()}>
+          {t('social.house.title')}
+        </Btn>
+        <span class="plate small mmo-mail" id="mail-count" title={t('social.mail.title', { count: mail })}>
+          ✉<span class="sr">{t('social.mail.title', { count: mail })}</span>
+          {mail > 0 && <b class="mmo-badge">{mail}</b>}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+// ---- Panels and dialogs ---------------------------------------------------------------------------
+
+function Panel({ s, title, children }: { s: Social; title: string; children: JSX.Element | JSX.Element[] }) {
+  return (
+    <section class="plate mmo-panel" role="dialog" aria-label={title}>
+      <header>
+        <h2>{title}</h2>
+        <Btn class="btn small" aria-label={t('social.close')} onClick={() => (s.panel.value = '')}>
+          ✕
+        </Btn>
+      </header>
+      <div class="body">{children}</div>
+    </section>
+  );
+}
+
+function PkPanel({ s }: { s: Social }) {
+  const mode = s.pk.mode.value;
+  const pending = s.pk.pending.value;
+  const points = s.pk.points.value;
+  const timer = pkTimer(s);
+  return (
+    <Panel s={s} title={t('social.pk.title')}>
+      <div class="mmo-modes">
+        {PK_MODES.map((key, i) => (
+          <Btn
+            key={key}
+            class={`btn ${i === mode ? 'on' : ''}`}
+            data-mode={i}
+            aria-pressed={i === mode}
+            onClick={() => s.setPkMode(i)}
+          >
+            {t(key)}
+            {i === pending ? ' …' : ''}
+          </Btn>
+        ))}
+      </div>
+      <p class="dim small">{timer || t('social.pk.hint')}</p>
+      <p class="small">{t('social.pk.points', { points })}</p>
+    </Panel>
+  );
+}
+
+function NameForm({
+  label,
+  button,
+  busy,
+  run,
+}: {
+  label: string;
+  button: string;
+  busy: boolean;
+  run(v: string): void;
+}) {
+  const [value, setValue] = useState('');
+  return (
+    <form
+      class="mmo-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim()) run(value.trim());
+        setValue('');
+      }}
+    >
+      <input
+        value={value}
+        placeholder={label}
+        aria-label={label}
+        maxLength={24}
+        onInput={(e) => setValue(e.currentTarget.value)}
+      />
+      <button type="submit" class="btn small" disabled={busy}>
+        {button}
+      </button>
+    </form>
+  );
+}
+
+function GuildForm({ s }: { s: Social }) {
+  const [name, setName] = useState('');
+  const [tag, setTag] = useState('');
+  return (
+    <form
+      class="mmo-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim() && tag.trim()) void s.createGuild(name.trim(), tag.trim());
+      }}
+    >
+      <input
+        value={name}
+        placeholder={t('social.guild.name')}
+        aria-label={t('social.guild.name')}
+        maxLength={24}
+        onInput={(e) => setName(e.currentTarget.value)}
+      />
+      <input
+        class="tag"
+        value={tag}
+        placeholder={t('social.guild.tag')}
+        aria-label={t('social.guild.tag')}
+        maxLength={4}
+        onInput={(e) => setTag(e.currentTarget.value)}
+      />
+      <button type="submit" class="btn small" disabled={s.busy.value}>
+        {t('social.guild.create')}
+      </button>
+    </form>
+  );
+}
+
+function SocialPanel({ s }: { s: Social }) {
+  const o = s.overview.value;
+  const party = o?.party;
+  const guild = o?.guild;
+  const busy = s.busy.value;
+  const leads = party?.leader === s.characterId;
+  const dismissed = s.dismissed.value;
+  return (
+    <Panel s={s} title={t('social.title')}>
+      <>
+        {o?.invites
+          .filter((i) => !dismissed.includes(i.id))
+          .map((i) => (
+            <InviteNotice s={s} invite={i} key={i.id} />
+          ))}
+      </>
+      <h3>{t('social.party.title')}</h3>
+      <div class="mmo-list">
+        {party ? (
+          party.members.map((m) => (
+            <div class="row" key={m.characterId}>
+              <span class={m.online ? '' : 'dim'}>
+                {party.leader === m.characterId ? '★ ' : ''}
+                {m.name} · {t('hud.level', { level: m.level })}
+              </span>
+              {leads && m.characterId !== s.characterId && (
+                <Btn class="btn small" disabled={busy} onClick={() => void s.kick(m.characterId)}>
+                  {t('social.party.kick')}
+                </Btn>
+              )}
+            </div>
+          ))
+        ) : (
+          <p class="dim small">{t('social.party.none')}</p>
+        )}
+        <NameForm
+          label={t('social.player.name')}
+          button={t('social.player.inviteParty')}
+          busy={busy}
+          run={(name) => void s.inviteToParty(name)}
+        />
+        {party && (
+          <Btn class="btn small" disabled={busy} onClick={() => void s.leaveParty()}>
+            {t('social.party.leave')}
+          </Btn>
+        )}
+      </div>
+      <h3>{t('social.guild.title')}</h3>
+      <div class="mmo-list">
+        {guild ? (
+          <>
+            <p>
+              [{guild.tag}] {guild.name} · {t('social.guild.members', { count: guild.memberCount })}
+            </p>
+            <NameForm
+              label={t('social.player.name')}
+              button={t('social.player.inviteGuild')}
+              busy={busy}
+              run={(name) => void s.inviteToGuild(name)}
+            />
+            <Btn class="btn small" disabled={busy} onClick={() => void s.leaveGuild()}>
+              {t('social.guild.leave')}
+            </Btn>
+          </>
+        ) : (
+          <>
+            <p class="dim small">{t('social.guild.none')}</p>
+            <GuildForm s={s} />
+          </>
+        )}
+      </div>
+      <h3>{t('social.mute.title')}</h3>
+      <div class="mmo-list">
+        {s.muted.value.length === 0 ? (
+          <p class="dim small">{t('social.mute.none')}</p>
+        ) : (
+          s.muted.value.map((name) => (
+            <div class="row" key={name}>
+              <span>{name}</span>
+              <Btn class="btn small" onClick={() => s.toggleMute(name)}>
+                {t('social.player.unmute')}
+              </Btn>
+            </div>
+          ))
+        )}
+        <NameForm
+          label={t('social.player.name')}
+          button={t('social.player.mute')}
+          busy={false}
+          run={(name) => {
+            if (!s.isMuted(name)) s.toggleMute(name);
+          }}
+        />
+      </div>
+    </Panel>
+  );
+}
+
+function HousePanel({ s, content }: { s: Social; content: ContentText }) {
+  const view = s.house.value;
+  const houseName = (key: string): string => content[`house.${key}.name`] ?? key;
+  const mine = view?.mine;
+  return (
+    <Panel s={s} title={t('social.house.title')}>
+      {!view ? (
+        <p class="dim">{t('social.loading')}</p>
+      ) : (
+        <>
+          <p>
+            {mine
+              ? t('social.house.mine', { house: houseName(mine.house), reputation: mine.reputation })
+              : t('social.house.none')}
+          </p>
+          <div class="mmo-list">
+            {HOUSES.map((key) => {
+              const standing = view.cup.find((c) => c.house === key);
+              return (
+                <div class="offer" key={key}>
+                  <strong>{houseName(key)}</strong>
+                  <small>{content[`house.${key}.motto`] ?? ''}</small>
+                  <small>
+                    {t('social.house.standing', {
+                      points: standing?.points ?? 0,
+                      members: standing?.members ?? 0,
+                    })}
+                  </small>
+                  {mine?.house !== key && (!mine || mine.canChangeThisSeason) && (
+                    <Btn class="btn small" disabled={s.busy.value} onClick={() => void s.joinHouse(key)}>
+                      {t(mine ? 'social.house.change' : 'social.house.join')}
+                    </Btn>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function Dialog({ title, body, yes, no, onYes, onNo }: DialogProps) {
+  return (
+    <div class="mmo-dialog" role="alertdialog" aria-label={title}>
+      <div class="plate mmo-death-card">
+        <h2>{title}</h2>
+        <p>{body}</p>
+        <div class="mmo-actions">
+          <Btn class="btn primary" data-act="yes" onClick={onYes}>
+            {yes}
+          </Btn>
+          <Btn class="btn" data-act="no" onClick={onNo}>
+            {no}
+          </Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface DialogProps {
+  title: string;
+  body: string;
+  yes: string;
+  no: string;
+  onYes(): void;
+  onNo(): void;
+}
+
+function Dialogs({ s }: { s: Social }) {
+  const offer = s.duelOffer.value;
+  if (offer) {
+    return (
+      <Dialog
+        title={t('social.duel.title')}
+        body={t('social.duel.offer', { name: offer.name, seconds: s.duelOfferS.value })}
+        yes={t('social.duel.accept')}
+        no={t('social.duel.decline')}
+        onYes={() => s.answerDuel(true)}
+        onNo={() => s.answerDuel(false)}
+      />
+    );
+  }
+  const confirm = s.confirm.value;
+  if (!confirm) return null;
+  const duel = confirm.kind === 'duel';
+  const name = confirm.pick.name;
+  return (
+    <Dialog
+      title={t(duel ? 'social.duel.title' : 'pk.vendetta')}
+      body={
+        duel
+          ? t('social.duel.ask', { name })
+          : t('social.vendetta.ask', { name, gold: VENDETTA_GOLD, minutes: VENDETTA_MINUTES })
+      }
+      yes={t(duel ? 'social.duel.send' : 'social.vendetta.declare')}
+      no={t('social.cancel')}
+      onYes={() => s.confirmed()}
+      onNo={() => (s.confirm.value = null)}
+    />
+  );
+}
+
+/** The panels and dialogs over the HUD, while a zone is on screen. */
+export function SocialOverlays({ s, content }: { s: Social; content: ContentText }) {
+  if (hud.screen.value !== 'game') return null;
+  const panel = s.panel.value;
+  return (
+    <>
+      {panel === 'pk' && <PkPanel s={s} />}
+      {panel === 'social' && <SocialPanel s={s} />}
+      {panel === 'house' && <HousePanel s={s} content={content} />}
+      <Dialogs s={s} />
+    </>
+  );
+}

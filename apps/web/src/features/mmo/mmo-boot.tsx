@@ -23,6 +23,9 @@ import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
 import { MmoApi, type CharacterSummary } from './mmo-api';
 import { MmoAuth } from './mmo-auth';
+import { Social } from './social';
+import { SocialApi } from './social-api';
+import { SocialCentre, SocialLeft, SocialOverlays, SocialRight } from './social-ui';
 import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
 import { SettingsPanel } from './mmo-settings-panel';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
@@ -73,6 +76,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   let activeCharacter: CharacterSummary | null = null;
   let zoneHandle: MmoZoneHandle | null = null;
   let titleRaf = 0;
+  /** The character's chat, party and PK state; it outlives zone transfers. */
+  const social = signal<Social | null>(null);
+  const dropSocial = (): void => {
+    social.value?.dispose();
+    social.value = null;
+  };
 
   const titlePlayer = makeEntity('player', 'humanoid');
   titlePlayer.x = 3.5;
@@ -145,11 +154,18 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const floatRoot = document.getElementById('floaters');
     if (!plateRoot || !floatRoot) throw new Error('pencil HUD did not mount');
     plateRoot.replaceChildren();
+    if (!api) throw new Error('not signed in');
+    if (social.value?.characterId !== c.id) {
+      dropSocial();
+      social.value = new Social(new SocialApi(api), c.id, c.name);
+    }
     const plates = new Plates(view, plateRoot, floatRoot);
     zoneHandle = await startMmoZone({
       canvas,
       view,
       plates,
+      plateRoot,
+      social: social.value as Social,
       content,
       ticket,
       heroName: c.name,
@@ -185,6 +201,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       showToast(errorLine(e), '', 4);
       zoneHandle?.dispose();
       zoneHandle = null;
+      dropSocial();
       document.body.classList.add('titled');
       hud.screen.value = 'title';
       step.value = 'heroes';
@@ -214,6 +231,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     zoneHandle?.dispose();
     zoneHandle = null;
     activeCharacter = null;
+    dropSocial();
     menuOpen.value = false;
     dead.value = false;
     document.body.classList.add('titled');
@@ -241,9 +259,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   };
 
   function MmoShell() {
+    const s = social.value;
     return (
       <>
-        <App act={act} showTitle={false} />
+        <App
+          act={act}
+          showTitle={false}
+          extras={
+            s ? { left: <SocialLeft s={s} />, center: <SocialCentre s={s} />, right: <SocialRight s={s} /> } : undefined
+          }
+        />
+        {s && <SocialOverlays s={s} content={content} />}
         {hud.screen.value === 'title' && (
           <MmoTitle
             step={step.value}

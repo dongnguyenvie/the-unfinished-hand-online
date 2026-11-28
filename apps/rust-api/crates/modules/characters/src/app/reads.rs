@@ -70,6 +70,14 @@ impl UseCases {
         self.presence.online(id).await
     }
 
+    pub async fn open_mail_count(
+        &self,
+        conn: rb_kernel_db::Conn<'_>,
+        id: uuid::Uuid,
+    ) -> Result<i64, AppError> {
+        Ok(self.store.count_open_mail(conn, id).await?)
+    }
+
     pub async fn set_character_faction(
         &self,
         tx: &mut rb_kernel_db::Tx<'_>,
