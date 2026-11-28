@@ -1076,7 +1076,8 @@ Items render on the client from content (the reference draws every item in code)
   10 % on death; at 0 it gives no stats until repaired. Repair cost = `ilvl × rarity factor × missing / max`, at any
   smith; repair-all button. This is the steady gold sink every player pays.
 - **Potions**: the reference potion charges and `potionTier`; refill at the alchemist (cost by tier) and on
-  waystones (free up to half charges). Tonics (timed buffs) from the alchemist.
+  waystones (free up to half charges). The hotbar drinks them two ways from the one count: R heals (the reference
+  tonic), F restores the class resource. Tonics (timed buffs) from the alchemist.
 
 ### 13.6 Crafting, upgrading, socketing
 
@@ -1410,7 +1411,7 @@ green and the touched crates or apps built (CLAUDE.md); slow tests only in the t
 | **P3** | Rules port: `rpg::{stats, damage, items, loot, inventory, tree, build}` with parity tests from `rules.test.ts` + golden values; attributes source for stat points (§13.3); quality and greater affixes (§13.4) | `crates/sim/world/src/rpg/` | P2 | sonnet / high |
 | **P4** | Terrain port (`world/*.js` → `zone::terrain`), collision grid, wasm chunk export, native-vs-wasm parity test (done) | `crates/sim/world/src/zone/terrain/`, `crates/sim/rng`, `crates/bins/wasm`, `packages/sim-wasm`, `scripts/check-terrain-parity.mjs` | P1 | opus / high |
 | **P5** | `ZoneWorld` core: SoA, config, apply/tick, movement (shared `step_avatar`), spawner, AI + specials with threat tables, combat through `rpg`, statuses, death/respawn, kill credit and party xp (done) | `crates/sim/world/src/zone/{world,systems/{movement,ai,specials,combat,status,spawner,respawn}}` | P3, P4 | opus / high |
-| **P6** | Skills and behaviours port (pending-action queue, all class skills, evade, potions) | `zone/systems/{skills,behaviors}` | P5 | sonnet / high |
+| **P6** | Skills and behaviours port (pending-action queue, all class skills, evade, potions) (done) | `zone/systems/{skills,behaviors}` | P5 | sonnet / high |
 | **P7** | Loot, drops, pickups, inventory ops, vendors (smith, alchemist, gamble, tonics, buy-back), durability and repair, discover, hazards, stakes (night) | `zone/systems/{loot,vendors,discover,hazards,stakes}` | P5 | sonnet / medium |
 | **P8** | Persistence: every migration of §4.2 (realm and tier columns included), `rb_mod_characters` (CRUD, names, starter kit, `apply_save` with fencing and ledger, data export, purge), `rb_game_ticket::mmo` DTOs | `migrations/*`, `crates/modules/characters{,_port}`, `crates/game/ticket`, `crates/app` wiring, `bins/worker` jobs | P1 | opus / high |
 | **P9** | Zone rooms: `ZoneRoom`, `RoomSlot` enum, `SavePipe`, ticket v2, host ports (`CharacterSource`, `SaveSink`, `HandoffStore`, `Presence`), zone modes in all mode tables, `rb_mod_zones` (enter with handoff apply, placement by zone/realm/tier, instances, ticket mint) | `crates/game/{room,shard,host,app,ticket}`, `crates/modules/zones`, `crates/sim/netcode/src/lib.rs`, `bins/loadbot/src/args.rs`, `apps/web/.../lobby.ts`, check-structure (`MODULE_GAME_EDGES.zones`) | P5, P8 | opus / high |

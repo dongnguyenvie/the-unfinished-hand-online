@@ -1,5 +1,33 @@
 # Decisions
 
+## MMO phase P6: skills and behaviours
+
+- **Files.** `zone/systems/skills.rs` (actions, the cast, aim, evade, tonics, triggers) and `behaviors.rs` (the 14
+  behaviours, the pending queue, missiles, blasts, areas, traps, dashes). Their state is one `Skills` field of
+  `ZoneWorld`, defined there and not in `zone/state.rs`. The hooks outside them are in `world.rs`, `combat.rs`
+  (the P5 basic attack is gone; a hit is now a `HeroHit` and fires triggers), `movement.rs` (dashes, waystone
+  tonics) and `respawn.rs`.
+- **Tick order.** Latched casts, evades and tonics run before `movement`; dashes move in `movement`; `skills` (casts,
+  pending actions, missiles, areas) runs before `combat`, which keeps regeneration and hit resolution.
+- **A volley's missiles have radius 0.45.** The reference's `launch` reads the skill's `radius`, which for
+  `hundredarrows` and `droneswarm` is the area's (10 and 14), so each missile hits the first monster in the list
+  within it and the random target pick does nothing. This changes their damage: a drone laser's `pierce` now
+  needs monsters in a line.
+- **Missiles and dashes sweep their path.** At 20 Hz a laser moves 3 units a tick. A missile hits what its path
+  crosses, closest first, and checks the ground every unit; in a dungeon a blocked cell also stops it. A dash moves
+  in steps of at most 0.4 and stops exactly at its distance.
+- **Two tonics share one count.** The HUD has R and F (look-port spec); the reference has one healing tonic and the
+  save has one `potions` column. F restores `potion_heal × tier` of the maximum resource. Both share the count and
+  the 1.2 s cooldown. Waystones and a respawn refill free up to half the full count (§13.5); a join starts full
+  until the caller sets the saved count (`set_potions`).
+- **`on: evade` triggers fire.** The reference fires evading only as a cast, so the one rule on `evade` (the
+  `wayboots` unique) never ran. Evading now fires both.
+- **Queued skills.** An enemy skill cast out of range walks in first (`controls.useSlot`). It gets one try in reach,
+  then the basic attack resumes; the reference keeps it queued, which stops auto-attack while it cools down.
+- **Server checks** (§16.3): a named target must be within 40 units, `mark` within its range, points within ±10⁶.
+- **Not ported:** the Twin Cut `lunge` upgrade. The content sets the parameter and the reference never reads it.
+  Aim assist uses the reference default (0.6); it is not a per-player setting on the server.
+
 ## MMO phase P5: `ZoneWorld` core
 
 - **Tick order.** `movement`, `ai` (with `specials`), monster hazards, `combat`, `status`, `spawner`, `respawn`

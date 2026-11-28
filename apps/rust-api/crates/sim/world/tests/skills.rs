@@ -1,0 +1,1226 @@
+//! Skills and behaviours (MMO P6, `docs/specs/mmo.md` §8): one test per class skill, then the
+//! cast rules, evade, tonics, triggers, determinism and zero allocation.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::OnceLock;
+
+use allocation_counter::measure;
+use rb_sim_content::common::MonsterRank;
+use rb_sim_content::ids::{ClassId, MonsterId, SkillId, StatusId};
+use rb_sim_content::{Content, ContentDb};
+use rb_sim_math::{len2, sin_cos, sqrt};
+use rb_sim_rng::Pcg32;
+use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::rpg::inventory::Inventory;
+use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
+use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+use rb_sim_world::zone::{
+    CastRequest, InputFrame, MonsterRef, Tonic, ZoneCommand, ZoneCommandKind, ZoneConfig,
+    ZoneEventKind, ZoneWorld, event_flags,
+};
+
+// ---------------------------------------------------------------------------------------------
+// Harness
+
+fn db() -> &'static ContentDb {
+    static CONTENT: OnceLock<Content> = OnceLock::new();
+    &CONTENT
+        .get_or_init(|| {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../../content/gen/content.bin"
+            );
+            let bytes = std::fs::read(path)
+                .expect("content/gen/content.bin missing; run `pnpm generate:content` first");
+            Content::decode(&bytes).expect("valid content.bin")
+        })
+        .db
+}
+
+fn terrain() -> &'static ZoneTerrain {
+    static T: OnceLock<ZoneTerrain> = OnceLock::new();
+    T.get_or_init(|| {
+        ZoneTerrain::generate_overworld_rect(DEFAULT_WORLD_SEED, 0, 0, -128, -128, 256, 256)
+    })
+}
+
+/// A walkable, dry point with walkable ground in a 32-unit box around it.
+fn open_ground() -> (f32, f32) {
+    static SPOT: OnceLock<(f32, f32)> = OnceLock::new();
+    *SPOT.get_or_init(|| {
+        let t = terrain();
+        for half in [16, 12] {
+            for r in 0..100 {
+                for k in 0..(8 * r.max(1)) {
+                    let ang = k as f32 / (8 * r.max(1)) as f32 * std::f32::consts::TAU;
+                    let (s, c) = sin_cos(ang);
+                    let (x, z) = (c * r as f32 * 2.0, s * r as f32 * 2.0);
+                    let ok = (-half..=half)
+                        .all(|i| (-half..=half).all(|j| t.is_walkable(x + i as f32, z + j as f32)));
+                    if ok {
+                        return (x, z);
+                    }
+                }
+            }
+        }
+        panic!("no open ground in the test terrain");
+    })
+}
+
+fn skill_id(key: &str) -> SkillId {
+    SkillId(db().skills.find(key).unwrap() as u16)
+}
+
+fn status_id(key: &str) -> StatusId {
+    StatusId(db().statuses.find(key).unwrap() as u16)
+}
+
+/// A level 50 character of the skill's class with every class skill learned at rank 1, the
+/// class basic in slot 0 and `skill` in slot 1 (or slot 0 when it is a basic).
+fn sheet_for(skill: &str) -> (CharacterSheet, u8) {
+    let id = skill_id(skill);
+    let def = db().skills.get(id.index()).unwrap();
+    let class: ClassId = def.class;
+    let mut rng = Pcg32::new(7, 1);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), class, &mut rng, &mut uid);
+    // The Cyborg starts with upgrades and legendary gear that change the skills under test.
+    if db()
+        .classes
+        .get(class.index())
+        .unwrap()
+        .start_level
+        .is_some()
+    {
+        sheet.inventory = Inventory::new();
+    }
+    sheet.tree = TreeAllocation::new();
+    sheet.level = sheet.level.max(50);
+    let tree = build_tree(db(), class);
+    for s in db().skills.rows().iter().filter(|s| s.class == class) {
+        assert!(
+            sheet.tree.set_by_key(db(), &tree, &s.key, 1),
+            "{} has no node",
+            s.key
+        );
+    }
+    let basic = db().classes.get(class.index()).unwrap().start[0];
+    sheet.bar = [None; BAR_SIZE];
+    sheet.bar[0] = Some(basic);
+    if def.tags.contains(&rb_sim_content::common::SkillTag::Basic) {
+        sheet.bar[0] = Some(id);
+        (sheet, 0)
+    } else {
+        sheet.bar[1] = Some(id);
+        (sheet, 1)
+    }
+}
+
+/// What happened over some ticks.
+#[derive(Default, Debug)]
+struct Log {
+    /// Direct (not over time) hits of the avatar per monster slot.
+    hits: Vec<(u16, u32)>,
+    dots: u32,
+    casts: u32,
+    blasts: u32,
+    chains: u32,
+    evades: u32,
+    tonics: u32,
+}
+
+impl Log {
+    fn hits_on(&self, m: MonsterRef) -> u32 {
+        self.hits.iter().filter(|h| h.0 == m.slot).count() as u32
+    }
+
+    fn monsters_hit(&self) -> usize {
+        let mut slots: Vec<u16> = self.hits.iter().map(|h| h.0).collect();
+        slots.sort_unstable();
+        slots.dedup();
+        slots.len()
+    }
+}
+
+struct Arena {
+    w: ZoneWorld,
+    a: u16,
+    /// Bar slot of the skill under test.
+    slot: u8,
+    x: f32,
+    z: f32,
+}
+
+impl Arena {
+    fn new(skill: &str) -> Self {
+        let (sheet, slot) = sheet_for(skill);
+        let (x, z) = open_ground();
+        let mut w = ZoneWorld::new(ZoneConfig::dungeon(11), db(), terrain().clone()).unwrap();
+        let a = w.join_avatar(&sheet, x, z).unwrap();
+        let mut arena = Arena { w, a, slot, x, z };
+        arena.top_up();
+        arena
+    }
+
+    fn top_up(&mut self) {
+        let max = self.w.avatars().life[self.i()].max_hp;
+        self.w.set_vitals(self.a, max, 1.0e9);
+    }
+
+    fn i(&self) -> usize {
+        self.a as usize
+    }
+
+    /// A tough monster `dx, dz` from the start point.
+    fn foe(&mut self, dx: f32, dz: f32) -> MonsterRef {
+        let id = MonsterId(db().monsters.find("cragling").unwrap() as u16);
+        self.w
+            .spawn_monster(id, MonsterRank::Normal, 70, self.x + dx, self.z + dz)
+            .unwrap()
+    }
+
+    fn send(&mut self, kind: ZoneCommandKind) {
+        self.w.apply(&[ZoneCommand {
+            avatar: self.a,
+            kind,
+        }]);
+    }
+
+    /// Casts the skill under test toward `dx, dz` from the start point, at `target` if given.
+    fn cast(&mut self, target: Option<MonsterRef>, dx: f32, dz: f32) {
+        let point = Some((self.x + dx, self.z + dz));
+        self.send(ZoneCommandKind::Cast(CastRequest {
+            slot: self.slot,
+            target,
+            point,
+        }));
+    }
+
+    fn step(&mut self, log: &mut Log) {
+        self.w.tick();
+        for e in self.w.events() {
+            match e.kind {
+                ZoneEventKind::Damage
+                    if e.flags & event_flags::TO_MONSTER != 0 && e.actor == self.a =>
+                {
+                    if e.flags & event_flags::DOT != 0 {
+                        log.dots += 1;
+                    } else {
+                        log.hits.push((e.other, e.value));
+                    }
+                }
+                ZoneEventKind::SkillCast => log.casts += 1,
+                ZoneEventKind::Blast => log.blasts += 1,
+                ZoneEventKind::Chain => log.chains += 1,
+                ZoneEventKind::Evade => log.evades += 1,
+                ZoneEventKind::Tonic => log.tonics += 1,
+                _ => {}
+            }
+        }
+    }
+
+    fn run(&mut self, seconds: f32) -> Log {
+        let mut log = Log::default();
+        for _ in 0..(seconds * 20.0).ceil() as u32 {
+            self.step(&mut log);
+        }
+        log
+    }
+
+    /// Casts, then runs for `seconds`; the cast must happen.
+    fn cast_and_run(&mut self, target: Option<MonsterRef>, dx: f32, dz: f32, seconds: f32) -> Log {
+        self.cast(target, dx, dz);
+        let log = self.run(seconds);
+        assert!(log.casts >= 1, "the skill was not cast: {log:?}");
+        log
+    }
+
+    fn me(&self, status: &str) -> bool {
+        self.w.avatars().statuses[self.i()].has(status_id(status))
+    }
+
+    fn on(&self, m: MonsterRef, status: &str) -> bool {
+        self.w.monsters().statuses[m.slot as usize].has(status_id(status))
+    }
+
+    /// Runs until monster `m` has `status`, at most `seconds`.
+    fn sees(&mut self, m: MonsterRef, status: &str, seconds: f32) -> bool {
+        let mut log = Log::default();
+        for _ in 0..(seconds * 20.0).ceil() as u32 {
+            self.step(&mut log);
+            if self.on(m, status) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn moved(&self) -> f32 {
+        let mv = self.w.avatars().mv[self.i()];
+        sqrt(len2(mv.x - self.x, mv.z - self.z))
+    }
+
+    fn resource(&self) -> f32 {
+        self.w.avatars().life[self.i()].resource
+    }
+
+    fn hp(&self) -> f32 {
+        self.w.avatars().life[self.i()].hp
+    }
+
+    fn cooldown(&self, skill: &str) -> f32 {
+        self.w.cooldown_left(self.a, skill_id(skill))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Warden
+
+#[test]
+fn warden_strike_hits_one_foe_and_builds_fury() {
+    let mut t = Arena::new("strike");
+    let m = t.foe(1.4, 0.0);
+    let other = t.foe(1.4, 0.7);
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
+    let log = t.cast_and_run(Some(m), 1.4, 0.0, 0.5);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+    assert_eq!(log.hits_on(other), 0, "strike has one target");
+    assert!(t.resource() > 0.0);
+}
+
+#[test]
+fn warden_bash_knocks_its_foe_back() {
+    let mut t = Arena::new("bash");
+    let m = t.foe(1.4, 0.0);
+    t.cast(Some(m), 1.4, 0.0);
+    let mut log = Log::default();
+    let mut pushed = false;
+    for _ in 0..12 {
+        t.step(&mut log);
+        pushed |= t.w.monsters().ai[m.slot as usize].push_x > 0.0;
+    }
+    assert!(log.hits_on(m) >= 1 && pushed, "{log:?}");
+}
+
+#[test]
+fn warden_cleave_costs_fury_and_hits_the_arc() {
+    let mut t = Arena::new("cleave");
+    let front = [t.foe(2.0, -1.2), t.foe(2.2, 0.0), t.foe(2.0, 1.2)];
+    let behind = t.foe(-2.4, 0.0);
+    let before = t.resource();
+    t.cast(Some(front[1]), 2.2, 0.0);
+    t.w.tick();
+    assert!(t.resource() <= before - 25.0, "no cost paid");
+    // Drop the target, so the automatic basic attack cannot add hits of its own.
+    t.send(ZoneCommandKind::Stop);
+    let log = t.run(0.5);
+    for m in front {
+        assert_eq!(log.hits_on(m), 1, "{log:?}");
+    }
+    assert_eq!(log.hits_on(behind), 0);
+}
+
+#[test]
+fn warden_whirl_hits_all_around() {
+    let mut t = Arena::new("whirl");
+    let all = [
+        t.foe(2.0, 0.0),
+        t.foe(-2.0, 0.0),
+        t.foe(0.0, 2.0),
+        t.foe(0.0, -2.0),
+    ];
+    let log = t.cast_and_run(None, 2.0, 0.0, 0.5);
+    for m in all {
+        assert_eq!(log.hits_on(m), 1, "{log:?}");
+    }
+}
+
+#[test]
+fn warden_rally_buffs_and_cools_down() {
+    let mut t = Arena::new("rally");
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.me("rally"));
+    assert!(t.cooldown("rally") > 10.0);
+}
+
+#[test]
+fn warden_ironhide_raises_a_barrier() {
+    let mut t = Arena::new("ironhide");
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    let life = t.w.avatars().life[t.i()];
+    assert!(life.barrier >= life.max_hp * 0.2, "{life:?}");
+    assert!(t.me("warded"));
+    t.run(5.5);
+    assert_eq!(
+        t.w.avatars().life[t.i()].barrier,
+        0.0,
+        "the barrier expires"
+    );
+}
+
+#[test]
+fn warden_leap_lands_on_its_foes() {
+    let mut t = Arena::new("leap");
+    let m = t.foe(7.0, 0.0);
+    let log = t.cast_and_run(None, 7.0, 0.0, 1.0);
+    assert!(t.moved() > 4.5, "moved {}", t.moved());
+    assert_eq!(log.blasts, 1);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn warden_charge_runs_through_its_foes() {
+    let mut t = Arena::new("charge");
+    let on_path = [t.foe(3.0, 0.4), t.foe(6.0, -0.4)];
+    let aside = t.foe(4.0, 6.0);
+    let log = t.cast_and_run(None, 9.0, 0.0, 0.7);
+    assert!(t.moved() > 6.0, "moved {}", t.moved());
+    for m in on_path {
+        assert_eq!(log.hits_on(m), 1, "{log:?}");
+    }
+    assert_eq!(log.hits_on(aside), 0);
+}
+
+#[test]
+fn warden_earthsplitter_blasts_after_a_delay() {
+    let mut t = Arena::new("earthsplitter");
+    let m = t.foe(5.0, 0.0);
+    t.cast(None, 5.0, 0.0);
+    let early = t.run(0.45);
+    assert_eq!((early.blasts, early.hits.len()), (0, 0));
+    assert_eq!(t.w.skills().blasts().len(), 1);
+    let late = t.run(0.6);
+    assert_eq!(late.blasts, 1);
+    assert!(late.hits_on(m) >= 1, "{late:?}");
+}
+
+#[test]
+fn warden_brand_sets_weapons_alight() {
+    let mut t = Arena::new("brand");
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.me("brand"));
+    // A melee hit under the brand leaves a burn.
+    let m = t.foe(1.4, 0.0);
+    t.send(ZoneCommandKind::Target {
+        target: Some(m),
+        pursue: true,
+    });
+    assert!(t.sees(m, "burn", 2.0));
+}
+
+#[test]
+fn warden_laststand_buffs() {
+    let mut t = Arena::new("laststand");
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.me("laststand"));
+    assert!(t.cooldown("laststand") > 40.0);
+}
+
+#[test]
+fn warden_avalanche_rains_six_blasts() {
+    let mut t = Arena::new("avalanche");
+    for k in 0..8 {
+        let (s, c) = sin_cos(k as f32 * 0.785);
+        t.foe(c * 3.5, s * 3.5);
+    }
+    let log = t.cast_and_run(None, 1.0, 0.0, 2.5);
+    assert_eq!(log.blasts, 6);
+    assert!(!log.hits.is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Emberwright
+
+#[test]
+fn emberwright_spark_flies_to_its_foe() {
+    let mut t = Arena::new("spark");
+    let m = t.foe(9.0, 0.0);
+    t.cast(Some(m), 9.0, 0.0);
+    let mut log = Log::default();
+    let mut flew = false;
+    for _ in 0..20 {
+        t.step(&mut log);
+        flew |= !t.w.skills().shots().is_empty();
+    }
+    assert!(flew && log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn emberwright_frostshard_chills() {
+    let mut t = Arena::new("frostshard");
+    let m = t.foe(6.0, 0.0);
+    t.cast(Some(m), 6.0, 0.0);
+    assert!(t.sees(m, "chill", 1.5));
+}
+
+#[test]
+fn emberwright_emberbolt_explodes_and_burns() {
+    let mut t = Arena::new("emberbolt");
+    let m = t.foe(7.0, 0.0);
+    let beside = t.foe(7.2, 1.2);
+    t.cast(Some(m), 7.0, 0.0);
+    let log = t.run(1.0);
+    assert!(
+        log.blasts >= 1 && log.hits_on(m) >= 1 && log.hits_on(beside) >= 1,
+        "{log:?}"
+    );
+    assert!(t.on(m, "burn"));
+}
+
+#[test]
+fn emberwright_icelance_pierces_a_line() {
+    let mut t = Arena::new("icelance");
+    let line = [t.foe(4.0, 0.0), t.foe(7.0, 0.0), t.foe(10.0, 0.0)];
+    let log = t.cast_and_run(Some(line[0]), 4.0, 0.0, 1.2);
+    for m in line {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+}
+
+#[test]
+fn emberwright_chainlightning_jumps() {
+    let mut t = Arena::new("chainlightning");
+    let line = [
+        t.foe(5.0, 0.0),
+        t.foe(7.0, 3.0),
+        t.foe(9.0, -1.0),
+        t.foe(11.0, 2.0),
+    ];
+    t.cast(Some(line[0]), 5.0, 0.0);
+    let log = t.run(1.0);
+    assert!(log.chains >= 4, "{log:?}");
+    for m in line {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+}
+
+#[test]
+fn emberwright_mend_heals_over_time() {
+    let mut t = Arena::new("mend");
+    t.w.set_vitals(t.a, 10.0, 1.0e9);
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.me("mending"));
+    let half = t.hp();
+    t.run(3.0);
+    let max = t.w.avatars().life[t.i()].max_hp;
+    assert!(
+        half > 10.0 && t.hp() > half && t.hp() >= 10.0 + max * 0.25,
+        "{}",
+        t.hp()
+    );
+}
+
+#[test]
+fn emberwright_frostward_freezes_and_shields() {
+    let mut t = Arena::new("frostward");
+    let m = t.foe(2.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    assert!(t.sees(m, "freeze", 1.0));
+    assert!(t.w.avatars().life[t.i()].barrier > 0.0);
+}
+
+#[test]
+fn emberwright_galestep_dashes() {
+    let mut t = Arena::new("galestep");
+    let log = t.cast_and_run(None, 6.0, 0.0, 0.5);
+    assert!((t.moved() - 6.0).abs() < 0.2, "moved {}", t.moved());
+    assert!(log.hits.is_empty());
+}
+
+#[test]
+fn emberwright_inkfall_leaves_fire() {
+    let mut t = Arena::new("inkfall");
+    let m = t.foe(5.0, 0.0);
+    t.cast(None, 5.0, 0.0);
+    let log = t.run(1.6);
+    assert_eq!(log.blasts, 1);
+    assert_eq!(t.w.skills().areas().len(), 1);
+    assert!(t.on(m, "burn"));
+    let burning = t.run(3.5);
+    assert!(burning.hits_on(m) >= 2, "{burning:?}");
+    assert!(t.w.skills().areas().is_empty());
+}
+
+#[test]
+fn emberwright_blizzard_chills_an_area() {
+    let mut t = Arena::new("blizzard");
+    let m = t.foe(5.0, 0.0);
+    t.cast(None, 5.0, 0.0);
+    assert!(t.sees(m, "chill", 1.5));
+    let log = t.run(3.0);
+    assert!(log.hits_on(m) >= 4, "{log:?}");
+}
+
+#[test]
+fn emberwright_firestorm_follows_its_caster() {
+    let mut t = Arena::new("firestorm");
+    let m = t.foe(3.0, 0.0);
+    let log = t.cast_and_run(None, 1.0, 0.0, 1.5);
+    assert!(log.hits_on(m) >= 2, "{log:?}");
+    t.send(ZoneCommandKind::Input(InputFrame {
+        move_x: -1.0,
+        move_z: 0.0,
+        flags: 0,
+    }));
+    t.run(1.0);
+    let area = t.w.skills().areas()[0];
+    let mv = t.w.avatars().mv[t.i()];
+    assert!(t.moved() > 2.0);
+    assert_eq!((area.x, area.z), (mv.x, mv.z));
+}
+
+#[test]
+fn emberwright_deepfreeze_freezes_wide() {
+    let mut t = Arena::new("deepfreeze");
+    let near = t.foe(3.0, 0.0);
+    let far = t.foe(-6.0, 1.0);
+    t.cast(None, 1.0, 0.0);
+    let mut log = Log::default();
+    let (mut a, mut b) = (false, false);
+    for _ in 0..20 {
+        t.step(&mut log);
+        a |= t.on(near, "freeze");
+        b |= t.on(far, "freeze");
+    }
+    assert!(a && b && log.monsters_hit() == 2, "{log:?}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Strider
+
+#[test]
+fn strider_quickshot_shoots_an_arrow() {
+    let mut t = Arena::new("quickshot");
+    let m = t.foe(9.0, 0.0);
+    t.cast(Some(m), 9.0, 0.0);
+    let mut log = Log::default();
+    let mut arrow = false;
+    for _ in 0..20 {
+        t.step(&mut log);
+        arrow |= t.w.skills().shots().iter().any(|s| s.arrow);
+    }
+    assert!(arrow && log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn strider_twincut_cuts_twice() {
+    let mut t = Arena::new("twincut");
+    let m = t.foe(1.4, 0.0);
+    t.cast(Some(m), 1.4, 0.0);
+    let mut log = Log::default();
+    for _ in 0..7 {
+        t.step(&mut log);
+    }
+    assert_eq!(log.hits_on(m), 2, "{log:?}");
+}
+
+#[test]
+fn strider_arrowfan_looses_five() {
+    let mut t = Arena::new("arrowfan");
+    for dz in [-2.0, -1.0, 0.0, 1.0, 2.0] {
+        t.foe(6.0, dz);
+    }
+    t.cast(None, 6.0, 0.0);
+    let mut log = Log::default();
+    let mut most = 0;
+    for _ in 0..20 {
+        t.step(&mut log);
+        most = most.max(t.w.skills().shots().len());
+    }
+    assert_eq!(most, 5);
+    assert!(log.monsters_hit() >= 3, "{log:?}");
+}
+
+#[test]
+fn strider_piercingshot_pierces() {
+    let mut t = Arena::new("piercingshot");
+    let line = [t.foe(4.0, 0.0), t.foe(7.5, 0.0), t.foe(11.0, 0.0)];
+    let log = t.cast_and_run(Some(line[0]), 4.0, 0.0, 1.2);
+    for m in line {
+        assert!(log.hits_on(m) >= 1, "{log:?}");
+    }
+}
+
+#[test]
+fn strider_flurry_hits_four_times() {
+    let mut t = Arena::new("flurry");
+    let m = t.foe(1.5, 0.0);
+    t.cast(Some(m), 1.5, 0.0);
+    // Four swings end 0.27 s after the hit point; the next basic attack comes much later.
+    let mut log = Log::default();
+    t.step(&mut log);
+    t.send(ZoneCommandKind::Stop);
+    let log = t.run(0.8);
+    assert_eq!(log.hits_on(m), 4, "{log:?}");
+}
+
+#[test]
+fn strider_smokepouch_stuns_and_hastens() {
+    let mut t = Arena::new("smokepouch");
+    let m = t.foe(2.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    assert!(t.w.skills().traps().is_empty());
+    assert!(t.sees(m, "stun", 1.0));
+    assert!(t.me("haste"));
+}
+
+#[test]
+fn strider_snaretrap_springs() {
+    let mut t = Arena::new("snaretrap");
+    t.cast_and_run(None, 8.0, 0.0, 0.5);
+    assert_eq!(t.w.skills().traps().len(), 1);
+    let m = t.foe(8.0, 0.0);
+    let mut log = Log::default();
+    let mut stunned = false;
+    for _ in 0..30 {
+        t.step(&mut log);
+        stunned |= t.on(m, "stun");
+    }
+    assert!(stunned && log.hits_on(m) == 1 && log.blasts == 1, "{log:?}");
+    assert!(t.w.skills().traps().is_empty());
+}
+
+#[test]
+fn strider_tumble_rolls() {
+    let mut t = Arena::new("tumble");
+    t.cast_and_run(None, 5.5, 0.0, 0.5);
+    assert!((t.moved() - 5.5).abs() < 0.2, "moved {}", t.moved());
+    assert!(t.cooldown("tumble") > 3.0);
+}
+
+#[test]
+fn strider_rainofarrows_keeps_falling() {
+    let mut t = Arena::new("rainofarrows");
+    let m = t.foe(7.0, 0.0);
+    let log = t.cast_and_run(None, 7.0, 0.0, 3.5);
+    assert!(log.hits_on(m) >= 6, "{log:?}");
+    assert!(t.w.skills().areas().is_empty());
+}
+
+#[test]
+fn strider_huntersmark_marks_its_prey() {
+    let mut t = Arena::new("huntersmark");
+    let m = t.foe(8.0, 0.0);
+    t.cast(Some(m), 8.0, 0.0);
+    assert!(t.sees(m, "marked", 1.0));
+}
+
+#[test]
+fn strider_hundredarrows_shoots_everything_near() {
+    let mut t = Arena::new("hundredarrows");
+    for dz in [-4.0, 0.0, 4.0] {
+        t.foe(7.0, dz);
+    }
+    let log = t.cast_and_run(None, 1.0, 0.0, 4.0);
+    assert!(log.hits.len() >= 10 && log.monsters_hit() >= 2, "{log:?}");
+}
+
+#[test]
+fn strider_hawkseye_sharpens() {
+    let mut t = Arena::new("hawkseye");
+    let before = t.w.avatars().build[t.i()].derived.crit_chance;
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.me("hawkeye"));
+    assert!(t.w.avatars().build[t.i()].derived.crit_chance > before);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cyborg
+
+#[test]
+fn cyborg_pulselaser_fires_three_beams() {
+    let mut t = Arena::new("pulselaser");
+    let m = t.foe(10.0, 0.0);
+    let behind = t.foe(14.0, 0.0);
+    t.cast(Some(m), 10.0, 0.0);
+    let mut log = Log::default();
+    let mut most = 0;
+    for _ in 0..12 {
+        t.step(&mut log);
+        most = most.max(t.w.skills().shots().len());
+    }
+    assert_eq!(most, 3);
+    assert!(log.hits_on(m) >= 1 && log.hits_on(behind) >= 1, "{log:?}");
+}
+
+#[test]
+fn cyborg_rocketfist_punches_twice() {
+    let mut t = Arena::new("rocketfist");
+    let m = t.foe(3.0, 0.0);
+    t.cast(Some(m), 3.0, 0.0);
+    let mut log = Log::default();
+    for _ in 0..6 {
+        t.step(&mut log);
+    }
+    assert_eq!(log.hits_on(m), 2, "{log:?}");
+}
+
+#[test]
+fn cyborg_attentionbeam_burns_a_long_line() {
+    let mut t = Arena::new("attentionbeam");
+    let far = t.foe(15.0, 0.0);
+    t.cast(None, 15.0, 0.0);
+    let log = t.run(0.9);
+    assert!(log.hits_on(far) >= 2, "{log:?}");
+}
+
+#[test]
+fn cyborg_gradientdescent_drops_nine() {
+    let mut t = Arena::new("gradientdescent");
+    let m = t.foe(8.0, 0.0);
+    let log = t.cast_and_run(None, 8.0, 0.0, 1.5);
+    assert_eq!(log.blasts, 9);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn cyborg_tokenstorm_arcs_through_a_crowd() {
+    let mut t = Arena::new("tokenstorm");
+    let first = t.foe(5.0, 0.0);
+    for k in 0..7 {
+        t.foe(6.0 + k as f32, if k % 2 == 0 { 2.5 } else { -2.5 });
+    }
+    t.cast(Some(first), 5.0, 0.0);
+    let log = t.run(1.6);
+    assert!(log.monsters_hit() >= 7, "{log:?}");
+}
+
+#[test]
+fn cyborg_firewall_shields_and_scorches() {
+    let mut t = Arena::new("firewall");
+    let m = t.foe(3.0, 0.0);
+    let log = t.cast_and_run(None, 1.0, 0.0, 0.3);
+    assert!(t.w.avatars().life[t.i()].barrier > 0.0);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn cyborg_hallucination_confuses() {
+    let mut t = Arena::new("hallucination");
+    let m = t.foe(7.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    assert!(t.sees(m, "stun", 1.0));
+    assert!(t.on(m, "vulnerable"));
+}
+
+#[test]
+fn cyborg_phaseshift_jumps_far() {
+    let mut t = Arena::new("phaseshift");
+    let m = t.foe(13.0, 0.0);
+    let log = t.cast_and_run(None, 13.0, 0.0, 0.6);
+    assert!(t.moved() > 10.0, "moved {}", t.moved());
+    assert!(log.blasts == 1 && log.hits_on(m) >= 1, "{log:?}");
+}
+
+#[test]
+fn cyborg_droneswarm_drones_shoot() {
+    let mut t = Arena::new("droneswarm");
+    let m = t.foe(8.0, 0.0);
+    let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
+    assert!(log.hits_on(m) >= 10, "{log:?}");
+}
+
+#[test]
+fn cyborg_overclock_buffs() {
+    let mut t = Arena::new("overclock");
+    t.cast_and_run(None, 1.0, 0.0, 0.5);
+    assert!(t.me("hawkeye"));
+    assert!(t.cooldown("overclock") > 10.0);
+}
+
+#[test]
+fn cyborg_singularity_pulls_then_implodes() {
+    let mut t = Arena::new("singularity");
+    let m = t.foe(10.0, 5.0);
+    t.cast(None, 10.0, 0.0);
+    t.run(1.5);
+    let p = t.w.monsters().pos[m.slot as usize];
+    let off = sqrt(len2(p.x - (t.x + 10.0), p.z - t.z));
+    assert!(off < 2.0, "pulled to {off}");
+    let end = t.run(3.0);
+    assert_eq!(end.blasts, 1, "{end:?}");
+    assert!(t.w.skills().areas().is_empty());
+}
+
+#[test]
+fn cyborg_scalinglaw_lands_one_huge_blast() {
+    let mut t = Arena::new("scalinglaw");
+    let group = [t.foe(10.0, 0.0), t.foe(16.0, 4.0), t.foe(6.0, -5.0)];
+    t.cast(None, 12.0, 0.0);
+    let early = t.run(1.1);
+    assert_eq!(early.blasts, 0);
+    let late = t.run(1.0);
+    assert_eq!(late.blasts, 1);
+    for m in group {
+        assert!(late.hits_on(m) >= 1, "{late:?}");
+    }
+}
+
+#[test]
+fn every_class_skill_has_a_test_above() {
+    let source = include_str!("skills.rs");
+    for s in db().skills.rows() {
+        let class = &db().classes.get(s.class.index()).unwrap().key;
+        let name = format!("fn {class}_{}_", s.key);
+        assert!(source.contains(&name), "no test starts `{name}`");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cast rules
+
+#[test]
+fn a_cooldown_blocks_a_second_cast() {
+    let mut t = Arena::new("rally");
+    t.cast_and_run(None, 1.0, 0.0, 1.0);
+    t.cast(None, 1.0, 0.0);
+    assert_eq!(t.run(1.0).casts, 0);
+    t.run(18.0);
+    t.cast(None, 1.0, 0.0);
+    assert_eq!(t.run(0.2).casts, 1);
+}
+
+#[test]
+fn a_cast_without_the_resource_is_refused() {
+    let mut t = Arena::new("cleave");
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
+    t.cast(None, 2.0, 0.0);
+    assert_eq!(t.run(0.5).casts, 0);
+}
+
+#[test]
+fn an_unlearned_or_empty_slot_does_nothing() {
+    let mut t = Arena::new("cleave");
+    for slot in [4, 200] {
+        t.slot = slot;
+        t.cast(None, 2.0, 0.0);
+        assert_eq!(t.run(0.3).casts, 0, "slot {slot}");
+    }
+}
+
+#[test]
+fn a_cast_during_a_wind_up_is_buffered() {
+    let mut t = Arena::new("cleave");
+    t.cast(None, 2.0, 0.0);
+    t.w.tick();
+    t.slot = 0;
+    t.cast(None, 2.0, 0.0);
+    let log = t.run(0.6);
+    assert_eq!(log.casts, 1, "the buffered strike follows: {log:?}");
+}
+
+#[test]
+fn an_enemy_skill_out_of_reach_walks_in_first() {
+    let mut t = Arena::new("chainlightning");
+    let m = t.foe(15.0, 0.0);
+    t.cast(Some(m), 15.0, 0.0);
+    t.w.tick();
+    assert!(
+        t.w.events()
+            .iter()
+            .all(|e| e.kind != ZoneEventKind::SkillCast)
+    );
+    assert!(t.w.avatars().act[t.i()].pursue);
+    let mut chain_cast = false;
+    for _ in 0..60 {
+        t.w.tick();
+        chain_cast |= t.w.events().iter().any(|e| {
+            e.kind == ZoneEventKind::SkillCast && e.value == u32::from(skill_id("chainlightning").0)
+        });
+    }
+    assert!(chain_cast && t.moved() > 1.0);
+}
+
+#[test]
+fn a_queued_skill_on_cooldown_gives_way_to_the_basic_attack() {
+    let mut t = Arena::new("huntersmark");
+    let near = t.foe(6.0, 0.0);
+    t.cast_and_run(Some(near), 6.0, 0.0, 0.6);
+    let far = t.foe(-20.0, 0.0);
+    t.cast(Some(far), -20.0, 0.0);
+    let log = t.run(5.0);
+    assert!(log.hits_on(far) >= 1, "{log:?}");
+}
+
+#[test]
+fn bad_commands_are_harmless() {
+    let mut t = Arena::new("leap");
+    t.send(ZoneCommandKind::Cast(CastRequest {
+        slot: 1,
+        target: Some(MonsterRef {
+            slot: 9999,
+            generation: 0,
+        }),
+        point: Some((f32::NAN, f32::INFINITY)),
+    }));
+    t.run(1.0);
+    t.send(ZoneCommandKind::Cast(CastRequest {
+        slot: 1,
+        target: None,
+        point: Some((3.0e30, -3.0e30)),
+    }));
+    t.send(ZoneCommandKind::Evade {
+        dir_x: f32::NAN,
+        dir_z: 1.0,
+    });
+    t.run(1.0);
+    let mv = t.w.avatars().mv[t.i()];
+    assert!(mv.x.is_finite() && mv.z.is_finite());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Evade and tonics
+
+#[test]
+fn evade_dashes_with_invulnerability_and_a_cooldown() {
+    let mut t = Arena::new("cleave");
+    let evade = ZoneCommandKind::Evade {
+        dir_x: 1.0,
+        dir_z: 0.0,
+    };
+    t.send(evade);
+    t.w.tick();
+    assert!(t.w.avatars().life[t.i()].invuln > 0.2);
+    let log = t.run(0.4);
+    assert!((t.moved() - 4.2).abs() < 0.2, "moved {}", t.moved());
+    assert_eq!(log.evades, 0, "the event was on the first tick");
+    t.send(evade);
+    assert_eq!(t.run(1.0).evades, 0, "on cooldown");
+    t.run(3.0);
+    t.send(evade);
+    assert_eq!(t.run(0.1).evades, 1);
+}
+
+#[test]
+fn evade_cancels_the_cast_in_progress() {
+    let mut t = Arena::new("cleave");
+    let m = t.foe(2.0, 0.0);
+    t.cast(Some(m), 2.0, 0.0);
+    t.w.tick();
+    t.send(ZoneCommandKind::Stop);
+    t.send(ZoneCommandKind::Evade {
+        dir_x: -1.0,
+        dir_z: 0.0,
+    });
+    assert!(t.run(0.6).hits.is_empty());
+}
+
+#[test]
+fn the_healing_tonic_heals_and_runs_out() {
+    let mut t = Arena::new("cleave");
+    let full = t.w.potions(t.a);
+    assert!(full >= 4);
+    t.w.set_vitals(t.a, 5.0, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    t.w.tick();
+    let max = t.w.avatars().life[t.i()].max_hp;
+    assert!(t.hp() >= 5.0 + max * 0.4, "{}", t.hp());
+    assert!(t.me("mending"));
+    assert_eq!(t.w.potions(t.a), full - 1);
+
+    t.w.set_vitals(t.a, 5.0, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    assert_eq!(t.run(0.5).tonics, 0, "still on its cooldown");
+    t.run(1.0);
+    t.w.set_potions(t.a, 0, 0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+    assert_eq!(t.run(0.2).tonics, 0, "none left");
+    assert!(t.w.add_potion(t.a));
+    assert_eq!(t.w.potions(t.a), 1);
+}
+
+#[test]
+fn the_resource_tonic_restores_the_resource() {
+    let mut t = Arena::new("cleave");
+    let full = t.w.potions(t.a);
+    t.send(ZoneCommandKind::Tonic(Tonic::Resource));
+    assert_eq!(t.run(0.1).tonics, 0, "already full");
+    t.w.set_vitals(t.a, 1.0e9, 0.0);
+    t.send(ZoneCommandKind::Tonic(Tonic::Resource));
+    assert_eq!(t.run(0.1).tonics, 1);
+    assert!(t.resource() > 30.0);
+    assert_eq!(t.w.potions(t.a), full - 1);
+}
+
+#[test]
+fn a_better_tonic_tier_heals_more() {
+    let healed = |tier: u8| {
+        let mut t = Arena::new("cleave");
+        t.w.set_potions(t.a, 1, tier);
+        t.w.set_vitals(t.a, 1.0, 0.0);
+        t.send(ZoneCommandKind::Tonic(Tonic::Healing));
+        t.w.tick();
+        t.hp()
+    };
+    assert!(healed(2) > healed(0));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Triggers and cast bonuses
+
+#[test]
+fn a_cast_trigger_of_an_upgrade_runs() {
+    // Rally's first upgrade heals 15 % on cast.
+    let (mut sheet, _) = sheet_for("rally");
+    let tree = build_tree(db(), sheet.class_id);
+    let node = tree
+        .nodes()
+        .iter()
+        .find(|n| {
+            n.effects(db()).iter().any(|e| {
+                matches!(e, rb_sim_content::combat::Effect::Trigger { skill, .. }
+                        if *skill == Some(skill_id("rally")))
+            })
+        })
+        .expect("rally has a trigger upgrade");
+    sheet.tree.set_rank(node.index, 1);
+    let mut t = Arena::new("rally");
+    t.w.set_sheet(t.a, &sheet);
+    t.w.set_vitals(t.a, 10.0, 0.0);
+    t.cast(None, 1.0, 0.0);
+    t.w.tick();
+    assert!(
+        t.hp() > 10.0 + t.w.avatars().life[t.i()].max_hp * 0.1,
+        "{}",
+        t.hp()
+    );
+}
+
+#[test]
+fn leaving_takes_the_missiles_and_areas_away() {
+    let mut t = Arena::new("blizzard");
+    t.foe(5.0, 0.0);
+    t.cast_and_run(None, 5.0, 0.0, 1.0);
+    assert_eq!(t.w.skills().areas().len(), 1);
+    t.w.leave(t.a);
+    assert!(t.w.skills().areas().is_empty());
+    assert_eq!(t.w.skills().pending_len(), 0);
+    t.run(1.0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Determinism and allocation
+
+/// Sixteen avatars across the four classes in a ring of monsters, each casting down its bar,
+/// evading and drinking.
+fn brawl(seed: u64) -> ZoneWorld {
+    let (x, z) = open_ground();
+    let mut w = ZoneWorld::new(ZoneConfig::dungeon(seed), db(), terrain().clone()).unwrap();
+    let skills = db().skills.rows();
+    for i in 0..16usize {
+        let class = ClassId((i % db().classes.len()) as u16);
+        let own: Vec<SkillId> = (0..skills.len())
+            .filter(|&s| skills[s].class == class)
+            .map(|s| SkillId(s as u16))
+            .collect();
+        let (mut sheet, _) = sheet_for(&skills[own[0].index()].key);
+        // Each pair of avatars of a class carries a different half of its skills.
+        for slot in 1..BAR_SIZE {
+            sheet.bar[slot] = Some(own[(1 + slot + i / 4 * 5) % own.len()]);
+        }
+        // The second half of the avatars has every enhancement, upgrade and passive.
+        if i >= 8 {
+            sheet.tree = TreeAllocation::maxed(&build_tree(db(), class));
+        }
+        let (s, c) = sin_cos(i as f32 * 0.4);
+        w.join_avatar(&sheet, x + c * 3.0, z + s * 3.0).unwrap();
+    }
+    spawn_wave(&mut w);
+    w
+}
+
+fn spawn_wave(w: &mut ZoneWorld) {
+    let (x, z) = open_ground();
+    let id = MonsterId(db().monsters.find("cragling").unwrap() as u16);
+    for k in 0..24 {
+        let (s, c) = sin_cos(k as f32 * 0.2618);
+        let r = 5.0 + (k % 3) as f32 * 2.0;
+        w.spawn_monster(id, MonsterRank::Normal, 30, x + c * r, z + s * r);
+    }
+}
+
+/// One tick of commands for every living avatar, without allocating.
+fn drive(w: &mut ZoneWorld, t: u32) {
+    if t.is_multiple_of(100) && w.monster_count() < 30 {
+        spawn_wave(w);
+    }
+    for a in 0..16u16 {
+        let i = usize::from(a);
+        if w.avatars().life[i].dead {
+            continue;
+        }
+        let max = w.avatars().life[i].max_hp;
+        if t.is_multiple_of(40) {
+            w.set_vitals(a, max * 0.8, 1.0e9);
+            w.set_potions(a, 4, 0);
+        }
+        let phase = t + u32::from(a) * 7;
+        let mut target = None;
+        for m in 0..w.monsters().used.len() {
+            if let Some(r) = w.monster_ref(m as u16) {
+                target = Some(r);
+                if m % 16 == i {
+                    break;
+                }
+            }
+        }
+        let kind = match phase % 61 {
+            0 => ZoneCommandKind::Evade {
+                dir_x: 0.0,
+                dir_z: 0.0,
+            },
+            1 => ZoneCommandKind::Tonic(Tonic::Healing),
+            2 => ZoneCommandKind::Tonic(Tonic::Resource),
+            3 => ZoneCommandKind::Target {
+                target,
+                pursue: true,
+            },
+            p if p % 9 == 4 => ZoneCommandKind::Cast(CastRequest {
+                slot: ((phase / 9) % BAR_SIZE as u32) as u8,
+                target,
+                point: None,
+            }),
+            _ => continue,
+        };
+        w.apply(&[ZoneCommand { avatar: a, kind }]);
+    }
+}
+
+#[test]
+fn the_brawl_is_deterministic() {
+    let (mut a, mut b) = (brawl(5), brawl(5));
+    for t in 0..600 {
+        drive(&mut a, t);
+        drive(&mut b, t);
+        a.tick();
+        b.tick();
+        assert_eq!(a.state_hash(), b.state_hash(), "tick {t}");
+    }
+}
+
+#[test]
+fn casting_every_skill_does_not_allocate() {
+    let mut w = brawl(9);
+    let mut cast = vec![false; db().skills.len()];
+    let (mut shots, mut areas, mut blasts, mut pending) = (0, 0, 0, 0);
+    let info = measure(|| {
+        for t in 0..2400 {
+            drive(&mut w, t);
+            w.tick();
+            for e in w.events() {
+                if e.kind == ZoneEventKind::SkillCast {
+                    cast[e.value as usize] = true;
+                }
+            }
+            shots = shots.max(w.skills().shots().len());
+            areas = areas.max(w.skills().areas().len());
+            blasts = blasts.max(w.skills().blasts().len());
+            pending = pending.max(w.skills().pending_len());
+        }
+    });
+    assert_eq!(info.count_total, 0, "the tick allocated: {info:?}");
+    let count = cast.iter().filter(|c| **c).count();
+    assert!(count >= 40, "only {count} skills were cast");
+    assert!(shots > 0 && areas > 0 && blasts > 0 && pending > 0);
+}

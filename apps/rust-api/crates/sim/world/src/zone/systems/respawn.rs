@@ -3,7 +3,7 @@
 //! corpses are cleared.
 
 use crate::zone::state::NONE;
-use crate::zone::systems::{combat, spawner};
+use crate::zone::systems::{combat, skills, spawner};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Seconds a monster corpse stays before its slot is freed.
@@ -63,6 +63,7 @@ fn revive(w: &mut ZoneWorld, a: usize) {
     }
     w.avatars.statuses[a].clear();
     w.avatars.act[a] = Default::default();
+    skills::interrupt(w, a);
     {
         let l = &mut w.avatars.life[a];
         l.dead = false;
@@ -78,6 +79,7 @@ fn revive(w: &mut ZoneWorld, a: usize) {
     l.resource = if full { max_res * 0.5 } else { 0.0 };
     l.invuln = RESPAWN_INVULN;
     l.calm = 10.0;
+    skills::waystone_refill(w, a);
     w.events
         .push(ZoneEvent::new(ZoneEventKind::AvatarRespawned, a as u16, NONE).at(x, z));
 }

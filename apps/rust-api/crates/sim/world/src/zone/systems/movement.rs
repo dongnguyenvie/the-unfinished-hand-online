@@ -5,7 +5,7 @@
 use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
 use crate::zone::state::{AvatarAct, NONE};
-use crate::zone::systems::{combat, monster_ref_live, status};
+use crate::zone::systems::{behaviors, combat, monster_ref_live, skills, status};
 use crate::zone::terrain::{SEA_LEVEL, ZoneArea, ZoneAreaKind, ZoneTerrain};
 use crate::zone::world::ZoneWorld;
 
@@ -135,7 +135,7 @@ fn effective_input(p: &ZoneWorld, a: usize, act: &AvatarAct) -> InputFrame {
     let mp = &p.monsters.pos[m];
     let (dx, dz) = (mp.x - mv.x, mp.z - mv.z);
     let dist = sqrt(len2(dx, dz));
-    let stop = combat::basic_range(p, a) + p.monsters.info[m].radius - 0.2;
+    let stop = skills::engage_range(p, a) + p.monsters.info[m].radius - 0.2;
     if dist <= stop || dist < 1.0e-4 {
         return InputFrame::default();
     }
@@ -154,6 +154,11 @@ pub fn run(p: &mut ZoneWorld) {
             continue;
         }
         combat::recompile(p, a, false);
+        if behaviors::run_dash(p, a) {
+            let mv = p.avatars.mv[a];
+            visit_sites(p, a, mv.x, mv.z);
+            continue;
+        }
         let act = p.avatars.act[a];
         let held = status::stopped(&p.avatars.statuses[a], &p.keys);
         let mut input = effective_input(p, a, &act);
@@ -180,7 +185,7 @@ pub fn run(p: &mut ZoneWorld) {
             && monster_ref_live(p, t)
         {
             let mp = p.monsters.pos[t.slot as usize];
-            let reach = combat::basic_range(p, a) + p.monsters.info[t.slot as usize].radius + 0.15;
+            let reach = skills::engage_range(p, a) + p.monsters.info[t.slot as usize].radius + 0.15;
             if len2(mp.x - x, mp.z - z) <= reach * reach {
                 let mv = &mut p.avatars.mv[a];
                 mv.yaw = damp_angle(mv.yaw, yaw_from_dir(mp.x - x, mp.z - z), 18.0, dt);
@@ -212,6 +217,9 @@ fn visit_sites(p: &mut ZoneWorld, a: usize, x: f32, z: f32) {
                 *home = (site.x, site.z);
                 let life = &mut p.avatars.life[a];
                 life.hp = life.max_hp;
+                skills::waystone_refill(p, a);
+            } else if p.avatars.life[a].calm > 2.0 {
+                skills::waystone_refill(p, a);
             }
         }
     }
