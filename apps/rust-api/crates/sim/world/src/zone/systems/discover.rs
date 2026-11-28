@@ -10,7 +10,7 @@ use rb_sim_math::{len2, sin, sqrt};
 
 use rb_sim_content::common::Rarity;
 
-use crate::rpg::items::{RollOptions, generate_item};
+use crate::rpg::items::{DropSource, RollOptions, generate_item};
 use crate::rpg::stats::level_at;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::DropPayload;
@@ -410,6 +410,10 @@ fn open(w: &mut ZoneWorld, a: usize, i: usize) {
             ilvl: (lvl + 1) as u16,
             rarity: Some(rarity),
             class_id: Some(w.avatars.sheet[a].class_id),
+            source: DropSource {
+                zone: w.quests.zone,
+                monster: None,
+            },
             ..RollOptions::default()
         },
     );

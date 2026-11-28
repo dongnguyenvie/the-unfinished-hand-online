@@ -4,7 +4,10 @@ use std::fmt::Write as _;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
+use rb_sim_content::common::BaseSlot;
 use rb_sim_content::ids::Kind;
+use rb_sim_content::items::{ItemForm, ItemMark};
+use serde::Serialize;
 
 pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     let mut s = String::new();
@@ -85,5 +88,112 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
         );
     }
     let _ = writeln!(s, "];");
+    item_art(&mut s, db);
     s
+}
+
+/// The snake_case name of a closed content enum.
+fn word<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn words<T: Serialize>(s: &mut String, name: &str, ty: &str, all: &[T]) {
+    let _ = writeln!(s);
+    let _ = writeln!(s, "export const {name} = [");
+    for v in all {
+        let _ = writeln!(s, "  '{}',", word(v));
+    }
+    let _ = writeln!(s, "] as const;");
+    let _ = writeln!(s, "export type {ty} = (typeof {name})[number];");
+}
+
+/// What the client draws an item from: the mesh and the icon (`renderer-three` `pencil/gear`).
+fn item_art(s: &mut String, db: &ContentDb) {
+    words(s, "ITEM_FORMS", "ItemForm", ItemForm::ALL);
+    words(s, "ITEM_MARKS", "ItemMark", ItemMark::ALL);
+    words(s, "ITEM_SLOTS", "ItemSlot", BaseSlot::ALL);
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** The first item level of each item tier (`tier.<n>.name`). */"
+    );
+    let tiers: Vec<String> = db
+        .item_rules
+        .tiers
+        .iter()
+        .map(|t| t.min_ilvl.to_string())
+        .collect();
+    let _ = writeln!(
+        s,
+        "export const ITEM_TIER_ILVL: readonly number[] = [{}];",
+        tiers.join(", ")
+    );
+    let rgb = |c: [u8; 3]| format!("[{}, {}, {}]", c[0], c[1], c[2]);
+    let _ = writeln!(s);
+    let _ = writeln!(s, "/** Per `ITEM_BASE_KEYS` row. */");
+    let _ = writeln!(
+        s,
+        "export const ITEM_BASE_ART: readonly {{ form: ItemForm; slot: ItemSlot; tint: readonly [number, number, number] }}[] = ["
+    );
+    for b in db.item_bases.rows() {
+        let _ = writeln!(
+            s,
+            "  {{ form: '{}', slot: '{}', tint: {} }},",
+            word(&b.form),
+            word(&b.slot),
+            rgb(b.tint)
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `UNIQUE_KEYS` row; `set` is -1 outside a set. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const UNIQUE_ART: readonly {{ base: number; mark: ItemMark; set: number; tint: readonly [number, number, number] }}[] = ["
+    );
+    for u in db.uniques.rows() {
+        let _ = writeln!(
+            s,
+            "  {{ base: {}, mark: '{}', set: {}, tint: {} }},",
+            u.base.index(),
+            word(&u.mark),
+            u.set.map_or(-1, |set| i32::from(set.0)),
+            rgb(u.tint)
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ITEM_SET_KEYS` row: its pencil, its pieces (unique ids) and the pieces each bonus needs. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ITEM_SET_ART: readonly {{ color: readonly [number, number, number]; pieces: readonly number[]; bonuses: readonly number[] }}[] = ["
+    );
+    for (i, set) in db.item_sets.rows().iter().enumerate() {
+        let pieces: Vec<String> = db
+            .uniques
+            .rows()
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| u.set.is_some_and(|s| s.index() == i))
+            .map(|(n, _)| n.to_string())
+            .collect();
+        let bonuses: Vec<String> = set.bonuses.iter().map(|b| b.pieces.to_string()).collect();
+        let _ = writeln!(
+            s,
+            "  {{ color: {}, pieces: [{}], bonuses: [{}] }},",
+            rgb(set.color),
+            pieces.join(", "),
+            bonuses.join(", ")
+        );
+    }
+    let _ = writeln!(s, "];");
 }

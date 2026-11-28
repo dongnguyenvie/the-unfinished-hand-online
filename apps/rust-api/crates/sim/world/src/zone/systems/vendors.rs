@@ -19,8 +19,8 @@ use crate::rpg::inventory::{
     material_count, sort_bag, spend_material, unequip,
 };
 use crate::rpg::items::{
-    DropRank, ItemInstance, ItemOrigin, MAX_DURABILITY, RarityOdds, RollOptions, generate_item,
-    roll_rarity, sell_value, usable_by,
+    DropRank, DropSource, ItemInstance, ItemOrigin, MAX_DURABILITY, RarityOdds, RollOptions,
+    base_drops, generate_item, roll_rarity, sell_value, usable_by,
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::crafting::{self, CraftOp};
@@ -399,17 +399,20 @@ fn tonic_tier(w: &ZoneWorld, a: usize) -> u8 {
     w.potion_tier(a as u16).min(POTION_TIERS as u8 - 1)
 }
 
-/// Whether base `i` is in `slots`, usable by `cls` and, for vendor stock, one of `carried`.
+/// Whether base `i` is in `slots`, usable by `cls`, made for `level` and this zone and, for
+/// vendor stock, one of `carried`.
 fn offered(
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
     carried: Option<&[ItemBaseId]>,
+    at: (u16, DropSource),
     i: usize,
     base: &ItemBaseDef,
 ) -> bool {
     let id = ItemBaseId(i as u16);
     slots.contains(&base.slot)
         && usable_by(cls, id, base)
+        && base_drops(base, at.0, at.1)
         && carried.is_none_or(|list| list.contains(&id))
 }
 
@@ -419,13 +422,14 @@ fn nth_usable(
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
     carried: Option<&[ItemBaseId]>,
+    at: (u16, DropSource),
     n: u32,
 ) -> Option<ItemBaseId> {
     db.item_bases
         .rows()
         .iter()
         .enumerate()
-        .filter(|(i, b)| offered(cls, slots, carried, *i, b))
+        .filter(|(i, b)| offered(cls, slots, carried, at, *i, b))
         .nth(n as usize)
         .map(|(i, _)| ItemBaseId(i as u16))
 }
@@ -436,12 +440,13 @@ fn usable_count(
     cls: &rb_sim_content::combat::ClassDef,
     slots: &[BaseSlot],
     carried: Option<&[ItemBaseId]>,
+    at: (u16, DropSource),
 ) -> u32 {
     db.item_bases
         .rows()
         .iter()
         .enumerate()
-        .filter(|(i, b)| offered(cls, slots, carried, *i, b))
+        .filter(|(i, b)| offered(cls, slots, carried, at, *i, b))
         .count() as u32
 }
 
@@ -546,11 +551,19 @@ pub fn stock_item(
     let seed = stock_seed(w.goods[a].stock_key, npc, i, stock_day(w));
     let mut rng = Pcg32::new(u64::from(seed), stream::LOOT);
     let carried = Some(tier.bases.as_slice());
-    let count = usable_count(db, cls, &rules.slots, carried);
+    let level = u16::from(sheet.level.clamp(1, tier.max_ilvl.max(1)));
+    let at = (
+        level,
+        DropSource {
+            zone: w.quests.zone,
+            monster: None,
+        },
+    );
+    let count = usable_count(db, cls, &rules.slots, carried, at);
     if count == 0 {
         return None;
     }
-    let base = nth_usable(db, cls, &rules.slots, carried, rng.below(count))?;
+    let base = nth_usable(db, cls, &rules.slots, carried, at, rng.below(count))?;
     let weights = tier.rarity;
     let total = weights.iter().sum::<u32>().max(1);
     let mut roll = rng.below(total);
@@ -562,7 +575,6 @@ pub fn stock_item(
         }
         roll -= wt;
     }
-    let level = u16::from(sheet.level.clamp(1, tier.max_ilvl.max(1)));
     Some(generate_item(
         db,
         &mut rng,
@@ -1073,12 +1085,19 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 None => return (NoStock, 0),
             };
             let slots = core::slice::from_ref(&slot);
-            let count = usable_count(w.db, cls, slots, None);
+            let at = (
+                u16::from(level.max(1)),
+                DropSource {
+                    zone: w.quests.zone,
+                    monster: None,
+                },
+            );
+            let count = usable_count(w.db, cls, slots, None, at);
             if count == 0 {
                 return (NoStock, 0);
             }
             let pick = w.rng_loot.below(count);
-            let Some(base) = nth_usable(w.db, cls, slots, None, pick) else {
+            let Some(base) = nth_usable(w.db, cls, slots, None, at, pick) else {
                 return (NoStock, 0);
             };
             let tier = loot::world_tier(w);

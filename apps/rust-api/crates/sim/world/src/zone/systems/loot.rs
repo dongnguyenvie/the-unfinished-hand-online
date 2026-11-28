@@ -167,6 +167,7 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
                 tier,
                 night,
                 monster: Some(info.def),
+                zone: w.quests.zone,
             },
         );
         let spread = if list.len() > 3 { 1.6 } else { 1.0 };
@@ -258,6 +259,7 @@ pub fn chest(w: &mut ZoneWorld, owner: u16, x: f32, z: f32, level: u16, rank: Dr
             tier,
             night: 0.0,
             monster: None,
+            zone: w.quests.zone,
         },
     );
     let before = w.drops.list.len();

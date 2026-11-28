@@ -57,13 +57,14 @@ pub enum Kind {
     WorldTier,
     KeyAffix,
     Boss,
+    ItemSet,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
     Local,
 }
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 44] = [
+    pub const TABLES: [Kind; 45] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -108,6 +109,7 @@ impl Kind {
         Kind::WorldTier,
         Kind::KeyAffix,
         Kind::Boss,
+        Kind::ItemSet,
     ];
 
     /// snake_case name: error messages, the text-key prefix and the generated TS table name.
@@ -157,6 +159,7 @@ impl Kind {
             Kind::WorldTier => "world_tier",
             Kind::KeyAffix => "key_affix",
             Kind::Boss => "boss",
+            Kind::ItemSet => "item_set",
             Kind::Local => "local",
         }
     }
@@ -257,6 +260,7 @@ content_id!(ItemBaseId(u16) = Kind::ItemBase);
 content_id!(AffixId(u16) = Kind::Affix);
 content_id!(AspectId(u16) = Kind::Aspect);
 content_id!(UniqueId(u16) = Kind::Unique);
+content_id!(ItemSetId(u16) = Kind::ItemSet);
 content_id!(MaterialId(u16) = Kind::Material);
 content_id!(GemId(u16) = Kind::Gem);
 content_id!(RecipeId(u16) = Kind::Recipe);

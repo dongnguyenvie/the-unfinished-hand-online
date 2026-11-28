@@ -13,7 +13,7 @@ use rb_sim_content::items::DelveRoster;
 use rb_sim_math::{TAU, cos, len2, sin};
 
 use crate::rpg::inventory::spend_material;
-use crate::rpg::items::{RollOptions, generate_item};
+use crate::rpg::items::{DropSource, RollOptions, generate_item};
 use crate::rpg::rng_chance;
 use crate::zone::state::{MonsterRef, NONE};
 use crate::zone::systems::loot::{self, DropPayload};
@@ -218,6 +218,10 @@ pub(crate) fn lair_unique(w: &mut ZoneWorld, m: usize, a: usize, x: f32, z: f32)
             rarity: Some(Rarity::Unique),
             class_id: Some(w.avatars.sheet[a].class_id),
             tier,
+            source: DropSource {
+                zone: w.quests.zone,
+                monster: Some(w.monsters.info[m].def),
+            },
             ..RollOptions::default()
         },
     );
