@@ -3608,6 +3608,7 @@ dependencies = [
  "allocation-counter",
  "console_error_panic_hook",
  "criterion",
+ "rb_sim_content",
  "rb_sim_contract",
  "rb_sim_math",
  "rb_sim_netcode",
