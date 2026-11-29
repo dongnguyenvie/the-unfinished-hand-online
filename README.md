@@ -1,16 +1,41 @@
-# game-boilerplate
+# The Unfinished Hand
 
-A web multiplayer game boilerplate. One deterministic simulation written in Rust runs in the browser (compiled to
-WASM, in a worker) and on the game server.
+A pencil-drawn MMO-lite action RPG that runs in the browser. The world was drawn on paper over an older one somebody
+rubbed out; you play a Wayfarer who walks the page wider. English and Vietnamese.
 
-- **The game:** Brushwild, an MMO-lite drawn in pen and pencil ([MMO spec](docs/specs/mmo.md)). Zone rooms on
-  shards run the world; the client predicts its hero and the server sends the state it sees.
-- **Rendering:** three.js (3D, WebGPU or WebGL2) reads the generated render contract. The 2D PixiJS renderer was
-  removed with `pnpm gen renderer --keep 3d` (MMO phase P0).
+The repository is `brushwild-online`: one deterministic simulation written in Rust runs in the browser (WASM, in a
+worker) and on the game server, which keeps zones in sync for many players.
+
+## What is in the game
+
+- **Six classes:** Warden, Emberwright, Strider, Tamer (with companions), Glossator and Cyborg, 102 skills, skill
+  trees and loadouts.
+- **A shared world:** zone rooms on shards, travel by road gates, parties, chat, guilds and houses.
+- **The story, Pentimento:** chapter 1 is playable, with quests, dialogue, a journal, cutscenes and bounty boards.
+- **Fighting:** six monster families, bosses, dungeons, rifts and world tiers, a world boss, PK modes with red names
+  and PvP arenas.
+- **Economy:** items with rarities, sockets and upgrades, crafting, vendors, a player market and mail.
+- **Seasons** with races and mastery after level 99.
+- **Procedural sound:** every class has its own instrument, and each biome, town, dungeon and boss has its own music.
+- **Accounts:** a username or e-mail with a password, or an e-mail code.
+
+## Tech
+
+- **Rendering:** three.js (WebGPU or WebGL2) in the pen-and-pencil look ported from
+  [procedural-rpg](https://github.com/kevintngo/procedural-rpg) (MIT, [notices](THIRD_PARTY_NOTICES.md)).
 - **Netcode:** zone state sync at 20 Hz with interest culling, and client prediction of the player's hero.
 - **Backend:** a Rust REST API (axum, sqlx, Postgres, Redis) and a separate Rust game server (WebSocket).
-- **Performance is the design goal:** budgets are written in the [specs](docs/specs), and measured results, misses
-  included, in [docs/performance.md](docs/performance.md).
+- **Content as data:** classes, items, monsters, quests and text live in [`content/`](content/README.md).
+- **Performance is the design goal:** budgets are in the [specs](docs/specs), and measured results, misses
+  included, are in [docs/performance.md](docs/performance.md). 1000 players were measured on one machine at about
+  0.75 GB RAM and 2 cores ([capacity](docs/performance.md)).
+
+## Credits
+
+- The look and the procedural sound come from [procedural-rpg](https://github.com/kevintngo/procedural-rpg) by
+  kevintngo (MIT).
+- The project started from game-boilerplate.
+- Made by [Dong Nguyen](https://github.com/dongnguyenvie) as a fun hobby project.
 
 ## The site
 
@@ -38,12 +63,12 @@ The game is at `/play/`: the title screen, sign-in, character select and the wor
 The game speaks English and Vietnamese. The title screens have a language picker, saved
 in the browser ([rules](docs/specs/mmo.md#184-languages)). `pnpm --filter web test:i18n` tests the language rules.
 
-Add `?world` instead to open the pen-and-pencil world: the Brushwild look and HUD, ported from
+Open `/play/?world` instead for the pen-and-pencil world: the Brushwild look and HUD, ported from
 [procedural-rpg](https://github.com/kevintngo/procedural-rpg) (MIT, [notices](THIRD_PARTY_NOTICES.md)), with a local
 demo of Hearthmere and the creatures around it. Its options are `at=x,z` (start position), `hour=h` (start hour),
 `view=above|behind` (camera), `lite` (the Low Graphics preset) and `debug` (`window.__world`).
 [docs/specs/look-port.md](docs/specs/look-port.md) has the details.
-`?bestiary` draws every monster and boss silhouette on the town plaza for review
+`/play/?bestiary` draws every monster and boss silhouette on the town plaza for review
 ([docs/content/bosses.md](docs/content/bosses.md) lists its options; the sheet is `docs/content/bosses-sheet.png`).
 
 ## Architecture
@@ -66,11 +91,10 @@ flowchart LR
 - `rb_sim_contract` defines the render data layout. `@repo/contract` reads it through TypeScript generated from Rust.
 - Game content (classes, items, monsters, quests, dialogue, events) is data in [`content/`](content/README.md),
   compiled by `rb_bin_content_gen` into `content/gen/content.bin`, a text bundle and TypeScript ids (MMO P1).
-- The API does matchmaking and signs a join ticket. The ticket names the game server, which verifies it. Redis holds
+- The API signs a zone ticket (`/mmo/enter`). The ticket names the game server, which verifies it. Redis holds
   the game server directory.
 
-Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md), [MMO-lite spec](docs/specs/mmo.md)
-(design, not built yet). The original design,
+Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md), [MMO-lite spec](docs/specs/mmo.md). The original design,
 [docs/web-game-boilerplate.md](docs/web-game-boilerplate.md) (Vietnamese), is read together with
 [docs/decisions.md](docs/decisions.md), which records where the code differs.
 
