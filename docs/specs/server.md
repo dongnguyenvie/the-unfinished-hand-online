@@ -349,7 +349,7 @@ TicketBody { match_id: [u8;16], user_id: [u8;16], slot: u8, server_id: &str (≤
 
 Max 256 bytes. The API returns it base64url (no padding) in JSON; the client decodes it to bytes for `Hello.ticket`.
 Expiry 30 s. A ticket for a slot that already has a connected session **replaces** it (reconnect): the old session gets
-`Kick{Replaced}`. Ticket theft within 30 s is mitigated by TLS and short expiry; single-use enforcement is not done.
+`Kick{Replaced}`. The zone client asks `/mmo/enter` for a fresh ticket on every reconnect try (mmo.md §9.5). Ticket theft within 30 s is mitigated by TLS and short expiry; single-use enforcement is not done.
 
 ### 4.8 Directory keys (Redis through `rb_infra_cache`, JSON values)
 
@@ -1310,10 +1310,10 @@ export class NetClient {
   preloads the renderer chunk and sim wasm), "Open room" (mode `open`: the ticket comes with the POST; a new open room 3 s
   after a match ends), "Dev duel" (mode `duel-dev`, dev builds only), reconnect on close with `POST /matches/{id}/ticket`,
   net stats in the debug overlay. Opened with
-  `?online` (`&token=` bearer token, `&api=` base URL, default `http://<host>:7001/v1`). Reconnect (M6) keeps the
+  `?online` (`&token=` bearer token, `&api=` base URL, default `http://<host>:7001/v1`). Reconnect keeps the
   engine: `Engine.netReconnect(url, ticket)` → worker `{ t: 'net-reconnect' }` → `NetClient.reconnect` opens a new
-  socket and sends `Hello` with `resume_tick` on the same `NetSim`; tries back off 250 ms / 1 s / 2 s, the fourth
-  re-boots the engine with a fresh session.
+  socket and sends `Hello` on the same `NetSim`, a fresh join that rebuilds the world in full. The zone's detection,
+  backoff and tickets are in mmo.md §9.5.
 
 ### 5.11 `bins/loadbot` (`crates/bins/loadbot`, `rb_bin_loadbot`)
 

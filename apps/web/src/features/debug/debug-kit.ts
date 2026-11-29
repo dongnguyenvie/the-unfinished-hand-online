@@ -3,6 +3,7 @@
 // has none of it. It reads the game; it never changes a rule: moves, targets and casts go out as the same zone actions
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
+import type { NetFaultOp } from '@repo/engine';
 import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
@@ -21,6 +22,8 @@ export interface DebugContext {
   endgame(): Endgame | null;
   zoneKey(): string;
   zoneName(): string;
+  /** Times the zone came back after a lost socket (mmo.md §9.5). */
+  reconnects(): number;
   character(): { id: string; name: string; class: string; realm: number } | null;
   view(): PencilView;
   menu: Signal<boolean>;
@@ -129,12 +132,33 @@ export interface DebugApi {
   sprites(on: boolean): boolean;
   /** What the sound engine did (docs/audio.md); `reset` clears the log, counts and peak after reading them. */
   audio(reset?: boolean): DebugAudio;
+  /**
+   * A network fault for `ms` (docs/debug-kit.md): `stall` holds the zone socket open but silent both ways (a wifi
+   * dip, a sleeping tab), `drop` closes it at once (a wifi switch), `offline` drops it, fails every new socket and
+   * every `fetch` with a network error, and fires `offline` then `online` on the window (a long outage).
+   */
+  net(op: NetFaultOp, ms: number): boolean;
 }
 
 declare global {
   interface Window {
     __debug?: DebugApi;
   }
+}
+
+let offlineUntil = 0;
+/** Fails every `fetch` with the browser's network error until `ms` from now, and tells the page (`offline`, `online`). */
+function goOffline(ms: number): void {
+  const realFetch = window.fetch.bind(window);
+  if (offlineUntil === 0) {
+    window.fetch = (input, init) =>
+      performance.now() < offlineUntil
+        ? Promise.reject(new TypeError('Failed to fetch (debug kit: offline)'))
+        : realFetch(input, init);
+  }
+  offlineUntil = Math.max(offlineUntil, performance.now() + ms);
+  window.dispatchEvent(new Event('offline'));
+  window.setTimeout(() => window.dispatchEvent(new Event('online')), ms);
 }
 
 const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -323,7 +347,10 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
   };
 
   const api: DebugApi = {
-    probe: () => hooks()?.probe() ?? {},
+    probe: () => {
+      const p = hooks()?.probe();
+      return p ? { ...p, reconnects: ctx.reconnects() } : {};
+    },
     snapshot,
     moveTo: (x, z) => {
       const h = hooks();
@@ -447,6 +474,13 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
     },
     sprites: (on) => (ctx.view().sprites.enabled = on),
     audio,
+    net: (op, ms) => {
+      const h = hooks();
+      if (!h) return false;
+      if (op === 'offline') goOffline(ms);
+      h.netFault(op, ms);
+      return true;
+    },
   };
   window.__debug = api;
   window.addEventListener('keydown', onF9);

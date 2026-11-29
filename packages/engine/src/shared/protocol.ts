@@ -1,6 +1,6 @@
 // Worker messages (§8.4), discriminated on `t`. M2 implements the tier-A subset; the tier-B messages
 // are typed now so the worker and host switch on one union.
-import type { NetConfig, NetInfo, ZoneChatLine } from '../net/net-types';
+import type { NetConfig, NetFaultOp, NetInfo, ZoneChatLine } from '../net/net-types';
 import type { SabLayout } from './sab-layout';
 
 export interface ContractInfo {
@@ -65,6 +65,8 @@ export type ToWorker =
   | { t: 'visibility'; hidden: boolean }
   /** A new socket and ticket for the same `ZoneSim` (session resume). */
   | { t: 'net-reconnect'; url: string; ticket: Uint8Array }
+  /** Debug kit only: a faked network fault (`net/net-fault.ts`). */
+  | { t: 'net-fault'; op: NetFaultOp; ms: number }
   | { t: 'zone-action'; action: ZoneAction }
   | { t: 'input'; words: Uint32Array; count: number; cam: Float32Array }
   | { t: 'return'; buf: ArrayBuffer }

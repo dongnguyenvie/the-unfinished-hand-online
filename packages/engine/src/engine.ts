@@ -19,7 +19,7 @@ import { InputSampler } from './input/input-sampler';
 import { FrameStats } from './perf/frame-stats';
 import type { RendererAdapter, RendererOptions } from './render/adapter';
 import { CTRL } from './shared/sab-layout';
-import type { NetListener } from './net/net-types';
+import type { NetFaultOp, NetListener } from './net/net-types';
 import type { ZoneAction } from './shared/protocol';
 import type { SimConfig, ZoneCallbacks } from './shared/sim-runner';
 import { detectTier, type Tier } from './tier/detect';
@@ -87,8 +87,10 @@ export interface Engine {
   stop(): void;
   dispose(): void;
   stepTicks?(n: number): void;
-  /** Online: reconnect the same session with a new ticket (no reboot; the room resumes it). */
+  /** Online: a new socket and ticket for the same `ZoneSim` (the room sends a fresh welcome and keyframe). */
   netReconnect(url: string, ticket: Uint8Array): void;
+  /** Debug kit only (`__debug.net`): fakes a network fault on the socket. A no-op in other builds. */
+  netFault(op: NetFaultOp, ms: number): void;
   /** Zone: sends an action or entity info request to `ZoneSim`. */
   sendZoneAction(action: ZoneAction): void;
 }
@@ -161,6 +163,10 @@ class EngineImpl implements Engine {
 
   netReconnect(url: string, ticket: Uint8Array): void {
     if (!this.disposed) this.host.netReconnect(url, ticket);
+  }
+
+  netFault(op: NetFaultOp, ms: number): void {
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1' && !this.disposed) this.host.netFault(op, ms);
   }
 
   sendZoneAction(action: ZoneAction): void {

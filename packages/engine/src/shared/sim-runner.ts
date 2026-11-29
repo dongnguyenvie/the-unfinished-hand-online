@@ -16,7 +16,7 @@ import {
 } from '@repo/sim-wasm';
 
 import { NetClient, zonePort } from '../net/net-client';
-import type { NetConfig, NetListener, ZoneChatLine } from '../net/net-types';
+import type { NetConfig, NetFaultOp, NetListener, ZoneChatLine } from '../net/net-types';
 import type { ZoneAction } from './protocol';
 
 export interface ZoneCallbacks {
@@ -88,6 +88,7 @@ export class SimRunner {
       ...(onChat && { onChat }),
     });
     const runner = new SimRunner(module, sim, net, zoneCb);
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1') (await import('../net/net-fault')).installNetFaults();
     net.connect();
     return runner;
   }
@@ -328,6 +329,11 @@ export class SimRunner {
   /** Reconnect the same session (the room resumes it or sends full state). */
   netReconnect(url: string, ticket: Uint8Array): void {
     this.net.reconnect(url, ticket);
+  }
+
+  /** Debug kit: fakes a network fault on the socket (`net/net-fault.ts`). */
+  netFault(op: NetFaultOp, ms: number): void {
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1') void import('../net/net-fault').then((m) => m.netFault(op, ms));
   }
 
   dispose(): void {

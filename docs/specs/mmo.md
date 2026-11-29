@@ -1016,6 +1016,45 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
 - `NetClient` talks to the `zonePort` (the arena shooter's `arenaPort` and `NetSim` are gone). `SimRunner` always
   builds a `ZoneSim`, with `content.CONTENT_HASH`, and `NetInfo.zone` carries the zone stats.
 
+### 9.5 Reconnect (as built)
+
+The network drops and comes back: a short dip, a wifi switch, a long outage, a sleeping tab. The hero is back in the
+same zone on a new socket and sees everyone again by itself, with no trip to the title.
+
+**Detect (`NetClient`).** The browser does not always notice a dead link (a half-open TCP after a network change, a
+stalled wifi), so the client watches it: an open socket that brings nothing for `SILENT_MS` (6 s) is closed with
+`wsClose` 4000 (`WS_CLOSE_SILENT`); the server sends a `ZoneDelta` every tick and a `Pong` four times a second, so
+silence means the link is gone. A socket still connecting after `CONNECT_MS` (8 s) is closed with 4001
+(`WS_CLOSE_CONNECT_TIMEOUT`). A gap of over a second between two ticks is the page asleep (a hidden or frozen tab),
+not the link: both clocks start again from the wake. A close the page asks for keeps its code in `wsClose` but
+closes the socket with 1000 (a page may not send 1003 or 1009).
+
+**Decide (`mmo-zone.ts`).** `wsClose` set with no `ZoneTransfer` is a loss, reported once (`onLost`). It is final
+when `ZoneStats.close` says the server meant it: 1 (protocol), 100 and 101 (`ProtoMismatch`,
+`FingerprintMismatch`: a client too old), 201 (`Replaced`: the hero went in from another tab), 203 (`Protocol`) and
+208 (`Banned`). A final loss goes back to the hero list with `mmo.zone.disconnected`. Every other close is the
+network and is reconnected.
+
+**Reconnect (`zone-reconnect.ts`).** Each try asks `/mmo/enter` for a fresh ticket: the old one is spent and lives
+30 s, and enter kicks the old session if the server still holds it (it saves; §7.2). The tries wait 0.5, 1, 2, 4 and
+then 5 s, 24 in all (about two minutes); the `online` event and the tab becoming visible try at once. The toast shows
+`mmo.zone.reconnecting` (try n of 24). An enter that fails offline, busy or with a save in flight is tried again; 401,
+403 or 404 (signed out, barred, no such hero) gives up. A ticket for the same instance and server goes to
+`MmoZoneHandle.reconnect`, which keeps the engine and the renderer: it forgets what the page knew of each slot
+(`slotGen`, `infoReqGen`: names, defs, looks and info are asked for again), the own id and the target, and calls
+`Engine.netReconnect`. A ticket for another instance starts the zone afresh, as a transfer does. The zone running
+again (`onBack`) ends the episode; a new socket that is lost too schedules the next try.
+
+**Rebuild.** The new `Hello` is a fresh join (`resume_tick` stays `None`): the ticket's newer epoch makes the room
+drop the stale avatar and join a new one, or the same epoch takes the slot back (§6.2); both call
+`SlotNet::restart`, which resets the slot's `ZoneClientSync`, so the first deltas carry every entity in interest in
+full (nearest and most important first, within the byte budget). The client's non-resync welcome resets the
+replica, the prediction, the owner state and the events, so nothing of the old world is kept, and the frames after
+it draw what the server sends. Until the new socket opens `NetInfo.state` reads `AwaitWelcome`, so the page does not
+take the old `Running` for a way back. The test is `a_reconnect_rebuilds_the_whole_world_from_a_fresh_join`
+(`crates/sim/netcode/tests/zone_codec.rs`); `pnpm e2e reconnect` drives the five cases through the debug kit's
+`__debug.net` and Chrome's page freeze.
+
 ---
 
 ## 10. Interest management

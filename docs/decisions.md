@@ -1,5 +1,26 @@
 # Decisions
 
+## Zone reconnect: the client finds a dead link, asks for a fresh ticket and rebuilds from a full join
+
+After a network drop the hero stood in an empty world until they left the zone. The server's resume path was right:
+a new `Hello` restarts the slot's sync, so every entity in interest is sent in full. The client never came back:
+nothing noticed a link that went silent, and a closed socket was not reopened. Design: mmo.md §9.5.
+
+- **The client watches the link.** `NetClient` closes a socket that has been silent for 6 s (`WS_CLOSE_SILENT`, the
+  server sends at 20 Hz) or not opened in 8 s (`WS_CLOSE_CONNECT_TIMEOUT`). A gap of over 1 s between ticks (a tab that
+  slept) restarts both clocks, so waking is not mistaken for a dead link.
+- **A fresh `/mmo/enter` ticket for every try, no `resume_tick`.** The old ticket is spent and expires in 30 s, and a
+  long outage outlives it. `/mmo/enter` replaces the old session if the server still holds it and usually places the
+  hero on the same instance; then the zone engine is kept (`handle.reconnect`), otherwise the zone starts afresh. The
+  rejoin is a fresh join, not a delta resume: the replica, the predictor and the page's slot tables are cleared and
+  the first snapshot carries everyone in full. That is a few kB once per reconnect, and it needs no ack state kept.
+- **Backoff 0.5, 1, 2, 4, then 5 s, 24 tries (about two minutes).** `online` and `visibilitychange` try at once.
+  401, 403 and 404 from `/mmo/enter` give up at once. So do the final close codes (protocol or fingerprint mismatch,
+  a protocol error, `Replaced` by another tab, a ban): going back would only be refused or would fight the other tab.
+- **No wire, contract or fingerprint bump.** The protocol is unchanged.
+- **Faults are faked in the client** (`__debug.net`, `net-fault.ts`, debug builds only). A headless browser cannot cut
+  one socket, and `stall` keeps the real socket open so the server's own idle timeout is exercised as well.
+
 ## Vietnamese by default, no language guessing; an informing cookie notice
 
 - **Order: `?lang=`, then the saved choice, then Vietnamese** (owner). The browser's languages are no longer read, by
