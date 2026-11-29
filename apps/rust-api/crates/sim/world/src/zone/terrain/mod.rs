@@ -15,6 +15,7 @@ pub mod dungeon;
 pub mod finds;
 pub mod grid;
 pub mod noise;
+pub mod path;
 pub mod props;
 pub mod sites;
 pub mod worldgen;

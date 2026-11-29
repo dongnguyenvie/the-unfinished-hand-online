@@ -108,6 +108,12 @@ export const ZONE_INFO_WORDS = 8 + 6 + 4;
 /** Words of `zone_transfer_ptr`: `[kind, zone_len]`, the 32 token bytes (ASCII hex), then the zone
  * key bytes (32, `zone_len` used). */
 export const ZONE_TRANSFER_WORDS = 2 + 8 + 8;
+/** Auto-walk (`client.md` §9.6): most waypoints of `zone_path`, and its flag for a route that ends at the goal. */
+export const ZONE_PATH_MAX_POINTS = 256;
+export const ZONE_PATH_REACHED = 0x80000000;
+/** Floats per gate of `zone_gates_ptr`: `[x, z, radius, target zone x, target zone z, side]`, and the most kept. */
+export const ZONE_GATE_FLOATS = 6;
+export const ZONE_GATES_KEPT = 16;
 
 /** The frame surface of the wasm `ZoneSim`. Pointers are byte addresses into `memory().buffer`. */
 export interface SimHandle {
@@ -234,6 +240,13 @@ export interface ZoneSimHandle extends SimHandle {
   zone_mail_take(npc: number, id0: number, id1: number, id2: number, id3: number): number;
   zone_info_ptr(): number;
   zone_info(id: number): boolean;
+  /** An A* route over the zone's collision grid: the waypoint count (`x, z` f32 pairs at `zone_path_ptr`), bit 31
+   *  (`ZONE_PATH_REACHED`) set when it ends at the goal. */
+  zone_path(fx: number, fz: number, tx: number, tz: number): number;
+  zone_path_ptr(): number;
+  /** Writes the zone's gates at `zone_gates_ptr` (`ZONE_GATE_FLOATS` each); returns how many. */
+  zone_gates(): number;
+  zone_gates_ptr(): number;
   zone_transfer_ptr(): number;
   /** After a close with code 2: fills `zone_transfer_ptr` (`ZONE_TRANSFER_WORDS`); false when none came. */
   zone_transfer(): boolean;

@@ -120,6 +120,8 @@ export interface Mark {
   /** The NPC's content id, or -1: its live position wins over the area's. */
   npc: number;
   label: string;
+  /** The story zone it stands in (`story.ZONE_CELLS` index). */
+  zone: number;
 }
 
 /** Something E does where the hero stands. */
@@ -224,6 +226,8 @@ export class Quests {
   private npcCount = 0;
   /** The mark of the tracked quest the guide arrow follows. */
   goal: Mark | null = null;
+  /** The quests' marks in other zones, in the same order (auto-walk takes a gate towards them). */
+  away: readonly Mark[] = [];
   /** The marks again as a list the minimap reads every frame (rewritten in place). */
   readonly minimap: { x: number; z: number }[] = [];
 
@@ -609,6 +613,11 @@ export class Quests {
 
   // ---- What it adds up to --------------------------------------------------------------------------
 
+  /** Where auto-walk goes for `quest`: its first mark in this zone, else its first in another; null when none. */
+  targetOf(quest: number): Mark | null {
+    return this.marks.peek().find((m) => m.quest === quest) ?? this.away.find((m) => m.quest === quest) ?? null;
+  }
+
   /** The quest the tracker leads with: the player's pick, else the main story's, else any. */
   trackedQuest(): ActiveQuest | null {
     const active = this.active.value;
@@ -670,17 +679,22 @@ export class Quests {
     return t('quest.next.wait');
   }
 
+  /** Whether a mark is in the zone the hero is in (every mark is, outside the overworld's cells). */
+  private here(m: Mark): boolean {
+    return this.zoneId < 0 || m.zone === this.zoneId;
+  }
+
   private npcMark(quest: number, npc: number, label: string): Mark | null {
     const row = story.NPCS[npc];
     const area = story.AREAS[row?.area ?? -1];
-    if (!row || !area?.placed || (this.zoneId >= 0 && area.zone !== this.zoneId)) return null;
-    return { quest, x: area.x + (row.at[0] ?? 0), z: area.z + (row.at[1] ?? 0), r: 0, npc, label };
+    if (!row || !area?.placed) return null;
+    return { quest, x: area.x + (row.at[0] ?? 0), z: area.z + (row.at[1] ?? 0), r: 0, npc, label, zone: area.zone };
   }
 
   private areaMark(quest: number, area: number, label: string): Mark | null {
     const a = story.AREAS[area];
-    if (!a?.placed || (this.zoneId >= 0 && a.zone !== this.zoneId)) return null;
-    return { quest, x: a.x, z: a.z, r: a.r, npc: -1, label };
+    if (!a?.placed) return null;
+    return { quest, x: a.x, z: a.z, r: a.r, npc: -1, label, zone: a.zone };
   }
 
   private objectiveMarks(quest: number, o: Objective, marks: Mark[], uses: Use[]): void {
@@ -719,7 +733,7 @@ export class Quests {
     if (o.area < 0) return;
     const mark = this.areaMark(quest, o.area, place);
     push(mark);
-    if (o.kind === 'interact' && mark) {
+    if (o.kind === 'interact' && mark && this.here(mark)) {
       const label = t('quest.prompt.use', { object: t(`quest.object.${o.object}` as MessageKey) });
       uses.push({ x: mark.x, z: mark.z, r: mark.r, object: o.object, element: 0xff, label });
     }
@@ -762,12 +776,15 @@ export class Quests {
     }
     this.uses = uses;
     this.markFolk();
-    this.goal = marks[0] ?? null;
+    // Marks in another zone are kept apart: only auto-walk reads them, to take the gate towards them.
+    const here = marks.filter((m) => this.here(m));
+    this.away = marks.filter((m) => !this.here(m));
+    this.goal = here[0] ?? null;
     this.minimap.length = 0;
-    for (const m of marks) this.minimap.push({ x: m.x, z: m.z });
+    for (const m of here) this.minimap.push({ x: m.x, z: m.z });
     this.promptKind = 0;
     this.prompt.value = null;
-    this.marks.value = marks;
+    this.marks.value = here;
     this.hint.value = this.currentHint(list);
   }
 

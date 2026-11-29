@@ -13,6 +13,7 @@ import { World } from './vendor/world/world.js';
 import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
+import { PencilGuide } from './pencil-guide';
 import { FLYING_ARCHETYPES } from './pencil-looks';
 import { SPRITE_LIVE, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
@@ -157,6 +158,8 @@ export class PencilView {
   readonly camera = new Camera();
   readonly env: PencilEnv = createEnv();
   readonly fx = new PencilFx();
+  /** The auto-walk trail and the map pin (pencil-guide.ts). */
+  readonly guide = new PencilGuide();
   /** Follows the scene's target with a ground ring. */
   private mark: Particle | null = null;
   private markFollow: PencilEntity | null = null;
@@ -237,6 +240,9 @@ export class PencilView {
       reveal: [0, 0, 0, 0],
     };
   }
+
+  /** `world.surface` as a bound function, built once for the guide's per-frame dashes. */
+  private readonly surfaceOf = (x: number, z: number): number => this.world.surface(x, z) as number;
 
   /** The ground (or water) height at a point, for something placed once. May build a chunk: not per frame. */
   surfaceAt(x: number, z: number): number {
@@ -617,6 +623,7 @@ export class PencilView {
     f.time = time;
     f.focus = cam.target;
     this.fx.write(this.renderer.fxDensity, cam);
+    this.guide.drawWorld(this.fx, this.surfaceOf, p.x, p.z, time);
     this.minimap(scene);
     return f;
   }
@@ -736,6 +743,9 @@ export class PencilView {
     pl[0] = p.x;
     pl[1] = p.z;
     pl[2] = p.yaw;
+    // The guide first: the minimap holds 32 blips, and the trail and the pin matter more than a far camp.
+    const rect = mm.rect;
+    this.guide.drawMap(mm, p.x, p.z, (rect[2] as number) * (rect[3] as number));
     const sx = p.x - this.sitesAt[0];
     const sz = p.z - this.sitesAt[1];
     // Index loops and no Math.hypot (V8's builtin allocates its argument list): this runs every frame.

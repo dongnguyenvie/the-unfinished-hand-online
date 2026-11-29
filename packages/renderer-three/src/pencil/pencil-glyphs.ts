@@ -16,6 +16,8 @@ export const GLYPH_FX = [
   'sheet',
   'links',
   'scrawl',
+  'dash',
+  'pin',
 ] as const;
 
 // A thick pencil stroke along uv.y, drawn from the near end to the far one: the line through a word.
@@ -219,5 +221,35 @@ vec4 fx_scrawl(vec2 uv, float life, float seed, vec4 col) {
   }
   vec4 c = mark(mix(FX_INK, col.rgb, 0.65), saturate(ink) * 0.9);
   return c * (1.0 - smoothstep(0.78, 1.0, life)) * min(col.a, 1.0);
+}`,
+);
+
+// One dash of the auto-walk trail (docs/specs/client.md §9.6): a short pencil stroke along uv.y, laid on the ground.
+// Held (life 0): it is placed again each frame, so nothing here animates by life.
+registerFx(
+  'dash',
+  `
+vec4 fx_dash(vec2 uv, float life, float seed, vec4 col) {
+  float x = uv.x + 0.12 * sin(uv.y * 3.0 + seed * 17.0);
+  float d = max(abs(x) - 0.3, abs(uv.y) - 0.82);
+  float fill = body(d) * (0.55 + 0.45 * hatch(uv * vec2(1.0, 2.5), seed));
+  vec4 c = over(mark(FX_INK, pen(d) * 0.75), mark(col.rgb, fill * 0.9));
+  return c * min(col.a, 1.0);
+}`,
+);
+
+// The map pin a player drops: a teardrop head with a hole on a short stem, standing up (a billboard).
+registerFx(
+  'pin',
+  `
+vec4 fx_pin(vec2 uv, float life, float seed, vec4 col) {
+  vec2 q = uv - vec2(0.0, 0.32);
+  float head = length(q) - 0.5;
+  float stem = max(abs(uv.x) * 1.6 + (uv.y + 0.2) * 0.62 - 0.36, -uv.y - 0.95);
+  float d = min(head, max(stem, uv.y - 0.2));
+  float hole = length(q) - 0.18;
+  float shape = max(d, -hole);
+  vec4 c = over(mark(FX_INK, pen(shape) * 0.9), mark(col.rgb, body(shape) * (0.6 + 0.4 * hatch(uv, seed))));
+  return c * min(col.a, 1.0);
 }`,
 );

@@ -53,7 +53,11 @@ export type ZoneAction =
   | { kind: 'typing'; on: boolean }
   /** Market (P21): `id` is the listing's uuid as four LE words. */
   | { kind: 'market'; op: number; npc: number; a: number; price: number; id: readonly [number, number, number, number] }
-  | { kind: 'mailTake'; npc: number; id: readonly [number, number, number, number] };
+  | { kind: 'mailTake'; npc: number; id: readonly [number, number, number, number] }
+  /** Auto-walk (client spec §9.6): an A* route over the zone's collision grid, answered by `onPath` with `id`. */
+  | { kind: 'path'; id: number; fx: number; fz: number; tx: number; tz: number }
+  /** The zone's gates, answered by `onGates`. */
+  | { kind: 'gates' };
 
 export type ToWorker =
   | {
@@ -92,4 +96,6 @@ export type FromWorker =
   | { t: 'zone-events'; words: Uint32Array; count: number }
   | { t: 'zone-info'; id: number; words: Uint32Array }
   | { t: 'zone-chat'; line: ZoneChatLine }
+  | { t: 'zone-path'; id: number; points: Float32Array; count: number; reached: boolean }
+  | { t: 'zone-gates'; gates: Float32Array; count: number }
   | { t: 'fatal'; message: string; stack: string };

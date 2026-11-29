@@ -50,6 +50,10 @@ function startWorker<H extends WorkerSide>(
         zoneCb?.onInfo?.(m.id, m.words);
       } else if (m.t === 'zone-chat') {
         zoneCb?.onChat?.(m.line);
+      } else if (m.t === 'zone-path') {
+        zoneCb?.onPath?.(m.id, m.points, m.count, m.reached);
+      } else if (m.t === 'zone-gates') {
+        zoneCb?.onGates?.(m.gates, m.count);
       } else if (m.t === 'fatal') {
         if (host) onFatal(m.message, m.stack);
         else reject(Object.assign(new Error(m.message), { stack: m.stack }));

@@ -1,0 +1,72 @@
+// Auto-walk's HUD (docs/specs/client.md §9.6): the "Auto-walking to X" badge with its cancel button, and the choice
+// a map pin offers (walk there, only show the way, remove it).
+import { t } from '../../shared/i18n';
+import type { AutoWalk } from './auto-walk';
+
+/** Top centre while the hero is walked or guided; its button ends it. */
+export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
+  const s = walk.state.value;
+  if (!s) return null;
+  const line =
+    s.via && s.zone
+      ? t('walk.badge.via', { zone: s.zone, next: s.via })
+      : s.via
+        ? t('walk.badge.gate', { next: s.via })
+        : s.zone
+          ? t('walk.badge.zone', { zone: s.zone })
+          : '';
+  return (
+    <div class="plate mmo-walk" role="status" aria-live="polite" data-testid="auto-walk" data-mode={s.mode}>
+      <span class={`mmo-walk-mark ${s.mode}`} aria-hidden="true" />
+      <span class="mmo-walk-words">
+        <span>{t(s.mode === 'walk' ? 'walk.badge.walking' : 'walk.badge.guiding', { name: s.label })}</span>
+        {line && <small>{line}</small>}
+      </span>
+      <button type="button" class="btn mmo-walk-cancel" data-act="walk-cancel" onClick={() => walk.stop()}>
+        {t('walk.cancel')}
+      </button>
+    </div>
+  );
+}
+
+/** The pin's choice, placed at (x, y) CSS pixels inside the map's canvas box. */
+export function PinChoice({ walk, x, y, onDone }: { walk: AutoWalk; x: number; y: number; onDone(): void }) {
+  if (!walk.pinAsk.value || !walk.pin.value) return null;
+  return (
+    <div
+      class="plate mmo-pin-choice"
+      role="dialog"
+      aria-label={t('walk.pin.title')}
+      data-testid="pin-choice"
+      style={{ left: `${x}px`, top: `${y}px` }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <div class="label">{t('walk.pin.title')}</div>
+      <button
+        type="button"
+        class="btn primary"
+        data-act="pin-walk"
+        onClick={() => {
+          walk.goPin('walk');
+          onDone();
+        }}
+      >
+        {t('walk.pin.walk')}
+      </button>
+      <button
+        type="button"
+        class="btn"
+        data-act="pin-guide"
+        onClick={() => {
+          walk.goPin('guide');
+          onDone();
+        }}
+      >
+        {t('walk.pin.guide')}
+      </button>
+      <button type="button" class="btn" data-act="pin-remove" onClick={() => walk.clearPin()}>
+        {t('walk.pin.remove')}
+      </button>
+    </div>
+  );
+}

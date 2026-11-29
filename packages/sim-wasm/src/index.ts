@@ -49,6 +49,10 @@ export {
   ZONE_OWNER_WORDS,
   ZONE_PROP_STRIDE,
   ZONE_TRANSFER_WORDS,
+  ZONE_PATH_MAX_POINTS,
+  ZONE_PATH_REACHED,
+  ZONE_GATE_FLOATS,
+  ZONE_GATES_KEPT,
 } from './api';
 export type {
   DungeonThemeName,

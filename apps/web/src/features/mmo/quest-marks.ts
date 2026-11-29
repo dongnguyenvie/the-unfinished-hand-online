@@ -37,13 +37,33 @@ export class QuestMarks {
     arrowRoot: HTMLElement,
     private readonly quests: Quests,
     private readonly content: ContentText,
+    /** A click on the arrow: auto-walk to the goal it points at (client spec §9.6). */
+    private readonly onArrow: () => void,
+    arrowLabel: string,
   ) {
     this.arrow = arrowRoot.appendChild(document.createElement('div'));
     this.arrow.id = 'guide-arrow';
-    this.arrow.setAttribute('aria-hidden', 'true');
+    this.arrow.setAttribute('role', 'button');
+    this.arrow.setAttribute('tabindex', '0');
+    this.arrow.setAttribute('aria-label', arrowLabel);
+    this.arrow.title = arrowLabel;
     this.arrow.innerHTML = ARROW;
     this.arrow.style.display = 'none';
+    this.arrow.addEventListener('click', this.onArrowClick);
+    this.arrow.addEventListener('keydown', this.onArrowKey);
   }
+
+  private readonly onArrowClick = (e: MouseEvent): void => {
+    e.stopPropagation();
+    this.onArrow();
+  };
+
+  private readonly onArrowKey = (e: KeyboardEvent): void => {
+    if (e.code !== 'Enter' && e.code !== 'Space') return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.onArrow();
+  };
 
   begin(): void {
     this.frame++;

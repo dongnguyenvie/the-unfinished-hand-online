@@ -89,7 +89,7 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 ## Debug kit and end-to-end runs
 
 [docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
-(`story-ch1`, `auth`, `market`, `party-chat`, `map-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `render-perf`, `reconnect`, `site-shots`, `intro-video`; `pnpm e2e list`): it starts a
+(`story-ch1`, `auth`, `market`, `party-chat`, `map-chat`, `auto-walk`, `pk-duel`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `render-perf`, `reconnect`, `site-shots`, `intro-video`; `pnpm e2e list`): it starts a
 throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
 to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
 set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the
