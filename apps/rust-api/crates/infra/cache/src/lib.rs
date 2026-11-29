@@ -2,6 +2,7 @@
 //!
 //! Values are copied in and out, a zero ttl means no expiry. Drivers sit behind cargo features:
 //! `memory` (moka, default) and `redis` (one multiplexed `ConnectionManager`, one Lua script for `incr`).
+//! [`supply`] hands out values at most once, even from a store that lost its last writes.
 
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ pub mod contract;
 pub mod memory;
 #[cfg(feature = "redis")]
 pub mod redis_driver;
+pub mod supply;
 
 /// Cache failure.
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +39,11 @@ pub type Result<T> = std::result::Result<T, CacheError>;
 pub trait Cache: Send + Sync {
     /// The value, or `None` when the key is missing or expired.
     async fn get(&self, key: &str) -> Result<Option<Vec<u8>>>;
+    /// [`Cache::get`] of every key, in order, in one round trip.
+    async fn get_many(&self, keys: &[&str]) -> Result<Vec<Option<Vec<u8>>>>;
+    /// An id of this life of the store. It changes whenever the store may have gone back in time
+    /// (a restart, a restore, a failover), so a deleted key may be there again.
+    async fn incarnation(&self) -> Result<String>;
     /// Stores `value`; a zero `ttl` keeps it until deleted.
     async fn set(&self, key: &str, value: &[u8], ttl: Duration) -> Result<()>;
     /// Removes the keys; missing keys are ignored.

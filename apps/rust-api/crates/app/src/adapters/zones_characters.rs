@@ -31,6 +31,10 @@ impl ZonesCharacters {
 
 #[async_trait]
 impl CharacterLeases for ZonesCharacters {
+    async fn supply_uid_blocks(&self) -> Result<(), AppError> {
+        self.provider.cases.supply_rooms().await
+    }
+
     async fn lease(
         &self,
         tx: &mut Tx<'_>,

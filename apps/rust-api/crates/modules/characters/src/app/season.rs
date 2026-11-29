@@ -10,7 +10,7 @@
 //!   items a mail. An online character is kicked and its account waits for a later run. When
 //!   nothing is left in the realm, the house cup closes, its winners get the cup title, and
 //!   `merged_at` ends the season. Every step reads what is left, so a second run (or two runs
-//!   at once, on the row locks) changes nothing.
+//!   at once, on the row locks of the characters and the stash) changes nothing.
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use rb_game_ticket::mmo::{KICK_SEASON_ENDED, MAIL_TITLE_REF, MailKind};
@@ -185,12 +185,23 @@ impl UseCases {
         if g.progress < g.target {
             return Err(CharactersError::NotReached.into());
         }
-        let character = uuid_of(id)?;
+        let (user, character) = (uuid_of(user_id)?, uuid_of(id)?);
         let realm = journey.season.number;
         let reward = journey_reward(g.id);
         let reference = g.title.map_or_else(|| reward.clone(), title_ref);
         let now = self.clock.now();
         let mut tx = self.db.begin().await?;
+        // The journey above was read without a lock, and the season may have been merged
+        // since. Under the character's lock either this mail commits first and the merge moves
+        // it, or the merge did and the character is no longer in the season.
+        let row = self
+            .store
+            .lock(&mut tx, character, user)
+            .await?
+            .ok_or(CharactersError::NotFound)?;
+        if row.realm != realm {
+            return Err(CharactersError::SeasonEnded.into());
+        }
         let m = self.new_mail(
             realm,
             character,

@@ -1,5 +1,40 @@
 # Decisions
 
+## Two season-end races (T1 follow-up)
+
+Both were first seen by reading `season.merge`. `characters/tests/seasons.rs` forces each with a row lock the test
+holds, and both tests failed before the fix.
+
+- **A journey claim could put its mail in a season that was already merged.** The claim read the season and then
+  wrote in a transaction that locked no character. It now locks its character and checks the realm again: it commits
+  first and the merge moves its mail, or it is refused with `SEASON_ENDED`. The effect was small (an open mail is
+  listed and taken whatever its realm), and it took a claim that stayed in flight through the whole 10 minute grace.
+- **Two merges could mail one stash twice** when the account had no character in the season's realm, so there was no
+  character row to queue on: the second run mailed the same items again and left the first mails empty (4 mails for 9
+  items; no item was doubled or lost). The stash rows are now read `FOR UPDATE`. No path of the game leaves a stash
+  without a seasonal character (deleted ones keep their realm; the account purge removes both), so this guards rows
+  changed by hand or by a later bug.
+- **Not changed:** `gm/give` also reads the character's realm before its transaction, and a seasonal character
+  create reads the open season before it. Each would need the same stall through the grace.
+
+## Item uid blocks are reserved in Postgres (T1 bug 7)
+
+How it works is in mmo.md §8.6, the upgrade in [deploy.md](deploy.md).
+
+- **A mark in Postgres, not `max(uid)` at boot.** A running room holds a block that no saved row shows, and Redis can
+  be lost while rooms run, with no service booting again. So a block is recorded before it can be used.
+- **The nodes take blocks from Redis; they get no database.** Game crates may not use sqlx, and a database pool on
+  every node for one number per room is not worth changing that rule. A call from the node to the API would need a new
+  authenticated route and an HTTP client. The nodes already read Redis when a room is built.
+- **The pool is filled when a zone ticket is issued**, so every room a ticket leads to has had a top-up just before,
+  with no timer and no new job. A top-up reads the 64 slots with one `MGET` plus the server's `run_id`, and writes only
+  the empty ones. Cost: those two round trips on every zone ticket.
+- **Losing a pool key is always safe; keeping an old one is not.** A restart can bring back keys that were already
+  taken (a `GETDEL` not yet on disk). `rb_infra_cache::supply` puts the server's `run_id` in the keys and checks it
+  again after a take. Blocks are 24 bits (16.7 million), so those a restart leaves unused do not matter.
+- **Not covered:** a Redis that goes back to older data without changing its `run_id` (a restart, a restore and a
+  failover to a replica all change it), and old and new versions running side by side.
+
 ## Quest, dialogue and tutorial UI
 
 - **The server says which quests are open.** `requires` reads flags, house, counters and the world hour, which the
@@ -136,14 +171,12 @@ join, a social message or an adoption".
   node drains. The kit's `pnpm e2e transfer` walks the real web client through the gates. The script's test does
   nothing without `STACK_API_URL`, so `cargo test --workspace` stays self-contained.
 - **The kit also runs on a Postgres and Redis you give it** (`E2E_DATABASE_URL` and `E2E_REDIS_URL`), for machines
-  without Docker. Both or neither: the item uid counter lives in Redis and must match the rows in Postgres.
+  without Docker. Both or neither, so a run never mixes a given store with a container.
 - **A debug op that does not decode is logged on the game node.** The API answers 200 before the node reads the op,
   and a fractional `x` was dropped without a word. Checking the shape in the API would need `rb_app` to use a
   `rb_game_*` crate, which `check:structure` forbids; the rule stays.
-- **Not fixed: item uid blocks come from Redis alone.** Found by the transfer run: with an old Postgres and an empty
-  Redis, character creation fails on `items_pkey` and zone saves would repeat uids. Production Redis is persisted, so
-  it takes a lost or replaced `redis-data`; [deploy.md](deploy.md) now says how to set the counter. Seeding it from
-  the database at boot, or moving it to a Postgres sequence, is a design change for its own ticket.
+- **Item uid blocks came from Redis alone** (found by the transfer run: an old Postgres with an empty Redis answered
+  character creation with `items_pkey`). Fixed afterwards: "Item uid blocks are reserved in Postgres", above.
 
 ## Content variety: class boards, the Glossator and more looks
 
@@ -1217,8 +1250,8 @@ Not ported:
   the maximum, as the reference's `1e9`.
 - **Names**: NFKC, trimmed, 3–16 letters, one space, `'` or `-` between two letters, no digits, no staff words;
   `name_key` is the lowercase NFKC form. 8 live characters per account and realm (advisory lock per account).
-- **API uid blocks**: one `incr mmo:uidblock` block per API process, its counter in memory; a restart takes a new
-  block.
+- **API uid blocks**: one block per API process, its counter in memory; a restart takes a new block. (The block
+  came from `incr mmo:uidblock`; it is now reserved in Postgres, above.)
 - **Save metrics** are in-process counters and structured log events (`metric = "characters_save_stale_total"`);
   the API side has no metrics registry yet.
 - **Left for later phases**: market and mail settlement in `apply_save` (P21; the entries are already in the

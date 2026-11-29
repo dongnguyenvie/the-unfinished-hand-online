@@ -4,10 +4,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use chrono::{NaiveDate, Utc};
-use rb_game_ticket::mmo::UID_BLOCK_KEY;
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
 use rb_infra_events::MemoryOutbox;
@@ -17,7 +15,7 @@ use rb_kernel_http::Guards;
 use rb_kernel_testkit::{Arg, exec, fetch_string, migrated_db};
 use rb_mod_characters::app::{CreateCharacter, UseCases};
 use rb_mod_characters::domain::RealmTotals;
-use rb_mod_characters::infra::{CachePresence, CacheUids, PgStore};
+use rb_mod_characters::infra::{CachePresence, PgStore, PgUids};
 use uuid::Uuid;
 
 /// A day no other writer touches.
@@ -34,16 +32,10 @@ async fn a_day_of_ledger_rows_rolls_up_by_reason() {
         return;
     };
     let cache: Arc<dyn Cache> = Arc::new(MemoryCache::new(100));
-    // A uid block of its own: the starter kit of an earlier run holds the first ones.
     let seed = Uuid::new_v4();
-    let start = u64::from(seed.as_u128() as u32 >> 9) + 1;
-    cache
-        .set(UID_BLOCK_KEY, start.to_string().as_bytes(), Duration::ZERO)
-        .await
-        .unwrap();
     let cases = UseCases::new(
         Arc::new(PgStore),
-        Arc::new(CacheUids::new(cache.clone())),
+        Arc::new(PgUids::new(db.clone(), cache.clone())),
         Arc::new(CachePresence(cache)),
         Arc::new(MemoryOutbox::new(None)),
         db.clone(),

@@ -1,6 +1,6 @@
 //! Adapters: sqlx ([`PgStore`], with the market and mail tables in `market` and the anti-cheat
-//! ones in `ops`), the cache uid
-//! blocks ([`CacheUids`]), presence ([`CachePresence`]) and the mail notices
+//! ones in `ops`), the item uid
+//! blocks ([`PgUids`]), presence ([`CachePresence`]) and the mail notices
 //! ([`PubSubMailBus`]).
 
 mod bus;
@@ -16,4 +16,4 @@ mod uids;
 pub use bus::{PubSubGmBus, PubSubMailBus};
 pub use presence::CachePresence;
 pub use store::{PgStore, uid_db, uid_of};
-pub use uids::CacheUids;
+pub use uids::PgUids;

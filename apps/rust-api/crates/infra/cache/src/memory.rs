@@ -1,7 +1,7 @@
 //! In-process driver on moka (`CACHE_DRIVER=memory`): per-entry expiry, `incr` atomic per key.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -39,10 +39,14 @@ impl moka::Expiry<String, Entry> for PerEntry {
     }
 }
 
+/// Instances made by this process: each one is a life of its own ([`Cache::incarnation`]).
+static LIVES: AtomicU64 = AtomicU64::new(0);
+
 /// Concurrency-safe in-memory [`Cache`].
 pub struct MemoryCache {
     inner: Moka<String, Entry>,
     closed: AtomicBool,
+    life: u64,
 }
 
 impl MemoryCache {
@@ -55,6 +59,7 @@ impl MemoryCache {
         Self {
             inner,
             closed: AtomicBool::new(false),
+            life: LIVES.fetch_add(1, Ordering::Relaxed),
         }
     }
 
@@ -81,6 +86,21 @@ impl Cache for MemoryCache {
             .await
             .filter(|e| e.live(Instant::now()))
             .map(|e| e.value.as_ref().clone()))
+    }
+
+    async fn get_many(&self, keys: &[&str]) -> Result<Vec<Option<Vec<u8>>>> {
+        self.check()?;
+        let mut out = Vec::with_capacity(keys.len());
+        for k in keys {
+            out.push(self.get(k).await?);
+        }
+        Ok(out)
+    }
+
+    /// An instance never goes back in time: its id lasts as long as it does.
+    async fn incarnation(&self) -> Result<String> {
+        self.check()?;
+        Ok(format!("memory-{}-{}", std::process::id(), self.life))
     }
 
     async fn set(&self, key: &str, value: &[u8], ttl: Duration) -> Result<()> {

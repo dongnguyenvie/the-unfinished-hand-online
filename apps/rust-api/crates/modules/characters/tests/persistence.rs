@@ -8,21 +8,23 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use chrono::Utc;
 use rb_game_ticket::mmo::{
     CharacterSaveDto, CharacterSavePairDto, ItemDto, LedgerEntryDto, LedgerKind, MailClaimDto,
-    OwnerKind, PkKillDto, Place, QuestDto, QuestState, SaveReason, UID_BLOCK_KEY, online_key,
+    OwnerKind, PkKillDto, Place, QuestDto, QuestState, SaveReason, item_uid, online_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
 use rb_infra_events::MemoryOutbox;
-use rb_kernel_core::FixedClock;
+use rb_kernel_core::{AppError, FixedClock};
 use rb_kernel_db::Db;
 use rb_kernel_http::Guards;
-use rb_mod_characters::app::{CreateCharacter, SaveOutcome, UseCases};
-use rb_mod_characters::infra::{CachePresence, CacheUids, PgStore};
+use rb_mod_characters::app::{CreateCharacter, SaveOutcome, UidSource, UseCases};
+use rb_mod_characters::infra::{CachePresence, PgStore, PgUids};
 use rb_mod_characters_port::{CREATED, DELETED};
 use uuid::Uuid;
 
@@ -34,21 +36,43 @@ struct Rig {
     user: Uuid,
 }
 
+/// Uids of one block, whatever it is, counting from the given counter.
+struct OneBlock(u64, AtomicU64);
+
+#[async_trait]
+impl UidSource for OneBlock {
+    async fn take(&self, n: usize) -> Result<Vec<u64>, AppError> {
+        Ok((0..n)
+            .map(|_| item_uid(self.0, self.1.fetch_add(1, Ordering::Relaxed)).unwrap())
+            .collect())
+    }
+
+    async fn supply_rooms(&self) -> Result<(), AppError> {
+        Ok(())
+    }
+}
+
 impl Rig {
+    /// The use cases of a rig with another source of item uids.
+    fn cases_with(&self, uids: Arc<dyn UidSource>) -> UseCases {
+        UseCases::new(
+            Arc::new(PgStore),
+            uids,
+            Arc::new(CachePresence(self.cache.clone())),
+            self.outbox.clone(),
+            self.db.clone(),
+            Arc::new(FixedClock::new(Utc::now())),
+            Arc::new(Guards::new()),
+        )
+    }
+
     async fn new() -> Option<Self> {
         let db = rb_kernel_testkit::migrated_db().await?;
         let cache: Arc<dyn Cache> = Arc::new(MemoryCache::new(10_000));
-        // Production shares one Redis counter; each test's memory cache starts its own, so start
-        // it at a random block to keep uids apart across the tests and runs of one database.
-        let start = u64::from(Uuid::new_v4().as_u128() as u32 >> 9) + 1;
-        cache
-            .set(UID_BLOCK_KEY, start.to_string().as_bytes(), Duration::ZERO)
-            .await
-            .unwrap();
         let outbox = Arc::new(MemoryOutbox::new(None));
         let cases = UseCases::new(
             Arc::new(PgStore),
-            Arc::new(CacheUids::new(cache.clone())),
+            Arc::new(PgUids::new(db.clone(), cache.clone())),
             Arc::new(CachePresence(cache.clone())),
             outbox.clone(),
             db.clone(),
@@ -781,7 +805,7 @@ async fn items_follow_the_save_and_foreign_uids_are_refused() {
         user: Uuid::now_v7(),
         cases: UseCases::new(
             Arc::new(PgStore),
-            Arc::new(CacheUids::new(rig.cache.clone())),
+            Arc::new(PgUids::new(rig.db.clone(), rig.cache.clone())),
             Arc::new(CachePresence(rig.cache.clone())),
             rig.outbox.clone(),
             rig.db.clone(),
@@ -944,7 +968,7 @@ fn other(rig: &Rig) -> Rig {
         user: Uuid::now_v7(),
         cases: UseCases::new(
             Arc::new(PgStore),
-            Arc::new(CacheUids::new(rig.cache.clone())),
+            Arc::new(PgUids::new(rig.db.clone(), rig.cache.clone())),
             Arc::new(CachePresence(rig.cache.clone())),
             rig.outbox.clone(),
             rig.db.clone(),
@@ -1536,7 +1560,7 @@ async fn saves_enter_the_level_race_and_the_mastery_board() {
 /// moves the items and the ledger, and `item_uid_u64` reads the stored value.
 #[tokio::test]
 async fn item_uids_at_the_bigint_boundary_round_trip() {
-    use rb_game_ticket::mmo::{UID_BLOCK_MAX, item_uid};
+    use rb_game_ticket::mmo::UID_BLOCK_MAX;
     for block in [1u64 << 23, UID_BLOCK_MAX] {
         let Some(rig) = Rig::new().await else { return };
         let want = [item_uid(block, 1).unwrap(), item_uid(block, 2).unwrap()];
@@ -1549,14 +1573,11 @@ async fn item_uids_at_the_bigint_boundary_round_trip() {
             );
             rb_kernel_testkit::exec(&rig.db, &sql, &[]).await;
         }
-        rig.cache
-            .set(
-                UID_BLOCK_KEY,
-                (block - 1).to_string().as_bytes(),
-                Duration::ZERO,
-            )
-            .await
-            .unwrap();
+        // The kit's uids come from this block, wherever the database's high-water mark is.
+        let rig = Rig {
+            cases: rig.cases_with(Arc::new(OneBlock(block, AtomicU64::new(1)))),
+            ..rig
+        };
         let id = rig.warden().await;
         let (items, _) = rig.cases.lease_view(rig.user, id).await;
         let mut got: Vec<u64> = items.iter().map(|i| i.uid).collect();

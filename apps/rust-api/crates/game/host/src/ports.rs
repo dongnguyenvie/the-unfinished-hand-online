@@ -189,7 +189,7 @@ pub trait Presence: Send + Sync {
     }
 }
 
-/// `incr mmo:uidblock` (§8.6): one item-uid block per zone room.
+/// One item uid block per zone room (§8.6). A block is given to one caller only, ever.
 #[async_trait::async_trait]
 pub trait UidBlocks: Send + Sync {
     async fn take(&self) -> Result<u64, PortError>;

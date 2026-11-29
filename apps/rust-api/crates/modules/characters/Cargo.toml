@@ -39,5 +39,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 rb_kernel_testkit = { path = "../../kernel/testkit" }
-rb_infra_cache = { path = "../../infra/cache", features = ["memory"] }
+rb_infra_cache = { path = "../../infra/cache", features = ["memory", "redis"] }
 rb_infra_pubsub = { path = "../../infra/pubsub", features = ["memory"] }
+redis.workspace = true

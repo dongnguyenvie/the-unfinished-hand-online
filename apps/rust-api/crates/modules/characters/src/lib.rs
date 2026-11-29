@@ -75,7 +75,7 @@ fn job_result(out: Result<SaveOutcome, rb_kernel_core::AppError>) -> Result<(), 
 pub fn use_cases(deps: &Deps) -> UseCases {
     UseCases::new(
         Arc::new(infra::PgStore),
-        Arc::new(infra::CacheUids::new(deps.cache.clone())),
+        Arc::new(infra::PgUids::new(deps.db.clone(), deps.cache.clone())),
         Arc::new(infra::CachePresence(deps.cache.clone())),
         deps.events.clone(),
         deps.db.clone(),
@@ -329,7 +329,7 @@ mod tests {
         let cache: Arc<dyn rb_infra_cache::Cache> = Arc::new(MemoryCache::new(10));
         let cases = UseCases::new(
             Arc::new(infra::PgStore),
-            Arc::new(infra::CacheUids::new(cache.clone())),
+            Arc::new(infra::PgUids::new(db.clone(), cache.clone())),
             Arc::new(infra::CachePresence(cache)),
             Arc::new(MemoryOutbox::new(None)),
             db,

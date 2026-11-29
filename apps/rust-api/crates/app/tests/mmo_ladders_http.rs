@@ -5,8 +5,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::time::Duration;
-
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, header};
@@ -38,14 +36,6 @@ async fn app() -> Option<App> {
     let routers = mods.iter().map(|m| m.router()).collect();
     let (router, _) = rb_kernel_http::build(&settings, routers, &Readiness::new(vec![]));
     std::mem::forget(mods);
-    // The memory cache hands out item uid blocks from 1 in every process, and the database
-    // outlives the run: start from a block of this run's own, below 2^23 so the uid fits a bigint.
-    let block = (ids::new().as_u128() % 8_000_000) + 1_000;
-    rt.deps
-        .cache
-        .set("mmo:uidblock", block.to_string().as_bytes(), Duration::ZERO)
-        .await
-        .unwrap();
     Some(App { router, rt })
 }
 
