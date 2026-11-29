@@ -2,7 +2,7 @@
 
 Left click targets a player and shows the hint, right click opens the menu, a right drag does not, the target frame button and a long press open it, and a click on a duel opponent attacks.
 
-Run 2026-11-29T16:44:51.550Z, 13 s, by `pnpm e2e player-menu` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-29T16:46:08.386Z, 19 s, by `pnpm e2e player-menu` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
@@ -12,7 +12,7 @@ Run 2026-11-29T16:44:51.550Z, 13 s, by `pnpm e2e player-menu` ([docs/debug-kit.m
 | 4 | A right drag over B turns the camera and opens nothing | ok | orbit only |
 | 5 | The target frame button opens the menu | ok | menu open from the frame ([03](03-aria-target-frame-button.jpg)) |
 | 6 | A finger: a tap targets only, a long press opens the menu | ok | tap targets, long press opens ([04](04-aria-long-press.jpg)) |
-| 7 | In a duel the left click on the opponent attacks, without a menu | ok | B 2808 → 2696 by left clicks ([05](05-aria-duel-click.jpg)) |
+| 7 | In a duel the left click on the opponent attacks, without a menu | ok | B 1454 → 1409 by left clicks ([05](05-aria-duel-click.jpg)) |
 
 ## Screenshots
 
@@ -27,5 +27,5 @@ Run 2026-11-29T16:44:51.550Z, 13 s, by `pnpm e2e player-menu` ([docs/debug-kit.m
 ![05-aria-duel-click.jpg](05-aria-duel-click.jpg)
 
 
-Ports: web 55939, api 55936, game 55937.
+Ports: web 56426, api 56423, game 56424.
 
