@@ -4,14 +4,14 @@
 // track, off until the reader picks it (the *CC* button). Nothing loads before the reader presses play
 // (`preload="none"`, a poster) and it never plays by itself.
 import { esc, prose } from './html.ts';
-import type { Ctx } from './layout.ts';
+import { type Ctx, siteFile } from './layout.ts';
 
-/** The files in public/site, as the cut writes them (scripts/e2e/lib/intro-cut.mjs). */
+/** The files' names in public/site (served through `siteFile`), as the cut writes them (scripts/e2e/lib/intro-cut.mjs). */
 export const INTRO_VIDEO = {
-  webm: '/site/intro-vi.webm',
-  mp4: '/site/intro-vi.mp4',
-  poster: '/site/intro-poster.webp',
-  captionsEn: '/site/intro.en.vtt',
+  webm: 'intro-vi.webm',
+  mp4: 'intro-vi.mp4',
+  poster: 'intro-poster.webp',
+  captionsEn: 'intro.en.vtt',
   width: 1280,
   height: 720,
 } as const;
@@ -22,16 +22,16 @@ export function introVideo(c: Ctx, id: string, cls = ''): string {
   // Never `default`: the Vietnamese captions are in the picture. English pages get the English translation, off.
   const track =
     c.lang === 'en'
-      ? `<track kind="captions" srclang="en" label="${esc(v.track)}" src="${INTRO_VIDEO.captionsEn}">`
+      ? `<track kind="captions" srclang="en" label="${esc(v.track)}" src="${siteFile(c, INTRO_VIDEO.captionsEn)}">`
       : '';
   return `<section class="intro-video${cls ? ` ${cls}` : ''}" id="${id}" aria-labelledby="${id}-title">
   <h2 id="${id}-title">${esc(v.title)}</h2>
   <figure class="video-frame">
-    <video controls preload="none" playsinline poster="${INTRO_VIDEO.poster}" width="${INTRO_VIDEO.width}" height="${INTRO_VIDEO.height}" aria-label="${esc(v.label)}" aria-describedby="${id}-caption">
-      <source src="${INTRO_VIDEO.webm}" type='video/webm; codecs="vp9, opus"'>
-      <source src="${INTRO_VIDEO.mp4}" type="video/mp4">
+    <video controls preload="none" playsinline poster="${siteFile(c, INTRO_VIDEO.poster)}" width="${INTRO_VIDEO.width}" height="${INTRO_VIDEO.height}" aria-label="${esc(v.label)}" aria-describedby="${id}-caption">
+      <source src="${siteFile(c, INTRO_VIDEO.webm)}" type='video/webm; codecs="vp9, opus"'>
+      <source src="${siteFile(c, INTRO_VIDEO.mp4)}" type="video/mp4">
       ${track}
-      <a href="${INTRO_VIDEO.mp4}">${esc(v.download)}</a>
+      <a href="${siteFile(c, INTRO_VIDEO.mp4)}">${esc(v.download)}</a>
     </video>
     <figcaption id="${id}-caption">${prose(v.caption)}</figcaption>
   </figure>
