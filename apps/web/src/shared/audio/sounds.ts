@@ -1,14 +1,20 @@
 // Sounds of our own, added to the vendored table (docs/audio.md, "How to add a sound"). A sound is written with the
-// kit's `tone`, `noise`, `bell` and `piano`; it runs once, when the event happens. The classes' are in
-// class-voices.ts, the companions' in pet-sounds.ts.
+// kit's `tone`, `noise`, `bell` and `piano`; it runs once, when the event happens. The bigger groups have files of their
+// own: class-voices.ts, pet-sounds.ts, creature-sounds.ts, story-sounds.ts and social-sounds.ts.
 import { CLASS_SKILLS, CLASS_SOUNDS } from './class-voices';
+import { CREATURE_SOUNDS } from './creature-sounds';
 import { PET_SOUNDS } from './pet-sounds';
+import { SOCIAL_SOUNDS } from './social-sounds';
+import { STORY_SOUNDS } from './story-sounds';
 import type { Kit, SoundFn } from './vendor/audio';
 
 /** New events. A name here replaces the vendored sound of the same name. */
 export const GAME_SOUNDS: Record<string, SoundFn<never>> = {
   ...CLASS_SOUNDS,
   ...PET_SOUNDS,
+  ...CREATURE_SOUNDS,
+  ...STORY_SOUNDS,
+  ...SOCIAL_SOUNDS,
   // Meditation: a bowl struck as the hero sits, one quiet ring a breath, two notes on getting up.
   'meditate:start'(k) {
     k.noise({ filter: 'lowpass', freq: 900, to: 260, attack: 0.5, decay: 1.1, gain: 0.035 });

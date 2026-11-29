@@ -1,6 +1,6 @@
 // The music and ambience of each of our places (docs/audio.md): the reference's six lands, ours beside them, calmer
-// towns and a darker, minor variant underground. Every scape is built once, so asking again allocates nothing and a
-// change of place is a change of object.
+// towns, a darker, minor variant underground and a driven one while a boss is fought. Every scape is built once, so
+// asking again allocates nothing and a change of place is a change of object.
 import { BIOME_SOUND, type Scape } from './vendor/audio';
 
 /** The pencil world's biomes (`renderer-three/src/pencil/vendor/world/biomes.js`). */
@@ -33,11 +33,28 @@ const deep = (over: Partial<Scape>): Scape => ({
 const INSIDE: Readonly<Record<string, Scape>> = {
   dg: deep({}),
   rd: deep({ shift: -5, violin: 1.3, rumble: 0.7, drips: 0.5 }),
-  rf: deep({ shift: -6, violin: 1.4, space: 0.7, density: 1.25, rumble: 0.8, drips: 0, wind: 0.6 }),
+  rf: deep({ shift: -6, violin: 1.4, space: 0.7, density: 1.25, rumble: 0.8, drips: 0, wind: 0.6, drums: 0.5 }),
   lr: deep({ shift: -4, violin: 1.4, rumble: 0.75, drips: 0.4 }),
   ev: deep({ shift: -2, violin: 1.2, drips: 0.3 }),
   jail: deep({ shift: -3, violin: 0.3, space: 2, density: 0.6, gain: 0.7 }),
 };
+
+/** A boss fought indoors, and one under the open sky (world, zone and story bosses). */
+const BOSS = deep({ mood: 'battle', violin: 1.5, space: 0.3, density: 1.1, drips: 0, rumble: 0.5, drums: 1 });
+const WORLD_BOSS = deep({
+  mood: 'battle',
+  shift: -2,
+  violin: 1.8,
+  space: 0.25,
+  density: 1.25,
+  drips: 0,
+  rumble: 0.7,
+  wind: 0.9,
+  drums: 1.3,
+});
+
+/** The theme while a boss is fought in a zone of `prefix`. */
+export const bossScape = (prefix: string): Scape => (prefix === 'ow' ? WORLD_BOSS : BOSS);
 
 /** The title: soft piano and violin, hardly any weather. */
 export const TITLE_SCAPE: Scape = {
@@ -83,6 +100,8 @@ export function scapeFor(prefix: string, biome: string, town: boolean): Scape {
 export function scapeName(scape: Scape | null): string {
   if (!scape) return '';
   if (scape === TITLE_SCAPE) return 'title';
+  if (scape === BOSS) return 'boss';
+  if (scape === WORLD_BOSS) return 'boss:world';
   for (const [prefix, s] of Object.entries(INSIDE)) if (s === scape) return prefix;
   for (const [id, s] of Object.entries(TOWNS)) if (s === scape) return `town:${id}`;
   for (const [id, s] of Object.entries(LANDS)) if (s === scape) return id;

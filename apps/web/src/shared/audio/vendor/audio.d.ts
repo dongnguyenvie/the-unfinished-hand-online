@@ -14,8 +14,10 @@ export interface Scape {
   density?: number;
   /** Music level, 1 when absent. */
   gain?: number;
-  /** A mood that overrides the hour. */
-  mood?: 'deep';
+  /** A mood that overrides the hour. `battle` starts at once. */
+  mood?: 'deep' | 'battle';
+  /** A drum pulse, 0 when absent. */
+  drums?: number;
   /** Water drops underground, 0 when absent. */
   drips?: number;
   /** A low rumble, 0 when absent. */

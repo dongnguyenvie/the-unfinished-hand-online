@@ -1,49 +1,19 @@
 // Sound (docs/audio.md), asserted through `__debug.audio()`: locked until the first click, title music, the sounds of
 // walking, sheets, a fight, tonics, level up, night and day, death and travel, the dungeon's scape, the settings
 // (kept across a reload, mute, hidden tab), the Vietnamese labels, the six classes' skills, blows, channels and
-// resource, and the Tamer's companion. A headless run cannot listen: it checks that a
-// sound started voices (`heard`) and that the mix carries a signal (`peak`).
+// resource, the Tamer's companion, then the monsters, bosses, story, PK and market sounds (lib/audio-wave2.mjs). A
+// headless run cannot listen: it checks that a sound started voices (`heard`) and that the mix carries a signal
+// (`peak`).
+import { wave2 } from '../lib/audio-wave2.mjs';
+import { audio, clear, counts, hear, level, spawn } from '../lib/audio.mjs';
 import { untilTrue } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
-
-const audio = (p, reset = false) => p.dbg((d, r) => d.audio(r), reset);
-const clear = (p) => audio(p, true);
-
-/** Waits until every sound of `names` has started a voice since the last `clear`. */
-const hear = (p, names, timeoutMs = 20_000) =>
-  untilTrue(
-    `the sounds ${names.join(', ')}`,
-    async () => {
-      const { heard } = await audio(p);
-      return names.every((n) => heard[n] > 0) ? heard : null;
-    },
-    { timeoutMs, everyMs: 250 },
-  );
-
-const counts = (heard, names) => names.map((n) => `${n}×${heard[n]}`).join(', ');
-
-/** The loudest sample of the mix over the next `ms`. */
-async function level(p, ms) {
-  await clear(p);
-  await sleep(ms);
-  return (await audio(p)).peak;
-}
 
 const settingsPanel = (p) => p.page.locator('.scrim [data-testid=audio-mute]');
 
 async function openSettings(p) {
   await p.openPanel('settings');
   await settingsPanel(p).waitFor({ timeout: 8000 });
-}
-
-/** A monster beside the hero; resolves with its probe row. */
-async function spawn(c, p, fields) {
-  const before = new Set((await p.probe()).mobs.map((m) => m.slot));
-  await c.debug.op(p.id, 'spawn', fields);
-  return untilTrue(
-    'the spawned monster in view',
-    async () => (await p.probe()).mobs.find((m) => m.kind === 'monster' && !before.has(m.slot)) ?? null,
-  );
 }
 
 /** Casts bar slot `slot` at `mob` until every sound of `names` was heard. */
@@ -203,7 +173,14 @@ export default {
     });
 
     await c.step('Low health beats, death and respawn sound', async ({ shot }) => {
-      await c.debug.ops(a.id, [{ op: 'god', on: false }, { op: 'reset' }, { op: 'heal' }]);
+      // Away from the level 60 sproutling the warden left standing: it would fell a level 1 hero in one blow, with no
+      // moment of low health.
+      await c.debug.ops(a.id, [
+        { op: 'teleport', x: 130, z: 60 },
+        { op: 'god', on: false },
+        { op: 'reset' },
+        { op: 'heal' },
+      ]);
       await a.waitFor('s.hud.level === 1', 15_000);
       await sleep(1000);
       await clear(a);
@@ -312,10 +289,11 @@ export default {
       const { heard } = await audio(ember);
       c.assert(!heard.swing, `a caster swung: ${JSON.stringify(heard)}`);
       await shot(ember, 'bolt');
+      // The bolt lands with its element's own sound.
+      const hit = await hear(ember, ['bolt:hit']);
       await ember.close();
-      return counts(heard, ['skill']);
+      return counts({ ...heard, ...hit }, ['skill', 'bolt:hit']);
     });
-
     await c.step('Emberwright: its blow, mana run dry, then full again', async () => {
       const { p, mob } = await classHero(c, a, 'Wright', 'emberwright');
       const first = await castUntil(c, p, mob, 0, ['skill:spark', 'hit:emberwright']);
@@ -386,5 +364,7 @@ export default {
       await p.close();
       return counts({ ...fought, ...heard }, [...names, 'pet:command']);
     });
+
+    await wave2(c);
   },
 };

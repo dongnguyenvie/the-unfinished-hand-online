@@ -479,9 +479,13 @@ pub(crate) fn spawn(
         generation: ms.generation[slot],
     };
     w.events.push(
-        ZoneEvent::new(ZoneEventKind::MonsterSpawned, r.slot, NONE)
-            .at(x, z)
-            .value(u32::from(def_id.0)),
+        ZoneEvent::new(
+            ZoneEventKind::MonsterSpawned,
+            r.slot,
+            rank_index(rank) as u16,
+        )
+        .at(x, z)
+        .value(u32::from(def_id.0)),
     );
     Some(r)
 }

@@ -1,5 +1,24 @@
 # Decisions
 
+## Sound: creatures, bosses, story and PvP; two event fixes
+
+[audio.md](audio.md) has the table of events and sounds.
+
+- **A boss's fight is judged by the client** from the events and figures it already has (a boss within 30 m that
+  notices, strikes, is struck or telegraphs): no new wire field. Its theme is a `battle` mood and a drum pulse added to
+  the vendored music, and it starts at once instead of at the next bar line.
+- **A mail's event is kept for the next tick,** as a debug op's already was (below), and the two now share one mark in
+  `ZoneWorld`. The node delivers a mail between two ticks and `tick` started by clearing the event buffer, so the "mail
+  arrived" event never reached a client. This changes production builds.
+- **`MonsterSpawned` now carries the rank** in `other`, as its docs and the wire encoder already said; the sim sent
+  "none", so the boss spawn sound never played. No layout change.
+- **A `play_cue` sound is chosen by cue id on the client** (`CUE_SOUNDS`): the generated contract does not carry a
+  cue's kind.
+- **More voices:** the interface bus holds 16 instead of 8 (market, mail, trade and dialogue share it with clicks), the
+  long-reverb `chime` bus 32 instead of 16. The e2e run caught both: a sale silenced the mail claim after it, and quest
+  and cutscene chimes silenced a level up fanfare.
+- **Left:** direct trade has sounds but no client UI to start one.
+
 ## Arena shooter removed: the MMO is the only game, at `/play/`
 
 The boilerplate's demo, a top-down arena shooter, is gone, so only the MMO (The Unfinished Hand) remains.
@@ -123,8 +142,8 @@ All of it is CSS in `features/mmo/mmo.css`; the vendored sheets stay as they are
 - **Resource "not enough" is judged by the client** with the skill's base cost; the server sends no refusal event.
 - **Debug ops keep their events** (`debug-tools` only). The room applies an op between ticks, and the next tick cleared
   the event buffer before anything was published, so `addXp` levelled a hero without a `LevelUp` (the same for a
-  spawn's or a quest's events). `ZoneWorld::debug_apply` now marks where they start and the tick keeps them. Production
-  builds are unchanged.
+  spawn's or a quest's events). `ZoneWorld::debug_apply` now marks where they start and the tick keeps them. (A mail's
+  delivery uses the same mark since the entry above.)
 
 ## Sound: the reference's synth, vendored into the web app
 
@@ -142,7 +161,7 @@ All of it is CSS in `features/mmo/mmo.css`; the vendored sheets stay as they are
   hero's own fight; the focus is the distance, the camera's yaw is the pan.
 - **The one Audio volume setting is replaced** by mute and five levels; a stored value becomes Master.
 - **Only `?mmo` has sound.** The arena and the `?world` demo stay silent.
-- **Left for later:** bosses, quest steps, PK, the market, cutscenes and `play_cue` sounds (classes and pets: wave 2).
+- **Left for later:** bosses, quest steps, PK, the market, cutscenes and `play_cue` sounds (all added in wave 2).
 
 ## Capacity ramp: zone rooms per shard is a setting; late inputs were the clients', fixed
 
