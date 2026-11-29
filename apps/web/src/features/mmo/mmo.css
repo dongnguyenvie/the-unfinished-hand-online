@@ -1198,6 +1198,14 @@ body.cutscene #floaters {
   overflow-y: auto;
 }
 
+/* The vendored title grows to 96px in a card as wide as its text. This card is 440px, so its longest word
+   ("Unfinished") was clipped. Narrow and short windows keep the vendored sizes (ui.css), which fit. */
+@media (min-width: 521px) and (min-height: 431px) {
+  .title-card.mmo-auth h1 {
+    font-size: 60px;
+  }
+}
+
 .mmo-auth-tabs {
   display: flex;
   justify-content: center;
