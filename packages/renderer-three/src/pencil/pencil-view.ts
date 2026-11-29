@@ -442,7 +442,7 @@ export class PencilView {
     const f = this.frame;
     const cam = this.camera;
     const world = this.world;
-    for (const b of this.batches.values()) b.count = 0;
+    this.batches.forEach(resetBatch);
     this.gear.begin();
     const ents = scene.entities;
     const time = scene.time;
@@ -454,7 +454,9 @@ export class PencilView {
     const N = WORLD.CHUNK;
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i] as PencilEntity;
-      const dist = Math.hypot(e.x - p.x, e.z - p.z);
+      const ex = e.x - p.x;
+      const ez = e.z - p.z;
+      const dist = Math.sqrt(ex * ex + ez * ez);
       if (dist > DRAW_RANGE || e.grow <= 0.01) continue;
       const occ = world.chunk(Math.floor(e.x / N), Math.floor(e.z / N)).height[
         ((Math.floor(e.z) & (N - 1)) * N + (Math.floor(e.x) & (N - 1))) * 4 + 1
@@ -551,7 +553,10 @@ export class PencilView {
       rv[1] = 1 - hs.y * 2;
       rv[2] = 0.3;
       const cp = cam.pos as V3;
-      rv[3] = Math.hypot(cp[0] - p.x, cp[1] - p.y - 0.8, cp[2] - p.z);
+      const rx = cp[0] - p.x;
+      const ry = cp[1] - p.y - 0.8;
+      const rz = cp[2] - p.z;
+      rv[3] = Math.sqrt(rx * rx + ry * ry + rz * rz);
     } else rv[2] = 0;
 
     f.time = time;
@@ -598,7 +603,9 @@ export class PencilView {
     l.z = z;
     l.r = r;
     l.k = k;
-    l.d = Math.hypot(x - this.px, z - this.pz);
+    const dx = x - this.px;
+    const dz = z - this.pz;
+    l.d = Math.sqrt(dx * dx + dz * dz);
   }
 
   private collectLights(scene: PencilScene): void {
@@ -610,10 +617,18 @@ export class PencilView {
     this.pz = p.z;
     this.lightN = 0;
     this.world.forEachProp(p.x, p.z, LIGHT_RANGE, this.addPropLight);
+    const ents = scene.entities;
     if (night > 0.05) {
-      for (const e of scene.entities) if (e.glow && !e.dead) this.pushLight(e.x, e.y + 1, e.z, 4.5, night * 0.7);
+      for (let i = 0; i < ents.length; i++) {
+        const e = ents[i] as PencilEntity;
+        if (e.glow && !e.dead) this.pushLight(e.x, e.y + 1, e.z, 4.5, night * 0.7);
+      }
     }
-    for (const l of this.fx.lights) this.pushLight(l.x, l.y, l.z, l.r, (l.life / l.max) * (0.25 + 0.75 * night));
+    const fl = this.fx.lights;
+    for (let i = 0; i < fl.length; i++) {
+      const l = fl[i] as (typeof fl)[number];
+      this.pushLight(l.x, l.y, l.z, l.r, (l.life / l.max) * (0.25 + 0.75 * night));
+    }
     // Insertion sort by distance: a few dozen lights at most.
     const L = this.lights;
     for (let i = 1; i < this.lightN; i++) {
@@ -666,17 +681,23 @@ export class PencilView {
     pl[0] = p.x;
     pl[1] = p.z;
     pl[2] = p.yaw;
-    if (Math.hypot(p.x - this.sitesAt[0], p.z - this.sitesAt[1]) > SITE_REFRESH) {
+    const sx = p.x - this.sitesAt[0];
+    const sz = p.z - this.sitesAt[1];
+    // Index loops and no Math.hypot (V8's builtin allocates its argument list): this runs every frame.
+    if (sx * sx + sz * sz > SITE_REFRESH * SITE_REFRESH) {
       this.sitesAt[0] = p.x;
       this.sitesAt[1] = p.z;
       this.sites.length = 0;
       for (const s of this.world.sites.inRange(p.x, p.z, 110) as Site[])
         if (this.sites.length < MAX_SITES) this.sites.push(s);
     }
-    for (const s of this.sites) {
+    for (let i = 0; i < this.sites.length; i++) {
+      const s = this.sites[i] as Site;
       mm.add(s.x, s.z, s.kind === 'dungeon' ? 4 : 2, s.kind === 'town' || s.kind === 'dungeon' ? 4 : 3.2);
     }
-    for (const e of scene.entities) {
+    const ents = scene.entities;
+    for (let i = 0; i < ents.length; i++) {
+      const e = ents[i] as PencilEntity;
       if (e.kind === 'npc') mm.add(e.x, e.z, 1, 2.6);
       else if (e.kind === 'monster' && !e.dead)
         mm.add(e.x, e.z, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
@@ -685,5 +706,8 @@ export class PencilView {
   }
 }
 
+const resetBatch = (b: Batch): void => {
+  b.count = 0;
+};
 const MARK_FOE: [number, number, number] = [0.84, 0.28, 0.2];
 const MARK_FRIEND: [number, number, number] = [0.33, 0.42, 0.61];

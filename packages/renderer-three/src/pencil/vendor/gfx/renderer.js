@@ -3,6 +3,9 @@ import { RENDER } from '../config.js';
 import { clamp } from '../core/math.js';
 
 const PAPER_TURN = 0.3;
+const copy = (c) => ({ right: [...c.right], up: [...c.up], fwd: [...c.fwd] });
+const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+const turn = (u, v) => Math.acos(Math.min(1, Math.max(-1, dot(u, v))));
 
 /**
  * brushwild-online: the Graphics setting (Settings, docs/performance.md "Pencil renderer"). `scale` is the internal
@@ -241,11 +244,9 @@ export class Renderer {
 
   holdPaper(cam, dt) {
     const P = this.paper;
-    const copy = (c) => ({ right: [...c.right], up: [...c.up], fwd: [...c.fwd] });
-    // brushwild-online: `last` is copied into, not made each frame.
+    // brushwild-online: `last` is copied into, not made each frame; `copy`, `dot` and `turn` are module functions
+    // (three closures a frame before).
     if (!P.a) { P.a = copy(cam); P.last = [cam.fwd[0], cam.fwd[1], cam.fwd[2]]; return; }
-    const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-    const turn = (u, v) => Math.acos(Math.min(1, Math.max(-1, dot(u, v))));
     const speed = turn(cam.fwd, P.last) / Math.max(dt, 1e-4);
     P.last[0] = cam.fwd[0]; P.last[1] = cam.fwd[1]; P.last[2] = cam.fwd[2];
     P.still = speed < 0.03 ? P.still + dt : 0;

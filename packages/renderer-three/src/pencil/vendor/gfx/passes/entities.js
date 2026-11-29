@@ -169,6 +169,10 @@ export class EntityPass {
     this.vao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
     this.capacity = 0;
+    // brushwild-online: the batches are drawn by Map.forEach with this bound method (a for-of over the Map made an
+    // iterator and an [id, batch] pair per batch each frame).
+    this.cur = { target: null, frame: null, applyFrame: null };
+    this.drawBatch = this.drawBatch.bind(this);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     for (let i = 0; i < 6; i++) {
@@ -193,6 +197,25 @@ export class EntityPass {
     return p;
   }
 
+  drawBatch(batch, id) {
+    if (!batch.count) return;
+    const gl = this.gl;
+    const { target, frame, applyFrame } = this.cur;
+    const p = this.program(id).use();
+    applyFrame(p);
+    p.set('uTime', frame.timeTwos);
+    p.set('uViewProj', frame.camera.viewProj).set('uBound', p.bound);
+    p.set('uFar', frame.far).set('uPixel', 2 * frame.camera.tan[1] / target.height);
+    p.def.bind?.(p, gl);
+    const bytes = batch.count * INSTANCE_FLOATS * 4;
+    if (bytes > this.capacity) {
+      this.capacity = bytes * 2;
+      gl.bufferData(gl.ARRAY_BUFFER, this.capacity, gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data, 0, batch.count * INSTANCE_FLOATS);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, batch.count);
+  }
+
   render(target, frame, batches, applyFrame) {
     const gl = this.gl;
     target.bind();
@@ -206,22 +229,12 @@ export class EntityPass {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    for (const [id, batch] of batches) {
-      if (!batch.count) continue;
-      const p = this.program(id).use();
-      applyFrame(p);
-      p.set('uTime', frame.timeTwos);
-      p.set('uViewProj', frame.camera.viewProj).set('uBound', p.bound);
-      p.set('uFar', frame.far).set('uPixel', 2 * frame.camera.tan[1] / target.height);
-      p.def.bind?.(p, gl);
-      const bytes = batch.count * INSTANCE_FLOATS * 4;
-      if (bytes > this.capacity) {
-        this.capacity = bytes * 2;
-        gl.bufferData(gl.ARRAY_BUFFER, this.capacity, gl.DYNAMIC_DRAW);
-      }
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data, 0, batch.count * INSTANCE_FLOATS);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, batch.count);
-    }
+    const cur = this.cur;
+    cur.target = target;
+    cur.frame = frame;
+    cur.applyFrame = applyFrame;
+    batches.forEach(this.drawBatch);
+    cur.target = cur.frame = cur.applyFrame = null;
     // brushwild-online: worn and dropped items, rasterized into the same target (../../../gear/pass.ts).
     frame.passTimer?.end();
     frame.passTimer?.begin(3);

@@ -57,11 +57,12 @@ export class Camera {
       this.shake = Math.max(0, this.shake - dt * 2.5);
     }
     const fx = ax - pos[0], fy = ay - pos[1], fz = az - pos[2];
-    let l = Math.hypot(fx, fy, fz) || 1;
+    // brushwild-online: sqrt, not Math.hypot (V8's builtin allocates its argument list).
+    let l = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1;
     f[0] = fx / l; f[1] = fy / l; f[2] = fz / l;
     // right = norm(cross(fwd, [0, 1, 0])), up = cross(right, fwd)
     const rx = -f[2], ry = 0, rz = f[0];
-    l = Math.hypot(rx, ry, rz) || 1;
+    l = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1;
     R[0] = rx / l; R[1] = ry / l; R[2] = rz / l;
     U[0] = R[1] * f[2] - R[2] * f[1]; U[1] = R[2] * f[0] - R[0] * f[2]; U[2] = R[0] * f[1] - R[1] * f[0];
     const ty = Math.tan(this.fov / 2);
