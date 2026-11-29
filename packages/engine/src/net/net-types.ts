@@ -81,9 +81,10 @@ export function emptyZoneStats(): ZoneStats {
  * `stall`: the network goes silent both ways for `ms` and then comes back, as TCP does: nothing is lost, what was
  * held arrives late and in order (a close the server sent meanwhile too). Past the server's 10 s idle timeout the
  * session is closed. `drop`: the browser sees the socket die now (code 1006, a wifi switch); the server finds out
- * only by its own timeout. `offline`: `drop`, and every socket opened in the next `ms` fails.
+ * only by its own timeout. `offline`: `drop`, and every socket opened in the next `ms` fails. `refuse`: the same on the
+ * socket alone, while `fetch` still works (the API answers, the game server does not: a restart, a blocked port).
  */
-export type NetFaultOp = 'stall' | 'drop' | 'offline';
+export type NetFaultOp = 'stall' | 'drop' | 'offline' | 'refuse';
 
 /** Posted to the page (worker → main, or directly in tier D) on state changes and at 4 Hz. */
 export interface NetInfo {

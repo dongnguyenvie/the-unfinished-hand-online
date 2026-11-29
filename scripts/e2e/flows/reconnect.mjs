@@ -1,7 +1,10 @@
 // The network goes and comes back (docs/specs/mmo.md §9.5): a short dip, a wifi switch, a long outage past the
-// session timeout and the ticket's life, and a sleeping tab. After each, the hero must see the other player and the
-// monsters again by themselves, without leaving the zone. The faults are the debug kit's `__debug.net` (the socket is
-// held silent, closed, or every socket and fetch fails) and Chrome's own page freeze.
+// session timeout and the ticket's life, a sleeping tab, and a hidden tab whose game server refuses the first new
+// socket. After each, the hero must see the other player, the monsters and every NPC again by themselves, without
+// leaving the zone; while it tries a badge says so. When the tries run out a modal covers the stale world, and its
+// Reconnect button brings the world back. The faults are the debug kit's `__debug.net` (the socket is held silent,
+// closed, or every socket and fetch fails, or only the sockets), `__debug.hide` and Chrome's own page freeze. Hero A
+// plays in Vietnamese, so the badge and the modal are shot in the language the game ships.
 import { seeOther, untilTrue } from '../lib/page.mjs';
 
 /** Seconds the world may take to come back after the network does. */
@@ -16,20 +19,50 @@ async function seen(p, other) {
     monsters: mobs.filter((m) => m.kind === 'monster').length,
     netState: pr.netState,
     netClose: pr.netClose,
+    npcs: (pr.npcs ?? []).length,
+    ownId: pr.ownId ?? 0,
+    dead: pr.dead ?? false,
+    link: pr.link?.kind ?? '',
     reconnects: pr.reconnects ?? 0,
     tick: pr.tick,
   };
 }
 
-/** Waits until `p` sees `other` and at least one monster again, with the socket running; the seconds it took. */
-async function back(c, p, other, { from = Date.now(), within = BACK_WITHIN_S } = {}) {
+/** The badge (`.mmo-reconnect`) and the modal (`.mmo-lost`) on `p`'s page, and what has the focus. */
+const linkUi = (p) =>
+  p.page.evaluate(() => {
+    const doc = globalThis.document;
+    const modal = doc.querySelector('.mmo-lost');
+    const hit = doc.elementFromPoint(globalThis.innerWidth / 2, globalThis.innerHeight / 2);
+    return {
+      badge: doc.querySelector('.mmo-reconnect')?.textContent ?? null,
+      modal: modal ? (modal.querySelector('h2')?.textContent ?? '') : null,
+      covered: !!modal && !!hit && modal.contains(hit),
+      focusInModal: !!modal && modal.contains(doc.activeElement),
+    };
+  });
+
+/**
+ * Waits until `p` sees `other`, at least one monster and `npcs` NPCs again (the NPCs it saw before the fault: the
+ * rebuilt world is complete), with the socket running, its own hero in the frame and the badge gone; the seconds it
+ * took.
+ */
+async function back(c, p, other, { from = Date.now(), within = BACK_WITHIN_S, npcs = 0 } = {}) {
   let last = null;
   try {
     await untilTrue(
       `${p.name} to see ${other} and the monsters again`,
       async () => {
         last = await seen(p, other);
-        return last.players > 0 && last.monsters > 0 && last.netState === 3;
+        return (
+          last.players > 0 &&
+          last.monsters > 0 &&
+          last.npcs >= npcs &&
+          last.ownId > 0 &&
+          !last.dead &&
+          last.link === 'up' &&
+          last.netState === 3
+        );
       },
       { timeoutMs: within * 1000, everyMs: 250 },
     );
@@ -52,7 +85,7 @@ export default {
     };
 
     await c.step('Two heroes in hearthmere see each other; monsters stand by A', async ({ shot }) => {
-      [a, b] = await Promise.all([c.newPlayer({ name: 'Ada' }), c.newPlayer({ name: 'Bex' })]);
+      [a, b] = await Promise.all([c.newPlayer({ name: 'Ada', locale: 'vi' }), c.newPlayer({ name: 'Bex' })]);
       other = b.character.name;
       await seeOther(a, other);
       await seeOther(b, a.character.name);
@@ -63,38 +96,105 @@ export default {
       return `A sees ${s.players} of B and ${s.monsters} monsters`;
     });
 
-    const fault = async (title, op, ms, label) => {
+    const fault = async (title, op, ms, label, { during = false } = {}) => {
       await c.step(title, async ({ shot }) => {
         await keepMonsters();
-        await back(c, a, other);
+        const before = await back(c, a, other);
         await a.dbg((d, x) => d.net(x.op, x.ms), { op, ms });
-        await c.sleep(ms + 250);
-        const s = await back(c, a, other, { from: Date.now() });
+        let badge = '';
+        if (during) {
+          // Mid-outage: the badge says it is trying, and the stale world still takes no modal.
+          await c.sleep(6_000);
+          const ui = await linkUi(a);
+          if (!ui.badge || ui.modal !== null) throw new Error(`no badge mid-outage: ${JSON.stringify(ui)}`);
+          badge = `; badge "${ui.badge}"`;
+          await shot(a, `${label}-badge`);
+          await c.sleep(ms - 6_000 + 250);
+        } else {
+          await c.sleep(ms + 250);
+        }
+        const s = await back(c, a, other, { from: Date.now(), npcs: before.npcs });
         await seeOther(b, a.character.name);
         // The hero still walks: the prediction agrees with the server again.
         const p0 = await a.probe();
         await a.walkTo(p0.x + 3, p0.z, { within: 1, timeoutMs: 10_000 });
         await shot(a, label);
-        return `back in ${s.secs.toFixed(1)} s: ${s.players} of B, ${s.monsters} monsters, ${s.reconnects} reconnects`;
+        return `back in ${s.secs.toFixed(1)} s: ${s.players} of B, ${s.monsters} monsters, ${s.npcs}/${before.npcs} NPCs, ${s.reconnects} reconnects${badge}`;
       });
     };
 
     await fault('A short dip (3 s): the socket stays open but silent', 'stall', 3_000, 'dip');
     await fault('A wifi switch: the socket closes at once', 'drop', 0, 'switch');
     await fault('A long silence (15 s), past the server session timeout', 'stall', 15_000, 'silence');
-    await fault('Offline for 45 s: no socket, no fetch, the ticket expires', 'offline', 45_000, 'offline');
+    await fault('Offline for 45 s: no socket, no fetch, the ticket expires', 'offline', 45_000, 'offline', {
+      during: true,
+    });
 
     await c.step('A sleeping tab (20 s, the page frozen by Chrome)', async ({ shot }) => {
       await keepMonsters();
       await back(c, a, other);
+      const before = await back(c, a, other);
       const cdp = await a.context.newCDPSession(a.page);
       await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
       await c.sleep(20_000);
       await cdp.send('Page.setWebLifecycleState', { state: 'active' });
-      const s = await back(c, a, other, { from: Date.now() });
+      const s = await back(c, a, other, { from: Date.now(), npcs: before.npcs });
       await seeOther(b, a.character.name);
       await shot(a, 'woken');
       return `back in ${s.secs.toFixed(1)} s: ${s.players} of B, ${s.monsters} monsters, ${s.reconnects} reconnects`;
     });
+
+    // The owner's stale world (before this flow's fix): a tab in the background loses its socket, the new socket of
+    // the reconnect fails while the tick loop is paused, and that close was taken for the old socket's: no more
+    // tries, the last frame drawn for good.
+    await c.step(
+      'A hidden tab: the socket is lost and the game server refuses for 12 s; shown after 20 s',
+      async ({ shot }) => {
+        await keepMonsters();
+        const before = await back(c, a, other);
+        await a.dbg((d) => d.hide(true));
+        await a.dbg((d) => d.net('refuse', 12_000));
+        await c.sleep(20_000);
+        const hidden = await seen(a, other);
+        await a.dbg((d) => d.hide(false));
+        const s = await back(c, a, other, { from: Date.now(), npcs: before.npcs });
+        await seeOther(b, a.character.name);
+        await shot(a, 'shown');
+        return `hidden 20 s (link ${hidden.link}, net ${hidden.netState}/${hidden.netClose}); back ${s.secs.toFixed(1)} s after shown: ${s.players} of B, ${s.monsters} monsters, ${s.npcs}/${before.npcs} NPCs, ${s.reconnects} reconnects`;
+      },
+    );
+
+    await c.step(
+      'The tries run out (3 of them, offline 30 s): a modal covers the stale world; Reconnect brings it back',
+      async ({ shot }) => {
+        await keepMonsters();
+        const before = await back(c, a, other);
+        await a.dbg((d) => d.reconnectTries(3));
+        const t0 = Date.now();
+        await a.dbg((d) => d.net('offline', 30_000));
+        await untilTrue('the give-up modal', async () => (await linkUi(a)).modal !== null, {
+          timeoutMs: 20_000,
+          everyMs: 250,
+        });
+        const upIn = (Date.now() - t0) / 1000;
+        // Keys go to the modal, not to the world or the chat.
+        await a.page.keyboard.press('KeyW');
+        await a.page.keyboard.press('Tab');
+        const ui = await linkUi(a);
+        if (!ui.covered || !ui.focusInModal || ui.badge !== null)
+          throw new Error(`modal not blocking: ${JSON.stringify(ui)}`);
+        await shot(a, 'gave-up');
+        // It waits for the player: the network coming back does not close it.
+        await c.sleep(Math.max(0, 30_000 - (Date.now() - t0)) + 2_000);
+        if ((await linkUi(a)).modal === null) throw new Error('the modal closed by itself');
+        await a.dbg((d) => d.reconnectTries(0));
+        const clicked = Date.now();
+        await a.page.click('.mmo-lost .btn.primary');
+        const s = await back(c, a, other, { from: clicked, npcs: before.npcs });
+        await seeOther(b, a.character.name);
+        await shot(a, 'reconnected');
+        return `modal "${ui.modal}" ${upIn.toFixed(1)} s into the outage, covering the world, keys held; Reconnect: back in ${s.secs.toFixed(1)} s with ${s.players} of B, ${s.monsters} monsters, ${s.npcs}/${before.npcs} NPCs`;
+      },
+    );
   },
 };

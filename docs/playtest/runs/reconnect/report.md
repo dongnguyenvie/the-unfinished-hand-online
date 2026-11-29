@@ -2,16 +2,18 @@
 
 The network drops and comes back: the hero sees the other players and the monsters again by themselves.
 
-Run 2026-11-29T06:42:48.203Z, 97 s, by `pnpm e2e reconnect` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-29T10:32:04.390Z, 149 s, by `pnpm e2e reconnect` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
 | 1 | Two heroes in hearthmere see each other; monsters stand by A | ok | A sees 1 of B and 9 monsters ([01](01-ada-before.jpg)) |
-| 2 | A short dip (3 s): the socket stays open but silent | ok | back in 0.0 s: 1 of B, 9 monsters, 0 reconnects ([02](02-ada-dip.jpg)) |
-| 3 | A wifi switch: the socket closes at once | ok | back in 0.5 s: 1 of B, 28 monsters, 1 reconnects ([03](03-ada-switch.jpg)) |
-| 4 | A long silence (15 s), past the server session timeout | ok | back in 0.8 s: 1 of B, 28 monsters, 2 reconnects ([04](04-ada-silence.jpg)) |
-| 5 | Offline for 45 s: no socket, no fetch, the ticket expires | ok | back in 0.0 s: 1 of B, 28 monsters, 3 reconnects ([05](05-ada-offline.jpg)) |
-| 6 | A sleeping tab (20 s, the page frozen by Chrome) | ok | back in 0.0 s: 1 of B, 29 monsters, 3 reconnects ([06](06-ada-woken.jpg)) |
+| 2 | A short dip (3 s): the socket stays open but silent | ok | back in 0.0 s: 1 of B, 21 monsters, 24/24 NPCs, 0 reconnects ([02](02-ada-dip.jpg)) |
+| 3 | A wifi switch: the socket closes at once | ok | back in 0.5 s: 1 of B, 26 monsters, 25/25 NPCs, 1 reconnects ([03](03-ada-switch.jpg)) |
+| 4 | A long silence (15 s), past the server session timeout | ok | back in 0.8 s: 1 of B, 30 monsters, 25/25 NPCs, 2 reconnects ([04](04-ada-silence.jpg)) |
+| 5 | Offline for 45 s: no socket, no fetch, the ticket expires | ok | back in 0.0 s: 1 of B, 30 monsters, 26/26 NPCs, 3 reconnects; badge "Đang kết nối lại (3/24)…" ([05](05-ada-offline-badge.jpg) [06](06-ada-offline.jpg)) |
+| 6 | A sleeping tab (20 s, the page frozen by Chrome) | ok | back in 0.1 s: 1 of B, 30 monsters, 3 reconnects ([07](07-ada-woken.jpg)) |
+| 7 | A hidden tab: the socket is lost and the game server refuses for 12 s; shown after 20 s | ok | hidden 20 s (link trying, net 5/1006); back 0.3 s after shown: 1 of B, 30 monsters, 26/26 NPCs, 4 reconnects ([08](08-ada-shown.jpg)) |
+| 8 | The tries run out (3 of them, offline 30 s): a modal covers the stale world; Reconnect brings it back | ok | modal "Mất kết nối" 3.5 s into the outage, covering the world, keys held; Reconnect: back in 0.3 s with 1 of B, 30 monsters, 26/26 NPCs ([09](09-ada-gave-up.jpg) [10](10-ada-reconnected.jpg)) |
 
 ## Screenshots
 
@@ -23,10 +25,18 @@ Run 2026-11-29T06:42:48.203Z, 97 s, by `pnpm e2e reconnect` ([docs/debug-kit.md]
 
 ![04-ada-silence.jpg](04-ada-silence.jpg)
 
-![05-ada-offline.jpg](05-ada-offline.jpg)
+![05-ada-offline-badge.jpg](05-ada-offline-badge.jpg)
 
-![06-ada-woken.jpg](06-ada-woken.jpg)
+![06-ada-offline.jpg](06-ada-offline.jpg)
+
+![07-ada-woken.jpg](07-ada-woken.jpg)
+
+![08-ada-shown.jpg](08-ada-shown.jpg)
+
+![09-ada-gave-up.jpg](09-ada-gave-up.jpg)
+
+![10-ada-reconnected.jpg](10-ada-reconnected.jpg)
 
 
-Ports: web 51399, api 51396, game 51397.
+Ports: web 53877, api 53874, game 53875.
 

@@ -24,6 +24,10 @@ export interface DebugContext {
   zoneName(): string;
   /** Times the zone came back after a lost socket (mmo.md §9.5). */
   reconnects(): number;
+  /** The link badge or modal (`up`, `trying` with the try, `lost`) and how often the tries gave up. */
+  link(): { kind: string; tries?: number; gaveUp: number };
+  /** Sets the reconnect's tries per round (0: the default), for the give-up path. */
+  reconnectTries(n: number): number;
   character(): { id: string; name: string; class: string; realm: number } | null;
   view(): PencilView;
   menu: Signal<boolean>;
@@ -135,9 +139,17 @@ export interface DebugApi {
   /**
    * A network fault for `ms` (docs/debug-kit.md): `stall` holds the zone socket open but silent both ways (a wifi
    * dip, a sleeping tab), `drop` closes it at once (a wifi switch), `offline` drops it, fails every new socket and
-   * every `fetch` with a network error, and fires `offline` then `online` on the window (a long outage).
+   * every `fetch` with a network error, and fires `offline` then `online` on the window (a long outage), `refuse`
+   * drops it and fails every new socket while `fetch` still works (the API up, the game server not).
    */
   net(op: NetFaultOp, ms: number): boolean;
+  /**
+   * The tab hidden (`true`) or shown again: `document.visibilityState` reads it and `visibilitychange` fires, as when
+   * the player switches tabs. The engine pauses its tick loop; Chrome's own timer throttling is not faked.
+   */
+  hide(on: boolean): boolean;
+  /** The reconnect's tries per round from now on (0: the default 24), so a flow reaches the give-up modal fast. */
+  reconnectTries(n: number): number;
 }
 
 declare global {
@@ -349,7 +361,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
   const api: DebugApi = {
     probe: () => {
       const p = hooks()?.probe();
-      return p ? { ...p, reconnects: ctx.reconnects() } : {};
+      return p ? { ...p, reconnects: ctx.reconnects(), link: ctx.link() } : {};
     },
     snapshot,
     moveTo: (x, z) => {
@@ -480,6 +492,16 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       if (op === 'offline') goOffline(ms);
       h.netFault(op, ms);
       return true;
+    },
+    reconnectTries: (n) => ctx.reconnectTries(n),
+    hide: (on) => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => (on ? 'hidden' : 'visible'),
+      });
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => on });
+      document.dispatchEvent(new Event('visibilitychange'));
+      return on;
     },
   };
   window.__debug = api;

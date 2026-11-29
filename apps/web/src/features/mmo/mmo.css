@@ -1455,3 +1455,57 @@ body:not(.touch) .scrim > .panel {
     grid-row: 1;
   }
 }
+
+/* The zone's link while it is down (mmo.md §9.5): the badge while it tries, the modal when the tries gave up. */
+.mmo-reconnect {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px 8px;
+  max-width: calc(100vw - 32px);
+  font: 400 19px/1.2 var(--hand);
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.mmo-reconnect-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red-ink);
+  animation: mmo-reconnect-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes mmo-reconnect-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mmo-reconnect-dot {
+    animation: none;
+  }
+}
+
+.mmo-lost {
+  z-index: 40;
+  pointer-events: auto;
+}
+
+.mmo-lost-card h2 {
+  color: var(--red-ink);
+}
+
+.mmo-lost-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
