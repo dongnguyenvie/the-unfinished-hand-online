@@ -729,6 +729,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                   seasonal: selectedRealm.value > 0,
                 });
                 characters.value = [...characters.value, created];
+                // enterCharacter() returns at once while busy (the hero row's double-enter guard, PR 104).
+                busy.value = false;
                 await enterCharacter(created);
               } catch (e) {
                 error.value = errorLine(e);
