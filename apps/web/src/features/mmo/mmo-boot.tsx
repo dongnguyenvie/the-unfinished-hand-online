@@ -9,7 +9,7 @@ import '../world/styles/game.css';
 import '../world/title-lang.css';
 import './mmo.css';
 
-import type { ZoneTransferInfo } from '@repo/engine';
+import { FramePacer, type ZoneTransferInfo } from '@repo/engine';
 import { makeEntity, PENCIL_GAME, PencilView, type PencilEntity, type PencilScene } from '@repo/renderer-three/pencil';
 import { render } from 'preact';
 import { effect, signal } from '@preact/signals';
@@ -51,6 +51,7 @@ import { AccountPanel } from './mmo-account-panel';
 import { SettingsPanel } from './mmo-settings-panel';
 import { heroStage } from './hero-stage';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
+import { frameCap, windowFocus } from './frame-rate';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
@@ -106,6 +107,19 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const accountOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
   if (!forceLow) effect(() => view.setGraphics(settings.value.graphics));
+  // The frames drawn a second: the setting in play, 30 on the quiet screens (frame-rate.ts).
+  const focused = windowFocus();
+  const fpsCap = frameCap(
+    () => settings.value.frameRate,
+    () =>
+      hud.screen.value !== 'game' ||
+      !focused.value ||
+      menuOpen.value ||
+      mapOpen.value ||
+      settingsOpen.value ||
+      accountOpen.value,
+  );
+  const titlePacer = new FramePacer();
 
   // Fullscreen (F10, the HUD button, Settings): the page resizes the view and the zone's HUD, and remembers the choice.
   // Esc leaving fullscreen turns the setting off; a setting that is on enters at the next click or key (a gesture).
@@ -144,6 +158,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   let zoneApi: ZoneApi | null = null;
   let activeCharacter: CharacterSummary | null = null;
   let zoneHandle: MmoZoneHandle | null = null;
+  // After `zoneHandle`: the effect runs at once.
+  effect(() => {
+    const fps = fpsCap.value;
+    titlePacer.setFps(fps);
+    view.setFrameCap(fps);
+    zoneHandle?.setFrameRate(fps);
+  });
   let titleRaf = 0;
   /** The character's chat, party and PK state; it outlives zone transfers. */
   const social = signal<Social | null>(null);
@@ -222,6 +243,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             }
           : null,
       view: () => view,
+      frameRate: (fps) => {
+        if (fps === 30 || fps === 60 || fps === 0) settings.value = { ...settings.peek(), frameRate: fps };
+        return fpsCap.peek();
+      },
       menu: menuOpen,
       map: mapOpen,
       settings: settingsOpen,
@@ -250,16 +275,19 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   let last = performance.now();
   const titleFrame = (now: number): void => {
     if (hud.screen.value !== 'title') return;
+    titleRaf = requestAnimationFrame(titleFrame);
+    // A hidden page draws nothing, though a browser may still run rAF for it.
+    if (document.hidden || !titlePacer.due(now)) return;
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     titleScene.time += dt;
     if (!heroPreview.frame(dt)) view.camera.goal.yaw += dt * 0.06;
     view.render(titleScene, dt);
-    titleRaf = requestAnimationFrame(titleFrame);
   };
   const startTitleLoop = (): void => {
     cancelAnimationFrame(titleRaf);
     last = performance.now();
+    titlePacer.reset();
     titleRaf = requestAnimationFrame(titleFrame);
   };
   const titleObserver = new ResizeObserver(() =>
@@ -306,6 +334,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const floatRoot = document.getElementById('floaters');
     if (!plateRoot || !floatRoot) throw new Error('pencil HUD did not mount');
     plateRoot.replaceChildren();
+    // Each zone makes its own `Plates` with a pool of 32 floaters: the last zone's go (the soak found 32 divs left
+    // behind per zone entry, docs/performance.md "Heat").
+    floatRoot.replaceChildren();
     if (!api) throw new Error('not signed in');
     if (social.value?.characterId !== c.id) {
       dropSocial();
@@ -331,6 +362,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       ticket,
       heroName: c.name,
       heroClass: c.class,
+      frameRate: fpsCap.peek(),
       onDeadChange: (d) => {
         dead.value = d;
       },

@@ -8,6 +8,7 @@
 // labels) is redrawn when the view pans or zooms or the chart paints more rows; the marker canvas is redrawn every frame
 // from `MapFrame` and `Quests.minimap`/`npcMarks`, which allocates nothing (strings are built when the map opens).
 import { content as ids, story } from '@repo/contract';
+import { FramePacer } from '@repo/engine';
 import { ZoneChart, type ChartBiome, type PencilView } from '@repo/renderer-three/pencil';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
@@ -31,6 +32,8 @@ const ZOOM_MIN = 1;
 const ZOOM_MAX = 6;
 /** Milliseconds of painting per frame while the chart fills in. */
 const PAINT_MS = 6;
+/** The marks redraw at the quiet frame rate (frame-rate.ts) while the map is not dragged: the world behind is at 30. */
+const MARKS_FPS = 30;
 /** A focused place rings for this long. */
 const FOCUS_MS = 1600;
 
@@ -864,7 +867,8 @@ export function ZoneMap({
 
     let raf = 0;
     let wasDone = chart.done;
-    const tick = (): void => {
+    const pacer = new FramePacer(MARKS_FPS);
+    const tick = (now: number): void => {
       raf = requestAnimationFrame(tick);
       if (!chart.done) {
         const row = chart.row;
@@ -876,6 +880,7 @@ export function ZoneMap({
         setBiomes(chart.biomes());
         setPainting(false);
       }
+      if (!pacer.due(now) && s.drag < 0 && !s.dirty) return;
       if (s.dirty) {
         s.dirty = false;
         drawBase();

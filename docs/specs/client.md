@@ -1196,6 +1196,7 @@ export interface EngineOptions {
   rendererOptions: RendererOptions;
   sim: SimConfig;
   tier?: Tier;                                // default detectTier(); `?tier=A|B|D` overrides (debug/tests)
+  frameRate?: number;                         // frames a second to draw (a cap); 0 or absent: every rAF tick
   onFrame(ctx: FrameContext): void;           // app: camera, input, HUD. Called after acquire, before draw
   onFatal(err: EngineFatal): void;
 }
@@ -1214,6 +1215,8 @@ export interface Engine {
   readonly input: InputSampler;
   /** World-space cull rect including margin. Written to control words (A/D) or the next input message (B). */
   setCullRect(cx: number, cy: number, halfW: number, halfH: number): void;
+  /** The frame cap (`FramePacer`, `clock/frame-pacer.ts`); 0: every rAF tick. */
+  setFrameRate(fps: number): void;
   start(): void; stop(): void; dispose(): void;
   stepTicks?(n: number): void;            // tier D only
 }
@@ -1228,6 +1231,13 @@ frame calls `renderer.applyStatic(staticView)`. A failure on either side dispose
 
 Per rAF frame (`engine.ts`), in this order:
 
+0. The next `requestAnimationFrame` is asked for first. Nothing more is done while `document.hidden` (a browser that
+   still runs rAF for a hidden page, or a page told it is hidden), nor on a tick the frame cap skips:
+   `FramePacer.due(now)` draws the rAF ticks nearest a steady `1000 / fps` cadence, with half a display period of
+   slack (a 60 cap draws every tick at 60 Hz and every other one at 120 Hz) and no burst after a hitch. The app sets
+   the cap from the Frame rate setting (30, 60 (the default), unlimited) and lowers it to 30 on quiet screens (the
+   title and hero list, the Esc menu, Settings, Account and the zone map over the world, a window without focus);
+   `docs/performance.md` "Heat" has the measured cost.
 1. `now = performance.now()`; tier D: `inline.advance(now)`.
 2. `source.acquire(now, pair)`; if false → `requestAnimationFrame` and return.
 3. If `curr.staticVersion !== lastStatic` → `renderer.applyStatic(staticView)`.
@@ -1237,7 +1247,8 @@ Per rAF frame (`engine.ts`), in this order:
 6. perf counters (`performance.now()` deltas into `FrameStats`), `performance.mark` only when the debug flag
    is set.
 
-`document.visibilitychange` → `{t:'visibility'}` (A/B) or pause FixedStep (D). rAF stops by itself.
+`document.visibilitychange` → `{t:'visibility'}` (A/B) or pause FixedStep (D). rAF stops by itself; shown again,
+the frame clock and the pacer start afresh.
 
 Fatal (`worker.onerror`, `fatal` message, contract mismatch, renderer device lost without recovery) →
 `stop()` and `onFatal`. The app shows an overlay with a reload button (minimal M3 recovery).

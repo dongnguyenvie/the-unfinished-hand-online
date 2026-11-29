@@ -215,6 +215,12 @@ export const en = {
   'mmo.settings.qualityHigh': 'High',
   'mmo.settings.qualityMedium': 'Medium',
   'mmo.settings.qualityLow': 'Low',
+  'mmo.settings.fps': 'Frame rate',
+  'mmo.settings.fpsHint':
+    'The most frames drawn a second. Fewer keep a laptop cooler and its battery longer. Menus and the map draw at 30.',
+  'mmo.settings.fps30': '30',
+  'mmo.settings.fps60': '60',
+  'mmo.settings.fpsUnlimited': 'Unlimited',
   'mmo.menu.resume': 'Resume',
   'mmo.menu.switchHero': 'Switch hero',
   'mmo.menu.signOut': 'Sign out',

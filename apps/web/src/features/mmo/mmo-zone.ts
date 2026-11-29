@@ -239,6 +239,8 @@ export interface MmoZoneOptions {
   ticket: ZoneTicket;
   heroName: string;
   heroClass: string;
+  /** The frame-rate cap to start at (`frame-rate.ts`); `MmoZoneHandle.setFrameRate` changes it. */
+  frameRate: number;
   onDeadChange(dead: boolean): void;
   onTransfer(tr: ZoneTransferInfo): void;
   /**
@@ -275,6 +277,8 @@ export interface MapFrame {
 
 export interface MmoZoneHandle {
   respawn(): void;
+  /** Caps the frames drawn a second (0: every display refresh), `Engine.setFrameRate`. */
+  setFrameRate(fps: number): void;
   useSlot(i: number): void;
   layout(): void;
   dispose(): void;
@@ -1373,6 +1377,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     renderer: adapter,
     rendererOptions: { dpr: window.devicePixelRatio, antialias: true, debug: false },
     sim: { tickHz, net: { url: ticket.serverUrl, ticket: ticketBytes(ticket.ticket) } },
+    frameRate: opts.frameRate,
     onFrame,
     onFatal: opts.onFatal,
     onNet: (info) => {
@@ -1559,6 +1564,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const handle: MmoZoneHandle = {
     respawn: () => sendAction({ kind: 'respawn' }),
+    setFrameRate: (fps) => engine?.setFrameRate(fps),
     useSlot,
     layout,
     interact: () => quests.interact(scene.player.x, scene.player.z),

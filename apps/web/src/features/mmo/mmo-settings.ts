@@ -5,9 +5,17 @@ import { DEFAULT_AUDIO, parseAudio, type AudioSettings } from '../../shared/audi
 export type GraphicsQuality = 'auto' | 'high' | 'medium' | 'low';
 export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['auto', 'high', 'medium', 'low'];
 
+/**
+ * The Frame rate setting: the most frames drawn a second (`Engine.setFrameRate`), 0 for every display refresh. 60
+ * by default: a 120 Hz screen would otherwise draw twice the frames for the same game.
+ */
+export type FrameRate = 30 | 60 | 0;
+export const FRAME_RATES: readonly FrameRate[] = [30, 60, 0];
+
 export interface MmoSettings {
   audio: AudioSettings;
   graphics: GraphicsQuality;
+  frameRate: FrameRate;
   /**
    * Play fullscreen. A wish, not a state: browsers enter fullscreen only from a user gesture, so the game enters at the
    * first click or key after it starts (`armFullscreen`), and Esc leaving it turns the wish off.
@@ -21,6 +29,7 @@ const ACCOUNT_SETTINGS_PREFIX = 'mmo.settings.acct.';
 const DEFAULT_SETTINGS: MmoSettings = {
   audio: { ...DEFAULT_AUDIO },
   graphics: 'auto',
+  frameRate: 60,
   fullscreen: false,
 };
 
@@ -32,11 +41,15 @@ function parseSettings(raw: string | null): MmoSettings | null {
       audioVolume?: unknown;
       graphics?: unknown;
       quality?: unknown;
+      frameRate?: unknown;
       fullscreen?: unknown;
     };
     const audio = parseAudio(parsed.audio, parsed.audioVolume);
     const graphics = readGraphics(parsed.graphics, parsed.quality);
-    return { audio, graphics, fullscreen: parsed.fullscreen === true };
+    const frameRate = FRAME_RATES.includes(parsed.frameRate as FrameRate)
+      ? (parsed.frameRate as FrameRate)
+      : DEFAULT_SETTINGS.frameRate;
+    return { audio, graphics, frameRate, fullscreen: parsed.fullscreen === true };
   } catch {
     return null;
   }

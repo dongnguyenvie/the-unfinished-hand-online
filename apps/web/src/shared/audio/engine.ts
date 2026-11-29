@@ -1,5 +1,7 @@
 // The page's one sound engine over the vendored synth (docs/audio.md): the AudioContext is made on the first user
 // gesture, the tab going hidden mutes it, and a 120 ms timer schedules music and ambience (nothing runs per frame).
+// A hidden tab or the mute suspends the AudioContext once the fade is out, so the audio thread (the reverb, the music
+// and ambience voices) stops working for silence (docs/performance.md "Heat").
 // The owner writes the listener and the place into `state` in place.
 import { parseAudio, type AudioSettings } from './mix';
 import { TITLE_SCAPE } from './scapes';
@@ -8,6 +10,8 @@ import { createAudio, type AudioApi, type AudioGame, type SoundPayload } from '.
 
 /** The synth schedules 500 ms ahead and updates at most every 100 ms. */
 const TIMER_MS = 120;
+/** The master fades out over 0.3 s (`remix`), then the context suspends. */
+const SUSPEND_MS = 400;
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
 
 /**
@@ -37,6 +41,7 @@ export class GameAudio {
   private settings: AudioSettings = parseAudio(null);
   private installed = false;
   private timer = 0;
+  private suspendTimer = 0;
 
   /** Listens for the first gesture (which starts the sound) and for the tab hiding. Safe to call again. */
   install(): void {
@@ -58,6 +63,7 @@ export class GameAudio {
       ui: settings.ui / 100,
       muted: settings.muted,
     });
+    this.sleepOrWake();
   }
 
   get mix(): Readonly<AudioSettings> {
@@ -81,14 +87,34 @@ export class GameAudio {
   }
 
   private readonly unlock = (): void => {
+    // Muted with the context made: a gesture must not wake it (setMix does on unmute).
+    if (this.settings.muted && this.synth.kit) return;
     this.synth.boot();
     if (!this.timer && this.synth.kit) this.timer = window.setInterval(this.synth.tick, TIMER_MS);
+    // A gesture resumes the context (`boot`); muted, it goes back to sleep.
+    if (this.settings.muted) this.sleepOrWake();
   };
 
   private readonly onVisibility = (): void => {
     this.synth.remix(0.3);
-    if (!document.hidden) this.synth.wake();
+    this.sleepOrWake();
   };
+
+  /** Nothing can sound (hidden or muted): suspend after the fade. Otherwise resume. */
+  private sleepOrWake(): void {
+    window.clearTimeout(this.suspendTimer);
+    this.suspendTimer = 0;
+    const ctx = this.synth.kit?.ctx;
+    if (!ctx) return;
+    if (!document.hidden && !this.settings.muted) {
+      this.synth.wake();
+      return;
+    }
+    this.suspendTimer = window.setTimeout(() => {
+      this.suspendTimer = 0;
+      if ((document.hidden || this.settings.muted) && ctx.state === 'running') ctx.suspend().catch(() => {});
+    }, SUSPEND_MS);
+  }
 }
 
 export const gameAudio = new GameAudio();

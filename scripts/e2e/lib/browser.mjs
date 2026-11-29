@@ -16,7 +16,13 @@ export async function launchBrowser({ headed = false } = {}) {
       : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'].filter(
           (a) => process.platform === 'darwin' || a !== '--use-angle=metal',
         );
-  return chromium.launch({ channel: process.env.E2E_CHANNEL ?? 'chrome', headless: !headed, args });
+  // E2E_CHROME_ARGS: more switches, e.g. `--disable-gpu-vsync --disable-frame-rate-limit` (`pnpm e2e power`).
+  const extra = (process.env.E2E_CHROME_ARGS ?? '').split(/\s+/).filter(Boolean);
+  return chromium.launch({
+    channel: process.env.E2E_CHANNEL ?? 'chrome',
+    headless: !headed,
+    args: [...args, ...extra],
+  });
 }
 
 export class Player {

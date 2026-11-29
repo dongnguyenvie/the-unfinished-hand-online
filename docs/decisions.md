@@ -1,5 +1,38 @@
 # Decisions
 
+## Heat: a frame cap, quiet screens at 30, nothing drawn or heard while hidden (2026-11-29)
+
+The game made machines hot. Measured (`pnpm e2e power`, docs/performance.md "Heat"), not guessed: the GPU sat at
+95–100 % busy on every screen, the sign-in card and the hero list included, because Auto (adapt()) climbs until frames
+come late and the browser draws every display refresh; on a faster display (or Chrome's 60 Hz cap taken away) the
+page drew as fast as it could, 100–116 % Chrome CPU behind the Esc menu or the map. A hidden tab kept the audio thread
+working on silence, and a page that the browser still gives rAF while hidden kept drawing.
+
+- **A frame cap, default 60** (`FramePacer`, `packages/engine/src/clock/frame-pacer.ts`): Settings → Frame rate
+  (below Graphics), 30, 60 or Unlimited (en and vi), stored with the other settings. The engine's loop, the title's loop and the
+  hero preview all go through it. It draws the rAF ticks nearest the cadence, so a 60 cap on a 120 Hz display draws
+  every other refresh instead of every one.
+- **Quiet screens draw at 30**: the title and hero list (the hero preview shares the WebGL context), the Esc menu,
+  Settings, Account and the zone map over the world, and a window without focus. The bag, the character sheet and
+  the other panels keep the setting: the world still moves beside them. The zone map's own marks redraw at 30.
+- **Hidden: nothing drawn, nothing heard.** The frame loops return at once while `document.hidden`; the audio fades
+  (as before) and the `AudioContext` is suspended 0.4 s later, and also while muted (`docs/audio.md`).
+- **Auto keeps its look under a cap.** adapt() reads its frame time against the cap's interval (a 30 cap is not 'slow
+  frames'), and does not climb under a cap slower than 60. It also steps down when frames drop at 60 with no step up
+  to undo (the start scale on a heavier screen): it used to sit there, the GPU flat out at 52–55 frames a second.
+- **The pixel ratio needed no new clamp**: High 2, Medium 1.5, Low 1, and Auto's follows its scale (round 1 of the
+  pencil renderer).
+- **Not done, with its cost: a GPU-time budget for Auto.** Holding the GPU to about 60 % of a frame by fence timing
+  sent Auto to its floor (scale 0.45, ratio 1) everywhere, a visible change, and the GPU still read about 70 % busy
+  at 60 fps (`docs/playtest/runs/power/auto-gpu-budget-60`): even the floor costs about 11 ms a frame at 1440 × 900 ×
+  2. Cooler at 60 fps needs a cheaper frame (a half-rate world pass reprojected between frames, a cached world layer
+  while the camera is still), a redesign, not a setting. 30 fps (the setting, or Low) is the cool choice today.
+- **Leaks:** `pnpm e2e soak` (30 min of walking, panels, transfers, fights, reconnects and re-entries) found one: the
+  DOM grew by about 8,300 nodes an hour. `pnpm e2e leak-dom` (each action three times on its own) traced it to zone
+  entry: every zone makes its own `Plates`, whose pool appends 32 floater divs to `#floaters`, and nothing removed the
+  last zone's. The zone start now clears `#floaters` with the plates (`mmo-boot.tsx`). The heap, listeners, audio
+  nodes, the one `AudioContext`, live WebGL objects and the worker's memory held flat; numbers in performance.md.
+
 ## Quests easy to follow: words that say where, gold marks in the world, an area on the map
 
 Players said quest items were hard to see and quests hard to do without guidance. Playing chapter 1 as a new player
