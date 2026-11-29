@@ -46,6 +46,7 @@ import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
 import { ChatBubbles } from './chat-bubbles';
+import type { AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
 import { applyHeroLook, applyNpcLook, applyPetLook } from './mmo-looks';
 import type { Pets } from './pets';
@@ -230,6 +231,8 @@ export interface MmoZoneOptions {
   economy: Economy;
   endgame: Endgame;
   quests: Quests;
+  /** Auto-walk to quests and the map pin (client spec §9.6). */
+  walk: AutoWalk;
   pets: Pets;
   content: ContentText;
   ticket: ZoneTicket;
@@ -342,7 +345,7 @@ export interface ZoneDebugHooks {
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
-  const { canvas, view, plates, content: contentText, ticket, social, economy, endgame, quests } = opts;
+  const { canvas, view, plates, content: contentText, ticket, social, economy, endgame, quests, walk } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
   const bubbles = new ChatBubbles(view, opts.plateRoot);
   const mapFrame: MapFrame = {
@@ -355,7 +358,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     frame: 0,
   };
   const ui = document.getElementById('ui') ?? opts.plateRoot;
-  const questMarks = new QuestMarks(view, opts.plateRoot, ui, quests, contentText);
+  // The guide arrow walks the hero to the goal it points at.
+  const questMarks = new QuestMarks(
+    view,
+    opts.plateRoot,
+    ui,
+    quests,
+    contentText,
+    () => {
+      if (quests.goal && !dead) opts.walk.goMark(quests.goal);
+    },
+    t('walk.arrow'),
+  );
   const npcs: NpcSeen[] = Array.from({ length: NPCS_SEEN }, () => ({ slot: 0, def: -1, x: 0, z: 0 }));
   /** The point a cutscene beat looks at (rewritten in place). */
   const focus = { x: 0, z: 0 };
@@ -624,6 +638,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         showToast(t('demo.toast.level', { level: value }), t('demo.toast.stronger'), 3.5);
         view.fx.spawn('ring', x, y - 0.8, z, { size: 2.2, life: 0.45, color: FX_COLORS.GOLD, ground: true });
       } else if (kind === ZEV_AVATAR_DIED && actor === ownId) {
+        walk.stop();
         if (!dead) {
           dead = true;
           scene.paused = true;
@@ -744,6 +759,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     ticket.zone.key,
   );
   economy.classKey = opts.heroClass;
+  walk.bind({ send: sendAction, guide: view.guide, onStart: () => quests.closeTalk() }, ticket.zone.key, contentText);
 
   /** Talks to the town folk in wire slot `slot`; one too far off is walked towards. */
   const talkTo = (slot: number): void => {
@@ -773,6 +789,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sendAction({ kind: 'potion', tonic: i === 4 ? 0 : 1 });
       return;
     }
+    // A skill takes the hero over from auto-walk; a tonic does not.
+    walk.interrupt();
     const skill = barSkills[i] ?? -1;
     if (skill >= 0) sound.press(skill, (barReady[i] ?? 0) <= currentTick);
     const p = scene.player;
@@ -812,6 +830,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const handleClick = (repeatHold: boolean): void => {
     if (dead) return;
+    // Any click into the world (a target, an NPC, the ground) ends an auto-walk.
+    if (!repeatHold) walk.interrupt();
     if (!repeatHold) {
       const picked = view.pickEntity(mx, my, activeEntities, scene.player);
       if (picked) {
@@ -950,6 +970,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     } else if (e.code === 'Space') {
       e.preventDefault();
       if (!dead) {
+        walk.interrupt();
         const p = scene.player;
         sendAction({ kind: 'evade', dirX: -Math.sin(p.yaw), dirZ: Math.cos(p.yaw) });
       }
@@ -1287,7 +1308,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const f = watching ? 0 : (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0);
     const r = watching ? 0 : (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
     if (watching) goalOn = false;
+    // A key, a cutscene or a dialogue takes the hero back from auto-walk (a guide only stays drawn).
+    if (f !== 0 || r !== 0 || watching || quests.talk.peek() !== null) walk.interrupt();
     const st = engine!.input.state;
+    // Every frame, so a guide follows the hero walking by keys too; it steers only an auto-walk.
+    const autoSteer = !dead && walk.frame(ownEntity.x, ownEntity.z, dt, st);
     if (!dead && (f !== 0 || r !== 0)) {
       const cyaw = view.camera.yaw;
       const wx = -f * Math.sin(cyaw) + r * Math.cos(cyaw);
@@ -1296,6 +1321,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       st.moveX = wx / len;
       // A zone takes the stick as world (x, z) (`zone_input`): no flip, unlike the arena's y-up ground plane.
       st.moveY = wz / len;
+    } else if (autoSteer) {
+      // Auto-walk steers the same unit stick as the keys: never faster, and the server checks it alike.
+      goalOn = false;
     } else if (!dead && goalOn) {
       // Click-to-move: steer at the goal; give up on arrival or after a second without getting closer (a wall).
       const gx = goalX - ownEntity.x;
@@ -1356,6 +1384,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       if (info.transfer && !transferHandled) {
         transferHandled = true;
+        walk.unbind();
         fadeGoal = 0;
         opts.onTransfer(info.transfer);
       }
@@ -1382,6 +1411,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onJournal: (words) => quests.onJournal(words),
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
       onChat: (line: ZoneChatLine) => social.onChat(line),
+      onPath: (id, points, count, reached) => walk.onPath(id, points, count, reached),
+      onGates: (gates, count) => walk.onGates(gates, count),
     },
   });
 
@@ -1515,6 +1546,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         mobs: entities().filter((e) => e.kind === 'monster' || e.kind === 'player'),
         npcs: entities().filter((e) => e.kind === 'npc'),
         drops: entities().filter((e) => e.kind === 'drop'),
+        walk: walk.debugState(),
       }),
     };
   };
@@ -1557,6 +1589,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       economy.dispose();
       endgame.dispose();
       quests.dispose();
+      walk.unbind();
       avatarPlates.dispose();
       questMarks.dispose();
       engine?.dispose();

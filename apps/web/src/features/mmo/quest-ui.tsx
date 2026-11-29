@@ -290,14 +290,39 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
 
 // ---- Tracker, tutorial plate and prompt ------------------------------------------------------------------------
 
-export function Tracker({ q }: { q: Quests }) {
+/** A tracker row that walks the hero to its quest's mark on a click (client spec §9.6), when it has one. */
+function walkRow(q: Quests, quest: number, onWalk: ((quest: number) => void) | undefined) {
+  // Read the marks so the row follows them: a quest whose mark appears becomes a button.
+  void q.marks.value;
+  const mark = onWalk ? q.targetOf(quest) : null;
+  if (!mark || !onWalk) return {};
+  const go = (): void => onWalk(quest);
+  return {
+    role: 'button' as const,
+    tabIndex: 0,
+    class: 'mmo-walk-row',
+    title: t('walk.tracker', { name: mark.label }),
+    'data-act': 'walk-quest',
+    onClick: go,
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.code !== 'Enter' && e.code !== 'Space') return;
+      e.preventDefault();
+      e.stopPropagation();
+      go();
+    },
+  };
+}
+
+export function Tracker({ q, onWalk }: { q: Quests; onWalk?(quest: number): void }) {
   const live = q.trackedQuest();
   const next = q.nextStory();
   if (!live && next < 0) return null;
+  const nextRow = next >= 0 ? walkRow(q, next, onWalk) : {};
+  const liveRow = live ? walkRow(q, live.quest, onWalk) : {};
   return (
     <section id="tracker" class="plate small" aria-label={t('quest.tracker')} data-testid="quest-tracker">
       {next >= 0 && (
-        <div class="mmo-next" data-quest={questKey(next)}>
+        <div {...nextRow} class={`mmo-next ${nextRow.class ?? ''}`} data-quest={questKey(next)}>
           <div class="label">{t('quest.next.label')}</div>
           <div class="tracker-text">
             <strong>{questTitle(q.content, next)}</strong>
@@ -306,7 +331,7 @@ export function Tracker({ q }: { q: Quests }) {
         </div>
       )}
       {live && (
-        <div data-quest={questKey(live.quest)}>
+        <div {...liveRow} data-quest={questKey(live.quest)}>
           <div class="label">{kindName(story.QUESTS[live.quest]?.kind ?? 'side')}</div>
           <div class="tracker-text">
             <strong>{questTitle(q.content, live.quest)}</strong>

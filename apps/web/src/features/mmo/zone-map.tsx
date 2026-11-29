@@ -14,9 +14,11 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { placeName } from '../world/names';
+import type { AutoWalk } from './auto-walk';
 import type { MapFrame } from './mmo-zone';
 import { NPC_MARK, type Mark, type Quests } from './quests';
 import { areaName, npcName, questTitle } from './story-text';
+import { PinChoice } from './walk-ui';
 import areas from '../../../../../content/areas.json';
 import spots from '../../../../../content/spots.json';
 
@@ -55,6 +57,31 @@ const DUEL_FILL = 'rgba(70,150,150,0.16)';
 const DASH = [5, 4];
 const DOTS = [2, 3];
 const SOLID: number[] = [];
+/** The auto-walk route on the map: a pencil dash. */
+const ROUTE_DASH = [7, 5];
+/** A press that moves less than this (CSS px) is a click, not a pan; a click this near a mark or the pin hits it. */
+const CLICK_SLOP = 5;
+const HIT_PX = 13;
+
+/** The map pin: a vermilion teardrop standing on its point at (x, y). */
+function drawPin(g: CanvasRenderingContext2D, x: number, y: number): void {
+  g.beginPath();
+  g.moveTo(x, y);
+  g.bezierCurveTo(x - 4, y - 7, x - 8, y - 11, x - 8, y - 16);
+  g.arc(x, y - 16, 8, Math.PI, 0);
+  g.bezierCurveTo(x + 8, y - 11, x + 4, y - 7, x, y);
+  g.closePath();
+  g.fillStyle = VERMILION;
+  g.fill();
+  g.lineWidth = 1.6;
+  g.strokeStyle = INK_DARK;
+  g.setLineDash(SOLID);
+  g.stroke();
+  g.beginPath();
+  g.arc(x, y - 16, 3, 0, Math.PI * 2);
+  g.fillStyle = PAPER;
+  g.fill();
+}
 /** Pin numbers, built once. */
 const NUMS = Array.from({ length: 32 }, (_, i) => String(i + 1));
 
@@ -528,6 +555,10 @@ interface ViewState {
   focusX: number;
   focusZ: number;
   focusUntil: number;
+  /** Where the pointer went down and how far it went since (a click is a press that did not pan). */
+  downX: number;
+  downY: number;
+  moved: number;
 }
 
 export function ZoneMap({
@@ -535,6 +566,7 @@ export function ZoneMap({
   view,
   frame,
   quests,
+  walk,
   content,
   onClose,
 }: {
@@ -543,6 +575,8 @@ export function ZoneMap({
   /** The hero and the party, written by the zone loop each frame. */
   frame: MapFrame;
   quests: Quests | null;
+  /** Auto-walk: a click on a quest mark walks there, one on the ground drops the pin (client spec §9.6). */
+  walk: AutoWalk | null;
   content: ContentText;
   onClose: () => void;
 }) {
@@ -562,6 +596,8 @@ export function ZoneMap({
   const marks: readonly Mark[] = quests?.marks.value ?? [];
   const [biomes, setBiomes] = useState<ChartBiome[]>(() => (sheet.chart.done ? sheet.chart.biomes() : []));
   const [painting, setPainting] = useState(!sheet.chart.done);
+  /** Where the pin's choice opens, in CSS pixels inside the map. */
+  const [ask, setAsk] = useState({ x: 0, y: 0 });
   const wrap = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
   const marksRef = useRef<HTMLCanvasElement>(null);
@@ -580,6 +616,9 @@ export function ZoneMap({
       focusX: 0,
       focusZ: 0,
       focusUntil: 0,
+      downX: 0,
+      downY: 0,
+      moved: 0,
     };
   }
 
@@ -767,6 +806,28 @@ export function ZoneMap({
           drawIcon(mg, 'quest', m.x * kk + ox, m.z * kk + oz - 9, 16, NUMS[i] ?? '');
         }
       }
+      if (walk) {
+        // The route ahead, dashed from the hero; then the pin.
+        const r = walk.route;
+        const n = walk.routeCount;
+        if (n > 0) {
+          mg.beginPath();
+          mg.moveTo(frame.x * kk + ox, frame.z * kk + oz);
+          for (let i = walk.routeNext; i < n; i++) mg.lineTo((r[i * 2] ?? 0) * kk + ox, (r[i * 2 + 1] ?? 0) * kk + oz);
+          mg.setLineDash(ROUTE_DASH);
+          mg.lineDashOffset = -now * 0.02;
+          mg.strokeStyle = PAPER;
+          mg.lineWidth = 5;
+          mg.stroke();
+          mg.strokeStyle = VERMILION;
+          mg.lineWidth = 2.5;
+          mg.stroke();
+          mg.setLineDash(SOLID);
+          mg.lineDashOffset = 0;
+        }
+        const pin = walk.pin.peek();
+        if (pin) drawPin(mg, pin.x * kk + ox, pin.z * kk + oz);
+      }
       mg.font = FONT_SMALL;
       for (let i = 0; i < frame.partyN; i++) {
         const x = (frame.party[i * 2] ?? 0) * kk + ox;
@@ -812,12 +873,17 @@ export function ZoneMap({
       s.drag = e.pointerId;
       s.lastX = e.clientX;
       s.lastY = e.clientY;
+      s.downX = e.clientX;
+      s.downY = e.clientY;
+      s.moved = 0;
       top.setPointerCapture(e.pointerId);
       top.classList.add('drag');
     };
     const move = (e: PointerEvent): void => {
       if (s.drag !== e.pointerId) return;
       const kk = k();
+      s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.downX, e.clientY - s.downY));
+      if (s.moved < CLICK_SLOP) return;
       s.cx -= (e.clientX - s.lastX) / kk;
       s.cz -= (e.clientY - s.lastY) / kk;
       s.lastX = e.clientX;
@@ -828,6 +894,38 @@ export function ZoneMap({
       if (s.drag !== e.pointerId) return;
       s.drag = -1;
       top.classList.remove('drag');
+      if (e.type === 'pointerup' && s.moved < CLICK_SLOP) click(e);
+    };
+    /** A click that did not pan: a quest mark walks there, the pin goes, the ground takes the pin. */
+    const click = (e: PointerEvent): void => {
+      if (!walk) return;
+      const rect = top.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const kk = k();
+      const ox = s.w / 2 - s.cx * kk;
+      const oz = s.w / 2 - s.cz * kk;
+      const near = (x: number, z: number, lift: number): boolean =>
+        Math.hypot(x * kk + ox - px, z * kk + oz - lift - py) <= HIT_PX;
+      const pin = walk.pin.peek();
+      if (pin && near(pin.x, pin.z, 10)) {
+        walk.clearPin();
+        return;
+      }
+      const list = quests?.marks.peek() ?? [];
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i] as Mark;
+        if (near(m.x, m.z, 9) || near(m.x, m.z, 0)) {
+          walk.goMark(m);
+          onClose();
+          return;
+        }
+      }
+      const wx = s.cx + (px - s.w / 2) / kk;
+      const wz = s.cz + (py - s.w / 2) / kk;
+      if (wx < chart.x0 || wz < chart.z0 || wx > chart.x0 + chart.size || wz > chart.z0 + chart.size) return;
+      setAsk({ x: px, y: py });
+      walk.dropPin(wx, wz);
     };
     const wheel = (e: WheelEvent): void => {
       e.preventDefault();
@@ -845,6 +943,14 @@ export function ZoneMap({
       s.cz = wz - my / after;
       clamp(s);
     };
+    // Debug kit only (docs/debug-kit.md): where a world point sits on the canvas, in CSS px from its top left, so an
+    // end-to-end flow can click a quest mark or the ground like a player does.
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1') {
+      (top as unknown as { toPx?: (x: number, z: number) => { x: number; y: number } }).toPx = (x, z) => {
+        const kk = k();
+        return { x: x * kk + s.w / 2 - s.cx * kk, y: z * kk + s.w / 2 - s.cz * kk };
+      };
+    }
     top.addEventListener('pointerdown', down);
     top.addEventListener('pointermove', move);
     top.addEventListener('pointerup', up);
@@ -858,8 +964,9 @@ export function ZoneMap({
       top.removeEventListener('pointerup', up);
       top.removeEventListener('pointercancel', up);
       top.removeEventListener('wheel', wheel);
+      if (walk) walk.pinAsk.value = false;
     };
-  }, [sheet, pins, quests, frame]);
+  }, [sheet, pins, quests, frame, walk]);
 
   // Quest marks grouped by quest, in the tracker's order (`Quests.marks`: the next story step, the tracked quest, …).
   const groups: { quest: number; rows: { mark: Mark; n: number }[] }[] = [];
@@ -895,6 +1002,7 @@ export function ZoneMap({
             <canvas ref={baseRef} aria-hidden="true" />
             <canvas ref={marksRef} class="map-top" aria-label={t('map.hint')} />
             {painting && <p class="map-drawing">{t('map.drawing')}</p>}
+            {walk && <PinChoice walk={walk} x={ask.x} y={ask.y} onDone={onClose} />}
             <div class="map-tools">
               <button
                 type="button"
@@ -948,6 +1056,20 @@ export function ZoneMap({
                             <i class="map-pin">{n + 1}</i>
                             <span>{mark.label}</span>
                           </button>
+                          {walk && (
+                            <button
+                              type="button"
+                              class="btn small map-walk"
+                              data-act="map-walk"
+                              title={t('walk.tracker', { name: mark.label })}
+                              onClick={() => {
+                                walk.goMark(mark);
+                                onClose();
+                              }}
+                            >
+                              {t('walk.map.walk')}
+                            </button>
+                          )}
                         </li>
                       ))}
                     </ul>

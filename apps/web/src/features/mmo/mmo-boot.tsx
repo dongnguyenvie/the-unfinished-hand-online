@@ -22,6 +22,8 @@ import { ApiError, errorLine } from './api-error';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
 import { ZoneMap } from './zone-map';
+import { AutoWalk } from './auto-walk';
+import { AutoWalkBadge } from './walk-ui';
 import { KeyList } from './key-list';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
@@ -161,6 +163,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const endgame = signal<Endgame | null>(null);
   /** The quest log, dialogue and guide; it outlives zone transfers. */
   const quests = signal<Quests | null>(null);
+  /** Auto-walk to quests and the map pin; bound to each zone in turn. */
+  const walk = new AutoWalk();
 
   installStorySounds(quests);
   panelSounds(() => [
@@ -321,6 +325,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       economy: economy.value as Economy,
       endgame: endgame.value as Endgame,
       quests: quests.value as Quests,
+      walk,
       pets,
       content,
       ticket,
@@ -507,10 +512,23 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                       <SocialLeft s={s} />
                     </>
                   ),
-                  center: <SocialCentre s={s} />,
+                  center: (
+                    <>
+                      <SocialCentre s={s} />
+                      {hud.screen.value === 'game' && link.value.kind !== 'trying' && <AutoWalkBadge walk={walk} />}
+                    </>
+                  ),
                   right: (
                     <>
-                      {log && <Tracker q={log} />}
+                      {log && (
+                        <Tracker
+                          q={log}
+                          onWalk={(quest) => {
+                            const m = log.targetOf(quest);
+                            if (m && !dead.value) walk.goMark(m);
+                          }}
+                        />
+                      )}
                       <SocialRight s={s} />
                       {eco && <EconomyBar e={eco} />}
                     </>
@@ -531,6 +549,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             view={view}
             frame={zoneHandle.mapFrame}
             quests={log ?? null}
+            walk={walk}
             content={content}
             onClose={() => (mapOpen.value = false)}
           />

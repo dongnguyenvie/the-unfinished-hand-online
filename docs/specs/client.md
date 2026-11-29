@@ -1390,6 +1390,72 @@ sees a few commands per second when idle and ≤ 1 per frame when active.
 - **Online:** `NetSim` keeps held buttons latched between ticks. A press shorter than a tick stays until a
   tick has run it. Without this a held Fire with an unchanged command only fired on the 500 ms resend.
 
+### 9.6 Auto-walk
+
+The MMO client can walk the hero to a quest goal or a map pin, or only show the way there. Files:
+`features/mmo/auto-walk.ts` (`AutoWalk`), `walk-ui.tsx` (badge, pin choice), the route in
+`renderer-three/src/pencil/pencil-guide.ts` and the A* in `rb_sim_world::zone::terrain::path`.
+
+- **Starting a walk.** Each of these walks the hero to a quest goal:
+  - a click on a quest mark on the zone map (the map closes);
+  - the map's side-list button by a mark;
+  - a tracker row (`#tracker`, next step and live quests);
+  - the quest arrow `#guide-arrow` (a button: click, Enter or Space).
+- **The map pin.** A left click on the zone map that does not pan (under 5 px of drag) and misses a mark drops the
+  one pin there.
+  - A route is asked for it first. A pin whose route reached a goal more than 2.5 m from the click is water or a
+    wall: it is refused with a toast.
+  - The pin shows on the map (a teardrop), on the minimap (a sun blip) and in the world (a pencil pin over a ring).
+  - A small choice by it offers "walk there", "just show the way" and "remove".
+  - A click on the pin removes it, and so does arriving at it.
+- **Two modes.**
+  - `walk` steers the hero.
+  - `guide` only draws the trail and leaves the keys to the player. It asks for a new route when the hero strays
+    more than 6 m off it (checked every 1.5 s), and it ends on arrival.
+  - Both show the badge ("Đang tự đi tới X" / "Đang chỉ đường tới X") with a cancel button. It sits in the HUD's
+    centre column, under the target and the toast, so it never covers them.
+- **Pathing.**
+  - `ZoneAction {kind:'path'}` runs one A* in the sim worker (`zone_path`, wasm) over the zone's 1-unit collision grid.
+  - The search is 8-way, with the route straightened by a 0.42 m clearance test. At most 180 000 cells are closed
+    and a route holds at most 256 waypoints.
+  - A blocked goal snaps to walkable ground within 12 cells.
+  - The reply is posted back once (`onPath`) and copied into a preallocated route. One request is made per leg,
+    never per frame.
+  - A route that ran out of points short of the goal is asked again from its end (12 legs at most).
+- **Walking.**
+  - Each frame `AutoWalk.frame` writes a unit `moveX/moveY` into the same stick the movement keys write, after the
+    keys are sampled.
+  - The command, its speed and the server's movement check are exactly those of held keys. There is no speed boost
+    and no position the server is asked to trust. Mounts and pets follow as they do for keys.
+  - Waypoints count as passed at 0.6 m (2.5 m when only guided).
+  - Being stuck (under 0.3 m of gain in 1.2 s, for example in a crowd) asks for a new route, three times, then gives up
+    with a toast.
+  - Arrival is within the target's reach: 2.5 m for a quest NPC (talking range), half an area's radius (1 to 4 m),
+    1.5 m for a thing, 0.8 m for the pin. The end of a route that reached a moved goal also counts.
+- **Other zones.**
+  - Gates are used only when the goal's story zone is not this one (`Mark.zone`, from `story.ZONE_CELLS`).
+  - `{kind:'gates'}` returns the zone's gates. The walk picks the gate whose target cell is nearest the goal's cell
+    (Manhattan), and on a tie the one nearest the hero. It walks there and the badge names the zone behind the gate
+    and the goal's zone.
+  - The walk ends at the gate, and the server's gate check (level, edge) decides the transfer as for a walking
+    player. The new zone does not continue the walk.
+  - A goal in a zone no gate leads to (a dungeon) fails with "no way".
+- **What stops a walk.**
+  - A movement key, click-to-move (any click into the world), a skill cast, an evade, an open dialogue and a
+    cutscene. These take over a `walk`; a `guide` stays drawn, since the player is the one walking.
+  - Death, a zone transfer, and the badge's cancel. These stop both modes. A tonic does not stop either.
+  - Being hit does not stop it (the player can take over with any key). Starting a walk closes an open dialogue.
+- **Rendering.**
+  - On the ground: orange dashes every 1.1 m along the route (48 at most), marching forward at 0.9 m/s and fading with
+    distance.
+  - On the minimap: dots every 4 m (12 at most).
+  - On the zone map: a dashed vermilion line over paper.
+  - The trail is drawn from the next waypoint on. All of it is written into the held effect quads and minimap blips
+    with no allocation per frame.
+- **Debug kit.** `__debug.probe().walk` is `{mode, label, via, points, next, toGate, pin, ended}`. `ended` is
+  `'arrived'` or `'failed'` after the last walk ended. In a debug build the map's top canvas has `toPx(x, z)`.
+  `pnpm e2e auto-walk` drives all of this in Vietnamese.
+
 ---
 
 ## 10. Renderers

@@ -1509,3 +1509,106 @@ body:not(.touch) .scrim > .panel {
   gap: 10px;
   justify-content: flex-end;
 }
+
+/* Auto-walk (client spec §9.6): the badge with its cancel, the clickable tracker rows and arrow, the pin's choice.
+   The badge sits in the centre column under the target and the toast, so it never covers them; on touch the columns
+   dissolve, so it is placed below the target there. */
+.mmo-walk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px 6px 14px;
+  max-width: calc(100vw - 32px);
+  font: 400 18px/1.15 var(--hand);
+  color: var(--ink);
+  pointer-events: auto;
+}
+body.touch .mmo-walk {
+  position: fixed;
+  top: calc(96px + var(--st, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+}
+.mmo-walk-words {
+  display: grid;
+  min-width: 0;
+}
+.mmo-walk-words > span,
+.mmo-walk-words > small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mmo-walk-words > small {
+  font-size: 14px;
+  color: var(--faint);
+}
+.mmo-walk-mark {
+  flex: none;
+  width: 18px;
+  height: 0;
+  border-top: 3px dashed var(--vermilion);
+  animation: mmo-walk-march 0.9s linear infinite;
+}
+.mmo-walk-mark.guide {
+  border-top-color: var(--sun);
+}
+.mmo-walk-cancel {
+  flex: none;
+}
+@keyframes mmo-walk-march {
+  50% {
+    transform: translateX(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mmo-walk-mark {
+    animation: none;
+  }
+}
+#tracker .mmo-walk-row {
+  cursor: pointer;
+  border-radius: var(--wobble);
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+#tracker .mmo-walk-row:hover,
+#tracker .mmo-walk-row:focus-visible {
+  background: rgba(214, 70, 52, 0.08);
+  outline: none;
+}
+#ui #guide-arrow {
+  pointer-events: auto;
+  cursor: pointer;
+}
+#ui #guide-arrow:focus-visible {
+  outline: 2px dashed var(--vermilion);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+.map-group li:has(> .map-walk) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.map-group li > .map-row {
+  flex: 1;
+  min-width: 0;
+}
+.map-walk {
+  flex: none;
+}
+.mmo-pin-choice {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 5px;
+  padding: 8px 10px 10px;
+  min-width: 160px;
+  transform: translate(-50%, calc(-100% - 30px));
+  font: 400 15px/1.2 var(--hand);
+}
+.mmo-pin-choice .btn {
+  width: 100%;
+}

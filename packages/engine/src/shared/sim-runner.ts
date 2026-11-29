@@ -8,6 +8,8 @@ import {
   ZONE_GEAR_WORDS,
   ZONE_JOURNAL_WORDS,
   ZONE_DIALOGUE_WORDS,
+  ZONE_GATE_FLOATS,
+  ZONE_PATH_REACHED,
   GEAR_SLOTS,
   GEAR_ITEM_BYTES,
   loadSimWasm,
@@ -30,6 +32,10 @@ export interface ZoneCallbacks {
   onEvents?: (words: Uint32Array, count: number) => void;
   onInfo?: (id: number, words: Uint32Array) => void;
   onChat?: (line: ZoneChatLine) => void;
+  /** A `path` action's route: `count` waypoints as `x, z` pairs (a copy), `reached` when it ends at the goal. */
+  onPath?: (id: number, points: Float32Array, count: number, reached: boolean) => void;
+  /** The zone's gates, `ZONE_GATE_FLOATS` each (a copy). */
+  onGates?: (gates: Float32Array, count: number) => void;
 }
 
 export interface SimConfig {
@@ -293,6 +299,20 @@ export class SimRunner {
       case 'chat':
         this.sendChat(z, a.channel, a.target, a.text);
         break;
+      case 'path': {
+        // Once per request, not per frame: the copy is what the answer carries.
+        const r = z.zone_path(a.fx, a.fz, a.tx, a.tz);
+        const count = (r & ~ZONE_PATH_REACHED) >>> 0;
+        const points = new Float32Array(this.memory.buffer, z.zone_path_ptr(), count * 2).slice();
+        this.zoneCb?.onPath?.(a.id, points, count, (r & ZONE_PATH_REACHED) !== 0);
+        return;
+      }
+      case 'gates': {
+        const count = z.zone_gates();
+        const gates = new Float32Array(this.memory.buffer, z.zone_gates_ptr(), count * ZONE_GATE_FLOATS).slice();
+        this.zoneCb?.onGates?.(gates, count);
+        return;
+      }
       case 'info': {
         if (z.zone_info(a.id) && this.zoneCb?.onInfo) {
           this.refreshViews();

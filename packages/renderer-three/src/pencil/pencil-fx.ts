@@ -321,6 +321,45 @@ export class PencilFx {
     this.count = n;
   }
 
+  /**
+   * Adds one held quad after `write`, for a mark placed again every frame (the auto-walk guide, pencil-guide.ts): no
+   * particle, so nothing to release. False when the list is full.
+   */
+  put(
+    type: FxType,
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    rot: number,
+    aspect: number,
+    color: Vec3,
+    alpha: number,
+    ground: boolean,
+    seed: number,
+  ): boolean {
+    if (this.count >= MAX) return false;
+    const d = this.data;
+    const o = this.count++ * FX_FLOATS;
+    d[o] = x;
+    d[o + 1] = y;
+    d[o + 2] = z;
+    d[o + 3] = size;
+    d[o + 4] = this.T.get(type) ?? 0;
+    d[o + 5] = 0;
+    d[o + 6] = seed;
+    d[o + 7] = rot;
+    d[o + 8] = color[0];
+    d[o + 9] = color[1];
+    d[o + 10] = color[2];
+    d[o + 11] = alpha;
+    d[o + 12] = ground ? 1 : 0;
+    d[o + 13] = aspect;
+    d[o + 14] = 0;
+    d[o + 15] = 0;
+    return true;
+  }
+
   /** Whether the particle's quad can touch the view (fx.js FX_VS: a quad of half size 1.35 size x aspect). */
   private inView(p: Particle, v: FxView): boolean {
     const r = p.size * 1.92 * Math.max(1, Math.abs(p.aspect)) + 0.25;

@@ -157,6 +157,9 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Delete / Cancel              | Xóa / Hủy                                        |
 | Chat                         | chat                                             |
 | Connection lost / Reconnect / Reload | Mất kết nối / Kết nối lại / Tải lại      |
+| Auto-walk / Show the way     | tự đi / chỉ đường                                |
+| Map pin / Drop a pin / Remove the pin | ghim / cắm ghim / bỏ ghim               |
+| Gate (between zones)         | cổng                                             |
 
 ## Account
 

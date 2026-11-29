@@ -1,5 +1,35 @@
 # Decisions
 
+## Auto-walk to quests and map pins: the choices
+
+The behaviour is in [client.md §9.6](specs/client.md#96-auto-walk). These are the choices the task left open.
+
+- **Steered by the stick, not by click-to-move or a server path.** The walk writes the same unit `moveX/moveY` the
+  movement keys write, so it can never be faster than held keys. The server sees ordinary input and checks it the same
+  way. There is no new server message and no position the server has to trust.
+- **The A\* runs in the sim worker (wasm), over the same collision grid the sim moves the hero on.** A path in
+  TypeScript would need a copy of that grid on the page. The search runs once per leg, not per frame. Its scratch
+  tables are sized once to the grid, so a request allocates only the reply the worker posts.
+- **A left click drops the pin.** The map had no click on the ground before, and a right click is not there on touch.
+  Dragging still pans: a press that moves under 5 px is a click. A click on a quest mark walks to that mark instead,
+  and a click on the pin removes it.
+- **A walk keeps going when the hero is hit.** Stopping on every hit would end most walks through a hunting field
+  at the first mob, and the player can take over with any key or click. A skill cast, an evade, a click into the world
+  and a movement key do stop it, because those are the player taking the hero back.
+- **A guide is not stopped by keys or clicks.** In guide mode the player does the walking, so the keys are how it is
+  used. It asks for a new route when the hero strays more than 6 m, and only arrival, cancel, death or a transfer
+  end it.
+- **Gates only for another zone, and the walk stops at the gate.** The gate's own check (level, edge) decides the
+  transfer as it does for a walking player. The walk does not go on into the next zone: the new zone is a new session,
+  the goal may need another gate, and a hero arriving in a new place should be the player's to steer. The badge names
+  the zone behind the gate and the goal's zone, so the next step is clear.
+- **A quest click on the map closes the map**, so the walk can be seen. A pin's choice also closes it after "walk"
+  or "show the way".
+- **A pin is checked by asking for a route to it.** A route that reached a goal it had to move more than 2.5 m is
+  water or a wall, and the pin is refused with a toast. No second walkability table is kept on the page.
+- **Stuck handling is a fresh route, three times, then a toast.** The grid does not know about crowds or other
+  players, so a new route from where the hero stands is usually enough. It does not try forever.
+
 ## A duel ground in Hearthmere, and PvP refusals that say where to go
 
 Hearthmere is a `safe` zone, so a new player could not duel anywhere before Larkmeadow, and every refusal read the

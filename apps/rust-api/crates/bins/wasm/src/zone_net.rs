@@ -26,6 +26,7 @@ use rb_sim_world::rpg::tree::BAR_SIZE;
 use rb_sim_world::zone::LOADOUTS;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
 use rb_sim_world::zone::systems::quests::{QUEST_SLOTS, QuestBits};
+use rb_sim_world::zone::terrain::path::PathFinder;
 use wasm_bindgen::prelude::*;
 
 use crate::statics::{word, write_ranges};
@@ -219,7 +220,15 @@ pub struct ZoneSim {
     /// ones of this one.
     drawn: Vec<u16>,
     drawing: Vec<u16>,
+    /// Auto-walk (`client.md` §9.6): the A* scratch (sized on the first request) and the zone's
+    /// gates as `GATE_FLOATS` floats each.
+    path: PathFinder,
+    gates: Vec<f32>,
 }
+
+/// Floats per gate in `zone_gates_ptr`: x, z, radius, target zone x, target zone z, side.
+const GATE_FLOATS: usize = 6;
+const GATES_KEPT: usize = 16;
 
 impl ZoneSim {
     pub fn client(&self) -> &ZoneClient {
@@ -483,6 +492,8 @@ impl ZoneSim {
             frame: 0,
             drawn: Vec::with_capacity(N),
             drawing: Vec::with_capacity(N),
+            path: PathFinder::new(),
+            gates: vec![0.0; GATES_KEPT * GATE_FLOATS],
         }
     }
 
@@ -664,6 +675,46 @@ impl ZoneSim {
             *out = piece(i * 2) | (piece(i * 2 + 1) << 16);
         }
         true
+    }
+
+    /// Auto-walk (`client.md` §9.6): an A* route over the zone's collision grid from `(fx, fz)` to
+    /// `(tx, tz)`, world units. Returns the waypoint count (`x, z` pairs at `zone_path_ptr`), bit 31
+    /// set when it ends at the goal; 0 before the zone's terrain is built. One search per call.
+    pub fn zone_path(&mut self, fx: f32, fz: f32, tx: f32, tz: f32) -> u32 {
+        let Some(terrain) = self.client.terrain() else {
+            return 0;
+        };
+        self.path.find(terrain.collision(), fx, fz, tx, tz)
+    }
+
+    pub fn zone_path_ptr(&self) -> u32 {
+        ptr(self.path.points())
+    }
+
+    /// Writes the zone's gates at `zone_gates_ptr` (`GATE_FLOATS` each) and returns how many.
+    pub fn zone_gates(&mut self) -> u32 {
+        let Some(terrain) = self.client.terrain() else {
+            return 0;
+        };
+        let mut n = 0;
+        for (g, out) in terrain
+            .gates()
+            .iter()
+            .zip(self.gates.as_chunks_mut::<GATE_FLOATS>().0)
+        {
+            out[0] = g.x;
+            out[1] = g.z;
+            out[2] = g.radius;
+            out[3] = g.target_zx as f32;
+            out[4] = g.target_zz as f32;
+            out[5] = f32::from(g.side as u8);
+            n += 1;
+        }
+        n
+    }
+
+    pub fn zone_gates_ptr(&self) -> u32 {
+        ptr(&self.gates)
     }
 
     pub fn zone_transfer_ptr(&self) -> u32 {
