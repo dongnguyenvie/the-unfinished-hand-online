@@ -1101,6 +1101,89 @@ pixel.
 - **Memory:** about 20 MB more GPU memory for the paper target at 2880 × 1800, made on the first held frame.
 - **Allocations:** none a frame (the held frame's arrays are made once; the debug kit's `read()` allocates).
 
+## Windows (geekom), the live site (2026-11-30)
+
+The first Windows measurement: the live game (`/play/`, the build with held frames, #111) on a Windows mini PC, in
+a real headed browser on its GPU. Report and the shot of the white screen: `docs/playtest/runs/windows-geekom/`.
+
+**Result. On a first visit the game does not start: it is not lag, the GPU process hangs.** Chrome and Edge on ANGLE
+D3D11 compile the world shader (`world:high`, a 67 KB fragment shader) in **65–87 s**, during which the page is
+frozen; the next compile hangs the GPU process (about 45–50 s), Chrome's GPU watchdog kills it (`chrome://gpu`: "GPU
+process crashed! Exit code: RESULT_CODE_HUNG"), the WebGL context is lost and the client keeps failing to compile
+every entity shader (thousands of `Shader "…" failed to compile` errors with an empty log). The screen stays white
+behind the realm card; a reload does the same, on Auto and on Low. Once the shaders are in Chrome's cache (reached here
+only with the watchdog off, a diagnostic) the game loads in about 2 s and holds **60 fps** everywhere measured.
+
+**Machine.** GEEKOM A8 MAX: AMD Ryzen 9 8945HS (8 cores, 16 threads), AMD Radeon 780M (integrated, driver
+32.0.21030.2001), 32 GB DDR5-5600, Windows 11 Pro 26200. One display 1920 × 1080 at 60 Hz, scale 100 % (device pixel
+ratio 1; the page is 1920 × 945). Google Chrome 158.0.8127.88 and Microsoft Edge 157.0.4341.46. The game draws with
+**WebGL2** (ANGLE D3D11: `ANGLE (AMD, AMD Radeon 780M Graphics Direct3D11 vs_5_0 ps_5_0)`); WebGPU is available but not
+used. Graphics Auto's internal scale is not readable in a production build; its output pixel ratio was 1.
+
+**Method.** The installed browser, started by hand with a fresh profile and a remote-debugging port, driven over CDP
+(Playwright `connectOverCDP`) through the real UI: a new username account and a level 1 Warden. An init script timed
+`getShaderParameter`/`getProgramParameter` (the client reads `COMPILE_STATUS` and `LINK_STATUS` right after compiling,
+so they block until the driver is done), main-thread stalls (a 50 ms `setInterval`), `requestAnimationFrame`
+intervals per scene, long animation frames, and the zone's own RTT (`rttUs`, from the sim worker's `net` messages).
+CPU and GPU load: Windows performance counters every 2 s (`Processor(_Total)`, the sum of `GPU Engine(*engtype_3D)`, and
+the CPU time of this run's Chrome processes). The play scenes were measured in Chrome with `--disable-gpu-watchdog`
+(only so that the shaders compile once; it does not change a drawn frame), then 3 minutes again in plain Chrome on the
+warm cache. Larkmeadow needs level 10, so "field" is Hearthmere's hunting ground (Bờ Giậu Bãi Chung, levels 1–3).
+
+### Loading
+
+| Run | To the title (sign-in card) | Main thread frozen | Result |
+| --- | --- | --- | --- |
+| Chrome, fresh profile | 76.7 s | 76 s (world link 65.0 s, entity link 8.6 s) | GPU process hung after it: context lost, white screen |
+| Chrome, same profile, reload | 127.4 s | 76 + 51 s | the same |
+| Chrome, Graphics Low | 67.9 s | 66 + 43 s (`world:low` 66.2 s) | the same |
+| Edge 157, fresh profile | 100.9 s | 100 + 52 s (world 86.9 s, entity 10.7 s) | the same (`RESULT_CODE_HUNG`) |
+| Chrome `--use-angle=gl` (diagnostic), fresh profile | 9.0 s | world 4.7 s, every program in about 27 s | no hang, context alive |
+| Chrome `--disable-gpu-watchdog` (diagnostic), first run | 100.9 s, all compiled at 143 s | one 84 s stall, then about 40 entity programs at 0.5–0.9 s | no hang |
+| Plain Chrome, warm cache | 2.3 s; into the world 1.5 s | 0.4 s | plays |
+
+The OpenGL back end compiles the same shader 14 times faster: the cost is the D3D11 path (HLSL), not the GPU. The
+page files are 471 KB and loaded in 1.2 s; the network is not part of it. Entering a zone the first time also froze
+the page 19.6 s (its programs were not cached yet).
+
+### Frames (Graphics Auto and High, Frame rate 60, all after the shaders were cached)
+
+| Scene | Setting | fps | p50 / p95 / p99 ms | worst ms | frames > 50 ms | GPU 3D % | CPU % (machine) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Hearthmere, standing | Auto | 60.0 | 16.7 / 17.0 / 17.2 | 18.2 | 0 | 45 | 6.5 |
+| Hearthmere, walking | Auto | 57.2 | 16.7 / 16.8 / 17.0 | 716.7 | 1 | 60 | 4.7 |
+| Hearthmere, standing | High | 60.0 | 16.7 / 17.0 / 17.3 | 17.7 | 0 | 57 | 6.6 |
+| Hearthmere, walking | High | 60.0 | 16.7 / 16.8 / 17.0 | 18.0 | 0 | 72 | 6.7 |
+| Market street (NPCs, few players) | High | 60.0 | 16.7 / 16.8 / 17.1 | 17.6 | 0 | 63 | 4.5 |
+| Field, walking | High | 60.0 | 16.7 / 16.8 / 16.8 | 17.6 | 0 | 72 | 6.5 |
+| Field with monsters, standing | High | 60.0 | 16.7 / 16.8 / 16.9 | 17.1 | 0 | 73 | 3.9 |
+| Fight, first | High | 54.9 | 16.7 / 16.8 / 33.3 | 1066.7 | 5 | 81 | 11.8 |
+| Fight, again | High | 59.6 | 16.7 / 16.7 / 16.8 | 33.3 | 0 | 80 | 11.5 |
+| Field, standing | Auto | 60.0 | 16.7 / 16.8 / 16.8 | 16.9 | 0 | 36 | 15.4 |
+| Field, walking | Auto | 60.0 | 16.7 / 16.7 / 16.7 | 16.8 | 0 | 66 | 10.8 |
+| Fight | Auto | 57.7 | 16.7 / 16.7 / 16.8 | 950.0 | 1 | 67 | 13.7 |
+| 4 min of play (walk, fight, potions) | Auto | 59.7 | 16.7 / 16.7 / 16.8 | 749.9 | 2 | 71 | 12.8 |
+| 3 min of play, plain Chrome, warm cache | Auto | 60.0 | 16.7 / 16.8 / 16.9 | 17.8 | 0 | 71 | 5.7 |
+
+Frame ms is the rAF interval; with held frames (#111) a still camera skips draws, which the GPU column shows (36–45 %
+standing on Auto, 60–72 % walking). This run's Chrome used about 0.3–0.5 of a CPU core; the machine's CPU column
+includes the measuring tools. The 0.7–1.1 s hitches came the first time something was done (the first walk, the first
+fight, the first fight after a setting change) with the main thread free and no new program linked, and did not come
+back on repeating it: most likely ANGLE building D3D shader variants in the GPU process on first draw (**not verified**).
+
+**Against the M2 ("Heat", above):** the M2 ran the same scenes at 59–60 fps with its GPU 94–99 % busy at 2880 × 1800
+device pixels; the 780M holds 60 fps at 36–81 % at 1920 × 945 (a third of the pixels). Rendering is not the limit on
+this machine once it starts.
+
+### Network
+
+The zone's RTT (`rttUs`): **3.5–3.7 ms** median, 4.0 ms worst over 16 minutes, jitter 0.3 ms, no resync, no
+reconnect. ICMP to the API and game hosts 3.7 and 4.4 ms (10 hops, the same country). API calls from the page 9–20 ms
+(sign-up 290 ms). Prediction corrections during fights were 1 cm (one 0.22 m): no rubber-banding.
+
+**Not measured:** fan and temperature (the machine was used remotely), Larkmeadow and other zones (level 10), zone
+changes, many players (the live world had few), Firefox, other Windows GPUs (Intel, NVIDIA).
+
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
 Same machine as the reference run (Apple M4, macOS 15.5, shared, load average about 2), cargo profile `release`
