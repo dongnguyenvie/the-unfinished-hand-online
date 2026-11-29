@@ -133,7 +133,7 @@ export const vi: SiteText = {
       },
       {
         title: 'Chế độ PK',
-        body: 'Luyện công, Tổ đội, Bang hội, Môn phái và Đồ sát, cùng Cừu sát, kẻ gây hấn, hồng danh và tội đồ, theo tinh thần những game kiếm hiệp trực tuyến kinh điển của Việt Nam.',
+        body: 'Luyện công, Tổ đội, Bang hội, Môn phái và Đồ sát, cùng Cừu sát, kẻ gây hấn, hồng danh và tội đồ, theo tinh thần những game kiếm hiệp trực tuyến kinh điển.',
       },
       {
         title: 'Bang hội và môn phái',
