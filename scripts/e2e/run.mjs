@@ -11,7 +11,7 @@
 //   --reuse-build  skip `cargo build` (the binaries in apps/rust-api/target/debug must have the debug-tools feature)
 //   --out <dir>    report folder (default docs/playtest/runs/<flow>)
 import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { Account, Debug } from './lib/api.mjs';
@@ -51,7 +51,7 @@ class FlowAbort extends Error {}
 
 async function runFlow(name, stack, browser, debug) {
   const flow = (await import(pathToFileURL(join(FLOW_DIR, `${name}.mjs`)).href)).default;
-  const outDir = flows.length === 1 && opt('--out') ? join(ROOT, opt('--out')) : join(ROOT, 'docs/playtest/runs', name);
+  const outDir = flows.length === 1 && opt('--out') ? resolve(ROOT, opt('--out')) : join(ROOT, 'docs/playtest/runs', name);
   const report = new Report({ flow: name, dir: outDir, title: flow.title });
   console.log(`\nflow ${name}: ${flow.title}`);
   const players = [];

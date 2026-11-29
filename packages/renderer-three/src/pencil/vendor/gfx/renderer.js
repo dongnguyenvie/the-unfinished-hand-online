@@ -57,7 +57,7 @@ export class Renderer {
     this.paperAnchor = new Float32Array(3);
     this.paper = { a: null, b: null, mix: 0, fade: 0, still: 0, last: null };
     this.scale = RENDER.SCALE_START;
-    this.perf = { ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, hold: 0 };
+    this.perf = { ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, hold: 0, up: 0 };
     // brushwild-online: not on ANGLE's Metal back end (Chrome on a Mac), where a TIME_ELAPSED query spans whole command
     // buffers: it read about a frame's interval even on an idle GPU (docs/performance.md), so adapt() lowered the scale
     // to its floor in every scene and never raised it. adapt() then goes by the frame time, as without the extension.
@@ -145,7 +145,7 @@ export class Renderer {
   /** brushwild-online: adapt() starts afresh (after a change of setting or a pin). */
   resetAdapt() {
     const p = this.perf;
-    p.gpu = 0; p.timer = 0; p.calm = 0; p.futile = 0; p.lastDown = 0; p.hold = 0;
+    p.gpu = 0; p.timer = 0; p.calm = 0; p.futile = 0; p.lastDown = 0; p.hold = 0; p.up = 0;
   }
 
   adapt(dtMs) {
@@ -168,6 +168,7 @@ export class Renderer {
       if (gpu > 13) next -= gpu > 20 ? 0.12 : 0.05;
       else if (gpu < 8.5) next += 0.05;
     } else if (p.ema > 21.5) {
+      p.up = 0;
       // brushwild-online: the pixel ratio now follows the scale (autoLevels). A step is 0.12 (was 0.06) so that it
       // crosses a pixel ratio level: a smaller one changed only the world pass, which frame times quantized to the
       // display's refresh did not show, and two such steps sent the scale back to SCALE_START as futile. At the floor
@@ -179,7 +180,15 @@ export class Renderer {
         if (++p.futile >= 2) { next = RENDER.SCALE_START; p.hold = 30; p.futile = 0; p.lastDown = 0; }
         else p.lastDown = p.ema;
       } else { p.futile = 0; next -= 0.12; p.lastDown = p.ema; }
-    } else if (p.ema < 17.6 && ++p.calm >= 5) { next += 0.05; p.calm = 0; p.lastDown = 0; }
+    } else if (p.ema >= 17.6) {
+      // brushwild-online: the last step up cost frames (the time is over a frame but in the reference's dead band, so
+      // it stayed there, dropping frames): back down, and the next try waits about 14 s.
+      if (p.up) { next = p.up; p.calm = -15; }
+      p.up = 0;
+    } else {
+      p.up = 0;
+      if (++p.calm >= 5) { p.up = this.scale; next += 0.05; p.calm = 0; p.lastDown = 0; }
+    }
     next = clamp(next, RENDER.SCALE_MIN, RENDER.SCALE_MAX);
     if (Math.abs(next - this.scale) > 0.001) {
       this.scale = next;
