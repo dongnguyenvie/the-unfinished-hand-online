@@ -145,7 +145,13 @@ void main() {
   // the centre tap already hides the figure (their max can only raise the ground, so elsewhere the test is the same),
   // and under a figure's opaque, shown pixels the paper, lays and ink lines below it (which it covers entirely) are not
   // drawn. The picture is the same.
+  // brushwild-online: PAPER_ONLY (the held frame's paper, renderer.js) is the world's colour alone: no figures, no
+  // hurt, no minimap. COMPOSITE_FS lays those over it.
+#ifdef PAPER_ONLY
+  vec4 e = vec4(0.0);
+#else
   vec4 e = texture(uEnt, vUv);
+#endif
   vec4 aux = vec4(0.0);
   float hidden = 0.0;
   if (e.a > 0.003) {
@@ -188,6 +194,55 @@ void main() {
     }
   }
 
+#ifndef PAPER_ONLY
+  vec2 q = vUv - 0.5;
+  float hurt = uHurt * smoothstep(0.56, 0.86, length(q));
+  if (hurt > 0.01) col = layOn(col, P_VERMILION, pencilLay(px / uRes.y * 6.0, vec2(1.0, 0.3), hurt * 0.4, 0.0, SLANT, 9.0));
+
+  if (uMapRect.z >= 1.0) {
+    float mr = length(px - uMapRect.xy);
+    if (mr <= uMapRect.z + 1.0) col = mix(col, texelFetch(uMapTex, ivec2(floor(px - uMapOrigin)), 0).rgb, smoothstep(uMapRect.z, uMapRect.z - 1.5, mr));
+  }
+#endif
+  oColor = vec4(col, 1.0);
+}
+`;
+
+// brushwild-online: the held frame's screen (renderer.js, docs/decisions.md "A cooler 60"): the cached world colour
+// (FINAL_FS with PAPER_ONLY, in uPaper at the canvas' size) with the figures, the hurt edge and the minimap laid over
+// it as FINAL_FS does. Held frames have uFade at 1, so this is FINAL_FS's picture.
+const COMPOSITE_FS = glsl`
+in vec2 vUv;
+out vec4 oColor;
+uniform sampler2D uPaper, uGbuf, uEnt, uEntAux;
+uniform vec2 uRes;
+uniform vec2 uInner;
+uniform float uHurt;
+uniform sampler2D uMapTex;
+uniform vec4 uMapRect;
+uniform vec2 uMapOrigin;
+#include <common>
+#include <frame>
+#include <pencil>
+
+void main() {
+  vec2 px = vUv * uRes;
+  vec3 col = texelFetch(uPaper, ivec2(gl_FragCoord.xy), 0).rgb;
+  vec4 e = texture(uEnt, vUv);
+  if (e.a > 0.003) {
+    vec4 aux = texture(uEntAux, vUv);
+    float hidden = 0.0;
+    float sd = texture(uGbuf, vUv).z;
+    if (aux.r > sd + 0.05 + 0.006 * sd) {
+      vec2 gt = 1.0 / uInner;
+      sd = max(sd, max(texture(uGbuf, vUv + vec2(gt.x, 0.0)).z, texture(uGbuf, vUv - vec2(gt.x, 0.0)).z));
+      sd = max(sd, max(texture(uGbuf, vUv + vec2(0.0, gt.y)).z, texture(uGbuf, vUv - vec2(0.0, gt.y)).z));
+      hidden = step(sd + 0.05 + 0.006 * sd, aux.r);
+    }
+    if (e.a > 0.999 && hidden < 0.5) col = e.rgb;
+    else col = mix(col * (1.0 - e.a) + e.rgb, inkOn(col, INK_SOFT, aux.b * aux.g * 0.8), hidden);
+  }
+
   vec2 q = vUv - 0.5;
   float hurt = uHurt * smoothstep(0.56, 0.86, length(q));
   if (hurt > 0.01) col = layOn(col, P_VERMILION, pencilLay(px / uRes.y * 6.0, vec2(1.0, 0.3), hurt * 0.4, 0.0, SLANT, 9.0));
@@ -205,6 +260,9 @@ export class PostChain {
     this.gl = gl;
     this.ink = new Program(gl, 'ink', FULLSCREEN_VS, INK_FS);
     this.final = new Program(gl, 'final', FULLSCREEN_VS, FINAL_FS);
+    // brushwild-online: the held frame's two programs (renderer.js).
+    this.paper = new Program(gl, 'final:paper', FULLSCREEN_VS, FINAL_FS, { PAPER_ONLY: 1 });
+    this.composite = new Program(gl, 'composite', FULLSCREEN_VS, COMPOSITE_FS);
     // brushwild-online: uniform vectors kept, not made each frame.
     this.texel = new Float32Array(2);
     this.res = new Float32Array(2);
@@ -213,13 +271,46 @@ export class PostChain {
     this.fade = new Float32Array(1);
   }
 
-  runInk(targets, applyFrame) {
+  /** brushwild-online: `cuts` (held-frame.js), when given, draws only the held frame's dirty tiles. */
+  runInk(targets, applyFrame, cuts = null) {
     const gl = this.gl, p = this.ink.use();
     targets.edge.bind();
     applyFrame(p);
     p.tex('uGbuf', targets.scene.textures[1]);
     this.texel[0] = 1 / targets.scene.width; this.texel[1] = 1 / targets.scene.height;
     p.set('uTexel', this.texel);
+    if (cuts) cuts.draw(gl, targets.edge.width, targets.edge.height, 1);
+    else drawFullscreen(gl);
+  }
+
+  /** brushwild-online: the world's colour (FINAL_FS's PAPER_ONLY) into `targets.paper`, over `cuts` or all of it. */
+  runPaper(targets, frame, cuts, pad, applyFrame) {
+    const gl = this.gl, p = this.paper.use(), t = targets.paper;
+    t.bind();
+    applyFrame(p);
+    p.tex('uLay', targets.scene.textures[0]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
+      .tex('uSheet', targets.scene.textures[3]).tex('uEdge', targets.edge.textures[0]);
+    this.res[0] = t.width; this.res[1] = t.height;
+    this.fade[0] = 1;
+    this.inner[0] = targets.scene.width; this.inner[1] = targets.scene.height;
+    p.set('uRes', this.res).set('uInner', this.inner).set('uFade', this.fade);
+    if (cuts) cuts.draw(gl, t.width, t.height, pad);
+    else drawFullscreen(gl);
+  }
+
+  /** brushwild-online: the held frame's screen: `targets.paper` with the figures, hurt and minimap over it. */
+  runComposite(targets, frame, width, height, minimap, applyFrame) {
+    minimap.refresh(frame, height, applyFrame);
+    const gl = this.gl, p = this.composite.use();
+    bindScreen(gl, width, height);
+    applyFrame(p);
+    p.tex('uPaper', targets.paper.textures[0]).tex('uGbuf', targets.scene.textures[1])
+      .tex('uEnt', targets.ent.textures[0]).tex('uEntAux', targets.ent.textures[1]);
+    this.res[0] = width; this.res[1] = height;
+    this.hurt[0] = frame.look.hurt;
+    this.inner[0] = targets.scene.width; this.inner[1] = targets.scene.height;
+    p.set('uRes', this.res).set('uInner', this.inner).set('uHurt', this.hurt);
+    minimap.bindCache(p);
     drawFullscreen(gl);
   }
 

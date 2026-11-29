@@ -1,0 +1,948 @@
+{
+  "graphics": "auto",
+  "screen": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "ms": 6000,
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "scenes": {
+    "boss": {
+      "pinned": {
+        "frames": 124,
+        "gpu": {
+          "world": 11.72298386020045,
+          "ink": 0.6139516138261364,
+          "entities": 21.8564113013206,
+          "gear": 0.3685887013712237,
+          "fx": 0.3533467592731599,
+          "final": 7.394838698448673,
+          "minimap": 0,
+          "total": 42.31012093444024,
+          "frames": 124
+        },
+        "cpuMs": {
+          "mean": 47.05786283554569,
+          "p50": 45.76499938964844,
+          "p95": 47.43000030517578
+        },
+        "frameMs": {
+          "mean": 47.847580479037376,
+          "p50": 50,
+          "p95": 50
+        },
+        "scale": 1,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 2,
+        "fxDensity": 1,
+        "size": {
+          "inner": [
+            1440,
+            900
+          ],
+          "ent": [
+            2880,
+            1800
+          ],
+          "canvas": [
+            2880,
+            1800
+          ]
+        },
+        "figures": 15.42741935483871,
+        "particles": 31.072580645161292,
+        "sprites": {
+          "marched": 2.7338709677419355,
+          "cached": 6.266129032258065,
+          "live": 6.42741935483871,
+          "marchShare": 0.08317673175527679
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "fence"
+      },
+      "noMap": {
+        "frames": 65,
+        "gpu": {
+          "world": 11.73507689696092,
+          "ink": 0.6043076771956224,
+          "entities": 21.50215383676382,
+          "gear": 0.3416153651017409,
+          "fx": 0.34176920377291164,
+          "final": 7.377692299622756,
+          "minimap": 0,
+          "total": 41.90261527941777,
+          "frames": 65
+        },
+        "cpuMs": {
+          "mean": 45.74915378277118,
+          "p50": 45.20000076293945,
+          "p95": 47.380001068115234
+        },
+        "frameMs": {
+          "mean": 46.66476909930889,
+          "p50": 49.994998931884766,
+          "p95": 50.005001068115234
+        },
+        "scale": 1,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 2,
+        "fxDensity": 1,
+        "size": {
+          "inner": [
+            1440,
+            900
+          ],
+          "ent": [
+            2880,
+            1800
+          ],
+          "canvas": [
+            2880,
+            1800
+          ]
+        },
+        "figures": 14.784615384615385,
+        "particles": 32.30769230769231,
+        "sprites": {
+          "marched": 2.6,
+          "cached": 6.4,
+          "live": 5.7846153846153845,
+          "marchShare": 0.08089738841405508
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "fence"
+      },
+      "pinnedHost": {
+        "frames": 148,
+        "gpu": {
+          "world": 0,
+          "ink": 0,
+          "entities": 0,
+          "gear": 0,
+          "fx": 0,
+          "final": 0,
+          "minimap": 0,
+          "total": 0,
+          "frames": 0
+        },
+        "cpuMs": {
+          "mean": 0.18722975737339742,
+          "p50": 0.18499994277954102,
+          "p95": 0.22500014305114746
+        },
+        "frameMs": {
+          "mean": 40.65152044554014,
+          "p50": 33.334999084472656,
+          "p95": 50
+        },
+        "scale": 1,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 2,
+        "fxDensity": 1,
+        "size": {
+          "inner": [
+            1440,
+            900
+          ],
+          "ent": [
+            2880,
+            1800
+          ],
+          "canvas": [
+            2880,
+            1800
+          ]
+        },
+        "figures": 15.10135135135135,
+        "particles": 30.594594594594593,
+        "sprites": {
+          "marched": 2.8986486486486487,
+          "cached": 6.101351351351352,
+          "live": 6.101351351351352,
+          "marchShare": 0.08434632679554555
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "cpu",
+        "host": {
+          "n": 5,
+          "gpuUtil": 100,
+          "gpuMemMB": 649,
+          "gpuW": 11.061399999999999,
+          "gpuMHz": 1398,
+          "cpu": 26.74,
+          "cpuBy": {
+            "browser": 0.8,
+            "gpu": 7.56,
+            "renderer": 17.78,
+            "other": 0.6
+          },
+          "power": 26.74,
+          "rssBy": {
+            "browser": 154.109375,
+            "gpu": 135.54375,
+            "renderer": 400.884375,
+            "other": 116.2
+          }
+        }
+      },
+      "auto": {
+        "frames": 340,
+        "gpu": {
+          "world": 0,
+          "ink": 0,
+          "entities": 0,
+          "gear": 0,
+          "fx": 0,
+          "final": 0,
+          "minimap": 0,
+          "total": 0,
+          "frames": 0
+        },
+        "cpuMs": {
+          "mean": 0.7204853113959817,
+          "p50": 0.1549999713897705,
+          "p95": 0.23000001907348633
+        },
+        "frameMs": {
+          "mean": 17.646382937711827,
+          "p50": 16.665000915527344,
+          "p95": 16.670000076293945
+        },
+        "scale": 0.6600000000000001,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 1.25,
+        "fxDensity": 0.7,
+        "size": {
+          "inner": [
+            950,
+            594
+          ],
+          "ent": [
+            1800,
+            1125
+          ],
+          "canvas": [
+            1800,
+            1125
+          ]
+        },
+        "figures": 17.88235294117647,
+        "particles": 17.00588235294118,
+        "sprites": {
+          "marched": 3.3529411764705883,
+          "cached": 5.35,
+          "live": 6.2558823529411764,
+          "marchShare": 0.08878996514161219
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "cpu",
+        "host": {
+          "n": 5,
+          "gpuUtil": 99.8,
+          "gpuMemMB": 367.29375,
+          "gpuW": 10.6908,
+          "gpuMHz": 1398,
+          "cpu": 40.199999999999996,
+          "cpuBy": {
+            "browser": 0.9800000000000001,
+            "gpu": 15.539999999999997,
+            "renderer": 23,
+            "other": 0.6799999999999999
+          },
+          "power": 40.199999999999996,
+          "rssBy": {
+            "browser": 154.121875,
+            "gpu": 142.0625,
+            "renderer": 412.503125,
+            "other": 116.284375
+          }
+        }
+      },
+      "autoPasses": {
+        "frames": 125,
+        "gpu": {
+          "world": 5.928039981842041,
+          "ink": 0.37571999168396,
+          "entities": 9.36171999168396,
+          "gear": 0.33003998374938964,
+          "fx": 0.25056000518798827,
+          "final": 3.177919982910156,
+          "minimap": 0,
+          "total": 19.423999937057495,
+          "frames": 125
+        },
+        "cpuMs": {
+          "mean": 22.86360008239746,
+          "p50": 21.875,
+          "p95": 26.024999618530273
+        },
+        "frameMs": {
+          "mean": 23.99900068664551,
+          "p50": 16.670000076293945,
+          "p95": 33.334999084472656
+        },
+        "scale": 0.6600000000000001,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 1.25,
+        "fxDensity": 0.7,
+        "size": {
+          "inner": [
+            950,
+            594
+          ],
+          "ent": [
+            1800,
+            1125
+          ],
+          "canvas": [
+            1800,
+            1125
+          ]
+        },
+        "figures": 17.44,
+        "particles": 22.688,
+        "sprites": {
+          "marched": 3.536,
+          "cached": 5.464,
+          "live": 4.44,
+          "marchShare": 0.0862885412345679
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "fence"
+      },
+      "minimapMs": 0.017
+    },
+    "boss-tamer": {
+      "pinned": {
+        "frames": 100,
+        "gpu": {
+          "world": 11.980450007915497,
+          "ink": 0.6424000120162964,
+          "entities": 32.85870001554489,
+          "gear": 0.4264000105857849,
+          "fx": 0.42600001096725465,
+          "final": 6.275950005054474,
+          "minimap": 0,
+          "total": 52.6099000620842,
+          "frames": 100
+        },
+        "cpuMs": {
+          "mean": 58.669899787902835,
+          "p50": 56.53499984741211,
+          "p95": 59.0099983215332
+        },
+        "frameMs": {
+          "mean": 58.99770080566406,
+          "p50": 66.66000366210938,
+          "p95": 66.66500091552734
+        },
+        "scale": 1,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 2,
+        "fxDensity": 1,
+        "size": {
+          "inner": [
+            1440,
+            900
+          ],
+          "ent": [
+            2880,
+            1800
+          ],
+          "canvas": [
+            2880,
+            1800
+          ]
+        },
+        "figures": 24.49,
+        "particles": 28.6,
+        "sprites": {
+          "marched": 2.46,
+          "cached": 12.83,
+          "live": 9.2,
+          "marchShare": 0.08370418981481483
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "fence"
+      },
+      "noMap": {
+        "frames": 53,
+        "gpu": {
+          "world": 11.9989622224052,
+          "ink": 0.6466037237419272,
+          "entities": 31.566415071487427,
+          "gear": 0.43603771137741376,
+          "fx": 0.4260376849264469,
+          "final": 6.737169787568866,
+          "minimap": 0,
+          "total": 51.81122620150728,
+          "frames": 53
+        },
+        "cpuMs": {
+          "mean": 56.84594381080483,
+          "p50": 55.845001220703125,
+          "p95": 58.58000183105469
+        },
+        "frameMs": {
+          "mean": 57.85934037982293,
+          "p50": 50,
+          "p95": 66.66500091552734
+        },
+        "scale": 1,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 2,
+        "fxDensity": 1,
+        "size": {
+          "inner": [
+            1440,
+            900
+          ],
+          "ent": [
+            2880,
+            1800
+          ],
+          "canvas": [
+            2880,
+            1800
+          ]
+        },
+        "figures": 22.81132075471698,
+        "particles": 20.245283018867923,
+        "sprites": {
+          "marched": 2.452830188679245,
+          "cached": 12.547169811320755,
+          "live": 7.811320754716981,
+          "marchShare": 0.08358765723270441
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "fence"
+      },
+      "pinnedHost": {
+        "frames": 118,
+        "gpu": {
+          "world": 0,
+          "ink": 0,
+          "entities": 0,
+          "gear": 0,
+          "fx": 0,
+          "final": 0,
+          "minimap": 0,
+          "total": 0,
+          "frames": 0
+        },
+        "cpuMs": {
+          "mean": 0.25135592484878283,
+          "p50": 0.21000003814697266,
+          "p95": 0.2849998474121094
+        },
+        "frameMs": {
+          "mean": 50.70415234969834,
+          "p50": 50,
+          "p95": 66.66000366210938
+        },
+        "scale": 1,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 2,
+        "fxDensity": 1,
+        "size": {
+          "inner": [
+            1440,
+            900
+          ],
+          "ent": [
+            2880,
+            1800
+          ],
+          "canvas": [
+            2880,
+            1800
+          ]
+        },
+        "figures": 24.83050847457627,
+        "particles": 21.923728813559322,
+        "sprites": {
+          "marched": 2.6271186440677967,
+          "cached": 13.059322033898304,
+          "live": 9.14406779661017,
+          "marchShare": 0.08400048225308641
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "cpu",
+        "host": {
+          "n": 5,
+          "gpuUtil": 100,
+          "gpuMemMB": 640.1,
+          "gpuW": 11.203800000000001,
+          "gpuMHz": 1398,
+          "cpu": 24.88,
+          "cpuBy": {
+            "browser": 0.76,
+            "gpu": 6.1,
+            "renderer": 17.48,
+            "other": 0.54
+          },
+          "power": 24.88,
+          "rssBy": {
+            "browser": 164.11875,
+            "gpu": 139.346875,
+            "renderer": 458.05,
+            "other": 128.85
+          }
+        }
+      },
+      "auto": {
+        "frames": 360,
+        "gpu": {
+          "world": 0,
+          "ink": 0,
+          "entities": 0,
+          "gear": 0,
+          "fx": 0,
+          "final": 0,
+          "minimap": 0,
+          "total": 0,
+          "frames": 0
+        },
+        "cpuMs": {
+          "mean": 0.16045832766426935,
+          "p50": 0.15000009536743164,
+          "p95": 0.22500014305114746
+        },
+        "frameMs": {
+          "mean": 16.666000604629517,
+          "p50": 16.665000915527344,
+          "p95": 16.670000076293945
+        },
+        "scale": 0.56,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 1,
+        "fxDensity": 0.7,
+        "size": {
+          "inner": [
+            806,
+            504
+          ],
+          "ent": [
+            1440,
+            900
+          ],
+          "canvas": [
+            1440,
+            900
+          ]
+        },
+        "figures": 27.205555555555556,
+        "particles": 16.825,
+        "sprites": {
+          "marched": 3.5555555555555554,
+          "cached": 13.338888888888889,
+          "live": 8.311111111111112,
+          "marchShare": 0.08758938828875171
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "cpu",
+        "host": {
+          "n": 5,
+          "gpuUtil": 93.4,
+          "gpuMemMB": 331.15,
+          "gpuW": 9.1792,
+          "gpuMHz": 1396.54,
+          "cpu": 40.3,
+          "cpuBy": {
+            "browser": 0.8800000000000001,
+            "gpu": 15.820000000000002,
+            "renderer": 22.9,
+            "other": 0.7
+          },
+          "power": 40.3,
+          "rssBy": {
+            "browser": 164.15625,
+            "gpu": 140.49375,
+            "renderer": 462.203125,
+            "other": 128.890625
+          }
+        }
+      },
+      "autoPasses": {
+        "frames": 138,
+        "gpu": {
+          "world": 4.898260843926582,
+          "ink": 0.3042028986889383,
+          "entities": 9.76072463090869,
+          "gear": 0.30007245575172314,
+          "fx": 0.22992752600407254,
+          "final": 2.1138043299965235,
+          "minimap": 0,
+          "total": 17.60699268527653,
+          "frames": 138
+        },
+        "cpuMs": {
+          "mean": 20.522789927496426,
+          "p50": 19.244998931884766,
+          "p95": 25.780000686645508
+        },
+        "frameMs": {
+          "mean": 21.738261526909426,
+          "p50": 16.670000076293945,
+          "p95": 33.334999084472656
+        },
+        "scale": 0.56,
+        "quality": "high",
+        "graphics": "auto",
+        "dpr": 1,
+        "fxDensity": 0.7,
+        "size": {
+          "inner": [
+            806,
+            504
+          ],
+          "ent": [
+            1440,
+            900
+          ],
+          "canvas": [
+            1440,
+            900
+          ]
+        },
+        "figures": 27.666666666666668,
+        "particles": 17.717391304347824,
+        "sprites": {
+          "marched": 3.8405797101449277,
+          "cached": 13.297101449275363,
+          "live": 7.8478260869565215,
+          "marchShare": 0.08743793612453034
+        },
+        "gpuTimer": true,
+        "adaptGpu": 0,
+        "timerMode": "fence"
+      },
+      "minimapMs": -0.461
+    }
+  },
+  "tiers": {
+    "auto": {
+      "frames": 360,
+      "gpu": {
+        "world": 0,
+        "ink": 0,
+        "entities": 0,
+        "gear": 0,
+        "fx": 0,
+        "final": 0,
+        "minimap": 0,
+        "total": 0,
+        "frames": 0
+      },
+      "cpuMs": {
+        "mean": 0.14006944497426352,
+        "p50": 0.11999988555908203,
+        "p95": 0.19500017166137695
+      },
+      "frameMs": {
+        "mean": 16.666000609927707,
+        "p50": 16.665000915527344,
+        "p95": 16.670000076293945
+      },
+      "scale": 0.7800000000000001,
+      "quality": "high",
+      "graphics": "auto",
+      "dpr": 1.5,
+      "fxDensity": 1,
+      "size": {
+        "inner": [
+          1123,
+          702
+        ],
+        "ent": [
+          2160,
+          1350
+        ],
+        "canvas": [
+          2160,
+          1350
+        ]
+      },
+      "figures": 15,
+      "particles": 4.111111111111111,
+      "sprites": {
+        "marched": 1.4972222222222222,
+        "cached": 4.502777777777778,
+        "live": 0,
+        "marchShare": 0.07346031950160037
+      },
+      "gpuTimer": true,
+      "adaptGpu": 0,
+      "timerMode": "cpu",
+      "host": {
+        "n": 5,
+        "gpuUtil": 97.2,
+        "gpuMemMB": 334.996875,
+        "gpuW": 8.4506,
+        "gpuMHz": 1396.2,
+        "cpu": 17.939999999999998,
+        "cpuBy": {
+          "browser": 0.32,
+          "gpu": 5.859999999999999,
+          "renderer": 11.14,
+          "other": 0.62
+        },
+        "power": 17.939999999999998,
+        "rssBy": {
+          "browser": 167.5625,
+          "gpu": 136.290625,
+          "renderer": 425.425,
+          "other": 131.45
+        }
+      },
+      "check": null
+    },
+    "high": {
+      "frames": 195,
+      "gpu": {
+        "world": 0,
+        "ink": 0,
+        "entities": 0,
+        "gear": 0,
+        "fx": 0,
+        "final": 0,
+        "minimap": 0,
+        "total": 0,
+        "frames": 0
+      },
+      "cpuMs": {
+        "mean": 0.12282052162366036,
+        "p50": 0.11500000953674316,
+        "p95": 0.17499995231628418
+      },
+      "frameMs": {
+        "mean": 30.93892368414463,
+        "p50": 33.33000183105469,
+        "p95": 33.334999084472656
+      },
+      "scale": 1,
+      "quality": "high",
+      "graphics": "high",
+      "dpr": 2,
+      "fxDensity": 1,
+      "size": {
+        "inner": [
+          1440,
+          900
+        ],
+        "ent": [
+          2880,
+          1800
+        ],
+        "canvas": [
+          2880,
+          1800
+        ]
+      },
+      "figures": 15,
+      "particles": 4.805128205128205,
+      "sprites": {
+        "marched": 2,
+        "cached": 2,
+        "live": 2,
+        "marchShare": 0.07808226495726496
+      },
+      "gpuTimer": true,
+      "adaptGpu": 0,
+      "timerMode": "cpu",
+      "host": {
+        "n": 4,
+        "gpuUtil": 100,
+        "gpuMemMB": 553.96875,
+        "gpuW": 9.6905,
+        "gpuMHz": 1398,
+        "cpu": 14.525000000000002,
+        "cpuBy": {
+          "browser": 0.22499999999999998,
+          "gpu": 3.8000000000000003,
+          "renderer": 10.075,
+          "other": 0.42500000000000004
+        },
+        "power": 14.525000000000002,
+        "rssBy": {
+          "browser": 153.328125,
+          "gpu": 117.734375,
+          "renderer": 378.8046875,
+          "other": 119.21875
+        }
+      },
+      "check": null
+    },
+    "medium": {
+      "frames": 352,
+      "gpu": {
+        "world": 0,
+        "ink": 0,
+        "entities": 0,
+        "gear": 0,
+        "fx": 0,
+        "final": 0,
+        "minimap": 0,
+        "total": 0,
+        "frames": 0
+      },
+      "cpuMs": {
+        "mean": 0.10894886404275894,
+        "p50": 0.09999990463256836,
+        "p95": 0.18000006675720215
+      },
+      "frameMs": {
+        "mean": 17.092131224545565,
+        "p50": 16.665000915527344,
+        "p95": 16.670000076293945
+      },
+      "scale": 0.75,
+      "quality": "medium",
+      "graphics": "medium",
+      "dpr": 1.5,
+      "fxDensity": 0.7,
+      "size": {
+        "inner": [
+          1080,
+          675
+        ],
+        "ent": [
+          2160,
+          1350
+        ],
+        "canvas": [
+          2160,
+          1350
+        ]
+      },
+      "figures": 15,
+      "particles": 5.1960227272727275,
+      "sprites": {
+        "marched": 1.5056818181818181,
+        "cached": 4.494318181818182,
+        "live": 0,
+        "marchShare": 0.07410014204545454
+      },
+      "gpuTimer": true,
+      "adaptGpu": 0,
+      "timerMode": "cpu",
+      "host": {
+        "n": 5,
+        "gpuUtil": 100,
+        "gpuMemMB": 348.675,
+        "gpuW": 9.373,
+        "gpuMHz": 1398,
+        "cpu": 16.220000000000002,
+        "cpuBy": {
+          "browser": 0.36,
+          "gpu": 5.359999999999999,
+          "renderer": 10,
+          "other": 0.5
+        },
+        "power": 16.220000000000002,
+        "rssBy": {
+          "browser": 153.578125,
+          "gpu": 131.153125,
+          "renderer": 379.528125,
+          "other": 120.33125
+        }
+      },
+      "check": null
+    },
+    "low": {
+      "frames": 360,
+      "gpu": {
+        "world": 0,
+        "ink": 0,
+        "entities": 0,
+        "gear": 0,
+        "fx": 0,
+        "final": 0,
+        "minimap": 0,
+        "total": 0,
+        "frames": 0
+      },
+      "cpuMs": {
+        "mean": 0.11901388631926643,
+        "p50": 0.11500000953674316,
+        "p95": 0.1699998378753662
+      },
+      "frameMs": {
+        "mean": 16.665986749860977,
+        "p50": 16.665000915527344,
+        "p95": 16.670000076293945
+      },
+      "scale": 0.55,
+      "quality": "low",
+      "graphics": "low",
+      "dpr": 1,
+      "fxDensity": 0.45,
+      "size": {
+        "inner": [
+          792,
+          495
+        ],
+        "ent": [
+          1440,
+          900
+        ],
+        "canvas": [
+          1440,
+          900
+        ]
+      },
+      "figures": 15,
+      "particles": 3.3194444444444446,
+      "sprites": {
+        "marched": 1.5,
+        "cached": 4.5,
+        "live": 0,
+        "marchShare": 0.07472267661179698
+      },
+      "gpuTimer": true,
+      "adaptGpu": 0,
+      "timerMode": "cpu",
+      "host": {
+        "n": 5,
+        "gpuUtil": 72.2,
+        "gpuMemMB": 253.940625,
+        "gpuW": 3.3506,
+        "gpuMHz": 1110.94,
+        "cpu": 17.659999999999997,
+        "cpuBy": {
+          "browser": 0.34,
+          "gpu": 5.08,
+          "renderer": 11.64,
+          "other": 0.6000000000000001
+        },
+        "power": 17.659999999999997,
+        "rssBy": {
+          "browser": 154.53125,
+          "gpu": 133.153125,
+          "renderer": 381.703125,
+          "other": 120.753125
+        }
+      },
+      "check": null
+    }
+  }
+}

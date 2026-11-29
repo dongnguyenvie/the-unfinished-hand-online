@@ -4,6 +4,9 @@
 //   the whole GPU, as Activity Monitor's GPU History) and the CPU %, energy impact ("POWER", Activity Monitor's
 //   column) and memory of this run's Chrome processes, by kind (browser, gpu, renderer, other), from a streaming
 //   `top`. Only the processes under this node process are counted: other browsers on the machine are not.
+//   With a C compiler, also the GPU's watts and mean clock (`gpu-power.c`, IOReport, built on first use into the
+//   system temp folder): the busy share stays near 70 % at any load, as the GPU lowers its clock until it does, so the
+//   watts and the clock say what a frame costs. Without one, `gpuW` and `gpuMHz` are null.
 // - `PROBE`, a page init script: counts the frames the page draws to the screen, rAF callbacks, draw calls, live
 //   WebGL objects (made minus deleted: textures, buffers, framebuffers, renderbuffers, programs, shaders, vertex
 //   arrays, queries) and AudioContexts and their state. Read with `readProbe(page)`.
@@ -12,6 +15,10 @@
 // nodes, documents) and the JS heap after a forced GC; `workerMemory(page)` the bytes `measureUserAgentSpecificMemory`
 // gives the workers (the sim worker and its wasm memory), when the page is cross-origin isolated.
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /** Page init script: the counters in `globalThis.__power`. Test instrumentation only (it allocates per frame). */
 export const PROBE = () => {
@@ -235,12 +242,47 @@ function gpuStats() {
   }
 }
 
+/** The GPU's P-state clocks (MHz, state 1 on) from the power manager's `voltage-states9-sram`, or []. */
+function gpuClocks() {
+  try {
+    const s = execFileSync('ioreg', ['-r', '-d', '1', '-n', 'pmgr', '-l'], { encoding: 'utf8', maxBuffer: 1 << 24 });
+    const hex = s.match(/"voltage-states9-sram" = <([0-9a-f]+)>/)?.[1];
+    if (!hex) return [];
+    const b = Buffer.from(hex, 'hex');
+    const out = [];
+    // Pairs of little-endian uint32: Hz, mV. The first pair (0 Hz) is the off state.
+    for (let i = 8; i + 8 <= b.length; i += 8) out.push(Math.round(b.readUInt32LE(i) / 1e6));
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Builds `gpu-power.c` once per source version; its path, or null (no compiler, not macOS). */
+function gpuPowerTool() {
+  try {
+    const src = new URL('./gpu-power.c', import.meta.url);
+    const hash = createHash('sha1').update(readFileSync(src)).digest('hex').slice(0, 10);
+    const bin = join(tmpdir(), `rb-e2e-gpu-power-${hash}`);
+    if (!existsSync(bin)) {
+      execFileSync('cc', ['-O2', src.pathname, '-o', bin, '-framework', 'CoreFoundation', '-lIOReport'], {
+        stdio: 'ignore',
+      });
+    }
+    return bin;
+  } catch {
+    return null;
+  }
+}
+
 /** One sample a second while running; `window(ms)` averages the samples taken during the next `ms`. */
 export class HostSampler {
   constructor(root = process.pid) {
     this.root = root;
     this.samples = [];
     this.on = process.platform === 'darwin';
+    this.gpuW = null;
+    this.gpuMHz = null;
   }
 
   start() {
@@ -259,6 +301,8 @@ export class HostSampler {
       }
       const tree = chromeTree(this.root);
       const s = { t: Date.now(), gpu: gpuStats(), cpu: {}, power: 0, cpuAll: 0, rss: {} };
+      s.gpuW = this.gpuW;
+      s.gpuMHz = this.gpuMHz;
       for (const k of KINDS) {
         s.cpu[k] = 0;
         s.rss[k] = 0;
@@ -290,12 +334,36 @@ export class HostSampler {
         if (m) block.push([Number(m[1]), Number(m[2]), Number(m[3])]);
       }
     });
+    this.startGpuPower();
     return this;
+  }
+
+  startGpuPower() {
+    const bin = gpuPowerTool();
+    if (!bin) return;
+    const clocks = gpuClocks();
+    this.gpuTool = spawn(bin, ['1000', ...clocks.map(String)], { stdio: ['ignore', 'pipe', 'ignore'] });
+    this.gpuTool.on('error', () => (this.gpuTool = null));
+    let buf = '';
+    this.gpuTool.stdout.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const [, w, mhz] = buf.slice(0, i).split(' ').map(Number);
+        buf = buf.slice(i + 1);
+        // The latest second's watts and mean clock while active; top's next block picks them up.
+        if (Number.isFinite(w)) this.gpuW = w;
+        // 0 MHz: the GPU was off for the whole second.
+        this.gpuMHz = clocks.length && Number.isFinite(mhz) ? mhz : null;
+      }
+    });
   }
 
   stop() {
     this.top?.kill();
     this.top = null;
+    this.gpuTool?.kill();
+    this.gpuTool = null;
   }
 
   /** Averages of the samples between now and `ms` from now. */
@@ -308,10 +376,14 @@ export class HostSampler {
   summary(t0, t1) {
     const xs = this.samples.filter((s) => s.t > t0 + 900 && s.t <= t1 + 200);
     const avg = (f) => (xs.length ? xs.reduce((a, s) => a + f(s), 0) / xs.length : NaN);
+    // The mean clock over the seconds the GPU ran at all.
+    const on = xs.filter((s) => s.gpuMHz > 0);
     return {
       n: xs.length,
       gpuUtil: avg((s) => s.gpu.util),
       gpuMemMB: avg((s) => s.gpu.memMB),
+      gpuW: xs.some((s) => s.gpuW == null) ? null : avg((s) => s.gpuW),
+      gpuMHz: on.length ? on.reduce((a, s) => a + s.gpuMHz, 0) / on.length : null,
       cpu: avg((s) => s.cpuAll),
       cpuBy: Object.fromEntries(KINDS.map((k) => [k, avg((s) => s.cpu[k])])),
       power: avg((s) => s.power),

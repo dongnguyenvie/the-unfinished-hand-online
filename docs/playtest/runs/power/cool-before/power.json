@@ -1,0 +1,425 @@
+{
+  "screen": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "ms": 12000,
+  "args": "",
+  "fps": "",
+  "graphics": "",
+  "scenes": {
+    "signin": {
+      "fps": 30.06813639591985,
+      "raf": 60.0529815552859,
+      "drawsPerFrame": 4,
+      "host": {
+        "n": 10,
+        "gpuUtil": 74.9,
+        "gpuMemMB": 194.8984375,
+        "gpuW": 2.4332000000000003,
+        "gpuMHz": 938.3700000000001,
+        "cpu": 7.42,
+        "cpuBy": {
+          "browser": 0.5199999999999999,
+          "gpu": 4.0600000000000005,
+          "renderer": 2.8300000000000005,
+          "other": 0.01
+        },
+        "power": 7.44,
+        "rssBy": {
+          "browser": 169.184375,
+          "gpu": 125.3,
+          "renderer": 313.0859375,
+          "other": 88.796875
+        }
+      },
+      "view": {
+        "scale": 0.8,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "visible",
+      "audio": [],
+      "live": {
+        "texture": 14,
+        "buffer": 4,
+        "framebuffer": 4,
+        "renderbuffer": 1,
+        "program": 48,
+        "shader": 0,
+        "vertexArray": 5,
+        "query": 0
+      }
+    },
+    "heroes": {
+      "fps": 29.995063312734825,
+      "raf": 59.99012662546965,
+      "drawsPerFrame": 11.852777777777778,
+      "host": {
+        "n": 10,
+        "gpuUtil": 91,
+        "gpuMemMB": 213.0796875,
+        "gpuW": 7.476000000000001,
+        "gpuMHz": 1394.8899999999999,
+        "cpu": 19.56,
+        "cpuBy": {
+          "browser": 0.65,
+          "gpu": 4.540000000000001,
+          "renderer": 13.87,
+          "other": 0.5
+        },
+        "power": 19.57,
+        "rssBy": {
+          "browser": 178.815625,
+          "gpu": 134.3953125,
+          "renderer": 354.55625,
+          "other": 136.61875
+        }
+      },
+      "view": {
+        "scale": 0.8,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "visible",
+      "audio": [
+        "running"
+      ],
+      "live": {
+        "texture": 14,
+        "buffer": 10,
+        "framebuffer": 4,
+        "renderbuffer": 1,
+        "program": 49,
+        "shader": 0,
+        "vertexArray": 7,
+        "query": 0
+      }
+    },
+    "town-idle": {
+      "fps": 59.65021314982394,
+      "raf": 59.65021314982394,
+      "drawsPerFrame": 26.45391061452514,
+      "host": {
+        "n": 10,
+        "gpuUtil": 92.9,
+        "gpuMemMB": 354.0890625,
+        "gpuW": 8.2153,
+        "gpuMHz": 1395.9299999999998,
+        "cpu": 23.119999999999997,
+        "cpuBy": {
+          "browser": 0.51,
+          "gpu": 7.55,
+          "renderer": 14.290000000000001,
+          "other": 0.77
+        },
+        "power": 23.15,
+        "rssBy": {
+          "browser": 162.0671875,
+          "gpu": 123.7203125,
+          "renderer": 360.4125,
+          "other": 128.3671875
+        }
+      },
+      "view": {
+        "scale": 0.7800000000000001,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "visible",
+      "audio": [
+        "running"
+      ],
+      "live": {
+        "texture": 15,
+        "buffer": 25,
+        "framebuffer": 5,
+        "renderbuffer": 1,
+        "program": 50,
+        "shader": 0,
+        "vertexArray": 12,
+        "query": 0
+      }
+    },
+    "town-walk": {
+      "fps": 59.062372360525075,
+      "raf": 59.062372360525075,
+      "drawsPerFrame": 26.81830985915493,
+      "host": {
+        "n": 10,
+        "gpuUtil": 98,
+        "gpuMemMB": 365.0609375,
+        "gpuW": 9.330400000000001,
+        "gpuMHz": 1397.51,
+        "cpu": 24.22,
+        "cpuBy": {
+          "browser": 0.5199999999999999,
+          "gpu": 8.09,
+          "renderer": 14.89,
+          "other": 0.72
+        },
+        "power": 24.22,
+        "rssBy": {
+          "browser": 161.590625,
+          "gpu": 124.13125,
+          "renderer": 344.4765625,
+          "other": 126.465625
+        }
+      },
+      "view": {
+        "scale": 0.7800000000000001,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "visible",
+      "audio": [
+        "running"
+      ],
+      "live": {
+        "texture": 15,
+        "buffer": 25,
+        "framebuffer": 5,
+        "renderbuffer": 1,
+        "program": 50,
+        "shader": 0,
+        "vertexArray": 12,
+        "query": 0
+      }
+    },
+    "map-open": {
+      "fps": 29.991140117166378,
+      "raf": 119.96456046866551,
+      "drawsPerFrame": 25.625,
+      "host": {
+        "n": 11,
+        "gpuUtil": 69.45454545454545,
+        "gpuMemMB": 328.04545454545456,
+        "gpuW": 4.483090909090909,
+        "gpuMHz": 1367.4272727272728,
+        "cpu": 25.772727272727273,
+        "cpuBy": {
+          "browser": 0.5,
+          "gpu": 8.572727272727272,
+          "renderer": 15.909090909090912,
+          "other": 0.7909090909090909
+        },
+        "power": 25.772727272727273,
+        "rssBy": {
+          "browser": 161.9190340909091,
+          "gpu": 139.58238636363637,
+          "renderer": 354.234375,
+          "other": 126.82102272727273
+        }
+      },
+      "view": {
+        "scale": 0.7800000000000001,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "visible",
+      "audio": [
+        "running"
+      ],
+      "live": {
+        "texture": 15,
+        "buffer": 25,
+        "framebuffer": 5,
+        "renderbuffer": 1,
+        "program": 50,
+        "shader": 0,
+        "vertexArray": 12,
+        "query": 0
+      }
+    },
+    "menu-open": {
+      "fps": 30.072832902965477,
+      "raf": 60.06236155966235,
+      "drawsPerFrame": 25.626038781163434,
+      "host": {
+        "n": 10,
+        "gpuUtil": 68.3,
+        "gpuMemMB": 281.965625,
+        "gpuW": 4.0451,
+        "gpuMHz": 1341.19,
+        "cpu": 17.729999999999997,
+        "cpuBy": {
+          "browser": 0.43999999999999995,
+          "gpu": 4.449999999999998,
+          "renderer": 12.09,
+          "other": 0.75
+        },
+        "power": 17.749999999999996,
+        "rssBy": {
+          "browser": 162.971875,
+          "gpu": 136.5421875,
+          "renderer": 349.365625,
+          "other": 126.859375
+        }
+      },
+      "view": {
+        "scale": 0.7800000000000001,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "visible",
+      "audio": [
+        "running"
+      ],
+      "live": {
+        "texture": 15,
+        "buffer": 25,
+        "framebuffer": 5,
+        "renderbuffer": 1,
+        "program": 50,
+        "shader": 0,
+        "vertexArray": 12,
+        "query": 0
+      }
+    },
+    "bag-open": {
+      "fps": 59.573851162780784,
+      "raf": 59.573851162780784,
+      "drawsPerFrame": 25.566433566433567,
+      "host": {
+        "n": 10,
+        "gpuUtil": 98.9,
+        "gpuMemMB": 319.3828125,
+        "gpuW": 8.724200000000002,
+        "gpuMHz": 1397.7999999999997,
+        "cpu": 22.360000000000003,
+        "cpuBy": {
+          "browser": 0.51,
+          "gpu": 7.8199999999999985,
+          "renderer": 13.280000000000001,
+          "other": 0.75
+        },
+        "power": 22.370000000000005,
+        "rssBy": {
+          "browser": 162.9203125,
+          "gpu": 141.040625,
+          "renderer": 351.534375,
+          "other": 126.9203125
+        }
+      },
+      "view": {
+        "scale": 0.7800000000000001,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "visible",
+      "audio": [
+        "running"
+      ],
+      "live": {
+        "texture": 15,
+        "buffer": 25,
+        "framebuffer": 5,
+        "renderbuffer": 1,
+        "program": 50,
+        "shader": 0,
+        "vertexArray": 12,
+        "query": 0
+      }
+    },
+    "fight": {
+      "fps": 60.094931731149366,
+      "raf": 60.094931731149366,
+      "drawsPerFrame": 25.7707182320442,
+      "host": {
+        "n": 11,
+        "gpuUtil": 89.36363636363636,
+        "gpuMemMB": 375.21875,
+        "gpuW": 8.561181818181819,
+        "gpuMHz": 1395.709090909091,
+        "cpu": 36.03636363636363,
+        "cpuBy": {
+          "browser": 0.8727272727272727,
+          "gpu": 13.663636363636364,
+          "renderer": 20.772727272727277,
+          "other": 0.7272727272727273
+        },
+        "power": 36.03636363636363,
+        "rssBy": {
+          "browser": 164.46875,
+          "gpu": 147.4559659090909,
+          "renderer": 388.24289772727275,
+          "other": 126.890625
+        }
+      },
+      "view": {
+        "scale": 0.8100000000000003,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "visible",
+      "audio": [
+        "running"
+      ],
+      "live": {
+        "texture": 15,
+        "buffer": 25,
+        "framebuffer": 5,
+        "renderbuffer": 1,
+        "program": 50,
+        "shader": 0,
+        "vertexArray": 12,
+        "query": 0
+      }
+    },
+    "hidden": {
+      "fps": 0,
+      "raf": 59.98175554887719,
+      "drawsPerFrame": 0,
+      "host": {
+        "n": 10,
+        "gpuUtil": 0,
+        "gpuMemMB": 55.91875,
+        "gpuW": 0.0029000000000000007,
+        "gpuMHz": 444,
+        "cpu": 3.0199999999999996,
+        "cpuBy": {
+          "browser": 0.09999999999999999,
+          "gpu": 1.03,
+          "renderer": 1.8199999999999998,
+          "other": 0.06999999999999999
+        },
+        "power": 3.0799999999999996,
+        "rssBy": {
+          "browser": 164.725,
+          "gpu": 140.625,
+          "renderer": 390.0515625,
+          "other": 127.8140625
+        }
+      },
+      "view": {
+        "scale": 0.8100000000000003,
+        "dpr": 1.5,
+        "graphics": "auto",
+        "held": null
+      },
+      "visibility": "hidden",
+      "audio": [
+        "suspended"
+      ],
+      "live": {
+        "texture": 15,
+        "buffer": 25,
+        "framebuffer": 5,
+        "renderbuffer": 1,
+        "program": 50,
+        "shader": 0,
+        "vertexArray": 12,
+        "query": 0
+      }
+    }
+  }
+}

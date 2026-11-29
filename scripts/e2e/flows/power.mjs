@@ -1,7 +1,7 @@
 // What the client costs the machine, screen by screen (docs/performance.md "Heat"): the sign-in card, the hero list
 // with its live preview, standing still in town, walking, the map, the Esc menu and the bag open, a fight, and
 // the tab hidden. For each, over `POWER_MS` (default 12 s): frames drawn and rAF callbacks a second (lib/power.mjs
-// PROBE), the GPU's busy share, the CPU % and energy impact of this run's Chrome processes (macOS `ioreg`, `top`),
+// PROBE), the GPU's busy share, watts and clock, the CPU % and energy impact of this run's Chrome processes (macOS `ioreg`, `top`),
 // and the Graphics scale Auto settled on. 1440 x 900 at device pixel ratio 2 (a MacBook screen), a level 30 Tamer
 // with its companion. `E2E_CHROME_ARGS='--disable-gpu-vsync --disable-frame-rate-limit'` takes the browser's own
 // 60 Hz cap away (a faster display); `POWER_FPS` sets the Frame rate setting (30, 60, 0 for unlimited) and
@@ -48,16 +48,19 @@ export default {
       const view = await p.page
         .evaluate(async () => {
           const g = await globalThis.__debug?.gfx?.(300, 'cpu');
-          return g ? { scale: g.scale, dpr: g.dpr, graphics: g.graphics } : null;
+          return g ? { scale: g.scale, dpr: g.dpr, graphics: g.graphics, held: g.held?.share ?? null } : null;
         })
         .catch(() => null);
       const vis = await p.page.evaluate(() => globalThis.document.visibilityState);
       const r = { ...rates(a, b), host: h, view, visibility: vis, audio: b.audio, live: b.live };
       out.scenes[scene] = r;
       const line =
-        `${scene}: ${r1(r.fps)} frames/s (rAF ${r1(r.raf)}/s), GPU ${r1(h.gpuUtil)} %, Chrome CPU ${r1(h.cpu)} % ` +
+        `${scene}: ${r1(r.fps)} frames/s (rAF ${r1(r.raf)}/s), GPU ${r1(h.gpuUtil)} %` +
+        `${h.gpuW == null ? '' : ` ${r1(h.gpuW)} W`}${h.gpuMHz == null ? '' : ` ${Math.round(h.gpuMHz)} MHz`}` +
+        `, Chrome CPU ${r1(h.cpu)} % ` +
         `(gpu ${r1(h.cpuBy.gpu)}, renderer ${r1(h.cpuBy.renderer)}, browser ${r1(h.cpuBy.browser)}), energy ${r1(h.power)}` +
-        `${view ? `, scale ${r1(view.scale * 100) / 100} ratio ${view.dpr}` : ''}, ${vis}, audio ${b.audio.join('/') || '-'}`;
+        `${view ? `, scale ${r1(view.scale * 100) / 100} ratio ${view.dpr}` : ''}` +
+        `${view?.held == null ? '' : `, held ${Math.round(view.held * 100)} %`}, ${vis}, audio ${b.audio.join('/') || '-'}`;
       rows.push(line);
       return line;
     };
