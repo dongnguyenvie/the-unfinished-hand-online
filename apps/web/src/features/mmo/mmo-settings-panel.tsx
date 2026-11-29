@@ -184,6 +184,27 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
             </div>
           </div>
 
+          <div class="setting choice">
+            <div>
+              <strong>{t('mmo.settings.healthBars')}</strong>
+              <small>{t('mmo.settings.healthBarsHint')}</small>
+            </div>
+            <div class="chips">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  class={`chip ${settings.healthBars === on ? 'on' : ''}`}
+                  aria-pressed={settings.healthBars === on}
+                  data-testid={on ? 'health-bars-on' : 'health-bars-off'}
+                  onClick={() => onChange({ ...settings, healthBars: on })}
+                >
+                  {t(on ? 'mmo.settings.healthBarsOn' : 'mmo.settings.healthBarsOff')}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {canFullscreen() && (
             <div class="setting choice">
               <div>

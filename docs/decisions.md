@@ -1,5 +1,17 @@
 # Decisions
 
+## Health bars over heroes: on by default, a setting hides them (2026-11-29)
+
+Issue 110. Heroes showed a bar only while hurt, and our own hero none. Settings > Health bars over heroes (On by
+default, `MmoSettings.healthBars`, per device) draws a small bar over every hero, full health included.
+
+- **Our own hero gets the bar alone** (`.np.bare`, `mmo.css`): no name, no level, unless the name has a PK colour, which
+  shows the whole plate as before. Off returns to the old behaviour (a bar only below full health, no own plate
+  without a PK colour).
+- **No new per-frame cost**: the plates stay pooled; the flag only decides one `display` write, made when it changes
+  (`PlateNode.barOn`). The zone reads the setting through `MmoZoneHandle.setHealthBars`.
+- Quest marks and the duel UI sit on other nodes (NPC plates, the hero panel) and are not covered.
+
 ## The player menu is a right click, a long press or the target frame (2026-11-29)
 
 Issue 107. A left click on a player used to target them and open their card, so click-moving through a crowd threw the

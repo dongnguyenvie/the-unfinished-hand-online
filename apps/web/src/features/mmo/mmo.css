@@ -1679,3 +1679,17 @@ body.touch .mmo-walk {
 .mmo-pin-choice .btn {
   width: 100%;
 }
+/* Health bars over heroes (issue 110): our own plate with no PK colour is the small bar alone. */
+.np.bare {
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+.np.bare > span:not(.mini),
+.np.bare > small {
+  display: none;
+}
+.np.bare .mini {
+  width: 44px;
+  margin: 0;
+}

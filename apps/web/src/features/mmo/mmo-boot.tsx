@@ -176,6 +176,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     view.setFrameCap(fps);
     zoneHandle?.setFrameRate(fps);
   });
+  effect(() => {
+    const on = settings.value.healthBars;
+    zoneHandle?.setHealthBars(on);
+  });
   let titleRaf = 0;
   /** The character's chat, party and PK state; it outlives zone transfers. */
   const social = signal<Social | null>(null);
@@ -379,6 +383,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       heroName: c.name,
       heroClass: c.class,
       frameRate: fpsCap.peek(),
+      healthBars: settings.peek().healthBars,
       onDeadChange: (d) => {
         dead.value = d;
       },

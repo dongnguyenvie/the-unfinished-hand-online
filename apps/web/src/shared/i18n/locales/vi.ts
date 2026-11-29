@@ -228,6 +228,11 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Tắt: đêm ngoài trời vẫn đủ sáng để thấy đường và quái. Luật ban đêm vẫn áp dụng. Hang động vẫn tối.',
   'mmo.settings.darkNightsOn': 'Bật',
   'mmo.settings.darkNightsOff': 'Tắt',
+  'mmo.settings.healthBars': 'Thanh máu trên đầu anh hùng',
+  'mmo.settings.healthBarsHint':
+    'Bật: mọi anh hùng, cả bạn, có thanh máu nhỏ trên đầu, kể cả khi đầy máu. Tắt: chỉ anh hùng bị thương mới hiện thanh máu.',
+  'mmo.settings.healthBarsOn': 'Bật',
+  'mmo.settings.healthBarsOff': 'Tắt',
   'mmo.menu.resume': 'Tiếp tục',
   'mmo.menu.switchHero': 'Đổi anh hùng',
   'mmo.menu.signOut': 'Đăng xuất',

@@ -21,6 +21,10 @@ interface PlateNode {
   flags: number;
   level: number;
   hp: number;
+  /** Whether the bar is drawn now. */
+  barOn: boolean;
+  /** The bars-only look of our own plate: no name, no level. */
+  bare: boolean;
   /** The frame that last showed it; -1 while hidden. */
   frame: number;
 }
@@ -30,6 +34,8 @@ export class AvatarPlates {
   private readonly live: PlateNode[] = [];
   private readonly at: ScreenPoint = { x: 0, y: 0, w: 0 };
   private frame = 0;
+  /** Settings > Health bars over heroes: the bar shows at full HP and our own hero has one (issue 110). */
+  bars = true;
 
   constructor(
     private readonly view: PencilView,
@@ -53,8 +59,9 @@ export class AvatarPlates {
     playerZ: number,
   ): void {
     const colour = flags & (AGGRESSOR | RED_NAME);
-    // Our own plate only shows once our name has a colour.
-    if (!name || e.dead || (own && colour === 0)) return;
+    // Our own plate shows the name once it has a colour; without one it is the bar alone (and only with the setting).
+    if (!name || e.dead || (own && colour === 0 && !this.bars)) return;
+    const bare = own && colour === 0;
     const dx = e.x - playerX;
     const dz = e.z - playerZ;
     if (dx * dx + dz * dz > RANGE * RANGE) return;
@@ -69,11 +76,12 @@ export class AvatarPlates {
       n.name.textContent = name;
     }
     const look = flags & (AGGRESSOR | RED_NAME | PARTY);
-    if (n.flags !== look) {
+    if (n.flags !== look || n.bare !== bare) {
       n.flags = look;
+      n.bare = bare;
       const red = (look & RED_NAME) !== 0;
       const orange = (look & AGGRESSOR) !== 0;
-      let cls = 'np pc';
+      let cls = bare ? 'np pc bare' : 'np pc';
       if (red && orange) cls += ' pk-outlaw';
       else if (red) cls += ' pk-red';
       else if (orange) cls += ' pk-orange';
@@ -87,9 +95,13 @@ export class AvatarPlates {
       n.sub.textContent = t('hud.plateLevel', { level });
     }
     const hp = Math.round(hpFrac * 100);
+    const barOn = this.bars || hp < 100;
+    if (n.barOn !== barOn) {
+      n.barOn = barOn;
+      n.bar.style.display = barOn ? '' : 'none';
+    }
     if (n.hp !== hp) {
       n.hp = hp;
-      n.bar.style.display = hp < 100 ? '' : 'none';
       n.fill.style.transform = `scaleX(${(hp / 100).toFixed(2)})`;
     }
     const size = this.view.renderer.size;
@@ -120,7 +132,20 @@ export class AvatarPlates {
     const bar = el.appendChild(document.createElement('span'));
     bar.className = 'mini';
     const fill = bar.appendChild(document.createElement('i'));
-    const n: PlateNode = { el, name, sub, fill, bar, shownName: '', flags: -1, level: -1, hp: -1, frame: -1 };
+    const n: PlateNode = {
+      el,
+      name,
+      sub,
+      fill,
+      bar,
+      shownName: '',
+      flags: -1,
+      level: -1,
+      hp: -1,
+      barOn: false,
+      bare: false,
+      frame: -1,
+    };
     this.nodes[slot] = n;
     this.live.push(n);
     return n;

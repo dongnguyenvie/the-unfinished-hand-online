@@ -248,6 +248,8 @@ export interface MmoZoneOptions {
   heroClass: string;
   /** The frame-rate cap to start at (`frame-rate.ts`); `MmoZoneHandle.setFrameRate` changes it. */
   frameRate: number;
+  /** Health bars over heroes, own included (`MmoZoneHandle.setHealthBars` changes it). */
+  healthBars: boolean;
   onDeadChange(dead: boolean): void;
   onTransfer(tr: ZoneTransferInfo): void;
   /**
@@ -286,6 +288,8 @@ export interface MmoZoneHandle {
   respawn(): void;
   /** Caps the frames drawn a second (0: every display refresh), `Engine.setFrameRate`. */
   setFrameRate(fps: number): void;
+  /** Settings > Health bars over heroes (issue 110). */
+  setHealthBars(on: boolean): void;
   useSlot(i: number): void;
   layout(): void;
   dispose(): void;
@@ -359,6 +363,7 @@ export interface ZoneDebugHooks {
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
   const { canvas, view, plates, content: contentText, ticket, social, economy, endgame, quests, walk } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
+  avatarPlates.bars = opts.healthBars;
   const bubbles = new ChatBubbles(view, opts.plateRoot);
   const mapFrame: MapFrame = {
     x: 0,
@@ -1662,6 +1667,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const handle: MmoZoneHandle = {
     respawn: () => sendAction({ kind: 'respawn' }),
     setFrameRate: (fps) => engine?.setFrameRate(fps),
+    setHealthBars: (on) => {
+      avatarPlates.bars = on;
+    },
     useSlot,
     layout,
     interact: () => quests.interact(scene.player.x, scene.player.z),
