@@ -217,6 +217,12 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.qualityHigh': 'Cao',
   'mmo.settings.qualityMedium': 'Trung bình',
   'mmo.settings.qualityLow': 'Thấp',
+  'mmo.settings.fps': 'Tốc độ khung hình',
+  'mmo.settings.fpsHint':
+    'Số khung hình tối đa mỗi giây. Ít hơn thì máy mát hơn và pin lâu hơn. Menu và bản đồ vẽ ở 30.',
+  'mmo.settings.fps30': '30',
+  'mmo.settings.fps60': '60',
+  'mmo.settings.fpsUnlimited': 'Không giới hạn',
   'mmo.menu.resume': 'Tiếp tục',
   'mmo.menu.switchHero': 'Đổi anh hùng',
   'mmo.menu.signOut': 'Đăng xuất',

@@ -63,6 +63,7 @@ async function runFlow(name, stack, browser, debug) {
 
   const ctx = {
     stack,
+    browser,
     debug,
     report,
     sleep,

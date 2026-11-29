@@ -276,6 +276,11 @@ export class PencilView {
     if (mode !== this.renderer.graphics) this.renderer.setGraphics(mode);
   }
 
+  /** The frame-rate cap the page draws at (0: none), for 'auto' (renderer.js setFrameCap). */
+  setFrameCap(fps: number): void {
+    this.renderer.setFrameCap(fps);
+  }
+
   /** The Graphics setting in use. */
   get graphics(): PencilGraphics {
     return this.renderer.graphics as PencilGraphics;

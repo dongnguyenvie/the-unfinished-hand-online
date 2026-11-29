@@ -28,6 +28,8 @@ export interface DebugContext {
   link(): { kind: string; tries?: number; gaveUp: number };
   /** Sets the reconnect's tries per round (0: the default), for the give-up path. */
   reconnectTries(n: number): number;
+  /** Sets the Frame rate setting (30, 60, 0 for unlimited; anything else leaves it) and returns the cap in force. */
+  frameRate(fps: number): number;
   character(): { id: string; name: string; class: string; realm: number } | null;
   view(): PencilView;
   menu: Signal<boolean>;
@@ -150,6 +152,11 @@ export interface DebugApi {
   hide(on: boolean): boolean;
   /** The reconnect's tries per round from now on (0: the default 24), so a flow reaches the give-up modal fast. */
   reconnectTries(n: number): number;
+  /**
+   * The Frame rate setting: 30, 60 or 0 (unlimited) sets it, any other number only reads. Returns the cap the page
+   * draws at now (30 on the quiet screens, docs/decisions.md).
+   */
+  frameRate(fps: number): number;
 }
 
 declare global {
@@ -494,6 +501,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return true;
     },
     reconnectTries: (n) => ctx.reconnectTries(n),
+    frameRate: (fps) => ctx.frameRate(fps),
     hide: (on) => {
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,

@@ -17,6 +17,7 @@ import { TierAHost, TierBHost, type FatalFn } from './host/worker-host';
 import { ActionState } from './input/actions';
 import { InputSampler } from './input/input-sampler';
 import { FrameStats } from './perf/frame-stats';
+import { FramePacer } from './clock/frame-pacer';
 import type { RendererAdapter, RendererOptions } from './render/adapter';
 import { CTRL } from './shared/sab-layout';
 import type { NetFaultOp, NetListener } from './net/net-types';
@@ -70,6 +71,8 @@ export interface EngineOptions {
   localPlayer?: number;
   /** Debug/tests: `performance.measure` marks per frame (`frame:*`) and the `tornDraws` check. */
   profile?: boolean;
+  /** Frame-rate cap (frames a second); 0 or absent draws every display refresh. See `setFrameRate`. */
+  frameRate?: number;
   onFrame(ctx: FrameContext): void;
   onFatal(err: EngineFatal): void;
   /** Connection state and zone stats, on changes and at 4 Hz. */
@@ -83,6 +86,11 @@ export interface Engine {
   readonly input: InputSampler;
   /** World-space cull rect including margin. */
   setCullRect(cx: number, cy: number, halfW: number, halfH: number): void;
+  /**
+   * Caps the frames drawn a second (0: every display refresh). rAF ticks in between run nothing: no snapshot read,
+   * no `onFrame`, no draw. The sim's tick rate does not change.
+   */
+  setFrameRate(fps: number): void;
   start(): void;
   stop(): void;
   dispose(): void;
@@ -124,6 +132,7 @@ class EngineImpl implements Engine {
     tier: Tier;
   };
   private readonly frameStats = new FrameStats();
+  private readonly pacer: FramePacer;
   private readonly pct = new Float64Array(2);
   private raf = 0;
   private running = false;
@@ -150,6 +159,7 @@ class EngineImpl implements Engine {
       perf: this.perf,
       tier,
     };
+    this.pacer = new FramePacer(opts.frameRate ?? 0);
     this.input = new InputSampler(new ActionState(), host.input, opts.localPlayer ?? 0);
     document.addEventListener('visibilitychange', this.onVisibility);
     if (host.stepTicks) this.stepTicks = (n: number): void => host.stepTicks?.(n);
@@ -159,6 +169,10 @@ class EngineImpl implements Engine {
 
   setCullRect(cx: number, cy: number, halfW: number, halfH: number): void {
     this.host.setCullRect(cx, cy, halfW, halfH);
+  }
+
+  setFrameRate(fps: number): void {
+    this.pacer.setFps(fps);
   }
 
   netReconnect(url: string, ticket: Uint8Array): void {
@@ -206,12 +220,18 @@ class EngineImpl implements Engine {
   private readonly onVisibility = (): void => {
     this.host.setHidden(document.hidden);
     // The time spent hidden is not a frame interval.
-    if (!document.hidden) this.lastNow = performance.now();
+    if (!document.hidden) {
+      this.lastNow = performance.now();
+      this.pacer.reset();
+    }
   };
 
   private readonly frame = (now: number): void => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.frame);
+    // Capped, or hidden (a browser may still run rAF for a hidden page): this tick is skipped whole (`lastNow` stays,
+    // so `frameMs` spans the skipped ticks).
+    if (document.hidden || !this.pacer.due(now)) return;
     const t0 = performance.now();
     const pair = this.pair;
     const host = this.host;

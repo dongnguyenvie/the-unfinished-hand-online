@@ -4,7 +4,13 @@ import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang } from '../../shared/i18n';
 import { KeyList } from './key-list';
-import { GRAPHICS_QUALITIES, type GraphicsQuality, type MmoSettings } from './mmo-settings';
+import {
+  FRAME_RATES,
+  GRAPHICS_QUALITIES,
+  type FrameRate,
+  type GraphicsQuality,
+  type MmoSettings,
+} from './mmo-settings';
 
 const QUALITY_LABEL = {
   auto: 'mmo.settings.qualityAuto',
@@ -12,6 +18,12 @@ const QUALITY_LABEL = {
   medium: 'mmo.settings.qualityMedium',
   low: 'mmo.settings.qualityLow',
 } as const satisfies Record<GraphicsQuality, string>;
+
+const FPS_LABEL = {
+  30: 'mmo.settings.fps30',
+  60: 'mmo.settings.fps60',
+  0: 'mmo.settings.fpsUnlimited',
+} as const satisfies Record<FrameRate, string>;
 
 const MIX_LABEL = {
   master: 'mmo.settings.volume.master',
@@ -125,6 +137,27 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
                   onClick={() => onChange({ ...settings, graphics: q })}
                 >
                   {t(QUALITY_LABEL[q])}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div class="setting choice">
+            <div>
+              <strong>{t('mmo.settings.fps')}</strong>
+              <small>{t('mmo.settings.fpsHint')}</small>
+            </div>
+            <div class="chips">
+              {FRAME_RATES.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  class={`chip ${settings.frameRate === f ? 'on' : ''}`}
+                  aria-pressed={settings.frameRate === f}
+                  data-testid={`fps-${f}`}
+                  onClick={() => onChange({ ...settings, frameRate: f })}
+                >
+                  {t(FPS_LABEL[f])}
                 </button>
               ))}
             </div>

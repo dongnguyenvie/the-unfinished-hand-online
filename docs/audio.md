@@ -21,7 +21,7 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
 | File (under `apps/web/src`)  | What                                                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------ |
 | `shared/audio/vendor/audio.js` | The reference's synth: kit (`tone`, `noise`, `bell`, `piano`), sound table, music, ambience. Its header lists every change from upstream; keep it close |
-| `shared/audio/engine.ts`     | `gameAudio`: unlock on the first gesture, the schedule timer, mute on a hidden tab, `play` |
+| `shared/audio/engine.ts`     | `gameAudio`: unlock on the first gesture, the schedule timer, mute and suspend on a hidden tab, `play` |
 | `shared/audio/sounds.ts`     | Our sounds, and the registry of the five files below                                       |
 | `shared/audio/class-voices.ts` | The six classes' instruments, one sound per skill, their blows, channels and resource    |
 | `shared/audio/pet-sounds.ts` | The Tamer's companions                                                                     |
@@ -36,7 +36,11 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
 
 - **Start.** Browsers refuse sound without a gesture: the `AudioContext` is made on the first pointer or key event.
   Sounds asked for before that are dropped, not queued.
-- **Hidden tab.** The master fades to 0, nothing is scheduled and `play` drops every sound.
+- **Hidden tab and mute.** The master fades to 0, nothing is scheduled and `play` drops every sound. 0.4 s later,
+  once the fade is out, the `AudioContext` is suspended, so the audio thread (the reverb, the music and ambience
+  voices) stops working for silence; it resumes when the tab is shown or the sound is turned on again
+  ([performance](performance.md#heat-2026-11-29)). Muted before the first gesture, the context is still made (so a
+  later unmute can sound) and goes straight to sleep.
 - **Cost.** Nothing of the synth runs per frame: a 120 ms timer schedules music and ambience half a second ahead.
   `ZoneAudio.listen` runs every frame and writes numbers into objects that already exist; a footfall and the
   once-a-second look at the ground are the only things it does beyond that. `ZoneAudio.event` reuses one payload.

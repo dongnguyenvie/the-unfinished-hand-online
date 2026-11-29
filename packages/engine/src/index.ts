@@ -1,4 +1,5 @@
 export { createEngine } from './engine';
+export { FramePacer } from './clock/frame-pacer';
 export type { Engine, EngineFatal, EngineOptions, EnginePerf, FrameContext } from './engine';
 export { detectTier, type Tier } from './tier/detect';
 export { preloadSim } from './preload';

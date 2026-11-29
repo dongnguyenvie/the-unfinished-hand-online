@@ -763,6 +763,167 @@ are.
 **`pnpm e2e render-perf`** on the final tree (report in `docs/playtest/runs/render-perf/story-props/`), Auto: field
 16.7 ms (scale 1.0), market 18.4 (0.95), geared market 16.7 (1.0), Glossator boss 17.0 (0.9), Tamer boss 19.4 (0.85).
 
+## Heat (2026-11-29)
+
+"The game makes machines hot": what the client costs the machine, screen by screen, before and after the frame cap,
+the quiet screens, the hidden-tab pause and the Auto step-down ([decisions.md](decisions.md), "Heat").
+
+**Result.** Before, the GPU was 93–100 % busy on every screen, the sign-in card and the hidden tab included. After,
+the sign-in card, the hero list, the Esc menu and the map draw at 30 (GPU 75–91 %, Chrome CPU down a quarter to a
+third), a hidden tab draws nothing and its audio is suspended (Chrome CPU 19.9 → 1.8 %, energy impact 20.4 → 2.8),
+and a fight costs 30 % Chrome CPU instead of 38. In the world at 60 fps the GPU is still nearly flat out: Auto keeps
+the look (scale 0.8, ratio 1.5, as before) and fills the frame by design. The cool choices are Frame rate 30 (GPU
+about 80 %) and Graphics Low (about 68–70 %). Without the browser's 60 Hz cap (a faster display), the Esc menu went
+from 111.9 to 17.9 % Chrome CPU and the map from 116.2 to 22.8.
+
+**Machine.** Apple M2 (MacBook Pro 13-inch, Mac14,7, 8-core CPU, 10-core GPU), 16 GB, macOS 15.7.5, on AC power. Google Chrome for
+Testing 158.0 headless, ANGLE Metal, through `pnpm e2e`. 1440 × 900 CSS pixels at device pixel ratio 2 (the
+MacBook's screen). `powermetrics` needs root, which the run did not have.
+
+**Method.** `pnpm e2e power` (`scripts/e2e/flows/power.mjs`, `scripts/e2e/lib/power.mjs`): a level 30 Tamer with
+its companion, each scene for 12 s after 3 s to settle (town: 12 s more for Auto first). Frames drawn and rAF
+callbacks a second come from a page probe (frames: rAF ticks with a draw to the screen; it also counts draw calls and live WebGL objects). GPU busy is
+`ioreg`'s `Device Utilization %` for the AGX GPU. It is relative to the GPU's current clock (a busy GPU at a low clock
+reads high), so it is a rough proxy, not power. Chrome CPU % and energy impact come from `top -stats pid,cpu,power`
+(the Activity Monitor columns), summed over this run's Chrome processes. Before is `origin/main` `a8fb323` with the
+same flow; after is this branch. Headless Chrome never hides a page: the kit's `hide(true)` fires `visibilitychange`
+and makes `document.hidden` read true, but rAF keeps coming (a real browser stops it too, so a real hidden tab costs
+less than this). Runs in `docs/playtest/runs/power/` (`before-60`, `after-60`, `after-fps30`, `after-low`,
+`before-uncapped`, `after-uncapped`, `auto-gpu-budget-60`), each with `power.json` and shots.
+
+### At 60 Hz (Chrome's own frame cap)
+
+| Scene | Run | frames/s | rAF/s | draws/frame | GPU busy % | Chrome CPU % | energy impact | scale / pixel ratio | audio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| signin | before | 59.4 | 59.4 | 4 | 98.7 | 15.6 | 18.2 | 0.9 / 1.75 | - |
+|  | after | 30.1 | 60.1 | 4 | 75.7 | 11 | 12.1 | 0.8 / 1.5 | - |
+|  | after, Frame rate 30 | 30.1 | 60.1 | 4 | 72.3 | 10.4 | 11.4 | 0.8 / 1.5 | - |
+|  | after, Graphics Low | 30 | 60 | 4 | 75.1 | 11.1 | 12.2 | 0.8 / 1.5 | - |
+| heroes | before | 35.6 | 35.6 | 12 | 100 | 24 | 28.8 | 0.8 / 1.5 | running |
+|  | after | 30 | 60 | 12 | 90.9 | 20.9 | 21.9 | 0.8 / 1.5 | running |
+|  | after, Frame rate 30 | 30.1 | 60.1 | 12 | 90.7 | 24.8 | 25.9 | 0.8 / 1.5 | running |
+|  | after, Graphics Low | 30 | 60 | 12 | 91.1 | 24.8 | 25.8 | 0.8 / 1.5 | running |
+| town-idle | before | 59.4 | 59.4 | 26.4 | 97.8 | 23.4 | 24.3 | 0.8 / 1.5 | running |
+|  | after | 59.6 | 59.6 | 26.5 | 94.5 | 17.4 | 18.5 | 0.8 / 1.5 | running |
+|  | after, Frame rate 30 | 30 | 60 | 26.6 | 79 | 16.7 | 17 | 0.8 / 1.75 | running |
+|  | after, Graphics Low | 60.1 | 60.1 | 25.3 | 67.8 | 22.2 | 23.1 | 0.6 / 1 | running |
+| town-walk | before | 57.1 | 57.1 | 26.8 | 99.9 | 21.5 | 22 | 0.8 / 1.5 | running |
+|  | after | 58.3 | 58.3 | 26.7 | 98.9 | 19.9 | 20.9 | 0.8 / 1.5 | running |
+|  | after, Frame rate 30 | 30 | 60 | 27.3 | 80.5 | 17.6 | 18 | 0.8 / 1.75 | running |
+|  | after, Graphics Low | 59.9 | 59.9 | 25.9 | 68.3 | 22.5 | 23.1 | 0.6 / 1 | running |
+| map-open | before | 52.8 | 105.6 | 25.6 | 100 | 24.4 | 25 | 0.8 / 1.5 | running |
+|  | after | 30 | 120 | 25.6 | 75 | 19.2 | 20.3 | 0.8 / 1.5 | running |
+|  | after, Frame rate 30 | 30 | 120 | 25.6 | 81.7 | 20.9 | 21.7 | 0.8 / 1.75 | running |
+|  | after, Graphics Low | 30.1 | 120.1 | 25.6 | 69.2 | 23 | 23.8 | 0.6 / 1 | running |
+| menu-open | before | 56.2 | 56.2 | 25.6 | 100 | 19.7 | 20.4 | 0.8 / 1.5 | running |
+|  | after | 30 | 59.9 | 25.6 | 75.1 | 13.8 | 14.7 | 0.8 / 1.5 | running |
+|  | after, Frame rate 30 | 30 | 60 | 25.6 | 81.3 | 15.7 | 16.2 | 0.8 / 1.75 | running |
+|  | after, Graphics Low | 30 | 60 | 25.6 | 67.6 | 18.7 | 19.2 | 0.6 / 1 | running |
+| bag-open | before | 54.3 | 54.3 | 25.6 | 100 | 19 | 19.8 | 0.8 / 1.5 | running |
+|  | after | 57.9 | 57.9 | 25.6 | 100 | 17.3 | 18.5 | 0.8 / 1.5 | running |
+|  | after, Frame rate 30 | 30 | 60 | 25.6 | 81.5 | 15.1 | 15.5 | 0.8 / 1.75 | running |
+|  | after, Graphics Low | 60.1 | 60.1 | 25.6 | 70.3 | 21.1 | 21.7 | 0.6 / 1 | running |
+| fight | before | 59.4 | 59.4 | 25.9 | 94.6 | 38.2 | 38.8 | 0.8 / 1.5 | running |
+|  | after | 59.5 | 59.5 | 25.9 | 99.3 | 30 | 30.5 | 0.8 / 1.75 | running |
+|  | after, Frame rate 30 | 30 | 60 | 25.8 | 80.2 | 32 | 32.6 | 0.8 / 1.75 | running |
+|  | after, Graphics Low | 60 | 60 | 25.9 | 70 | 30 | 30.9 | 0.6 / 1 | running |
+| hidden | before | 59.7 | 59.7 | 26.1 | 92.9 | 19.9 | 20.4 | 0.8 / 1.5 | running |
+|  | after | 0 | 60 | 0 | 0.7 | 1.8 | 2.8 | 0.8 / 1.75 | suspended |
+|  | after, Frame rate 30 | 0 | 60 | 0 | 0 | 3.5 | 4.2 | 0.8 / 1.75 | suspended |
+|  | after, Graphics Low | 0 | 60 | 0 | 0 | 2.7 | 3.2 | 0.6 / 1 | suspended |
+
+Draw calls a frame are the same in every tier (4 on the sign-in card, 12 on the hero list, about 26 in the world): the
+pencil look is a few full-screen passes, so its cost is pixels (scale × pixel ratio), not calls. The map's rAF is 120
+because the zone map runs its own loop (its marks now redraw at 30). Before, the hero list and the bag dropped frames
+at the start scale: the GPU was flat out at 35–56 fps. After, Auto steps down when it drops frames at 60 with no step
+up to undo. Graphics Low draws at ratio 1, which is softer; it is the player's choice, not a default.
+
+### Without the browser's 60 Hz cap (a faster display)
+
+`E2E_CHROME_ARGS='--disable-gpu-vsync --disable-frame-rate-limit'`: Chrome then gives rAF as fast as the page can
+take it, as a 120 Hz or faster display would (each tick still waits for the last frame).
+
+| Scene | Run | frames/s | rAF/s | draws/frame | GPU busy % | Chrome CPU % | energy impact | scale / pixel ratio | audio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| signin | before | 43.8 | 43.8 | 4 | 99.9 | 66.1 | 68.8 | 0.9 / 1.75 | - |
+|  | after | 30 | 76.2 | 4 | 72.2 | 10.8 | 11.8 | 0.8 / 1.5 | - |
+| heroes | before | 29.6 | 29.6 | 11.1 | 100 | 66.6 | 69.2 | 0.8 / 1.5 | running |
+|  | after | 30 | 76.5 | 12 | 92.7 | 25.5 | 27.2 | 0.8 / 1.5 | running |
+| town-idle | before | 66.8 | 66.8 | 26.4 | 100 | 103.2 | 103.2 | 0.8 / 1.5 | running |
+|  | after | 41.3 | 75.8 | 27.4 | 100 | 81.8 | 81.9 | 0.8 / 1.75 | running |
+| town-walk | before | 61.2 | 61.2 | 26.5 | 100 | 88.3 | 88.4 | 0.8 / 1.5 | running |
+|  | after | 47.7 | 82 | 26.7 | 99.5 | 72.9 | 73.4 | 0.8 / 1.5 | running |
+| map-open | before | 54.3 | 108.7 | 25.6 | 100 | 116.2 | 116.2 | 0.7 / 1.5 | running |
+|  | after | 30 | 177.1 | 25.6 | 78.8 | 22.8 | 23.5 | 0.8 / 1.5 | running |
+| menu-open | before | 52.5 | 52.5 | 25.6 | 100 | 111.9 | 111.9 | 0.7 / 1.5 | running |
+|  | after | 30 | 76.7 | 25.6 | 76.1 | 17.9 | 18.8 | 0.8 / 1.5 | running |
+| bag-open | before | 45.4 | 45.4 | 25.5 | 100 | 93.3 | 93.4 | 0.7 / 1.25 | running |
+|  | after | 53.7 | 100.6 | 25.6 | 100 | 94 | 94.1 | 0.8 / 1.5 | running |
+| fight | before | 54.4 | 54.4 | 25.9 | 100 | 129.5 | 129.5 | 0.7 / 1.5 | running |
+|  | after | 56.6 | 1185.9 | 25.9 | 99.3 | 218.6 | 218.7 | 0.7 / 1.5 | running |
+| hidden | before | 54.3 | 54.3 | 29 | 100 | 110.8 | 110.8 | 0.7 / 1.5 | running |
+|  | after | 0 | 6068.7 | 0 | 7.4 | 74.6 | 74.8 | 0.7 / 1.5 | suspended |
+
+Behind the menu and the map, and on the title screens, the quiet 30 takes four fifths of the CPU away. In the world
+the GPU is the limit, so the cap is not reached and the CPU stays high. Fight and hidden after are an artifact of the
+flags: with vsync off, Chrome answers a rAF that drew nothing at once, so the skipped ticks spin (1186 and 6069 a
+second). A real display paces rAF to its refresh, and a real hidden tab gets none.
+
+**The look** is unchanged: Auto settles on the same scale and pixel ratio as before at 60 (0.8 and 1.5 in town), and
+the shots in `before-60` and `after-60` match. Under a 30 cap it holds the 1.75 ratio it can afford.
+
+**Not built: a GPU-time budget for Auto** (`auto-gpu-budget-60`). Holding the GPU to about 60 % of a frame sent Auto to
+its floor (scale 0.45, ratio 1) on every screen, a visible change, and the GPU still read 69–75 % busy in the world at
+60 fps, about 23 % Chrome CPU: the floor alone costs about 11 ms a frame at 1440 × 900 × 2. A cooler 60 needs a
+cheaper frame: a world pass at half rate, reprojected in between, or a cached world layer while the camera is still.
+That is a redesign, listed in [decisions.md](decisions.md).
+
+**`pnpm e2e render-perf`** on this branch, on the M2 above (`docs/playtest/runs/render-perf/heat/`). Auto holds 60
+fps (frame 16.7–17.2 ms) everywhere: field and market at scale 0.68, the Glossator boss 0.59, the Tamer boss 0.47. Pinned
+at scale 1.0 the M2 needs 32.8 ms of GPU in the field, 41.8 in the market and 54.2 at the Tamer boss, about 2.5 times
+the M4 of "Chapter 1 story objects" (13.0, 19.1, 26.2): the M2 is the slower GPU, not a regression (this branch does
+not change what a frame draws, only when one is drawn).
+
+### Soak: 30 minutes, checked for leaks
+
+`pnpm e2e soak` (`scripts/e2e/flows/soak.mjs`): a level 30 Tamer with its companion, 1440 × 900 at ratio 2, plays
+30 minutes in rounds of about a minute: the town, a walk, every panel opened and closed, a zone transfer to the spill
+basin and a fight with eight monsters, a network drop and its reconnect, and every third round back to the hero list
+and into the game again. After each round, with the garbage collected (CDP `HeapProfiler.collectGarbage`): the JS
+heap, DOM nodes, JS event listeners and audio nodes (CDP `Performance.getMetrics`), the AudioContexts and live WebGL objects (the page probe), the worker's memory
+(`performance.measureUserAgentSpecificMemory`) and the RSS of each Chrome process (`ps`). "Warm" is after round 2
+(caches, sprite atlases, shaders); "an hour" is the least-squares slope over the rounds after it. The same machine as
+above. Runs: `docs/playtest/runs/soak-before-fix/` (29 rounds) and `docs/playtest/runs/soak/` (30 rounds), each with
+`soak.json` (every sample).
+
+| Series | before the fix: start / warm / end | an hour | after the fix: start / warm / end | an hour |
+| --- | --- | --- | --- | --- |
+| JS heap (MB) | 8.2 / 10 / 11.8 (max 11.9) | 3.2 | 8.1 / 10 / 11.6 (max 11.7) | 3 |
+| DOM nodes (CDP) | 342 / 572 / 4372 (max 4372) | 8342.1 | 309 / 322 / 344 (max 365) | 48.8 |
+| JS event listeners | 111 / 107 / 111 (max 124) | -1.4 | 113 / 113 / 111 (max 126) | -1.8 |
+| audio nodes | 79 / 59 / 72 (max 113) | 2.8 | 85 / 85 / 71 (max 538) | 40.4 |
+| AudioContexts | 1 / 1 / 1 (max 1) | 0 | 1 / 1 / 1 (max 1) | 0 |
+| live WebGL objects | 108 / 108 / 108 (max 108) | 0 | 108 / 108 / 108 (max 108) | 0 |
+| worker memory (MB) | 3.1 / 3.1 / 3.1 (max 3.1) | 0 | 3.1 / 3.1 / 3.1 (max 3.1) | 0 |
+| renderer process RSS (MB) | 330 / 407.7 / 402.5 (max 407.7) | 98.2 | 407.8 / 399.6 / 435.3 (max 435.3) | 63.3 |
+| GPU process RSS (MB) | 105.1 / 127.3 / 121.8 (max 128.3) | 35 | 137.5 / 132.2 / 153.1 (max 153.1) | 37.6 |
+
+**The leak found and fixed: zone entry left 32 divs behind.** The DOM grew by about 130 nodes a round, without end.
+`pnpm e2e leak-dom` (`scripts/e2e/flows/leak-dom.mjs`) runs each soak action three times on its own and diffs the
+document's elements by class: only the transfer grew, by 192 class-less `div`s for six zone entries
+(`docs/playtest/runs/leak-dom/` is the run after the fix: transfer ×3, CDP nodes 308 → 310, elements 227 → 227). Each zone makes its own `Plates`
+(`features/world/plates.ts`), whose constructor appends a pool of 32 floater divs (damage numbers) to `#floaters`;
+the zone start cleared the old plates' root but not the floaters. It now clears both (`mmo-boot.tsx`). After the
+fix the node count stays between 321 and 365 for the whole half hour.
+
+**Flat:** event listeners, the one AudioContext (suspended and resumed, never made again), live WebGL objects (108:
+re-entry and zone transfers dispose what they made), and the worker's memory. Audio nodes rise and fall with the
+sounds playing (the 538 is one round with a burst of sounds, back to 83 the next).
+
+**Not traced, small:** the JS heap rises about 3 MB an hour in both runs, slowing (11.3 → 11.6 MB over the last ten
+rounds), and the renderer and GPU processes' RSS by 40–60 MB an hour. Neither the DOM, the WebGL objects nor the
+worker grow with them. A longer soak with heap snapshots would tell a slow leak from caches still filling.
+
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
 Same machine as the reference run (Apple M4, macOS 15.5, shared, load average about 2), cargo profile `release`
