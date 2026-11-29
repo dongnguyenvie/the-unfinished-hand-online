@@ -1327,8 +1327,9 @@ pub struct CharacterSaveDto {
     pub epoch: u64,
     /// 1, 2, … within the epoch.
     pub seq: u64,
-    /// Apply only once the save with this seq (the character's last trade save, P20) is
-    /// applied: until then the worker retries. 0 = no condition.
+    /// Apply only once the save with this seq is applied: until then the worker retries. The
+    /// node names the character's last trade save (P20) or the last save with market ops,
+    /// mail claims, PK kills or cup points (M17), whichever is later. 0 = no condition.
     #[serde(default)]
     pub requires_seq: u64,
     pub reason: SaveReason,

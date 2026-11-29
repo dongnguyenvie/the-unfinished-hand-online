@@ -804,7 +804,99 @@ Machine: Apple M4, macOS 26.1. Method: `pnpm --filter rust-api build:wasm` (wasm
 | Allocations in `ZoneSim::advance` + `write_snapshot`, steady state (native, `bins/wasm/tests/zone_sim.rs`) | 0 | 0 | **met** |
 | Allocations in the zone server → client loop (encode, apply, predict; `netcode/tests/zone_codec.rs`) | 0 | 0 | **met** |
 
-The room's zone publish times (server.md §8 encode budget with 100 clients) were not measured: that is a bench task.
+The room's zone publish times (server.md §8 encode budget with 100 clients) were not measured here; the T2 load
+test below measures them.
+
+## MMO T2: zone load test (2026-11-29)
+
+**Machine.** Apple M4, 10 cores, 16 GB, macOS 26.1 (Darwin 25.1.0), on mains, other work closed. The game server,
+the API, the bots, Postgres 16 and Redis 7 (Docker Desktop) all run on this one machine, so the bots' CPU (about half a
+core) is taken from the server's.
+
+**Method.** `pnpm load:zone` ([debug-kit.md](debug-kit.md#the-zone-load-test-pnpm-loadzone)): a throwaway stack with
+the game server in `game-release` and the API in `release`, both with `debug-tools`, `GAME_ZONES=1`,
+`GAME_DIRECTORY=redis`, `GAME_SPIN_US=6000` (macOS timer caveat above) and `GAME_DEBUG_ZONE_SOFT_CAP=100`. Then
+`rb_bin_loadbot --scenario zone --bots 400 --zones 0:0,0:-1,1:0,-1:0 --duration 120s --warmup 15s`: 400 wardens at
+level 10 in god mode, 100 per home zone. 50 % fight the zone's monsters, 10 % travel between their home and 0:-1 about
+once a minute (`/v1/mmo/transfer`), 10 % trade at the Hearthmere market clerk (half list an item, half browse and
+buy), every bot wanders and says a line about every 30 s. The script samples the node's `/metrics`, `ps` and
+`docker stats` every 2 s, and diffs Redis `INFO commandstats` and Postgres `pg_stat_*` over the 120 s window. Server
+quantiles are the medians (and worst) of the per-period p50/p99 over the window. The runs are committed in
+`docs/playtest/runs/load-zone/` (`t2-400x4` before the fixes, `t2-400x4-fixed` after, `probe-wander` without fights).
+Allocations and bytes of one dense instance come from the crowd test: `cargo test -p rb_game_room --release --test
+zone_crowd -- --nocapture` (100 avatars and 51 monsters in one view, 200 ticks).
+
+Setup: 400 of 400 ready in 50 s (16 at a time: sign-in, character, enter, presets), 8 instances on 6 shards (one shard
+holds 3 rooms, 60 room ticks a second).
+
+### Budgets
+
+| Item | Budget | Before fixes (`t2-400x4`) | After (`t2-400x4-fixed`) | Result |
+| --- | --- | --- | --- | --- |
+| Zone room step p99 (median of periods, per shard) | sim ≤ 4 ms (mmo.md §0) | 44–124 µs, worst 390 µs | 25–107 µs, worst 286 µs | **met** |
+| Zone room publish p99 (busiest shard) | encode ≤ 5 ms for 100 clients (§0, B3) | 931 µs, worst 2177 µs | 843 µs, worst 1753 µs | **met** |
+| Zone room per tick, step + publish | ≤ 10 ms (§10) | about 1.1 ms | about 1.0 ms | **met** |
+| Encode per client (crowd test, 100 in one view) | ≤ 50 µs (server.md §8) | not recorded | 6.3 µs (p50 631 µs, p99 677 µs; a rerun after rebasing on T1: p50 615, p99 1431 µs, so ≤ 14.3 µs at p99) | **met** |
+| Rooms per shard thread | 4 × (≤ 4 + ≤ 5 ms) < 50 ms | 3 rooms on one shard: ≈ 3 ms of 50 | ≈ 2.5 ms of 50 (3 × (76 + 739 µs)) | **met** |
+| Tick lateness p99 | ≤ 100 µs (server.md §8) | median 1–3 µs, worst period 6–18 ms | median 1–2 µs, worst period 24 µs | **met** after; the baseline's bad periods were macOS timer noise, not tied to a fix |
+| Allocations in zone step and publish | 0 | 0 (crowd test) | 0 (crowd test); `game_arena_grew_total` 0 | **met** |
+| Bytes per client per tick, everything sent | ≤ 800 B (§0) | crowd 845 mean, 880 max | crowd 754 mean, 789 max; load 453 B a delta | **met** after, **missed** before |
+| Down per client | ≤ 16 KB/s (800 B × 20) | 11.0 KB/s | 9.1 KB/s | **met** |
+| Up per client | ≤ 3 KB/s (server.md §8) | 386 B/s | 387 B/s | **met** |
+| Frames dropped (outbox full) | 0 | 19.4/s on the busiest shard, 24.6/s in all | 0 | **met** after |
+| Ticks dropped, kicks, room panics | 0 | 0 | 0 | **met** |
+| Transfer, token to the new zone's welcome | no budget | p50 62, p90 76, max 185 ms; 377 done, 0 failed | p50 47, p90 66, max 88 ms; 372 done, 0 failed | — |
+| Client RTT (loopback) | no budget | p50 0.07, p99 0.19, max 334 ms | p50 0.09, p99 0.28, max 811 ms (one outlier) | — |
+| Delta gap at the client | 50 ms | p99 52, max 223 ms | p99 50.4, max 228 ms | — |
+| Disconnects in the window | 0 | 0 | 0 (2 bots lost a socket during setup and came back) | **met** |
+
+### CPU, RAM, database and Redis
+
+| Process | Before: CPU % median / worst, RSS MB median / worst | After |
+| --- | --- | --- |
+| game (6 shard threads) | 96.7 / 110, 177 / 322 | 96.1 / 103, 322 / 323 |
+| api | 0.4 / 2.7, 36 / 48 | 0.1 / 1.5, 47 / 47 |
+| loadbot (400 bots) | 45 / 128, 250 / 464 | 43 / 98, 462 / 462 |
+| Postgres | 5.0 / 7.4, 92 / 94 | 2.9 / 3.3, 97 / 99 |
+| Redis | 4.5 / 5.9, 17 / 19 | 2.2 / 2.2, 16 / 19 |
+
+- **Game CPU is mostly the spin.** Step plus publish over all rooms is about 70 ms of work a second (7 % of a core for
+  400 players); the rest of the 96 % is `GAME_SPIN_US=6000` spinning before each deadline on 6 shards. Linux with the
+  default spin is the reference and was not run.
+- **RAM.** Both runs end the window at 322 MB for the game server; the baseline was still climbing through its window
+  (median 177 MB). That is 8 zone worlds, their terrain and 400 sessions. A trend over hours was not measured (no soak).
+- **Postgres:** 13.8 commits/s; rows inserted 31.5/s, updated 56/s, fetched 258/s. Saves are 13.3/s
+  (`zone_saves_total`), which is the 30 s cadence of 400 players (mmo.md §0 and §4.4: 100 jobs/s at 3 000). The largest
+  writers in 120 s are `character_quests` (2 019 inserts, 3 458 updates), `items` (1 587 updates), `chat_log` (978
+  inserts) and `characters` (932 updates).
+- **Redis:** 522 → 296 commands/s, in 99 KB/s, out 62 KB/s. Before: `PING` 112/s and `UNWATCH` 112/s (the pool's
+  checkout) on top of `PSETEX` 88/s (presence), `DEL` 35/s and `EVALSHA` 29/s. After: `PSETEX` 88, `DEL` 35, `EVALSHA`
+  29, `GET` 20, `SET` 15/s.
+
+### Hotspots found and fixed
+
+1. **`OwnerState` went out every tick** (92 B a client a tick, 11 % of the byte budget): a ready cooldown was stamped
+   with the current tick, so the bytes changed every tick. Now 0 means ready. Crowd test: `OwnerState` 92 → 0.6 B a
+   client a tick, total 845 → 754 B. Load: down 11.0 → 9.1 KB/s per client. Tests:
+   `owner_state_of_an_idle_avatar_does_not_change_between_ticks` (`netcode/tests/zone_codec.rs`) and the crowd test's
+   `OwnerState` < 8 B and ≤ 800 B max assertions.
+2. **Frames dropped on a full outbox:** a zone tick sends a client up to 5 frames steady and 7 while joining (crowd
+   test), more than the outbox depth of 4. A zone session's outbox is now 16 (`ZONE_OUTBOX_DEPTH`): 24.6 drops/s → 0,
+   with the frame arena never growing. The crowd test asserts a tick's frames fit in 8.
+3. **Redis connection-pool round trips:** deadpool-redis sent `UNWATCH` + `PING` before every command (43 % of Redis's
+   commands). The cache and the pub/sub publisher now share one multiplexed `ConnectionManager` each: 522 → 296
+   commands/s, Redis CPU 4.5 → 2.2 %. Test: `a_call_sends_no_checkout_commands` (runs with `REDIS_URL`).
+
+### Over budget or not fixed
+
+- **Prediction corrections while fighting:** 264 000 in the window, about 5.5 a second per bot. The fighting bots make
+  them: `probe-wander` (20 bots, no fights) had 4 in 20 s. The server walks an avatar to its target and the client does
+  not predict that walk (`predict.rs`). There is no budget for it and the correction is smoothed, but it is the next
+  thing to look at for how a fight feels (docs/decisions.md).
+- **Input late or missing:** about 37/s on the 3-room shard, 10/s on the next (of 8 000 inputs a second in all). The
+  bots and the server share the CPU, so a bot's 20 Hz send drifts; not separated from a server cause in this run.
+- **Not measured:** Linux lateness with the default spin, separate machines for the bots and the server, RSS over a
+  soak, and the bots' own memory (462 MB for 400 bots, held histograms; not a server number).
 
 ## Economy (mmo.md §13.8, P22)
 
@@ -826,3 +918,25 @@ GROUP BY realm, reason
 ORDER BY realm, reason;
 ```
 
+
+## Capacity estimate: 1000 players (extrapolated, not measured)
+
+Extrapolated on 2026-11-29 from the T2 zone load test above (Apple M4, 400 bots in 8 instances: game RSS 322 MB,
+9.1 KB/s down and 387 B/s up per client, Postgres 13.8 commits/s, Redis 296 cmd/s). These numbers are an estimate
+for sizing only; a measured 1000-bot run (bots on a separate machine) is a queued ticket and replaces this table.
+
+| Part | 1000 players (estimate) | Basis |
+|---|---|---|
+| Game server | ~0.8–1 GB RAM, ~13 zone instances (soft cap 80 per instance) | 322 MB at 400, mostly per instance |
+| CPU | ~4 cores | 4 zone instances per shard thread (mmo.md §1) |
+| API | ~200–300 MB RAM | not measured under load |
+| Postgres | ~1–2 GB RAM, ~35 commits/s | 13.8 commits/s at 400, linear |
+| Redis | ~100–200 MB RAM, ~750 cmd/s | 296 cmd/s at 400, linear |
+| Egress | ~9 MB/s (~75 Mbps) sustained | 9.1 KB/s per client |
+| Ingress | ~0.4 MB/s | 387 B/s per client |
+
+**Sizing:** one 4 vCPU / 6 GB RAM host runs 1000 players with headroom; **bandwidth is the first limit, not RAM**.
+Check the host's port speed and monthly traffic: 75 Mbps sustained is about 24 TB/month at full load.
+
+**The measured run will check:** where tick time and publish time start missing budget, Postgres/Redis latency at
+that load, per-client bytes as instance density grows, and sizing for 1000 / 2000 / 5000 players.

@@ -22,6 +22,8 @@ const rustDir = join(root, 'apps/rust-api');
 const WASM = 'wasm32-unknown-unknown';
 // Crate folders (under apps/rust-api/crates) whose crates are linted for wasm32 too (§3.3).
 const WASM_GROUPS = ['sim/', 'bins/wasm'];
+// The test-only rules trace of the wasm bin (`check-rules-parity.mjs`) is linted too.
+const PARITY = ['--features', 'rb_bin_wasm/parity'];
 
 const bin = (name) => join(root, 'node_modules/.bin', process.platform === 'win32' ? `${name}.cmd` : name);
 const rel = (p) => relative(root, p).split('\\').join('/');
@@ -149,7 +151,7 @@ async function steps() {
       name: 'clippy',
       parse: parsers.clippy,
       cmd: 'cargo',
-      args: ['clippy', '--workspace', '--all-targets', '--message-format', 'short', '--', '-D', 'warnings'],
+      args: ['clippy', '--workspace', '--all-targets', ...PARITY, '--message-format', 'short', '--', '-D', 'warnings'],
       cwd: rustDir,
     },
   ];
@@ -163,6 +165,7 @@ async function steps() {
         '--target',
         WASM,
         ...wasmCrates.flatMap((c) => ['-p', c]),
+        ...PARITY,
         '--message-format',
         'short',
         '--',

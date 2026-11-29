@@ -10,6 +10,7 @@ mod scenario;
 mod scrape;
 mod stats;
 mod verify;
+mod zone;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -43,6 +44,33 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Some(z) = args.zone.clone() {
+        return match runtime.block_on(zone::run(z.clone())) {
+            Ok(r) => {
+                let json = zone::report(&z, &r);
+                let written = match &args.report {
+                    Some(path) => std::fs::write(path, &json),
+                    None => {
+                        print!("{json}");
+                        Ok(())
+                    }
+                };
+                if let Err(e) = written {
+                    eprintln!("loadbot: writing the report: {e}");
+                    return ExitCode::FAILURE;
+                }
+                // A run in which no bot got ready, or no delta came, measured nothing.
+                if r.ready == 0 || r.totals.deltas == 0 {
+                    return ExitCode::FAILURE;
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("loadbot zone: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let run_id = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as u64);

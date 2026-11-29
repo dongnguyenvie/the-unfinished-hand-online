@@ -308,7 +308,13 @@ fn soft_cap_for(zone_key: &str, capacity: u32) -> u32 {
         Some(ZoneKey::Dungeon { .. } | ZoneKey::Lair { .. } | ZoneKey::Rift { .. }) => {
             capacity.max(1)
         }
-        _ => soft_cap(capacity),
+        _ => {
+            #[cfg(feature = "debug-tools")]
+            if let Some(c) = crate::debug::zone_soft_cap() {
+                return c.clamp(1, capacity.max(1));
+            }
+            soft_cap(capacity)
+        }
     }
 }
 

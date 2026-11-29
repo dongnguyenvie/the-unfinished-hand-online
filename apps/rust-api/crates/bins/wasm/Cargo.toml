@@ -15,6 +15,8 @@ rb_sim_contract = { path = "../../sim/contract" }
 rb_sim_math = { path = "../../sim/math" }
 rb_sim_world = { path = "../../sim/world" }
 rb_sim_netcode = { path = "../../sim/netcode", optional = true }
+rb_sim_content = { path = "../../sim/content", optional = true }
+rb_sim_rng = { path = "../../sim/rng", optional = true }
 wasm-bindgen.workspace = true
 console_error_panic_hook.workspace = true
 
@@ -23,11 +25,18 @@ console_error_panic_hook.workspace = true
 default = ["net", "zone"]
 net = ["dep:rb_sim_netcode"]
 zone = []
+# Test only: the zone rules trace `scripts/check-rules-parity.mjs` compares between native and
+# wasm32. Never on in the shipped wasm.
+parity = ["net", "zone", "dep:rb_sim_content", "dep:rb_sim_rng"]
 
 [dev-dependencies]
 allocation-counter.workspace = true
 criterion.workspace = true
 rb_sim_rng = { path = "../../sim/rng" }
+
+[[example]]
+name = "parity_trace"
+required-features = ["parity"]
 
 [[bench]]
 name = "snapshot"

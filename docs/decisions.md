@@ -13,6 +13,78 @@
 - **Hob's Halt has a smith** because the generated world puts no village in any Deepfir zone, so that country's make
   could not be bought. One content NPC and a small safe area; the rest of the town is not built.
 
+## Zone load test (mmo T2): what it changed and why
+
+The numbers are in [performance.md](performance.md#mmo-t2-zone-load-test-2026-11-29); how to run it is in
+[debug-kit.md](debug-kit.md#the-zone-load-test-pnpm-loadzone).
+
+- **A ready cooldown is 0, not the current tick.** `OwnerState` stamped a ready bar slot, evade and tonic with
+  `tick + 0`, so its bytes changed every tick and the owner's state went out every tick (92 B a client a tick, 11 % of
+  the zone budget) instead of on change (mmo.md §9.1). 0 means ready; the client already tests `readyTick > tick`.
+  `owner_state_of_an_idle_avatar_does_not_change_between_ticks` and the crowd test (`OwnerState` < 8 B a client a tick)
+  pin it.
+- **A zone session's outbox holds 16 frames, not 4.** A zone tick sends one client up to 5 frames when steady and 7
+  while it joins (delta, entity info, events, owner state, gear, dialogue, action results), so the match depth of 4
+  dropped frames inside one tick on the busiest shard (19 drops/s at 400 bots). Events are not resent, so a dropped
+  frame is lost game information, not just a late one. `ZONE_OUTBOX_DEPTH` is 16; match sessions keep 4. The cost:
+  a slow writer can hold two ticks of frames, which keeps the room's frame arena from reclaiming its buffer
+  (`game_arena_grew_total`, watched by `pnpm load:zone`). A client that stays behind is still kicked after
+  `kick_after_drop_ticks`. The crowd test asserts a tick's frames fit in half of it.
+- **Redis without a connection pool.** deadpool-redis sends `UNWATCH` + `PING` on every checkout (its `recycle`), which
+  was 224 of 522 Redis commands a second at 400 bots. A redis-rs multiplexed connection is shared by design, so the
+  cache and the pub/sub publisher now hold one `ConnectionManager` each (reconnects on its own; the pub/sub subscribe
+  connection is unchanged). `deadpool-redis` is gone from the workspace. `a_call_sends_no_checkout_commands` pins it.
+- **Not fixed: prediction corrections while fighting.** About 6 a second per fighting bot; a wandering run without
+  fights has 4 in 20 s for 20 bots. The server walks an avatar toward its target and the client does not predict that
+  walk (`predict.rs` predicts the stick and dashes). A correction folds into a decaying visual offset, so a player sees a short glide, not a jump; worth a
+  look when the prediction of pursuit is designed.
+- **The load bot talks REST.** The zone scenario signs in, creates characters and enters through `/v1/mmo/enter` like
+  a player, so the structure rule for `bins/loadbot` now allows serde_json and the reqwest client (still no server
+  framework). Its match scenarios still sign their own tickets. `--origin` sets the socket's `Origin`, since the game
+  node checks `GAME_ALLOWED_ORIGINS`.
+- **`GAME_DEBUG_ZONE_SOFT_CAP`** (debug-tools only) lets placement put 100 bots in one instance: the shipping soft cap is
+  80 (two thirds of the slots), and T2 asks for 100 per instance. It is read once at start and cannot exist in a
+  production binary.
+- **Bots walk with the stick and the kit fixes the fence.** The zone wire has no `MoveTo` (click-to-move is
+  client-side), so a market bot steers toward the clerk; when the market fence stops it for 2 s, it asks the kit's
+  `teleportArea` for the market. Respawn is automatic, so a dead bot only waits.
+
+## T1: test hardening (mmo.md §19)
+
+Tests only, plus the bugs they exposed. The GM edit fix is in the GM bullet below, the panic fixes in "A panic in a
+join, a social message or an adoption".
+
+- **Once-only rows are ordered with `requires_seq`, not merged into the next save.** A save applied ahead of an
+  earlier one dropped its market ops, mail claims, PK kills and cup points (a listed item destroyed, a mail's gold
+  paid twice). Repeating the rows in later saves until one is acknowledged would need an acknowledgement path from the
+  worker back to the room, and every settlement to be idempotent on its own. The wait the trade save already uses
+  needs neither (mmo.md §4.4). Cost: after such a save, a later one may wait a retry. A required save that was
+  **refused** releases the order: its rows are lost with it, and holding the rest would freeze the character until
+  the job gave up.
+- **Zone rules parity compares two builds, not golden files.** `scripts/check-rules-parity.mjs` runs the same scripts
+  natively and in wasm32 and compares the traces, so a rules or content change moves both sides and nothing needs
+  re-recording. The scripts live in the wasm bin behind its `parity` feature, so the shipped wasm has none of them.
+- **The quest fuzz has two stages** because `rb_sim_world` may not depend on the content compiler: the compiler's test
+  mutates the sources and writes what it accepts, the sim's test runs the engine over it. It found that
+  `start_dialogue` node actions may not form a cycle (the sim recurses while a node opens); the compiler now refuses
+  one whatever its conditions say, which is stricter than the sim needs and simple to explain.
+- **`fault-injection` instead of a fake room.** A leave, a drain and an adoption have nothing a test can break from
+  outside, and the shard takes the concrete rooms. The feature of `rb_game_room` is turned on only by
+  `rb_game_shard`'s dev-dependencies, so no release build compiles it.
+- **Two transfer runs, one per question.** `apps/rust-api/scripts/transfer-e2e.sh` drives the protocol with its own
+  client over real processes (no containers, no browser, no debug kit): token reuse and loss, the `/enter` fallback,
+  node drains. The kit's `pnpm e2e transfer` walks the real web client through the gates. The script's test does
+  nothing without `STACK_API_URL`, so `cargo test --workspace` stays self-contained.
+- **The kit also runs on a Postgres and Redis you give it** (`E2E_DATABASE_URL` and `E2E_REDIS_URL`), for machines
+  without Docker. Both or neither: the item uid counter lives in Redis and must match the rows in Postgres.
+- **A debug op that does not decode is logged on the game node.** The API answers 200 before the node reads the op,
+  and a fractional `x` was dropped without a word. Checking the shape in the API would need `rb_app` to use a
+  `rb_game_*` crate, which `check:structure` forbids; the rule stays.
+- **Not fixed: item uid blocks come from Redis alone.** Found by the transfer run: with an old Postgres and an empty
+  Redis, character creation fails on `items_pkey` and zone saves would repeat uids. Production Redis is persisted, so
+  it takes a lost or replaced `redis-data`; [deploy.md](deploy.md) now says how to set the counter. Seeding it from
+  the database at boot, or moving it to a Postgres sequence, is a design change for its own ticket.
+
 ## Content variety: class boards, the Glossator and more looks
 
 The design and the numbers are in [content/variety.md](content/variety.md); these are the reasons.
@@ -173,9 +245,11 @@ What was built is [variety.md](content/variety.md) (Tamer); these are the reason
 
 - **`gm/level` and `gm/zone` edit the saved character, offline only.** `gm/teleport` can reach a live room over
   pub/sub, but a level or a zone change of a live avatar would need new room commands and a hand-off of the avatar's
-  zone. Writing the fenced save (next `save_seq` of the lease epoch, under the row lock, audited in the same
-  transaction) needs none of that and cannot race a node save. The cost: the GM kicks the character first (409
-  `CHARACTER_ONLINE` otherwise). Zone is limited to overworld keys, so `enter_target` takes the saved position. `x` and `z` are world metres (a zone is 1024 m wide, centred on `zone * 1024`) and default to the zone centre, which can lie
+  zone. Writing the saved row (read and written under its lock, audited in the same transaction) needs none of
+  that. It takes no `save_seq` (T1 fix): a node clears presence before the leave save is even queued, so an edit
+  counted as the next save made that save stale and lost its progress and once-only rows. Now a save still on its way
+  applies after the edit and wins. The cost: the GM kicks the character first (409 `CHARACTER_ONLINE` otherwise) and,
+  in that short window, may have to edit again. Zone is limited to overworld keys, so `enter_target` takes the saved position. `x` and `z` are world metres (a zone is 1024 m wide, centred on `zone * 1024`) and default to the zone centre, which can lie
   inside a prop; the room join snaps the saved spot to the nearest free walkable point (`walkable_near`, 32 m).
 - **Click-to-move is client-side.** The server answers `MoveTo` with `Unsupported` by design (movement is the input
   stick, which is rate-checked and predicted). The client now steers the stick at the clicked point and stops on
@@ -238,10 +312,14 @@ What was built and what is left is [mmo.md §14.9](specs/mmo.md); these are the 
 - **Item uids are stored as their 64 bits.** Blocks from 2^23 give uids over `i64::MAX`. Reinterpreting the bits
   keeps `bigint` and every index, and the migration rewrites nothing for uids already below 2^63.
 
-## A panic in a join or a social message
+## A panic in a join, a social message or an adoption
 
-- **Every control call on a room is under `catch_unwind`**, match rooms included: join, leave, social, transfer and
-  drain. A panic there used to end the shard thread, and with it every room on it and their queued saves.
+- **Every control call on a room is under `catch_unwind`**, match rooms included: join, leave, social, transfer,
+  drain and the adoption of a new room (T1: a panic while the shard took a room in still ended the thread). A panic
+  there used to end the shard thread, and with it every room on it and their queued saves.
+- **The host records a zone instance as open before it sends the room** to the shard, and takes it back when the send
+  fails. In the old order a room that failed at once could report closed first, and leave an instance advertised that
+  no shard holds (T1).
 - **Same rollback as a step panic** (mmo.md §4.4). A control call queues its effects after the last completed step,
   so the committed cut-off already drops them.
 - **The failing join gets no answer.** The request was moved into the room; its channels close, which ends the

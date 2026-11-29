@@ -1,7 +1,7 @@
 //! `rb_infra_cache`: a key-value cache with expiry.
 //!
 //! Values are copied in and out, a zero ttl means no expiry. Drivers sit behind cargo features:
-//! `memory` (moka, default) and `redis` (deadpool-redis, one Lua script for `incr`).
+//! `memory` (moka, default) and `redis` (one multiplexed `ConnectionManager`, one Lua script for `incr`).
 
 use std::time::Duration;
 

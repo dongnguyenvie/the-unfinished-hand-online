@@ -350,13 +350,22 @@ impl Shard {
         });
     }
 
-    fn adopt(&mut self, room: RoomSlot) {
+    fn adopt(&mut self, mut room: RoomSlot) {
         let shard = self.cfg.index;
         if self.draining || self.rooms.len() >= self.rooms.capacity() {
             self.out.send(closed(shard, room));
             return;
         }
-        let id = room.id();
+        // A panic here fails the new room alone. It was never announced as started: it goes
+        // back as every panicked room does.
+        let id = match catch_unwind(AssertUnwindSafe(|| room.adopt())) {
+            Ok(id) => id,
+            Err(panic) => {
+                self.metrics.c.panics += 1;
+                self.failed(shard, room, panic);
+                return;
+            }
+        };
         let started = if room.is_zone() {
             Effect::ZoneStarted {
                 shard,
@@ -551,7 +560,7 @@ impl Shard {
         z.abort();
         let instance = z.instance_id();
         while let Some(&effect) = z.peek_effect() {
-            if let ZoneEffect::Save(ticket) = effect {
+            if let ZoneEffect::Save(mut ticket) = effect {
                 // A drain save may wait for a pooled record. Without one, this save and what
                 // follows stay in the room, which goes back with them: the side runtime writes
                 // them.
@@ -559,7 +568,7 @@ impl Shard {
                     self.metrics.c.zone_save_deferred += 1;
                     break;
                 };
-                if z.write_save(&ticket, &mut record) {
+                if z.write_save(&mut ticket, &mut record) {
                     self.metrics.c.zone_saves += 1;
                     self.out.send_kept(Effect::ZoneSave {
                         shard,
@@ -689,12 +698,12 @@ fn forward_zone(
     let instance = z.instance_id();
     while let Some(&effect) = z.peek_effect() {
         let e = match effect {
-            ZoneEffect::Save(ticket) => {
+            ZoneEffect::Save(mut ticket) => {
                 let Some(mut record) = saves.take() else {
                     metrics.c.zone_save_deferred += 1;
                     return;
                 };
-                if !z.write_save(&ticket, &mut record) {
+                if !z.write_save(&mut ticket, &mut record) {
                     saves.spare = Some(record);
                     z.effect_sent();
                     continue;
