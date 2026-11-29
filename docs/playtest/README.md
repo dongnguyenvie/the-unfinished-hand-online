@@ -101,7 +101,8 @@ and reached level 11.
 
 That build was from before the merges of `main`. On the merged build, `pnpm e2e story-ch1` plays the same chapter
 through the dialogue window with the debug kit doing the travel, the quest monsters, the strong hero and the night
-clock, and `pnpm e2e skill-trees` opens the skill tree and mastery of all six classes.
+clock, and `pnpm e2e skill-trees` opens the skill tree and mastery of the five classes a hero can be made of
+(Cyborg is locked: no hero of it can be created, so its screens are not walked).
 
 Found on the way:
 
@@ -109,6 +110,8 @@ Found on the way:
 - The HUD clock ran its own day, so it could read Midday during the night watch (fixed: the server's clock from the
   zone welcome). In this run the server's world day did not match the machine's wall clock; the cause was not found.
 - An NPC whose first details were lost had no name and could not be talked to (fixed: asked again).
+- A quest NPC taking a freed slot kept the previous NPC's name and look, so a full run lost Corvin at the escort of
+  `m2_02_the_herald` (fixed: NPC slots have generations).
 - `m1_10_the_cellar` is on the level 7 to 10 training spot: a level 5 hero dies there over and over. Chapter 1 also
   needs level 10, so a player has to train between quests.
 - The night watch is only offered from 18:00 to 04:00 world time, a 50 minute window every two hours.
