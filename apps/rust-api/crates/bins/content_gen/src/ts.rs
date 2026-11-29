@@ -276,6 +276,13 @@ fn emit_classes(s: &mut String, db: &ContentDb) {
     );
     list(
         s,
+        "Per `SKILL_KEYS` row: its reach in metres (`range`); the client picks a foe for it within that (client.md §9.5).",
+        "SKILL_RANGE",
+        "readonly number[]",
+        db.skills.rows().iter().map(|k| k.range.to_string()),
+    );
+    list(
+        s,
         "Per `MASTERY_BOARD_KEYS` row: the `CLASS_KEYS` row that may spend there, or -1 for every class.",
         "MASTERY_BOARD_CLASS",
         "readonly number[]",

@@ -62,6 +62,8 @@ import { heroStage } from './hero-stage';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { frameCap, windowFocus } from './frame-rate';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
+import { startTouchMode, touchMode } from './touch-mode';
+import { RotateHint, TouchButtons, TouchStick } from './touch-ui';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
@@ -93,7 +95,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   document.title = t('app.title');
   document.body.classList.add('titled');
 
-  const view = new PencilView(canvas, { graphics: forceLow ? 'low' : initialSettings.graphics });
+  // Touch mode first: a phone's Auto graphics start a tier lower (`compact`, client.md §9.5).
+  startTouchMode(q);
+  const view = new PencilView(canvas, {
+    graphics: forceLow ? 'low' : initialSettings.graphics,
+    compact: touchMode.peek(),
+  });
   view.fill(3.5, 6.5);
 
   const step = signal<MmoTitleStep>('signin');
@@ -602,6 +609,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                       <Prompt q={log} onUse={() => zoneHandle?.interact()} />
                     </>
                   ),
+                  bar: touchMode.value && <TouchButtons zone={() => zoneHandle} q={log ?? null} />,
+                  under: touchMode.value && hud.screen.value === 'game' && <TouchStick zone={() => zoneHandle} />,
                 }
               : undefined
           }
@@ -630,6 +639,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {s && o && <OnlinePanel s={s} o={o} walk={walk} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
+        {touchMode.value && <RotateHint />}
         {hud.screen.value === 'title' && (
           <MmoTitle
             step={step.value}

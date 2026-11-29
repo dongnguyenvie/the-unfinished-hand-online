@@ -1313,8 +1313,8 @@ Renderer `draw` contract (both renderers):
 
 ### 9.1 Files
 
-`packages/engine/src/input/{actions,bindings,keyboard-mouse,touch,input-sampler}.ts` and
-`apps/web/src/features/controls/{bindings,controls,touch-mode,touch-overlay}.ts` + `touch.css` (app-owned bindings, v4 §13: input map is the app's).
+`packages/engine/src/input/{actions,input-sampler}.ts`. The keyboard, mouse and touch input of the MMO is the app's
+(v4 §13: the input map is the app's): `apps/web/src/features/mmo/mmo-zone.ts` and, for touch, §9.5.
 
 ### 9.2 Types
 
@@ -1341,9 +1341,8 @@ export interface InputDevice { attach(target: HTMLElement, state: ActionState): 
 export class KeyboardMouseDevice implements InputDevice { constructor(bindings: Bindings) }
 // listeners added once in attach; handlers write into ActionState only (lookups in a Map built at construction,
 // event.code string comes from the browser, nothing allocated by us). Window blur → clear all `down`.
-// contextmenu prevented on the canvas. Pointer events with pointerType 'touch' are ignored (TouchDevice's).
+// contextmenu prevented on the canvas. Pointer events with pointerType 'touch' are ignored (touch is the MMO's, §9.5).
 // Gamepad devices implement the same interface later (M9).
-export class TouchDevice implements InputDevice   // twin virtual sticks, see 9.5
 
 export class InputSampler {
   constructor(state: ActionState, sink: CommandSink, player: number);
@@ -1378,28 +1377,48 @@ sees a few commands per second when idle and ≤ 1 per frame when active.
 
 ### 9.5 Touch (mobile web)
 
-- **`TouchDevice`:** Pointer Events with `pointerType === 'touch'` on the canvas, one finger per half, tracked
-  by `pointerId`. Both sticks float (centred where the finger lands), radius 60 CSS px. Left: move, dead
-  zone 10 %, rescaled so speed starts at 0. Right: aim, dead zone 20 % (so a shaky tap stays a tap); Fire is
-  held past it. A touch of at most 250 ms that never left it fires once toward the facing direction.
-  `pointercancel`, window blur and a hidden page release the sticks. Preallocated state, no allocation in
-  the handlers.
-- **Mode** (`features/controls`): starts as touch when `(pointer: coarse)` matches; a touch `pointerdown`
-  switches to touch, a mouse pointer event or a key outside a text field switches back. Both devices stay
-  attached. The mode sets the `touch` class on `<html>` and the HUD help line. `?touch=1` forces touch mode;
-  `?touch=0` forces keyboard/mouse and attaches no TouchDevice. No user-agent sniffing.
-- **Overlay:** DOM only (outside the renderers): base + knob per stick, written with `transform` only on
-  frames after a stick changed (the two strings are the allocation); resting rings inside the safe area; a
-  rotate hint in portrait; a fullscreen button where `requestFullscreen` exists (not on iPhone).
-- **Page:** viewport `viewport-fit=cover`, no user zoom; canvas `touch-action: none`, height `100dvh`; no
-  selection or callout outside inputs; `#hud` is inset by the safe area; smaller HUD text under 600 px wide
-  or 500 px high.
-- **Defaults when the page starts in touch mode:** renderer 2D (the only one left after `--keep`),
-  `deco_count` 8 000 (`?deco=` / `?decos=` override, `?renderer=` overrides). DPR is capped at 2 in both
-  modes, and in touch mode the canvas is also capped at 1920 × 1080 pixels (DPR not below 1 for that);
-  `?dpr=` (0.5..4) overrides both. A later mode switch does not change them.
-- **Online:** `NetSim` keeps held buttons latched between ticks. A press shorter than a tick stays until a
-  tick has run it. Without this a held Fire with an unchanged command only fired on the 500 ms resend.
+Phones and tablets held sideways play the MMO with their fingers (issue 122). Files: `features/mmo/touch-mode.ts`
+(the mode), `touch-ui.tsx` (stick, Attack, next target, evade, rotate hint), `target-pick.ts` (the shared picker), the
+finger handlers in `mmo-zone.ts`, and the `body.touch` rules of the vendored `features/world/styles` and of `mmo.css`.
+The desktop layout and input do not change.
+
+- **Mode.** On when `(pointer: coarse)` matches at start or a finger touches the page; off on a mouse press or a key
+  outside a text field (a phone's own keyboard sends keys while writing). `?touch=1` and `?touch=0` hold it either
+  way. No user-agent sniffing. It sets `body.touch`, which every touch rule keys off, and the `touchMode` signal.
+- **Moving.** A floating stick in the left part of the screen (the base comes up under the finger, dead zone 20 %)
+  walks the hero relative to the camera, as WASD does. A quick tap on the stick's area (≤ 300 ms, ≤ 10 px) still taps
+  the ground there. A tap on the ground walks there, a tap on a person walks up and talks (the click-talk path), a tap
+  on a monster targets it, a tap on a drop picks it up.
+- **Quest objects.** A click or a tap on a board, a book, a plate or the ring of such a spot (any `interact` or puzzle
+  use of the active quests) walks up and uses it, as E does when standing there (`Quests.useAt`, `goalUse` in the zone
+  loop). The same holds with a mouse.
+- **Fighting.** A big Attack button on the right: it keeps the current target while it is a live monster in view,
+  else picks the nearest live monster within 11 u, targets it with pursue and lets auto-attack run. It never picks a
+  player. While the interact prompt shows it talks or uses instead. Around it: skills 1 to 4 with their cooldown
+  rings, potions R and F, evade (dashes along the stick, or the facing) and next target (Tab).
+- **Players.** A tap on a player targets them as a left click does (the frame and its "⋯" button show); a long press
+  (500 ms, ≤ 10 px) opens the player menu. Attack and the pickers below never choose a player.
+- **Camera.** A one-finger drag that starts on open ground turns the view; two fingers turn it (each adds half its
+  move) and a pinch zooms. Finger state is preallocated; the handlers allocate nothing.
+- **HUD.** Sized by the landscape unit `--u` of the vendored sheet, inside the safe areas (`--sl/--sr/--st/--sb`).
+  A compact player frame, the minimap and a quest tracker that folds to its title; the chat is one line and a button
+  until opened as a sheet on the left; the social and economy buttons are a row under the minimap; the interact
+  prompt is one big button; the guide plate sits between the menu row and the minimap in small print (the smallest
+  phones hide the social row while it shows). Every panel opens as a full-screen sheet with a 44 px close button.
+  Nothing overlaps the controls (`pnpm e2e mobile` measures it at 844 × 390, 932 × 430 and 1180 × 820).
+- **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
+- **Hints.** Each first-steps cue has a touch line and, where it points at the HUD, a touch target
+  (`quest-hints.ts`): no key or mouse button is named on a phone.
+- **Graphics.** A page that starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render
+  scale and climbs no higher than the desktop start. An explicit Graphics setting is kept as is.
+
+The same picker serves the keyboard (`target-pick.ts`, no allocation, read at input rate from the `Foes` list the
+zone loop fills each frame):
+
+- **Skill keys.** Keys 1 to 4 with no live target pick the nearest live monster within the skill's range
+  (`SKILL_RANGE` from the content, at least 8 u, 11 u for a skill with none), then cast. Never a player.
+- **Tab.** The nearest live monster drawn on the screen (within 40 u); again, the next one by distance, wrapping;
+  Shift+Tab goes back. Clicks and Space (evade) are unchanged.
 
 ### 9.6 Auto-walk
 
@@ -1655,7 +1674,7 @@ interpolated with `ctx.pair.alpha`, same rule as the shader) → `followCamera.u
 rect.halfH + 4)` (margin 4 u) → `renderer.screenToWorld(pointer, aim)` → `engine.input.sample(aim…, x, y)` →
 `hud.frame(ctx, stats)`. Resize via `ResizeObserver` on the canvas → `renderer.resize`.
 
-Renderer default: `3d` (`2d` when the page starts in touch mode, §9.5); `?renderer=2d|3d` picks one while both exist. Each is a separate dynamic-import chunk,
+Renderer: `3d`, the only one (`pnpm gen renderer --keep 3d` ran; a touch page starts it `compact`, §9.5). Each is a separate dynamic-import chunk,
 so a page loads one renderer (v4 principle 6 holds at runtime; `--keep` makes it hold in the repo).
 `vite.config.ts` also puts `three.core.js` in its own `three-core` chunk (only the 3D chunk imports it); the
 `three.webgpu.js` chunk stays over Vite's 500 kB warning because it is a single module.

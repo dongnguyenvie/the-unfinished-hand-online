@@ -53,12 +53,13 @@ import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestGlow, storyZone } from './quest-glow';
 import { QuestMarks } from './quest-marks';
-import { TALK_RANGE, type NpcSeen, type Quests } from './quests';
+import { TALK_RANGE, type NpcSeen, type QuestUse, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { skillIcon } from './skill-icons';
+import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
 import { ZoneAudio } from './zone-audio';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
@@ -139,12 +140,19 @@ const ELEM_COLORS: readonly Vec3[] = [
   FX_COLORS.VIOLET,
 ];
 
+/** A click on a quest prop reaches this far past its spot's range; one on the ground this far from the spot. */
+const PROP_REACH = 1.2;
+const SPOT_REACH = 1.5;
+/** A walk to a quest object stops this far inside its range, so the server's check passes. */
+const USE_MARGIN = 0.3;
 /** Metres from a click-to-move goal at which the hero counts as arrived. */
 const GOAL_REACHED = 0.5;
 const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
 /** Town folk tracked at once for talking, plates and the guide arrow. */
 const NPCS_SEEN = 64;
 type PanelKey = 'bag' | 'character' | 'skills' | 'journal';
+/** Where Tab keeps its browser meaning (moving the focus): the sheets, dialogues and menus. */
+const TAB_KEEPS = '.panel, .mmo-panel, .scrim, #panels, #menu-sheet, [role=dialog]';
 const PANEL_KEYS: Record<string, PanelKey> = { KeyI: 'bag', KeyC: 'character', KeyK: 'skills', KeyJ: 'journal' };
 
 /** A key pressed while writing (chat, a name, a price): the game's shortcuts leave it alone. */
@@ -291,6 +299,16 @@ export interface MmoZoneHandle {
   /** Settings > Health bars over heroes (issue 110). */
   setHealthBars(on: boolean): void;
   useSlot(i: number): void;
+  /** The touch Attack button: the prompt's use or talk, else the target or the nearest monster (client.md §9.5). */
+  attack(): boolean;
+  /** Tab (1) and Shift+Tab (-1), and the touch "next target" button: the next monster on the screen. */
+  cycleTarget(dir: 1 | -1): boolean;
+  /** Space and the touch Evade button. */
+  evade(): void;
+  /** The touch stick: forward and right, -1 to 1 each (0, 0 lets go). */
+  setStick(forward: number, right: number): void;
+  /** A finger's tap at a page point (the stick passes on a quick tap on the ground under it). */
+  tapAt(clientX: number, clientY: number): void;
   layout(): void;
   dispose(): void;
   /** What E does: talks to the NPC in reach or uses what a quest asks for. True when there was one. */
@@ -343,6 +361,8 @@ export interface ZoneDebugHooks {
   quests(): object;
   moveTo(x: number, z: number): void;
   where(): { x: number; z: number };
+  /** A world point `y` above the ground at (x, z) in client pixels; -1 when it is off screen (flows tap with it). */
+  screenAt(x: number, z: number, y: number): { sx: number; sy: number };
   /** Targets the entity in `slot`; false when it is not in view. */
   target(slot: number, pursue: boolean): boolean;
   entities(): DebugEntity[];
@@ -426,6 +446,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
   const activeEntities: PencilEntity[] = [];
+  /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
+  const foes = new Foes(N);
   const entityToSlot = new Map<PencilEntity, number>();
   // Debug-kit figures (`crowd()`): only a VITE_DEBUG_TOOLS build ever fills it.
   const debugCrowd: PencilEntity[] = [];
@@ -756,8 +778,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let goalLastD = 0;
   /** The wire slot of the person a click walks up to; the hero talks on arrival. -1 when none. */
   let goalTalk = -1;
+  /** The quest object a click walks up to; the hero uses it on arrival. Null when none. */
+  let goalUse: QuestUse | null = null;
   const walkTo = (x: number, z: number): void => {
     goalTalk = -1;
+    goalUse = null;
     goalX = x;
     goalZ = z;
     goalOn = true;
@@ -819,6 +844,31 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
   };
 
+  /** Makes the monster in wire slot `s` the target; `pursue` walks up and attacks it (a click on it). */
+  const targetFoe = (s: number, pursue: boolean): void => {
+    const e = slots[s];
+    if (!e) return;
+    targetSlot = s;
+    targetGen = Math.max(0, slotGen[s] ?? 0);
+    scene.target = e;
+    social.noteTarget(null, touchDown);
+    sendAction({ kind: 'target', entity: s, generation: targetGen, pursue });
+  };
+
+  /**
+   * A skill key with no live monster targeted picks the nearest one within the skill's reach (client.md §9.5): the
+   * same picker as Tab and the touch Attack. A targeted player keeps today's aim, and a player is never picked.
+   */
+  const pickForSkill = (skill: number): void => {
+    const cur = targetSlot >= 0 ? slots[targetSlot] : null;
+    if (cur && cur.kind === 'player') return;
+    if (targetSlot >= 0 && foes.indexOf(targetSlot) >= 0) return;
+    const reach = skill >= 0 ? (content.SKILL_RANGE[skill] ?? 0) : 0;
+    const range = reach > 0 ? Math.max(reach, PICK_RANGE_MIN) : PICK_RANGE_DEFAULT;
+    const s = nearestFoe(foes, scene.player.x, scene.player.z, range, -1);
+    if (s >= 0) targetFoe(s, false);
+  };
+
   const useSlot = (i: number): void => {
     if (dead || !engine) return;
     firedUntil[i] = scene.time + 0.12;
@@ -830,6 +880,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     walk.interrupt();
     const skill = barSkills[i] ?? -1;
     if (skill >= 0) sound.press(skill, (barReady[i] ?? 0) <= currentTick);
+    if (skill >= 0) pickForSkill(skill);
     const p = scene.player;
     const hasTgt = targetSlot >= 0;
     const tgt = hasTgt ? slots[targetSlot] : null;
@@ -862,11 +913,24 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   /** The player the left press began on, or -1: holding on one does not walk the hero to the cursor. */
   let pressSlot = -1;
   let pressTimer = 0;
-  let pressX = 0;
-  let pressY = 0;
   let holdT = 0;
   let mx = 0.5;
   let my = 0.5;
+  /** The touch stick (client.md §9.5): forward and right, -1 to 1, camera relative like W A S D. */
+  let stickF = 0;
+  let stickR = 0;
+  // Fingers on the canvas (two at most): a tap clicks, a drag turns the view, two fingers turn and pinch.
+  const fingerId = new Int32Array(2).fill(-1);
+  const fingerX = new Float32Array(2);
+  const fingerY = new Float32Array(2);
+  let fingers = 0;
+  /** The one finger down has not strayed nor been held long: lifting it is a tap. */
+  let tapLive = false;
+  let tapX = 0;
+  let tapY = 0;
+  let pinchFrom = 0;
+  /** The zoom the pinch asked for since the last frame (1: none). */
+  let pinch = 1;
 
   const normPointer = (e: PointerEvent): void => {
     const r = canvas.getBoundingClientRect();
@@ -916,6 +980,67 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     return picked && picked.kind === 'player' ? (entityToSlot.get(picked) ?? -1) : -1;
   };
 
+  /**
+   * A click or a tap on a quest object (a board, a book, a plate) or on its spot walks up and uses it, the way a click
+   * on a person walks up and talks (issue 122). True when it was one.
+   */
+  const useQuestAt = (): boolean => {
+    const props = scene.props;
+    const prop = props && props.length ? view.pickEntity(mx, my, props, null) : null;
+    let u = prop ? quests.useAt(prop.x, prop.z, PROP_REACH, true) : null;
+    if (!u) {
+      const g = view.pickGround(mx, my);
+      if (g) u = quests.useAt(g.x, g.z, SPOT_REACH, false);
+    }
+    if (!u) return false;
+    const p = scene.player;
+    if (Math.hypot(u.x - p.x, u.z - p.z) <= u.r - USE_MARGIN) {
+      goalOn = false;
+      quests.useNow(u);
+    } else {
+      walkTo(u.x, u.z);
+      goalUse = u;
+    }
+    return true;
+  };
+
+  /**
+   * Tab (`dir` 1) and Shift+Tab (-1): the next hostile monster on the screen by distance (client.md §9.5). Never a
+   * player. False when none is in sight.
+   */
+  const cycleTarget = (dir: 1 | -1): boolean => {
+    if (dead) return false;
+    foes.markSeen(onScreen);
+    const cur = targetSlot >= 0 && slots[targetSlot]?.kind === 'monster' ? targetSlot : -1;
+    const s = cycleFoe(foes, scene.player.x, scene.player.z, TAB_RANGE, cur, dir);
+    if (s < 0) return false;
+    if (s !== targetSlot) targetFoe(s, false);
+    return true;
+  };
+  const screenAt = { x: 0, y: 0, w: 0 };
+  const onScreen = (x: number, z: number): boolean =>
+    view.project(x, ground(x, z) + 1, z, screenAt) &&
+    screenAt.x >= 0 &&
+    screenAt.x <= 1 &&
+    screenAt.y >= 0 &&
+    screenAt.y <= 1;
+
+  /**
+   * The touch Attack button (client.md §9.5): the quest prompt's use or talk when one shows, else the current target
+   * while it is a live monster, else the nearest within reach; then the hero walks up and attacks (a click on it).
+   * False when there was nothing to do.
+   */
+  const attack = (): boolean => {
+    if (dead) return false;
+    walk.interrupt();
+    if (quests.prompt.peek() && quests.interact(scene.player.x, scene.player.z)) return true;
+    const s = nearestFoe(foes, scene.player.x, scene.player.z, PICK_RANGE_DEFAULT, targetSlot);
+    if (s < 0) return false;
+    goalOn = false;
+    targetFoe(s, true);
+    return true;
+  };
+
   const handleClick = (repeatHold: boolean): void => {
     if (dead) return;
     // Any click into the world (a target, an NPC, the ground) ends an auto-walk.
@@ -951,6 +1076,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         }
       }
     }
+    if (!repeatHold && useQuestAt()) return;
     if (!repeatHold) {
       // The town's tier statue and rift obelisk open their sheets.
       const mark = view.pickLandmark(mx, my, scene.player.x, scene.player.z);
@@ -967,24 +1093,102 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
   };
 
+  const fingerAt = (id: number): number => (fingerId[0] === id ? 0 : fingerId[1] === id ? 1 : -1);
+  const fingerSpan = (): number =>
+    Math.hypot((fingerX[0] as number) - (fingerX[1] as number), (fingerY[0] as number) - (fingerY[1] as number));
+
+  /**
+   * A finger on the world (client.md §9.5): a tap does what a click does, a long press on a player opens the menu, a
+   * drag turns the view, and two fingers turn it and pinch to zoom.
+   */
+  const onFingerDown = (e: PointerEvent): void => {
+    if (fingers >= 2) return;
+    const i = fingerId[0] === -1 ? 0 : 1;
+    fingerId[i] = e.pointerId;
+    fingerX[i] = e.clientX;
+    fingerY[i] = e.clientY;
+    fingers++;
+    canvas.setPointerCapture(e.pointerId);
+    window.clearTimeout(pressTimer);
+    pressTimer = 0;
+    if (fingers === 1) {
+      normPointer(e);
+      tapLive = true;
+      tapX = e.clientX;
+      tapY = e.clientY;
+      const s = playerAt();
+      if (s >= 0 && s !== ownId) {
+        pressTimer = window.setTimeout(() => {
+          pressTimer = 0;
+          if (tapLive && fingers === 1) {
+            tapLive = false;
+            openMenuOf(s);
+          }
+        }, LONG_PRESS_MS);
+      }
+    } else {
+      tapLive = false;
+      pinchFrom = fingerSpan();
+    }
+  };
+
+  const onFingerMove = (e: PointerEvent): void => {
+    const i = fingerAt(e.pointerId);
+    if (i < 0) return;
+    const dx = e.clientX - (fingerX[i] as number);
+    const dy = e.clientY - (fingerY[i] as number);
+    fingerX[i] = e.clientX;
+    fingerY[i] = e.clientY;
+    if (fingers === 1) {
+      if (tapLive && Math.hypot(e.clientX - tapX, e.clientY - tapY) > PRESS_SLOP) {
+        tapLive = false;
+        window.clearTimeout(pressTimer);
+        pressTimer = 0;
+      }
+      if (!tapLive) {
+        dragX += dx;
+        dragY += dy;
+      }
+      return;
+    }
+    // Two fingers: each adds half its move to the turn, and their spread zooms.
+    dragX += dx * 0.5;
+    dragY += dy * 0.5;
+    const span = fingerSpan();
+    if (pinchFrom > 8 && span > 8) pinch *= pinchFrom / span;
+    pinchFrom = span;
+  };
+
+  const onFingerUp = (e: PointerEvent): void => {
+    const i = fingerAt(e.pointerId);
+    if (i < 0) return;
+    fingerId[i] = -1;
+    fingers--;
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    const tap = tapLive && fingers === 0 && e.type === 'pointerup';
+    if (fingers === 0) {
+      tapLive = false;
+      window.clearTimeout(pressTimer);
+      pressTimer = 0;
+    }
+    if (tap) {
+      normPointer(e);
+      handleClick(false);
+    }
+  };
+
   const onDown = (e: PointerEvent): void => {
-    normPointer(e);
     touchDown = e.pointerType === 'touch';
+    if (touchDown) {
+      onFingerDown(e);
+      return;
+    }
+    normPointer(e);
     if (e.button === 0) {
       leftDown = true;
       holdT = HOLD_EVERY * 2;
       pressSlot = -1;
       handleClick(false);
-      // A finger held still on a player opens their menu: a tap only targets.
-      if (touchDown) {
-        pressX = e.clientX;
-        pressY = e.clientY;
-        window.clearTimeout(pressTimer);
-        pressTimer = window.setTimeout(() => {
-          pressTimer = 0;
-          if (leftDown && pressSlot >= 0) openMenuOf(pressSlot);
-        }, LONG_PRESS_MS);
-      }
     } else if (e.button === 2) {
       rightDown = true;
       rightTravel = 0;
@@ -993,14 +1197,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const onUp = (e: PointerEvent): void => {
-    if (e.type === 'pointercancel') {
-      window.clearTimeout(pressTimer);
-      pressTimer = 0;
+    if (e.pointerType === 'touch') {
+      onFingerUp(e);
+      return;
     }
     if (e.button === 0) {
       leftDown = false;
-      window.clearTimeout(pressTimer);
-      pressTimer = 0;
     } else if (e.button === 2) {
       rightDown = false;
       // A right click that did not drag opens the menu; past a few pixels it was the camera.
@@ -1013,14 +1215,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const onMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') {
+      onFingerMove(e);
+      return;
+    }
     if (rightDown) {
       dragX += e.movementX;
       dragY += e.movementY;
       rightTravel += Math.abs(e.movementX) + Math.abs(e.movementY);
-    }
-    if (pressTimer && Math.hypot(e.clientX - pressX, e.clientY - pressY) > PRESS_SLOP) {
-      window.clearTimeout(pressTimer);
-      pressTimer = 0;
     }
     normPointer(e);
   };
@@ -1060,6 +1262,24 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     return false;
   };
 
+  /** Space and the touch Evade: a roll the way the stick points, else the way the hero faces. */
+  const evade = (): void => {
+    if (dead) return;
+    walk.interrupt();
+    const p = scene.player;
+    let dx = -Math.sin(p.yaw);
+    let dz = Math.cos(p.yaw);
+    if (stickF !== 0 || stickR !== 0) {
+      const cyaw = view.camera.yaw;
+      const wx = -stickF * Math.sin(cyaw) + stickR * Math.cos(cyaw);
+      const wz = -stickF * Math.cos(cyaw) - stickR * Math.sin(cyaw);
+      const len = Math.hypot(wx, wz) || 1;
+      dx = wx / len;
+      dz = wz / len;
+    }
+    sendAction({ kind: 'evade', dirX: dx, dirZ: dz });
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     if (typingIn(e.target)) return;
     if (setKey(e.code, true)) {
@@ -1088,16 +1308,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     // Ctrl+C, Cmd+R and the like belong to the browser, not to the sheets and slots.
     if ((e.ctrlKey || e.metaKey || e.altKey) && e.code !== 'Escape') return;
+    // Tab cycles the monsters on the screen; inside a sheet or a dialogue it still moves the focus.
+    if (e.code === 'Tab' && !(e.target instanceof Element && e.target.closest(TAB_KEEPS))) {
+      e.preventDefault();
+      cycleTarget(e.shiftKey ? -1 : 1);
+      return;
+    }
     const slot = SLOT_KEYS[e.code];
     if (slot !== undefined) {
       useSlot(slot);
     } else if (e.code === 'Space') {
       e.preventDefault();
-      if (!dead) {
-        walk.interrupt();
-        const p = scene.player;
-        sendAction({ kind: 'evade', dirX: -Math.sin(p.yaw), dirZ: Math.cos(p.yaw) });
-      }
+      evade();
     } else if (e.code === 'KeyE') {
       if (!dead) quests.interact(scene.player.x, scene.player.z);
     } else if (PANEL_KEYS[e.code]) {
@@ -1165,6 +1387,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       view.camera.zoom(wheel > 0 ? 1.12 : 0.89);
       wheel = 0;
     }
+    if (pinch !== 1) {
+      view.camera.zoom(Math.min(1.25, Math.max(0.8, pinch)));
+      pinch = 1;
+    }
     if (leftDown && pressSlot < 0) {
       holdT -= dt;
       if (holdT <= 0) {
@@ -1188,6 +1414,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     questMarks.begin();
     questGlow.begin(scene.time, scene.player.x, scene.player.z);
     npcCount = 0;
+    foes.clear();
     for (let slot = 0; slot < cap; slot++) {
       const mAt = slot * Meta.WORDS;
       const flagsCurr = curr.meta[mAt + Meta.FLAGS] as number;
@@ -1309,6 +1536,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.rank = (zflags & ZFLAG_BOSS) !== 0 ? 2 : (zflags & ZFLAG_ELITE) !== 0 ? 1 : rank;
         // Bit 1 shield or guard up, bit 2 burrowed: the monster figures read it from `extra` (variety-archetypes.js).
         e.extra = ((zflags & ZFLAG_GUARD) !== 0 ? 1 : 0) | ((zflags & ZFLAG_INVULN) !== 0 ? 2 : 0);
+        // A burrowed or dying one is no pick for a skill key, Tab or the touch Attack.
+        if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0) foes.add(slot, e.x, e.z);
       }
       if (slot === ownId) {
         ownEntity = e;
@@ -1444,8 +1673,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       watching = !watching;
       mapLayout();
     }
-    const f = watching ? 0 : (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0);
-    const r = watching ? 0 : (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
+    // The touch stick adds to the keys: a direction, as W A S D give one (the server walks at one speed).
+    const f = watching ? 0 : (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0) + stickF;
+    const r = watching ? 0 : (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0) + stickR;
     if (watching) goalOn = false;
     // A key, a cutscene or a dialogue takes the hero back from auto-walk (a guide only stays drawn).
     if (f !== 0 || r !== 0 || watching || quests.talk.peek() !== null) walk.interrupt();
@@ -1480,6 +1710,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           goalTalk = -1;
           quests.talkAt(s, slotDefs[s] ?? -1, td);
         }
+      }
+      if (goalUse && !quests.stillWanted(goalUse)) goalUse = null;
+      if (goalUse && Math.hypot(goalUse.x - ownEntity.x, goalUse.z - ownEntity.z) <= goalUse.r - USE_MARGIN) {
+        // Walking up to a quest object: use it once in range.
+        goalOn = false;
+        const u = goalUse;
+        goalUse = null;
+        quests.useNow(u);
       }
       if (goalOn && gd < GOAL_REACHED) goalOn = false;
       else if (goalOn && gd < goalLastD - 0.5) {
@@ -1644,6 +1882,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       quests: () => ({ ...quests.state(), props: storyIds() }),
       moveTo: (x, z) => walkTo(x, z),
       where: () => ({ x: scene.player.x, z: scene.player.z }),
+      screenAt: (x, z, y) => {
+        const r = canvas.getBoundingClientRect();
+        const seen = view.project(x, ground(x, z) + y, z, at);
+        return { sx: seen ? r.left + at.x * r.width : -1, sy: seen ? r.top + at.y * r.height : -1 };
+      },
       target: (slot, pursue) => {
         const picked = slots[slot];
         if (!picked) return false;
@@ -1710,6 +1953,20 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       avatarPlates.bars = on;
     },
     useSlot,
+    attack,
+    cycleTarget,
+    evade,
+    setStick: (forward, right) => {
+      stickF = forward;
+      stickR = right;
+    },
+    tapAt: (cx, cy) => {
+      const r = canvas.getBoundingClientRect();
+      mx = (cx - r.left) / Math.max(1, r.width);
+      my = (cy - r.top) / Math.max(1, r.height);
+      touchDown = true;
+      handleClick(false);
+    },
     layout,
     interact: () => quests.interact(scene.player.x, scene.player.z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),

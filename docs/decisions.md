@@ -1,5 +1,30 @@
 # Decisions
 
+## Touch mode on phones and tablets, and a nearest-monster picker for the keys (2026-11-30)
+
+Issue 122. A phone or a tablet held sideways plays with a stick, an Attack button and a compact HUD; on a PC a skill
+key with no target and Tab pick a monster. Spec: client.md §9.5 (rewritten: the twin-stick `TouchDevice` and
+`features/controls` it described were the arena shooter's and are gone).
+
+- **The mode goes by the input, not the device.** `(pointer: coarse)` at start or the first finger turns it on, a mouse
+  press or a key outside a text field turns it off, `?touch=1|0` holds it. No user-agent sniffing: a tablet with a
+  keyboard and a trackpad gets the desktop HUD the moment it is used that way. The desktop layout is untouched; every
+  touch rule hangs off `body.touch` (the vendored sheet already laid its touch HUD out by it; the additions are in
+  `mmo.css`).
+- **One picker for the button and the keys.** `target-pick.ts`: the zone loop fills a preallocated list of the live
+  monsters in view each frame, and Attack, a skill key with no target and Tab read it. Players are never in it, so
+  neither the button nor a key can start a fight with a player by accident (PK stays a deliberate click or tap on
+  them). A skill key picks within the skill's own range (at least 8 u, the server's assist rule), Attack within 11 u,
+  Tab within the 40 u the server allows a target, among what is drawn on the screen.
+- **Quest objects are click and tap targets.** This closes the gap left on 2026-11-30 ("New-player guidance leads
+  with the mouse"): a click or a tap on a board, a book, a plate or inside a quest spot's ring walks up and uses it,
+  through the click-talk walk (`goalUse`). It needs no new pick target in the renderer: the quest store already knows
+  each object's place and reach, so the ground point under the pointer is matched against them. The hints say so.
+- **Phones start lighter.** A page that starts in touch mode builds the view `compact`: Graphics Auto starts at the lite
+  render scale (0.62) and climbs no higher than the desktop start (0.8). This is a marked local change in the vendored
+  `renderer.js` ([look-port.md](specs/look-port.md)). An explicit Graphics choice is kept.
+- **Left out.** Portrait play (a hint asks to turn the phone), rebinding, and a gamepad.
+
 ## Wanderers: a separate service that plays real characters (2026-11-30)
 
 Issue 116. When real players are online, one or two computer-played characters ("wanderers") come into their zone,
@@ -35,6 +60,7 @@ docs/deploy.md (Wanderers).
 - **On by default, one switch.** `WANDERERS_ENABLED` defaults to `true` in the compose files, but the service also
   needs `WANDERERS_KEY`, which is empty by default: a deploy that has not set the key runs without wanderers instead
   of failing to start.
+
 
 ## New-player guidance leads with the mouse (2026-11-30)
 

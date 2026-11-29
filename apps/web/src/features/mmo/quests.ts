@@ -125,7 +125,7 @@ export interface Mark {
 }
 
 /** Something E does where the hero stands. */
-interface Use {
+export interface QuestUse {
   x: number;
   z: number;
   r: number;
@@ -143,6 +143,9 @@ export interface Hint {
   id: string;
   line: MessageKey;
   points: string | undefined;
+  /** The line and the pointer in touch mode. */
+  touch: MessageKey;
+  touchPoints: string | undefined;
   index: number;
   total: number;
 }
@@ -237,13 +240,13 @@ export class Quests {
   private zone: QuestZone | null = null;
   private readonly slots = new Uint32Array(QUEST_SLOTS * ZONE_QUEST_WORDS);
   private seeded = false;
-  private uses: Use[] = [];
+  private uses: QuestUse[] = [];
   private readonly seen: SeenHints;
   /** What the prompt shows: 0 nothing, 1 an object or element, 2 a talk; and which. */
   private promptKind = 0;
   private promptAt = -1;
   private nearNpc: NpcSeen | null = null;
-  private nearUse: Use | null = null;
+  private nearUse: QuestUse | null = null;
   private readonly trackedKey: string;
 
   constructor(
@@ -594,6 +597,41 @@ export class Quests {
     return false;
   }
 
+  /**
+   * The quest use a click or a tap at world (x, z) means (issue 122): the one whose spot is nearest within `reach` of
+   * the point plus the spot's own range when `widen`, else within `reach` or the spot's ring (the ring drawn on the
+   * ground), whichever is larger; or null. Input rate. A board or a book stands a step behind its spot, so a click on
+   * the prop passes the prop's place and `widen`; a click on the ground passes a small reach.
+   */
+  useAt(x: number, z: number, reach: number, widen: boolean): QuestUse | null {
+    let best: QuestUse | null = null;
+    let bestD = Infinity;
+    for (const u of this.uses) {
+      const d = Math.hypot(u.x - x, u.z - z);
+      if (d <= (widen ? reach + u.r : Math.max(reach, u.r)) && d < bestD) {
+        bestD = d;
+        best = u;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Whether `u` is still something the quests ask for (a walk to it may outlive it). By value: the list is built anew
+   * on every quest refresh, so the object a walk began with is not in it any more.
+   */
+  stillWanted(u: QuestUse): boolean {
+    for (const w of this.uses) {
+      if (w.object === u.object && w.element === u.element && w.x === u.x && w.z === u.z) return true;
+    }
+    return false;
+  }
+
+  /** Uses `u` now, as E would where it stands. */
+  useNow(u: QuestUse): void {
+    this.zone?.send({ kind: 'useObject', object: u.object, element: u.element });
+  }
+
   track(quest: number): void {
     this.picked.value = quest;
     try {
@@ -697,7 +735,7 @@ export class Quests {
     return { quest, x: a.x, z: a.z, r: a.r, npc: -1, label, zone: a.zone };
   }
 
-  private objectiveMarks(quest: number, o: Objective, marks: Mark[], uses: Use[]): void {
+  private objectiveMarks(quest: number, o: Objective, marks: Mark[], uses: QuestUse[]): void {
     const push = (m: Mark | null): void => {
       if (m) marks.push(m);
     };
@@ -746,7 +784,7 @@ export class Quests {
   private refresh(): void {
     const tracked = this.trackedQuest();
     const marks: Mark[] = [];
-    const uses: Use[] = [];
+    const uses: QuestUse[] = [];
     // The tracked quest first: the guide arrow follows the first mark.
     const list = [...this.active.peek()].sort((a, b) => Number(b === tracked) - Number(a === tracked));
     for (const a of list) {
@@ -821,7 +859,15 @@ export class Quests {
         const id = `${content.QUEST_KEYS[a.quest] ?? ''}:${a.stage}:${cue}`;
         const hint = HINTS[cue];
         if (!hint || this.seen.has(id)) continue;
-        return { id, line: hint.line, points: hint.points, index: i, total: cues.length };
+        return {
+          id,
+          line: hint.line,
+          points: hint.points,
+          touch: hint.touch,
+          touchPoints: hint.touchPoints,
+          index: i,
+          total: cues.length,
+        };
       }
     }
     return null;
@@ -831,11 +877,11 @@ export class Quests {
   frame(hx: number, hz: number, npcs: readonly NpcSeen[], count: number): void {
     this.npcs = npcs;
     this.npcCount = count;
-    let use: Use | null = null;
+    let use: QuestUse | null = null;
     let useAt = -1;
     let best = Infinity;
     for (let i = 0; i < this.uses.length; i++) {
-      const u = this.uses[i] as Use;
+      const u = this.uses[i] as QuestUse;
       const d = (u.x - hx) * (u.x - hx) + (u.z - hz) * (u.z - hz);
       if (d <= u.r * u.r && d < best) {
         best = d;

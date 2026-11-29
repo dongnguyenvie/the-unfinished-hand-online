@@ -425,6 +425,16 @@ export const en = {
   'keys.menu': 'Close a panel, menu',
   'keys.drag': 'Right-drag',
   'keys.leftClick': 'Click',
+  'keys.cycleTarget': 'Next creature on screen (Shift: back)',
+  'touch.stick': 'Walk',
+  'touch.attack': 'Attack the nearest creature',
+  'touch.use': 'Talk or use',
+  'touch.nextTarget': 'Next target',
+  'touch.rotate': 'Turn your phone sideways to play.',
+  'touch.chat.open': 'Open the chat',
+  'touch.chat.close': 'Close the chat',
+  'touch.tracker.fold': 'Fold the quests',
+  'touch.tracker.unfold': 'Show the quests',
   'zone.refused.tierLocked': 'World tier {tier} is not open to you here.',
   'zone.refused.noStatue': 'Stand in a town to do that.',
   'zone.refused.badKey': 'You cannot use that key here. Keys work from world tier III.',
@@ -914,17 +924,34 @@ export const en = {
   'quest.hint.move':
     'Click the ground to walk. Follow the red arrow and the red dot on your map, or click the arrow to auto-walk.',
   'quest.hint.camera': 'Hold the right mouse button and drag to turn the view; the wheel zooms.',
-  'quest.hint.attack': 'Click a creature to attack it. Keys 1 to 4 cast your skills; Space evades.',
+  'quest.hint.attack':
+    'Click a creature to attack it. Keys 1 to 4 cast your skills, at the nearest creature if none is picked; Tab picks the next one and Space evades.',
   'quest.hint.stash':
     'Click Pell by the marked chest to walk up and talk, then press “Open the market” for your stash.',
   'quest.hint.skillTree':
     'Click the skills button in the menu: learn skills and put them on keys 1 to 4 (K also opens it).',
   'quest.hint.statPoints': 'Click the character button in the menu and spend your attribute points (C also opens it).',
-  'quest.hint.board': 'Walk up to the board, then click the prompt to read it. Your journal is in the menu (J).',
+  'quest.hint.board': 'Click the board to walk up and read it. Your journal is in the menu (J).',
   'quest.hint.duel':
     'Hatching on the ground warns of a blow: click away from it or press Space. You may also just last in the ring.',
   'quest.hint.ghostline':
-    'Open the map (click the minimap) and press “Walk there” on each marked place, then click the prompt.',
+    'Open the map (click the minimap) and press “Walk there” on each marked place, then click the place or the prompt.',
+  'quest.hint.touch.talk': 'Tap the person marked “?” to walk up and talk.',
+  'quest.hint.touch.move':
+    'Drag the stick on the left to walk, or tap the ground. Follow the red arrow and the red dot on your map, or tap the arrow to auto-walk.',
+  'quest.hint.touch.camera': 'Drag across open ground, or with two fingers, to turn the view; pinch to zoom.',
+  'quest.hint.touch.attack':
+    'Press the big sword: it picks the nearest creature and attacks. The buttons around it cast your skills and evade.',
+  'quest.hint.touch.stash':
+    'Tap Pell by the marked chest to walk up and talk, then tap “Open the market” for your stash.',
+  'quest.hint.touch.skillTree':
+    'Tap the skills button in the menu: learn skills and put them on the four skill buttons.',
+  'quest.hint.touch.statPoints': 'Tap the character button in the menu and spend your attribute points.',
+  'quest.hint.touch.board': 'Tap the board to walk up and read it. Your journal is in the menu.',
+  'quest.hint.touch.duel':
+    'Hatching on the ground warns of a blow: walk out of it or press the evade button. You may also just last in the ring.',
+  'quest.hint.touch.ghostline':
+    'Open the map (tap the minimap) and press “Walk there” on each marked place, then tap the place or the big button.',
   'quest.under.name.0': 'Aldo',
   'quest.under.name.1': 'Mirren',
   'quest.under.name.2': 'Tobiah',

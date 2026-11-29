@@ -28,8 +28,10 @@ export async function launchBrowser({ headed = false } = {}) {
 export class Player {
   /**
    * @param {{browser: any, stack: any, account: any, character: any, report: any, name: string, locale?: string,
-   *   screen?: {width: number, height: number, dpr?: number}, init?: Function[]}} o
-   *   `init`: more scripts to run in the page before its own (flows/intro-video.mjs taps the sound).
+   *   screen?: {width: number, height: number, dpr?: number, touch?: boolean}, init?: Function[], query?: string}} o
+   *   `init`: more scripts to run in the page before its own (flows/intro-video.mjs taps the sound). `screen.touch`: a
+   *   phone or tablet (touch events, `(pointer: coarse)`; flows/mobile.mjs). `query`: more of the page's query string
+   *   (`&touch=1`).
    */
   constructor(o) {
     Object.assign(this, o);
@@ -44,6 +46,8 @@ export class Player {
     this.context = await this.browser.newContext({
       viewport: { width: this.screen?.width ?? 1280, height: this.screen?.height ?? 720 },
       deviceScaleFactor: this.screen?.dpr ?? 1,
+      hasTouch: !!this.screen?.touch,
+      isMobile: !!this.screen?.touch,
       locale: this.locale === 'vi' ? 'vi-VN' : 'en-US',
     });
     await this.context.addInitScript(
@@ -69,7 +73,7 @@ export class Player {
   /** Realm card, hero card, then the zone running (`probe().tick` moving). */
   async enterGame(timeoutMs = 60_000) {
     const { page } = this;
-    await page.goto(this.stack.pageUrl(), { waitUntil: 'domcontentloaded' });
+    await page.goto(this.stack.pageUrl(this.query ?? ''), { waitUntil: 'domcontentloaded' });
     await page.locator('.mmo-realm-card:not([disabled])').first().click({ timeout: timeoutMs });
     await page.locator('.hero-play', { hasText: this.character.name }).first().click({ timeout: timeoutMs });
     await page.waitForFunction(() => globalThis.__debug && globalThis.__debug.probe().tick > 0, null, {

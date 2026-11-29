@@ -38,7 +38,7 @@ is an export of `@repo/renderer-three` (it was beside the arena renderer, remove
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | `config.js`                                                | `packages/renderer-three/src/pencil/vendor/config.js`                        |
 | `core/math.js`, `core/rng.js`                              | `…/vendor/core/`                                                             |
-| `gfx/gl.js`, `renderer.js`, `camera.js`, `shaderlib.js`    | `…/vendor/gfx/`                                                              |
+| `gfx/gl.js`, `renderer.js`, `camera.js`, `shaderlib.js`    | `…/vendor/gfx/` (`renderer.js`: a marked `compact` start for touch pages, client.md §9.5) |
 | `gfx/glsl/{common,lighting,pencil,terrain}.js`             | `…/vendor/gfx/glsl/` (hatching, paper grain, ink outline, light)             |
 | `gfx/passes/{world,entities,fx,post,minimap}.js`           | `…/vendor/gfx/passes/` (`minimap.add` patched to write in place, the disc cached) |
 | `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped; humanoid kit 6, the Tamer's hat, satchel and lash, added in one marked branch) |

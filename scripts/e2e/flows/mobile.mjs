@@ -1,0 +1,316 @@
+// Touch mode on a phone and a tablet (issue 122, client.md §9.5), in Vietnamese, with real touch input: the HUD at
+// three landscape sizes and the rotate hint in portrait, the stick, the Attack button picking the nearest monster, a
+// skill, a tap on a person and on the notice board from afar, the bag as a sheet, the chat and the tracker folds.
+// Then the PC side of the same picker: key 1 with no target and Tab / Shift+Tab, never a player.
+import { sleep } from '../lib/stack.mjs';
+import { untilTrue } from '../lib/page.mjs';
+import { audio, clear, spawn } from '../lib/audio.mjs';
+
+const PHONE = { width: 844, height: 390, touch: true };
+const SIZES = [PHONE, { width: 932, height: 430, touch: true }, { width: 1180, height: 820, touch: true }];
+/** Open ground east of the town (flows/audio.mjs) where the debug kit brings monsters. */
+const FIELD = { x: 90, z: 60 };
+/** The notice board of m1_05_the_board (`content/areas.json` bram_board). */
+const BOARD = { x: 6, z: 4 };
+const BOARD_QUEST = 'm1_05_the_board';
+
+const talk = (p) => p.page.locator('[data-testid=panel-dialogue]');
+const bodyTouch = (p) => p.page.evaluate(() => globalThis.document.body.classList.contains('touch'));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** What is under a page point: the canvas, or the touch stick's area over it (a tap there is a tap on the ground). */
+const ground = (p, x, y) =>
+  p.page.evaluate(
+    ({ x, y }) => {
+      const el = globalThis.document.elementFromPoint(x, y);
+      return el?.tagName === 'CANVAS' || el?.id === 'stick';
+    },
+    { x, y },
+  );
+
+/** Stands the hero `r` units from (x, z) where `at()` is drawn clear of the HUD; returns where to tap. */
+async function standAway(c, p, spot, r, at) {
+  for (let i = 0; i < 48; i++) {
+    const a = ((i % 24) / 24) * Math.PI * 2;
+    const rr = r + (i >= 24 ? 0.5 : 0);
+    await c.debug.op(p.id, 'teleport', {
+      x: Math.round(spot.x + Math.cos(a) * rr),
+      z: Math.round(spot.z + Math.sin(a) * rr),
+    });
+    await sleep(700);
+    const s = await at();
+    if (s && s.sx > 0 && (await ground(p, s.sx, s.sy))) {
+      const h = await p.probe();
+      if (dist(h, spot) >= r - 1.5) return s;
+    }
+  }
+  throw new Error(`no spot ${r} units from (${spot.x}, ${spot.z}) draws it clear of the HUD`);
+}
+
+/** A finger on the stick, pushed `dy` px up (negative: down) and held `ms`, through CDP touch events. */
+async function pushStick(p, dy, ms) {
+  const box = await p.page.locator('[data-testid=touch-stick]').boundingBox();
+  const x = Math.round(box.x + box.width * 0.35);
+  const y = Math.round(box.y + box.height * 0.65);
+  const cdp = await p.page.context().newCDPSession(p.page);
+  const touch = (type, py) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: py, id: 1 }] });
+  await touch('touchStart', y);
+  for (let i = 1; i <= 6; i++) {
+    await touch('touchMove', y - (dy * i) / 6);
+    await sleep(40);
+  }
+  await sleep(ms);
+  await touch('touchEnd', y);
+  await cdp.detach();
+}
+
+const targetHp = async (p) => (await p.snap()).hud.target?.hp ?? null;
+
+export default {
+  title: 'Touch mode: the phone HUD, the stick, Attack, skills, taps on people and objects; key 1 and Tab on a PC.',
+  async run(c) {
+    await c.step('A phone turns touch mode on by itself; held upright it asks to be turned', async ({ shot }) => {
+      const v = await c.newVisitor({ name: 'phone', locale: 'vi', screen: PHONE });
+      await v.page
+        .locator('.mmo-realm-card, [data-testid=sign-in]')
+        .first()
+        .waitFor({ timeout: 30_000 })
+        .catch(() => {});
+      await untilTrue('body.touch from (pointer: coarse)', () => bodyTouch(v), { timeoutMs: 15_000 });
+      await shot(v, 'title-landscape');
+      await v.page.setViewportSize({ width: 390, height: 844 });
+      await v.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'visible', timeout: 5000 });
+      await sleep(600);
+      await shot(v, 'portrait-rotate');
+      await v.close();
+      return 'body.touch with no ?touch, rotate hint in portrait';
+    });
+
+    let a;
+    await c.step('The touch HUD in Vietnamese at 844x390, 932x430 and 1180x820', async ({ shot }) => {
+      const rows = [];
+      a = await c.newPlayer({ name: 'Aria', locale: 'vi', screen: PHONE, query: '&touch=1' });
+      for (const screen of SIZES) {
+        // One page, sized as each device (a touch context throughout).
+        await a.page.setViewportSize({ width: screen.width, height: screen.height });
+        await sleep(2500);
+        c.assert(await bodyTouch(a), 'no body.touch');
+        await shot(a, `hud-${screen.width}x${screen.height}`);
+        rows.push(`${screen.width}x${screen.height} ${await overlaps(a)}`);
+      }
+      await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+      await sleep(1000);
+      return rows.join('; ');
+    });
+
+    await c.step('The stick walks the hero', async ({ shot }) => {
+      const before = await a.probe();
+      await pushStick(a, 60, 1600);
+      await sleep(300);
+      const after = await a.probe();
+      const d = dist(before, after);
+      await shot(a, 'stick');
+      c.assert(d > 2, `the hero moved ${d.toFixed(1)}`);
+      return `walked ${d.toFixed(1)} units`;
+    });
+
+    await c.step('Tap Bram from afar: the hero walks up and the talk opens', async ({ shot }) => {
+      const spot = (await a.probe()).npcs.find((n) => n.key === 'bram') ?? { x: -4, z: -6 };
+      const n = await standAway(c, a, spot, 10, async () => (await a.probe()).npcs.find((x) => x.key === 'bram'));
+      const from = dist(await a.probe(), n);
+      await a.page.touchscreen.tap(n.sx, n.sy);
+      await untilTrue('the talk', async () => (await talk(a).count()) > 0, { timeoutMs: 15_000, everyMs: 250 });
+      await sleep(600);
+      await shot(a, 'bram-talk');
+      await a.page
+        .locator('[data-testid=panel-dialogue] .btn.small')
+        .first()
+        .tap()
+        .catch(() => {});
+      await untilTrue('the talk closed', async () => (await talk(a).count()) === 0, { timeoutMs: 5000 }).catch(
+        async () => a.page.keyboard.press('Escape'),
+      );
+      return `tapped from ${from.toFixed(1)}, talk opened, closed with the big button`;
+    });
+
+    await c.step('Tap the notice board from afar: the hero walks up and reads it (m1_05 take)', async ({ shot }) => {
+      await c.debug.op(a.id, 'setLevel', { level: 3 });
+      await c.debug.op(a.id, 'setQuest', { quest: 'm1_04_first_line_warden', state: 'done' });
+      await c.debug.op(a.id, 'setQuest', { quest: BOARD_QUEST, state: 'active' });
+      await a.waitFor(`s.quests.active.some((q) => q.key === '${BOARD_QUEST}' && q.stage === 0)`, 15_000);
+      const s = await standAway(c, a, BOARD, 9, () => a.dbg((d, b) => d.screenAt(b.x, b.z, 0), BOARD));
+      const from = dist(await a.probe(), BOARD);
+      await shot(a, 'board-before');
+      await a.page.touchscreen.tap(s.sx, s.sy);
+      await a.waitFor(`s.quests.active.some((q) => q.key === '${BOARD_QUEST}' && q.stage >= 1)`, 20_000);
+      const near = dist(await a.probe(), BOARD);
+      await sleep(600);
+      await shot(a, 'board-read');
+      return `tapped from ${from.toFixed(1)}, stage 'do' at ${near.toFixed(1)} from the board`;
+    });
+
+    await c.step('Attack with no target picks the nearest monster and fights it', async ({ shot }) => {
+      await c.debug.op(a.id, 'teleport', FIELD);
+      await sleep(1500);
+      await c.debug.op(a.id, 'god', { on: true });
+      await spawn(c, a, { monster: 'sproutling', level: 20 });
+      c.assert((await a.probe()).target < 0, 'a target before Attack');
+      await a.page.locator('[data-testid=touch-attack]').tap();
+      const t = await untilTrue('a target', async () => {
+        const at = await a.probe();
+        return at.target >= 0 ? at : null;
+      });
+      const picked = t.mobs.find((m) => m.slot === t.target);
+      c.assert(picked?.kind === 'monster', `picked ${picked?.kind} ${picked?.name}`);
+      const hp0 = (await targetHp(a)) ?? 1;
+      const hp1 = await untilTrue(
+        'the monster hurt',
+        async () => {
+          const hp = await targetHp(a);
+          return hp !== null && hp < hp0 ? hp : null;
+        },
+        { timeoutMs: 15_000, everyMs: 100 },
+      );
+      await shot(a, 'attack');
+      return `picked ${picked.key} (slot ${picked.slot}, ${dist(picked, t).toFixed(1)} away), hp ${hp0} → ${hp1.toFixed(3)}`;
+    });
+
+    await c.step('A tap on a skill slot casts it at the target', async ({ shot }) => {
+      const slots = (await a.snap()).hud.slots;
+      // Skill 2: the Attack button already swings skill 1.
+      const i = 1;
+      c.assert(!slots[i].locked, `skill ${i + 1} locked`);
+      // What the auto-attack swings on its own, so the tapped skill is told apart from it.
+      await clear(a);
+      await sleep(2000);
+      const swung = Object.keys((await audio(a)).heard).filter((n) => n.startsWith('skill:'));
+      await clear(a);
+      await a.page.locator(`#hotbar .slot.s${i}`).tap();
+      const heard = await untilTrue(
+        `skill ${i + 1} cast`,
+        async () => Object.keys((await audio(a)).heard).find((n) => n.startsWith('skill:') && !swung.includes(n)),
+        { timeoutMs: 8000, everyMs: 150 },
+      );
+      await shot(a, 'skill');
+      return `${slots[i].title} (slot ${i + 1}) cast: ${heard} (the auto-attack: ${swung.join(', ') || 'none'})`;
+    });
+
+    await c.step('The bag opens as a full-screen sheet; the chat and the tracker fold', async ({ shot }) => {
+      await c.debug.op(a.id, 'god', { on: false });
+      await c.debug.op(a.id, 'teleportArea', { area: 'bram_board' });
+      await sleep(1500);
+      await a.page.locator('#menu button[data-menu="inventory"]').tap();
+      await sleep(800);
+      await shot(a, 'bag');
+      const sheet = await a.page.evaluate(() => {
+        const el = globalThis.document.querySelector('.panel, .mmo-panel');
+        const r = el?.getBoundingClientRect();
+        return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null;
+      });
+      await a.page.locator('.panel .btn.small, .mmo-panel .btn.small').first().tap();
+      await sleep(500);
+      await a.page.locator('[data-testid=chat-toggle]').tap();
+      await sleep(500);
+      await shot(a, 'chat-open');
+      await a.page.locator('[data-testid=chat-toggle]').tap();
+      await a.page.locator('#tracker .mmo-fold').tap();
+      await sleep(400);
+      await shot(a, 'tracker-folded');
+      await a.page.locator('#tracker .mmo-fold').tap();
+      return `bag sheet ${sheet?.w}x${sheet?.h} of 844x390`;
+    });
+
+    let b;
+    await c.step('PC: the desktop HUD is the mouse one', async ({ shot }) => {
+      b = await c.newPlayer({ name: 'Bo', locale: 'vi' });
+      await sleep(2500);
+      c.assert(!(await bodyTouch(b)), 'touch mode on a desktop');
+      await shot(b, 'desktop-1280x720');
+      return 'no body.touch, no stick or Attack button';
+    });
+
+    await c.step('PC: key 1 with no target hits the nearest monster, never the player beside', async ({ shot }) => {
+      const at = { x: FIELD.x + 30, z: FIELD.z };
+      await c.debug.op(b.id, 'teleport', at);
+      await sleep(1500);
+      await c.debug.op(b.id, 'god', { on: true });
+      await c.debug.op(a.id, 'teleport', { x: at.x + 1, z: at.z + 1 });
+      for (let i = 0; i < 3; i++) await spawn(c, b, { monster: 'sproutling', level: 60 });
+      await untilTrue('Aria beside Bo', async () => (await b.probe()).mobs.some((m) => m.kind === 'player'));
+      const p0 = await b.probe();
+      c.assert(p0.target < 0, 'a target before the key');
+      const monsters = p0.mobs.filter((m) => m.kind === 'monster').sort((m, n) => dist(m, p0) - dist(n, p0));
+      await b.page.mouse.move(640, 200);
+      await b.page.keyboard.press('1');
+      const t = await untilTrue('a target', async () => {
+        const q = await b.probe();
+        return q.target >= 0 ? q : null;
+      });
+      const picked = t.mobs.find((m) => m.slot === t.target);
+      c.assert(picked?.kind === 'monster', `key 1 picked ${picked?.kind}`);
+      const hp0 = (await targetHp(b)) ?? 1;
+      const hp1 = await untilTrue(
+        'the monster hurt',
+        async () => {
+          const hp = await targetHp(b);
+          return hp !== null && hp < hp0 ? hp : null;
+        },
+        { timeoutMs: 15_000, everyMs: 100 },
+      );
+      await shot(b, 'key1');
+      return `picked ${picked.key} slot ${picked.slot} (the nearest of ${monsters.length} was ${monsters[0]?.slot}), hp ${hp0} → ${hp1.toFixed(3)}, a player 1.4 away`;
+    });
+
+    await c.step('PC: Tab cycles the monsters on screen by distance, Shift+Tab goes back', async ({ shot }) => {
+      const seen = [(await b.probe()).target];
+      for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
+        const before = seen[seen.length - 1];
+        await b.page.keyboard.press(key);
+        const t = await untilTrue(
+          `${key} moves the target`,
+          async () => {
+            const q = await b.probe();
+            return q.target >= 0 && q.target !== before ? q : null;
+          },
+          { timeoutMs: 4000, everyMs: 100 },
+        );
+        const m = t.mobs.find((x) => x.slot === t.target);
+        c.assert(m?.kind === 'monster', `${key} picked ${m?.kind}`);
+        seen.push(t.target);
+      }
+      c.assert(seen[3] === seen[1], `Shift+Tab went to ${seen[3]}, not back to ${seen[1]}`);
+      await shot(b, 'tab');
+      return `targets ${seen.join(' → ')}`;
+    });
+  },
+};
+
+/** The plates that overlap a touch control (the stick area excepted: it lies under the HUD on purpose). */
+async function overlaps(p) {
+  const hits = await p.page.evaluate(() => {
+    const d = globalThis.document;
+    const box = (el) => el.getBoundingClientRect();
+    const shown = (el) => {
+      const r = box(el);
+      const s = globalThis.getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+    };
+    const controls = [...d.querySelectorAll('#hotbar .slot')].filter(shown);
+    const plates = [
+      ...d.querySelectorAll('#status, #menu, #tracker, #compass, #social-bar, #economy-bar, #chat, #prompt, #guide'),
+    ].filter(shown);
+    const out = [];
+    for (const c of controls) {
+      const a = box(c);
+      for (const pl of plates) {
+        const b = box(pl);
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+          out.push(`${c.className}×${pl.id}`);
+        }
+      }
+    }
+    return out;
+  });
+  return hits.length ? `overlaps: ${hits.join(', ')}` : 'no overlap';
+}

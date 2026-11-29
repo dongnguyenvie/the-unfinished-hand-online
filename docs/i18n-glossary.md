@@ -162,6 +162,10 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Map pin / Drop a pin / Remove the pin | ghim / cắm ghim / bỏ ghim               |
 | Gate (between zones)         | cổng                                             |
 | Online (heroes online) / Go to / Follow | trực tuyến (người chơi trực tuyến) / Đi tới / Theo sau |
+| Tap (a place, a person) / press (a button) | chạm / bấm                         |
+| Stick (touch) / Next target  | cần điều khiển / Mục tiêu kế                     |
+| Pinch (to zoom) / two-finger drag | chụm hai ngón / kéo bằng hai ngón           |
+| Turn your phone sideways     | Xoay ngang điện thoại                            |
 
 ## Account
 
