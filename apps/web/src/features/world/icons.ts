@@ -139,6 +139,12 @@ export const MENU_ICONS: Record<string, string> = {
   journal: iconFrame(
     `<path d="M9 6h20a2 2 0 0 1 2 2v26H11a2 2 0 0 1-2-2z" fill="#e2bc82"/><path d="M14 13h12M14 19h12M14 25h8" stroke-width="1.6"/>`,
   ),
+  map: iconFrame(
+    `<path d="M6 10l9-3 10 3 9-3v23l-9 3-10-3-9 3z" fill="#e2bc82"/><path d="M15 7v23M25 10v23" stroke-width="1.6"/><path d="M10 22c3-1 4-5 8-5s5 4 9 3" stroke="#d64634" stroke-width="1.8" stroke-dasharray="2.5 2.5"/>`,
+  ),
+  fullscreen: iconFrame(
+    `<rect x="9" y="11" width="22" height="18" rx="2" fill="#88b4d8"/><path d="M6 14V8h7M27 8h7v6M34 26v6h-7M13 32H6v-6" stroke-width="2.6"/>`,
+  ),
   menu: iconFrame(`<path d="M8 12h24M8 20h24M8 28h24" stroke-width="3"/>`),
 };
 

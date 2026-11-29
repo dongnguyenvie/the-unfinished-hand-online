@@ -61,7 +61,7 @@ pub use replica::{INTERP_TICKS, ZReplica, ZView};
 /// cannot reach the other: `Hello.proto` alone tells the node which protocol a client speaks.
 pub const ZONE_PROTO_BIT: u16 = 0x8000;
 /// `Hello.proto` of a zone mode.
-pub const ZONE_PROTO_VERSION: u16 = ZONE_PROTO_BIT | 3;
+pub const ZONE_PROTO_VERSION: u16 = ZONE_PROTO_BIT | 4;
 const _: () = assert!(
     crate::NET_PROTO_VERSION & ZONE_PROTO_BIT == 0,
     "NET_PROTO_VERSION is in the zone range"
@@ -77,8 +77,9 @@ const _: () = assert!(
 /// hair style in `EntityInfo` `rank` and `affix_mask`; pursuit prediction: the `PURSUIT` owner
 /// section; quest UI: `Journal` and the tree ranks, bonus points and sheet numbers of
 /// `OwnerGear`'s progress section; story pieces: bounty rows in `Journal`, and the saved
-/// loadouts and meditation of the progress section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_000e;
+/// loadouts and meditation of the progress section; chat bubbles: `ActionOp::Typing` and event
+/// kind 47).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_000f;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

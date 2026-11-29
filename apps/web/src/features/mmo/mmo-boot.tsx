@@ -15,12 +15,14 @@ import { render } from 'preact';
 import { effect, signal } from '@preact/signals';
 
 import { gameAudio, TITLE_SCAPE, zonePrefix } from '../../shared/audio';
+import { armFullscreen, disarmFullscreen, fullscreenOn, installFullscreen } from '../../shared/fullscreen';
 import { chooseLang, lang, t } from '../../shared/i18n';
 import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
 import { errorLine } from './api-error';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
 import { ZoneMap } from './zone-map';
+import { KeyList } from './key-list';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
 import { CharacterSheetPanel } from './character-ui';
@@ -97,6 +99,24 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const accountOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
   if (!forceLow) effect(() => view.setGraphics(settings.value.graphics));
+
+  // Fullscreen (F10, the HUD button, Settings): the page resizes the view and the zone's HUD, and remembers the choice.
+  // Esc leaving fullscreen turns the setting off; a setting that is on enters at the next click or key (a gesture).
+  installFullscreen((on) => {
+    requestAnimationFrame(() => {
+      view.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio);
+      zoneHandle?.layout();
+    });
+    if (settings.peek().fullscreen !== on) {
+      const next = { ...settings.peek(), fullscreen: on };
+      settings.value = next;
+      saveSettings(next, auth.currentUserId || undefined);
+    }
+  });
+  effect(() => {
+    if (settings.value.fullscreen && !fullscreenOn.value) armFullscreen();
+    else disarmFullscreen();
+  });
 
   // Sound starts with the first click or key (docs/audio.md); the title has soft music of its own.
   effect(() => gameAudio.setMix(settings.value.audio));
@@ -303,6 +323,14 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         if (settingsOpen.value) settingsOpen.value = false;
         else menuOpen.value = !menuOpen.value;
       },
+      onToggleMap: () => {
+        mapOpen.value = !mapOpen.value;
+      },
+      onCloseMap: () => {
+        if (!mapOpen.value) return false;
+        mapOpen.value = false;
+        return true;
+      },
       onFatal: showFatal,
     });
     zoneKey = ticket.zone.key;
@@ -434,9 +462,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {mapOpen.value && zoneHandle && (
           <ZoneMap
             zoneKey={zoneKey}
-            hero={zoneHandle.where()}
+            view={view}
+            frame={zoneHandle.mapFrame}
+            quests={log ?? null}
             content={content}
-            marks={log?.marks.value ?? []}
             onClose={() => (mapOpen.value = false)}
           />
         )}
@@ -591,6 +620,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               <button type="button" class="btn danger" onClick={() => void doSignOut()}>
                 {t('mmo.menu.signOut')}
               </button>
+              <h3>{t('keys.title')}</h3>
+              <KeyList />
             </div>
           </div>
         )}
