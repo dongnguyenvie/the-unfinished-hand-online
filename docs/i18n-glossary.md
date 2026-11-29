@@ -45,7 +45,14 @@ Names of places that are ordinary words are translated (see the world table).
 | Glossator | Chú Giải Sư   | Wet Ink: Mực Ướt  |
 | Cyborg    | Cyborg        | Compute: Tính Lực |
 
-Class: lớp. A class teacher: người thầy dạy nghề.
+Class: hệ (hệ nhân vật where the sentence needs a noun: "Sáu hệ nhân vật", "Mọi hệ"). Not "lớp", which reads as
+a school class, and not "nghề" or "phái": nghề is also a craft ("Nghề Phấn"), and môn phái is the house. A class
+teacher: người thầy cùng hệ.
+
+Other settled wordings: Market clerk: thư ký chợ. Stash-keeper: thủ kho. Fixative: Chất Định Hình. The Swept Step
+(area and quest): Bậc Thềm Quét Sạch. Kill-resource lines: "mỗi lần hạ gục tạo ra N Hơi Sức". A bounty board is
+Bảng Treo Thưởng everywhere, also when Bram's board is meant. A school class (Life Class, Top of the Class) stays
+lớp.
 
 ## Attributes and stats
 
@@ -162,7 +169,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Map pin / Drop a pin / Remove the pin | ghim / cắm ghim / bỏ ghim               |
 | Gate (between zones)         | cổng                                             |
 | Online (heroes online) / Go to / Follow | trực tuyến (người chơi trực tuyến) / Đi tới / Theo sau |
-| Tap (a place, a person) / press (a button) | chạm / bấm                         |
+| Tap (a place, a person) / press (a button) | chạm / bấm (not nhấp)              |
 | Stick (touch) / Next target  | cần điều khiển / Mục tiêu kế                     |
 | Pinch (to zoom) / two-finger drag | chụm hai ngón / kéo bằng hai ngón           |
 | Turn your phone sideways     | Xoay ngang điện thoại                            |

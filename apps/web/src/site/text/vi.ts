@@ -11,7 +11,7 @@ export const vi: SiteText = {
     home: 'Trang chủ',
     about: 'Giới thiệu',
     story: 'Cốt truyện',
-    classes: 'Các lớp',
+    classes: 'Các hệ',
     guide: 'Cách chơi',
     rates: 'Tỉ lệ chế tạo',
     privacy: 'Quyền riêng tư và cookie',
@@ -22,7 +22,7 @@ export const vi: SiteText = {
     home: {
       title: 'The Unfinished Hand: game nhập vai hành động vẽ bút chì, chơi ngay trên trình duyệt',
       description:
-        'Game nhập vai hành động trực tuyến miễn phí, vẽ bằng bút mực và bút chì. Sáu lớp nhân vật, một thế giới chung, hầm ngục, vết nứt, chế độ PK và một truyện cổ tích u tối. Chơi trên trình duyệt, không cần tải.',
+        'Game nhập vai hành động trực tuyến miễn phí, vẽ bằng bút mực và bút chì. Sáu hệ nhân vật, một thế giới chung, hầm ngục, vết nứt, chế độ PK và một truyện cổ tích u tối. Chơi trên trình duyệt, không cần tải.',
     },
     about: {
       title: 'Giới thiệu The Unfinished Hand',
@@ -35,9 +35,9 @@ export const vi: SiteText = {
         'Câu chuyện của The Unfinished Hand: một thế giới vẽ đè lên thế giới cũ đã bị tẩy xóa, Mực Ám, Đá Bọt và người Lữ Khách đi vẽ rộng trang giấy.',
     },
     classes: {
-      title: 'Sáu lớp nhân vật: Hộ Vệ, Hỏa Sư, Du Hiệp, Thuần Thú Sư, Chú Giải Sư, Cyborg',
+      title: 'Sáu hệ nhân vật: Hộ Vệ, Hỏa Sư, Du Hiệp, Thuần Thú Sư, Chú Giải Sư, Cyborg',
       description:
-        'Mọi lớp nhân vật của The Unfinished Hand: vai trò, tài nguyên, vũ khí và kỹ năng tiêu biểu, vẽ đúng như trong game.',
+        'Mọi hệ nhân vật của The Unfinished Hand: vai trò, tài nguyên, vũ khí và kỹ năng tiêu biểu, vẽ đúng như trong game.',
     },
     guide: {
       title: 'Cách chơi: điều khiển, chiến đấu, nhiệm vụ, PK, chợ và endgame',
@@ -79,7 +79,7 @@ export const vi: SiteText = {
       },
       {
         title: 'Chọn máy chủ và nhân vật',
-        body: 'Chọn một máy chủ, rồi vẽ một nhân vật từ năm lớp. Nhân vật của bạn được lưu trên máy chủ.',
+        body: 'Chọn một máy chủ, rồi vẽ một nhân vật thuộc một trong sáu hệ. Nhân vật của bạn được lưu trên máy chủ.',
       },
       {
         title: 'Bước vào bức vẽ',
@@ -93,7 +93,7 @@ export const vi: SiteText = {
         body: 'Thị trấn, đường sá, đầm lầy và đồng tuyết vẽ bằng bút chì, cùng những người chơi khác đi bên cạnh bạn.',
       },
       {
-        title: 'Sáu lớp nhân vật',
+        title: 'Sáu hệ nhân vật',
         body: 'Khiên và thép, lửa và băng, cung và dao, một bầy thú vẽ nguệch ngoạc, thứ mực viết thẳng lên thế giới.',
       },
       {
@@ -108,7 +108,7 @@ export const vi: SiteText = {
     moreTitle: 'Đọc thêm',
     more: {
       story: 'Mười một chương truyện cổ tích u tối, từ nét vẽ đầu tiên đến nếp gấp cuối cùng.',
-      classes: 'Sáu lớp nhân vật, cách họ chiến đấu và những gì họ mang theo.',
+      classes: 'Sáu hệ nhân vật, cách họ chiến đấu và những gì họ mang theo.',
       guide: 'Điều khiển, nhiệm vụ, PK, chợ, chế tạo và endgame.',
       rates: 'Mọi tỉ lệ nâng cấp và rơi đồ, lấy thẳng từ dữ liệu game.',
     },
@@ -152,8 +152,8 @@ export const vi: SiteText = {
         body: 'Vết nứt tính giờ với ấn khóa lên tới cấp 150, bảng xếp hạng vết nứt, và bốn bậc thế giới từ Phiêu Lưu đến Khổ Hình.',
       },
       {
-        title: 'Sáu lớp nhân vật',
-        body: 'Hộ Vệ, Hỏa Sư và Du Hiệp, thêm ba lớp của riêng chúng tôi: Thuần Thú Sư dẫn một bầy thú vẽ nguệch ngoạc, Chú Giải Sư viết thẳng lên thế giới, và Cyborg, kẻ lẽ ra không nên có mặt ở đây.',
+        title: 'Sáu hệ nhân vật',
+        body: 'Hộ Vệ, Hỏa Sư và Du Hiệp, thêm ba hệ của riêng chúng tôi: Thuần Thú Sư dẫn một bầy thú vẽ nguệch ngoạc, Chú Giải Sư viết thẳng lên thế giới, và Cyborg, kẻ lẽ ra không nên có mặt ở đây.',
       },
       {
         title: 'Cốt truyện Pentimento',
@@ -175,7 +175,7 @@ export const vi: SiteText = {
     ],
     makerTitle: 'Về tác giả',
     maker: [
-      'Xin chào, mình là Dong Nguyen, một lập trình viên. Đồng hành cùng mình là biệt đội trợ lý AI gồm Claude, Gemini, Codex và vài phụ tá khác. Từ server MMO bằng Rust, chia zone, netcode, hệ thống class, cốt truyện đến trang web này đều do cả nhóm cùng xoay xở.',
+      'Xin chào, mình là Dong Nguyen, một lập trình viên. Đồng hành cùng mình là biệt đội trợ lý AI gồm Claude, Gemini, Codex và vài phụ tá khác. Từ server MMO bằng Rust, chia zone, netcode, thiết kế hệ nhân vật, cốt truyện đến trang web này đều do cả nhóm cùng xoay xở.',
       'Muốn ngó qua mấy dự án linh tinh khác của mình, bạn có thể ghé GitHub tại {github}. Nếu có góp ý, nhặt được bug (kiểu gì chả có) hoặc chỉ muốn ghé chào một câu thì cứ tự nhiên nha.',
       'Email của mình: {email}',
     ],
@@ -192,8 +192,8 @@ export const vi: SiteText = {
     play: 'Tự mình bước vào',
   },
   classes: {
-    title: 'Sáu lớp nhân vật',
-    lead: 'Mỗi nhân vật thuộc một trong sáu lớp. Mỗi lớp có tài nguyên, vũ khí riêng và khoảng hai mươi lăm kỹ năng trên cây kỹ năng, trong đó bốn kỹ năng được gắn lên phím.',
+    title: 'Sáu hệ nhân vật',
+    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và khoảng hai mươi lăm kỹ năng trên cây kỹ năng, trong đó bốn kỹ năng được gắn lên phím.',
     role: 'Vai trò',
     resource: 'Tài nguyên',
     primary: 'Thuộc tính chính',
@@ -239,7 +239,7 @@ export const vi: SiteText = {
         id: 'combat',
         title: 'Chiến đấu',
         paras: [
-          'Mỗi lớp tích một loại tài nguyên riêng rồi dùng nó cho kỹ năng: Ý Chí, Tập Trung, Hơi Sức, Gắn Kết, Mực Ướt hoặc Tính Lực. Kỹ năng Cơ Bản tạo ra tài nguyên, kỹ năng Cốt Lõi tiêu nó.',
+          'Mỗi hệ tích một loại tài nguyên riêng rồi dùng nó cho kỹ năng: Ý Chí, Tập Trung, Hơi Sức, Gắn Kết, Mực Ướt hoặc Tính Lực. Kỹ năng Cơ Bản tạo ra tài nguyên, kỹ năng Cốt Lõi tiêu nó.',
           'Hãy nhìn mặt đất. Nét gạch bóng trên mặt đất báo trước một đòn sắp giáng xuống: bước ra khỏi đó hoặc nhấn phím cách. Quái tinh anh đánh đau hơn và có thêm sức mạnh; trùm đánh theo nhiều giai đoạn.',
           'Lên cấp cho điểm thuộc tính (C) và điểm kỹ năng (K). Học kỹ năng trên cây rồi gắn chúng lên phím. Về sau, bảng tinh thông giúp nhân vật mạnh thêm nữa.',
         ],
@@ -303,7 +303,7 @@ export const vi: SiteText = {
         id: 'endgame',
         title: 'Hầm ngục, vết nứt và trùm thế giới',
         paras: [
-          'Hầm ngục là những hầm mộ và hang động, cuối đường có trùm. Từ bậc thế giới Ác Mộng, quái tinh anh và trùm rơi chìa khóa, thêm sức mạnh cho quái trong hầm và đồ tốt hơn ở cuối.',
+          'Hầm ngục là những hầm mộ và hang động, cuối đường có trùm. Từ bậc thế giới Ác Mộng, quái tinh anh và trùm rơi chìa khóa giúp quái trong hầm mạnh hơn và đồ rơi ở cuối tốt hơn.',
           'Vết nứt là một phòng tranh mở ra cho một lượt đi, mở từ bậc thế giới Ác Mộng. Mở nó ở cột đá vết nứt trong thị trấn bằng Chìa Khóa Vết Nứt: hạ quái để làm đầy thanh tiến độ, rồi hạ kẻ canh giữ. Thắng trong 15 phút để nhận ấn khóa; vết nứt dùng ấn khóa lên tới cấp 150, có bảng xếp hạng cho người nhanh nhất.',
           'Trùm thế giới xuất hiện theo lịch: ai góp sức hạ trùm cũng nhận đồ, mỗi ngày một lần cho mỗi trùm. Trùm hang ổ được triệu hồi bằng nguyên liệu hiếm, cho bạn và tổ đội.',
         ],
@@ -313,7 +313,7 @@ export const vi: SiteText = {
         id: 'tiers',
         title: 'Bậc thế giới',
         paras: [
-          'Đổi bậc thế giới ở tượng bậc trong thị trấn. Bậc càng cao quái càng mạnh và phần thưởng càng hậu: *Phiêu Lưu*, rồi *Lão Luyện* sau một nhiệm vụ cốt truyện, *Ác Mộng* ở cấp 70 với đồ Thánh, và *Khổ Hình* ở cấp 99 với đồ Tổ truyền.',
+          'Đổi bậc thế giới ở bức tượng trong thị trấn. Bậc càng cao quái càng mạnh và phần thưởng càng hậu: *Phiêu Lưu*, rồi *Lão Luyện* sau một nhiệm vụ cốt truyện, *Ác Mộng* ở cấp 70 với đồ Thánh, và *Khổ Hình* ở cấp 99 với đồ Tổ truyền.',
         ],
         list: [],
       },
@@ -321,7 +321,7 @@ export const vi: SiteText = {
         id: 'events',
         title: 'Việc hằng ngày và sự kiện',
         paras: [
-          'Bảng Treo Thưởng và dân làng có việc hằng ngày và hằng tuần. Sự kiện thế giới diễn ra theo giờ ngoài thế giới mở, như Mực Tràn ở Larkmeadow vài giờ một lần, Nghiên Mực trỗi dậy cũng ở đó, hay Buổi Treo Tranh ở Đầm Liễu vào Chủ nhật. Một tấm biển báo trước khi trùm thế giới xuất hiện.',
+          'Bảng Treo Thưởng và dân làng có việc hằng ngày và hằng tuần. Sự kiện thế giới diễn ra định kỳ ngoài thế giới mở, như Mực Tràn ở Larkmeadow vài giờ một lần, Nghiên Mực trỗi dậy cũng ở đó, hay Buổi Treo Tranh ở Đầm Liễu vào Chủ nhật. Một tấm biển báo trước khi trùm thế giới xuất hiện.',
         ],
         list: [],
       },
@@ -347,7 +347,7 @@ export const vi: SiteText = {
     none: '—',
     upgradeTitle: 'Nâng cấp (thợ rèn)',
     upgradeLead:
-      'Mỗi cấp nâng thêm {pct}% chỉ số cho món đồ, tối đa +{max}. Khi món đồ đã đạt +{drop}, nâng cấp thất bại sẽ làm nó tụt một cấp; dùng {ward} thì món đồ giữ nguyên cấp.',
+      'Mỗi cấp nâng tăng thêm {pct}% chỉ số của món đồ, tối đa +{max}. Khi món đồ đã đạt +{drop}, nâng cấp thất bại sẽ làm nó tụt một cấp; dùng {ward} thì món đồ giữ nguyên cấp.',
     level: 'Nâng cấp',
     chance: 'Thành công',
     onFail: 'Khi thất bại',
@@ -381,7 +381,7 @@ export const vi: SiteText = {
     sure: 'Chắc chắn rơi',
     extra: 'Cơ hội rơi thêm một món',
     tier: 'Bậc thế giới',
-    smartLoot: 'Rơi đồ thông minh: {pct}% trang bị rơi ra được làm cho chính lớp nhân vật của bạn.',
+    smartLoot: 'Rơi đồ thông minh: {pct}% trang bị rơi ra được làm cho chính hệ nhân vật của bạn.',
     recipesTitle: 'Công thức (thợ rèn)',
     recipesLead: 'Những gì thợ rèn chế tạo được, cấp vật phẩm làm ra và chi phí.',
     recipe: 'Công thức',
@@ -420,7 +420,7 @@ export const vi: SiteText = {
       'Không có quảng cáo, không có script phân tích, không có pixel theo dõi. Phông chữ, hình ảnh và mã đều đi cùng trang: không tải gì từ công ty khác.',
     ],
     browserTitle: 'Lưu trong trình duyệt của bạn',
-    browserIntro: 'Mỗi mục nằm đó cho đến khi bị ghi đè hoặc bạn xóa dữ liệu của trang này trong trình duyệt.',
+    browserIntro: 'Mỗi mục được giữ cho đến khi bị thay thế hoặc bạn xóa dữ liệu của trang này trong trình duyệt.',
     cols: { name: 'Tên', purpose: 'Dùng để làm gì' },
     items: {
       lang: 'Ngôn ngữ bạn đã chọn.',
@@ -431,7 +431,7 @@ export const vi: SiteText = {
       email: 'Địa chỉ email dùng lần gần nhất, để điền sẵn vào ô đăng nhập.',
       deviceId: 'Một số ngẫu nhiên cho trình duyệt này, để mỗi thiết bị của bạn có phiên riêng.',
       settings: 'Cài đặt âm thanh, đồ họa và toàn màn hình, cho trình duyệt này và cho từng tài khoản đã dùng nó.',
-      hints: 'Những gợi ý mà mỗi nhân vật đã cất đi.',
+      hints: 'Những gợi ý mà mỗi nhân vật đã tắt.',
       tracked: 'Nhiệm vụ mỗi nhân vật đang theo dõi.',
       muted: 'Những người chơi mỗi nhân vật đã tắt tiếng.',
       mended: 'Một lựa chọn trong cốt truyện của mỗi nhân vật, để về sau vẫn đọc đúng như vậy.',
@@ -447,7 +447,7 @@ export const vi: SiteText = {
     othersTitle: 'Ai khác thấy được',
     others: [
       'Không ai mua hay nhận dữ liệu của bạn để quảng cáo. Công ty chạy máy chủ và công ty gửi email xử lý những gì đi qua họ, ví dụ địa chỉ của bạn khi gửi mã đăng nhập.',
-      'Khi bạn chơi, những người chơi khác đã đăng nhập cùng máy chủ thấy nhân vật của bạn trong danh sách trực tuyến: tên, cấp, lớp, vùng và tổ đội hay bang hội. Vị trí nhân vật chỉ hiện với người chơi cùng vùng, những người vốn đã thấy bạn ở đó. Máy chủ chỉ giữ danh sách này trong bộ nhớ vài giây.',
+      'Khi bạn chơi, những người chơi khác đã đăng nhập cùng máy chủ thấy nhân vật của bạn trong danh sách trực tuyến: tên, cấp, hệ, vùng và tổ đội hay bang hội. Vị trí nhân vật chỉ hiện với người chơi cùng vùng, những người vốn đã thấy bạn ở đó. Máy chủ chỉ giữ danh sách này trong bộ nhớ vài giây.',
       'Để thế giới lúc vắng người không quá trống trải, trò chơi tự điều khiển vài nhân vật. Để đưa họ đến gần người chơi, trò chơi đọc vùng, cấp và vị trí của các nhân vật đang trực tuyến, không bao giờ đọc tên hay tài khoản, và không lưu lại gì.',
     ],
     choiceTitle: 'Bạn có thể làm gì',
@@ -460,7 +460,7 @@ export const vi: SiteText = {
     title: 'Trò chơi trong một phút rưỡi',
     label: 'Video giới thiệu The Unfinished Hand',
     caption:
-      'Một vòng giới thiệu ngắn, không có lời đọc, phụ đề tiếng Việt nằm ngay trong hình: đăng nhập, sáu lớp nhân vật, chiến đấu, bản đồ, nhiệm vụ, tổ đội, chợ, boss thế giới và cuối cùng là cách xoay, phóng to và đổi góc nhìn camera.',
+      'Một vòng giới thiệu ngắn, không có lời đọc, phụ đề tiếng Việt nằm ngay trong hình: đăng nhập, sáu hệ nhân vật, chiến đấu, bản đồ, nhiệm vụ, tổ đội, chợ, boss thế giới và cuối cùng là cách xoay, phóng to và đổi góc nhìn camera.',
     track: 'English',
     download: 'Trình duyệt không phát được video này ở đây: tải video về (MP4).',
   },
