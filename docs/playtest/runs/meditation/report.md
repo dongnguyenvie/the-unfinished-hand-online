@@ -2,7 +2,7 @@
 
 An alt meditates in town where the server allows it.
 
-Run 2026-11-29T01:26:12.208Z, 58 s, by `pnpm e2e meditation` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-29T01:48:37.211Z, 54 s, by `pnpm e2e meditation` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
@@ -20,5 +20,5 @@ Run 2026-11-29T01:26:12.208Z, 58 s, by `pnpm e2e meditation` ([docs/debug-kit.md
 ![03-sitter-up.jpg](03-sitter-up.jpg)
 
 
-Ports: web 57604, api 57601, game 57602.
+Ports: web 58586, api 58583, game 58584.
 

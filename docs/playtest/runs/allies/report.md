@@ -2,14 +2,14 @@
 
 Linnet and Dunstan follow the hero into the cellar and fight beside them.
 
-Run 2026-11-29T01:20:17.899Z, 85 s, by `pnpm e2e allies` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-29T01:46:10.493Z, 82 s, by `pnpm e2e allies` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
-| 1 | The cellar is unlocked and Grisaille sends the hero down | ok | linnet_ally 1.3 away, dunstan 1.1 away ([03](03-aria-companions.jpg)) |
+| 1 | The cellar is unlocked and Grisaille sends the hero down | ok | linnet_ally 1.2 away, dunstan 1.1 away ([03](03-aria-companions.jpg)) |
 | 2 | At the red stair they fight; the hero casts nothing | ok | kill counter 0 to 3 with no cast by the hero ([04](04-aria-fighting.jpg)) |
 | 3 | They follow to the mural | ok | linnet_ally 7.1 away, dunstan 7.1 away ([05](05-aria-mural.jpg)) |
-| 4 | Into the Cellar to its end: the mural, then down to the door | ok | done in 16 s ([09](09-aria-done.jpg)) |
+| 4 | Into the Cellar to its end: the mural, then down to the door | ok | done in 18 s ([09](09-aria-done.jpg)) |
 | 5 | The Heart of the Cellar, with them; then they are gone | ok | 2 companions at the boss; done in 26 s ([10](10-aria-boss.jpg) [12](12-aria-alone.jpg)) |
 
 ## Screenshots
@@ -27,5 +27,5 @@ Run 2026-11-29T01:20:17.899Z, 85 s, by `pnpm e2e allies` ([docs/debug-kit.md](..
 ![12-aria-alone.jpg](12-aria-alone.jpg)
 
 
-Ports: web 57088, api 57085, game 57086.
+Ports: web 58283, api 58280, game 58281.
 

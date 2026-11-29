@@ -2,7 +2,7 @@
 
 Two loadouts are saved and switched, and kept across a reload.
 
-Run 2026-11-29T01:25:46.509Z, 19 s, by `pnpm e2e loadouts` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-29T01:48:14.070Z, 16 s, by `pnpm e2e loadouts` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
@@ -31,5 +31,5 @@ Run 2026-11-29T01:25:46.509Z, 19 s, by `pnpm e2e loadouts` ([docs/debug-kit.md](
 ![06-aria-after-reload.jpg](06-aria-after-reload.jpg)
 
 
-Ports: web 57516, api 57513, game 57514.
+Ports: web 58487, api 58484, game 58485.
 
