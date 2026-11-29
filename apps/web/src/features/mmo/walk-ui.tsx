@@ -16,14 +16,32 @@ export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
           ? t('walk.badge.zone', { zone: s.zone })
           : '';
   return (
-    <div class="plate mmo-walk" role="status" aria-live="polite" data-testid="auto-walk" data-mode={s.mode}>
+    <div
+      class="plate mmo-walk"
+      role="status"
+      aria-live="polite"
+      data-testid="auto-walk"
+      data-mode={s.mode}
+      data-follow={s.follow}
+    >
       <span class={`mmo-walk-mark ${s.mode}`} aria-hidden="true" />
       <span class="mmo-walk-words">
-        <span>{t(s.mode === 'walk' ? 'walk.badge.walking' : 'walk.badge.guiding', { name: s.label })}</span>
+        <span>
+          {t(
+            s.follow === 'following'
+              ? 'follow.badge.following'
+              : s.follow === 'going'
+                ? 'follow.badge.going'
+                : s.mode === 'walk'
+                  ? 'walk.badge.walking'
+                  : 'walk.badge.guiding',
+            { name: s.label },
+          )}
+        </span>
         {line && <small>{line}</small>}
       </span>
       <button type="button" class="btn mmo-walk-cancel" data-act="walk-cancel" onClick={() => walk.stop()}>
-        {t('walk.cancel')}
+        {t(s.follow ? 'online.stop' : 'walk.cancel')}
       </button>
     </div>
   );

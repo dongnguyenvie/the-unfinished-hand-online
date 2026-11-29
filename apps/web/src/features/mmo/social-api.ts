@@ -68,6 +68,30 @@ export interface ChatHistoryLine {
   unixMs: number;
 }
 
+/** One other hero online (`listOnline`, mmo.md §11.6). */
+export interface OnlinePlayer {
+  characterId: string;
+  name: string;
+  /** The class key (`warden`, ...). */
+  class: string;
+  level: number;
+  zoneKey: string;
+  /** In our zone instance: then `x`, `z` are where they were a few seconds ago. */
+  sameZone: boolean;
+  x?: number;
+  z?: number;
+  party: boolean;
+  guild: boolean;
+  guildTag: string;
+}
+
+export interface OnlineList {
+  /** Our own zone. */
+  zoneKey: string;
+  /** Our zone instance first, then the same zone, then by name. */
+  players: OnlinePlayer[];
+}
+
 export interface CharacterRef {
   characterId: string;
   name: string;
@@ -95,6 +119,10 @@ export class SocialApi {
     const q = zoneKey ? `?zoneKey=${encodeURIComponent(zoneKey)}` : '';
     const body = await this.get<{ lines: ChatHistoryLine[] }>(`/mmo/characters/${seg(characterId)}/chat-history${q}`);
     return body.lines;
+  }
+
+  online(characterId: string): Promise<OnlineList> {
+    return this.get(`/mmo/characters/${seg(characterId)}/online`);
   }
 
   lookup(name: string): Promise<CharacterRef> {

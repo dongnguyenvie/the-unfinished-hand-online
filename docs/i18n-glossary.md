@@ -161,6 +161,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Auto-walk / Show the way     | tự đi / chỉ đường                                |
 | Map pin / Drop a pin / Remove the pin | ghim / cắm ghim / bỏ ghim               |
 | Gate (between zones)         | cổng                                             |
+| Online (heroes online) / Go to / Follow | trực tuyến (người chơi trực tuyến) / Đi tới / Theo sau |
 
 ## Account
 

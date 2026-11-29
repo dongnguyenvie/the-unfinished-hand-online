@@ -175,7 +175,7 @@ export class Social {
   readonly partyRows = signal<readonly PartyRow[]>([]);
   /** Invites the player put aside for now. */
   readonly dismissed = signal<readonly string[]>([]);
-  readonly panel = signal<'' | 'social' | 'house' | 'pk'>('');
+  readonly panel = signal<'' | 'social' | 'house' | 'pk' | 'online'>('');
   readonly house = signal<HouseView | null>(null);
   /** The player whose menu is open. */
   readonly pick = signal<PlayerPick | null>(null);
@@ -207,6 +207,8 @@ export class Social {
   private typingAt = 0;
   /** A say line from a player not muted: the zone shows it over the speaker's head (`chat-bubbles.ts`). */
   onSay: ((name: string, text: string) => void) | null = null;
+  /** The player menu's Follow (issue 115): the zone walks to the picked avatar and follows it. */
+  onFollow: ((p: PlayerPick) => void) | null = null;
   private readonly ids = new Map<string, string>();
   private lineId = 0;
   /** The zone whose kept lines were read last; '' before the first bind. */

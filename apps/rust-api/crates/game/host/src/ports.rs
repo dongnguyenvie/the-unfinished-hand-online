@@ -7,7 +7,7 @@ use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::{ZoneInstanceDto, ZoneSpecDto};
 use rb_game_ticket::mmo::{
     ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto, CharacterSavePairDto,
-    RiftResultDto, TerritoryDto, TransferDto, WarScoreDto, ZoneStateDto,
+    RiftResultDto, RosterDto, TerritoryDto, TransferDto, WarScoreDto, ZoneStateDto,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::{ChatChannel, KickReason, MatchId, RejectCode};
@@ -155,6 +155,10 @@ pub trait Presence: Send + Sync {
     /// `mmo:online:<character>` is set (on any node): a whisper target is online.
     async fn is_online(&self, _character_id: &str) -> Result<bool, PortError> {
         Ok(true)
+    }
+    /// Writes `mmo:roster:<server_id>` (the online list, §11.6) with `ttl`.
+    async fn roster(&self, _roster: &RosterDto, _ttl: Duration) -> Result<(), PortError> {
+        Ok(())
     }
 }
 

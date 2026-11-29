@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::directory::{MatchSpecDto, ZoneInstanceDto};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, TerritoryDto, TransferDto, WarScoreDto, ZoneStateDto,
+    CharacterDto, CharacterSaveDto, RosterDto, TerritoryDto, TransferDto, WarScoreDto, ZoneStateDto,
 };
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
@@ -232,6 +232,10 @@ pub trait ServerPicker: Send + Sync {
     async fn pick(&self, region: &str) -> Result<Option<PickedServer>, AppError>;
     /// The public URL of a server that is up.
     async fn url_of(&self, server_id: &str) -> Result<Option<String>, AppError>;
+    /// The `mmo:roster:*` of every game server that wrote one lately (the online list, §11.6).
+    async fn rosters(&self) -> Result<Vec<RosterDto>, AppError> {
+        Ok(Vec::new())
+    }
 }
 
 /// Mints a v2 (zone) join ticket.

@@ -447,6 +447,7 @@ export const en = {
     othersTitle: 'Who else sees it',
     others: [
       'Nobody buys or receives your data for advertising. The companies that host the game and deliver its e-mail handle what passes through them, such as your address when a sign-in code is sent.',
+      'While you play, other signed-in players of your realm can see your hero in the online list: name, level, class, zone and party or guild. Where your hero stands is shown only to players in the same zone, who can see you there anyway. The server keeps this list in memory for a few seconds only.',
     ],
     choiceTitle: 'Your choices',
     choice: [

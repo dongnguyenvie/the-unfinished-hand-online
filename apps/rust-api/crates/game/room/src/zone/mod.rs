@@ -24,4 +24,6 @@ pub use record::{
     TransferTicket, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
 pub use rift_roll::{RIFT_MEMBERS, RiftOutcome};
-pub use room::{DRAIN_PER_TICK, SAY_RANGE, TRANSFER_WAIT_S, WAR_REPORT_S, ZoneRoom, ZoneStatus};
+pub use room::{
+    DRAIN_PER_TICK, SAY_RANGE, SEEN_EVERY, TRANSFER_WAIT_S, WAR_REPORT_S, ZoneRoom, ZoneStatus,
+};

@@ -8,10 +8,11 @@ use std::time::Duration;
 use rb_game_host::{CharacterSource, HandoffStore, PortError, Presence, SaveSink, UidBlocks};
 use rb_game_ticket::mmo::{
     ARENA_RESULT_JOB, ArenaResultDto, CharacterDto, CharacterFlagDto, CharacterSaveDto,
-    CharacterSavePairDto, FLAG_JOB, RIFT_RESULT_JOB, RiftResultDto, SAVE_JOB, SAVE_PAIR_JOB,
-    TerritoryDto, TransferDto, UID_BLOCK_MAX, UID_BLOCK_TTL_S, UID_POOL_KEY, UID_POOL_SLOTS,
-    UID_ROOM_KEY, WAR_SCORE_JOB, WarScoreDto, ZONE_STATE_JOB, ZoneStateDto, char_key, hand_key,
-    online_account_key, online_key, territory_key, transfer_key, zone_state_key,
+    CharacterSavePairDto, FLAG_JOB, RIFT_RESULT_JOB, RiftResultDto, RosterDto, SAVE_JOB,
+    SAVE_PAIR_JOB, TerritoryDto, TransferDto, UID_BLOCK_MAX, UID_BLOCK_TTL_S, UID_POOL_KEY,
+    UID_POOL_SLOTS, UID_ROOM_KEY, WAR_SCORE_JOB, WarScoreDto, ZONE_STATE_JOB, ZoneStateDto,
+    char_key, hand_key, online_account_key, online_key, roster_key, territory_key, transfer_key,
+    zone_state_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::supply::{IdSupply, Supply};
@@ -164,6 +165,14 @@ impl Presence for CachePresence {
             .await
             .map_err(down)?
             .is_some())
+    }
+
+    async fn roster(&self, roster: &RosterDto, ttl: Duration) -> Result<(), PortError> {
+        let json = serde_json::to_vec(roster).map_err(bad)?;
+        self.cache
+            .set(&roster_key(&roster.server_id), &json, ttl)
+            .await
+            .map_err(down)
     }
 }
 

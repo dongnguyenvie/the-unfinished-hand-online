@@ -794,6 +794,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     serverTickHz,
     ticket.zone.key,
   );
+  // The player menu's Follow: the same walk as the online list's "Go to", from where the avatar stands.
+  social.onFollow = (p) => {
+    const e = slotEntity[p.slot];
+    if (!e || dead || p.slot === ownId) return;
+    social.pick.value = null;
+    walk.goTo(p.name, e.x, e.z, '');
+  };
   // A say line puts a bubble over its speaker, found by name among the avatars in view (one scan per line).
   social.onSay = (name, text) => {
     for (let s = 0; s < N; s++) {
@@ -1103,6 +1110,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         economy.close();
         return;
       }
+      if (walk.following) {
+        // Esc stops a walk to a hero or a follow before it opens the menu.
+        walk.stop();
+        e.preventDefault();
+        return;
+      }
       e.preventDefault();
       opts.onToggleMenu();
     }
@@ -1315,6 +1328,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const name = slotNames[slot] as string;
         const own = slot === ownId;
         if (!own) social.seeMember(name, e.dead ? 0 : hpFrac);
+        // The hero a "Go to" or Follow walks after, in view: their position this frame (mmo.md §11.6).
+        if (!own && name !== '' && name === walk.following) walk.see(e.x, e.z);
         avatarPlates.show(slot, e, name, level, hpFrac, zflags, own, scene.player.x, scene.player.z);
         bubbles.show(slot, e, scene.player.x, scene.player.z);
         if (!own && (zflags & ZFLAG_PARTY) !== 0 && !e.dead && mapFrame.partyN < MAP_PARTY) {
@@ -1695,6 +1710,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     },
     dispose: () => {
       social.onSay = null;
+      social.onFollow = null;
       bubbles.dispose();
       dropStory();
       observer.disconnect();

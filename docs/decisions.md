@@ -1,5 +1,27 @@
 # Decisions
 
+## Online list and Follow: a cache roster, and the auto-walk follows (2026-11-30)
+
+Issue 115. Online players ("Người chơi trực tuyến") opens from the Social panel and a button by the chat tabs; Go to
+("Đi tới") walks to a hero and follows them; the player menu has Follow ("Theo sau"). Spec: mmo.md §11.6, client.md
+§9.6.
+
+- **A roster in the cache, not a table.** Each game server writes its loaded heroes to `mmo:roster:<server_id>` on its
+  2 s heartbeat with a 6 s TTL, and the API reads the configured servers' keys at once. Nothing new is stored in
+  Postgres and a dead server drops out by itself. The position comes from a round-robin `ZoneEffect::Seen` (one slot
+  per tick), so the room pays a constant, tiny cost and no new message per tick.
+- **Positions only for the same instance.** Players elsewhere see name, level, class, zone and marks; `x`/`z` are
+  returned only to a caller in the same zone instance, where the hero is drawn anyway.
+- **Follow is the auto-walk.** No new movement path: it is `AutoWalk` with a moving goal, the same A*, guide line,
+  stuck checks and stop rules, plus Esc and the hero leaving. The goal comes from the drawn avatar when in view (each
+  frame, no allocation) and from the list (every 3 s) otherwise. The server is never asked to move a hero toward
+  another, so no new server rule was needed.
+- **Another zone: the gate leg, then a 30 s resume.** A zone a road gate leads toward gets the existing gate walk;
+  after the transfer the follow resumes when the list shows the hero in the new zone. A zone no gate reaches (a
+  dungeon) disables Go to and names the zone.
+- **Polling only while used.** The client polls every 3 s while the panel is open, a follow runs or a resume waits.
+- **Switches.** `ONLINE_LIST` and `FOLLOW` in `features/mmo/online.ts` hide the button, the panel and the menu entry.
+
 ## Chat history in Redis, read over REST; a World line at login (2026-11-30)
 
 Issue 114. A player who joins sees the last public lines, and World says who came online.

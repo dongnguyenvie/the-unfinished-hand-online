@@ -331,6 +331,15 @@ pub enum ZoneEffect {
         /// The rejections of the window so far, by [`Reject`](super::Reject).
         counts: RejectCounts,
     },
+    /// Where a live avatar is and its level, every [`crate::zone::SEEN_EVERY`] ticks (the online
+    /// list, mmo.md §11.6). Dropped when the queue is half full.
+    Seen {
+        character_id: [u8; 16],
+        epoch: u64,
+        x: f32,
+        z: f32,
+        level: u8,
+    },
     /// The room closed (empty, or aborted); the last effect of a room.
     Closed,
 }

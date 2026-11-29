@@ -32,6 +32,10 @@ pub const TRANSFER_TOKEN_BYTES: usize = 32;
 pub const ONLINE_KEY_PREFIX: &str = "mmo:online:";
 pub const ONLINE_TTL_S: u64 = 30;
 pub const ONLINE_REFRESH_S: u64 = 10;
+/// `mmo:roster:<server_id>`: who is in the world on that node, where and in what zone ([`RosterDto`],
+/// the online list, §11.6). Written every heartbeat (2 s), TTL [`ROSTER_TTL_S`].
+pub const ROSTER_KEY_PREFIX: &str = "mmo:roster:";
+pub const ROSTER_TTL_S: u64 = 6;
 /// Pubsub channel `mmo:kick:<character_id>` (M11).
 pub const KICK_CHANNEL_PREFIX: &str = "mmo:kick:";
 /// `mmo:uidblock`: the highest item uid block (24 bits, §8.6) given out, as far as the cache
@@ -202,6 +206,10 @@ pub fn online_key(character_id: &str) -> String {
 
 pub fn online_account_key(user_id: &str) -> String {
     format!("{ONLINE_KEY_PREFIX}acct:{user_id}")
+}
+
+pub fn roster_key(server_id: &str) -> String {
+    format!("{ROSTER_KEY_PREFIX}{server_id}")
 }
 
 pub fn kick_channel(character_id: &str) -> String {
@@ -1410,6 +1418,38 @@ pub struct CharacterSaveDto {
     /// Mails taken since the previous save (§13.7, P21).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mail_claims: Vec<MailClaimDto>,
+}
+
+/// One character in the world on a node ([`RosterDto`]). Ids are hyphenated uuids.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RosterEntryDto {
+    pub character_id: String,
+    pub user_id: String,
+    pub name: String,
+    /// The `content/classes.json` key.
+    pub class: String,
+    pub level: u16,
+    pub realm: u16,
+    /// The zone (`ow:<zx>:<zz>`, `dg:…`, …) and the instance of it.
+    pub zone_key: String,
+    pub instance: String,
+    /// Where the avatar was at most a few seconds ago (the saved spot until the room reports).
+    pub x: f32,
+    pub z: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub party: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guild: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub guild_tag: String,
+}
+
+/// `mmo:roster:<server_id>` (§11.6): every character in the world on the node.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RosterDto {
+    pub server_id: String,
+    pub players: Vec<RosterEntryDto>,
+    pub updated_unix_ms: u64,
 }
 
 /// Persistent state of an overworld zone (§5.4, P23): cache `mmo:zone:<realm>:<zone_key>:state`

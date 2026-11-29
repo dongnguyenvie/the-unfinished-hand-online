@@ -1,7 +1,9 @@
 // Auto-walk (docs/specs/client.md §9.6): walks the hero to a quest mark or a map pin along a grid route, or only
 // shows the way. The route comes from the sim's A* (`zone_path`), asked once per leg; the hero walks it by the
 // same unit stick the movement keys write, so it is never faster than held keys and the server checks it alike.
-// Every frame only reads the route it holds (no allocation).
+// Every frame only reads the route it holds (no allocation). It also walks to another hero and follows them (mmo.md
+// §11.6): the target then moves, so the leg is asked again as they walk away, and on arrival the hero keeps a step
+// or two behind.
 import { signal } from '@preact/signals';
 import { story } from '@repo/contract';
 import { ZONE_GATE_FLOATS, ZONE_PATH_MAX_POINTS, type ZoneAction } from '@repo/engine';
@@ -28,6 +30,10 @@ export interface WalkTarget {
   quest: number;
   /** The map pin: arrival removes it. */
   pin: boolean;
+  /** Another hero's name: the walk follows them once there (`follow`). */
+  follow?: string;
+  /** The target's zone key (`ow:<zx>:<zz>`) when `zone` cannot name it; '' or absent: by `zone`. */
+  zoneKey?: string;
 }
 
 /** What the badge shows; null when the hero is not being walked or guided. */
@@ -38,6 +44,8 @@ export interface WalkState {
   via: string;
   /** The target's zone when it is not the one behind the gate, else ''. */
   zone: string;
+  /** Walking to another hero (to follow them), or already beside them and following. */
+  follow: '' | 'going' | 'following';
 }
 
 export interface WalkPin {
@@ -73,6 +81,14 @@ const OFF_ROUTE = 6;
 const OFF_EVERY = 1.5;
 /** A pin's route that ends this far from the click was not dropped on walkable ground. */
 const PIN_SNAP = 2.5;
+/** Following: there within FOLLOW_NEAR, and a new leg once they are FOLLOW_FAR away. */
+export const FOLLOW_NEAR = 2.5;
+const FOLLOW_FAR = 4;
+/** Following: a hero that moved this far from the leg's goal asks for a new leg, at most every RETARGET_EVERY s. */
+const RETARGET = 2;
+const RETARGET_EVERY = 0.4;
+/** A follow that went through a gate picks up again in the next zone for this long (ms). */
+const RESUME_MS = 30_000;
 
 const ROUTE_FLOATS = ZONE_PATH_MAX_POINTS * 2;
 
@@ -93,6 +109,7 @@ export class AutoWalk {
   private cellOn = false;
   private cellX = 0;
   private cellZ = 0;
+  private boundKey = '';
 
   /** The route being walked or shown: `x, z` pairs, `routeCount` of them, from `routeNext` on still ahead. */
   readonly route = new Float32Array(ROUTE_FLOATS);
@@ -118,6 +135,21 @@ export class AutoWalk {
   private wantGates = false;
   private pinX = 0;
   private pinZ = 0;
+  /** Following: where the hero followed was last seen, and whether the walk is beside them. */
+  private folX = 0;
+  private folZ = 0;
+  private holding = false;
+  private retargetT = 0;
+  /** `see` came this frame, and so the last frame (the online list's older rows then wait). */
+  private seenNow = false;
+  private seenLast = false;
+  /** The target zone's overworld cell (a gate leg leads towards it). */
+  private goalCell = false;
+  private goalX = 0;
+  private goalZ = 0;
+  /** A follow that left through a gate: its name, until when it picks up again (`resume`). */
+  private resumeName = '';
+  private resumeUntil = 0;
 
   private heroX = 0;
   private heroZ = 0;
@@ -129,6 +161,7 @@ export class AutoWalk {
   bind(sink: WalkSink, zoneKey: string, text: ContentText): void {
     this.sink = sink;
     this.text = text;
+    this.boundKey = zoneKey;
     const cell = /^ow:(-?\d+):(-?\d+)$/.exec(zoneKey);
     this.cellOn = cell !== null;
     this.cellX = cell ? Number(cell[1]) : 0;
@@ -139,6 +172,11 @@ export class AutoWalk {
 
   /** The zone is gone (a transfer, a reload): the walk and the pin with it. */
   unbind(): void {
+    const t0 = this.target;
+    if (t0?.follow && this.toGate) {
+      this.resumeName = t0.follow;
+      this.resumeUntil = performance.now() + RESUME_MS;
+    }
     this.stop();
     this.clearPin();
     this.sink = null;
@@ -157,6 +195,49 @@ export class AutoWalk {
     return this.target !== null && this.mode === 'walk';
   }
 
+  /** The hero being walked to or followed, or ''. */
+  get following(): string {
+    return this.target?.follow ?? '';
+  }
+
+  /** True while the walk heads for a gate (the target is in another zone). */
+  get viaGate(): boolean {
+    return this.toGate || this.wantGates;
+  }
+
+  /** The name of a follow that went through a gate into this zone, to pick up once they are seen here; or ''. */
+  resume(): string {
+    if (this.resumeName && performance.now() > this.resumeUntil) this.resumeName = '';
+    return this.resumeName;
+  }
+
+  /**
+   * Walks to the hero `name` at (x, z), last seen in zone `zoneKey`, and follows them once there. Their position comes
+   * in through `see` while the walk runs; `lost` ends it.
+   */
+  goTo(name: string, x: number, z: number, zoneKey: string): void {
+    this.resumeName = '';
+    this.go({ x, z, reach: FOLLOW_NEAR, label: name, zone: -1, quest: -1, pin: false, follow: name, zoneKey }, 'walk');
+  }
+
+  /** Where the hero being followed is now (their avatar in view each frame, or the online list's few-second-old row). */
+  see(x: number, z: number): void {
+    if (!this.target?.follow) return;
+    this.folX = x;
+    this.folZ = z;
+    this.seenNow = true;
+  }
+
+  /** The online list's row of the hero followed: used only while their avatar is out of sight. */
+  seeFar(x: number, z: number): void {
+    if (!this.seenLast) this.see(x, z);
+  }
+
+  /** The hero followed is gone from this zone (another zone, offline): the follow ends with `line`. */
+  lost(line: string): void {
+    if (this.target?.follow) this.fail(line);
+  }
+
   /** Starts walking (or guiding) to `target`. */
   go(target: WalkTarget, mode: WalkMode): void {
     const sink = this.sink;
@@ -167,23 +248,33 @@ export class AutoWalk {
     this.mode = mode;
     this.legs = 0;
     this.stuckTries = 0;
+    this.holding = false;
+    this.retargetT = 0;
+    this.folX = target.x;
+    this.folZ = target.z;
     if (mode === 'walk') sink.onStart();
-    if (target.zone >= 0 && this.cellOn && !story.ZONE_CELLS[target.zone]) {
-      // A zone no overworld gate leads to (a dungeon's): there is no way to walk.
+    const key = target.zoneKey || (target.zone >= 0 ? this.zoneOf(target.zone) || '?' : '');
+    const cell = /^ow:(-?\d+):(-?\d+)$/.exec(key);
+    this.goalCell = cell !== null;
+    this.goalX = cell ? Number(cell[1]) : 0;
+    this.goalZ = cell ? Number(cell[2]) : 0;
+    const here = key === '' || key === this.boundKey || (!this.cellOn && target.zone >= 0);
+    if (!here && (!this.cellOn || !cell)) {
+      // A zone no overworld gate leads to (a dungeon's), or none from here: there is no way to walk.
       this.fail(t('walk.toast.noWay'));
       return;
     }
-    const here = target.zone < 0 || !this.cellOn || this.zoneOf(target.zone) === this.zoneOf(-1);
+    const follow = target.follow ? 'going' : '';
     if (here) {
       this.legX = target.x;
       this.legZ = target.z;
       this.legReach = target.reach;
       this.toGate = false;
-      this.state.value = { mode, label: target.label, via: '', zone: '' };
+      this.state.value = { mode, label: target.label, via: '', zone: '', follow };
       this.ask(ASK_LEG, target.x, target.z);
     } else {
       this.wantGates = true;
-      this.state.value = { mode, label: target.label, via: '', zone: this.zoneName(target.zone) };
+      this.state.value = { mode, label: target.label, via: '', zone: zoneLabel(this.text, key, key), follow };
       sink.send({ kind: 'gates' });
     }
   }
@@ -258,6 +349,12 @@ export class AutoWalk {
     }
     if (!this.target) return;
     if (n === 0) {
+      if (this.target.follow && !this.toGate) {
+        // Beside them already, or the ground between is cut off for now: wait, and ask again as they move.
+        this.count = 0;
+        this.sink?.guide.hide();
+        return;
+      }
       if (this.within(this.legX, this.legZ, this.legReach)) this.arrive();
       else this.fail(t('walk.toast.noWay'));
       return;
@@ -275,7 +372,7 @@ export class AutoWalk {
   onGates(gates: Float32Array, count: number): void {
     if (!this.wantGates || !this.target) return;
     this.wantGates = false;
-    const cell = story.ZONE_CELLS[this.target.zone];
+    const on = this.goalCell;
     let best = -1;
     let bestScore = Infinity;
     let bestD = Infinity;
@@ -286,7 +383,7 @@ export class AutoWalk {
       const tzx = gates[o + 3] as number;
       const tzz = gates[o + 4] as number;
       // The gate whose zone is nearest the target's (by cells), the nearest of those to the hero.
-      const score = cell ? Math.abs(tzx - (cell[0] ?? 0)) + Math.abs(tzz - (cell[1] ?? 0)) : 0;
+      const score = on ? Math.abs(tzx - this.goalX) + Math.abs(tzz - this.goalZ) : 0;
       const d = Math.hypot(gx - this.heroX, gz - this.heroZ);
       if (score < bestScore || (score === bestScore && d < bestD)) {
         best = i;
@@ -316,9 +413,13 @@ export class AutoWalk {
   frame(hx: number, hz: number, dt: number, st: { moveX: number; moveY: number }): boolean {
     this.heroX = hx;
     this.heroZ = hz;
+    this.seenLast = this.seenNow;
+    this.seenNow = false;
     const target = this.target;
     if (!target) return false;
-    if (!this.toGate && this.within(this.legX, this.legZ, this.legReach)) {
+    if (target.follow && !this.toGate) {
+      if (this.followFrame(dt)) return false;
+    } else if (!this.toGate && this.within(this.legX, this.legZ, this.legReach)) {
       this.arrive();
       return false;
     }
@@ -344,7 +445,9 @@ export class AutoWalk {
       // The route's end. A gate that did not take the hero refused them (a toast says why); a route that reached a
       // goal the grid had to move (a mark in a wall) is as near as the ground goes; one that ran out goes on from here.
       if (this.toGate) this.stop();
-      else if (this.reached) this.arrive();
+      else if (target.follow) {
+        if (this.asking === ASK_NONE) this.ask(ASK_LEG, this.folX, this.folZ, true);
+      } else if (this.reached) this.arrive();
       else this.again();
       return false;
     }
@@ -386,7 +489,52 @@ export class AutoWalk {
       toGate: this.toGate,
       pin: this.pin.peek(),
       ended: this.ended,
+      follow: s?.follow ?? '',
+      followDist: this.target?.follow
+        ? Math.round(Math.hypot(this.folX - this.heroX, this.folZ - this.heroZ) * 10) / 10
+        : -1,
+      resume: this.resumeName,
     };
+  }
+
+  /**
+   * Following, once a frame: keeps a step or two behind the hero followed. True when this frame is done (beside them,
+   * or waiting for a route); false lets `frame` walk the route it holds.
+   */
+  private followFrame(dt: number): boolean {
+    const dx = this.folX - this.heroX;
+    const dz = this.folZ - this.heroZ;
+    const d2 = dx * dx + dz * dz;
+    this.retargetT += dt;
+    if (this.holding) {
+      if (d2 <= FOLLOW_FAR * FOLLOW_FAR) return true;
+      this.holding = false;
+      this.stuckTries = 0;
+      this.ask(ASK_LEG, this.folX, this.folZ, false);
+      return true;
+    }
+    if (d2 <= FOLLOW_NEAR * FOLLOW_NEAR) {
+      // There: stand beside them until they walk off.
+      const first = this.state.peek()?.follow === 'going';
+      this.holding = true;
+      this.count = 0;
+      this.next = 0;
+      if (this.asking === ASK_LEG) this.asking = ASK_NONE;
+      this.sink?.guide.hide();
+      const s = this.state.peek();
+      if (s && first) {
+        this.state.value = { ...s, follow: 'following', via: '', zone: '' };
+        showToast(t('follow.toast.following', { name: s.label }), '', 2.5);
+      }
+      return true;
+    }
+    // They walked on: the leg's goal follows them, the old route walked meanwhile.
+    const mx = this.folX - this.legX;
+    const mz = this.folZ - this.legZ;
+    if (mx * mx + mz * mz > RETARGET * RETARGET && this.retargetT >= RETARGET_EVERY && this.asking === ASK_NONE) {
+      this.ask(ASK_LEG, this.folX, this.folZ, true);
+    }
+    return this.count === 0;
   }
 
   private again(): void {
@@ -397,16 +545,22 @@ export class AutoWalk {
     this.ask(ASK_LEG, this.legX, this.legZ);
   }
 
-  private ask(kind: number, tx: number, tz: number): void {
+  /** `keep`: the route held is walked on until the new one comes (a follow's leg after a moving hero). */
+  private ask(kind: number, tx: number, tz: number, keep = false): void {
     const sink = this.sink;
     if (!sink) return;
     this.asking = kind;
     this.reqId = (this.reqId + 1) >>> 0;
     if (kind === ASK_LEG) {
+      this.legX = tx;
+      this.legZ = tz;
+      this.retargetT = 0;
       this.fromX = this.heroX;
       this.fromZ = this.heroZ;
-      this.count = 0;
-      sink.guide.hide();
+      if (!keep) {
+        this.count = 0;
+        sink.guide.hide();
+      }
     }
     sink.send({ kind: 'path', id: this.reqId, fx: this.heroX, fz: this.heroZ, tx, tz });
   }
@@ -452,10 +606,5 @@ export class AutoWalk {
     if (zone < 0) return `ow:${this.cellX}:${this.cellZ}`;
     const c = story.ZONE_CELLS[zone];
     return c ? `ow:${c[0] ?? 0}:${c[1] ?? 0}` : '';
-  }
-
-  private zoneName(zone: number): string {
-    const key = this.zoneOf(zone);
-    return key ? zoneLabel(this.text, key, key) : '';
   }
 }
