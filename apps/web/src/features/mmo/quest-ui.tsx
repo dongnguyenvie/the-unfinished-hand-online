@@ -13,6 +13,8 @@ import { Painting, Panel, Tabs } from './pencil-panel';
 import { portrait } from './portrait';
 import { SERVICE_ROLES, type ActiveQuest, type Quests, type Talk } from './quests';
 import {
+  bountyLine,
+  bountyReward,
   choiceRewards,
   fillSlots,
   npcName,
@@ -42,13 +44,16 @@ function Objectives({ q, quest, live }: { q: Quests; quest: number; live: Active
   return (
     <ul class="todo">
       {stage.objectives.map((o, i) => {
+        // A bounty's target and count are the board's, not the content's.
+        const bounty = o.kind === 'bounty' ? q.bounties.value.get(quest) : undefined;
+        const count = bounty?.need ?? o.count;
         const done = live ? ((live.done >> i) & 1) === 1 : false;
-        const have = Math.min(o.count, live?.counters[i] ?? 0);
+        const have = Math.min(count, live?.counters[i] ?? 0);
         return (
           <li key={i} class={done ? 'done' : ''}>
             {done ? '✓ ' : ''}
-            {objectiveLine(q.content, o)}
-            {o.count > 1 ? ` (${done ? o.count : have}/${o.count})` : ''}
+            {bounty ? bountyLine(q.content, row.bounty, bounty.target) : objectiveLine(q.content, o)}
+            {count > 1 ? ` (${done ? count : have}/${count})` : ''}
           </li>
         );
       })}
@@ -59,7 +64,8 @@ function Objectives({ q, quest, live }: { q: Quests; quest: number; live: Active
 function Rewards({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: number }) {
   const row = story.QUESTS[quest];
   if (!row) return null;
-  const lines = rewardLines(q.content, row, xpToNext);
+  const bounty = row.bounty ? q.bounties.value.get(quest) : undefined;
+  const lines = bounty ? [bountyReward(bounty)] : rewardLines(q.content, row, xpToNext);
   if (lines.length === 0) return null;
   return (
     <>
@@ -160,6 +166,35 @@ function Choices({ q, talk }: { q: Quests; talk: Talk }) {
   );
 }
 
+/** The warden's board: what is posted for this hero, taken one at a time. */
+function Board({ q }: { q: Quests }) {
+  const offers = q.offers.value;
+  return (
+    <div class="mmo-board" data-testid="bounty-board">
+      <div class="label">{t('quest.board.title')}</div>
+      {offers.length === 0 && <p class="dim">{t('quest.board.empty')}</p>}
+      {offers.map((o) => (
+        <div class="offer mmo-quest" key={o.slot} data-quest={questKey(o.quest)} data-slot={o.slot}>
+          <strong>{questTitle(q.content, o.quest)}</strong>
+          <small>
+            {bountyLine(q.content, story.QUESTS[o.quest]?.bounty ?? '', o.target)}
+            {o.need > 1 ? ` ×${o.need}` : ''}
+          </small>
+          <small>{bountyReward(o)}</small>
+          <div class="mmo-actions">
+            <Btn class="btn small primary" data-act="take" onClick={() => q.takeBounty(o.slot)}>
+              {t('quest.board.take')}
+            </Btn>
+          </div>
+        </div>
+      ))}
+      <Btn class="btn" data-act="board-back" onClick={() => q.readBoard(false)}>
+        {t('quest.board.back')}
+      </Btn>
+    </div>
+  );
+}
+
 function Speaker({ talk, children }: { talk: Talk; children: ComponentChildren }) {
   const key = content.NPC_KEYS[talk.npc] ?? '';
   const look = story.NPCS[talk.npc]?.look ?? '';
@@ -173,7 +208,8 @@ function Speaker({ talk, children }: { talk: Talk; children: ComponentChildren }
 
 export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
   const talk = q.talk.value;
-  if (!talk) return null;
+  // A cutscene takes the stage first: what was said waits behind it.
+  if (!talk || q.cutscene.now.value) return null;
   const node = talk.node;
   const row = node ? story.DIALOGUES[node.dialogue]?.[node.node] : undefined;
   const name = talk.npc >= 0 ? npcName(q.content, talk.npc) : '';
@@ -191,6 +227,8 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
       </Speaker>
       {talk.offer >= 0 ? (
         <Offer q={q} quest={talk.offer} xpToNext={xpToNext} />
+      ) : talk.board ? (
+        <Board q={q} />
       ) : (
         <>
           <Choices q={q} talk={talk} />
@@ -226,6 +264,12 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
             </div>
           )}
           <div class="mmo-actions">
+            {/* The board is offered by whoever stands by it: the server lists offers only there. */}
+            {q.offers.value.some((o) => story.QUESTS[o.quest]?.turnIn === talk.npc) && (
+              <Btn class="btn primary" data-act="board" onClick={() => q.readBoard(true)}>
+                {t('quest.board.open')}
+              </Btn>
+            )}
             {talk.slot >= 0 && SERVICE_ROLES.includes(role) && (
               <Btn class="btn" data-act="counter" onClick={() => q.openCounter()}>
                 {t(`quest.counter.${role}` as MessageKey)}

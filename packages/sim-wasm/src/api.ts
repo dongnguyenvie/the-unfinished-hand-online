@@ -27,8 +27,13 @@ export const ZONE_QUEST_WORDS = 4;
 export const ZONE_OWNER_WORDS = 16 + 2 * 6 + 7 + 3 + 1 + 3 * 3 + QUEST_SLOTS * ZONE_QUEST_WORDS;
 /** `u32` words of one quest set of the journal (bit `n`: quest id `n`). */
 export const JOURNAL_SET_WORDS = 128;
-/** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, then those open to take. */
-export const ZONE_JOURNAL_WORDS = 1 + 2 * JOURNAL_SET_WORDS;
+/** Offers of one bounty board. */
+export const BOARD_SLOTS = 4;
+/** Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold. */
+export const ZONE_BOUNTY_WORDS = 4;
+/** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, those open to take, the number
+ *  of board offers and of bounties held, then `BOARD_SLOTS` offer rows and `QUEST_SLOTS` held rows. */
+export const ZONE_JOURNAL_WORDS = 1 + 2 * JOURNAL_SET_WORDS + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS;
 /** Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (0xFFFF: none), `dialogue id
  *  << 8 | node` (0xFFFFFFFF: closed), the allowed choices (a bit each). */
 export const ZONE_DIALOGUE_WORDS = 4;
@@ -40,10 +45,15 @@ export const GEAR_COUNTS = 128;
 export const GEAR_RANKS = 128;
 export const GEAR_TREE = 128;
 export const GEAR_SHEET = 25;
+/** Saved loadouts, and the words of one: saved, items, a skill (0xFFFF: empty) per bar slot. */
+export const GEAR_LOADOUTS = 2;
+export const ZONE_LOADOUT_WORDS = 8;
 /** Words of `zone_gear_words_ptr`: seq, four words of touched slot bits, `GEAR_COUNTS` counts
  *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks,
- *  bonus skill points, `GEAR_TREE` skill tree ranks, `GEAR_SHEET` sheet numbers (f32 bits). */
-export const ZONE_GEAR_WORDS = 5 + GEAR_COUNTS + 6 + GEAR_RANKS + 1 + GEAR_TREE + GEAR_SHEET;
+ *  bonus skill points, `GEAR_TREE` skill tree ranks, `GEAR_SHEET` sheet numbers (f32 bits),
+ *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap). */
+export const ZONE_GEAR_WORDS =
+  5 + GEAR_COUNTS + 6 + GEAR_RANKS + 1 + GEAR_TREE + GEAR_SHEET + GEAR_LOADOUTS * ZONE_LOADOUT_WORDS + 3;
 /** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
  *  text_len u16 LE`, then the three UTF-8 strings. */
 export const ZONE_CHAT_HEAD = 21;
@@ -212,6 +222,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_use_object(object: number, element: number): number;
   /** Quest step: 0 accept, 1 abandon, 2 turn in (`pick` a `choose` reward). */
   zone_quest(op: number, quest: number, pick: number): number;
+  /** Takes offer `slot` of the bounty board the hero stands at. */
+  zone_board_take(slot: number): number;
   zone_gear_items_ptr(): number;
   zone_gear_words_ptr(): number;
   /** The web read the touched bits. */

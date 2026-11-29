@@ -749,6 +749,31 @@ fn stop_meditating(w: &mut ZoneWorld, a: usize) {
     }
 }
 
+/// What the client shows of meditation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct MeditationView {
+    /// The room allows it (`MMO_AFK_XP`).
+    pub allowed: bool,
+    pub sitting: bool,
+    /// Seconds meditated today, and the day's cap.
+    pub today_s: u32,
+    pub cap_s: u32,
+}
+
+/// The meditation state of avatar `slot`.
+pub fn meditation(w: &ZoneWorld, slot: u16) -> MeditationView {
+    let a = usize::from(slot);
+    if !w.avatars.used.get(a).copied().unwrap_or(false) {
+        return MeditationView::default();
+    }
+    MeditationView {
+        allowed: w.cfg.afk_xp,
+        sitting: w.progress.sit[a].is_some(),
+        today_s: meditated_today(w, a),
+        cap_s: w.db.progression.meditation.daily_cap_s,
+    }
+}
+
 /// A stop, a cast or an evade: avatar `a` gets up in this tick.
 pub(crate) fn want_stand(w: &mut ZoneWorld, a: usize) {
     if let Some(Some(sit)) = w.progress.sit.get_mut(a) {

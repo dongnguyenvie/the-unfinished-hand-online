@@ -462,5 +462,27 @@
       }
     ],
     "spread": 0
+  },
+  {
+    "id": "cellar_allies",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "linnet_ally"
+          }
+        },
+        "count": 1
+      },
+      {
+        "who": {
+          "npc": {
+            "npc": "dunstan"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 1.5
   }
 ]

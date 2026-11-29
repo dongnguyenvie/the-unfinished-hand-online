@@ -93,6 +93,27 @@ export function objectiveLine(c: ContentText, o: Objective): string {
   }
 }
 
+/** What a bounty of template kind `kind` asks, the board's target filled in. */
+export function bountyLine(c: ContentText, kind: string, target: number): string {
+  switch (kind) {
+    case 'cull':
+      return t('quest.bounty.cull', { target: text(c, `monster.${content.MONSTER_KEYS[target] ?? ''}.name`) });
+    case 'gather':
+      return t('quest.bounty.gather', { item: text(c, `material.${content.MATERIAL_KEYS[target] ?? ''}.name`) });
+    case 'elder':
+      return t('quest.bounty.elder');
+    case 'scout':
+      return t('quest.bounty.scout');
+    case 'delve':
+      return t('quest.bounty.delve');
+    default:
+      return t('quest.obj.bounty');
+  }
+}
+
+export const bountyReward = (b: { xp: number; gold: number }): string =>
+  `${t('quest.reward.xp', { n: b.xp })} · ${t('quest.reward.gold', { n: b.gold })}`;
+
 /** The reward lines of a quest, for the preview. `xpToNext` turns a share of a level into a number. */
 export function rewardLine(c: ContentText, r: Reward, xpToNext: number): string {
   const name = r.target ? text(c, `${r.table}.${r.target}.name`) : '';

@@ -60,6 +60,10 @@ export class Story {
     /** How far the room clock has been moved. */
     this.warped = 0;
     this.shots = new Set();
+    /** The cutscene cues that came up, in order. */
+    this.cues = [];
+    /** The companions seen at the hero's side. */
+    this.allies = new Set();
     /** Objectives the walk could not finish through play: reported as gaps. */
     this.gaps = [];
   }
@@ -79,6 +83,20 @@ export class Story {
     await this.page().keyboard.press(key);
     await sleep(wait);
   };
+
+  /** Watches a cutscene that is up (one picture per cue), then skips it. */
+  async cutscene(waitMs = 0) {
+    const up = this.page().locator('[data-testid=cutscene]');
+    if (waitMs) await up.waitFor({ timeout: waitMs }).catch(() => {});
+    if ((await up.count()) === 0) return false;
+    const cue = await up.getAttribute('data-cue').catch(() => null);
+    if (cue && !this.cues.includes(cue)) {
+      this.cues.push(cue);
+      await sleep(900);
+      await this.shot(`cutscene-${cue}`);
+    }
+    return this.p.skipCutscene();
+  }
 
   async shot(label) {
     if (this.shots.has(label)) return null;
@@ -122,7 +140,10 @@ export class Story {
 
   /** Reads the open window to its end, accepting `want` when it is offered and handing in what is ready. */
   async converse(want) {
-    for (let i = 0; i < 60 && (await this.talkOpen()); i++) {
+    for (let i = 0; i < 60; i++) {
+      // A cutscene hides the window until it is over.
+      if (await this.cutscene()) continue;
+      if (!(await this.talkOpen())) break;
       const page = this.page();
       if (await this.has('[data-testid=quest-offer]')) {
         const q = await page.locator('[data-testid=quest-offer]').getAttribute('data-quest');
@@ -377,9 +398,22 @@ export class Story {
     let lastAt = Date.now();
     let warped = false;
     while (Date.now() - t0 < timeoutMs) {
+      await this.cutscene();
       if (await this.talkOpen()) await this.converse(null);
+      for (const n of (await this.p.probe()).npcs) {
+        if (n.key !== 'linnet_ally' && n.key !== 'dunstan') continue;
+        if (!this.allies.has(n.key)) {
+          this.allies.add(n.key);
+          if (this.allies.size === 2) await this.shot('companions');
+        }
+      }
       const s = await this.state();
-      if (s.done.includes(qid)) return `done in ${((Date.now() - t0) / 1000).toFixed(0)} s`;
+      if (s.done.includes(qid)) {
+        const secs = ((Date.now() - t0) / 1000).toFixed(0);
+        // The turn-in's own cutscene comes with the event.
+        while (await this.cutscene(700)) if (await this.talkOpen()) await this.converse(null);
+        return `done in ${secs} s`;
+      }
       const a = s.active.find((x) => x.key === qid);
       if (!a) {
         const hours = JSON.stringify(q.requires ?? {}).match(/"world_hour_in":\[(\d+),(\d+)\]/);

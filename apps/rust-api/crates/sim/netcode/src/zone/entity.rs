@@ -7,6 +7,7 @@
 //! stable world ids; an [`IdMap`] gives each a wire slot while it lives, with a generation bump
 //! on reuse.
 
+use rb_sim_world::zone::systems::allies;
 use rb_sim_world::zone::systems::pets::PET_SLOTS;
 use rb_sim_world::zone::systems::pets::PetState;
 use rb_sim_world::zone::systems::pvp::NameColour;
@@ -731,6 +732,16 @@ impl ZoneFrame {
                 self.npc_who[i] = who;
                 self.npc_gen[i] = self.npc_gen[i].wrapping_add(1);
             }
+            // An ally walks and strikes; the town folk stand.
+            let ally = w
+                .content()
+                .npcs
+                .get(def.index())
+                .is_some_and(|d| d.ally.is_some());
+            let (action, action_t) = match allies::swing(w, i) {
+                Some(t) if ally => (zaction::ATTACK, phase(t, 1.0)),
+                _ => (zaction::NONE, 0),
+            };
             let e = ZEntity {
                 id: NPC_BASE + i as u16,
                 generation: self.npc_gen[i],
@@ -742,11 +753,12 @@ impl ZoneFrame {
                 yaw: q.yaw(n.yaw),
                 hp: 255,
                 flags: if n.owner != NONE { zflags::PERSONAL } else { 0 },
-                action: zaction::NONE,
-                action_t: 0,
+                action,
+                action_t,
                 status: 0,
             };
-            self.push(e, i as u16, n.owner, [n.x, n.z], dt, Some([0.0; 2]));
+            let still = (!ally).then_some([0.0; 2]);
+            self.push(e, i as u16, n.owner, [n.x, n.z], dt, still);
             self.owner_party[e.id as usize] = n.party;
         }
 

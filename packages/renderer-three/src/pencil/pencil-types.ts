@@ -87,6 +87,8 @@ export interface PencilScene {
   paused: boolean;
   /** Places the minimap marks in red (quest goals), as the reference marks a bounty. */
   marks?: readonly { x: number; z: number }[];
+  /** A point the camera looks at instead of the player (a cutscene beat); keep it near the player. */
+  focus?: { x: number; z: number } | null;
 }
 
 export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {

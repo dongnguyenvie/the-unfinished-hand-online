@@ -38,11 +38,11 @@ pub use events::{
 pub use gear::{
     BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_COUNTS_PER_MSG, GEAR_ITEMS_PER_MSG, GEAR_MAX,
     GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress, GearView, GearWriter, ITEM_BYTES,
-    ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP, SLOT_SHOP, counts_of, gear_sections,
-    item_at, item_block, item_flags, own_slot,
+    ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP, SLOT_SHOP, SavedLoadout, counts_of,
+    gear_sections, item_at, item_block, item_flags, meditation_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
-pub use journal::{JOURNAL_MAX, JOURNAL_WORDS, Journal};
+pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
     ProgressAction, PvpAction, TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome,
@@ -75,8 +75,9 @@ const _: () = assert!(
 /// 42..=46; content variety: 128 mastery ranks in `OwnerGear`, and an avatar's cloak, face and
 /// hair style in `EntityInfo` `rank` and `affix_mask`; pursuit prediction: the `PURSUIT` owner
 /// section; quest UI: `Journal` and the tree ranks, bonus points and sheet numbers of
-/// `OwnerGear`'s progress section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_000d;
+/// `OwnerGear`'s progress section; story pieces: bounty rows in `Journal`, and the saved
+/// loadouts and meditation of the progress section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_000e;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

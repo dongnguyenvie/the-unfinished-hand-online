@@ -21,6 +21,65 @@ function Line({ k, v }: { k: MessageKey; v: string }) {
   );
 }
 
+/** The two saved loadouts: a skill bar and the worn gear. Points and ranks are the same in both. */
+function Loadouts({ e, c }: { e: Economy; c: ContentText }) {
+  const skillName = (id: number): string => text(c, `skill.${content.SKILL_KEYS[id] ?? ''}.name`);
+  return (
+    <div data-testid="loadouts">
+      <div class="label">{t('sheet.loadouts')}</div>
+      {e.loadouts.value.map((lo, i) => (
+        <div class="offer mmo-quest" key={i} data-slot={i} data-saved={lo.saved ? '1' : '0'}>
+          <strong>{t('sheet.loadout', { n: i + 1 })}</strong>
+          <small data-testid="loadout-bar">
+            {lo.saved
+              ? t('sheet.loadout.holds', {
+                  skills: lo.bar.flatMap((id) => (id < 0 ? [] : [skillName(id)])).join(', ') || '—',
+                  items: lo.items,
+                })
+              : t('sheet.loadout.empty')}
+          </small>
+          <div class="mmo-actions">
+            <Btn class="btn small" data-act="loadout-save" onClick={() => e.saveLoadout(i)}>
+              {t('sheet.loadout.save')}
+            </Btn>
+            <Btn
+              class="btn small primary"
+              data-act="loadout-use"
+              disabled={!lo.saved}
+              onClick={() => e.switchLoadout(i)}
+            >
+              {t('sheet.loadout.use')}
+            </Btn>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Shown only where the server allows meditation (`MMO_AFK_XP`, off by default). */
+function Meditate({ e }: { e: Economy }) {
+  const m = e.meditation.value;
+  if (!m.allowed) return null;
+  return (
+    <div data-testid="meditation" data-sitting={m.sitting ? '1' : '0'} data-today={m.todayS}>
+      <div class="label">{t('sheet.meditation')}</div>
+      <p class="dim">
+        {t('sheet.meditation.today', { done: Math.floor(m.todayS / 60), cap: Math.floor(m.capS / 60) })}
+      </p>
+      <div class="mmo-actions">
+        <Btn
+          class={`btn small ${m.sitting ? '' : 'primary'}`}
+          data-act="meditate"
+          onClick={() => e.meditate(!m.sitting)}
+        >
+          {t(m.sitting ? 'sheet.meditation.stop' : 'sheet.meditation.start')}
+        </Btn>
+      </div>
+    </div>
+  );
+}
+
 export function CharacterSheetPanel({ e, c }: { e: Economy; c: ContentText }) {
   const s = e.sheet.value;
   const n = (i: number): number => s[i] ?? 0;
@@ -96,6 +155,8 @@ export function CharacterSheetPanel({ e, c }: { e: Economy; c: ContentText }) {
         <Line k="sheet.finds" v={`+${pct(n(SHEET.magicFind) - 1)}`} />
         <Line k="sheet.experience" v={`+${pct(n(SHEET.xpMul) - 1)}`} />
       </div>
+      <Loadouts e={e} c={c} />
+      <Meditate e={e} />
       <p class="dim">{t('economy.tier.line', { n: e.worldTier.value })}</p>
       {e.sage.value && (
         <div class="mmo-actions">

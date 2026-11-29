@@ -49,50 +49,269 @@
   },
   {
     "id": "wet_ink_intro",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.wet_ink_intro.1"
+      },
+      {
+        "text": "cue.wet_ink_intro.2",
+        "secs": 4
+      },
+      {
+        "text": "cue.wet_ink_intro.3",
+        "focus": {
+          "npc": "bram"
+        },
+        "secs": 4
+      }
+    ]
   },
   {
     "id": "swept_step_reveal",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.swept_step_reveal.1",
+        "focus": {
+          "area": "swept_step"
+        }
+      },
+      {
+        "text": "cue.swept_step_reveal.2",
+        "focus": {
+          "area": "swept_step"
+        },
+        "secs": 4
+      }
+    ]
   },
   {
     "id": "memory_lowmere",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.memory_lowmere.1",
+        "focus": {
+          "area": "commons_stone"
+        }
+      },
+      {
+        "text": "cue.memory_lowmere.2",
+        "focus": {
+          "area": "commons_stone"
+        }
+      },
+      {
+        "text": "cue.memory_lowmere.3",
+        "secs": 4
+      }
+    ]
   },
   {
     "id": "hask_cuts_blot",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.hask_cuts_blot.1",
+        "speaker": "hask",
+        "focus": {
+          "area": "cellar_door"
+        },
+        "secs": 3
+      },
+      {
+        "text": "cue.hask_cuts_blot.2",
+        "focus": {
+          "area": "cellar_door"
+        }
+      }
+    ]
   },
   {
     "id": "keyhole",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.keyhole.1",
+        "speaker": "corvin",
+        "focus": {
+          "area": "masters_door"
+        }
+      },
+      {
+        "text": "cue.keyhole.2",
+        "speaker": "grisaille",
+        "focus": {
+          "area": "masters_door"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.keyhole.3",
+        "speaker": "corvin",
+        "focus": {
+          "area": "masters_door"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.keyhole.4",
+        "speaker": "grisaille",
+        "focus": {
+          "area": "masters_door"
+        }
+      },
+      {
+        "text": "cue.keyhole.5",
+        "speaker": "corvin",
+        "focus": {
+          "area": "masters_door"
+        }
+      }
+    ]
   },
   {
     "id": "heat_writing_reveal",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.heat_writing_reveal.1",
+        "focus": {
+          "area": "odette_counter"
+        }
+      },
+      {
+        "text": "cue.heat_writing_reveal.2",
+        "focus": {
+          "area": "odette_counter"
+        },
+        "secs": 6
+      }
+    ]
   },
   {
     "id": "mural",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.mural.1",
+        "focus": {
+          "area": "cellar_mural"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.mural.2",
+        "focus": {
+          "area": "cellar_mural"
+        }
+      }
+    ]
   },
   {
     "id": "heart_settles",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.heart_settles.1",
+        "focus": {
+          "area": "cellar_heart"
+        }
+      },
+      {
+        "text": "cue.heart_settles.2",
+        "focus": {
+          "area": "cellar_heart"
+        }
+      },
+      {
+        "text": "cue.heart_settles.3"
+      }
+    ]
   },
   {
     "id": "mend_ink",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.mend_ink.1",
+        "focus": {
+          "area": "torn_line_ink"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.mend_ink.2",
+        "focus": {
+          "area": "torn_line_ink"
+        },
+        "secs": 4
+      }
+    ]
   },
   {
     "id": "mend_beside",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.mend_beside.1",
+        "focus": {
+          "area": "torn_line_beside"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.mend_beside.2",
+        "focus": {
+          "area": "torn_line_beside"
+        },
+        "secs": 4
+      }
+    ]
   },
   {
     "id": "mend_wipe",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.mend_wipe.1",
+        "focus": {
+          "area": "torn_line_wipe"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.mend_wipe.2",
+        "focus": {
+          "area": "torn_line_wipe"
+        },
+        "secs": 4
+      }
+    ]
   },
   {
     "id": "act1_world_change",
-    "kind": "cutscene"
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.act1_world_change.1",
+        "focus": {
+          "area": "torn_lines"
+        },
+        "secs": 6
+      },
+      {
+        "text": "cue.act1_world_change.2",
+        "focus": {
+          "npc": "grisaille"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.act1_world_change.3",
+        "secs": 4
+      }
+    ]
   }
 ]

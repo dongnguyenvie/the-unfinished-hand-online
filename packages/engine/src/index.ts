@@ -5,12 +5,16 @@ export { preloadSim } from './preload';
 export type { SimConfig, ZoneCallbacks } from './shared/sim-runner';
 export type { ZoneAction } from './shared/protocol';
 export {
+  GEAR_LOADOUTS,
   GEAR_RANKS,
   GEAR_SHEET,
   GEAR_TREE,
+  BOARD_SLOTS,
   JOURNAL_SET_WORDS,
   QUEST_SLOTS,
+  ZONE_BOUNTY_WORDS,
   ZONE_EVENT_WORDS,
+  ZONE_LOADOUT_WORDS,
   ZONE_OWNER,
   ZONE_QUEST_WORDS,
 } from '@repo/sim-wasm';

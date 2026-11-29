@@ -63,6 +63,32 @@ pub const CLASSES: &[StarterClass] = &[
     },
 ];
 
+/// The locked class the debug kit can open to one account (`/debug/unlock`): never in a release.
+#[cfg(feature = "debug-tools")]
+pub const CYBORG: StarterClass = StarterClass {
+    id: "cyborg",
+    start: &["pulselaser", "attentionbeam"],
+    gear: &[("armcannon", "mainhand"), ("plating", "chest")],
+    bar: &[
+        "pulselaser",
+        "attentionbeam",
+        "gradientdescent",
+        "firewall",
+        "phaseshift",
+        "scalinglaw",
+    ],
+    resource_full: true,
+};
+
+/// `state` at the level class `c` begins at.
+#[cfg(feature = "debug-tools")]
+pub fn at_start_level(c: &StarterClass, mut state: CharacterStateDto) -> CharacterStateDto {
+    if c.id == CYBORG.id {
+        state.level = 99;
+    }
+    state
+}
+
 /// `(look key, kind)` of the creatable looks (house cloaks are worn, not picked).
 pub const LOOKS: &[(&str, &str)] = &[
     ("tunic_brick", "tunic"),

@@ -40,7 +40,10 @@ impl UseCases {
         let user = uuid_of(user_id)?;
         let name = normalize_name(input.name).map_err(CharactersError::BadName)?;
         let key = name_key(&name);
-        let cls = class(input.class).ok_or(CharactersError::UnknownClass)?;
+        let cls = class(input.class);
+        #[cfg(feature = "debug-tools")]
+        let cls = cls.or_else(|| super::debug_unlock::locked_class(user, input.class));
+        let cls = cls.ok_or(CharactersError::UnknownClass)?;
         let optional = |key: &str, kind: &str| key.is_empty() || look_ok(key, kind);
         if !look_ok(input.tunic, "tunic")
             || !look_ok(input.hair, "hair")
@@ -68,6 +71,9 @@ impl UseCases {
             ETERNAL_REALM
         };
         let state = starter_state(cls);
+        // Cyborg begins at the cap (`classes.json` `start_level`).
+        #[cfg(feature = "debug-tools")]
+        let state = crate::domain::starter::at_start_level(cls, state);
         let uids = self.uids.take(cls.gear.len()).await?;
         let items = starter_items(cls, &uids);
         let id = Uuid::now_v7();

@@ -151,6 +151,7 @@ pub fn router(deps: &Deps) -> Router {
         .route("/debug/characters/{id}/ops", post(ops))
         .route("/debug/characters/{id}/op/{name}", post(op))
         .route("/debug/characters/{id}/preset/{name}", post(preset))
+        .route("/debug/unlock", post(unlock))
         .layer(middleware::from_fn(guard))
         .with_state(kit)
 }
@@ -216,6 +217,28 @@ async fn otp(State(kit): State<Shared>, Query(q): Query<EmailQuery>) -> Out {
     Ok(Json(
         json!({ "email": subject, "challengeId": id, "code": code }),
     ))
+}
+
+#[derive(Deserialize)]
+struct Unlock {
+    email: String,
+    class: String,
+}
+
+/// `POST /debug/unlock {email, class}`: opens a locked class (Cyborg) to an account, for as long
+/// as this process runs.
+async fn unlock(State(kit): State<Shared>, Json(body): Json<Unlock>) -> Out {
+    let row = sqlx::query("SELECT id FROM users WHERE lower(email) = lower($1)")
+        .bind(body.email.trim())
+        .fetch_optional(&kit.pool)
+        .await
+        .map_err(|e| internal("database", e))?
+        .ok_or_else(|| fail(StatusCode::NOT_FOUND, "no account with that email"))?;
+    let user: Uuid = row.get("id");
+    if !rb_mod_characters::debug_unlock_class(user, &body.class) {
+        return Err(fail(StatusCode::BAD_REQUEST, "not a locked class"));
+    }
+    Ok(Json(json!({ "unlocked": body.class })))
 }
 
 /// The live characters of an account.

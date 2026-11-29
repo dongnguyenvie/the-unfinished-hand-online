@@ -3,14 +3,32 @@
 // current objectives, the tutorial prompt. Panels read the signals; the zone session calls the `on…` methods when the
 // server sends something and `frame` every frame, which allocates nothing.
 import { content, story } from '@repo/contract';
-import { JOURNAL_SET_WORDS, QUEST_SLOTS, ZONE_OWNER, ZONE_QUEST_WORDS, type ZoneAction } from '@repo/engine';
+import {
+  BOARD_SLOTS,
+  JOURNAL_SET_WORDS,
+  QUEST_SLOTS,
+  ZONE_BOUNTY_WORDS,
+  ZONE_OWNER,
+  ZONE_QUEST_WORDS,
+  type ZoneAction,
+} from '@repo/engine';
 import { batch, signal } from '@preact/signals';
 
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { showToast } from '../world/hud-store';
+import { Cutscene } from './cutscene';
 import { cueKey, HINTS, SeenHints } from './quest-hints';
-import { areaName, npcName, questTitle, rewardLines, text, type Objective, type Quest } from './story-text';
+import {
+  areaName,
+  bountyReward,
+  npcName,
+  questTitle,
+  rewardLines,
+  text,
+  type Objective,
+  type Quest,
+} from './story-text';
 
 /** `quest_code` of a `Quest` zone event (rb_sim_world::zone::systems::quests). */
 const CODE = {
@@ -21,6 +39,7 @@ const CODE = {
   abandoned: 6,
   refused: 7,
   offer: 8,
+  cue: 9,
   title: 13,
   puzzle: 20,
 } as const;
@@ -74,6 +93,20 @@ export interface Talk {
   offer: number;
   /** The others standing on the same spot. */
   others: readonly { slot: number; npc: number }[];
+  /** The bounty board is being read. */
+  board?: boolean;
+}
+
+/** A bounty the board offers or the hero holds, as the board filled it in. */
+export interface Bounty {
+  /** The offer slot (`BOARD_SLOTS` on a held one). */
+  slot: number;
+  quest: number;
+  /** A monster, a material or a place, by the bounty's kind. */
+  target: number;
+  need: number;
+  xp: number;
+  gold: number;
 }
 
 /** A place or person the map, the minimap and the guide arrow point to. */
@@ -139,6 +172,24 @@ function readSet(words: Uint32Array, from: number): Set<number> {
   return out;
 }
 
+function readBounties(words: Uint32Array, from: number, count: number): Bounty[] {
+  const out: Bounty[] = [];
+  for (let i = 0; i < count; i++) {
+    const at = from + i * ZONE_BOUNTY_WORDS;
+    const head = words[at] ?? 0;
+    const need = words[at + 1] ?? 0;
+    out.push({
+      slot: head & 0xff,
+      quest: head >>> 16,
+      target: need & 0xffff,
+      need: need >>> 16,
+      xp: words[at + 2] ?? 0,
+      gold: words[at + 3] ?? 0,
+    });
+  }
+  return out;
+}
+
 const QUEST_KEYS: readonly string[] = content.QUEST_KEYS;
 const questAt = (id: number): Quest | undefined => story.QUESTS[id];
 const byKey = (a: number, b: number): number =>
@@ -158,6 +209,11 @@ export class Quests {
   readonly prompt = signal<Prompt | null>(null);
   readonly hint = signal<Hint | null>(null);
   readonly level = signal(1);
+  readonly cutscene = new Cutscene();
+  /** What the bounty board the hero stands at offers (empty away from a board). */
+  readonly offers = signal<readonly Bounty[]>([]);
+  /** The bounties held, by quest. A turned-in one stays until its quest is taken again. */
+  readonly bounties = signal<ReadonlyMap<number, Bounty>>(new Map());
   /** Where the guide points and what the maps mark; rebuilt when the quests move. */
   readonly marks = signal<readonly Mark[]>([]);
   /** `NPC_MARK` per NPC content id, kept with the quests. */
@@ -216,6 +272,7 @@ export class Quests {
 
   dispose(): void {
     this.zone = null;
+    this.cutscene.skip();
     this.uses = [];
     this.minimap.length = 0;
     batch(() => {
@@ -267,6 +324,15 @@ export class Quests {
   onJournal(words: Uint32Array): void {
     const done = readSet(words, 1);
     const open = readSet(words, 1 + JOURNAL_SET_WORDS);
+    const at = 1 + 2 * JOURNAL_SET_WORDS;
+    const offers = readBounties(words, at + 2, words[at] ?? 0);
+    const held = readBounties(words, at + 2 + BOARD_SLOTS * ZONE_BOUNTY_WORDS, words[at + 1] ?? 0);
+    this.offers.value = offers;
+    if (held.length > 0) {
+      const next = new Map(this.bounties.peek());
+      for (const b of held) next.set(b.quest, b);
+      this.bounties.value = next;
+    }
     if (sameSet(done, this.done.peek()) && sameSet(open, this.open.peek())) return;
     batch(() => {
       this.done.value = done;
@@ -303,6 +369,10 @@ export class Quests {
     const q = questAt(quest);
     const title = q ? questTitle(this.content, quest) : '';
     switch (code) {
+      // `detail` is the cue id; a cue with beats is a cutscene, the rest are hints and sounds.
+      case CODE.cue:
+        this.cutscene.play(b);
+        break;
       case CODE.accepted:
         if (q?.kind === 'main') this.track(quest);
         showToast(t('quest.toast.accepted'), title, 3);
@@ -313,7 +383,9 @@ export class Quests {
         }
         break;
       case CODE.done: {
-        const lines = q ? rewardLines(this.content, q, xpToNext).join(' · ') : '';
+        const bounty = this.bounties.peek().get(quest);
+        const lines =
+          q?.bounty && bounty ? bountyReward(bounty) : q ? rewardLines(this.content, q, xpToNext).join(' · ') : '';
         showToast(t('quest.toast.done', { title }), lines, 5);
         if (this.picked.peek() === quest) this.picked.value = -1;
         break;
@@ -370,6 +442,8 @@ export class Quests {
   talkTo(slot: number, npc: number, distance: number): void {
     const zone = this.zone;
     if (!zone || npc < 0) return;
+    // A companion with nothing to say is not a window to open.
+    if (story.NPCS[npc]?.ally && (story.NPCS[npc]?.dialogue ?? -1) < 0) return;
     if (distance > TALK_RANGE) {
       showToast(t('quest.tooFar', { name: npcName(this.content, npc) }), '', 2.5);
       return;
@@ -407,6 +481,17 @@ export class Quests {
     const offer = row?.choices[choice]?.offer ?? -1;
     if (offer >= 0) this.talk.value = { ...talk, offer };
     this.zone?.send({ kind: 'choose', node: talk.node.node, choice });
+  }
+
+  /** Opens or leaves the bounty board in the dialogue window. */
+  readBoard(on: boolean): void {
+    const talk = this.talk.peek();
+    if (talk) this.talk.value = { ...talk, board: on };
+  }
+
+  /** Takes the board's offer `slot`. */
+  takeBounty(slot: number): void {
+    this.zone?.send({ kind: 'boardTake', slot });
   }
 
   /** Holds quest `quest` out for the player's yes or no. */
@@ -709,7 +794,12 @@ export class Quests {
       const d = (n.x - hx) * (n.x - hx) + (n.z - hz) * (n.z - hz);
       const w = n.def >= 0 ? (this.npcMarks[n.def] ?? 0) : 0;
       // The nearer one; on the same spot, the one with a quest.
-      if (n.def >= 0 && (d < near - 0.5 || (d <= near + 0.5 && w > weight && d <= (TALK_RANGE - 0.25) ** 2))) {
+      // A companion at the hero's side must not take E from the thing they came to use.
+      if (
+        n.def >= 0 &&
+        !story.NPCS[n.def]?.ally &&
+        (d < near - 0.5 || (d <= near + 0.5 && w > weight && d <= (TALK_RANGE - 0.25) ** 2))
+      ) {
         near = d;
         npc = n;
         weight = w;
@@ -756,6 +846,7 @@ export class Quests {
     const talk = this.talk.peek();
     const tracked = this.trackedQuest();
     const next = this.nextStory();
+    const playing = this.cutscene.now.peek();
     return {
       active: this.active.peek().map((a) => ({ ...a, key: key(a.quest) })),
       done: [...this.done.peek()].map(key),
@@ -771,6 +862,13 @@ export class Quests {
       marks: this.marks.peek(),
       prompt: this.prompt.peek(),
       hint: this.hint.peek()?.id ?? null,
+      offers: this.offers.peek().map((b) => ({ ...b, key: key(b.quest) })),
+      bounties: [...this.bounties.peek().values()].map((b) => ({
+        ...b,
+        key: key(b.quest),
+        monster: content.MONSTER_KEYS[b.target] ?? '',
+      })),
+      cutscene: playing && { cue: content.CUE_KEYS[playing.cue] ?? '', index: playing.index },
     };
   }
 }
