@@ -1410,6 +1410,18 @@ The desktop layout and input do not change.
   (Safari's bars on an iPhone held sideways) the left column moves up and its buttons shrink to 38 px. Nothing
   overlaps the controls or another plate, and nothing leaves the screen (`pnpm e2e mobile` measures it at 874 × 286,
   844 × 300, 667 × 375, 844 × 390, 932 × 430 and 1180 × 820).
+- **Map.** The map sheet fills the safe area, its height set by the sheet's inset and never by `100vh` (taller than
+  the visible page on iOS). The map takes the left column, which holds no title row. The title (20 px), the close
+  button (40 px) and the list sit on the right, at least 220 px wide and at most 32 % of the sheet, and the list
+  scrolls on its own. Zoom and recenter are 38 px buttons in the map's bottom-right corner. The hint below the map is
+  the touch line, which names no key or wheel. The canvas is drawn at its real width and height (the desktop's
+  square is the case w = h). One finger drags the map, two fingers pinch to zoom around their midpoint and drag with
+  it, and a tap on the ground opens the pin choice in the top corner away from the tap. In touch mode, or when the map
+  is under 480 px on its short side, labels that would overlap an icon or another label are left out, by rank: towns,
+  places, warfronts, hunting areas, folk, regions. Label widths are measured once, and the pinch state and the label
+  boxes are preallocated, so drawing allocates nothing. `pnpm e2e mobile` checks the sheet fits, the canvas clears the
+  hint and the list, the buttons cover under 15 % of the map, no two drawn labels overlap, and a pinch, a drag, a pin
+  and "Walk there" work.
 - **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,

@@ -47,16 +47,30 @@ export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
   );
 }
 
-/** The pin's choice, placed at (x, y) CSS pixels inside the map's canvas box. */
-export function PinChoice({ walk, x, y, onDone }: { walk: AutoWalk; x: number; y: number; onDone(): void }) {
+/** The pin's choice, over the point (x, y) CSS pixels inside the map's canvas box; with `side`, in that top corner of
+ *  the map instead (touch mode, where the map is short: the corner away from the pin, so it covers neither the pin nor
+ *  runs out of the map). */
+export function PinChoice({
+  walk,
+  x,
+  y,
+  side,
+  onDone,
+}: {
+  walk: AutoWalk;
+  x: number;
+  y: number;
+  side?: 'left' | 'right' | undefined;
+  onDone(): void;
+}) {
   if (!walk.pinAsk.value || !walk.pin.value) return null;
   return (
     <div
-      class="plate mmo-pin-choice"
+      class={side ? `plate mmo-pin-choice at-${side}` : 'plate mmo-pin-choice'}
       role="dialog"
       aria-label={t('walk.pin.title')}
       data-testid="pin-choice"
-      style={{ left: `${x}px`, top: `${y}px` }}
+      style={side ? undefined : { left: `${x}px`, top: `${y}px` }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div class="label">{t('walk.pin.title')}</div>

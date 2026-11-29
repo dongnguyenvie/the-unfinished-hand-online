@@ -327,6 +327,7 @@ export const en = {
   'map.centre': 'Centre on me',
   'map.drawing': 'Sketching the zone…',
   'map.hint': 'Drag to pan, scroll to zoom. Click a quest mark to walk there, or the ground to drop a pin.',
+  'map.hintTouch': 'Drag to look around, pinch to zoom, tap the ground to drop a pin.',
   'walk.badge.walking': 'Auto-walking to {name}',
   'walk.badge.guiding': 'Showing the way to {name}',
   'walk.badge.gate': 'Through the gate to {next}',
