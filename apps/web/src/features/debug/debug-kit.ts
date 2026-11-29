@@ -6,6 +6,7 @@ import type { Signal } from '@preact/signals';
 import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
+import { gameAudio, scapeName } from '../../shared/audio';
 import { hud } from '../world/hud-store';
 import type { Economy, Panel } from '../mmo/economy';
 import type { Endgame } from '../mmo/endgame';
@@ -29,6 +30,34 @@ export interface DebugContext {
 
 type Predicate = ((s: Snapshot) => unknown) | string;
 export type Snapshot = Record<string, unknown>;
+
+/** One `gameAudio.play`: voices started, 0 dropped (a repeat too soon, out of earshot), -1 nothing could sound. */
+export interface DebugSound {
+  name: string;
+  voices: number;
+  /** `performance.now()` ms. */
+  at: number;
+}
+
+export interface DebugAudio {
+  /** `locked` before the first gesture, then the AudioContext's state. */
+  status: string;
+  hidden: boolean;
+  mix: Record<string, unknown>;
+  /** Which land's music plays (`title`, `meadow`, `town:meadow`, `dg`, ...). */
+  scape: string;
+  night: number;
+  /** Per sound: times asked for, and times it started at least one voice. */
+  counts: Record<string, number>;
+  heard: Record<string, number>;
+  /** The last 80 triggers, oldest first. */
+  events: DebugSound[];
+  /** The loudest sample of the mix since the last call with `reset` (music and effects together), 0..1 or more. */
+  peak: number;
+}
+
+/** Triggers kept for `__debug.audio()`. */
+const SOUNDS_KEPT = 80;
 
 const ECONOMY_PANELS: readonly Panel[] = [
   'bag',
@@ -94,6 +123,8 @@ export interface DebugApi {
   minimap(on: boolean): boolean;
   /** Turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and cost. */
   sprites(on: boolean): boolean;
+  /** What the sound engine did (docs/audio.md); `reset` clears the log, counts and peak after reading them. */
+  audio(reset?: boolean): DebugAudio;
 }
 
 declare global {
@@ -104,7 +135,55 @@ declare global {
 
 const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }): number => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
+/** Records every trigger and meters the mix. */
+function listenToAudio(): (reset?: boolean) => DebugAudio {
+  let events: DebugSound[] = [];
+  let counts: Record<string, number> = {};
+  let heard: Record<string, number> = {};
+  let peak = 0;
+  let meter: AnalyserNode | null = null;
+  gameAudio.tap = (name, voices) => {
+    counts[name] = (counts[name] ?? 0) + 1;
+    if (voices > 0) heard[name] = (heard[name] ?? 0) + 1;
+    events.push({ name, voices, at: Math.round(performance.now()) });
+    if (events.length > SOUNDS_KEPT) events.shift();
+  };
+  const samples = new Float32Array(2048);
+  window.setInterval(() => {
+    const out = gameAudio.output();
+    if (!out) return;
+    if (!meter) {
+      meter = out.context.createAnalyser();
+      meter.fftSize = samples.length;
+      out.connect(meter);
+    }
+    meter.getFloatTimeDomainData(samples);
+    for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i] as number));
+  }, 40);
+  return (reset = false) => {
+    const out: DebugAudio = {
+      status: gameAudio.status(),
+      hidden: document.hidden,
+      mix: { ...gameAudio.mix },
+      scape: scapeName(gameAudio.state.scape),
+      night: gameAudio.state.env.night,
+      counts: { ...counts },
+      heard: { ...heard },
+      events: [...events],
+      peak,
+    };
+    if (reset) {
+      events = [];
+      counts = {};
+      heard = {};
+      peak = 0;
+    }
+    return out;
+  };
+}
+
 export function installDebugKit(ctx: DebugContext): DebugApi {
+  const audio = listenToAudio();
   const hooks = () => ctx.zone()?.debug ?? null;
 
   const find = (who: number | string, kinds?: readonly string[]): DebugEntity | null => {
@@ -202,6 +281,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       },
       probe: hooks()?.probe() ?? null,
       quests: hooks()?.quests() ?? null,
+      audio: audio(),
     };
   };
 
@@ -346,6 +426,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return on;
     },
     sprites: (on) => (ctx.view().sprites.enabled = on),
+    audio,
   };
   window.__debug = api;
   window.addEventListener('keydown', onF9);

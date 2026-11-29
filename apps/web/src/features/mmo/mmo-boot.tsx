@@ -14,6 +14,7 @@ import { makeEntity, PENCIL_GAME, PencilView, type PencilScene } from '@repo/ren
 import { render } from 'preact';
 import { effect, signal } from '@preact/signals';
 
+import { gameAudio, TITLE_SCAPE, zonePrefix } from '../../shared/audio';
 import { chooseLang, lang, t } from '../../shared/i18n';
 import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
 import { errorLine, normalizeEmail } from '../match/email-sign-in';
@@ -45,6 +46,7 @@ import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
 import { SettingsPanel } from './mmo-settings-panel';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
+import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
 
 function apiBase(q: URLSearchParams): string {
@@ -93,6 +95,21 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const settings = signal<MmoSettings>(initialSettings);
   if (!forceLow) effect(() => view.setGraphics(settings.value.graphics));
 
+  // Sound starts with the first click or key (docs/audio.md); the title has soft music of its own.
+  effect(() => gameAudio.setMix(settings.value.audio));
+  gameAudio.install();
+  installUiSounds(document);
+  effect(() => {
+    if (hud.screen.value !== 'title') return;
+    const s = gameAudio.state;
+    s.scape = TITLE_SCAPE;
+    s.hour = PENCIL_GAME.START_HOUR;
+    s.env.night = 0;
+    s.world = null;
+    s.dead = false;
+    s.paused = false;
+  });
+
   let challengeId = '';
   let api: MmoApi | null = null;
   let zoneApi: ZoneApi | null = null;
@@ -117,6 +134,15 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const endgame = signal<Endgame | null>(null);
   /** The quest log, dialogue and guide; it outlives zone transfers. */
   const quests = signal<Quests | null>(null);
+
+  panelSounds(() => [
+    menuOpen.value && 'menu',
+    settingsOpen.value && 'settings',
+    mapOpen.value && 'map',
+    economy.value?.panel.value,
+    social.value?.panel.value,
+    quests.value?.talk.value && 'talk',
+  ]);
 
   // The menu bar shows the open sheet, and what has points waiting.
   effect(() => {
@@ -286,11 +312,14 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     if (!zoneApi || !activeCharacter) return;
     const lines = travelLines();
     showToast(lines.going, zoneLabel(content, tr.zoneKey), 3);
+    gameAudio.play('travel');
     try {
       const res = await zoneApi.travel(activeCharacter.id, tr, region);
       zoneHandle?.dispose();
       zoneHandle = null;
       await launchTicket(activeCharacter, res.ticket);
+      // A dungeon, rift or lair opens with a rumble; the open air with a bell.
+      gameAudio.play(zonePrefix(res.ticket.zone.key) === 'ow' ? 'travel:arrive' : 'zone:enter');
       if (res.via === 'enter') showToast(lines.back, zoneLabel(content, res.ticket.zone.key, res.ticket.zone.name), 3);
     } catch (e) {
       showToast(errorLine(e), '', 4);

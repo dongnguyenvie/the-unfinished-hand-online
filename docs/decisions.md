@@ -1,5 +1,23 @@
 # Decisions
 
+## Sound: the reference's synth, vendored into the web app
+
+[audio.md](audio.md) is the reference.
+
+- **In `apps/web/src/shared/audio`, not a package.** Only the web client plays sound, and the vendored file is one
+  JavaScript module with a typed boundary beside it (`audio.d.ts`), as the pencil renderer's vendor code is.
+- **Client only.** Sounds come from the zone events and the replicated figures the client already has; the wire and
+  the sim are unchanged. So a few are approximations: a telegraph's `slam` is scheduled for the end of its wind-up
+  and still sounds if the wind-up is cancelled, and `site:enter`, footsteps and the land's music come from the pencil
+  world on the client, not from the server.
+- **A timer, not the frame.** Music and ambience are scheduled by a 120 ms timer, so they run on the title and through
+  a zone transfer, and the frame only moves the listener and counts footfalls.
+- **Listener at the camera's focus.** Distance from the camera itself (10 units behind the hero) would quieten the
+  hero's own fight; the focus is the distance, the camera's yaw is the pan.
+- **The one Audio volume setting is replaced** by mute and five levels; a stored value becomes Master.
+- **Only `?mmo` has sound.** The arena and the `?world` demo stay silent.
+- **Left for wave 2:** class skill sounds, pets, bosses, quest steps, PK, the market, cutscenes and `play_cue` sounds.
+
 ## Capacity ramp: zone rooms per shard is a setting; late inputs were the clients', fixed
 
 The numbers are in [performance.md](performance.md#capacity-measured-2026-11-29).
@@ -118,7 +136,7 @@ Scope is what chapter 1 and the little chapter 2 content reference. The wire is 
 - **Cutscenes are content beats played by the client.** The server already sends the `CUE` event; the lines, speakers
   and camera points are `cues.json` beats, so they are translated and checked like dialogue. `CONTENT_FORMAT_VERSION`
   18. Nothing pauses (the zone is shared), a missed cue is not replayed, and sound and music cues are still silent
-  (there is no audio).
+  (there was no audio then; see "Sound" above).
 - **The camera keeps to the hero past 30 units,** where the world around the point may not be built.
 - **Companions are NPCs, not pets.** Tamer companions carry an owner state section, a roster and a HUD that a story
   companion has no use for. They take no damage: a companion that can die would need a rule for what its death does
