@@ -127,6 +127,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               realm: activeCharacter.realm,
             }
           : null,
+      view: () => view,
       menu: menuOpen,
       map: mapOpen,
       settings: settingsOpen,

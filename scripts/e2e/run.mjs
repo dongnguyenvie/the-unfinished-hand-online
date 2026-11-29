@@ -65,11 +65,11 @@ async function runFlow(name, stack, browser, debug) {
     sleep,
     players,
     /** An account through the real OTP flow, a character, a page in the zone, and (not `fresh`) a preset. */
-    async newPlayer({ name: nick, cls = 'warden', preset = 'fresh', locale = 'en', look } = {}) {
+    async newPlayer({ name: nick, cls = 'warden', preset = 'fresh', locale = 'en', look, screen } = {}) {
       const email = `e2e-${suffix}-${nick.toLowerCase()}@example.test`;
       const account = await new Account(stack.apiBase, email, locale).signIn(debug);
       const character = await account.createCharacter({ name: `${nick}${suffix}`.slice(0, 16), cls, ...look });
-      const p = new Player({ browser, stack, account, character, report, name: nick, locale });
+      const p = new Player({ browser, stack, account, character, report, name: nick, locale, screen });
       await p.open();
       await p.enterGame();
       players.push(p);

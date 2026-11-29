@@ -97,6 +97,31 @@ export interface PencilViewOptions {
   lite?: boolean;
 }
 
+/** What `readProfile()` returns: means over the frames since `profile(true)`. */
+export interface RenderProfile {
+  frames: number;
+  /** Mean GPU ms per pass (0: not measured), and the mean whole frame. */
+  gpu: Record<string, number>;
+  /** CPU ms inside `render()` (fx, world textures, frame build, GL calls): mean, p50, p95. */
+  cpuMs: { mean: number; p50: number; p95: number };
+  /** Wall-clock frame step (the caller's `real`), ms: mean, p50, p95. */
+  frameMs: { mean: number; p50: number; p95: number };
+  scale: number;
+  quality: string;
+  /** Internal (world) and entity target sizes, and the canvas. */
+  size: { inner: [number, number]; ent: [number, number]; canvas: [number, number] };
+  /** Mean figures and particles drawn per frame. */
+  figures: number;
+  particles: number;
+  gpuTimer: boolean;
+  /** What adapt() reads as the frame's GPU ms (the whole-frame timer query, smoothed). */
+  adaptGpu: number;
+  /** How the passes were timed: 'fence' (the default), 'query' or 'cpu' (not timed; `gpu` is all 0). */
+  timerMode: string;
+}
+
+const PROFILE_FRAMES = 4096;
+
 /** A point on screen: x, y in 0..1 from the top left, `w` the clip depth. */
 export interface ScreenPoint {
   x: number;
@@ -130,6 +155,13 @@ export class PencilView {
   private readonly addPropLight: (p: Prop) => void;
   private tick = -1;
   private warmed = false;
+  // Profiling (`profile()`): per-frame samples in fixed rings, read at the end.
+  private profiling = false;
+  private profN = 0;
+  private profFigures = 0;
+  private profParticles = 0;
+  private readonly profCpu = new Float32Array(PROFILE_FRAMES);
+  private readonly profDt = new Float32Array(PROFILE_FRAMES);
   private night = 0;
   private px = 0;
   private pz = 0;
@@ -231,6 +263,7 @@ export class PencilView {
 
   /** Draws one frame. `real` is the wall-clock step in seconds. */
   render(scene: PencilScene, real: number): void {
+    const t0 = this.profiling ? performance.now() : 0;
     const p = scene.player;
     const r = this.renderer;
     const biome = this.biomeAt(p.x, p.z);
@@ -254,6 +287,57 @@ export class PencilView {
     if (!this.warmed) this.warmed = r.warm();
     r.adapt(real * 1000);
     r.render(this.build(scene));
+    if (this.profiling) {
+      const k = this.profN++ % PROFILE_FRAMES;
+      this.profCpu[k] = performance.now() - t0;
+      this.profDt[k] = real * 1000;
+      for (const b of this.batches.values()) this.profFigures += b.count;
+      this.profParticles += this.fx.count;
+    }
+  }
+
+  /**
+   * Starts (or stops) measuring the CPU time of `render()` and, unless `mode` is 'cpu', the GPU time per pass
+   * (`pass-timer.js`: 'fence' is right everywhere but stalls the GPU; 'query' is wrong on ANGLE Metal). A debug and
+   * test tool.
+   */
+  profile(on: boolean, mode: 'query' | 'fence' | 'cpu' = 'fence'): boolean {
+    this.profiling = on;
+    this.profN = 0;
+    this.profFigures = 0;
+    this.profParticles = 0;
+    this.renderer.passTimer.enable(on && mode !== 'cpu', mode);
+    return on;
+  }
+
+  /** What was measured since `profile(true)`. Allocates (call it once at the end, not per frame). */
+  readProfile(): RenderProfile {
+    const n = Math.min(this.profN, PROFILE_FRAMES);
+    const stats = (a: Float32Array) => {
+      const v = Array.from(a.subarray(0, n)).sort((x, y) => x - y);
+      const q = (f: number) => v[Math.min(v.length - 1, Math.floor(f * v.length))] ?? 0;
+      return { mean: v.reduce((x, y) => x + y, 0) / Math.max(1, v.length), p50: q(0.5), p95: q(0.95) };
+    };
+    const r = this.renderer;
+    const t = r.targets;
+    return {
+      frames: this.profN,
+      gpu: r.passTimer.read(),
+      cpuMs: stats(this.profCpu),
+      frameMs: stats(this.profDt),
+      scale: r.scale,
+      quality: r.quality,
+      size: {
+        inner: [t.scene.width, t.scene.height],
+        ent: [t.ent.width, t.ent.height],
+        canvas: [r.size.width, r.size.height],
+      },
+      figures: this.profFigures / Math.max(1, this.profN),
+      particles: this.profParticles / Math.max(1, this.profN),
+      gpuTimer: r.passTimer.available,
+      adaptGpu: r.perf.gpu,
+      timerMode: r.passTimer.on ? r.passTimer.mode : 'cpu',
+    };
   }
 
   /** Projects a world point; false when it is behind the camera. Allocates nothing. */

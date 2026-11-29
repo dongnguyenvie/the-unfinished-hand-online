@@ -12,6 +12,7 @@ import { EntityPass, ARCHETYPES } from './passes/entities.js';
 import { FxPass } from './passes/fx.js';
 import { PostChain } from './passes/post.js';
 import { Minimap } from './passes/minimap.js';
+import { PassTimer } from '../../pass-timer.js';
 import './archetypes/humanoid.js';
 import './archetypes/critters.js';
 import './archetypes/missiles.js';
@@ -43,6 +44,9 @@ export class Renderer {
     this.scale = opts.lite ? RENDER.SCALE_LITE : RENDER.SCALE_START;
     this.perf = { ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, hold: 0 };
     this.gpuTimer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    // brushwild-online: per-pass GPU time (pass-timer.js) and a pinned scale, for the debug kit and docs/performance.md.
+    this.passTimer = new PassTimer(gl);
+    this.pinned = 0;
     this.query = null;
     this.timing = false;
     this.size = { cssW: 1, cssH: 1, dpr: 1, width: 1, height: 1 };
@@ -68,9 +72,22 @@ export class Renderer {
     this.targets.ent.resize(Math.round(cssW * edpr), Math.round(cssH * edpr));
   }
 
+  /**
+   * brushwild-online: holds the internal scale at `scale` (adapt() then leaves it); 0 lets adapt() run again.
+   * `quality` ('high' or 'low') sets the world pass's step counts too.
+   */
+  pinScale(scale, quality) {
+    this.pinned = scale > 0 ? clamp(scale, 0.2, 2) : 0;
+    if (quality === 'high' || quality === 'low') this.quality = quality;
+    if (this.pinned) {
+      this.scale = this.pinned;
+      this.resize(this.size.cssW, this.size.cssH, this.size.dpr);
+    }
+  }
+
   adapt(dtMs) {
     const p = this.perf;
-    if (dtMs > 100) return;
+    if (dtMs > 100 || this.pinned) return;
     p.ema += (dtMs - p.ema) * 0.08;
     p.timer += dtMs;
     if (p.timer < 700) return;
@@ -187,14 +204,26 @@ export class Renderer {
     this.pencil[3] = s.dpr;
     this.paperAnchor[0] = Math.floor(frame.focus[0] / 64) * 64;
     this.paperAnchor[2] = Math.floor(frame.focus[2] / 64) * 64;
-    this.beginTiming();
+    const pt = this.passTimer;
+    if (pt.on) pt.collect();
+    else this.beginTiming();
     gl.bindVertexArray(this.vao);
+    pt.begin(0);
     this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality);
+    pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn);
+    pt.end(); pt.begin(2);
     this.entityPass.render(t.ent, frame, frame.batches, this.frameFn);
+    pt.end(); pt.begin(3);
     this.fxPass.render(t.ent, frame, frame.fx.data, frame.fx.count, t.scene.textures[1]);
+    pt.end();
     gl.bindVertexArray(this.vao);
+    pt.begin(4);
     this.post.runFinal(t, frame, s.width, s.height, this.minimap, this.frameFn);
-    this.endTiming();
+    pt.end();
+    if (pt.on) {
+      pt.frameEnd();
+      if (pt.lastFrame && pt.mode === 'query') this.perf.gpu += (pt.lastFrame - this.perf.gpu) * (this.perf.gpu ? 0.15 : 1);
+    } else this.endTiming();
   }
 }
