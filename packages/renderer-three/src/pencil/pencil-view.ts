@@ -8,6 +8,7 @@ import { ARCHETYPES, INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
+import './story-props.js';
 import { World } from './vendor/world/world.js';
 import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
@@ -223,6 +224,11 @@ export class PencilView {
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
+  }
+
+  /** The ground (or water) height at a point, for something placed once. May build a chunk: not per frame. */
+  surfaceAt(x: number, z: number): number {
+    return this.world.surface(x, z) as number;
   }
 
   /** Builds the world textures around a point at once (a load screen, not a frame). */
@@ -453,8 +459,11 @@ export class PencilView {
     f.timeTwos = tick / 12;
     let casters = 0;
     const N = WORLD.CHUNK;
-    for (let i = 0; i < ents.length; i++) {
-      const e = ents[i] as PencilEntity;
+    const props = scene.props;
+    const total = ents.length + (props?.length ?? 0);
+    for (let i = 0; i < total; i++) {
+      const prop = i >= ents.length;
+      const e = (prop ? (props as readonly PencilEntity[])[i - ents.length] : ents[i]) as PencilEntity;
       const ex = e.x - p.x;
       const ez = e.z - p.z;
       const dist = Math.sqrt(ex * ex + ez * ez);
@@ -470,7 +479,7 @@ export class PencilView {
         pose[2] = e.action;
         pose[3] = e.actionT;
       }
-      if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
+      if (!prop && e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
         // Insertion into the distance-sorted list.
         let j = casters++;
         while (j > 0 && (this.casterDist[j - 1] as number) > dist) {

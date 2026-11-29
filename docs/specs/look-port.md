@@ -65,6 +65,10 @@ Added since the port (not in the reference): worn and dropped items (`pencil/gea
 `archetypes/humanoid.js` (a geared figure puts away its kit) and `passes/entities.js` (one line calls the gear pass).
 The gear pass repeats the shading of `entities.js`, so a change to one belongs in both.
 
+The story objects of chapter 1 (`pencil/story-props.js`) are entity-pass figures too, in two archetypes (standing and
+flat), drawn from `PencilScene.props`: no shadow blob, never picked, no collision. One marked edit to
+`passes/entities.js`: an archetype's `outline` thins its ink lines (1, the reference, for every other figure).
+
 Render cost changes (marked `brushwild-online:`, [decisions.md](../decisions.md) "Pencil renderer: the output pixel
 ratio is the main quality knob"): the Graphics setting (`PencilView.setGraphics`: Auto, High, Medium, Low) sets the
 render scale, the canvas pixel ratio, the world shader's step counts and the share of thin fx particles; Auto runs the

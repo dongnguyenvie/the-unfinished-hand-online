@@ -95,7 +95,7 @@ All calls are cheap and safe to repeat; none runs per frame.
 | Call                            | Returns / does                                                                                                     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `probe()`                       | the old `__mmo.zone.probe()`: `x, z, tick, ownId, mobs` (monsters and players: slot, gen, kind, name, x, z), `npcs` (slot, key, role, def, name, x, z), `target`, `dead`, net state |
-| `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe`, `quests` (slots, done, open, talk, marks, prompt, hint, offers, bounties, cutscene) |
+| `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe`, `quests` (slots, done, open, talk, marks, prompt, hint, offers, bounties, cutscene, props: the story objects standing) |
 | `moveTo(x, z)`                  | walks the hero (the same steering as a canvas click); poll `probe()` for the arrival                              |
 | `target(slot or name or key or 'nearest')` | targets an entity in view; returns it or null                                                         |
 | `cast(index or title)`          | uses a hotbar slot                                                                                                 |
@@ -157,6 +157,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `bounty-board` | the offers at Bram, one taken, hunted and paid, the board posting again, and the board in Vietnamese |
 | `allies`     | Linnet and Dunstan in the cellar: they follow, kill blots while the hero casts nothing, fight the boss and leave |
 | `cutscenes`  | the opening beats by Space, Next and Escape; the hero stands; a beat passing by itself with the camera on its place; Skip in Vietnamese |
+| `story-props` | every chapter 1 story object where its quest is, the memory’s chalk town, the word scraps, the mend played through the UI and kept over a reload, the state after Act I, no shader error |
 | `loadouts`   | two loadouts saved and switched (bar and gear), kept across a reload; no meditation on a default server |
 | `meditation` | with `MMO_AFK_XP=true`: an alt sits, the day counts, walking gets them up, the highest hero is refused |
 | `market`     | A lists an item at the market clerk, B buys it, both get mail, both claim                                  |
