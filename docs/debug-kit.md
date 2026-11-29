@@ -105,11 +105,12 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `screenshot()`                  | a PNG data URL of the canvas (the runner takes full-page JPEGs itself)                                              |
 | `send(action)`, `stores()`      | a raw zone action; the page's own `economy`, `social` and `endgame` stores, for flows                              |
 | `overlay(on?)`                  | the debug overlay, also toggled by **F9**: fps, tick, zone key, own id and position, target, entity ids            |
-| `gfx(ms?, mode?)`               | measures the renderer for `ms` (4000): GPU ms per pass (`world`, `ink`, `entities`, `gear`, `fx`, `final`), CPU ms, frame ms, scale, output pixel ratio, Graphics setting, figures and particles drawn. `mode` `'fence'` (default, a one-pixel read per pass; stalls the frame), `'query'` (timer queries, wrong on ANGLE Metal), `'cpu'` (no pass timed) |
+| `gfx(ms?, mode?)`               | measures the renderer for `ms` (4000): GPU ms per pass (`world`, `ink`, `entities`, `gear`, `fx`, `final`), CPU ms, frame ms, scale, output pixel ratio, Graphics setting, figures and particles drawn, and `sprites` (figures a frame marched into the sprite cache, composited from it, drawn live, and the marched share of the entity target). `mode` `'fence'` (default, a one-pixel read per pass; stalls the frame), `'query'` (timer queries, wrong on ANGLE Metal), `'cpu'` (no pass timed) |
 | `pinScale(scale, quality?, dpr?)` | holds the render scale, and the world shader (`high`, `medium`, `low`) and output pixel ratio when given; `0` lets adapt() run again (or restores the Graphics preset) |
 | `graphics(mode)`                | switches the Graphics setting (`auto`, `high`, `medium`, `low`) without saving it                                  |
 | `crowd(n, geared?)`             | `n` client-only figures (avatars of every class and tamer pets) walking round the hero, `geared` in the hero's worn gear; `0` removes them |
 | `minimap(on)`                   | hides or shows the minimap, to measure it                                                                          |
+| `sprites(on)`                   | turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and the cost      |
 
 ## The runner: `pnpm e2e <flow>`
 

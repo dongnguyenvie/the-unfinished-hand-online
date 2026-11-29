@@ -58,6 +58,18 @@ export class Renderer {
     this.leafPal = new Float32Array(LEAF_PALETTE.flat());
     this.pencil = new Float32Array(4);
     this.paperAnchor = new Float32Array(3);
+    // brushwild-online: the uniforms of applyFrame, packed once a frame (packFrame) into one array and set through views
+    // of it made here. A number passed to Program.set is boxed by V8, and a plain array of numbers given to uniform*fv
+    // is read element by element (a heap number each), for every program each frame.
+    const U = (this.packed = new Float32Array(64));
+    let at = 0;
+    const view = (n) => U.subarray(at, (at += n));
+    this.u = {
+      time: view(1), night: view(1), gold: view(1), cloud: view(1), paperMix: view(1),
+      camPos: view(3), camRight: view(3), camUp: view(3), camFwd: view(3), tan: view(2), focus: view(3), reveal: view(4),
+      keyDir: view(3), sunDir: view(3), moonDir: view(3), wind: view(2), rockCol: view(3),
+      paperRight: view(3), paperUp: view(3), paperFwd: view(3), paperRightB: view(3), paperUpB: view(3), paperFwdB: view(3),
+    };
     this.paper = { a: null, b: null, mix: 0, fade: 0, still: 0, last: null };
     this.scale = RENDER.SCALE_START;
     this.perf = { ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, hold: 0, up: 0 };
@@ -229,17 +241,27 @@ export class Renderer {
   }
 
   applyFrame(p) {
-    const f = this.frame, c = f.camera, e = f.env;
-    p.set('uCamPos', c.pos).set('uCamRight', c.right).set('uCamUp', c.up).set('uCamFwd', c.fwd).set('uTanFov', c.tan);
-    p.set('uFocus', f.focus).set('uTime', f.time).set('uReveal', f.reveal);
-    p.set('uSunDir', e.keyDir).set('uSunDisk', e.sunDir).set('uMoonDisk', e.moonDir);
-    p.set('uNight', e.night).set('uGold', e.gold).set('uCloud', e.cloud).set('uWind', e.wind);
-    p.set('uRockCol', e.rockCol).set('uLeafPal', this.leafPal);
+    const f = this.frame, u = this.u;
+    p.set('uCamPos', u.camPos).set('uCamRight', u.camRight).set('uCamUp', u.camUp).set('uCamFwd', u.camFwd).set('uTanFov', u.tan);
+    p.set('uFocus', u.focus).set('uTime', u.time).set('uReveal', u.reveal);
+    p.set('uSunDir', u.keyDir).set('uSunDisk', u.sunDir).set('uMoonDisk', u.moonDir);
+    p.set('uNight', u.night).set('uGold', u.gold).set('uCloud', u.cloud).set('uWind', u.wind);
+    p.set('uRockCol', u.rockCol).set('uLeafPal', this.leafPal);
     p.set('uLightPos', f.lightPos).set('uLightCol', f.lightCol).set('uLightCount', f.lightCount);
     p.set('uPencil', this.pencil).set('uPaperAnchor', this.paperAnchor);
-    const pa = this.paper.a, pb = this.paper.b || this.paper.a;
-    p.set('uPaperRight', pa.right).set('uPaperUp', pa.up).set('uPaperFwd', pa.fwd);
-    p.set('uPaperRightB', pb.right).set('uPaperUpB', pb.up).set('uPaperFwdB', pb.fwd).set('uPaperMix', this.paper.mix);
+    p.set('uPaperRight', u.paperRight).set('uPaperUp', u.paperUp).set('uPaperFwd', u.paperFwd);
+    p.set('uPaperRightB', u.paperRightB).set('uPaperUpB', u.paperUpB).set('uPaperFwdB', u.paperFwdB).set('uPaperMix', u.paperMix);
+  }
+
+  /** brushwild-online: the frame's uniform values into `packed` (see the constructor), once a frame. */
+  packFrame(f) {
+    const u = this.u, c = f.camera, e = f.env, pa = this.paper.a, pb = this.paper.b || this.paper.a;
+    u.time[0] = f.time; u.night[0] = e.night; u.gold[0] = e.gold; u.cloud[0] = e.cloud; u.paperMix[0] = this.paper.mix;
+    u.camPos.set(c.pos); u.camRight.set(c.right); u.camUp.set(c.up); u.camFwd.set(c.fwd); u.tan.set(c.tan);
+    u.focus.set(f.focus); u.reveal.set(f.reveal);
+    u.keyDir.set(e.keyDir); u.sunDir.set(e.sunDir); u.moonDir.set(e.moonDir); u.wind.set(e.wind); u.rockCol.set(e.rockCol);
+    u.paperRight.set(pa.right); u.paperUp.set(pa.up); u.paperFwd.set(pa.fwd);
+    u.paperRightB.set(pb.right); u.paperUpB.set(pb.up); u.paperFwdB.set(pb.fwd);
   }
 
   holdPaper(cam, dt) {
@@ -291,6 +313,7 @@ export class Renderer {
     this.pencil[3] = s.dpr;
     this.paperAnchor[0] = Math.floor(frame.focus[0] / 64) * 64;
     this.paperAnchor[2] = Math.floor(frame.focus[2] / 64) * 64;
+    this.packFrame(frame);
     const pt = this.passTimer;
     if (pt.on) pt.collect();
     else this.beginTiming();

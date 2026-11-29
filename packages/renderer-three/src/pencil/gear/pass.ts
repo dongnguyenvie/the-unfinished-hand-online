@@ -248,10 +248,11 @@ interface Look {
   elements: WebGLBuffer;
   indices: number;
   hold: Hold;
-  tint: [number, number, number];
-  centre: [number, number, number];
-  tip: [number, number];
-  pair: number;
+  /** Uniform values, in typed arrays (a JS array is converted and a number boxed on each set). */
+  tint: Float32Array;
+  centre: Float32Array;
+  tip: Float32Array;
+  pair: Float32Array;
   worn: Batch | null;
   alone: Batch | null;
 }
@@ -270,6 +271,8 @@ export class GearPass {
   /** The batches with instances this frame. */
   private readonly active: Batch[] = [];
   private activeCount = 0;
+  private readonly far = new Float32Array(1);
+  private readonly pixel = new Float32Array(1);
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
@@ -304,10 +307,10 @@ export class GearPass {
       elements,
       indices: mesh.indices.length,
       hold: art.hold,
-      tint: [art.tint[0] / 255, art.tint[1] / 255, art.tint[2] / 255],
-      centre: [(x0 + x1) / 2, (y0 + y1) / 2, Math.hypot((x1 - x0) / 2, (y1 - y0) / 2, depth)],
-      tip: [art.tip?.[0] ?? 0, art.tip?.[1] ?? 0],
-      pair: art.pair,
+      tint: new Float32Array([art.tint[0] / 255, art.tint[1] / 255, art.tint[2] / 255]),
+      centre: new Float32Array([(x0 + x1) / 2, (y0 + y1) / 2, Math.hypot((x1 - x0) / 2, (y1 - y0) / 2, depth)]),
+      tip: new Float32Array([art.tip?.[0] ?? 0, art.tip?.[1] ?? 0]),
+      pair: new Float32Array([art.pair]),
       worn: null,
       alone: null,
     });
@@ -369,8 +372,10 @@ export class GearPass {
     if (!this.activeCount) return;
     const p = this.use();
     applyFrame(p);
-    p.set('uViewProj', frame.camera.viewProj).set('uFar', frame.far);
-    p.set('uPixel', (2 * (frame.camera.tan[1] as number)) / targetHeight);
+    // Scalars through preallocated arrays: a number passed to Program.set is boxed by V8.
+    this.far[0] = frame.far;
+    this.pixel[0] = (2 * (frame.camera.tan[1] as number)) / targetHeight;
+    p.set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     // Depth first, so that the pencil shading below runs once for each pixel, not once for each layer of parts.
