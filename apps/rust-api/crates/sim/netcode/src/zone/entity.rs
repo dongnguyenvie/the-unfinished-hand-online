@@ -360,6 +360,9 @@ pub struct ZoneFrame {
     prev_live: Vec<bool>,
     avatar_gen: Vec<u8>,
     avatar_used: Vec<bool>,
+    npc_gen: Vec<u8>,
+    /// Who held each NPC slot last: content id, role, site and owner.
+    npc_who: Vec<[u16; 4]>,
     drops: IdMap,
     hazards: IdMap,
     /// Per avatar slot: the target's wire id or `NONE`.
@@ -402,6 +405,8 @@ impl ZoneFrame {
             prev_live: vec![false; n],
             avatar_gen: vec![0; a],
             avatar_used: vec![false; a],
+            npc_gen: vec![0; usize::from(NPC_IDS)],
+            npc_who: vec![[NONE; 4]; usize::from(NPC_IDS)],
             drops: IdMap::new(DROP_IDS),
             hazards: IdMap::new(HAZARD_IDS),
             target: vec![NONE; a],
@@ -715,13 +720,20 @@ impl ZoneFrame {
         }
 
         // NPCs.
+        // A quest NPC may take a freed slot between two frames: its generation moves on, so
+        // clients get a full record and a new `EntityInfo` instead of keeping the old name.
         for (i, n) in w.npcs().list.iter().enumerate().take(NPC_IDS as usize) {
-            if n.npc.is_none() {
+            let Some(def) = n.npc else {
                 continue;
+            };
+            let who = [def.0, u16::from(n.role), n.site, n.owner];
+            if self.npc_who[i] != who {
+                self.npc_who[i] = who;
+                self.npc_gen[i] = self.npc_gen[i].wrapping_add(1);
             }
             let e = ZEntity {
                 id: NPC_BASE + i as u16,
-                generation: 0,
+                generation: self.npc_gen[i],
                 kind: ZKind::Npc as u8,
                 x: q.pos(n.x, 0),
                 y: q.pos(n.z, 1),

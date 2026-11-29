@@ -99,6 +99,7 @@ export const ZONE_STATS_FIELDS = [
   'ownerSeq',
   'actionSeq',
   'actionCode',
+  'worldDayMs',
 ] as const;
 export type ZoneStatsField = (typeof ZONE_STATS_FIELDS)[number];
 export type ZoneStats = Record<ZoneStatsField, number>;

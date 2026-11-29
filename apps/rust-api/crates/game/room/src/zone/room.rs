@@ -6,9 +6,10 @@ use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::zone::{
-    ActionCode, ActionOp, ENTITY_INFO_MAX, GEAR_MAX, NPC_BASE, OWNER_STATE_MAX, OwnerState,
-    TerrainKey, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_VERSION, ZoneEncoder, ZoneFrame,
-    ZoneSyncConfig, ZoneTransfer, ZoneWelcome, action_command, avatar_wire, zone_input,
+    ActionCode, ActionOp, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX, Journal, NPC_BASE,
+    OWNER_STATE_MAX, OwnerState, TerrainKey, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_VERSION,
+    ZoneEncoder, ZoneFrame, ZoneSyncConfig, ZoneTransfer, ZoneWelcome, action_command, avatar_wire,
+    zone_input,
 };
 use rb_sim_netcode::{
     CHAT_MAX, Chat, ChatChannel, DeltaHeader, Inbound, KickReason, MatchId, MsgTag, NO_OWN_ID,
@@ -1787,7 +1788,31 @@ impl ZoneRoom {
             }
         }
 
-        // 4b. The open dialogue, when it moved (§12.2).
+        // 4b. The quests done and open to take: when the log moved, and once a second (levels,
+        // resets and the clock open quests without moving it).
+        if let Some(version) = world.quests(avatar).map(|l| l.version) {
+            let hz = u32::from(world.config().tick_hz.max(1));
+            if net.journal_version != Some(version) || t.wrapping_add(u32::from(avatar)) % hz == 0 {
+                let mut cur = Journal::default();
+                if cur.fill(world, avatar) {
+                    if net.journal_version.is_none() || cur != net.journal {
+                        if let Ok(m) = arena.frame(JOURNAL_MAX, |out| cur.encode(out)) {
+                            match send(session, net, t, m, rep) {
+                                Sent::Ok => {
+                                    net.journal = cur;
+                                    net.journal_version = Some(version);
+                                }
+                                other => return other,
+                            }
+                        }
+                    } else {
+                        net.journal_version = Some(version);
+                    }
+                }
+            }
+        }
+
+        // 4c. The open dialogue, when it moved (§12.2).
         if let Some(v) = world.dialogue(avatar)
             && v.seq != net.dialogue_seq
         {

@@ -6,6 +6,7 @@
 
 use rb_sim_contract::Layout;
 use rb_sim_world::zone::ZoneEventKind;
+use rb_sim_world::zone::systems::stakes;
 use rb_sim_world::zone::terrain::{DungeonTheme, ZoneTerrain};
 
 use crate::chat::{CHAT_TEXT_BYTES, ChatChannel, ChatSend};
@@ -18,6 +19,7 @@ use crate::msg::{
 };
 use crate::zone::events::{NO_WIRE, WireEvent, ZoneEventsReader};
 use crate::zone::gear::GearView;
+use crate::zone::journal::Journal;
 use crate::zone::msg::{
     Action, ActionCode, ActionOp, ActionResult, Dialogue, TerrainKey, ZoneTransfer, ZoneWelcome,
 };
@@ -114,6 +116,8 @@ pub struct ZoneStats {
     pub action_seq: u32,
     /// `ActionCode` of `action_seq`.
     pub action_code: u32,
+    /// The realm's world clock at the last welcome, in ms into its day (`stakes::DAY_SECONDS`, M15).
+    pub world_day_ms: u32,
 }
 
 pub struct ZoneClient {
@@ -134,6 +138,9 @@ pub struct ZoneClient {
     replica: ZReplica,
     owner: OwnerState,
     gear: Box<GearView>,
+    journal: Journal,
+    /// `Journal` messages applied (wraps): 0 before the first.
+    journal_seq: u32,
     predictor: OwnPredictor,
     /// The terrain of `terrain_key`.
     terrain: Option<Box<ZoneTerrain>>,
@@ -174,6 +181,8 @@ impl ZoneClient {
             replica: ZReplica::new(),
             owner: OwnerState::default(),
             gear: Box::default(),
+            journal: Journal::default(),
+            journal_seq: 0,
             predictor: OwnPredictor::new(0.05),
             terrain: None,
             terrain_key: None,
@@ -235,6 +244,11 @@ impl ZoneClient {
 
     pub fn gear_mut(&mut self) -> &mut GearView {
         &mut self.gear
+    }
+
+    /// The last `Journal` and how many came (0: none yet).
+    pub fn journal(&self) -> (&Journal, u32) {
+        (&self.journal, self.journal_seq)
     }
 
     pub fn owner(&self) -> &OwnerState {
@@ -344,6 +358,11 @@ impl ZoneClient {
                 Ok(())
             }
             MsgTag::OwnerGear => self.gear.apply(msg).map(|_| ()),
+            MsgTag::Journal => {
+                self.journal.apply(msg)?;
+                self.journal_seq = self.journal_seq.wrapping_add(1).max(1);
+                Ok(())
+            }
             MsgTag::ActionResult => {
                 let a: ActionResult = decode_control(msg)?;
                 self.stats.action_seq = u32::from(a.seq);
@@ -411,6 +430,7 @@ impl ZoneClient {
         let resync = self.state == ZoneClientState::Resyncing;
         self.welcome = w;
         self.welcome_at_us = now_us;
+        self.stats.world_day_ms = (w.unix_ms % (stakes::DAY_SECONDS * 1000)) as u32;
         self.dt_us = 1_000_000 / u32::from(w.tick_hz);
         self.replica.reset(w.origin);
         self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);

@@ -6,6 +6,8 @@ import {
   ZONE_INFO_WORDS,
   ZONE_OWNER_WORDS,
   ZONE_GEAR_WORDS,
+  ZONE_JOURNAL_WORDS,
+  ZONE_DIALOGUE_WORDS,
   GEAR_SLOTS,
   GEAR_ITEM_BYTES,
   loadSimWasm,
@@ -22,6 +24,10 @@ export interface ZoneCallbacks {
   onOwner?: (words: Uint32Array) => void;
   /** The bag, gear and progress changed: `words` (`ZONE_GEAR_WORDS`) and the item blocks, both copies. */
   onGear?: (words: Uint32Array, items: Uint8Array) => void;
+  /** The quests done and open to take changed: `ZONE_JOURNAL_WORDS`, a copy. */
+  onJournal?: (words: Uint32Array) => void;
+  /** The dialogue the server holds open changed (`node` 0xFFFFFFFF: closed). */
+  onDialogue?: (npc: number, node: number, choices: number) => void;
   onEvents?: (words: Uint32Array, count: number) => void;
   onInfo?: (id: number, words: Uint32Array) => void;
   onChat?: (line: ZoneChatLine) => void;
@@ -56,6 +62,10 @@ export class SimRunner {
   private zoneInfo!: Uint32Array;
   private zoneGear!: Uint32Array;
   private zoneGearItems!: Uint8Array;
+  private zoneJournal!: Uint32Array;
+  private zoneDialogue!: Uint32Array;
+  private journalSeq = 0;
+  private dialogueSeq = 0;
   private gearSeq = -1;
   private readonly prevOwner = new Uint32Array(ZONE_OWNER_WORDS);
   private hasOwner = false;
@@ -126,6 +136,8 @@ export class SimRunner {
       this.zoneGear = new Uint32Array(buf, z.zone_gear_words_ptr(), ZONE_GEAR_WORDS);
       this.zoneGearItems = new Uint8Array(buf, z.zone_gear_items_ptr(), GEAR_SLOTS * GEAR_ITEM_BYTES);
       this.zoneEvents = new Uint32Array(buf, z.zone_events_ptr(), 64 * ZONE_EVENT_WORDS);
+      this.zoneJournal = new Uint32Array(buf, z.zone_journal_ptr(), ZONE_JOURNAL_WORDS);
+      this.zoneDialogue = new Uint32Array(buf, z.zone_dialogue_ptr(), ZONE_DIALOGUE_WORDS);
       this.zoneInfo = new Uint32Array(buf, z.zone_info_ptr(), ZONE_INFO_WORDS);
     }
   }
@@ -208,6 +220,17 @@ export class SimRunner {
         cb.onGear(words, items);
       }
     }
+    // The journal and the dialogue before the events: a quest event then finds the state it speaks of.
+    const j = this.zoneJournal;
+    if (cb.onJournal && j[0] !== this.journalSeq) {
+      this.journalSeq = j[0] as number;
+      cb.onJournal(j.slice());
+    }
+    const d = this.zoneDialogue;
+    if (cb.onDialogue && d[0] !== this.dialogueSeq) {
+      this.dialogueSeq = d[0] as number;
+      cb.onDialogue(d[1] as number, d[2] as number, d[3] as number);
+    }
     const n = z.zone_event_count();
     if (n > 0 && cb.onEvents) {
       const words = n * ZONE_EVENT_WORDS;
@@ -248,6 +271,18 @@ export class SimRunner {
         break;
       case 'respawn':
         z.zone_respawn();
+        break;
+      case 'choose':
+        z.zone_choose(a.node, a.choice);
+        break;
+      case 'closeDialogue':
+        z.zone_close_dialogue();
+        break;
+      case 'useObject':
+        z.zone_use_object(a.object, a.element);
+        break;
+      case 'quest':
+        z.zone_quest(a.op, a.quest, a.pick);
         break;
       case 'emote':
         z.zone_emote(a.id);

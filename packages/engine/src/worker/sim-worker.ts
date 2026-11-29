@@ -93,6 +93,8 @@ async function init(msg: Extract<ToWorker, { t: 'init' }>): Promise<void> {
   const runner = await SimRunner.create(msg, (info) => scope.postMessage({ t: 'net', info }), {
     onOwner: (words) => scope.postMessage({ t: 'zone-owner', words }),
     onGear: (words, items) => scope.postMessage({ t: 'zone-gear', words, items }, [words.buffer, items.buffer]),
+    onJournal: (words) => scope.postMessage({ t: 'zone-journal', words }, [words.buffer]),
+    onDialogue: (npc, node, choices) => scope.postMessage({ t: 'zone-dialogue', npc, node, choices }),
     onEvents: (words, count) => scope.postMessage({ t: 'zone-events', words, count }),
     onInfo: (id, words) => scope.postMessage({ t: 'zone-info', id, words }),
     onChat: (line) => scope.postMessage({ t: 'zone-chat', line }),

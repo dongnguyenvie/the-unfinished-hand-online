@@ -1,0 +1,656 @@
+//! `content-story.ts`: what the quest, dialogue and skill tree panels of the web client need next
+//! to the ids (`content-ids.ts`). Rows are in id order. No prose: the client's text bundle has it,
+//! by the keys these rows name.
+
+use std::collections::BTreeMap;
+
+use rb_sim_content::ContentDb;
+use rb_sim_content::ids::{ClassId, QuestId};
+use rb_sim_content::quests::{
+    Action, Condition, Giver, ItemRef, KillTarget, Objective, ObjectiveDef, QuestDef, Repeat,
+    Reward, SpawnAt,
+};
+use rb_sim_content::tree::{ExclusiveGroup, NodeSource, class_tree};
+use rb_sim_content::world::{AreaShape, SpawnWho};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+/// The types of the tables below.
+const TYPES: &str = "\
+export interface StoryObjective {
+  kind: string;
+  /** The content table of `target`: `monster`, `material`, `skill_tag`, … ('' for none). */
+  table: string;
+  target: string;
+  /** The NPC of a talk, deliver or escort objective, else -1. */
+  npc: number;
+  /** The area the quest stood that NPC up in, else -1 (they are at home). */
+  spawn: number;
+  area: number;
+  count: number;
+  /** `ObjectKind` index of an interact objective, else -1. */
+  object: number;
+  puzzle: number;
+  map: boolean;
+}
+export interface StoryStage {
+  mode: string;
+  /** Cue ids played when the stage starts. */
+  cues: readonly number[];
+  objectives: readonly StoryObjective[];
+}
+export interface StoryReward {
+  kind: string;
+  /** xp, gold, points, a share (`xp_pct`: 0..1) or a count. */
+  n: number;
+  table: string;
+  target: string;
+  /** Rarity and slot group of a `roll`. */
+  rarity: string;
+  slot: string;
+  /** Percent chance of a `chance` reward, else 100. */
+  chance: number;
+  choose: readonly StoryReward[];
+}
+export interface StoryQuest {
+  kind: string;
+  level: number;
+  /** Chapter id or -1. */
+  chapter: number;
+  giver: string;
+  /** The giving NPC or area, else -1. */
+  giverNpc: number;
+  giverArea: number;
+  /** The level its `requires` asks for (1: none), and the world hours `[from, to)` (empty: any). */
+  levelReq: number;
+  hours: readonly number[];
+  /** The NPC it is handed in to, else -1 (done where the last stage ends). */
+  turnIn: number;
+  repeat: string;
+  /** Class id it is for, else -1. */
+  classId: number;
+  /** A dialogue or quest action offers it: the giver's conversation leads to it. */
+  offered: boolean;
+  stages: readonly StoryStage[];
+  rewards: readonly StoryReward[];
+}
+export interface StoryChoice {
+  text: string;
+  /** The quest the choice offers, else -1. */
+  offer: number;
+}
+export interface StoryNode {
+  /** The speaking NPC, -1 for the hero. */
+  speaker: number;
+  text: string;
+  choices: readonly StoryChoice[];
+}
+export interface StoryNpc {
+  area: number;
+  /** Offset `[x, z]` from the area's centre. */
+  at: readonly number[];
+  look: string;
+  dialogue: number;
+}
+export interface StoryArea {
+  zone: number;
+  /** World coordinates of the centre, and the radius; `placed` false: the generator places it. */
+  placed: boolean;
+  x: number;
+  z: number;
+  r: number;
+}
+export interface StoryPuzzle {
+  area: number;
+  /** `[ObjectKind index, dx, dz]` from the area's centre. */
+  elements: readonly (readonly [number, number, number])[];
+}
+export interface StoryTreeNode {
+  kind: 'skill' | 'enhance' | 'upgrade' | 'passive' | 'key';
+  /** The skill, passive or key passive row. */
+  id: number;
+  branch: number;
+  /** Index into CLUSTERS. */
+  cluster: number;
+  max: number;
+  /** Node index that must have a rank first, else -1. */
+  requires: number;
+  /** Nodes of one group exclude each other, -1 none. */
+  group: number;
+}
+export interface StorySkill {
+  category: string;
+  element: string;
+  icon: string;
+  params: Readonly<Record<string, number>>;
+}
+";
+
+fn name<T: Serialize>(v: &T) -> String {
+    match serde_json::to_value(v) {
+        Ok(Value::String(s)) => s,
+        _ => String::new(),
+    }
+}
+
+fn index_of<T: PartialEq>(all: &[T], v: &T) -> i64 {
+    all.iter().position(|x| x == v).map_or(-1, |i| i as i64)
+}
+
+fn item(db: &ContentDb, r: ItemRef) -> (&'static str, String) {
+    let key = |k: Option<&String>| k.cloned().unwrap_or_default();
+    match r {
+        ItemRef::Base(b) => (
+            "item_base",
+            key(db.item_bases.get(b.index()).map(|d| &d.key)),
+        ),
+        ItemRef::Material(m) => ("material", key(db.materials.get(m.index()).map(|d| &d.key))),
+        ItemRef::Unique(u) => ("unique", key(db.uniques.get(u.index()).map(|d| &d.key))),
+    }
+}
+
+/// Where each NPC the quest has spawned stands, by NPC id.
+type Stood = BTreeMap<u16, u16>;
+
+/// Notes the NPCs `actions` stand up in an area.
+fn stand(db: &ContentDb, actions: &[Action], stood: &mut Stood) {
+    for a in actions {
+        let Action::Spawn {
+            group,
+            at: SpawnAt::Area(area),
+            ..
+        } = a
+        else {
+            continue;
+        };
+        for m in db
+            .spawn_groups
+            .get(group.index())
+            .map_or(&[][..], |g| &g.members)
+        {
+            if let SpawnWho::Npc { npc } = m.who {
+                stood.insert(npc.0, area.0);
+            }
+        }
+    }
+}
+
+fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood) -> Value {
+    use Objective as O;
+    let mut table = "";
+    let mut target = String::new();
+    let mut npc = -1_i64;
+    let mut object = -1_i64;
+    let mut puzzle = -1_i64;
+    let monster = |i: usize| db.monsters.get(i).map_or(String::new(), |d| d.key.clone());
+    let kind = match &o.kind {
+        O::Kill(t) => {
+            match t {
+                KillTarget::Monster(m) => (table, target) = ("monster", monster(m.index())),
+                KillTarget::Tag(t) => {
+                    table = "tag";
+                    target = db
+                        .tags
+                        .get(t.index())
+                        .map_or(String::new(), |d| d.key.clone());
+                }
+                KillTarget::Rank(r) => (table, target) = ("rank", name(r)),
+            }
+            "kill"
+        }
+        O::KillPlayer { .. } => "kill_player",
+        O::Collect { item: r, .. } => {
+            (table, target) = item(db, *r);
+            "collect"
+        }
+        O::Deliver { item: r, npc: n } => {
+            (table, target) = item(db, *r);
+            npc = i64::from(n.0);
+            "deliver"
+        }
+        O::Talk(n) => {
+            npc = i64::from(n.0);
+            "talk"
+        }
+        O::Signal => "signal",
+        O::Reach => "reach",
+        O::Discover(k) => {
+            table = "site_kind";
+            target = db
+                .site_kinds
+                .get(k.index())
+                .map_or(String::new(), |d| d.key.clone());
+            "discover"
+        }
+        O::Interact { object: k, .. } => {
+            object = index_of(rb_sim_content::quests::ObjectKind::ALL, k);
+            "interact"
+        }
+        O::Puzzle(p) => {
+            puzzle = i64::from(p.0);
+            "puzzle"
+        }
+        O::Escort { npc: n, .. } => {
+            npc = i64::from(n.0);
+            "escort"
+        }
+        O::Defend { .. } => "defend",
+        O::Survive => "survive",
+        O::ClearDungeon { .. } => "clear_dungeon",
+        O::ClearRift { .. } => "clear_rift",
+        O::Craft { .. } => "craft",
+        O::ReachLevel { .. } => "reach_level",
+        O::UseSkill { skill, tag } => {
+            if let Some(s) = skill {
+                table = "skill";
+                target = db
+                    .skills
+                    .get(s.index())
+                    .map_or(String::new(), |d| d.key.clone());
+            } else if let Some(t) = tag {
+                (table, target) = ("skill_tag", name(t));
+            }
+            "use_skill"
+        }
+        O::Contribute { .. } => "contribute",
+        O::Reputation { .. } => "reputation",
+        O::Hold => "hold",
+        O::Carry { cargo, .. } => {
+            (table, target) = item(db, *cargo);
+            "carry"
+        }
+        O::Bounty => "bounty",
+        O::QuestsDone { .. } => "quests_done",
+    };
+    json!({
+        "kind": kind,
+        "table": table,
+        "target": target,
+        "npc": npc,
+        "spawn": u16::try_from(npc)
+            .ok()
+            .and_then(|n| stood.get(&n))
+            .map_or(-1, |a| i64::from(*a)),
+        "area": o.area.map_or(-1, |a| i64::from(a.0)),
+        "count": o.count,
+        "object": object,
+        "puzzle": puzzle,
+        "map": o.show_on_map,
+    })
+}
+
+fn reward(db: &ContentDb, r: &Reward) -> Value {
+    let row = |kind: &str, n: f64, table: &str, target: &str| {
+        json!({
+            "kind": kind, "n": n, "table": table, "target": target,
+            "rarity": "", "slot": "", "chance": 100, "choose": [],
+        })
+    };
+    match r {
+        Reward::Xp(n) => row("xp", f64::from(*n), "", ""),
+        Reward::XpPct(p) => row("xp_pct", (f64::from(*p) * 1000.0).round() / 1000.0, "", ""),
+        Reward::Gold(n) => row("gold", f64::from(*n), "", ""),
+        Reward::Item { item: i, count } => {
+            let (table, target) = item(db, *i);
+            row("item", f64::from(*count), table, &target)
+        }
+        Reward::Roll {
+            rarity,
+            slot,
+            count,
+        } => {
+            let mut v = row("roll", f64::from(*count), "", "");
+            v["rarity"] = json!(name(rarity));
+            v["slot"] = json!(slot.as_ref().map_or(String::new(), name));
+            v
+        }
+        Reward::Flag(_) => row("flag", 0.0, "", ""),
+        Reward::Title(t) => {
+            let key = db
+                .titles
+                .get(t.index())
+                .map_or(String::new(), |d| d.key.clone());
+            row("title", 0.0, "title", &key)
+        }
+        Reward::FactionRep(n) => row("faction_rep", f64::from(*n), "", ""),
+        Reward::PkPoints(n) => row("pk_points", f64::from(*n), "", ""),
+        Reward::Boon(b) => {
+            let key = db
+                .boons
+                .get(b.index())
+                .map_or(String::new(), |d| d.key.clone());
+            row("boon", 0.0, "boon", &key)
+        }
+        Reward::Choose(list) => {
+            let mut v = row("choose", 0.0, "", "");
+            v["choose"] = list.iter().map(|r| reward(db, r)).collect();
+            v
+        }
+        Reward::Chance { pct, reward: r } => {
+            let mut v = reward(db, r);
+            v["chance"] = json!(pct);
+            v
+        }
+        Reward::PerCounter { reward: r, .. } => reward(db, r),
+    }
+}
+
+fn class_of(c: &Condition) -> Option<ClassId> {
+    match c {
+        Condition::ClassIs(id) => Some(*id),
+        Condition::All(all) => all.iter().find_map(class_of),
+        _ => None,
+    }
+}
+
+fn level_of(c: &Condition) -> u8 {
+    match c {
+        Condition::LevelGe(n) => *n,
+        Condition::All(all) => all.iter().map(level_of).max().unwrap_or(1),
+        _ => 1,
+    }
+}
+
+fn hours_of(c: &Condition) -> Option<[u8; 2]> {
+    match c {
+        Condition::WorldHourIn(h) => Some(*h),
+        Condition::All(all) => all.iter().find_map(hours_of),
+        _ => None,
+    }
+}
+
+/// The quests some dialogue choice, dialogue node or stage action offers.
+fn offered(db: &ContentDb) -> Vec<bool> {
+    let mut out = vec![false; db.quests.len()];
+    let mut mark = |actions: &[Action]| {
+        for a in actions {
+            if let Action::OfferQuest(q) = a
+                && let Some(o) = out.get_mut(q.index())
+            {
+                *o = true;
+            }
+        }
+    };
+    for d in db.dialogues.rows() {
+        for n in &d.nodes {
+            mark(&n.actions);
+            for c in &n.choices {
+                mark(&c.actions);
+            }
+        }
+    }
+    for q in db.quests.rows() {
+        for s in &q.stages {
+            mark(&s.on_enter);
+            mark(&s.on_complete);
+        }
+    }
+    out
+}
+
+fn quest(db: &ContentDb, q: &QuestDef, offered: bool) -> Value {
+    let (giver, giver_npc, giver_area) = match &q.giver {
+        Giver::Npc(n) => ("npc", i64::from(n.0), -1),
+        Giver::Board(_) => ("board", -1, -1),
+        Giver::Auto(_) => ("auto", -1, -1),
+        Giver::Area(a) => ("area", -1, i64::from(a.0)),
+        Giver::Item(_) => ("item", -1, -1),
+        Giver::Event(_) => ("event", -1, -1),
+    };
+    let hours = hours_of(&q.requires).map_or(Vec::new(), |h| h.to_vec());
+    let repeat = match q.repeat {
+        Repeat::Once => "once",
+        Repeat::Daily => "daily",
+        Repeat::Weekly => "weekly",
+        Repeat::Cooldown(_) => "cooldown",
+    };
+    let mut stood = Stood::new();
+    let mut stages = Vec::with_capacity(q.stages.len());
+    for st in &q.stages {
+        stand(db, &st.on_enter, &mut stood);
+        let cues: Vec<u16> = st
+            .on_enter
+            .iter()
+            .filter_map(|a| match a {
+                Action::PlayCue(c) => Some(c.0),
+                _ => None,
+            })
+            .collect();
+        let objectives: Vec<Value> = st
+            .objectives
+            .iter()
+            .map(|o| objective(db, o, &stood))
+            .collect();
+        stages.push(json!({
+            "mode": name(&st.mode),
+            "cues": cues,
+            "objectives": objectives,
+        }));
+        stand(db, &st.on_complete, &mut stood);
+    }
+    json!({
+        "kind": name(&q.kind),
+        "level": q.level,
+        "chapter": q.chapter.map_or(-1, |c| i64::from(c.0)),
+        "giver": giver,
+        "giverNpc": giver_npc,
+        "giverArea": giver_area,
+        "levelReq": level_of(&q.requires),
+        "hours": hours,
+        "turnIn": q.turn_in.map_or(-1, |n| i64::from(n.0)),
+        "repeat": repeat,
+        "classId": class_of(&q.requires).map_or(-1, |c| i64::from(c.0)),
+        "offered": offered,
+        "stages": stages,
+        "rewards": q.rewards.iter().map(|r| reward(db, r)).collect::<Vec<_>>(),
+    })
+}
+
+fn dialogues(db: &ContentDb) -> Value {
+    let text = |i: usize| db.texts.get(i).cloned().unwrap_or_default();
+    db.dialogues
+        .rows()
+        .iter()
+        .map(|d| {
+            d.nodes
+                .iter()
+                .map(|n| {
+                    let speaker = match n.speaker {
+                        rb_sim_content::dialogue::Speaker::Npc(id) => i64::from(id.0),
+                        rb_sim_content::dialogue::Speaker::Player => -1,
+                    };
+                    let choices: Vec<Value> = n
+                        .choices
+                        .iter()
+                        .map(|c| {
+                            let offer = c.actions.iter().find_map(|a| match a {
+                                Action::OfferQuest(QuestId(q)) => Some(i64::from(*q)),
+                                _ => None,
+                            });
+                            json!({ "text": text(c.text.index()), "offer": offer.unwrap_or(-1) })
+                        })
+                        .collect();
+                    json!({ "speaker": speaker, "text": text(n.text.index()), "choices": choices })
+                })
+                .collect::<Value>()
+        })
+        .collect()
+}
+
+fn areas(db: &ContentDb) -> Value {
+    db.areas
+        .rows()
+        .iter()
+        .map(|a| {
+            let (placed, x, z, r) = match a.shape {
+                AreaShape::Circle { x, z, r } => (true, x, z, r),
+                AreaShape::Rect { x0, z0, x1, z1 } => (
+                    true,
+                    (x0 + x1) * 0.5,
+                    (z0 + z1) * 0.5,
+                    (x1 - x0).abs().max((z1 - z0).abs()) * 0.5,
+                ),
+                _ => (false, 0.0, 0.0, 0.0),
+            };
+            json!({ "zone": a.zone.0, "placed": placed, "x": x, "z": z, "r": r })
+        })
+        .collect()
+}
+
+fn trees(db: &ContentDb) -> Value {
+    (0..db.classes.len())
+        .map(|class| {
+            let mut groups: Vec<ExclusiveGroup> = Vec::new();
+            let mut nodes: Vec<Value> = Vec::new();
+            class_tree(db, ClassId(class as u16), |row| {
+                let (kind, id, branch) = match row.source {
+                    NodeSource::Skill(s) => ("skill", s.0, 0),
+                    NodeSource::Enhance(s) => ("enhance", s.0, 0),
+                    NodeSource::Upgrade { skill, branch } => ("upgrade", skill.0, branch),
+                    NodeSource::Passive(p) => ("passive", p.0, 0),
+                    NodeSource::Key(k) => ("key", k.0, 0),
+                };
+                let group = row.exclusive.map_or(-1, |g| {
+                    let at = groups.iter().position(|x| *x == g).unwrap_or_else(|| {
+                        groups.push(g);
+                        groups.len() - 1
+                    });
+                    at as i64
+                });
+                nodes.push(json!({
+                    "kind": kind,
+                    "id": id,
+                    "branch": branch,
+                    "cluster": db.clusters.iter().position(|c| c.id == row.cluster).unwrap_or(0),
+                    "max": row.max,
+                    "requires": row.requires.map_or(-1, i64::from),
+                    "group": group,
+                }));
+                true
+            });
+            Value::Array(nodes)
+        })
+        .collect()
+}
+
+fn skills(db: &ContentDb) -> Value {
+    db.skills
+        .rows()
+        .iter()
+        .map(|s| {
+            let params: serde_json::Map<String, Value> = s
+                .params
+                .iter()
+                .filter_map(|(id, v)| {
+                    let key = db.params.get(id.index())?.key.clone();
+                    Some((key, json!((f64::from(v) * 1000.0).round() / 1000.0)))
+                })
+                .collect();
+            json!({
+                "category": name(&s.category),
+                "element": name(&s.element),
+                "icon": s.icon,
+                "params": params,
+            })
+        })
+        .collect()
+}
+
+pub fn emit(db: &ContentDb) -> String {
+    let offered = offered(db);
+    let quests: Value = db
+        .quests
+        .rows()
+        .iter()
+        .zip(offered)
+        .map(|(q, o)| quest(db, q, o))
+        .collect();
+    let npcs: Value = db
+        .npcs
+        .rows()
+        .iter()
+        .map(|n| {
+            json!({
+                "area": n.area.0,
+                "at": n.at,
+                "look": n.look,
+                "dialogue": n.dialogue.map_or(-1, |d| i64::from(d.0)),
+            })
+        })
+        .collect();
+    let zones: Value = db.zones.rows().iter().map(|z| json!(z.at)).collect();
+    let puzzles: Value = db
+        .puzzles
+        .rows()
+        .iter()
+        .map(|p| {
+            let elements: Vec<Value> = p
+                .elements
+                .iter()
+                .map(|e| {
+                    let object = index_of(rb_sim_content::quests::ObjectKind::ALL, &e.object);
+                    json!([object, e.at[0], e.at[1]])
+                })
+                .collect();
+            json!({ "area": p.area.0, "elements": elements })
+        })
+        .collect();
+    let chapters: Value = db.chapters.rows().iter().map(|c| json!(c.number)).collect();
+    let clusters: Value = db
+        .clusters
+        .iter()
+        .map(|c| json!({ "key": name(&c.id), "req": c.req }))
+        .collect();
+
+    let mut s = String::from(
+        "// GENERATED by rb_bin_content_gen from content/. Do not edit.\n// Rows are in id order \
+         (content-ids.ts): valid for its CONTENT_HASH only.\n\n",
+    );
+    s.push_str(TYPES);
+    let mut table = |name: &str, ty: &str, v: &Value| {
+        s.push_str(&format!("\nexport const {name}: {ty} = {v};\n"));
+    };
+    table("QUESTS", "readonly StoryQuest[]", &quests);
+    table(
+        "DIALOGUES",
+        "readonly (readonly StoryNode[])[]",
+        &dialogues(db),
+    );
+    table("NPCS", "readonly StoryNpc[]", &npcs);
+    table("AREAS", "readonly StoryArea[]", &areas(db));
+    table(
+        "ZONE_CELLS",
+        "readonly (readonly number[] | null)[]",
+        &zones,
+    );
+    table("PUZZLES", "readonly StoryPuzzle[]", &puzzles);
+    table("CHAPTER_NUMBERS", "readonly number[]", &chapters);
+    table(
+        "CLUSTERS",
+        "readonly { key: string; req: number }[]",
+        &clusters,
+    );
+    table(
+        "SKILL_TREES",
+        "readonly (readonly StoryTreeNode[])[]",
+        &trees(db),
+    );
+    table("SKILLS", "readonly StorySkill[]", &skills(db));
+    let icons: Value = db.passives.rows().iter().map(|p| json!(p.icon)).collect();
+    table("PASSIVE_ICONS", "readonly string[]", &icons);
+    let icons: Value = db
+        .key_passives
+        .rows()
+        .iter()
+        .map(|p| json!(p.icon))
+        .collect();
+    table("KEY_PASSIVE_ICONS", "readonly string[]", &icons);
+    let primary: Value = db
+        .classes
+        .rows()
+        .iter()
+        .map(|c| json!(index_of(rb_sim_content::common::Attr::ALL, &c.primary)))
+        .collect();
+    table("CLASS_PRIMARY", "readonly number[]", &primary);
+    s
+}

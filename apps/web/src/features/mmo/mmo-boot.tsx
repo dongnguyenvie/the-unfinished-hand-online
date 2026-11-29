@@ -12,7 +12,7 @@ import './mmo.css';
 import type { ZoneTransferInfo } from '@repo/engine';
 import { makeEntity, PENCIL_GAME, PencilView, type PencilScene } from '@repo/renderer-three/pencil';
 import { render } from 'preact';
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 
 import { chooseLang, lang, t } from '../../shared/i18n';
 import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
@@ -22,7 +22,13 @@ import { App, type HudActions } from '../world/hud';
 import { ZoneMap } from './zone-map';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
+import { CharacterSheetPanel } from './character-ui';
 import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
+import { Quests } from './quests';
+import { DialogueWindow, GuidePlate, JournalPanel, Prompt, Tracker } from './quest-ui';
+import { pointsEarned, pointsSpent } from './skill-rules';
+import { SkillsPanel } from './skills-ui';
+import { content as ids, story } from '@repo/contract';
 import { MmoAuth } from './mmo-auth';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
@@ -95,6 +101,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const dropSocial = (): void => {
     social.value?.dispose();
     social.value = null;
+    quests.value?.dispose();
+    quests.value = null;
     economy.value?.dispose();
     economy.value = null;
     endgame.value?.dispose();
@@ -104,6 +112,27 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const economy = signal<Economy | null>(null);
   /** The world tier, rifts, ladders and boss warnings. */
   const endgame = signal<Endgame | null>(null);
+  /** The quest log, dialogue and guide; it outlives zone transfers. */
+  const quests = signal<Quests | null>(null);
+
+  // The menu bar shows the open sheet, and what has points waiting.
+  effect(() => {
+    const eco = economy.value;
+    if (!eco) {
+      hud.menuOn.value = '';
+      hud.menuAlert.value = '';
+      return;
+    }
+    const panel = eco.panel.value;
+    hud.menuOn.value = panel === 'bag' ? 'inventory' : panel;
+    const classId = (ids.CLASS_KEYS as readonly string[]).indexOf(eco.classKey);
+    const tree = story.SKILL_TREES[classId] ?? [];
+    const left = pointsEarned(eco.level.value, eco.bonusPoints.value) - pointsSpent(tree, eco.tree.value);
+    const alerts: string[] = [];
+    if (eco.points.value > 0) alerts.push('character');
+    if (eco.tree.value.length > 0 && left > 0) alerts.push('skills');
+    hud.menuAlert.value = alerts.join(' ');
+  });
   /** The tamer's companion frames (a class without companions shows none). */
   const pets = new Pets(content);
 
@@ -211,6 +240,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       dropSocial();
       social.value = new Social(new SocialApi(api), c.id, c.name);
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
+      quests.value = new Quests(content, c.id, c.name);
       endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
     }
     if (economy.value) economy.value.worldTier.value = c.worldTier;
@@ -223,6 +253,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       social: social.value as Social,
       economy: economy.value as Economy,
       endgame: endgame.value as Endgame,
+      quests: quests.value as Quests,
       pets,
       content,
       ticket,
@@ -309,13 +340,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     leaveToTitle('signin');
   };
 
+  // The one way into each sheet from the HUD.
   const act: HudActions = {
     begin: () => {},
     useSlot: (i) => zoneHandle?.useSlot(i),
     menu: (id) => {
       if (id === 'menu') menuOpen.value = !menuOpen.value;
       else if (id === 'map') mapOpen.value = !mapOpen.value;
-      else showToast(t('mmo.menu.notReady'), t('mmo.menu.comingSoon'), 2);
+      else if (id === 'character' || id === 'skills' || id === 'journal' || id === 'inventory') {
+        quests.value?.closeTalk();
+        economy.value?.toggle(id === 'inventory' ? 'bag' : id);
+      }
     },
   };
 
@@ -323,6 +358,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const s = social.value;
     const eco = economy.value;
     const end = endgame.value;
+    const log = quests.value;
+    const panel = hud.screen.value === 'game' ? (eco?.panel.value ?? '') : '';
     return (
       <>
         <App
@@ -340,8 +377,15 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                   center: <SocialCentre s={s} />,
                   right: (
                     <>
+                      {log && <Tracker q={log} />}
                       <SocialRight s={s} />
                       {eco && <EconomyBar e={eco} />}
+                    </>
+                  ),
+                  dock: log && (
+                    <>
+                      <GuidePlate q={log} />
+                      <Prompt q={log} onUse={() => zoneHandle?.interact()} />
                     </>
                   ),
                 }
@@ -353,8 +397,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             zoneKey={zoneKey}
             hero={zoneHandle.where()}
             content={content}
+            marks={log?.marks.value ?? []}
             onClose={() => (mapOpen.value = false)}
           />
+        )}
+        {hud.screen.value === 'game' && log && eco && (
+          <div id="panels">
+            {panel === 'journal' && <JournalPanel q={log} e={eco} />}
+            {panel === 'character' && <CharacterSheetPanel e={eco} c={content} />}
+            {panel === 'skills' && <SkillsPanel e={eco} c={content} />}
+            <DialogueWindow q={log} e={eco} />
+          </div>
         )}
         {s && <SocialOverlays s={s} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}

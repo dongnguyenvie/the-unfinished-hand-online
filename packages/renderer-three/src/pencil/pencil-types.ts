@@ -85,6 +85,8 @@ export interface PencilScene {
   fade: number;
   /** No reveal hole around the hero (title screen, death). */
   paused: boolean;
+  /** Places the minimap marks in red (quest goals), as the reference marks a bounty. */
+  marks?: readonly { x: number; z: number }[];
 }
 
 export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {

@@ -166,7 +166,7 @@ impl GearSync {
                 self.p_count_n += 1;
             }
         }
-        let prog = GearProgress::of(sheet);
+        let prog = GearProgress::of(sheet, &av.build[a].derived);
         if self.fresh || prog != self.progress {
             self.p_progress = Some(prog);
         }

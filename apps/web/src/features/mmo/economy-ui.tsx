@@ -1,4 +1,4 @@
-// The progression and economy panels (mmo.md §13, §17; P29), drawn with the vendored pencil sheets (`.plate`, `.btn`,
+// The bag, vendor and market panels (mmo.md §13, §17; P29), drawn with the vendored pencil sheets (`.plate`, `.btn`,
 // `.offer`) and the `mmo-*` rules of mmo.css. They read only `Economy` signals; item words come from `content` text.
 import { content } from '@repo/contract';
 import { rarityClass, tierOf, type ItemRef } from '@repo/renderer-three/gear';
@@ -9,16 +9,7 @@ import { lang, t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
 import { itemIcon } from '../world/icons';
-import {
-  ATTR_KEYS,
-  BAG_SLOTS,
-  Economy,
-  RARITY_CLASS,
-  ROLE,
-  type GearItem,
-  type MarketTab,
-  type ShopTab,
-} from './economy';
+import { BAG_SLOTS, Economy, RARITY_CLASS, ROLE, type GearItem, type MarketTab, type ShopTab } from './economy';
 import type { ItemView, ListingView, MailView } from './economy-api';
 import { affixValue, formatValue, uniquePower, VALUE_FORMATS, type ValueFormat } from './item-values';
 
@@ -429,78 +420,6 @@ function ShopPanel({ e, c }: { e: Economy; c: ContentText }) {
   );
 }
 
-// ---- Character: attributes and mastery --------------------------------------------------------------------
-
-function CharacterPanel({ e, c }: { e: Economy; c: ContentText }) {
-  const attrs = e.attrs.value;
-  const points = e.points.value;
-  const ranks = e.ranks.value;
-  const info = content.MASTERY_NODE_INFO;
-  const boards = content.MASTERY_BOARD_KEYS;
-  return (
-    <EPanel e={e} title={t('economy.character.title')}>
-      <p class="mmo-hint">{t('economy.tier.line', { n: e.worldTier.value })}</p>
-      <h3>{t('economy.stats.title')}</h3>
-      <p class="mmo-hint" id="stat-points">
-        {t('economy.stats.points', { n: points })}
-      </p>
-      <div class="mmo-list">
-        {ATTR_KEYS.map((key, i) => (
-          <div class="offer" key={key}>
-            <strong>{text(c, `stat.${key}.name`)}</strong>
-            <small>{attrs[i] ?? 0}</small>
-            <Btn class="btn small" data-act="stat" data-attr={i} disabled={points < 1} onClick={() => e.spendStat(i)}>
-              +1
-            </Btn>
-          </div>
-        ))}
-      </div>
-      <h3>{t('economy.mastery.title', { n: e.masteryLevel.value })}</h3>
-      {boards.map((board, b) => {
-        const owner = content.MASTERY_BOARD_CLASS[b] ?? -1;
-        return owner >= 0 && owner !== e.classRow ? null : (
-          <div class="mmo-list" key={board}>
-            <strong>{text(c, `mastery_board.${board}.name`)}</strong>
-            {content.MASTERY_NODE_KEYS.flatMap((key, node) => {
-              const row = info[node];
-              if (!row || row[0] !== b) return [];
-              const rank = ranks[node] ?? 0;
-              return [
-                <div class="offer" key={key}>
-                  <strong>{text(c, `mastery_node.${key}.name`)}</strong>
-                  <small>
-                    {rank}/{row[1]}
-                    {row[2] > 0 ? ` · ${t('economy.mastery.needs', { n: row[2] })}` : ''}
-                  </small>
-                  <Btn
-                    class="btn small"
-                    data-act="mastery"
-                    data-node={node}
-                    disabled={rank >= row[1]}
-                    onClick={() => e.spendMastery(node)}
-                  >
-                    +
-                  </Btn>
-                </div>,
-              ];
-            })}
-          </div>
-        );
-      })}
-      {e.sage.value && (
-        <div class="mmo-actions">
-          <Btn class="btn small" onClick={() => e.respec('stats')}>
-            {t('economy.respec.stats')}
-          </Btn>
-          <Btn class="btn small" onClick={() => e.respec('mastery')}>
-            {t('economy.respec.mastery')}
-          </Btn>
-        </div>
-      )}
-    </EPanel>
-  );
-}
-
 // ---- Market and mail ------------------------------------------------------------------------------------------
 
 function viewName(i: ItemView, c: ContentText): string {
@@ -672,21 +591,10 @@ function MarketPanel({ e, c }: { e: Economy; c: ContentText }) {
 
 // ---- Entry points ---------------------------------------------------------------------------------------------
 
-/** The buttons under the social bar: bag, character and ladders. */
+/** The one sheet with no button on the HUD's bar: the ladders. */
 export function EconomyBar({ e }: { e: Economy }) {
   return (
-    <section id="economy-bar" class="mmo-actions" aria-label={t('economy.bar')}>
-      <Btn class="btn small" id="bag-button" aria-expanded={e.panel.value === 'bag'} onClick={() => e.toggle('bag')}>
-        {t('economy.bag.title')}
-      </Btn>
-      <Btn
-        class="btn small"
-        id="character-button"
-        aria-expanded={e.panel.value === 'character'}
-        onClick={() => e.toggle('character')}
-      >
-        {t('economy.character.title')}
-      </Btn>
+    <section id="economy-bar" class="mmo-actions" aria-label={t('endgame.ladder.title')}>
       <Btn
         class="btn small"
         id="ladder-button"
@@ -713,7 +621,6 @@ export function EconomyOverlays({ e, content: c }: { e: Economy; content: Conten
     <>
       {panel === 'bag' && <BagPanel e={e} c={c} />}
       {panel === 'shop' && <ShopPanel e={e} c={c} />}
-      {panel === 'character' && <CharacterPanel e={e} c={c} />}
       {panel === 'market' && <MarketPanel e={e} c={c} />}
     </>
   );

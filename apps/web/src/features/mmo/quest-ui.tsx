@@ -1,0 +1,475 @@
+// The quest screens: the dialogue window (portrait, lines, choices, accept and hand-in with the rewards), the HUD
+// tracker, the journal, the tutorial plate and the "press E" prompt. The tracker, plate and prompt are the
+// reference's markup (procedural-rpg src/ui/{hud,guide}.tsx, MIT, THIRD_PARTY_NOTICES.md); the sheets use the
+// vendored `.panel` styles.
+import { content, story } from '@repo/contract';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+
+import { t, type MessageKey } from '../../shared/i18n';
+import type { Economy } from './economy';
+import { Btn } from './economy-ui';
+import { Painting, Panel, Tabs } from './pencil-panel';
+import { portrait } from './portrait';
+import { SERVICE_ROLES, type ActiveQuest, type Quests, type Talk } from './quests';
+import {
+  choiceRewards,
+  fillSlots,
+  npcName,
+  objectiveLine,
+  questKey,
+  questSummary,
+  questTitle,
+  rewardLine,
+  rewardLines,
+  text,
+} from './story-text';
+
+const kindName = (kind: string): string => t(`quest.kind.${kind}` as MessageKey);
+
+/** The objectives of a stage, each with how far it is; `live` is the hero's slot of the quest. */
+function Objectives({ q, quest, live }: { q: Quests; quest: number; live: ActiveQuest | null }) {
+  const row = story.QUESTS[quest];
+  const stage = row?.stages[live?.stage ?? 0];
+  if (!row || !stage) return null;
+  if (live?.ready && row.turnIn >= 0) {
+    return (
+      <ul class="todo">
+        <li>{t('quest.handIn.to', { name: npcName(q.content, row.turnIn) })}</li>
+      </ul>
+    );
+  }
+  return (
+    <ul class="todo">
+      {stage.objectives.map((o, i) => {
+        const done = live ? ((live.done >> i) & 1) === 1 : false;
+        const have = Math.min(o.count, live?.counters[i] ?? 0);
+        return (
+          <li key={i} class={done ? 'done' : ''}>
+            {done ? '✓ ' : ''}
+            {objectiveLine(q.content, o)}
+            {o.count > 1 ? ` (${done ? o.count : have}/${o.count})` : ''}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Rewards({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: number }) {
+  const row = story.QUESTS[quest];
+  if (!row) return null;
+  const lines = rewardLines(q.content, row, xpToNext);
+  if (lines.length === 0) return null;
+  return (
+    <>
+      <div class="label">{t('quest.rewards')}</div>
+      <p class="mmo-rewards" data-testid="quest-rewards">
+        {lines.join(' · ')}
+      </p>
+    </>
+  );
+}
+
+// ---- Dialogue ----------------------------------------------------------------------------------------------------
+
+function Offer({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: number }) {
+  const active = q.active.value.find((a) => a.quest === quest);
+  return (
+    <div class="mmo-offer" data-testid="quest-offer" data-quest={questKey(quest)}>
+      <div class="label">{t('quest.new', { kind: kindName(story.QUESTS[quest]?.kind ?? 'side') })}</div>
+      <h3>{questTitle(q.content, quest)}</h3>
+      <p>{questSummary(q.content, quest)}</p>
+      <div class="label">{t('quest.todo')}</div>
+      <Objectives q={q} quest={quest} live={null} />
+      <Rewards q={q} quest={quest} xpToNext={xpToNext} />
+      <div class="pair">
+        <Btn class="btn" data-act="decline" onClick={() => q.decline()}>
+          {t('quest.decline')}
+        </Btn>
+        <Btn class="btn primary" data-act="accept" disabled={!!active} onClick={() => q.accept(quest)}>
+          {t('quest.accept')}
+        </Btn>
+      </div>
+    </div>
+  );
+}
+
+function HandIn({ q, quest, xpToNext }: { q: Quests; quest: number; xpToNext: number }) {
+  const row = story.QUESTS[quest];
+  const [pick, setPick] = useState(0);
+  if (!row) return null;
+  const choices = choiceRewards(row);
+  return (
+    <div class="mmo-offer" data-testid="quest-handin" data-quest={questKey(quest)}>
+      <div class="label">{t('quest.handIn.ready')}</div>
+      <h3>{questTitle(q.content, quest)}</h3>
+      <Rewards q={q} quest={quest} xpToNext={xpToNext} />
+      {choices.length > 0 && (
+        <>
+          <div class="label">{t('quest.handIn.choose')}</div>
+          <div class="chips" role="radiogroup">
+            {choices.map((r, i) => (
+              <Btn
+                key={i}
+                role="radio"
+                aria-checked={i === pick}
+                class={`chip ${i === pick ? 'on' : ''}`}
+                onClick={() => setPick(i)}
+              >
+                {rewardLine(q.content, r, xpToNext)}
+              </Btn>
+            ))}
+          </div>
+        </>
+      )}
+      <Btn class="btn primary" data-act="turn-in" onClick={() => q.turnIn(quest, pick)}>
+        {t('quest.handIn.button')}
+      </Btn>
+    </div>
+  );
+}
+
+function Choices({ q, talk }: { q: Quests; talk: Talk }) {
+  const node = talk.node;
+  const row = node ? story.DIALOGUES[node.dialogue]?.[node.node] : undefined;
+  if (!node || !row) return null;
+  const slots = q.slotsText();
+  let n = 0;
+  return (
+    <div class="mmo-choices">
+      {row.choices.map((c, i) => {
+        if (((node.choices >> i) & 1) === 0) return null;
+        n += 1;
+        return (
+          <Btn
+            key={`${node.dialogue}.${node.node}.${i}`}
+            class={`btn line ${c.offer >= 0 ? 'primary' : ''}`}
+            data-act="choice"
+            data-dialogue-choice={i}
+            data-choice={i}
+            data-offer={c.offer >= 0 ? questKey(c.offer) : undefined}
+            onClick={() => q.choose(i)}
+          >
+            <b>{n}</b> {c.offer >= 0 ? '! ' : ''}
+            {fillSlots(text(q.content, c.text), slots)}
+          </Btn>
+        );
+      })}
+    </div>
+  );
+}
+
+function Speaker({ talk, children }: { talk: Talk; children: ComponentChildren }) {
+  const key = content.NPC_KEYS[talk.npc] ?? '';
+  const look = story.NPCS[talk.npc]?.look ?? '';
+  return (
+    <div class="mmo-talk">
+      <Painting class="mmo-portrait" deps={`${key}|${look}`} paint={(px) => portrait(key, look, px)} />
+      <div class="mmo-words">{children}</div>
+    </div>
+  );
+}
+
+export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
+  const talk = q.talk.value;
+  if (!talk) return null;
+  const node = talk.node;
+  const row = node ? story.DIALOGUES[node.dialogue]?.[node.node] : undefined;
+  const name = talk.npc >= 0 ? npcName(q.content, talk.npc) : '';
+  const speaker = row ? (row.speaker >= 0 ? npcName(q.content, row.speaker) : q.heroName) : name;
+  const xpToNext = e.xpToNext();
+  const own = talk.npc >= 0 ? q.questsAt(talk.npc) : [];
+  const role = content.NPC_ROLE[talk.npc] ?? -1;
+  return (
+    <Panel id="dialogue" title={name} onClose={() => q.closeTalk()}>
+      <Speaker talk={talk}>
+        {row && speaker !== name && <div class="label">{speaker}</div>}
+        <p data-testid="dialogue-line" data-npc={content.NPC_KEYS[talk.npc] ?? ''}>
+          {row ? fillSlots(text(q.content, row.text), q.slotsText()) : t('quest.greeting')}
+        </p>
+      </Speaker>
+      {talk.offer >= 0 ? (
+        <Offer q={q} quest={talk.offer} xpToNext={xpToNext} />
+      ) : (
+        <>
+          <Choices q={q} talk={talk} />
+          {own.map((o) =>
+            o.ready ? (
+              <HandIn key={o.quest} q={q} quest={o.quest} xpToNext={xpToNext} />
+            ) : (
+              <Btn
+                key={o.quest}
+                class="btn line primary"
+                data-act="offer"
+                data-offer={questKey(o.quest)}
+                onClick={() => q.offer(o.quest)}
+              >
+                ! {questTitle(q.content, o.quest)}
+              </Btn>
+            ),
+          )}
+          {talk.others.length > 0 && (
+            <div class="mmo-actions" data-testid="also-here">
+              <span class="dim">{t('quest.alsoHere')}</span>
+              {talk.others.map((o) => (
+                <Btn
+                  key={o.slot}
+                  class={`btn small ${q.npcMarks[o.npc] ? 'primary' : ''}`}
+                  data-act="also"
+                  data-npc={content.NPC_KEYS[o.npc] ?? ''}
+                  onClick={() => q.talkTo(o.slot, o.npc, 0)}
+                >
+                  {npcName(q.content, o.npc)}
+                </Btn>
+              ))}
+            </div>
+          )}
+          <div class="mmo-actions">
+            {talk.slot >= 0 && SERVICE_ROLES.includes(role) && (
+              <Btn class="btn" data-act="counter" onClick={() => q.openCounter()}>
+                {t(`quest.counter.${role}` as MessageKey)}
+              </Btn>
+            )}
+            {/* A node's own lines say goodbye: one way out is enough (the × is always there). */}
+            {!row && (
+              <Btn class="btn" data-act="goodbye" onClick={() => q.closeTalk()}>
+                {t('quest.leave')}
+              </Btn>
+            )}
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ---- Tracker, tutorial plate and prompt ------------------------------------------------------------------------
+
+export function Tracker({ q }: { q: Quests }) {
+  const live = q.trackedQuest();
+  const next = q.nextStory();
+  if (!live && next < 0) return null;
+  return (
+    <section id="tracker" class="plate small" aria-label={t('quest.tracker')} data-testid="quest-tracker">
+      {next >= 0 && (
+        <div class="mmo-next" data-quest={questKey(next)}>
+          <div class="label">{t('quest.next.label')}</div>
+          <div class="tracker-text">
+            <strong>{questTitle(q.content, next)}</strong>
+          </div>
+          <div class="tracker-text">{q.nextLine(next)}</div>
+        </div>
+      )}
+      {live && (
+        <div data-quest={questKey(live.quest)}>
+          <div class="label">{kindName(story.QUESTS[live.quest]?.kind ?? 'side')}</div>
+          <div class="tracker-text">
+            <strong>{questTitle(q.content, live.quest)}</strong>
+          </div>
+          <div class="tracker-text">
+            <Objectives q={q} quest={live.quest} live={live} />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function GuidePlate({ q }: { q: Quests }) {
+  const hint = q.hint.value;
+  useEffect(() => {
+    document.body.classList.toggle('guiding', !!hint);
+    const el = hint?.points ? document.querySelector(hint.points) : null;
+    el?.setAttribute('data-hint', '1');
+    return () => {
+      el?.removeAttribute('data-hint');
+      document.body.classList.remove('guiding');
+    };
+  }, [hint?.id]);
+  if (!hint) return null;
+  return (
+    <section id="guide" class="plate" aria-label={t('quest.hint.label')} data-testid="tutorial" data-hint-id={hint.id}>
+      <div class="words">
+        <div class="label">
+          {hint.total > 1 ? t('quest.hint.step', { n: hint.index + 1, total: hint.total }) : t('quest.hint.label')}
+        </div>
+        <p role="status" aria-live="polite">
+          {t(hint.line)}
+        </p>
+      </div>
+      <Btn class="btn" data-act="hint-ok" onClick={() => q.dismissHint()}>
+        {t('quest.hint.ok')}
+      </Btn>
+    </section>
+  );
+}
+
+export function Prompt({ q, onUse }: { q: Quests; onUse(): void }) {
+  const p = q.prompt.value;
+  if (!p) return null;
+  return (
+    <section id="prompt" class="plate" aria-live="polite" data-testid="prompt">
+      <Btn class="key" data-act="interact" onClick={onUse}>
+        {p.key}
+      </Btn>
+      {p.line}
+    </section>
+  );
+}
+
+// ---- Journal ------------------------------------------------------------------------------------------------------
+
+type JournalTab = 'active' | 'story' | 'repeat' | 'done';
+
+function ActiveTab({ q, e }: { q: Quests; e: Economy }) {
+  const active = q.active.value;
+  const tracked = q.trackedQuest();
+  const [dropping, setDropping] = useState(-1);
+  if (active.length === 0) return <p class="dim">{t('quest.journal.none')}</p>;
+  return (
+    <>
+      {active.map((a) => {
+        const row = story.QUESTS[a.quest];
+        if (!row) return null;
+        return (
+          <div class="offer mmo-quest" key={a.quest} data-quest={questKey(a.quest)}>
+            <div class="label">{kindName(row.kind)}</div>
+            <strong>{questTitle(q.content, a.quest)}</strong>
+            <small>{questSummary(q.content, a.quest)}</small>
+            <Objectives q={q} quest={a.quest} live={a} />
+            <Rewards q={q} quest={a.quest} xpToNext={e.xpToNext()} />
+            <div class="mmo-actions">
+              <Btn
+                class={`btn small ${tracked?.quest === a.quest ? 'on' : ''}`}
+                aria-pressed={tracked?.quest === a.quest}
+                data-act="track"
+                onClick={() => q.track(a.quest)}
+              >
+                {t(tracked?.quest === a.quest ? 'quest.journal.tracking' : 'quest.journal.track')}
+              </Btn>
+              {row.kind !== 'main' && row.kind !== 'event' && (
+                <Btn
+                  class="btn small danger"
+                  data-act="abandon"
+                  onClick={() => {
+                    if (dropping === a.quest) q.abandon(a.quest);
+                    setDropping(dropping === a.quest ? -1 : a.quest);
+                  }}
+                >
+                  {t(dropping === a.quest ? 'quest.journal.abandonSure' : 'quest.journal.abandon')}
+                </Btn>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function StoryTab({ q }: { q: Quests }) {
+  const chapter = q.currentChapter();
+  if (chapter < 0) return <p class="dim">{t('quest.journal.none')}</p>;
+  const list = q.chapterQuests(chapter);
+  const done = q.done.value;
+  const active = new Set(q.active.value.map((a) => a.quest));
+  const finished = list.filter((id) => done.has(id));
+  const next = q.nextStory();
+  const shown = list.filter((id) => done.has(id) || active.has(id) || id === next);
+  const key = content.CHAPTER_KEYS[chapter] ?? '';
+  return (
+    <div data-testid="chapter" data-done={finished.length} data-total={list.length}>
+      <p>
+        <strong>
+          {t('quest.journal.chapter', {
+            n: story.CHAPTER_NUMBERS[chapter] ?? 0,
+            name: text(q.content, `chapter.${key}.name`),
+          })}
+        </strong>
+      </p>
+      <div class="mmo-progress" role="meter" aria-valuenow={finished.length} aria-valuemax={list.length}>
+        <i style={{ width: `${(finished.length / Math.max(1, list.length)) * 100}%` }} />
+        <span>{t('quest.journal.progress', { done: finished.length, total: list.length })}</span>
+      </div>
+      <ul class="todo">
+        {shown.map((id) => (
+          <li key={id} class={done.has(id) ? 'done' : ''} data-quest={questKey(id)}>
+            {done.has(id) ? '✓ ' : ''}
+            {questTitle(q.content, id)}
+            {id === next ? ` — ${q.nextLine(id)}` : ''}
+          </li>
+        ))}
+      </ul>
+      {list.length > shown.length && (
+        <p class="dim">{t('quest.journal.more', { count: list.length - shown.length })}</p>
+      )}
+      {finished.length === list.length && <p>{t('quest.journal.chapterDone')}</p>}
+    </div>
+  );
+}
+
+function RepeatTab({ q }: { q: Quests }) {
+  const done = q.done.value;
+  const open = q.open.value;
+  const active = new Set(q.active.value.map((a) => a.quest));
+  const rows = (repeat: 'daily' | 'weekly'): ComponentChildren => {
+    const list = story.QUESTS.flatMap((row, id) =>
+      row.repeat === repeat && row.giver === 'npc' && (active.has(id) || done.has(id) || open.has(id)) ? [id] : [],
+    );
+    return (
+      <>
+        <div class="label">{t(`quest.journal.${repeat}`)}</div>
+        {list.length === 0 && <p class="dim">{t('quest.journal.noRepeat')}</p>}
+        {list.map((id) => (
+          <div class="offer mmo-quest" key={id} data-quest={questKey(id)}>
+            <strong>{questTitle(q.content, id)}</strong>
+            <small>
+              {active.has(id)
+                ? t('quest.journal.onIt')
+                : done.has(id)
+                  ? t(`quest.journal.doneFor.${repeat}`)
+                  : t('quest.next.talk', { name: npcName(q.content, story.QUESTS[id]?.giverNpc ?? -1) })}
+            </small>
+          </div>
+        ))}
+      </>
+    );
+  };
+  return (
+    <>
+      {rows('daily')}
+      {rows('weekly')}
+    </>
+  );
+}
+
+function DoneTab({ q }: { q: Quests }) {
+  const done = [...q.done.value].filter((id) => story.QUESTS[id]);
+  if (done.length === 0) return <p class="dim">{t('quest.journal.noneDone')}</p>;
+  return (
+    <ul class="todo">
+      {done.map((id) => (
+        <li key={id} data-quest={questKey(id)}>
+          ✓ {questTitle(q.content, id)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function JournalPanel({ q, e }: { q: Quests; e: Economy }) {
+  const [tab, setTab] = useState<JournalTab>('active');
+  const tabs = (['active', 'story', 'repeat', 'done'] as const).map(
+    (id) => [id, t(`quest.journal.tab.${id}`)] as const,
+  );
+  return (
+    <Panel id="journal" side="left" wide title={t('hud.menu.journal')} onClose={() => e.close()}>
+      <Tabs tabs={tabs} value={tab} label={t('hud.menu.journal')} onChange={setTab} />
+      {tab === 'active' && <ActiveTab q={q} e={e} />}
+      {tab === 'story' && <StoryTab q={q} />}
+      {tab === 'repeat' && <RepeatTab q={q} />}
+      {tab === 'done' && <DoneTab q={q} />}
+    </Panel>
+  );
+}
