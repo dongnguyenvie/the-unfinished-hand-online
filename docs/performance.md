@@ -441,7 +441,7 @@ key is a fixed test key (`e2e/net-stack.ts`); never list it on a deployed node.
 
 ## Worn gear GPU
 
-The pencil renderer (`?mmo`) with many players in view, before item variety and after it
+The pencil renderer (`/play/`) with many players in view, before item variety and after it
 (`node apps/web/tools/gear-bench.mjs`, 2026-11-29).
 
 **Result.** The first version of worn gear (merged in #47) cost **4.5 to 5.4 times the frame** with a geared crowd and
@@ -520,7 +520,7 @@ Firefox and Safari, a large pile of dropped items, and CPU time of the instance 
 
 ## Pencil renderer frame (2026-11-29)
 
-The game's renderer (`?mmo` zones), measured on a real local stack with the debug kit: a quiet field, a crowded market
+The game's renderer (`/play/` zones), measured on a real local stack with the debug kit: a quiet field, a crowded market
 (about 40 avatars and tamer pets), the same crowd in worn gear, and a boss fight with heavy skill fx (Glossator, then
 Tamer with its companion). Before and after the render work in [decisions.md](decisions.md) ("the output pixel ratio
 is the main quality knob").

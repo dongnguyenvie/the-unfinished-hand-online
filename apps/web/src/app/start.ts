@@ -1,4 +1,4 @@
-// Picks what `/play/` boots: the MMO (docs/specs/mmo.md); `?mmo`, its old switch, is dropped from the address.
+// Picks what `/play/` boots: the MMO (docs/specs/mmo.md).
 // `?world` opens the pen-and-pencil world (docs/specs/look-port.md), `?bestiary` the monster figures. Each boot is
 // its own chunk.
 import { showFatal } from '../features/overlay/fatal-overlay';
@@ -19,12 +19,6 @@ export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | n
     // The monster and boss figures in a grid (docs/content/bosses.md), a dev and screenshot page.
     run(import('../features/world/bestiary-boot').then((m) => m.bootBestiary(canvas, hudRoot)));
     return;
-  }
-  // `?mmo` was the MMO's switch before it became the only game; its links (the site forwards `/?mmo`) drop it.
-  if (q.has('mmo')) {
-    q.delete('mmo');
-    const search = q.toString();
-    history.replaceState(history.state, '', `${location.pathname}${search ? `?${search}` : ''}${location.hash}`);
   }
   run(import('../features/mmo/mmo-boot').then((m) => m.bootMmo(canvas, hudRoot)));
 }

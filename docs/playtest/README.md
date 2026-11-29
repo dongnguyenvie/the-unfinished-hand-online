@@ -126,6 +126,6 @@ find the other player.
 
 Mailpit on 1025/8025 (already running), `bash apps/rust-api/scripts/test-stack.sh up`, then API on `PORT=7101`, game
 server with `GAME_ZONES=1 GAME_DIRECTORY=redis`, worker, `pnpm --filter web dev`, and
-`http://localhost:5173/?mmo&api=http://localhost:7101/v1&lang=en|vi`. Chrome was started with
+`http://localhost:5173/play/?api=http://localhost:7101/v1&lang=en|vi`. Chrome was started with
 `--headless=new --remote-debugging-port=9333|9334`, one profile each, and driven with Playwright `connectOverCDP`.
 Key steering (WASD at the fixed 45 degree camera) replaced click-to-move because of bug 9.
