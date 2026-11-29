@@ -403,6 +403,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         mail: Vec::new(),
         market_open: 0,
         entry: None,
+        announce_login: false,
     }
 }
 

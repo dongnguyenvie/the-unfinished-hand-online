@@ -1,5 +1,6 @@
 //! Redis driver (`CACHE_DRIVER=redis`): one string key per entry under a key prefix (config
-//! `REDIS_KEY_PREFIX`), expiry by PX, `incr` as one Lua script so the first hit's window is kept.
+//! `REDIS_KEY_PREFIX`), expiry by PX, `incr` as one Lua script so the first hit's window is kept;
+//! `push_capped` is one script too, `list_many` one pipeline of `LRANGE`.
 //!
 //! One multiplexed connection ([`ConnectionManager`], reconnects on its own) carries every call.
 //! A deadpool pool of multiplexed connections sent `UNWATCH` + `PING` on every checkout, which was
@@ -20,6 +21,21 @@ if tonumber(ARGV[1]) > 0 and redis.call('PTTL', KEYS[1]) < 0 then
   redis.call('PEXPIRE', KEYS[1], ARGV[1])
 end
 return n";
+
+/// Appends to a list, keeps its newest ARGV[2] values and sets its expiry (0 = none). A plain
+/// value at the key is replaced.
+const PUSH_CAPPED_SCRIPT: &str = "local t = redis.call('TYPE', KEYS[1]).ok
+if t ~= 'list' and t ~= 'none' then
+  redis.call('DEL', KEYS[1])
+end
+redis.call('RPUSH', KEYS[1], ARGV[1])
+redis.call('LTRIM', KEYS[1], -tonumber(ARGV[2]), -1)
+if tonumber(ARGV[3]) > 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[3])
+else
+  redis.call('PERSIST', KEYS[1])
+end
+return 0";
 
 fn backend(e: impl std::fmt::Display) -> CacheError {
     CacheError::Backend(e.to_string())
@@ -158,6 +174,30 @@ impl Cache for RedisCache {
                     backend(e)
                 }
             })
+    }
+
+    async fn push_capped(&self, key: &str, value: &[u8], keep: usize, ttl: Duration) -> Result<()> {
+        let mut c = self.conn().await?;
+        redis::Script::new(PUSH_CAPPED_SCRIPT)
+            .key(self.key(key))
+            .arg(value)
+            .arg(keep.max(1))
+            .arg(ttl_millis(ttl))
+            .invoke_async::<()>(&mut c)
+            .await
+            .map_err(backend)
+    }
+
+    async fn list_many(&self, keys: &[&str]) -> Result<Vec<Vec<Vec<u8>>>> {
+        let mut c = self.conn().await?;
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut p = redis::pipe();
+        for k in keys {
+            p.cmd("LRANGE").arg(self.key(k)).arg(0).arg(-1);
+        }
+        p.query_async(&mut c).await.map_err(backend)
     }
 
     async fn close(&self) -> Result<()> {

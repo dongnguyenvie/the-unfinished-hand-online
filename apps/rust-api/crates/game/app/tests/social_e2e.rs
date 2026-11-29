@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use rb_game_app::adapters::{PubSubSocial, TicketJoinVerifier};
+use rb_game_app::adapters::{CacheChatHistory, PubSubSocial, TicketJoinVerifier};
 use rb_game_host::{
     CharacterSource, ChatLog, ChatLogLine, HandoffStore, HostConfig, MatchSpec, Mutes, PortError,
     Presence, Providers, RoomDirectory, Runtimes, SaveSink, ServerStatus, SocialProviders,
@@ -262,6 +262,9 @@ impl Node {
                     bus: Arc::new(PubSubSocial(bus)),
                     mutes: fake(),
                     log: fake(),
+                    history: Arc::new(CacheChatHistory(Arc::new(
+                        rb_infra_cache::memory::MemoryCache::new(1000),
+                    ))),
                 }),
             }),
         };
@@ -415,6 +418,7 @@ fn character(id: &str, user: &str, name: &str, epoch: u64) -> CharacterDto {
         mail: Vec::new(),
         market_open: 0,
         entry: None,
+        announce_login: false,
     }
 }
 

@@ -2,6 +2,7 @@
 
 mod chat;
 mod guild;
+mod history;
 mod house;
 mod overview;
 mod party;
@@ -18,14 +19,16 @@ use rb_kernel_http::{GuardState, Guards};
 use uuid::Uuid;
 
 pub use self::guild::GuildDetails;
+pub use self::history::HistoryLine;
 pub use self::overview::{
     InviteSummary, PartyMemberSummary, SocialGuild, SocialInviteKind, SocialOverview, SocialParty,
 };
 pub use self::party::PartyDetails;
 pub use self::ports::{
-    Audit, CharacterDirectory, CharacterHouseRow, CharacterSummary, CupClose, GuildInviteRow,
-    GuildMemberRow, GuildRow, HouseCupRow, MuteCache, PartyInviteRow, PartyMemberRow, PartyRow,
-    ReportRow, SanctionRow, SessionRevoker, SocialBus, SocialStore, StaffAction,
+    Audit, CharacterDirectory, CharacterHouseRow, CharacterSummary, ChatHistoryReader, CupClose,
+    GuildInviteRow, GuildMemberRow, GuildRow, HouseCupRow, MuteCache, PartyInviteRow,
+    PartyMemberRow, PartyRow, ReportRow, SanctionRow, SessionRevoker, SocialBus, SocialStore,
+    StaffAction,
 };
 use crate::domain::SocialError;
 
@@ -41,6 +44,8 @@ pub struct UseCases {
     pub(crate) guards: Arc<Guards>,
     /// The audit log; without one sanctions are refused (§16.4).
     pub(crate) audit: Option<Arc<dyn Audit>>,
+    /// The kept chat lines; without them a history read answers none (§11.1).
+    pub(crate) history: Option<Arc<dyn ChatHistoryReader>>,
 }
 
 impl GuardState for UseCases {
@@ -75,12 +80,19 @@ impl UseCases {
             clock,
             guards,
             audit: None,
+            history: None,
         }
     }
 
     /// With the audit log of staff sanctions.
     pub fn with_audit(mut self, audit: Arc<dyn Audit>) -> Self {
         self.audit = Some(audit);
+        self
+    }
+
+    /// With the kept chat lines the game nodes write.
+    pub fn with_history(mut self, history: Arc<dyn ChatHistoryReader>) -> Self {
+        self.history = Some(history);
         self
     }
 }

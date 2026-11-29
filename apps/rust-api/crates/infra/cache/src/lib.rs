@@ -2,6 +2,7 @@
 //!
 //! Values are copied in and out, a zero ttl means no expiry. Drivers sit behind cargo features:
 //! `memory` (moka, default) and `redis` (one multiplexed `ConnectionManager`, one Lua script for `incr`).
+//! Capped lists ([`Cache::push_capped`]) hold short histories such as the last chat lines.
 //! [`supply`] hands out values at most once, even from a store that lost its last writes.
 
 use std::time::Duration;
@@ -56,6 +57,24 @@ pub trait Cache: Send + Sync {
     /// Adds 1 to the integer at `key` and returns the new value. A missing key starts at 0 and
     /// gets `ttl` (zero = none); an existing key keeps its expiry (a fixed window).
     async fn incr(&self, key: &str, ttl: Duration) -> Result<i64>;
+    /// Appends `value` to the list at `key`, keeps only its newest `keep` values and starts its
+    /// life again at `ttl` (zero = none), in one step (`RPUSH`, `LTRIM`, `PEXPIRE`). A plain value
+    /// at `key` is replaced by the list.
+    /// Both drivers have it; a test double without lists fails here.
+    async fn push_capped(
+        &self,
+        _key: &str,
+        _value: &[u8],
+        _keep: usize,
+        _ttl: Duration,
+    ) -> Result<()> {
+        Err(CacheError::Backend("push_capped: no lists here".into()))
+    }
+    /// The lists of [`Cache::push_capped`] at every key, oldest value first, in one round trip;
+    /// a missing key is an empty list.
+    async fn list_many(&self, _keys: &[&str]) -> Result<Vec<Vec<Vec<u8>>>> {
+        Err(CacheError::Backend("list_many: no lists here".into()))
+    }
     /// Releases the cache; later calls fail with [`CacheError::Closed`].
     async fn close(&self) -> Result<()>;
 }

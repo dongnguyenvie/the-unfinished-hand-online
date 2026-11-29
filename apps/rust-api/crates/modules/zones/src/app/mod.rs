@@ -36,6 +36,8 @@ pub struct UseCases {
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) guards: Arc<Guards>,
+    /// `MMO_LOGIN_ANNOUNCE`: a fresh login is announced in World (§11.1).
+    pub(crate) login_announce: bool,
 }
 
 impl GuardState for UseCases {
@@ -68,6 +70,14 @@ impl UseCases {
             db,
             clock,
             guards,
+            login_announce: true,
         }
+    }
+
+    /// Turns the World login line off (`MMO_LOGIN_ANNOUNCE=false`).
+    #[must_use]
+    pub fn with_login_announce(mut self, on: bool) -> Self {
+        self.login_announce = on;
+        self
     }
 }

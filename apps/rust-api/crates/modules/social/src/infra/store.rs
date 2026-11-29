@@ -1031,6 +1031,27 @@ impl SocialStore for PgStore {
         Ok(rows.into_iter().map(Into::into).collect())
     }
 
+    async fn sanctioned_users(
+        &self,
+        conn: Conn<'_>,
+        users: &[Uuid],
+        now: DateTime<Utc>,
+    ) -> Result<Vec<Uuid>, DbError> {
+        if users.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut g = conn.acquire().await?;
+        sqlx::query_scalar(
+            "SELECT DISTINCT user_id FROM social_sanctions \
+                 WHERE user_id = ANY($1) AND (until IS NULL OR until > $2)",
+        )
+        .bind(users)
+        .bind(now)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)
+    }
+
     async fn delete_sanction(
         &self,
         tx: &mut Tx<'_>,

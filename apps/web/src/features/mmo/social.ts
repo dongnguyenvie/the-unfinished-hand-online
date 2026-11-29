@@ -14,6 +14,7 @@ import {
   SocialApi,
   socialErrorLine,
   type CharacterHouse,
+  type ChatHistoryLine,
   type HouseStanding,
   type SocialInvite,
   type SocialMember,
@@ -83,6 +84,10 @@ export interface ChatEntry {
   text: string;
   /** A whisper of ours. */
   sent: boolean;
+  /** When it was said, Unix milliseconds (the server's for a kept line, ours for a live one). */
+  at: number;
+  /** A notice about `name` (a login line): shown as `text` alone. */
+  notice: boolean;
 }
 
 export interface PartyRow {
@@ -139,6 +144,18 @@ const LOG_LINES = 60;
 const POLL_MS = 30_000;
 /** The tag of the marker chat frame the host sends when an invite reached the character. */
 const INVITE_TAG = '\u0001invite';
+/** The tag of a World line saying the speaker came online; its text is the level (`LOGIN_TAG`, rb_game_ticket). */
+const LOGIN_TAG = '\u0001online';
+/** The bus channel names of kept lines (`channel_name`, rb_game_app). */
+const BUS_CHANNEL: Record<string, number> = {
+  zone: CHANNEL.zone,
+  party: CHANNEL.party,
+  raid: CHANNEL.raid,
+  guild: CHANNEL.guild,
+  world: CHANNEL.world,
+};
+/** A kept line matching a line already shown within this long (clock skew) is the same line. */
+const SAME_LINE_MS = 60_000;
 const DUEL_OFFER_MS = 30_000;
 const CHAT_BYTES = 800;
 /** How often a typing flag is refreshed while the say field keeps text: under the room's timeout (`typing.rs`). */
@@ -192,6 +209,9 @@ export class Social {
   onSay: ((name: string, text: string) => void) | null = null;
   private readonly ids = new Map<string, string>();
   private lineId = 0;
+  /** The zone whose kept lines were read last; '' before the first bind. */
+  private historyZone = '';
+  private historyRead = false;
   private timer = 0;
   private polling = false;
   private disposed = false;
@@ -275,8 +295,9 @@ export class Social {
     this.zone = null;
   }
 
-  bind(zone: ZoneLink, tickHz: number): void {
+  bind(zone: ZoneLink, tickHz: number, zoneKey = ''): void {
     this.zone = zone;
+    if (!this.historyRead || zoneKey !== this.historyZone) void this.loadHistory(zoneKey);
     this.typingOn = false;
     this.hz = tickHz;
     this.tick = 0;
@@ -298,11 +319,11 @@ export class Social {
 
   // ---- Chat -----------------------------------------------------------------------------------
 
-  private push(entry: Omit<ChatEntry, 'id' | 'tabs'>): void {
+  private push(entry: Omit<ChatEntry, 'id' | 'tabs' | 'at' | 'notice'> & { notice?: boolean }): void {
     const tabs = tabMask(entry.channel);
     const log = this.chat.value;
     const next = log.length >= LOG_LINES ? log.slice(log.length - LOG_LINES + 1) : log.slice();
-    next.push({ ...entry, id: ++this.lineId, tabs });
+    next.push({ ...entry, notice: entry.notice ?? false, at: Date.now(), id: ++this.lineId, tabs });
     const here = 1 << CHAT_TABS.indexOf(this.tab.value);
     batch(() => {
       this.chat.value = next;
@@ -327,8 +348,61 @@ export class Social {
     }
     if (line.name) this.ids.set(line.name.toLowerCase(), line.from);
     if (this.isMuted(line.name)) return;
+    if (line.guildTag === LOGIN_TAG) {
+      this.push({
+        channel: line.channel,
+        name: line.name,
+        guildTag: '',
+        text: onlineLine(line.name, line.text),
+        sent: false,
+        notice: true,
+      });
+      return;
+    }
     if (line.channel === CHANNEL.say && line.name) this.onSay?.(line.name, line.text);
     this.push({ channel: line.channel, name: line.name, guildTag: line.guildTag, text: line.text, sent: false });
+  }
+
+  /** Reads the kept public lines (World, this zone, party, guild; mmo.md §11.1) once per character and again for
+   *  each new zone, and puts the ones not shown yet into the log by time. Muted names stay hidden. */
+  private async loadHistory(zoneKey: string): Promise<void> {
+    this.historyZone = zoneKey;
+    this.historyRead = true;
+    let kept: ChatHistoryLine[];
+    try {
+      kept = await this.api.chatHistory(this.characterId, zoneKey);
+    } catch {
+      return; // History is a convenience: live chat still works.
+    }
+    if (this.disposed || kept.length === 0) return;
+    const log = this.chat.value;
+    const add: ChatEntry[] = [];
+    for (const k of kept) {
+      const channel = BUS_CHANNEL[k.channel];
+      if (channel === undefined || this.isMuted(k.from)) continue;
+      if (k.from && k.fromCharacter) this.ids.set(k.from.toLowerCase(), k.fromCharacter);
+      const login = k.guildTag === LOGIN_TAG;
+      const text = login ? onlineLine(k.from, k.text) : k.text;
+      const guildTag = login ? '' : k.guildTag;
+      const seen = (l: ChatEntry): boolean =>
+        l.channel === channel && l.name === k.from && l.text === text && Math.abs(l.at - k.unixMs) < SAME_LINE_MS;
+      if (log.some(seen) || add.some(seen)) continue;
+      add.push({
+        id: 0,
+        channel,
+        tabs: tabMask(channel),
+        name: k.from,
+        guildTag,
+        text,
+        sent: false,
+        at: k.unixMs,
+        notice: login,
+      });
+    }
+    if (add.length === 0) return;
+    const next = [...log, ...add].sort((a, b) => a.at - b.at);
+    for (const l of next) if (l.id === 0) l.id = ++this.lineId;
+    this.chat.value = next.length > LOG_LINES ? next.slice(next.length - LOG_LINES) : next;
   }
 
   openTab(tab: ChatTab): void {
@@ -696,4 +770,9 @@ export class Social {
 }
 
 /** `ZoneEventKind` codes of the PK events. */
+/** "<name> (level N) has come online". */
+function onlineLine(name: string, level: string): string {
+  return t('social.chat.online', { name, level: Number(level) || 0 });
+}
+
 export const ZEV = { pkMode: 37, refused: 38, pkKill: 39, duel: 40, vendetta: 41 } as const;

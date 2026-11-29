@@ -250,6 +250,7 @@ fn character(id: u8) -> CharacterDto {
         mail: Vec::new(),
         market_open: 0,
         entry: None,
+        announce_login: false,
     }
 }
 

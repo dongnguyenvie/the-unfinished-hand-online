@@ -91,13 +91,22 @@ function PartyFrames({ s }: { s: Social }) {
   );
 }
 
+/** `HH:MM` of a chat line, in the player's time zone. */
+function clock(at: number): string {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 function Line({ s, line }: { s: Social; line: ChatEntry }) {
   const cls = channelClass[line.channel] ?? '';
   const label = line.sent ? t('social.chat.to', { name: line.name }) : line.name;
   return (
     <p class={cls}>
+      <time class="dim" dateTime={new Date(line.at).toISOString()}>
+        {clock(line.at)}{' '}
+      </time>
       {line.guildTag && <span class="dim">[{line.guildTag}] </span>}
-      {line.name && (
+      {line.name && !line.notice && (
         <>
           <button
             type="button"

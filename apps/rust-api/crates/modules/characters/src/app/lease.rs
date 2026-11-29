@@ -146,6 +146,7 @@ impl UseCases {
             mail,
             market_open,
             entry: None,
+            announce_login: false,
         })
     }
 }

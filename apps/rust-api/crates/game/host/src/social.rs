@@ -9,6 +9,9 @@
 //! - **`ChatSend`** from a session (already rate-limited by its reader) is checked here (length,
 //!   NFC, control characters, mute, the house rate), then injected into the room (say, yell) or
 //!   published; every accepted line also goes to the `chat.log` batch ([`CHAT_LOG_EVERY`]).
+//! - **History** (issue 114): every accepted zone, party and guild line, and the World line of a
+//!   hero coming online (`CharacterDto::announce_login`), is kept by [`ChatHistory`] (the newest
+//!   50 per scope in the shared cache); a joining client reads it from the API. Off the room loop.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -19,7 +22,7 @@ use bytes::Bytes;
 use rb_game_net::{SOCIAL_DEPTH, SocialLink};
 use rb_game_room::zone::{InlineStr, LocalChat, SocialCtl};
 use rb_game_shard::ShardCtl;
-use rb_game_ticket::mmo::CharacterDto;
+use rb_game_ticket::mmo::{CharacterDto, LOGIN_TAG};
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, CHAT_TEXT_CHARS, Chat, ChatChannel,
     ChatSend, MatchId, SessionId, decode_control, encode_control,
@@ -92,6 +95,9 @@ struct Member {
     id: String,
     user_id: String,
     name: String,
+    level: u16,
+    /// Say on the World channel that the hero came online, at `Entered` (once).
+    announce: bool,
     epoch: u64,
     instance: MatchId,
     zone_key: String,
@@ -210,6 +216,7 @@ impl SocialHub {
                 if m.epoch < epoch || m.instance != instance {
                     // A newer lease here: it replaces the old one in the same room (M7).
                     m.epoch = epoch;
+                    m.announce = dto.announce_login && !m.entered;
                 }
             }
             Some(_) => return None,
@@ -220,6 +227,8 @@ impl SocialHub {
                         id: dto.character_id.clone(),
                         user_id: dto.user_id.clone(),
                         name: dto.name.clone(),
+                        level: dto.state.level,
+                        announce: dto.announce_login,
                         epoch,
                         instance,
                         zone_key: zone_key.to_owned(),
@@ -270,11 +279,15 @@ impl SocialHub {
     ) -> impl Future<Output = ()> + Send + 'static {
         let mut kick_ready = None;
         let mut out = Out::new();
+        let mut login = None;
         if providers(host).is_some() {
             let mut hub = self.hub();
             let topics = match hub.members.get_mut(&character) {
                 Some(m) if m.epoch == epoch && !m.entered => {
                     m.entered = true;
+                    if std::mem::take(&mut m.announce) {
+                        login = Some(login_line(m));
+                    }
                     Some((m.topics(), m.party.clone()))
                 }
                 _ => None,
@@ -299,6 +312,16 @@ impl SocialHub {
             }
         }
         send_all(host, out);
+        if let Some((line, user)) = login
+            && let Some(p) = providers(host)
+        {
+            let h = host.clone();
+            host.side.spawn(async move {
+                let now = (h.providers.unix_ms)();
+                publish(&h, &p, SocialTopic::World, line.clone()).await;
+                keep(&p, &SocialTopic::World, &line, &user, now).await;
+            });
+        }
         async move {
             if let Some(mut r) = kick_ready {
                 let _ = tokio::time::timeout(KICK_READY, r.wait_for(|ok| *ok)).await;
@@ -727,27 +750,27 @@ impl SocialHub {
                 return;
             }
             ChatChannel::Zone => {
-                publish(
-                    host,
-                    &p,
-                    SocialTopic::ZoneChat(m.zone_key.clone()),
-                    line.clone(),
-                )
-                .await;
+                let topic = SocialTopic::ZoneChat(m.zone_key.clone());
+                publish(host, &p, topic.clone(), line.clone()).await;
+                keep(&p, &topic, &line, &m.user_id, now).await;
                 m.zone_key.clone()
             }
             ChatChannel::Party | ChatChannel::Raid => {
                 let Some(party) = m.party.clone() else {
                     return dropped();
                 };
-                publish(host, &p, SocialTopic::Party(party.clone()), line.clone()).await;
+                let topic = SocialTopic::Party(party.clone());
+                publish(host, &p, topic.clone(), line.clone()).await;
+                keep(&p, &topic, &line, &m.user_id, now).await;
                 party
             }
             ChatChannel::Guild => {
                 let Some(guild) = m.guild.clone() else {
                     return dropped();
                 };
-                publish(host, &p, SocialTopic::Guild(guild.clone()), line.clone()).await;
+                let topic = SocialTopic::Guild(guild.clone());
+                publish(host, &p, topic.clone(), line.clone()).await;
+                keep(&p, &topic, &line, &m.user_id, now).await;
                 guild
             }
             ChatChannel::Faction => {
@@ -848,6 +871,33 @@ async fn presence_online(host: &HostState, character: &str) -> bool {
         return true;
     };
     z.presence.is_online(character).await.unwrap_or(true)
+}
+
+/// The World line of a hero coming online: the hero as the speaker, [`LOGIN_TAG`] as its tag
+/// and its level as the text (the client words it), with the account it belongs to.
+fn login_line(m: &Member) -> (BusChat, String) {
+    let line = BusChat {
+        channel: ChatChannel::World,
+        from_character: m.id.clone(),
+        from: m.name.clone(),
+        guild_tag: LOGIN_TAG.to_owned(),
+        text: m.level.to_string(),
+        to: None,
+    };
+    (line, m.user_id.clone())
+}
+
+/// Keeps a public line for players who join later; a cache outage only loses history.
+async fn keep(
+    p: &SocialProviders,
+    topic: &SocialTopic,
+    line: &BusChat,
+    from_user: &str,
+    unix_ms: u64,
+) {
+    if let Err(e) = p.history.keep(topic, line, from_user, unix_ms).await {
+        tracing::warn!(error = %e, ?topic, "chat history not kept");
+    }
 }
 
 async fn publish(host: &HostState, p: &SocialProviders, topic: SocialTopic, line: BusChat) {

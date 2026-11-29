@@ -5,8 +5,8 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::app::{
-    CharacterHouseRow, GuildDetails, HouseCupRow, PartyDetails, ReportRow, SanctionRow,
-    SocialInviteKind, SocialOverview,
+    CharacterHouseRow, GuildDetails, HistoryLine, HouseCupRow, PartyDetails, ReportRow,
+    SanctionRow, SocialInviteKind, SocialOverview,
 };
 use crate::domain::{House, RepTier};
 
@@ -324,4 +324,38 @@ impl From<SocialOverview> for SocialOverviewBody {
             mail: u32::try_from(o.mail).unwrap_or(0),
         }
     }
+}
+
+/// One kept chat line (§11.1). `channel` is the bus name (`zone`, `party`, `guild`, `world`);
+/// a `world` line whose `guildTag` is the login marker is a login line and `text` the level.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHistoryLineBody {
+    pub channel: String,
+    pub from_character: String,
+    pub from: String,
+    pub guild_tag: String,
+    pub text: String,
+    /// When it was said, Unix milliseconds.
+    pub unix_ms: u64,
+}
+
+impl From<HistoryLine> for ChatHistoryLineBody {
+    fn from(l: HistoryLine) -> Self {
+        Self {
+            channel: l.channel,
+            from_character: l.from_character,
+            from: l.from,
+            guild_tag: l.guild_tag,
+            text: l.text,
+            unix_ms: l.unix_ms,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHistoryBody {
+    /// Oldest first.
+    pub lines: Vec<ChatHistoryLineBody>,
 }

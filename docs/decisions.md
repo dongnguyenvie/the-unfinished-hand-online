@@ -1,5 +1,25 @@
 # Decisions
 
+## Chat history in Redis, read over REST; a World line at login (2026-11-30)
+
+Issue 114. A player who joins sees the last public lines, and World says who came online.
+
+- **Where:** capped Redis lists `mmo:chat:hist:<scope>` (50 lines, 7-day idle expiry), written by the game node on its
+  side runtime after the publish (`ChatHistory` port, `rb_game_app::CacheChatHistory`). Redis because the nodes share it
+  and it outlives a node restart at no new cost; Postgres `chat_log` (the report archive) was not used: it has no index
+  by scope, and a read per join would hit the database. A Redis without persistence loses the history on its restart.
+- **What:** World (login lines), Zone (what the World tab sends), Party/Raid and Guild. Say and Yell stay room-local
+  (keeping them would need a list per channel instance and a read path into the room), Faction is not kept, Whisper
+  never is.
+- **Delivery over REST, not the wire** (`GET /v1/mmo/characters/{id}/chat-history`): fifty lines at join would overrun
+  the 32-deep social queue and change the netcode. The API filters senders under a mute or ban in force; the client
+  filters its own mute list and merges by time. The key and line format are named twice (`rb_game_ticket::mmo` for
+  the node, `rb_mod_social_port` for the API) because a module may not use `rb_game_ticket`.
+- **Login line:** decided by the API at `/enter` (`CharacterDto::announce_login`), where it knows whether the same
+  character was already online; the node publishes a marked World line (`\u{1}online`, level as
+  the text) that the client words through `t()`. `MMO_LOGIN_ANNOUNCE=false` (API) turns it off. A hero whose node
+  died without clearing presence is announced on its next entry only after presence expires.
+
 ## Health bars over heroes: on by default, a setting hides them (2026-11-29)
 
 Issue 110. Heroes showed a bar only while hurt, and our own hero none. Settings > Health bars over heroes (On by

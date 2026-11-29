@@ -37,9 +37,10 @@ pub use drain::Draining;
 pub use metrics::HostMetrics;
 pub use outbox::TokioOutbox;
 pub use ports::{
-    BusChat, CharacterSource, ChatLog, ChatLogLine, HandoffStore, JoinVerifier, MatchSpec, Mutes,
-    PortError, Presence, Providers, RoomDirectory, SaveSink, ServerStatus, SocialBus, SocialEvent,
-    SocialProviders, SocialSubscription, SocialTopic, UidBlocks, ZoneProviders,
+    BusChat, CharacterSource, ChatHistory, ChatLog, ChatLogLine, HandoffStore, JoinVerifier,
+    MatchSpec, Mutes, PortError, Presence, Providers, RoomDirectory, SaveSink, ServerStatus,
+    SocialBus, SocialEvent, SocialProviders, SocialSubscription, SocialTopic, UidBlocks,
+    ZoneProviders,
 };
 pub use social::{CHAT_LOG_EVERY, clean_text};
 

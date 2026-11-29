@@ -442,6 +442,7 @@ export const vi: SiteText = {
       'Các phiên đăng nhập và việc bạn chấp nhận điều khoản, kèm địa chỉ mạng (IP) và loại trình duyệt đã dùng. Địa chỉ mạng còn được dùng để chặn việc thử đăng nhập liên tục.',
       'Dữ liệu chơi: nhân vật, vật phẩm, bạn bè, bang hội, hàng đang rao ở chợ, thư và báo cáo.',
       'Tin nhắn chat, trong 14 ngày, để kiểm tra khi có báo cáo quấy rối.',
+      '50 dòng chat công khai gần nhất của mỗi vùng, tổ đội và bang hội, cùng dòng báo một nhân vật vừa vào game, để người vào sau đọc được. Nơi nào 7 ngày không ai nói thì mất các dòng đó. Tin nhắn riêng không bao giờ được lưu theo cách này.',
     ],
     othersTitle: 'Ai khác thấy được',
     others: [

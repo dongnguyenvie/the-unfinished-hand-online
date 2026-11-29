@@ -382,6 +382,34 @@ pub struct ChatBusDto {
     pub to: Option<String>,
 }
 
+/// The public chat lines kept per scope (§11.1): the newest [`CHAT_HISTORY_KEEP`] of a scope, in
+/// the shared cache under [`chat_history_key`], each a [`ChatHistoryDto`]. Whispers are never kept.
+/// `rb_mod_social_port` names the same keys for the API that reads them.
+pub const CHAT_HISTORY_KEEP: usize = 50;
+/// A scope nobody spoke in for this long loses its history (seconds).
+pub const CHAT_HISTORY_TTL_S: u64 = 7 * 24 * 3600;
+
+/// `mmo:chat:hist:<scope>`: `world`, `zone:<zone_key>`, `party:<id>` or `guild:<id>`.
+pub fn chat_history_key(scope: &str) -> String {
+    format!("mmo:chat:hist:{scope}")
+}
+
+/// The `guild_tag` of a World line that says a hero came online: `from` is the hero, `text`
+/// its level. A control character, so no player can send it; the client words the line.
+pub const LOGIN_TAG: &str = "\u{1}online";
+
+/// One kept chat line: the bus line, who sent it (moderation filters on read) and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHistoryDto {
+    #[serde(flatten)]
+    pub line: ChatBusDto,
+    /// The sender's account; empty for system lines.
+    #[serde(default)]
+    pub from_user: String,
+    pub unix_ms: u64,
+}
+
 /// `mmo:mail:<character_id>`, published by the worker after the mail's commit (§13.7, P21).
 /// It carries the mail, so the node puts it into the mailbox without asking anyone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1043,6 +1071,10 @@ pub struct CharacterDto {
     /// `/v1/mmo/transfer` and by `/enter` out of a dungeon; none = the saved position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<ZoneEntryDto>,
+    /// Set by `/enter` when the hero comes into the game (not a reconnect, a zone change or a
+    /// transfer) and `MMO_LOGIN_ANNOUNCE` is on: the node says so on the World channel (§11.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub announce_login: bool,
 }
 
 /// A parsed zone key (§5.1): `ow:<zx>:<zz>`, a dungeon `dg:<zx>:<zz>:<site>:<theme>`, a raid
