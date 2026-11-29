@@ -95,7 +95,7 @@ network client can write the same signals.
 
 ## 5. Running it
 
-`/?world` boots the pencil world (a lazy chunk). Without it the page boots the arena as before, and `?online` the
+`/play/?world` boots the pencil world (a lazy chunk). Without it the page boots the arena as before, and `?online` the
 lobby. The camera, the world seed (`20261123`), the day length (720 s) and the start hour (9.5) are the reference
 values. Hearthmere (the town at the origin) has its four townsfolk, and the fields around it have creatures from
 the biome's monster list.

@@ -209,7 +209,7 @@ export function SignInFlow(props: SignInFlowProps) {
 
   return (
     <div class="title-card mmo-auth" data-testid="auth-card">
-      <h1>Brushwild</h1>
+      <h1>{t('app.title')}</h1>
       <p class="tag">{t('title.tagline')}</p>
 
       {tabs && (

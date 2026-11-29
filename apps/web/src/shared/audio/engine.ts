@@ -3,15 +3,18 @@
 // The owner writes the listener and the place into `state` in place.
 import { parseAudio, type AudioSettings } from './mix';
 import { TITLE_SCAPE } from './scapes';
-import { BEHAVIORS, GAME_SOUNDS, SKILLS } from './sounds';
+import { GAME_SOUNDS, SKILLS } from './sounds';
 import { createAudio, type AudioApi, type AudioGame, type SoundPayload } from './vendor/audio';
 
 /** The synth schedules 500 ms ahead and updates at most every 100 ms. */
 const TIMER_MS = 120;
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
 
-/** Hears of every `play`: the voices it started, 0 when dropped, -1 when nothing could sound. */
-export type AudioTap = (name: string, voices: number) => void;
+/**
+ * Hears of every `play`: the voices it started, 0 when dropped, -1 when nothing could sound. `skill` is the payload's
+ * content key when the sound is `skill`.
+ */
+export type AudioTap = (name: string, voices: number, skill?: string) => void;
 
 export class GameAudio {
   /** What the synth reads. Write the fields in place. */
@@ -29,7 +32,6 @@ export class GameAudio {
 
   private readonly synth: AudioApi = createAudio(this.state, {
     sounds: GAME_SOUNDS,
-    behaviors: BEHAVIORS,
     skills: SKILLS,
   });
   private settings: AudioSettings = parseAudio(null);
@@ -65,7 +67,7 @@ export class GameAudio {
   /** Plays the sound of event `name`. Before the first gesture, while muted or hidden, it is silently dropped. */
   play(name: string, payload?: SoundPayload): void {
     const voices = this.synth.trigger(name, payload);
-    this.tap?.(name, voices);
+    if (this.tap) this.tap(name, voices, name === 'skill' ? (payload?.id as string | undefined) : undefined);
   }
 
   /** `locked` until the first gesture, then the AudioContext's state. */

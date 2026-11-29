@@ -101,6 +101,30 @@ const fn gold_mul(rank: DropRank) -> f32 {
     }
 }
 
+/// Chance that a boss's first item is Unique; otherwise it is Legendary.
+pub const BOSS_UNIQUE_CHANCE: f32 = 0.15;
+
+/// Items one kill or chest drops: `(sure, chance of one more)` at magic find `mf`.
+#[inline]
+pub fn item_drops(rank: DropRank, mf: f32) -> (u8, f32) {
+    match rank {
+        DropRank::Normal => (0, 0.1 * (0.7 + 0.3 * mf)),
+        DropRank::Elite => (1, 0.5),
+        DropRank::Boss => (3, 0.5),
+        DropRank::Chest => (2, 0.35),
+    }
+}
+
+/// Chests and bosses never drop a Common item: it becomes Magic.
+#[inline]
+pub fn rarity_floor(rank: DropRank, rarity: Rarity) -> Rarity {
+    if matches!(rank, DropRank::Chest | DropRank::Boss) && rarity == Rarity::Common {
+        Rarity::Magic
+    } else {
+        rarity
+    }
+}
+
 /// Rolls gold, items, materials, and potion drops for one eligible player (`rollDrops` in `loot.ts`).
 pub fn roll_drops(
     db: &ContentDb,
@@ -128,12 +152,8 @@ pub fn roll_drops(
         out.push(LootPayload::Gold(gold.round() as u32));
     }
 
-    let items = match ctx.rank {
-        DropRank::Normal => u8::from(rng_chance(rng, 0.1 * (0.7 + 0.3 * mf))),
-        DropRank::Elite => 1 + u8::from(rng_chance(rng, 0.5)),
-        DropRank::Boss => 3 + u8::from(rng_chance(rng, 0.5)),
-        DropRank::Chest => 2 + u8::from(rng_chance(rng, 0.35)),
-    };
+    let (sure, extra) = item_drops(ctx.rank, mf);
+    let items = sure + u8::from(rng_chance(rng, extra));
 
     for i in 0..items {
         let mut rarity = roll_rarity(
@@ -146,15 +166,13 @@ pub fn roll_drops(
             },
         );
         if ctx.rank == DropRank::Boss && i == 0 {
-            rarity = if rng_chance(rng, 0.15) {
+            rarity = if rng_chance(rng, BOSS_UNIQUE_CHANCE) {
                 Rarity::Unique
             } else {
                 Rarity::Legendary
             };
         }
-        if (ctx.rank == DropRank::Chest || ctx.rank == DropRank::Boss) && rarity == Rarity::Common {
-            rarity = Rarity::Magic;
-        }
+        rarity = rarity_floor(ctx.rank, rarity);
         let item_class = if rng_chance(rng, SMART_LOOT_CHANCE) {
             Some(ctx.class_id)
         } else {

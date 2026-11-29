@@ -32,7 +32,7 @@ for (const tier of ['A', 'D'] as const) {
       const errors = collectErrors(page);
       await mockMatchApi(page, GAME, randomBytes(16), 0);
       const query = ['online', view, `api=${API_BASE}`, 'token=perf', tier === 'D' ? 'tier=D' : ''];
-      await page.goto(`${ISOLATED}/?${query.filter(Boolean).join('&')}`);
+      await page.goto(`${ISOLATED}/play/?${query.filter(Boolean).join('&')}`);
       await page.getByRole('button', { name: 'Quick match' }).click();
       await expect(page.locator('#net-stats')).toContainText('net running', { timeout: 20_000 });
       await page.keyboard.down('Space');

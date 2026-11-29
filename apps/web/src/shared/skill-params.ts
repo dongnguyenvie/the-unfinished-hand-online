@@ -1,0 +1,31 @@
+// A skill line's `{slots}` filled from its params, the way the skill tree shows them. Import-free, so the site's
+// build-time pages (src/site) use the same rule.
+
+/** Params shown as a percent besides every `*coef`. */
+const PCT_PARAMS = new Set([
+  'stunChance',
+  'potency',
+  'pct',
+  'barrierPct',
+  'chill',
+  'slow',
+  'burn',
+  'bleed',
+  'poison',
+  'zoneCoef',
+  'echo',
+  'crit',
+  'vulnChance',
+  'hasteSelf',
+  'falloff',
+]);
+
+/** `line` with each `{param}` written as the skill tree writes it; a slot with no param stays. */
+export function fillSkillParams(line: string, params: Readonly<Record<string, number>>): string {
+  return line.replace(/\{(\w+)\}/g, (slot, k: string) => {
+    const v = params[k];
+    if (v === undefined) return slot;
+    if (/coef$/i.test(k) || PCT_PARAMS.has(k)) return `${Math.round(v * 100)}%`;
+    return String(+v.toFixed(1));
+  });
+}

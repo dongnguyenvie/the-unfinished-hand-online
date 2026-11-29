@@ -46,6 +46,8 @@ playwright-report/
 # Build Outputs
 out/
 build/
+# The site's page builder is source, not output (apps/web/src/site/build).
+!apps/web/src/site/build/
 dist/
 packages/*/dist/
 apps/*/dist/

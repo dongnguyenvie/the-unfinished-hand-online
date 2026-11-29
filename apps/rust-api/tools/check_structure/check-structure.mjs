@@ -109,6 +109,8 @@ const GAME_BINS = {
   contract_gen: { to: ['sim'], deny: [...ASYNC, ...JSON_CRATES, ...WEB] },
   // Reads the content/*.json sources (mmo.md M4), so serde_json is allowed here (and in the load bot, for the REST API).
   content_gen: { to: ['rb_sim_content'], deny: [...ASYNC, ...WEB] },
+  // Prints the upgrade, socket and rarity rules of the zone sim for the site's rates page (/rates/).
+  site_rates: { to: ['rb_sim_content', 'rb_sim_world'], deny: [...ASYNC, ...WEB] },
 };
 // An API module that may use a game crate (§3.2 last row).
 // characters reads and writes the mmo DTOs of rb_game_ticket::mmo (mmo.md M12); zones also

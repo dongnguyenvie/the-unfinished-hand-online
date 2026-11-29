@@ -61,7 +61,7 @@ function throttledServer(latencyMs: number, bytesPerMs: number, log: Fetched[]):
   };
   return createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const path = url.pathname === '/' ? 'index.html' : normalize(url.pathname).replace(/^[/\\]+/, '');
+    const path = url.pathname === '/play/' ? 'play/index.html' : normalize(url.pathname).replace(/^[/\\]+/, '');
     let file;
     try {
       file = load(path);
@@ -95,7 +95,7 @@ for (const [network, link] of Object.entries(NETWORKS)) {
       const log: Fetched[] = [];
       const server = throttledServer(link.latencyMs, link.bytesPerMs, log);
       await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-      const url = `http://localhost:${(server.address() as AddressInfo).port}/?${view}&debug`;
+      const url = `http://localhost:${(server.address() as AddressInfo).port}/play/?${view}&debug`;
       const times: number[] = [];
       let files: Fetched[] = [];
       for (let run = -1; run < RUNS; run++) {

@@ -110,7 +110,9 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `graphics(mode)`                | switches the Graphics setting (`auto`, `high`, `medium`, `low`) without saving it                                  |
 | `crowd(n, geared?)`             | `n` client-only figures (avatars of every class and tamer pets) walking round the hero, `geared` in the hero's worn gear; `0` removes them |
 | `minimap(on)`                   | hides or shows the minimap, to measure it                                                                          |
-| `audio(reset?)`                 | what the sound engine did ([audio.md](audio.md)): `status` (`locked` until the first gesture, then the AudioContext state), `mix`, `scape`, `night`, `counts` and `heard` per sound (`heard`: it started a voice), the last 80 `events` and the mix's `peak` level; `reset` clears them. `snapshot().audio` holds the same |
+| `audio(reset?)`                 | what the sound engine did ([audio.md](audio.md)): `status` (`locked` until the first gesture, then the AudioContext state), `mix`, `scape`, `night`, `counts` and `heard` per sound (`heard`: it started a voice; a `skill` is also counted as `skill:<key>`), the last 80 `events` and the mix's `peak` level; `reset` clears them. `snapshot().audio` holds the same |
+| `pinHour(hour)`                 | draws the world at that hour of the day (0 to 24) for pictures; a negative hour follows the world clock again       |
+| `camera(pitch, distance, yaw?)` | puts the camera at that pitch (0.2 to 1.35 rad, low looks across the land), distance (7 to 42) and turn, for pictures |
 | `sprites(on)`                   | turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and the cost      |
 
 ## The runner: `pnpm e2e <flow>`
@@ -169,8 +171,9 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
 | `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |
 | `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |
-| `audio`      | sound ([audio.md](audio.md)) through `__debug.audio()`: locked until a click, title music, footsteps and sheets, a fight, skills, a tonic and a level up, night and day, death, travel and the dungeon’s scape, the settings (mute, a hidden tab, kept across a reload, Vietnamese), an Emberwright’s bolt |
+| `audio`      | sound ([audio.md](audio.md)) through `__debug.audio()`: locked until a click, title music, footsteps and sheets, a fight, skills, a tonic and a level up, night and day, death, travel and the dungeon’s scape, the settings (mute, a hidden tab, kept across a reload, Vietnamese), an Emberwright’s bolt, then the six classes’ skills, blows, channels and resource, and a Tamer’s companion |
 | `render-perf` | client render cost (docs/performance.md "Pencil renderer frame"): a quiet field, the market with 40 extra figures (plain and geared), a boss fight as a Glossator and as a Tamer; GPU ms per pass at a pinned scale 1.0 and what Auto reaches, to `perf.json`. `PERF_GRAPHICS=high\|medium\|low` measures a preset, `--out` keeps a before and an after |
+| `site-shots` | the site's pictures (`apps/web/public/site`, [README](../README.md#the-site)): twelve scenes with the HUD hidden at a pinned hour, the HUD and nine panels the guide shows, and one geared hero per class close up, as WebP (1200 px and a 720 px `-sm` copy) with their sizes in `shots.json`. `SITE_SHOTS=scenes,hud,classes` takes only those groups. Commit the pictures |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.

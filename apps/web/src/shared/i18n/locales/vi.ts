@@ -3,7 +3,7 @@ import type { Message } from '../core';
 import type { MessageKey } from './en';
 
 export const vi: Partial<Record<MessageKey, Message>> = {
-  'app.title': 'Trò chơi',
+  'app.title': 'The Unfinished Hand',
   'lang.label': 'Ngôn ngữ',
   // Arena HUD
   'arena.help.keys': 'WASD di chuyển · chuột ngắm · bấm chuột / Space để bắn · F3 gỡ lỗi',
@@ -73,7 +73,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'title.keys.walk': 'WASD để đi',
   'title.keys.skills': '1–4 dùng kỹ năng',
   'title.keys.turn': 'giữ chuột phải và kéo để xoay góc nhìn',
-  'world.canvas': 'Thế giới Brushwild, vẽ bằng bút mực và bút chì màu',
+  'world.canvas': 'Thế giới của The Unfinished Hand, vẽ bằng bút mực và bút chì màu',
   // Pencil world: HUD
   'hud.hero': 'Nhân vật của bạn',
   'hud.levelTitle': 'Cấp',
@@ -260,7 +260,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.menu.switchHero': 'Đổi anh hùng',
   'mmo.menu.signOut': 'Đăng xuất',
   'mmo.heroes.title': 'Chọn anh hùng',
-  'mmo.heroes.empty': 'Chưa có anh hùng nào. Hãy tạo một nhân vật để bước vào Brushwild.',
+  'mmo.heroes.empty': 'Chưa có anh hùng nào. Hãy tạo một nhân vật để bước vào bức vẽ.',
   'mmo.heroes.new': 'Anh hùng mới',
   'mmo.heroes.delete': 'Xóa',
   'mmo.heroes.confirmDelete': 'Xóa {name}? Hành động này không thể hoàn tác.',

@@ -22,6 +22,86 @@ are); member password sign-in is new code.
 - **Not in scope** (follow-ups): an admin users page, bans and moderation from it, Google and Apple sign-in in the
   MMO client, a device sessions page.
 
+## The site: static pages at `/`, the game moved to `/play/`
+
+The game's public name is **The Unfinished Hand** (the repository keeps its name). The site is six pages (home,
+about, story, classes, how to play, crafting rates) in English at `/` and Vietnamese at `/vi/`.
+
+- **The game moved from `/` to `/play/`** (`apps/web/play/index.html`). The pages must not boot the game or the WASM,
+  and the game reads its mode from the query string, so they cannot share one HTML file. Old links still work: the
+  English home page sends any query other than `lang` on to `/play/` with the same query (`/?online` →
+  `/play/?online`). **Play now** opens `/play/?mmo&lang=<lang>`, the real e-mail code sign-in and realm list.
+- **Static HTML from a Vite plugin, no framework** (`apps/web/src/site/build/plugin.ts`). `vite build` renders every
+  page in every language to a file; the dev server renders one per request. Each page loads one script of about
+  0.5 kB (the language switch and the scene fade), the game's own fonts and `ui.css` and a small `site.css`: the
+  same paper, ink and hand fonts as the HUD, no new UI kit. The plugin collects CSS through the entry's imported
+  chunks, because the fonts and `ui.css` are shared with the game and Rollup gives them chunks of their own.
+- **Language.** An English page moves to its Vietnamese twin on `?lang=vi`, the game's saved choice (`game.lang`) or a
+  Vietnamese browser; a Vietnamese page stays (a link is a choice). The switch saves the choice, so the game opens in
+  the same language. Each page has its `hreflang` pair, canonical URL and Open Graph picture; `VITE_SITE_URL` makes
+  them absolute (`docs/deploy.md`).
+- **The site's text is in `apps/web/src/site/text/<lang>.ts`, not the game's locale files.** It is long (the story
+  alone is eleven chapters) and only the build reads it, so it would only weigh down the game's bundle. One typed
+  object per language: a missing Vietnamese line fails the type check. Names of classes, skills, items, materials,
+  gems and tiers come from `content/text/<lang>.json`, so the pages and the game cannot disagree.
+- **The rates page is the sim's own numbers.** The upgrade, socket, imprint, reroll and drop tables are Rust
+  constants and functions in `rb_sim_world`, not content, so `rb_bin_site_rates` writes them to
+  `content/gen/site-rates.json` (`pnpm generate:site`, part of `generate:content`) by calling the same functions the
+  game uses; recipes and gems come from `content/`. `pnpm --filter web test:site` renders the page in both languages,
+  reads every keyed number back and fails on any missing, extra or different one (also in `gates:game`). It is not
+  in `pnpm check`, which runs no tests. The socket count of the add-socket material is a literal in the crafting
+  system and is not exported, so the page names the material without the count.
+- **Pictures are taken in the real game** by `pnpm e2e site-shots` with two new debug commands, `pinHour` and
+  `camera` (`docs/debug-kit.md`): WebP at 1200 px plus a 720 px copy for phones, 4.1 MB in all, none over 200 kB. The story's
+  illustrations are in-game scenes, not drawn art, so the site shows exactly what a player sees.
+- The about page and every footer credit Brushwild (kevintngo/procedural-rpg, MIT) and link the third-party notices,
+  which the build publishes as `/third-party-notices.txt`.
+## The target frame names a monster by its content row
+
+The wire names no monster, and the frame showed the look key (`bristlehog`). The client takes `monster.<id>.name` from
+the content text by the row the zone frame already carries. Not by look: several rows share one (`bristlehog` and
+`linnet_duelist`).
+
+## MMO HUD on short and phone-width windows
+
+All of it is CSS in `features/mmo/mmo.css`; the vendored sheets stay as they are.
+
+- **The right column no longer stops above the whole dock.** At 600px tall that left the quest tracker one clipped
+  line. From 1024px wide the column runs to the bottom of the window; narrower, it stops above the hotbar and menu row
+  and the first-steps plate is held between the two side columns.
+- **The bounty board puts each button beside its offer** and uses a smaller portrait, so three offers fit in a 720px
+  window. In a window 660px tall or less its sheet also covers the hotbar and menu row, so Back shows at 600px without
+  scrolling. Only the board does this: other dialogues stay above the hotbar.
+- **The first-steps plate is hidden under a dialogue,** where its edge read as more of the dialogue.
+- **A phone-width portrait window (700px and under) is a narrow desktop HUD,** with side sheets across the whole
+  window. The MMO has no touch mode: `features/controls` adds `.touch` only in the arena app, so there is no touch
+  stick and the tutorial still names keys. This is layout only, not phone support, and it was checked at 390 x 844.
+  Shorter phones and phone landscape are not handled.
+
+## Companion slots by class; meditation's sounds
+
+- **Which classes keep companions comes from content**: one with a `summon` skill. `pets::slots` gave every class one
+  slot, so every hero had an empty pet frame with order buttons. No new content field, so the content format is
+  unchanged.
+- **Meditation's breath is the client's.** The sim reports sitting down and getting up (`Meditation`); while the hero
+  sits, the client plays `meditate:tick` every 6 s. The server's own one-second count would be far too often.
+
+## Sound wave 2: class voices built from content, and debug ops keep their events
+
+[audio.md](audio.md) is the reference.
+
+- **Built, not written one by one.** 102 skills share 17 behaviour shapes on six class instruments, coloured by element
+  and pitched by their place in the class. A new skill sounds with no code; one that deserves more is overridden in
+  `SKILLS`.
+- **Client only, from what is already sent.** Blows take the class from the actor's last `SkillCast` (a `Damage`
+  carries none), a companion's attack from its animation in the frame, the resource cues from the owner message. A
+  companion's blow is attributed to its tamer by the sim, so it also plays the tamer's `hit`.
+- **Resource "not enough" is judged by the client** with the skill's base cost; the server sends no refusal event.
+- **Debug ops keep their events** (`debug-tools` only). The room applies an op between ticks, and the next tick cleared
+  the event buffer before anything was published, so `addXp` levelled a hero without a `LevelUp` (the same for a
+  spawn's or a quest's events). `ZoneWorld::debug_apply` now marks where they start and the tick keeps them. Production
+  builds are unchanged.
+
 ## Sound: the reference's synth, vendored into the web app
 
 [audio.md](audio.md) is the reference.
@@ -38,7 +118,7 @@ are); member password sign-in is new code.
   hero's own fight; the focus is the distance, the camera's yaw is the pan.
 - **The one Audio volume setting is replaced** by mute and five levels; a stored value becomes Master.
 - **Only `?mmo` has sound.** The arena and the `?world` demo stay silent.
-- **Left for wave 2:** class skill sounds, pets, bosses, quest steps, PK, the market, cutscenes and `play_cue` sounds.
+- **Left for later:** bosses, quest steps, PK, the market, cutscenes and `play_cue` sounds (classes and pets: wave 2).
 
 ## Capacity ramp: zone rooms per shard is a setting; late inputs were the clients', fixed
 

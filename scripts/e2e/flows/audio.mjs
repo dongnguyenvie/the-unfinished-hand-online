@@ -1,6 +1,7 @@
 // Sound (docs/audio.md), asserted through `__debug.audio()`: locked until the first click, title music, the sounds of
 // walking, sheets, a fight, tonics, level up, night and day, death and travel, the dungeon's scape, the settings
-// (kept across a reload, mute, hidden tab) and the Vietnamese labels. A headless run cannot listen: it checks that a
+// (kept across a reload, mute, hidden tab), the Vietnamese labels, the six classes' skills, blows, channels and
+// resource, and the Tamer's companion. A headless run cannot listen: it checks that a
 // sound started voices (`heard`) and that the mix carries a signal (`peak`).
 import { untilTrue } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
@@ -43,6 +44,33 @@ async function spawn(c, p, fields) {
     'the spawned monster in view',
     async () => (await p.probe()).mobs.find((m) => m.kind === 'monster' && !before.has(m.slot)) ?? null,
   );
+}
+
+/** Casts bar slot `slot` at `mob` until every sound of `names` was heard. */
+async function castUntil(c, p, mob, slot, names) {
+  await clear(p);
+  await untilTrue(
+    `the sounds ${names.join(', ')}`,
+    async () => {
+      await c.debug.op(p.id, 'clearCooldowns');
+      await p.target(mob.slot);
+      await p.cast(slot);
+      const { heard } = await audio(p);
+      return names.every((n) => heard[n] > 0);
+    },
+    { timeoutMs: 40_000, everyMs: 700 },
+  );
+  return (await audio(p)).heard;
+}
+
+/** A hero of `cls` on open ground in god mode, with a sturdy monster beside it. */
+async function classHero(c, account, name, cls) {
+  const p = await c.newHero(account, { name, cls });
+  await c.debug.op(p.id, 'teleport', { x: 90, z: 60 });
+  await sleep(1500);
+  await c.debug.op(p.id, 'god', { on: true });
+  const mob = await spawn(c, p, { monster: 'sproutling', level: 60 });
+  return { p, mob };
 }
 
 export default {
@@ -135,26 +163,29 @@ export default {
       return counts(heard, ['evade', 'drink', 'heal']);
     });
 
-    await c.step('Kills bring a level 1 hero its level up, with the fanfare', async () => {
-      // Real kills: the kit's `addXp` raises the level between ticks, and its `LevelUp` event is never sent.
+    await c.step('Experience from the debug kit levels the hero up, with the fanfare', async () => {
       await c.debug.ops(a.id, [{ op: 'reset' }, { op: 'heal' }, { op: 'god', on: true }]);
       await a.waitFor('s.hud.level === 1', 15_000);
-      await sleep(1000);
+      await a.skipCutscene(2000);
       await clear(a);
-      await untilTrue(
-        'a level up',
-        async () => {
-          const mobs = (await a.probe()).mobs.filter((m) => m.kind === 'monster');
-          if (mobs.length === 0) await c.debug.op(a.id, 'spawn', { monster: 'sproutling', level: 4, count: 2 });
-          else {
-            await a.target('nearest');
-            await a.cast(0);
-          }
-          return (await audio(a)).heard.levelup > 0;
-        },
-        { timeoutMs: 90_000, everyMs: 600 },
-      );
-      return counts((await audio(a)).heard, ['levelup']);
+      await c.debug.op(a.id, 'addXp', { xp: 2000 });
+      const heard = await hear(a, ['levelup', 'levelup:warden']);
+      const { level } = (await a.snap()).hud;
+      c.assert(level > 1, `still level ${level}`);
+      return `level ${level}; ${counts(heard, ['levelup', 'levelup:warden'])}`;
+    });
+
+    await c.step('Warden: not enough rage, then a builder, its blow and the rage it gains', async () => {
+      // The bar starts empty and drains out of a fight.
+      await a.waitFor('s.hud.mana < 20', 40_000);
+      await clear(a);
+      await c.debug.op(a.id, 'clearCooldowns');
+      await a.cast(1);
+      await hear(a, ['resource:empty:warden']);
+      const mob = await spawn(c, a, { monster: 'sproutling', level: 60 });
+      const names = ['swing', 'skill:strike', 'hit:warden', 'resource:gain:warden'];
+      const heard = await castUntil(c, a, mob, 0, names);
+      return counts(heard, names);
     });
 
     await c.step('Night falls and day breaks on the zone’s clock', async () => {
@@ -281,7 +312,79 @@ export default {
       const { heard } = await audio(ember);
       c.assert(!heard.swing, `a caster swung: ${JSON.stringify(heard)}`);
       await shot(ember, 'bolt');
+      await ember.close();
       return counts(heard, ['skill']);
+    });
+
+    await c.step('Emberwright: its blow, mana run dry, then full again', async () => {
+      const { p, mob } = await classHero(c, a, 'Wright', 'emberwright');
+      const first = await castUntil(c, p, mob, 0, ['skill:spark', 'hit:emberwright']);
+      // `emberbolt` over and over spends faster than the mana comes back. A builder gains once the bar has room.
+      await castUntil(c, p, mob, 1, ['resource:empty:emberwright']);
+      const gain = await castUntil(c, p, mob, 0, ['resource:gain:emberwright']);
+      await clear(p);
+      const full = await hear(p, ['resource:full:emberwright'], 40_000);
+      await p.close();
+      const rest = { ...gain, ...full };
+      return `${counts(first, ['skill:spark', 'hit:emberwright'])}; empty, then ${counts(rest, ['resource:gain:emberwright', 'resource:full:emberwright'])}`;
+    });
+
+    await c.step('Strider: arrows and their blows', async () => {
+      const { p, mob } = await classHero(c, a, 'Rider', 'strider');
+      await castUntil(c, p, mob, 0, ['skill:quickshot', 'hit:strider']);
+      const heard = await castUntil(c, p, mob, 1, ['skill:arrowfan']);
+      await p.close();
+      return counts(heard, ['skill:arrowfan']);
+    });
+
+    await c.step('Cyborg and Glossator: their blows and a channelled beam', async () => {
+      await c.debug.unlock(a.account.email, 'cyborg');
+      const lines = [];
+      for (const [name, cls, builder, beam] of [
+        ['Borg', 'cyborg', 'pulselaser', 'attentionbeam'],
+        ['Gloss', 'glossator', 'inkflick', 'strikethrough'],
+      ]) {
+        const { p, mob } = await classHero(c, a, name, cls);
+        await castUntil(c, p, mob, 0, [`skill:${builder}`, `hit:${cls}`]);
+        const names = [`skill:${beam}`, `channel:${cls}`];
+        const heard = await castUntil(c, p, mob, 1, names);
+        await p.close();
+        lines.push(counts(heard, names));
+      }
+      return lines.join('; ');
+    });
+
+    await c.step('Tamer: a companion is sketched, attacks, is hurt and is ordered', async ({ shot }) => {
+      const p = await c.newHero(a, { name: 'Tamsin', cls: 'tamer' });
+      await c.debug.op(p.id, 'teleport', { x: 90, z: 60 });
+      await sleep(1500);
+      await c.debug.op(p.id, 'god', { on: true });
+      await clear(p);
+      await p.cast(1);
+      await hear(p, ['skill:sketch_mastiff', 'pet:summon']);
+      const mob = await spawn(c, p, { monster: 'bristlehog', level: 12 });
+      const names = ['hit:tamer', 'pet:attack', 'pet:hurt'];
+      await clear(p);
+      await untilTrue(
+        'the companion to fight',
+        async () => {
+          const mobs = (await p.probe()).mobs;
+          const foe = mobs.find((m) => m.slot === mob.slot && m.kind === 'monster') ?? null;
+          if (!foe) await c.debug.op(p.id, 'spawn', { monster: 'bristlehog', level: 12 });
+          await p.target('nearest');
+          await p.cast(0);
+          const { heard } = await audio(p);
+          return names.every((n) => heard[n] > 0);
+        },
+        { timeoutMs: 60_000, everyMs: 700 },
+      );
+      const fought = (await audio(p)).heard;
+      await shot(p, 'companion');
+      await clear(p);
+      await p.page.locator('[data-order=guard]').click();
+      const heard = await hear(p, ['pet:command']);
+      await p.close();
+      return counts({ ...fought, ...heard }, [...names, 'pet:command']);
     });
   },
 };

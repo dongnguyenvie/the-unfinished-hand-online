@@ -276,6 +276,8 @@ export interface ZoneDebugHooks {
    * (`__debug.crowd`); 0 removes them.
    */
   crowd(n: number, x: number, z: number, geared: boolean): number;
+  /** Holds the drawn hour of the day at `hour` (0 to 24) for pictures; a negative hour follows the clock again. */
+  pinHour(hour: number): void;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
@@ -296,6 +298,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     creatureFromRow(content.MONSTER_KEYS[i] ?? 'sproutling', row as MonsterLookRow),
   );
   const monsterLookOf = (def: number): CreatureLook => monsterLooks[def] ?? CREATURES.sproutling!;
+  // Every monster row's name, built once (a new language reloads the page). The wire names no monster, and several
+  // rows share one look, so the name goes by row.
+  const monsterNames: string[] = content.MONSTER_KEYS.map((key) => contentText[`monster.${key}.name`] ?? key);
   const N = C.ZONE_INSTANCE_CAP;
   const slots: (PencilEntity | null)[] = new Array(N).fill(null);
   const slotGen = new Int16Array(N).fill(-1);
@@ -323,6 +328,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const debugCrowd: PencilEntity[] = [];
   let crowdX = 0;
   let crowdZ = 0;
+  // Debug kit (`pinHour()`): a fixed hour of the day, or -1 for the world clock.
+  let pinnedHour = -1;
 
   const ownFallback = makeEntity('player', 'humanoid');
   const scene: PencilScene = {
@@ -359,7 +366,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const nameBytes = new Uint8Array(24);
   const plateActors: never[] = [];
 
-  const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots });
+  const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots, heroClass: opts.heroClass });
   const adapter = new PencilRendererAdapter(view, scene);
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
@@ -497,6 +504,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.maxHp.value = maxHp;
     hud.mana.value = res;
     hud.maxMana.value = maxRes;
+    sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
     hud.low.value = hp > 0 && hp < maxHp * 0.3;
@@ -685,6 +693,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sendAction({ kind: 'potion', tonic: i === 4 ? 0 : 1 });
       return;
     }
+    const skill = barSkills[i] ?? -1;
+    if (skill >= 0) sound.press(skill, (barReady[i] ?? 0) <= currentTick);
     const p = scene.player;
     const hasTgt = targetSlot >= 0;
     const tgt = hasTgt ? slots[targetSlot] : null;
@@ -901,7 +911,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const dt = Math.min(0.1, Math.max(0.001, ctx.frameMs / 1000));
     adapter.setFrameDt(dt);
     scene.time += dt;
-    scene.hour = worldHour(performance.now() + dayOffset);
+    scene.hour = pinnedHour >= 0 ? pinnedHour : worldHour(performance.now() + dayOffset);
     scene.fade = damp(scene.fade, fadeGoal, 3.5, dt);
     scene.hurt = Math.max(hud.low.value ? 0.25 : 0, scene.hurt - dt * 2.2);
 
@@ -1046,6 +1056,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.walk += distMoved * 2.2;
       e.action = actionId;
       e.actionT = actionT;
+      if (kind === KIND_PET) sound.pet(slot, e, actionId, actionT);
       e.flash = Math.max(0, e.flash - dt * 5);
       e.dead = (zflags & ZFLAG_DEAD) !== 0;
       e.ghost = slot === ownId;
@@ -1067,7 +1078,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           targetSlot = -1;
           scene.target = null;
         } else {
-          hud.targetName.value = slotNames[slot] || e.archetype;
+          // A player whose name has not arrived has an empty one, and the frame waits for it.
+          hud.targetName.value = kind === 7 ? (monsterNames[archDef] ?? '') : (slotNames[slot] as string);
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
@@ -1356,6 +1368,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           }
         }
         return debugCrowd.length;
+      },
+      pinHour: (hour) => {
+        pinnedHour = hour >= 0 ? Math.min(hour, 23.99) : -1;
       },
       probe: () => ({
         tier: engine?.tier ?? '',

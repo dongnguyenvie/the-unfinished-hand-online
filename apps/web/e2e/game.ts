@@ -47,7 +47,7 @@ export function gameUrl(tier: Tier, view: View, extra = '', debug = true): strin
   const base = tier === 'B' ? NOT_ISOLATED : ISOLATED;
   // A picks itself on the isolated page and B on the other one: no ?tier, so detection is tested too.
   const query = [VIEW_QUERY[view], tier === 'D' ? 'tier=D' : '', debug ? 'debug' : '', extra];
-  return `${base}/?${query.filter(Boolean).join('&')}`;
+  return `${base}/play/?${query.filter(Boolean).join('&')}`;
 }
 
 /** Console errors, uncaught exceptions and failed requests, as they arrive. */
