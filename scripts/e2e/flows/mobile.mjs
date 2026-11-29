@@ -323,6 +323,56 @@ export default {
       return `${slots[i].title} (slot ${i + 1}) cast: ${heard} (the auto-attack: ${swung.join(', ') || 'none'})`;
     });
 
+    await c.step('Quick taps on Attack and a skill, and a pinch on the HUD, never zoom the page', async ({ shot }) => {
+      // iOS Safari ignores maximum-scale, so the page cancels WebKit's pinch events and the double tap's dblclick
+      // (app/no-page-zoom.ts): checked with the events themselves, then with real touches in this browser.
+      const cancelled = await a.page.evaluate(() =>
+        ['gesturestart', 'gesturechange', 'dblclick'].filter((t) => {
+          const e = new globalThis.Event(t, { bubbles: true, cancelable: true });
+          globalThis.document.querySelector('#hotbar .slot').dispatchEvent(e);
+          return e.defaultPrevented;
+        }),
+      );
+      c.assert(cancelled.length === 3, `only ${cancelled.join(', ')} cancelled`);
+      const cdp = await a.page.context().newCDPSession(a.page);
+      const touch = (type, points) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+        });
+      const centre = async (sel) => {
+        const b = await a.page.locator(sel).boundingBox();
+        return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)];
+      };
+      for (const sel of ['[data-testid=touch-attack]', '#hotbar .slot.s1']) {
+        const at = await centre(sel);
+        for (let i = 0; i < 6; i++) {
+          await touch('touchStart', [at]);
+          await touch('touchEnd', []);
+          await sleep(70);
+        }
+      }
+      const [mx, my] = await centre('#menu');
+      await touch('touchStart', [
+        [mx - 20, my],
+        [mx + 20, my],
+      ]);
+      for (let i = 1; i <= 8; i++) {
+        await touch('touchMove', [
+          [mx - 20 - i * 12, my],
+          [mx + 20 + i * 12, my],
+        ]);
+        await sleep(30);
+      }
+      await touch('touchEnd', []);
+      await cdp.detach();
+      await sleep(600);
+      const scale = await a.page.evaluate(() => globalThis.visualViewport.scale);
+      await shot(a, 'no-zoom');
+      c.assert(scale === 1, `the page zoomed to ${scale}`);
+      return `6 quick taps on Attack and on skill 2, a pinch on the menu row: scale ${scale}; ${cancelled.join(', ')} cancelled`;
+    });
+
     await c.step('The bag opens as a full-screen sheet; the chat and the tracker fold', async ({ shot }) => {
       await c.debug.op(a.id, 'god', { on: false });
       await c.debug.op(a.id, 'teleportArea', { area: 'bram_board' });

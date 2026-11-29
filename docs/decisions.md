@@ -19,6 +19,11 @@ A phone plays best from the home screen (no browser bars), and an iPhone held si
 - **The right column is the minimap only.** Social, House, PK mode, Ladders and the mail count left their button rows
   under the minimap for rows of the menu sheet; the zone's name folds into the ring's foot (the clock is not shown
   on touch). This frees the space over the skills on every phone, so no "hide while the guide shows" rule is needed.
+- **The game page cancels the browser's zoom itself.** iOS Safari ignores `maximum-scale=1` and `user-scalable=no`
+  (an accessibility choice), so on an iPhone a quick second tap on Attack or a skill zoomed `/play/` in (the iOS 26.3
+  Simulator: `visualViewport.scale` 1.6 after one double tap). `touch-action: manipulation` on the page and the HUD
+  buttons and `preventDefault` on WebKit's `gesture*` events and `dblclick` (`app/no-page-zoom.ts`) keep it at 1
+  after three double taps. Only `/play/` does this; the site pages stay zoomable.
 - **The tracker starts folded** on touch: a phone's first view is the world, and the title is one tap from the list.
 - **The Simulator cannot draw the game.** Its WebGL refuses the float render targets of the vendored pencil pipeline
   (`Render target incomplete: 0x8cdd`) although it reports `EXT_color_buffer_float`, so the Simulator checks stop at

@@ -24,6 +24,11 @@
         overflow: hidden;
         background: #1b2330;
         overscroll-behavior: none;
+        /* No double-tap zoom (iOS ignores maximum-scale): with app/no-page-zoom.ts, the page never zooms. */
+        touch-action: manipulation;
+      }
+      :where(#hud) :is(button, a, [role='button']) {
+        touch-action: manipulation;
       }
       /* No selection, long-press callout or tap flash on the game; the lobby's field stays usable. */
       body {

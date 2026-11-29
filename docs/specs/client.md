@@ -1411,6 +1411,11 @@ The desktop layout and input do not change.
   overlaps the controls or another plate, and nothing leaves the screen (`pnpm e2e mobile` measures it at 874 × 286,
   844 × 300, 667 × 375, 844 × 390, 932 × 430 and 1180 × 820).
 - **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
+- **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
+  the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
+  `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on
+  Attack zoomed the page). The camera's pinch runs on pointer events and is not affected. The site pages keep a
+  plain viewport and stay zoomable.
 - **Hints.** Each first-steps cue has a touch line and, where it points at the HUD, a touch target
   (`quest-hints.ts`): no key or mouse button is named on a phone.
 - **Installing.** `public/manifest.webmanifest` makes `/play/` an app: start and scope `/play/`, `fullscreen` with a
