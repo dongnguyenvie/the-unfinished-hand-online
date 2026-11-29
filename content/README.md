@@ -72,9 +72,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - Errors in a translation: a key `en.json` does not have, an empty line, and `{slots}` other than the English line's.
   The order of the slots is free. A file in `text/` for no language in `LANGS` (`bins/content_gen/src/text.rs`) is an
   error too.
-- Keep the story's proper names (Hearthmere, Larkmeadow, Hoarwood, Odette, Ysolde, the Studios) as they are, and use
-  the words the file already uses for game terms (Choáng for Stun, Sơ Hở for Vulnerable, lá chắn for barrier, Ý Chí,
-  Tập Trung and Hơi Sức for Resolve, Focus and Breath, Vết Loang for the Spill).
+- Follow the [Vietnamese glossary](../docs/i18n-glossary.md): which proper names stay as designed, the one word for
+  each game term (Choáng for Stun, Sơ Hở for Vulnerable, lá chắn for barrier), the voice and the spelling. Add a new
+  term there in the same change.
 - `affix.*.adj` and `rare.*` are parts of item names. The client that joins them takes their order from the language.
 
 ## How values are written

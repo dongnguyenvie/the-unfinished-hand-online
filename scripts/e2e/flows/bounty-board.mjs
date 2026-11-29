@@ -102,7 +102,7 @@ export default {
       const board = b.page.locator('[data-testid=bounty-board]');
       await board.locator('[data-act=take]').first().waitFor({ timeout: 8000 });
       const text = await board.innerText();
-      c.assert(text.includes('Bảng của Warden') && /Săn|Thu thập/.test(text), `board: ${text}`);
+      c.assert(text.includes('Bảng Treo Thưởng') && /Săn|Thu thập/.test(text), `board: ${text}`);
       await shot(b, 'board-vi');
       return text.replace(/\s+/g, ' ').slice(0, 160);
     });

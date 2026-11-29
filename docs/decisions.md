@@ -1,5 +1,20 @@
 # Decisions
 
+## One Vietnamese glossary, and class names are translated
+
+The Vietnamese text had several names for one thing (classes, dodge, sockets, statuses, the bounty board) and lines
+that followed the English word for word. [i18n-glossary.md](i18n-glossary.md) now fixes the terms, the voice and the
+spelling for `content/text/vi.json` and the web locale.
+
+- **Voice:** game terms lean on Vietnamese wuxia games (short Hán-Việt names for classes, PK states and item grades);
+  dialogue and story prose stay plain, spoken Vietnamese.
+- **Class names are translated** like other game terms: Hộ Vệ, Hỏa Sư, Du Hiệp, Thuần Thú Sư, Chú Giải Sư. Cyborg
+  stays as it is.
+- **Townsfolk keep their whole names.** Surnames that had been dropped or translated (Eskil Deckle, Hobb Wick,
+  Juniper Sail, Maud Wash, Perpetua Stipple) are back. Titles, jobs and epithets around a name are translated.
+- **Not checked by a tool.** `pnpm check` finds missing keys and wrong `{slots}`, not a second name for a term: a
+  reviewer compares new lines with the glossary.
+
 ## Story pieces: bounty board, companions, cutscenes, loadouts, meditation
 
 Scope is what chapter 1 and the little chapter 2 content reference. The wire is in [mmo.md](specs/mmo.md) §9.1.

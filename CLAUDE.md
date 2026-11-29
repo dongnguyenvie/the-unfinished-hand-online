@@ -79,7 +79,8 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 - **Never hard-code player-facing text** (mmo.md §18.4). The game ships English (default) and Vietnamese. Content
   prose goes in `content/text/<lang>.json` by key, web UI text in `apps/web/src/shared/i18n/locales/<lang>.ts`
   through `t()`. Every new key needs `en`, and `vi` is expected in the same change (`pnpm check` warns about a missing
-  one). Resolve strings when the UI is built: no `t()` with parameters in per-frame code.
+  one). Vietnamese follows [docs/i18n-glossary.md](docs/i18n-glossary.md). Resolve strings when the UI is built: no
+  `t()` with parameters in per-frame code.
 
 ## Debug kit and end-to-end runs
 
