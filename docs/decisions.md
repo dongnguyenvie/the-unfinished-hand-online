@@ -1,5 +1,24 @@
 # Decisions
 
+## The map on a phone: map left, list right, labels thinned (2026-11-30)
+
+At 844 × 300 the map sheet ran off the bottom of an iPhone (its height was `min(720px, 100vh - 32px)`, and iOS's
+`100vh` is taller than the visible page). It also drew a 148 px square map under its own hint, with zoom buttons
+nearly as tall as the map. Spec: client.md §9.5 ("Map").
+
+- **Two columns, not a stack.** A phone held sideways is wide and short, so the map takes the left column at its full
+  height and everything else (title, close button, list) goes on the right. The map is about 546 × 255 at 844 × 300,
+  instead of 148 × 148.
+- **The canvas is no longer square.** The view keeps its width and height separately; the scale is the short side
+  over the zone's size times the zoom, so a square canvas (the desktop) draws exactly as before.
+- **Labels are thinned by rank, only on touch or on a small map.** Overlapping labels are left out in a fixed order:
+  towns, places, warfronts, hunting areas, folk, regions. The desktop map keeps every label, so it looks unchanged,
+  though a few labels still overlap there as they did before.
+- **The pin choice moves to a corner.** On touch it opens in the top corner away from the tap, inside the map, not
+  under the finger.
+- **The other sheets were checked, not changed.** Bag, character, skills, journal, menu and settings already fit at
+  844 × 300 and scroll their bodies (`docs/playtest/runs/mobile/check-sheet-*.jpg`).
+
 ## The game installs as an app, and the phone HUD fits 300 px tall (2026-11-30)
 
 A phone plays best from the home screen (no browser bars), and an iPhone held sideways in Safari keeps only about

@@ -1,8 +1,9 @@
 // The zone map (M): the zone's square drawn in the minimap's pencil look (`ZoneChart`: terrain, biomes, water, roads,
 // towns), with what content and the generator put there: towns and sites, dungeon doors and the rift obelisk, the folk
 // by what they do, the hunting areas by name and level, and on top, live, the hero's arrow, the party and the quest
-// marks the tracker follows (`Quests.marks`, in its order). Drag pans, the wheel zooms, a row of the side list centres
-// its place, and a legend says what each mark means.
+// marks the tracker follows (`Quests.marks`, in its order). Drag pans, the wheel or a pinch zooms, a row of the side
+// list centres its place, and a legend says what each mark means. In touch mode, or on a small map, a label that would
+// overlap one drawn before it (by rank: towns, places, warfronts, hunting areas, folk, regions) is left out.
 //
 // Drawing: the chart is painted once per zone and cached (`sheets`), across openings. The base canvas (chart, places,
 // labels) is redrawn when the view pans or zooms or the chart paints more rows; the marker canvas is redrawn every frame
@@ -19,6 +20,7 @@ import type { AutoWalk } from './auto-walk';
 import type { MapFrame } from './mmo-zone';
 import { NPC_MARK, type Mark, type Quests } from './quests';
 import { areaName, npcName, questTitle } from './story-text';
+import { touchMode } from './touch-mode';
 import { PinChoice } from './walk-ui';
 import areas from '../../../../../content/areas.json';
 import spots from '../../../../../content/spots.json';
@@ -67,6 +69,12 @@ const ROUTE_DASH = [7, 5];
 /** A press that moves less than this (CSS px) is a click, not a pan; a click this near a mark or the pin hits it. */
 const CLICK_SLOP = 5;
 const HIT_PX = 13;
+/** Below this short side (CSS px) the map leaves out labels that overlap, as it always does in touch mode. */
+const CULL_BELOW = 480;
+/** Label boxes kept per drawing; past this, labels are drawn unchecked. */
+const BOXES = 512;
+/** Space kept clear around a label, CSS px. */
+const LABEL_PAD = 2;
 
 /** The map pin: a vermilion teardrop standing on its point at (x, y). */
 function drawPin(g: CanvasRenderingContext2D, x: number, y: number): void {
@@ -550,8 +558,9 @@ interface ViewState {
   cx: number;
   cz: number;
   zoom: number;
-  /** Canvas size in css px, and the device pixel ratio. */
+  /** Canvas size in css px (zoom 1 fits the square in the short side), and the device pixel ratio. */
   w: number;
+  h: number;
   dpr: number;
   dirty: boolean;
   drag: number;
@@ -564,6 +573,13 @@ interface ViewState {
   downX: number;
   downY: number;
   moved: number;
+  /** A second finger (a pinch), or -1: where it is, the canvas's page offset, and the last finger spread. */
+  pinch: number;
+  p2x: number;
+  p2y: number;
+  left: number;
+  top: number;
+  spread: number;
 }
 
 export function ZoneMap({
@@ -602,7 +618,7 @@ export function ZoneMap({
   const [biomes, setBiomes] = useState<ChartBiome[]>(() => (sheet.chart.done ? sheet.chart.biomes() : []));
   const [painting, setPainting] = useState(!sheet.chart.done);
   /** Where the pin's choice opens, in CSS pixels inside the map. */
-  const [ask, setAsk] = useState({ x: 0, y: 0 });
+  const [ask, setAsk] = useState<{ x: number; y: number; side: 'left' | 'right' }>({ x: 0, y: 0, side: 'left' });
   const wrap = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
   const marksRef = useRef<HTMLCanvasElement>(null);
@@ -613,6 +629,7 @@ export function ZoneMap({
       cz: frame.z,
       zoom: sheet.chart.size > AWAY_SIZE ? 2.5 : 1,
       w: 0,
+      h: 0,
       dpr: 1,
       dirty: true,
       drag: -1,
@@ -624,15 +641,24 @@ export function ZoneMap({
       downX: 0,
       downY: 0,
       moved: 0,
+      pinch: -1,
+      p2x: 0,
+      p2y: 0,
+      left: 0,
+      top: 0,
+      spread: 0,
     };
   }
 
   const clamp = (s: ViewState): void => {
     const { x0, z0, size } = sheet.chart;
     s.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, s.zoom));
-    const half = size / (2 * s.zoom);
-    s.cx = Math.min(x0 + size - half, Math.max(x0 + half, s.cx));
-    s.cz = Math.min(z0 + size - half, Math.max(z0 + half, s.cz));
+    // Half the view in world units on each axis; a side longer than the square shows it whole, centred.
+    const kk = s.w > 0 ? (Math.min(s.w, s.h) / size) * s.zoom : 0;
+    const hx = kk > 0 ? s.w / (2 * kk) : size / (2 * s.zoom);
+    const hz = kk > 0 ? s.h / (2 * kk) : size / (2 * s.zoom);
+    s.cx = hx * 2 >= size ? x0 + size / 2 : Math.min(x0 + size - hx, Math.max(x0 + hx, s.cx));
+    s.cz = hz * 2 >= size ? z0 + size / 2 : Math.min(z0 + size - hz, Math.max(z0 + hz, s.cz));
     s.dirty = true;
   };
   const centre = (x: number, z: number, zoom: number): void => {
@@ -664,29 +690,145 @@ export function ZoneMap({
 
     const fit = (): void => {
       const w = Math.max(64, Math.round(box.clientWidth));
+      const h = Math.max(64, Math.round(box.clientHeight));
       const dpr = Math.min(devicePixelRatio || 1, 2);
-      if (w === s.w && dpr === s.dpr) return;
+      if (w === s.w && h === s.h && dpr === s.dpr) return;
       s.w = w;
+      s.h = h;
       s.dpr = dpr;
-      base.width = base.height = top.width = top.height = Math.round(w * dpr);
-      s.dirty = true;
+      base.width = top.width = Math.round(w * dpr);
+      base.height = top.height = Math.round(h * dpr);
+      clamp(s);
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(box);
 
-    const k = (): number => (s.w / chart.size) * s.zoom;
+    const k = (): number => (Math.min(s.w, s.h) / chart.size) * s.zoom;
     const { places, hunts, people, regions } = pins;
     const peopleN = people.length;
+
+    // Label widths, measured once (and again when the hand font arrives), so placing labels allocates nothing.
+    const nameW = { places: new Float32Array(places.length), hunts: new Float32Array(hunts.length) };
+    const subW = { places: new Float32Array(places.length), hunts: new Float32Array(hunts.length) };
+    const peopleW = new Float32Array(people.length);
+    const regionW = new Float32Array(regions.length);
+    const measure = (): void => {
+      const w = (font: string, text: string): number => {
+        bg.font = font;
+        return bg.measureText(text).width;
+      };
+      places.forEach((p, i) => {
+        nameW.places[i] = w(p.r > 0 || p.icon === 'town' ? FONT : FONT_SMALL, p.label);
+        subW.places[i] = p.r > 0 ? w(FONT_SMALL, p.sub) : 0;
+      });
+      hunts.forEach((p, i) => {
+        nameW.hunts[i] = w(FONT, p.label);
+        subW.hunts[i] = w(FONT_SMALL, p.sub);
+      });
+      people.forEach((p, i) => (peopleW[i] = w(FONT_SMALL, p.label)));
+      regions.forEach((p, i) => (regionW[i] = w(FONT_REGION, p.label)));
+      s.dirty = true;
+    };
+    measure();
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) measure();
+    });
+    // Which labels the next drawing shows (1) or leaves out (0), and the boxes taken so far (x0, y0, x1, y1).
+    const showPlace = new Uint8Array(places.length);
+    const showHunt = new Uint8Array(hunts.length);
+    const showFolk = new Uint8Array(people.length);
+    const showRegion = new Uint8Array(regions.length);
+    const boxes = new Float32Array(BOXES * 4);
+    let boxN = 0;
+    /** Takes the box if it is on the canvas and clear of every box taken; with `cull` off, takes it anyway. */
+    const take = (cull: boolean, x0: number, y0: number, x1: number, y1: number): number => {
+      if (x1 < 0 || y1 < 0 || x0 > s.w || y0 > s.h) return cull ? 0 : 1;
+      if (cull) {
+        for (let i = 0; i < boxN; i++) {
+          const o = i * 4;
+          if (x0 < (boxes[o + 2] ?? 0) && (boxes[o] ?? 0) < x1 && y0 < (boxes[o + 3] ?? 0) && (boxes[o + 1] ?? 0) < y1)
+            return 0;
+        }
+      }
+      if (boxN < BOXES) {
+        const o = boxN * 4;
+        boxes[o] = x0 - LABEL_PAD;
+        boxes[o + 1] = y0 - LABEL_PAD;
+        boxes[o + 2] = x1 + LABEL_PAD;
+        boxes[o + 3] = y1 + LABEL_PAD;
+        boxN++;
+      }
+      return 1;
+    };
+    /** A centred label box of width `w` (and a second line `w2`) whose first line's middle is at (x, y). */
+    const takeAt = (cull: boolean, x: number, y: number, w: number, h: number, w2 = 0, h2 = 0): number => {
+      const half = Math.max(w, w2) / 2;
+      return take(cull, x - half, y - h / 2, x + half, y + h / 2 + h2);
+    };
+    /** Decides which labels this view shows, by rank, before anything is drawn (the drawing order stays). */
+    const placeLabels = (kk: number, ox: number, oz: number): void => {
+      const cull = touchMode.peek() || Math.min(s.w, s.h) < CULL_BELOW;
+      boxN = 0;
+      // The places' own marks first: no label covers a town, a door or a shrine.
+      if (cull) {
+        for (let i = 0; i < places.length; i++) {
+          const p = places[i] as Pin;
+          if (p.r > 0) continue;
+          const h = p.icon === 'town' ? 9 : 7;
+          take(true, p.x * kk + ox - h, p.z * kk + oz - h, p.x * kk + ox + h, p.z * kk + oz + h);
+        }
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < places.length; i++) {
+          const p = places[i] as Pin;
+          if (p.r > 0 || (p.icon === 'town') !== (pass === 0)) continue;
+          if (p.icon === 'rift' && kk < 1.5) {
+            showPlace[i] = 0;
+            continue;
+          }
+          const x = p.x * kk + ox;
+          const y = p.z * kk + oz + (p.icon === 'town' ? 17 : 14);
+          showPlace[i] = takeAt(cull, x, y, nameW.places[i] ?? 0, p.icon === 'town' ? 15 : 13);
+        }
+      }
+      for (let i = 0; i < places.length; i++) {
+        const p = places[i] as Pin;
+        if (p.r <= 0) continue;
+        const r = Math.max(6, p.r * kk);
+        const x = p.x * kk + ox;
+        const y = p.z * kk + oz;
+        showPlace[i] =
+          p.icon === 'duel'
+            ? takeAt(cull, x, y + r + 9, nameW.places[i] ?? 0, 15, subW.places[i] ?? 0, 13)
+            : takeAt(cull, x, y - 7, nameW.places[i] ?? 0, 15, subW.places[i] ?? 0, 13);
+      }
+      for (let i = 0; i < hunts.length; i++) {
+        const p = hunts[i] as Pin;
+        showHunt[i] = takeAt(cull, p.x * kk + ox, p.z * kk + oz - 7, nameW.hunts[i] ?? 0, 15, subW.hunts[i] ?? 0, 13);
+      }
+      const folkLabels = kk >= 2.4;
+      for (let i = 0; i < people.length; i++) {
+        const p = people[i] as Pin;
+        showFolk[i] =
+          folkLabels && p.icon !== 'folk' ? takeAt(cull, p.x * kk + ox, p.z * kk + oz + 12, peopleW[i] ?? 0, 13) : 0;
+      }
+      for (let i = 0; i < regions.length; i++) {
+        const p = regions[i] as Pin;
+        showRegion[i] = kk > 0.9 ? takeAt(cull, p.x * kk + ox, p.z * kk + oz, regionW[i] ?? 0, 16) : 0;
+      }
+    };
 
     const drawBase = (): void => {
       const w = s.w;
       const kk = k();
       const ox = w / 2 - s.cx * kk;
-      const oz = w / 2 - s.cz * kk;
+      const oz = s.h / 2 - s.cz * kk;
+      placeLabels(kk, ox, oz);
       bg.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
       bg.fillStyle = PAPER;
-      bg.fillRect(0, 0, w, w);
+      bg.fillRect(0, 0, w, s.h);
       bg.imageSmoothingEnabled = true;
       bg.drawImage(chart.canvas, chart.x0 * kk + ox, chart.z0 * kk + oz, chart.size * kk, chart.size * kk);
       // The zone's edge.
@@ -702,20 +844,19 @@ export function ZoneMap({
         bg.font = FONT_REGION;
         for (let i = 0; i < regions.length; i++) {
           const r = regions[i] as Pin;
-          label(bg, r.label, r.x * kk + ox, r.z * kk + oz, INK_SEPIA);
+          if (showRegion[i]) label(bg, r.label, r.x * kk + ox, r.z * kk + oz, INK_SEPIA);
         }
       }
       // Hunting areas and warfronts: a dashed ring, a name and a level band.
-      rings(hunts, kk, ox, oz);
-      rings(places, kk, ox, oz);
+      rings(hunts, showHunt, kk, ox, oz);
+      rings(places, showPlace, kk, ox, oz);
       // Folk, then places over them.
-      const folkLabels = kk >= 2.4;
       for (let i = 0; i < people.length; i++) {
         const p = people[i] as Pin;
         const x = p.x * kk + ox;
         const y = p.z * kk + oz;
         drawIcon(bg, p.icon, x, y, kk >= 2 ? 12 : 8);
-        if (folkLabels && p.icon !== 'folk') {
+        if (showFolk[i]) {
           bg.font = FONT_SMALL;
           bg.textAlign = 'center';
           bg.textBaseline = 'middle';
@@ -728,7 +869,7 @@ export function ZoneMap({
         const x = p.x * kk + ox;
         const y = p.z * kk + oz;
         drawIcon(bg, p.icon, x, y, p.icon === 'town' ? 18 : 14);
-        if (p.icon === 'rift' && kk < 1.5) continue;
+        if (!showPlace[i]) continue;
         bg.font = p.icon === 'town' ? FONT : FONT_SMALL;
         bg.textAlign = 'center';
         bg.textBaseline = 'middle';
@@ -736,7 +877,7 @@ export function ZoneMap({
       }
     };
 
-    const rings = (list: readonly Pin[], kk: number, ox: number, oz: number): void => {
+    const rings = (list: readonly Pin[], show: Uint8Array, kk: number, ox: number, oz: number): void => {
       for (let i = 0; i < list.length; i++) {
         const p = list[i] as Pin;
         if (p.r <= 0) continue;
@@ -755,6 +896,7 @@ export function ZoneMap({
           bg.stroke();
           bg.setLineDash(SOLID);
           drawIcon(bg, 'duel', x, y, Math.min(16, r * 1.2));
+          if (!show[i]) continue;
           bg.font = FONT;
           bg.textAlign = 'center';
           bg.textBaseline = 'middle';
@@ -770,6 +912,7 @@ export function ZoneMap({
         bg.lineWidth = 1.6;
         bg.stroke();
         bg.setLineDash(SOLID);
+        if (!show[i]) continue;
         bg.font = FONT;
         bg.textAlign = 'center';
         bg.textBaseline = 'middle';
@@ -783,9 +926,9 @@ export function ZoneMap({
       const w = s.w;
       const kk = k();
       const ox = w / 2 - s.cx * kk;
-      const oz = w / 2 - s.cz * kk;
+      const oz = s.h / 2 - s.cz * kk;
       mg.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
-      mg.clearRect(0, 0, w, w);
+      mg.clearRect(0, 0, w, s.h);
       if (now < s.focusUntil) {
         const f = (s.focusUntil - now) / FOCUS_MS;
         mg.beginPath();
@@ -891,6 +1034,20 @@ export function ZoneMap({
 
     const down = (e: PointerEvent): void => {
       if (e.button !== 0) return;
+      if (s.drag >= 0) {
+        // A second finger: a pinch, until one of the two lifts. It is never a click.
+        if (s.pinch >= 0 || e.pointerId === s.drag) return;
+        s.pinch = e.pointerId;
+        s.p2x = e.clientX;
+        s.p2y = e.clientY;
+        s.spread = Math.max(1, Math.hypot(s.p2x - s.lastX, s.p2y - s.lastY));
+        s.moved = Infinity;
+        top.setPointerCapture(e.pointerId);
+        return;
+      }
+      const rect = top.getBoundingClientRect();
+      s.left = rect.left;
+      s.top = rect.top;
       s.drag = e.pointerId;
       s.lastX = e.clientX;
       s.lastY = e.clientY;
@@ -900,8 +1057,39 @@ export function ZoneMap({
       top.setPointerCapture(e.pointerId);
       top.classList.add('drag');
     };
+    /** One finger of the pinch moved to (x, y): zoom by the change of spread about the old midpoint, which follows
+     *  the new one (so the pinch pans too). */
+    const pinchTo = (first: boolean, x: number, y: number): void => {
+      const mx = (s.lastX + s.p2x) / 2 - s.left - s.w / 2;
+      const my = (s.lastY + s.p2y) / 2 - s.top - s.h / 2;
+      const before = k();
+      const wx = s.cx + mx / before;
+      const wz = s.cz + my / before;
+      if (first) {
+        s.lastX = x;
+        s.lastY = y;
+      } else {
+        s.p2x = x;
+        s.p2y = y;
+      }
+      const spread = Math.max(1, Math.hypot(s.p2x - s.lastX, s.p2y - s.lastY));
+      s.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, (s.zoom * spread) / s.spread));
+      s.spread = spread;
+      const after = k();
+      s.cx = wx - ((s.lastX + s.p2x) / 2 - s.left - s.w / 2) / after;
+      s.cz = wz - ((s.lastY + s.p2y) / 2 - s.top - s.h / 2) / after;
+      clamp(s);
+    };
     const move = (e: PointerEvent): void => {
+      if (s.pinch === e.pointerId) {
+        pinchTo(false, e.clientX, e.clientY);
+        return;
+      }
       if (s.drag !== e.pointerId) return;
+      if (s.pinch >= 0) {
+        pinchTo(true, e.clientX, e.clientY);
+        return;
+      }
       const kk = k();
       s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.downX, e.clientY - s.downY));
       if (s.moved < CLICK_SLOP) return;
@@ -912,7 +1100,19 @@ export function ZoneMap({
       clamp(s);
     };
     const up = (e: PointerEvent): void => {
+      if (s.pinch === e.pointerId) {
+        s.pinch = -1;
+        return;
+      }
       if (s.drag !== e.pointerId) return;
+      if (s.pinch >= 0) {
+        // The first finger lifted: the second one drags on.
+        s.drag = s.pinch;
+        s.lastX = s.p2x;
+        s.lastY = s.p2y;
+        s.pinch = -1;
+        return;
+      }
       s.drag = -1;
       top.classList.remove('drag');
       if (e.type === 'pointerup' && s.moved < CLICK_SLOP) click(e);
@@ -925,7 +1125,7 @@ export function ZoneMap({
       const py = e.clientY - rect.top;
       const kk = k();
       const ox = s.w / 2 - s.cx * kk;
-      const oz = s.w / 2 - s.cz * kk;
+      const oz = s.h / 2 - s.cz * kk;
       const near = (x: number, z: number, lift: number): boolean =>
         Math.hypot(x * kk + ox - px, z * kk + oz - lift - py) <= HIT_PX;
       const pin = walk.pin.peek();
@@ -943,9 +1143,9 @@ export function ZoneMap({
         }
       }
       const wx = s.cx + (px - s.w / 2) / kk;
-      const wz = s.cz + (py - s.w / 2) / kk;
+      const wz = s.cz + (py - s.h / 2) / kk;
       if (wx < chart.x0 || wz < chart.z0 || wx > chart.x0 + chart.size || wz > chart.z0 + chart.size) return;
-      setAsk({ x: px, y: py });
+      setAsk({ x: px, y: py, side: px < s.w / 2 ? 'right' : 'left' });
       walk.dropPin(wx, wz);
     };
     const wheel = (e: WheelEvent): void => {
@@ -953,7 +1153,7 @@ export function ZoneMap({
       e.stopPropagation();
       const rect = top.getBoundingClientRect();
       const mx = e.clientX - rect.left - s.w / 2;
-      const my = e.clientY - rect.top - s.w / 2;
+      const my = e.clientY - rect.top - s.h / 2;
       const before = k();
       const wx = s.cx + mx / before;
       const wz = s.cz + my / before;
@@ -965,11 +1165,30 @@ export function ZoneMap({
       clamp(s);
     };
     // Debug kit only (docs/debug-kit.md): where a world point sits on the canvas, in CSS px from its top left, so an
-    // end-to-end flow can click a quest mark or the ground like a player does.
+    // end-to-end flow can click a quest mark or the ground like a player does; and the boxes of the labels drawn.
     if (import.meta.env.VITE_DEBUG_TOOLS === '1') {
-      (top as unknown as { toPx?: (x: number, z: number) => { x: number; y: number } }).toPx = (x, z) => {
+      const dbg = top as unknown as {
+        toPx?: (x: number, z: number) => { x: number; y: number };
+        labelBoxes?: () => number[][];
+      };
+      dbg.toPx = (x, z) => {
         const kk = k();
-        return { x: x * kk + s.w / 2 - s.cx * kk, y: z * kk + s.w / 2 - s.cz * kk };
+        return { x: x * kk + s.w / 2 - s.cx * kk, y: z * kk + s.h / 2 - s.cz * kk };
+      };
+      // Without the pad each box keeps around it; in cull mode the places' own marks come first.
+      dbg.labelBoxes = () => {
+        const out: number[][] = [];
+        for (let i = 0; i < boxN; i++) {
+          const o = i * 4;
+          const b = Array.from(boxes.subarray(o, o + 4));
+          out.push([
+            (b[0] ?? 0) + LABEL_PAD,
+            (b[1] ?? 0) + LABEL_PAD,
+            (b[2] ?? 0) - LABEL_PAD,
+            (b[3] ?? 0) - LABEL_PAD,
+          ]);
+        }
+        return out;
       };
     }
     top.addEventListener('pointerdown', down);
@@ -978,6 +1197,7 @@ export function ZoneMap({
     top.addEventListener('pointercancel', up);
     top.addEventListener('wheel', wheel, { passive: false });
     return () => {
+      live = false;
       cancelAnimationFrame(raf);
       ro.disconnect();
       top.removeEventListener('pointerdown', down);
@@ -1023,7 +1243,15 @@ export function ZoneMap({
             <canvas ref={baseRef} aria-hidden="true" />
             <canvas ref={marksRef} class="map-top" aria-label={t('map.hint')} />
             {painting && <p class="map-drawing">{t('map.drawing')}</p>}
-            {walk && <PinChoice walk={walk} x={ask.x} y={ask.y} onDone={onClose} />}
+            {walk && (
+              <PinChoice
+                walk={walk}
+                x={ask.x}
+                y={ask.y}
+                side={touchMode.value ? ask.side : undefined}
+                onDone={onClose}
+              />
+            )}
             <div class="map-tools">
               <button
                 type="button"
@@ -1055,7 +1283,7 @@ export function ZoneMap({
               </button>
             </div>
           </div>
-          <p class="mmo-hint">{t('map.hint')}</p>
+          <p class="mmo-hint map-hint">{touchMode.value ? t('map.hintTouch') : t('map.hint')}</p>
         </div>
         <aside class="map-side">
           {groups.length > 0 && (

@@ -84,6 +84,75 @@ async function pushStick(p, dy, ms) {
 
 const targetHp = async (p) => (await p.snap()).hud.target?.hp ?? null;
 
+/** Opens the map with the minimap's ring, as a finger does, and waits for the chart to finish painting. */
+async function openMap(p) {
+  await p.page.locator('#map-ring').tap();
+  await p.page.locator('[data-testid=map-canvas]').waitFor({ timeout: 10_000 });
+  await p.page.locator('.map-drawing').waitFor({ state: 'detached', timeout: 30_000 });
+  await sleep(400);
+}
+
+/** Where world point (x, z) is drawn on the open map, in CSS px from the canvas's top left (debug build `toPx`). */
+const mapPx = (p, x, z) =>
+  p.page.locator('[data-testid=map-canvas] canvas.map-top').evaluate((el, a) => el.toPx(a.x, a.z), { x, z });
+
+/** Fingers down at `start`, moved through `at(1..8)`, then lifted, through CDP touch events. */
+async function touches(p, start, at) {
+  const cdp = await p.page.context().newCDPSession(p.page);
+  const send = (type, points) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  await send('touchStart', start);
+  for (let i = 1; i <= 8; i++) {
+    await send('touchMove', at(i));
+    await sleep(30);
+  }
+  await send('touchEnd', []);
+  await cdp.detach();
+  await sleep(300);
+}
+
+/**
+ * The open map's layout: the panel inside the viewport, the canvas clear of the hint and the side list, the share of
+ * the canvas the zoom buttons cover, and the labels drawn this frame (`labelBoxes`, debug build) that overlap.
+ */
+function mapLayout(p) {
+  return p.page.evaluate(() => {
+    const d = globalThis.document;
+    const r = (s) => d.querySelector(s)?.getBoundingClientRect();
+    const hit = (a, b) => !!a && !!b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const panel = r('.map-panel');
+    const map = r('.map-canvas');
+    const W = globalThis.innerWidth;
+    const H = globalThis.innerHeight;
+    let tools = 0;
+    for (const b of d.querySelectorAll('.map-tools .btn')) {
+      const q = b.getBoundingClientRect();
+      tools += q.width * q.height;
+    }
+    const side = d.querySelector('.map-side');
+    const boxes = d.querySelector('[data-testid=map-canvas] canvas.map-top').labelBoxes?.() ?? [];
+    let labelHits = 0;
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) labelHits++;
+      }
+    }
+    return {
+      panel: [panel.left, panel.top, panel.right, panel.bottom].map(Math.round),
+      panelIn: panel.left >= 0 && panel.top >= 0 && panel.right <= W && panel.bottom <= H,
+      map: [Math.round(map.width), Math.round(map.height)],
+      hitHint: hit(map, r('.map-frame > .mmo-hint')),
+      hitSide: hit(map, side.getBoundingClientRect()),
+      tools: tools / (map.width * map.height),
+      sideScrolls:
+        globalThis.getComputedStyle(side).overflowY === 'auto' && side.getBoundingClientRect().bottom <= panel.bottom,
+      labels: boxes.length,
+      labelHits,
+    };
+  });
+}
+
 export default {
   title: 'Touch mode: the phone HUD, the stick, Attack, skills, taps on people and objects; key 1 and Tab on a PC.',
   async run(c) {
@@ -399,6 +468,101 @@ export default {
       await a.page.locator('#tracker .mmo-fold').tap();
       return `bag sheet ${sheet?.w}x${sheet?.h} of 844x390`;
     });
+
+    await c.step(
+      'The map is a full-screen sheet at every size: nothing cut off or covered, small zoom buttons, labels apart',
+      async ({ shot }) => {
+        const rows = [];
+        for (const screen of SIZES.slice(0, 4)) {
+          await a.page.setViewportSize({ width: screen.width, height: screen.height });
+          await sleep(1200);
+          await openMap(a);
+          await shot(a, `map-${screen.width}x${screen.height}`);
+          const m = await mapLayout(a);
+          const at = `${screen.width}x${screen.height}`;
+          c.assert(m.panelIn, `${at}: the map panel leaves the screen ${JSON.stringify(m.panel)}`);
+          c.assert(!m.hitHint && !m.hitSide, `${at}: the map covers ${m.hitHint ? 'the hint' : 'the list'}`);
+          c.assert(m.tools < 0.15, `${at}: the zoom buttons cover ${(m.tools * 100).toFixed(1)} % of the map`);
+          c.assert(m.labelHits === 0, `${at}: ${m.labelHits} map labels overlap`);
+          c.assert(m.sideScrolls, `${at}: the side list runs out of the panel instead of scrolling`);
+          rows.push(
+            `${at}: panel ${m.panel.join(',')}, map ${m.map[0]}x${m.map[1]}, buttons ${(m.tools * 100).toFixed(1)} %, ` +
+              `${m.labels} labels`,
+          );
+          await a.page.locator('.map-panel header .btn').tap();
+          await a.page.locator('.map-panel').waitFor({ state: 'detached', timeout: 5000 });
+        }
+        // At 844x300: a pinch on the map zooms it (never the page), a drag pans it, a tap on the ground drops the pin.
+        await a.page.setViewportSize({ width: SHORT.width, height: SHORT.height });
+        await sleep(1000);
+        await openMap(a);
+        const hero = await a.probe();
+        const far = { x: hero.x + 40, z: hero.z };
+        const span = async () => {
+          const p = await mapPx(a, hero.x, hero.z);
+          const q = await mapPx(a, far.x, far.z);
+          return Math.hypot(q.x - p.x, q.y - p.y);
+        };
+        const box = await a.page.locator('[data-testid=map-canvas]').boundingBox();
+        const cx = Math.round(box.x + box.width / 2);
+        const cy = Math.round(box.y + box.height / 2);
+        const s0 = await span();
+        await touches(
+          a,
+          [
+            [cx - 20, cy],
+            [cx + 20, cy],
+          ],
+          (i) => [
+            [cx - 20 - i * 10, cy],
+            [cx + 20 + i * 10, cy],
+          ],
+        );
+        const s1 = await span();
+        const scale = await a.page.evaluate(() => globalThis.visualViewport.scale);
+        c.assert(s1 > s0 * 1.3, `the pinch zoomed the map ${s0.toFixed(1)} → ${s1.toFixed(1)} px`);
+        c.assert(scale === 1, `the pinch zoomed the page to ${scale}`);
+        const h0 = await mapPx(a, hero.x, hero.z);
+        await touches(a, [[cx, cy]], (i) => [[cx - i * 8, cy]]);
+        const h1 = await mapPx(a, hero.x, hero.z);
+        c.assert(h0.x - h1.x > 20, `the drag moved the map ${(h0.x - h1.x).toFixed(1)} px`);
+        await shot(a, 'map-pinched');
+        let pin = null;
+        for (let i = 0; i < 12 && !pin; i++) {
+          const ang = (i / 12) * Math.PI * 2;
+          const p = await mapPx(a, hero.x + Math.cos(ang) * 12, hero.z + Math.sin(ang) * 12);
+          if (p.x < 8 || p.y < 8 || p.x > box.width - 8 || p.y > box.height - 8) continue;
+          await a.page.touchscreen.tap(box.x + p.x, box.y + p.y);
+          pin = await a.page
+            .locator('[data-testid=pin-choice]')
+            .waitFor({ timeout: 2000 })
+            .then(() => true)
+            .catch(() => null);
+        }
+        c.assert(pin, 'no tap on the ground dropped the pin');
+        const choice = await a.page.locator('[data-testid=pin-choice]').boundingBox();
+        const inside =
+          choice.x >= box.x &&
+          choice.y >= box.y &&
+          choice.x + choice.width <= box.x + box.width + 1 &&
+          choice.y + choice.height <= box.y + box.height + 1;
+        c.assert(inside, `the pin's choice leaves the map ${JSON.stringify(choice)}`);
+        await shot(a, 'map-pin');
+        await a.page.locator('[data-act=pin-remove]').tap();
+        // "Walk there" on a quest row closes the map and walks.
+        const go = a.page.locator('[data-act=map-walk]').first();
+        c.assert((await go.count()) > 0, 'no quest row with Walk there');
+        await go.tap();
+        await a.page.locator('.map-panel').waitFor({ state: 'detached', timeout: 5000 });
+        const walk = await untilTrue('the walk', async () => (await a.probe()).walk.mode, { timeoutMs: 5000 });
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        rows.push(
+          `844x300: pinch ${s0.toFixed(0)} → ${s1.toFixed(0)} px (page scale ${scale}), drag ${(h0.x - h1.x).toFixed(0)} px, ` +
+            `pin choice inside the map, Walk there → ${walk}`,
+        );
+        return rows.join('; ');
+      },
+    );
 
     let b;
     await c.step('PC: the desktop HUD is the mouse one', async ({ shot }) => {

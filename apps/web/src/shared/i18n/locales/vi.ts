@@ -329,6 +329,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'map.centre': 'Về chỗ bạn',
   'map.drawing': 'Đang phác thảo vùng…',
   'map.hint': 'Kéo để di chuyển, cuộn để phóng to. Bấm dấu nhiệm vụ để tự đi tới, bấm mặt đất để cắm ghim.',
+  'map.hintTouch': 'Kéo để xem quanh, chụm hai ngón để thu phóng, chạm mặt đất để cắm ghim.',
   'walk.badge.walking': 'Đang tự đi tới {name}',
   'walk.badge.guiding': 'Đang chỉ đường tới {name}',
   'walk.badge.gate': 'Qua cổng sang {next}',
