@@ -62,6 +62,17 @@ const PETS_BYTES: usize = 2 + PET_SLOTS * 10;
 /// `OwnerPet.id` of a companion not in the world, `OwnerPet.pet` of an empty entry.
 pub const NO_PET: u16 = 0xFFFF;
 
+/// The tick a cooldown with `left` ticks to go ends on; 0 when it is ready. A ready skill sent as
+/// "ready on this tick" would change every tick and resend the bar and the vitals every tick
+/// (T2: 92 B a client a tick); 0 is in the past for every client (`ready > now` is the test).
+const fn ready_tick(tick: u32, left: u32) -> u32 {
+    if left == 0 {
+        0
+    } else {
+        tick.wrapping_add(left)
+    }
+}
+
 /// One roster entry of the own companions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnerPet {
@@ -420,14 +431,17 @@ impl OwnerState {
         self.level = sheet.level;
         self.potions = w.potions(slot);
         self.potion_tier = w.potion_tier(slot);
-        self.evade_ready_tick = tick + u32::from(motion.evade_cd);
-        self.tonic_ready_tick = tick + u32::from(motion.tonic_cd);
+        self.evade_ready_tick = ready_tick(tick, u32::from(motion.evade_cd));
+        self.tonic_ready_tick = ready_tick(tick, u32::from(motion.tonic_cd));
         self.stat_points = sheet.stat_points;
         self.move_speed = av.mv[s].speed;
         self.radius = av.mv[s].radius;
         for (b, skill) in self.bar.iter_mut().zip(sheet.bar.iter()) {
             *b = match skill {
-                Some(id) => (id.0, tick + u32::from(w.cooldown_ticks(slot, *id))),
+                Some(id) => (
+                    id.0,
+                    ready_tick(tick, u32::from(w.cooldown_ticks(slot, *id))),
+                ),
                 None => (NO_SKILL, 0),
             };
         }

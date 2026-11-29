@@ -33,6 +33,8 @@ use rb_game_shard::{
 };
 
 pub use admission::HostAdmission;
+#[cfg(feature = "debug-tools")]
+pub use debug::set_zone_soft_cap as set_debug_zone_soft_cap;
 pub use drain::Draining;
 pub use metrics::HostMetrics;
 pub use outbox::TokioOutbox;

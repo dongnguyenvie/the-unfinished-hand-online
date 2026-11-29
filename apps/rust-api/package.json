@@ -6,7 +6,7 @@
     "dev": "cargo run -p rb_bin_api",
     "format": "cargo fmt --all",
     "format:check": "cargo fmt --all --check",
-    "lint": "cargo clippy --workspace --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown -p rb_sim_math -p rb_sim_rng -p rb_sim_contract -p rb_sim_world -p rb_sim_netcode -p rb_bin_wasm -- -D warnings",
+    "lint": "cargo clippy --workspace --all-targets --features rb_bin_wasm/parity -- -D warnings && cargo clippy --target wasm32-unknown-unknown -p rb_sim_math -p rb_sim_rng -p rb_sim_contract -p rb_sim_world -p rb_sim_netcode -p rb_bin_wasm --features rb_bin_wasm/parity -- -D warnings",
     "typecheck": "cargo check --workspace --all-targets",
     "openapi": "cargo run -q -p rb_bin_cli -- openapi > openapi.yaml",
     "check:structure": "node tools/check_structure/check-structure.mjs",

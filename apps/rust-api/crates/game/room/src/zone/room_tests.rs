@@ -140,9 +140,9 @@ fn step(r: &mut ZoneRoom, forward: bool, sent: &mut Saves) {
     r.step(0, 1_000);
     r.publish();
     while forward && let Some(&e) = r.peek_effect() {
-        if let ZoneEffect::Save(t) = e {
+        if let ZoneEffect::Save(mut t) = e {
             let mut out = *record(0, 0.0, 0.0);
-            assert!(r.write_save(&t, &mut out));
+            assert!(r.write_save(&mut t, &mut out));
             sent.push((t, out));
         }
         r.effect_sent();

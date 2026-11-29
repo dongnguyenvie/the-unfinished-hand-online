@@ -305,13 +305,14 @@ pub trait CharacterStore:
     /// No live character has the key.
     async fn name_free(&self, conn: Conn<'_>, name_key: &str) -> Result<bool, DbError>;
     /// The fenced write (M7): `WHERE lease_epoch = epoch AND save_seq < seq`; false when it
-    /// matched no row (a stale save).
+    /// matched no row (a stale save). With no `seq` (a GM edit under the row lock) only the
+    /// epoch fences and `save_seq` stays.
     async fn write_state(
         &self,
         tx: &mut Tx<'_>,
         id: Uuid,
         epoch: u64,
-        seq: u64,
+        seq: Option<u64>,
         state: &CharacterStateDto,
     ) -> Result<bool, DbError>;
     /// `lease_epoch += 1, save_seq = 0`; the new epoch.
@@ -368,6 +369,15 @@ pub trait CharacterStore:
         hunter: Uuid,
         live: &[VendettaDto],
     ) -> Result<(), DbError>;
+    /// The save of `epoch` at `seq` (1 or more) was refused for review: it left a
+    /// `character_flags` row. Node flags and the reviews use seq 0.
+    async fn save_refused(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        epoch: u64,
+        seq: u64,
+    ) -> Result<bool, DbError>;
     /// The trade aborts of `character`'s lease `epoch` (P20).
     async fn trade_aborts(
         &self,

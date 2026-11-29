@@ -385,3 +385,46 @@ async fn the_hourly_review_flags_a_gold_rush_and_kill_trading() {
     assert_eq!(reasons(id).await, ["hourly_gold", "kill_trading"]);
     assert_eq!(reasons(other).await, ["kill_trading"]);
 }
+
+/// A GM edit lands after the node has cleared presence and before the queue has applied the
+/// leave save: that save still applies (progress and once-only rows), and the edit after it
+/// holds.
+#[tokio::test]
+async fn a_gm_edit_does_not_drop_the_leave_save_still_in_the_queue() {
+    let Some(w) = World::new().await else { return };
+    let rig = w.rig();
+    let id = rig.warden().await;
+    let epoch = rig.lease(id).await;
+    let mut leave = rig.save(id, epoch, 1).await;
+    leave.reason = SaveReason::Leave;
+    leave.state.gold += 40;
+    let gold = leave.state.gold as i64;
+
+    let gm = staff();
+    rig.cases
+        .gm_set_level(&gm, &id.to_string(), 20, "playtest")
+        .await
+        .unwrap();
+    assert_eq!(
+        rig.cases.apply_save(&leave).await.unwrap(),
+        SaveOutcome::Applied,
+        "the queued leave save is newer than the row"
+    );
+    let stored = w
+        .count("SELECT gold FROM characters WHERE id = $1::uuid", id)
+        .await;
+    assert_eq!(stored, gold);
+
+    // Nothing is queued now: the edit holds, and the next entry loads it.
+    rig.cases
+        .gm_set_level(&gm, &id.to_string(), 20, "playtest")
+        .await
+        .unwrap();
+    let l = rig
+        .cases
+        .lease_alone(rig.user, id, Some(&leave))
+        .await
+        .unwrap();
+    assert_eq!(l.character.state.level, 20);
+    assert_eq!(l.character.state.gold as i64, gold);
+}

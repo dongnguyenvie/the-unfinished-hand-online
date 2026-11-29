@@ -68,7 +68,7 @@ impl UseCases {
         let lease = match self.leases.lease(&mut tx, user, id, handoff.as_ref()).await {
             Ok(l) => l,
             Err(e) => {
-                // A trade save still queued (P20) or a database error: the client may retry
+                // An earlier save still queued (P20, M17) or a database error: the client may retry
                 // with the same token.
                 drop(tx);
                 if let Err(re) = self.directory.restore_transfer(&req.token, &t).await {

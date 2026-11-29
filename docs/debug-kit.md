@@ -68,7 +68,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `setFlag`               | `flag`, `on`                                            | a story flag (`chapter_2`, `first_term_done`, ...)                             |
 | `setQuest`              | `quest`, `state` = `clear` / `active` / `done`          | a quest's state                                                                |
 | `completeObjective`     | `quest`                                                 | completes the open objective of an active quest                                |
-| `teleport`              | `x`, `z`                                                | inside the zone (world metres, a zone is 1024 m wide)                          |
+| `teleport`              | `x`, `z`                                                | inside the zone (whole world metres, a zone is 1024 m wide)                    |
 | `teleportArea`          | `area`                                                  | to the centre of a named area of this zone (`content/areas.json`, `spill_basin`) |
 | `zone`                  | `zx`, `zz`, `x?`, `z?`                                  | to another overworld zone (`ow:zx:zz`), the zone centre by default             |
 | `dungeon` / `exitZone`  |                                                         | into the dungeon behind the nearest door; out of a dungeon or a rift           |
@@ -80,7 +80,8 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `warp`                  | `ms` (negative goes back)                               | moves the **room's** world clock: event windows, the game day, `now_ms`        |
 
 Content keys are the ids in `content/` (an unknown key answers `Unknown` in the game log). Refusals (dead avatar,
-full bag, no door in the zone) are logged by the game server.
+full bag, no door in the zone) are logged by the game server. So is an op with a mistyped field (a fraction in `x`):
+the API checks only the op name and answers 200.
 
 **Presets** (each starts with `reset` and ends with `heal`): `fresh`; `ch1-done` (level 10, chapter 1 and 2 quests
 done, 500 gold); `lvl30-geared` (level 30, chapter 2, equipped rare gear, 5 000 gold); `lvl60-tier3` (level 60,
@@ -116,7 +117,9 @@ pnpm e2e market --reuse-build  # skip cargo build when the debug binaries are al
 ```
 
 Needs Docker, Chrome (`E2E_CHANNEL`, default `chrome`; `E2E_SOFTWARE_GL=1` on a machine without a GPU), `nvm use`,
-and `pnpm generate` once. One run:
+and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
+Redis of your own: throwaway ones that belong together (both new, or both left by an earlier run), because the item uid
+counter lives in Redis ([deploy.md](deploy.md)). One run:
 
 1. starts a **throwaway** Postgres 16 and Redis 7 in Docker (names `rbe2e-<pid>-<id>-pg|redis`, free ports), migrates
    and seeds;
@@ -147,10 +150,41 @@ Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, run(ctx)}` with `ctx.n
 | `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
 | `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends at 1 hp |
 | `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
+| `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |
 | `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.
+
+## The zone load test: `pnpm load:zone`
+
+```sh
+pnpm load:zone -- --bots 100                                     # one instance of 100 avatars, 120 s
+pnpm load:zone --label t2-400x4 -- --bots 400 --zones 0:0,0:-1,1:0,-1:0 --duration 120s --warmup 15s
+pnpm load:zone --reuse-build -- --bots 20 --duration 20s         # skip cargo when the optimized binaries are built
+```
+
+`scripts/load/zone.mjs` starts the same throwaway stack as `pnpm e2e` (`scripts/e2e/lib/stack.mjs`) with optimized
+builds (the API with `--release`, the game server with `--profile game-release`, both with `debug-tools`) and no
+vite, then runs `rb_bin_loadbot --scenario zone` (mmo.md T2) against it. Every bot signs in through the e-mail code
+(read from `/debug/otp`) with its own `X-Forwarded-For` (`TRUST_PROXY_HOPS=1`, so the per-address limits apply per
+bot), creates a warden, enters through `/v1/mmo/enter` and plays on the zone wire: it wanders, fights
+(`--fight`, default 50 %), says chat lines, travels between zones (`--transfer`, through `/v1/mmo/transfer`) or trades
+at the market clerk (`--market`, half list, half browse and buy). Setup uses the kit: the `ch1-done` preset (level 10), `god`
+(nobody dies), `setGold` for the buyers, `zone` to the bot's home zone, `giveItem` for each listing, and
+`teleportArea` when the market fence stalls a bot's walk to the clerk.
+
+Around the bots' measuring window the script samples the game node's `/metrics`, `ps` (game, API, bots) and
+`docker stats` (Postgres, Redis), Redis `INFO commandstats` and Postgres `pg_stat_*`, and writes
+`docs/playtest/runs/load-zone/<label>/{report.md,report.json,loadbot.json}`. The service logs stay in
+`node_modules/.cache/load-zone/<run id>/`. Results and budgets are in
+[performance.md](performance.md#mmo-t2-zone-load-test-2026-11-29).
+
+- **`GAME_DEBUG_ZONE_SOFT_CAP`** (debug-tools build only, the script sets 100): the soft cap every overworld zone
+  instance reports, so placement packs 100 bots into one instance instead of opening a new one at two thirds of the
+  slots. Unset keeps the two-thirds rule.
+- On macOS the script sets `GAME_SPIN_US=6000` (the timer is coarse there); the spin is most of the game server's
+  CPU in the report.
 
 ## Adding to the kit
 

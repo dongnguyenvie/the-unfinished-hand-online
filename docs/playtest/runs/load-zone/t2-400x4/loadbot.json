@@ -1,0 +1,125 @@
+{
+  "actions": {
+    "casts": 19740,
+    "invalid": 717,
+    "ok": 37534,
+    "rate_limited": 0,
+    "sent": 38287,
+    "spawn_requests": 20,
+    "unsupported": 0
+  },
+  "away": "0:-1",
+  "bots": 400,
+  "chat": {
+    "received": 44560,
+    "sent": 1581
+  },
+  "client": {
+    "corrections": 306434,
+    "decode_errors": 0,
+    "max_entities_in_view": 208,
+    "resyncs": 0
+  },
+  "debug_ops": {
+    "errors": 0,
+    "sent": 1244
+  },
+  "delta_gap_ms": {
+    "count": 959860,
+    "max": 223.23,
+    "p50": 50.18,
+    "p90": 50.18,
+    "p99": 51.97
+  },
+  "disconnects": {},
+  "errors": {},
+  "failed": 0,
+  "instances": 8,
+  "lost_in_setup": 0,
+  "market": {
+    "browses": 44,
+    "ok": 68,
+    "refused": 0,
+    "sent": 68
+  },
+  "measured_s": 120.0,
+  "per_client": {
+    "deltas_s": 20.0,
+    "down_bytes_per_delta": 552.0,
+    "down_bytes_s": 11030.0,
+    "down_msgs_s": 59.2,
+    "up_bytes_s": 386.0
+  },
+  "ready": 400,
+  "reentered": 0,
+  "roles": {
+    "-1:0": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 45,
+      "sell": 0,
+      "transfer": 10,
+      "wander": 45
+    },
+    "0:-1": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 55,
+      "sell": 0,
+      "transfer": 0,
+      "wander": 45
+    },
+    "0:0": {
+      "bots": 100,
+      "buy": 5,
+      "fight": 40,
+      "sell": 5,
+      "transfer": 10,
+      "wander": 40
+    },
+    "1:0": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 45,
+      "sell": 0,
+      "transfer": 10,
+      "wander": 45
+    }
+  },
+  "rtt_ms": {
+    "count": 189403,
+    "max": 333.82,
+    "p50": 0.07,
+    "p90": 0.13,
+    "p99": 0.19
+  },
+  "scenario": "zone",
+  "setup_s": 51.6,
+  "setup_worst_ms": {
+    "enter_rest": 282,
+    "enter_to_welcome": 1108,
+    "sign_in": 2054
+  },
+  "total": {
+    "down_bytes_s": 4412124.0,
+    "up_bytes_s": 154414.0
+  },
+  "transfer_ms": {
+    "count": 60,
+    "max": 185.34,
+    "p50": 61.95,
+    "p90": 75.78,
+    "p99": 185.34
+  },
+  "transfers": {
+    "done": 377,
+    "failed": 0,
+    "measured": 60
+  },
+  "zones": [
+    "0:0",
+    "0:-1",
+    "1:0",
+    "-1:0"
+  ]
+}

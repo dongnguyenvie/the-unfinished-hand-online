@@ -7,6 +7,8 @@ mod applied;
 mod arena;
 mod config;
 mod effect;
+#[cfg(feature = "fault-injection")]
+mod fault;
 mod jitter;
 mod outbox;
 mod player;
@@ -19,6 +21,8 @@ pub use applied::AppliedRing;
 pub use arena::FrameArena;
 pub use config::{ModeSpec, RoomConfig, RoomDefaults, RoomKind};
 pub use effect::{MatchResult, RoomEffect};
+#[cfg(feature = "fault-injection")]
+pub use fault::Fault;
 pub use jitter::{InputBuffer, LeadWindow};
 pub use outbox::{Outbox, OutboxError};
 pub use player::{JoinRequest, SessionParts};

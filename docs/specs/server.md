@@ -147,7 +147,7 @@ pub const RULES_VERSION: u32 = 1;
 | Queue | Type, capacity | Producer → consumer | When full |
 |---|---|---|---|
 | Input | `rtrb::RingBuffer<Inbound>`, 64 | reader task → room | Drop the incoming packet, `input_overflow += 1` (D3). Client redundancy covers it. |
-| Outbox (snapshots, relay frames, control from room) | `tokio::sync::mpsc::channel::<Bytes>(4)` | room (`try_send`) → writer task | Drop the frame; `sent_upto` does not advance, so the next frame carries the missed ticks (D2). Continuous drops > 2 s (`kick_after_drop_ticks`) → `Kick{SlowConsumer}`, slot disconnected. Range > 16 ticks → full state resync. |
+| Outbox (snapshots, relay frames, control from room) | `tokio::sync::mpsc::channel::<Bytes>(4)`; 16 for a zone session (`ZONE_OUTBOX_DEPTH`: a zone tick sends a client up to 7 frames, mmo T2) | room (`try_send`) → writer task | Drop the frame; `sent_upto` does not advance, so the next frame carries the missed ticks (D2). Continuous drops > 2 s (`kick_after_drop_ticks`) → `Kick{SlowConsumer}`, slot disconnected. Range > 16 ticks → full state resync. |
 | Ctrl replies (Pong) | `tokio::sync::mpsc::channel::<Bytes>(8)` | reader → writer | Drop the Pong (client retries in 250 ms). |
 | Shard ctl | `crossbeam_channel::bounded::<ShardCtl>(1024)` | host (io/side tasks, `try_send`) → shard | Reject the join with `Busy` (retry_after 500 ms); for `Adopt`, the router drops the built room and rejects. |
 | Effects | `crossbeam_channel::bounded::<Effect>(4096)` | shard → side pump | `MatchEnded`: **never dropped**, kept in the room's pending slot and retried every tick. `RoomClosed`/`DropSession`/`RoomFailed`: kept in the shard's fixed retry array (cap 64) and retried; if that is full the shard keeps the item in place (room stays in a zombie slot). Counters/desync notices: dropped and counted. `LogChunk`: M7 (room keeps chunks up to a threshold, then marks the replay incomplete). |
@@ -837,9 +837,11 @@ loop {
 }
 ```
 
-The shard's control calls on a room (join, leave, social, transfer, drain) run under `catch_unwind` too: a panic
-fails that room alone, as a step panic does. A join request that panicked is gone with it; its session's channels
-close.
+The shard's control calls on a room (adoption of a new room, join, leave, social, transfer, drain) run under
+`catch_unwind` too: a panic fails that room alone, as a step panic does. A join request that panicked is gone with
+it; its session's channels close. A room that panics while the shard adopts it takes no slot: it goes back as
+`RoomFailed` and the shard's other rooms carry on. The tests reach the leave, drain and adoption panics through
+the room feature `fault-injection`, which only `rb_game_shard`'s dev-dependencies turn on.
 
 `catch_unwind` requires `panic = "unwind"` (`game-release`). The panic hook (`bins/game`) logs and reports to Sentry;
 it must not abort. `Room` must be dropped on the side runtime even after a panic (moved in `RoomFailed`).
@@ -1340,8 +1342,8 @@ or any `ticks_dropped` (the same 500 µs limits in every scenario). Rooms/core =
 6. The tick log records what was **applied** (`AppliedRing`), never what was received (§16.6 trap 4).
 7. A room lives on one shard for its whole life; no migration.
 8. Every channel is bounded; there is no unbounded queue anywhere in the server.
-9. Panics: each room `step`/`publish` and each control call on a room runs under `catch_unwind`; the panic hook never
-   aborts; profile `game-release` has `panic = "unwind"`.
+9. Panics: each room `step`/`publish` and each control call on a room (adoption included) runs under
+   `catch_unwind`; the panic hook never aborts; profile `game-release` has `panic = "unwind"`.
 10. The API never calls a game node synchronously; only through the directory (§16.5).
 
 ---

@@ -8,6 +8,8 @@
 mod merge;
 #[cfg(feature = "net")]
 mod net;
+#[cfg(feature = "parity")]
+mod parity;
 #[cfg(feature = "net")]
 mod smooth;
 mod snapshot;
@@ -24,6 +26,8 @@ use wasm_bindgen::prelude::*;
 pub use merge::{InputMerger, SYSTEM_CAP};
 #[cfg(feature = "net")]
 pub use net::{INBOX_BYTES, NetSim};
+#[cfg(feature = "parity")]
+pub use parity::{parity_zone_trace, zone_rules_trace};
 pub use snapshot::{CullRect, SnapshotWriter};
 pub use statics::{STATIC_BYTES, write_static};
 #[cfg(feature = "zone")]

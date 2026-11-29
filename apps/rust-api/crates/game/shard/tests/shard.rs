@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
 use rb_game_room::{
-    JoinRequest, ModeSpec, Outbox, OutboxError, Room, RoomConfig, RoomDefaults, RoomEffect,
-    RoomKind,
+    Fault, JoinRequest, ModeSpec, Outbox, OutboxError, Room, RoomConfig, RoomDefaults, RoomEffect,
+    RoomJoinError, RoomKind,
 };
 use rb_game_shard::{
     Effect, MetricsPipe, ShardConfig, ShardCtl, ShardMetrics, TickClock, build_shard, spawn_shard,
@@ -412,6 +412,102 @@ fn a_panic_in_a_join_fails_that_room_alone() {
     ));
     let panics: u64 = rig.metrics().iter().map(|c| c.panics).sum();
     assert_eq!(panics, 1);
+}
+
+/// A match room (1) with `fault` armed beside a healthy one (2), `trigger`ed once both are with
+/// the shard: only room 1 fails, and room 2 keeps ticking. Returns the shard's effects.
+fn a_faulty_match_room_fails_alone(
+    fault: Fault,
+    trigger: impl FnOnce(&mut Rig, &Sender<ShardCtl>),
+) -> Vec<Effect> {
+    let (mut rig, etx, pipe) = Rig::new(1024);
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let start = rig.clock.now_us() + 20_000;
+    let (pa, _) = rig.probe(0, &log);
+    let (pb, _) = rig.probe(1, &log);
+    let mut a = rig.room(1, start, Box::new(pa));
+    a.arm_fault(fault);
+    let b = rig.room(2, start + 8_000, Box::new(pb));
+    let h = spawn_shard(cfg(8), rig.clock, etx, pipe).unwrap();
+    let frames = |room: u8| log.lock().unwrap().iter().filter(|e| e.1 == room).count();
+    h.ctl.send(ShardCtl::Adopt(b)).unwrap();
+    wait_for("room b ticking", || frames(1) > 5);
+    h.ctl.send(ShardCtl::Adopt(a)).unwrap();
+    trigger(&mut rig, &h.ctl);
+    let mut effects = Vec::new();
+    wait_for("room a to fail", || {
+        effects.extend(rig.drain_effects());
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::RoomFailed { .. }))
+    });
+    let at_panic = frames(1);
+    wait_for("room b to keep ticking", || frames(1) > at_panic + 25);
+    assert_eq!(h.rooms.load(Ordering::Relaxed), 1);
+    h.ctl.send(ShardCtl::Shutdown).unwrap();
+    h.thread.join().unwrap();
+    effects.extend(rig.drain_effects());
+
+    let failed: Vec<_> = effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::RoomFailed { match_id, .. } => Some(*match_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(failed, [MatchId([1; 16])]);
+    // The healthy room ended with the shutdown, not with the panic.
+    assert!(effects.iter().any(
+        |e| matches!(e, Effect::RoomClosed { room, .. } if room.match_id() == MatchId([2; 16]))
+    ));
+    let panics: u64 = rig.metrics().iter().map(|c| c.panics).sum();
+    assert_eq!(panics, 1);
+    effects
+}
+
+#[test]
+fn a_panic_in_a_leave_fails_that_match_room_alone() {
+    let effects = a_faulty_match_room_fails_alone(Fault::Leave, |_, ctl| {
+        ctl.send(ShardCtl::Leave {
+            match_id: MatchId([1; 16]),
+            slot: 0,
+            session: SessionId(1),
+        })
+        .unwrap();
+    });
+    // The session the leave let go still reaches the side runtime.
+    assert!(effects.iter().any(|e| matches!(e, Effect::DropSession(_))));
+}
+
+#[test]
+fn a_panic_in_an_adoption_fails_the_new_match_room_alone() {
+    let effects = a_faulty_match_room_fails_alone(Fault::Adopt, |rig, ctl| {
+        let (tx, input) = rtrb::RingBuffer::new(8);
+        rig.producers.push(tx);
+        ctl.send(ShardCtl::Join {
+            match_id: MatchId([1; 16]),
+            req: JoinRequest {
+                slot: 1,
+                session: SessionId(99),
+                user_id: [9; 16],
+                resume_tick: None,
+                input,
+                outbox: Box::new(NoKicks),
+            },
+        })
+        .unwrap();
+    });
+    assert!(effects.iter().all(
+        |e| !matches!(e, Effect::RoomStarted { match_id, .. } if *match_id == MatchId([1; 16]))
+    ));
+    // The join sent after it finds no room.
+    assert!(effects.iter().any(|e| matches!(
+        e,
+        Effect::JoinFailed {
+            why: RoomJoinError::Closed,
+            ..
+        }
+    )));
 }
 
 #[test]

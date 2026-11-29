@@ -165,9 +165,9 @@ impl UseCases {
             return Err(invalid("body.level", "1 to 99"));
         }
         let row = self.gm_target(character, reason).await?;
-        let before = row.state.level;
         let after = json!({ "level": level, "reason": reason });
         let change = move |s: &mut CharacterStateDto| {
+            let before = json!({ "level": s.level });
             if level > s.level {
                 s.stat_points = s
                     .stat_points
@@ -179,16 +179,10 @@ impl UseCases {
             }
             s.level = level;
             s.xp = 0;
+            before
         };
-        self.gm_edit_state(
-            staff,
-            &row,
-            "character.gm_level",
-            json!({ "level": before }),
-            after,
-            change,
-        )
-        .await
+        self.gm_edit_state(staff, row.id, "character.gm_level", after, change)
+            .await
     }
 
     /// Sets the overworld zone a character that is not in the world enters in, at `(x, z)`
@@ -215,50 +209,59 @@ impl UseCases {
             return Err(invalid("body.z", "outside the zone"));
         }
         let row = self.gm_target(character, reason).await?;
-        let before =
-            json!({ "zone": row.state.zone_key, "x": row.state.pos_x, "z": row.state.pos_z });
         let after = json!({ "zone": zone, "x": x, "z": z, "reason": reason });
         let zone = zone.to_owned();
         let change = move |s: &mut CharacterStateDto| {
+            let before = json!({ "zone": s.zone_key, "x": s.pos_x, "z": s.pos_z });
             s.zone_key.clone_from(&zone);
             s.pos_x = x as f32;
             s.pos_z = z as f32;
+            before
         };
-        self.gm_edit_state(staff, &row, "character.gm_zone", before, after, change)
+        self.gm_edit_state(staff, row.id, "character.gm_zone", after, change)
             .await
     }
 
     /// One audited edit of the saved state of a character no node holds: under the lease's row
-    /// lock, as the next save of its epoch, with the audit row in the same transaction.
+    /// lock, with the audit row in the same transaction. `change` returns what the row held.
+    ///
+    /// The edit takes no save seq. A node clears presence before the queue has applied its
+    /// leave save, so a save of this epoch may still be on its way: it applies after the edit
+    /// and wins (the admin then edits again), where an edit counted as the next save would
+    /// make it stale and lose it.
     async fn gm_edit_state(
         &self,
         staff: &Staff,
-        row: &CharacterRow,
+        id: Uuid,
         action: &str,
-        before: serde_json::Value,
         after: serde_json::Value,
-        change: impl FnOnce(&mut CharacterStateDto),
+        change: impl FnOnce(&mut CharacterStateDto) -> serde_json::Value,
     ) -> Result<(), AppError> {
-        if self.presence.online(row.id).await? {
+        if self.presence.online(id).await? {
             return Err(CharactersError::Online.into());
         }
         let mut tx = self.db.begin().await?;
         let lease = self
             .store
-            .lock_lease(&mut tx, row.id)
+            .lock_lease(&mut tx, id)
             .await?
             .ok_or(CharactersError::NotFound)?;
-        let mut state = row.state.clone();
-        change(&mut state);
-        let seq = lease.save_seq + 1;
+        // Read under the lock: a save may have applied since the request came in.
+        let row = self
+            .store
+            .get_by_id(tx.conn(), id)
+            .await?
+            .ok_or(CharactersError::NotFound)?;
+        let mut state = row.state;
+        let before = change(&mut state);
         if !self
             .store
-            .write_state(&mut tx, row.id, lease.lease_epoch, seq, &state)
+            .write_state(&mut tx, id, lease.lease_epoch, None, &state)
             .await?
         {
-            return Err(CharactersError::SavePending.into());
+            return Err(CharactersError::NotFound.into());
         }
-        let mut audit = staff.action(action, ENTITY_CHARACTER, &row.id.hyphenated().to_string());
+        let mut audit = staff.action(action, ENTITY_CHARACTER, &id.hyphenated().to_string());
         audit.target_user_id = Some(row.user_id.hyphenated().to_string());
         audit.before = Some(before);
         audit.after = Some(after);

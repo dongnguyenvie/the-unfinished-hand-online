@@ -84,11 +84,13 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 ## Debug kit and end-to-end runs
 
 [docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
-(`story-ch1`, `market`, `party-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`; `pnpm e2e list`): it starts a
+(`story-ch1`, `market`, `party-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`, `transfer`; `pnpm e2e list`): it starts a
 throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
 to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
 set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the
 loopback-only `/debug/*` routes (ops, presets, `/debug/otp`).
+`pnpm load:zone` is the zone load test (mmo T2) on the same throwaway stack: `rb_bin_loadbot --scenario zone`, with
+server metrics, CPU, RAM, Redis and Postgres load in `docs/playtest/runs/load-zone/<label>/` (a load task only).
 
 - The kit is **never** in a production build: new debug code goes behind `#[cfg(feature = "debug-tools")]` or
   `import.meta.env.VITE_DEBUG_TOOLS`. `pnpm check:prod-build` proves a production web bundle and release binaries hold

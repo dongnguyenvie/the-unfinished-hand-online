@@ -19,6 +19,13 @@ pub use ws::{WsConfig, WsConn, WsListener};
 pub const INPUT_RING: usize = 64;
 /// Room → session frames in flight.
 pub const OUTBOX_DEPTH: usize = 4;
+/// Room → session frames in flight for a zone session. A zone tick sends a client up to 5
+/// frames when steady and 7 while it joins (delta, entity info, events, owner state, gear,
+/// dialogue, action results; `rb_game_room` `tests/zone_crowd.rs`), so the match depth of 4
+/// dropped frames within a single tick under load (mmo T2, `docs/performance.md`). 16 leaves
+/// about two ticks of slack for the writer task; a client that stays behind is still kicked
+/// after `kick_after_drop_ticks`.
+pub const ZONE_OUTBOX_DEPTH: usize = 16;
 /// Social bus → session chat frames in flight (mmo.md §11.1).
 pub const SOCIAL_DEPTH: usize = 32;
 /// `ChatSend` lines of all sessions waiting for the node.

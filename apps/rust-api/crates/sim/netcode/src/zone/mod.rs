@@ -49,8 +49,8 @@ pub use msg::{
     action_command,
 };
 pub use owner::{
-    BAR_SLOTS, NO_DUEL, NO_MODE, NO_PET, NO_QUEST, NO_RIFT, OWNER_STATUSES, OwnerEndgame, OwnerPet,
-    OwnerPets, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
+    BAR_SLOTS, NO_DUEL, NO_MODE, NO_PET, NO_QUEST, NO_RIFT, NO_SKILL, OWNER_STATUSES, OwnerEndgame,
+    OwnerPet, OwnerPets, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
 };
 pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};

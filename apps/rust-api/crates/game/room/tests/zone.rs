@@ -212,11 +212,11 @@ fn run(r: &mut ZoneRoom, n: u32) -> Vec<(ZoneEffect, Option<AvatarRecord>)> {
 }
 
 fn drain_effects(r: &mut ZoneRoom, out: &mut Vec<(ZoneEffect, Option<AvatarRecord>)>) {
-    while let Some(e) = r.peek_effect().copied() {
-        let rec = match e {
+    while let Some(mut e) = r.peek_effect().copied() {
+        let rec = match &mut e {
             ZoneEffect::Save(t) => {
                 let mut rec = *record(0, 0);
-                assert!(r.write_save(&t, &mut rec));
+                assert!(r.write_save(t, &mut rec));
                 Some(rec)
             }
             _ => None,
@@ -627,8 +627,8 @@ fn a_full_channel_steps_without_allocating() {
             r.step(0, 1);
             r.publish();
             while let Some(e) = r.peek_effect().copied() {
-                if let ZoneEffect::Save(t) = e {
-                    r.write_save(&t, &mut pooled);
+                if let ZoneEffect::Save(mut t) = e {
+                    r.write_save(&mut t, &mut pooled);
                     saved.set(saved.get() + 1);
                 }
                 r.effect_sent();
