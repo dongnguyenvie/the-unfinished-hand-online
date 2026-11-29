@@ -134,7 +134,7 @@ export const en = {
       },
       {
         title: 'PK modes',
-        body: 'Training, Party, Guild, House and Massacre modes, Vendetta, aggressors, red names and outlaws, in the spirit of classic Vietnamese wuxia games.',
+        body: 'Training, Party, Guild, House and Massacre modes, Vendetta, aggressors, red names and outlaws, in the spirit of classic online wuxia games.',
       },
       {
         title: 'Guilds and houses',
