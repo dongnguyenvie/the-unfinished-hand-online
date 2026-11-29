@@ -3,8 +3,11 @@
 A pencil-drawn MMO-lite action RPG that runs in the browser. The world was drawn on paper over an older one somebody
 rubbed out; you play a Wayfarer who walks the page wider. Vietnamese by default, and English.
 
-The repository is `brushwild-online`: one deterministic simulation written in Rust runs in the browser (WASM, in a
-worker) and on the game server, which keeps zones in sync for many players.
+One deterministic simulation written in Rust runs in the browser (WASM, in a worker) and on the game server, which
+keeps zones in sync for many players.
+
+**Live demo:** [unfinishedhand.birchapps.com](https://unfinishedhand.birchapps.com/). The game server is in Asia, so
+from other regions the game may feel laggy.
 
 ## What is in the game
 
