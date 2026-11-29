@@ -1,0 +1,68 @@
+{
+ "url": "http://localhost:5391/?world",
+ "frames": 785,
+ "totalPerFrame": 13087,
+ "rendererPerFrame": 3628,
+ "rows": [
+  [
+   "renderer.js:applyFrame",
+   1032
+  ],
+  [
+   "pencil-view.ts:minimap",
+   634
+  ],
+  [
+   "gl.js:set",
+   282
+  ],
+  [
+   "pencil-view.ts:collectLights",
+   224
+  ],
+  [
+   "pencil-view.ts:build",
+   187
+  ],
+  [
+   "camera.js:update",
+   177
+  ],
+  [
+   "gl.js:bind",
+   162
+  ],
+  [
+   "world-textures.js:update",
+   160
+  ],
+  [
+   "fx.js:render",
+   123
+  ],
+  [
+   "pencil-fx.ts:ambient",
+   103
+  ],
+  [
+   "renderer.js:adapt",
+   102
+  ],
+  [
+   "pencil-view.ts:render",
+   90
+  ],
+  [
+   "pencil-view.ts:PencilView.addPropLight",
+   78
+  ],
+  [
+   "gl.js:35664",
+   78
+  ],
+  [
+   "entities.js:drawBatch",
+   56
+  ]
+ ]
+}

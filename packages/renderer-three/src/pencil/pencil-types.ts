@@ -7,7 +7,7 @@ export type Pencils = [Vec3, Vec3, Vec3];
 
 export type PencilKind = 'player' | 'monster' | 'npc' | 'drop' | 'missile';
 
-/** One drawn figure. The renderer only reads it, except for `shade` and `pose`, which it owns. */
+/** One drawn figure. The renderer only reads it, except for `shade`, `pose` and `sprite`, which it owns. */
 export interface PencilEntity {
   kind: PencilKind;
   /** Archetype id of the figure shader: humanoid, sproutling, puffcap, bristlehog, wisp, cragling, shellsnap, drop,
@@ -67,6 +67,8 @@ export interface PencilEntity {
   /** Renderer-owned: smoothed ground occlusion and the pose held between 12 Hz drawings. */
   shade: number;
   pose: Float32Array;
+  /** Renderer-owned: its slot in the sprite cache (sprite-cache.ts), -1 for none. */
+  sprite: number;
 }
 
 /** What the scene asks of the frame besides its figures. */
@@ -134,5 +136,6 @@ export function makeEntity(kind: PencilKind, archetype: string): PencilEntity {
     rank: 0,
     shade: 1,
     pose: new Float32Array([0, 0, 0, -1]),
+    sprite: -1,
   };
 }

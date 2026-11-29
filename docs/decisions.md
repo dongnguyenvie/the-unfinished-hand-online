@@ -13,6 +13,61 @@
   and whatever was drawn there.
 - **No collision:** the hero walks through a door frame or a bench.
 
+## Pencil renderer round 2: figures from a sprite cache, a cached minimap, packed uniforms
+
+The numbers are in [performance.md](performance.md#pencil-renderer-round-2-sprite-cache-minimap-cache-packed-uniforms-2026-11-29).
+
+- **Figures are drawn from a sprite cache** (`packages/renderer-three/src/pencil/sprite-cache.ts`). The pencil look
+  draws figures on twos (pose and time change at 12 Hz), so most frames marched the same picture again. A figure that
+  is not too near (2.2 radii of its bounding sphere) and not larger than 560 px on the entity target gets a cell in an
+  atlas (shelf rows, one cell size per row, 18 sizes from 48 px, about 15 % apart). It is marched into its cell, colour
+  and aux, and every frame the cell is composited at the figure's place, moved and scaled with it. The depth is stored
+  relative to the figure's centre and the composite adds the current one, so figures still sort and ink against each
+  other and the world. A cell is marched on plain paper and the composite puts the screen's grain back, so a figure that
+  walks does not drag its grain along.
+- **A cell is marched again when it is out of date:** any of the figure's look floats changed (colours, flags, scale, gear), the pose
+  changed (its 12 Hz step), the view of it turned or its size changed by more than about 1.5 px of the picture, or it
+  is 0.25 s old (the idle bob and blink run on the shader clock). The most out of date go first, weighted 4× for the
+  player and 2× for the target or a hovered figure.
+- **The march budget of a frame is 9 % of the entity target's pixels** for cells that already have a picture; a new
+  cell is always marched. Past the budget a figure shows its picture from a frame or two before. A figure without a
+  cell is drawn live, as before, so the worst case costs what the old pass did.
+- **Level of detail:** a figure under about 120 px across is marched with fewer steps (down to 65 % below 40 px) and,
+  under about 60 px, with one shade lay instead of two. Both are below what the eye resolves at that size.
+- **The atlas is 4096 wide and 2048 high, 4096 once a layout fails at 2048.** In the 40-figure market every figure is
+  160–560 px at Medium, and one row per size needs about 3 200 px; at 2048 the cells were laid out again about once a
+  second, each a frame that marched everything (p95 33 ms). The atlas grows once and stays (colour SRGB8_ALPHA8 and
+  aux RG16F, 8 bytes a pixel: 134 MB of GPU memory at 4096 × 4096, 67 MB at 2048). An entity target over 3
+  Mpx (High on a Retina screen) starts at 4096.
+- **The minimap is cached** (`passes/minimap.js`), which reverses the earlier "stays per frame" below. Once the
+  entity pass got cheap it was a visible share of the final pass (0.2–0.6 ms). Its disc is drawn into its own
+  texture, pixel for pixel at the screen position, so paper and hatch match, and the final pass reads it back with the
+  same soft edge. It is redrawn when the player moves or turns, the camera heading or the rect changes, a blip comes
+  or goes, or 0.25 s has passed (other figures' blips move at 4 Hz).
+- **Scalar uniforms go in through preallocated Float32Arrays.** `Program.set` with a number boxed it in V8 (a heap
+  number per call), and a plain array was read element by element. `renderer.js` packs the frame's uniforms once into
+  one `Float32Array(64)` with views made once (`packFrame`); the passes and the gear pass keep their own one-element
+  arrays. `minimap.add` takes the position object instead of two doubles, `sites.near` and the minimap's site list use
+  a numeric map key (`inRangeInto`, no string per call), and copies use an index loop instead of `subarray`.
+- **Vendored files changed** (`passes/entities.js`, `minimap.js`, `post.js`, `fx.js`, `world.js`, `renderer.js`,
+  `world-textures.js`, `world/sites.js`), each change marked `brushwild-online:`. Entity shader changes are only in
+  the sprite mode (`uSprite.x`) and the level of detail; a figure drawn live at full detail is the reference's.
+
+## One Vietnamese glossary, and class names are translated
+
+The Vietnamese text had several names for one thing (classes, dodge, sockets, statuses, the bounty board) and lines
+that followed the English word for word. [i18n-glossary.md](i18n-glossary.md) now fixes the terms, the voice and the
+spelling for `content/text/vi.json` and the web locale.
+
+- **Voice:** game terms lean on Vietnamese wuxia games (short Hán-Việt names for classes, PK states and item grades);
+  dialogue and story prose stay plain, spoken Vietnamese.
+- **Class names are translated** like other game terms: Hộ Vệ, Hỏa Sư, Du Hiệp, Thuần Thú Sư, Chú Giải Sư. Cyborg
+  stays as it is.
+- **Townsfolk keep their whole names.** Surnames that had been dropped or translated (Eskil Deckle, Hobb Wick,
+  Juniper Sail, Maud Wash, Perpetua Stipple) are back. Titles, jobs and epithets around a name are translated.
+- **Not checked by a tool.** `pnpm check` finds missing keys and wrong `{slots}`, not a second name for a term: a
+  reviewer compares new lines with the glossary.
+
 ## Story pieces: bounty board, companions, cutscenes, loadouts, meditation
 
 Scope is what chapter 1 and the little chapter 2 content reference. The wire is in [mmo.md](specs/mmo.md) §9.1.
@@ -104,7 +159,9 @@ The numbers are in [performance.md](performance.md#pencil-renderer-frame-2026-11
   fade ring past 97 % of the view distance skip their shadow rays (fully faded there). Both are exact; neither moved
   the measured field much, because the cost is the shadow march of near terrain, not steps or sky.
 - **Not done, on measurement:** the minimap is drawn in the final pass for 0.2–0.5 ms; caching it at a lower rate
-  would save about that and make the player arrow step, so it stays per frame. Chunk uploads were already only of
+  would save about that and make the player arrow step, so it stays per frame (since cached; see round 2 above, which
+  redraws on the player's own movement, so the arrow does not step). Chunk uploads were already only of
+  missing slots (`WorldTextures.update`), so there was nothing redundant to remove. Chunk uploads were already only of
   missing slots (`WorldTextures.update`), so there was nothing redundant to remove.
 - **Vendored files changed** (`passes/world.js`, `entities.js`, `fx.js`, `post.js`, `minimap.js`, `gl.js`, `camera.js`,
   `renderer.js`, `world-textures.js`), each change marked `brushwild-online:`. Besides the above, the per-frame arrays

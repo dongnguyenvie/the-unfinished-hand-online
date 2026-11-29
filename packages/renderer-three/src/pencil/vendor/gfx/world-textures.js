@@ -20,6 +20,8 @@ export class WorldTextures {
     this.propsB = tex(C, gl.RGBA8, gl.UNSIGNED_BYTE, gl.NEAREST);
     this.slots = new Array(S * S).fill(null);
     this.maxY = 40;
+    // brushwild-online: maxY for the uniform, in an array (a number passed to Program.set is boxed).
+    this.maxYv = new Float32Array([40]);
     this.pending = [];
   }
 
@@ -49,6 +51,7 @@ export class WorldTextures {
       if (chunk.maxH > maxY) maxY = chunk.maxH;
     }
     this.maxY = maxY + 0.5;
+    this.maxYv[0] = this.maxY;
     return missing.length - n;
   }
 
@@ -75,6 +78,6 @@ export class WorldTextures {
 
   bind(program) {
     program.tex('uHeightTex', this.height).tex('uColorTex', this.color).tex('uMatTex', this.mat)
-      .tex('uPropTexA', this.propsA).tex('uPropTexB', this.propsB).set('uMaxY', this.maxY);
+      .tex('uPropTexA', this.propsA).tex('uPropTexB', this.propsB).set('uMaxY', this.maxYv);
   }
 }

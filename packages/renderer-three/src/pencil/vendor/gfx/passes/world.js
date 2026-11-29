@@ -215,7 +215,10 @@ export class WorldPass {
     applyFrame(p);
     worldTex.bind(p);
     p.set('uCasters', frame.casters).set('uCasterCount', frame.casterCount);
-    p.set('uPen', 2 * frame.camera.tan[1] / target.height * 1.3);
+    // brushwild-online: through a preallocated array (a number passed to Program.set is boxed).
+    const pen = this.pen ??= new Float32Array(1);
+    pen[0] = 2 * frame.camera.tan[1] / target.height * 1.3;
+    p.set('uPen', pen);
     drawFullscreen(gl);
   }
 }

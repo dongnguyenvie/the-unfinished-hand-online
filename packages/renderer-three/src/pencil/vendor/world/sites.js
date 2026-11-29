@@ -54,9 +54,35 @@ export function createSites(seed, naturalHeight, biomeIdAt) {
     return site;
   }
 
+  // brushwild-online: the sites by a number key, for near and inRangeInto (siteAt's string key is a new string per call).
+  const byNum = new Map();
+  function siteNum(i, j) {
+    const k = (i + 16384) * 32768 + (j + 16384);
+    let s = byNum.get(k);
+    if (s === undefined) { s = siteAt(i, j); byNum.set(k, s); }
+    return s;
+  }
+
   return {
     siteAt,
-    near: (x, z) => siteAt(Math.round(x / L), Math.round(z / L)),
+    // brushwild-online: by the number key (called each frame).
+    near: (x, z) => siteNum(Math.round(x / L), Math.round(z / L)),
+    /**
+     * brushwild-online: inRange written into `out` (at most `max`, in the same order), returning the count. Once the
+     * cells are known it allocates nothing (the minimap refreshes its sites with it while the player walks).
+     */
+    inRangeInto(x, z, range, out, max) {
+      let n = 0;
+      const i0 = Math.floor((x - range) / L), i1 = Math.ceil((x + range) / L);
+      const j0 = Math.floor((z - range) / L), j1 = Math.ceil((z + range) / L);
+      for (let i = i0; i <= i1 && n < max; i++) for (let j = j0; j <= j1 && n < max; j++) {
+        const s = siteNum(i, j);
+        if (!s) continue;
+        const dx = s.x - x, dz = s.z - z;
+        if (dx * dx + dz * dz <= range * range) out[n++] = s;
+      }
+      return n;
+    },
     inRange(x, z, range) {
       const out = [];
       const i0 = Math.floor((x - range) / L), i1 = Math.ceil((x + range) / L);

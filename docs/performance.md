@@ -594,7 +594,8 @@ choice on this machine and stays the default.
 - **Output pixel ratio (same view):** entities 5.9 / 4.0 / 2.4 ms and final 7.4 / 4.3 / 2.2 ms at ratio 2 / 1.5 / 1.
   These two passes cost per device pixel and are most of a crowded frame, which is why the ratio became the knob.
 - **Minimap:** 0.08–0.6 ms of the final pass (the flow's on/off difference; noisy at this size). Caching it at a lower
-  rate would save at most that, so it stays per frame.
+  rate would save at most that, so it stays per frame. (Round 2 below caches it after all, once the entity pass got
+  cheap.)
 - **Chunk uploads:** `WorldTextures.update` already uploads only missing slots (two a frame at most); nothing redundant.
 
 ### Allocations
@@ -619,6 +620,104 @@ more than all of that, as on main.
 **Not measured:** other GPUs (Intel, AMD, mobile), Windows and ANGLE D3D11 (where the timer query may be right and
 adapt() takes its GPU path), Firefox and Safari, a 4K screen, and the frame times after the last allocation commit
 (it changes CPU work only).
+
+## Pencil renderer round 2: sprite cache, minimap cache, packed uniforms (2026-11-29)
+
+Figures from a sprite cache with a level of detail and a march budget, a cached minimap, and the per-frame uniforms
+packed into preallocated arrays ([decisions.md](decisions.md), "Pencil renderer round 2"). Same machine and flow as
+[the section above](#pencil-renderer-frame-2026-11-29).
+
+**Result.** On Medium the 40-figure market went from **47.4 to 19.3 ms** a frame (entities 27.6 → 3.5 ms) and the
+geared market from 41.4 to 18.5 ms. In **Auto** (the default) both markets now hold **16.7 ms (p95 16.7)** at scale
+0.68, where round 1 sat at its floor (0.45) at 22–23 ms. On Medium the rest of the frame is the world and final
+passes, which cost about the same in an empty field (10.6 + 4.7 ms; the field holds 16.7 ms). In a longer window of
+the market (15 s after the atlas had grown, the same stack and kit, nothing else on the GPU) Medium held **16.7 ms
+(p95 16.7)**. **Missed:** in the e2e runs the Medium market's mean is 19 ms with a p95 of 33.3 ms (some frames miss
+60 fps). The boss fights do not reach 60 fps on Medium (Glossator 26.1 → 24.1 ms, Tamer 36.0 → 25.8 ms): the boss is
+near and large, so it is drawn live, and the entity pass there is mostly the boss itself.
+
+**Method.** `PERF_GRAPHICS=medium pnpm e2e render-perf` (scale 0.75, pixel ratio 1.5, the Medium shaders fixed).
+"Before" is merged main (`366a0b7`); "after" is this branch. Frame ms is the `requestAnimationFrame` interval, the
+pass columns are fence-timed at the same setting ("auto passes" in the report). Reports, `perf.json` and screenshots:
+`docs/playtest/runs/render-perf/{round2-before-medium,round2-medium,round2-auto}/` (Auto: `pnpm e2e render-perf`). Other agents' e2e runs (headless
+Chrome on the same GPU) shared the machine during parts of these runs; the rows below are from a run in which the
+ink pass (which this change does not touch) read its normal 0.4–0.6 ms. A contended run read ink at 3–7 ms and every
+pass 1.5–6× slower; those were discarded.
+
+### Medium (scale 0.75, pixel ratio 1.5)
+
+| Scene        |        | frame ms (p95) | world | entities | final | CPU render ms |
+| ------------ | ------ | -------------- | ----- | -------- | ----- | ------------- |
+| field        | before | 16.7 (16.7)    | 9.7   | 2.5      | 4.5   | 0.14          |
+|              | after  | 16.7 (16.7)    | 10.6  | 1.0      | 4.7   | 0.10          |
+| market       | before | 47.4 (50.0)    | 9.6   | 27.6     | 6.4   | 0.16          |
+|              | after  | 19.3 (33.3)    | 10.6  | 3.5      | 6.0   | 0.14          |
+| market, gear | before | 41.4 (50.0)    | 9.6   | 28.0     | 5.3   | 0.17          |
+|              | after  | 18.5 (33.3)    | 10.5  | 3.3      | 4.9   | 0.12          |
+| boss         | before | 26.1 (33.3)    | 6.8   | 12.9     | 6.2   | 0.17          |
+|              | after ¹ | 24.1 (33.3)    | 7.2   | 13.1     | 4.1   | 0.33          |
+| boss, Tamer  | before | 36.0 (50.0)    | 6.8   | 21.6     | 6.3   | 0.18          |
+|              | after ¹ | 25.8 (33.3)    | 7.9   | 14.4     | 4.2   | 0.27          |
+
+¹ From an earlier Medium run of the same build (ink 0.4–0.5 ms); in the kept run (`round2-medium`) another agent's
+browser shared the GPU during the two boss scenes (ink 2.3 ms, boss 31.2 and Tamer 40.1 ms). The world pass reads
+about 1 ms more in every after row, the field included, and it is not changed here (machine load between the runs). The final pass no longer draws the minimap (it reads its cached texture).
+
+### Auto (the default)
+
+| Scene        |                    | frame ms (p95) | scale | GPU at that scale (fence) | entities | final |
+| ------------ | ------------------ | -------------- | ----- | ------------------------- | -------- | ----- |
+| field        | round 1 (`366a0b7`) | 16.7 (16.7)    | 0.80  | 18.1                      | 2.4      | 4.3   |
+|              | round 2            | 16.9 (16.7)    | 0.78  | 19.5                      | 1.1      | 5.3   |
+| market       | round 1            | 23.0 (33.3)    | 0.45  | 24.8                      | 16.4     | 3.0   |
+|              | round 2            | **16.7 (16.7)** | 0.68  | 17.9                      | 2.8      | 4.4   |
+| market, gear | round 1            | 21.7 (33.3)    | 0.45  | 21.6                      | 14.2     | 2.3   |
+|              | round 2            | **16.7 (16.7)** | 0.68  | 17.8                      | 2.6      | 3.9   |
+| boss         | round 1            | 17.0 (16.7)    | 0.68  | 17.8                      | 7.4      | 4.4   |
+|              | round 2            | 18.7 (33.3)    | 0.68  | 19.3                      | 8.9      | 3.1   |
+| boss, Tamer  | round 1            | 17.6 (16.7)    | 0.47  | 17.3                      | 11.1     | 2.8   |
+|              | round 2            | 16.7 (16.7)    | 0.56  | 14.6                      | 8.2      | 1.4   |
+
+Round 1 is the "after" of the section above. Auto now settles at a sharper scale in the markets (0.68, was the floor
+0.45) and holds 60 fps there. The Glossator fight moves by a few ms between runs with where the boss stands (see the
+note above); it is within that.
+
+**The sprite cache in the market** (`__debug.gfx()`, Medium, 40 figures): about 2 figures marched a frame, 33–39
+composited from their cells, 0–2 drawn live (near the camera); the marched share of the entity target stays under its
+9 % budget. Before the atlas grew to 4096 high on a failed layout, it laid its cells out again about once a second
+and each such frame marched every figure (p95 33 ms in a window that otherwise held 16.7).
+
+**Pinned at High (scale 1, ratio 2)**, the same runs: market entities 48.9 → 14.6 ms, geared 38.2 → 12.2 ms. The
+sprite cache works at every setting.
+
+**Minimap:** the flow's on/off difference is now within its noise (−0.1 to 0.06 ms in the field and markets); it was
+0.2–0.6 ms. Cached and live discs are the same picture (`round2-look/minimap-{cached,live}.jpg`).
+
+**Look:** `round2-look/sprites-{off,on}.jpg` is the market with the cache off (`__debug.sprites(false)`, every figure
+marched) and on, same place a few seconds apart (the figures walk). Lines, hatching, shade and the paper grain on a
+figure are the same.
+
+### Allocations
+
+`round2-look/heap-world.mjs`: a sampling heap profile (CDP, 256 B interval, minor and major GC objects kept) of
+`?world` for 15 s after 20 s of warm-up, 1440 × 900 at ratio 2, grouped by the deepest renderer frame (`vendor/gfx`,
+`pencil-view`, `pencil-fx`, `pencil-env`, `sprite-cache`, `gear/`). Main was measured with main's renderer files in
+the same dev server.
+
+| Renderer allocations, `?world` | B/frame |
+| ------------------------------ | ------- |
+| main (`366a0b7`)               | 3 628   |
+| this branch                    | 1 655   |
+
+Gone: `renderer.js` `applyFrame` (1 032 B, the scalar uniforms boxed by `Program.set`), the minimap's site list and
+blips (634, a string key per site lookup and two doubles per `add`), `gl.js` `set` (282) and the fx pass (123).
+**Not zero, missed:** `collectLights` 207, `build` 205, `camera.update` 195, `WorldTextures.update` 178, `gl.js`
+`bind` 174, the sprite cache's `staleness` 136, `pencil-fx` `ambient` 114 and `adapt` 101 B a frame are most likely V8
+boxing doubles passed between functions that are not inlined (**not verified**: the profile has no object types).
+In the 40-figure market the renderer is about 2.2 KB a frame on this branch. Outside the renderer the page allocates
+more than all of that (`mmo-zone.ts` per frame, the name plates), as on main.
+
+**Not measured:** other GPUs, Windows, Firefox and Safari; the 4096 atlas's 134 MB of GPU memory on a small GPU.
 
 ## Server: netcode, room, shard and load (server.md §8, §10)
 

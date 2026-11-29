@@ -1,0 +1,68 @@
+{
+ "url": "http://localhost:5391/?world",
+ "frames": 775,
+ "totalPerFrame": 9704,
+ "rendererPerFrame": 1655,
+ "rows": [
+  [
+   "pencil-view.ts:collectLights",
+   207
+  ],
+  [
+   "pencil-view.ts:build",
+   205
+  ],
+  [
+   "camera.js:update",
+   195
+  ],
+  [
+   "world-textures.js:update",
+   178
+  ],
+  [
+   "gl.js:bind",
+   174
+  ],
+  [
+   "sprite-cache.ts:staleness",
+   136
+  ],
+  [
+   "pencil-fx.ts:ambient",
+   114
+  ],
+  [
+   "renderer.js:adapt",
+   101
+  ],
+  [
+   "pencil-view.ts:render",
+   95
+  ],
+  [
+   "pencil-view.ts:PencilView.addPropLight",
+   86
+  ],
+  [
+   "sprite-cache.ts:plan",
+   79
+  ],
+  [
+   "renderer.js:turn",
+   36
+  ],
+  [
+   "minimap.js:refresh",
+   15
+  ],
+  [
+   "renderer.js:render",
+   14
+  ],
+  [
+   "pencil-fx.ts:spawn",
+   10
+  ]
+ ]
+}

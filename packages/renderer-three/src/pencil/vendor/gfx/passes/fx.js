@@ -402,10 +402,16 @@ export class FxPass {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const cam = frame.camera;
-    p.set('uViewProj', cam.viewProj).set('uCamPos', cam.pos).set('uCamRight', cam.right).set('uCamUp', cam.up);
+    // brushwild-online: the camera vectors in a typed array (a plain array is read per element, a heap number each).
+    const cv = this.camVec ??= [new Float32Array(3), new Float32Array(3), new Float32Array(3)];
+    cv[0].set(cam.pos); cv[1].set(cam.right); cv[2].set(cam.up);
+    p.set('uViewProj', cam.viewProj).set('uCamPos', cv[0]).set('uCamRight', cv[1]).set('uCamUp', cv[2]);
     // brushwild-online: uDpr is the entity target's pixel ratio (the Graphics setting can draw it below the screen's).
     this.invRes[0] = 1 / target.width; this.invRes[1] = 1 / target.height;
-    p.set('uFar', frame.far).set('uTime', frame.time).set('uInvRes', this.invRes).set('uDpr', frame.entDpr ?? frame.dpr);
+    // brushwild-online: scalars through preallocated arrays (a number passed to Program.set is boxed).
+    const sc = this.scalars ??= [new Float32Array(1), new Float32Array(1), new Float32Array(1)];
+    sc[0][0] = frame.far; sc[1][0] = frame.time; sc[2][0] = frame.entDpr ?? frame.dpr;
+    p.set('uFar', sc[0]).set('uTime', sc[1]).set('uInvRes', this.invRes).set('uDpr', sc[2]);
     p.tex('uGbuf', sceneGbuf);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
