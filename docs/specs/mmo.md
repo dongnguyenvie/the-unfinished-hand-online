@@ -898,6 +898,14 @@ in the owner words, the journal and the open `Dialogue` in `zone_journal_ptr` an
 An NPC's wire id is its slot, and its generation moves on when another NPC takes the slot (a quest spawn reusing a
 freed one), so the client is sent a full record and a new `EntityInfo`.
 
+**As built (story pieces).** `Journal` ends with the bounty rows: `offers u8 · offers × row · taken u8 · taken × row`,
+a row `slot u8 · quest u16 · target u16 · need u16 · xp u32 · gold u32`. Offers are listed only while the avatar stands
+at a board (the terrain site or the turn-in NPC); `taken` is what the board filled into the bounties held. The client
+takes one with `ActionOp::BoardTake`. The progress block of `OwnerGear` ends with the two saved loadouts (`saved u8 ·
+6 × skill u16 · items u8`) and meditation (`flags u8` 1 allowed, 2 sitting · `today_s u32` in 15 s steps · `cap_s u32`;
+zero unless `MMO_AFK_XP`). An ally NPC is sent with its velocity and, while it strikes, the attack action.
+`ZONE_WIRE_FINGERPRINT` …000e.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1269,6 +1277,12 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   transaction (a rise also adds house cup points), and loads the guild rank.
 - **World state.** At most 64 world flags and 16 world counters (checked by `content_gen`): the record travels in
   the room's inline effect queue. A change sends `ZoneEffect::ZoneStateSave`, as does closing.
+
+**As built (ally NPCs).** An NPC row with `ally` and a spawn group stand a companion up for a quest's owner
+(`zone/systems/allies.rs`, after the companions step). It walks at 5.8 u/s to within 2.2 units of the owner, is brought
+back past 16, fights monsters within 8 of the owner that the owner may engage, and its blows are the owner's. It has no
+hit points and monsters do not target it. Chapter 1's cellar (m2.07, m2.08) brings Linnet and Dunstan; there is still
+no cellar story instance.
 
 ### 12.7 Content pipeline and validation
 
@@ -1977,6 +1991,12 @@ audited (`social.sanction_created`, `social.sanction_lifted`). There is no admin
 ---
 
 ## 17. Client (for orientation; the UI tasks own the details)
+
+**As built (story pieces).** The bounty board is a view of the warden's dialogue window (offered where the server lists
+offers). `cutscene.ts` and `cutscene-ui.tsx` play a cue's beats on the `CUE` quest event: two paper bands, the line,
+Space or a click for the next, Escape or Skip to end; the hero stands, the HUD and the minimap step aside, and the
+camera looks at the beat's focus when it is within 30 units. The world does not pause, and a cue missed while
+disconnected is not replayed. The character sheet has the two loadouts and, where allowed, meditation.
 
 **As built (quest UI).** In `features/mmo/`: `quests.ts` holds the quest state (slots, journal, dialogue, marks,
 tutorial prompt) as signals, `quest-ui.tsx` the dialogue window, HUD tracker, journal, tutorial plate and "press E"

@@ -140,6 +140,7 @@ impl Lab {
                 at: [0.0, 0.0],
                 dialogue,
                 look: "townsfolk".into(),
+                ally: None,
             },
         ))
     }

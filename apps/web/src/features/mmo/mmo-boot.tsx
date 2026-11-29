@@ -25,6 +25,7 @@ import { Plates } from '../world/plates';
 import { CharacterSheetPanel } from './character-ui';
 import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
 import { Quests } from './quests';
+import { CutsceneOverlay } from './cutscene-ui';
 import { DialogueWindow, GuidePlate, JournalPanel, Prompt, Tracker } from './quest-ui';
 import { pointsEarned, pointsSpent } from './skill-rules';
 import { SkillsPanel } from './skills-ui';
@@ -412,6 +413,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             <DialogueWindow q={log} e={eco} />
           </div>
         )}
+        {hud.screen.value === 'game' && log && <CutsceneOverlay q={log} />}
         {s && <SocialOverlays s={s} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}

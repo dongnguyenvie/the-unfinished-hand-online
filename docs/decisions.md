@@ -1,5 +1,28 @@
 # Decisions
 
+## Story pieces: bounty board, companions, cutscenes, loadouts, meditation
+
+Scope is what chapter 1 and the little chapter 2 content reference. The wire is in [mmo.md](specs/mmo.md) §9.1.
+
+- **Cutscenes are content beats played by the client.** The server already sends the `CUE` event; the lines, speakers
+  and camera points are `cues.json` beats, so they are translated and checked like dialogue. `CONTENT_FORMAT_VERSION`
+  18. Nothing pauses (the zone is shared), a missed cue is not replayed, and sound and music cues are still silent
+  (there is no audio).
+- **The camera keeps to the hero past 30 units,** where the world around the point may not be built.
+- **Companions are NPCs, not pets.** Tamer companions carry an owner state section, a roster and a HUD that a story
+  companion has no use for. They take no damage: a companion that can die would need a rule for what its death does
+  to the quest, which the story does not give.
+- **Dunstan only stands where the quest puts him.** His one line is spoken on the cellar stair, so the standing NPC and
+  the companion are the same row. Linnet keeps her place in the practice yard and has a second row for the cellar.
+- **The board is only offered where it is.** Offers ride the journal message only while the hero stands at a board;
+  filling them walks the terrain's sites, so nearness is checked first. The held bounty's target and count ride it
+  too: the owner state did not carry them, so a tracker could only say "finish the bounty".
+- **Meditation stays off** (owner answer 8). The controls appear only when the room runs with `MMO_AFK_XP`.
+- **Cyborg stays locked** (owner answer 1). The debug kit's `/debug/unlock` opens it to one account while the API
+  process runs; the code is behind the `debug-tools` feature and `check:prod-build` looks for the route.
+- **Not drawn:** the story's own objects (the swept doorway, the mural, the torn lines) have no art, so their beats
+  describe what the picture does not show.
+
 ## Every zone room has a uid block of its own (follow-up to the entry below)
 
 **More than 64 rooms could be built between two tickets.** The 64 slots were topped up when a ticket was issued, not

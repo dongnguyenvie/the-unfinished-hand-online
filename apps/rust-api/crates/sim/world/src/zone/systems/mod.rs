@@ -1,6 +1,7 @@
 //! Zone tick systems (`docs/specs/mmo.md` §8.1, §8.3), each a function over `&mut ZoneWorld`.
 
 pub mod ai;
+pub mod allies;
 pub mod arena;
 pub mod behaviors;
 pub mod combat;

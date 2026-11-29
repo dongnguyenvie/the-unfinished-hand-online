@@ -23,7 +23,8 @@ use rb_sim_content::quests::{
 };
 use rb_sim_content::seasons::{LADDER_REWARD_TOP_MAX, SEASON_GOALS_MAX};
 use rb_sim_content::world::{
-    FlagScope, HOUSES, MAX_HOOKS, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpotRules,
+    CueKind, FlagScope, HOUSES, MAX_BEATS, MAX_HOOKS, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS,
+    MAX_ZONE_SPOTS, SpawnWho, SpotRules,
 };
 use rb_sim_content::{ContentDb, Keyed};
 
@@ -69,6 +70,8 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     quests(&mut cx);
     prerequisites(&mut cx);
     dialogues(&mut cx);
+    cues(&mut cx);
+    allies(&mut cx);
     events(&mut cx);
     wars(&mut cx);
     monsters(&mut cx);
@@ -888,6 +891,63 @@ fn dialogues(cx: &mut Ctx) {
         if matches!(npc.role, rb_sim_content::common::NpcRole::QuestGiver) && npc.dialogue.is_none()
         {
             cx.err(Kind::Npc, i, &npc.key, "a quest giver has a dialogue");
+        }
+    }
+}
+
+/// A cutscene's beats are short, and only a cutscene or camera cue has them.
+fn cues(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, cue) in db.cues.rows().iter().enumerate() {
+        if cue.beats.is_empty() {
+            continue;
+        }
+        if !matches!(cue.kind, CueKind::Cutscene | CueKind::Camera) {
+            cx.err(
+                Kind::Cue,
+                i,
+                &cue.key,
+                "only a cutscene or camera cue has beats",
+            );
+        }
+        if cue.beats.len() > MAX_BEATS || cue.beats.iter().any(|b| !(1..=12).contains(&b.secs)) {
+            cx.err(
+                Kind::Cue,
+                i,
+                &cue.key,
+                format!("at most {MAX_BEATS} beats of 1..=12 seconds"),
+            );
+        }
+    }
+}
+
+/// An ally strikes, and stands only where a quest spawns it.
+fn allies(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, npc) in db.npcs.rows().iter().enumerate() {
+        let Some(a) = npc.ally else {
+            continue;
+        };
+        if !(a.damage > 0.0 && a.reach > 0.0 && a.every_s >= 0.2) {
+            cx.err(
+                Kind::Npc,
+                i,
+                &npc.key,
+                "an ally has damage, reach and every_s >= 0.2",
+            );
+        }
+        let spawned = db.spawn_groups.rows().iter().any(|g| {
+            g.members
+                .iter()
+                .any(|m| matches!(m.who, SpawnWho::Npc { npc } if npc.index() == i))
+        });
+        if !spawned {
+            cx.err(
+                Kind::Npc,
+                i,
+                &npc.key,
+                "an ally is brought on by a spawn group",
+            );
         }
     }
 }

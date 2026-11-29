@@ -146,7 +146,12 @@
     "role": "quest_giver",
     "area": "cellar_red_stair",
     "dialogue": "dunstan",
-    "look": "guard"
+    "look": "guard",
+    "ally": {
+      "damage": 1.6,
+      "reach": 1.8,
+      "every_s": 1.4
+    }
   },
   {
     "id": "marl",
@@ -209,5 +214,16 @@
     "role": "smith",
     "area": "hobs_halt",
     "look": "tamsin"
+  },
+  {
+    "id": "linnet_ally",
+    "role": "townsfolk",
+    "area": "cellar_foot",
+    "look": "rowan",
+    "ally": {
+      "damage": 1.9,
+      "reach": 1.8,
+      "every_s": 1.2
+    }
   }
 ]

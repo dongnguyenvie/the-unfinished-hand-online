@@ -10,6 +10,7 @@ use rb_sim_netcode::zone::{
 };
 use rb_sim_world::rpg::items::sell_value;
 use rb_sim_world::zone::ZoneWorld;
+use rb_sim_world::zone::systems::progression;
 use rb_sim_world::zone::systems::vendors::{
     BUY_BACK, repair_cost, stock_bought, stock_item, stock_price, stock_size, vendor_at,
 };
@@ -166,7 +167,10 @@ impl GearSync {
                 self.p_count_n += 1;
             }
         }
-        let prog = GearProgress::of(sheet, &av.build[a].derived);
+        let prog = GearProgress::of(sheet, &av.build[a].derived).with(
+            world.progression(avatar),
+            progression::meditation(world, avatar),
+        );
         if self.fresh || prog != self.progress {
             self.p_progress = Some(prog);
         }

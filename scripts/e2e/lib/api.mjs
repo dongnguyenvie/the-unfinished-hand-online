@@ -42,6 +42,8 @@ export class Debug {
     call('POST', `${this.root}/debug/characters/${id}/ops`, { body: Array.isArray(ops) ? { ops } : ops });
   op = (id, name, fields = {}) => call('POST', `${this.root}/debug/characters/${id}/op/${name}`, { body: fields });
   preset = (id, name) => call('POST', `${this.root}/debug/characters/${id}/preset/${name}`, { body: {} });
+  /** Opens a locked class (`cyborg`) to the account, while the API process runs. */
+  unlock = (email, cls) => call('POST', `${this.root}/debug/unlock`, { body: { email, class: cls } });
 }
 
 export class Account {

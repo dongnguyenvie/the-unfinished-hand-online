@@ -13,15 +13,18 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, BARE, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS, GEAR_SHEET,
-    GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction, JOURNAL_WORDS, MONSTER_BASE,
-    MarketAction, NO_PIECE, NPC_BASE, PET_BASE, ProgressAction, PvpAction, TradeAction,
-    VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, BARE, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS,
+    GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction, JOURNAL_WORDS,
+    MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PET_BASE, ProgressAction, PvpAction,
+    TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
     decode_control, peek_tag,
 };
+use rb_sim_world::rpg::tree::BAR_SIZE;
+use rb_sim_world::zone::LOADOUTS;
+use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
 use rb_sim_world::zone::systems::quests::{QUEST_SLOTS, QuestBits};
 use wasm_bindgen::prelude::*;
 
@@ -38,15 +41,28 @@ pub const ZONE_TRANSFER_WORDS: u32 = 18;
 pub const ZONE_EVENT_WORDS: u32 = 8;
 /// Words of `zone_gear_words_ptr`: seq, 4 words of touched-slot bits, `COUNT_SLOTS` counts, the
 /// 4 attributes, stat points, mastery level, one word per mastery rank, the bonus skill points,
-/// one word per skill tree node, then the sheet numbers (`f32` bits, `GearProgress::sheet`).
-pub const ZONE_GEAR_WORDS: u32 =
-    5 + COUNT_SLOTS as u32 + 6 + GEAR_RANKS as u32 + 1 + GEAR_TREE as u32 + GEAR_SHEET as u32;
+/// one word per skill tree node, the sheet numbers (`f32` bits, `GearProgress::sheet`), per
+/// loadout `[saved, items, skill per bar slot]`, then `[meditation flags, seconds today, cap]`.
+pub const ZONE_GEAR_WORDS: u32 = 5
+    + COUNT_SLOTS as u32
+    + 6
+    + GEAR_RANKS as u32
+    + 1
+    + GEAR_TREE as u32
+    + GEAR_SHEET as u32
+    + LOADOUTS as u32 * ZONE_LOADOUT_WORDS
+    + 3;
+/// Words of one loadout in `zone_gear_words_ptr`.
+pub const ZONE_LOADOUT_WORDS: u32 = 2 + BAR_SIZE as u32;
 /// Words per quest slot of `zone_owner_ptr`: `quest | stage << 16 | state << 24`, the done bits,
 /// `counter 0 | counter 1 << 16`, `counter 2 | counter 3 << 16`.
 pub const ZONE_QUEST_WORDS: u32 = 4;
 /// Words of `zone_journal_ptr`: seq (0: none yet), the done quests (a bit per quest id), then the
-/// quests open to take.
-pub const ZONE_JOURNAL_WORDS: u32 = 1 + 4 * JOURNAL_WORDS as u32;
+/// quests open to take, the number of board offers and of bounties held, then their rows.
+pub const ZONE_JOURNAL_WORDS: u32 =
+    1 + 4 * JOURNAL_WORDS as u32 + 2 + (BOARD_SLOTS + QUEST_SLOTS) as u32 * ZONE_BOUNTY_WORDS;
+/// Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold.
+pub const ZONE_BOUNTY_WORDS: u32 = 4;
 /// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
 /// id << 8 | node` (`u32::MAX`: closed), the allowed choices.
 pub const ZONE_DIALOGUE_WORDS: u32 = 4;
@@ -318,9 +334,29 @@ impl ZoneSim {
                     pair[1] = (*word >> 32) as u32;
                 }
             };
-            let (done, open) = self.journal[1..].split_at_mut(2 * JOURNAL_WORDS);
+            let (done, rest) = self.journal[1..].split_at_mut(2 * JOURNAL_WORDS);
+            let (open, rest) = rest.split_at_mut(2 * JOURNAL_WORDS);
             put(done, &journal.done);
             put(open, &journal.open);
+            let offers = journal.offers.as_slice();
+            let taken = journal.taken.as_slice();
+            rest[0] = offers.len() as u32;
+            rest[1] = taken.len() as u32;
+            let (held, bounties) = rest[2..].split_at_mut(BOARD_SLOTS * ZONE_BOUNTY_WORDS as usize);
+            let row = |w: &mut [u32; ZONE_BOUNTY_WORDS as usize], r: &BountyRow| {
+                w[0] = u32::from(r.slot) | (u32::from(r.quest) << 16);
+                w[1] = u32::from(r.target) | (u32::from(r.need) << 16);
+                w[2] = r.xp;
+                w[3] = r.gold;
+            };
+            let words = held.as_chunks_mut::<{ ZONE_BOUNTY_WORDS as usize }>().0;
+            for (w, r) in words.iter_mut().zip(offers) {
+                row(w, r);
+            }
+            let words = bounties.as_chunks_mut::<{ ZONE_BOUNTY_WORDS as usize }>().0;
+            for (w, r) in words.iter_mut().zip(taken) {
+                row(w, r);
+            }
         }
         if let Some(d) = self.client.take_dialogue() {
             self.dialogue[0] = self.dialogue[0].wrapping_add(1).max(1);
@@ -367,6 +403,18 @@ impl ZoneSim {
         }
         let at = at + 1 + GEAR_TREE;
         w[at..at + GEAR_SHEET].copy_from_slice(&p.sheet);
+        let mut at = at + GEAR_SHEET;
+        for lo in &p.loadouts {
+            w[at] = u32::from(lo.saved);
+            w[at + 1] = u32::from(lo.items);
+            for (k, skill) in lo.bar.iter().enumerate() {
+                w[at + 2 + k] = u32::from(*skill);
+            }
+            at += ZONE_LOADOUT_WORDS as usize;
+        }
+        w[at] = u32::from(p.meditation);
+        w[at + 1] = p.meditation_s;
+        w[at + 2] = p.meditation_cap_s;
         self.client.gear_mut().touched = 0;
     }
 
@@ -728,6 +776,11 @@ impl ZoneSim {
             _ => return u32::MAX,
         };
         self.act(action)
+    }
+
+    /// Takes offer `slot` of the bounty board the hero stands at.
+    pub fn zone_board_take(&mut self, slot: u8) -> u32 {
+        self.act(ActionOp::BoardTake { slot })
     }
 
     pub fn zone_respawn(&mut self) -> u32 {

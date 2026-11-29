@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::common::{BaseSlot, MonsterRank, NpcRole, PvpPolicy, closed};
 use crate::ids::{
     AreaId, ChapterId, DialogueId, ItemBaseId, MasteryBoardId, MaterialId, MonsterId, NpcId,
-    SiteKindId, ZoneId,
+    SiteKindId, TextId, ZoneId,
 };
 use crate::quests::Condition;
 
@@ -287,6 +287,21 @@ pub struct NpcDef {
     pub dialogue: Option<DialogueId>,
     /// A look for the renderer (archetype name).
     pub look: String,
+    /// Fights beside the avatar a quest spawned it for. Such an NPC stands only in a spawn group.
+    #[serde(default)]
+    pub ally: Option<AllyDef>,
+}
+
+/// How an ally NPC fights (quest companions, mmo.md §12.4). It takes no damage.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AllyDef {
+    /// Damage of one blow, times the owner's level.
+    pub damage: f32,
+    /// How near a monster must be to be struck.
+    pub reach: f32,
+    /// Seconds between blows.
+    pub every_s: f32,
 }
 
 closed!(
@@ -408,14 +423,47 @@ closed!(CueKind {
 });
 
 /// A client cue (`play_cue`): a tutorial hint, cutscene, sound or camera move. The client owns
-/// the asset; content only names it.
+/// the asset; content only names it, and writes a cutscene as its beats.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CueDef {
     #[serde(rename = "id")]
     pub key: String,
     pub kind: CueKind,
+    /// A cutscene's lines, in order (empty: the cue has nothing to play).
+    #[serde(default)]
+    pub beats: Vec<CueBeat>,
 }
+
+/// Where the camera looks during a cutscene beat.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum CueFocus {
+    #[default]
+    Hero,
+    Npc(NpcId),
+    Area(AreaId),
+}
+
+/// One beat of a cutscene: a line, who says it (none: narration) and where the camera looks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CueBeat {
+    pub text: TextId,
+    #[serde(default)]
+    pub speaker: Option<NpcId>,
+    #[serde(default)]
+    pub focus: CueFocus,
+    /// Seconds it stays before the next comes by itself.
+    #[serde(default = "beat_secs")]
+    pub secs: u8,
+}
+
+const fn beat_secs() -> u8 {
+    5
+}
+
+pub const MAX_BEATS: usize = 8;
 
 /// The xp curve and the quest reward budget (`progression.json`).
 /// `xp_to_next(l) = round(base · l^exp)` (the reference's `xpToNext`), written into

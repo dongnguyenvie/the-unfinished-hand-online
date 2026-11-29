@@ -11,7 +11,7 @@ use rb_sim_content::quests::{
     Reward, SpawnAt,
 };
 use rb_sim_content::tree::{ExclusiveGroup, NodeSource, class_tree};
-use rb_sim_content::world::{AreaShape, SpawnWho};
+use rb_sim_content::world::{AreaShape, CueFocus, SpawnWho};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -54,6 +54,8 @@ export interface StoryReward {
 }
 export interface StoryQuest {
   kind: string;
+  /** The bounty template kind (`cull`, `gather`, `elder`, `scout`, `delve`), else ''. */
+  bounty: string;
   level: number;
   /** Chapter id or -1. */
   chapter: number;
@@ -91,6 +93,17 @@ export interface StoryNpc {
   at: readonly number[];
   look: string;
   dialogue: number;
+  /** Fights beside the hero: not someone to walk up and talk to. */
+  ally: boolean;
+}
+export interface StoryBeat {
+  text: string;
+  /** The speaking NPC, -1 for narration. */
+  speaker: number;
+  /** Where the camera looks: an NPC, else an area, else the hero (both -1). */
+  npc: number;
+  area: number;
+  secs: number;
 }
 export interface StoryArea {
   zone: number;
@@ -430,6 +443,10 @@ fn quest(db: &ContentDb, q: &QuestDef, offered: bool) -> Value {
     }
     json!({
         "kind": name(&q.kind),
+        "bounty": q
+            .bounty
+            .and_then(|b| db.bounties.get(b.index()))
+            .map_or_else(String::new, |b| name(&b.kind)),
         "level": q.level,
         "chapter": q.chapter.map_or(-1, |c| i64::from(c.0)),
         "giver": giver,
@@ -471,6 +488,33 @@ fn dialogues(db: &ContentDb) -> Value {
                         })
                         .collect();
                     json!({ "speaker": speaker, "text": text(n.text.index()), "choices": choices })
+                })
+                .collect::<Value>()
+        })
+        .collect()
+}
+
+/// The beats of every cue, by cue id (empty for hints, sounds and music).
+fn cue_beats(db: &ContentDb) -> Value {
+    db.cues
+        .rows()
+        .iter()
+        .map(|c| {
+            c.beats
+                .iter()
+                .map(|b| {
+                    let (npc, area) = match b.focus {
+                        CueFocus::Hero => (-1, -1),
+                        CueFocus::Npc(n) => (i64::from(n.0), -1),
+                        CueFocus::Area(a) => (-1, i64::from(a.0)),
+                    };
+                    json!({
+                        "text": db.texts.get(b.text.index()).cloned().unwrap_or_default(),
+                        "speaker": b.speaker.map_or(-1, |n| i64::from(n.0)),
+                        "npc": npc,
+                        "area": area,
+                        "secs": b.secs,
+                    })
                 })
                 .collect::<Value>()
         })
@@ -575,6 +619,7 @@ pub fn emit(db: &ContentDb) -> String {
                 "at": n.at,
                 "look": n.look,
                 "dialogue": n.dialogue.map_or(-1, |d| i64::from(d.0)),
+                "ally": n.ally.is_some(),
             })
         })
         .collect();
@@ -617,6 +662,7 @@ pub fn emit(db: &ContentDb) -> String {
         &dialogues(db),
     );
     table("NPCS", "readonly StoryNpc[]", &npcs);
+    table("CUES", "readonly (readonly StoryBeat[])[]", &cue_beats(db));
     table("AREAS", "readonly StoryArea[]", &areas(db));
     table(
         "ZONE_CELLS",

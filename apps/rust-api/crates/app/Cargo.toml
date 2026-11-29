@@ -11,7 +11,7 @@ workspace = true
 [features]
 # The debug kit's `/debug/*` routes (docs/debug-kit.md). Compiled out unless this is on, and off at
 # runtime without DEBUG_TOOLS=1. Never in a production build.
-debug-tools = ["dep:axum", "dep:serde"]
+debug-tools = ["dep:axum", "dep:serde", "rb_mod_characters/debug-tools"]
 
 [dependencies]
 rb_kernel_config = { path = "../kernel/config" }

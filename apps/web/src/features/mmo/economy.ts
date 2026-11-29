@@ -3,7 +3,7 @@
 // `onGear` runs only when the server sent something new (never per frame), so decoding may allocate.
 import { signal, batch } from '@preact/signals';
 import { content } from '@repo/contract';
-import { GEAR_RANKS, GEAR_SHEET, GEAR_TREE, type ZoneAction } from '@repo/engine';
+import { GEAR_LOADOUTS, GEAR_RANKS, GEAR_SHEET, GEAR_TREE, ZONE_LOADOUT_WORDS, type ZoneAction } from '@repo/engine';
 
 import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
@@ -27,6 +27,23 @@ const RANK_AT = LEVEL_AT + 1;
 const BONUS_AT = RANK_AT + GEAR_RANKS;
 const TREE_AT = BONUS_AT + 1;
 const SHEET_AT = TREE_AT + GEAR_TREE;
+const LOADOUT_AT = SHEET_AT + GEAR_SHEET;
+const MEDITATION_AT = LOADOUT_AT + GEAR_LOADOUTS * ZONE_LOADOUT_WORDS;
+
+/** A saved loadout: the bar's skills (-1 empty) and how many worn items it remembers. */
+export interface Loadout {
+  saved: boolean;
+  items: number;
+  bar: readonly number[];
+}
+
+/** Meditation (`MMO_AFK_XP`): `allowed` false hides it. */
+export interface Meditation {
+  allowed: boolean;
+  sitting: boolean;
+  todayS: number;
+  capS: number;
+}
 const NONE16 = 0xffff;
 
 /** Indices of the sheet numbers (`rb_sim_netcode::zone::GearProgress::sheet`). */
@@ -199,6 +216,8 @@ export class Economy {
   readonly bonusPoints = signal(0);
   /** The character sheet's numbers, indexed by `SHEET`. */
   readonly sheet = signal<readonly number[]>([]);
+  readonly loadouts = signal<readonly Loadout[]>([]);
+  readonly meditation = signal<Meditation>({ allowed: false, sitting: false, todayS: 0, capS: 0 });
   readonly level = signal(1);
   readonly xp = signal(0);
   /** The skill id of each bar slot, -1 empty. */
@@ -262,7 +281,26 @@ export class Economy {
     for (let i = 0; i < GEAR_TREE; i++) tree.push(words[TREE_AT + i] ?? 0);
     const sheet: number[] = [];
     for (let i = 0; i < GEAR_SHEET; i++) sheet.push(f32Of(words[SHEET_AT + i] ?? 0));
+    const loadouts: Loadout[] = [];
+    for (let i = 0; i < GEAR_LOADOUTS; i++) {
+      const at = LOADOUT_AT + i * ZONE_LOADOUT_WORDS;
+      const bar: number[] = [];
+      for (let k = 2; k < ZONE_LOADOUT_WORDS; k++) {
+        const skill = words[at + k] ?? 0xffff;
+        bar.push(skill === 0xffff ? -1 : skill);
+      }
+      loadouts.push({ saved: words[at] === 1, items: words[at + 1] ?? 0, bar });
+    }
+    const flags = words[MEDITATION_AT] ?? 0;
+    const meditation: Meditation = {
+      allowed: (flags & 1) !== 0,
+      sitting: (flags & 2) !== 0,
+      todayS: words[MEDITATION_AT + 1] ?? 0,
+      capS: words[MEDITATION_AT + 2] ?? 0,
+    };
     batch(() => {
+      this.loadouts.value = loadouts;
+      this.meditation.value = meditation;
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);
       this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);
@@ -433,6 +471,20 @@ export class Economy {
 
   setBar(slot: number, skill: number): void {
     this.send({ kind: 'progress', op: 2, a: slot, b: skill });
+  }
+
+  /** Stores the skill bar and the worn gear in loadout `slot`. */
+  saveLoadout(slot: number): void {
+    this.send({ kind: 'progress', op: 8, a: slot, b: 0 });
+  }
+
+  /** Puts loadout `slot` on: free, out of combat. */
+  switchLoadout(slot: number): void {
+    this.send({ kind: 'progress', op: 9, a: slot, b: 0 });
+  }
+
+  meditate(on: boolean): void {
+    this.send({ kind: 'progress', op: 10, a: on ? 1 : 0, b: 0 });
   }
 
   // ---- Market and mail ------------------------------------------------------------------------

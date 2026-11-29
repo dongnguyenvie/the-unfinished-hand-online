@@ -1930,6 +1930,15 @@
               },
               "visibility": "party"
             }
+          },
+          {
+            "spawn": {
+              "group": "cellar_allies",
+              "at": {
+                "area": "cellar_foot"
+              },
+              "visibility": "party"
+            }
           }
         ],
         "on_complete": [
@@ -1967,7 +1976,18 @@
         ],
         "next": {
           "stage": "deeper"
-        }
+        },
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "cellar_allies",
+              "at": {
+                "area": "cellar_foot"
+              },
+              "visibility": "party"
+            }
+          }
+        ]
       },
       {
         "id": "deeper",
@@ -1978,7 +1998,18 @@
             "show_on_map": true
           }
         ],
-        "next": "done"
+        "next": "done",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "cellar_allies",
+              "at": {
+                "area": "cellar_foot"
+              },
+              "visibility": "party"
+            }
+          }
+        ]
       }
     ],
     "rewards": [
@@ -2033,6 +2064,15 @@
                 "area": "cellar_heart"
               },
               "visibility": "instance"
+            }
+          },
+          {
+            "spawn": {
+              "group": "cellar_allies",
+              "at": {
+                "area": "cellar_heart_door"
+              },
+              "visibility": "party"
             }
           }
         ],

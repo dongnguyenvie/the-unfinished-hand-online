@@ -28,7 +28,7 @@ const control = has('--control');
 // Strings only the kit holds. Chosen to be unlikely in anything else: not a word a locale file, a comment or a
 // dependency uses.
 const WEB_MARKERS = ['__debug', 'debug-overlay', 'installDebugKit', 'VITE_DEBUG_TOOLS', '__mmo'];
-const API_MARKERS = ['/debug/characters', '/debug/otp', 'debug_kit'];
+const API_MARKERS = ['/debug/characters', '/debug/otp', '/debug/unlock', 'debug_kit'];
 const GAME_MARKERS = ['debug op delivered', 'DEBUG_TOOLS', 'DEBUG_ZONE_SOFT_CAP'];
 
 let failed = false;

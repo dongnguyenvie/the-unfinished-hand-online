@@ -25,7 +25,7 @@ pub use systems::crafting::{
 };
 pub use systems::economy::{GoldFlows, GoldReason};
 pub use systems::movement::{AvatarMove, InputFrame, step_avatar};
-pub use systems::progression::{Loadout, ProgressOp, ProgressState};
+pub use systems::progression::{LOADOUTS, Loadout, MeditationView, ProgressOp, ProgressState};
 pub use systems::skills::{
     AvatarMotion, CastRequest, EVADE_COOLDOWN, EVADE_DISTANCE, EVADE_SPEED, SKILL_SLOTS, Skills,
     Tonic,

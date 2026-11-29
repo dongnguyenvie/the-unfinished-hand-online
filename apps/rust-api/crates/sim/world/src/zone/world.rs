@@ -32,8 +32,8 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, arena, combat, crafting, discover, loot, mail, market, movement, pets, progression, pvp,
-    respawn, rift, spawner, specials, spots, stakes, status, trade, vendors, zones,
+    ai, allies, arena, combat, crafting, discover, loot, mail, market, movement, pets, progression,
+    pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -783,6 +783,8 @@ pub struct ZoneWorld {
     pub(crate) rift: rift::RiftState,
     /// Tamer companions (`docs/content/variety.md`).
     pub(crate) pets: pets::Pets,
+    /// Quest companions, by NPC slot.
+    pub(crate) allies: allies::Allies,
 }
 
 impl ZoneWorld {
@@ -910,6 +912,7 @@ impl ZoneWorld {
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
             pets: pets::Pets::new(na),
+            allies: allies::Allies::default(),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -1516,6 +1519,7 @@ impl ZoneWorld {
         specials::run_hazards(self);
         skills::run(self);
         pets::run(self);
+        allies::run(self);
         combat::run(self);
         status::run(self);
         pvp::run(self);
@@ -1729,6 +1733,7 @@ impl ZoneWorld {
         }
         self.skills.hash(&mut h, &self.avatars.used);
         h.u32(self.npcs.list.len() as u32);
+        allies::hash_state(&mut h, self);
         loot::hash_state(&mut h, self);
         vendors::hash_state(&mut h, self);
         discover::hash_state(&mut h, self);

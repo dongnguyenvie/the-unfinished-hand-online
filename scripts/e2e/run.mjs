@@ -66,7 +66,15 @@ async function runFlow(name, stack, browser, debug) {
     sleep,
     players,
     /** An account through the real OTP flow, a character, a page in the zone, and (not `fresh`) a preset. */
-    async newPlayer({ name: nick, cls = 'warden', preset = 'fresh', locale = 'en', look, screen } = {}) {
+    async newPlayer({
+      name: nick,
+      cls = 'warden',
+      preset = 'fresh',
+      locale = 'en',
+      look,
+      screen,
+      cutscene = 'skip',
+    } = {}) {
       const email = `e2e-${suffix}-${nick.toLowerCase()}@example.test`;
       const account = await new Account(stack.apiBase, email, locale).signIn(debug);
       const character = await account.createCharacter({ name: `${nick}${suffix}`.slice(0, 16), cls, ...look });
@@ -74,16 +82,18 @@ async function runFlow(name, stack, browser, debug) {
       await p.open();
       await p.enterGame();
       players.push(p);
+      if (cutscene === 'skip') await p.skipCutscene(8000);
       if (preset !== 'fresh') await ctx.applyPreset(p, preset);
       return p;
     },
     /** Another hero of `p`'s account, in a page of its own (one sign-in code per account). */
-    async newHero(p, { name: nick, cls }) {
+    async newHero(p, { name: nick, cls, cutscene = 'skip' }) {
       const character = await p.account.createCharacter({ name: `${nick}${suffix}`.slice(0, 16), cls });
       const hero = new Player({ browser, stack, account: p.account, character, report, name: nick, locale: p.locale });
       await hero.open();
       await hero.enterGame();
       players.push(hero);
+      if (cutscene === 'skip') await hero.skipCutscene(8000);
       return hero;
     },
     async applyPreset(p, preset) {
@@ -146,7 +156,9 @@ async function runFlow(name, stack, browser, debug) {
 async function runOnStack(f, reuseBuild) {
   const runId = `rbe2e-${process.pid}-${Date.now().toString(36)}`;
   const logDir = join(ROOT, 'node_modules/.cache/e2e', runId);
-  const stack = new Stack({ runId, logDir, log: (m) => console.log(`[stack] ${m}`), reuseBuild });
+  // A flow may ask for server settings of its own (`export default { env }`), e.g. `MMO_AFK_XP`.
+  const { env } = (await import(pathToFileURL(join(FLOW_DIR, `${f}.mjs`)).href)).default;
+  const stack = new Stack({ runId, logDir, log: (m) => console.log(`[stack] ${m}`), reuseBuild, env });
   let browser;
   let ok = false;
   const teardown = async () => {

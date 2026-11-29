@@ -284,6 +284,9 @@ export class SimRunner {
       case 'quest':
         z.zone_quest(a.op, a.quest, a.pick);
         break;
+      case 'boardTake':
+        z.zone_board_take(a.slot);
+        break;
       case 'emote':
         z.zone_emote(a.id);
         break;

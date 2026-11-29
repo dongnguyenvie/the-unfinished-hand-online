@@ -544,6 +544,11 @@ impl Play {
             };
             // A drop can lie against a wall or a bench: close enough is enough.
             self.walk(x, z, 2.0);
+            // The path goes by tile centres and may stop just out of an item's reach.
+            let (px, pz) = self.pos();
+            if len2(px - x, pz - z) >= 2.0 * 2.0 {
+                self.walk(x, z, 1.2);
+            }
             for _ in 0..100 {
                 if !self.w.drops().iter().any(|d| d.id == id) {
                     break;

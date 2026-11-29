@@ -25,6 +25,7 @@ export type ZoneAction =
   | { kind: 'closeDialogue' }
   | { kind: 'useObject'; object: number; element: number }
   | { kind: 'quest'; op: number; quest: number; pick: number }
+  | { kind: 'boardTake'; slot: number }
   | { kind: 'emote'; id: number }
   /** PK step (§15): 0 mode (`a` the mode), 1 duel invite, 2 accept, 3 decline, 4 vendetta
    *  (`a` the other avatar's wire id). */

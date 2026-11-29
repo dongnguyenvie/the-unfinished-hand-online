@@ -301,9 +301,10 @@ export class PencilView {
     this.fx.update(real, a);
 
     r.worldTex.update(p.x, p.z, 2);
-    this.camTarget[0] = p.x;
-    this.camTarget[1] = p.y + 1;
-    this.camTarget[2] = p.z;
+    const focus = scene.focus;
+    this.camTarget[0] = focus ? focus.x : p.x;
+    this.camTarget[1] = (focus ? this.groundAt(focus.x, focus.z) : p.y) + 1;
+    this.camTarget[2] = focus ? focus.z : p.z;
     this.camera.update(real, this.camTarget, r.size.cssW / r.size.cssH, this.groundAt);
     if (!this.warmed) this.warmed = r.warm() && this.gear.warm();
     r.adapt(real * 1000);

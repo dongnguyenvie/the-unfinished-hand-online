@@ -36,7 +36,7 @@ export default {
     await c.step(
       'Sign in with the e-mail code (read from /debug/otp), create a warden, enter hearthmere',
       async ({ shot }) => {
-        a = await c.newPlayer({ name: 'Aria' });
+        a = await c.newPlayer({ name: 'Aria', cutscene: 'keep' });
         const s = await a.snap();
         c.assert(s.zone.key === 'ow:0:0', `zone key ${s.zone.key}`);
         c.assert(s.hud.level === 1, `level ${s.hud.level}`);
@@ -44,6 +44,14 @@ export default {
         return `zone ${s.zone.key}, level ${s.hud.level}, at (${s.probe.x.toFixed(1)}, ${s.probe.z.toFixed(1)})`;
       },
     );
+
+    const story = new Story(c, a, CHAPTER);
+
+    await c.step('The story opens on the Wet Ink cutscene', async () => {
+      c.assert(await story.cutscene(10_000), 'no cutscene for a new hero');
+      c.assert(story.cues[0] === 'wet_ink_intro', `first cue ${story.cues[0]}`);
+      return 'wet_ink_intro, skipped with Escape';
+    });
 
     await c.step('Click-to-move: moveTo a point 10 units away and arrive (playtest bug 9)', async ({ shot }) => {
       const p0 = await a.probe();
@@ -108,8 +116,6 @@ export default {
       return `killed ${mob.name || 'a monster'} in ${((Date.now() - t0) / 1000).toFixed(1)} s; xp ${xp0} to ${s.hud.xp}`;
     });
 
-    const story = new Story(c, a, CHAPTER);
-
     await c.step('A strong hero for the fights (kit: level 20, no deaths); the quests stay unplayed', async () => {
       await c.debug.op(a.id, 'setLevel', { level: 20 });
       await c.debug.op(a.id, 'god', { on: true });
@@ -125,6 +131,28 @@ export default {
       });
     }
     for (const gap of story.gaps) c.gap('Objective finished by the kit', gap);
+
+    await c.step('The chapter’s cutscenes played, and Linnet and Dunstan walked the cellar', async () => {
+      const want = [
+        'wet_ink_intro',
+        'swept_step_reveal',
+        'memory_lowmere',
+        'hask_cuts_blot',
+        'keyhole',
+        'heat_writing_reveal',
+        'mural',
+        'heart_settles',
+        'act1_world_change',
+      ];
+      const missing = want.filter((cue) => !story.cues.includes(cue));
+      c.assert(missing.length === 0, `cutscenes never seen: ${missing.join(', ')} (saw ${story.cues.join(', ')})`);
+      c.assert(
+        story.cues.some((cue) => cue.startsWith('mend_')),
+        'no mending cutscene',
+      );
+      c.assert(story.allies.has('linnet_ally') && story.allies.has('dunstan'), `companions: ${[...story.allies]}`);
+      return `${story.cues.length} cutscenes: ${story.cues.join(', ')}; companions ${[...story.allies].join(', ')}`;
+    });
 
     await c.step(
       'Journal, skill tree and character sheet: one button each, a point spent by clicks',

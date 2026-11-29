@@ -17,7 +17,8 @@ use rb_sim_world::rpg::items::{
     ItemInstance, MAX_DURABILITY, MAX_SOCKETS, affix_value, aspect_value,
 };
 use rb_sim_world::rpg::stats::{Derived, xp_to_next};
-use rb_sim_world::rpg::tree::MAX_TREE_NODES;
+use rb_sim_world::rpg::tree::{BAR_SIZE, MAX_TREE_NODES};
+use rb_sim_world::zone::{LOADOUTS, MeditationView, ProgressState};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
@@ -43,9 +44,48 @@ const COUNT_BYTES: usize = 6;
 pub const GEAR_SHEET: usize = 25;
 /// Skill tree nodes a progress block carries.
 pub const GEAR_TREE: usize = MAX_TREE_NODES;
+/// Bytes of one saved loadout: saved, the bar's skills, the number of items it holds.
+const LOADOUT_BYTES: usize = 1 + BAR_SIZE * 2 + 1;
+/// Meditation: flags, then the seconds meditated today and the day's cap.
+const MEDITATION_BYTES: usize = 1 + 2 * 4;
+/// The step `meditation_s` is sent in, so sitting does not resend the block every second.
+const MEDITATION_STEP_S: u32 = 15;
 /// Attributes, stat points left, mastery level, bonus skill points (u16 each), one rank per
-/// mastery node, one per skill tree node, then the sheet's `f32`s.
-const PROGRESS_BYTES: usize = 4 * 2 + 3 * 2 + MAX_MASTERY_NODES + GEAR_TREE + GEAR_SHEET * 4;
+/// mastery node, one per skill tree node, the sheet's `f32`s, the saved loadouts and meditation.
+const PROGRESS_BYTES: usize = 4 * 2
+    + 3 * 2
+    + MAX_MASTERY_NODES
+    + GEAR_TREE
+    + GEAR_SHEET * 4
+    + LOADOUTS * LOADOUT_BYTES
+    + MEDITATION_BYTES;
+
+/// `GearProgress::meditation` bits.
+pub mod meditation_flags {
+    /// The room allows meditation.
+    pub const ALLOWED: u8 = 1 << 0;
+    pub const SITTING: u8 = 1 << 1;
+}
+
+/// A saved loadout as the client shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SavedLoadout {
+    pub saved: bool,
+    /// Skill id per bar slot, `0xFFFF`: empty.
+    pub bar: [u16; BAR_SIZE],
+    /// Worn items it remembers.
+    pub items: u8,
+}
+
+impl Default for SavedLoadout {
+    fn default() -> Self {
+        Self {
+            saved: false,
+            bar: [u16::MAX; BAR_SIZE],
+            items: 0,
+        }
+    }
+}
 pub const GEAR_MAX: usize = 6
     + 1
     + GEAR_ITEMS_PER_MSG * (1 + ITEM_BYTES)
@@ -235,6 +275,12 @@ pub struct GearProgress {
     /// gold find, magic find, xp multiplier, max life, max resource, xp to the next level, then
     /// might, grace, vigor, mind with level and gear.
     pub sheet: [u32; GEAR_SHEET],
+    pub loadouts: [SavedLoadout; LOADOUTS],
+    /// [`meditation_flags`].
+    pub meditation: u8,
+    /// Seconds meditated today (in 15 s steps) and the day's cap.
+    pub meditation_s: u32,
+    pub meditation_cap_s: u32,
 }
 
 impl Default for GearProgress {
@@ -247,6 +293,10 @@ impl Default for GearProgress {
             ranks: [0; MAX_MASTERY_NODES],
             tree: [0; GEAR_TREE],
             sheet: [0; GEAR_SHEET],
+            loadouts: [SavedLoadout::default(); LOADOUTS],
+            meditation: 0,
+            meditation_s: 0,
+            meditation_cap_s: 0,
         }
     }
 }
@@ -295,7 +345,32 @@ impl GearProgress {
             ranks: sheet.mastery.ranks,
             tree: sheet.tree.ranks,
             sheet: sheet_numbers(sheet.level, derived),
+            ..Self::default()
         }
+    }
+
+    /// Adds what the room keeps beside the sheet: the saved loadouts and meditation.
+    pub fn with(mut self, state: Option<&ProgressState>, m: MeditationView) -> Self {
+        if let Some(state) = state {
+            for (out, lo) in self.loadouts.iter_mut().zip(&state.loadouts) {
+                *out = lo.map_or_else(SavedLoadout::default, |lo| SavedLoadout {
+                    saved: true,
+                    bar: lo.bar.map(|s| s.map_or(u16::MAX, |s| s.0)),
+                    items: lo.gear.iter().filter(|&&uid| uid != 0).count() as u8,
+                });
+            }
+        }
+        if m.allowed {
+            self.meditation = meditation_flags::ALLOWED
+                | if m.sitting {
+                    meditation_flags::SITTING
+                } else {
+                    0
+                };
+            self.meditation_s = m.today_s / MEDITATION_STEP_S * MEDITATION_STEP_S;
+            self.meditation_cap_s = m.cap_s;
+        }
+        self
     }
 }
 
@@ -415,6 +490,20 @@ impl<'a> GearWriter<'a> {
             self.out[self.at..self.at + 4].copy_from_slice(&v.to_le_bytes());
             self.at += 4;
         }
+        for lo in &p.loadouts {
+            self.out[self.at] = u8::from(lo.saved);
+            self.at += 1;
+            for skill in lo.bar {
+                self.out[self.at..self.at + 2].copy_from_slice(&skill.to_le_bytes());
+                self.at += 2;
+            }
+            self.out[self.at] = lo.items;
+            self.at += 1;
+        }
+        self.out[self.at] = p.meditation;
+        self.out[self.at + 1..self.at + 5].copy_from_slice(&p.meditation_s.to_le_bytes());
+        self.out[self.at + 5..self.at + 9].copy_from_slice(&p.meditation_cap_s.to_le_bytes());
+        self.at += MEDITATION_BYTES;
         Ok(())
     }
 
@@ -560,6 +649,21 @@ impl GearView {
             {
                 *v = u32::from_le_bytes(*b);
             }
+            p += GEAR_SHEET * 4;
+            for lo in &mut self.progress.loadouts {
+                lo.saved = msg[p] != 0;
+                p += 1;
+                for skill in &mut lo.bar {
+                    *skill = w(&mut p);
+                }
+                lo.items = msg[p];
+                p += 1;
+            }
+            self.progress.meditation = msg[p];
+            let u =
+                |at: usize| u32::from_le_bytes([msg[at], msg[at + 1], msg[at + 2], msg[at + 3]]);
+            self.progress.meditation_s = u(p + 1);
+            self.progress.meditation_cap_s = u(p + 5);
         }
         self.seq = self.seq.wrapping_add(1);
         Ok(sections)
@@ -582,6 +686,15 @@ mod tests {
             ..GearProgress::default()
         };
         progress.ranks[63] = 7;
+        progress.loadouts[1] = SavedLoadout {
+            saved: true,
+            bar: [3, u16::MAX, 5, u16::MAX, u16::MAX, 300],
+            items: 4,
+        };
+        progress.meditation = meditation_flags::ALLOWED | meditation_flags::SITTING;
+        progress.meditation_s = 615;
+        progress.meditation_cap_s = 14_400;
+        progress.sheet[GEAR_SHEET - 1] = 0x4120_0000;
         let mut buf = [0u8; GEAR_MAX];
         let mut w = GearWriter::new(&mut buf, 9).expect("header");
         w.items(&[(34, &item)]).expect("items");
@@ -597,5 +710,6 @@ mod tests {
         assert_eq!(view.progress.attrs, [1, 2, 3, 4]);
         assert_eq!(view.progress.mastery_level, 6);
         assert_eq!(view.progress.ranks[63], 7);
+        assert_eq!(view.progress, progress);
     }
 }

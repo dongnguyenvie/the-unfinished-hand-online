@@ -53,6 +53,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `POST /debug/characters/{id}/op/{name}`     | one op, the body holds its fields                                                                      |
 | `POST /debug/characters/{id}/ops`           | `{ops:[{op:"setLevel", level:30}, ...]}`, run in order                                                 |
 | `POST /debug/characters/{id}/preset/{name}` | a named seed (below)                                                                                   |
+| `POST /debug/unlock` `{email, class}`       | opens a locked class (`cyborg`) to the account, until the API stops; its hero begins at level 99      |
 
 ### Ops
 
@@ -94,7 +95,7 @@ All calls are cheap and safe to repeat; none runs per frame.
 | Call                            | Returns / does                                                                                                     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `probe()`                       | the old `__mmo.zone.probe()`: `x, z, tick, ownId, mobs` (monsters and players: slot, gen, kind, name, x, z), `npcs` (slot, key, role, def, name, x, z), `target`, `dead`, net state |
-| `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe`, `quests` (slots, done, open, talk, marks, prompt, hint) |
+| `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe`, `quests` (slots, done, open, talk, marks, prompt, hint, offers, bounties, cutscene) |
 | `moveTo(x, z)`                  | walks the hero (the same steering as a canvas click); poll `probe()` for the arrival                              |
 | `target(slot or name or key or 'nearest')` | targets an entity in view; returns it or null                                                         |
 | `cast(index or title)`          | uses a hotbar slot                                                                                                 |
@@ -144,13 +145,20 @@ A step is `ok`, `FAIL` (the flow stops; the report adds the API and game log tai
 (a thing the flow could not do yet, with the reason; it does not fail the run). The exit code is 0 unless a step
 failed. Console errors of the pages are listed in the report.
 
-Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, run(ctx)}` with `ctx.newPlayer({name, preset, locale})`,
-`ctx.debug.op(id, name, fields)`, `ctx.step(title, fn)`, `ctx.gap(...)`):
+Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, env?, run(ctx)}` with `ctx.newPlayer({name, preset, locale,
+cutscene})`, `ctx.debug.op(id, name, fields)`, `ctx.step(title, fn)`, `ctx.gap(...)`). `env` adds server variables to
+that flow's stack. A new hero opens on a cutscene that holds them still; `newPlayer` and `newHero` skip it unless
+`cutscene: 'keep'`.
 
 | Flow         | What it covers                                                                                             |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
 | `story-ch1`  | arrival, click-to-move, the first quest giver, a fight, then all 22 chapter 1 quests through the dialogue window (`lib/story.mjs`; the kit does travel, quest monsters, a level 20 hero in god mode and the night clock), journal, skill tree and character sheet, and the save in the database |
-| `skill-trees` | one hero per creatable class (Cyborg is locked): K, a point spent by clicks, the mastery boards of the class |
+| `skill-trees` | one hero per class, all six (Cyborg refused, then unlocked by the kit): K, a point spent by clicks, the class’s mastery boards |
+| `bounty-board` | the offers at Bram, one taken, hunted and paid, the board posting again, and the board in Vietnamese |
+| `allies`     | Linnet and Dunstan in the cellar: they follow, kill blots while the hero casts nothing, fight the boss and leave |
+| `cutscenes`  | the opening beats by Space, Next and Escape; the hero stands; a beat passing by itself with the camera on its place; Skip in Vietnamese |
+| `loadouts`   | two loadouts saved and switched (bar and gear), kept across a reload; no meditation on a default server |
+| `meditation` | with `MMO_AFK_XP=true`: an alt sits, the day counts, walking gets them up, the highest hero is refused |
 | `market`     | A lists an item at the market clerk, B buys it, both get mail, both claim                                  |
 | `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
 | `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends at 1 hp |

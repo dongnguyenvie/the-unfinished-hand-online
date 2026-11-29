@@ -1,6 +1,6 @@
 // MMO zone session: wires P10 Engine zone mode (ZoneSim in worker/inline) to PencilView and the pencil HUD.
 // Zero per-frame allocation in `onFrame` and `PencilRendererAdapter.draw`.
-import { C, Meta, Pose, ZoneMeta, content } from '@repo/contract';
+import { C, Meta, Pose, ZoneMeta, content, story } from '@repo/contract';
 import {
   NetState,
   ZONE_EVENT_WORDS,
@@ -72,6 +72,12 @@ const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
 const ZFLAG_GUARD = 1 << 12;
+
+/** `ZoneEventKind::Meditation`: `value` 1 sat down, 0 got up. */
+const ZEV_MEDITATION = 27;
+
+/** How far from the hero a cutscene's camera goes: beyond it the world around may not be built. */
+const FOCUS_RANGE = 30;
 
 /** `ZoneEventKind` codes (rb_sim_world::zone::ZoneEventKind). */
 const ZEV_DAMAGE = 1;
@@ -275,6 +281,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const ui = document.getElementById('ui') ?? opts.plateRoot;
   const questMarks = new QuestMarks(view, opts.plateRoot, ui, quests, contentText);
   const npcs: NpcSeen[] = Array.from({ length: NPCS_SEEN }, () => ({ slot: 0, def: -1, x: 0, z: 0 }));
+  /** The point a cutscene beat looks at (rewritten in place). */
+  const focus = { x: 0, z: 0 };
+  let watching = false;
+  /** Places the minimap again; set once the layout exists. */
+  let mapLayout = (): void => {};
   let npcCount = 0;
   const ground = (x: number, z: number): number => view.world.surface(x, z);
   // The look of every monster row, built once: a monster draws from the generated `MONSTER_LOOK` (variety.md).
@@ -552,6 +563,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
+      } else if (kind === ZEV_MEDITATION && actor === ownId) {
+        showToast(t(value === 1 ? 'toast.meditation.start' : 'toast.meditation.stop'), '', 2.5);
       } else if (kind === ZEV_OP_RESULT && actor === ownId && flags !== 0) {
         const line = opRejectLine(flags);
         if (line) showToast(line, '', 3);
@@ -813,6 +826,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       return;
     }
     if (e.repeat) return;
+    // A cutscene takes the keys: Space, Enter or E for the next beat, Escape to skip it.
+    if (quests.cutscene.now.peek()) {
+      e.preventDefault();
+      if (e.code === 'Escape') quests.cutscene.skip();
+      else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') quests.cutscene.next();
+      return;
+    }
     // An open dialogue takes the number keys: they pick the n-th choice it offers.
     const talk = quests.talk.value;
     if (talk?.node && /^Digit[1-9]$/.test(e.code)) {
@@ -1104,8 +1124,39 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
 
     // Write camera-relative WASD input into engine.input.
-    const f = (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0);
-    const r = (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
+    // The camera looks where the beat points, while that is near enough to be drawn; else it stays on the hero.
+    quests.cutscene.frame(dt);
+    scene.focus = null;
+    const beat = quests.cutscene.beat();
+    if (beat && (beat.npc >= 0 || beat.area >= 0)) {
+      let seen = false;
+      for (let i = 0; i < npcCount && !seen; i++) {
+        const n = npcs[i] as NpcSeen;
+        if (n.def !== beat.npc) continue;
+        focus.x = n.x;
+        focus.z = n.z;
+        seen = true;
+      }
+      if (!seen) {
+        const row = beat.npc >= 0 ? story.NPCS[beat.npc] : undefined;
+        const at = story.AREAS[row ? row.area : beat.area];
+        if (at?.placed) {
+          focus.x = at.x + (row?.at[0] ?? 0);
+          focus.z = at.z + (row?.at[1] ?? 0);
+          seen = true;
+        }
+      }
+      if (seen && (focus.x - ownEntity.x) ** 2 + (focus.z - ownEntity.z) ** 2 <= FOCUS_RANGE ** 2) scene.focus = focus;
+    }
+
+    // The hero stands while a cutscene plays.
+    if (watching !== (quests.cutscene.now.peek() !== null)) {
+      watching = !watching;
+      mapLayout();
+    }
+    const f = watching ? 0 : (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0);
+    const r = watching ? 0 : (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
+    if (watching) goalOn = false;
     const st = engine!.input.state;
     if (!dead && (f !== 0 || r !== 0)) {
       const cyaw = view.camera.yaw;
@@ -1201,9 +1252,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     const r = ring.getBoundingClientRect();
     const c = canvas.getBoundingClientRect();
-    const shown = hud.screen.value === 'game' && r.width > 0;
+    // A cutscene is the whole picture: the map in the corner goes too.
+    const shown = hud.screen.value === 'game' && r.width > 0 && !watching;
     view.setMapRect(r.left - c.left + r.width / 2, r.top - c.top + r.height / 2, shown ? r.width / 2 - 3 : 0, r.width);
   };
+  mapLayout = layout;
   const observer = new ResizeObserver(layout);
   observer.observe(canvas);
   window.addEventListener('resize', layout);

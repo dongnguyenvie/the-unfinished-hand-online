@@ -268,6 +268,15 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
 **NPCs** (`npcs.json`) stand at the centre of their `area`; `at: [dx, dz]` moves one off that centre so the NPCs of
 one area (the market's smith, alchemist, jeweller and clerk) do not share a point.
 
+An NPC with `ally: {damage, reach, every_s}` is a quest companion (mmo.md §12.4): it stands only where a spawn group
+puts it, follows the avatar it was spawned for, and strikes monsters within `reach` for `damage` × that avatar's level
+every `every_s` seconds. The blow counts as the avatar's. It takes no damage.
+
+**Cues** (`cues.json`): `{id, kind: hint | cutscene | sound | music | camera, beats?}`. A cutscene's `beats` (at most 8)
+are `{text, speaker?, focus?, secs?}`: an explicit text key (like a dialogue line, `{under_name}` and the other hero
+slots included), the NPC who says it (none: narration), where the camera looks (`"hero"` by default, `{"npc"}` or
+`{"area"}`; the client keeps to the hero when that is far off) and the seconds before the next (1–12, 5 by default).
+
 **Counters** (`counters.json`): `{id, scope (character | account | world), reset (never | daily | weekly | season), max}`.
 A character counter lives in the character's quest log (account counters too, for now), a world counter in the zone.
 Daily and weekly counters read 0 in a new day or week (00:00 UTC, Monday).
@@ -352,6 +361,8 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
   dialogue. No chain of `start_dialogue` actions on nodes leads back to a node that is already opening: node actions
   run while the node opens, so the sim would recurse until the game process dies. This holds whatever the conditions
   say. `start_dialogue` on a choice is free to loop, because the player drives it.
+- Cues and allies: only a `cutscene` or `camera` cue has beats, at most 8 of 1–12 seconds; an ally has positive
+  `damage` and `reach`, `every_s` ≥ 0.2, and a spawn group that brings it on.
 - Houses and wars: exactly three houses; a territory is a placed zone with a `window` within the level cap and 1–3
   `hooks` inside the zone; the war rules above; `arena` has positive `ilvl`, `wait_s` and `fight_s`.
 - Events: one per quest, area inside the zone, tiers by `min`, at most 16 per zone, a `counter` schedule names a

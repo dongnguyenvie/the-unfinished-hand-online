@@ -130,6 +130,19 @@ export class Player {
     );
   }
 
+  /**
+   * Escapes a cutscene that is up, or comes up within `waitMs` (a new hero opens on one, which holds the hero still).
+   * True when there was one.
+   */
+  async skipCutscene(waitMs = 0) {
+    const up = this.page.locator('[data-testid=cutscene]');
+    if (waitMs) await up.waitFor({ timeout: waitMs }).catch(() => {});
+    if ((await up.count()) === 0) return false;
+    await this.page.keyboard.press('Escape');
+    await up.waitFor({ state: 'detached', timeout: 5000 });
+    return true;
+  }
+
   /** A JPEG of the page (canvas and HUD) into the run folder; returns its file name. */
   async shot(label) {
     const { file, path } = this.report.nextShot(`${this.name}-${label}`);

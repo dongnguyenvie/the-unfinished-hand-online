@@ -14,6 +14,8 @@
 //! [`infra`] (sqlx, cache), [`http`] (one file per operation).
 
 pub mod app;
+#[cfg(feature = "debug-tools")]
+pub use app::debug_unlock::unlock as debug_unlock_class;
 pub mod domain;
 pub mod http;
 pub mod infra;

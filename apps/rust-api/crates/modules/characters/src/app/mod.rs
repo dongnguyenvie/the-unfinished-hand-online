@@ -3,6 +3,8 @@
 mod apply_save;
 mod arena;
 mod create;
+#[cfg(feature = "debug-tools")]
+pub mod debug_unlock;
 mod delete;
 mod economy;
 mod export;

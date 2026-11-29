@@ -171,6 +171,30 @@ pub(crate) fn offers(w: &ZoneWorld, a: usize) -> [Option<Offer>; BOARD_SLOTS] {
     out
 }
 
+/// [`offers`] for an avatar standing at a board, else nothing. The nearness is checked first:
+/// filling the offers walks the terrain's sites.
+pub(crate) fn offers_here(w: &ZoneWorld, a: usize) -> [Option<Offer>; BOARD_SLOTS] {
+    let none = [None; BOARD_SLOTS];
+    if a >= w.avatars.used.len() || !w.avatars.used[a] {
+        return none;
+    }
+    let at_board = |q: u16| {
+        engine::def(w, q).is_some_and(|d| match d.giver {
+            Giver::Board(k) => near_board(w, a, k, d),
+            _ => false,
+        })
+    };
+    if !w
+        .quests
+        .bounty_quest
+        .iter()
+        .any(|&q| q != NONE && at_board(q))
+    {
+        return none;
+    }
+    offers(w, a).map(|o| o.filter(|o| at_board(o.quest)))
+}
+
 /// Takes the board's offer `slot`.
 pub(crate) fn accept(w: &mut ZoneWorld, a: usize, slot: u8) {
     let Some(o) = offers(w, a).get(usize::from(slot)).copied().flatten() else {

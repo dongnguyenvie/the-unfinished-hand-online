@@ -7,6 +7,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# The debug kit (docs/debug-kit.md): lets `/debug/unlock` open a locked class to one account.
+debug-tools = []
+
 [dependencies]
 rb_kernel_core = { path = "../../kernel/core" }
 rb_kernel_db = { path = "../../kernel/db" }
