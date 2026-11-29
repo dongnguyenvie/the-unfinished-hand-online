@@ -185,6 +185,10 @@ export class PostChain {
     this.gl = gl;
     this.ink = new Program(gl, 'ink', FULLSCREEN_VS, INK_FS);
     this.final = new Program(gl, 'final', FULLSCREEN_VS, FINAL_FS);
+    // brushwild-online: uniform vectors kept, not made each frame.
+    this.texel = new Float32Array(2);
+    this.res = new Float32Array(2);
+    this.inner = new Float32Array(2);
   }
 
   runInk(targets, applyFrame) {
@@ -192,7 +196,8 @@ export class PostChain {
     targets.edge.bind();
     applyFrame(p);
     p.tex('uGbuf', targets.scene.textures[1]);
-    p.set('uTexel', [1 / targets.scene.width, 1 / targets.scene.height]);
+    this.texel[0] = 1 / targets.scene.width; this.texel[1] = 1 / targets.scene.height;
+    p.set('uTexel', this.texel);
     drawFullscreen(gl);
   }
 
@@ -202,7 +207,9 @@ export class PostChain {
     applyFrame(p);
     p.tex('uLay', targets.scene.textures[0]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
       .tex('uSheet', targets.scene.textures[3]).tex('uEdge', targets.edge.textures[0]).tex('uEnt', targets.ent.textures[0]).tex('uEntAux', targets.ent.textures[1]);
-    p.set('uRes', [width, height]).set('uInner', [targets.scene.width, targets.scene.height])
+    this.res[0] = width; this.res[1] = height;
+    this.inner[0] = targets.scene.width; this.inner[1] = targets.scene.height;
+    p.set('uRes', this.res).set('uInner', this.inner)
       .set('uHurt', frame.look.hurt).set('uFade', frame.look.fade);
     minimap.bind(p, frame, height);
     drawFullscreen(gl);

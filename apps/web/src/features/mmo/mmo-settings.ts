@@ -1,10 +1,12 @@
 // Per-device and per-account settings (audio volume, graphics quality; language is in shared/i18n + /me/locale).
 
-export type GraphicsQuality = 'high' | 'lite';
+/** The Graphics setting (PencilView.setGraphics): 'auto' adapts the resolution to the frame time. */
+export type GraphicsQuality = 'auto' | 'high' | 'medium' | 'low';
+export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['auto', 'high', 'medium', 'low'];
 
 export interface MmoSettings {
   audioVolume: number;
-  quality: GraphicsQuality;
+  graphics: GraphicsQuality;
 }
 
 const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
@@ -12,22 +14,31 @@ const ACCOUNT_SETTINGS_PREFIX = 'mmo.settings.acct.';
 
 const DEFAULT_SETTINGS: MmoSettings = {
   audioVolume: 80,
-  quality: 'high',
+  graphics: 'auto',
 };
 
 function parseSettings(raw: string | null): MmoSettings | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as Partial<MmoSettings>;
+    const parsed = JSON.parse(raw) as Partial<MmoSettings> & { quality?: unknown };
     const audioVolume =
       typeof parsed.audioVolume === 'number' && Number.isFinite(parsed.audioVolume)
         ? Math.max(0, Math.min(100, Math.round(parsed.audioVolume)))
         : DEFAULT_SETTINGS.audioVolume;
-    const quality: GraphicsQuality = parsed.quality === 'lite' ? 'lite' : 'high';
-    return { audioVolume, quality };
+    const graphics = readGraphics(parsed.graphics, parsed.quality);
+    return { audioVolume, graphics };
   } catch {
     return null;
   }
+}
+
+/**
+ * The stored Graphics setting. Settings saved before it have `quality` instead: 'lite' is now 'low', and 'high' (the
+ * old default, which adapted the resolution) is 'auto'.
+ */
+function readGraphics(v: unknown, old: unknown): GraphicsQuality {
+  if (GRAPHICS_QUALITIES.includes(v as GraphicsQuality)) return v as GraphicsQuality;
+  return old === 'lite' ? 'low' : DEFAULT_SETTINGS.graphics;
 }
 
 export function loadSettings(userId?: string): MmoSettings {

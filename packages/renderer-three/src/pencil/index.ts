@@ -5,6 +5,7 @@ export {
   type Biome,
   type Landmark,
   type PencilViewOptions,
+  type PencilGraphics,
   type RenderProfile,
   type ScreenPoint,
   type Site,

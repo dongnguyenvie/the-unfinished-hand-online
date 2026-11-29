@@ -4,7 +4,7 @@
 // pose is a per-figure Float32Array, the site blips are cached.
 import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
-import { INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
+import { ARCHETYPES, INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
@@ -90,9 +90,14 @@ export interface Biome {
   monsters?: [string, number][];
 }
 
+/** The Graphics setting (Settings): 'auto' adapts the resolution to the frame time; the others are fixed. */
+export type PencilGraphics = 'auto' | 'high' | 'medium' | 'low';
+
 export interface PencilViewOptions {
   seed?: number;
-  /** Lower internal resolution and the cheap world shader (phones, weak GPUs). */
+  /** The Graphics setting (default 'auto'). */
+  graphics?: PencilGraphics;
+  /** The same as `graphics: 'low'` (the `?lite` URL flag). */
   lite?: boolean;
 }
 
@@ -107,6 +112,10 @@ export interface RenderProfile {
   frameMs: { mean: number; p50: number; p95: number };
   scale: number;
   quality: string;
+  /** The Graphics setting, the canvas' pixel ratio and the fx density it gave. */
+  graphics: string;
+  dpr: number;
+  fxDensity: number;
   /** Internal (world) and entity target sizes, and the canvas. */
   size: { inner: [number, number]; ent: [number, number]; canvas: [number, number] };
   /** Mean figures and particles drawn per frame. */
@@ -169,7 +178,7 @@ export class PencilView {
 
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = new World(opts.seed ?? GAME.SEED);
-    this.renderer = new Renderer(canvas, this.world, { lite: !!opts.lite });
+    this.renderer = new Renderer(canvas, this.world, { graphics: opts.graphics ?? (opts.lite ? 'low' : 'auto') });
     this.gear = new GearPass(this.renderer.gl);
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
     this.groundAt = (x, z) => this.world.surface(x, z);
@@ -236,6 +245,16 @@ export class PencilView {
 
   resize(cssW: number, cssH: number, dpr: number): void {
     this.renderer.resize(Math.max(1, Math.round(cssW)), Math.max(1, Math.round(cssH)), Math.min(dpr || 1, 2));
+  }
+
+  /** Applies the Graphics setting now (resolution, world steps, fx density). */
+  setGraphics(mode: PencilGraphics): void {
+    if (mode !== this.renderer.graphics) this.renderer.setGraphics(mode);
+  }
+
+  /** The Graphics setting in use. */
+  get graphics(): PencilGraphics {
+    return this.renderer.graphics as PencilGraphics;
   }
 
   /** Where the minimap is drawn, in CSS pixels from the canvas' top left; radius 0 hides it. */
@@ -329,6 +348,9 @@ export class PencilView {
       frameMs: stats(this.profDt),
       scale: r.scale,
       quality: r.quality,
+      graphics: r.graphics,
+      dpr: r.size.dpr,
+      fxDensity: r.fxDensity,
       size: {
         inner: [t.scene.width, t.scene.height],
         ent: [t.ent.width, t.ent.height],
@@ -438,6 +460,26 @@ export class PencilView {
         ((Math.floor(e.z) & (N - 1)) * N + (Math.floor(e.x) & (N - 1))) * 4 + 1
       ] as number;
       e.shade += (1 - occ * 0.75 - e.shade) * 0.12;
+      const pose = e.pose;
+      if (newDrawing || pose[3]! < 0) {
+        pose[0] = e.yaw;
+        pose[1] = e.walk;
+        pose[2] = e.action;
+        pose[3] = e.actionT;
+      }
+      if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
+        // Insertion into the distance-sorted list.
+        let j = casters++;
+        while (j > 0 && (this.casterDist[j - 1] as number) > dist) {
+          this.casterDist[j] = this.casterDist[j - 1] as number;
+          this.casterIdx[j] = this.casterIdx[j - 1] as number;
+          j--;
+        }
+        this.casterDist[j] = dist;
+        this.casterIdx[j] = i;
+      }
+      // Off screen: no figure and no gear (it still casts its shadow above).
+      if (!this.inView(e)) continue;
 
       // A dropped item is a mesh of the gear pass; everything else is a raymarched figure.
       const item = e.archetype === 'gear_item';
@@ -454,13 +496,6 @@ export class PencilView {
         o = b.count++ * INSTANCE_FLOATS;
       }
       const c = e.colors;
-      const pose = e.pose;
-      if (newDrawing || pose[3]! < 0) {
-        pose[0] = e.yaw;
-        pose[1] = e.walk;
-        pose[2] = e.action;
-        pose[3] = e.actionT;
-      }
       d[o] = e.x;
       d[o + 1] = e.y + e.lift;
       d[o + 2] = e.z;
@@ -493,17 +528,6 @@ export class PencilView {
       d[o + 23] = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
       if (item) this.gear.alone(e.extra, e.gear, d, o);
       else if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
-      if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
-        // Insertion into the distance-sorted list.
-        let j = casters++;
-        while (j > 0 && (this.casterDist[j - 1] as number) > dist) {
-          this.casterDist[j] = this.casterDist[j - 1] as number;
-          this.casterIdx[j] = this.casterIdx[j - 1] as number;
-          j--;
-        }
-        this.casterDist[j] = dist;
-        this.casterIdx[j] = i;
-      }
     }
 
     f.casterCount = Math.min(casters, RENDER.MAX_CASTERS);
@@ -532,12 +556,39 @@ export class PencilView {
 
     f.time = time;
     f.focus = cam.target;
-    this.fx.write();
+    this.fx.write(this.renderer.fxDensity, cam);
     this.minimap(scene);
     return f;
   }
 
   private readonly scratch: ScreenPoint = { x: 0, y: 0, w: 0 };
+
+  /**
+   * Whether an entity's bounding sphere touches the view (the camera's frustum, without near and far planes). The
+   * sphere is the one the entity shader marches (archetype boundY, boundR), widened by half for held gear and the
+   * outline, so a figure at the screen's edge is never cut. Allocates nothing.
+   */
+  private inView(e: PencilEntity): boolean {
+    const def = ARCHETYPES.get(e.archetype) as { boundY: number; boundR: number } | undefined;
+    const s = e.scale * e.grow;
+    const r = (def ? def.boundR * 1.65 : 1.5) * s + 0.5;
+    const cam = this.camera;
+    const pos = cam.pos as V3;
+    const vx = e.x - pos[0];
+    const vy = e.y + e.lift + (def ? def.boundY : 1) * s - pos[1];
+    const vz = e.z - pos[2];
+    const f = cam.fwd as V3;
+    const z = vx * f[0] + vy * f[1] + vz * f[2];
+    if (z < -r) return false;
+    const R = cam.right as V3;
+    const U = cam.up as V3;
+    const tx = cam.tan[0] as number;
+    const ty = cam.tan[1] as number;
+    const x = Math.abs(vx * R[0] + vy * R[1] + vz * R[2]);
+    const y = Math.abs(vx * U[0] + vy * U[1] + vz * U[2]);
+    // Distance to a side plane through the eye: (|x| - z tan) / sqrt(1 + tan^2).
+    return x - z * tx <= r * Math.sqrt(1 + tx * tx) && y - z * ty <= r * Math.sqrt(1 + ty * ty);
+  }
 
   private pushLight(x: number, y: number, z: number, r: number, k: number): void {
     if (this.lightN >= MAX_LIGHT_SLOTS) return;

@@ -72,6 +72,7 @@ export class Minimap {
     this.count = 0;
     this.rect = [0, 0, 0, 0.6];
     this.player = [0, 0, 0];
+    this.mapRect = new Float32Array(4);
   }
   clear() { this.count = 0; }
   add(x, z, kind, size = 2.4) {
@@ -81,9 +82,10 @@ export class Minimap {
     b[o] = x; b[o + 1] = z; b[o + 2] = kind; b[o + 3] = size;
   }
   bind(p, frame, height) {
-    const dpr = frame.dpr, [cx, cy, r, upp] = this.rect;
+    const dpr = frame.dpr, rc = this.rect, mr = this.mapRect;
     p.tex('uHeightTex', this.worldTex.height).tex('uColorTex', this.worldTex.color).tex('uPropTexA', this.worldTex.propsA);
-    p.set('uMapRect', [cx * dpr, height - cy * dpr, r * dpr, upp / dpr]).set('uMapPlayer', this.player);
+    mr[0] = rc[0] * dpr; mr[1] = height - rc[1] * dpr; mr[2] = rc[2] * dpr; mr[3] = rc[3] / dpr;
+    p.set('uMapRect', mr).set('uMapPlayer', this.player);
     const scaled = this.scaled;
     scaled.set(this.blips);
     for (let i = 0; i < this.count; i++) scaled[i * 4 + 3] *= dpr;

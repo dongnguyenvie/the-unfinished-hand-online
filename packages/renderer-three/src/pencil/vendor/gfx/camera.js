@@ -38,26 +38,34 @@ export class Camera {
     this.distance = damp(this.distance, this.goal.distance, 8, dt);
     for (let i = 0; i < 3; i++) this.target[i] = damp(this.target[i], target[i], 9, dt);
 
+    // brushwild-online: written into the camera's own vectors (the same arithmetic as v3.*), so a frame allocates
+    // nothing; `pos`, `fwd`, `right`, `up` and `tan` keep their arrays.
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const dir = [Math.sin(this.yaw) * cp, sp, Math.cos(this.yaw) * cp];
-    let d = this.distance;
+    const dx = Math.sin(this.yaw) * cp, dy = sp, dz = Math.cos(this.yaw) * cp;
+    const d = this.distance;
     const ahead = this.portrait ? -0.25 : LOOK_AHEAD * (1 - smoothstep(0.24, 0.62, this.pitch));
-    const aim = [this.target[0] - this.right[0] * this.shift, this.target[1] + ahead, this.target[2] - this.right[2] * this.shift];
-    this.pos = v3.add(aim, v3.scale(dir, d));
+    const R = this.right, pos = this.pos, f = this.fwd, U = this.up;
+    const ax = this.target[0] - R[0] * this.shift, ay = this.target[1] + ahead, az = this.target[2] - R[2] * this.shift;
+    pos[0] = ax + dx * d; pos[1] = ay + dy * d; pos[2] = az + dz * d;
     if (groundAt) {
-      const floor = groundAt(this.pos[0], this.pos[2]) + 1.2;
-      if (this.pos[1] < floor) this.pos[1] = floor;
+      const floor = groundAt(pos[0], pos[2]) + 1.2;
+      if (pos[1] < floor) pos[1] = floor;
     }
     if (this.shake > 0 && !this.still) {
       const s = this.shake * this.shake * 0.35;
-      this.pos[0] += (Math.random() - 0.5) * s; this.pos[1] += (Math.random() - 0.5) * s;
+      pos[0] += (Math.random() - 0.5) * s; pos[1] += (Math.random() - 0.5) * s;
       this.shake = Math.max(0, this.shake - dt * 2.5);
     }
-    this.fwd = v3.norm(v3.sub(aim, this.pos));
-    this.right = v3.norm(v3.cross(this.fwd, [0, 1, 0]));
-    this.up = v3.cross(this.right, this.fwd);
+    const fx = ax - pos[0], fy = ay - pos[1], fz = az - pos[2];
+    let l = Math.hypot(fx, fy, fz) || 1;
+    f[0] = fx / l; f[1] = fy / l; f[2] = fz / l;
+    // right = norm(cross(fwd, [0, 1, 0])), up = cross(right, fwd)
+    const rx = -f[2], ry = 0, rz = f[0];
+    l = Math.hypot(rx, ry, rz) || 1;
+    R[0] = rx / l; R[1] = ry / l; R[2] = rz / l;
+    U[0] = R[1] * f[2] - R[2] * f[1]; U[1] = R[2] * f[0] - R[0] * f[2]; U[2] = R[0] * f[1] - R[1] * f[0];
     const ty = Math.tan(this.fov / 2);
-    this.tan = [ty * aspect, ty];
+    this.tan[0] = ty * aspect; this.tan[1] = ty;
     m4.view(this.view, this.pos, this.right, this.up, this.fwd);
     m4.perspective(this.proj, this.fov, aspect, 0.2, 600);
     m4.mul(this.viewProj, this.proj, this.view);

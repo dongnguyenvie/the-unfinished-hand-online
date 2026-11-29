@@ -3,7 +3,7 @@
 // has none of it. It reads the game; it never changes a rule: moves, targets and casts go out as the same zone actions
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
-import type { PencilView, RenderProfile } from '@repo/renderer-three/pencil';
+import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { hud } from '../world/hud-store';
@@ -68,8 +68,13 @@ export interface DebugApi {
    * no pass and so leaves the frame rate alone.
    */
   gfx(ms?: number, mode?: 'fence' | 'query' | 'cpu'): Promise<RenderProfile>;
-  /** Holds the render scale (adapt() stops), and the world quality when given; 0 lets adapt() run again. */
-  pinScale(scale: number, quality?: 'high' | 'low'): number;
+  /**
+   * Holds the render scale (adapt() stops), and the world quality and output pixel ratio when given; 0 lets adapt()
+   * run again (or restores the Graphics preset).
+   */
+  pinScale(scale: number, quality?: 'high' | 'medium' | 'low', dpr?: number): number;
+  /** Switches the Graphics setting (Settings, docs/performance.md) without saving it. */
+  graphics(mode: PencilGraphics): PencilGraphics;
   /**
    * Draws `n` client-only figures (avatars and tamer pets) walking around the hero; `geared` dresses the avatars
    * in the hero's worn gear. 0 removes them.
@@ -308,9 +313,13 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       view.profile(false);
       return out;
     },
-    pinScale: (scale, quality) => {
-      ctx.view().renderer.pinScale(scale, quality);
+    pinScale: (scale, quality, dpr) => {
+      ctx.view().renderer.pinScale(scale, quality, dpr);
       return ctx.view().renderer.scale;
+    },
+    graphics: (mode) => {
+      ctx.view().setGraphics(mode);
+      return ctx.view().graphics;
     },
     crowd: (n, geared = false) => {
       const h = hooks();
