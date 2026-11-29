@@ -359,7 +359,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const nameBytes = new Uint8Array(24);
   const plateActors: never[] = [];
 
-  const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots });
+  const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots, heroClass: opts.heroClass });
   const adapter = new PencilRendererAdapter(view, scene);
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
@@ -497,6 +497,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.maxHp.value = maxHp;
     hud.mana.value = res;
     hud.maxMana.value = maxRes;
+    sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
     hud.low.value = hp > 0 && hp < maxHp * 0.3;
@@ -685,6 +686,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sendAction({ kind: 'potion', tonic: i === 4 ? 0 : 1 });
       return;
     }
+    const skill = barSkills[i] ?? -1;
+    if (skill >= 0) sound.press(skill, (barReady[i] ?? 0) <= currentTick);
     const p = scene.player;
     const hasTgt = targetSlot >= 0;
     const tgt = hasTgt ? slots[targetSlot] : null;
@@ -1046,6 +1049,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       e.walk += distMoved * 2.2;
       e.action = actionId;
       e.actionT = actionT;
+      if (kind === KIND_PET) sound.pet(slot, e, actionId, actionT);
       e.flash = Math.max(0, e.flash - dt * 5);
       e.dead = (zflags & ZFLAG_DEAD) !== 0;
       e.ghost = slot === ownId;

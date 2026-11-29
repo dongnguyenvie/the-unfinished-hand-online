@@ -27,6 +27,7 @@ reference file to its copy.
 | `apps/web/src/features/mmo/skill-rules.ts`, `apps/rust-api/crates/sim/content/src/tree.rs` | `src/game/rules/tree.ts`                                                                                            |
 | `apps/web/src/features/mmo/portrait.ts` (the drawing engine)                               | `src/ui/art.ts`                                                                                                     |
 | `apps/web/src/shared/audio/vendor/audio.js` (changes listed in its header), `audio.d.ts`   | `src/audio/audio.js`                                                                                                |
+| `apps/web/src/shared/audio/{class-voices,pet-sounds}.ts` (our sounds in its style)         | `src/audio/audio.js` (the kit, `SKILL_SOUNDS`, `BEHAVIOR_SOUNDS`)                                                   |
 | `apps/web/src/features/world/world-boot.tsx`, `world-input.ts`                             | `src/main.ts`, `src/game/systems/controls.ts`                                                                       |
 | `apps/web/src/features/world/demo-game.ts` (a stand-in)                                    | `src/game/systems/{player,ai,spawner}.ts`                                                                           |
 | `apps/rust-api/crates/sim/content/src/{combat,items,events}.rs`                            | the data shapes of `src/game/content/*.ts`, `bounties.ts`                                                           |

@@ -142,9 +142,14 @@ function listenToAudio(): (reset?: boolean) => DebugAudio {
   let heard: Record<string, number> = {};
   let peak = 0;
   let meter: AnalyserNode | null = null;
-  gameAudio.tap = (name, voices) => {
-    counts[name] = (counts[name] ?? 0) + 1;
-    if (voices > 0) heard[name] = (heard[name] ?? 0) + 1;
+  const count = (key: string, voices: number): void => {
+    counts[key] = (counts[key] ?? 0) + 1;
+    if (voices > 0) heard[key] = (heard[key] ?? 0) + 1;
+  };
+  gameAudio.tap = (name, voices, skill) => {
+    count(name, voices);
+    // Each skill beside the shared `skill`, so a flow can tell them apart.
+    if (skill) count(`skill:${skill}`, voices);
     events.push({ name, voices, at: Math.round(performance.now()) });
     if (events.length > SOUNDS_KEPT) events.shift();
   };
