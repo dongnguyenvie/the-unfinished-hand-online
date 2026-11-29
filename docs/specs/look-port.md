@@ -65,6 +65,12 @@ Added since the port (not in the reference): worn and dropped items (`pencil/gea
 `archetypes/humanoid.js` (a geared figure puts away its kit) and `passes/entities.js` (one line calls the gear pass).
 The gear pass repeats the shading of `entities.js`, so a change to one belongs in both.
 
+Render cost changes (marked `brushwild-online:`, [decisions.md](../decisions.md) "Pencil renderer: the output pixel
+ratio is the main quality knob"): the Graphics setting (`PencilView.setGraphics`: Auto, High, Medium, Low) sets the
+render scale, the canvas pixel ratio, the world shader's step counts and the share of thin fx particles; Auto runs the
+reference's `adapt()` with the pixel ratio following the scale. Figures and particles outside the view are not drawn,
+the entity billboard is an octagon, and the world march stops at the sky.
+
 ## 4. Data the renderer reads
 
 `PencilView.render(scene, realDt)` takes a `PencilScene`: the entity list, the player, the target, the hour, the
@@ -88,7 +94,7 @@ the biome's monster list.
 | `at=x,z`           | start position (default 3.5, 6.5 in Hearthmere)                            |
 | `hour=h`           | start hour, 0–24 (default 9.5)                                             |
 | `view=above\|behind` | camera after the title: `above` (pitch 0.8, default) or `behind` (0.36) |
-| `lite`             | the reference's cheaper shader path                                        |
+| `lite`             | the Low Graphics preset: the reference's cheaper shaders, scale 0.55, pixel ratio 1 |
 | `debug`            | exposes `window.__world = { game, view }` for scripted pictures            |
 
 Controls are the reference's: left click (or hold) to walk, click a creature to fight it, WASD, 1–4 skills, R and F

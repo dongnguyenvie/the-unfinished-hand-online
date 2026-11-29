@@ -148,6 +148,24 @@ export interface AmbientContext {
 
 const NO_OPTS: FxOpts = {};
 
+/**
+ * The particle types the Graphics setting may thin out (fx density below 1): sparks, dust and motes. Areas, rings,
+ * marks, beams and every telegraph are always drawn.
+ */
+const THIN: readonly FxType[] = ['mote', 'leaf', 'spark', 'puff', 'bit', 'streak'];
+/** Beyond this distance from the camera's focus (squared), thin particles are kept at half the density. */
+const FAR2 = 30 * 30;
+
+/** The camera, as `write()` reads it: position, axes and the tangents of the half field of view. */
+export interface FxView {
+  pos: readonly number[];
+  fwd: readonly number[];
+  right: readonly number[];
+  up: readonly number[];
+  tan: readonly number[];
+  target: readonly number[];
+}
+
 export class PencilFx {
   readonly data = new Float32Array(MAX * FX_FLOATS);
   count = 0;
@@ -158,8 +176,12 @@ export class PencilFx {
   private ambientTimer = 0;
   private readonly T = new Map<FxType, number>();
 
+  /** 1 for a type in THIN, by type number. */
+  private readonly thin = new Uint8Array(256);
+
   constructor() {
     for (const id of FX_IDS) this.T.set(id, fxType(id) as number);
+    for (const id of THIN) this.thin[this.T.get(id) as number] = 1;
   }
 
   spawn(type: FxType, x: number, y: number, z: number, o: FxOpts = NO_OPTS): Particle | null {
@@ -261,12 +283,24 @@ export class PencilFx {
     this.lights.length = 0;
   }
 
-  write(): void {
+  /**
+   * Packs the particles to draw. With `view`, a particle wholly off screen is left out (its quad's bounding sphere is
+   * outside the frustum: the picture is the same). `density` below 1 (the Graphics setting) keeps that share of the
+   * THIN particles, half of it beyond 30 m from the focus, chosen by each particle's seed so none flickers.
+   */
+  write(density = 1, view: FxView | null = null): void {
     const d = this.data;
     const live = this.live;
+    let n = 0;
     for (let i = 0; i < live.length; i++) {
       const p = live[i] as Particle;
-      const o = i * FX_FLOATS;
+      if (density < 1 && this.thin[p.type] && view) {
+        const dx = p.x - (view.target[0] as number);
+        const dz = p.z - (view.target[2] as number);
+        if (p.seed >= (dx * dx + dz * dz > FAR2 ? density * 0.5 : density)) continue;
+      }
+      if (view && !this.inView(p, view)) continue;
+      const o = n++ * FX_FLOATS;
       d[o] = p.x;
       d[o + 1] = p.y;
       d[o + 2] = p.z;
@@ -284,7 +318,22 @@ export class PencilFx {
       d[o + 14] = p.hold ? 0 : p.max;
       d[o + 15] = 0;
     }
-    this.count = live.length;
+    this.count = n;
+  }
+
+  /** Whether the particle's quad can touch the view (fx.js FX_VS: a quad of half size 1.35 size x aspect). */
+  private inView(p: Particle, v: FxView): boolean {
+    const r = p.size * 1.92 * Math.max(1, Math.abs(p.aspect)) + 0.25;
+    const vx = p.x - (v.pos[0] as number);
+    const vy = p.y - (v.pos[1] as number);
+    const vz = p.z - (v.pos[2] as number);
+    const z = vx * (v.fwd[0] as number) + vy * (v.fwd[1] as number) + vz * (v.fwd[2] as number);
+    if (z < -r) return false;
+    const tx = v.tan[0] as number;
+    const ty = v.tan[1] as number;
+    const x = Math.abs(vx * (v.right[0] as number) + vy * (v.right[1] as number) + vz * (v.right[2] as number));
+    const y = Math.abs(vx * (v.up[0] as number) + vy * (v.up[1] as number) + vz * (v.up[2] as number));
+    return x - z * tx <= r * Math.sqrt(1 + tx * tx) && y - z * ty <= r * Math.sqrt(1 + ty * ty);
   }
 
   hit(x: number, y: number, z: number, color: Vec3 = WHITE, big = false): void {

@@ -3,6 +3,7 @@
 // has none of it. It reads the game; it never changes a rule: moves, targets and casts go out as the same zone actions
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
+import type { PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
 import { hud } from '../world/hud-store';
@@ -20,6 +21,7 @@ export interface DebugContext {
   zoneKey(): string;
   zoneName(): string;
   character(): { id: string; name: string; class: string; realm: number } | null;
+  view(): PencilView;
   menu: Signal<boolean>;
   map: Signal<boolean>;
   settings: Signal<boolean>;
@@ -69,6 +71,27 @@ export interface DebugApi {
   send(action: unknown): boolean;
   /** The page's own stores (`economy.list(bag)`, `economy.buy(listing)`, `social`, `endgame`), for flows. */
   stores(): { economy: Economy | null; social: Social | null; endgame: Endgame | null };
+  /**
+   * Measures the renderer for `ms` (default 4000): GPU ms per pass, CPU ms of a frame's render, frame time, the
+   * render scale, figures and particles drawn (docs/performance.md, `pnpm e2e render-perf`). `mode` 'fence' (the
+   * default) fences each pass (a one-pixel read); 'query' uses GPU timer queries (wrong on ANGLE Metal); 'cpu' times
+   * no pass and so leaves the frame rate alone.
+   */
+  gfx(ms?: number, mode?: 'fence' | 'query' | 'cpu'): Promise<RenderProfile>;
+  /**
+   * Holds the render scale (adapt() stops), and the world quality and output pixel ratio when given; 0 lets adapt()
+   * run again (or restores the Graphics preset).
+   */
+  pinScale(scale: number, quality?: 'high' | 'medium' | 'low', dpr?: number): number;
+  /** Switches the Graphics setting (Settings, docs/performance.md) without saving it. */
+  graphics(mode: PencilGraphics): PencilGraphics;
+  /**
+   * Draws `n` client-only figures (avatars and tamer pets) walking around the hero; `geared` dresses the avatars
+   * in the hero's worn gear. 0 removes them.
+   */
+  crowd(n: number, geared?: boolean): number;
+  /** Hides (false) or shows the minimap, to measure what it costs. */
+  minimap(on: boolean): boolean;
 }
 
 declare global {
@@ -293,6 +316,33 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       return true;
     },
     stores: () => ({ economy: ctx.economy(), social: ctx.social(), endgame: ctx.endgame() }),
+    gfx: async (ms = 4000, mode = 'fence') => {
+      const view = ctx.view();
+      view.profile(true, mode);
+      await new Promise((r) => setTimeout(r, ms));
+      const out = view.readProfile();
+      view.profile(false);
+      return out;
+    },
+    pinScale: (scale, quality, dpr) => {
+      ctx.view().renderer.pinScale(scale, quality, dpr);
+      return ctx.view().renderer.scale;
+    },
+    graphics: (mode) => {
+      ctx.view().setGraphics(mode);
+      return ctx.view().graphics;
+    },
+    crowd: (n, geared = false) => {
+      const h = hooks();
+      if (!h) return 0;
+      const me = h.where();
+      return h.crowd(n, me.x, me.z, geared);
+    },
+    minimap: (on) => {
+      if (on) ctx.zone()?.layout();
+      else ctx.view().setMapRect(0, 0, 0, 1);
+      return on;
+    },
   };
   window.__debug = api;
   window.addEventListener('keydown', onF9);

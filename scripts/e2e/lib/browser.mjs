@@ -22,7 +22,8 @@ export async function launchBrowser({ headed = false } = {}) {
 
 export class Player {
   /**
-   * @param {{browser: any, stack: any, account: any, character: any, report: any, name: string, locale?: string}} o
+   * @param {{browser: any, stack: any, account: any, character: any, report: any, name: string, locale?: string,
+   *   screen?: {width: number, height: number, dpr?: number}}} o
    */
   constructor(o) {
     Object.assign(this, o);
@@ -35,7 +36,8 @@ export class Player {
 
   async open() {
     this.context = await this.browser.newContext({
-      viewport: { width: 1280, height: 720 },
+      viewport: { width: this.screen?.width ?? 1280, height: this.screen?.height ?? 720 },
+      deviceScaleFactor: this.screen?.dpr ?? 1,
       locale: this.locale === 'vi' ? 'vi-VN' : 'en-US',
     });
     await this.context.addInitScript(

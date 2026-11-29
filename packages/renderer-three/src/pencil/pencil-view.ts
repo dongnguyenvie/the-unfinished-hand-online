@@ -4,7 +4,7 @@
 // pose is a per-figure Float32Array, the site blips are cached.
 import { GAME, RENDER, WORLD } from './vendor/config.js';
 import { Camera } from './vendor/gfx/camera.js';
-import { INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
+import { ARCHETYPES, INSTANCE_FLOATS } from './vendor/gfx/passes/entities.js';
 import { Renderer } from './vendor/gfx/renderer.js';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
@@ -90,11 +90,45 @@ export interface Biome {
   monsters?: [string, number][];
 }
 
+/** The Graphics setting (Settings): 'auto' adapts the resolution to the frame time; the others are fixed. */
+export type PencilGraphics = 'auto' | 'high' | 'medium' | 'low';
+
 export interface PencilViewOptions {
   seed?: number;
-  /** Lower internal resolution and the cheap world shader (phones, weak GPUs). */
+  /** The Graphics setting (default 'auto'). */
+  graphics?: PencilGraphics;
+  /** The same as `graphics: 'low'` (the `?lite` URL flag). */
   lite?: boolean;
 }
+
+/** What `readProfile()` returns: means over the frames since `profile(true)`. */
+export interface RenderProfile {
+  frames: number;
+  /** Mean GPU ms per pass (0: not measured), and the mean whole frame. */
+  gpu: Record<string, number>;
+  /** CPU ms inside `render()` (fx, world textures, frame build, GL calls): mean, p50, p95. */
+  cpuMs: { mean: number; p50: number; p95: number };
+  /** Wall-clock frame step (the caller's `real`), ms: mean, p50, p95. */
+  frameMs: { mean: number; p50: number; p95: number };
+  scale: number;
+  quality: string;
+  /** The Graphics setting, the canvas' pixel ratio and the fx density it gave. */
+  graphics: string;
+  dpr: number;
+  fxDensity: number;
+  /** Internal (world) and entity target sizes, and the canvas. */
+  size: { inner: [number, number]; ent: [number, number]; canvas: [number, number] };
+  /** Mean figures and particles drawn per frame. */
+  figures: number;
+  particles: number;
+  gpuTimer: boolean;
+  /** What adapt() reads as the frame's GPU ms (the whole-frame timer query, smoothed). */
+  adaptGpu: number;
+  /** How the passes were timed: 'fence' (the default), 'query' or 'cpu' (not timed; `gpu` is all 0). */
+  timerMode: string;
+}
+
+const PROFILE_FRAMES = 4096;
 
 /** A point on screen: x, y in 0..1 from the top left, `w` the clip depth. */
 export interface ScreenPoint {
@@ -131,13 +165,20 @@ export class PencilView {
   private readonly addPropLight: (p: Prop) => void;
   private tick = -1;
   private warmed = false;
+  // Profiling (`profile()`): per-frame samples in fixed rings, read at the end.
+  private profiling = false;
+  private profN = 0;
+  private profFigures = 0;
+  private profParticles = 0;
+  private readonly profCpu = new Float32Array(PROFILE_FRAMES);
+  private readonly profDt = new Float32Array(PROFILE_FRAMES);
   private night = 0;
   private px = 0;
   private pz = 0;
 
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = new World(opts.seed ?? GAME.SEED);
-    this.renderer = new Renderer(canvas, this.world, { lite: !!opts.lite });
+    this.renderer = new Renderer(canvas, this.world, { graphics: opts.graphics ?? (opts.lite ? 'low' : 'auto') });
     this.gear = new GearPass(this.renderer.gl);
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
     this.groundAt = (x, z) => this.world.surface(x, z);
@@ -206,6 +247,16 @@ export class PencilView {
     this.renderer.resize(Math.max(1, Math.round(cssW)), Math.max(1, Math.round(cssH)), Math.min(dpr || 1, 2));
   }
 
+  /** Applies the Graphics setting now (resolution, world steps, fx density). */
+  setGraphics(mode: PencilGraphics): void {
+    if (mode !== this.renderer.graphics) this.renderer.setGraphics(mode);
+  }
+
+  /** The Graphics setting in use. */
+  get graphics(): PencilGraphics {
+    return this.renderer.graphics as PencilGraphics;
+  }
+
   /** Where the minimap is drawn, in CSS pixels from the canvas' top left; radius 0 hides it. */
   setMapRect(cx: number, cy: number, radius: number, width: number): void {
     const r = this.renderer.minimap.rect;
@@ -233,6 +284,7 @@ export class PencilView {
 
   /** Draws one frame. `real` is the wall-clock step in seconds. */
   render(scene: PencilScene, real: number): void {
+    const t0 = this.profiling ? performance.now() : 0;
     const p = scene.player;
     const r = this.renderer;
     const biome = this.biomeAt(p.x, p.z);
@@ -257,6 +309,60 @@ export class PencilView {
     if (!this.warmed) this.warmed = r.warm() && this.gear.warm();
     r.adapt(real * 1000);
     r.render(this.build(scene));
+    if (this.profiling) {
+      const k = this.profN++ % PROFILE_FRAMES;
+      this.profCpu[k] = performance.now() - t0;
+      this.profDt[k] = real * 1000;
+      for (const b of this.batches.values()) this.profFigures += b.count;
+      this.profParticles += this.fx.count;
+    }
+  }
+
+  /**
+   * Starts (or stops) measuring the CPU time of `render()` and, unless `mode` is 'cpu', the GPU time per pass
+   * (`pass-timer.js`: 'fence' is right everywhere but stalls the GPU; 'query' is wrong on ANGLE Metal). A debug and
+   * test tool.
+   */
+  profile(on: boolean, mode: 'query' | 'fence' | 'cpu' = 'fence'): boolean {
+    this.profiling = on;
+    this.profN = 0;
+    this.profFigures = 0;
+    this.profParticles = 0;
+    this.renderer.passTimer.enable(on && mode !== 'cpu', mode);
+    return on;
+  }
+
+  /** What was measured since `profile(true)`. Allocates (call it once at the end, not per frame). */
+  readProfile(): RenderProfile {
+    const n = Math.min(this.profN, PROFILE_FRAMES);
+    const stats = (a: Float32Array) => {
+      const v = Array.from(a.subarray(0, n)).sort((x, y) => x - y);
+      const q = (f: number) => v[Math.min(v.length - 1, Math.floor(f * v.length))] ?? 0;
+      return { mean: v.reduce((x, y) => x + y, 0) / Math.max(1, v.length), p50: q(0.5), p95: q(0.95) };
+    };
+    const r = this.renderer;
+    const t = r.targets;
+    return {
+      frames: this.profN,
+      gpu: r.passTimer.read(),
+      cpuMs: stats(this.profCpu),
+      frameMs: stats(this.profDt),
+      scale: r.scale,
+      quality: r.quality,
+      graphics: r.graphics,
+      dpr: r.size.dpr,
+      fxDensity: r.fxDensity,
+      size: {
+        inner: [t.scene.width, t.scene.height],
+        ent: [t.ent.width, t.ent.height],
+        canvas: [r.size.width, r.size.height],
+      },
+      figures: this.profFigures / Math.max(1, this.profN),
+      particles: this.profParticles / Math.max(1, this.profN),
+      gpuTimer: r.passTimer.available,
+      adaptGpu: r.perf.gpu,
+      timerMode: r.passTimer.on ? r.passTimer.mode : 'cpu',
+    };
   }
 
   /** Projects a world point; false when it is behind the camera. Allocates nothing. */
@@ -337,7 +443,7 @@ export class PencilView {
     const f = this.frame;
     const cam = this.camera;
     const world = this.world;
-    for (const b of this.batches.values()) b.count = 0;
+    this.batches.forEach(resetBatch);
     this.gear.begin();
     const ents = scene.entities;
     const time = scene.time;
@@ -349,12 +455,34 @@ export class PencilView {
     const N = WORLD.CHUNK;
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i] as PencilEntity;
-      const dist = Math.hypot(e.x - p.x, e.z - p.z);
+      const ex = e.x - p.x;
+      const ez = e.z - p.z;
+      const dist = Math.sqrt(ex * ex + ez * ez);
       if (dist > DRAW_RANGE || e.grow <= 0.01) continue;
       const occ = world.chunk(Math.floor(e.x / N), Math.floor(e.z / N)).height[
         ((Math.floor(e.z) & (N - 1)) * N + (Math.floor(e.x) & (N - 1))) * 4 + 1
       ] as number;
       e.shade += (1 - occ * 0.75 - e.shade) * 0.12;
+      const pose = e.pose;
+      if (newDrawing || pose[3]! < 0) {
+        pose[0] = e.yaw;
+        pose[1] = e.walk;
+        pose[2] = e.action;
+        pose[3] = e.actionT;
+      }
+      if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
+        // Insertion into the distance-sorted list.
+        let j = casters++;
+        while (j > 0 && (this.casterDist[j - 1] as number) > dist) {
+          this.casterDist[j] = this.casterDist[j - 1] as number;
+          this.casterIdx[j] = this.casterIdx[j - 1] as number;
+          j--;
+        }
+        this.casterDist[j] = dist;
+        this.casterIdx[j] = i;
+      }
+      // Off screen: no figure and no gear (it still casts its shadow above).
+      if (!this.inView(e)) continue;
 
       // A dropped item is a mesh of the gear pass; everything else is a raymarched figure.
       const item = e.archetype === 'gear_item';
@@ -371,13 +499,6 @@ export class PencilView {
         o = b.count++ * INSTANCE_FLOATS;
       }
       const c = e.colors;
-      const pose = e.pose;
-      if (newDrawing || pose[3]! < 0) {
-        pose[0] = e.yaw;
-        pose[1] = e.walk;
-        pose[2] = e.action;
-        pose[3] = e.actionT;
-      }
       d[o] = e.x;
       d[o + 1] = e.y + e.lift;
       d[o + 2] = e.z;
@@ -410,17 +531,6 @@ export class PencilView {
       d[o + 23] = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
       if (item) this.gear.alone(e.extra, e.gear, d, o);
       else if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
-      if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
-        // Insertion into the distance-sorted list.
-        let j = casters++;
-        while (j > 0 && (this.casterDist[j - 1] as number) > dist) {
-          this.casterDist[j] = this.casterDist[j - 1] as number;
-          this.casterIdx[j] = this.casterIdx[j - 1] as number;
-          j--;
-        }
-        this.casterDist[j] = dist;
-        this.casterIdx[j] = i;
-      }
     }
 
     f.casterCount = Math.min(casters, RENDER.MAX_CASTERS);
@@ -444,17 +554,47 @@ export class PencilView {
       rv[1] = 1 - hs.y * 2;
       rv[2] = 0.3;
       const cp = cam.pos as V3;
-      rv[3] = Math.hypot(cp[0] - p.x, cp[1] - p.y - 0.8, cp[2] - p.z);
+      const rx = cp[0] - p.x;
+      const ry = cp[1] - p.y - 0.8;
+      const rz = cp[2] - p.z;
+      rv[3] = Math.sqrt(rx * rx + ry * ry + rz * rz);
     } else rv[2] = 0;
 
     f.time = time;
     f.focus = cam.target;
-    this.fx.write();
+    this.fx.write(this.renderer.fxDensity, cam);
     this.minimap(scene);
     return f;
   }
 
   private readonly scratch: ScreenPoint = { x: 0, y: 0, w: 0 };
+
+  /**
+   * Whether an entity's bounding sphere touches the view (the camera's frustum, without near and far planes). The
+   * sphere is the one the entity shader marches (archetype boundY, boundR), widened by half for held gear and the
+   * outline, so a figure at the screen's edge is never cut. Allocates nothing.
+   */
+  private inView(e: PencilEntity): boolean {
+    const def = ARCHETYPES.get(e.archetype) as { boundY: number; boundR: number } | undefined;
+    const s = e.scale * e.grow;
+    const r = (def ? def.boundR * 1.65 : 1.5) * s + 0.5;
+    const cam = this.camera;
+    const pos = cam.pos as V3;
+    const vx = e.x - pos[0];
+    const vy = e.y + e.lift + (def ? def.boundY : 1) * s - pos[1];
+    const vz = e.z - pos[2];
+    const f = cam.fwd as V3;
+    const z = vx * f[0] + vy * f[1] + vz * f[2];
+    if (z < -r) return false;
+    const R = cam.right as V3;
+    const U = cam.up as V3;
+    const tx = cam.tan[0] as number;
+    const ty = cam.tan[1] as number;
+    const x = Math.abs(vx * R[0] + vy * R[1] + vz * R[2]);
+    const y = Math.abs(vx * U[0] + vy * U[1] + vz * U[2]);
+    // Distance to a side plane through the eye: (|x| - z tan) / sqrt(1 + tan^2).
+    return x - z * tx <= r * Math.sqrt(1 + tx * tx) && y - z * ty <= r * Math.sqrt(1 + ty * ty);
+  }
 
   private pushLight(x: number, y: number, z: number, r: number, k: number): void {
     if (this.lightN >= MAX_LIGHT_SLOTS) return;
@@ -464,7 +604,9 @@ export class PencilView {
     l.z = z;
     l.r = r;
     l.k = k;
-    l.d = Math.hypot(x - this.px, z - this.pz);
+    const dx = x - this.px;
+    const dz = z - this.pz;
+    l.d = Math.sqrt(dx * dx + dz * dz);
   }
 
   private collectLights(scene: PencilScene): void {
@@ -476,10 +618,18 @@ export class PencilView {
     this.pz = p.z;
     this.lightN = 0;
     this.world.forEachProp(p.x, p.z, LIGHT_RANGE, this.addPropLight);
+    const ents = scene.entities;
     if (night > 0.05) {
-      for (const e of scene.entities) if (e.glow && !e.dead) this.pushLight(e.x, e.y + 1, e.z, 4.5, night * 0.7);
+      for (let i = 0; i < ents.length; i++) {
+        const e = ents[i] as PencilEntity;
+        if (e.glow && !e.dead) this.pushLight(e.x, e.y + 1, e.z, 4.5, night * 0.7);
+      }
     }
-    for (const l of this.fx.lights) this.pushLight(l.x, l.y, l.z, l.r, (l.life / l.max) * (0.25 + 0.75 * night));
+    const fl = this.fx.lights;
+    for (let i = 0; i < fl.length; i++) {
+      const l = fl[i] as (typeof fl)[number];
+      this.pushLight(l.x, l.y, l.z, l.r, (l.life / l.max) * (0.25 + 0.75 * night));
+    }
     // Insertion sort by distance: a few dozen lights at most.
     const L = this.lights;
     for (let i = 1; i < this.lightN; i++) {
@@ -532,17 +682,23 @@ export class PencilView {
     pl[0] = p.x;
     pl[1] = p.z;
     pl[2] = p.yaw;
-    if (Math.hypot(p.x - this.sitesAt[0], p.z - this.sitesAt[1]) > SITE_REFRESH) {
+    const sx = p.x - this.sitesAt[0];
+    const sz = p.z - this.sitesAt[1];
+    // Index loops and no Math.hypot (V8's builtin allocates its argument list): this runs every frame.
+    if (sx * sx + sz * sz > SITE_REFRESH * SITE_REFRESH) {
       this.sitesAt[0] = p.x;
       this.sitesAt[1] = p.z;
       this.sites.length = 0;
       for (const s of this.world.sites.inRange(p.x, p.z, 110) as Site[])
         if (this.sites.length < MAX_SITES) this.sites.push(s);
     }
-    for (const s of this.sites) {
+    for (let i = 0; i < this.sites.length; i++) {
+      const s = this.sites[i] as Site;
       mm.add(s.x, s.z, s.kind === 'dungeon' ? 4 : 2, s.kind === 'town' || s.kind === 'dungeon' ? 4 : 3.2);
     }
-    for (const e of scene.entities) {
+    const ents = scene.entities;
+    for (let i = 0; i < ents.length; i++) {
+      const e = ents[i] as PencilEntity;
       if (e.kind === 'npc') mm.add(e.x, e.z, 1, 2.6);
       else if (e.kind === 'monster' && !e.dead)
         mm.add(e.x, e.z, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
@@ -558,5 +714,8 @@ export class PencilView {
   }
 }
 
+const resetBatch = (b: Batch): void => {
+  b.count = 0;
+};
 const MARK_FOE: [number, number, number] = [0.84, 0.28, 0.2];
 const MARK_FRIEND: [number, number, number] = [0.33, 0.42, 0.61];

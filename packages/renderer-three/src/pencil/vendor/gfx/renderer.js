@@ -3,6 +3,21 @@ import { RENDER } from '../config.js';
 import { clamp } from '../core/math.js';
 
 const PAPER_TURN = 0.3;
+const copy = (c) => ({ right: [...c.right], up: [...c.up], fwd: [...c.fwd] });
+const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+const turn = (u, v) => Math.acos(Math.min(1, Math.max(-1, dot(u, v))));
+
+/**
+ * brushwild-online: the Graphics setting (Settings, docs/performance.md "Pencil renderer"). `scale` is the internal
+ * scale of the world pass (CSS pixels times it), `dpr` the pixel ratio of the canvas and of the entity target (capped by
+ * the screen's), `quality` the world pass's step counts, `fx` the share of particles drawn. 'auto' starts at
+ * RENDER.SCALE_START and lets adapt() move the scale; the pixel ratio and fx density follow it (autoLevels).
+ */
+export const GRAPHICS = {
+  high: { scale: 1, dpr: 2, quality: 'high', fx: 1 },
+  medium: { scale: 0.75, dpr: 1.5, quality: 'medium', fx: 0.7 },
+  low: { scale: 0.55, dpr: 1, quality: 'low', fx: 0.45 },
+};
 import { LEAF_PALETTE } from '../world/biomes.js';
 import { createContext, Target } from './gl.js';
 import './glsl/common.js';
@@ -12,6 +27,7 @@ import { EntityPass, ARCHETYPES } from './passes/entities.js';
 import { FxPass } from './passes/fx.js';
 import { PostChain } from './passes/post.js';
 import { Minimap } from './passes/minimap.js';
+import { PassTimer } from '../../pass-timer.js';
 import './archetypes/humanoid.js';
 import './archetypes/critters.js';
 import './archetypes/missiles.js';
@@ -24,8 +40,11 @@ export class Renderer {
     this.worldTex = new WorldTextures(gl, world);
     this.minimap = new Minimap(this.worldTex);
     this.worldPass = new WorldPass(gl);
-    this.quality = opts.lite ? 'low' : 'high';
-    this.worldPass.program(this.quality);
+    this.quality = 'high';
+    this.graphics = 'auto';
+    /** The canvas and entity pixel ratio cap and the fx density, set by setGraphics() and autoLevels(). */
+    this.dprCap = RENDER.ENTITY_DPR_MAX;
+    this.fxDensity = 1;
     this.toWarm = null;
     this.entityPass = new EntityPass(gl);
     this.fxPass = new FxPass(gl);
@@ -40,12 +59,21 @@ export class Renderer {
     this.pencil = new Float32Array(4);
     this.paperAnchor = new Float32Array(3);
     this.paper = { a: null, b: null, mix: 0, fade: 0, still: 0, last: null };
-    this.scale = opts.lite ? RENDER.SCALE_LITE : RENDER.SCALE_START;
-    this.perf = { ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, hold: 0 };
-    this.gpuTimer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    this.scale = RENDER.SCALE_START;
+    this.perf = { ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, hold: 0, up: 0 };
+    // brushwild-online: not on ANGLE's Metal back end (Chrome on a Mac), where a TIME_ELAPSED query spans whole command
+    // buffers: it read about a frame's interval even on an idle GPU (docs/performance.md), so adapt() lowered the scale
+    // to its floor in every scene and never raised it. adapt() then goes by the frame time, as without the extension.
+    this.gpuTimer = /metal/i.test(rendererName(gl)) ? null : gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    // brushwild-online: per-pass GPU time (pass-timer.js) and a pinned scale, for the debug kit and docs/performance.md.
+    this.passTimer = new PassTimer(gl);
+    this.pinned = 0;
     this.query = null;
     this.timing = false;
-    this.size = { cssW: 1, cssH: 1, dpr: 1, width: 1, height: 1 };
+    /** `dpr` is the canvas' pixel ratio (the screen's, capped by the Graphics setting); `screenDpr` the screen's. */
+    this.size = { cssW: 1, cssH: 1, dpr: 1, screenDpr: 1, width: 1, height: 1 };
+    this.setGraphics(opts.graphics ?? (opts.lite ? 'low' : 'auto'));
+    this.worldPass.program(this.quality);
     this.frameFn = (p) => this.applyFrame(p);
     this.steady = false;
   }
@@ -54,9 +82,12 @@ export class Renderer {
     this.worldTex.setWorld(world);
   }
 
-  resize(cssW, cssH, dpr) {
+  resize(cssW, cssH, screenDpr) {
     const s = this.size;
-    s.cssW = cssW; s.cssH = cssH; s.dpr = dpr;
+    // brushwild-online: the canvas is drawn at the screen's pixel ratio up to the Graphics setting's cap (the browser
+    // scales it up): the final and entity passes cost per device pixel and do not follow the internal scale.
+    const dpr = Math.min(screenDpr, Math.max(1, this.dprCap));
+    s.cssW = cssW; s.cssH = cssH; s.dpr = dpr; s.screenDpr = screenDpr;
     s.width = Math.round(cssW * dpr); s.height = Math.round(cssH * dpr);
     if (this.canvas.width !== s.width || this.canvas.height !== s.height) {
       this.canvas.width = s.width; this.canvas.height = s.height;
@@ -68,29 +99,104 @@ export class Renderer {
     this.targets.ent.resize(Math.round(cssW * edpr), Math.round(cssH * edpr));
   }
 
+  /** brushwild-online: 'auto', 'high', 'medium' or 'low' (GRAPHICS above). */
+  setGraphics(mode) {
+    const g = GRAPHICS[mode];
+    this.graphics = g ? mode : 'auto';
+    this.resetAdapt();
+    if (g) {
+      this.scale = g.scale; this.quality = g.quality; this.dprCap = g.dpr; this.fxDensity = g.fx;
+    } else {
+      this.scale = RENDER.SCALE_START; this.quality = 'high';
+      this.autoLevels();
+    }
+    if (this.pinned) this.scale = this.pinned;
+    const s = this.size;
+    this.resize(s.cssW, s.cssH, s.screenDpr);
+  }
+
+  /**
+   * brushwild-online: in 'auto', the pixel ratio and the fx density follow the scale adapt() reached: 2 at a scale of
+   * 1, down to 1 at 0.5 (in steps of 0.25, so a step of adapt() seldom resizes the canvas); fx thin out below 0.7.
+   */
+  autoLevels() {
+    this.dprCap = clamp(Math.round(this.scale * 8) / 4, 1, RENDER.ENTITY_DPR_MAX);
+    this.fxDensity = this.scale >= 0.7 ? 1 : 0.7;
+  }
+
+  /**
+   * brushwild-online: holds the internal scale at `scale` (adapt() then leaves it); 0 goes back to the Graphics setting
+   * (adapt() runs again in 'auto'). `quality` ('high', 'medium' or 'low') sets the world pass's step counts too.
+   */
+  pinScale(scale, quality, dpr) {
+    this.pinned = scale > 0 ? clamp(scale, 0.2, 2) : 0;
+    this.resetAdapt();
+    if (quality === 'high' || quality === 'medium' || quality === 'low') this.quality = quality;
+    const g = GRAPHICS[this.graphics];
+    if (this.pinned) {
+      // The pixel ratio follows the pinned scale as in 'auto' (2 at a scale of 1), or is `dpr` when given.
+      this.scale = this.pinned;
+      this.autoLevels();
+      if (dpr > 0) this.dprCap = dpr;
+      if (g) this.fxDensity = g.fx;
+    } else if (g) {
+      this.scale = g.scale; this.quality = g.quality; this.dprCap = g.dpr; this.fxDensity = g.fx;
+    } else this.autoLevels();
+    this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
+  }
+
+  /** brushwild-online: adapt() starts afresh (after a change of setting or a pin). */
+  resetAdapt() {
+    const p = this.perf;
+    p.gpu = 0; p.timer = 0; p.calm = 0; p.futile = 0; p.lastDown = 0; p.hold = 0; p.up = 0;
+  }
+
   adapt(dtMs) {
     const p = this.perf;
-    if (dtMs > 100) return;
+    if (dtMs > 100 || this.pinned || this.graphics !== 'auto') return;
     p.ema += (dtMs - p.ema) * 0.08;
     p.timer += dtMs;
     if (p.timer < 700) return;
     p.timer = 0;
+    // brushwild-online: a hold now skips the decisions. The reference only kept the scale, so each held period counted
+    // as futile again and renewed the hold: the scale stayed at SCALE_START for as long as frames were slow.
+    if (p.hold > 0) { p.hold--; return; }
     let next = this.scale;
-    if (this.gpuTimer) {
-      if (p.gpu > 19 && this.scale <= RENDER.SCALE_MIN + 0.001) this.quality = 'low';
-      if (p.gpu > 13) next -= p.gpu > 20 ? 0.12 : 0.05;
-      else if (p.gpu > 0 && p.gpu < 8.5) next += 0.05;
+    // brushwild-online: the GPU query is believed only when it is not far above the frame time (a timer that is wrong
+    // in a way not caught by the Metal test in the constructor); the frame time then decides.
+    const gpu = p.gpu > 0 && p.gpu < p.ema * 1.3 + 3 ? p.gpu : 0;
+    if (this.quality === 'low' && this.scale >= 0.8) this.quality = 'high';
+    if (gpu) {
+      if (gpu > 19 && this.scale <= RENDER.SCALE_MIN + 0.001) this.quality = 'low';
+      if (gpu > 13) next -= gpu > 20 ? 0.12 : 0.05;
+      else if (gpu < 8.5) next += 0.05;
     } else if (p.ema > 21.5) {
-      if (p.ema > 30 && this.scale <= RENDER.SCALE_MIN + 0.001) this.quality = 'low';
-      if (p.lastDown && p.lastDown - p.ema < 1) { if (++p.futile >= 2) { next = RENDER.SCALE_START; p.hold = 30; } }
-      else { p.futile = 0; next -= 0.06; }
-      p.lastDown = p.ema;
-    } else if (p.ema < 17.6 && ++p.calm >= 5) { next += 0.05; p.calm = 0; p.lastDown = 0; }
-    if (p.hold > 0) { p.hold--; next = this.scale; }
+      p.up = 0;
+      // brushwild-online: the pixel ratio now follows the scale (autoLevels). A step is 0.12 (was 0.06) so that it
+      // crosses a pixel ratio level: a smaller one changed only the world pass, which frame times quantized to the
+      // display's refresh did not show, and two such steps sent the scale back to SCALE_START as futile. At the floor
+      // (nothing left to lower) it is not sent back.
+      const floor = this.scale <= RENDER.SCALE_MIN + 0.001;
+      if (p.ema > 30 && floor) this.quality = 'low';
+      if (floor) { p.futile = 0; p.lastDown = p.ema; }
+      else if (p.lastDown && p.lastDown - p.ema < 1) {
+        if (++p.futile >= 2) { next = RENDER.SCALE_START; p.hold = 30; p.futile = 0; p.lastDown = 0; }
+        else p.lastDown = p.ema;
+      } else { p.futile = 0; next -= 0.12; p.lastDown = p.ema; }
+    } else if (p.ema >= 17.6) {
+      // brushwild-online: the last step up cost frames (the time is over a frame but in the reference's dead band, so
+      // it stayed there, dropping frames): back down, and the next try waits about 14 s.
+      if (p.up) { next = p.up; p.calm = -15; }
+      p.up = 0;
+    } else {
+      p.up = 0;
+      if (++p.calm >= 5) { p.up = this.scale; next += 0.05; p.calm = 0; p.lastDown = 0; }
+    }
     next = clamp(next, RENDER.SCALE_MIN, RENDER.SCALE_MAX);
     if (Math.abs(next - this.scale) > 0.001) {
       this.scale = next;
-      this.resize(this.size.cssW, this.size.cssH, this.size.dpr);
+      this.autoLevels();
+      this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
     }
   }
 
@@ -111,10 +217,8 @@ export class Renderer {
         const ms = gl.getQueryParameter(this.query, gl.QUERY_RESULT) / 1e6;
         this.perf.gpu += (ms - this.perf.gpu) * (this.perf.gpu ? 0.15 : 1);
       }
-      gl.deleteQuery(this.query);
-      this.query = null;
-    }
-    this.query = gl.createQuery();
+    } else this.query = gl.createQuery();
+    // brushwild-online: the one query is reused, not made and deleted each frame.
     gl.beginQuery(ext.TIME_ELAPSED_EXT, this.query);
     this.timing = true;
   }
@@ -140,12 +244,11 @@ export class Renderer {
 
   holdPaper(cam, dt) {
     const P = this.paper;
-    const copy = (c) => ({ right: [...c.right], up: [...c.up], fwd: [...c.fwd] });
-    if (!P.a) { P.a = copy(cam); P.last = [...cam.fwd]; return; }
-    const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-    const turn = (u, v) => Math.acos(Math.min(1, Math.max(-1, dot(u, v))));
+    // brushwild-online: `last` is copied into, not made each frame; `copy`, `dot` and `turn` are module functions
+    // (three closures a frame before).
+    if (!P.a) { P.a = copy(cam); P.last = [cam.fwd[0], cam.fwd[1], cam.fwd[2]]; return; }
     const speed = turn(cam.fwd, P.last) / Math.max(dt, 1e-4);
-    P.last = [...cam.fwd];
+    P.last[0] = cam.fwd[0]; P.last[1] = cam.fwd[1]; P.last[2] = cam.fwd[2];
     P.still = speed < 0.03 ? P.still + dt : 0;
     if (P.b) {
       P.mix += dt / P.fade;
@@ -181,20 +284,41 @@ export class Renderer {
     this.lastTime = frame.time;
     this.frame = frame;
     frame.dpr = s.dpr;
+    frame.entDpr = t.ent.width / s.cssW;
     this.pencil[0] = 2 * frame.camera.tan[1] / s.height;
     this.pencil[1] = 4.6 * s.dpr;
     this.pencil[2] = this.steady ? 0 : Math.floor(frame.time * 6);
     this.pencil[3] = s.dpr;
     this.paperAnchor[0] = Math.floor(frame.focus[0] / 64) * 64;
     this.paperAnchor[2] = Math.floor(frame.focus[2] / 64) * 64;
-    this.beginTiming();
+    const pt = this.passTimer;
+    if (pt.on) pt.collect();
+    else this.beginTiming();
     gl.bindVertexArray(this.vao);
+    pt.begin(0);
     this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality);
+    pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn);
+    pt.end(); pt.begin(2);
+    // The entity pass ends pass 2 and begins pass 3 (gear) itself, between its figures and the gear meshes.
+    frame.passTimer = pt;
     this.entityPass.render(t.ent, frame, frame.batches, this.frameFn);
+    pt.end(); pt.begin(4);
     this.fxPass.render(t.ent, frame, frame.fx.data, frame.fx.count, t.scene.textures[1]);
+    pt.end();
     gl.bindVertexArray(this.vao);
+    pt.begin(5);
     this.post.runFinal(t, frame, s.width, s.height, this.minimap, this.frameFn);
-    this.endTiming();
+    pt.end();
+    if (pt.on) {
+      pt.frameEnd();
+      if (pt.lastFrame && pt.mode === 'query') this.perf.gpu += (pt.lastFrame - this.perf.gpu) * (this.perf.gpu ? 0.15 : 1);
+    } else this.endTiming();
   }
+}
+
+/** brushwild-online: the GL renderer's name (the unmasked one where the browser gives it), for the timer test. */
+function rendererName(gl) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
 }

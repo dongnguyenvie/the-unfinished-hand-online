@@ -62,7 +62,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const auth = new MmoAuth(base);
   const content = await loadContentText(lang);
   const initialSettings = loadSettings(auth.currentUserId || undefined);
-  const liteMode = q.has('lite') || initialSettings.quality === 'lite';
+  // `?lite` forces the Low preset (as before the Graphics setting); otherwise the setting applies, live.
+  const forceLow = q.has('lite');
 
   canvas.id = 'view';
   canvas.setAttribute('role', 'img');
@@ -71,7 +72,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   document.title = 'Brushwild';
   document.body.classList.add('titled');
 
-  const view = new PencilView(canvas, { lite: liteMode });
+  const view = new PencilView(canvas, { graphics: forceLow ? 'low' : initialSettings.graphics });
   view.fill(3.5, 6.5);
 
   const step = signal<MmoTitleStep>('signin');
@@ -90,6 +91,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   let zoneName = '';
   const settingsOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
+  if (!forceLow) effect(() => view.setGraphics(settings.value.graphics));
 
   let challengeId = '';
   let api: MmoApi | null = null;
@@ -157,6 +159,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               realm: activeCharacter.realm,
             }
           : null,
+      view: () => view,
       menu: menuOpen,
       map: mapOpen,
       settings: settingsOpen,

@@ -105,6 +105,11 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `screenshot()`                  | a PNG data URL of the canvas (the runner takes full-page JPEGs itself)                                              |
 | `send(action)`, `stores()`      | a raw zone action; the page's own `economy`, `social` and `endgame` stores, for flows                              |
 | `overlay(on?)`                  | the debug overlay, also toggled by **F9**: fps, tick, zone key, own id and position, target, entity ids            |
+| `gfx(ms?, mode?)`               | measures the renderer for `ms` (4000): GPU ms per pass (`world`, `ink`, `entities`, `gear`, `fx`, `final`), CPU ms, frame ms, scale, output pixel ratio, Graphics setting, figures and particles drawn. `mode` `'fence'` (default, a one-pixel read per pass; stalls the frame), `'query'` (timer queries, wrong on ANGLE Metal), `'cpu'` (no pass timed) |
+| `pinScale(scale, quality?, dpr?)` | holds the render scale, and the world shader (`high`, `medium`, `low`) and output pixel ratio when given; `0` lets adapt() run again (or restores the Graphics preset) |
+| `graphics(mode)`                | switches the Graphics setting (`auto`, `high`, `medium`, `low`) without saving it                                  |
+| `crowd(n, geared?)`             | `n` client-only figures (avatars of every class and tamer pets) walking round the hero, `geared` in the hero's worn gear; `0` removes them |
+| `minimap(on)`                   | hides or shows the minimap, to measure it                                                                          |
 
 ## The runner: `pnpm e2e <flow>`
 
@@ -160,6 +165,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
 | `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |
 | `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |
+| `render-perf` | client render cost (docs/performance.md "Pencil renderer frame"): a quiet field, the market with 40 extra figures (plain and geared), a boss fight as a Glossator and as a Tamer; GPU ms per pass at a pinned scale 1.0 and what Auto reaches, to `perf.json`. `PERF_GRAPHICS=high\|medium\|low` measures a preset, `--out` keeps a before and an after |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.

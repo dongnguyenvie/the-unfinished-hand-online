@@ -137,7 +137,11 @@ export class Target {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, this.width, this.height);
-    gl.drawBuffers(this.textures.map((_, i) => (i < count ? gl.COLOR_ATTACHMENT0 + i : gl.NONE)));
+    // brushwild-online: one draw-buffer list per count, made once (bind runs several times a frame).
+    const lists = this.drawLists || (this.drawLists = []);
+    let list = lists[count];
+    if (!list || list.length !== this.textures.length) list = lists[count] = this.textures.map((_, i) => (i < count ? gl.COLOR_ATTACHMENT0 + i : gl.NONE));
+    gl.drawBuffers(list);
   }
   dispose() {
     const gl = this.gl;

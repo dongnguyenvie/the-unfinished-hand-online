@@ -78,6 +78,9 @@ void main() {
   float tMax = (qa > 1e-6 && disc > 0.0) ? min((-qb + sqrt(disc)) / qa, 420.0) : 420.0;
   float tMin = 0.05;
   if (ro.y > uMaxY) tMin = rd.y < 0.0 ? (uMaxY - ro.y) / rd.y : tMax;
+  // brushwild-online: a rising ray leaves everything once it is above uMaxY (the tallest terrain or prop loaded), so
+  // the march ends there instead of walking to the view circle: the same hits, fewer steps on the sky.
+  else if (rd.y > 1e-5) tMax = min(tMax, (uMaxY - ro.y) / rd.y);
 
   vec2 fromHero = (ndc - uReveal.xy) * vec2(uTanFov.x / uTanFov.y, 1.0);
   gReveal = length(fromHero) < uReveal.z * (0.86 + 0.28 * vnoise(vUv * 26.0));
@@ -104,15 +107,21 @@ void main() {
   } else {
     vec3 p = ro + rd * hit.t;
     gPen = max(hit.t * uPen, 0.004);
+    // brushwild-online: past the fade edge (below) shade, cover and ink are multiplied by 0, so the shadow rays and
+    // caster loops there would be thrown away: skip them (the output is the same).
+    bool faded = length(p.xz - uFocus.xz) >= VIEW_DIST * 0.97;
     if (hit.kind == 1) {
       N = terrainNormal(p.xz);
       vec3 Nd = N;
       float canopy;
       groundSurf(p, hit.t, Nd, s, canopy);
-      float sh = wet ? 1.0 : shadowMarch(p + N * 0.05, uSunDir);
-      gSun = cloudShadow(p.xz);
-      sh = min(sh, casterShadow(p + N * 0.03));
-      float ao = (1.0 - 0.3 * canopy) * (1.0 - 0.55 * casterContact(p));
+      float sh = 1.0, ao = 1.0 - 0.3 * canopy;
+      if (!faded) {
+        sh = wet ? 1.0 : shadowMarch(p + N * 0.05, uSunDir);
+        gSun = cloudShadow(p.xz);
+        sh = min(sh, casterShadow(p + N * 0.03));
+        ao *= 1.0 - 0.55 * casterContact(p);
+      }
       lightSurf(s, p, Nd, sh, ao, shade);
       grass = gGrass;
       kind = s.soft;
@@ -138,8 +147,8 @@ void main() {
       mat2 back = transpose(pm);
       N = vec3(back * n.xz, n.y).xzy;
       vec3 Ng = vec3(back * ng.xz, ng.y).xzy;
-      gSun = cloudShadow(p.xz);
-      float sh = shadowMarch(p + Ng * 0.08, uSunDir);
+      float sh = 1.0;
+      if (!faded) { gSun = cloudShadow(p.xz); sh = shadowMarch(p + Ng * 0.08, uSunDir); }
       float open = saturate(propSdf(q + ng * 0.4, hit.pr, hit.mat) / 0.4);
       float ao = (0.6 + 0.4 * saturate(q.y * 0.5)) * mix(0.5, 1.0, open);
       lightSurf(s, p, N, sh, ao, shade);
@@ -186,6 +195,8 @@ void main() {
 
 export const QUALITY = {
   high: { MARCH_STEPS: 120, SHADOW_STEPS: 28 },
+  // brushwild-online: the Graphics setting's Medium.
+  medium: { MARCH_STEPS: 100, SHADOW_STEPS: 20 },
   low: { MARCH_STEPS: 84, SHADOW_STEPS: 12 },
 };
 
