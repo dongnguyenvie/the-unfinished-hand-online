@@ -1503,7 +1503,7 @@
   "quest.m1_02_swept_step.hint.walk": "The Swept Step is a doorway standing alone in the field, north-west of the square.",
   "quest.m1_02_swept_step.summary": "Master Grisaille’s first lesson is outdoors: a doorway in a field, with no house around it.",
   "quest.m1_02_swept_step.title": "The Swept Step",
-  "quest.m1_03_pells_page.hint.open": "Pell's counter is just south of the square's centre. Click the chest to walk up and open it.",
+  "quest.m1_03_pells_page.hint.open": "Pell's counter is just south of the square's centre. Click Pell to walk up and talk, then press “Open the market”.",
   "quest.m1_03_pells_page.hint.page": "Walk to the book on Pell's counter and click the prompt (or press E), then talk to Pell.",
   "quest.m1_03_pells_page.summary": "Open your stash at Pell’s counter. Something may already be in it.",
   "quest.m1_03_pells_page.title": "Pell’s Page",

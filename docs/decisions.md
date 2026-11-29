@@ -10,7 +10,7 @@ Owner feedback: W A S D is secondary, players mostly use the mouse, and the open
   attacks, on a person walks up and talks, right-drag turns the view, the map's Walk there button and the tracker arrow
   auto-walk, and the HUD menu buttons open the sheets.
 - **One gap closed.** A click on a far person only walked and showed "Walk closer"; it now walks up and opens the talk
-  on arrival (`goalTalk` in `mmo-zone.ts`). The stash chest is an NPC (Pell), so it opens the same way.
+  on arrival (`goalTalk` in `mmo-zone.ts`). The stash chest is an NPC (Pell): a click opens his talk (verified by `pnpm e2e click-talk`), and his "Open the market" button opens the stash.
 - **Gap left.** A quest object (a board, a book, a gold plate) is not a click target in the world: the hero walks up
   (ground click, map or tracker auto-walk) and clicks the "E" prompt button that appears, which already works. The
   hints say "click the prompt (or press E)" for those. Clicking such an object in the world to

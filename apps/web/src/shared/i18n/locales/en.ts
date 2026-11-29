@@ -915,7 +915,8 @@ export const en = {
     'Click the ground to walk. Follow the red arrow and the red dot on your map, or click the arrow to auto-walk.',
   'quest.hint.camera': 'Hold the right mouse button and drag to turn the view; the wheel zooms.',
   'quest.hint.attack': 'Click a creature to attack it. Keys 1 to 4 cast your skills; Space evades.',
-  'quest.hint.stash': 'Click the marked chest to walk to it and open it.',
+  'quest.hint.stash':
+    'Click Pell by the marked chest to walk up and talk, then press “Open the market” for your stash.',
   'quest.hint.skillTree':
     'Click the skills button in the menu: learn skills and put them on keys 1 to 4 (K also opens it).',
   'quest.hint.statPoints': 'Click the character button in the menu and spend your attribute points (C also opens it).',

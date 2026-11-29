@@ -916,7 +916,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.hint.move': 'Bấm xuống đất để đi. Theo mũi tên đỏ và chấm đỏ trên bản đồ, hoặc bấm mũi tên để tự đi.',
   'quest.hint.camera': 'Giữ chuột phải và kéo để xoay góc nhìn; con lăn để phóng to.',
   'quest.hint.attack': 'Bấm vào quái để đánh. Phím 1 đến 4 dùng kỹ năng, phím cách để né.',
-  'quest.hint.stash': 'Bấm vào chiếc rương được đánh dấu để đi tới và mở.',
+  'quest.hint.stash':
+    'Bấm vào Pell cạnh chiếc rương được đánh dấu để đi tới và nói chuyện, rồi bấm “Mở chợ” để mở kho.',
   'quest.hint.skillTree': 'Bấm nút kỹ năng trong menu: học kỹ năng và gán vào phím 1 đến 4 (phím K cũng mở).',
   'quest.hint.statPoints': 'Bấm nút nhân vật trong menu và dùng điểm thuộc tính (phím C cũng mở).',
   'quest.hint.board': 'Đi tới bảng tin rồi bấm vào gợi ý để đọc. Nhật ký nằm trong menu (phím J).',

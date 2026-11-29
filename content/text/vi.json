@@ -1503,7 +1503,7 @@
   "quest.m1_02_swept_step.hint.walk": "Bậc Thềm Được Quét là một khung cửa đứng trơ trọi giữa bãi cỏ, phía tây bắc quảng trường.",
   "quest.m1_02_swept_step.summary": "Bài học đầu tiên của Thầy Grisaille diễn ra ngoài trời: một khung cửa giữa đồng, không có ngôi nhà nào quanh nó.",
   "quest.m1_02_swept_step.title": "Bậc Thềm Quét Sạch",
-  "quest.m1_03_pells_page.hint.open": "Quầy của Pell ở ngay phía nam giữa quảng trường. Bấm vào chiếc rương để đi tới và mở.",
+  "quest.m1_03_pells_page.hint.open": "Quầy của Pell ở ngay phía nam giữa quảng trường. Bấm vào Pell để đi tới và nói chuyện, rồi bấm “Mở chợ”.",
   "quest.m1_03_pells_page.hint.page": "Đi tới cuốn sách trên quầy của Pell và bấm vào gợi ý (hoặc nhấn E), rồi nói chuyện với Pell.",
   "quest.m1_03_pells_page.summary": "Mở rương đồ ở quầy của Pell. Có thể trong đó đã có sẵn thứ gì.",
   "quest.m1_03_pells_page.title": "Trang Giấy Ở Chỗ Pell",
