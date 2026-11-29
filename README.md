@@ -1,7 +1,7 @@
 # The Unfinished Hand
 
 A pencil-drawn MMO-lite action RPG that runs in the browser. The world was drawn on paper over an older one somebody
-rubbed out; you play a Wayfarer who walks the page wider. English and Vietnamese.
+rubbed out; you play a Wayfarer who walks the page wider. Vietnamese by default, and English.
 
 The repository is `brushwild-online`: one deterministic simulation written in Rust runs in the browser (WASM, in a
 worker) and on the game server, which keeps zones in sync for many players.
@@ -40,11 +40,12 @@ worker) and on the game server, which keeps zones in sync for many players.
 ## The site
 
 The web build is two things. At `/` are the site's pages for the game, **The Unfinished Hand**: home, about, story,
-classes, how to play and crafting rates, in English and under `/vi/` in Vietnamese. They are static HTML written at
+classes, how to play, crafting rates and privacy and cookies, in English and under `/vi/` in Vietnamese. A reader who
+has chosen no language is sent to `/vi/`. They are static HTML written at
 build time from `content/` and the sim's own numbers; they load a small script and the game's paper styles, never the
 game or the WASM. **Play now** opens `/play/`, the game. The code is `apps/web/src/site`
 ([decisions](docs/decisions.md)): `pnpm --filter web dev` serves the pages too, and
-`pnpm --filter web test:site` checks the rates page against the data. The pictures in `apps/web/public/site` are
+`pnpm --filter web test:site` checks the rates page against the data, the language redirect and the privacy page. The pictures in `apps/web/public/site` are
 taken in the real game by `pnpm e2e site-shots` ([debug kit](docs/debug-kit.md)).
 
 ## The web client
@@ -54,14 +55,15 @@ The game is at `/play/`: the title screen, sign-in, character select and the wor
 
 | URL parameter | Values                                                          | Without it                             |
 | ------------- | --------------------------------------------------------------- | -------------------------------------- |
-| `lang`        | `en`, `vi` (also in `?world`)                                   | the saved choice, else English         |
+| `lang`        | `en`, `vi` (also in `?world`)                                   | the saved choice, else `vi`            |
 | `api`         | the API base, e.g. `http://localhost:7001/v1`                   | `VITE_API_URL`, else port 7001         |
 | `region`      | the region placement prefers                                    | the server's choice                    |
 | `lite`        | force the Low graphics preset                                   | the Graphics setting                   |
 | `tier`        | `A` (SharedArrayBuffer), `B` (postMessage), `D` (inline, debug) | `A` if cross-origin isolated, else `B` |
 
-The game speaks English and Vietnamese. The title screens have a language picker, saved
-in the browser ([rules](docs/specs/mmo.md#184-languages)). `pnpm --filter web test:i18n` tests the language rules.
+The game speaks Vietnamese and English: Vietnamese until `?lang=` or a saved choice says otherwise; the browser's
+language is not read. Settings has the picker, saved in the browser ([rules](docs/specs/mmo.md#184-languages)).
+`pnpm --filter web test:i18n` tests the language rules. What the browser and server keep: [privacy](docs/privacy.md).
 
 Open `/play/?world` instead for the pen-and-pencil world: the Brushwild look and HUD, ported from
 [procedural-rpg](https://github.com/kevintngo/procedural-rpg) (MIT, [notices](THIRD_PARTY_NOTICES.md)), with a local
@@ -199,7 +201,7 @@ Run from the repository root.
 | `pnpm format`                        | Prettier and `cargo fmt`                                                                                                                                                                             |
 | `pnpm generate`                      | render contract TypeScript, content, and the WASM sim; `pnpm generate:contract` or `pnpm generate:content` for one part                                                                              |
 | `pnpm generate:site`                 | the site's crafting and drop numbers from the sim (`rb_bin_site_rates` → `content/gen/site-rates.json`); part of `generate:content`                                                                  |
-| `pnpm --filter web test:site`        | the rates page (`/rates/`, `/vi/rates/`) shows exactly the data's numbers (after `pnpm generate`; also in `gates:game`)                                                                              |
+| `pnpm --filter web test:site`        | the rates page shows exactly the data's numbers, plus the site's language and privacy rules (after `pnpm generate`; also in `gates:game`)                                                            |
 | `pnpm --filter web build`            | type check and production build of the client (after `pnpm generate`)                                                                                                                                |
 | `pnpm --filter web test:gear`        | every item base and unique draws, and tiers and rarities differ (after `pnpm generate`)                                                                                                              |
 | `node apps/web/tools/item-sheet.mjs` | redraw [docs/content/items-sheet.png](docs/content/items-sheet.png) with headless Chrome ([variety](docs/content/variety.md))                                                                        |

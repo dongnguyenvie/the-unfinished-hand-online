@@ -1,9 +1,12 @@
 // The language rules with no browser or locale-file imports, so Node can test them (test/i18n.test.ts).
 
-/** Every language the game ships. The first is the default and the source: it has every key. */
+/** Every language the game ships. */
 export const LANGS = ['en', 'vi'] as const;
 export type Lang = (typeof LANGS)[number];
-export const DEFAULT_LANG: Lang = 'en';
+/** The language every key is written in; a line another language lacks shows in it. The site serves it at `/`. */
+export const SOURCE_LANG: Lang = 'en';
+/** What a reader who has chosen nothing is shown. */
+export const DEFAULT_LANG: Lang = 'vi';
 
 /** Each language in its own words, for the picker: never translated. */
 export const LANG_NAMES: Record<Lang, string> = { en: 'English', vi: 'Tiếng Việt' };
@@ -14,20 +17,9 @@ export type Params = Readonly<Record<string, string | number>>;
 
 const asLang = (v: string | null): Lang | null => LANGS.find((l) => l === v) ?? null;
 
-/** The first browser language we ship, by its primary subtag (`vi-VN` -> `vi`); null when none matches. */
-export function browserLang(prefs: readonly string[]): Lang | null {
-  for (const p of prefs) {
-    const l = asLang(p.toLowerCase().split('-')[0] ?? null);
-    if (l) return l;
-  }
-  return null;
-}
-
-/**
- * `?lang=` wins, then the saved choice, then the browser's languages, then the default. An unknown value is ignored.
- */
-export function pickLang(search: string, saved: string | null, prefs: readonly string[] = []): Lang {
-  return asLang(new URLSearchParams(search).get('lang')) ?? asLang(saved) ?? browserLang(prefs) ?? DEFAULT_LANG;
+/** `?lang=` wins, then the saved choice, then the default. An unknown value is ignored. Nothing is guessed. */
+export function pickLang(search: string, saved: string | null): Lang {
+  return asLang(new URLSearchParams(search).get('lang')) ?? asLang(saved) ?? DEFAULT_LANG;
 }
 
 /**

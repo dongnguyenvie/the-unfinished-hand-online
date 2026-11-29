@@ -43,7 +43,12 @@ export class Player {
       (entries) => {
         for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
       },
-      { ...this.account.storage(), ...(this.locale ? { 'game.lang': this.locale } : {}) },
+      // The notice of what the browser keeps is closed, so it is in no screenshot and under no click.
+      {
+        ...this.account.storage(),
+        'game.cookieNotice': '1',
+        ...(this.locale ? { 'game.lang': this.locale } : {}),
+      },
     );
     this.page = await this.context.newPage();
     this.page.on('pageerror', (e) => this.consoleErrors.push(`pageerror: ${e.message}`));

@@ -78,7 +78,8 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
   `content/gen/` and `packages/contract/src/gen/content-ids.ts` (gitignored). A content change bumps nothing by hand;
   a change to the shape of a table in `crates/sim/content` bumps `CONTENT_FORMAT_VERSION` and updates
   `content/README.md`. Prose lives only in `content/text/<lang>.json`.
-- **Never hard-code player-facing text** (mmo.md §18.4). The game ships English (default) and Vietnamese. Content
+- **Never hard-code player-facing text** (mmo.md §18.4). The game ships Vietnamese (the default shown) and English
+  (the source: every key exists in it). The browser's language is never read. Content
   prose goes in `content/text/<lang>.json` by key, web UI text in `apps/web/src/shared/i18n/locales/<lang>.ts`
   through `t()`. Every new key needs `en`, and `vi` is expected in the same change (`pnpm check` warns about a missing
   one). The site pages (`apps/web/src/site`) are built ahead of time and keep their text in `site/text/<lang>.ts`, one
@@ -138,6 +139,7 @@ Every mode is a zone room (mode ids 5 to 11). The arena shooter's modes (ids 1 t
 | Change                                        | Update                                                        |
 | --------------------------------------------- | ------------------------------------------------------------- |
 | A deviation from the spec, or a design choice | `docs/decisions.md` (newest first)                            |
+| What the app stores or sends                  | `docs/privacy.md` and the site's privacy page                 |
 | A measured number or budget result            | `docs/performance.md`, with machine and method; report misses |
 | Behaviour a spec describes                    | that file in `docs/specs/`                                    |
 | Deploy settings or variables                  | `docs/deploy.md`                                              |

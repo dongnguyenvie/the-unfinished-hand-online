@@ -19,12 +19,7 @@ function saved(): string | null {
   }
 }
 
-function browserPrefs(): readonly string[] {
-  if (typeof navigator === 'undefined') return [];
-  return navigator.languages?.length ? navigator.languages : navigator.language ? [navigator.language] : [];
-}
-
-export const lang: Lang = pickLang(location.search, saved(), browserPrefs());
+export const lang: Lang = pickLang(location.search, saved());
 const table = TABLES[lang];
 const rules = new Intl.PluralRules(lang);
 document.documentElement.lang = lang;

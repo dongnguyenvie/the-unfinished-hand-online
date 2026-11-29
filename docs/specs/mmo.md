@@ -2105,7 +2105,7 @@ first file adds rows (P2), and every porting phase checks its rows.
 
 ### 18.4 Languages
 
-The game ships **English (`en`, the default and the source) and Vietnamese (`vi`)**. No player-facing text is
+The game ships **English (`en`, the source) and Vietnamese (`vi`, what a reader sees by default)**. No player-facing text is
 hard-coded. Every new key needs its English line, and its Vietnamese line is expected in the same change.
 
 | Text                                    | Where                                        | A missing `vi` line                                     |
@@ -2117,9 +2117,17 @@ hard-coded. Every new key needs its English line, and its Vietnamese line is exp
   English lacks, an empty line or different `{slots}` fails `pnpm check`.
 - The compiler writes one bundle per language, each with exactly English's keys, so a `TextId` means the same key in
   all of them. The client loads only its language's bundle, as a lazy chunk.
-- The client's language is `?lang=en|vi`, else the choice saved in `localStorage` (`game.lang`), else the first browser language we ship (`navigator.languages`), else English; the
-  It sets `<html lang>`. The pickers are on the title screens (`/play` and `?world`).
-  A change reloads the page, so the UI resolves its strings once and a frame never looks one up with parameters.
+- English is the **source** language: every key exists in it, and a line Vietnamese lacks shows in English.
+- The client's language is `?lang=en|vi`, else the choice saved in `localStorage` (`game.lang`), else **Vietnamese**.
+  The browser's languages are never read. The client sets `<html lang>`. The pickers are in Settings and on the
+  `?world` title; a pick is saved. A change reloads the page, so the UI resolves its strings once and a frame never
+  looks one up with parameters.
+- The site pages follow the same order before they paint. English is at `/` and Vietnamese at `/vi/`: a page in
+  another language than the reader's moves to its twin, keeping the query. A `?lang=` seen with nothing saved is saved,
+  so the next link stays in that language. The language switch saves the choice, which the game then reads.
+  `hreflang="x-default"` points to the Vietnamese page; each page's canonical URL is its own.
+- A short notice of what the browser keeps shows on the site and at `/play/` until closed, with a link to the
+  site's Privacy and cookies page. It is information only ([privacy](../privacy.md)).
 - Servers send keys, ids and codes, not prose. The API's problem `detail` is the one English text the client shows as
   it arrives.
 - Plural lines give one form per `Intl.PluralRules` category of `{count}`. Content lines have no plural forms yet.

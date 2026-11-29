@@ -840,6 +840,10 @@ export const en = {
   'dbg.overlay.target': 'target',
   'dbg.overlay.net': 'net',
   'dbg.overlay.hint': 'F9 hides this',
+  'notice.label': 'What this browser keeps',
+  'notice.text': 'This game keeps your sign-in session, language and settings in this browser. No ads, no tracking.',
+  'notice.ok': 'OK',
+  'notice.privacy': 'Privacy and cookies',
 } satisfies Record<string, Message>;
 
 export type MessageKey = keyof typeof en;
