@@ -20,8 +20,8 @@
 - **The under-figure's name** (`{under_name}`, `{under_trade}` in dialogue) is picked from six web strings by the
   character id until the content gives it.
 - **The HUD clock is the world clock** (M15). The zone ran its own day timer, so the clock could read Midday while a
-  night-only quest was open. It now derives the hour from the device's wall clock; a wrong device clock still shows a
-  wrong hour, since no server time is on the wire.
+  night-only quest was open. It now takes its place in the world day from the server's time in the zone welcome; the
+  device's clock only stands in until then.
 - **Entity info is asked for again** until it arrives: an NPC whose first answer was lost had no name, no mark and
   could not be talked to.
 - **NPC slots have generations.** NPCs went out with generation 0, so a quest NPC that took a slot freed since the
