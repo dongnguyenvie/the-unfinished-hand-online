@@ -1,5 +1,21 @@
 # Decisions
 
+## New-player guidance leads with the mouse (2026-11-30)
+
+Owner feedback: W A S D is secondary, players mostly use the mouse, and the opening guidance should say so.
+
+- **Words.** The First steps hints (`quest.hint.*`), the title-screen line, the Keys list (mouse rows first), the site's
+  Controls list and the first tutorial quest hints (`content/text`) name the click first; W A S D and E appear only as
+  an optional alternative. Each mouse action was checked in `mmo-zone.ts`: a click on the ground walks, on a creature
+  attacks, on a person walks up and talks, right-drag turns the view, the map's Walk there button and the tracker arrow
+  auto-walk, and the HUD menu buttons open the sheets.
+- **One gap closed.** A click on a far person only walked and showed "Walk closer"; it now walks up and opens the talk
+  on arrival (`goalTalk` in `mmo-zone.ts`). The stash chest is an NPC (Pell), so it opens the same way.
+- **Gap left.** A quest object (a board, a book, a gold plate) is not a click target in the world: the hero walks up
+  (ground click, map or tracker auto-walk) and clicks the "E" prompt button that appears, which already works. The
+  hints say "click the prompt (or press E)" for those. Clicking such an object in the world to
+  walk up and use it was left out (a new pick target, the renderer's job).
+
 ## Online list and Follow: a cache roster, and the auto-walk follows (2026-11-30)
 
 Issue 115. Online players ("Người chơi trực tuyến") opens from the Social panel and a button by the chat tabs; Go to

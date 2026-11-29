@@ -3,7 +3,7 @@
 // language picker is ours, styled apart from the vendored sheets (title-lang.css).
 import { chooseLang, lang, LANG_NAMES, LANGS, t, type Lang } from '../../shared/i18n';
 
-const KEYS = [t('title.keys.move'), t('title.keys.walk'), t('title.keys.skills'), t('title.keys.turn')].join(
+const KEYS = [t('title.keys.move'), t('title.keys.turn'), t('title.keys.skills'), t('title.keys.walk')].join(
   ' \u00a0·\u00a0 ',
 );
 

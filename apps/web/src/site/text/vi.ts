@@ -83,7 +83,7 @@ export const vi: SiteText = {
       },
       {
         title: 'Bước vào bức vẽ',
-        body: 'Bạn tỉnh dậy giữa quảng trường Hearthmere. Hãy tìm dấu “!” trên đầu dân làng và nhấn E để nói chuyện.',
+        body: 'Bạn tỉnh dậy giữa quảng trường Hearthmere. Hãy tìm dấu “!” trên đầu dân làng và bấm vào họ để nói chuyện.',
       },
     ],
     featuresTitle: 'Trên trang giấy có gì',
@@ -225,10 +225,10 @@ export const vi: SiteText = {
           'Game chơi bằng bàn phím và chuột, hoặc cảm ứng trên điện thoại và máy tính bảng (xoay ngang để thấy rộng hơn).',
         ],
         list: [
-          '*W A S D* hoặc phím mũi tên để đi.',
+          '*Bấm* xuống đất để đi; bấm vào quái để đánh, hoặc vào người để đi tới và nói chuyện.',
           'Giữ *chuột phải* và kéo để xoay góc nhìn; *con lăn* để phóng to, thu nhỏ.',
-          '*Bấm* vào quái để đánh, hoặc vào người để nói chuyện.',
           '*1 2 3 4* dùng kỹ năng trên thanh; *R* và *F* uống thuốc.',
+          '*W A S D* hoặc phím mũi tên cũng để đi, nếu bạn quen bàn phím.',
           '*Phím cách* để né: lộn nhanh ra khỏi đòn đánh.',
           '*E* để nói chuyện, mở rương và cửa, và sang câu tiếp theo trong đoạn phim.',
           '*I* túi đồ, *C* nhân vật, *K* cây kỹ năng, *J* nhật ký.',
