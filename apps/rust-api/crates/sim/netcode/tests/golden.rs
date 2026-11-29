@@ -8,10 +8,9 @@
 use std::path::PathBuf;
 
 use rb_sim_netcode::{
-    Chat, ChatChannel, ChatSend, DeltaHeader, DeltaWriter, EncodedBlock, Hello, InputFrame, Kick,
-    KickReason, MatchEvent, NetMode, Ping, Pong, QEntity, RELAY_MAX, RelayHeader, ResyncReason,
-    ResyncRequest, RosterEntry, StateChunk, SysCmd, TickInputs, WIRE_FINGERPRINT, Welcome,
-    encode_control, encode_input, encode_tick_block, write_relay,
+    Chat, ChatChannel, ChatSend, Hello, InputFrame, Kick, KickReason, MatchEvent, NetMode, Ping,
+    Pong, ResyncReason, ResyncRequest, RosterEntry, StateChunk, WIRE_FINGERPRINT, Welcome,
+    encode_control, encode_input,
 };
 
 fn vectors() -> Vec<(&'static str, Vec<u8>)> {
@@ -34,86 +33,6 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
     ];
     let n = encode_input(&mut buf, 1000, 990, &frames).unwrap();
     v.push(("input", buf[..n].to_vec()));
-
-    let mut a = TickInputs {
-        tick: 41,
-        active: 0b0000_0011,
-        ..TickInputs::default()
-    };
-    a.inputs[0] = frames[0];
-    a.inputs[1] = frames[1];
-    let mut b = TickInputs {
-        tick: 42,
-        active: 0b0000_0111,
-        ..a
-    };
-    b.push_sys(SysCmd::Join { slot: 2, bot: true });
-    b.inputs[2] = InputFrame {
-        buttons: 1,
-        move_x: -1,
-        move_y: 1,
-        aim: 7,
-    };
-    let mut c = TickInputs {
-        tick: 43,
-        active: 0b0000_0101,
-        ..b
-    };
-    c.sys_len = 0;
-    c.push_sys(SysCmd::Leave { slot: 1 });
-    c.inputs[0].aim = 4097;
-    let mut blocks = [EncodedBlock::default(); 2];
-    encode_tick_block(&b, &a, &mut blocks[0]);
-    encode_tick_block(&c, &b, &mut blocks[1]);
-    let mut relay = vec![0u8; RELAY_MAX];
-    let h = RelayHeader {
-        newest_tick: 43,
-        count: 2,
-        ack_input_tick: 40,
-        lead_100us: -25,
-        overflow: false,
-        hash: None,
-    };
-    let n = write_relay(&mut relay, &h, blocks.iter()).unwrap();
-    v.push(("relay", relay[..n].to_vec()));
-    let h = RelayHeader {
-        hash: Some((30, 0x0123_4567_89AB_CDEF)),
-        overflow: true,
-        ..h
-    };
-    let n = write_relay(&mut relay, &h, blocks.iter()).unwrap();
-    v.push(("relay_hash", relay[..n].to_vec()));
-
-    let e = QEntity {
-        id: 3,
-        generation: 1,
-        kind: 0,
-        x: 70000,
-        y: 120000,
-        vx: -40,
-        vy: 300,
-        rot: 511,
-        hp: 100,
-        flags: 2,
-    };
-    let moved = QEntity {
-        x: 70012,
-        vx: -38,
-        ..e
-    };
-    let header = DeltaHeader {
-        tick: 600,
-        ack_input_tick: 598,
-        lead_100us: 12,
-        own_id: 3,
-        count: 0,
-    };
-    let mut w = DeltaWriter::new(&mut buf, &header, 600);
-    assert!(w.entity(&moved, Some(&e)));
-    assert!(w.entity(&QEntity { id: 9, ..e }, None));
-    assert!(w.remove(17));
-    let n = w.finish().unwrap();
-    v.push(("state_delta", buf[..n].to_vec()));
 
     let ticket = [0x5Au8; 96];
     let mut ctl = |name: &'static str, n: usize, buf: &[u8]| v.push((name, buf[..n].to_vec()));

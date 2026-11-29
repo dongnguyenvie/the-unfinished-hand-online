@@ -6,7 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use hdrhistogram::Histogram;
 use rb_sim_netcode::zone::ActionCode;
 
-use crate::stats::histogram;
+/// 1 µs .. 60 s at 2 significant figures: a few KB per histogram, so every bot owns a few.
+pub fn histogram() -> Histogram<u32> {
+    match Histogram::new_with_bounds(1, 60_000_000, 2) {
+        Ok(h) => h,
+        Err(e) => unreachable!("constant histogram bounds: {e:?}"),
+    }
+}
 
 /// Kept per error kind: the first message, for the report.
 #[derive(Clone, Debug, Default)]

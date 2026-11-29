@@ -1,7 +1,7 @@
 // MMO authentication and session management via rb_mod_auth & rb_mod_users.
 // Email OTP (request + verify), username or email + password (docs/specs/mmo.md §3.1), refresh token persistence,
 // and optional Google/Apple when configured.
-import { apiError } from '../match/email-sign-in';
+import { apiError } from './api-error';
 import { accountError } from './account-errors';
 import type { Lang } from '../../shared/i18n';
 

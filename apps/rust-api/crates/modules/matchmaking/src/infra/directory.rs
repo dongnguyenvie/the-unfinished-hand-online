@@ -1,20 +1,16 @@
-//! The game directory in the shared cache (D9): server status reads, match spec writes and the
-//! open rooms' seats and claims (`docs/specs/open-room.md`).
+//! The game directory in the shared cache (D9): server status reads and match spec writes.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use rb_game_ticket::directory::{
-    MATCH_TTL_S, MatchSpecDto, OPEN_CLAIM_TTL_S, OPEN_NEW_TTL_S, OpenRoomDto, ServerStatusDto,
-    match_key, open_new_key, open_room_key, open_slot_key, server_key,
+    MATCH_TTL_S, MatchSpecDto, ServerStatusDto, match_key, server_key,
 };
 use rb_infra_cache::Cache;
 use rb_kernel_core::AppError;
 
-use uuid::Uuid;
-
-use crate::app::{MatchSpecWriter, OpenSeats, PickedServer, ServerPicker};
+use crate::app::{MatchSpecWriter, PickedServer, ServerPicker};
 
 /// How long the status list is reused.
 const CACHE_FOR: Duration = Duration::from_secs(1);
@@ -104,57 +100,6 @@ impl MatchSpecWriter for CacheMatchSpecWriter {
                 &json,
                 Duration::from_secs(MATCH_TTL_S),
             )
-            .await
-            .map_err(AppError::internal)
-    }
-}
-
-/// `game:open:*` in the cache: the node writes the seats, the API claims slots with `incr`.
-pub struct CacheOpenSeats(pub Arc<dyn Cache>);
-
-#[async_trait]
-impl OpenSeats for CacheOpenSeats {
-    async fn room(&self, match_id: Uuid) -> Result<Option<OpenRoomDto>, AppError> {
-        let raw = self
-            .0
-            .get(&open_room_key(&match_id.hyphenated().to_string()))
-            .await
-            .map_err(AppError::internal)?;
-        let Some(raw) = raw else { return Ok(None) };
-        match serde_json::from_slice::<OpenRoomDto>(&raw) {
-            Ok(r) => Ok(Some(r)),
-            Err(e) => {
-                tracing::warn!(%match_id, error = %e, "bad open room entry");
-                Ok(None)
-            }
-        }
-    }
-
-    async fn claim(&self, match_id: Uuid, slot: u8) -> Result<bool, AppError> {
-        let key = open_slot_key(&match_id.hyphenated().to_string(), slot);
-        let n = self
-            .0
-            .incr(&key, Duration::from_secs(OPEN_CLAIM_TTL_S))
-            .await
-            .map_err(AppError::internal)?;
-        Ok(n == 1)
-    }
-
-    async fn create_lock(&self, mode: &str, region: &str) -> Result<bool, AppError> {
-        let n = self
-            .0
-            .incr(
-                &open_new_key(mode, region),
-                Duration::from_secs(OPEN_NEW_TTL_S),
-            )
-            .await
-            .map_err(AppError::internal)?;
-        Ok(n == 1)
-    }
-
-    async fn release_create_lock(&self, mode: &str, region: &str) -> Result<(), AppError> {
-        self.0
-            .delete(&[&open_new_key(mode, region)])
             .await
             .map_err(AppError::internal)
     }

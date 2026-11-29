@@ -16,7 +16,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Zone entry, placement, zone rooms              | `apps/rust-api/crates/modules/zones` (`/mmo/enter`), `crates/game/{room,shard,host}/src/zone`      |
 | Worker, tiers, clock, input, net client        | `packages/engine`                                                                                  |
 | 3D drawing (the only renderer)                 | `packages/renderer-three`                                                                          |
-| Boot, camera, HUD, lobby                       | `apps/web/src`                                                                                     |
+| Boot (`/play/`), camera, HUD, sign-in          | `apps/web/src`                                                                                     |
 | Site pages (`/`, `/vi/`; the game is `/play/`) | `apps/web/src/site` (text in `site/text`), pictures `apps/web/public/site` (`pnpm e2e site-shots`) |
 | Pencil look and HUD (`?world`)                 | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                                |
 | Sound: synth, events, music, settings          | `apps/web/src/shared/audio`, `features/mmo/{zone,ui}-audio.ts` ([audio](docs/audio.md))            |
@@ -29,7 +29,7 @@ More rules: [apps/rust-api/CLAUDE.md](apps/rust-api/CLAUDE.md), [packages/engine
 
 ## Read before changing
 
-- `docs/specs/` (`client.md`, `server.md`, `open-room.md`, `mmo.md`): follow them. If a spec is wrong, fix it in the
+- `docs/specs/` (`client.md`, `server.md`, `mmo.md`): follow them. If a spec is wrong, fix it in the
   same PR and say so in your report. `mmo.md` is the MMO-lite design (not built yet) with its phase plan.
 - Code ported from another project keeps its credit: a header line per file and a row in `THIRD_PARTY_NOTICES.md`.
 - `docs/web-game-boilerplate.md` (v4, Vietnamese) is the original design. It also names things that were never
@@ -73,7 +73,7 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 - `packages/contract` keeps the Rust sim and the web client in step. Its layout is generated
   (`packages/contract/src/gen`, gitignored): never edit it. After a layout change, bump `RENDER_CONTRACT_VERSION`
   in `crates/sim/contract/src/registry.rs`, run `pnpm generate:contract` and commit `contract.fingerprint`. It does
-  not cover the REST API: `apps/web/src/features/match/match-api.ts` is written by hand.
+  not cover the REST API: the `apps/web/src/features/mmo/*-api.ts` clients are written by hand.
 - Game content is data in `content/` (mmo.md M4): `rb_bin_content_gen` validates it in `pnpm check` and writes
   `content/gen/` and `packages/contract/src/gen/content-ids.ts` (gitignored). A content change bumps nothing by hand;
   a change to the shape of a table in `crates/sim/content` bumps `CONTENT_FORMAT_VERSION` and updates
@@ -107,15 +107,15 @@ server metrics, CPU, RAM, Redis and Postgres load in `docs/playtest/runs/load-zo
 
 Adding or changing a game mode means checking every row:
 
-| File                                                          | Table                                                  |
-| ------------------------------------------------------------- | ------------------------------------------------------ |
-| `apps/rust-api/crates/modules/matchmaking/src/domain/mode.rs` | `MODES`: API name, mode id, matching rules             |
-| `apps/rust-api/crates/game/app/src/modes.rs`                  | `MODES`: room settings per mode id                     |
-| `apps/rust-api/crates/sim/netcode/src/lib.rs`                 | `online_world`: client world and tick rate per mode id |
-| `apps/rust-api/crates/bins/loadbot/src/args.rs`               | `SCENARIOS`                                            |
-| `apps/web/src/features/match/lobby.ts`                        | `MODES`, `MODE_HZ`                                     |
+| File                                                          | Table                                          |
+| ------------------------------------------------------------- | ---------------------------------------------- |
+| `apps/rust-api/crates/modules/matchmaking/src/domain/mode.rs` | `MODES`: API name, mode id, matching rules     |
+| `apps/rust-api/crates/game/app/src/modes.rs`                  | `MODES`: room settings per mode id             |
+| `apps/rust-api/crates/sim/netcode/src/lib.rs`                 | `online_zone`: client zone config per mode id  |
+| `apps/web/src/features/mmo/zone-ticket.ts`                    | `ZONE_MODE_HZ`: client tick rate per mode name |
 
-The API name and the game name can differ (`duel-dev` is `duel` on the server).
+Every mode is a zone room (mode ids 5 to 11). The arena shooter's modes (ids 1 to 4) were removed
+(`docs/decisions.md`).
 
 ## Other traps
 

@@ -5,7 +5,7 @@
 import { useState } from 'preact/hooks';
 
 import { lang, t } from '../../shared/i18n';
-import { errorLine, normalizeEmail } from '../match/email-sign-in';
+import { errorLine, normalizeEmail } from './api-error';
 import { appleConfigured, googleConfigured, type MeAccount, type MmoAuth } from './mmo-auth';
 
 /** The username rule of the API, checked before the call (3-20 letters, digits or `_`). */

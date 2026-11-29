@@ -430,9 +430,6 @@ pub struct Matchmaking {
     pub ticket_kid: u8,
     /// The netcode protocol a picked server must speak.
     pub game_proto: u16,
-    /// How long a bot-filled mode waits for more players before it forms with bots, counted from
-    /// the oldest queued request. Zero forms on enqueue.
-    pub fill_wait: Duration,
 }
 
 impl Matchmaking {
@@ -442,7 +439,6 @@ impl Matchmaking {
             ticket_key: r.secret("MATCHMAKING_TICKET_KEY"),
             ticket_kid: r.parse("MATCHMAKING_TICKET_KID", "1"),
             game_proto: r.parse("MATCHMAKING_GAME_PROTO", "1"),
-            fill_wait: r.millis("MATCHMAKING_FILL_WAIT_MS", 1_000),
         }
     }
 }

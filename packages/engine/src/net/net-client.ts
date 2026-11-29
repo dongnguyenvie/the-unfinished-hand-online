@@ -1,21 +1,16 @@
-// The WebSocket side of the online sim (server spec §5.10.6), next to the wasm `NetSim` in the sim
+// The WebSocket side of the zone client (`mmo.md` §9.4), next to the wasm `ZoneSim` in the sim
 // worker (tiers A/B) or on the main thread (tier D). Messages go straight into the wasm inbox;
-// after each `advance` the outbox is flushed. The same client drives an arena `NetSim` and an MMO
-// zone `ZoneSim` (`mmo.md` §9.4) through a `NetPort`.
-import { ZONE_CHAT_HEAD, ZONE_TRANSFER_WORDS, type NetSimHandle, type ZoneSimHandle } from '@repo/sim-wasm';
+// after each `advance` the outbox is flushed. The client reaches the wasm through a `NetPort`.
+import { ZONE_CHAT_HEAD, ZONE_TRANSFER_WORDS, type ZoneSimHandle } from '@repo/sim-wasm';
 
 import {
   NetState,
   ZONE_CLOSE_TRANSFER,
-  emptyNetStats,
   emptyZoneStats,
-  netStatsView,
-  readNetStats,
   readZoneStats,
   zoneStatsView,
   type NetConfig,
   type NetListener,
-  type NetStats,
   type ZoneChatLine,
   type ZoneStats,
   type ZoneTransferInfo,
@@ -48,12 +43,11 @@ export interface NetPort {
   statsPtr(): number;
   /** Reads the stats block (a view made by `statsView`) into the info's stats. */
   statsView(buf: ArrayBufferLike, ptr: number): DataView;
-  readStats(v: DataView, net: NetStats, zone: ZoneStats | undefined): void;
-  readonly zone: boolean;
-  /** The chat line the last message carried, or null (zone mode only; allocates per line). */
-  chat?(buf: ArrayBufferLike): ZoneChatLine | null;
-  /** The `ZoneTransfer` the zone client closed on, or null (zone mode only; allocates, once). */
-  transfer?(buf: ArrayBufferLike): ZoneTransferInfo | null;
+  readStats(v: DataView, zone: ZoneStats): void;
+  /** The chat line the last message carried, or null (allocates per line). */
+  chat(buf: ArrayBufferLike): ZoneChatLine | null;
+  /** The `ZoneTransfer` the zone client closed on, or null (allocates, once). */
+  transfer(buf: ArrayBufferLike): ZoneTransferInfo | null;
 }
 
 /** Reads `zone_transfer_ptr` (`ZONE_TRANSFER_WORDS`) after `zone_transfer()` filled it. */
@@ -88,30 +82,9 @@ export function readZoneChat(sim: ZoneSimHandle, buf: ArrayBufferLike): ZoneChat
   };
 }
 
-/** An arena match's `NetSim` (server spec §5.10.5). */
-export function arenaPort(sim: NetSimHandle, fingerprintLo: number, fingerprintHi: number): NetPort {
-  return {
-    zone: false,
-    inboxPtr: () => sim.net_inbox_ptr(),
-    inboxCap: () => sim.net_inbox_cap(),
-    hello: (len, nowMs) => sim.net_hello(len, fingerprintLo, fingerprintHi, nowMs),
-    onMessage: (len, nowMs) => void sim.net_on_message(len, nowMs),
-    advance: (nowMs) => sim.net_advance(nowMs),
-    outboxPtr: () => sim.net_outbox_ptr(),
-    outboxLen: () => sim.net_outbox_len(),
-    outboxClear: () => sim.net_outbox_clear(),
-    nextWakeupMs: () => sim.net_next_wakeup_ms(),
-    state: () => sim.net_state(),
-    statsPtr: () => sim.net_stats_ptr(),
-    statsView: netStatsView,
-    readStats: (v, net) => void readNetStats(v, net),
-  };
-}
-
 /** An MMO zone's `ZoneSim` (`mmo.md` §9.4): the fingerprint is the zone one, inside the client. */
 export function zonePort(sim: ZoneSimHandle): NetPort {
   return {
-    zone: true,
     inboxPtr: () => sim.zone_inbox_ptr(),
     inboxCap: () => sim.zone_inbox_cap(),
     hello: (len, nowMs) => sim.zone_hello(len, nowMs),
@@ -124,9 +97,7 @@ export function zonePort(sim: ZoneSimHandle): NetPort {
     state: () => sim.zone_state(),
     statsPtr: () => sim.zone_stats_ptr(),
     statsView: zoneStatsView,
-    readStats: (v, _net, zone) => {
-      if (zone) readZoneStats(v, zone);
-    },
+    readStats: (v, zone) => void readZoneStats(v, zone),
     transfer: (buf) => readZoneTransfer(sim, buf),
     chat: (buf) => readZoneChat(sim, buf),
   };
@@ -142,8 +113,7 @@ export class NetClient {
   /** One view per outbox message position and length, so a send allocates nothing. */
   private readonly outViews = new Map<number, Uint8Array>();
   private outPtr = 0;
-  private readonly stats = emptyNetStats();
-  private readonly zoneStats: ZoneStats | undefined;
+  private readonly zoneStats: ZoneStats = emptyZoneStats();
   private lastState = -1;
   private transfer: ZoneTransferInfo | null = null;
   private lastInfoMs = 0;
@@ -158,7 +128,6 @@ export class NetClient {
   ) {
     this.url = opts.url;
     this.ticket = opts.ticket;
-    this.zoneStats = sim.zone ? emptyZoneStats() : undefined;
   }
 
   /** A new socket and ticket for the same session: `Hello` carries `resume_tick`, so the room
@@ -200,7 +169,7 @@ export class NetClient {
       const now = performance.now();
       this.sim.onMessage(src.length, now);
       if (this.opts.onChat) {
-        const line = this.sim.chat?.(this.memory.buffer);
+        const line = this.sim.chat(this.memory.buffer);
         if (line) this.opts.onChat(line);
       }
       // Pongs, resync requests, acks queued while handling the message.
@@ -220,7 +189,7 @@ export class NetClient {
     return this.sim.nextWakeupMs();
   }
 
-  /** `net_advance` / `zone_advance` + flush. Returns the ticks stepped. */
+  /** `zone_advance` + flush. Returns the ticks stepped. */
   advance(nowMs: number): number {
     const n = this.sim.advance(nowMs);
     this.flush(false);
@@ -292,18 +261,17 @@ export class NetClient {
     this.lastState = state;
     this.lastInfoMs = nowMs;
     this.refreshViews();
-    this.sim.readStats(this.statsView, this.stats, this.zoneStats);
+    this.sim.readStats(this.statsView, this.zoneStats);
     const closed = this.wsClose !== 0 ? NetState.Closed : (state as NetState);
-    const zone = this.zoneStats ? { ...this.zoneStats } : undefined;
-    if (!this.transfer && zone?.close === ZONE_CLOSE_TRANSFER && this.buffer) {
-      this.transfer = this.sim.transfer?.(this.buffer) ?? null;
+    const zone = { ...this.zoneStats };
+    if (!this.transfer && zone.close === ZONE_CLOSE_TRANSFER && this.buffer) {
+      this.transfer = this.sim.transfer(this.buffer);
     }
     const transfer = this.transfer ?? undefined;
     this.opts.onInfo({
       state: closed,
       wsClose: this.wsClose,
-      stats: { ...this.stats },
-      ...(zone && { zone }),
+      zone,
       ...(transfer && { transfer }),
     });
   }

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use rb_game_host::{MatchSpec, OpenRoom, PortError, RoomDirectory, ServerStatus};
+use rb_game_host::{MatchSpec, PortError, RoomDirectory, ServerStatus};
 use rb_sim_netcode::MatchId;
 
 pub struct DevDirectory {
@@ -35,15 +35,6 @@ impl RoomDirectory for DevDirectory {
     }
 
     async fn heartbeat(&self, _s: &ServerStatus, _ttl: Duration) -> Result<(), PortError> {
-        Ok(())
-    }
-
-    async fn open_room(
-        &self,
-        _id: &MatchId,
-        _room: Option<&OpenRoom>,
-        _ttl: Duration,
-    ) -> Result<(), PortError> {
         Ok(())
     }
 }

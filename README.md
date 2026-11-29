@@ -3,10 +3,11 @@
 A web multiplayer game boilerplate. One deterministic simulation written in Rust runs in the browser (compiled to
 WASM, in a worker) and on the game server.
 
-- **Demo game:** top-down arena, 8 players at 60 Hz, plus up to 50,000 decorative entities as render load.
+- **The game:** Brushwild, an MMO-lite drawn in pen and pencil ([MMO spec](docs/specs/mmo.md)). Zone rooms on
+  shards run the world; the client predicts its hero and the server sends the state it sees.
 - **Rendering:** three.js (3D, WebGPU or WebGL2) reads the generated render contract. The 2D PixiJS renderer was
   removed with `pnpm gen renderer --keep 3d` (MMO phase P0).
-- **Netcode:** input relay with client prediction and rollback; a state-sync mode at 30 Hz.
+- **Netcode:** zone state sync at 20 Hz with interest culling, and client prediction of the player's hero.
 - **Backend:** a Rust REST API (axum, sqlx, Postgres, Redis) and a separate Rust game server (WebSocket).
 - **Performance is the design goal:** budgets are written in the [specs](docs/specs), and measured results, misses
   included, in [docs/performance.md](docs/performance.md).
@@ -16,30 +17,26 @@ WASM, in a worker) and on the game server.
 The web build is two things. At `/` are the site's pages for the game, **The Unfinished Hand**: home, about, story,
 classes, how to play and crafting rates, in English and under `/vi/` in Vietnamese. They are static HTML written at
 build time from `content/` and the sim's own numbers; they load a small script and the game's paper styles, never the
-game or the WASM. **Play now** opens `/play/?mmo`, the game. The code is `apps/web/src/site`
+game or the WASM. **Play now** opens `/play/`, the game. The code is `apps/web/src/site`
 ([decisions](docs/decisions.md)): `pnpm --filter web dev` serves the pages too, and
 `pnpm --filter web test:site` checks the rates page against the data. The pictures in `apps/web/public/site` are
 taken in the real game by `pnpm e2e site-shots` ([debug kit](docs/debug-kit.md)). An old link with a query
-(`/?online`, `/?world`) is sent on to `/play/`.
+(`/?mmo`, `/?world`) is sent on to `/play/`.
 
 ## The web client
 
-The game is at `/play/`. Opened without parameters, it is the single-player arena with bots. Add `?online` to open the online lobby:
-**Quick match** or **Open room** (a shared room you drop into; humans take over bot slots,
-[spec](docs/specs/open-room.md)). The lobby signs you in by email alone, a [temporary bypass](docs/decisions.md)
-that the server has to enable.
+The game is at `/play/`: the title screen, sign-in, character select and the world. Old `?mmo` links still work.
+[`apps/web/src/app/start.ts`](apps/web/src/app/start.ts) picks what the page boots.
 
 | URL parameter | Values                                                          | Without it                             |
 | ------------- | --------------------------------------------------------------- | -------------------------------------- |
-| `lang`        | `en`, `vi` (also in `?world` and `?online`)                     | the saved choice, else English         |
-| `backend`     | `webgl2`, `webgpu` (3D)                                         | chosen automatically                   |
-| `mode`        | the Quick match mode, e.g. `arena8-sync`                        | `arena8`                               |
+| `lang`        | `en`, `vi` (also in `?world`)                                   | the saved choice, else English         |
+| `api`         | the API base, e.g. `http://localhost:7001/v1`                   | `VITE_API_URL`, else port 7001         |
+| `region`      | the region placement prefers                                    | the server's choice                    |
+| `lite`        | force the Low graphics preset                                   | the Graphics setting                   |
 | `tier`        | `A` (SharedArrayBuffer), `B` (postMessage), `D` (inline, debug) | `A` if cross-origin isolated, else `B` |
 
-[`apps/web/src/app/config.ts`](apps/web/src/app/config.ts) reads the others (`seed`, `deco`, `hz`, `dpr`, `zoom`,
-`debug`).
-
-The game speaks English and Vietnamese. The title screen (`?world`) and the online lobby have a language picker, saved
+The game speaks English and Vietnamese. The title screens have a language picker, saved
 in the browser ([rules](docs/specs/mmo.md#184-languages)). `pnpm --filter web test:i18n` tests the language rules.
 
 Add `?world` instead to open the pen-and-pencil world: the Brushwild look and HUD, ported from
@@ -82,7 +79,7 @@ Details: [client spec](docs/specs/client.md), [server spec](docs/specs/server.md
 
 | Path                      | Contents                                                                                           |
 | ------------------------- | -------------------------------------------------------------------------------------------------- |
-| `apps/web`                | Vite client: boot, controls, HUD, online lobby, Playwright tests (`e2e/`)                          |
+| `apps/web`                | Vite client: boot, the MMO's sign-in, HUD and controls, `?world` and `?bestiary`                   |
 | `apps/rust-api`           | the Cargo workspace ([README](apps/rust-api/README.md)), SQL migrations, Dockerfiles, fuzz targets |
 | `packages/engine`         | worker host, frame transport tiers, clock, input, net client, renderer interface                   |
 | `packages/renderer-three` | the 3D renderer (the only one)                                                                     |
@@ -114,7 +111,7 @@ rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version =0.2.130 --locked
 pnpm install
 pnpm generate                  # render contract TS, content.bin + content ids, WASM sim (all gitignored)
-pnpm --filter web dev          # http://localhost:5173 (the site), /play/ (single-player)
+pnpm --filter web dev          # http://localhost:5173 (the site), /play/ (the game; needs the online stack below)
 ```
 
 Deploy builds pin Rust 1.99.1 because a newer stable did not compile a dependency
@@ -148,10 +145,11 @@ cargo run -p rb_bin_cli -- seed && cargo run -p rb_bin_api
 cargo run -p rb_bin_game
 ```
 
-Then run `pnpm --filter web dev` in a third terminal and open <http://localhost:5173/play/?online>. A dev build also has
-a **Dev duel** button (two players, no bots). `bash scripts/test-stack.sh down` removes the containers.
+Then run `pnpm --filter web dev` in a third terminal and open <http://localhost:5173/play/>.
+`bash scripts/test-stack.sh down` removes the containers. `pnpm e2e <flow>` does all of this for you on a throwaway
+stack ([debug kit](docs/debug-kit.md)).
 
-**MMO client (`?mmo`).** It needs more than the lines above (found in the [playtest](docs/playtest/README.md)):
+**What the MMO needs.** More than the lines above (found in the [playtest](docs/playtest/README.md)):
 
 - `GAME_ZONES=1 GAME_DIRECTORY=redis` for the game server. With `GAME_ZONES=0` the zone socket is refused with
   `FingerprintMismatch` and the hero never enters.
@@ -164,7 +162,7 @@ a **Dev duel** button (two players, no bots). `bash scripts/test-stack.sh down` 
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `APP_ENCRYPTION_KEY` (base64 of 32 bytes) for the admin API and its TOTP
   (`/v1/admin/...`, GM commands).
 - If port 7001 is taken, run the API on another `PORT` and `PUBLIC_API_URL`, and open
-  `http://localhost:5173/play/?mmo&api=http://localhost:<port>/v1`.
+  `http://localhost:5173/play/?api=http://localhost:<port>/v1`.
 
 To run the production images instead, see [Run the stack locally](docs/deploy.md#run-the-stack-locally).
 
@@ -186,7 +184,7 @@ Run from the repository root.
 | `pnpm --filter web preview`          | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                                                     |
 | `pnpm gen renderer --keep 2d\|3d`    | remove the other renderer; preview with `--dry-run`                                                                                                                                                  |
 | `pnpm --filter rust-api openapi`     | write the API's `openapi.yaml`                                                                                                                                                                       |
-| `pnpm gates:game`                    | **slow:** Rust tests, the rates page test, quest content fuzz (`scripts/fuzz-quests.mjs`), wasm build, native ↔ wasm hash and zone rules (`scripts/check-rules-parity.mjs`), bench gate              |
+| `pnpm gates:game`                    | **slow:** Rust tests, the rates page test, quest content fuzz (`scripts/fuzz-quests.mjs`), wasm build, native ↔ wasm terrain and zone rules (`check-*-parity.mjs`), bench gate                       |
 | `pnpm gates:web`                     | web checks, wasm parity, web build                                                                                                                                                                   |
 | `pnpm e2e <flow>`                    | an end-to-end run on a throwaway local stack with the debug kit; report and screenshots in `docs/playtest/runs/<flow>/` ([docs/debug-kit.md](docs/debug-kit.md)); `pnpm e2e list`                    |
 | `pnpm load:zone`                     | **slow:** the zone load test (mmo.md T2) on a throwaway stack; report in `docs/playtest/runs/load-zone/` ([debug-kit](docs/debug-kit.md#the-zone-load-test-pnpm-loadzone))                           |
@@ -194,8 +192,7 @@ Run from the repository root.
 | `pnpm check:prod-build`              | **slow:** builds the production web bundle and the release servers and fails if any debug-kit code is in them (`--web`, `--server`, `--control`, `--profile dev`)                                    |
 
 Tests, benches and load tools are not part of `pnpm check`. [docs/performance.md](docs/performance.md) says how to
-run the benches, the Playwright suites (`test:e2e`, `test:perf`, `test:online` in `apps/web`) and the load bot
-(`rb_bin_loadbot --help`). Fuzz targets run locally ([README](apps/rust-api/fuzz/README.md)).
+run the benches and the load bot (`rb_bin_loadbot --help`); the client is tested end to end by `pnpm e2e`. Fuzz targets run locally ([README](apps/rust-api/fuzz/README.md)).
 
 ### Tests that need Postgres and Redis
 

@@ -1,8 +1,8 @@
 //! `GET /v1/matchmaking/requests/{id}`: the status, and a fresh ticket once matched.
 //!
 //! With a wait, a queued request is held (long poll) and answered as soon as it leaves the queue.
-//! The held request also forms its queue when the fill wait is over, so a match does not wait for
-//! the cron job's tick and the queue driver's poll interval behind it (docs/decisions.md).
+//! The held request also forms its queue, so a match does not wait for the cron job's tick and the
+//! queue driver's poll interval behind it (docs/decisions.md).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,9 +14,6 @@ use uuid::Uuid;
 
 use super::{MatchTicket, RequestView, UseCases, uuid_of};
 use crate::domain::{MAX_POLL_WAIT, MatchmakingError, POLL_RECHECK, RequestStatus, mode};
-
-/// Sleeps past the due time by this much, so the matcher's `waited >= fill_wait` holds.
-const DUE_MARGIN: Duration = Duration::from_millis(1);
 
 impl UseCases {
     pub async fn poll(
@@ -56,19 +53,12 @@ impl UseCases {
         (r.status, ticket)
     }
 
-    /// Forms the queue of `r` once its fill wait is over. `None`: a match formed, read again
-    /// now; otherwise how long to sleep before that.
+    /// Forms the queue of `r`. `None`: a match formed, read again now; otherwise how long to
+    /// sleep before that.
     async fn form_when_due(&self, r: &RequestView) -> Option<Duration> {
-        let Some(m) = mode(&r.mode, self.production) else {
+        let Some(m) = mode(&r.mode) else {
             return Some(POLL_RECHECK);
         };
-        let waited = (self.clock.now() - r.created_at)
-            .to_std()
-            .unwrap_or_default();
-        let until_due = m.fill_wait(self.fill_wait).saturating_sub(waited);
-        if !until_due.is_zero() {
-            return Some((until_due + DUE_MARGIN).min(POLL_RECHECK));
-        }
         match self.form_matches(m, &r.region).await {
             Ok(true) => None,
             Ok(false) => Some(POLL_RECHECK),

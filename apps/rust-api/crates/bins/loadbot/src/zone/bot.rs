@@ -25,8 +25,8 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use super::api::{Account, Entry, Listing};
 use super::stats::ZoneBotStats;
+use super::ws::{CONNECT_TIMEOUT, Ws, next_binary};
 use super::{MarketRole, Plan, Shared};
-use crate::bot::{CONNECT_TIMEOUT, Ws, next_binary};
 
 /// How often the brain looks at the world.
 const BRAIN_US: u64 = 250_000;

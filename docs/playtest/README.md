@@ -1,4 +1,4 @@
-# End-to-end playtest of `main` (MMO client, `?mmo`)
+# End-to-end playtest of `main` (MMO client, then `?mmo`, now `/play`)
 
 > A manual playtest. The same walk is now scripted: `pnpm e2e <flow>` ([../debug-kit.md](../debug-kit.md)) writes its own
 > report and screenshots to [runs/](runs/). `window.__mmo`, used below, is `window.__debug` in a debug-kit build.

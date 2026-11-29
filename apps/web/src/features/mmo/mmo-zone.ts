@@ -38,8 +38,7 @@ import {
 
 import { t } from '../../shared/i18n';
 import { zoneLabel, type ContentText } from '../../shared/i18n/content-text';
-import { ZONE_MODE_HZ } from '../match/lobby';
-import { ticketBytes } from '../match/match-api';
+import { ticketBytes, ZONE_MODE_HZ } from './zone-ticket';
 import { hud, quant, showToast, type SlotDef } from '../world/hud-store';
 import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
@@ -1232,13 +1231,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     canvas,
     renderer: adapter,
     rendererOptions: { dpr: window.devicePixelRatio, antialias: true, debug: false },
-    sim: {
-      seed: 0,
-      tickHz,
-      decoCount: 0,
-      botMask: 0,
-      net: { url: ticket.serverUrl, ticket: ticketBytes(ticket.ticket), zone: true },
-    },
+    sim: { tickHz, net: { url: ticket.serverUrl, ticket: ticketBytes(ticket.ticket) } },
     onFrame,
     onFatal: opts.onFatal,
     onNet: (info) => {

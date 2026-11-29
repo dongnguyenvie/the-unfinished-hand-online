@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import { lang, t } from '../../shared/i18n';
-import { errorLine, normalizeEmail } from '../match/email-sign-in';
+import { errorLine, normalizeEmail } from './api-error';
 import type { MemberCredentials, MmoAuth } from './mmo-auth';
 import { newPasswordProblem } from './mmo-sign-in';
 

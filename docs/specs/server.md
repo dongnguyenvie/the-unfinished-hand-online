@@ -5,6 +5,12 @@
 > `docs/decisions.md` ("Server spec (M5/M6)").
 > Status: design only. Every type, signature and wire layout below is the contract an implementation task follows.
 > If it is wrong, fix this file in the same PR and say so in the report.
+>
+> **The arena shooter is gone** (`docs/decisions.md`, "Arena shooter removed"). Modes 1 to 4 (`arena8`, `duel`,
+> `arena8-sync`, `open`), the relay and state-sync arena `Room`, bots and the fill wait, rollback netcode, the open
+> room, the arena load scenarios, `check-wasm-hash` and the arena benches below no longer exist. Every room is a zone
+> room (mmo.md §6); the process and thread model, shards, the directory, tickets, admission, drain, metrics and the
+> allocation rules (§7) still hold.
 
 Contents: §0 scope · §1 decisions · §2 sim API needed (flagged) · §3 process and thread model · §4 wire protocol ·
 §5 crate specs · §6 concurrency rules · §7 allocation rules · §8 perf budget · §9 implementation chunks ·

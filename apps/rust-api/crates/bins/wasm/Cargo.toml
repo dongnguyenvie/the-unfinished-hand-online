@@ -21,7 +21,7 @@ wasm-bindgen.workspace = true
 console_error_panic_hook.workspace = true
 
 [features]
-# The online sim (`NetSim`, server spec §5.10.5) and MMO zone exports (`mmo.md` §9.4).
+# The MMO zone exports (`mmo.md` §9.4): `zone` terrain, `net` the predicted `ZoneSim`.
 default = ["net", "zone"]
 net = ["dep:rb_sim_netcode"]
 zone = []
@@ -31,13 +31,8 @@ parity = ["net", "zone", "dep:rb_sim_content", "dep:rb_sim_rng"]
 
 [dev-dependencies]
 allocation-counter.workspace = true
-criterion.workspace = true
 rb_sim_rng = { path = "../../sim/rng" }
 
 [[example]]
 name = "parity_trace"
 required-features = ["parity"]
-
-[[bench]]
-name = "snapshot"
-harness = false

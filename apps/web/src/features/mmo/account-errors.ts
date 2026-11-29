@@ -1,7 +1,7 @@
 // The refusals of the sign-in, sign-up and account routes (docs/specs/mmo.md §3.1) as one localized line each. Any
 // other answer falls back to `apiError`.
 import { t, type MessageKey } from '../../shared/i18n';
-import { ApiError, apiError } from '../match/email-sign-in';
+import { ApiError, apiError } from './api-error';
 
 interface Problem {
   code?: string;

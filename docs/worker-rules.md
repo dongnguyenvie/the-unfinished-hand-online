@@ -8,7 +8,7 @@ dispatched worker needs.
 - Design specs for implementation live in `docs/specs/`. Implementation tasks follow them; if a spec is wrong, fix it in the same PR and say so in the report.
 - **Performance is the design goal**: budgets in §14 (client) and §16.6 (server). Zero allocation in hot loops (Rust and TS), no per-frame GC. Measuring happens in the final test tickets, not in implementation tasks.
 - 3D only: `renderer-three` reads the render contract. The 2D `renderer-pixi` was removed with `pnpm gen renderer --keep 3d` (MMO phase P0).
-- Demo game: top-down arena, 8 players @ 60 Hz, input relay + rollback netcode (§16.2), plus up to 50k decorative entities for render stress. ECS: hand-written SoA.
+- The game: the MMO-lite Brushwild (`docs/specs/mmo.md`), zone rooms with state sync at 20 Hz and client prediction of the own hero. The v4 demo arena shooter was removed (`docs/decisions.md`). ECS: hand-written SoA.
 - Node: `nvm use` (.nvmrc) and the pnpm version the repo pins. Containers: Podman locally (named volumes only).
 - Deliverable: commits on your branch (based on latest origin/main), pushed, and a PR to `main` (`gh pr create`, body lists evidence). Do not merge; the coordinator merges.
 - Report with worker_done: what was built, commands run and their results, known gaps. Keep it short.

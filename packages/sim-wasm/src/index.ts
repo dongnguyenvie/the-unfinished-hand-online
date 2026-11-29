@@ -9,7 +9,6 @@ import {
   ZONE_MAX_CHUNK_PROPS,
   ZONE_PROP_STRIDE,
   type DungeonThemeName,
-  type SimHandle,
   type SimWasmModule,
   type SimWasmRaw,
   type ZoneChunkGenerator,
@@ -53,7 +52,6 @@ export {
 } from './api';
 export type {
   DungeonThemeName,
-  NetSimHandle,
   SimHandle,
   SimWasmModule,
   ZoneChunkGenerator,
@@ -62,7 +60,6 @@ export type {
   ZoneSimHandle,
 } from './api';
 
-const U32 = 0x1_0000_0000;
 let loaded: Promise<SimWasmModule> | null = null;
 
 /** Allocates one reusable `ZoneChunkOut` for worker / renderer chunk streaming. */
@@ -146,12 +143,6 @@ async function load(): Promise<SimWasmModule> {
   await raw.default();
   const memory = raw.wasm_memory() as WebAssembly.Memory;
   return {
-    createSim(seed: number, tickHz: number, decoCount: number, botMask: number): SimHandle {
-      const lo = (seed % U32) >>> 0;
-      const hi = Math.floor(seed / U32) >>> 0;
-      return new raw.Sim(lo, hi, tickHz, decoCount, botMask);
-    },
-    createNetSim: (maxPredict: number) => new raw.NetSim(maxPredict),
     createZoneSim(contentHash: string): ZoneSimHandle {
       const hex = contentHash.padStart(16, '0');
       const hi = Number.parseInt(hex.slice(0, 8), 16) >>> 0;
@@ -161,8 +152,6 @@ async function load(): Promise<SimWasmModule> {
     createZoneChunks: (seed: number) => wrapZoneChunks(new raw.ZoneChunks(seed | 0), memory),
     createDungeonChunks: (seed: number, theme: DungeonThemeName) =>
       wrapZoneChunks(raw.ZoneChunks.new_dungeon(seed | 0, theme === 'cave' ? 1 : 0), memory),
-    netFingerprintLo: () => raw.NetSim.net_fingerprint_lo() >>> 0,
-    netFingerprintHi: () => raw.NetSim.net_fingerprint_hi() >>> 0,
     memory: () => memory,
     contractVersion: () => raw.contract_version(),
     fingerprintLo: () => raw.contract_fingerprint_lo() >>> 0,

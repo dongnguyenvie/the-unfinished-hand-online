@@ -14,7 +14,7 @@ use super::gear::GearSync;
 use crate::jitter::{InputBuffer, LeadWindow};
 use crate::outbox::OutboxError;
 use crate::player::SessionParts;
-use crate::relay_mode::Sent;
+use crate::room::Sent;
 use crate::room::{Fifo, PublishReport};
 use crate::zone::guard::Guard;
 

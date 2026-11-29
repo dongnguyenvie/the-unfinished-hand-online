@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Fails when a sim benchmark is slower than its committed limit (apps/rust-api/bench-gate.json),
-// and reports each spec budget as met or missed. Runs the criterion benches (native), the wasm
-// timings (scripts/bench-wasm.mjs) and sizes the built wasm, so run
-// `pnpm --filter rust-api build:wasm` first (`pnpm gates:game` does).
+// and reports each spec budget as met or missed. Runs the criterion benches (native) and sizes the
+// built wasm, so run `pnpm --filter rust-api build:wasm` first (`pnpm gates:game` does).
 //
 //   node scripts/bench-gate.mjs [--limits <file>]
 //
@@ -40,11 +39,8 @@ run(
     'bench',
     '--profile',
     'game-release',
-    ...['rb_sim_rng', 'rb_sim_world', 'rb_bin_wasm', 'rb_sim_netcode', 'rb_game_room'].flatMap((p) => ['-p', p]),
-    ...['rng', 'world', 'snapshot', 'netcode', 'room'].flatMap((b) => ['--bench', b]),
-    // The B3 crowd (`rb_sim_netcode::testkit`).
-    '--features',
-    'rb_sim_netcode/testkit',
+    ...['rb_sim_rng'].flatMap((p) => ['-p', p]),
+    ...['rng'].flatMap((b) => ['--bench', b]),
   ],
   rustDir,
   { CRITERION_HOME: criterion },
@@ -55,12 +51,6 @@ for (const name of readdirSync(criterion)) {
   const file = join(criterion, name, 'new/estimates.json');
   if (existsSync(file)) native[name] = JSON.parse(readFileSync(file, 'utf8')).median.point_estimate;
 }
-
-const wasmJson = join(work, 'wasm.json');
-run(process.execPath, [join(root, 'scripts/bench-wasm.mjs'), '--json', wasmJson], root);
-const wasm = Object.fromEntries(
-  Object.entries(JSON.parse(readFileSync(wasmJson, 'utf8'))).map(([name, r]) => [name, r.median_ns]),
-);
 
 const bytes = readFileSync(join(root, 'packages/sim-wasm/pkg/sim_bg.wasm'));
 const brotli = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } });
@@ -74,7 +64,6 @@ let failures = 0;
 console.log(`\nbench-gate: ${cpus()[0].model}; limits recorded on ${limits.reference_machine}`);
 for (const [group, measured, show] of [
   ['native', native, time],
-  ['wasm', wasm, time],
   ['size', size, kb],
 ]) {
   const wanted = limits[group] ?? {};

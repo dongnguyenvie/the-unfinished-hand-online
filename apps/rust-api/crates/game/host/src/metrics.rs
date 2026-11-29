@@ -13,7 +13,6 @@ type CounterOf = fn(&Counters) -> u64;
 
 pub(crate) struct ShardSnap {
     total: Counters,
-    step: Option<Histogram<u32>>,
     zone_step: Option<Histogram<u32>>,
     publish: Option<Histogram<u32>>,
     lateness: Option<Histogram<u32>>,
@@ -36,7 +35,6 @@ impl HostMetrics {
                 (0..shards)
                     .map(|_| ShardSnap {
                         total: Counters::default(),
-                        step: None,
                         zone_step: None,
                         publish: None,
                         lateness: None,
@@ -85,7 +83,6 @@ impl HostMetrics {
             t.rooms = c.rooms;
             t.zone_rooms = c.zone_rooms;
             t.players = c.players;
-            s.step = Some(m.step_us.clone());
             s.zone_step = Some(m.zone_step_us.clone());
             s.publish = Some(m.publish_us.clone());
             s.lateness = Some(m.lateness_us.clone());
@@ -122,7 +119,7 @@ impl HostMetrics {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut o = String::with_capacity(4096);
         let summaries: [(&str, HistOf); 3] = [
-            ("game_tick_step_us", |s| s.step.as_ref()),
+            ("game_tick_step_us", |s| s.zone_step.as_ref()),
             ("game_tick_publish_us", |s| s.publish.as_ref()),
             ("game_tick_lateness_us", |s| s.lateness.as_ref()),
         ];
@@ -140,12 +137,9 @@ impl HostMetrics {
                 let _ = writeln!(o, "{name}_count{{shard=\"{i}\"}} {}", h.len());
             }
         }
-        // Per-room cost by kind (mmo.md M1): a hot zone shows next to the matches.
+        // Per-room cost by kind (mmo.md M1).
         let _ = writeln!(o, "# TYPE game_room_step_us summary");
-        let kinds: [(&str, HistOf); 2] = [
-            ("match", |s| s.step.as_ref()),
-            ("zone", |s| s.zone_step.as_ref()),
-        ];
+        let kinds: [(&str, HistOf); 1] = [("zone", |s| s.zone_step.as_ref())];
         for (kind, get) in kinds {
             for (i, s) in shards.iter().enumerate() {
                 let Some(h) = get(s) else { continue };

@@ -57,14 +57,11 @@ export type ToWorker =
   | {
       t: 'init';
       tier: 'A' | 'B';
-      seed: number;
       tickHz: 20 | 30 | 60;
-      decoCount: number;
-      botMask: number;
-      net?: NetConfig;
+      net: NetConfig;
     }
   | { t: 'visibility'; hidden: boolean }
-  /** Online: a new socket and ticket for the same `NetSim` (session resume). */
+  /** A new socket and ticket for the same `ZoneSim` (session resume). */
   | { t: 'net-reconnect'; url: string; ticket: Uint8Array }
   | { t: 'zone-action'; action: ZoneAction }
   | { t: 'input'; words: Uint32Array; count: number; cam: Float32Array }

@@ -7,6 +7,11 @@ You are done when **`pnpm check:strip` exits 0** and `pnpm check` is green.
 [`scripts/strip-terms.mjs`](../scripts/strip-terms.mjs). It **fails in this repo by design**, so it is not
 part of `pnpm check`.
 
+> **This repository already went further.** The arena shooter demo (sections 4.3 and 4.4: bots, the open room, the
+> arena modes, the lobby, `features/match`, `features/arena-camera`) was removed when the MMO became the only game
+> (`docs/decisions.md`, "Arena shooter removed"). The rows that name those files describe what was there; the
+> `check:strip` term list was left as it is.
+
 ```bash
 pnpm check:strip                        # every group, the first 40 hits of each
 pnpm check:strip --all                  # every hit

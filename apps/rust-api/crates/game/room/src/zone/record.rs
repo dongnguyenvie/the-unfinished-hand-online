@@ -17,7 +17,6 @@ use rb_sim_world::zone::{
     ZoneTarget,
 };
 
-use crate::config::ModeSpec;
 use crate::outbox::Outbox;
 use crate::player::SessionParts;
 use crate::zone::config::{ARENA_PLAYERS, ZoneStateRecord};
@@ -500,9 +499,4 @@ impl<const N: usize> InlineStr<N> {
     pub fn as_str(&self) -> &str {
         core::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or("")
     }
-}
-
-/// Is `mode` a zone mode (`RoomKind::Zone`)?
-pub(crate) fn is_zone(mode: &ModeSpec) -> bool {
-    mode.kind == crate::config::RoomKind::Zone
 }

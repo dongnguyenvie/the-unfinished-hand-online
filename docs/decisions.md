@@ -22,6 +22,52 @@ are); member password sign-in is new code.
 - **Not in scope** (follow-ups): an admin users page, bans and moderation from it, Google and Apple sign-in in the
   MMO client, a device sessions page.
 
+## Arena shooter removed: the MMO is the only game, at `/play/`
+
+The boilerplate's demo, a top-down arena shooter, is gone, so only the MMO (The Unfinished Hand) remains.
+
+- **Modes 1 to 4 are removed from every mode table.** That is `arena8`, `duel` (`duel-dev`), `arena8-sync` and `open`.
+  The tables are matchmaking `MODES`, the game app's `MODES`, `rb_sim_netcode` and loadbot `SCENARIOS`. The lobby's
+  `MODES` and `MODE_HZ` went with the lobby; the tick rate per mode name is now `ZONE_MODE_HZ`
+  (`apps/web/src/features/mmo/zone-ticket.ts`).
+  - `online_world` and the arena `World` are gone. `online_zone` is the netcode table.
+  - Zone PvP `arena1` to `arena3` (ids 8 to 10) stays: it is a zone room, not the shooter.
+  - No layout changed, so `RENDER_CONTRACT_VERSION` and the wire versions are not bumped. `NET_PROTO_VERSION` still
+    numbers the shared control messages.
+- **Removed with it:**
+  - the arena sim, the relay and state-sync `Room`, rollback;
+  - the open room, its directory keys and bots;
+  - the fill wait (`MATCHMAKING_FILL_WAIT_MS`);
+  - `Sim`, `NetSim` and the snapshot and merge code in `rb_bin_wasm`;
+  - the arena benches, `check-wasm-hash` and `bench-wasm`;
+  - the arena loadbot scenarios;
+  - the host and room arena tests;
+  - `docs/specs/open-room.md`.
+  - **web:** the single-player boot and `?online` lobby (`features/match`), the arena HUD, camera and touch controls,
+    `app/config.ts`, the engine's keyboard, mouse and touch input, and the arena `NetPort`.
+  - **renderer-three:** its root export (the arena `ThreeRenderer`). `./pencil` and `./gear` remain.
+- **`MatchSpecDto.bots` is kept** as an always-zero field with `#[serde(default)]`, so a spec written by an older API
+  still reads during a rolling deploy.
+- **Routing.** The site owns `/` and the game page is `/play/`, which now always boots the MMO (the site task).
+  - `?mmo`, the MMO's old switch, is dropped from the address with `history.replaceState`. The site already forwards
+    `/?mmo` to `/play/?mmo`.
+  - **Play now** and the 404 page link to `/play/` without it.
+  - `?world` and `?bestiary` still boot from `/play/`.
+- **The web client no longer calls `POST /v1/auth/email-bypass`.**
+  - The MMO signs in with the e-mail code.
+  - `email-sign-in.ts` became `features/mmo/api-error.ts` and keeps only the error helpers and `normalizeEmail`.
+  - The API route and `AUTH_EMAIL_BYPASS` stay until they are removed before real users.
+- **The Playwright suites in `apps/web/e2e` are deleted** (`test:e2e`, `test:perf`, `test:online`), because every spec
+  drove the arena. `pnpm e2e` (the debug kit) is the client's end-to-end test. `@playwright/test` stays in `apps/web`
+  because `scripts/e2e` loads it from there.
+- **The wasm size baseline was stale.** It was 36 727 B brotli, from before the zone sim. It is now the measured
+  74 050 B, and `max` is 150 000 B ([performance.md](performance.md#wasm-size-after-the-arena-removal-2026-11-29)).
+- **Left as they are:**
+  - `pnpm gen renderer` and `scripts/strip-terms.mjs`, the fork tooling: the guide's term list still names the
+    removed demo (`docs/new-project.md` says so).
+  - The specs (`client.md`, `server.md`) keep their arena chapters as history, under a note saying what is gone.
+  - The arena-era measurements in `performance.md` are kept as records.
+
 ## The site: static pages at `/`, the game moved to `/play/`
 
 The game's public name is **The Unfinished Hand** (the repository keeps its name). The site is six pages (home,

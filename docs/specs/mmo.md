@@ -1,7 +1,8 @@
 # MMO-lite spec: accounts, characters, zones, combat, quests, progression, endgame, social, PK, saves
 
 > Design for implementation tasks. Builds on `docs/specs/server.md` (rooms, shards, tickets, state sync),
-> `docs/specs/client.md` (sim rules, allocation) and `docs/specs/open-room.md` (slot claims through the cache).
+> `docs/specs/client.md` (sim rules, allocation). The arena shooter these were first written for is gone
+> (`docs/decisions.md`, "Arena shooter removed"): every room is a zone room and the client lives at `/play`.
 > Game rules and content come from the reference game **Brushwild** (`github.com/kevintngo/procedural-rpg`, MIT,
 > `src/game/rules`, `src/game/systems`, `src/game/content`, `src/world`). Every file ported from it keeps its MIT
 > credit in `THIRD_PARTY_NOTICES.md` (§18.3).
@@ -34,14 +35,14 @@ before the first render-contract change (phase P0), so contract changes touch on
 |---|---|---|
 | Zone | 1024 × 1024 units = 4 × 4 reference site cells (`ROAD_L` 256) | a market town every ~5 cells in the reference; a zone holds 1–2 towns and their roads |
 | World at launch | 7 × 7 zones, zone coords `zx, zz ∈ −3..=3`, Hearthmere at (0, 0) | ≈ 7 km across; monster level `levelAt(dist)` reaches ≈ 37 at the rim; more rings later |
-| Zone tick | 20 Hz (`tick_hz` 20, new; the arena world keeps 30/60) | the 100p @ 20 Hz row of server.md §8 |
+| Zone tick | 20 Hz (`tick_hz` 20; the removed arena shooter ran 30/60) | the 100p @ 20 Hz row of server.md §8 |
 | Players per zone instance (channel) | soft cap 80 (placement), hard cap 120 (node rejects) | encoder budget ≤ 5 ms for 100 clients (B3); 20 % headroom |
 | Entities per zone instance | avatars 128, monsters 768, NPCs 64, drops 1024, missiles + areas 1024 | wire id is 12 bits (4096, server.md §4.6) |
 | Dungeon and rift instance | 1–5 players (one party); raid and boss lair 6–20 (raid group) | reference dungeons are solo; party size of common ARPGs |
 | World tiers | I–IV (§14.1); realms: eternal + the live season (M16) | each `(zone, realm, tier)` has its own channels |
-| Rooms per shard thread | 4 zone instances (`GAME_ZONES_PER_SHARD`), or 40 arena matches | 4 × (≤ 4 ms sim + ≤ 5 ms encode) < 50 ms tick; measured rooms take ≈ 1 ms a tick (performance.md, "Capacity: measured") |
+| Rooms per shard thread | 4 zone instances (`GAME_ZONES_PER_SHARD`) | 4 × (≤ 4 ms sim + ≤ 5 ms encode) < 50 ms tick; measured rooms take ≈ 1 ms a tick (performance.md, "Capacity: measured") |
 | Interest radius | 64 units (8 cells of 8 units), hysteresis 1 s | reference monsters spawn at 26–58 units, render view 108 |
-| Byte budget | 800 B per client per tick (128 kbit/s) | 600 B arena default, RPG entities carry more fields |
+| Byte budget | 800 B per client per tick (128 kbit/s) | the removed arena shooter used 600 B; RPG entities carry more fields |
 | Periodic save | every 30 s of play, plus on events (§16.1) | ≤ 30 s of progress lost on a node crash |
 
 ---
@@ -52,7 +53,7 @@ Each is also in `docs/decisions.md` ("MMO-lite spec").
 
 | # | Decision | Why |
 |---|---|---|
-| M1 | A zone instance is a **new room kind, `ZoneRoom`**, beside `Room` in `rb_game_room`; the shard holds `enum RoomSlot { Match(Box<Room>), Zone(Box<ZoneRoom>) }`. Arena modes are unchanged. | The arena `World` is fixed at 8 players (server.md F3) and relay-first. A second world type behind one shard loop keeps every existing mode and test as is. |
+| M1 | A zone instance is a **new room kind, `ZoneRoom`**, beside `Room` in `rb_game_room`; the shard holds `enum RoomSlot { Match(Box<Room>), Zone(Box<ZoneRoom>) }`. Arena modes are unchanged (the arena shooter and `RoomSlot::Match` were removed later; `docs/decisions.md`). | The arena `World` is fixed at 8 players (server.md F3) and relay-first. A second world type behind one shard loop keeps every existing mode and test as is. |
 | M2 | The zone world is **`rb_sim_world::zone::ZoneWorld`**, a second hand-written SoA world in the same crate, with the rules in `rb_sim_world::rpg`. It keeps the sim rules (no clock, no threads, no `HashMap`, `rb_sim_math`, PCG streams). | The task puts the rules in `crates/sim/world`. Determinism makes server tests replayable and lets the client predict its own avatar with the same code (§9.3). |
 | M3 | **State sync + interest** only, for every zone room. No relay, no rollback. The client predicts its own movement and evade, and interpolates everything else. | Relay needs ≤ 8 players and every input on every peer; an MMO zone has 100. |
 | M4 | **Content is data** in `content/` (JSON, one file or folder per table), compiled by `rb_bin_content_gen` into `content/gen/content.bin` (postcard) plus a generated id table for TS; Rust reads ids from the decoded `ContentDb` (no generated Rust). Sim code reads a `&'static ContentDb`. Skill and monster *behaviours* stay code (a closed enum of behaviours, each with data parameters). | Quests, dialogue, items and monsters are authored without code changes. Closures in the reference (`fire: () => void`) cannot be data; the behaviour enum keeps them typed. |
@@ -581,8 +582,8 @@ One game mode per room kind (CLAUDE.md "Tables that must stay in step"; every ro
 | 11 | `rift` | `StateSync` | 20 | 5 | §14.3 |
 | 8 | `arena1`, 9 `arena2`, 10 `arena3` | `StateSync` | 20 | 2/4/6 | via `rb_mod_matchmaking` (§15.8) |
 
-`ModeSpec` gains `kind: RoomKind { Match, Zone }`. `online_world` in `rb_sim_netcode` gains a zone branch that
-returns a `ZoneConfig` instead of a `WorldConfig` (two functions: `online_world`, `online_zone`). Zone modes are not
+`ModeSpec` gains `kind: RoomKind { Match, Zone }`. `online_zone` in `rb_sim_netcode` returns a mode's `ZoneConfig`
+(`online_world`, the arena shooter's `WorldConfig` table, was removed). Zone modes are not
 matchmaking modes (`rb_mod_zones` places them); arena modes are.
 
 ### 6.2 `ZoneRoom` (`crates/game/room/src/zone/`)
@@ -643,7 +644,7 @@ players, capacity, soft_cap, accepting, step_p99_us, updated_unix_ms }` (TTL 6 s
    soft_cap` admits. The node enforces the hard cap (`Reject{Full}` → the client calls `/enter` again, and the API
    skips that instance for 10 s).
 4. No instance fits: create one on the server with the lowest `rooms × step_p99` among non-draining servers of the
-   region (one creator at a time with `incr game:zone:new:<zone_key>`, the open-room lock pattern).
+   region (one creator at a time with `incr game:zone:new:<zone_key>`, a create lock).
 
 ---
 
@@ -827,8 +828,9 @@ transaction. The highest saved uid would not do: a running room holds a block th
 
 ## 9. Zone netcode (`rb_sim_netcode::zone`)
 
-Zone modes speak `ZONE_PROTO_VERSION`, arena modes `NET_PROTO_VERSION`; `Hello.proto` picks. The two are numbered
-apart: every zone version has the high bit `ZONE_PROTO_BIT` (0x8000) and no match version may (a compile-time
+Zone modes speak `ZONE_PROTO_VERSION` in `Hello.proto`; `NET_PROTO_VERSION` numbers the shared control layout (server.md
+§4) and the directory's `proto`. The two are numbered
+apart: every zone version has the high bit `ZONE_PROTO_BIT` (0x8000) and no `NET_PROTO_VERSION` may (a compile-time
 assert), so a bump of either cannot reach the other. The fingerprint adds `CONTENT_HASH` and `ZONE_RULES_VERSION`.
 
 ### 9.1 New message tags
@@ -1006,16 +1008,16 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
 - `ZoneSim` (wasm) exports `zone_*`: hello, messages, advance, outbox, stats, events (8 words each: kind | flags << 8,
   actor | other << 16, x, z as f32, a, b, value, tick), owner words (16 vitals, then skill and ready for the 6 bar
   slots), `zone_info(id)` (8 words and 6 name words), and one call per action. It also implements the `Sim` surface
-  `SimRunner` uses, so the worker draws a zone like an arena. `FIRE` held means stand still.
-- `NetClient` talks to a `NetPort` (`arenaPort` or `zonePort`). `NetConfig.zone` picks `ZoneSim`, built with
-  `content.CONTENT_HASH`, and `NetInfo.zone` carries the zone stats.
+  `SimRunner` uses, so the worker draws a zone through the same tiers. `FIRE` held means stand still.
+- `NetClient` talks to the `zonePort` (the arena shooter's `arenaPort` and `NetSim` are gone). `SimRunner` always
+  builds a `ZoneSim`, with `content.CONTENT_HASH`, and `NetInfo.zone` carries the zone stats.
 
 ---
 
 ## 10. Interest management
 
 - Grid: `rb_sim_netcode::interest::Grid` over the zone (1024², 8-unit cells, 128 × 128). Rebuilt once per tick from the
-  quantized frame (as the arena does, `max_items` 4 096).
+  quantized frame (`max_items` 4 096).
 - Candidates per client: grid query, radius 8 cells around its avatar; plus, regardless of distance: its own
   entity, its party members (sent at most every 10th tick when far, for the party frames and map), its current target,
   monsters with it in their threat table, its own drops.
@@ -2116,7 +2118,7 @@ hard-coded. Every new key needs its English line, and its Vietnamese line is exp
 - The compiler writes one bundle per language, each with exactly English's keys, so a `TextId` means the same key in
   all of them. The client loads only its language's bundle, as a lazy chunk.
 - The client's language is `?lang=en|vi`, else the choice saved in `localStorage` (`game.lang`), else the first browser language we ship (`navigator.languages`), else English; the
-  It sets `<html lang>`. The pickers are on the title screen and in the online lobby.
+  It sets `<html lang>`. The pickers are on the title screens (`/play` and `?world`).
   A change reloads the page, so the UI resolves its strings once and a frame never looks one up with parameters.
 - Servers send keys, ids and codes, not prose. The API's problem `detail` is the one English text the client shows as
   it arrives.
