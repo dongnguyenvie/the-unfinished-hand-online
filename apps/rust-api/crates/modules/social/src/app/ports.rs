@@ -8,7 +8,8 @@ use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
 pub use rb_mod_admin_port::StaffAction;
 use rb_mod_social_port::{
-    ChatLogEntry, GuildChanged, GuildInviteNotice, KickNotice, PartyChanged, PartyInviteNotice,
+    ChatHistoryLine, ChatLogEntry, GuildChanged, GuildInviteNotice, KickNotice, PartyChanged,
+    PartyInviteNotice,
 };
 use uuid::Uuid;
 
@@ -83,6 +84,14 @@ pub trait SessionRevoker: Send + Sync {
 pub trait MuteCache: Send + Sync {
     async fn set_mute(&self, user_id: &str, ttl: Duration) -> Result<(), AppError>;
     async fn clear_mute(&self, user_id: &str) -> Result<(), AppError>;
+}
+
+/// The kept public chat lines (`mmo:chat:hist:<scope>`, §11.1), written by the game nodes.
+#[async_trait]
+pub trait ChatHistoryReader: Send + Sync {
+    /// The lines of every scope, each scope oldest first; a scope with none is empty. A line
+    /// that does not parse is skipped.
+    async fn read(&self, scopes: &[String]) -> Result<Vec<Vec<ChatHistoryLine>>, AppError>;
 }
 
 /// Realtime social bus (`rb_infra_pubsub`).
@@ -432,6 +441,13 @@ pub trait SocialStore: Send + Sync {
         user_id: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<SanctionRow>, DbError>;
+    /// Which of `users` have a mute or ban in force at `now`.
+    async fn sanctioned_users(
+        &self,
+        conn: Conn<'_>,
+        users: &[Uuid],
+        now: DateTime<Utc>,
+    ) -> Result<Vec<Uuid>, DbError>;
     async fn delete_sanction(
         &self,
         tx: &mut Tx<'_>,

@@ -59,8 +59,9 @@ impl UseCases {
             self.directory.skip(skip, &cid).await?;
         }
 
-        // Step 2: one online character per account (M8).
-        self.replace_other(user_id, &cid).await?;
+        // Step 2: one online character per account (M8). The same character already online
+        // is a reconnect or a second tab, not a login (§11.1).
+        let was_online = self.replace_other(user_id, &cid).await?;
 
         // Steps 1, 3, 4: lock, apply the handoff, bump the epoch, in one transaction.
         let handoff = self.directory.handoff(&cid).await?;
@@ -80,6 +81,7 @@ impl UseCases {
             ch.state.zone_key.clone_from(&zone_key);
             ch.entry = entry;
         }
+        ch.announce_login = self.login_announce && !was_online;
         self.ticket_into(user, &ch, &zone_key, None, &[], region)
             .await
     }
@@ -165,20 +167,22 @@ impl UseCases {
     /// or a second tab): its node saves it, writes the handoff and only then clears presence
     /// (P14), so the lease below applies that handoff and no save of the old lease is left in
     /// flight (a trade pair of the old lease waits instead of being aborted, P20). Waits up to
-    /// [`KICK_WAIT_MS`]; a node that never answers is fenced by the epoch (M7).
-    pub(crate) async fn replace_other(&self, user_id: &str, _cid: &str) -> Result<(), AppError> {
+    /// [`KICK_WAIT_MS`]; a node that never answers is fenced by the epoch (M7). Answers whether
+    /// `cid` itself was the one online.
+    pub(crate) async fn replace_other(&self, user_id: &str, cid: &str) -> Result<bool, AppError> {
         let Some(other) = self.directory.online_character(user_id).await? else {
-            return Ok(());
+            return Ok(false);
         };
+        let same = other == cid;
         self.directory.kick(&other).await?;
         let polls = KICK_WAIT_MS / KICK_POLL.as_millis() as u64;
         for _ in 0..polls {
             tokio::time::sleep(KICK_POLL).await;
             if self.directory.online_character(user_id).await?.as_deref() != Some(&other) {
-                return Ok(());
+                return Ok(same);
             }
         }
         tracing::warn!(character = %other, "replaced character still online after the kick wait");
-        Ok(())
+        Ok(same)
     }
 }

@@ -789,7 +789,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     quests.talkAt(slot, slotDefs[slot] ?? -1, distance);
   };
   opts.pets.bind(sendAction);
-  social.bind({ send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId }, serverTickHz);
+  social.bind(
+    { send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId },
+    serverTickHz,
+    ticket.zone.key,
+  );
   // A say line puts a bubble over its speaker, found by name among the avatars in view (one scan per line).
   social.onSay = (name, text) => {
     for (let s = 0; s < N; s++) {

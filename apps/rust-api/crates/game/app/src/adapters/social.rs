@@ -1,17 +1,18 @@
 //! Social bus ports (mmo.md §11, M11, P14) over `rb_infra_pubsub`, the shared cache and queue:
 //! topics and payloads as `rb_mod_social` (P13) and `rb_mod_zones` publish them, the
-//! `mmo:mute:<user_id>` key and the `chat.log` job.
+//! `mmo:mute:<user_id>` key, the `chat.log` job and the chat history lists.
 
 use std::sync::Arc;
 
 use rb_game_host::{
-    BusChat, ChatLog, ChatLogLine, Mutes, PortError, SocialBus, SocialEvent, SocialSubscription,
-    SocialTopic,
+    BusChat, ChatHistory, ChatLog, ChatLogLine, Mutes, PortError, SocialBus, SocialEvent,
+    SocialSubscription, SocialTopic,
 };
 use rb_game_ticket::mmo::{
-    CHAT_LOG_JOB, ChatBusDto, GmTeleportDto, KICK_REPLACED, KICK_SEASON_ENDED, MailNoticeDto,
-    TerritoryDto, WORLD_CHANNEL, faction_channel, gm_channel, guild_channel, kick_channel,
-    mail_channel, mute_key, party_channel, whisper_channel, zone_chat_channel,
+    CHAT_HISTORY_KEEP, CHAT_HISTORY_TTL_S, CHAT_LOG_JOB, ChatBusDto, ChatHistoryDto, GmTeleportDto,
+    KICK_REPLACED, KICK_SEASON_ENDED, MailNoticeDto, TerritoryDto, WORLD_CHANNEL, faction_channel,
+    gm_channel, guild_channel, kick_channel, mail_channel, mute_key, party_channel,
+    whisper_channel, zone_chat_channel,
 };
 use rb_infra_cache::Cache;
 use rb_infra_pubsub::{PubSub, Subscription};
@@ -211,15 +212,63 @@ pub fn decode(topic: &SocialTopic, payload: &[u8]) -> SocialEvent {
 }
 
 pub fn encode(c: &BusChat) -> Vec<u8> {
-    let dto = ChatBusDto {
+    serde_json::to_vec(&bus_dto(c)).unwrap_or_default()
+}
+
+fn bus_dto(c: &BusChat) -> ChatBusDto {
+    ChatBusDto {
         channel: channel_name(c.channel).to_owned(),
         from_character: c.from_character.clone(),
         from: c.from.clone(),
         guild_tag: c.guild_tag.clone(),
         text: c.text.clone(),
         to: c.to.clone(),
-    };
-    serde_json::to_vec(&dto).unwrap_or_default()
+    }
+}
+
+/// The history scope of a topic (`rb_game_ticket::mmo::chat_history_key`); `None` for the
+/// topics whose lines are not kept.
+pub fn history_scope(t: &SocialTopic) -> Option<String> {
+    match t {
+        SocialTopic::World => Some("world".to_owned()),
+        SocialTopic::ZoneChat(key) => Some(format!("zone:{key}")),
+        SocialTopic::Party(id) => Some(format!("party:{id}")),
+        SocialTopic::Guild(id) => Some(format!("guild:{id}")),
+        _ => None,
+    }
+}
+
+/// The chat history (issue 114): one capped list per scope in the shared cache.
+pub struct CacheChatHistory(pub Arc<dyn Cache>);
+
+#[async_trait::async_trait]
+impl ChatHistory for CacheChatHistory {
+    async fn keep(
+        &self,
+        topic: &SocialTopic,
+        line: &BusChat,
+        from_user: &str,
+        unix_ms: u64,
+    ) -> Result<(), PortError> {
+        let Some(scope) = history_scope(topic) else {
+            return Ok(());
+        };
+        let dto = ChatHistoryDto {
+            line: bus_dto(line),
+            from_user: from_user.to_owned(),
+            unix_ms,
+        };
+        let json = serde_json::to_vec(&dto).map_err(|e| PortError::BadData(e.to_string()))?;
+        self.0
+            .push_capped(
+                &rb_game_ticket::mmo::chat_history_key(&scope),
+                &json,
+                CHAT_HISTORY_KEEP,
+                std::time::Duration::from_secs(CHAT_HISTORY_TTL_S),
+            )
+            .await
+            .map_err(down)
+    }
 }
 
 /// [`SocialBus`] over any [`PubSub`] driver (Redis in production, memory in tests).
@@ -432,6 +481,44 @@ mod tests {
         );
         assert_eq!(topic_name(&SocialTopic::World), "mmo:world");
         assert_eq!(topic_name(&SocialTopic::Mail("c".into())), "mmo:mail:c");
+    }
+
+    #[tokio::test]
+    async fn history_keeps_the_newest_public_lines() {
+        let cache: Arc<dyn Cache> = Arc::new(rb_infra_cache::memory::MemoryCache::new(100));
+        let h = CacheChatHistory(cache.clone());
+        let line = |text: &str| BusChat {
+            channel: ChatChannel::Zone,
+            from_character: "c".into(),
+            from: "Wren".into(),
+            guild_tag: String::new(),
+            text: text.into(),
+            to: None,
+        };
+        let zone = SocialTopic::ZoneChat("ow:0:0".into());
+        for n in 0..(CHAT_HISTORY_KEEP + 3) {
+            h.keep(&zone, &line(&n.to_string()), "u", n as u64)
+                .await
+                .unwrap();
+        }
+        h.keep(&SocialTopic::Whisper("x".into()), &line("psst"), "u", 1)
+            .await
+            .unwrap();
+        let lists = cache
+            .list_many(&["mmo:chat:hist:zone:ow:0:0", "mmo:chat:hist:whisper:x"])
+            .await
+            .unwrap();
+        assert_eq!(lists[0].len(), CHAT_HISTORY_KEEP);
+        assert!(lists[1].is_empty(), "whispers are never kept");
+        let first: ChatHistoryDto = serde_json::from_slice(&lists[0][0]).unwrap();
+        assert_eq!(first.line.text, "3");
+        assert_eq!(first.line.channel, "zone");
+        assert_eq!(first.unix_ms, 3);
+        assert_eq!(
+            serde_json::to_value(&first).unwrap(),
+            serde_json::json!({"channel": "zone", "fromCharacter": "c", "from": "Wren",
+                "guildTag": "", "text": "3", "fromUser": "u", "unixMs": 3})
+        );
     }
 
     #[test]

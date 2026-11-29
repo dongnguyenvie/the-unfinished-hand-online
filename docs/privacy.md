@@ -51,6 +51,7 @@ analytics or any other non-essential storage needs a real consent choice first.
 | rate limits and one-time codes (Redis)            | keyed by address or IP; codes last 10 minutes                      |
 | game data                                         | characters, items, friends, guilds, market, mail, reports          |
 | chat (`chat_log`)                                 | kept 14 days, for abuse reports                                    |
+| chat history (Redis `mmo:chat:hist:*`)            | last 50 zone, party, guild and login lines; 7 days idle; no whisper |
 | admin audit (`admin_audit_events`)                | admin actions; IP and user agent hashed                            |
 
 The e-mail provider receives the address and the code it delivers. The static host and the server host see requests.

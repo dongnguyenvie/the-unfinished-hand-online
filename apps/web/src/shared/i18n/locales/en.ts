@@ -462,6 +462,7 @@ export const en = {
   'social.chat.to': 'To {name}',
   'social.chat.whisperHint': 'Type /w Name message to whisper.',
   'social.chat.offline': 'That player is offline.',
+  'social.chat.online': '{name} (level {level}) has come online',
   'social.chat.noParty': 'You are not in a party.',
   'social.chat.noGuild': 'You are not in a guild.',
   'social.chat.tooLong': 'That line is too long.',

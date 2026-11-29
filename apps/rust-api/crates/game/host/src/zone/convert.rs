@@ -1311,6 +1311,7 @@ mod tests {
             mail: Vec::new(),
             market_open: 0,
             entry: None,
+            announce_login: false,
         };
         let saved_at = 1_000_000;
         let mut rec = record_of(&dto, db, saved_at, None).unwrap();
@@ -1578,6 +1579,7 @@ mod item_tests {
             mail: Vec::new(),
             market_open: 0,
             entry: None,
+            announce_login: false,
         }
     }
 

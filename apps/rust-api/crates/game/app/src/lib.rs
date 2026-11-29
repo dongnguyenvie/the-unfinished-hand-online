@@ -17,8 +17,8 @@ use rb_game_ticket::TicketVerifier;
 pub use config::{DirectoryKind, GameConfig, LOADBOT_KIDS, parse_ticket_keys};
 
 use crate::adapters::{
-    CacheCharacters, CacheDirectory, CacheHandoff, CacheMutes, CachePresence, CacheUidBlocks,
-    DevDirectory, PubSubSocial, QueueChatLog, QueueSaves, TicketJoinVerifier,
+    CacheCharacters, CacheChatHistory, CacheDirectory, CacheHandoff, CacheMutes, CachePresence,
+    CacheUidBlocks, DevDirectory, PubSubSocial, QueueChatLog, QueueSaves, TicketJoinVerifier,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -70,6 +70,7 @@ async fn zones(
         bus: Arc::new(PubSubSocial(Arc::new(pubsub))),
         mutes: Arc::new(CacheMutes(cache.clone())),
         log: Arc::new(QueueChatLog(queue.clone())),
+        history: Arc::new(CacheChatHistory(cache.clone())),
     };
     Ok(ZoneProviders {
         characters: Arc::new(CacheCharacters(cache.clone())),

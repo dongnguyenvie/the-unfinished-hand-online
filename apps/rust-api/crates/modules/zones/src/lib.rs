@@ -78,7 +78,8 @@ impl ZonesModule {
             deps.db.clone(),
             deps.clock.clone(),
             deps.guards.clone(),
-        );
+        )
+        .with_login_announce(mm.login_announce);
         Self {
             cases: Arc::new(cases),
         }

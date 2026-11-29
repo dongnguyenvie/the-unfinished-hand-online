@@ -56,6 +56,18 @@ export interface HouseStanding {
   members: number;
 }
 
+/** One kept public chat line (`GET /mmo/characters/{id}/chat-history`, mmo.md §11.1). */
+export interface ChatHistoryLine {
+  /** The bus channel name: `zone`, `party`, `raid`, `guild` or `world`. */
+  channel: string;
+  fromCharacter: string;
+  from: string;
+  guildTag: string;
+  text: string;
+  /** When it was said, Unix milliseconds. */
+  unixMs: number;
+}
+
 export interface CharacterRef {
   characterId: string;
   name: string;
@@ -76,6 +88,13 @@ export class SocialApi {
 
   overview(characterId: string): Promise<SocialOverview> {
     return this.get(`/mmo/characters/${seg(characterId)}/social`);
+  }
+
+  /** The kept lines of World, `zoneKey`'s zone chat, the party and the guild, oldest first. */
+  async chatHistory(characterId: string, zoneKey: string): Promise<ChatHistoryLine[]> {
+    const q = zoneKey ? `?zoneKey=${encodeURIComponent(zoneKey)}` : '';
+    const body = await this.get<{ lines: ChatHistoryLine[] }>(`/mmo/characters/${seg(characterId)}/chat-history${q}`);
+    return body.lines;
   }
 
   lookup(name: string): Promise<CharacterRef> {

@@ -212,6 +212,37 @@ pub async fn incr_fixed_window(c: &dyn Cache) {
     assert_eq!(got, (1..=20).collect::<Vec<i64>>());
 }
 
+/// push_capped keeps the newest values in order, restarts the list's life and replaces a plain
+/// value; list_many reads several lists, a missing one empty.
+pub async fn capped_lists(c: &dyn Cache) {
+    assert_eq!(
+        c.list_many(&["cap:none"]).await.unwrap(),
+        vec![Vec::<Vec<u8>>::new()]
+    );
+    for n in 0..5u8 {
+        c.push_capped("cap:a", &[n], 3, NO_TTL).await.unwrap();
+    }
+    c.push_capped("cap:b", b"x", 3, NO_TTL).await.unwrap();
+    assert_eq!(
+        c.list_many(&["cap:a", "cap:none", "cap:b"]).await.unwrap(),
+        vec![vec![vec![2], vec![3], vec![4]], vec![], vec![b"x".to_vec()]]
+    );
+    c.push_capped("cap:t", b"1", 3, Duration::from_millis(300))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(
+        c.list_many(&["cap:t"]).await.unwrap(),
+        vec![Vec::<Vec<u8>>::new()]
+    );
+    c.set("cap:plain", b"v", NO_TTL).await.unwrap();
+    c.push_capped("cap:plain", b"1", 3, NO_TTL).await.unwrap();
+    assert_eq!(
+        c.list_many(&["cap:plain"]).await.unwrap(),
+        vec![vec![b"1".to_vec()]]
+    );
+}
+
 /// Polls futures together on the current task (no extra dependency).
 async fn join_all<T, F>(futs: Vec<F>) -> Vec<T>
 where
@@ -307,5 +338,6 @@ mod tests {
     suite!(supply_hands_each_value_out_once);
     suite!(id_supply_hands_each_value_out_once);
     suite!(incr_fixed_window);
+    suite!(capped_lists);
     suite!(closed_fails);
 }

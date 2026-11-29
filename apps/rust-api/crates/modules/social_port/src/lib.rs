@@ -46,6 +46,52 @@ pub fn mute_cache_key(user_id: &str) -> String {
     format!("mmo:mute:{user_id}")
 }
 
+/// The newest public chat lines a scope keeps (§11.1); the game node writes them
+/// (`rb_game_ticket::mmo::CHAT_HISTORY_KEEP`, the same number and keys).
+pub const CHAT_HISTORY_KEEP: usize = 50;
+
+/// Cache list of kept chat lines (`mmo:chat:hist:<scope>`), oldest first, each a
+/// [`ChatHistoryLine`] in JSON.
+pub fn chat_history_key(scope: &str) -> String {
+    format!("mmo:chat:hist:{scope}")
+}
+
+/// The kept World lines (login lines).
+pub const WORLD_HISTORY_SCOPE: &str = "world";
+
+/// The kept zone-wide lines of `zone_key` (the client's World tab).
+pub fn zone_history_scope(zone_key: &str) -> String {
+    format!("zone:{zone_key}")
+}
+
+/// The kept lines of a party.
+pub fn party_history_scope(party_id: &str) -> String {
+    format!("party:{party_id}")
+}
+
+/// The kept lines of a guild.
+pub fn guild_history_scope(guild_id: &str) -> String {
+    format!("guild:{guild_id}")
+}
+
+/// One kept chat line as the node wrote it (`rb_game_ticket::mmo::ChatHistoryDto`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHistoryLine {
+    pub channel: String,
+    #[serde(default)]
+    pub from_character: String,
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub guild_tag: String,
+    pub text: String,
+    /// The sender's account, for the moderation filter; never sent to clients.
+    #[serde(default)]
+    pub from_user: String,
+    pub unix_ms: u64,
+}
+
 /// One member in [`PartyChanged`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

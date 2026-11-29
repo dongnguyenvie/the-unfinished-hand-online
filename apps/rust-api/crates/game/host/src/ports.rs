@@ -297,11 +297,27 @@ pub trait ChatLog: Send + Sync {
     async fn append(&self, lines: &[ChatLogLine]) -> Result<(), PortError>;
 }
 
+/// The public chat lines kept per scope (§11.1, issue 114): the newest
+/// [`CHAT_HISTORY_KEEP`](rb_game_ticket::mmo::CHAT_HISTORY_KEEP) of each, in the shared cache. A
+/// joining client reads them from the API.
+#[async_trait::async_trait]
+pub trait ChatHistory: Send + Sync {
+    /// Keeps `line` of `topic` (world, zone, party or guild; the others are not kept).
+    async fn keep(
+        &self,
+        topic: &SocialTopic,
+        line: &BusChat,
+        from_user: &str,
+        unix_ms: u64,
+    ) -> Result<(), PortError>;
+}
+
 #[derive(Clone)]
 pub struct SocialProviders {
     pub bus: Arc<dyn SocialBus>,
     pub mutes: Arc<dyn Mutes>,
     pub log: Arc<dyn ChatLog>,
+    pub history: Arc<dyn ChatHistory>,
 }
 
 #[derive(Clone)]

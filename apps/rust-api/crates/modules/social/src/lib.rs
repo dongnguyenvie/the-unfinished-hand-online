@@ -51,6 +51,7 @@ pub fn use_cases(deps: &Deps, consumers: Consumers) -> UseCases {
         deps.guards.clone(),
     )
     .with_audit(consumers.audit)
+    .with_history(Arc::new(infra::CacheChatHistory(deps.cache.clone())))
 }
 
 /// Lightweight read-only provider for `rb_mod_characters` (zone lease `party_id` and `guild_id`).

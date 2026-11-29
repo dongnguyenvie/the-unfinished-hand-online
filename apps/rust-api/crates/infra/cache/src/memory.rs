@@ -12,6 +12,8 @@ use crate::{Cache, CacheError, Result};
 #[derive(Clone)]
 struct Entry {
     value: Arc<Vec<u8>>,
+    /// The values of a capped list ([`Cache::push_capped`]), oldest first; `None` for a plain value.
+    list: Option<Arc<Vec<Vec<u8>>>>,
     expires_at: Option<Instant>,
 }
 
@@ -107,6 +109,7 @@ impl Cache for MemoryCache {
         self.check()?;
         let entry = Entry {
             value: Arc::new(value.to_vec()),
+            list: None,
             expires_at: Self::expiry(ttl),
         };
         self.inner.insert(key.to_owned(), entry).await;
@@ -131,6 +134,7 @@ impl Cache for MemoryCache {
                 std::future::ready(match cur.map(|e| e.into_value()).filter(|e| e.live(now)) {
                     Some(e) => moka::ops::compute::Op::Put(Entry {
                         value: e.value,
+                        list: e.list,
                         expires_at: Self::expiry(ttl),
                     }),
                     None => moka::ops::compute::Op::Nop,
@@ -177,7 +181,11 @@ impl Cache for MemoryCache {
                     None => (1, Self::expiry(ttl)),
                 };
                 let value = Arc::new(n.to_string().into_bytes());
-                std::future::ready(moka::ops::compute::Op::Put(Entry { value, expires_at }))
+                std::future::ready(moka::ops::compute::Op::Put(Entry {
+                    value,
+                    list: None,
+                    expires_at,
+                }))
             })
             .await;
         if fail.lock().map(|f| *f).unwrap_or(false) {
@@ -192,6 +200,51 @@ impl Cache for MemoryCache {
             .ok()
             .and_then(|s| s.parse().ok())
             .ok_or(CacheError::NotInteger)
+    }
+
+    async fn push_capped(&self, key: &str, value: &[u8], keep: usize, ttl: Duration) -> Result<()> {
+        self.check()?;
+        let keep = keep.max(1);
+        self.inner
+            .entry(key.to_owned())
+            .and_compute_with(|cur| {
+                let now = Instant::now();
+                let mut list: Vec<Vec<u8>> = cur
+                    .map(|e| e.into_value())
+                    .filter(|e| e.live(now))
+                    .and_then(|e| e.list)
+                    .map(|l| l.as_ref().clone())
+                    .unwrap_or_default();
+                list.push(value.to_vec());
+                if list.len() > keep {
+                    list.drain(..list.len() - keep);
+                }
+                std::future::ready(moka::ops::compute::Op::Put(Entry {
+                    value: Arc::new(Vec::new()),
+                    list: Some(Arc::new(list)),
+                    expires_at: Self::expiry(ttl),
+                }))
+            })
+            .await;
+        Ok(())
+    }
+
+    async fn list_many(&self, keys: &[&str]) -> Result<Vec<Vec<Vec<u8>>>> {
+        self.check()?;
+        let now = Instant::now();
+        let mut out = Vec::with_capacity(keys.len());
+        for k in keys {
+            out.push(
+                self.inner
+                    .get(*k)
+                    .await
+                    .filter(|e| e.live(now))
+                    .and_then(|e| e.list)
+                    .map(|l| l.as_ref().clone())
+                    .unwrap_or_default(),
+            );
+        }
+        Ok(out)
     }
 
     async fn close(&self) -> Result<()> {

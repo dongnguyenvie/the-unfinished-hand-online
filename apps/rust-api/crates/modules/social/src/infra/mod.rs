@@ -5,5 +5,5 @@ mod cache;
 mod store;
 
 pub use bus::PubSubBus;
-pub use cache::CacheMute;
+pub use cache::{CacheChatHistory, CacheMute};
 pub use store::PgStore;

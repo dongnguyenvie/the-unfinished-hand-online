@@ -430,6 +430,9 @@ pub struct Matchmaking {
     pub ticket_kid: u8,
     /// The netcode protocol a picked server must speak.
     pub game_proto: u16,
+    /// `MMO_LOGIN_ANNOUNCE` (mmo.md §11.1): `/mmo/enter` marks a fresh login so the node says
+    /// "<name> (level N) has come online" in World. On by default.
+    pub login_announce: bool,
 }
 
 impl Matchmaking {
@@ -439,6 +442,7 @@ impl Matchmaking {
             ticket_key: r.secret("MATCHMAKING_TICKET_KEY"),
             ticket_kid: r.parse("MATCHMAKING_TICKET_KID", "1"),
             game_proto: r.parse("MATCHMAKING_GAME_PROTO", "1"),
+            login_announce: r.bool("MMO_LOGIN_ANNOUNCE", true),
         }
     }
 }

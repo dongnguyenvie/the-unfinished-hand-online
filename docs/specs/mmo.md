@@ -1129,6 +1129,22 @@ each the hero sees the other hero, the monsters and every NPC it saw before.
 - Delivery to sessions bypasses the shard: the host keeps a clone of each session's social sender
   (`mpsc::channel::<Bytes>(32)`, a second queue the writer task selects on). A full queue drops chat (counted).
 - Client-side profanity masking is a setting; moderation works on reports (`POST /v1/mmo/reports`).
+- **History (as built, issue 114).** The node keeps every accepted Zone, Party/Raid and Guild line, and each login line,
+  in a capped Redis list `mmo:chat:hist:<scope>` (`world`, `zone:<zone_key>`, `party:<id>`, `guild:<id>`): the newest
+  50 per scope, oldest first, each a `ChatHistoryDto` (the bus line, the sender's account, the time in Unix ms). A
+  scope nobody spoke in for 7 days expires. The write is one Lua script (`RPUSH`, `LTRIM`, `PEXPIRE`) run on the side
+  runtime after the publish, never in the room loop. Say, Yell and Faction lines are not kept, and Whisper lines never
+  are. The lists outlive a node restart and are shared by every node; a Redis restart without persistence loses them.
+  The client reads them once when its zone session binds, and again only when the zone key changes, with
+  `GET /v1/mmo/characters/{id}/chat-history?zoneKey=…` (owner only; World, the zone, the character's party and guild).
+  The API leaves out the lines of a sender whose mute or ban is in force (`social_sanctions`), and the client leaves out
+  the names it mutes. The client merges the lines by time with those already shown (the same channel, speaker and text
+  within 60 s count as one line) and shows `HH:MM` before every line.
+- **Login line (as built, issue 114).** `/v1/mmo/enter` sets `CharacterDto::announce_login` when the character was
+  not already online (presence `mmo:online:acct:<user>` names another character or none). A reconnect, a second tab, a
+  zone transfer (`/v1/mmo/transfer`) and a dungeon door do not set it. The node that admits the hero publishes, once
+  at `Entered`, a World line with the hero as the speaker, the tag `\u{1}online` and the level as the text; the client
+  words it "<name> (level N) has come online" (`social.chat.online`). `MMO_LOGIN_ANNOUNCE=false` on the API turns it off.
 - **Typing and say bubbles (as built).** While the player types a say line (not a `/` command), the client sends
   `Typing{on}` at most once per 3 s; it clears it on send, on blur, on leaving the Say tab and when the field empties.
   The room (`systems/typing.rs`) latches the last ask per tick, ignores a new start within 0.5 s of the last one, ends

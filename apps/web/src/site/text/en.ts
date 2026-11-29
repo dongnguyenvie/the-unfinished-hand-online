@@ -442,6 +442,7 @@ export const en = {
       'Your sign-in sessions and your acceptance of the terms, with the network (IP) address and browser type they came from. Addresses are also used to limit repeated sign-in attempts.',
       'Your game: heroes, items, friends, guilds, market listings, mail and reports.',
       'Chat messages, for 14 days, so that reports of abuse can be checked.',
+      'The last 50 public chat lines of each zone, party and guild, and a line saying when a hero came online, so that players who join later can read them. A place nobody has spoken in for 7 days loses its lines. Whispers are never kept this way.',
     ],
     othersTitle: 'Who else sees it',
     others: [

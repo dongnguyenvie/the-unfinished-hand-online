@@ -464,6 +464,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'social.chat.to': 'Gửi {name}',
   'social.chat.whisperHint': 'Gõ /w Tên nội dung để nhắn riêng.',
   'social.chat.offline': 'Người chơi đó đang ngoại tuyến.',
+  'social.chat.online': '{name} (cấp {level}) vừa vào game',
   'social.chat.noParty': 'Bạn chưa vào tổ đội.',
   'social.chat.noGuild': 'Bạn chưa vào bang hội.',
   'social.chat.tooLong': 'Tin nhắn quá dài.',
