@@ -222,8 +222,7 @@ curl -s -o /dev/null -w '%{http_code}\n' --http1.1 --max-time 5 -H 'Origin: http
 ```
 
 The game is `https://game.example.com/play/`. It signs in with the e-mail code (`POST /v1/auth/email-otp`, then
-`/v1/auth/email-otp/verify`), so the worker must be able to send mail. Old `?mmo` links (`/?mmo`, `/play/?mmo`) move
-to `/play/`.
+`/v1/auth/email-otp/verify`), so the worker must be able to send mail.
 
 ## Run the stack locally
 

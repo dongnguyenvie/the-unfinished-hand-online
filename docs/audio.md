@@ -22,13 +22,17 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
 | ---------------------------- | ------------------------------------------------------------------------------------------ |
 | `shared/audio/vendor/audio.js` | The reference's synth: kit (`tone`, `noise`, `bell`, `piano`), sound table, music, ambience. Its header lists every change from upstream; keep it close |
 | `shared/audio/engine.ts`     | `gameAudio`: unlock on the first gesture, the schedule timer, mute on a hidden tab, `play` |
-| `shared/audio/sounds.ts`     | Our sounds, and the registry of the two files below                                        |
+| `shared/audio/sounds.ts`     | Our sounds, and the registry of the five files below                                       |
 | `shared/audio/class-voices.ts` | The six classes' instruments, one sound per skill, their blows, channels and resource    |
 | `shared/audio/pet-sounds.ts` | The Tamer's companions                                                                     |
+| `shared/audio/creature-sounds.ts` | Monster families, bosses, world events, rifts, great drops                            |
+| `shared/audio/story-sounds.ts` | Quests, titles, puzzles, dialogue, cutscenes, `play_cue` cues                            |
+| `shared/audio/social-sounds.ts` | PK, duels, vendettas, trade, market, mail                                               |
 | `shared/audio/scapes.ts`     | Music and ambience of each biome, town and instance kind                                   |
 | `shared/audio/mix.ts`        | The stored settings (percentages and mute)                                                 |
 | `features/mmo/zone-audio.ts` | Zone events → sounds, footsteps, heartbeat, which scape to play                            |
 | `features/mmo/ui-audio.ts`   | Clicks, sheets opening and closing                                                         |
+| `features/mmo/story-audio.ts` | Cutscene stings and dialogue blips, from the UI's state                                   |
 
 - **Start.** Browsers refuse sound without a gesture: the `AudioContext` is made on the first pointer or key event.
   Sounds asked for before that are dropped, not queued.
@@ -37,7 +41,7 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
   `ZoneAudio.listen` runs every frame and writes numbers into objects that already exist; a footfall and the
   once-a-second look at the ground are the only things it does beyond that. `ZoneAudio.event` reuses one payload.
   Starting a sound creates WebAudio nodes (a source, a gain, a filter), which cannot be pooled: voice caps bound them
-  (sfx 24, chime 16, ui 8, music 48, ambience 16), a repeat of the same name within 35 ms (steps 130 ms) is staggered
+  (sfx 24, chime 32, ui 16, music 48, ambience 16), a repeat of the same name within 35 ms (steps 130 ms) is staggered
   or dropped. The allocation rules were applied by reading the code; no allocation profile was taken.
 - **Space.** The listener is the camera's focus (the hero, or where a cutscene looks), turned with the camera's yaw. A
   sound with a place fades from full at 4 m to nothing at 30 m and pans left or right. Our own actions are full and
@@ -58,7 +62,11 @@ night). A change of land starts a new section.
 | `meadow` … `highland`            | the reference's six lands                                                                 |
 | `wheat` `marsh` `frost` `heath` `capwood` `birchwood` `cinder` | our other lands, same kit                                   |
 | `town:<land>`                    | a town or market: quieter, sparser, less wind                                             |
-| `dg` `rd` `rf` `lr` `ev` `jail`  | dungeon, raid, rift, lair, event, jail: a `deep` mood (slower, lower, minor), drips and a low rumble, no birds |
+| `dg` `rd` `rf` `lr` `ev` `jail`  | dungeon, raid, rift, lair, event, jail: a `deep` mood (slower, lower, minor), drips and a low rumble, no birds; a rift adds a quiet drum pulse |
+| `boss` / `boss:world`            | while a boss is fought, indoors / in the overworld: a `battle` mood (twice as fast, minor) with drums, which starts at once |
+
+A boss's theme starts when a boss within 30 m notices, strikes, is struck or telegraphs, and ends when it falls, the
+hero falls, it is 42 m away, or 10 s pass without such a sign.
 
 The land is the pencil world's biome under the hero, and the town is its site, looked at once a second and taken once
 seen twice. Instances go by the zone key's prefix.
@@ -74,7 +82,7 @@ seen twice. Instances go by the zone key's prefix.
 | `SkillCast`, any behaviour               | the skill's own sound in its class's instrument | `skill` (others placed)                                   |
 | `Damage`                                 | not a damage-over-time or cloud tick            | `damage` (a monster's, or a hero's heavier thud; crits ring) |
 | `Damage`, `BLOCKED` or guard up          | on a monster                                    | `guard` instead of `damage`                               |
-| `Damage` from a monster on a hero        |                                                 | plus `monster:strike`                                     |
+| `Damage` from a monster on a hero        | a boss / a family / any other                   | plus `boss:attack` / `<family>:attack` / `monster:strike` |
 | `Damage` by an avatar                    | not on a guard; a companion's blow is its tamer's | `hit:<class>` at the target                             |
 | `SkillCast` of a beam or a standing area | for as long as it lasts, 12 s at most           | `channel:<class>`: our beam centred, an area where it stands |
 | own `SkillCast` of a builder             | the skill generates and the bar is not full     | `resource:gain:<class>`, higher the fuller                |
@@ -88,11 +96,14 @@ seen twice. Instances go by the zone key's prefix.
 | `Miss` on the own hero                   |                                                 | `miss`                                                    |
 | `Evade`                                  |                                                 | `evade`                                                   |
 | `Blast` / `Chain`                        | by element, heavy from 3 m                      | `blast` / `chain`                                         |
-| `Alert`                                  |                                                 | `monster:alert`                                           |
-| `Special`                                |                                                 | `monster:special`; shot and volley add `monster:shot`, cloud `hazard:cloud`, charge `charge:dust` |
+| `Alert`                                  | a family / any other monster                    | `<family>:aggro` / `monster:alert`                        |
+| `Special`                                | a boss / a family / any other monster           | `boss:attack` / `<family>:attack` / `monster:special`; shot and volley add `monster:shot`, cloud `hazard:cloud`, charge `charge:dust` |
+| a boss's first sign of a fight           | `Alert`, `Damage`, `Special`, `Telegraph`       | `boss:aggro` and the boss theme                           |
 | `Telegraph`                              | when the wind-up ends (`b` seconds later)       | `slam` (circle), `charge:dust` (lane)                     |
-| `MonsterDied`                            | a boss in a dungeon or raid adds the fanfare    | `monster:died`, `dungeon:cleared`                         |
-| `MonsterSpawned` of boss rank, `Enraged` |                                                 | `boss:spawn`                                              |
+| `MonsterDied`                            | a boss / a family / any other                   | `boss:death` / `<family>:death` / `monster:died`          |
+| `MonsterDied` of a boss                  | overworld / dungeon, raid or lair               | after the death: `worldboss:slain` / `dungeon:cleared`    |
+| `MonsterSpawned` of boss rank            |                                                 | `boss:spawn`                                              |
+| `Enraged`                                | a boss's next phase                             | `boss:phase`                                              |
 | low health (HUD)                         | every 1.6 s while low and alive                 | `lowhealth`                                               |
 | `AvatarDied` / `AvatarRespawned`         | own                                             | `player:died` / `player:respawn`                          |
 | `LevelUp` / `MasteryUp`                  | own (another's level up is placed)              | `levelup`; own `LevelUp` adds `levelup:<class>`, one fanfare in 1.5 s |
@@ -100,22 +111,37 @@ seen twice. Instances go by the zone key's prefix.
 | own meditation (client)                  | every 6 s while sitting                         | `meditate:tick`                                           |
 | `Tonic`                                  | own adds the chime                              | `drink`, `heal`                                           |
 | `Pickup`                                 | own; rare and better ring twice                 | `pickup`                                                  |
-| `LootDropped`                            | own item of legendary or unique rarity          | `item:legendary`                                          |
+| `LootDropped`                            | own item: legendary / unique                    | `item:legendary` / `item:unique`                          |
 | `BagFull`, `TransferRefused`, `PvpRefused` | own                                           | `deny`                                                    |
-| `OpResult` (OpReject)                    | own: refused / gold spent or gained             | `deny` / `trade`                                          |
-| `Trade`                                  | done / asked of us / cancelled or refused       | `trade` / `guide:step` / `deny`                           |
-| `Quest`                                  | done / accepted or ready / refused              | `bounty:claimed` / `guide:step` / `deny`                  |
-| `Quest`, rift cleared / boss warning     |                                                 | `dungeon:cleared` / `boss:spawn`                          |
+| `OpResult` (OpReject)                    | own: refused / vendor gold spent or gained      | `deny` / `trade`                                          |
+| `OpResult`, the market clerk             | own: listed / bought / cancelled                | `market:list` / `market:buy` / `market:cancel`            |
+| `OpResult`, mail                         | arrived: gold of a sale / any other; taken      | `market:sale` / `mail:arrive`; `mail:take`                |
+| `Trade`                                  | asked of us / opened / offer / lock or confirm  | `trade:asked` / `trade:open` / `trade:offer` / `trade:lock` |
+| `Trade`                                  | done / cancelled or refused                     | `trade:done` / `deny`                                     |
+| `Quest`, own                             | accepted / stage / progress / ready / done / failed / refused | `quest:accept` / `quest:step` / `quest:progress` / `quest:ready` / `quest:complete` / `quest:fail` / `deny` |
+| `Quest`, own                             | offer / title / puzzle right, wrong / dungeon key | `quest:offer` / `title:earned` / `puzzle:right`, `puzzle:wrong` / `item:key` |
+| `Quest` `play_cue`, own or the zone's    | a `sound` or `music` cue (`CUE_SOUNDS`)         | `cue:spill_alarm`, `cue:inkwell_theme`                    |
+| `Quest`, zone                            | world boss warning / event start / won / lost   | `worldboss:warn` / `event:start` / `event:won` / `event:lost` |
+| `Quest`, rift cleared                    | own                                             | `rift:cleared`                                            |
+| `PkMode`                                 | own: channel / on / Peace / broken off          | `pk:channel` / `pk:flag` / `pk:peace` / `deny`            |
+| the own name's colour (zone flags)       | turns orange / red                              | `pk:aggressor` / `pk:red`                                 |
+| `PkKill`                                 | we killed lawfully / unlawfully; we fell        | `pk:kill` / `pk:murder`; `pk:slain`                       |
+| `Duel`                                   | asked / declined / countdown / fight / end      | `duel:invite` / `deny` / `duel:countdown` / `duel:fight` / `duel:won`, `duel:lost` |
+| `Vendetta`                               | declared (either side) / ours done              | `pk:vendetta` / `pk:vendetta:done`                        |
+| a cutscene (UI state)                    | opens / next beat / closes                      | `cutscene:start` / `cutscene:beat` / `cutscene:end`       |
+| a line of dialogue (UI state)            | each new node; the pitch is the speaker's       | `dialog:blip`                                             |
 | `Found`                                  | site, cache, beacon / a new land                | `found` / `land`                                          |
 | `Attuned`, `Boon`, `Recovered`           | own                                             | `attune`, `boon`, `recovered`                             |
 | `Nightfall` / `Daybreak`                 | the zone's clock (overworld)                    | `nightfall` / `daybreak`                                  |
 | entering a named site                    |                                                 | `site:enter`                                              |
-| zone transfer                            | leaving / arriving outdoors / into an instance  | `travel` / `travel:arrive` / `zone:enter`                 |
+| zone transfer                            | leaving / arriving outdoors / into a rift / another instance | `travel` / `travel:arrive` / `rift:enter` / `zone:enter` |
 | a click on a button, tab or link; a setting changed | not the hotbar                       | `ui:click`                                                |
 | a sheet, menu, map or dialogue           | opens / closes                                  | `ui:open` / `ui:close`                                    |
 
-Not wired yet: boss phases, quest steps and objectives, duels and PK (`PkMode`, `PkKill`, `Duel`, `Vendetta`), the
-market and mail panels, cutscenes and `play_cue` sound cues.
+The six families are `scrawlhorn`, `wickmoth`, `needlewife`, `rubworm`, `midge` and `mantlet`
+([content/bosses.md](content/bosses.md)). A bigger figure speaks lower; each boss has its own pitch.
+
+Direct trade has its sounds, but the client has no way to start a trade yet.
 
 ## Classes
 
@@ -145,8 +171,8 @@ flutter), bent and pitched for summon (after three pencil strokes), attack, hurt
 
 ## How to add a sound
 
-1. **Write it** in `shared/audio/sounds.ts`, in `GAME_SOUNDS` under a new name (`'market:sold'`). It gets the kit and
-   the payload and runs once:
+1. **Write it** in `shared/audio/sounds.ts`, in `GAME_SOUNDS` under a new name (`'guild:joined'`); a creature's, the
+   story's, and a PvP or economy sound go in that group's file instead. It gets the kit and the payload and runs once:
 
    ```ts
    'market:sold'(k) {
@@ -158,7 +184,8 @@ flutter), bent and pitched for summon (after three pencil strokes), attack, hurt
    - `k.tone` (oscillator with envelope, glide `to`, `cutoff`), `k.noise` (filtered noise), `k.bell`, `k.piano`.
      `gain` is 0.02 (faint) to 0.25 (a heavy blow). `at` is seconds into the sound.
    - `k.key(step, floor)` gives a pentatonic step in the land's key, so chimes fit the music.
-   - Buses: `sfx` (default, dry), `chime` (long reverb). A name starting `ui:` goes to the Interface volume.
+   - Buses: `sfx` (default, dry), `chime` (long reverb). A name starting `ui:`, `dialog:`, `trade:`, `market:` or
+     `mail:` goes to the Interface volume (as do `deny` and `trade`).
    - A name that exists replaces the vendored sound. Do not edit `vendor/audio.js` to add one.
 2. **A skill** needs nothing: it gets a sound from its class, behaviour and element. For one of its own, add it to
    `SKILLS` after the spread, by its content key (`content/skills.json`). A new behaviour needs a row in `GESTURES`, a
@@ -175,6 +202,12 @@ No player-facing text belongs to a sound. A new setting label goes in the locale
 ## Testing
 
 `window.__debug.audio(reset?)` ([debug-kit.md](debug-kit.md)) reports the context state, the settings, the scape, how
-often each sound was asked for (`counts`) and started a voice (`heard`; a `skill` is also counted as `skill:<key>`), the last 80 triggers and the mix's peak level.
-`pnpm e2e audio` drives the game and asserts them. It proves sounds are scheduled and the mix carries a signal; how
-they sound is for a person to judge.
+often each sound was asked for (`counts`) and started a voice (`heard`; a `skill` is also counted as `skill:<key>`), the
+last 80 triggers and the mix's peak level.
+`pnpm e2e audio` drives the game and asserts them (its second part is `scripts/e2e/lib/audio-wave2.mjs`); sounds that
+chance decides (a monster's special, a legendary drop) are reported as gaps when they do not come. It proves sounds are
+scheduled and the mix carries a signal; how they sound is for a person to judge.
+
+The flow does not assert `attune`, `boon`, `recovered`, `miss`, `chain`, `item:unique`, `rift:cleared`, `puzzle:*`,
+`quest:fail`, `quest:ready`, `quest:offer`, `title:earned`, `item:key`, `event:lost`, `pk:peace`, `pk:kill`,
+`pk:vendetta:done`, a declined duel, `market:cancel`, `cue:spill_alarm`, a full bag or any `trade:*`.

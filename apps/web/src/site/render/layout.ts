@@ -74,18 +74,14 @@ export function pic(
 const abs = (c: Ctx, path: string): string => `${c.assets.origin}${path}`;
 
 /**
- * Runs before the page paints. On `/`, a link from before the site (`/?mmo`, `/?world`) goes on to the game. An
- * English page moves to its Vietnamese twin when `?lang=vi` asks, or the saved choice is Vietnamese, or nothing is
+ * Runs before the page paints. An English page moves to its Vietnamese twin when `?lang=vi` asks, or the saved choice is Vietnamese, or nothing is
  * saved and the browser prefers Vietnamese (the game's own rule, shared/i18n/core.ts `pickLang`). A Vietnamese page
  * moves back only on `?lang=en`: a /vi/ link is a choice.
  */
 function redirectScript(c: Ctx): string {
   const twin = pageUrl(c.lang === 'en' ? 'vi' : 'en', c.id);
-  const home = c.lang === 'en' && c.id === 'home';
   const langs = JSON.stringify(LANGS);
-  return `(function(){var l=location,q=new URLSearchParams(l.search),a=q.get('lang'),k=0;
-q.forEach(function(v,n){if(n!=='lang')k=1});
-${home ? "if(k){l.replace('/play/'+l.search+l.hash);return}" : ''}
+  return `(function(){var l=location,q=new URLSearchParams(l.search),a=q.get('lang');
 var s=null;try{s=localStorage.getItem('${LANG_STORAGE_KEY}')}catch(e){}
 var L=${langs},ok=function(x){return L.indexOf(x)>=0?x:null},b=null,p=navigator.languages||[navigator.language||''];
 for(var i=0;i<p.length&&!b;i++)b=ok(String(p[i]).toLowerCase().split('-')[0]);

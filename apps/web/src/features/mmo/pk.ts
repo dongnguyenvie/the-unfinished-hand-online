@@ -13,8 +13,8 @@ export const PK_MODES: readonly MessageKey[] = [
 ];
 
 /** `zflags::AGGRESSOR` and `zflags::RED_NAME` of an avatar (white when neither is set). */
-const AGGRESSOR = 1 << 6;
-const RED_NAME = 1 << 5;
+export const AGGRESSOR = 1 << 6;
+export const RED_NAME = 1 << 5;
 
 /** The name colour label of an avatar's zone flags, or `null` for white. */
 export function nameColourKey(flags: number): MessageKey | null {

@@ -4,13 +4,16 @@
 //   instead of subscribing to a game event bus; `trigger` returns how many voices it started.
 // - the game is read as {listener: {x, z, yaw}, world, env, hour, scape, paused, dead}; sounds are placed and panned
 //   around the listener, and any payload may carry `at`, `gain` and `delay`.
-// - a `ui` bus with its own volume for `ui:*`, `deny` and `trade`; `mix.muted`.
+// - a `ui` bus with its own volume for `ui:*`, `dialog:*`, `trade`, `trade:*`, `market:*`, `mail:*` and `deny`,
+//   capped at 16 voices (a sale's coins must not silence the click after them); `mix.muted`.
+// - `chime` is capped at 32: quest, cutscene and story chimes ring for seconds and must not silence a level up.
 // - `step` has surfaces (grass, water, stone, snow, sand, leaves, mud).
 // - the land's colour comes from `game.scape` (../scapes.ts): calmer towns (`density`, `gain`), a `deep` mood with
 //   minor chords, drips and a low rumble underground.
 // - the per-tick water probe loops by index (no iterator objects).
+// - a `battle` mood for boss fights (it starts at once, its pad swells fast) and a drum pulse (`scape.drums`).
 const LEVELS = { master: 1, sfx: 1, music: 0.6, ambience: 0.55, ui: 1 };
-const MAX_VOICES = { sfx: 24, chime: 16, music: 48, ambience: 16, ui: 8 };
+const MAX_VOICES = { sfx: 24, chime: 32, music: 48, ambience: 16, ui: 16 };
 const HEARING = 30;
 const NEAR = 4;
 const REPEAT_GAP = 0.035;
@@ -81,7 +84,8 @@ const BEHAVIOR_SOUNDS = {
   blast(k) { k.noise({ freq: 400, to: 1400, glide: 0.3, q: 0.8, attack: 0.1, decay: 0.3, gain: 0.06 }); },
 };
 
-const onUiBus = (type) => type.startsWith('ui:') || type === 'deny' || type === 'trade';
+const UI_PREFIXES = /^(ui|dialog|trade|market|mail):/;
+const onUiBus = (type) => UI_PREFIXES.test(type) || type === 'deny' || type === 'trade';
 
 const SOUNDS = {
   step(k, { entity, water, surface }) {
@@ -413,6 +417,8 @@ const TIMES = {
   night: { beat: 1.32, density: 0.42, scale: PENTA, chords: ['vi', 'ii', 'IV', 'Isus'], low: 7, high: 27, rest: [2, 3], bass: 0.85, bassFloor: 38, violin: 0.8, pad: 560 },
   // Underground: the same players, slower, lower and minor.
   deep: { beat: 1.5, density: 0.34, scale: [0, 3, 5, 7, 10], chords: ['i', 'bVI', 'iv', 'isus', 'v'], low: 3, high: 22, rest: [2, 4], bass: 0.95, bassFloor: 36, violin: 0.9, pad: 430 },
+  // A boss fight: twice as fast, hardly a rest.
+  battle: { beat: 0.56, density: 0.5, scale: [0, 3, 5, 7, 10], chords: ['i', 'bVI', 'iv', 'v'], low: 3, high: 24, rest: [0, 1], bass: 1, bassFloor: 36, violin: 1.3, pad: 640, swell: 0.4, fade: 1.6 },
 };
 
 export const BIOME_SOUND = {
@@ -791,7 +797,8 @@ function createMusic(kit, game) {
     st.tones = new Set([chord.bass, ...chord.pad].map(pitchClass));
     for (const offset of chord.pad) {
       for (const detune of [-7, 7]) {
-        kit.tone({ bus: 'pad', type: 'sawtooth', freq: mtof(kit.root + offset), detune, when: t0, attack: 3, hold: span - 2.5, decay: 5, gain: 0.028 });
+        const swell = mood.swell ?? 3;
+        kit.tone({ bus: 'pad', type: 'sawtooth', freq: mtof(kit.root + offset), detune, when: t0, attack: swell, hold: span - swell + 0.5, decay: mood.fade ?? 5, gain: 0.028 });
       }
     }
     if (rand() < mood.bass) kit.piano(mtof(fold(kit.root + chord.bass, mood.bassFloor)), { bus: 'music', when: t0 + rand(0, 0.03), gain: 0.15 });
@@ -867,6 +874,16 @@ function createMusic(kit, game) {
     }
   }
 
+  // Eight eighths: a low drum on one and three, a skin on two and four, a brush between.
+  function drumBar(t0, beat, level) {
+    for (let i = 0; i < 8; i++) {
+      const when = t0 + (i * beat) / 2;
+      if (i % 4 === 0) kit.tone({ bus: 'music', freq: 98, to: 42, when, attack: 0.003, decay: 0.26, gain: 0.22 * level });
+      else if (i % 4 === 2) kit.noise({ bus: 'music', freq: 420, q: 1.1, when, attack: 0.002, decay: 0.14, gain: 0.08 * level });
+      else kit.noise({ bus: 'music', filter: 'highpass', freq: 5200, when, attack: 0.002, decay: 0.04, gain: 0.015 * level });
+    }
+  }
+
   function scheduleBar() {
     const t0 = st.at;
     if (st.bar % SECTION_BARS === 0) enterSection(t0);
@@ -880,6 +897,7 @@ function createMusic(kit, game) {
       st.rest--;
     }
     if (st.violinBars > 0) st.violinBars--;
+    if (color.drums) drumBar(t0, beat, color.drums);
     st.at = t0 + 4 * beat;
     st.bar++;
   }
@@ -892,6 +910,8 @@ function createMusic(kit, game) {
         st.scape = game.scape;
         st.bar = 0;
         st.hush = -1;
+        // A fight does not wait for the bar line.
+        if (game.scape?.mood === 'battle') st.at = now + 0.1;
       }
       if (st.at < now - 1) { st.bar = 0; st.at = now + 0.4; }
       while (st.at < now + LOOKAHEAD) scheduleBar();
