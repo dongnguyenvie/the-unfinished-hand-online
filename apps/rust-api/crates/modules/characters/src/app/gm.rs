@@ -45,8 +45,9 @@ impl UseCases {
             .ok_or_else(|| CharactersError::NotFound.into())
     }
 
-    /// Gold and plain items by mail (kind `gm`). The mail, its item rows and the audit row
-    /// commit together; the node of an online character is told after. The mail id.
+    /// Gold and plain items by mail (kind `gm`), in the realm the character is in when they
+    /// are written. The mail, its item rows and the audit row commit together; the node of an
+    /// online character is told after. The mail id.
     pub async fn gm_give(
         &self,
         staff: &Staff,
@@ -64,12 +65,21 @@ impl UseCases {
         };
         let items = gift_items(items, &uids);
         let mut tx = self.db.begin().await?;
-        let mail = self.new_mail(row.realm, row.id, MailKind::Gm, gold, "gm");
+        // A season merge may have moved the character since it was looked up. Under its row
+        // lock either this gift commits first and the merge moves it, or the merge did and
+        // the gift follows (§14.5).
+        let realm = self
+            .store
+            .lock_lease(&mut tx, row.id)
+            .await?
+            .ok_or(CharactersError::NotFound)?
+            .realm;
+        let mail = self.new_mail(realm, row.id, MailKind::Gm, gold, "gm");
         let mail_id = mail.id;
         self.store.insert_mail(&mut tx, &mail).await?;
         if !items.is_empty() {
             self.store
-                .insert_items(&mut tx, row.realm, OwnerKind::Mail, mail_id, &items)
+                .insert_items(&mut tx, realm, OwnerKind::Mail, mail_id, &items)
                 .await?;
         }
         let given: Vec<_> = items

@@ -184,6 +184,13 @@ pub trait SeasonStore: Send + Sync {
         conn: Conn<'_>,
         now: DateTime<Utc>,
     ) -> Result<Option<SeasonRow>, DbError>;
+    /// [`Self::live_season`], `FOR SHARE`: until the commit the season cannot close. A
+    /// season that closes while this waits is not returned.
+    async fn lock_live_season(
+        &self,
+        tx: &mut Tx<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<SeasonRow>, DbError>;
     /// Seasons past their end and not merged yet.
     async fn ended_seasons(
         &self,
@@ -492,9 +499,11 @@ pub trait CharacterStore:
 pub trait UidSource: Send + Sync {
     /// `n` uids for items the API makes.
     async fn take(&self, n: usize) -> Result<Vec<u64>, AppError>;
-    /// Tops up the blocks the game nodes build their zone rooms with. Called before a zone
-    /// ticket is issued, outside any transaction.
-    async fn supply_rooms(&self) -> Result<(), AppError>;
+    /// Makes sure the zone room of `instance` has a block of its own for the game node that
+    /// builds it. Called before every ticket into the instance, outside any transaction.
+    async fn supply_room(&self, instance: Uuid) -> Result<(), AppError>;
+    /// Tops up the spare blocks of the game nodes. Outside any transaction.
+    async fn supply_spares(&self) -> Result<(), AppError>;
 }
 
 /// `mmo:online:<character_id>` (§4.5, §16.2).

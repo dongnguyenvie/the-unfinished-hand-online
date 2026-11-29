@@ -3,8 +3,6 @@
 //! to), is leased as at `/enter`, and gets a v2 ticket into the match's room. The room saves
 //! nothing, so after the match `/enter` finds the character where it left.
 
-use chrono::TimeDelta;
-use rb_game_ticket::TICKET_EXPIRY_MS;
 use rb_game_ticket::mmo::ZoneKey;
 use rb_kernel_core::AppError;
 use uuid::Uuid;
@@ -47,7 +45,7 @@ impl UseCases {
         };
         let cid = id.hyphenated().to_string();
         // As in `enter`: the match room may not be built yet.
-        self.leases.supply_uid_blocks().await?;
+        self.leases.supply_uid_spares().await?;
         self.replace_other(user_id, &cid).await?;
         let handoff = self.directory.handoff(&cid).await?;
         let mut tx = self.db.begin().await?;
@@ -67,16 +65,9 @@ impl UseCases {
         self.directory.put_character(&ch).await?;
         // The spec's TTL starts again, so a slow second player still finds the room.
         self.directory.put_spec(&spec).await?;
-        let now = self.clock.now();
-        let exp = now + TimeDelta::milliseconds(TICKET_EXPIRY_MS as i64);
-        let ticket = self.minter.mint(
-            match_id,
-            user,
-            id,
-            ch.lease_epoch,
-            &spec.server_id,
-            exp.timestamp_millis().max(0) as u64,
-        );
+        let (ticket, exp) = self
+            .ticket(match_id, user, id, ch.lease_epoch, &spec.server_id)
+            .await?;
         tracing::info!(character = %cid, instance = %match_id, epoch = ch.lease_epoch,
             "arena enter");
         Ok(Entered {

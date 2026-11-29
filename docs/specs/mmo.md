@@ -763,13 +763,20 @@ items with blocks of its own, one per process.
 it: one row, `item_uid_blocks.high_water`, raised by an `UPDATE` that commits on its own, never inside another
 transaction. The highest saved uid would not do: a running room holds a block that no row shows yet.
 
-- Game nodes have no database. The API reserves their blocks and leaves them in a pool of 64 slots in Redis
-  (`mmo:uidpool:<incarnation>:<slot>`, 24 h), which it tops up before it issues a zone ticket (`/mmo/enter`,
-  `/mmo/transfer`, `/mmo/arena/enter`). A node takes one with `GETDEL` and never makes one up.
-- With the pool empty the room fails to build (`Reject` internal) and the next ticket refills it. That takes more than
-  64 rooms built since the last ticket.
+- Game nodes have no database. The API reserves their blocks and leaves them in Redis, and a node takes one with
+  `GETDEL`; it never makes one up.
+- **Every room a ticket leads to has a block of its own**, `mmo:uidroom:<incarnation>:<instance>` (24 h). Before it
+  mints a zone ticket (`/mmo/enter`, `/mmo/transfer`, `/mmo/arena/enter`) the API makes sure that key exists: it
+  starts the key's life again with `GETEX`, which never brings back a block a node has taken, and reserves one only
+  when there is none. So however many rooms are built between two tickets, each finds the block its own tickets left.
+  A ticket into a running room leaves a block waiting, for the day the room is built again.
+- **64 spare blocks** (`mmo:uidpool:<incarnation>:<slot>`, 24 h) are topped up with each ticket. A node takes one when
+  the room's own is gone: a room built again within a ticket's life with no ticket since, or a build that failed after
+  its take and was tried again. They also serve a node or an API of the version that had the pool alone. With neither
+  the room fails to build (`Reject` internal) and the next ticket brings a block.
 - A Redis that restarted may offer blocks it had already given out (its snapshot or append-only file can be behind).
-  So the pool's keys carry the server's `run_id`, read before and after a take: nothing from an earlier run is used.
+  So the keys of blocks carry the server's `run_id`, read before and after a take: nothing from an earlier run is
+  used. Data put back without a new `run_id` is not caught; [deploy.md](../deploy.md) says what to do.
 - `mmo:uidblock` keeps a copy of the mark, which the API takes as a floor. It carries over the counter of earlier
   versions, and covers a Postgres restored from a backup ([deploy.md](../deploy.md)).
 
@@ -1559,8 +1566,11 @@ Boss mechanics are data (phase list of behaviour ids with parameters) over the c
 - **Season end** (worker job `season.merge`, idempotent): seasonal characters get `realm = 0`; their stash items move to
   realm-0 mail in batches (the eternal stash may be full); open seasonal listings are cancelled and returned by mail;
   ladders are frozen and rewards (titles, cosmetics) are granted by mail. Characters online at the merge are kicked
-  first (`mmo:kick:*`) so no zone holds a seasonal lease during the move. A journey claim locks its character and
-  checks the realm again, so it either lands before the merge, which moves its mail, or is refused (`SEASON_ENDED`).
+  first (`mmo:kick:*`) so no zone holds a seasonal lease during the move.
+- **Writes that race the merge** read the realm under a lock. A journey claim and a GM gift lock the character: they
+  land before the merge, which moves their mail, or after it, where the claim is refused (`SEASON_ENDED`) and the gift
+  is mailed in realm 0. A seasonal create share-locks the season's row until it commits: it is refused (`NO_SEASON`)
+  once the season has merged, and the close takes the same row, then looks again for anything left in the realm.
 - Item uids are global, so merged items keep their identity.
 
 ### 14.6 Ladders
