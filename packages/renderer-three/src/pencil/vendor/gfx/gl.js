@@ -15,22 +15,27 @@ export function createContext(canvas) {
   if (!caps.floatTargets && !caps.halfFloatTargets) throw new Error('This GPU cannot render to float textures.');
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.caps = caps;
+  // brushwild-online: programs link in the background where the browser can (Program.poll below, issue 119).
+  gl.parallel = gl.getExtension('KHR_parallel_shader_compile');
   return { gl, caps };
 }
 
-function compile(gl, type, source, label) {
+// brushwild-online: a shader's compile error, read once its program is done (Program.finish), or null.
+function compileError(gl, sh, source, label) {
+  if (gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return null;
+  const log = gl.getShaderInfoLog(sh) || '';
+  const lines = source.split('\n');
+  const around = [...log.matchAll(/ERROR: \d+:(\d+)/g)].slice(0, 4).map((m) => {
+    const n = +m[1];
+    return lines.slice(Math.max(0, n - 3), n + 1).map((l, i) => `${Math.max(1, n - 2) + i}: ${l}`).join('\n');
+  }).join('\n---\n');
+  return new Error(`Shader "${label}" failed to compile:\n${log}\n${around}`);
+}
+
+function shader(gl, type, source) {
   const sh = gl.createShader(type);
   gl.shaderSource(sh, source);
   gl.compileShader(sh);
-  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(sh) || '';
-    const lines = source.split('\n');
-    const around = [...log.matchAll(/ERROR: \d+:(\d+)/g)].slice(0, 4).map((m) => {
-      const n = +m[1];
-      return lines.slice(Math.max(0, n - 3), n + 1).map((l, i) => `${Math.max(1, n - 2) + i}: ${l}`).join('\n');
-    }).join('\n---\n');
-    throw new Error(`Shader "${label}" failed to compile:\n${log}\n${around}`);
-  }
   return sh;
 }
 
@@ -44,27 +49,70 @@ const SETTERS = {
   0x8b5b: (gl, l, v) => gl.uniformMatrix3fv(l, false, v),
 };
 
+// brushwild-online: a program compiles and links without the page waiting for it (issue 119). The reference read
+// COMPILE_STATUS and LINK_STATUS at once, which blocks until the driver is done: on ANGLE D3D11 (Chrome and Edge on
+// Windows) FXC took over a minute on the world shader, the page froze, and the GPU watchdog killed the GPU process.
+// poll() asks KHR_parallel_shader_compile's COMPLETION_STATUS, which does not wait, and reads the program (its status
+// and uniforms) once it is done; without the extension it waits, as the reference did. use() waits if it must. Every
+// program made on a context is listed in gl.programList (Renderer.ready).
 export class Program {
   constructor(gl, name, vs, fs, defines) {
     this.gl = gl;
     this.name = name;
     const p = (this.handle = gl.createProgram());
-    const v = compile(gl, gl.VERTEX_SHADER, assemble(vs, defines), name + ' (vertex)');
-    const f = compile(gl, gl.FRAGMENT_SHADER, assemble(fs, defines), name + ' (fragment)');
-    gl.attachShader(p, v); gl.attachShader(p, f);
+    this.vsSource = assemble(vs, defines);
+    this.fsSource = assemble(fs, defines);
+    this.vs = shader(gl, gl.VERTEX_SHADER, this.vsSource);
+    this.fs = shader(gl, gl.FRAGMENT_SHADER, this.fsSource);
+    gl.attachShader(p, this.vs); gl.attachShader(p, this.fs);
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Program "${name}" failed to link: ${gl.getProgramInfoLog(p)}`);
-    gl.deleteShader(v); gl.deleteShader(f);
+    this.linked = false;
+    /** The compile or link error, once known (then the program is never drawn). */
+    this.failed = null;
     this.uniforms = {};
+    this.unit = 0;
+    (gl.programList ??= []).push(this);
+  }
+  /**
+   * True once the program is linked. Never waits where the browser has KHR_parallel_shader_compile. A compile or link
+   * error is logged once and kept in `failed` (false then).
+   */
+  poll() {
+    if (this.linked) return true;
+    if (this.failed || this.gl.isContextLost()) return false;
+    const ext = this.gl.parallel;
+    if (ext && !this.gl.getProgramParameter(this.handle, ext.COMPLETION_STATUS_KHR)) return false;
+    try {
+      this.finish();
+    } catch (e) {
+      console.error(e.message);
+    }
+    return this.linked;
+  }
+  /** Waits for the link and reads the program; throws its compile or link error. Nothing on a lost context. */
+  finish() {
+    if (this.linked) return;
+    if (this.failed) throw this.failed;
+    const gl = this.gl, p = this.handle;
+    if (gl.isContextLost()) return;
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      this.failed = compileError(gl, this.vs, this.vsSource, this.name + ' (vertex)') ||
+        compileError(gl, this.fs, this.fsSource, this.name + ' (fragment)') ||
+        new Error(`Program "${this.name}" failed to link: ${gl.getProgramInfoLog(p)}`);
+      throw this.failed;
+    }
+    gl.deleteShader(this.vs); gl.deleteShader(this.fs);
+    this.vs = this.fs = this.vsSource = this.fsSource = null;
     const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < count; i++) {
       const info = gl.getActiveUniform(p, i);
       const key = info.name.replace(/\[0\]$/, '');
       this.uniforms[key] = { loc: gl.getUniformLocation(p, info.name), type: info.type, size: info.size };
     }
-    this.unit = 0;
+    this.linked = true;
   }
   use() {
+    if (!this.linked) this.finish();
     this.gl.useProgram(this.handle);
     this.unit = 0;
     return this;
@@ -115,12 +163,15 @@ export class Target {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     this.textures = this.spec.map((a, i) => {
       const precise = a.precise && gl.caps && gl.caps.floatTargets;
-      // brushwild-online: `byte` is an RGBA8 attachment (the held frame's paper, renderer.js).
-      const tex = createTexture(gl, {
-        width, height, internal: a.byte ? gl.RGBA8 : precise ? gl.RGBA32F : gl.RGBA16F, format: gl.RGBA,
-        type: a.byte ? gl.UNSIGNED_BYTE : precise ? gl.FLOAT : gl.HALF_FLOAT,
-        filter: a.filter === 'nearest' || precise ? gl.NEAREST : gl.LINEAR,
-      });
+      // brushwild-online: `byte` is an RGBA8 attachment (the held frame's paper, renderer.js), `uint` an RGBA32UI one
+      // (the world pass' trace, passes/world.js).
+      const tex = a.uint
+        ? createTexture(gl, { width, height, internal: gl.RGBA32UI, format: gl.RGBA_INTEGER, type: gl.UNSIGNED_INT })
+        : createTexture(gl, {
+          width, height, internal: a.byte ? gl.RGBA8 : precise ? gl.RGBA32F : gl.RGBA16F, format: gl.RGBA,
+          type: a.byte ? gl.UNSIGNED_BYTE : precise ? gl.FLOAT : gl.HALF_FLOAT,
+          filter: a.filter === 'nearest' || precise ? gl.NEAREST : gl.LINEAR,
+        });
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, tex, 0);
       return tex;
     });
@@ -139,10 +190,17 @@ export class Target {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, this.width, this.height);
-    // brushwild-online: one draw-buffer list per count, made once (bind runs several times a frame).
+    // brushwild-online: one draw-buffer list per count, made once (bind runs several times a frame). It lists only the
+    // `count` buffers drawn (the rest are NONE, as with the reference's padded list): ANGLE D3D11 builds a program's
+    // pixel shader for the list it is drawn with, and the one it builds at link has a single output, which a list
+    // padded with NONE never matched. The fx pass (bind(1)) then compiled again on its first draw (issue 119).
     const lists = this.drawLists || (this.drawLists = []);
     let list = lists[count];
-    if (!list || list.length !== this.textures.length) list = lists[count] = this.textures.map((_, i) => (i < count ? gl.COLOR_ATTACHMENT0 + i : gl.NONE));
+    if (!list || this.drawListsFor !== this.textures.length) {
+      if (this.drawListsFor !== this.textures.length) lists.length = 0;
+      this.drawListsFor = this.textures.length;
+      list = lists[count] = this.textures.slice(0, count).map((_, i) => gl.COLOR_ATTACHMENT0 + i);
+    }
     gl.drawBuffers(list);
   }
   dispose() {

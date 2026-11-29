@@ -1,0 +1,116 @@
+// `node apps/web/tools/shader-bench.mjs [options]`: the shader compile bench (docs/performance.md, "Windows (geekom)",
+// issue 119). Serves shader-bench.html and opens it in a headed Chrome or Edge with a fresh profile (a cold shader
+// cache) on the machine's GPU, then prints each program's compile-and-link time. Needs `pnpm generate`.
+//   --browser=chrome|msedge   (default chrome)        --angle=d3d11|gl|metal|...  (default: the browser's own)
+//   --graphics=high|medium|low (default high)          --frames=240
+//   --split=0|1               the world pass in one or two stages (default: two on ANGLE D3D11 only)
+//   --watchdog=off            Chrome's GPU watchdog off (a diagnostic: lets a 60 s compile finish)
+//   --dump=<dir>              writes ANGLE's translated source of every shader there instead (no link)
+//   --json=<file>             also writes the result as JSON
+//   --shot=<file>             draws a still scene (--hour=12) and writes <file>.png and <file>.rgba (raw pixels)
+// `node apps/web/tools/shader-bench.mjs --diff=a.rgba,b.rgba` compares two shots (share of pixels off, largest step).
+/* global document, window -- the callbacks handed to the page run in it */
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
+if (args.diff) {
+  const [a, b] = args.diff.split(',').map((f) => readFileSync(f));
+  if (a.length !== b.length) throw new Error('the shots differ in size');
+  let off = 0;
+  let worst = 0;
+  let sum = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+    if (d > 2) off++;
+    worst = Math.max(worst, d);
+    sum += d;
+  }
+  const n = a.length / 4;
+  console.log(
+    `pixels off by more than 2 of 255: ${((off / n) * 100).toFixed(3)} %, largest ${worst}, mean ${(sum / n).toFixed(3)}`,
+  );
+  process.exit(0);
+}
+const channel = args.browser ?? 'chrome';
+const query = new URLSearchParams({ graphics: args.graphics ?? 'high', frames: args.frames ?? '240' });
+if (args.dump) query.set('dump', '1');
+if (args.split) query.set('split', args.split);
+if (args.shot) query.set('shot', '1');
+if (args.hour) query.set('hour', args.hour);
+
+const server = await createServer({
+  root,
+  logLevel: 'error',
+  server: { port: 0 },
+  optimizeDeps: { entries: ['shader-bench.html'] },
+});
+await server.listen();
+const base = server.resolvedUrls.local[0];
+const profile = mkdtempSync(join(tmpdir(), 'shader-bench-'));
+const flags = ['--enable-privileged-webgl-extensions', '--disable-background-timer-throttling'];
+if (args.angle) flags.push(`--use-angle=${args.angle}`);
+if (args.watchdog === 'off') flags.push('--disable-gpu-watchdog');
+const context = await chromium.launchPersistentContext(profile, {
+  channel,
+  headless: false,
+  args: flags,
+  viewport: { width: 1600, height: 900 },
+});
+try {
+  const page = context.pages()[0] ?? (await context.newPage());
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const t0 = Date.now();
+  await page.goto(`${base}shader-bench.html?${query}`);
+  await page.waitForFunction(() => document.title === 'done', null, { timeout: 900_000, polling: 500 });
+  const result = await page.evaluate(() => window.__bench);
+  result.wallS = (Date.now() - t0) / 1000;
+  result.browser = `${channel} ${context.browser()?.version() ?? ''}`;
+  result.flags = flags;
+  if (errors.length) result.pageErrors = errors;
+  if (result.error) console.log('error:', result.error);
+  if (args.shot && result.shot) {
+    writeFileSync(`${args.shot}.png`, Buffer.from(result.png.split(',')[1], 'base64'));
+    writeFileSync(`${args.shot}.rgba`, Buffer.from(result.raw, 'base64'));
+    console.log(`${result.browser}; wrote ${args.shot}.png (${result.width}x${result.height})`);
+  } else if (args.dump) {
+    mkdirSync(args.dump, { recursive: true });
+    for (const [label, s] of Object.entries(result.translated ?? {})) {
+      const name = label.replace(/[^\w-]+/g, '_');
+      writeFileSync(join(args.dump, `${name}.fs.hlsl`), s.fs);
+      writeFileSync(join(args.dump, `${name}.vs.hlsl`), s.vs);
+      writeFileSync(join(args.dump, `${name}.fs.glsl`), s.glslFs);
+    }
+    console.log(`wrote ${Object.keys(result.translated ?? {}).length} programs to ${args.dump}`);
+  } else {
+    console.log(
+      `${result.browser}; ${result.renderer}; KHR_parallel_shader_compile ${result.parallel}; ${flags.join(' ')}`,
+    );
+    console.log(
+      `view made ${result.viewMs?.toFixed(0)} ms, ready to draw ${result.warmMs?.toFixed(0)} ms, ` +
+        `first frame took ${result.firstFrameMs?.toFixed(0)} ms (drawn at ${result.firstFrameAt?.toFixed(0)} ms), ` +
+        `every program linked ${result.allProgramsAt ? result.allProgramsAt.toFixed(0) + ' ms' : 'not within the run'}, frames p50 ${result.frame?.p50?.toFixed(1)} / worst ` +
+        `${result.frame?.worst?.toFixed(1)} ms, context lost ${result.contextLost} (${result.lost ? result.lost.toFixed(0) + ' ms' : '–'})`,
+    );
+    if (result.firstDraws?.length)
+      console.log('first frame draws (program ms):', result.firstDraws.map((d) => `${d.program} ${d.ms}`).join(', '));
+    if (result.gpu) console.log('GPU ms per pass (120 walking frames):', JSON.stringify(result.gpu));
+    if (result.slowFrames?.length) console.log('slow frames (index, ms):', JSON.stringify(result.slowFrames));
+    console.log('| Program | FS KB | started ms | ready ms | main thread blocked ms |');
+    console.log('|---|---|---|---|---|');
+    for (const r of result.records ?? [])
+      console.log(`| ${r.label} | ${r.fsKB} | ${r.at} | ${r.readyMs} | ${r.blockedMs} |`);
+  }
+  if (args.json) writeFileSync(args.json, JSON.stringify({ ...result, translated: undefined }, null, 2));
+} finally {
+  await context.close();
+  await server.close();
+  rmSync(profile, { recursive: true, force: true });
+}

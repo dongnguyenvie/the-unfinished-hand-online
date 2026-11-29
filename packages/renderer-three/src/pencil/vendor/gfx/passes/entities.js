@@ -86,12 +86,12 @@ vec3 eColA, eColB, eColC;
 float eMove, eExtra, eSpare;
 ${def.glsl}
 
-vec3 entNormal(vec3 p) {
-  const vec2 e = vec2(1.0, -1.0) * 0.006;
-  float m;
-  return normalize(e.xyy * entMap(p + e.xyy, m) + e.yyx * entMap(p + e.yyx, m) +
-                   e.yxy * entMap(p + e.yxy, m) + e.xxx * entMap(p + e.xxx, m));
-}
+// brushwild-online: the figure's march and then, on a hit, the reference's entNormal (the four taps e.xyy, e.yyx,
+// e.yxy, e.xxx of e = (1, -1) * 0.006, summed in that order) run as the two phases of one loop in main() with one call
+// of entMap. FXC (Chrome and Edge on Windows: ANGLE D3D11) inlines every call: the figure's SDF five times made a large
+// figure take up to 10 s to link (issue 119). The loop starts at uZero, never set (a uniform starts at 0) and so unknown
+// to the compiler, which cannot unroll it. The same steps, taps and results.
+uniform int uZero;
 
 void main() {
   ePose = vec4(vPose.yzw, vColA.w); eLook = vLook;
@@ -121,10 +121,26 @@ void main() {
   // brushwild-online: a small figure (vLod < 1) is marched with fewer steps; it covers few pixels, so a ray that runs
   // out of steps before its hit falls on a line or a lay the eye does not resolve.
   int steps = int(float(${def.steps || 56}) * mix(0.65, 1.0, vLod));
-  for (int i = 0; i < ${def.steps || 56}; i++) {
-    if (i >= steps) break;
-    float d = entMap(lo + ld * t, mat);
-    if (d < 0.5 * pix * t) { hit = true; break; }
+  int tap = -1;
+  vec3 n = vec3(0.0), e = vec3(0.0);
+  for (int i = uZero; i < ${def.steps || 56} + 4; i++) {
+    vec3 at;
+    if (tap < 0) {
+      if (i >= steps) break;
+      at = lo + ld * t;
+    } else {
+      e = (vec3(float(((tap + 3) >> 1) & 1), float((tap >> 1) & 1), float(tap & 1)) * 2.0 - 1.0) * 0.006;
+      at = lo + ld * t + e;
+    }
+    float m;
+    float d = entMap(at, m);
+    if (tap >= 0) {
+      n += e * d;
+      if (++tap == 4) break;
+      continue;
+    }
+    mat = m;
+    if (d < 0.5 * pix * t) { hit = true; tap = 0; continue; }
     if (d < minD) { minD = d; tEdge = t; }
     else if (minD < w * 0.6 && d > minD + w * 0.5) inner = max(inner, smoothstep(w * 0.6, w * 0.25, minD));
     t += d * 0.92;
@@ -148,7 +164,7 @@ void main() {
   float alpha = edge, tOut = tEdge, lineOut = edge;
   if (hit) {
     vec3 p = lo + ld * t;
-    vec3 n = entNormal(p);
+    n = normalize(n);
     Surf s = newSurf();
     gPen = max(pix * t * 1.5 * uPencil.w, 0.006);
     entSurf(p, mat, s);
@@ -245,6 +261,37 @@ export class EntityPass {
       this.programs.set(id, p);
     }
     return p;
+  }
+
+  /** brushwild-online: true once the archetype's program is linked (it starts compiling if it had not). */
+  ready(id) {
+    return this.program(id).poll();
+  }
+
+  /**
+   * brushwild-online: draws the archetype's program once, one pixel of one empty instance, into `target` as a frame
+   * draws it, so that ANGLE D3D11 builds its pixel shader for the target's two outputs now rather than at the figure's
+   * first frame (issue 119: up to 2 s on the GPU process' main thread). False until the program is linked; once.
+   */
+  warm(id, target) {
+    const p = this.program(id), gl = this.gl;
+    if (p.warmed || !p.poll()) return false;
+    p.warmed = true;
+    gl.bindVertexArray(this.vao);
+    if (!this.capacity) {
+      this.capacity = INSTANCE_FLOATS * 4 * 16;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, this.capacity, gl.DYNAMIC_DRAW);
+    }
+    gl.vertexAttrib4f(6, 0, 0, 0, 1);
+    p.use();
+    target.bind();
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, 1);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(null);
+    return true;
   }
 
   drawBatch(batch, id) {

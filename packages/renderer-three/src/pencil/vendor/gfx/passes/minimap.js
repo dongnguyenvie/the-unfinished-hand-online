@@ -116,6 +116,11 @@ export class Minimap {
     this.at = -1;
     this.redraws = 0;
   }
+  /** brushwild-online: the disc's program, made on the renderer's start (it compiles in the background, issue 119). */
+  program() {
+    if (!this.disc) this.disc = new Program(this.gl, 'minimap', FULLSCREEN_VS, DISC_FS);
+    return this.disc;
+  }
   clear() { this.count = 0; }
   // brushwild-online: takes the thing with its x and z (a site, a figure, a mark) and reads them here, since doubles
   // passed as arguments are boxed; written in place, no array per blip.
@@ -154,8 +159,7 @@ export class Minimap {
     this.at = frame.time;
     this.redraws++;
     this.origin[0] = ox; this.origin[1] = oy;
-    if (!this.disc) this.disc = new Program(gl, 'minimap', FULLSCREEN_VS, DISC_FS);
-    const p = this.disc.use();
+    const p = this.program().use();
     this.cache.bind();
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     applyFrame(p);

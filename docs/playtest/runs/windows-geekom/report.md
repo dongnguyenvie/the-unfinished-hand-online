@@ -4,6 +4,9 @@ The live game, `/play/` after the #111 redeploy, on a GEEKOM A8 MAX (Ryzen 9 894
 Pro 26200, 1920 × 1080 at 100 %), in the installed Chrome 158 and Edge 157 on the real GPU. Numbers, machine and
 method: [docs/performance.md](../../../performance.md), "Windows (geekom), the live site".
 
+Issue 119 fixed the first visit (the world in 7–9 s on a cold cache, no GPU hang): `docs/performance.md`, "Windows
+(geekom): the shader compile", and `docs/playtest/runs/first-visit/`.
+
 ## Verdict
 
 Once running, it does not lag: 60 fps in town, the market street, the field and fights, with a zone RTT of about

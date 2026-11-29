@@ -280,6 +280,11 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Kết nối tới thế giới bị ngắt và chưa khôi phục được. Hãy kiểm tra mạng, rồi kết nối lại hoặc tải lại trang.',
   'mmo.lost.reconnect': 'Kết nối lại',
   'mmo.lost.reload': 'Tải lại',
+  'mmo.gfx.loading': 'Đang chuẩn bị đồ họa…',
+  'mmo.gfx.loadingHint': 'Lần đầu vào có thể mất một chút thời gian.',
+  'mmo.gfx.lost.title': 'Đồ họa đã dừng',
+  'mmo.gfx.lost.body':
+    'Card đồ họa hoặc trình điều khiển vừa khởi động lại nên trò chơi không vẽ tiếp được. Hãy tải lại trang để chơi tiếp.',
   'mmo.lost.signedOut': 'Phiên đăng nhập đã hết trong lúc mất kết nối: hãy đăng nhập lại.',
   'mmo.lost.heroGone': 'Kết nối bị ngắt và thế giới không nhận lại nhân vật này.',
   'mmo.death.title': 'Bạn đã gục ngã',

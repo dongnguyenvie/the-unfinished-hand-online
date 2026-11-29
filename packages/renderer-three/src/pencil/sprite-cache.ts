@@ -764,6 +764,11 @@ export class SpriteCache {
     this.pass = null;
   }
 
+  /** Starts compiling the composite program ahead of the first cached figure (it links in the background, issue 119). */
+  prepare(): void {
+    this.program ??= new Program(this.gl, 'sprite composite', COMPOSITE_VS, COMPOSITE_FS);
+  }
+
   /** Called by the entity pass with its target bound, depth test and blending on: draws the cached figures. */
   draw(far: number): void {
     if (!this.compN || !this.color || !this.aux) return;

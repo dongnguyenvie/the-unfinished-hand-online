@@ -393,6 +393,8 @@ export class FxPass {
 
   render(target, frame, data, count, sceneGbuf) {
     if (!count) return;
+    // brushwild-online: no effects until the program is linked (it compiles in the background, issue 119).
+    if (!this.program().poll()) return;
     const gl = this.gl;
     const p = this.program().use();
     target.bind(1);

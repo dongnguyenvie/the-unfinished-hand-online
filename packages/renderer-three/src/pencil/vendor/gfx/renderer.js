@@ -46,12 +46,22 @@ export class Renderer {
     /** The canvas and entity pixel ratio cap and the fx density, set by setGraphics() and autoLevels(). */
     this.dprCap = RENDER.ENTITY_DPR_MAX;
     this.fxDensity = 1;
-    this.toWarm = null;
+    // brushwild-online: true once every program made so far is linked (ready()); a lost context (onLost) stops drawing.
+    this.allReady = false;
+    this.lost = false;
+    this.onLost = null;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      // Lets the browser restore a context (the page then reloads, renderer.js does not rebuild its GL objects).
+      e.preventDefault();
+      this.lost = true;
+      this.onLost?.();
+    });
     this.entityPass = new EntityPass(gl);
     this.fxPass = new FxPass(gl);
     this.post = new PostChain(gl);
     this.targets = {
-      scene: new Target(gl, [{}, { filter: 'nearest', precise: true }, {}, { filter: 'nearest', precise: true }]),
+      // brushwild-online: sheet, gbuf, mark, lay (the reference: lay first, sheet last; passes/world.js says why).
+      scene: new Target(gl, [{ filter: 'nearest', precise: true }, { filter: 'nearest', precise: true }, {}, {}]),
       edge: new Target(gl, [{}]),
       ent: new Target(gl, [{}, { filter: 'nearest' }], true),
       // brushwild-online: the world's colour at the canvas' size, kept for held frames (held-frame.js).
@@ -95,7 +105,19 @@ export class Renderer {
     this.autoStart = opts.compact ? RENDER.SCALE_LITE : RENDER.SCALE_START;
     this.autoMax = opts.compact ? RENDER.SCALE_START : RENDER.SCALE_MAX;
     this.setGraphics(opts.graphics ?? (opts.lite ? 'low' : 'auto'));
+    // brushwild-online: on ANGLE D3D11 (Chrome and Edge on Windows) the world pass is drawn in two stages, which its
+    // compiler, FXC, takes seconds on instead of minutes (passes/world.js WORLD_STAGE, issue 119). `opts.worldSplit`
+    // forces it either way (the shader bench and the debug kit).
+    this.worldPass.split = opts.worldSplit ?? /direct3d|d3d1/i.test(rendererName(gl));
     this.worldPass.program(this.quality);
+    // brushwild-online: the programs a first frame needs start compiling now, in the background where the browser can
+    // (gl.js Program, issue 119); the reference made each one on its first use, one a frame (warm()). ready() starts the
+    // others once these are linked, so that they do not hold these up.
+    this.entityPass.program('humanoid');
+    this.minimap.program();
+    this.later = false;
+    this.laterDone = false;
+    this.framesDrawn = 0;
     this.frameFn = (p) => this.applyFrame(p);
     this.steady = false;
   }
@@ -250,12 +272,70 @@ export class Renderer {
     }
   }
 
-  warm() {
-    if (!this.toWarm) this.toWarm = [...ARCHETYPES.keys()];
-    const id = this.toWarm.pop();
-    if (id) this.entityPass.program(id);
-    else this.fxPass.program();
-    return !this.toWarm.length && !id;
+  /**
+   * brushwild-online: true once every program made on this context is linked, so that a frame draws without waiting for
+   * a compile (the loading screen waits for it). Polls them without waiting where the browser has
+   * KHR_parallel_shader_compile (gl.js Program.poll); without it, waits for them now. Throws a program's compile or
+   * link error. False on a lost context. Allocates nothing.
+   */
+  ready() {
+    if (this.lost || this.gl.isContextLost()) return false;
+    if (this.allReady) {
+      // brushwild-online: then every other program (the creatures' figures, the effects), after the first frame: on
+      // ANGLE D3D11 that frame builds the world and figure programs again for their four and two outputs (gl.js
+      // Target.bind), on the GPU process' main thread, and the others' compiles would slow it down. A figure whose
+      // program is not linked yet is left out of its frames (EntityPass.ready), an effect too (FxPass.render).
+      if (!this.later && this.framesDrawn > 0) {
+        this.later = true;
+        for (const id of ARCHETYPES.keys()) this.entityPass.program(id);
+        this.fxPass.program();
+      }
+      if (this.later && !this.laterDone && this.gl.parallel) this.pollLater();
+      return true;
+    }
+    const list = this.gl.programList;
+    let all = true;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (p.poll()) continue;
+      if (p.failed) throw p.failed;
+      all = false;
+    }
+    this.allReady = all;
+    return all;
+  }
+
+  /** brushwild-online: polls the programs ready() started last, until all are linked (each frame, allocation-free). */
+  pollLater() {
+    const list = this.gl.programList;
+    let all = true;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p.linked && !p.failed && !p.poll()) all = false;
+    }
+    this.laterDone = all;
+  }
+
+  /**
+   * brushwild-online: warms the next figure program not drawn yet (EntityPass.warm), the story's and then the largest
+   * first; false when there was none ready. For a screen where a short stall does not matter (the title): each one holds
+   * the GPU process for its compile on ANGLE D3D11, up to about 2 s.
+   */
+  warmNext() {
+    if (!this.allReady || this.lost) return false;
+    const order = (this.warmOrder ??= ['story_object', 'story_mark', ...ARCHETYPES.keys()]);
+    for (let i = 0; i < order.length; i++) {
+      if (this.entityPass.warm(order[i], this.targets.ent)) return true;
+    }
+    return false;
+  }
+
+  /** brushwild-online: the share of this context's programs linked (0 to 1), for the loading screen. */
+  progress() {
+    const list = this.gl.programList;
+    let n = 0;
+    for (let i = 0; i < list.length; i++) if (list[i].linked) n++;
+    return list.length ? n / list.length : 1;
   }
 
   beginTiming() {
@@ -340,6 +420,8 @@ export class Renderer {
 
   render(frame) {
     const gl = this.gl, t = this.targets, s = this.size;
+    // brushwild-online: nothing is drawn on a lost context (the page shows why and offers a reload).
+    if (this.lost) return;
     this.holdPaper(frame.camera, Math.max(0, frame.time - (this.lastTime ?? frame.time)));
     this.lastTime = frame.time;
     this.frame = frame;
@@ -385,6 +467,7 @@ export class Renderer {
       pt.frameEnd();
       if (pt.lastFrame && pt.mode === 'query') this.perf.gpu += (pt.lastFrame - this.perf.gpu) * (this.perf.gpu ? 0.15 : 1);
     } else this.endTiming();
+    this.framesDrawn++;
   }
 }
 

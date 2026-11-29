@@ -283,13 +283,14 @@ export class PostChain {
     else drawFullscreen(gl);
   }
 
+  // brushwild-online: the world target is sheet, gbuf, mark, lay (renderer.js; the reference had lay first, sheet last).
   /** brushwild-online: the world's colour (FINAL_FS's PAPER_ONLY) into `targets.paper`, over `cuts` or all of it. */
   runPaper(targets, frame, cuts, pad, applyFrame) {
     const gl = this.gl, p = this.paper.use(), t = targets.paper;
     t.bind();
     applyFrame(p);
-    p.tex('uLay', targets.scene.textures[0]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
-      .tex('uSheet', targets.scene.textures[3]).tex('uEdge', targets.edge.textures[0]);
+    p.tex('uLay', targets.scene.textures[3]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
+      .tex('uSheet', targets.scene.textures[0]).tex('uEdge', targets.edge.textures[0]);
     this.res[0] = t.width; this.res[1] = t.height;
     this.fade[0] = 1;
     this.inner[0] = targets.scene.width; this.inner[1] = targets.scene.height;
@@ -320,8 +321,8 @@ export class PostChain {
     const gl = this.gl, p = this.final.use();
     bindScreen(gl, width, height);
     applyFrame(p);
-    p.tex('uLay', targets.scene.textures[0]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
-      .tex('uSheet', targets.scene.textures[3]).tex('uEdge', targets.edge.textures[0]).tex('uEnt', targets.ent.textures[0]).tex('uEntAux', targets.ent.textures[1]);
+    p.tex('uLay', targets.scene.textures[3]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
+      .tex('uSheet', targets.scene.textures[0]).tex('uEdge', targets.edge.textures[0]).tex('uEnt', targets.ent.textures[0]).tex('uEntAux', targets.ent.textures[1]);
     this.res[0] = width; this.res[1] = height;
     this.hurt[0] = frame.look.hurt; this.fade[0] = frame.look.fade;
     this.inner[0] = targets.scene.width; this.inner[1] = targets.scene.height;
