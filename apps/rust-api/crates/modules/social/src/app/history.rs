@@ -32,8 +32,9 @@ pub struct HistoryLine {
 fn valid_zone_key(k: &str) -> bool {
     !k.is_empty()
         && k.len() <= HISTORY_ZONE_KEY_MAX
-        && k.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+        && k.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b':')
+        })
 }
 
 impl UseCases {
@@ -139,9 +140,11 @@ mod tests {
 
     #[test]
     fn zone_keys_are_checked() {
-        assert!(valid_zone_key("ashen_vale"));
+        assert!(valid_zone_key("hearthmere"));
+        assert!(valid_zone_key("ow:0:0"));
         assert!(!valid_zone_key(""));
-        assert!(!valid_zone_key("a:b"));
+        assert!(!valid_zone_key("a b"));
+        assert!(!valid_zone_key("a*"));
         assert!(!valid_zone_key(&"a".repeat(65)));
     }
 }

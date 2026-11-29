@@ -329,7 +329,9 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       social: soc && {
         party: soc.partyRows.value.length,
         unread: soc.unread.value,
-        chat: soc.chat.value.slice(-20).map((c) => ({ channel: c.channel, name: c.name, text: c.text })),
+        chat: soc.chat.value
+          .slice(-20)
+          .map((c) => ({ channel: c.channel, name: c.name, text: c.text, at: c.at, notice: c.notice })),
         pk: {
           mode: soc.pk.mode.value,
           points: soc.pk.points.value,
