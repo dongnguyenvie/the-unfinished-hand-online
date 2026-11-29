@@ -45,7 +45,7 @@ rename below becomes a likely merge conflict.
 | What | Now | Where |
 |---|---|---|
 | Root package: name, description | `game-boilerplate`; add your `author` | `package.json` |
-| Container images | `ghcr.io/<owner>/game-boilerplate-api` and `-game` | `.github/workflows/{api,game}-image.yml`, both `docker-compose.prod*.yml`, `.env.prod.example`, `docs/deploy.md` |
+| Container images | `ghcr.io/<owner>/brushwild-online-api` and `-game` (renamed from the template's `game-boilerplate-*`; rename again for your project) | `.github/workflows/{api,game}-image.yml`, both `docker-compose.prod*.yml`, `.env.prod.example`, `docs/deploy.md` |
 | Registry owner (required, no default) | `your-github-owner` | `GHCR_OWNER` in `.env.prod.example` and your deploy's environment |
 | Database name and user | `boilerplate` | `docker-compose.prod.yml`, `DATABASE_URL` in `apps/rust-api/.env.example` and `crates/kernel/config/src/groups.rs` |
 | Admin TOTP issuer | `Boilerplate` | `crates/modules/admin/src/domain/mod.rs` (`TOTP_ISSUER`), and its test in `totp.rs` |

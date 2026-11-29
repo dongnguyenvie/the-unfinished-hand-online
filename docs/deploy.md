@@ -88,7 +88,7 @@ it.
 
 ### Images
 
-`ghcr.io/<owner>/game-boilerplate-api` and `ghcr.io/<owner>/game-boilerplate-game` are built and pushed by two
+`ghcr.io/<owner>/brushwild-online-api` and `ghcr.io/<owner>/brushwild-online-game` are built and pushed by two
 GitHub workflows that run only by hand: Actions → **API image** / **Game image** → Run workflow, with a
 comma-separated `tags` input (default `latest`, e.g. `latest,v0.1.0`). Run both before the first deploy, and
 again after a backend change; then redeploy in Dokploy. `IMAGE_TAG` picks the tag (default `latest`).

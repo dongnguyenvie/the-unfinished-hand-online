@@ -12,7 +12,7 @@
 # Images come from GHCR, built by the manual workflows api-image.yml and game-image.yml. To build from
 # source instead, add docker-compose.build.yml (docs/deploy.md, "Run the stack locally").
 x-api-image: &api-image
-  image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/game-boilerplate-api:${IMAGE_TAG:-latest}
+  image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/brushwild-online-api:${IMAGE_TAG:-latest}
 
 x-api-env: &api-env
   APP_ENV: production
@@ -126,7 +126,7 @@ services:
     stop_grace_period: 20s
 
   game:
-    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/game-boilerplate-game:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/brushwild-online-game:${IMAGE_TAG:-latest}
     restart: unless-stopped
     networks: [dokploy-network, default]
     mem_limit: ${GAME_MEM_LIMIT:-256m}
