@@ -37,26 +37,55 @@ const known = <T extends string>(key: string, list: readonly T[]): T | null =>
   (list as readonly string[]).includes(key) ? (key as T) : null;
 
 const SKILL_TAGS = ['basic', 'core'] as const;
+const DIRS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
 
-/** What the objective asks, without its count. `bar` is the skill bar's key for a `use_skill` of a tag. */
+/** An area's name, and which way it lies from its zone's town when it is out of town ("The Orchard Wall, south-west
+ * of Hearthmere"). */
+export function placeName(c: ContentText, area: number): string {
+  const name = areaName(c, area);
+  const row = story.AREAS[area];
+  const dir = row ? known(row.dir, DIRS) : null;
+  if (!row || !dir) return name;
+  const zone = text(c, `zone.${content.ZONE_KEYS[row.zone] ?? ''}.name`);
+  return t('quest.obj.where', { place: name, dir: t(`quest.dir.${dir}`), zone });
+}
+
+/** Where a talk or hand-in finds its NPC: the area the quest stood them up in, else their home. */
+const npcPlace = (o: Objective): number => (o.spawn >= 0 ? o.spawn : (story.NPCS[o.npc]?.area ?? -1));
+
+/** The stage's authored hint (`quest.<quest>.hint.<stage>`, content/README.md), else ''. */
+export function stageHint(c: ContentText, quest: number, stage: number): string {
+  const id = story.QUESTS[quest]?.stages[stage]?.id;
+  return id ? (c[`quest.${questKey(quest)}.hint.${id}`] ?? '') : '';
+}
+
+/** What the objective asks and where, without its count. */
 export function objectiveLine(c: ContentText, o: Objective): string {
   const npc = o.npc >= 0 ? npcName(c, o.npc) : '';
-  const place = o.area >= 0 ? areaName(c, o.area) : '';
+  // A collect or kill tied to no area still names where its foes are (`near`).
+  const area = o.area >= 0 ? o.area : o.near;
+  const place = area >= 0 ? placeName(c, area) : '';
   const target = o.target ? text(c, `${o.table}.${o.target}.name`) : '';
   const at = (line: string): string => (place ? t('quest.obj.at', { what: line, place }) : line);
+  const atNpc = (line: string): string => {
+    const home = npcPlace(o);
+    return home >= 0 ? t('quest.obj.at', { what: line, place: placeName(c, home) }) : line;
+  };
+  // The monster that drops a collected material, nearest the place first.
+  const source = o.foes.length > 0 ? text(c, `monster.${content.MONSTER_KEYS[o.foes[0] ?? -1] ?? ''}.name`) : '';
   switch (o.kind) {
-    case 'talk': {
-      const line = t('quest.obj.talk', { name: npc });
-      return o.spawn >= 0 ? t('quest.obj.at', { what: line, place: areaName(c, o.spawn) }) : line;
-    }
+    case 'talk':
+      return atNpc(t('quest.obj.talk', { name: npc }));
     case 'kill': {
       if (o.table === 'rank') return at(t('quest.obj.killElite'));
       return at(t(o.table === 'tag' ? 'quest.obj.killKind' : 'quest.obj.kill', { target }));
     }
-    case 'collect':
-      return at(t('quest.obj.collect', { item: target }));
+    case 'collect': {
+      const line = t('quest.obj.collect', { item: target });
+      return at(source && o.table === 'material' ? t('quest.obj.from', { what: line, source }) : line);
+    }
     case 'deliver':
-      return t('quest.obj.deliver', { item: target, name: npc });
+      return atNpc(t('quest.obj.deliver', { item: target, name: npc }));
     case 'reach':
       return t('quest.obj.reach', { place });
     case 'interact': {

@@ -309,6 +309,8 @@ export class Story {
     if (kind === 'kill') {
       if (area) await goTo(area, area.r);
       else await this.outside(this.pickMonster(arg));
+      // The monsters this objective counts, ringed in gold (quest-glow.ts).
+      if (!this.shots.has('quest-foes')) await sleep(900).then(() => this.shot('quest-foes'));
       return this.fight(this.matcher(arg), this.pickMonster(arg));
     }
     if (kind === 'collect') {
@@ -317,8 +319,16 @@ export class Story {
       const monster = Object.keys(MONSTERS).find(drops);
       if (area) await goTo(area, area.r);
       else await this.outside(monster);
+      if (area && !this.shots.has('map-area')) {
+        // The map washes the area of a collect in red under its pin.
+        await this.press('m', 1200);
+        await this.shot('map-area');
+        await this.press('m', 500);
+      }
       await this.pickUp();
       await this.fight((m) => drops(m.key || m.name), monster);
+      // A drop this objective needs, ringed in gold among the loot.
+      if ((await this.p.probe()).drops?.length) await this.shot('quest-drop');
       return this.pickUp();
     }
     if (kind === 'use_skill') {

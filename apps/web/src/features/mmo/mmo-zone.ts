@@ -51,6 +51,7 @@ import type { Economy } from './economy';
 import { applyHeroLook, applyNpcLook, applyPetLook } from './mmo-looks';
 import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
+import { QuestGlow, storyZone } from './quest-glow';
 import { QuestMarks } from './quest-marks';
 import { TALK_RANGE, type NpcSeen, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
@@ -378,6 +379,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let mapLayout = (): void => {};
   let npcCount = 0;
   const ground = (x: number, z: number): number => view.world.surface(x, z);
+  const questGlow = new QuestGlow(view.fx, quests, storyZone(ticket.zone.key), ground);
   // The look of every monster row, built once: a monster draws from the generated `MONSTER_LOOK` (variety.md).
   const monsterLooks: CreatureLook[] = content.MONSTER_LOOK.map((row, i) =>
     creatureFromRow(content.MONSTER_KEYS[i] ?? 'sproutling', row as MonsterLookRow),
@@ -1056,6 +1058,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     bubbles.begin(scene.time);
     mapFrame.partyN = 0;
     questMarks.begin();
+    questGlow.begin(scene.time, scene.player.x, scene.player.z);
     npcCount = 0;
     for (let slot = 0; slot < cap; slot++) {
       const mAt = slot * Meta.WORDS;
@@ -1222,6 +1225,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           n.z = e.z;
         }
         questMarks.show(slot, e, def, scene.player.x, scene.player.z);
+      } else if (kind === 7 || kind === 9) {
+        questGlow.see(slot, e, kind, kind === 7 ? archDef : (slotDefs[slot] ?? -1), actionId);
       }
       activeEntities.push(e);
     }
@@ -1257,6 +1262,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     mapFrame.frame++;
     quests.frame(ownEntity.x, ownEntity.z, npcs, npcCount);
     questMarks.end(ownEntity.x, ownEntity.z, npcs, npcCount, ground);
+    questGlow.end();
     if (targetSlot < 0) {
       hud.targetName.value = '';
       hud.targetLevel.value = 0;
@@ -1592,6 +1598,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       walk.unbind();
       avatarPlates.dispose();
       questMarks.dispose();
+      questGlow.dispose();
       engine?.dispose();
     },
   };

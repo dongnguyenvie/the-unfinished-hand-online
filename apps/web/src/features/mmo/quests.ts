@@ -229,7 +229,7 @@ export class Quests {
   /** The quests' marks in other zones, in the same order (auto-walk takes a gate towards them). */
   away: readonly Mark[] = [];
   /** The marks again as a list the minimap reads every frame (rewritten in place). */
-  readonly minimap: { x: number; z: number }[] = [];
+  readonly minimap: { x: number; z: number; r: number }[] = [];
 
   /** The class's content id and the content zone the hero stands in (-1: none known). */
   classId = -1;
@@ -702,7 +702,9 @@ export class Quests {
       if (m) marks.push(m);
     };
     const name = o.npc >= 0 ? npcName(this.content, o.npc) : '';
-    const place = o.area >= 0 ? areaName(this.content, o.area) : '';
+    // A kill or collect that counts anywhere is still marked where the stage puts its foes (`near`).
+    const area = o.area >= 0 ? o.area : o.near;
+    const place = area >= 0 ? areaName(this.content, area) : '';
     // Someone the quest stood up is where it put them, not at home.
     const person = (): Mark | null => {
       if (o.spawn < 0) return this.npcMark(quest, o.npc, name);
@@ -730,8 +732,8 @@ export class Quests {
       push(this.areaMark(quest, puzzle.area, areaName(this.content, puzzle.area)));
       return;
     }
-    if (o.area < 0) return;
-    const mark = this.areaMark(quest, o.area, place);
+    if (area < 0) return;
+    const mark = this.areaMark(quest, area, place);
     push(mark);
     if (o.kind === 'interact' && mark && this.here(mark)) {
       const label = t('quest.prompt.use', { object: t(`quest.object.${o.object}` as MessageKey) });
@@ -781,7 +783,7 @@ export class Quests {
     this.away = marks.filter((m) => !this.here(m));
     this.goal = here[0] ?? null;
     this.minimap.length = 0;
-    for (const m of here) this.minimap.push({ x: m.x, z: m.z });
+    for (const m of here) this.minimap.push({ x: m.x, z: m.z, r: m.r });
     this.promptKind = 0;
     this.prompt.value = null;
     this.marks.value = here;

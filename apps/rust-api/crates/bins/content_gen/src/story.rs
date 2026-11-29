@@ -11,7 +11,7 @@ use rb_sim_content::quests::{
     Reward, SpawnAt,
 };
 use rb_sim_content::tree::{ExclusiveGroup, NodeSource, class_tree};
-use rb_sim_content::world::{AreaShape, CueFocus, SpawnWho};
+use rb_sim_content::world::{AreaKind, AreaShape, CueFocus, SpawnWho};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -27,6 +27,12 @@ export interface StoryObjective {
   /** The area the quest stood that NPC up in, else -1 (they are at home). */
   spawn: number;
   area: number;
+  /** Where to look when `area` is -1 and the count is not tied to a place: the area the stage
+   * spawns the foes in, else -1. */
+  near: number;
+  /** The monsters it is about: a kill's target or tag, or the ones that drop a collected or
+   * delivered material, nearest first (empty for others). */
+  foes: readonly number[];
   count: number;
   /** `ObjectKind` index of an interact objective, else -1. */
   object: number;
@@ -34,6 +40,8 @@ export interface StoryObjective {
   map: boolean;
 }
 export interface StoryStage {
+  /** The stage id: its optional hint is `quest.<quest>.hint.<id>` (content/README.md). */
+  id: string;
   mode: string;
   /** Cue ids played when the stage starts. */
   cues: readonly number[];
@@ -112,6 +120,8 @@ export interface StoryArea {
   x: number;
   z: number;
   r: number;
+  /** Compass point from the zone's town (`n`, `ne`, … `nw`; north is -z), '' in or by the town. */
+  dir: string;
 }
 export interface StoryPuzzle {
   area: number;
@@ -188,7 +198,95 @@ fn stand(db: &ContentDb, actions: &[Action], stood: &mut Stood) {
     }
 }
 
-fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood) -> Value {
+/// The centre of a placed area.
+fn centre(db: &ContentDb, area: u16) -> Option<[f32; 2]> {
+    match db.areas.get(usize::from(area))?.shape {
+        AreaShape::Circle { x, z, .. } => Some([x, z]),
+        AreaShape::Rect { x0, z0, x1, z1 } => Some([(x0 + x1) * 0.5, (z0 + z1) * 0.5]),
+        _ => None,
+    }
+}
+
+/// The monsters an objective is about, nearest `place` first: spots or the stage's spawns hold
+/// them. A drop source nobody places comes last, the likeliest first.
+fn foes(db: &ContentDb, o: &ObjectiveDef, place: Option<u16>, spawned: &[(u16, u16)]) -> Vec<u16> {
+    use Objective as O;
+    let mut out: Vec<(u16, f32)> = Vec::new();
+    let material = |r: &ItemRef| match r {
+        ItemRef::Material(m) => Some(*m),
+        _ => None,
+    };
+    for (i, m) in db.monsters.rows().iter().enumerate() {
+        let id = i as u16;
+        let chance = match &o.kind {
+            O::Kill(KillTarget::Monster(t)) => (t.index() == i).then_some(1.0),
+            O::Kill(KillTarget::Tag(t)) => m.tags.contains(t).then_some(1.0),
+            O::Collect { item, .. } | O::Deliver { item, .. } => material(item)
+                .and_then(|want| m.mats.iter().find(|d| d.material == want).map(|d| d.chance)),
+            _ => None,
+        };
+        if let Some(c) = chance {
+            out.push((id, c));
+        }
+    }
+    let at = place.and_then(|a| centre(db, a));
+    let zone = place
+        .and_then(|a| db.areas.get(usize::from(a)))
+        .map(|a| a.zone);
+    // Distance from the place to the nearest spot or stage spawn that holds the monster.
+    let dist = |m: u16| -> f32 {
+        let mut best = f32::MAX;
+        let mut near = |p: [f32; 2]| {
+            let d = at.map_or(0.0, |c| (p[0] - c[0]).hypot(p[1] - c[1]));
+            best = best.min(d);
+        };
+        for s in db.spots.rows() {
+            if zone.is_none_or(|z| z == s.zone) && s.pack.iter().any(|p| p.monster.0 == m) {
+                near(s.at);
+            }
+        }
+        for (mon, area) in spawned {
+            if *mon == m
+                && let Some(c) = centre(db, *area)
+            {
+                near(c);
+            }
+        }
+        best
+    };
+    let mut keyed: Vec<(f32, f32, u16)> = out.iter().map(|(m, c)| (dist(*m), -c, *m)).collect();
+    keyed.sort_by(|a, b| {
+        a.0.total_cmp(&b.0)
+            .then(a.1.total_cmp(&b.1))
+            .then(a.2.cmp(&b.2))
+    });
+    keyed.into_iter().map(|k| k.2).collect()
+}
+
+/// The monsters `actions` spawn, and the area each stands in.
+fn spawns(db: &ContentDb, actions: &[Action], out: &mut Vec<(u16, u16)>) {
+    for a in actions {
+        let Action::Spawn {
+            group,
+            at: SpawnAt::Area(area),
+            ..
+        } = a
+        else {
+            continue;
+        };
+        for m in db
+            .spawn_groups
+            .get(group.index())
+            .map_or(&[][..], |g| &g.members)
+        {
+            if let SpawnWho::Monster { monster, .. } = m.who {
+                out.push((monster.0, area.0));
+            }
+        }
+    }
+}
+
+fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood, spawned: &[(u16, u16)]) -> Value {
     use Objective as O;
     let mut table = "";
     let mut target = String::new();
@@ -275,6 +373,14 @@ fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood) -> Value {
         O::Bounty => "bounty",
         O::QuestsDone { .. } => "quests_done",
     };
+    let foes = foes(db, o, o.area.map(|a| a.0), spawned);
+    let near = match o.area {
+        Some(_) => None,
+        None => spawned
+            .iter()
+            .find(|(m, _)| foes.contains(m))
+            .map(|(_, a)| *a),
+    };
     json!({
         "kind": kind,
         "table": table,
@@ -285,6 +391,8 @@ fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood) -> Value {
             .and_then(|n| stood.get(&n))
             .map_or(-1, |a| i64::from(*a)),
         "area": o.area.map_or(-1, |a| i64::from(a.0)),
+        "near": near.map_or(-1, i64::from),
+        "foes": foes,
         "count": o.count,
         "object": object,
         "puzzle": puzzle,
@@ -429,12 +537,15 @@ fn quest(db: &ContentDb, q: &QuestDef, offered: bool) -> Value {
                 _ => None,
             })
             .collect();
+        let mut spawned = Vec::new();
+        spawns(db, &st.on_enter, &mut spawned);
         let objectives: Vec<Value> = st
             .objectives
             .iter()
-            .map(|o| objective(db, o, &stood))
+            .map(|o| objective(db, o, &stood, &spawned))
             .collect();
         stages.push(json!({
+            "id": st.key,
             "mode": name(&st.mode),
             "cues": cues,
             "objectives": objectives,
@@ -521,7 +632,26 @@ fn cue_beats(db: &ContentDb) -> Value {
         .collect()
 }
 
+/// The compass point of `[dx, dz]` (north is -z), '' within `r`.
+fn compass(dx: f32, dz: f32, r: f32) -> &'static str {
+    if dx.hypot(dz) <= r {
+        return "";
+    }
+    const POINTS: [&str; 8] = ["e", "se", "s", "sw", "w", "nw", "n", "ne"];
+    let turn = dz.atan2(dx).rem_euclid(std::f32::consts::TAU) / std::f32::consts::FRAC_PI_4;
+    POINTS[(turn.round() as usize) % 8]
+}
+
 fn areas(db: &ContentDb) -> Value {
+    // Each zone's first placed town: where directions are told from.
+    let town = |zone| {
+        db.areas.rows().iter().find_map(|a| match a.shape {
+            AreaShape::Circle { x, z, r } if a.zone == zone && a.kind == AreaKind::Town => {
+                Some((x, z, r))
+            }
+            _ => None,
+        })
+    };
     db.areas
         .rows()
         .iter()
@@ -536,7 +666,12 @@ fn areas(db: &ContentDb) -> Value {
                 ),
                 _ => (false, 0.0, 0.0, 0.0),
             };
-            json!({ "zone": a.zone.0, "placed": placed, "x": x, "z": z, "r": r })
+            // In the town or a step outside it: no direction.
+            let dir = match town(a.zone) {
+                Some((tx, tz, tr)) if placed => compass(x - tx, z - tz, tr * 1.5),
+                _ => "",
+            };
+            json!({ "zone": a.zone.0, "placed": placed, "x": x, "z": z, "r": r, "dir": dir })
         })
         .collect()
 }

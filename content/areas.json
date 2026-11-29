@@ -601,6 +601,18 @@
     }
   },
   {
+    "id": "orchard_wall",
+    "zone": "hearthmere",
+    "kind": "wild",
+    "shape": {
+      "circle": {
+        "x": -224,
+        "z": 128,
+        "r": 18
+      }
+    }
+  },
+  {
     "id": "cellar_steps",
     "zone": "hearthmere",
     "kind": "story",

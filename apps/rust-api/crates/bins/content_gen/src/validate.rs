@@ -115,6 +115,27 @@ fn texts(cx: &mut Ctx) {
         cx.errs
             .extend(text::check_translation(lang, &cx.loaded.text, translation));
     }
+    // Optional per-stage hints, `quest.<quest>.hint.<stage>`: a typo would never be shown.
+    for key in cx.loaded.text.keys() {
+        let Some((quest, stage)) = key
+            .strip_prefix("quest.")
+            .and_then(|rest| rest.split_once(".hint."))
+        else {
+            continue;
+        };
+        let known = cx
+            .db
+            .quests
+            .rows()
+            .iter()
+            .find(|q| q.key == quest)
+            .is_some_and(|q| q.stages.iter().any(|s| s.key == stage));
+        if !known {
+            cx.errs.push(format!(
+                "content/text/en.json: `{key}` names no stage `{stage}` of a quest `{quest}`"
+            ));
+        }
+    }
 }
 
 fn classes(cx: &mut Ctx) {

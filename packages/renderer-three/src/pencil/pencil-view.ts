@@ -743,7 +743,13 @@ export class PencilView {
     pl[0] = p.x;
     pl[1] = p.z;
     pl[2] = p.yaw;
-    // The guide first: the minimap holds 32 blips, and the trail and the pin matter more than a far camp.
+    const marks = scene.marks;
+    // A quest's area first (kind 6, its radius in metres: minimap.js), so the blips draw over it. There are a few.
+    for (let i = 0; marks && i < marks.length; i++) {
+      const m = marks[i] as { x: number; z: number; r?: number };
+      if ((m.r ?? 0) > 0) mm.add(m, 6, m.r);
+    }
+    // Then the guide: the minimap holds 32 blips, and the trail and the pin matter more than a far camp.
     const rect = mm.rect;
     this.guide.drawMap(mm, p.x, p.z, (rect[2] as number) * (rect[3] as number));
     const sx = p.x - this.sitesAt[0];
@@ -765,7 +771,6 @@ export class PencilView {
       else if (e.kind === 'monster' && !e.dead) mm.add(e, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
       else if (e.kind === 'drop') mm.add(e, 3, 1.4);
     }
-    const marks = scene.marks;
     if (marks) {
       for (let i = 0; i < marks.length; i++) {
         const m = marks[i] as { x: number; z: number };

@@ -45,6 +45,12 @@ vec3 minimapDisc(vec2 px, vec3 page) {
     if (i >= uBlipCount) break;
     float bd = length((uBlips[i].xy - w) / uMapRect.w);
     float s = uBlips[i].w;
+    if (uBlips[i].z > 5.5) {
+      // brushwild-online: a quest's area, its radius in world metres: a light vermilion wash and rim under the pins.
+      float ar = max(s / uMapRect.w, 5.0 * dpr);
+      m = mix(m, P_VERMILION, 0.18 * smoothstep(ar + dpr, ar - dpr, bd) + 0.55 * smoothstep(1.6 * dpr, 0.5 * dpr, abs(bd - ar)));
+      continue;
+    }
     m = mix(m, INK_DARK, smoothstep(s + 2.0 * dpr, s + 1.0 * dpr, bd));
     m = mix(m, blipColor(uBlips[i].z), smoothstep(s + 0.6 * dpr, s - 0.2 * dpr, bd));
   }

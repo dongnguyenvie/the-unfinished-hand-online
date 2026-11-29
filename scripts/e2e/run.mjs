@@ -20,6 +20,8 @@ import { Report } from './lib/report.mjs';
 import { ROOT, sleep, Stack } from './lib/stack.mjs';
 
 const FLOW_DIR = join(import.meta.dirname, 'flows');
+/** The language a player gets unless a flow names one (`E2E_LOCALE=vi` for Vietnamese shots). */
+const LOCALE = process.env.E2E_LOCALE === 'vi' ? 'vi' : 'en';
 const flowNames = () =>
   readdirSync(FLOW_DIR)
     .filter((f) => f.endsWith('.mjs'))
@@ -68,7 +70,7 @@ async function runFlow(name, stack, browser, debug) {
     /** The letters this run adds to names and e-mails, so runs never collide. */
     suffix,
     /** A signed-out page on the title (no seeded session), for flows that drive the sign-in card itself. */
-    async newVisitor({ name: nick, locale = 'en', screen, init } = {}) {
+    async newVisitor({ name: nick, locale = LOCALE, screen, init } = {}) {
       const p = new Player({
         browser,
         stack,
@@ -90,7 +92,7 @@ async function runFlow(name, stack, browser, debug) {
       name: nick,
       cls = 'warden',
       preset = 'fresh',
-      locale = 'en',
+      locale = LOCALE,
       look,
       screen,
       init,

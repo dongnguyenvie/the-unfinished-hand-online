@@ -42,6 +42,8 @@ const MUSTARD = '#e2b034';
 const SLATE = '#546c9c';
 const TEAL = '#469696';
 const VERMILION = '#d64634';
+/** The wash over a quest's area (`Quests.minimap` with a radius). */
+const QUEST_FILL = 'rgba(214, 70, 52, 0.16)';
 const DUSK = '#424c9c';
 const SKY = '#88b4d8';
 const PATH = '#e2bc82';
@@ -801,6 +803,20 @@ export function ZoneMap({
           drawIcon(mg, m === NPC_MARK.offer ? 'offer' : 'turnin', p.x * kk + ox, p.z * kk + oz - 12, 12);
         }
         const list = q.minimap;
+        // A kill or collect spread over an area: the area washed in red under its pin.
+        for (let i = 0; i < list.length; i++) {
+          const m = list[i] as { x: number; z: number; r: number };
+          if (m.r <= 0) continue;
+          mg.beginPath();
+          mg.arc(m.x * kk + ox, m.z * kk + oz, Math.max(8, m.r * kk), 0, Math.PI * 2);
+          mg.fillStyle = QUEST_FILL;
+          mg.fill();
+          mg.setLineDash(DASH);
+          mg.strokeStyle = VERMILION;
+          mg.lineWidth = 1.6;
+          mg.stroke();
+          mg.setLineDash(SOLID);
+        }
         for (let i = list.length - 1; i >= 0; i--) {
           const m = list[i] as { x: number; z: number };
           drawIcon(mg, 'quest', m.x * kk + ox, m.z * kk + oz - 9, 16, NUMS[i] ?? '');
