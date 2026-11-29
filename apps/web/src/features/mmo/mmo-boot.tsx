@@ -10,7 +10,7 @@ import '../world/title-lang.css';
 import './mmo.css';
 
 import type { ZoneTransferInfo } from '@repo/engine';
-import { makeEntity, PENCIL_GAME, PencilView, type PencilScene } from '@repo/renderer-three/pencil';
+import { makeEntity, PENCIL_GAME, PencilView, type PencilEntity, type PencilScene } from '@repo/renderer-three/pencil';
 import { render } from 'preact';
 import { effect, signal } from '@preact/signals';
 
@@ -47,6 +47,7 @@ import { SocialCentre, SocialLeft, SocialOverlays, SocialRight } from './social-
 import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
 import { AccountPanel } from './mmo-account-panel';
 import { SettingsPanel } from './mmo-settings-panel';
+import { heroStage } from './hero-stage';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { installStorySounds } from './story-audio';
@@ -222,8 +223,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   titlePlayer.x = 3.5;
   titlePlayer.z = 6.5;
   titlePlayer.y = view.world.surface(3.5, 6.5);
+  const titleFigures: PencilEntity[] = [];
   const titleScene: PencilScene = {
-    entities: [],
+    entities: titleFigures,
     player: titlePlayer,
     target: null,
     hour: PENCIL_GAME.START_HOUR,
@@ -232,13 +234,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     fade: 1,
     paused: true,
   };
+  // The hero on the character screens stands in this scene (one canvas, one WebGL context).
+  const heroPreview = heroStage(view, titleFigures, (f) => {
+    titleScene.focus = f;
+  });
   let last = performance.now();
   const titleFrame = (now: number): void => {
     if (hud.screen.value !== 'title') return;
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     titleScene.time += dt;
-    view.camera.goal.yaw += dt * 0.06;
+    if (!heroPreview.frame(dt)) view.camera.goal.yaw += dt * 0.06;
     view.render(titleScene, dt);
     titleRaf = requestAnimationFrame(titleFrame);
   };
@@ -527,6 +533,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             journey={journey.value}
             journeyHero={journeyHero.value}
             auth={auth}
+            heroStage={heroPreview}
             onSignedIn={async (me) => {
               error.value = '';
               settings.value = loadSettings(me.id);

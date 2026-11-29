@@ -21,6 +21,9 @@ export class Camera {
     this.still = false;
     this.shift = 0;
     this.portrait = false;
+    // brushwild-online: `shift`'s vertical twin (along `up`): a positive lift draws the target above the centre, so
+    // the creation preview can stand the hero over the cards on a phone.
+    this.lift = 0;
   }
 
   rotate(dYaw, dPitch) {
@@ -45,7 +48,8 @@ export class Camera {
     const d = this.distance;
     const ahead = this.portrait ? -0.25 : LOOK_AHEAD * (1 - smoothstep(0.24, 0.62, this.pitch));
     const R = this.right, pos = this.pos, f = this.fwd, U = this.up;
-    const ax = this.target[0] - R[0] * this.shift, ay = this.target[1] + ahead, az = this.target[2] - R[2] * this.shift;
+    const L = this.lift;
+    const ax = this.target[0] - R[0] * this.shift - U[0] * L, ay = this.target[1] + ahead - U[1] * L, az = this.target[2] - R[2] * this.shift - U[2] * L;
     pos[0] = ax + dx * d; pos[1] = ay + dy * d; pos[2] = az + dz * d;
     if (groundAt) {
       const floor = groundAt(pos[0], pos[2]) + 1.2;

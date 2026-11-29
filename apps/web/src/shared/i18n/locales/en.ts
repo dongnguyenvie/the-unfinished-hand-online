@@ -241,6 +241,8 @@ export const en = {
   'mmo.create.back': 'Back',
   'mmo.create.lockedBadge': 'Lv {level}',
   'mmo.create.lockedNote': 'Locked until unlocked in-game',
+  'mmo.preview.label': 'Your hero',
+  'mmo.preview.hint': 'Drag to turn your hero',
   'mmo.zone.connecting': 'Connecting to {zone}…',
   'mmo.zone.reconnecting': 'Reconnecting ({tries}/{max})…',
   'mmo.zone.disconnected': 'Disconnected from zone.',

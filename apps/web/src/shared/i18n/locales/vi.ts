@@ -243,6 +243,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.create.back': 'Quay lại',
   'mmo.create.lockedBadge': 'Cấp {level}',
   'mmo.create.lockedNote': 'Cần mở khóa trong game',
+  'mmo.preview.label': 'Anh hùng của bạn',
+  'mmo.preview.hint': 'Kéo để xoay anh hùng',
   'mmo.zone.connecting': 'Đang kết nối tới {zone}…',
   'mmo.zone.reconnecting': 'Đang kết nối lại ({tries}/{max})…',
   'mmo.zone.disconnected': 'Đã mất kết nối khỏi vùng.',
