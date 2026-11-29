@@ -90,8 +90,8 @@ Compile time on Windows ([decisions.md](../decisions.md) "Windows: the world sha
 ANGLE D3D11 only, the world pass is two programs (`WORLD_STAGE` 1, the trace into an RGBA32UI target, and 2, the
 shading); the trace runs the reference's `marchScene`, `propNormal` and `shadowMarch` as the phases of one loop
 (`traceScene` in `passes/world.js`) with one call of the SDF, so that FXC does not inline it eight times. Elsewhere it
-is the reference's one pass with those functions. The entity shader's march and `entNormal` are one loop everywhere
-(`passes/entities.js`). The world target is ordered sheet, gbuf, mark, lay (the reference: lay first).
+is the reference's one pass with those functions. The entity shader's march and `entNormal` are likewise one loop on
+ANGLE D3D11 only (`ENT_ONE_LOOP` in `passes/entities.js`), the reference's elsewhere. The world target is ordered sheet, gbuf, mark, lay (the reference: lay first).
 `gl.js` `Program` compiles in the background (`poll()`, `KHR_parallel_shader_compile`) instead of reading its status at
 once, and `Target.bind(n)` lists only the `n` buffers drawn.
 

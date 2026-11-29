@@ -105,10 +105,13 @@ export class Renderer {
     this.autoStart = opts.compact ? RENDER.SCALE_LITE : RENDER.SCALE_START;
     this.autoMax = opts.compact ? RENDER.SCALE_START : RENDER.SCALE_MAX;
     this.setGraphics(opts.graphics ?? (opts.lite ? 'low' : 'auto'));
-    // brushwild-online: on ANGLE D3D11 (Chrome and Edge on Windows) the world pass is drawn in two stages, which its
-    // compiler, FXC, takes seconds on instead of minutes (passes/world.js WORLD_STAGE, issue 119). `opts.worldSplit`
-    // forces it either way (the shader bench and the debug kit).
-    this.worldPass.split = opts.worldSplit ?? /direct3d|d3d1/i.test(rendererName(gl));
+    // brushwild-online: on ANGLE D3D11 (Chrome and Edge on Windows) the shaders take the forms its compiler, FXC, takes
+    // seconds on instead of minutes (issue 119): the world pass in two stages (passes/world.js WORLD_STAGE) and a
+    // figure's march and normal taps in one loop (passes/entities.js ENT_ONE_LOOP). `opts.worldSplit` forces both either
+    // way (the shader bench and the debug kit).
+    const d3d11 = opts.worldSplit ?? /direct3d|d3d1/i.test(rendererName(gl));
+    this.worldPass.split = d3d11;
+    this.entityPass.oneLoop = d3d11;
     this.worldPass.program(this.quality);
     // brushwild-online: the programs a first frame needs start compiling now, in the background where the browser can
     // (gl.js Program, issue 119); the reference made each one on its first use, one a frame (warm()). ready() starts the

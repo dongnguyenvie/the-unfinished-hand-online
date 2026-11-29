@@ -37,12 +37,16 @@ watchdog killed the GPU process. Measured causes and what changed (numbers in [p
 - **FXC inlines every function call, and its time grows with about the square of the code.** The world shader called
   `propSdf` (every prop's SDF, 34 of them) eight times: the march, two shadow marches, four normal taps and the "open"
   tap. `traceScene` (`passes/world.js`) runs the march, the taps and the sun's shadow march as phases of one loop with one
-  call; the entity shader's march and normal taps are one loop too (`passes/entities.js`, every platform: its GPU time
-  did not grow). Each phase takes the same steps in the same order with the same limits. A loop starts at `uZero`, a
-  uniform never set (so 0) that the compiler cannot see through, so it is not unrolled. The world shader went from
-  667 KB of D3D bytecode to 273 KB, the largest figure from 205 KB to 113 KB. The world's one loop cost about 10 % more
-  GPU time in the world pass on the 780M, so only the D3D11 trace stage below uses it: the one-pass form (every other
-  platform, the Mac included) keeps the reference's `marchScene`, `propNormal` and `shadowMarch`.
+  call; the entity shader's march and normal taps are one loop too (`passes/entities.js`). Each phase takes the same
+  steps in the same order with the same limits. A loop starts at `uZero`, a uniform never set (so 0) that the compiler
+  cannot see through, so it is not unrolled. The world shader went from 667 KB of D3D bytecode to 273 KB, the largest
+  figure from 205 KB to 113 KB.
+- **Both merged loops are for D3D11 only.** The world's one loop cost about 10 % more GPU time in the world pass on the
+  780M, so only the D3D11 trace stage below uses it. The figures' one loop did not cost more there, but on ANGLE Metal
+  (an M4) it moved pixels of the ink lines and made most creature figures 3 to 11 % dearer in the entity pass
+  ([performance.md](performance.md) "macOS: the merged loops"). So the renderer picks both forms from the renderer
+  string (`ENT_ONE_LOOP`, `WORLD_STAGE`), and every other platform, the Mac included, compiles the reference's march,
+  `entNormal`, `marchScene`, `propNormal` and `shadowMarch`. A preprocessor branch: a machine compiles one form.
 - **ANGLE compiles a program with several outputs twice.** The pixel shader it builds at link writes the first output
   only (`GetDefaultOutputLayoutFromShader`); a draw into four targets builds another, whole, on the GPU process' main
   thread at the first draw (the page and the browser's compositing stop meanwhile, and a long one trips the watchdog).

@@ -86,12 +86,23 @@ vec3 eColA, eColB, eColC;
 float eMove, eExtra, eSpare;
 ${def.glsl}
 
-// brushwild-online: the figure's march and then, on a hit, the reference's entNormal (the four taps e.xyy, e.yyx,
-// e.yxy, e.xxx of e = (1, -1) * 0.006, summed in that order) run as the two phases of one loop in main() with one call
-// of entMap. FXC (Chrome and Edge on Windows: ANGLE D3D11) inlines every call: the figure's SDF five times made a large
-// figure take up to 10 s to link (issue 119). The loop starts at uZero, never set (a uniform starts at 0) and so unknown
-// to the compiler, which cannot unroll it. The same steps, taps and results.
+// brushwild-online: ENT_ONE_LOOP is 1 on ANGLE D3D11 only (EntityPass.oneLoop, set by renderer.js, issue 119). FXC, its
+// compiler, inlines every call: the figure's SDF five times made a large figure take up to 10 s to link. There the march
+// and then, on a hit, entNormal's four taps (the same steps, taps and order) run as the two phases of one loop in main()
+// with one call of entMap; the loop starts at uZero, never set (a uniform starts at 0) and so unknown to the compiler,
+// which cannot unroll it. 0 (every other platform) is the reference's march loop and entNormal: on ANGLE Metal the one
+// loop moved pixels of the ink lines and made most creature figures dearer on the GPU (docs/performance.md). The
+// preprocessor drops the other form, so a machine compiles one.
+#if ENT_ONE_LOOP == 0
+vec3 entNormal(vec3 p) {
+  const vec2 e = vec2(1.0, -1.0) * 0.006;
+  float m;
+  return normalize(e.xyy * entMap(p + e.xyy, m) + e.yyx * entMap(p + e.yyx, m) +
+                   e.yxy * entMap(p + e.yxy, m) + e.xxx * entMap(p + e.xxx, m));
+}
+#else
 uniform int uZero;
+#endif
 
 void main() {
   ePose = vec4(vPose.yzw, vColA.w); eLook = vLook;
@@ -121,6 +132,17 @@ void main() {
   // brushwild-online: a small figure (vLod < 1) is marched with fewer steps; it covers few pixels, so a ray that runs
   // out of steps before its hit falls on a line or a lay the eye does not resolve.
   int steps = int(float(${def.steps || 56}) * mix(0.65, 1.0, vLod));
+#if ENT_ONE_LOOP == 0
+  for (int i = 0; i < ${def.steps || 56}; i++) {
+    if (i >= steps) break;
+    float d = entMap(lo + ld * t, mat);
+    if (d < 0.5 * pix * t) { hit = true; break; }
+    if (d < minD) { minD = d; tEdge = t; }
+    else if (minD < w * 0.6 && d > minD + w * 0.5) inner = max(inner, smoothstep(w * 0.6, w * 0.25, minD));
+    t += d * 0.92;
+    if (t > tEnd) break;
+  }
+#else
   int tap = -1;
   vec3 n = vec3(0.0), e = vec3(0.0);
   for (int i = uZero; i < ${def.steps || 56} + 4; i++) {
@@ -146,6 +168,7 @@ void main() {
     t += d * 0.92;
     if (t > tEnd) break;
   }
+#endif
   vec3 pe = lo + ld * tEdge;
   float press = mix(0.72, 1.0, vnoise(pe.xy * 5.0 + eLook.x * 31.0));
   // brushwild-online: def.outline thins the ink lines (the flat marks of ../../../story-props.js); 1 is the reference.
@@ -164,7 +187,11 @@ void main() {
   float alpha = edge, tOut = tEdge, lineOut = edge;
   if (hit) {
     vec3 p = lo + ld * t;
+#if ENT_ONE_LOOP == 0
+    vec3 n = entNormal(p);
+#else
     n = normalize(n);
+#endif
     Surf s = newSurf();
     gPen = max(pix * t * 1.5 * uPencil.w, 0.006);
     entSurf(p, mat, s);
@@ -215,6 +242,8 @@ export class EntityPass {
   constructor(gl) {
     this.gl = gl;
     this.programs = new Map();
+    /** brushwild-online: ENT_ONE_LOOP above, set by the renderer on ANGLE D3D11 before the first program. */
+    this.oneLoop = false;
     this.vao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
     this.capacity = 0;
@@ -254,7 +283,8 @@ export class EntityPass {
     if (!p) {
       const def = ARCHETYPES.get(id);
       if (!def) throw new Error(`Unknown archetype "${id}"`);
-      p = new Program(this.gl, 'entity:' + id, ENTITY_VS, entityFS(def), { OUTLINE_PX: '1.6' });
+      p = new Program(this.gl, 'entity:' + id, ENTITY_VS, entityFS(def),
+        { OUTLINE_PX: '1.6', ENT_ONE_LOOP: this.oneLoop ? 1 : 0 });
       p.def = def;
       p.bound = new Float32Array([def.boundY, def.boundR]);
       def.init?.(this.gl);

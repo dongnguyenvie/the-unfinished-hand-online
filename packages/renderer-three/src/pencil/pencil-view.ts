@@ -104,7 +104,7 @@ export interface PencilViewOptions {
   lite?: boolean;
   /** A phone or tablet (touch mode): 'auto' starts at a lower scale and climbs no higher than the usual start. */
   compact?: boolean;
-  /** The world pass in two stages (default: on ANGLE D3D11 only; renderer.js, issue 119). For tests. */
+  /** The D3D11 shader forms: the world pass in two stages, a figure's march in one loop (renderer.js). For tests. */
   worldSplit?: boolean;
 }
 
