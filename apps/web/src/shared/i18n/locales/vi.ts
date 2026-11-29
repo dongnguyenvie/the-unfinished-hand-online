@@ -223,6 +223,11 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.fps30': '30',
   'mmo.settings.fps60': '60',
   'mmo.settings.fpsUnlimited': 'Không giới hạn',
+  'mmo.settings.darkNights': 'Đêm tối',
+  'mmo.settings.darkNightsHint':
+    'Tắt: đêm ngoài trời vẫn đủ sáng để thấy đường và quái. Luật ban đêm vẫn áp dụng. Hang động vẫn tối.',
+  'mmo.settings.darkNightsOn': 'Bật',
+  'mmo.settings.darkNightsOff': 'Tắt',
   'mmo.menu.resume': 'Tiếp tục',
   'mmo.menu.switchHero': 'Đổi anh hùng',
   'mmo.menu.signOut': 'Đăng xuất',

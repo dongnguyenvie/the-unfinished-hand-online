@@ -30,6 +30,8 @@ export interface DebugContext {
   reconnectTries(n: number): number;
   /** Sets the Frame rate setting (30, 60, 0 for unlimited; anything else leaves it) and returns the cap in force. */
   frameRate(fps: number): number;
+  /** Sets the Dark nights setting; true when the drawn night is held light (outdoors, setting off). */
+  darkNights(on: boolean): boolean;
   character(): { id: string; name: string; class: string; realm: number } | null;
   view(): PencilView;
   menu: Signal<boolean>;
@@ -157,6 +159,8 @@ export interface DebugApi {
    * draws at now (30 on the quiet screens, docs/decisions.md).
    */
   frameRate(fps: number): number;
+  /** The Dark nights setting (issue 106). True when the night is drawn light: outdoors with the setting off. */
+  darkNights(on: boolean): boolean;
 }
 
 declare global {
@@ -502,6 +506,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
     },
     reconnectTries: (n) => ctx.reconnectTries(n),
     frameRate: (fps) => ctx.frameRate(fps),
+    darkNights: (on) => ctx.darkNights(on),
     hide: (on) => {
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,

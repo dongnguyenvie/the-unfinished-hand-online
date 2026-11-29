@@ -10,7 +10,14 @@ import '../world/title-lang.css';
 import './mmo.css';
 
 import { FramePacer, type ZoneTransferInfo } from '@repo/engine';
-import { makeEntity, PENCIL_GAME, PencilView, type PencilEntity, type PencilScene } from '@repo/renderer-three/pencil';
+import {
+  makeEntity,
+  PENCIL_GAME,
+  PencilView,
+  READABLE_NIGHT,
+  type PencilEntity,
+  type PencilScene,
+} from '@repo/renderer-three/pencil';
 import { render } from 'preact';
 import { effect, signal } from '@preact/signals';
 
@@ -107,6 +114,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const accountOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
   if (!forceLow) effect(() => view.setGraphics(settings.value.graphics));
+  // Night is drawn light outdoors unless Dark nights is on (issue 106); dungeons, rifts and lairs keep the full dark.
+  // Only the look: the HUD clock and the night rules (mmo.md M15) go by the real hour.
+  const outdoors = signal(true);
+  effect(() => view.setNightCap(settings.value.darkNights || !outdoors.value ? 1 : READABLE_NIGHT));
   // The frames drawn a second: the setting in play, 30 on the quiet screens (frame-rate.ts).
   const focused = windowFocus();
   const fpsCap = frameCap(
@@ -247,6 +258,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         if (fps === 30 || fps === 60 || fps === 0) settings.value = { ...settings.peek(), frameRate: fps };
         return fpsCap.peek();
       },
+      darkNights: (on) => {
+        settings.value = { ...settings.peek(), darkNights: on };
+        return outdoors.peek() && !on;
+      },
       menu: menuOpen,
       map: mapOpen,
       settings: settingsOpen,
@@ -347,6 +362,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     }
     if (economy.value) economy.value.worldTier.value = c.worldTier;
     const plates = new Plates(view, plateRoot, floatRoot);
+    outdoors.value = zonePrefix(ticket.zone.key) === 'ow';
     zoneHandle = await startMmoZone({
       canvas,
       view,

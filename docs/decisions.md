@@ -1,5 +1,27 @@
 # Decisions
 
+## Night: the rules stay, the dark look outdoors is a setting, off by default (2026-11-29)
+
+Issue 106. The outdoor night was too dark to read roads and monsters. The owner kept every night rule (mmo.md M15:
+night aggro, damage, pay, night spots, elite chance, night-only quests, all on the server's real hour) and turned off
+only the look.
+
+- **Outdoors the drawn night stops at `READABLE_NIGHT` (0.4)** (`pencil-env.ts` `updateEnv(..., nightCap)`,
+  `PencilView.setNightCap`): the night strength the shaders read is held there, a light blue tint with stars and the
+  moon, lamps lit softly. The hour itself is untouched: the sun, the moon as key light and fireflies follow the real
+  night (`env.hourNight`), and the HUD clock, the night sounds and everything the sim decides keep the real hour. A
+  clamp, not a new shader: no cost.
+- **Settings → Dark nights** (en "Dark nights", vi "Đêm tối"), Off by default, stored with the other settings; On
+  draws today's full night outdoors.
+- **Dungeons, raids, rifts, lairs and events** (any zone key not `ow:`) keep the full night. Found: they have no
+  lighting of their own. The client draws them with the same pencil world and the same world hour as the overworld
+  (bright at noon, full dark at midnight), while the server never applies night rules inside them
+  (`stakes::night` is 0 outside the overworld). Kept as it was; a fixed cave darkness would be a look change of its
+  own.
+- **The HUD clock now says Night from sunset (20.5) to sunrise (5.5)**, where the rules' night factor passes one half.
+  The table from procedural-rpg called 0 to 5 o'clock Dawn, so at midnight the clock read Dawn; with the dark look
+  gone the clock is how a player knows the night rules apply.
+
 ## Heat: a frame cap, quiet screens at 30, nothing drawn or heard while hidden (2026-11-29)
 
 The game made machines hot. Measured (`pnpm e2e power`, docs/performance.md "Heat"), not guessed: the GPU sat at

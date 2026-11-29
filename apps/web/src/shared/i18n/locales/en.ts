@@ -221,6 +221,11 @@ export const en = {
   'mmo.settings.fps30': '30',
   'mmo.settings.fps60': '60',
   'mmo.settings.fpsUnlimited': 'Unlimited',
+  'mmo.settings.darkNights': 'Dark nights',
+  'mmo.settings.darkNightsHint':
+    'Off: nights outdoors stay light enough to see roads and monsters. Night rules apply either way. Caves stay dark.',
+  'mmo.settings.darkNightsOn': 'On',
+  'mmo.settings.darkNightsOff': 'Off',
   'mmo.menu.resume': 'Resume',
   'mmo.menu.switchHero': 'Switch hero',
   'mmo.menu.signOut': 'Sign out',

@@ -1,4 +1,4 @@
-// Per-device and per-account settings (sound, graphics quality, fullscreen; language is in shared/i18n + /me/locale).
+// Per-device and per-account settings (sound, graphics quality, frame rate, dark nights, fullscreen; language is in shared/i18n + /me/locale).
 import { DEFAULT_AUDIO, parseAudio, type AudioSettings } from '../../shared/audio/mix';
 
 /** The Graphics setting (PencilView.setGraphics): 'auto' adapts the resolution to the frame time. */
@@ -21,6 +21,8 @@ export interface MmoSettings {
    * first click or key after it starts (`armFullscreen`), and Esc leaving it turns the wish off.
    */
   fullscreen: boolean;
+  /** The full dark night outdoors (issue 106). Off by default: the drawn night stops at `READABLE_NIGHT`. */
+  darkNights: boolean;
 }
 
 const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
@@ -31,6 +33,7 @@ const DEFAULT_SETTINGS: MmoSettings = {
   graphics: 'auto',
   frameRate: 60,
   fullscreen: false,
+  darkNights: false,
 };
 
 function parseSettings(raw: string | null): MmoSettings | null {
@@ -43,13 +46,20 @@ function parseSettings(raw: string | null): MmoSettings | null {
       quality?: unknown;
       frameRate?: unknown;
       fullscreen?: unknown;
+      darkNights?: unknown;
     };
     const audio = parseAudio(parsed.audio, parsed.audioVolume);
     const graphics = readGraphics(parsed.graphics, parsed.quality);
     const frameRate = FRAME_RATES.includes(parsed.frameRate as FrameRate)
       ? (parsed.frameRate as FrameRate)
       : DEFAULT_SETTINGS.frameRate;
-    return { audio, graphics, frameRate, fullscreen: parsed.fullscreen === true };
+    return {
+      audio,
+      graphics,
+      frameRate,
+      fullscreen: parsed.fullscreen === true,
+      darkNights: parsed.darkNights === true,
+    };
   } catch {
     return null;
   }

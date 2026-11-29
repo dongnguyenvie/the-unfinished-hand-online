@@ -187,6 +187,7 @@ export class PencilView {
   private readonly profCpu = new Float32Array(PROFILE_FRAMES);
   private readonly profDt = new Float32Array(PROFILE_FRAMES);
   private night = 0;
+  private nightCap = 1;
   private px = 0;
   private pz = 0;
 
@@ -276,6 +277,14 @@ export class PencilView {
     if (mode !== this.renderer.graphics) this.renderer.setGraphics(mode);
   }
 
+  /**
+   * The most night drawn (0 to 1; 1: the full night of the hour). Outdoors with Dark nights off it is
+   * `READABLE_NIGHT`; only the look changes, the hour and its rules do not.
+   */
+  setNightCap(cap: number): void {
+    this.nightCap = Math.min(1, Math.max(0, cap));
+  }
+
   /** The frame-rate cap the page draws at (0: none), for 'auto' (renderer.js setFrameCap). */
   setFrameCap(fps: number): void {
     this.renderer.setFrameCap(fps);
@@ -317,7 +326,7 @@ export class PencilView {
     const p = scene.player;
     const r = this.renderer;
     const biome = this.biomeAt(p.x, p.z);
-    updateEnv(this.env, scene.hour, biome.rock);
+    updateEnv(this.env, scene.hour, biome.rock, this.nightCap);
     this.env.cloud = 0.36 + 0.24 * Math.sin(scene.time / 83 + p.x * 0.002) * Math.cos(scene.time / 131 + p.z * 0.0017);
     this.look.hurt = scene.hurt;
     this.look.fade = scene.fade;
@@ -325,7 +334,7 @@ export class PencilView {
     const a = this.ambient;
     a.x = p.x;
     a.z = p.z;
-    a.night = this.env.night;
+    a.night = this.env.hourNight;
     a.particles = biome.particles;
     this.fx.update(real, a);
 
