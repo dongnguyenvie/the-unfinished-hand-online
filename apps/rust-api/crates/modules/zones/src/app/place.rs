@@ -243,7 +243,9 @@ mod tests {
 
     use async_trait::async_trait;
     use chrono::{DateTime, Utc};
-    use rb_game_ticket::mmo::{CharacterSaveDto, TerritoryDto, WarScoreDto, ZoneStateDto};
+    use rb_game_ticket::mmo::{
+        CharacterSaveDto, TerritoryDto, UID_POOL_SLOTS, WarScoreDto, ZoneStateDto,
+    };
     use rb_infra_cache::memory::MemoryCache;
     use rb_infra_pubsub::memory::MemoryPubSub;
     use rb_kernel_core::FixedClock;
@@ -332,8 +334,8 @@ mod tests {
         }
     }
 
-    /// Placement needs a server and reads the territory's holder (none here); it never leases,
-    /// mints or settles a war.
+    /// Placement needs a server and reads the territory's holder (none here); it never leases or
+    /// settles a war.
     struct Outside;
 
     #[async_trait]
@@ -414,7 +416,11 @@ mod tests {
 
     #[async_trait]
     impl CharacterLeases for Outside {
-        async fn supply_uid_blocks(&self) -> Result<(), AppError> {
+        async fn supply_uid_spares(&self) -> Result<(), AppError> {
+            Ok(())
+        }
+
+        async fn supply_room_uids(&self, _: Uuid) -> Result<(), AppError> {
             Ok(())
         }
 
@@ -435,12 +441,55 @@ mod tests {
         }
     }
 
+    /// What the ticket side asked for, in order: a room's uid block, or a ticket into it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Asked {
+        Block(Uuid),
+        Ticket(Uuid),
+    }
+
+    #[derive(Default)]
+    struct Tickets(Mutex<Vec<Asked>>);
+
+    #[async_trait]
+    impl CharacterLeases for Tickets {
+        async fn supply_uid_spares(&self) -> Result<(), AppError> {
+            Ok(())
+        }
+
+        async fn supply_room_uids(&self, instance: Uuid) -> Result<(), AppError> {
+            self.0.lock().unwrap().push(Asked::Block(instance));
+            Ok(())
+        }
+
+        async fn lease(
+            &self,
+            _: &mut Tx<'_>,
+            _: Uuid,
+            _: Uuid,
+            _: Option<&CharacterSaveDto>,
+        ) -> Result<Lease, AppError> {
+            Err(ZonesError::NotFound.into())
+        }
+    }
+
+    impl ZoneTicketMinter for Tickets {
+        fn mint(&self, instance: Uuid, _: Uuid, _: Uuid, _: u64, _: &str, _: u64) -> String {
+            self.0.lock().unwrap().push(Asked::Ticket(instance));
+            String::new()
+        }
+    }
+
     fn cases() -> UseCases {
+        cases_with(Arc::new(Outside), Arc::new(Outside))
+    }
+
+    fn cases_with(leases: Arc<dyn CharacterLeases>, minter: Arc<dyn ZoneTicketMinter>) -> UseCases {
         // Lazy: the in-memory table never opens a connection.
         let db = Db::connect_lazy(&DbOptions::new("postgres://u:p@127.0.0.1:1/none")).unwrap();
         UseCases::new(
             Ports {
-                leases: Arc::new(Outside),
+                leases,
                 instances: Arc::new(Table::default()),
                 territories: Arc::new(Outside),
                 cup: Arc::new(Outside),
@@ -449,7 +498,7 @@ mod tests {
                     Arc::new(MemoryPubSub::new(16)),
                 )),
                 picker: Arc::new(Outside),
-                minter: Arc::new(Outside),
+                minter,
             },
             db,
             Arc::new(FixedClock::new(Utc::now())),
@@ -471,6 +520,28 @@ mod tests {
             tier,
             key_affixes,
         }
+    }
+
+    /// §8.6: every zone ticket is minted after its room got an item uid block, however many new
+    /// rooms are ticketed before the first of them is built.
+    #[tokio::test]
+    async fn a_ticket_is_minted_after_its_room_has_a_uid_block() {
+        let log = Arc::new(Tickets::default());
+        let c = cases_with(log.clone(), log.clone());
+        let mut want = Vec::new();
+        // A dungeon per party, more than the spare blocks of the pool.
+        for party in 0..=UID_POOL_SLOTS as u128 * 2 {
+            let owner = Some(Uuid::from_u128(party + 1));
+            let room = c
+                .place("c1", &target("dg:0:0:3:1", 1, owner, &[]), "local")
+                .await
+                .unwrap();
+            c.ticket(room.id, Uuid::nil(), Uuid::nil(), 1, &room.server_id)
+                .await
+                .unwrap();
+            want.extend([Asked::Block(room.id), Asked::Ticket(room.id)]);
+        }
+        assert_eq!(*log.0.lock().unwrap(), want);
     }
 
     /// §14.1: channels are per world tier. Two tiers of one zone never share an instance, and

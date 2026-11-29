@@ -69,7 +69,7 @@ impl HostAdmission {
             return Err(RejectCode::Internal);
         };
         let (shard, ctl) = h.pick_zone_shard().ok_or(RejectCode::Busy)?;
-        let uid_block = z.uids.take().await.map_err(|e| {
+        let uid_block = z.uids.take(spec.match_id).await.map_err(|e| {
             tracing::warn!(error = %e, "no uid block");
             RejectCode::Internal
         })?;

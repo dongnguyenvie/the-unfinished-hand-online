@@ -121,6 +121,28 @@ impl Cache for MemoryCache {
         Ok(())
     }
 
+    async fn touch(&self, key: &str, ttl: Duration) -> Result<bool> {
+        self.check()?;
+        let entry = self
+            .inner
+            .entry(key.to_owned())
+            .and_compute_with(|cur| {
+                let now = Instant::now();
+                std::future::ready(match cur.map(|e| e.into_value()).filter(|e| e.live(now)) {
+                    Some(e) => moka::ops::compute::Op::Put(Entry {
+                        value: e.value,
+                        expires_at: Self::expiry(ttl),
+                    }),
+                    None => moka::ops::compute::Op::Nop,
+                })
+            })
+            .await;
+        Ok(matches!(
+            entry,
+            moka::ops::compute::CompResult::ReplacedWith(_)
+        ))
+    }
+
     async fn take(&self, key: &str) -> Result<Option<Vec<u8>>> {
         self.check()?;
         Ok(self

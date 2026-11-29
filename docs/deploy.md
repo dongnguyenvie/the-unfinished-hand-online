@@ -61,17 +61,28 @@ It needs:
 
 **Item uids** (mmo.md §8.6). Every uid block is reserved in Postgres (`item_uid_blocks`, one row) before anything can
 use it, so a lost, flushed or replaced `redis-data` (or a new `REDIS_KEY_PREFIX`) reuses no uid and needs no step by
-hand. Redis only hands blocks to the game nodes (`<REDIS_KEY_PREFIX>mmo:uidpool:*`, which the API fills before it
-issues a zone ticket) and keeps a copy of the mark (`<REDIS_KEY_PREFIX>mmo:uidblock`). Losing those keys only wastes
-some blocks. Whatever else was only in Redis, saves not yet applied among them, is still lost with it.
+hand. Redis only hands blocks to the game nodes and keeps a copy of the mark (`<REDIS_KEY_PREFIX>mmo:uidblock`).
+Before it issues a zone ticket, the API leaves a block for the ticket's room
+(`<REDIS_KEY_PREFIX>mmo:uidroom:*`) and tops up 64 spares (`<REDIS_KEY_PREFIX>mmo:uidpool:*`). Losing any of these
+keys only wastes some blocks. Whatever else was only in Redis, saves not yet applied among them, is still lost with
+it.
 
+- **If Redis goes back to older data without restarting, delete the block keys.** The keys of blocks name the server's
+  `run_id`, so nothing a restarted server brings back is used; a restart, a restore from a file and a failover to a
+  replica all change it. Data put back into a running server (keys re-imported with `RESTORE` or `MIGRATE`, or a
+  managed service that rolls its data back and keeps its `run_id`) is not caught: a node could take a block a second
+  time, and two items would get one uid. Stop `api` and `game`, delete `<REDIS_KEY_PREFIX>mmo:uidroom:*` and
+  `<REDIS_KEY_PREFIX>mmo:uidpool:*`, then start them. Keep `<REDIS_KEY_PREFIX>mmo:uidblock`: an old copy of it does
+  no harm.
+- **Upgrading from a pool alone** (no `mmo:uidroom:*` keys) needs nothing: old and new `api` and `game` may run side by
+  side. A new node falls back to the spares for an old API's tickets, and an old node takes only spares.
 - **Upgrading from the Redis counter** (migration `20261129000800_characters_uid_blocks.sql`): stop `api` and every
   `game` node, then deploy both new images. Old and new versions must not run side by side: an old node takes blocks
   from the Redis counter on its own, and can get one the new API is reserving at that moment. A new node with an old
   API finds no block and cannot open a room. There is nothing to set: the migration starts the mark 10000 blocks above
   every uid in the database, and the API also starts above the old counter while Redis still has it.
-- **Going back to an earlier version:** with `api` and `game` stopped, first set `<REDIS_KEY_PREFIX>mmo:uidblock` to
-  the result of `SELECT high_water + 10000 FROM item_uid_blocks`.
+- **Going back to a version with the Redis counter:** with `api` and `game` stopped, first set
+  `<REDIS_KEY_PREFIX>mmo:uidblock` to the result of `SELECT high_water + 10000 FROM item_uid_blocks`.
 - **Restoring Postgres from a backup:** stop `api` and `game` first. With Redis kept, its copy of the mark is ahead of
   the restored one and the API starts above it, so saves still queued keep their uids to themselves.
 
@@ -227,5 +238,5 @@ stale. Restart the machine, or build through its API socket so the context is up
 `docker-compose.prod-shared.yml` is the same stack without the `postgres` and `redis` containers, for a server
 that already runs shared ones. Set `DATABASE_URL` (a database and role made for this app),
 `REDIS_URL` (a free db index) and a unique `REDIS_KEY_PREFIX` (e.g. `my-game:`); `POSTGRES_PASSWORD` is not used.
-The shared Redis must use `maxmemory-policy noeviction`, since the job queue lives there. Keep this file in step
-with `docker-compose.prod.yml` when either changes.
+The shared Redis must use `maxmemory-policy noeviction`, since the job queue lives there, and be 6.2 or later (item
+uid blocks use `GETDEL` and `GETEX`). Keep this file in step with `docker-compose.prod.yml` when either changes.

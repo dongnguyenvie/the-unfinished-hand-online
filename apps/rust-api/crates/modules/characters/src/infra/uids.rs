@@ -1,8 +1,8 @@
 //! Item uid blocks (mmo.md §8.6). Every block is reserved in Postgres (`item_uid_blocks`)
 //! before anything can use it, so no loss of the cache makes one come back. The API keeps one
 //! block per process for its own items, its counter in memory (a restart takes a new block; the
-//! rest of the old one is never used), and fills the pool the game nodes take their rooms'
-//! blocks from.
+//! rest of the old one is never used), and leaves the game nodes their rooms' blocks: one under
+//! the instance of every zone ticket, and a pool of spares.
 
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -10,22 +10,21 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use rb_game_ticket::mmo::{
-    UID_BLOCK_KEY, UID_BLOCK_MAX, UID_COUNTER_MAX, UID_POOL_KEY, UID_POOL_SLOTS, UID_POOL_TTL_S,
-    item_uid,
+    UID_BLOCK_KEY, UID_BLOCK_MAX, UID_BLOCK_TTL_S, UID_COUNTER_MAX, UID_POOL_KEY, UID_POOL_SLOTS,
+    UID_ROOM_KEY, item_uid,
 };
 use rb_infra_cache::Cache;
-use rb_infra_cache::supply::Supply;
+use rb_infra_cache::supply::{IdSupply, Supply};
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Db, DbError};
 use tokio::sync::Mutex;
+use uuid::Uuid;
 
 use crate::app::UidSource;
 
-const UID_POOL: Supply = Supply::new(
-    UID_POOL_KEY,
-    UID_POOL_SLOTS,
-    Duration::from_secs(UID_POOL_TTL_S),
-);
+const BLOCK_TTL: Duration = Duration::from_secs(UID_BLOCK_TTL_S);
+const UID_POOL: Supply = Supply::new(UID_POOL_KEY, UID_POOL_SLOTS, BLOCK_TTL);
+const UID_ROOM: IdSupply = IdSupply::new(UID_ROOM_KEY, BLOCK_TTL);
 
 pub struct PgUids {
     db: Db,
@@ -105,7 +104,24 @@ impl UidSource for PgUids {
         Ok(out)
     }
 
-    async fn supply_rooms(&self) -> Result<(), AppError> {
+    async fn supply_room(&self, instance: Uuid) -> Result<(), AppError> {
+        let cache = self.cache.as_ref();
+        let instance = instance.hyphenated().to_string();
+        let gap = UID_ROOM
+            .gap(cache, &instance)
+            .await
+            .map_err(AppError::internal)?;
+        if gap.is_empty() {
+            return Ok(());
+        }
+        let block = self.reserve(1).await?.start().to_string();
+        UID_ROOM
+            .fill(cache, gap, block.as_bytes())
+            .await
+            .map_err(AppError::internal)
+    }
+
+    async fn supply_spares(&self) -> Result<(), AppError> {
         let cache = self.cache.as_ref();
         let gaps = UID_POOL.gaps(cache).await.map_err(AppError::internal)?;
         if gaps.is_empty() {

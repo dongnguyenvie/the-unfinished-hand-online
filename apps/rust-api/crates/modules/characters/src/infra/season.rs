@@ -36,6 +36,15 @@ impl From<SeasonDbRow> for SeasonRow {
 
 const SEASON_COLUMNS: &str = "id, name, starts_at, ends_at, frozen_at, merged_at";
 
+/// The season running at `$1`, the lowest id first.
+fn live_season_sql() -> String {
+    format!(
+        "SELECT {SEASON_COLUMNS} FROM seasons \
+         WHERE id > 0 AND starts_at <= $1 AND ends_at > $1 AND merged_at IS NULL \
+         ORDER BY id LIMIT 1"
+    )
+}
+
 fn realm_db(realm: u16) -> i16 {
     i16::try_from(realm).unwrap_or(i16::MAX)
 }
@@ -86,15 +95,25 @@ impl SeasonStore for PgStore {
         now: DateTime<Utc>,
     ) -> Result<Option<SeasonRow>, DbError> {
         let mut g = conn.acquire().await?;
-        let row: Option<SeasonDbRow> = sqlx::query_as(&format!(
-            "SELECT {SEASON_COLUMNS} FROM seasons \
-             WHERE id > 0 AND starts_at <= $1 AND ends_at > $1 AND merged_at IS NULL \
-             ORDER BY id LIMIT 1"
-        ))
-        .bind(now)
-        .fetch_optional(&mut *g)
-        .await
-        .map_err(DbError::from_sqlx)?;
+        let row: Option<SeasonDbRow> = sqlx::query_as(&live_season_sql())
+            .bind(now)
+            .fetch_optional(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn lock_live_season(
+        &self,
+        tx: &mut Tx<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<SeasonRow>, DbError> {
+        let sql = format!("{} FOR SHARE", live_season_sql());
+        let row: Option<SeasonDbRow> = sqlx::query_as(&sql)
+            .bind(now)
+            .fetch_optional(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
         Ok(row.map(Into::into))
     }
 

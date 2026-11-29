@@ -23,7 +23,11 @@ struct NoLeases;
 
 #[async_trait]
 impl CharacterLeases for NoLeases {
-    async fn supply_uid_blocks(&self) -> Result<(), AppError> {
+    async fn supply_uid_spares(&self) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    async fn supply_room_uids(&self, _: Uuid) -> Result<(), AppError> {
         Ok(())
     }
 

@@ -185,7 +185,7 @@ impl Presence for Fake {
 
 #[async_trait::async_trait]
 impl UidBlocks for Fake {
-    async fn take(&self) -> Result<u64, PortError> {
+    async fn take(&self, _: MatchId) -> Result<u64, PortError> {
         Ok(self.0.uid.fetch_add(1, Ordering::Relaxed) + 1)
     }
 }

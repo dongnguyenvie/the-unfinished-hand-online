@@ -123,6 +123,18 @@ impl Cache for RedisCache {
         c.del::<_, ()>(ks).await.map_err(backend)
     }
 
+    async fn touch(&self, key: &str, ttl: Duration) -> Result<bool> {
+        let mut c = self.conn().await?;
+        let mut cmd = redis::cmd("GETEX");
+        cmd.arg(self.key(key));
+        match ttl_millis(ttl) {
+            0 => cmd.arg("PERSIST"),
+            ms => cmd.arg("PX").arg(ms),
+        };
+        let value: Option<Vec<u8>> = cmd.query_async(&mut c).await.map_err(backend)?;
+        Ok(value.is_some())
+    }
+
     async fn take(&self, key: &str) -> Result<Option<Vec<u8>>> {
         let mut c = self.conn().await?;
         redis::cmd("GETDEL")

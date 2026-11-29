@@ -37,7 +37,7 @@ impl UseCases {
             return Err(ZonesError::TransferGone.into());
         }
         // As in `enter`, and before the token is spent.
-        self.leases.supply_uid_blocks().await?;
+        self.leases.supply_uid_spares().await?;
         // Read once: a second request with the token (a replay, a double click) finds nothing.
         let Some(t) = self.directory.take_transfer(&req.token).await? else {
             return Err(ZonesError::TransferGone.into());

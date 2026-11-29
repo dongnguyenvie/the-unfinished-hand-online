@@ -165,7 +165,7 @@ impl CharacterSource for Fake {
 
 #[async_trait]
 impl UidBlocks for Fake {
-    async fn take(&self) -> Result<u64, PortError> {
+    async fn take(&self, _: MatchId) -> Result<u64, PortError> {
         Ok(1)
     }
 }

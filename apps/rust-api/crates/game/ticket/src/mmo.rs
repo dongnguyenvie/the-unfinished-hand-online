@@ -39,14 +39,20 @@ pub const KICK_CHANNEL_PREFIX: &str = "mmo:kick:";
 /// the next reservation starts above the greater of the two (a database restored from a backup,
 /// and the counter of releases that had no mark in Postgres).
 pub const UID_BLOCK_KEY: &str = "mmo:uidblock";
-/// `mmo:uidpool:<incarnation>:<slot>`: blocks reserved in Postgres that zone rooms have not
-/// taken yet (a `rb_infra_cache::supply::Supply`). The API fills it before it issues a zone
-/// ticket; a game node takes one block per room it builds.
+/// `mmo:uidroom:<incarnation>:<instance>`: the block reserved in Postgres for the next build of
+/// the room of `instance`, hyphenated (a `rb_infra_cache::supply::IdSupply`). The API makes sure
+/// it is there before it mints a ticket for the instance; the game node takes it when it builds
+/// the room, so any number of new rooms each have their own.
+pub const UID_ROOM_KEY: &str = "mmo:uidroom";
+/// `mmo:uidpool:<incarnation>:<slot>`: spare blocks (a `rb_infra_cache::supply::Supply`), for a
+/// room that finds none of its own (built again within the life of one ticket). The API fills
+/// it before it mints a zone ticket.
 pub const UID_POOL_KEY: &str = "mmo:uidpool";
-/// Rooms a pool can serve between two zone tickets.
+/// Spare blocks of the pool.
 pub const UID_POOL_SLOTS: usize = 64;
-/// An untaken block of the pool is dropped after this long (and never given out again).
-pub const UID_POOL_TTL_S: u64 = 24 * 60 * 60;
+/// An untaken block, a room's own or a spare, is dropped after this long (and never given out
+/// again). Every ticket for a room starts its block's life again.
+pub const UID_BLOCK_TTL_S: u64 = 24 * 60 * 60;
 /// The counter bits of an item uid: `uid = (block << 40) | counter`.
 pub const UID_COUNTER_BITS: u32 = 40;
 /// The largest block (24 bits).

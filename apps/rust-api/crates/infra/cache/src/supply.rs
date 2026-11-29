@@ -4,6 +4,9 @@
 //! wasted. The one danger is a store that went back in time and offers a taken value again, so
 //! every key carries [`Cache::incarnation`]: after a restart, a restore or a failover the supply
 //! is empty until it is filled again.
+//!
+//! [`Supply`] is a pool of slots any taker may take from; [`IdSupply`] holds one value for each
+//! id, so nobody else's demand can use it up.
 
 use std::time::Duration;
 
@@ -17,7 +20,8 @@ pub struct Supply {
     ttl: Duration,
 }
 
-/// The slots [`Supply::gaps`] found empty, under the incarnation of that moment.
+/// The keys [`Supply::gaps`] or [`IdSupply::gap`] found empty, under the incarnation of that
+/// moment.
 #[derive(Debug)]
 pub struct Gaps(Vec<String>);
 
@@ -68,10 +72,7 @@ impl Supply {
     /// Puts one value in each gap, as far as both go. No value may ever be given to `fill`
     /// twice. Two fillers of the same gap waste one value.
     pub async fn fill(&self, cache: &dyn Cache, gaps: Gaps, values: &[Vec<u8>]) -> Result<()> {
-        for (key, value) in gaps.0.iter().zip(values) {
-            cache.set(key, value, self.ttl).await?;
-        }
-        Ok(())
+        fill(cache, gaps, values, self.ttl).await
     }
 
     /// A value nobody else gets, or `None` when there is none to give.
@@ -81,15 +82,75 @@ impl Supply {
             if !full {
                 continue;
             }
-            if let Some(value) = cache.take(&key).await? {
-                // A store that restarted since the id was read may have just given back a value
-                // that was taken before: the id is checked again, after the take.
-                let now = cache.incarnation().await?;
-                return Ok((now == incarnation).then_some(value));
+            if let Some(value) = take_in(cache, &incarnation, &key).await? {
+                return Ok(value);
             }
         }
         Ok(None)
     }
+}
+
+/// One key `<name>:<incarnation>:<id>` per id, living `ttl` (zero = until taken).
+#[derive(Debug, Clone, Copy)]
+pub struct IdSupply {
+    name: &'static str,
+    ttl: Duration,
+}
+
+impl IdSupply {
+    pub const fn new(name: &'static str, ttl: Duration) -> Self {
+        Self { name, ttl }
+    }
+
+    fn key(&self, incarnation: &str, id: &str) -> String {
+        format!("{}:{incarnation}:{id}", self.name)
+    }
+
+    /// The gap to fill for `id`: none when it holds a value, whose life then starts again, so
+    /// it lasts `ttl` from this call.
+    pub async fn gap(&self, cache: &dyn Cache, id: &str) -> Result<Gaps> {
+        let key = self.key(&cache.incarnation().await?, id);
+        Ok(Gaps(if cache.touch(&key, self.ttl).await? {
+            Vec::new()
+        } else {
+            vec![key]
+        }))
+    }
+
+    /// [`Supply::fill`], with the same rule: no value may ever be given to `fill` twice.
+    pub async fn fill(&self, cache: &dyn Cache, gap: Gaps, value: &[u8]) -> Result<()> {
+        fill(cache, gap, &[value.to_vec()], self.ttl).await
+    }
+
+    /// The value of `id`, which nobody else gets, or `None` when it holds none.
+    pub async fn take(&self, cache: &dyn Cache, id: &str) -> Result<Option<Vec<u8>>> {
+        let incarnation = cache.incarnation().await?;
+        let key = self.key(&incarnation, id);
+        Ok(take_in(cache, &incarnation, &key).await?.flatten())
+    }
+}
+
+async fn fill(cache: &dyn Cache, gaps: Gaps, values: &[Vec<u8>], ttl: Duration) -> Result<()> {
+    for (key, value) in gaps.0.iter().zip(values) {
+        cache.set(key, value, ttl).await?;
+    }
+    Ok(())
+}
+
+/// Takes `key` of the life `incarnation`. The outer `None`: there was nothing under the key.
+/// The inner one: the store may have gone back in time, so what it gave is dropped.
+async fn take_in(
+    cache: &dyn Cache,
+    incarnation: &str,
+    key: &str,
+) -> Result<Option<Option<Vec<u8>>>> {
+    let Some(value) = cache.take(key).await? else {
+        return Ok(None);
+    };
+    // A store that restarted since the id was read may have just given back a value that was
+    // taken before: the id is checked again, after the take.
+    let now = cache.incarnation().await?;
+    Ok(Some((now == incarnation).then_some(value)))
 }
 
 #[cfg(test)]
@@ -152,6 +213,9 @@ mod tests {
         async fn delete(&self, keys: &[&str]) -> Result<()> {
             self.inner.delete(keys).await
         }
+        async fn touch(&self, key: &str, ttl: Duration) -> Result<bool> {
+            self.inner.touch(key, ttl).await
+        }
         async fn take(&self, key: &str) -> Result<Option<Vec<u8>>> {
             self.inner.take(key).await
         }
@@ -189,5 +253,24 @@ mod tests {
         fill(&cache, &["a"]).await;
         cache.restart_after_next_id();
         assert_eq!(SUPPLY.take(&cache).await.unwrap(), None);
+    }
+
+    const BY_ID: IdSupply = IdSupply::new("t:by-id", Duration::from_secs(60));
+
+    async fn fill_id(cache: &dyn Cache, id: &str, value: &str) {
+        let gap = BY_ID.gap(cache, id).await.unwrap();
+        BY_ID.fill(cache, gap, value.as_bytes()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_restarted_store_offers_no_id_its_old_value() {
+        let cache = Restartable::new();
+        fill_id(&cache, "a", "1").await;
+        cache.restart();
+        assert_eq!(BY_ID.take(&cache, "a").await.unwrap(), None);
+        assert_eq!(BY_ID.gap(&cache, "a").await.unwrap().len(), 1);
+        fill_id(&cache, "a", "2").await;
+        cache.restart_after_next_id();
+        assert_eq!(BY_ID.take(&cache, "a").await.unwrap(), None);
     }
 }

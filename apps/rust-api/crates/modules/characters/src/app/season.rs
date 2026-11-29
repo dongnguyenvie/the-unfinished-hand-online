@@ -11,6 +11,10 @@
 //!   nothing is left in the realm, the house cup closes, its winners get the cup title, and
 //!   `merged_at` ends the season. Every step reads what is left, so a second run (or two runs
 //!   at once, on the row locks of the characters and the stash) changes nothing.
+//!
+//! What writes into a season's realm while it may be merged reads the realm under a lock: a
+//! journey claim and a GM gift under the character's row, a seasonal create under the season's
+//! row, which the close takes too before it looks once more for anything left.
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use rb_game_ticket::mmo::{KICK_SEASON_ENDED, MAIL_TITLE_REF, MailKind};
@@ -471,6 +475,11 @@ impl UseCases {
             return Ok(run);
         };
         if row.merged_at.is_some() {
+            return Ok(run);
+        }
+        // A seasonal create holds the season's row until it commits, so its character may
+        // have arrived since the caller looked. A later run moves it.
+        if self.store.left_in_realm(tx.conn(), season).await? {
             return Ok(run);
         }
         if let Some(winners) = self.social.close_cup(&mut tx, season, now).await?
