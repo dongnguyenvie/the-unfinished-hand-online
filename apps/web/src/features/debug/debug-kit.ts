@@ -123,6 +123,18 @@ export interface DebugApi {
    * run again (or restores the Graphics preset).
    */
   pinScale(scale: number, quality?: 'high' | 'medium' | 'low', dpr?: number): number;
+  /**
+   * Turns held frames on or off (docs/performance.md "Held frames": a still camera redraws only what changed), for
+   * A/B measurements and shots. Returns the setting.
+   */
+  heldFrames(on: boolean): boolean;
+  /**
+   * Checks held frames against whole ones: every seventh frame (once the bands have gone round) that is drawn held is
+   * drawn again whole, and the two canvases are compared. Resolves with the frames compared (`frames`, up to `n`, in
+   * at most 20 n frames), the mean difference of a channel (0 to 255), the share of pixels more than 8 apart and the
+   * largest difference.
+   */
+  heldCheck(n?: number): Promise<{ frames: number; tried: number; mean: number; over8: number; max: number }>;
   /** Switches the Graphics setting (Settings, docs/performance.md) without saving it. */
   graphics(mode: PencilGraphics): PencilGraphics;
   /**
@@ -468,6 +480,63 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
     pinScale: (scale, quality, dpr) => {
       ctx.view().renderer.pinScale(scale, quality, dpr);
       return ctx.view().renderer.scale;
+    },
+    heldFrames: (on) => {
+      const h = ctx.view().renderer.held;
+      h.on = on;
+      h.drop();
+      return h.on;
+    },
+    heldCheck: (n = 30) => {
+      const r = ctx.view().renderer;
+      const gl = r.gl;
+      const rr = r as unknown as { render: (f: unknown) => void };
+      const orig = rr.render;
+      const w = gl.drawingBufferWidth;
+      const h = gl.drawingBufferHeight;
+      const a = new Uint8Array(w * h * 4);
+      const b = new Uint8Array(w * h * 4);
+      let frames = 0;
+      let tried = 0;
+      let since = 0;
+      let sum = 0;
+      let over = 0;
+      let max = 0;
+      return new Promise((done) => {
+        const finish = () => {
+          rr.render = orig;
+          const px = Math.max(1, frames * w * h);
+          done({ frames, tried, mean: sum / (px * 3), over8: over / px, max });
+        };
+        rr.render = (f) => {
+          orig.call(r, f);
+          tried++;
+          since = r.held.last ? since + 1 : 0;
+          if (since >= 7 && gl.drawingBufferWidth === w && gl.drawingBufferHeight === h) {
+            since = 0;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a);
+            r.held.on = false;
+            orig.call(r, f);
+            r.held.on = true;
+            // The two draws and reads make this frame slow: adapt() (in Auto) leaves it out, as it does a held frame.
+            r.held.last = true;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b);
+            for (let i = 0; i < a.length; i += 4) {
+              const dr = Math.abs(a[i]! - b[i]!);
+              const dg = Math.abs(a[i + 1]! - b[i + 1]!);
+              const db = Math.abs(a[i + 2]! - b[i + 2]!);
+              const d = Math.max(dr, dg, db);
+              sum += dr + dg + db;
+              if (d > 8) over++;
+              if (d > max) max = d;
+            }
+            frames++;
+          }
+          if (frames >= n || tried >= n * 20) finish();
+        };
+      });
     },
     graphics: (mode) => {
       ctx.view().setGraphics(mode);

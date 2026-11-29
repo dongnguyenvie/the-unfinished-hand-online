@@ -208,7 +208,8 @@ export class WorldPass {
   program(quality) {
     return this.programs[quality] || (this.programs[quality] = new Program(this.gl, 'world:' + quality, FULLSCREEN_VS, WORLD_FS, QUALITY[quality]));
   }
-  render(target, frame, worldTex, applyFrame, quality) {
+  /** brushwild-online: `cuts` (held-frame.js), when given, draws only the held frame's dirty tiles. */
+  render(target, frame, worldTex, applyFrame, quality, cuts = null) {
     const gl = this.gl, p = this.program(quality).use();
     target.bind();
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
@@ -219,6 +220,7 @@ export class WorldPass {
     const pen = this.pen ??= new Float32Array(1);
     pen[0] = 2 * frame.camera.tan[1] / target.height * 1.3;
     p.set('uPen', pen);
-    drawFullscreen(gl);
+    if (cuts) cuts.draw(gl, target.width, target.height, 0);
+    else drawFullscreen(gl);
   }
 }

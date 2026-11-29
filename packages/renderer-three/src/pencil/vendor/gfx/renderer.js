@@ -28,6 +28,7 @@ import { FxPass } from './passes/fx.js';
 import { PostChain } from './passes/post.js';
 import { Minimap } from './passes/minimap.js';
 import { PassTimer } from '../../pass-timer.js';
+import { HeldFrame } from '../../held-frame.js';
 import './archetypes/humanoid.js';
 import './archetypes/critters.js';
 import './archetypes/missiles.js';
@@ -53,7 +54,10 @@ export class Renderer {
       scene: new Target(gl, [{}, { filter: 'nearest', precise: true }, {}, { filter: 'nearest', precise: true }]),
       edge: new Target(gl, [{}]),
       ent: new Target(gl, [{}, { filter: 'nearest' }], true),
+      // brushwild-online: the world's colour at the canvas' size, kept for held frames (held-frame.js).
+      paper: new Target(gl, [{ byte: true, filter: 'nearest' }]),
     };
+    this.held = new HeldFrame();
     this.vao = gl.createVertexArray();
     this.leafPal = new Float32Array(LEAF_PALETTE.flat());
     this.pencil = new Float32Array(4);
@@ -111,6 +115,8 @@ export class Renderer {
     this.targets.edge.resize(iw, ih);
     const edpr = Math.min(dpr, RENDER.ENTITY_DPR_MAX);
     this.targets.ent.resize(Math.round(cssW * edpr), Math.round(cssH * edpr));
+    // brushwild-online: made on the first held frame (held-frame.js), so a page that never holds still keeps no copy.
+    if (this.targets.paper.width > 1) this.targets.paper.resize(s.width, s.height);
   }
 
   /** brushwild-online: 'auto', 'high', 'medium' or 'low' (GRAPHICS above). */
@@ -183,6 +189,9 @@ export class Renderer {
   adapt(dtMs) {
     const p = this.perf;
     if (dtMs > 100 || this.pinned || this.graphics !== 'auto') return;
+    // brushwild-online: a held frame (held-frame.js) costs a fraction of a whole one, so its time says nothing of what
+    // the scale costs: the scale is set by the frames drawn whole (the camera moving).
+    if (this.held.last) return;
     p.ema += (dtMs - p.ema) * 0.08;
     p.timer += dtMs;
     if (p.timer < 700) return;
@@ -343,10 +352,12 @@ export class Renderer {
     if (pt.on) pt.collect();
     else this.beginTiming();
     gl.bindVertexArray(this.vao);
+    // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
+    const H = this.held, held = H.begin(this, frame), cuts = held ? H : null;
     pt.begin(0);
-    this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality);
+    this.worldPass.render(t.scene, frame, this.worldTex, this.frameFn, this.quality, cuts);
     pt.end(); pt.begin(1);
-    this.post.runInk(t, this.frameFn);
+    this.post.runInk(t, this.frameFn, cuts);
     pt.end(); pt.begin(2);
     // The entity pass ends pass 2 and begins pass 3 (gear) itself, between its figures and the gear meshes.
     frame.passTimer = pt;
@@ -356,7 +367,15 @@ export class Renderer {
     pt.end();
     gl.bindVertexArray(this.vao);
     pt.begin(5);
-    this.post.runFinal(t, frame, s.width, s.height, this.minimap, this.frameFn);
+    if (held) {
+      // The world's colour of the dirty tiles (all of it on the first held frame), then the figures over it. A pixel of
+      // the final pass reads the world targets up to about 8 device pixels and a texel away (post.js drawLays).
+      if (t.paper.width !== s.width || t.paper.height !== s.height) { t.paper.resize(s.width, s.height); H.paperValid = false; }
+      const pad = Math.ceil(8 * s.dpr + (2 * s.width) / t.scene.width) + 2;
+      this.post.runPaper(t, frame, H.paperValid ? H : null, pad, this.frameFn);
+      H.paperValid = true;
+      this.post.runComposite(t, frame, s.width, s.height, this.minimap, this.frameFn);
+    } else this.post.runFinal(t, frame, s.width, s.height, this.minimap, this.frameFn);
     pt.end();
     if (pt.on) {
       pt.frameEnd();

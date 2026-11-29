@@ -23,6 +23,8 @@ export class WorldTextures {
     // brushwild-online: maxY for the uniform, in an array (a number passed to Program.set is boxed).
     this.maxYv = new Float32Array([40]);
     this.pending = [];
+    // brushwild-online: counts uploads, so a held frame (held-frame.js) knows the world it cached is out of date.
+    this.gen = 0;
   }
 
   setWorld(world) {
@@ -63,6 +65,7 @@ export class WorldTextures {
 
   upload(chunk, si) {
     const gl = this.gl;
+    this.gen++;
     const sx = si % S, sz = (si / S) | 0;
     const put = (tex, size, type, data) => {
       gl.bindTexture(gl.TEXTURE_2D, tex);

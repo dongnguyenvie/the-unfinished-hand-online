@@ -134,6 +134,11 @@ export interface RenderProfile {
   adaptGpu: number;
   /** How the passes were timed: 'fence' (the default), 'query' or 'cpu' (not timed; `gpu` is all 0). */
   timerMode: string;
+  /**
+   * Held frames (held-frame.js): whether they are on, the share of frames held, and the share of the world's tiles a
+   * held frame redrew.
+   */
+  held: { on: boolean; share: number; tileShare: number };
 }
 
 const PROFILE_FRAMES = 4096;
@@ -368,6 +373,7 @@ export class PencilView {
     this.profParticles = 0;
     this.sprites.resetStats();
     this.renderer.passTimer.enable(on && mode !== 'cpu', mode);
+    this.renderer.held.read();
     return on;
   }
 
@@ -402,6 +408,10 @@ export class PencilView {
       gpuTimer: r.passTimer.available,
       adaptGpu: r.perf.gpu,
       timerMode: r.passTimer.on ? r.passTimer.mode : 'cpu',
+      held: (() => {
+        const h = r.held.read();
+        return { on: r.held.on, share: h.frames ? h.held / h.frames : 0, tileShare: h.tileShare };
+      })(),
     };
   }
 

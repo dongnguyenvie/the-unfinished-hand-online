@@ -115,8 +115,10 @@ export class Target {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     this.textures = this.spec.map((a, i) => {
       const precise = a.precise && gl.caps && gl.caps.floatTargets;
+      // brushwild-online: `byte` is an RGBA8 attachment (the held frame's paper, renderer.js).
       const tex = createTexture(gl, {
-        width, height, internal: precise ? gl.RGBA32F : gl.RGBA16F, format: gl.RGBA, type: precise ? gl.FLOAT : gl.HALF_FLOAT,
+        width, height, internal: a.byte ? gl.RGBA8 : precise ? gl.RGBA32F : gl.RGBA16F, format: gl.RGBA,
+        type: a.byte ? gl.UNSIGNED_BYTE : precise ? gl.FLOAT : gl.HALF_FLOAT,
         filter: a.filter === 'nearest' || precise ? gl.NEAREST : gl.LINEAR,
       });
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, tex, 0);

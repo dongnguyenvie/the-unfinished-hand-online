@@ -1,5 +1,50 @@
 # Decisions
 
+## A cooler 60: held frames while the camera stands still (2026-11-29)
+
+Issue 100: at 60 fps the GPU sat at 85–100 % busy in town and the field on an M2 at default settings, and the "Heat"
+entry below found no setting that cools it without a visible change: Auto's floor still cost about 11 ms a frame.
+Measured first (`pnpm e2e render-perf`, pinned at scale 1): the world pass (14–15 ms) and the final pass (8–10 ms)
+were three quarters of a still town frame, and both draw the same picture again while the camera does not move.
+Numbers in performance.md, "Held frames".
+
+- **Held frames** (`packages/renderer-three/src/pencil/held-frame.js`). While the camera, the reveal, the paper, the
+  size, the quality and the world textures are unchanged, the world and ink passes keep their targets and redraw only
+  some tiles of a 16 × 12 grid: one band of rows a frame in turn (6 frames for the whole screen), and the old and new
+  footprints of each shadow caster or light that moved, came or went. The world half of the final pass is kept in an
+  RGBA8 "paper" target at the canvas' size (FINAL_FS compiled with `PAPER_ONLY`) and redrawn over the same tiles,
+  padded by what the final pass reads around a pixel. A small composite pass lays the figures, the hurt edge and the
+  minimap over it, with FINAL_FS's own code. The entity, gear and fx passes are drawn every frame as before. Anything
+  else draws a whole frame through the unchanged code (the default compile of FINAL_FS is the same).
+- **What it changes, and why that is accepted.** A still shot is the same picture: held against whole over 30 frames,
+  mean difference 0.05–0.09 of 255 and 0.15–0.29 % of pixels over 8, at High, Medium, Low and Auto
+  (`__debug.heldCheck`); the pixels over 8 are props the world pass sways with time, caught at another phase. What the
+  world pass moves with time on its own (cloud shadows and the sky's clouds, the water's bands and wave lines, the
+  props that sway or glow with time: trees, reeds, banners, rune stones) updates at 10 Hz in a held frame instead of
+  60. That motion is slow (a cloud moves under a pixel a frame, a tree sways a few pixels a second). Figures,
+  critters, pets and skill fx are not in the world pass and stay at 60. Toggling Dark nights (#109) changes the drawn
+  night at once, a jump: that frame is drawn whole.
+- **Crowds, fights and walking draw whole frames.** A frame with more than 60 % of its tiles dirty is drawn whole, and
+  so are the next 30 (no flicker between the two paths in a busy scene). The 40-figure market, the boss fights and a
+  walking hero cost what they cost before: this is a still-camera saving.
+- **Auto leaves held frames out.** adapt() steps the scale by the frames drawn whole, so a still town does not climb to
+  a scale that the first step of the hero cannot hold. In a still scene Auto now holds its start scale (0.8) where it
+  used to drop to 0.68–0.73. The cost: after a fight has lowered it, standing still does not raise it again; the next
+  walk does.
+- **For every Graphics tier.** Held frames hold at High, Medium and Low alike, so nothing is behind a tier; the debug
+  kit's `heldFrames(false)` turns them off for an A/B run.
+- **Memory:** the paper target is made on the first held frame, about 20 MB at 2880 × 1800 (High on this MacBook).
+- **Measured with watts and clock, not only busy.** The M2 lowers its clock until the GPU is about 70 % busy at any
+  load (`ioreg`'s busy share is relative to the current clock), so busy % alone hides the gain. `pnpm e2e power` and
+  `render-perf` now read the GPU's watts and mean clock from IOReport (`scripts/e2e/lib/gpu-power.c`, no root).
+- **Not done:**
+  - Baking the ground's shadow march into a texture: a cheaper whole frame, but the shadows would then be sampled,
+    not marched, a change of the look.
+  - Reprojecting the last world frame while the camera moves (walking): a redesign with its own artefacts at edges
+    and under moving casters.
+  - Merging the ink pass into the final pass: under 1 ms.
+  - A GPU-time budget for Auto: tried in "Heat", it sent Auto to its floor.
+
 ## Night: the rules stay, the dark look outdoors is a setting, off by default (2026-11-29)
 
 Issue 106. The outdoor night was too dark to read roads and monsters. The owner kept every night rule (mmo.md M15:

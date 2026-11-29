@@ -924,6 +924,183 @@ sounds playing (the 538 is one round with a burst of sounds, back to 83 the next
 rounds), and the renderer and GPU processes' RSS by 40–60 MB an hour. Neither the DOM, the WebGL objects nor the
 worker grow with them. A longer soak with heap snapshots would tell a slow leak from caches still filling.
 
+## Held frames: a cooler 60 (2026-11-29)
+
+Issue 100: a cooler 60 fps without changing the look. While the camera stands still, the world, ink and final
+passes redraw only the tiles that changed and a rolling band, over a cached world picture
+([decisions.md](decisions.md), "A cooler 60").
+
+**Result.** Standing still at default settings (Auto) the GPU draws its 60 fps at **1.3–1.6 W instead of 8.2 W in
+town** and **0.8 W instead of 7.2 W in the field**, at about half the clock (520–770 MHz instead of 1,396), and Auto
+holds scale **0.8** there from a fresh start (it sat at 0.68 in town and 0.73 in the field, at 58–60 fps; see the partial miss below). GPU busy reads 59–71 %
+instead of 85–93 %: the M2 lowers its clock until it is about 70 % busy at any load, so the watts and the clock are
+the gain, not the busy share. At a pinned full resolution (High, scale 1, ratio 2) a still town went from **34 to 60
+fps** (GPU 30.8 → 18.9 ms fenced) and the field from 43 to 60 (24.3 → 13.6 ms). The bag open over the town: 8.7 →
+1.2 W; the map and the Esc menu (drawn at 30): 4.0–4.5 → 0.6–0.7 W. Every Graphics setting holds 60 fps standing
+still, High included (it drew 33 before). **Missed, by design:** walking, fights and crowds draw whole frames and cost
+what they cost before (town walk 8.8–9.3 W, the market crowd and the bosses at 99–100 % busy and full clock); the
+boss fights' Auto numbers move between runs of the same code (Glossator 56.7–60 fps) and are not a change.
+
+**Machine.** Apple M2 (MacBook Pro 13-inch, Mac14,7, 8-core CPU, 10-core GPU), 16 GB, macOS 15.7.5, on AC power.
+Google Chrome for Testing 158.0 headless, ANGLE Metal, through `pnpm e2e`. 1440 × 900 CSS pixels at device pixel
+ratio 2. No other e2e run on the machine during these runs.
+
+**Method.** `pnpm e2e render-perf` and `pnpm e2e power` (the "Heat" and "Pencil renderer frame" sections above), with
+two additions:
+
+- **GPU watts and clock.** `scripts/e2e/lib/gpu-power.c`, built on first use into the temp folder, reads IOReport
+  (no root): the "GPU Energy" channel of "Energy Model" for watts, and the time in each GPU P-state ("GPU Stats",
+  `GPUPH`) weighted by its clock from the `pmgr` node of `ioreg` (444–1,398 MHz on this M2) for the mean clock while
+  on. `HostSampler` (`scripts/e2e/lib/power.mjs`) samples it with the busy share, Chrome CPU and energy impact. Busy is
+  relative to the current clock, so it stays near 70 % at any load once the clock can drop: compare the watts.
+- **render-perf scenes.** `town-idle` (the hero still in the hearthmere market), `town-walk` (walking to and fro
+  there), and each Graphics setting standing still at noon (`__debug.pinHour(12)`, so the shots compare) with a PNG
+  and `__debug.heldCheck(30)`. Each scene's pinned and Auto windows also carry the host numbers ("untimed": no pass
+  timer, whose fences would hold the GPU at full clock). `PERF_ONLY` runs some scenes only.
+
+"Before" is `origin/main` `89a8f6d` (the renderer and debug kit files checked out from it, the flow and the tool
+from this branch); "after" is this branch. Full runs: `docs/playtest/runs/render-perf/{cool-before,cool-after}/` and
+`docs/playtest/runs/power/{cool-before,cool-after}/`; the Graphics settings and boss fights again in
+`render-perf/{cool-before-tiers,cool-after-tiers}/` with the shots (`tier-*.jpg`).
+
+### Auto (the default)
+
+Auto free, no pass timer, 6 s; GPU ms is the fenced pass sum at the scale Auto settled on. The boss fights twice (run 2:
+`cool-*-tiers`): the same code reads 56.7 or 60 fps there, so their rows are noise, not a change (held frames are
+0 % in a fight).
+
+| Scene | Run | fps | scale | GPU ms at that scale | GPU busy % | GPU W | GPU MHz | Chrome CPU % | energy impact | held frames |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| town-idle | before | 58 | 0.68 | 18.6 | 92 | 8.21 | 1396 | 18 | 18 | - |
+|  | after | 60 | 0.8 | 14 | 70.6 | 1.57 | 770 | 17 | 17.4 | 100 % |
+| town-walk | before | 59 | 0.8 | 18.6 | 99.2 | 8.9 | 1398 | 19 | 19 | - |
+|  | after | 57.3 | 0.8 | 19.4 | 99.2 | 8.78 | 1398 | 19.5 | 20.2 | 0 % |
+| field | before | 60 | 0.73 | 16.7 | 85.4 | 7.24 | 1394 | 15.7 | 15.7 | - |
+|  | after | 60 | 0.8 | 11.9 | 58.6 | 0.8 | 517 | 16.1 | 16.7 | 100 % |
+| market | before | 60 | 0.68 | 17.1 | 87.4 | 7.65 | 1395 | 18.1 | 18.1 | - |
+|  | after | 60 | 0.68 | 17.4 | 90.3 | 7.77 | 1396 | 17.9 | 17.9 | 0 % |
+| market-geared | before | 60 | 0.68 | 17.1 | 87.5 | 7.73 | 1395 | 17.7 | 17.7 | - |
+|  | after | 60 | 0.68 | 17.3 | 91.3 | 7.92 | 1396 | 17.6 | 17.6 | 0 % |
+| Glossator boss | before | 60 | 0.68 | 18.1 | 94.4 | 9.52 | 1397 | 41.1 | 41.1 | - |
+|  | after | 56.7 | 0.59 | 18.7 | 99.4 | 10.63 | 1398 | 37.1 | 37.1 | 0 % |
+| | before, run 2 | 56.7 | 0.66 | 19.4 | 99.8 | 10.69 | 1398 | 40.2 | 40.2 | - |
+| | after, run 2 | 60 | 0.68 | 17.6 | 98 | 9.74 | 1398 | 41.4 | 41.4 | 0 % |
+| Tamer boss | before | 60 | 0.56 | 16.9 | 89.2 | 8.42 | 1396 | 42.1 | 42.1 | - |
+|  | after | 60 | 0.56 | 17.7 | 93.8 | 9.32 | 1397 | 40.5 | 40.5 | 0 % |
+| | before, run 2 | 60 | 0.56 | 17.6 | 93.4 | 9.18 | 1397 | 40.3 | 40.3 | - |
+| | after, run 2 | 60 | 0.56 | 17.8 | 90 | 8.22 | 1396 | 42.6 | 42.6 | 0 % |
+
+### Pinned at scale 1.0, High (like for like)
+
+Scale 1, pixel ratio 2, no pass timer (the fences would hold the clock up); GPU ms is the fenced sum of the passes in
+the same window ("Pass by pass"). Held frames: the share of frames held, and the share of the world's tiles a held
+frame redrew.
+
+| Scene | Run | fps | GPU ms (fence) | GPU busy % | GPU W | GPU MHz | Chrome CPU % | energy impact | held frames, tiles redrawn |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| town-idle | before | 34.1 | 30.8 | 100 | 9.19 | 1398 | 14.6 | 14.6 | - |
+|  | after | 60 | 18.9 | 76.4 | 5.4 | 1379 | 18.2 | 18.5 | 100 %, 17 % |
+| town-walk | before | 35.5 | 31.1 | 99.3 | 9.21 | 1398 | 16.1 | 16.1 | - |
+|  | after | 34.8 | 31.8 | 99.2 | 9.08 | 1398 | 16 | 16.5 | 0 %, 0 % |
+| field | before | 43 | 24.3 | 100 | 9.19 | 1398 | 15.8 | 15.8 | - |
+|  | after | 60 | 13.6 | 65.8 | 1.58 | 769 | 17.3 | 17.7 | 100 %, 17 % |
+| market | before | 27 | 39 | 100 | 9.57 | 1398 | 13.9 | 13.9 | - |
+|  | after | 23.7 | 36.7 | 100 | 9.22 | 1398 | 13 | 13 | 0 %, 0 % |
+| market-geared | before | 28.5 | 40 | 100 | 9.72 | 1398 | 14.1 | 14.1 | - |
+|  | after | 25.6 | 37.2 | 100 | 9.47 | 1398 | 13.2 | 13.2 | 0 %, 0 % |
+| Glossator boss | before | 30.2 | 35.5 | 100 | 10.89 | 1398 | 28.4 | 28.4 | - |
+|  | after | 25 | 41.3 | 100 | 11.09 | 1398 | 27.3 | 27.3 | 0 %, 0 % |
+| Tamer boss | before | 21.5 | 50.4 | 100 | 11.02 | 1398 | 28.9 | 28.9 | - |
+|  | after | 19.6 | 52.2 | 100 | 11.17 | 1398 | 26.3 | 26.4 | 0 %, 0 % |
+
+### Pass by pass at scale 1.0 (GPU ms, fence)
+
+A held frame's world and ink passes draw about 17 % of the tiles (the band is 1/6; in a still scene the casters add
+little), and its final pass is the paper's tiles plus the composite (a texel fetch and the figures). The
+entity pass is the same code; its fenced time moves between runs (6.4 and 9.1 ms here, about 1.5 ms elsewhere).
+
+| Scene | Run | world | ink | entities | gear | fx | final | total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| town-idle | before | 14.7 | 0.69 | 6.44 | 0.45 | 0.28 | 8.26 | 30.81 |
+|  | after | 4.76 | 0.38 | 9.08 | 0.49 | 0.3 | 3.92 | 18.94 |
+| town-walk | before | 14.3 | 0.68 | 5.58 | 0.44 | 0.29 | 9.83 | 31.12 |
+|  | after | 14.85 | 0.73 | 5.48 | 0.47 | 0.32 | 9.94 | 31.79 |
+| field | before | 13.85 | 0.67 | 1.44 | 0.41 | 0.27 | 7.69 | 24.33 |
+|  | after | 6.33 | 0.38 | 1.56 | 0.51 | 0.3 | 4.54 | 13.62 |
+| market | before | 14.48 | 0.71 | 12.77 | 0.46 | 0.31 | 10.3 | 39.02 |
+|  | after | 15.67 | 0.71 | 9.39 | 0.45 | 0.3 | 10.17 | 36.69 |
+| market-geared | before | 14.38 | 0.71 | 13.03 | 1.17 | 0.32 | 10.35 | 39.96 |
+|  | after | 15.82 | 0.7 | 9.08 | 1.09 | 0.32 | 10.21 | 37.21 |
+| Glossator boss | before | 10.28 | 0.59 | 15.36 | 0.39 | 0.34 | 8.51 | 35.47 |
+|  | after | 10.95 | 0.59 | 21.73 | 0.35 | 0.35 | 7.34 | 41.31 |
+| Tamer boss | before | 10.25 | 0.59 | 34.06 | 0.39 | 0.38 | 4.72 | 50.38 |
+|  | after | 11.14 | 0.61 | 33.21 | 0.41 | 0.4 | 6.47 | 52.25 |
+
+### Graphics settings, standing still in the market (noon)
+
+From `cool-*-tiers`. Each setting 3 s after it is set (Auto 12 s), then 6 s measured. The after run's Auto sat at 0.68
+/ 1.25 because the boss fights ran before it in that run and a held frame does not step the scale (decisions.md); in
+the full run, from a fresh start, it held 0.8 / 1.5 (69.6 %, 1.48 W). The last column is `__debug.heldCheck(30)`:
+the same frame drawn held and then whole, read back and compared (0–255 a channel).
+
+| Setting | Run | fps | scale / ratio | GPU busy % | GPU W | GPU MHz | Chrome CPU % | energy impact | held vs whole: mean, pixels over 8, max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| auto | before | 60 | 0.78 / 1.5 | 97.2 | 8.45 | 1396 | 17.9 | 17.9 | - |
+|  | after | 60 | 0.68 / 1.25 | 59.8 | 1.01 | 660 | 22.3 | 22.4 | 0.092, 0.276 %, 178 (30 frames) |
+| high | before | 32.3 | 1 / 2 | 100 | 9.69 | 1398 | 14.5 | 14.5 | - |
+|  | after | 60 | 1 / 2 | 82.6 | 5.3 | 1304 | 22.2 | 22.2 | 0.08, 0.208 %, 178 (30 frames) |
+| medium | before | 58.5 | 0.75 / 1.5 | 100 | 9.37 | 1398 | 16.2 | 16.2 | - |
+|  | after | 60 | 0.75 / 1.5 | 75.6 | 1.43 | 681 | 21.7 | 21.8 | 0.075, 0.226 %, 184 (30 frames) |
+| low | before | 60 | 0.55 / 1 | 72.2 | 3.35 | 1111 | 17.7 | 17.7 | - |
+|  | after | 60 | 0.55 / 1 | 53.8 | 0.57 | 465 | 19.1 | 19.1 | 0.061, 0.168 %, 178 (30 frames) |
+
+**The shots.** `tier-{auto,high,medium,low}.jpg` in `cool-before-tiers` and `cool-after-tiers` show the same picture.
+Compared pixel by pixel across the two runs they differ by a mean of 18–27 everywhere on the screen: the world's clock
+(`uTime`) moves the cloud shadows and the paper's grain between two runs, the hour pinned or not. That is why
+`heldCheck` compares within one frame. Its pixels over 8 (0.15–0.29 %) are props the world pass sways with time
+(reeds, trees), caught at another phase by a band that has not reached them yet; its max (178–217) is one such edge
+pixel.
+
+### `pnpm e2e power` (Tamer, Auto, 12 s a scene)
+
+| Scene | Run | frames/s | GPU busy % | GPU W | GPU MHz | Chrome CPU % | energy impact | scale / ratio | held frames |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| signin | before | 30.1 | 74.9 | 2.43 | 938 | 7.4 | 7.4 | 0.8 / 1.5 | - |
+|  | after | 30 | 67.8 | 2.68 | 1095 | 7.3 | 7.3 | 0.8 / 1.5 | 0 % |
+| heroes | before | 30 | 91 | 7.48 | 1395 | 19.6 | 19.6 | 0.8 / 1.5 | - |
+|  | after | 30 | 69.2 | 3 | 1157 | 18.9 | 18.9 | 0.8 / 1.5 | 100 % |
+| town-idle | before | 59.7 | 92.9 | 8.22 | 1396 | 23.1 | 23.2 | 0.78 / 1.5 | - |
+|  | after | 60 | 69.7 | 1.27 | 676 | 21.1 | 21.1 | 0.8 / 1.5 | 100 % |
+| town-walk | before | 59.1 | 98 | 9.33 | 1398 | 24.2 | 24.2 | 0.78 / 1.5 | - |
+|  | after | 58.5 | 99.1 | 9.31 | 1398 | 19.6 | 19.6 | 0.73 / 1.5 | 0 % |
+| map-open | before | 30 | 69.5 | 4.48 | 1367 | 25.8 | 25.8 | 0.78 / 1.5 | - |
+|  | after | 30 | 49.8 | 0.67 | 627 | 20.1 | 20.1 | 0.73 / 1.5 | 100 % |
+| menu-open | before | 30.1 | 68.3 | 4.05 | 1341 | 17.7 | 17.7 | 0.78 / 1.5 | - |
+|  | after | 30.1 | 45.1 | 0.62 | 657 | 14.9 | 14.9 | 0.73 / 1.5 | 100 % |
+| bag-open | before | 59.6 | 98.9 | 8.72 | 1398 | 22.4 | 22.4 | 0.78 / 1.5 | - |
+|  | after | 60 | 69.1 | 1.24 | 675 | 17.7 | 17.7 | 0.73 / 1.5 | 100 % |
+| fight | before | 60.1 | 89.4 | 8.56 | 1396 | 36 | 36 | 0.81 / 1.5 | - |
+|  | after | 57 | 99.9 | 10.06 | 1398 | 33 | 33 | 0.76 / 1.5 | 0 % |
+| hidden | before | 0 | 0 | 0 | 444 | 3 | 3.1 | 0.81 / 1.5 | - |
+|  | after | 0 | 0 | 0 | 444 | 2.5 | 2.5 | 0.76 / 1.5 | 0 % |
+
+### Where it helps and where it does not
+
+- **Helps:** anything with a still camera: standing in town or the field, a panel or the bag open over the world, the
+  map and the Esc menu (at 30), the hero list's preview. Every Graphics setting.
+- **Does not:** walking (the camera follows the hero), fights (the camera follows the hero, and many casters, lights and effects move),
+  crowds (over 60 % of tiles dirty). These draw whole frames through the old code and cost what they did.
+- **Auto:** it holds its scale while frames are held (0.8 from a fresh start, against 0.68–0.73 before), but it does
+  not climb back during them once something lowered it (a fight, or slow frames while a zone loads): only whole frames
+  step it. **A partial miss:** in the rebased power run below, Auto stepped down to 0.68 / 1.25 while the town loaded
+  and stood there; the next walk raised it (the fight in that run drew at 0.83 / 1.75).
+- **Rebased on Dark nights (#109).** `docs/playtest/runs/power/cool-after-rebased` is `pnpm e2e power` on this branch
+  rebased on `0baa3dc`, Dark nights Off (the new default): town idle 60 fps at 1.0 W, 616 MHz, 66.9 % busy (scale 0.68);
+  the bag open 1.1 W; the map and the Esc menu 0.5–0.6 W; walking 7.5 W and the fight 9.4 W (whole frames). A Dark
+  nights toggle changes the drawn night at once, a jump: that frame is drawn whole.
+- **Memory:** about 20 MB more GPU memory for the paper target at 2880 × 1800, made on the first held frame.
+- **Allocations:** none a frame (the held frame's arrays are made once; the debug kit's `read()` allocates).
+
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
 Same machine as the reference run (Apple M4, macOS 15.5, shared, load average about 2), cargo profile `release`
