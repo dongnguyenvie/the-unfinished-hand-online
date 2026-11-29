@@ -458,6 +458,12 @@ figure {
 .credit-box h2 {
   margin-top: 0;
 }
+.open-source {
+  margin-bottom: 18px;
+}
+.open-source h2 {
+  margin-top: 0;
+}
 .license {
   font-family: var(--hand);
   font-size: 17px;

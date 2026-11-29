@@ -9,6 +9,10 @@ const BUILT_PICS: Record<number, string> = { 1: 'panel-map', 2: 'panel-pk', 4: '
 const MAKER_LINK =
   '<a href="https://github.com/dongnguyenvie" rel="noopener" target="_blank"><strong>github.com/dongnguyenvie</strong></a>';
 
+const REPO_URL = 'https://github.com/dongnguyenvie/the-unfinished-hand-online';
+
+const REPO_LINK = `<a href="${REPO_URL}" rel="noopener" target="_blank"><strong>github.com/dongnguyenvie/the-unfinished-hand-online</strong></a>`;
+
 const MAKER_EMAIL = '<a href="mailto:dongnguyenvie@gmail.com"><strong>dongnguyenvie@gmail.com</strong></a>';
 
 export function about(c: Ctx): string {
@@ -45,6 +49,11 @@ export function about(c: Ctx): string {
   <section aria-labelledby="hobby-title">
     <h2 id="hobby-title">${esc(a.hobbyTitle)}</h2>
     ${a.hobby.map((p) => `<p>${prose(p)}</p>`).join('\n    ')}
+  </section>
+  <section class="plate open-source" aria-labelledby="open-title">
+    <h2 id="open-title">${esc(a.openTitle)}</h2>
+    ${a.open.map((p) => `<p>${fill(prose(p), { repo: REPO_LINK })}</p>`).join('\n    ')}
+    <p class="license">MIT License · Copyright (c) 2026 Dong Nguyen · <a href="${REPO_URL}/blob/main/LICENSE" rel="noopener" target="_blank">LICENSE</a></p>
   </section>
   <section class="plate maker" aria-labelledby="maker-title">
     <h2 id="maker-title">${esc(a.makerTitle)}</h2>

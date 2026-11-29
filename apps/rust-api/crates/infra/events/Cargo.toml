@@ -3,6 +3,7 @@ name = "rb_infra_events"
 version = "0.0.0"
 edition = "2024"
 publish = false
+license.workspace = true
 
 # Drivers behind features. The memory driver has no extra dependency and is always
 # built; postgres is on by default so `cargo check --workspace` (the gates) compiles it.

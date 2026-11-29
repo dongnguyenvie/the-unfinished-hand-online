@@ -61,6 +61,7 @@ export const vi: SiteText = {
     creditLink: 'Brushwild (procedural-rpg)',
     hobby: 'The Unfinished Hand là một dự án sở thích làm cho vui. Game miễn phí và không có cửa hàng.',
     notices: 'Ghi công bên thứ ba',
+    source: 'Mã nguồn (MIT)',
     top: 'Lên đầu trang',
   },
   home: {
@@ -167,6 +168,10 @@ export const vi: SiteText = {
     hobby: [
       'Đây là một dự án sở thích làm cho vui, vào những buổi tối rảnh rỗi. Không có công ty nào đứng sau, không có cửa hàng, không có gì để mua. Game có thể hỏng, thế giới có thể bị làm lại từ đầu, và vài tính năng vẫn mới vẽ được một nửa.',
       'Nếu bạn thấy vui, hãy rủ thêm bạn bè cùng chơi. Nếu có gì hỏng, chúng tôi rất muốn được biết.',
+    ],
+    openTitle: 'Mã nguồn mở',
+    open: [
+      'The Unfinished Hand là mã nguồn mở theo giấy phép MIT. Toàn bộ mã nguồn được công khai: bạn có thể đọc, học hỏi và fork. Kho mã nằm tại {repo}.',
     ],
     makerTitle: 'Về tác giả',
     maker: [

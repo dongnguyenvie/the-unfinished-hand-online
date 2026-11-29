@@ -37,6 +37,11 @@ worker) and on the game server, which keeps zones in sync for many players.
 - The project started from game-boilerplate.
 - Made by [Dong Nguyen](https://github.com/dongnguyenvie) as a fun hobby project.
 
+## License
+
+[MIT](LICENSE), copyright 2026 Dong Nguyen. The code that was ported from other projects keeps its own credit and
+license: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## The site
 
 The web build is two things. At `/` are the site's pages for the game, **The Unfinished Hand**: home, about, story,

@@ -16,7 +16,7 @@ Run 2026-11-29T08:51:04.922Z, 402 s, by `pnpm e2e intro-video` ([docs/debug-kit.
 | 8 | Party and chat: a friend joins, a party of two, say bubbles over both heroes | ok | party of 2, friend beside the hero |
 | 9 | Market: the friend lists gear at the clerk; the hero walks over and opens the market | ok | 5 listings on show |
 | 10 | World boss: larkmeadow, the spill basin, the Inkwell rises, a fight | ok | 13 skill presses at inkwell (inkwell) |
-| 11 | Cut: the clips to the script, burned captions, mp4 + webm, poster, stills and the raw source | ok | 79.4 s, 14 segments, voice none, 14 burned captions; intro-vi.mp4 6.90 MB (H.264 614 kbps), intro-vi.webm 5.32 MB (VP9), poster 100 KB; stills still-combat.jpg, still-camera-rotate.jpg, still-market.jpg; source /Users/nolan/orca/workspaces/brushwild-online/intro-burn/.local/intro-video-source (739 MB) |
+| 11 | Cut: the clips to the script, burned captions, mp4 + webm, poster, stills and the raw source | ok | 79.4 s, 14 segments, voice none, 14 burned captions; intro-vi.mp4 6.90 MB (H.264 614 kbps), intro-vi.webm 5.32 MB (VP9), poster 100 KB; stills still-combat.jpg, still-camera-rotate.jpg, still-market.jpg; source .local/intro-video-source (739 MB) |
 
 Ports: web 63980, api 63977, game 63978.
 
