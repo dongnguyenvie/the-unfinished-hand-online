@@ -48,5 +48,5 @@ export function startTouchMode(search: URLSearchParams): void {
 
 /** Touch mode's chat: one line and a button until opened (client.md §9.5). */
 export const chatOpen = signal(false);
-/** Touch mode's quest tracker: folded to its first title. */
-export const trackerFolded = signal(false);
+/** Touch mode's quest tracker: folded to its first title, as it starts (a phone's HUD has little room). */
+export const trackerFolded = signal(true);

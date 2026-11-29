@@ -107,7 +107,10 @@ function head(c: Ctx, ogImage: string): string {
     `<title>${esc(m.title)}</title>`,
     `<meta name="description" content="${esc(m.description)}">`,
     '<meta name="theme-color" content="#e8e2d4">',
-    '<link rel="icon" href="data:,">',
+    '<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">',
+    '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">',
+    // The game's manifest (start_url /play/), so the site can be installed as the game.
+    '<link rel="manifest" href="/manifest.webmanifest">',
     `<link rel="canonical" href="${esc(abs(c, pageUrl(c.lang, c.id)))}">`,
     ...alternates,
     `<link rel="alternate" hreflang="x-default" href="${esc(abs(c, pageUrl(DEFAULT_LANG, c.id)))}">`,

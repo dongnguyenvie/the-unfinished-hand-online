@@ -1,5 +1,29 @@
 # Decisions
 
+## The game installs as an app, and the phone HUD fits 300 px tall (2026-11-30)
+
+A phone plays best from the home screen (no browser bars), and an iPhone held sideways in Safari keeps only about
+286 to 300 px. Spec: client.md §9.5 ("HUD", "Installing").
+
+- **A manifest and no service worker.** `/play/` is the app (start and scope), `display: fullscreen` with
+  `standalone` as the fallback, landscape. Chrome installs without a service worker, the game has no offline mode,
+  and a worker in front of the page could cache the API or the socket by mistake, so there is none (privacy.md still
+  holds: no Cache API, no worker). The installed app gets the same `_headers`, so it stays cross-origin isolated:
+  checked in Chrome (CDP `Page.getInstallabilityErrors` lists nothing but `in-incognito`, the test browser's) and in
+  the iOS 26.3 Simulator's home-screen app (`crossOriginIsolated` true, `SharedArrayBuffer` a function,
+  `navigator.standalone` true; it reports `display-mode: fullscreen`, not `standalone`).
+- **The install card goes by features.** iOS has no install prompt, so where `navigator.standalone` exists (WebKit
+  only) the card shows the Share → Add to Home Screen steps; Chrome's `beforeinstallprompt` gives a button instead.
+  It is only on the title screen of a touch page, left of the sign-in card, and one localStorage flag puts it away
+  for good. It is never in the HUD, where every corner is taken.
+- **The right column is the minimap only.** Social, House, PK mode, Ladders and the mail count left their button rows
+  under the minimap for rows of the menu sheet; the zone's name folds into the ring's foot (the clock is not shown
+  on touch). This frees the space over the skills on every phone, so no "hide while the guide shows" rule is needed.
+- **The tracker starts folded** on touch: a phone's first view is the world, and the title is one tap from the list.
+- **The Simulator cannot draw the game.** Its WebGL refuses the float render targets of the vendored pencil pipeline
+  (`Render target incomplete: 0x8cdd`) although it reports `EXT_color_buffer_float`, so the Simulator checks stop at
+  installing and isolation; drawing in the installed app on a real iPhone is still to be checked.
+
 ## Touch mode on phones and tablets, and a nearest-monster picker for the keys (2026-11-30)
 
 Issue 122. A phone or a tablet held sideways plays with a stick, an Attack button and a compact HUD; on a PC a skill

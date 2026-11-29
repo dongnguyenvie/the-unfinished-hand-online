@@ -235,7 +235,10 @@ does not set it.
   them there is no `SharedArrayBuffer` and the engine drops to tier B), a one-year immutable cache for the hashed
   files in `/assets/`, and `Content-Type: application/wasm`. Under `require-corp`, a third-party script, image or
   iframe loads only if it sends CORP or CORS headers (spec §15).
-  The site's pictures (`/site/`) keep their names when retaken, so they get a one-day cache.
+  The site's pictures (`/site/`) keep their names when retaken, so they get a one-day cache. The app manifest
+  (`/manifest.webmanifest`, served as `application/manifest+json`, one-hour cache) and its icons (`/icons/`, one-day
+  cache) make `/play/` installable (client.md §9.5); the installed app gets the same COOP/COEP headers, so it keeps
+  `SharedArrayBuffer`. There is no service worker.
 - `404.html`: the site's pages and the game (`/play/`) are fixed paths, so there is no SPA fallback.
 
 The build writes the site's pages ([README](../README.md#the-site)) as `index.html`, `about/index.html`, ...,

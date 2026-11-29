@@ -435,6 +435,8 @@ export const vi: SiteText = {
       tracked: 'Nhiệm vụ mỗi nhân vật đang theo dõi.',
       muted: 'Những người chơi mỗi nhân vật đã tắt tiếng.',
       mended: 'Một lựa chọn trong cốt truyện của mỗi nhân vật, để về sau vẫn đọc đúng như vậy.',
+      menuHint: 'Bạn đã được chỉ cách mở menu người chơi.',
+      install: 'Bạn đã đóng hoặc đã dùng thẻ hướng dẫn thêm trò chơi vào Màn hình chính.',
     },
     serverTitle: 'Lưu trên máy chủ',
     server: [

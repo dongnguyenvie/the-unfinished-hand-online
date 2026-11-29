@@ -174,7 +174,7 @@ test('the privacy page lists every storage key the web client uses', () => {
     .map((k) => k.replace(/<\w+>$/, ''));
   const files = sources(join(import.meta.dirname, '../src'));
   // A key is a quoted `game.…`, or `mmo.…` in a storage-key constant or call (`mmo.` also starts text keys).
-  const KEY = /(?:KEY|PREFIX|[kK]ey|localStorage\.\w+\()[\w]*\s*(?:=\s*|\(?)[`'](?:(mmo\.[\w.]*)|(game\.[\w.]*))/g;
+  const KEY = /(?:KEY|PREFIX|[kK]ey|localStorage\.\w+\()[\w]*\s*(?:=\s*|\(?)[`'](?:(mmo\.[\w.-]*)|(game\.[\w.-]*))/g;
   const used = new Set<string>();
   for (const file of files) {
     for (const m of readFileSync(file, 'utf8').matchAll(KEY)) used.add(m[1] ?? m[2] ?? '');

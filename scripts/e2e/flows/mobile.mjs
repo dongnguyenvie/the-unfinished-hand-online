@@ -1,13 +1,28 @@
 // Touch mode on a phone and a tablet (issue 122, client.md §9.5), in Vietnamese, with real touch input: the HUD at
-// three landscape sizes and the rotate hint in portrait, the stick, the Attack button picking the nearest monster, a
-// skill, a tap on a person and on the notice board from afar, the bag as a sheet, the chat and the tracker folds.
-// Then the PC side of the same picker: key 1 with no target and Tab / Shift+Tab, never a player.
+// four landscape sizes from 300 px tall (no plate over a control or another plate, none off the screen) and the
+// rotate hint in portrait, the app manifest and cross-origin isolation, the install hint, the menu's Social, House,
+// PK and Ladders rows, the stick, the Attack button picking the nearest monster, a skill, a tap on a person and on
+// the notice board from afar, the bag as a sheet, the chat and the tracker folds. Then the PC side of the same picker:
+// key 1 with no target and Tab / Shift+Tab, never a player.
 import { sleep } from '../lib/stack.mjs';
 import { untilTrue } from '../lib/page.mjs';
 import { audio, clear, spawn } from '../lib/audio.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
-const SIZES = [PHONE, { width: 932, height: 430, touch: true }, { width: 1180, height: 820, touch: true }];
+/** iPhone Safari in landscape with its toolbars: the shortest game area the HUD is laid out for. */
+const SHORT = { width: 844, height: 300, touch: true };
+const SIZES = [
+  SHORT,
+  PHONE,
+  { width: 932, height: 430, touch: true },
+  { width: 1180, height: 820, touch: true },
+  { width: 874, height: 286, touch: true },
+  { width: 667, height: 375, touch: true },
+];
+/** An iOS WebKit page as far as the install hint can tell (`navigator.standalone` exists there only). */
+const IOS = () => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => false, configurable: true });
+/** The same page opened from the home screen. */
+const IOS_APP = () => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
 /** Open ground east of the town (flows/audio.mjs) where the debug kit brings monsters. */
 const FIELD = { x: 90, z: 60 };
 /** The notice board of m1_05_the_board (`content/areas.json` bram_board). */
@@ -41,7 +56,9 @@ async function standAway(c, p, spot, r, at) {
     const s = await at();
     if (s && s.sx > 0 && (await ground(p, s.sx, s.sy))) {
       const h = await p.probe();
-      if (dist(h, spot) >= r - 1.5) return s;
+      // Another person drawn by the tap point would take the tap (a talk), so look for a clear one.
+      const crowded = h.npcs.some((n) => n.slot !== s.slot && n.sx > 0 && Math.hypot(n.sx - s.sx, n.sy - s.sy) < 70);
+      if (dist(h, spot) >= r - 1.5 && !crowded) return s;
     }
   }
   throw new Error(`no spot ${r} units from (${spot.x}, ${spot.z}) draws it clear of the HUD`);
@@ -87,22 +104,132 @@ export default {
       return 'body.touch with no ?touch, rotate hint in portrait';
     });
 
-    let a;
-    await c.step('The touch HUD in Vietnamese at 844x390, 932x430 and 1180x820', async ({ shot }) => {
-      const rows = [];
-      a = await c.newPlayer({ name: 'Aria', locale: 'vi', screen: PHONE, query: '&touch=1' });
-      for (const screen of SIZES) {
-        // One page, sized as each device (a touch context throughout).
-        await a.page.setViewportSize({ width: screen.width, height: screen.height });
-        await sleep(2500);
-        c.assert(await bodyTouch(a), 'no body.touch');
-        await shot(a, `hud-${screen.width}x${screen.height}`);
-        rows.push(`${screen.width}x${screen.height} ${await overlaps(a)}`);
-      }
-      await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
-      await sleep(1000);
-      return rows.join('; ');
+    await c.step('The game installs: its manifest, no installability error, cross-origin isolated', async () => {
+      const v = await c.newVisitor({ name: 'installer', locale: 'vi', screen: PHONE });
+      await v.page.waitForLoadState('load');
+      const cdp = await v.page.context().newCDPSession(v.page);
+      const m = await cdp.send('Page.getAppManifest');
+      // Playwright's contexts are incognito windows, where Chrome installs nothing: that one is the browser's, not ours.
+      const all = (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors ?? [];
+      const errors = all.filter((e) => e.errorId !== 'in-incognito');
+      await cdp.detach();
+      const json = JSON.parse(m.data ?? '{}');
+      const iso = await v.page.evaluate(() => ({
+        isolated: globalThis.crossOriginIsolated,
+        sab: typeof globalThis.SharedArrayBuffer,
+        apple: !!globalThis.document.querySelector('link[rel=apple-touch-icon]'),
+        capable: globalThis.document.querySelector('meta[name=apple-mobile-web-app-capable]')?.content,
+      }));
+      await v.close();
+      c.assert(m.url.endsWith('/manifest.webmanifest'), `manifest ${m.url}`);
+      c.assert((m.errors ?? []).length === 0, `manifest errors ${JSON.stringify(m.errors)}`);
+      c.assert(errors.length === 0, `installability ${errors.map((e) => e.errorId).join(', ')}`);
+      c.assert(json.start_url === '/play/' && json.display === 'fullscreen', `manifest ${m.data}`);
+      c.assert(iso.isolated === true && iso.sab === 'function', `isolation ${JSON.stringify(iso)}`);
+      c.assert(iso.apple && iso.capable === 'yes', 'no apple-touch-icon or apple-mobile-web-app-capable');
+      const icons = json.icons.map((i) => `${i.sizes}${i.purpose === 'maskable' ? ' maskable' : ''}`).join(', ');
+      return (
+        `manifest ${json.name} (${json.short_name}), start ${json.start_url}, display ${json.display} ` +
+        `(${json.display_override.join(' → ')}), ${json.orientation}, icons ${icons}; installability errors: none ` +
+        `(Chrome lists ${all.map((e) => e.errorId).join(', ') || 'nothing'}: the test browser is incognito); ` +
+        `crossOriginIsolated ${iso.isolated}, SharedArrayBuffer ${iso.sab}`
+      );
     });
+
+    await c.step(
+      'The install hint (iOS page): beside the title card, gone when installed or closed',
+      async ({ shot }) => {
+        const v = await c.newVisitor({ name: 'ios', locale: 'vi', screen: PHONE, init: [IOS] });
+        const hint = v.page.locator('[data-testid=install-hint]');
+        await hint.waitFor({ state: 'visible', timeout: 30_000 });
+        await v.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
+        await sleep(800);
+        const clear = await v.page.evaluate(() => {
+          const d = globalThis.document;
+          const a = d.querySelector('#install-hint').getBoundingClientRect();
+          const b = d.querySelector('#title .title-card').getBoundingClientRect();
+          return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        });
+        c.assert(clear, 'the install hint covers the title card');
+        await shot(v, 'install-hint-ios');
+        await v.page.setViewportSize({ width: SHORT.width, height: SHORT.height });
+        await sleep(500);
+        await shot(v, 'install-hint-ios-844x300');
+        // Opened from the home screen (iOS says so with `navigator.standalone`): no hint.
+        const app = await c.newVisitor({ name: 'ios-app', locale: 'vi', screen: PHONE, init: [IOS_APP] });
+        await app.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
+        await sleep(1500);
+        const inApp = await app.page.locator('[data-testid=install-hint]').count();
+        await app.close();
+        c.assert(inApp === 0, 'the install hint shows in the installed app');
+        // Closed once: never again.
+        await v.page.reload({ waitUntil: 'domcontentloaded' });
+        await hint.waitFor({ state: 'visible', timeout: 30_000 });
+        await v.page.locator('#install-hint .mmo-install-close').tap();
+        await v.page.reload({ waitUntil: 'domcontentloaded' });
+        await v.page.locator('[data-testid=auth-card]').waitFor({ timeout: 30_000 });
+        await sleep(1500);
+        const again = await hint.count();
+        const kept = await v.page.evaluate(() => globalThis.localStorage.getItem('mmo.install_hint'));
+        await v.close();
+        c.assert(again === 0 && kept === '1', `after close: ${again} hint(s), flag ${kept}`);
+        return 'shown beside the card at 844x390 and 844x300, none from the home screen (navigator.standalone), none after ✕ (mmo.install_hint = 1)';
+      },
+    );
+
+    let a;
+    await c.step(
+      'The touch HUD in Vietnamese at 844x300, 844x390, 932x430, 1180x820, 874x286 and 667x375',
+      async ({ shot }) => {
+        const rows = [];
+        a = await c.newPlayer({ name: 'Aria', locale: 'vi', screen: PHONE, query: '&touch=1' });
+        for (const screen of SIZES) {
+          // One page, sized as each device (a touch context throughout).
+          await a.page.setViewportSize({ width: screen.width, height: screen.height });
+          await sleep(2500);
+          c.assert(await bodyTouch(a), 'no body.touch');
+          await shot(a, `hud-${screen.width}x${screen.height}`);
+          const hits = await overlaps(a);
+          c.assert(hits.length === 0, `${screen.width}x${screen.height}: ${hits.join(', ')}`);
+          rows.push(`${screen.width}x${screen.height} no overlap`);
+        }
+        return rows.join('; ');
+      },
+    );
+
+    await c.step(
+      'At 844x300 the menu holds Social, House, PK mode and Ladders; their bar is gone',
+      async ({ shot }) => {
+        await a.page.setViewportSize({ width: SHORT.width, height: SHORT.height });
+        await sleep(1000);
+        const bar = await a.page.evaluate(
+          () =>
+            [...globalThis.document.querySelectorAll('#social-button, #house-button, #pk-button, #mail-count')].filter(
+              (el) => el.getBoundingClientRect().width > 0,
+            ).length,
+        );
+        c.assert(bar === 0, `${bar} social buttons on the HUD`);
+        await a.page.locator('#menu button[data-menu="menu"]').tap();
+        await a.page.locator('[data-testid=touch-menu-rows]').waitFor({ state: 'visible', timeout: 5000 });
+        await sleep(500);
+        const fits = await a.page.evaluate(() => {
+          const r = globalThis.document.querySelector('.overlay.menu').getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= globalThis.innerHeight;
+        });
+        c.assert(fits, 'the menu sheet runs off the screen');
+        await shot(a, 'menu-844x300');
+        await a.page.locator('#touch-social-button').tap();
+        await a.page.locator('#online-button').waitFor({ state: 'visible', timeout: 5000 });
+        await sleep(400);
+        await shot(a, 'social-from-menu');
+        // Closed with its ✕, as a finger does (a key would turn touch mode off).
+        await a.page.locator('.mmo-panel header .btn').first().tap();
+        await a.page.locator('.mmo-panel').waitFor({ state: 'detached', timeout: 5000 });
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await sleep(1000);
+        return 'no social bar on the HUD; menu rows shown; Social opened from the menu';
+      },
+    );
 
     await c.step('The stick walks the hero', async ({ shot }) => {
       const before = await a.probe();
@@ -214,9 +341,11 @@ export default {
       await sleep(500);
       await shot(a, 'chat-open');
       await a.page.locator('[data-testid=chat-toggle]').tap();
+      // The tracker starts folded to its first title; a tap shows the quests, another folds them again.
+      await shot(a, 'tracker-folded');
       await a.page.locator('#tracker .mmo-fold').tap();
       await sleep(400);
-      await shot(a, 'tracker-folded');
+      await shot(a, 'tracker-open');
       await a.page.locator('#tracker .mmo-fold').tap();
       return `bag sheet ${sheet?.w}x${sheet?.h} of 844x390`;
     });
@@ -286,9 +415,12 @@ export default {
   },
 };
 
-/** The plates that overlap a touch control (the stick area excepted: it lies under the HUD on purpose). */
-async function overlaps(p) {
-  const hits = await p.page.evaluate(() => {
+/**
+ * What overlaps on the touch HUD: a plate over a control (the skills, Attack, potions and the stick's resting base;
+ * the stick's area excepted, it lies under the HUD on purpose), two plates over each other, or anything off the screen.
+ */
+function overlaps(p) {
+  return p.page.evaluate(() => {
     const d = globalThis.document;
     const box = (el) => el.getBoundingClientRect();
     const shown = (el) => {
@@ -296,21 +428,32 @@ async function overlaps(p) {
       const s = globalThis.getComputedStyle(el);
       return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
     };
-    const controls = [...d.querySelectorAll('#hotbar .slot')].filter(shown);
+    const name = (el) => {
+      const r = box(el);
+      return `${el.id || el.className}[${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.right)},${Math.round(r.bottom)}]`;
+    };
+    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const controls = [...d.querySelectorAll('#hotbar .slot, #stick .base')].filter(shown);
     const plates = [
-      ...d.querySelectorAll('#status, #menu, #tracker, #compass, #social-bar, #economy-bar, #chat, #prompt, #guide'),
+      ...d.querySelectorAll(
+        '#status, #menu, #tracker, #compass, #place, #social-bar, #pk-timer, #economy-bar, #chat, #prompt, #guide, ' +
+          '#target, #party, #pets',
+      ),
     ].filter(shown);
     const out = [];
-    for (const c of controls) {
-      const a = box(c);
-      for (const pl of plates) {
-        const b = box(pl);
-        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
-          out.push(`${c.className}×${pl.id}`);
-        }
+    for (const c of controls) for (const pl of plates) if (hit(box(c), box(pl))) out.push(`${name(c)}×${name(pl)}`);
+    for (let i = 0; i < plates.length; i++) {
+      for (let j = i + 1; j < plates.length; j++) {
+        const [a, b] = [plates[i], plates[j]];
+        if (!a.contains(b) && !b.contains(a) && hit(box(a), box(b))) out.push(`${name(a)}×${name(b)}`);
       }
+    }
+    const W = globalThis.innerWidth;
+    const H = globalThis.innerHeight;
+    for (const el of [...controls, ...plates]) {
+      const r = box(el);
+      if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) out.push(`off screen: ${name(el)}`);
     }
     return out;
   });
-  return hits.length ? `overlaps: ${hits.join(', ')}` : 'no overlap';
 }
