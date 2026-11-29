@@ -7,6 +7,7 @@ const KEYS: readonly (readonly [string, MessageKey])[] = [
   ['W A S D', 'keys.move'],
   ['1 2 3 4', 'keys.skills'],
   ['R F', 'keys.tonics'],
+  ['Tab', 'keys.cycleTarget'],
   ['Space', 'keys.evade'],
   ['E', 'keys.interact'],
   ['C', 'keys.character'],

@@ -9,6 +9,7 @@ import { hud } from '../world/hud-store';
 import { FOLLOW } from './online';
 import { modeName, PK_MODES } from './pk';
 import { CHANNEL, CHAT_TABS, type ChatEntry, type ChatTab, type Social } from './social';
+import { chatOpen, touchMode } from './touch-mode';
 import type { SocialInvite } from './social-api';
 
 const TAB_NAMES: Record<ChatTab, MessageKey> = {
@@ -141,8 +142,22 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // Touch mode folds the chat to its last line and a button (client.md §9.5).
+  const touch = touchMode.value;
+  const open = !touch || chatOpen.value;
   return (
-    <section id="chat" aria-label={t('social.chat.title')}>
+    <section id="chat" class={touch ? (open ? 'open' : 'folded') : undefined} aria-label={t('social.chat.title')}>
+      {touch && (
+        <Btn
+          class="btn small chat-toggle"
+          aria-expanded={open}
+          aria-label={open ? t('touch.chat.close') : t('touch.chat.open')}
+          data-testid="chat-toggle"
+          onClick={() => (chatOpen.value = !open)}
+        >
+          {open ? '✕' : t('social.chat.title')}
+        </Btn>
+      )}
       <div id="log" role="log" aria-live="polite">
         {lines.map((l) => (
           <Line s={s} line={l} key={l.id} />

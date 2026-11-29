@@ -193,9 +193,10 @@ function Slot({ i, act }: { i: number; act: HudActions }) {
   );
 }
 
-function Hotbar({ act }: { act: HudActions }) {
+function Hotbar({ act, bar }: { act: HudActions; bar?: ComponentChildren }) {
   return (
     <section id="hotbar" aria-label={TEXT.hotbar}>
+      {bar}
       <Slot i={0} act={act} />
       <Slot i={1} act={act} />
       <Slot i={2} act={act} />
@@ -257,6 +258,10 @@ export interface HudExtras {
   right?: ComponentChildren;
   /** Above the hotbar (the reference's tutorial plate and prompt). */
   dock?: ComponentChildren;
+  /** Inside the hotbar, before the slots (the touch Attack, next target and evade buttons). */
+  bar?: ComponentChildren;
+  /** Before the columns, inside `#ui`, so every plate and button paints over it (the touch stick). */
+  under?: ComponentChildren;
 }
 
 export function App({ act, showTitle = true, extras }: { act: HudActions; showTitle?: boolean; extras?: HudExtras }) {
@@ -265,6 +270,7 @@ export function App({ act, showTitle = true, extras }: { act: HudActions; showTi
       <div id="ui">
         <div id="plates" />
         <div id="floaters" />
+        {extras?.under}
         <div class="hud-col hud-left">
           <Status />
           {extras?.left}
@@ -281,7 +287,7 @@ export function App({ act, showTitle = true, extras }: { act: HudActions; showTi
         <div class="hud-dock">
           {extras?.dock}
           <div class="hud-row">
-            <Hotbar act={act} />
+            <Hotbar act={act} bar={extras?.bar} />
             <Menu act={act} />
           </div>
         </div>

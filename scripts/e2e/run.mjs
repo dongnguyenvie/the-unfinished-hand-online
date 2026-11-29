@@ -97,12 +97,13 @@ async function runFlow(name, stack, browser, debug) {
       look,
       screen,
       init,
+      query,
       cutscene = 'skip',
     } = {}) {
       const email = `e2e-${suffix}-${nick.toLowerCase()}@example.test`;
       const account = await new Account(stack.apiBase, email, locale).signIn(debug);
       const character = await account.createCharacter({ name: `${nick}${suffix}`.slice(0, 16), cls, ...look });
-      const p = new Player({ browser, stack, account, character, report, name: nick, locale, screen, init });
+      const p = new Player({ browser, stack, account, character, report, name: nick, locale, screen, init, query });
       await p.open();
       await p.enterGame();
       players.push(p);

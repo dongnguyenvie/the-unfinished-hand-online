@@ -90,6 +90,10 @@ export class Renderer {
     this.timing = false;
     /** `dpr` is the canvas' pixel ratio (the screen's, capped by the Graphics setting); `screenDpr` the screen's. */
     this.size = { cssW: 1, cssH: 1, dpr: 1, screenDpr: 1, width: 1, height: 1 };
+    // brushwild-online: where 'auto' starts and how high it climbs; a phone or tablet starts and stays lower
+    // (`compact`, issue 122).
+    this.autoStart = opts.compact ? RENDER.SCALE_LITE : RENDER.SCALE_START;
+    this.autoMax = opts.compact ? RENDER.SCALE_START : RENDER.SCALE_MAX;
     this.setGraphics(opts.graphics ?? (opts.lite ? 'low' : 'auto'));
     this.worldPass.program(this.quality);
     this.frameFn = (p) => this.applyFrame(p);
@@ -127,7 +131,7 @@ export class Renderer {
     if (g) {
       this.scale = g.scale; this.quality = g.quality; this.dprCap = g.dpr; this.fxDensity = g.fx;
     } else {
-      this.scale = RENDER.SCALE_START; this.quality = 'high';
+      this.scale = this.autoStart; this.quality = 'high';
       this.autoLevels();
     }
     if (this.pinned) this.scale = this.pinned;
@@ -221,7 +225,7 @@ export class Renderer {
       if (ema > 30 && floor) this.quality = 'low';
       if (floor) { p.futile = 0; p.lastDown = ema; }
       else if (p.lastDown && p.lastDown - ema < 1) {
-        if (++p.futile >= 2) { next = RENDER.SCALE_START; p.hold = 30; p.futile = 0; p.lastDown = 0; }
+        if (++p.futile >= 2) { next = this.autoStart; p.hold = 30; p.futile = 0; p.lastDown = 0; }
         else p.lastDown = ema;
       } else { p.futile = 0; next -= 0.12; p.lastDown = ema; }
     } else if (ema >= 17.6) {
@@ -238,7 +242,7 @@ export class Renderer {
       p.up = 0; p.drop = 0;
       if (++p.calm >= 5) { p.up = this.scale; next += 0.05; p.calm = 0; p.lastDown = 0; }
     }
-    next = clamp(next, RENDER.SCALE_MIN, RENDER.SCALE_MAX);
+    next = clamp(next, RENDER.SCALE_MIN, this.autoMax);
     if (Math.abs(next - this.scale) > 0.001) {
       this.scale = next;
       this.autoLevels();

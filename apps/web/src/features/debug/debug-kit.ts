@@ -91,6 +91,8 @@ export interface DebugApi {
   snapshot(): Snapshot;
   /** Walks to a point (the click-to-move action). */
   moveTo(x: number, z: number): boolean;
+  /** Where a world point (`y`, default 1, above the ground) is on the page in client pixels, -1 off screen: a flow taps there. */
+  screenAt(x: number, z: number, y?: number): { sx: number; sy: number };
   /** Targets an entity by wire slot, or by (part of) its name; `nearest` takes the closest monster. */
   target(who: number | string): DebugEntity | null;
   /** Presses a hotbar slot (0..5), or the slot whose title contains the text. */
@@ -544,6 +546,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       ctx.view().setGraphics(mode);
       return ctx.view().graphics;
     },
+    screenAt: (x, z, y = 1) => hooks()?.screenAt(x, z, y) ?? { sx: -1, sy: -1 },
     crowd: (n, geared = false) => {
       const h = hooks();
       if (!h) return 0;

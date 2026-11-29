@@ -102,6 +102,8 @@ export interface PencilViewOptions {
   graphics?: PencilGraphics;
   /** The same as `graphics: 'low'` (the `?lite` URL flag). */
   lite?: boolean;
+  /** A phone or tablet (touch mode): 'auto' starts at a lower scale and climbs no higher than the usual start. */
+  compact?: boolean;
 }
 
 /** What `readProfile()` returns: means over the frames since `profile(true)`. */
@@ -198,7 +200,10 @@ export class PencilView {
 
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = new World(opts.seed ?? GAME.SEED);
-    this.renderer = new Renderer(canvas, this.world, { graphics: opts.graphics ?? (opts.lite ? 'low' : 'auto') });
+    this.renderer = new Renderer(canvas, this.world, {
+      graphics: opts.graphics ?? (opts.lite ? 'low' : 'auto'),
+      compact: opts.compact === true,
+    });
     this.gear = new GearPass(this.renderer.gl);
     this.sprites = new SpriteCache(this.renderer.gl);
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });

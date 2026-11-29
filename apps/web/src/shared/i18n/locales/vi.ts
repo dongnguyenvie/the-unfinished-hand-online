@@ -427,6 +427,16 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'keys.menu': 'Đóng bảng, mở menu',
   'keys.drag': 'Kéo chuột phải',
   'keys.leftClick': 'Nhấp chuột',
+  'keys.cycleTarget': 'Quái kế tiếp trên màn hình (Shift: lùi lại)',
+  'touch.stick': 'Đi',
+  'touch.attack': 'Đánh con quái gần nhất',
+  'touch.use': 'Nói chuyện hoặc dùng',
+  'touch.nextTarget': 'Mục tiêu kế',
+  'touch.rotate': 'Xoay ngang điện thoại để chơi.',
+  'touch.chat.open': 'Mở chat',
+  'touch.chat.close': 'Đóng chat',
+  'touch.tracker.fold': 'Thu gọn nhiệm vụ',
+  'touch.tracker.unfold': 'Hiện nhiệm vụ',
   'zone.refused.tierLocked': 'Bạn chưa dùng được bậc thế giới {tier} ở đây.',
   'zone.refused.noStatue': 'Hãy đứng trong thị trấn để làm việc này.',
   'zone.refused.badKey': 'Không dùng được chìa khóa đó ở đây. Chìa khóa dùng từ bậc thế giới III.',
@@ -915,15 +925,33 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'quest.hint.talk': 'Bấm vào người có dấu “?” để đi tới và nói chuyện. (Dùng W A S D và E cũng được.)',
   'quest.hint.move': 'Bấm xuống đất để đi. Theo mũi tên đỏ và chấm đỏ trên bản đồ, hoặc bấm mũi tên để tự đi.',
   'quest.hint.camera': 'Giữ chuột phải và kéo để xoay góc nhìn; con lăn để phóng to.',
-  'quest.hint.attack': 'Bấm vào quái để đánh. Phím 1 đến 4 dùng kỹ năng, phím cách để né.',
+  'quest.hint.attack':
+    'Bấm vào quái để đánh. Phím 1 đến 4 dùng kỹ năng, vào con quái gần nhất nếu chưa chọn; phím Tab chọn con kế tiếp, phím cách để né.',
   'quest.hint.stash':
     'Bấm vào Pell cạnh chiếc rương được đánh dấu để đi tới và nói chuyện, rồi bấm “Mở chợ” để mở kho.',
   'quest.hint.skillTree': 'Bấm nút kỹ năng trong menu: học kỹ năng và gán vào phím 1 đến 4 (phím K cũng mở).',
   'quest.hint.statPoints': 'Bấm nút nhân vật trong menu và dùng điểm thuộc tính (phím C cũng mở).',
-  'quest.hint.board': 'Đi tới bảng tin rồi bấm vào gợi ý để đọc. Nhật ký nằm trong menu (phím J).',
+  'quest.hint.board': 'Bấm vào bảng tin để đi tới và đọc. Nhật ký nằm trong menu (phím J).',
   'quest.hint.duel':
     'Vệt gạch chéo trên đất báo đòn sắp đến: bấm sang chỗ khác hoặc nhấn phím cách. Bạn cũng có thể chỉ cần trụ trong vòng.',
-  'quest.hint.ghostline': 'Mở bản đồ (bấm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi bấm vào gợi ý.',
+  'quest.hint.ghostline':
+    'Mở bản đồ (bấm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi bấm vào chỗ đó hoặc vào gợi ý.',
+  'quest.hint.touch.talk': 'Chạm vào người có dấu “?” để đi tới và nói chuyện.',
+  'quest.hint.touch.move':
+    'Kéo cần điều khiển bên trái để đi, hoặc chạm xuống đất. Theo mũi tên đỏ và chấm đỏ trên bản đồ, hoặc chạm mũi tên để tự đi.',
+  'quest.hint.touch.camera':
+    'Kéo trên chỗ đất trống, hoặc kéo bằng hai ngón, để xoay góc nhìn; chụm hai ngón để phóng to, thu nhỏ.',
+  'quest.hint.touch.attack':
+    'Bấm thanh kiếm lớn: nó chọn con quái gần nhất và đánh. Các nút quanh nó dùng kỹ năng và né.',
+  'quest.hint.touch.stash':
+    'Chạm vào Pell cạnh chiếc rương được đánh dấu để đi tới và nói chuyện, rồi chạm “Mở chợ” để mở kho.',
+  'quest.hint.touch.skillTree': 'Chạm nút kỹ năng trong menu: học kỹ năng và gán vào bốn nút kỹ năng.',
+  'quest.hint.touch.statPoints': 'Chạm nút nhân vật trong menu và dùng điểm thuộc tính.',
+  'quest.hint.touch.board': 'Chạm vào bảng tin để đi tới và đọc. Nhật ký nằm trong menu.',
+  'quest.hint.touch.duel':
+    'Vệt gạch chéo trên đất báo đòn sắp đến: đi ra khỏi đó hoặc bấm nút né. Bạn cũng có thể chỉ cần trụ trong vòng.',
+  'quest.hint.touch.ghostline':
+    'Mở bản đồ (chạm bản đồ nhỏ), bấm “Đi tới” ở từng nơi đánh dấu, rồi chạm vào chỗ đó hoặc bấm nút lớn.',
   'quest.under.name.0': 'Aldo',
   'quest.under.name.1': 'Mirren',
   'quest.under.name.2': 'Tobiah',

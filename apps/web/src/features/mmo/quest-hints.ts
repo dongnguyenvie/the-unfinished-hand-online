@@ -5,18 +5,38 @@ import { content } from '@repo/contract';
 
 import type { MessageKey } from '../../shared/i18n';
 
-/** Cue key → its line, and what of the HUD it points at. */
-export const HINTS: Readonly<Record<string, { line: MessageKey; points?: string }>> = {
-  wet_ink_intro: { line: 'quest.hint.talk' },
-  hint_move: { line: 'quest.hint.move' },
-  hint_camera: { line: 'quest.hint.camera' },
-  hint_attack: { line: 'quest.hint.attack', points: '#hotbar .slot.s0' },
-  hint_stash: { line: 'quest.hint.stash' },
-  hint_skill_tree: { line: 'quest.hint.skillTree', points: '#menu button[data-menu="skills"]' },
-  hint_stat_points: { line: 'quest.hint.statPoints', points: '#menu button[data-menu="character"]' },
-  hint_bounty_board: { line: 'quest.hint.board' },
-  hint_duel: { line: 'quest.hint.duel' },
-  hint_ghostline: { line: 'quest.hint.ghostline' },
+/**
+ * Cue key → its line, and what of the HUD it points at; `touch` and `touchPoints` stand in for them in touch mode
+ * (client.md §9.5), where there is no mouse and no key to name.
+ */
+export const HINTS: Readonly<
+  Record<string, { line: MessageKey; points?: string; touch: MessageKey; touchPoints?: string }>
+> = {
+  wet_ink_intro: { line: 'quest.hint.talk', touch: 'quest.hint.touch.talk' },
+  hint_move: { line: 'quest.hint.move', touch: 'quest.hint.touch.move' },
+  hint_camera: { line: 'quest.hint.camera', touch: 'quest.hint.touch.camera' },
+  hint_attack: {
+    line: 'quest.hint.attack',
+    points: '#hotbar .slot.s0',
+    touch: 'quest.hint.touch.attack',
+    touchPoints: '#hotbar .slot.act',
+  },
+  hint_stash: { line: 'quest.hint.stash', touch: 'quest.hint.touch.stash' },
+  hint_skill_tree: {
+    line: 'quest.hint.skillTree',
+    points: '#menu button[data-menu="skills"]',
+    touch: 'quest.hint.touch.skillTree',
+    touchPoints: '#menu button[data-menu="skills"]',
+  },
+  hint_stat_points: {
+    line: 'quest.hint.statPoints',
+    points: '#menu button[data-menu="character"]',
+    touch: 'quest.hint.touch.statPoints',
+    touchPoints: '#menu button[data-menu="character"]',
+  },
+  hint_bounty_board: { line: 'quest.hint.board', touch: 'quest.hint.touch.board' },
+  hint_duel: { line: 'quest.hint.duel', touch: 'quest.hint.touch.duel' },
+  hint_ghostline: { line: 'quest.hint.ghostline', touch: 'quest.hint.touch.ghostline' },
 };
 
 export const cueKey = (id: number): string => content.CUE_KEYS[id] ?? '';

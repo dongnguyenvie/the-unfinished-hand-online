@@ -12,6 +12,7 @@ import { Btn } from './economy-ui';
 import { Painting, Panel, Tabs } from './pencil-panel';
 import { portrait } from './portrait';
 import { SERVICE_ROLES, type ActiveQuest, type Quests, type Talk } from './quests';
+import { touchMode, trackerFolded } from './touch-mode';
 import {
   bountyLine,
   bountyReward,
@@ -331,8 +332,27 @@ export function Tracker({ q, onWalk }: { q: Quests; onWalk?(quest: number): void
   if (!live && next < 0) return null;
   const nextRow = next >= 0 ? walkRow(q, next, onWalk) : {};
   const liveRow = live ? walkRow(q, live.quest, onWalk) : {};
+  // Touch mode can fold the tracker to its first title (client.md §9.5).
+  const foldable = touchMode.value;
+  const folded = foldable && trackerFolded.value;
   return (
-    <section id="tracker" class="plate small" aria-label={t('quest.tracker')} data-testid="quest-tracker">
+    <section
+      id="tracker"
+      class={`plate small ${folded ? 'folded' : ''}`}
+      aria-label={t('quest.tracker')}
+      data-testid="quest-tracker"
+    >
+      {foldable && (
+        <Btn
+          class="mmo-fold"
+          aria-expanded={!folded}
+          aria-label={folded ? t('touch.tracker.unfold') : t('touch.tracker.fold')}
+          data-testid="tracker-fold"
+          onClick={() => (trackerFolded.value = !folded)}
+        >
+          {folded ? '▸' : '▾'}
+        </Btn>
+      )}
       {next >= 0 && (
         <div {...nextRow} class={`mmo-next ${nextRow.class ?? ''}`} data-quest={questKey(next)}>
           <div class="label">{t('quest.next.label')}</div>
@@ -359,15 +379,17 @@ export function Tracker({ q, onWalk }: { q: Quests; onWalk?(quest: number): void
 
 export function GuidePlate({ q }: { q: Quests }) {
   const hint = q.hint.value;
+  const touch = touchMode.value;
+  const points = touch ? hint?.touchPoints : hint?.points;
   useEffect(() => {
     document.body.classList.toggle('guiding', !!hint);
-    const el = hint?.points ? document.querySelector(hint.points) : null;
+    const el = points ? document.querySelector(points) : null;
     el?.setAttribute('data-hint', '1');
     return () => {
       el?.removeAttribute('data-hint');
       document.body.classList.remove('guiding');
     };
-  }, [hint?.id]);
+  }, [hint?.id, points]);
   if (!hint) return null;
   return (
     <section id="guide" class="plate" aria-label={t('quest.hint.label')} data-testid="tutorial" data-hint-id={hint.id}>
@@ -376,7 +398,7 @@ export function GuidePlate({ q }: { q: Quests }) {
           {hint.total > 1 ? t('quest.hint.step', { n: hint.index + 1, total: hint.total }) : t('quest.hint.label')}
         </div>
         <p role="status" aria-live="polite">
-          {t(hint.line)}
+          {t(touch ? hint.touch : hint.line)}
         </p>
       </div>
       <Btn class="btn" data-act="hint-ok" onClick={() => q.dismissHint()}>
@@ -391,10 +413,19 @@ export function Prompt({ q, onUse }: { q: Quests; onUse(): void }) {
   if (!p) return null;
   return (
     <section id="prompt" class="plate" aria-live="polite" data-testid="prompt">
-      <Btn class="key" data-act="interact" onClick={onUse}>
-        {p.key}
-      </Btn>
-      {p.line}
+      {touchMode.value ? (
+        // No key to name on a phone: the whole line is the button (client.md §9.5).
+        <Btn class="mmo-prompt-use" data-act="interact" onClick={onUse}>
+          {p.line}
+        </Btn>
+      ) : (
+        <>
+          <Btn class="key" data-act="interact" onClick={onUse}>
+            {p.key}
+          </Btn>
+          {p.line}
+        </>
+      )}
     </section>
   );
 }

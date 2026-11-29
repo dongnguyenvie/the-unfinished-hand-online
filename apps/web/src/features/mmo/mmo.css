@@ -1381,9 +1381,9 @@ body:not(.touch) .scrim > .panel {
   left: auto;
 }
 
-/* A phone-width window (390 x 844). The MMO has no touch controls yet, so a phone gets the desktop HUD: narrower side
+/* A phone-width window (390 x 844) driven by a mouse (touch mode is off, `?touch=0`): the desktop HUD with narrower side
    columns that both end above the guide, prompt and hotbar, and the target frame and toast under the hero's side
-   instead of in a middle gap that does not exist at this width. */
+   instead of in a middle gap that does not exist at this width. Touch mode is the block at the end of this file. */
 @media (max-width: 700px) and (orientation: portrait) {
   body:not(.touch) {
     --hl: calc(100vw - var(--hr) - 24px);
@@ -1692,4 +1692,367 @@ body.touch .mmo-walk {
 .np.bare .mini {
   width: 44px;
   margin: 0;
+}
+
+/* ---- Touch mode (issue 122, client.md §9.5) --------------------------------------------------------------------
+   `body.touch` (touch-mode.ts). The vendored sheets place the stick, the Attack cluster, the hero plate, the minimap
+   and the menu row; this lays out what the reference has no screen for (chat, the tracker fold, the social and
+   ladder buttons, party and pet frames, the potions and evade by the skills) and turns the panels into full-screen
+   sheets. Landscape only: a phone held upright gets the "turn your phone" hint over everything. */
+body.touch #hotbar .slot {
+  width: calc(12.5 * var(--u));
+  height: calc(12.5 * var(--u));
+}
+body.touch #hotbar .slot.act {
+  width: calc(18.5 * var(--u));
+  height: calc(18.5 * var(--u));
+}
+body.touch #hotbar .slot.next {
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+}
+/* The tonics (R, F) sit low left of the cluster where the reference has its two dodge buttons; evade above them. */
+body.touch #hotbar .slot.s4,
+body.touch #hotbar .slot.s5,
+body.touch #hotbar .slot.evade {
+  width: calc(11.5 * var(--u));
+  height: calc(11.5 * var(--u));
+}
+body.touch #hotbar .slot.s4 {
+  right: calc(60.5 * var(--u));
+  bottom: calc(3 * var(--u));
+}
+body.touch #hotbar .slot.s5 {
+  right: calc(46 * var(--u));
+  bottom: calc(3 * var(--u));
+}
+body.touch #hotbar .slot.evade {
+  right: calc(40 * var(--u));
+  bottom: calc(32 * var(--u));
+}
+.slot.next,
+.slot.evade,
+.slot.act {
+  display: none;
+}
+body.touch #hotbar .slot.next,
+body.touch #hotbar .slot.evade,
+body.touch #hotbar .slot.act {
+  display: block;
+}
+body.touch #hotbar .slot.evade svg,
+body.touch #hotbar .slot.next svg {
+  inset: 18%;
+  width: 64%;
+  height: 64%;
+}
+
+/* The tracker: one title when folded, the fold button first. */
+body.touch #tracker {
+  display: block;
+  max-height: calc(var(--vh) - 146px - 36 * var(--u) - var(--sb));
+  overflow: hidden;
+  white-space: normal;
+}
+body.touch #tracker .mmo-fold {
+  float: left;
+  min-width: 34px;
+  min-height: 34px;
+  margin: 0 6px 0 -6px;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: 18px;
+}
+body.touch #tracker.folded > div:not(:first-of-type),
+body.touch #tracker.folded .label,
+body.touch #tracker.folded .tracker-text + .tracker-text {
+  display: none;
+}
+body.touch #tracker.folded .tracker-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 34px;
+}
+
+/* Party and pet frames: under the menu row, the tracker after them. */
+body.touch #party,
+body.touch #pets {
+  position: absolute;
+  left: calc(10px + var(--sl));
+  top: 146px;
+  width: 226px;
+  padding: 4px 10px 6px;
+  gap: 3px;
+}
+body.touch #party .mmo-member .who {
+  font-size: 15px;
+}
+body.touch .hud-left:has(#party, #pets) ~ .hud-right #tracker {
+  display: none;
+}
+body.touch .hud-left:has(#party) #pets {
+  display: none;
+}
+
+/* The social and ladder buttons: two short rows under the minimap, clear of the skills. */
+body.touch #social-bar,
+body.touch #economy-bar {
+  position: absolute;
+  right: calc(10px + var(--sr));
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+body.touch #social-bar {
+  top: 142px;
+  flex-direction: row-reverse;
+}
+body.touch #economy-bar {
+  top: 180px;
+}
+body.touch #social-bar .mmo-actions {
+  display: flex;
+  gap: 4px;
+}
+body.touch #social-bar .btn,
+body.touch #economy-bar .btn {
+  min-height: 34px;
+  padding: 4px 9px 6px;
+  font-size: 14px;
+}
+body.touch #pk-timer {
+  position: absolute;
+  right: 0;
+  top: 76px;
+}
+
+/* The guide plate between the menu row and the right buttons, the prompt low in the middle over the chat line. */
+@media (orientation: landscape) {
+  body.touch #guide {
+    left: calc(338px + var(--sl));
+    right: calc(240px + var(--sr));
+    top: 66px;
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
+  body.touch #prompt,
+  body.touch #chat {
+    left: calc(var(--sl) + 38 * var(--u));
+    right: calc(var(--sr) + 76 * var(--u));
+    width: auto;
+    transform: none;
+  }
+  body.touch #prompt {
+    bottom: calc(50px + var(--sb));
+    margin: 0 auto;
+    width: fit-content;
+    max-width: calc(100vw - var(--sl) - var(--sr) - 114 * var(--u));
+  }
+}
+
+/* A phone held sideways: the guide is one wide, small-print block between the menu row and the minimap, its button in
+   the title row, so it stays above the hero in the middle of the view. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch #guide {
+    right: calc(160px + var(--sr));
+    display: block;
+    padding: 4px 8px 6px 12px;
+  }
+  body.touch #guide .label {
+    min-height: 26px;
+    padding-right: 84px;
+  }
+  body.touch #guide p {
+    font-size: 13px;
+    line-height: 1.22;
+  }
+  body.touch #guide .btn {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    min-height: 28px;
+    padding: 2px 10px;
+    font-size: 13px;
+  }
+}
+/* The smallest phones: the guide runs down past the social buttons, which step aside until it is put away. */
+@media (orientation: landscape) and (max-width: 739px) {
+  body.touch.guiding #social-bar {
+    visibility: hidden;
+  }
+}
+
+body.touch #prompt {
+  padding: 0;
+}
+body.touch #prompt .mmo-prompt-use {
+  min-height: 44px;
+  padding: 6px 18px 8px;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+}
+
+/* Chat: the last line and a button; open, a sheet on the left with the log, the tabs and the line to write in. */
+body.touch #chat {
+  position: absolute;
+  bottom: calc(6px + var(--sb));
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+body.touch #chat .chat-toggle {
+  flex: none;
+  min-height: 36px;
+  padding: 3px 12px 5px;
+  font-size: 15px;
+}
+body.touch #chat #log {
+  position: static;
+  transform: none;
+  max-width: none;
+  max-height: none;
+  width: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+body.touch #chat.folded #log {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+body.touch #chat.folded #log p {
+  display: none;
+}
+body.touch #chat.folded #log p:last-child {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  align-self: stretch;
+}
+body.touch #chat.folded .mmo-tabs,
+body.touch #chat.folded .mmo-say,
+body.touch #chat.folded > :not(.chat-toggle, #log) {
+  display: none;
+}
+body.touch #chat.open {
+  z-index: 26;
+  left: calc(6px + var(--sl));
+  right: auto;
+  top: calc(6px + var(--st));
+  bottom: calc(6px + var(--sb));
+  width: min(440px, calc(100vw - 12px - var(--sl) - var(--sr)));
+  flex-direction: column;
+  align-items: stretch;
+  padding: 8px 12px 10px;
+  background: var(--paper);
+  border: 1.4px solid var(--pen);
+  border-radius: var(--wobble);
+  box-shadow: 2px 3px 0 rgba(98, 60, 30, 0.2);
+}
+body.touch #chat.open .chat-toggle {
+  align-self: flex-end;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 22px;
+}
+body.touch #chat.open #log {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  justify-content: flex-end;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+body.touch #chat.open #log p {
+  text-align: left;
+  font-size: 16px;
+}
+
+/* Every panel is a full-screen sheet with a big close button. */
+@media (orientation: landscape) {
+  body.touch .panel,
+  body.touch .panel.left,
+  body.touch .panel.right,
+  body.touch #panels > .panel.p-dialogue,
+  body.touch .mmo-panel,
+  body.touch .mmo-panel.wide,
+  body.touch .scrim > .panel {
+    position: fixed;
+    inset: calc(6px + var(--st)) calc(6px + var(--sr)) calc(6px + var(--sb)) calc(6px + var(--sl));
+    width: auto;
+    max-width: none;
+    max-height: none;
+    transform: none;
+    z-index: 25;
+  }
+}
+body.touch .mmo-panel header .btn.small,
+body.touch .panel header .btn.small {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 22px;
+}
+body.touch .mmo-panel .body {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+/* "Turn your phone": only in touch mode, only upright. */
+#rotate-hint {
+  display: none;
+}
+@media (orientation: portrait) {
+  body.touch #rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    padding: 24px;
+    background: var(--paper);
+    text-align: center;
+    pointer-events: auto;
+  }
+}
+#rotate-hint p {
+  margin: 0;
+  max-width: 16em;
+  font: 400 24px/1.25 var(--hand);
+}
+#rotate-hint .rotate-phone svg {
+  width: 96px;
+  height: 96px;
+  fill: none;
+  stroke: var(--pen);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: rotate-phone 2.4s ease-in-out infinite;
+}
+@keyframes rotate-phone {
+  0%,
+  30% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #rotate-hint .rotate-phone svg {
+    animation: none;
+    transform: rotate(-90deg);
+  }
 }
