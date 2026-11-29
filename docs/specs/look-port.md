@@ -40,7 +40,7 @@ is a second export of `@repo/renderer-three`, beside the arena renderer.
 | `core/math.js`, `core/rng.js`                              | `…/vendor/core/`                                                             |
 | `gfx/gl.js`, `renderer.js`, `camera.js`, `shaderlib.js`    | `…/vendor/gfx/`                                                              |
 | `gfx/glsl/{common,lighting,pencil,terrain}.js`             | `…/vendor/gfx/glsl/` (hatching, paper grain, ink outline, light)             |
-| `gfx/passes/{world,entities,fx,post,minimap}.js`           | `…/vendor/gfx/passes/` (`minimap.add` patched to write in place)             |
+| `gfx/passes/{world,entities,fx,post,minimap}.js`           | `…/vendor/gfx/passes/` (`minimap.add` patched to write in place, the disc cached) |
 | `gfx/archetypes/{humanoid,critters,missiles}.js`           | `…/vendor/gfx/archetypes/` (cyborg and device archetypes dropped; humanoid kit 6, the Tamer's hat, satchel and lash, added in one marked branch) |
 | (none: brushwild-online's own)                             | `…/pencil/pet-archetypes.js`: the Tamer's four companions (`docs/content/variety.md`), drawn with the vendored shader library |
 | `gfx/worldTextures.js`                                     | `…/vendor/gfx/world-textures.js` (renamed for ls-lint)                       |
@@ -70,6 +70,13 @@ ratio is the main quality knob"): the Graphics setting (`PencilView.setGraphics`
 render scale, the canvas pixel ratio, the world shader's step counts and the share of thin fx particles; Auto runs the
 reference's `adapt()` with the pixel ratio following the scale. Figures and particles outside the view are not drawn,
 the entity billboard is an octagon, and the world march stops at the sky.
+
+Round 2 ([decisions.md](../decisions.md) "Pencil renderer round 2"): figures that are not too near or too large are
+marched into cells of a sprite cache (`pencil/sprite-cache.ts`) and composited from them, marched again when out of
+date within a per-frame budget; small figures are marched with fewer steps and one shade lay (`entities.js`, the
+`vLod` lines; the gear pass keeps both lays, its items are a few pixels at that size). The minimap disc is cached in a
+texture and redrawn on movement or at 4 Hz (`passes/minimap.js`, read back in `post.js`). Scalar uniforms go in
+through preallocated `Float32Array`s.
 
 ## 4. Data the renderer reads
 
@@ -107,8 +114,8 @@ reference has one tonic and an evade slot.
 ## 6. Allocation
 
 The glue follows `client.md` §0.2: batches, casters, lights, fx and minimap blips are written into preallocated
-typed arrays, and plates and floaters reuse pooled DOM nodes. The vendored code still makes a few small objects per
-frame (camera vector maths, `renderer.holdPaper` copies, the `uMapRect` array in `minimap.bind`). They are accepted
+typed arrays, and plates and floaters reuse pooled DOM nodes. The vendored code still allocates a little per frame
+(most likely numbers V8 boxes in `camera.update`, `adapt` and `WorldTextures.update`; `docs/performance.md`). They are accepted
 exceptions, listed in `docs/decisions.md`, so the vendored files stay close to the reference.
 
 ## 7. Variety archetypes

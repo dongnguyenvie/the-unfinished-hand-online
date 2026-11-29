@@ -13,6 +13,7 @@ import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { FLYING_ARCHETYPES } from './pencil-looks';
+import { SPRITE_LIVE, SpriteCache, copyFloats } from './sprite-cache';
 import type { PencilEntity, PencilScene } from './pencil-types';
 
 type V3 = [number, number, number];
@@ -121,6 +122,11 @@ export interface RenderProfile {
   /** Mean figures and particles drawn per frame. */
   figures: number;
   particles: number;
+  /**
+   * The sprite cache (sprite-cache.ts), mean per frame: figures marched into their cell, composited from it, and
+   * drawn live; `marchShare` is the cells' marched pixels over the entity target's.
+   */
+  sprites: { marched: number; cached: number; live: number; marchShare: number };
   gpuTimer: boolean;
   /** What adapt() reads as the frame's GPU ms (the whole-frame timer query, smoothed). */
   adaptGpu: number;
@@ -144,6 +150,9 @@ export class PencilView {
   readonly gear: GearPass;
   /** The instance floats of a dropped item: no raymarched figure takes them. */
   private readonly aloneData = new Float32Array(INSTANCE_FLOATS);
+  /** Marches small and far figures into an atlas and reuses the picture while it holds (sprite-cache.ts). */
+  readonly sprites: SpriteCache;
+  private figuresDrawn = 0;
   readonly camera = new Camera();
   readonly env: PencilEnv = createEnv();
   readonly fx = new PencilFx();
@@ -158,6 +167,7 @@ export class PencilView {
   private readonly lights: LightSlot[] = [];
   private lightN = 0;
   private readonly sites: Site[] = [];
+  private siteCount = 0;
   private sitesAt: [number, number] = [Infinity, Infinity];
   private readonly camTarget = [0, 0, 0];
   private readonly groundAt: (x: number, z: number) => number;
@@ -180,6 +190,7 @@ export class PencilView {
     this.world = new World(opts.seed ?? GAME.SEED);
     this.renderer = new Renderer(canvas, this.world, { graphics: opts.graphics ?? (opts.lite ? 'low' : 'auto') });
     this.gear = new GearPass(this.renderer.gl);
+    this.sprites = new SpriteCache(this.renderer.gl);
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
     this.groundAt = (x, z) => this.world.surface(x, z);
     this.ambient = {
@@ -220,6 +231,7 @@ export class PencilView {
       lightCount: 0,
       batches: this.batches,
       gear: this.gear,
+      sprites: this.sprites,
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
@@ -313,7 +325,7 @@ export class PencilView {
       const k = this.profN++ % PROFILE_FRAMES;
       this.profCpu[k] = performance.now() - t0;
       this.profDt[k] = real * 1000;
-      for (const b of this.batches.values()) this.profFigures += b.count;
+      this.profFigures += this.figuresDrawn;
       this.profParticles += this.fx.count;
     }
   }
@@ -328,6 +340,7 @@ export class PencilView {
     this.profN = 0;
     this.profFigures = 0;
     this.profParticles = 0;
+    this.sprites.resetStats();
     this.renderer.passTimer.enable(on && mode !== 'cpu', mode);
     return on;
   }
@@ -359,6 +372,7 @@ export class PencilView {
       },
       figures: this.profFigures / Math.max(1, this.profN),
       particles: this.profParticles / Math.max(1, this.profN),
+      sprites: this.sprites.readStats(t.ent.width * t.ent.height),
       gpuTimer: r.passTimer.available,
       adaptGpu: r.perf.gpu,
       timerMode: r.passTimer.on ? r.passTimer.mode : 'cpu',
@@ -432,9 +446,15 @@ export class PencilView {
     return null;
   }
 
-  private batch(id: string): Batch {
+  /** The archetype's live batch, with room for one more figure. */
+  private liveSlot(id: string): Batch {
     let b = this.batches.get(id);
     if (!b) this.batches.set(id, (b = { data: new Float32Array(INSTANCE_FLOATS * 16), count: 0 }));
+    if ((b.count + 1) * INSTANCE_FLOATS > b.data.length) {
+      const bigger = new Float32Array(b.data.length * 2);
+      bigger.set(b.data);
+      b.data = bigger;
+    }
     return b;
   }
 
@@ -445,6 +465,11 @@ export class PencilView {
     const world = this.world;
     this.batches.forEach(resetBatch);
     this.gear.begin();
+    const sprites = this.sprites;
+    const ent = this.renderer.targets.ent;
+    sprites.begin(cam, ent.width, ent.height, scene.time, p, scene.target);
+    let alone = 0;
+    let overflow = 0;
     const ents = scene.entities;
     const time = scene.time;
     const tick = Math.floor(time * 12);
@@ -486,17 +511,18 @@ export class PencilView {
 
       // A dropped item is a mesh of the gear pass; everything else is a raymarched figure.
       const item = e.archetype === 'gear_item';
+      // A figure goes to the sprite cache, which decides below how it is drawn (live past its last slot).
       let d: Float32Array = this.aloneData;
       let o = 0;
       if (!item) {
-        const b = this.batch(e.archetype);
-        if ((b.count + 1) * INSTANCE_FLOATS > b.data.length) {
-          const bigger = new Float32Array(b.data.length * 2);
-          bigger.set(b.data);
-          b.data = bigger;
+        o = sprites.add(e);
+        if (o >= 0) d = sprites.stage;
+        else {
+          const b = this.liveSlot(e.archetype);
+          d = b.data;
+          o = b.count++ * INSTANCE_FLOATS;
+          overflow++;
         }
-        d = b.data;
-        o = b.count++ * INSTANCE_FLOATS;
       }
       const c = e.colors;
       d[o] = e.x;
@@ -529,9 +555,26 @@ export class PencilView {
       const dressed = e.kind === 'player' || e.kind === 'npc';
       const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
       d[o + 23] = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
-      if (item) this.gear.alone(e.extra, e.gear, d, o);
-      else if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
+      if (item) {
+        this.gear.alone(e.extra, e.gear, d, o);
+        alone++;
+      } else if (d !== sprites.stage && e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
     }
+
+    // Live figures go to their archetype's batch; worn gear follows what is drawn (a cached figure's pose is the one
+    // it was marched with).
+    sprites.plan();
+    const staged = sprites.n;
+    for (let i = 0; i < staged; i++) {
+      const e = sprites.figs[i] as PencilEntity;
+      const o = i * INSTANCE_FLOATS;
+      if (sprites.mode[i] === SPRITE_LIVE) {
+        const b = this.liveSlot(e.archetype);
+        copyFloats(b.data, b.count++ * INSTANCE_FLOATS, sprites.stage, o, INSTANCE_FLOATS);
+      }
+      if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, sprites.drawn, o);
+    }
+    this.figuresDrawn = alone + overflow + staged;
 
     f.casterCount = Math.min(casters, RENDER.MAX_CASTERS);
     for (let i = 0; i < f.casterCount; i++) {
@@ -688,27 +731,24 @@ export class PencilView {
     if (sx * sx + sz * sz > SITE_REFRESH * SITE_REFRESH) {
       this.sitesAt[0] = p.x;
       this.sitesAt[1] = p.z;
-      this.sites.length = 0;
-      for (const s of this.world.sites.inRange(p.x, p.z, 110) as Site[])
-        if (this.sites.length < MAX_SITES) this.sites.push(s);
+      this.siteCount = this.world.sites.inRangeInto(p.x, p.z, 110, this.sites, MAX_SITES) as number;
     }
-    for (let i = 0; i < this.sites.length; i++) {
+    for (let i = 0; i < this.siteCount; i++) {
       const s = this.sites[i] as Site;
-      mm.add(s.x, s.z, s.kind === 'dungeon' ? 4 : 2, s.kind === 'town' || s.kind === 'dungeon' ? 4 : 3.2);
+      mm.add(s, s.kind === 'dungeon' ? 4 : 2, s.kind === 'town' || s.kind === 'dungeon' ? 4 : 3.2);
     }
     const ents = scene.entities;
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i] as PencilEntity;
-      if (e.kind === 'npc') mm.add(e.x, e.z, 1, 2.6);
-      else if (e.kind === 'monster' && !e.dead)
-        mm.add(e.x, e.z, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
-      else if (e.kind === 'drop') mm.add(e.x, e.z, 3, 1.4);
+      if (e.kind === 'npc') mm.add(e, 1, 2.6);
+      else if (e.kind === 'monster' && !e.dead) mm.add(e, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
+      else if (e.kind === 'drop') mm.add(e, 3, 1.4);
     }
     const marks = scene.marks;
     if (marks) {
       for (let i = 0; i < marks.length; i++) {
         const m = marks[i] as { x: number; z: number };
-        mm.add(m.x, m.z, 4, 4.5);
+        mm.add(m, 4, 4.5);
       }
     }
   }

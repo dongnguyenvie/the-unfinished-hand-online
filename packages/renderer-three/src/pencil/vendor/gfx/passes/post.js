@@ -53,10 +53,13 @@ uniform sampler2D uLay, uGbuf, uMark, uSheet, uEdge, uEnt, uEntAux;
 uniform vec2 uRes;
 uniform vec2 uInner;
 uniform float uHurt, uFade;
+// brushwild-online: the minimap is read from its cache (minimap.js), drawn there only when it changes.
+uniform sampler2D uMapTex;
+uniform vec4 uMapRect;
+uniform vec2 uMapOrigin;
 #include <common>
 #include <frame>
 #include <pencil>
-#include <minimap>
 
 vec2 sheetAt(vec2 uv) {
   vec2 st = uv * uInner - 0.5;
@@ -138,44 +141,61 @@ void main() {
   float dpr = uPencil.w;
   vec3 page = paperSheet(px);
 
-  vec2 ndc = vUv * 2.0 - 1.0;
-  vec3 rd = normalize(uCamFwd + uCamRight * (ndc.x * uTanFov.x) + uCamUp * (ndc.y * uTanFov.y));
-  vec2 sheet = sheetAt(vUv);
-  bool sky = texture(uGbuf, vUv).z > 5000.0;
-  vec3 col = drawLays(page, rd, sheet.x, uPaperRight, uPaperUp, uPaperFwd, sky, dpr);
-  if (uPaperMix > 0.004) col = mix(col, drawLays(page, rd, sheet.y, uPaperRightB, uPaperUpB, uPaperFwdB, sky, dpr), uPaperMix);
-
-  vec2 wob = (vec2(vnoise(px * 0.045 / dpr), vnoise(px * 0.045 / dpr + 9.0)) - 0.5) * 2.4 * dpr / uRes;
-  vec2 h = 0.5 / uInner;
-  vec4 ed = 0.25 * (texture(uEdge, vUv + wob + vec2(h.x, h.y)) + texture(uEdge, vUv + wob + vec2(-h.x, h.y)) +
-                    texture(uEdge, vUv + wob + vec2(h.x, -h.y)) + texture(uEdge, vUv + wob + vec2(-h.x, -h.y)));
-  float line = smoothstep(0.3, 0.5, ed.r);
-  vec2 off = vec2(1.9, -1.4) * dpr / uRes;
-  float again = smoothstep(0.3, 0.5, texture(uEdge, vUv + wob * 1.7 + off).r) * step(0.74, vnoise(px * 0.011 / dpr + 3.0)) * 0.4;
-  float pressure = mix(0.55, 0.95, vnoise(px * 0.028 / dpr + ed.g * 40.0));
-  float marks = smoothstep(0.28, 0.5, texture(uMark, vUv + wob).g);
-  vec3 ink = mix(INK_SEPIA, INK_DARK, uNight * 0.7);
-  col = inkOn(col, ink, marks * 0.6 * pressure * uFade);
-  col = inkOn(col, ink, max(line, again) * pressure * ed.b * uFade);
-
+  // brushwild-online: the figures are read first. The four extra ground taps of the hidden test are taken only where
+  // the centre tap already hides the figure (their max can only raise the ground, so elsewhere the test is the same),
+  // and under a figure's opaque, shown pixels the paper, lays and ink lines below it (which it covers entirely) are not
+  // drawn. The picture is the same.
   vec4 e = texture(uEnt, vUv);
+  vec4 aux = vec4(0.0);
+  float hidden = 0.0;
   if (e.a > 0.003) {
-    vec4 aux = texture(uEntAux, vUv);
-    vec2 gt = 1.0 / uInner;
+    aux = texture(uEntAux, vUv);
     float sd = texture(uGbuf, vUv).z;
-    sd = max(sd, max(texture(uGbuf, vUv + vec2(gt.x, 0.0)).z, texture(uGbuf, vUv - vec2(gt.x, 0.0)).z));
-    sd = max(sd, max(texture(uGbuf, vUv + vec2(0.0, gt.y)).z, texture(uGbuf, vUv - vec2(0.0, gt.y)).z));
-    float hidden = step(sd + 0.05 + 0.006 * sd, aux.r);
-    vec3 shown = mix(col * (1.0 - e.a) + e.rgb, mix(col, page, e.a), 1.0 - uFade);
-    vec3 ghost = inkOn(col, INK_SOFT, aux.b * aux.g * 0.8);
-    col = mix(shown, ghost, hidden);
+    if (aux.r > sd + 0.05 + 0.006 * sd) {
+      vec2 gt = 1.0 / uInner;
+      sd = max(sd, max(texture(uGbuf, vUv + vec2(gt.x, 0.0)).z, texture(uGbuf, vUv - vec2(gt.x, 0.0)).z));
+      sd = max(sd, max(texture(uGbuf, vUv + vec2(0.0, gt.y)).z, texture(uGbuf, vUv - vec2(0.0, gt.y)).z));
+      hidden = step(sd + 0.05 + 0.006 * sd, aux.r);
+    }
+  }
+  vec3 col;
+  if (e.a > 0.999 && hidden < 0.5 && uFade >= 1.0) col = e.rgb;
+  else {
+    vec2 ndc = vUv * 2.0 - 1.0;
+    vec3 rd = normalize(uCamFwd + uCamRight * (ndc.x * uTanFov.x) + uCamUp * (ndc.y * uTanFov.y));
+    vec2 sheet = sheetAt(vUv);
+    bool sky = texture(uGbuf, vUv).z > 5000.0;
+    col = drawLays(page, rd, sheet.x, uPaperRight, uPaperUp, uPaperFwd, sky, dpr);
+    if (uPaperMix > 0.004) col = mix(col, drawLays(page, rd, sheet.y, uPaperRightB, uPaperUpB, uPaperFwdB, sky, dpr), uPaperMix);
+
+    vec2 wob = (vec2(vnoise(px * 0.045 / dpr), vnoise(px * 0.045 / dpr + 9.0)) - 0.5) * 2.4 * dpr / uRes;
+    vec2 h = 0.5 / uInner;
+    vec4 ed = 0.25 * (texture(uEdge, vUv + wob + vec2(h.x, h.y)) + texture(uEdge, vUv + wob + vec2(-h.x, h.y)) +
+                      texture(uEdge, vUv + wob + vec2(h.x, -h.y)) + texture(uEdge, vUv + wob + vec2(-h.x, -h.y)));
+    float line = smoothstep(0.3, 0.5, ed.r);
+    vec2 off = vec2(1.9, -1.4) * dpr / uRes;
+    float again = smoothstep(0.3, 0.5, texture(uEdge, vUv + wob * 1.7 + off).r) * step(0.74, vnoise(px * 0.011 / dpr + 3.0)) * 0.4;
+    float pressure = mix(0.55, 0.95, vnoise(px * 0.028 / dpr + ed.g * 40.0));
+    float marks = smoothstep(0.28, 0.5, texture(uMark, vUv + wob).g);
+    vec3 ink = mix(INK_SEPIA, INK_DARK, uNight * 0.7);
+    col = inkOn(col, ink, marks * 0.6 * pressure * uFade);
+    col = inkOn(col, ink, max(line, again) * pressure * ed.b * uFade);
+
+    if (e.a > 0.003) {
+      vec3 shown = mix(col * (1.0 - e.a) + e.rgb, mix(col, page, e.a), 1.0 - uFade);
+      vec3 ghost = inkOn(col, INK_SOFT, aux.b * aux.g * 0.8);
+      col = mix(shown, ghost, hidden);
+    }
   }
 
   vec2 q = vUv - 0.5;
   float hurt = uHurt * smoothstep(0.56, 0.86, length(q));
   if (hurt > 0.01) col = layOn(col, P_VERMILION, pencilLay(px / uRes.y * 6.0, vec2(1.0, 0.3), hurt * 0.4, 0.0, SLANT, 9.0));
 
-  col = drawMinimap(col, px, page);
+  if (uMapRect.z >= 1.0) {
+    float mr = length(px - uMapRect.xy);
+    if (mr <= uMapRect.z + 1.0) col = mix(col, texelFetch(uMapTex, ivec2(floor(px - uMapOrigin)), 0).rgb, smoothstep(uMapRect.z, uMapRect.z - 1.5, mr));
+  }
   oColor = vec4(col, 1.0);
 }
 `;
@@ -189,6 +209,8 @@ export class PostChain {
     this.texel = new Float32Array(2);
     this.res = new Float32Array(2);
     this.inner = new Float32Array(2);
+    this.hurt = new Float32Array(1);
+    this.fade = new Float32Array(1);
   }
 
   runInk(targets, applyFrame) {
@@ -202,16 +224,19 @@ export class PostChain {
   }
 
   runFinal(targets, frame, width, height, minimap, applyFrame) {
+    // brushwild-online: the minimap's cache is brought up to date first (most frames it is not drawn).
+    minimap.refresh(frame, height, applyFrame);
     const gl = this.gl, p = this.final.use();
     bindScreen(gl, width, height);
     applyFrame(p);
     p.tex('uLay', targets.scene.textures[0]).tex('uGbuf', targets.scene.textures[1]).tex('uMark', targets.scene.textures[2])
       .tex('uSheet', targets.scene.textures[3]).tex('uEdge', targets.edge.textures[0]).tex('uEnt', targets.ent.textures[0]).tex('uEntAux', targets.ent.textures[1]);
     this.res[0] = width; this.res[1] = height;
+    this.hurt[0] = frame.look.hurt; this.fade[0] = frame.look.fade;
     this.inner[0] = targets.scene.width; this.inner[1] = targets.scene.height;
     p.set('uRes', this.res).set('uInner', this.inner)
-      .set('uHurt', frame.look.hurt).set('uFade', frame.look.fade);
-    minimap.bind(p, frame, height);
+      .set('uHurt', this.hurt).set('uFade', this.fade);
+    minimap.bindCache(p);
     drawFullscreen(gl);
   }
 }

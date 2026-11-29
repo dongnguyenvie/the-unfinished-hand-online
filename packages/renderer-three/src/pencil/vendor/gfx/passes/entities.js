@@ -16,6 +16,9 @@ export function registerArchetype(def) {
 // size 1.22 boundR + 0.12. Every pixel the sphere covers is still covered, so the picture is the same, with about half
 // the fragments (most of a square's fragments were thrown away by the sphere test). With the camera at or in the
 // sphere it falls back to the square.
+// brushwild-online: sprite mode (uSprite.x = 1) marches a figure into its cell of the sprite cache
+// (../../../sprite-cache.ts): the same picture, moved by whole pixels (iTile.xy) onto the atlas (uSprite.yz px) from the
+// entity target (uScreen px). iTile.w is the level of detail (1: full), passed to the fragment shader.
 const ENTITY_VS = glsl`
 layout(location = 0) in vec4 iPosScale;
 layout(location = 1) in vec4 iPose;
@@ -23,6 +26,10 @@ layout(location = 2) in vec4 iLook;
 layout(location = 3) in vec4 iColA;
 layout(location = 4) in vec4 iColB;
 layout(location = 5) in vec4 iColC;
+layout(location = 6) in vec4 iTile;
+uniform vec4 uSprite;
+uniform vec2 uScreen;
+flat out float vLod;
 uniform mat4 uViewProj;
 uniform vec3 uCamPos, uCamRight, uCamUp;
 uniform vec2 uBound;
@@ -52,14 +59,20 @@ void main() {
   vWorld = wp;
   vPosScale = iPosScale; vPose = iPose; vLook = iLook; vColA = iColA; vColB = iColB; vColC = iColC;
   gl_Position = uViewProj * vec4(wp, 1.0);
+  if (uSprite.x > 0.5) {
+    gl_Position.xy = gl_Position.xy * (uScreen / uSprite.yz) + ((uScreen + 2.0 * iTile.xy) / uSprite.yz - 1.0) * gl_Position.w;
+  }
+  vLod = iTile.w;
 }
 `;
 
 const entityFS = (def) => glsl`
 in vec3 vWorld;
 flat in vec4 vPosScale, vPose, vLook, vColA, vColB, vColC;
+flat in float vLod;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oAux;
+uniform vec4 uSprite;
 uniform vec2 uBound;
 uniform float uFar, uPixel;
 
@@ -103,7 +116,11 @@ void main() {
   float mat = 0.0, minD = 1e3, tEdge = t, inner = 0.0;
   bool hit = false;
   float w = max(OUTLINE_PX * pix * t, 0.03);
+  // brushwild-online: a small figure (vLod < 1) is marched with fewer steps; it covers few pixels, so a ray that runs
+  // out of steps before its hit falls on a line or a lay the eye does not resolve.
+  int steps = int(float(${def.steps || 56}) * mix(0.65, 1.0, vLod));
   for (int i = 0; i < ${def.steps || 56}; i++) {
+    if (i >= steps) break;
     float d = entMap(lo + ld * t, mat);
     if (d < 0.5 * pix * t) { hit = true; break; }
     if (d < minD) { minD = d; tEdge = t; }
@@ -146,10 +163,14 @@ void main() {
     vec2 boil = (hash22(vec2(uPencil.z, eLook.x * 91.0)) - 0.5) * 0.01;
     vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(eLook.x * 7.3, eLook.x * 3.1) + boil;
     vec2 lod = pencilLod(sheet);
-    vec3 page = paperSheet(gl_FragCoord.xy);
+    // brushwild-online: in sprite mode the cell is marched on plain paper; the composite puts the grain back.
+    vec3 page = uSprite.x > 0.5 ? PAPER : paperSheet(gl_FragCoord.xy);
     float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, eLook.x), step(0.02, cover), s.solid);
     col = layOn(page, pig, m1);
-    float m2 = mix(pencilLay(uv, lod, shade * 0.8, 0.0, SLANT - 0.105, eLook.x + 5.0), pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, eLook.x + 5.0), 0.5) * (1.0 - s.solid);
+    // brushwild-online: a small figure (vLod < 0.25) has only the hard shade lay of the two.
+    float m2 = pencilLay(uv, lod, shade * 0.8, 0.0, SLANT - 0.105, eLook.x + 5.0);
+    if (vLod >= 0.25) m2 = mix(m2, pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, eLook.x + 5.0), 0.5);
+    m2 *= 1.0 - s.solid;
     col = shadeOn(col, shadowPencil(pig), m2);
     float marks = max(inner * press, smoothstep(0.25, 0.5, s.ink) * 0.85);
     col = inkOn(col, ink, marks);
@@ -157,7 +178,14 @@ void main() {
   }
   float tw = tOut * scale;
   oColor = vec4(col * alpha, alpha);
-  oAux = vec4(tw, mod(flags, 2.0), hit ? lineOut * 0.5 : edge, 1.0);
+  float line = hit ? lineOut * 0.5 : edge;
+  if (uSprite.x > 0.5) {
+    // brushwild-online: a cell's aux is two channels: the depth from the figure's centre, and line + 2 ghost + 4 hit.
+    float D = length(vPosScale.xyz + vec3(0.0, uBound.x * scale, 0.0) - uCamPos);
+    oAux = vec4(tw - D, line + 2.0 * mod(flags, 2.0) + (hit ? 4.0 : 0.0), 0.0, 1.0);
+  } else {
+    oAux = vec4(tw, mod(flags, 2.0), line, 1.0);
+  }
   gl_FragDepth = clamp(tw / uFar, 0.0, 0.9999);
 }
 `;
@@ -173,13 +201,30 @@ export class EntityPass {
     // iterator and an [id, batch] pair per batch each frame).
     this.cur = { target: null, frame: null, applyFrame: null };
     this.drawBatch = this.drawBatch.bind(this);
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    for (let i = 0; i < 6; i++) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, INSTANCE_FLOATS * 4, i * 16);
-      gl.vertexAttribDivisor(i, 1);
+    // brushwild-online: the scalar uniforms go in through these arrays (Program.set boxed a number each call), and a
+    // second vertex array adds the sprite cache's per-instance cell offset (attribute 6) for sprite mode.
+    this.uTime = new Float32Array(1);
+    this.uFar = new Float32Array(1);
+    this.uPixel = new Float32Array(1);
+    this.uSprite = new Float32Array(4);
+    this.uScreen = new Float32Array(2);
+    this.liveSprite = new Float32Array(4);
+    this.tileVbo = gl.createBuffer();
+    this.tileCapacity = 0;
+    this.spriteVao = gl.createVertexArray();
+    for (const vao of [this.vao, this.spriteVao]) {
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+      for (let i = 0; i < 6; i++) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, 4, gl.FLOAT, false, INSTANCE_FLOATS * 4, i * 16);
+        gl.vertexAttribDivisor(i, 1);
+      }
     }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.tileVbo);
+    gl.enableVertexAttribArray(6);
+    gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 16, 0);
+    gl.vertexAttribDivisor(6, 1);
     gl.bindVertexArray(null);
   }
 
@@ -198,26 +243,62 @@ export class EntityPass {
   }
 
   drawBatch(batch, id) {
-    if (!batch.count) return;
+    if (batch.count) this.drawInstances(id, batch.data, batch.count, null, this.cur.target.height);
+  }
+
+  // brushwild-online: draws `count` instances of archetype `id`, live (tiles null) or into the sprite cache's cells
+  // (tiles: 4 floats per instance). `height` is the entity target's height, which sets the pixel size of the lines.
+  drawInstances(id, data, count, tiles, height) {
     const gl = this.gl;
-    const { target, frame, applyFrame } = this.cur;
+    const { frame, applyFrame } = this.cur;
     const p = this.program(id).use();
     applyFrame(p);
-    p.set('uTime', frame.timeTwos);
+    this.uTime[0] = frame.timeTwos;
+    this.uFar[0] = frame.far;
+    this.uPixel[0] = (2 * frame.camera.tan[1]) / height;
+    p.set('uTime', this.uTime);
     p.set('uViewProj', frame.camera.viewProj).set('uBound', p.bound);
-    p.set('uFar', frame.far).set('uPixel', 2 * frame.camera.tan[1] / target.height);
+    p.set('uFar', this.uFar).set('uPixel', this.uPixel);
+    p.set('uSprite', tiles ? this.uSprite : this.liveSprite).set('uScreen', this.uScreen);
     p.def.bind?.(p, gl);
-    const bytes = batch.count * INSTANCE_FLOATS * 4;
+    const bytes = count * INSTANCE_FLOATS * 4;
     if (bytes > this.capacity) {
       this.capacity = bytes * 2;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
       gl.bufferData(gl.ARRAY_BUFFER, this.capacity, gl.DYNAMIC_DRAW);
     }
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data, 0, batch.count * INSTANCE_FLOATS);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, batch.count);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * INSTANCE_FLOATS);
+    if (tiles) {
+      gl.bindVertexArray(this.spriteVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.tileVbo);
+      if (count * 16 > this.tileCapacity) {
+        this.tileCapacity = count * 32;
+        gl.bufferData(gl.ARRAY_BUFFER, this.tileCapacity, gl.DYNAMIC_DRAW);
+      }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, tiles, 0, count * 4);
+    } else {
+      gl.bindVertexArray(this.vao);
+    }
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, count);
   }
 
   render(target, frame, batches, applyFrame) {
     const gl = this.gl;
+    const cur = this.cur;
+    cur.target = target;
+    cur.frame = frame;
+    cur.applyFrame = applyFrame;
+    this.uScreen[0] = target.width;
+    this.uScreen[1] = target.height;
+    // brushwild-online: the sprite cache marches the figures it refreshes this frame into their cells first.
+    const sprites = frame.sprites;
+    if (sprites) {
+      this.uSprite[0] = 1;
+      this.uSprite[1] = sprites.atlasW;
+      this.uSprite[2] = sprites.atlasH;
+      sprites.refresh(this);
+    }
     target.bind();
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
@@ -227,13 +308,11 @@ export class EntityPass {
     gl.depthFunc(gl.LESS);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    const cur = this.cur;
-    cur.target = target;
-    cur.frame = frame;
-    cur.applyFrame = applyFrame;
+    // The live draws read attribute 6 (not in their vertex array) as this constant: no offset, full detail.
+    gl.vertexAttrib4f(6, 0, 0, 0, 1);
     batches.forEach(this.drawBatch);
+    // brushwild-online: then the figures cached in the sprite cache, composited from their cells.
+    sprites?.draw(frame.far);
     cur.target = cur.frame = cur.applyFrame = null;
     // brushwild-online: worn and dropped items, rasterized into the same target (../../../gear/pass.ts).
     frame.passTimer?.end();

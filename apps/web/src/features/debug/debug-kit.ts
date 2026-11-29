@@ -92,6 +92,8 @@ export interface DebugApi {
   crowd(n: number, geared?: boolean): number;
   /** Hides (false) or shows the minimap, to measure what it costs. */
   minimap(on: boolean): boolean;
+  /** Turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and cost. */
+  sprites(on: boolean): boolean;
 }
 
 declare global {
@@ -343,6 +345,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       else ctx.view().setMapRect(0, 0, 0, 1);
       return on;
     },
+    sprites: (on) => (ctx.view().sprites.enabled = on),
   };
   window.__debug = api;
   window.addEventListener('keydown', onF9);
