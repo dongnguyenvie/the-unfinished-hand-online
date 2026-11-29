@@ -130,8 +130,8 @@ export const SEGMENTS = [
     clip: 'camera',
     mark: 'rotate',
     dur: 5.5,
-    vi: 'Giữ chuột phải và kéo sang trái hoặc phải để xoay camera quanh nhân vật.',
-    en: 'Hold the right mouse button and drag left or right to turn the camera around your hero.',
+    vi: 'Giữ chuột phải, kéo sang trái hoặc phải để xoay camera.',
+    en: 'Hold the right mouse button and drag left or right to turn the camera.',
   },
   {
     clip: 'camera',
@@ -144,8 +144,8 @@ export const SEGMENTS = [
     clip: 'camera',
     mark: 'tilt',
     dur: 6.5,
-    vi: 'Giữ chuột phải và kéo lên hoặc xuống để đổi góc nhìn: từ trên cao, hay nhìn ngang ra xa.',
-    en: 'Hold the right mouse button and drag up or down to change the view angle: from high above, or low across the land.',
+    vi: 'Giữ chuột phải, kéo lên hoặc xuống để đổi góc nhìn.',
+    en: 'Hold the right mouse button and drag up or down to change the view angle.',
   },
   {
     clip: 'end',

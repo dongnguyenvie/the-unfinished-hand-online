@@ -199,8 +199,8 @@ frames, sound and marks). `scripts/e2e/lib/intro-cut.mjs` needs `ffmpeg` (with l
 one is given) at the segment's planned length, joins them with short cross-fades, keeps the game's own music and sound
 (no voice) and encodes, sized to stay under 8 MB. The Vietnamese captions are **burned into the frames**: the local
 ffmpeg has no libass and no drawtext, so `scripts/e2e/lib/intro-captions.mjs` draws each caption line to a transparent
-PNG with the headless Chrome the flow already runs (the game's paper plate and ink, 30 px, centred above a 34 px foot
-margin, Vietnamese set by the browser) and the cut lays each one over the picture with `overlay` and
+PNG with the headless Chrome the flow already runs (the game's paper plate and ink, 30 px, centred 96 px above the foot: over the
+hotbar and skill bar, under the quest tracker and the chat box; Vietnamese set by the browser) and the cut lays each one over the picture with `overlay` and
 `enable='between(t,a,b)'`, from the same cue list as the English track. A caption faster than 18 characters a second
 is reported. With `INTRO_VOICE=1` the offline macOS voice `say -v Linh` reads the `voice` lines, the game's sound
 ducks under it and a segment stretches to fit its line (none when that voice is missing):

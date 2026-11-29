@@ -230,7 +230,7 @@ Written by \`scripts/e2e/lib/intro-cut.mjs\` (docs/debug-kit.md "Re-recording th
 - \`soundtrack.wav\`: the sound of the cut (the game's music and sound, loudness -16 LUFS, with the fades).
 - \`master-clean.mkv\`: the final cut with no burned subtitles.
 - \`captions/\`: \`intro.vi.vtt\`, \`intro.en.vtt\`, \`cues.json\` (time, text and PNG of each cue) and the PNG plates
-  (\`overlay\` them centred, 34 px above the foot, for the cue's time).
+  (\`overlay\` them centred, 96 px above the foot: over the game's hotbar and skill bar, for the cue's time).
 - \`manifest.json\`: each clip (scene, length, marks, the script segments cut from it) and each segment of the cut.
 
 Cut again without recording (edit \`scripts/e2e/lib/intro-script.mjs\` first, for lengths or text):
@@ -333,7 +333,7 @@ export async function cut({ clips, from, report = REPORT, keepSource = process.e
     ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-c:a', 'pcm_s16le', clean],
   ]);
 
-  // The Vietnamese captions, burned in: each plate centred above the foot of the frame for its cue.
+  // The Vietnamese captions, burned in: each plate centred above the hotbar and skill bar (`MARGIN_BOTTOM`) for its cue.
   const burn = [];
   let vCap = '[0:v]';
   list.forEach((c, k) => {

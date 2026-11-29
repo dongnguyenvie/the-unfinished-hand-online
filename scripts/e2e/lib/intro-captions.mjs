@@ -7,10 +7,14 @@ import { join } from 'node:path';
 
 import { launchBrowser } from './browser.mjs';
 
-/** The picture's size and the caption's safe area: nothing closer than `MARGIN_X` to a side, `MARGIN_BOTTOM` to the foot. */
+/**
+ * The picture's size and the caption's safe area: nothing closer than `MARGIN_X` to a side, and `MARGIN_BOTTOM` from the foot:
+ * the game's hotbar and skill bar start 86 px above the foot (y 634 of 720), so a plate sits above them, below the quest
+ * tracker (ends y 480) and the chat box (ends y 480).
+ */
 export const FRAME = { width: 1280, height: 720 };
 export const MARGIN_X = 110;
-export const MARGIN_BOTTOM = 34;
+export const MARGIN_BOTTOM = 96;
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
