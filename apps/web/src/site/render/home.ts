@@ -35,7 +35,7 @@ export function home(c: Ctx): string {
     <h1 id="hero-title">${esc(c.s.meta.siteName)}</h1>
     <p class="tag">${prose(h.tagline)}</p>
     <div class="title-actions">
-      <a class="primary" href="${esc(playUrl(c.lang))}">${esc(h.play)}</a>
+      <a class="primary" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(h.play)}</a>
       <a href="${pageUrl(c.lang, 'story')}">${esc(h.readStory)}</a>
     </div>
     <p class="play-note">${esc(h.playNote)}</p>
@@ -54,6 +54,6 @@ export function home(c: Ctx): string {
     <h2 id="more-title">${esc(h.moreTitle)}</h2>
     <ul class="more">${more.join('')}</ul>
   </section>
-  <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}">${esc(h.play)}</a></p>
+  <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(h.play)}</a></p>
 </div>`;
 }

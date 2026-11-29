@@ -50,6 +50,6 @@ export function guide(c: Ctx): string {
     <ul class="cols">${contents.join('')}</ul>
   </nav>
   ${sections.join('\n')}
-  <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}">${esc(g.play)}</a></p>
+  <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(g.play)}</a></p>
 </div>`;
 }
