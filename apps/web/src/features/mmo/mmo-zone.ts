@@ -55,6 +55,7 @@ import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { skillIcon } from './skill-icons';
+import { ZoneAudio } from './zone-audio';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
@@ -358,6 +359,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const nameBytes = new Uint8Array(24);
   const plateActors: never[] = [];
 
+  const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots });
   const adapter = new PencilRendererAdapter(view, scene);
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
@@ -529,6 +531,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const b = bitsToF32(words[at + 5] ?? 0);
       const value = words[at + 6] ?? 0;
       const y = view.world.surface(x, z) + 1.1;
+      sound.event(kind, flags, actor, other, x, z, a, b, value, ownId);
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
         const crit = (flags & EFLAG_CRIT) !== 0;
@@ -924,6 +927,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const zCurr = curr.zone;
     activeEntities.length = 0;
     let ownEntity = scene.player;
+    // The hero's walk this frame, for the footsteps.
+    let walkedFrom = 0;
+    let ownMoved = 0;
     const cap = curr.instanceCap;
     avatarPlates.begin();
     questMarks.begin();
@@ -1033,6 +1039,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       const speed = distMoved / dt;
       e.move = damp(e.move, speed > 0.25 ? 1 : 0, 12, dt);
+      if (slot === ownId) {
+        walkedFrom = e.walk;
+        ownMoved = distMoved;
+      }
       e.walk += distMoved * 2.2;
       e.action = actionId;
       e.actionT = actionT;
@@ -1200,6 +1210,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     );
     engine!.setCullRect(ownEntity.x, -ownEntity.z, 64, 64);
     plates.update(dt, plateActors, ownEntity.x, ownEntity.z, null);
+    // Until the hero is in the frame there is no place to hear from.
+    if (ownEntity !== ownFallback) {
+      sound.listen(ownEntity, walkedFrom, ownMoved, scene.focus ?? null, scene.hour, hud.low.value, watching, dt);
+    }
   };
 
   engine = await createEngine({

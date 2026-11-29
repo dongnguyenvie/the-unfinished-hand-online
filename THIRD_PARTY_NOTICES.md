@@ -9,7 +9,7 @@ project when you port a file.
 - Source: <https://github.com/kevintngo/procedural-rpg> (reviewed at commit `941a4008cf7bc64f50de5932458c148a7cbf927d`)
 - Licence: MIT
 - Used for: game rules (`src/game/rules`), systems (`src/game/systems`), content (`src/game/content`), world
-  generation (`src/world`), the pencil shaders (`src/gfx`) and the HUD (`src/ui`), as planned in
+  generation (`src/world`), the pencil shaders (`src/gfx`), the HUD (`src/ui`) and the procedural sound (`src/audio`), as planned in
   `docs/specs/mmo.md`.
 
 The pen-and-pencil look and HUD (`?world`) came first. [docs/specs/look-port.md](docs/specs/look-port.md) maps each
@@ -26,6 +26,7 @@ reference file to its copy.
 | `apps/web/src/features/mmo/{skills-ui,character-ui,pencil-panel}.tsx`                      | `src/ui/{skilltree,panels,components}.tsx`                                                                          |
 | `apps/web/src/features/mmo/skill-rules.ts`, `apps/rust-api/crates/sim/content/src/tree.rs` | `src/game/rules/tree.ts`                                                                                            |
 | `apps/web/src/features/mmo/portrait.ts` (the drawing engine)                               | `src/ui/art.ts`                                                                                                     |
+| `apps/web/src/shared/audio/vendor/audio.js` (changes listed in its header), `audio.d.ts`   | `src/audio/audio.js`                                                                                                |
 | `apps/web/src/features/world/world-boot.tsx`, `world-input.ts`                             | `src/main.ts`, `src/game/systems/controls.ts`                                                                       |
 | `apps/web/src/features/world/demo-game.ts` (a stand-in)                                    | `src/game/systems/{player,ai,spawner}.ts`                                                                           |
 | `apps/rust-api/crates/sim/content/src/{combat,items,events}.rs`                            | the data shapes of `src/game/content/*.ts`, `bounties.ts`                                                           |

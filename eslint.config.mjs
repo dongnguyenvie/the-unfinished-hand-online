@@ -14,6 +14,7 @@ export default tseslint.config(
       'packages/sim-wasm/pkg/**',
       // Vendored from procedural-rpg (MIT, THIRD_PARTY_NOTICES.md): kept as close to upstream as possible.
       'packages/renderer-three/src/pencil/vendor/**',
+      'apps/web/src/shared/audio/vendor/audio.js',
     ],
   },
   js.configs.recommended,

@@ -1,4 +1,5 @@
-// Pencil-styled Settings panel (language, audio volume, graphics quality) used from the title and Esc menu.
+// Pencil-styled Settings panel (language, sound, graphics quality) used from the title and Esc menu.
+import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { LANG_NAMES, LANGS, lang, t, type Lang } from '../../shared/i18n';
 import { GRAPHICS_QUALITIES, type GraphicsQuality, type MmoSettings } from './mmo-settings';
 
@@ -8,6 +9,14 @@ const QUALITY_LABEL = {
   medium: 'mmo.settings.qualityMedium',
   low: 'mmo.settings.qualityLow',
 } as const satisfies Record<GraphicsQuality, string>;
+
+const MIX_LABEL = {
+  master: 'mmo.settings.volume.master',
+  music: 'mmo.settings.volume.music',
+  sfx: 'mmo.settings.volume.sfx',
+  ambience: 'mmo.settings.volume.ambience',
+  ui: 'mmo.settings.volume.ui',
+} as const satisfies Record<MixKey, string>;
 
 export interface SettingsPanelProps {
   settings: MmoSettings;
@@ -49,21 +58,42 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onClose }: Set
             </div>
           </div>
 
-          <div class="setting slider">
+          <div class="setting choice">
             <div>
-              <strong>{t('mmo.settings.audio')}</strong>
-              <small>{t('mmo.settings.audioHint')}</small>
+              <strong>{t('mmo.settings.sound')}</strong>
+              <small>{t('mmo.settings.soundHint')}</small>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={settings.audioVolume}
-              aria-label={t('mmo.settings.audio')}
-              onInput={(e) => onChange({ ...settings, audioVolume: Number(e.currentTarget.value) })}
-            />
-            <output>{settings.audioVolume}%</output>
+            <div class="chips">
+              <button
+                type="button"
+                class={`chip ${settings.audio.muted ? 'on' : ''}`}
+                aria-pressed={settings.audio.muted}
+                data-testid="audio-mute"
+                onClick={() => onChange({ ...settings, audio: { ...settings.audio, muted: !settings.audio.muted } })}
+              >
+                {t('mmo.settings.mute')}
+              </button>
+            </div>
           </div>
+          {MIX_KEYS.map((key) => (
+            <div key={key} class="setting slider">
+              <div>
+                <strong>{t(MIX_LABEL[key])}</strong>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={settings.audio[key]}
+                aria-label={t(MIX_LABEL[key])}
+                data-testid={`audio-${key}`}
+                onInput={(e) =>
+                  onChange({ ...settings, audio: { ...settings.audio, [key]: Number(e.currentTarget.value) } })
+                }
+              />
+              <output>{settings.audio[key]}%</output>
+            </div>
+          ))}
 
           <div class="setting choice">
             <div>

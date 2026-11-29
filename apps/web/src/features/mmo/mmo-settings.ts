@@ -1,11 +1,12 @@
-// Per-device and per-account settings (audio volume, graphics quality; language is in shared/i18n + /me/locale).
+// Per-device and per-account settings (sound, graphics quality; language is in shared/i18n + /me/locale).
+import { DEFAULT_AUDIO, parseAudio, type AudioSettings } from '../../shared/audio/mix';
 
 /** The Graphics setting (PencilView.setGraphics): 'auto' adapts the resolution to the frame time. */
 export type GraphicsQuality = 'auto' | 'high' | 'medium' | 'low';
 export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['auto', 'high', 'medium', 'low'];
 
 export interface MmoSettings {
-  audioVolume: number;
+  audio: AudioSettings;
   graphics: GraphicsQuality;
 }
 
@@ -13,20 +14,17 @@ const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
 const ACCOUNT_SETTINGS_PREFIX = 'mmo.settings.acct.';
 
 const DEFAULT_SETTINGS: MmoSettings = {
-  audioVolume: 80,
+  audio: { ...DEFAULT_AUDIO },
   graphics: 'auto',
 };
 
 function parseSettings(raw: string | null): MmoSettings | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as Partial<MmoSettings> & { quality?: unknown };
-    const audioVolume =
-      typeof parsed.audioVolume === 'number' && Number.isFinite(parsed.audioVolume)
-        ? Math.max(0, Math.min(100, Math.round(parsed.audioVolume)))
-        : DEFAULT_SETTINGS.audioVolume;
+    const parsed = JSON.parse(raw) as { audio?: unknown; audioVolume?: unknown; graphics?: unknown; quality?: unknown };
+    const audio = parseAudio(parsed.audio, parsed.audioVolume);
     const graphics = readGraphics(parsed.graphics, parsed.quality);
-    return { audioVolume, graphics };
+    return { audio, graphics };
   } catch {
     return null;
   }
