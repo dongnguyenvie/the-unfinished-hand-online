@@ -875,6 +875,7 @@ impl Harness {
                 otp_secret: "secret".into(),
                 allowed_countries,
                 email_bypass: false,
+                wanderers_key: String::new(),
             },
             consents: Arc::new(ConsentProvider::new(
                 repo.clone(),

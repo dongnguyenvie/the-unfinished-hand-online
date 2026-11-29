@@ -151,3 +151,21 @@ pub(super) fn staff(
         request_id: ctx.request_id,
     }
 }
+
+/// The wanderers service's routes (issue 116): `X-Wanderers-Key` must be `WANDERERS_KEY`, else
+/// the route answers 404 as if it were not there.
+pub(super) fn wanderers_key(
+    headers: &axum::http::HeaderMap,
+    cases: &crate::app::UseCases,
+) -> Result<(), rb_kernel_http::HttpError> {
+    let key = headers
+        .get(rb_kernel_http::SERVICE_KEY_HEADER)
+        .and_then(|v| v.to_str().ok());
+    if rb_kernel_http::service_key_matches(key, cases.wanderers_key()) {
+        Ok(())
+    } else {
+        Err(rb_kernel_http::HttpError(
+            rb_kernel_core::AppError::not_found("not found"),
+        ))
+    }
+}

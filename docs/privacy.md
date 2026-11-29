@@ -60,4 +60,9 @@ of the same realm see name, level, class, zone and party/guild marks in the onli
 /v1/mmo/characters/{id}/online`); the position is returned only to a caller in the same zone instance, who already
 sees the hero there.
 
+The wanderers service (computer-played heroes, mmo.md §11.7) reads, every 20 s, the realm, level, zone and position
+of the characters online that saved in the last 2 minutes (`GET /v1/internal/wanderers/demand`, behind
+`WANDERERS_KEY`), with no character id, name or account, and keeps none of it. Its own accounts (`wanderer.<slot>`,
+no e-mail or password) and characters (`characters.wanderer`) are deleted and made again every few days.
+
 The e-mail provider receives the address and the code it delivers. The static host and the server host see requests.

@@ -448,6 +448,7 @@ export const en = {
     others: [
       'Nobody buys or receives your data for advertising. The companies that host the game and deliver its e-mail handle what passes through them, such as your address when a sign-in code is sent.',
       'While you play, other signed-in players of your realm can see your hero in the online list: name, level, class, zone and party or guild. Where your hero stands is shown only to players in the same zone, who can see you there anyway. The server keeps this list in memory for a few seconds only.',
+      'To keep a quiet world from feeling empty, the game plays a few heroes of its own. To bring them near players, it reads which zone the heroes online are in, their level and where they stand, never their name or account, and keeps none of it.',
     ],
     choiceTitle: 'Your choices',
     choice: [

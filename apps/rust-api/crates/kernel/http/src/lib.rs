@@ -32,7 +32,7 @@ pub use error::{HttpError, HttpResult};
 pub use extract::{Json, Path, Query};
 pub use guard::{
     AdminAuth, AdminPrincipal, AdminValidator, AlreadyBound, GuardState, Guards, MemberAuth,
-    MemberPrincipal, MemberValidator, ValidateFuture,
+    MemberPrincipal, MemberValidator, SERVICE_KEY_HEADER, ValidateFuture, service_key_matches,
 };
 pub use health::{CheckFuture, Readiness, ReadyCheck};
 pub use page_info::PageInfoBody;

@@ -84,6 +84,14 @@ pub fn use_cases(deps: &Deps) -> UseCases {
     )
     .with_mail_bus(Arc::new(infra::PubSubMailBus(deps.pubsub.clone())))
     .with_gm_bus(Arc::new(infra::PubSubGmBus(deps.pubsub.clone())))
+    .with_wanderers_key(
+        deps.config
+            .auth
+            .wanderers_key
+            .as_ref()
+            .map(|s| s.expose().trim().to_owned())
+            .unwrap_or_default(),
+    )
 }
 
 /// What other modules get from this one through `rb_app` adapters: the data export and the

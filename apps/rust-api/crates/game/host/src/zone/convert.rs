@@ -809,6 +809,7 @@ fn pk_of(c: &CharacterDto, now_ms: u64) -> PkRecord {
                 .map_or(0, |g| (stable_key(g) as u32).max(1)),
             guild_house: c.guild_house.map_or(NONE, u16::from),
             vendettas: [Vendetta::EMPTY; VENDETTAS],
+            wanderer: c.wanderer,
         },
         ..PkRecord::default()
     };
@@ -1312,6 +1313,7 @@ mod tests {
             market_open: 0,
             entry: None,
             announce_login: false,
+            wanderer: false,
         };
         let saved_at = 1_000_000;
         let mut rec = record_of(&dto, db, saved_at, None).unwrap();
@@ -1580,6 +1582,7 @@ mod item_tests {
             market_open: 0,
             entry: None,
             announce_login: false,
+            wanderer: false,
         }
     }
 

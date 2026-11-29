@@ -343,7 +343,8 @@ fn run_op(w: &mut ZoneWorld, a: usize, op: TradeOp) -> TradeResult {
     match op {
         TradeOp::Open { with } => {
             let b = usize::from(with);
-            if b == a || !alive(w, b) {
+            // A wanderer never opens a table (issue 116): asking one is never answered.
+            if b == a || !alive(w, b) || super::pvp::wanderer(w, a) {
                 return TradeResult::NoPartner;
             }
             if me.partner != NONE || w.trade.slots[b].partner != NONE {

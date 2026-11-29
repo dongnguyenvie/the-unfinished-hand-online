@@ -97,6 +97,9 @@ pub struct Auth {
     /// AUTH_EMAIL_BYPASS: TEMPORARY. `POST /v1/auth/email-bypass` signs anyone in as any email
     /// without a code. Default off; remove before real users (docs/decisions.md).
     pub email_bypass: bool,
+    /// `WANDERERS_KEY`: the bearer key of the wanderers service's `/v1/internal/wanderers/*`
+    /// routes (issue 116); unset, those routes answer 404.
+    pub wanderers_key: Sec,
     pub google_client_id_ios: Option<String>,
     pub google_client_id_android: Option<String>,
     pub google_client_id_web: Option<String>,
@@ -297,6 +300,7 @@ impl Auth {
             max_sessions: r.parse("AUTH_MAX_SESSIONS", "10"),
             otp_secret: r.secret("AUTH_OTP_SECRET"),
             email_bypass: r.bool("AUTH_EMAIL_BYPASS", false),
+            wanderers_key: r.secret("WANDERERS_KEY"),
             google_client_id_ios: r.opt("GOOGLE_CLIENT_ID_IOS"),
             google_client_id_android: r.opt("GOOGLE_CLIENT_ID_ANDROID"),
             google_client_id_web: r.opt("GOOGLE_CLIENT_ID_WEB"),

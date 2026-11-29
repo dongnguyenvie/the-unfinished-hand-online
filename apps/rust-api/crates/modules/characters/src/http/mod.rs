@@ -20,6 +20,9 @@ mod ladder;
 mod list_characters;
 mod market;
 mod schemas;
+mod wanderer_demand;
+mod wanderer_reset;
+mod wanderer_setup;
 
 use std::sync::Arc;
 
@@ -57,6 +60,9 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(admin_gm_kick::admin_gm_kick))
         .routes(routes!(admin_gm_level::admin_gm_level))
         .routes(routes!(admin_gm_zone::admin_gm_zone))
+        .routes(routes!(wanderer_demand::wanderer_demand))
+        .routes(routes!(wanderer_setup::wanderer_setup))
+        .routes(routes!(wanderer_reset::wanderer_reset))
         // gen:operations
         .with_state(cases)
 }

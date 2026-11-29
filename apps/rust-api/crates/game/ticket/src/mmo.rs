@@ -1083,6 +1083,10 @@ pub struct CharacterDto {
     /// transfer) and `MMO_LOGIN_ANNOUNCE` is on: the node says so on the World channel (§11.1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub announce_login: bool,
+    /// Played by the wanderers service (issue 116): the node keeps the avatar out of PvP, trades,
+    /// duels, the market and mail. Never on the wire to a client.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub wanderer: bool,
 }
 
 /// A parsed zone key (§5.1): `ow:<zx>:<zz>`, a dungeon `dg:<zx>:<zz>:<site>:<theme>`, a raid

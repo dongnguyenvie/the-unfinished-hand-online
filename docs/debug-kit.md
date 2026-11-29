@@ -187,6 +187,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |
 | `night-look` | the night look (issue 106) in Vietnamese: Hearthmere and a Larkmeadow field at noon, dusk, midnight and dawn (`pinHour`) with Dark nights off (the night drawn light) and on (the full night), the Settings panel with the toggle, a hoarwood dungeon at midnight and noon |
 | `hp-bars` | health bars over heroes (issue 110) in Vietnamese: own hero and another player at full and partial health with Settings > Health bars over heroes On and Off, and the Settings panel |
+| `wanderers` | wanderers (issue 116, mmo.md §11.7) in Vietnamese with the service on short periods: the switch off and nobody comes; on, one or two come near a new player with a login line and an online list row, kill monsters, walk and say a line; a whisper gets a short answer or none; off again and they log off; then a reset on a 90 s period deletes the old characters and new names come |
 | `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |
 | `audio`      | sound ([audio.md](audio.md)) through `__debug.audio()`: locked until a click, title music, footsteps and sheets, a fight, skills, a tonic and a level up, night and day, death, travel and the dungeon’s scape, the settings (mute, a hidden tab, kept across a reload, Vietnamese), an Emberwright’s bolt, then the six classes’ skills, blows, channels and resource, and a Tamer’s companion; then the monster families and bosses, drops, a rift, cutscenes, dialogue and a quest, a duel and PK, the market and its mail, and the world boss |
 | `render-perf` | client render cost (docs/performance.md "Pencil renderer frame", "Held frames"): a quiet field, the town still and walking, the market with 40 extra figures (plain and geared), a boss fight as a Glossator and as a Tamer; GPU ms per pass at a pinned scale 1.0 and what Auto reaches, with the GPU's busy share, watts and clock and Chrome's CPU and energy; then each Graphics setting standing still at noon with a PNG and `heldCheck`; to `perf.json`. `PERF_GRAPHICS=high\|medium\|low` measures a preset, `PERF_ONLY=field,tiers,...` some scenes only, `--out` keeps a before and an after |
@@ -280,6 +281,10 @@ Around the bots' measuring window the script samples the game node's `/metrics`,
   slots. `--soft-cap N` changes it, and `--soft-cap 0` leaves it unset: the production two-thirds rule (80 of 120).
 - **`--zones-per-shard N`** sets the node's `GAME_ZONES_PER_SHARD` (not a debug setting: the zone rooms a shard takes,
   default 4). Six shards × 4 refused channels at 2000 bots (performance.md, "Capacity: measured").
+- **`--wanderers N`** also runs `rb_bin_wanderers` (mmo.md §11.7) with `WANDERERS_MAX=N`, 2 a zone, polling every
+  3 s and a line every 20 s per zone (nine times the production rate). The bots are the real players they come to; the
+  script holds the bots' warmup until the wanderers are in (or none came for 90 s), and `report.md` adds the
+  service's CPU and RSS. The cost of the wanderers is a run with it against the same run without.
 - **The bots' process:** every load bot runs in its own process group under `nice -n N` (`--nice N`, default 0).
   `--procs N` splits `--bots` over N load bot processes (`rb_bin_loadbot --first K` numbers each one's bots on from
   K, `--go-stdin` holds each at the end of its setup until the script starts all their warmups at once). On this

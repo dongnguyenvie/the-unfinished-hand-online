@@ -18,7 +18,7 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use crate::app::{
-    CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Purged, TradeAbort,
+    CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Purged, RecentPlayer, TradeAbort,
 };
 use crate::domain::DATA_VERSION;
 
@@ -29,7 +29,7 @@ const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold
      bonus_points, stat_points, attributes, mastery_level, mastery_xp, mastery_board, loadouts, \
      realm, world_tier, rested_xp, rest, bar, materials, potions, potion_tier, journey, flags, \
      tally, faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
-     lease_epoch, save_seq, created_at, updated_at, deleted_at";
+     lease_epoch, save_seq, created_at, updated_at, deleted_at, wanderer";
 
 pub(super) const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
      unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source, \
@@ -79,6 +79,7 @@ struct CharacterDbRow {
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
+    wanderer: bool,
 }
 
 pub(super) fn u16_of(v: i16) -> u16 {
@@ -158,6 +159,7 @@ impl From<CharacterDbRow> for CharacterRow {
             created_at: r.created_at,
             updated_at: r.updated_at,
             deleted_at: r.deleted_at,
+            wanderer: r.wanderer,
         }
     }
 }
@@ -1317,6 +1319,63 @@ impl CharacterStore for PgStore {
             .await
             .map_err(DbError::from_sqlx)?;
         Ok(row.map(CharacterRow::from))
+    }
+
+    async fn recent_players(
+        &self,
+        conn: Conn<'_>,
+        since: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<RecentPlayer>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<(Uuid, i16, i16, String, f32, f32)> = sqlx::query_as(
+            "SELECT id, realm, level, zone_key, pos_x, pos_z FROM characters \
+             WHERE updated_at > $1 AND deleted_at IS NULL AND NOT wanderer \
+             ORDER BY updated_at DESC LIMIT $2",
+        )
+        .bind(since)
+        .bind(limit)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, realm, level, zone_key, pos_x, pos_z)| RecentPlayer {
+                id,
+                realm: u16_of(realm),
+                level: u16_of(level),
+                zone_key,
+                pos_x,
+                pos_z,
+            })
+            .collect())
+    }
+
+    async fn mark_wanderer(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<(), DbError> {
+        sqlx::query("UPDATE characters SET wanderer = true WHERE id = $1 AND deleted_at IS NULL")
+            .bind(id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn level_equipped(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        ilvl: u16,
+    ) -> Result<Vec<u16>, DbError> {
+        let rows: Vec<(i16,)> = sqlx::query_as(
+            "UPDATE items SET ilvl = $2 WHERE owner_kind = 0 AND owner_id = $1 AND place = 1 \
+             RETURNING slot",
+        )
+        .bind(id)
+        .bind(i16::try_from(ilvl).unwrap_or(i16::MAX))
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(|(s,)| u16_of(s)).collect())
     }
 
     async fn set_faction(

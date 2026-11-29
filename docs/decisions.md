@@ -1,5 +1,41 @@
 # Decisions
 
+## Wanderers: a separate service that plays real characters (2026-11-30)
+
+Issue 116. When real players are online, one or two computer-played characters ("wanderers") come into their zone,
+near their level, hunt, loot, take quests, chat a little and log off again. Spec: mmo.md §11.7; settings:
+docs/deploy.md (Wanderers).
+
+- **A separate service, as the load bot plays.** `rb_bin_wanderers` signs in, enters and plays through the REST API
+  and a zone socket with `rb_sim_netcode::zone::ZoneClient`, like `rb_bin_loadbot` and the web client. No NPC-avatar
+  kind was added to the sim, so the zone rooms, interest, saves, the online list (#115) and the World login line
+  (#114) treat a wanderer as any hero, and the room's cost is that of one more player. The service is the game image
+  with another entrypoint (`wanderers` in both prod compose files), 2 tokio workers, a 96 MB limit.
+- **A reserved account per slot, a server-only flag.** The usernames `wanderer.<slot>` cannot be registered (the
+  username shape refuses a dot); the internal routes that make the sessions and set the characters up need
+  `WANDERERS_KEY` and answer 404 without it. `characters.wanderer` (an additive migration) is read only on the
+  server: no DTO the web client sees carries it, so a player cannot tell from the wire.
+- **Kept out of the economy and the rankings in the rules, not only in the bot.** The sim refuses a wanderer the
+  market and stash clerk, trades, duels, vendettas and PvP damage either way; ladders, season standings, the house
+  cup and the demand read leave the flag out. The bot itself never mails, lists or invites. A request to it gets a
+  short decline from the pool, or no answer, as a busy player would.
+- **Chat is data, rare, and turn-based per zone.** The lines are `content/wanderers/<lang>.json` (Vietnamese
+  without diacritics with typos and slang, 260 lines; English 61), validated and compiled by `rb_bin_content_gen`.
+  They are game content but not `content/text`: they are not translations of one key, and a wanderer speaks one
+  language. One shared turn per zone allows a line about every `WANDERERS_CHAT_EVERY_S` (180 s); a reply never goes
+  to the same player twice in a row and at most one per 45 s.
+- **They walk the auto-walk's routes.** A wanderer goes to a hunting ground of its level (content `spots`) along
+  the same A* the web auto-walk asks (`terrain::path`, client.md §9.6), by stick input, so the server checks it as
+  held keys. A straight walk stuck on the first town fence. The finder's tables are the size of a zone's grid
+  (about 5 MB), so the service holds one for all wanderers behind a lock; a search is asked only for a new goal, at
+  the end of a route or when stuck, at most once per 2 s each.
+- **Reset by delete, not rename.** Every `WANDERERS_RESET_S` (3 days) a slot's characters are purged with all they
+  own and the next one gets a new name, so no old wanderer gathers a history. A purge is refused while the character
+  is online, so it runs at the start of the next session.
+- **On by default, one switch.** `WANDERERS_ENABLED` defaults to `true` in the compose files, but the service also
+  needs `WANDERERS_KEY`, which is empty by default: a deploy that has not set the key runs without wanderers instead
+  of failing to start.
+
 ## New-player guidance leads with the mouse (2026-11-30)
 
 Owner feedback: W A S D is secondary, players mostly use the mouse, and the opening guidance should say so.

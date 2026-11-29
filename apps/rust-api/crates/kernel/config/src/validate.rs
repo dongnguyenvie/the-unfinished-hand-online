@@ -56,6 +56,17 @@ impl Config {
                 });
             }
         }
+        if self
+            .auth
+            .wanderers_key
+            .as_ref()
+            .is_some_and(|k| k.expose().trim().len() < 32)
+        {
+            errs.push(ConfigError::Refused {
+                var: "WANDERERS_KEY",
+                reason: "needs at least 32 characters (openssl rand -hex 32)".into(),
+            });
+        }
         self.validate_runtime(&mut errs);
         if self.drivers.deploy_mode == DeployMode::Cluster {
             for (var, d) in [

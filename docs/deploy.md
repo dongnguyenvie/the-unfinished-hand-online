@@ -126,6 +126,8 @@ API setting means. Compose refuses to start without the first group.
 | `GAME_ZONES` | optional, default `0`: `1` runs MMO zone rooms (`POST /v1/mmo/enter`, mmo.md P9). The image ships `content.bin` and sets `GAME_CONTENT_PATH`; the API reuses the `MATCHMAKING_*` ticket key and game servers for zones. A zone node also joins the social bus (Redis pubsub on `GAME_REDIS_URL` or `REDIS_URL`, with `REDIS_KEY_PREFIX` matching the API's). The arena queues (`arena1`..`arena3`, mmo.md §15.8) make zone rooms too, so every game server that matchmaking may pick needs it for them to work |
 | `GAME_ZONES_PER_SHARD` | optional, default `4`: zone rooms (channels of up to 120 players) a shard thread takes; a node with every shard at it refuses new channels (`busy`). A node holds about shards × this × 80–120 players; raise it and `GAME_MEM_LIMIT` (about 0.5 GB at 1000 players) together ([performance.md](performance.md#capacity-measured-2026-11-29)) |
 | `MMO_LOGIN_ANNOUNCE` | optional, default `true`, read by the API: `false` stops the World line "Name (level N) has come online" sent when a hero enters the game (mmo.md §11.1); reconnects and zone changes never send it |
+| `WANDERERS_KEY` | 32+ random characters (`openssl rand -hex 32`), read by the `api` and `wanderers` services: the key of the wanderers' internal routes. Empty: no wanderers (the routes answer 404, the service idles). See [Wanderers](#wanderers) |
+| `WANDERERS_ENABLED` | optional, default `true` in the compose files: the one switch of the wanderers |
 | `MMO_AFK_XP` | optional, default `false`: `true` lets zone rooms grant AFK meditation xp (mmo.md §13.2, off by the owner's choice) |
 | `AUTH_EMAIL_BYPASS` | **temporary**, default `false`: `true` lets anyone sign in as any email with no code (`POST /v1/auth/email-bypass`; the web client no longer calls it). Turn it off and remove it before real users |
 | `SMTP_HOST`, `MAIL_FROM` | the mail server and sender; set `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` to match |
@@ -146,6 +148,34 @@ lists. Wildcards are not supported.
 Keep `GAME_REGION=local`: it is the matchmaker's default, and the web client asks for another region only with
 `?region=`.
 
+### Wanderers
+
+The `wanderers` service (issue 116, `rb_bin_wanderers`, the game image with another entrypoint) plays a few
+characters so a new player does not find an empty world. Every `WANDERERS_POLL_S` it asks the API where the
+real players are (`GET /v1/internal/wanderers/demand`), and keeps 1 to `WANDERERS_PER_ZONE` wanderers in each
+overworld zone that has one, near their level and place, `WANDERERS_MAX` in all; with nobody online, none
+play. Each one is an account of its own (the reserved username `wanderer.<slot>`, which no player can take, and
+`characters.wanderer`, never sent to a client), signs in, enters and plays through the same API and socket as the web client. They never trade,
+list, mail, duel or flag for PvP, and they are left out of every ladder and standing (mmo.md §11.7).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `WANDERERS_ENABLED` | `true` (compose), `false` (binary) | the one switch: `false` and the service idles; playing ones log off |
+| `WANDERERS_KEY` | empty | shared with the `api`; empty or shorter than 32 characters: off |
+| `WANDERERS_MAX` | `8` | wanderers online at once, every zone together (at most 512) |
+| `WANDERERS_PER_ZONE` | `2` | most in one zone; each zone wants 1 to this many, changing hourly |
+| `WANDERERS_CHAT_EVERY_S` | `180` | at most one unprompted line per zone this often (mean); answers are extra and rare |
+| `WANDERERS_RESET_S` | `259200` (3 days) | a character older than this is deleted with its account's others and made again with a new name |
+| `WANDERERS_SESSION_MIN` | `40` | the mean minutes of one session (0.5–1.5 times this), then the slot rests about a seventh of that (6 minutes for 40) |
+| `WANDERERS_EN_PCT` | `10` | the share of wanderers who chat in English |
+| `WANDERERS_POLL_S` | `20` | how often the director asks for the players |
+| `WANDERERS_ORIGIN` | `PUBLIC_WEB_URL` | the `Origin` of its game sockets; must be in `GAME_ALLOWED_ORIGINS` |
+| `WANDERERS_MEM_LIMIT` | `96m` | the container's memory limit |
+
+Fixed in the compose files: `WANDERERS_API_URL=http://api:7001`, `WANDERERS_GAME_URL=ws://game:7000/play` (inside
+the stack), the content and pool paths in the image. To turn wanderers off, set `WANDERERS_ENABLED=false` and
+redeploy (or stop the service). Their characters stay until the next reset; `cli` has no command for them.
+
 ### Secrets
 
 Needs OpenSSL 3 (macOS: `brew install openssl@3`; the system LibreSSL has no Ed25519 here).
@@ -153,6 +183,7 @@ Needs OpenSSL 3 (macOS: `brew install openssl@3`; the system LibreSSL has no Ed2
 ```bash
 openssl rand -hex 32        # POSTGRES_PASSWORD
 openssl rand -base64 32     # run once each: AUTH_OTP_SECRET, APP_ENCRYPTION_KEY, MARKETING_UNSUBSCRIBE_SECRET
+openssl rand -hex 32        # WANDERERS_KEY
 
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.pem
 openssl pkey -in jwt.pem -pubout -out jwt.pub.pem

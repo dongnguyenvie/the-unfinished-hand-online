@@ -29,6 +29,19 @@ pub struct CharacterRow {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub deleted_at: Option<DateTime<Utc>>,
+    /// Played by the wanderers service (issue 116); never in a client response.
+    pub wanderer: bool,
+}
+
+/// A real character that saved or entered lately (the wanderers' demand, issue 116).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecentPlayer {
+    pub id: Uuid,
+    pub realm: u16,
+    pub level: u16,
+    pub zone_key: String,
+    pub pos_x: f32,
+    pub pos_z: f32,
 }
 
 /// The row of a new character.
@@ -483,6 +496,23 @@ pub trait CharacterStore:
         conn: Conn<'_>,
         name_key: &str,
     ) -> Result<Option<CharacterRow>, DbError>;
+    /// Wanderers (issue 116): live real characters whose row changed since `since` (a save or
+    /// a zone entry), newest first.
+    async fn recent_players(
+        &self,
+        conn: Conn<'_>,
+        since: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<RecentPlayer>, DbError>;
+    /// Marks a live character as a wanderer.
+    async fn mark_wanderer(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<(), DbError>;
+    /// Sets the item level of the character's equipped items; the equip slots in use.
+    async fn level_equipped(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+        ilvl: u16,
+    ) -> Result<Vec<u16>, DbError>;
     /// Updates `characters.faction`.
     async fn set_faction(
         &self,

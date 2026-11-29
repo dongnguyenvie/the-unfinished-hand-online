@@ -122,6 +122,11 @@ fn build_cases(deps: &Deps, consumers: Consumers) -> Arc<UseCases> {
                 .unwrap_or_default(),
             allowed_countries: deps.config.sms.allowed_countries.clone(),
             email_bypass: auth.email_bypass,
+            wanderers_key: auth
+                .wanderers_key
+                .as_ref()
+                .map(|s| s.expose().trim().to_owned())
+                .unwrap_or_default(),
         },
         consents: consent_provider(deps, consumers.legal.clone()),
         consumers,

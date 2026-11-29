@@ -147,6 +147,7 @@ impl UseCases {
             market_open,
             entry: None,
             announce_login: false,
+            wanderer: row.wanderer,
         })
     }
 }

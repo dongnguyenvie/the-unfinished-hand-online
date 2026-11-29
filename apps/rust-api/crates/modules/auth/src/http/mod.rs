@@ -25,6 +25,7 @@ mod sign_up_with_email;
 mod sign_up_with_username;
 mod verify_email_otp;
 mod verify_phone_otp;
+mod wanderer_session;
 
 use std::sync::Arc;
 
@@ -59,6 +60,7 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(sign_in_with_google::sign_in_with_google))
         .routes(routes!(sign_in_with_apple::sign_in_with_apple))
         .routes(routes!(sign_in_with_facebook::sign_in_with_facebook))
+        .routes(routes!(wanderer_session::wanderer_session))
         // gen:operations
         .with_state(cases)
 }
