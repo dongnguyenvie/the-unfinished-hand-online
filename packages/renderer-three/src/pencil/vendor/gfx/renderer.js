@@ -58,7 +58,10 @@ export class Renderer {
     this.paper = { a: null, b: null, mix: 0, fade: 0, still: 0, last: null };
     this.scale = RENDER.SCALE_START;
     this.perf = { ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, hold: 0 };
-    this.gpuTimer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    // brushwild-online: not on ANGLE's Metal back end (Chrome on a Mac), where a TIME_ELAPSED query spans whole command
+    // buffers: it read about a frame's interval even on an idle GPU (docs/performance.md), so adapt() lowered the scale
+    // to its floor in every scene and never raised it. adapt() then goes by the frame time, as without the extension.
+    this.gpuTimer = /metal/i.test(rendererName(gl)) ? null : gl.getExtension('EXT_disjoint_timer_query_webgl2');
     // brushwild-online: per-pass GPU time (pass-timer.js) and a pinned scale, for the debug kit and docs/performance.md.
     this.passTimer = new PassTimer(gl);
     this.pinned = 0;
@@ -97,8 +100,7 @@ export class Renderer {
   setGraphics(mode) {
     const g = GRAPHICS[mode];
     this.graphics = g ? mode : 'auto';
-    const p = this.perf;
-    p.gpu = 0; p.timer = 0; p.calm = 0; p.futile = 0; p.lastDown = 0; p.hold = 0;
+    this.resetAdapt();
     if (g) {
       this.scale = g.scale; this.quality = g.quality; this.dprCap = g.dpr; this.fxDensity = g.fx;
     } else {
@@ -125,6 +127,7 @@ export class Renderer {
    */
   pinScale(scale, quality, dpr) {
     this.pinned = scale > 0 ? clamp(scale, 0.2, 2) : 0;
+    this.resetAdapt();
     if (quality === 'high' || quality === 'medium' || quality === 'low') this.quality = quality;
     const g = GRAPHICS[this.graphics];
     if (this.pinned) {
@@ -139,6 +142,12 @@ export class Renderer {
     this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
   }
 
+  /** brushwild-online: adapt() starts afresh (after a change of setting or a pin). */
+  resetAdapt() {
+    const p = this.perf;
+    p.gpu = 0; p.timer = 0; p.calm = 0; p.futile = 0; p.lastDown = 0; p.hold = 0;
+  }
+
   adapt(dtMs) {
     const p = this.perf;
     if (dtMs > 100 || this.pinned || this.graphics !== 'auto') return;
@@ -146,10 +155,12 @@ export class Renderer {
     p.timer += dtMs;
     if (p.timer < 700) return;
     p.timer = 0;
+    // brushwild-online: a hold now skips the decisions. The reference only kept the scale, so each held period counted
+    // as futile again and renewed the hold: the scale stayed at SCALE_START for as long as frames were slow.
+    if (p.hold > 0) { p.hold--; return; }
     let next = this.scale;
-    // brushwild-online: the GPU query is believed only when it is not far above the frame time. On ANGLE's Metal back
-    // end (Chrome on a Mac) a TIME_ELAPSED query spans whole command buffers and reads 1.5 to 2 frames' time, which
-    // drove the scale to its floor on any scene; the frame time then decides, as without the extension.
+    // brushwild-online: the GPU query is believed only when it is not far above the frame time (a timer that is wrong
+    // in a way not caught by the Metal test in the constructor); the frame time then decides.
     const gpu = p.gpu > 0 && p.gpu < p.ema * 1.3 + 3 ? p.gpu : 0;
     if (this.quality === 'low' && this.scale >= 0.8) this.quality = 'high';
     if (gpu) {
@@ -157,12 +168,18 @@ export class Renderer {
       if (gpu > 13) next -= gpu > 20 ? 0.12 : 0.05;
       else if (gpu < 8.5) next += 0.05;
     } else if (p.ema > 21.5) {
-      if (p.ema > 30 && this.scale <= RENDER.SCALE_MIN + 0.001) this.quality = 'low';
-      if (p.lastDown && p.lastDown - p.ema < 1) { if (++p.futile >= 2) { next = RENDER.SCALE_START; p.hold = 30; } }
-      else { p.futile = 0; next -= 0.06; }
-      p.lastDown = p.ema;
+      // brushwild-online: the pixel ratio now follows the scale (autoLevels). A step is 0.12 (was 0.06) so that it
+      // crosses a pixel ratio level: a smaller one changed only the world pass, which frame times quantized to the
+      // display's refresh did not show, and two such steps sent the scale back to SCALE_START as futile. At the floor
+      // (nothing left to lower) it is not sent back.
+      const floor = this.scale <= RENDER.SCALE_MIN + 0.001;
+      if (p.ema > 30 && floor) this.quality = 'low';
+      if (floor) { p.futile = 0; p.lastDown = p.ema; }
+      else if (p.lastDown && p.lastDown - p.ema < 1) {
+        if (++p.futile >= 2) { next = RENDER.SCALE_START; p.hold = 30; p.futile = 0; p.lastDown = 0; }
+        else p.lastDown = p.ema;
+      } else { p.futile = 0; next -= 0.12; p.lastDown = p.ema; }
     } else if (p.ema < 17.6 && ++p.calm >= 5) { next += 0.05; p.calm = 0; p.lastDown = 0; }
-    if (p.hold > 0) { p.hold--; next = this.scale; }
     next = clamp(next, RENDER.SCALE_MIN, RENDER.SCALE_MAX);
     if (Math.abs(next - this.scale) > 0.001) {
       this.scale = next;
@@ -288,4 +305,10 @@ export class Renderer {
       if (pt.lastFrame && pt.mode === 'query') this.perf.gpu += (pt.lastFrame - this.perf.gpu) * (this.perf.gpu ? 0.15 : 1);
     } else this.endTiming();
   }
+}
+
+/** brushwild-online: the GL renderer's name (the unmasked one where the browser gives it), for the timer test. */
+function rendererName(gl) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
 }
