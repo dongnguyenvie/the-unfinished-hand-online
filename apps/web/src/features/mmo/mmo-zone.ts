@@ -276,6 +276,8 @@ export interface ZoneDebugHooks {
    * (`__debug.crowd`); 0 removes them.
    */
   crowd(n: number, x: number, z: number, geared: boolean): number;
+  /** Holds the drawn hour of the day at `hour` (0 to 24) for pictures; a negative hour follows the clock again. */
+  pinHour(hour: number): void;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
@@ -326,6 +328,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const debugCrowd: PencilEntity[] = [];
   let crowdX = 0;
   let crowdZ = 0;
+  // Debug kit (`pinHour()`): a fixed hour of the day, or -1 for the world clock.
+  let pinnedHour = -1;
 
   const ownFallback = makeEntity('player', 'humanoid');
   const scene: PencilScene = {
@@ -907,7 +911,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const dt = Math.min(0.1, Math.max(0.001, ctx.frameMs / 1000));
     adapter.setFrameDt(dt);
     scene.time += dt;
-    scene.hour = worldHour(performance.now() + dayOffset);
+    scene.hour = pinnedHour >= 0 ? pinnedHour : worldHour(performance.now() + dayOffset);
     scene.fade = damp(scene.fade, fadeGoal, 3.5, dt);
     scene.hurt = Math.max(hud.low.value ? 0.25 : 0, scene.hurt - dt * 2.2);
 
@@ -1364,6 +1368,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           }
         }
         return debugCrowd.length;
+      },
+      pinHour: (hour) => {
+        pinnedHour = hour >= 0 ? Math.min(hour, 23.99) : -1;
       },
       probe: () => ({
         tier: engine?.tier ?? '',

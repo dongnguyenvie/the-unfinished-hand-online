@@ -59,7 +59,7 @@ function SignInCard(props: {
   const showApple = appleConfigured();
   return (
     <div class="title-card">
-      <h1>Brushwild</h1>
+      <h1>{t('app.title')}</h1>
       <p class="tag">{t('title.tagline')}</p>
       <form
         class="mmo-signin-form"

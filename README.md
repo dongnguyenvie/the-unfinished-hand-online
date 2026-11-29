@@ -11,9 +11,20 @@ WASM, in a worker) and on the game server.
 - **Performance is the design goal:** budgets are written in the [specs](docs/specs), and measured results, misses
   included, in [docs/performance.md](docs/performance.md).
 
+## The site
+
+The web build is two things. At `/` are the site's pages for the game, **The Unfinished Hand**: home, about, story,
+classes, how to play and crafting rates, in English and under `/vi/` in Vietnamese. They are static HTML written at
+build time from `content/` and the sim's own numbers; they load a small script and the game's paper styles, never the
+game or the WASM. **Play now** opens `/play/?mmo`, the game. The code is `apps/web/src/site`
+([decisions](docs/decisions.md)): `pnpm --filter web dev` serves the pages too, and
+`pnpm --filter web test:site` checks the rates page against the data. The pictures in `apps/web/public/site` are
+taken in the real game by `pnpm e2e site-shots` ([debug kit](docs/debug-kit.md)). An old link with a query
+(`/?online`, `/?world`) is sent on to `/play/`.
+
 ## The web client
 
-Opened without parameters, the web client is the single-player arena with bots. Add `?online` to open the online lobby:
+The game is at `/play/`. Opened without parameters, it is the single-player arena with bots. Add `?online` to open the online lobby:
 **Quick match** or **Open room** (a shared room you drop into; humans take over bot slots,
 [spec](docs/specs/open-room.md)). The lobby signs you in by email alone, a [temporary bypass](docs/decisions.md)
 that the server has to enable.
@@ -88,7 +99,7 @@ Crates in `apps/rust-api/crates` are named `rb_<group>_<folder>` (`modules` → 
 | ----------------- | ---------------------------------------------------------------------------------------- |
 | `sim`             | contract (and derive), content, math, rng, world, netcode                                |
 | `game`            | game server: ticket, room, shard, net, host, app                                         |
-| `bins`            | api, worker, cli, game, wasm, contract_gen, content_gen, loadbot                         |
+| `bins`            | api, worker, cli, game, wasm, contract_gen, content_gen, loadbot, site_rates             |
 | `modules`         | auth, users, admin, appconfig, matchmaking, characters, zones, and their `*_port` crates |
 | `kernel`, `infra` | shared API foundations and adapters                                                      |
 
@@ -103,7 +114,7 @@ rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version =0.2.130 --locked
 pnpm install
 pnpm generate                  # render contract TS, content.bin + content ids, WASM sim (all gitignored)
-pnpm --filter web dev          # http://localhost:5173, single-player
+pnpm --filter web dev          # http://localhost:5173 (the site), /play/ (single-player)
 ```
 
 Deploy builds pin Rust 1.99.1 because a newer stable did not compile a dependency
@@ -137,7 +148,7 @@ cargo run -p rb_bin_cli -- seed && cargo run -p rb_bin_api
 cargo run -p rb_bin_game
 ```
 
-Then run `pnpm --filter web dev` in a third terminal and open <http://localhost:5173/?online>. A dev build also has
+Then run `pnpm --filter web dev` in a third terminal and open <http://localhost:5173/play/?online>. A dev build also has
 a **Dev duel** button (two players, no bots). `bash scripts/test-stack.sh down` removes the containers.
 
 **MMO client (`?mmo`).** It needs more than the lines above (found in the [playtest](docs/playtest/README.md)):
@@ -150,7 +161,7 @@ a **Dev duel** button (two players, no bots). `bash scripts/test-stack.sh down` 
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `APP_ENCRYPTION_KEY` (base64 of 32 bytes) for the admin API and its TOTP
   (`/v1/admin/...`, GM commands).
 - If port 7001 is taken, run the API on another `PORT` and `PUBLIC_API_URL`, and open
-  `http://localhost:5173/?mmo&api=http://localhost:<port>/v1`.
+  `http://localhost:5173/play/?mmo&api=http://localhost:<port>/v1`.
 
 To run the production images instead, see [Run the stack locally](docs/deploy.md#run-the-stack-locally).
 
@@ -163,6 +174,8 @@ Run from the repository root.
 | `pnpm check`                         | the fast gate: format, clippy (native and wasm32), contract, content, structure, naming, ESLint, types. No tests or builds. `--list`, `--only`, `--scope rust\|web`                                  |
 | `pnpm format`                        | Prettier and `cargo fmt`                                                                                                                                                                             |
 | `pnpm generate`                      | render contract TypeScript, content, and the WASM sim; `pnpm generate:contract` or `pnpm generate:content` for one part                                                                              |
+| `pnpm generate:site`                 | the site's crafting and drop numbers from the sim (`rb_bin_site_rates` → `content/gen/site-rates.json`); part of `generate:content`                                                                  |
+| `pnpm --filter web test:site`        | the rates page (`/rates/`, `/vi/rates/`) shows exactly the data's numbers (after `pnpm generate`; also in `gates:game`)                                                                              |
 | `pnpm --filter web build`            | type check and production build of the client (after `pnpm generate`)                                                                                                                                |
 | `pnpm --filter web test:gear`        | every item base and unique draws, and tiers and rarities differ (after `pnpm generate`)                                                                                                              |
 | `node apps/web/tools/item-sheet.mjs` | redraw [docs/content/items-sheet.png](docs/content/items-sheet.png) with headless Chrome ([variety](docs/content/variety.md))                                                                        |
@@ -170,7 +183,7 @@ Run from the repository root.
 | `pnpm --filter web preview`          | serve that build; `preview:noisolation` drops COOP/COEP (tier B)                                                                                                                                     |
 | `pnpm gen renderer --keep 2d\|3d`    | remove the other renderer; preview with `--dry-run`                                                                                                                                                  |
 | `pnpm --filter rust-api openapi`     | write the API's `openapi.yaml`                                                                                                                                                                       |
-| `pnpm gates:game`                    | **slow:** Rust tests, quest content fuzz (`scripts/fuzz-quests.mjs`), wasm build, native ↔ wasm hash and zone rules (`scripts/check-rules-parity.mjs`), bench gate                                   |
+| `pnpm gates:game`                    | **slow:** Rust tests, the rates page test, quest content fuzz (`scripts/fuzz-quests.mjs`), wasm build, native ↔ wasm hash and zone rules (`scripts/check-rules-parity.mjs`), bench gate              |
 | `pnpm gates:web`                     | web checks, wasm parity, web build                                                                                                                                                                   |
 | `pnpm e2e <flow>`                    | an end-to-end run on a throwaway local stack with the debug kit; report and screenshots in `docs/playtest/runs/<flow>/` ([docs/debug-kit.md](docs/debug-kit.md)); `pnpm e2e list`                    |
 | `pnpm load:zone`                     | **slow:** the zone load test (mmo.md T2) on a throwaway stack; report in `docs/playtest/runs/load-zone/` ([debug-kit](docs/debug-kit.md#the-zone-load-test-pnpm-loadzone))                           |

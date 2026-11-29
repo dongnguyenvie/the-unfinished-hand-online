@@ -1,0 +1,178 @@
+{
+  "class-cyborg.webp": {
+    "w": 420,
+    "h": 500
+  },
+  "class-emberwright.webp": {
+    "w": 420,
+    "h": 500
+  },
+  "class-glossator.webp": {
+    "w": 420,
+    "h": 500
+  },
+  "class-strider.webp": {
+    "w": 420,
+    "h": 500
+  },
+  "class-tamer.webp": {
+    "w": 420,
+    "h": 500
+  },
+  "class-warden.webp": {
+    "w": 420,
+    "h": 500
+  },
+  "hud-fight.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-bag.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-character.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-journal.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-map.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-market.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-pk.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-rift.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-skills.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "panel-tier.webp": {
+    "w": 960,
+    "h": 540
+  },
+  "scene-amber-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-amber.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-ashfall-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-ashfall.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-atelier-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-atelier.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-cellar-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-cellar.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-fight-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-fight.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-hearthmere-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-hearthmere.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-larkmeadow-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-larkmeadow.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-margin-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-margin.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-market-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-market.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-overdraw-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-overdraw.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-redfield-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-redfield.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-shallows-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-shallows.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-studies-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-studies.webp": {
+    "w": 1200,
+    "h": 675
+  },
+  "scene-winter-sm.webp": {
+    "w": 720,
+    "h": 405
+  },
+  "scene-winter.webp": {
+    "w": 1200,
+    "h": 675
+  }
+}

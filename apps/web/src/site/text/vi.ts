@@ -1,0 +1,410 @@
+// The site's Vietnamese text (docs/i18n-glossary.md): the same shape as en.ts, which the type checker enforces.
+import type { SiteText } from './en.ts';
+
+export const vi: SiteText = {
+  langName: 'Tiếng Việt',
+  langSwitch: 'English',
+  langSwitchLabel: 'Read in English',
+  skip: 'Bỏ qua, đến nội dung',
+  menu: 'Menu',
+  nav: {
+    home: 'Trang chủ',
+    about: 'Giới thiệu',
+    story: 'Cốt truyện',
+    classes: 'Các lớp',
+    guide: 'Cách chơi',
+    rates: 'Tỉ lệ chế tạo',
+    play: 'Chơi ngay',
+  },
+  meta: {
+    siteName: 'The Unfinished Hand',
+    home: {
+      title: 'The Unfinished Hand: game nhập vai hành động vẽ bút chì, chơi ngay trên trình duyệt',
+      description:
+        'Game nhập vai hành động trực tuyến miễn phí, vẽ bằng bút mực và bút chì. Sáu lớp nhân vật, một thế giới chung, hầm ngục, vết nứt, chế độ PK và một truyện cổ tích u tối. Chơi trên trình duyệt, không cần tải.',
+    },
+    about: {
+      title: 'Giới thiệu The Unfinished Hand',
+      description:
+        'Ai làm game này và làm thế nào: một dự án sở thích dựng trên nét vẽ Brushwild của kevintngo (MIT), với máy chủ MMO viết bằng Rust, khu vực, PK, bang hội, chợ và cốt truyện riêng.',
+    },
+    story: {
+      title: 'Cốt truyện: truyện cổ tích u tối trong mười một chương',
+      description:
+        'Câu chuyện của The Unfinished Hand: một thế giới vẽ đè lên thế giới cũ đã bị tẩy xóa, Mực Ám, Đá Bọt và người Lữ Khách đi vẽ rộng trang giấy.',
+    },
+    classes: {
+      title: 'Sáu lớp nhân vật: Hộ Vệ, Hỏa Sư, Du Hiệp, Thuần Thú Sư, Chú Giải Sư, Cyborg',
+      description:
+        'Mọi lớp nhân vật của The Unfinished Hand: vai trò, tài nguyên, vũ khí và kỹ năng tiêu biểu, vẽ đúng như trong game.',
+    },
+    guide: {
+      title: 'Cách chơi: điều khiển, chiến đấu, nhiệm vụ, PK, chợ và endgame',
+      description:
+        'Hướng dẫn The Unfinished Hand: điều khiển, chiến đấu, nhật ký, tổ đội và chat, chế độ PK và hồng danh, chợ và thư, chế tạo, hầm ngục, vết nứt, sự kiện và mùa giải.',
+    },
+    rates: {
+      title: 'Tỉ lệ chế tạo và nâng cấp',
+      description:
+        'Mọi tỉ lệ nâng cấp, ổ khảm và ngọc, chi phí khắc ấn và đổi thuộc tính, tỉ lệ rơi đồ theo độ hiếm và công thức chế tạo của The Unfinished Hand, lấy thẳng từ dữ liệu game.',
+    },
+  },
+  footer: {
+    credit:
+      'Nét vẽ bút chì, bộ tạo thế giới và các sinh vật lấy từ {link} của kevintngo, phát hành theo giấy phép MIT. Xin cảm ơn.',
+    creditLink: 'Brushwild (procedural-rpg)',
+    hobby: 'The Unfinished Hand là một dự án sở thích làm cho vui. Game miễn phí và không có cửa hàng.',
+    notices: 'Ghi công bên thứ ba',
+    top: 'Lên đầu trang',
+  },
+  home: {
+    kicker: 'Game nhập vai hành động vẽ bút chì, chơi trên trình duyệt',
+    tagline:
+      'Thế giới này được vẽ trên giấy, đè lên một thế giới cũ mà ai đó đã tẩy đi. Mực thì vẫn nhớ. Cầm bút lên và vẽ trang giấy rộng thêm.',
+    play: 'Chơi ngay',
+    playNote: 'Miễn phí, chơi trên trình duyệt, không cần tải. Đăng nhập bằng mã gửi qua email.',
+    readStory: 'Đọc cốt truyện',
+    stepsTitle: 'Bắt đầu trong ba bước',
+    steps: [
+      {
+        title: 'Đăng nhập',
+        body: 'Bấm Chơi ngay rồi nhập email. Chúng tôi gửi một mã dùng một lần: không cần nhớ mật khẩu.',
+      },
+      {
+        title: 'Chọn máy chủ và nhân vật',
+        body: 'Chọn một máy chủ, rồi vẽ một nhân vật từ năm lớp. Nhân vật của bạn được lưu trên máy chủ.',
+      },
+      {
+        title: 'Bước vào bức vẽ',
+        body: 'Bạn tỉnh dậy giữa quảng trường Hearthmere. Hãy tìm dấu “!” trên đầu dân làng và nhấn E để nói chuyện.',
+      },
+    ],
+    featuresTitle: 'Trên trang giấy có gì',
+    features: [
+      {
+        title: 'Một thế giới chung',
+        body: 'Thị trấn, đường sá, đầm lầy và đồng tuyết vẽ bằng bút chì, cùng những người chơi khác đi bên cạnh bạn.',
+      },
+      {
+        title: 'Sáu lớp nhân vật',
+        body: 'Khiên và thép, lửa và băng, cung và dao, một bầy thú vẽ nguệch ngoạc, thứ mực viết thẳng lên thế giới.',
+      },
+      {
+        title: 'Đánh cùng nhau, hoặc đánh nhau',
+        body: 'Tổ đội năm người, bang hội, ba môn phái của học viện và các chế độ PK với hồng danh và tội đồ.',
+      },
+      {
+        title: 'Endgame không có hồi kết',
+        body: 'Hầm ngục có chìa khóa, vết nứt tính giờ với ấn khóa, trùm thế giới, bốn bậc thế giới và các mùa giải.',
+      },
+    ],
+    moreTitle: 'Đọc thêm',
+    more: {
+      story: 'Mười một chương truyện cổ tích u tối, từ nét vẽ đầu tiên đến nếp gấp cuối cùng.',
+      classes: 'Sáu lớp nhân vật, cách họ chiến đấu và những gì họ mang theo.',
+      guide: 'Điều khiển, nhiệm vụ, PK, chợ, chế tạo và endgame.',
+      rates: 'Mọi tỉ lệ nâng cấp và rơi đồ, lấy thẳng từ dữ liệu game.',
+    },
+  },
+  about: {
+    title: 'Giới thiệu game',
+    lead: 'The Unfinished Hand là một game nhập vai hành động trực tuyến vẽ bằng bút mực và bút chì, do một nhóm nhỏ làm cho vui.',
+    creditTitle: 'Dựng trên Brushwild',
+    credit: [
+      'Nét vẽ của game này vốn không phải của chúng tôi. Nó đến từ {link}, game nhập vai hành động trên trình duyệt của kevintngo: cách vẽ bút chì trên giấy, nét gạch bóng và viền mực, thế giới tạo tự động, địa hình, các sinh vật cùng những luật chiến đấu và rơi đồ đầu tiên. Dự án phát hành theo giấy phép MIT, và chúng tôi giữ lời ghi công trong mọi tệp đã lấy và trong phần ghi công bên thứ ba.',
+      'Brushwild là game một người chơi, vẽ cả một thế giới lên trang giấy. Chúng tôi mê nó, và muốn được đi khắp thế giới ấy cùng người khác.',
+    ],
+    builtTitle: 'Những gì chúng tôi làm thêm',
+    built: [
+      {
+        title: 'Máy chủ MMO viết bằng Rust',
+        body: 'Luật chơi chạy trên máy chủ, viết bằng Rust, 20 nhịp mỗi giây. Cùng bộ luật ấy được dịch sang WebAssembly cho trình duyệt, đoán trước bước đi của bạn để game phản hồi tức thì.',
+      },
+      {
+        title: 'Khu vực và phó bản',
+        body: 'Thế giới chia thành nhiều khu vực, mỗi khu do một phòng riêng chạy, đông người thì mở thêm kênh. Hầm ngục, vết nứt và hang trùm là phó bản riêng cho bạn và tổ đội.',
+      },
+      {
+        title: 'Chế độ PK',
+        body: 'Luyện công, Tổ đội, Bang hội, Môn phái và Đồ sát, cùng Cừu sát, kẻ gây hấn, hồng danh và tội đồ, theo tinh thần những game kiếm hiệp trực tuyến kinh điển của Việt Nam.',
+      },
+      {
+        title: 'Bang hội và môn phái',
+        body: 'Tổ đội năm người, bang hội có chức vị, và ba môn phái của học viện: Studio Chalk, Studio Graphite và Studio Sepia, có điểm môn phái và cúp môn phái.',
+      },
+      {
+        title: 'Chợ và thư',
+        body: 'Mỗi máy chủ một chợ, có phí đăng bán và thuế bán hàng, và thư đưa mọi món bán được, tiền hoàn lại và phần thưởng đến tận tay nhân vật của bạn.',
+      },
+      {
+        title: 'Mùa giải',
+        body: 'Máy chủ mùa giải nơi ai cũng bắt đầu từ cấp 1, hành trình mùa giải với danh hiệu, bảng xếp hạng, và gộp về máy chủ vĩnh viễn khi mùa giải kết thúc.',
+      },
+      {
+        title: 'Vết nứt và bậc thế giới',
+        body: 'Vết nứt tính giờ với ấn khóa lên tới cấp 150, bảng xếp hạng vết nứt, và bốn bậc thế giới từ Phiêu Lưu đến Khổ Hình.',
+      },
+      {
+        title: 'Sáu lớp nhân vật',
+        body: 'Hộ Vệ, Hỏa Sư và Du Hiệp, thêm ba lớp của riêng chúng tôi: Thuần Thú Sư dẫn một bầy thú vẽ nguệch ngoạc, Chú Giải Sư viết thẳng lên thế giới, và Cyborg, kẻ lẽ ra không nên có mặt ở đây.',
+      },
+      {
+        title: 'Cốt truyện Pentimento',
+        body: 'Một câu chuyện dài nhiều chương, có nhiệm vụ, đoạn phim, bảng treo thưởng và những lựa chọn, về một thế giới vẽ đè lên thế giới cũ. *Pentimento* là chữ của giới họa sĩ: nét cũ hiện lên xuyên qua lớp sơn mới.',
+      },
+      {
+        title: 'Bộ công cụ gỡ lỗi',
+        body: 'Một bộ công cụ kiểm thử điều khiển game thật trong trình duyệt không giao diện, chơi trọn từng luồng từ đầu đến cuối, và đã chụp những bức ảnh trên trang này. Nó không bao giờ có mặt trong bản game chính thức.',
+      },
+    ],
+    hobbyTitle: 'Một dự án sở thích',
+    hobby: [
+      'Đây là một dự án sở thích làm cho vui, vào những buổi tối rảnh rỗi. Không có công ty nào đứng sau, không có cửa hàng, không có gì để mua. Game có thể hỏng, thế giới có thể bị làm lại từ đầu, và vài tính năng vẫn mới vẽ được một nửa.',
+      'Nếu bạn thấy vui, hãy rủ thêm bạn bè cùng chơi. Nếu có gì hỏng, chúng tôi rất muốn được biết.',
+    ],
+    play: 'Chơi ngay',
+  },
+  story: {
+    title: 'Cốt truyện',
+    lead: 'Một truyện cổ tích u tối trong mười một chương: câu chuyện đằng sau các nhiệm vụ, như chính thế giới này kể lại.',
+    contents: 'Các chương',
+    chapter: 'Chương {n}',
+    spoiler:
+      'Truyện đi theo cốt truyện chính của game nên kể cả những gì sẽ xảy ra. Bạn có thể đọc trước khi chơi, hoặc sau.',
+    end: 'Trang giấy chưa vẽ xong. Bạn cũng vậy.',
+    play: 'Tự mình bước vào',
+  },
+  classes: {
+    title: 'Sáu lớp nhân vật',
+    lead: 'Mỗi nhân vật thuộc một trong sáu lớp. Mỗi lớp có tài nguyên, vũ khí riêng và khoảng hai mươi lăm kỹ năng trên cây kỹ năng, trong đó bốn kỹ năng được gắn lên phím.',
+    role: 'Vai trò',
+    resource: 'Tài nguyên',
+    primary: 'Thuộc tính chính',
+    weapons: 'Vũ khí',
+    offhand: 'Tay phụ',
+    none: 'Không có',
+    starts: 'Kỹ năng ban đầu',
+    signature: 'Tuyệt Kỹ',
+    allSkills: 'Toàn bộ cây kỹ năng',
+    locked: 'Chưa mở cho người chơi: hiện Cyborg vẫn là một bí mật của cốt truyện.',
+    roles: {
+      warden: 'Đánh cận chiến và che chắn đồng đội',
+      emberwright: 'Pháp sư đánh xa bằng lửa, băng và bão',
+      strider: 'Cung thủ hoặc đánh dao, nhanh nhẹn',
+      cyborg: 'Kẻ mạnh quá mức đến từ bên ngoài bản đồ',
+      tamer: 'Chỉ huy một bầy thú được vẽ ra',
+      glossator: 'Người chép sách đánh xa, đánh dấu và xóa sổ kẻ địch',
+    },
+  },
+  guide: {
+    title: 'Cách chơi',
+    lead: 'Những điều nên biết, từ những bước đầu trên quảng trường Hearthmere đến vết nứt cuối cùng.',
+    contents: 'Trong trang này',
+    sections: [
+      {
+        id: 'controls',
+        title: 'Điều khiển',
+        paras: [
+          'Game chơi bằng bàn phím và chuột, hoặc cảm ứng trên điện thoại và máy tính bảng (xoay ngang để thấy rộng hơn).',
+        ],
+        list: [
+          '*W A S D* hoặc phím mũi tên để đi.',
+          'Giữ *chuột phải* và kéo để xoay góc nhìn; *con lăn* để phóng to, thu nhỏ.',
+          '*Bấm* vào quái để đánh, hoặc vào người để nói chuyện.',
+          '*1 2 3 4* dùng kỹ năng trên thanh; *R* và *F* uống thuốc.',
+          '*Phím cách* để né: lộn nhanh ra khỏi đòn đánh.',
+          '*E* để nói chuyện, mở rương và cửa, và sang câu tiếp theo trong đoạn phim.',
+          '*I* túi đồ, *C* nhân vật, *K* cây kỹ năng, *J* nhật ký.',
+          '*Enter* mở khung chat. *Escape* đóng bảng hoặc mở menu.',
+        ],
+      },
+      {
+        id: 'combat',
+        title: 'Chiến đấu',
+        paras: [
+          'Mỗi lớp tích một loại tài nguyên riêng rồi dùng nó cho kỹ năng: Ý Chí, Tập Trung, Hơi Sức, Gắn Kết, Mực Ướt hoặc Tính Lực. Kỹ năng Cơ Bản tạo ra tài nguyên, kỹ năng Cốt Lõi tiêu nó.',
+          'Hãy nhìn mặt đất. Nét gạch bóng trên mặt đất báo trước một đòn sắp giáng xuống: bước ra khỏi đó hoặc nhấn phím cách. Quái tinh anh đánh đau hơn và có thêm sức mạnh; trùm đánh theo nhiều giai đoạn.',
+          'Lên cấp cho điểm thuộc tính (C) và điểm kỹ năng (K). Học kỹ năng trên cây rồi gắn chúng lên phím. Về sau, bảng tinh thông giúp nhân vật mạnh thêm nữa.',
+        ],
+        list: [],
+      },
+      {
+        id: 'quests',
+        title: 'Nhiệm vụ và nhật ký',
+        paras: [
+          'Dấu “!” trên đầu ai đó nghĩa là họ có việc cho bạn; dấu “?” nghĩa là họ đang chờ bạn quay lại. Nhật ký (J) có bốn thẻ: Đang làm, Cốt truyện, Ngày & tuần và Đã xong. Theo dõi một nhiệm vụ để thấy các bước trên màn hình và các địa điểm trên bản đồ.',
+          'Cốt truyện chính chia thành từng chương, có đoạn phim dọc đường. Bảng Treo Thưởng ở mỗi thị trấn có việc hằng ngày và hằng tuần. Vài cánh cửa chỉ mở khi cốt truyện cho phép.',
+        ],
+        list: [],
+      },
+      {
+        id: 'party',
+        title: 'Tổ đội, bang hội và chat',
+        paras: [
+          'Mời tối đa bốn người bạn vào tổ đội năm người: cả đội chia kinh nghiệm và công hạ quái, và thấy nhau trên bản đồ. Bang hội có chức vị và tên bang hiện trên đầu bạn. Ở cấp 10, chương một khép lại bằng lễ phân môn phái, đưa bạn vào một trong ba môn phái của học viện: Studio Chalk, Studio Graphite hoặc Studio Sepia.',
+          'Khung chat có năm thẻ: Gần (người quanh bạn), Tổ đội, Bang, Mật và Thế giới. Gõ /w Tên nội dung để nhắn riêng.',
+        ],
+        list: [],
+      },
+      {
+        id: 'pk',
+        title: 'Chế độ PK và hồng danh',
+        paras: [
+          'Dưới cấp 20, không ai đánh được bạn và bạn cũng không đánh được người chơi khác. Sau đó bạn tự chọn chế độ PK. Chuyển sang chế độ chiến đấu mất 10 giây, còn quay về Luyện công cần 60 giây yên ổn. Thị trấn và chợ là vùng an toàn: không ai làm hại được ai ở đó.',
+        ],
+        list: [
+          '*Luyện công*: bạn không đánh ai. Người ở chế độ Đồ sát hoặc kẻ đang Cừu sát vẫn có thể tấn công bạn ngoài vùng an toàn.',
+          '*Tổ đội*: bạn đánh được bất kỳ ai ngoài tổ đội của mình và không ở chế độ Luyện công.',
+          '*Bang hội*: bất kỳ ai ngoài bang của bạn và không ở chế độ Luyện công.',
+          '*Môn phái*: người chơi của các môn phái khác, không ở chế độ Luyện công.',
+          '*Đồ sát*: bất kỳ ai ngoài tổ đội của bạn. Tên bạn chuyển sang màu cam khi ở chế độ này.',
+          '*Cừu sát*: không phải chế độ mà là một cuộc truy sát. Tốn vàng, từ cấp 30, bạn đánh dấu một người chơi có tên trong 30 phút, bất kể họ ở chế độ nào.',
+        ],
+        after: [
+          'Đánh một người chơi không thù địch với bạn sẽ khiến bạn thành kẻ *Gây hấn* (màu cam) trong một phút: khi đó ai không ở chế độ Luyện công cũng được đánh trả. Giết người trái luật sẽ bị cộng điểm PK. Có điểm, tên bạn chuyển *hồng danh*; từ năm điểm trở lên bạn thành *Tội đồ* (đỏ thẫm). Kẻ hồng danh bị trừ kinh nghiệm và có thể rơi đồ đang mặc khi bị giết, lính gác thị trấn sẽ tấn công, còn thương nhân và thư ký chợ không phục vụ. Điểm PK giảm dần theo thời gian trực tuyến, hoặc qua nhiệm vụ sám hối.',
+        ],
+      },
+      {
+        id: 'market',
+        title: 'Chợ và thư',
+        paras: [
+          'Mỗi máy chủ có một chợ, ở chỗ thư ký chợ trong thị trấn. Đăng bán một món tốn phí 2% giá bán (ít nhất 10 vàng), và khi bán được, người bán nhận giá bán trừ 8% thuế. Bạn được đăng bán tối đa 20 món; món nào sau 48 giờ không bán được sẽ được gửi trả.',
+          'Mọi thứ qua chợ đều đến bằng thư: món bạn mua, vàng bạn kiếm được, món đăng bán bị trả về. Nhận thư ở hòm thư trong bất kỳ thị trấn nào. Phần thưởng mùa giải và sự kiện cũng đến bằng thư. Thư chưa nhận được giữ trong 30 ngày.',
+        ],
+        list: [],
+      },
+      {
+        id: 'crafting',
+        title: 'Chế tạo và nâng cấp',
+        paras: [
+          'Phân giải đồ không cần dùng để lấy nguyên liệu, rồi mang đến các thợ trong thị trấn. Thợ rèn chế tạo theo công thức, nâng cấp đồ đến +10, khắc ấn sức mạnh huyền thoại và đổi lại một thuộc tính. Thợ kim hoàn đục thêm ổ khảm, khảm ngọc vào đó và ghép ba viên ngọc thành một viên bậc cao hơn.',
+          'Nâng cấp từ +5 trở lên có thể thất bại, và khi món đồ đã đạt +7, thất bại sẽ làm nó tụt một cấp, trừ khi bạn dùng bùa giữ. Trang tỉ lệ chế tạo có đủ mọi tỉ lệ và chi phí.',
+        ],
+        list: [],
+      },
+      {
+        id: 'endgame',
+        title: 'Hầm ngục, vết nứt và trùm thế giới',
+        paras: [
+          'Hầm ngục là những hầm mộ và hang động, cuối đường có trùm. Từ bậc thế giới Ác Mộng, quái tinh anh và trùm rơi chìa khóa, thêm sức mạnh cho quái trong hầm và đồ tốt hơn ở cuối.',
+          'Vết nứt là một phòng tranh mở ra cho một lượt đi, mở từ bậc thế giới Ác Mộng. Mở nó ở cột đá vết nứt trong thị trấn bằng Chìa Khóa Vết Nứt: hạ quái để làm đầy thanh tiến độ, rồi hạ kẻ canh giữ. Thắng trong 15 phút để nhận ấn khóa; vết nứt dùng ấn khóa lên tới cấp 150, có bảng xếp hạng cho người nhanh nhất.',
+          'Trùm thế giới xuất hiện theo lịch: ai góp sức hạ trùm cũng nhận đồ, mỗi ngày một lần cho mỗi trùm. Trùm hang ổ được triệu hồi bằng nguyên liệu hiếm, cho bạn và tổ đội.',
+        ],
+        list: [],
+      },
+      {
+        id: 'tiers',
+        title: 'Bậc thế giới',
+        paras: [
+          'Đổi bậc thế giới ở tượng bậc trong thị trấn. Bậc càng cao quái càng mạnh và phần thưởng càng hậu: *Phiêu Lưu*, rồi *Lão Luyện* sau một nhiệm vụ cốt truyện, *Ác Mộng* ở cấp 70 với đồ Thánh, và *Khổ Hình* ở cấp 99 với đồ Tổ truyền.',
+        ],
+        list: [],
+      },
+      {
+        id: 'events',
+        title: 'Việc hằng ngày và sự kiện',
+        paras: [
+          'Bảng Treo Thưởng và dân làng có việc hằng ngày và hằng tuần. Sự kiện thế giới diễn ra theo giờ ngoài thế giới mở, như Mực Tràn ở Larkmeadow vài giờ một lần, Nghiên Mực trỗi dậy cũng ở đó, hay Buổi Treo Tranh ở Đầm Liễu vào Chủ nhật. Một tấm biển báo trước khi trùm thế giới xuất hiện.',
+        ],
+        list: [],
+      },
+      {
+        id: 'seasons',
+        title: 'Mùa giải',
+        paras: [
+          'Mỗi mùa giải kéo dài khoảng ba tháng. Nhân vật mùa giải bắt đầu từ cấp 1 trên một máy chủ mới cùng mọi người; hành trình mùa giải thưởng vàng và danh hiệu cho từng mục tiêu, còn bảng xếp hạng vinh danh người nhanh nhất. Khi mùa giải kết thúc, nhân vật mùa giải và đồ đạc của họ chuyển sang máy chủ vĩnh viễn, và một trang giấy mới bắt đầu.',
+        ],
+        list: [],
+      },
+    ],
+    play: 'Thử ngay',
+  },
+  rates: {
+    title: 'Tỉ lệ chế tạo và nâng cấp',
+    lead: 'Mọi con số trên trang này được đọc từ chính dữ liệu của game khi dựng trang, và một bài kiểm tra sẽ báo lỗi nếu chúng lệch nhau.',
+    ilvlNote:
+      'Giá vàng tùy theo cấp vật phẩm: mỗi cột là một khoảng cấp vật phẩm, tính từ cấp thấp nhất của khoảng đó.',
+    ilvl: 'Cấp vật phẩm {n}+',
+    gold: 'Vàng',
+    materials: 'Nguyên liệu',
+    none: '—',
+    upgradeTitle: 'Nâng cấp (thợ rèn)',
+    upgradeLead:
+      'Mỗi cấp nâng thêm {pct}% chỉ số cho món đồ, tối đa +{max}. Khi món đồ đã đạt +{drop}, nâng cấp thất bại sẽ làm nó tụt một cấp; dùng {ward} thì món đồ giữ nguyên cấp.',
+    level: 'Nâng cấp',
+    chance: 'Thành công',
+    onFail: 'Khi thất bại',
+    stays: 'Giữ nguyên',
+    dropsOne: 'Tụt một cấp',
+    socketsTitle: 'Ổ khảm và ngọc (thợ kim hoàn)',
+    socketsLead:
+      'Mỗi món đồ có tối đa {max} ổ khảm. Đục thêm một ổ tốn một {material} và vàng; tháo ngọc ra tốn vàng theo bậc của viên ngọc. {n} viên ngọc cùng bậc ghép thành một viên bậc kế tiếp.',
+    slot: 'Vị trí',
+    sockets: 'Ổ khảm',
+    addSocket: 'Đục thêm ổ',
+    unsocket: 'Tháo ngọc',
+    grade: 'Bậc',
+    combine: 'Ghép lên bậc kế',
+    gemsTitle: 'Ngọc',
+    gem: 'Ngọc',
+    inWeapon: 'Trên vũ khí',
+    inArmor: 'Trên giáp',
+    inJewelry: 'Trên trang sức',
+    imprintTitle: 'Khắc ấn và đổi thuộc tính (thợ rèn)',
+    imprintLead:
+      'Khắc ấn chép một sức mạnh huyền thoại lên món đồ. Đổi thuộc tính rút lại một thuộc tính; từ lần đổi thứ hai trên cùng món đồ, giá sẽ cao hơn.',
+    rarity: 'Độ hiếm',
+    imprint: 'Khắc ấn',
+    reroll: 'Lần đổi đầu',
+    rerollAgain: 'Các lần sau',
+    dropsTitle: 'Rơi đồ',
+    dropsLead:
+      'Một lần hạ quái rơi bao nhiêu món, và mỗi món hiếm đến đâu, theo hạng quái và bậc thế giới. Món dưới cấp vật phẩm {ilvl} không bao giờ là đồ Độc nhất và ít khi là đồ Huyền thoại. Món đầu tiên trùm rơi luôn là đồ Huyền thoại, hoặc Độc nhất với tỉ lệ {unique}%.',
+    rank: 'Quái',
+    sure: 'Chắc chắn rơi',
+    extra: 'Cơ hội rơi thêm một món',
+    tier: 'Bậc thế giới',
+    smartLoot: 'Rơi đồ thông minh: {pct}% trang bị rơi ra được làm cho chính lớp nhân vật của bạn.',
+    recipesTitle: 'Công thức (thợ rèn)',
+    recipesLead: 'Những gì thợ rèn chế tạo được, cấp vật phẩm làm ra và chi phí.',
+    recipe: 'Công thức',
+    makes: 'Làm ra',
+    itemLevel: 'Cấp vật phẩm',
+    slots: {
+      weapon: 'Vũ khí một tay',
+      weapon_2h: 'Vũ khí hai tay',
+      offhand: 'Tay phụ',
+      helm: 'Mũ',
+      chest: 'Áo',
+      gloves: 'Găng tay',
+      legs: 'Quần',
+      boots: 'Giày',
+      amulet: 'Dây Chuyền',
+      ring: 'Nhẫn',
+    },
+    ranks: {
+      normal: 'Thường',
+      elite: 'Tinh anh',
+      boss: 'Trùm',
+      chest: 'Rương',
+    },
+  },
+  alt: {
+    hero: 'Một nhân vật trong thế giới vẽ bút chì của The Unfinished Hand',
+    class: '{name}, vẽ trong game',
+    hud: 'Màn hình game với thanh kỹ năng, thanh máu và bản đồ nhỏ',
+    panel: 'Bảng {name} trong game',
+    chapter: 'Tranh minh họa chương {n}: {title}',
+  },
+  shots: {
+    'panel-journal': 'nhật ký',
+    'panel-skills': 'cây kỹ năng',
+    'panel-bag': 'túi đồ và trang bị',
+    'panel-character': 'nhân vật',
+    'panel-pk': 'chế độ PK',
+    'panel-map': 'bản đồ',
+    'panel-tier': 'bậc thế giới',
+    'panel-market': 'chợ',
+    'panel-rift': 'vết nứt',
+  },
+};

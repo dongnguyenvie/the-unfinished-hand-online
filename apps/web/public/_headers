@@ -11,3 +11,7 @@
 # instantiateStreaming needs this exact type.
 /assets/*.wasm
   Content-Type: application/wasm
+
+# The site's pictures (public/site, `pnpm e2e site-shots`) keep their names when they are taken again: a day.
+/site/*
+  Cache-Control: public, max-age=86400
