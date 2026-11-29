@@ -23,6 +23,8 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.tracked.<character>`  | `features/mmo/quests.ts`        | the tracked quest                                    | never                    |
 | `mmo.muted.<character>`    | `features/mmo/social.ts`        | muted players                                        | never                    |
 | `mmo.mended.<character>`   | `features/mmo/story-props.ts`   | which story line the hero mended                     | never                    |
+| `mmo.hint.player-menu`     | `features/mmo/social.ts`        | the player-menu hint was shown                       | never                    |
+| `mmo.install_hint`         | `features/mmo/install-hint.tsx` | the install card was closed or the game installed    | never                    |
 
 `mmo.cyborg_unlocked` is read by `mmo-boot.tsx` and never written by the app.
 

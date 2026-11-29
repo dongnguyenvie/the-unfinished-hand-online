@@ -1747,10 +1747,10 @@ body.touch #hotbar .slot.next svg {
   height: 64%;
 }
 
-/* The tracker: one title when folded, the fold button first. */
+/* The tracker: one title when folded (as it starts), the fold button first. Never squeezed under one line. */
 body.touch #tracker {
   display: block;
-  max-height: calc(var(--vh) - 146px - 36 * var(--u) - var(--sb));
+  max-height: max(40px, calc(var(--vh) - 146px - 36 * var(--u) - var(--sb)));
   overflow: hidden;
   white-space: normal;
 }
@@ -1796,36 +1796,83 @@ body.touch .hud-left:has(#party) #pets {
   display: none;
 }
 
-/* The social and ladder buttons: two short rows under the minimap, clear of the skills. */
-body.touch #social-bar,
+/* The social, house, PK and ladder buttons and the mail count are rows of the menu sheet (TouchMenuRows), so the
+   right side keeps only the minimap over the skills. The PK timer stays, small, under the minimap. */
+body.touch #social-bar > .btn,
+body.touch #social-bar .mmo-actions,
 body.touch #economy-bar {
-  position: absolute;
-  right: calc(10px + var(--sr));
-  display: flex;
-  gap: 4px;
-  align-items: center;
+  display: none;
 }
 body.touch #social-bar {
-  top: 142px;
-  flex-direction: row-reverse;
-}
-body.touch #economy-bar {
-  top: 180px;
-}
-body.touch #social-bar .mmo-actions {
-  display: flex;
-  gap: 4px;
-}
-body.touch #social-bar .btn,
-body.touch #economy-bar .btn {
-  min-height: 34px;
-  padding: 4px 9px 6px;
-  font-size: 14px;
+  position: absolute;
+  right: calc(10px + var(--sr));
+  top: calc(116px + var(--st));
 }
 body.touch #pk-timer {
-  position: absolute;
-  right: 0;
-  top: 76px;
+  margin: 0;
+  padding: 1px 8px 3px;
+  font-size: 13px;
+}
+
+/* The menu sheet: its buttons three to a row, so it fits a phone held sideways under Safari's bars. */
+body.touch .overlay.menu {
+  width: min(600px, calc(100vw - 16px - var(--sl) - var(--sr)));
+  max-height: calc(var(--vh) - 12px - var(--st) - var(--sb));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 14px 14px;
+}
+body.touch .overlay.menu h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 24px;
+}
+body.touch .overlay.menu .btn {
+  position: relative;
+  min-height: 44px;
+  padding: 4px 8px 6px;
+}
+.mmo-touch-menu {
+  display: contents;
+}
+.mmo-touch-menu .mmo-touch-mail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  text-align: center;
+}
+
+/* The zone's name folds into the foot of the minimap (no clock), so the minimap column is no taller than the ring. */
+@media (orientation: landscape) {
+  body.touch #compass {
+    display: block;
+    top: calc(8px + var(--st));
+  }
+  body.touch #place {
+    position: absolute;
+    left: 50%;
+    bottom: -7px;
+    transform: translateX(-50%);
+    max-width: 112px;
+    padding: 0 8px 2px;
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  body.touch #place #clock {
+    display: none;
+  }
+  body.touch #place #zone {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* The guide plate between the menu row and the right buttons, the prompt low in the middle over the chat line. */
@@ -1878,10 +1925,52 @@ body.touch #pk-timer {
     font-size: 13px;
   }
 }
-/* The smallest phones: the guide runs down past the social buttons, which step aside until it is put away. */
-@media (orientation: landscape) and (max-width: 739px) {
-  body.touch.guiding #social-bar {
-    visibility: hidden;
+@media (orientation: landscape) {
+  body.touch #tracker {
+    width: 226px;
+  }
+}
+/* Safari with its bars (an iPhone held sideways keeps about 286 to 300 px): the left column moves up a little, so the
+   folded tracker ends above the stick's resting place. */
+@media (orientation: landscape) and (max-height: 330px) {
+  body.touch #status {
+    top: calc(6px + var(--st));
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  body.touch #menu {
+    top: calc(94px + var(--st));
+  }
+  body.touch #menu button {
+    width: 38px;
+    height: 38px;
+  }
+  body.touch #tracker,
+  body.touch #party,
+  body.touch #pets {
+    top: calc(138px + var(--st));
+  }
+  body.touch #stick .base {
+    bottom: calc(var(--sb) + 4 * var(--u));
+  }
+}
+/* The first-steps cue is two lines of small print at most. */
+@media (orientation: landscape) and (max-height: 360px) {
+  body.touch #guide .label {
+    min-height: 22px;
+    font-size: 14px;
+  }
+  body.touch #guide p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 12px;
+  }
+  body.touch #guide .btn {
+    min-height: 24px;
+    padding: 1px 8px;
+    font-size: 12px;
   }
 }
 
@@ -2054,5 +2143,67 @@ body.touch .mmo-panel .body {
   #rotate-hint .rotate-phone svg {
     animation: none;
     transform: rotate(-90deg);
+  }
+}
+
+/* The install hint (install-hint.tsx, client.md §9.5): a card in the title screen's left margin. While it shows,
+   the title's cards centre in the room right of it, so it covers none of them. */
+#install-hint {
+  position: fixed;
+  z-index: 5;
+  left: calc(10px + var(--sl));
+  bottom: calc(10px + var(--sb));
+  width: 168px;
+  box-sizing: border-box;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 10px 12px 12px;
+  text-align: center;
+  pointer-events: auto;
+}
+#install-hint p {
+  margin: 0 14px 0 0;
+  font: 400 17px/1.2 var(--hand);
+}
+#install-hint small {
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--dim);
+}
+#install-hint .btn {
+  min-height: 44px;
+}
+.mmo-install-steps svg {
+  display: block;
+  width: 108px;
+  height: 36px;
+  color: #2f6fd0;
+}
+.mmo-install-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+body.touch.installable #title {
+  box-sizing: border-box;
+  padding-left: calc(188px + var(--sl));
+}
+body.touch.installable #title .title-card {
+  max-width: calc(100vw - 210px - var(--sl) - var(--sr));
+}
+@media (orientation: portrait) {
+  body.touch.installable #title {
+    padding-left: 0;
+  }
+  #install-hint {
+    display: none;
   }
 }

@@ -52,7 +52,7 @@ import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
 import { SocialApi } from './social-api';
-import { SocialCentre, SocialLeft, SocialOverlays, SocialRight } from './social-ui';
+import { SocialCentre, SocialLeft, SocialOverlays, SocialRight, TouchMenuRows } from './social-ui';
 import { Online, ONLINE_LIST } from './online';
 import { OnlineButton, OnlinePanel } from './online-ui';
 import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
@@ -64,6 +64,7 @@ import { frameCap, windowFocus } from './frame-rate';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { startTouchMode, touchMode } from './touch-mode';
 import { RotateHint, TouchButtons, TouchStick } from './touch-ui';
+import { InstallHint, startInstallHint } from './install-hint';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
@@ -97,6 +98,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   // Touch mode first: a phone's Auto graphics start a tier lower (`compact`, client.md §9.5).
   startTouchMode(q);
+  startInstallHint();
   const view = new PencilView(canvas, {
     graphics: forceLow ? 'low' : initialSettings.graphics,
     compact: touchMode.peek(),
@@ -242,6 +244,11 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const alerts: string[] = [];
     if (eco.points.value > 0) alerts.push('character');
     if (eco.tree.value.length > 0 && left > 0) alerts.push('skills');
+    // Touch mode keeps the social buttons in the menu sheet (client.md §9.5): the menu button says when they wait.
+    const so = social.value;
+    const o = so?.overview.value;
+    const gone = so?.dismissed.value ?? [];
+    if (touchMode.value && o && (o.mail > 0 || o.invites.some((i) => !gone.includes(i.id)))) alerts.push('menu');
     hud.menuAlert.value = alerts.join(' ');
   });
   /** The tamer's companion frames (a class without companions shows none). */
@@ -640,6 +647,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {eco && <EconomyOverlays e={eco} content={content} />}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {touchMode.value && <RotateHint />}
+        {hud.screen.value === 'title' && <InstallHint />}
         {hud.screen.value === 'title' && (
           <MmoTitle
             step={step.value}
@@ -766,6 +774,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               <button type="button" class="btn primary" onClick={() => (menuOpen.value = false)}>
                 {t('mmo.menu.resume')}
               </button>
+              {touchMode.value && social.value && (
+                <TouchMenuRows
+                  s={social.value}
+                  ladders={economy.value ? () => economy.value?.toggle('ladder') : undefined}
+                  close={() => (menuOpen.value = false)}
+                />
+              )}
               <button
                 type="button"
                 class="btn"
@@ -782,8 +797,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               <button type="button" class="btn danger" onClick={() => void doSignOut()}>
                 {t('mmo.menu.signOut')}
               </button>
-              <h3>{t('keys.title')}</h3>
-              <KeyList />
+              {!touchMode.value && (
+                <>
+                  <h3>{t('keys.title')}</h3>
+                  <KeyList />
+                </>
+              )}
             </div>
           </div>
         )}

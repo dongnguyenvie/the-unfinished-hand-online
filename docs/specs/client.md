@@ -1401,14 +1401,33 @@ The desktop layout and input do not change.
 - **Camera.** A one-finger drag that starts on open ground turns the view; two fingers turn it (each adds half its
   move) and a pinch zooms. Finger state is preallocated; the handlers allocate nothing.
 - **HUD.** Sized by the landscape unit `--u` of the vendored sheet, inside the safe areas (`--sl/--sr/--st/--sb`).
-  A compact player frame, the minimap and a quest tracker that folds to its title; the chat is one line and a button
-  until opened as a sheet on the left; the social and economy buttons are a row under the minimap; the interact
-  prompt is one big button; the guide plate sits between the menu row and the minimap in small print (the smallest
-  phones hide the social row while it shows). Every panel opens as a full-screen sheet with a 44 px close button.
-  Nothing overlaps the controls (`pnpm e2e mobile` measures it at 844 × 390, 932 × 430 and 1180 × 820).
+  A compact player frame with the menu row under it, the minimap with the zone's name folded into its foot (no clock),
+  and a quest tracker that starts folded to its title; the chat is one line and a button until opened as a sheet on
+  the left; the interact prompt is one big button; the guide plate sits between the menu row and the minimap in small
+  print (two lines at most below 360 px tall). Social, House, PK mode, Ladders and the mail count are rows of the menu
+  sheet (`TouchMenuRows`), whose button shows the alert dot for mail and invites, so only the minimap (and the PK timer
+  under it) sits over the skills. Every panel opens as a full-screen sheet with a 44 px close button. Below 330 px tall
+  (Safari's bars on an iPhone held sideways) the left column moves up and its buttons shrink to 38 px. Nothing
+  overlaps the controls or another plate, and nothing leaves the screen (`pnpm e2e mobile` measures it at 874 × 286,
+  844 × 300, 667 × 375, 844 × 390, 932 × 430 and 1180 × 820).
 - **Portrait.** A full-screen "turn your phone sideways" hint covers the page while a touch page is held upright.
+- **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
+  the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
+  `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on
+  Attack zoomed the page). The camera's pinch runs on pointer events and is not affected. The site pages keep a
+  plain viewport and stay zoomable.
 - **Hints.** Each first-steps cue has a touch line and, where it points at the HUD, a touch target
   (`quest-hints.ts`): no key or mouse button is named on a phone.
+- **Installing.** `public/manifest.webmanifest` makes `/play/` an app: start and scope `/play/`, `fullscreen` with a
+  `standalone` fallback, landscape, the paper colours, icons 192, 512 and maskable 512 (`apps/web/tools/make-icons.mjs`
+  draws them, and the 180 px `apple-touch-icon.png`, from `tools/icon/glyph.svg`). `/play/` and the site pages link
+  it; `/play/` has the Apple home-screen tags. There is no service worker: Chrome installs without one, and nothing
+  may cache the API or the socket. The installed app keeps the COOP/COEP headers, so it is cross-origin isolated with
+  `SharedArrayBuffer` (checked in Chrome and in the iOS Simulator's home-screen app). On the title screen of a touch
+  page in a browser tab, `install-hint.tsx` shows a small card left of the sign-in card: on iOS (where
+  `navigator.standalone` exists) the Share → Add to Home Screen steps, on Chrome a button that calls the saved
+  `beforeinstallprompt`. Never on a desktop or in the installed app (`display-mode` standalone or fullscreen,
+  `navigator.standalone`), and never again once closed or installed (localStorage `mmo.install_hint`).
 - **Graphics.** A page that starts in touch mode builds its view `compact`: Graphics "Auto" starts at the lite render
   scale and climbs no higher than the desktop start. An explicit Graphics setting is kept as is.
 

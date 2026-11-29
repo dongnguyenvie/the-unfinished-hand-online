@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><path d="M0 0 V6" stroke="#623c1e" stroke-width="0.5" opacity="0.08"/></pattern></defs><rect x="3" y="3" width="94" height="94" rx="20" fill="#f1ebdc"/><rect x="3" y="3" width="94" height="94" rx="20" fill="url(#h)"/><rect x="3" y="3" width="94" height="94" rx="20" fill="none" stroke="#623c1e" stroke-width="2.2"/><g transform="translate(10 10) scale(0.8)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M71 26 C61 17 43 15 31 24 C17 34 15 55 25 68 C35 81 56 85 70 76 C79 70 84 60 83 50" stroke="#623c1e" stroke-width="5"/>
+  <path d="M68 23 C57 16 40 17 29 27 C18 38 18 57 28 69 C39 80 58 82 71 72" stroke="#623c1e" stroke-width="2" opacity="0.55"/>
+  <path d="M73 30 C62 20 45 19 34 26 C22 35 20 54 29 66" stroke="#623c1e" stroke-width="1.6" opacity="0.4"/>
+  <clipPath id="wash"><path d="M50 30 C38 30 30 40 31 51 C32 63 42 70 53 68 C62 66 68 59 68 50"/></clipPath>
+  <g clip-path="url(#wash)" stroke="#d64634" stroke-width="2.2" opacity="0.8">
+    <path d="M20 60 L60 20 M26 66 L66 26 M32 72 L72 32 M38 78 L78 38 M44 84 L84 44 M14 54 L54 14"/>
+  </g>
+  <g transform="rotate(-42 76 40)">
+    <rect x="70" y="4" width="12" height="34" rx="1.5" fill="#f4be3e" stroke="#623c1e" stroke-width="2.6"/>
+    <path d="M74 6 V36" stroke="#a8780f" stroke-width="1.4"/>
+    <rect x="70" y="0" width="12" height="7" rx="2" fill="#d8584a" stroke="#623c1e" stroke-width="2.6"/>
+    <path d="M70 38 L76 50 L82 38 Z" fill="#f1ebdc" stroke="#623c1e" stroke-width="2.6"/>
+    <path d="M74.2 46.4 L76 50 L77.8 46.4 Z" fill="#623c1e" stroke="#623c1e" stroke-width="1.2"/>
+  </g>
+</g>
+</g></svg>

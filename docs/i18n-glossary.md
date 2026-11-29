@@ -173,6 +173,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Stick (touch) / Next target  | cần điều khiển / Mục tiêu kế                     |
 | Pinch (to zoom) / two-finger drag | chụm hai ngón / kéo bằng hai ngón           |
 | Turn your phone sideways     | Xoay ngang điện thoại                            |
+| Install (the game) / Add to Home Screen / Share | Cài vào máy / Thêm vào Màn hình chính (iOS: Thêm vào MH chính) / Chia sẻ |
 
 ## Account
 

@@ -398,6 +398,57 @@ export function SocialRight({ s }: { s: Social }) {
   );
 }
 
+/** Touch mode (client.md §9.5): the right column's text buttons as rows of the menu sheet, so a phone's HUD keeps the
+ *  space by the skills free. Each row closes the menu and opens its sheet. */
+export function TouchMenuRows({ s, ladders, close }: { s: Social; ladders?: () => void; close(): void }) {
+  const o = s.overview.value;
+  const dismissed = s.dismissed.value;
+  const invites = o?.invites.filter((i) => !dismissed.includes(i.id)).length ?? 0;
+  const mail = o?.mail ?? 0;
+  const mode = s.pk.mode.value;
+  const open = (panel: 'social' | 'pk'): void => {
+    close();
+    s.panel.value = panel;
+  };
+  return (
+    <div class="mmo-touch-menu" data-testid="touch-menu-rows">
+      <Btn class="btn" id="touch-social-button" onClick={() => open('social')}>
+        {t('social.title')}
+        {invites > 0 && <b class="mmo-badge">{invites}</b>}
+      </Btn>
+      <Btn
+        class="btn"
+        id="touch-house-button"
+        onClick={() => {
+          close();
+          void s.openHouse();
+        }}
+      >
+        {t('social.house.title')}
+      </Btn>
+      <Btn class={`btn ${mode === 0 ? '' : 'danger'}`} id="touch-pk-button" onClick={() => open('pk')}>
+        {t('social.pk.button', { mode: modeName(mode) })}
+      </Btn>
+      {ladders && (
+        <Btn
+          class="btn"
+          id="touch-ladder-button"
+          onClick={() => {
+            close();
+            ladders();
+          }}
+        >
+          {t('endgame.ladder.title')}
+        </Btn>
+      )}
+      <p class="mmo-touch-mail">
+        ✉ {t('social.mail.title', { count: mail })}
+        {mail > 0 && <b class="mmo-badge">{mail}</b>}
+      </p>
+    </div>
+  );
+}
+
 // ---- Panels and dialogs ---------------------------------------------------------------------------
 
 export function Panel({ s, title, children }: { s: Social; title: string; children: JSX.Element | JSX.Element[] }) {

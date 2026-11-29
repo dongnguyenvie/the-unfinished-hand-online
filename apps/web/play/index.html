@@ -6,8 +6,15 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <!-- No favicon file: an empty one keeps the console free of a 404. -->
-    <link rel="icon" href="data:," />
+    <!-- Installable as an app (client.md §9.5): the manifest, the icons and the iOS home-screen tags. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="theme-color" content="#e8e2d4" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Unfinished Hand" />
     <title>The Unfinished Hand</title>
     <style>
       html,
@@ -17,6 +24,11 @@
         overflow: hidden;
         background: #1b2330;
         overscroll-behavior: none;
+        /* No double-tap zoom (iOS ignores maximum-scale): with app/no-page-zoom.ts, the page never zooms. */
+        touch-action: manipulation;
+      }
+      :where(#hud) :is(button, a, [role='button']) {
+        touch-action: manipulation;
       }
       /* No selection, long-press callout or tap flash on the game; the lobby's field stays usable. */
       body {

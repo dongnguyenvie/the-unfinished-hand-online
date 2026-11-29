@@ -15,3 +15,11 @@
 # The site's pictures (public/site, `pnpm e2e site-shots`) keep their names when they are taken again: a day.
 /site/*
   Cache-Control: public, max-age=86400
+
+# The web app manifest (client.md §9.5) and its icons: no hash in the names, so an hour.
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: public, max-age=3600
+
+/icons/*
+  Cache-Control: public, max-age=86400
