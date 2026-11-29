@@ -164,7 +164,7 @@ export const vi: SiteText = {
     ],
     makerTitle: 'Về tác giả',
     maker: [
-      'Xin chào, mình là Dong Nguyen, một lập trình viên tại Việt Nam đang tự tay phát triển The Unfinished Hand (cái tên nói lên luôn tiến độ rồi đó). Đồng hành cùng mình là biệt đội trợ lý AI gồm Claude, Gemini, Codex và vài phụ tá khác. Từ server MMO bằng Rust, chia zone, netcode, hệ thống class, cốt truyện đến trang web này đều do cả nhóm cùng xoay xở.',
+      'Xin chào, mình là Dong Nguyen, một lập trình viên. Đồng hành cùng mình là biệt đội trợ lý AI gồm Claude, Gemini, Codex và vài phụ tá khác. Từ server MMO bằng Rust, chia zone, netcode, hệ thống class, cốt truyện đến trang web này đều do cả nhóm cùng xoay xở.',
       'Muốn ngó qua mấy dự án linh tinh khác của mình, bạn có thể ghé GitHub tại {github}. Nếu có góp ý, nhặt được bug (kiểu gì chả có) hoặc chỉ muốn ghé chào một câu thì cứ tự nhiên nha.',
       'Email của mình: {email}',
     ],
