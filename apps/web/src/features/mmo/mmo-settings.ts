@@ -23,6 +23,8 @@ export interface MmoSettings {
   fullscreen: boolean;
   /** The full dark night outdoors (issue 106). Off by default: the drawn night stops at `READABLE_NIGHT`. */
   darkNights: boolean;
+  /** A health bar over every hero, ours included, also at full HP (issue 110). On by default. */
+  healthBars: boolean;
 }
 
 const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
@@ -34,6 +36,7 @@ const DEFAULT_SETTINGS: MmoSettings = {
   frameRate: 60,
   fullscreen: false,
   darkNights: false,
+  healthBars: true,
 };
 
 function parseSettings(raw: string | null): MmoSettings | null {
@@ -47,6 +50,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       frameRate?: unknown;
       fullscreen?: unknown;
       darkNights?: unknown;
+      healthBars?: unknown;
     };
     const audio = parseAudio(parsed.audio, parsed.audioVolume);
     const graphics = readGraphics(parsed.graphics, parsed.quality);
@@ -59,6 +63,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       frameRate,
       fullscreen: parsed.fullscreen === true,
       darkNights: parsed.darkNights === true,
+      healthBars: parsed.healthBars !== false,
     };
   } catch {
     return null;

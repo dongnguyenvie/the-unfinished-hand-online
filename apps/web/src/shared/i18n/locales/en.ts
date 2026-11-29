@@ -226,6 +226,11 @@ export const en = {
     'Off: nights outdoors stay light enough to see roads and monsters. Night rules apply either way. Caves stay dark.',
   'mmo.settings.darkNightsOn': 'On',
   'mmo.settings.darkNightsOff': 'Off',
+  'mmo.settings.healthBars': 'Health bars over heroes',
+  'mmo.settings.healthBarsHint':
+    'On: every hero, you too, shows a small health bar overhead, also at full health. Off: only hurt heroes show one.',
+  'mmo.settings.healthBarsOn': 'On',
+  'mmo.settings.healthBarsOff': 'Off',
   'mmo.menu.resume': 'Resume',
   'mmo.menu.switchHero': 'Switch hero',
   'mmo.menu.signOut': 'Sign out',
