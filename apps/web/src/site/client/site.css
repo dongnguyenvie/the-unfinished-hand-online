@@ -450,8 +450,20 @@ figure {
 }
 
 /* About. */
+.repo-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  margin: 40px 0 18px;
+}
+@media (min-width: 900px) {
+  .repo-row {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+  }
+}
 .credit-box {
-  margin-top: 12px;
+  margin: 0;
   border-width: 2.2px;
   border-color: var(--vermilion);
 }
@@ -459,9 +471,12 @@ figure {
   margin-top: 0;
 }
 .open-source {
-  margin-bottom: 18px;
+  margin: 0;
 }
 .open-source h2 {
+  margin-top: 0;
+}
+.maker h2 {
   margin-top: 0;
 }
 .license {

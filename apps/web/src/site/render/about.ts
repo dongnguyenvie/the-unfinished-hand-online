@@ -1,4 +1,4 @@
-// The about page: the Brushwild credit first, then what this project built on top, then the hobby note and who made it.
+// The about page: what this project built, the hobby note, then our repo beside the Brushwild credit it is built on, and who made it.
 import { playUrl } from '../pages.ts';
 import { esc, fill, prose } from './html.ts';
 import { type Ctx, pic } from './layout.ts';
@@ -33,11 +33,6 @@ export function about(c: Ctx): string {
     <h1>${esc(a.title)}</h1>
     <p class="lead">${prose(a.lead)}</p>
   </header>
-  <section class="plate credit-box" aria-labelledby="credit-title">
-    <h2 id="credit-title">${esc(a.creditTitle)}</h2>
-    ${credit.join('\n    ')}
-    <p class="license">MIT License · Copyright (c) 2026 kevintngo · <a href="/third-party-notices.txt">${esc(c.s.footer.notices)}</a></p>
-  </section>
 </div>
 <div class="wrap">
   <section aria-labelledby="built-title">
@@ -50,11 +45,22 @@ export function about(c: Ctx): string {
     <h2 id="hobby-title">${esc(a.hobbyTitle)}</h2>
     ${a.hobby.map((p) => `<p>${prose(p)}</p>`).join('\n    ')}
   </section>
-  <section class="plate open-source" aria-labelledby="open-title">
-    <h2 id="open-title">${esc(a.openTitle)}</h2>
-    ${a.open.map((p) => `<p>${fill(prose(p), { repo: REPO_LINK })}</p>`).join('\n    ')}
-    <p class="license">MIT License · Copyright (c) 2026 Dong Nguyen · <a href="${REPO_URL}/blob/main/LICENSE" rel="noopener" target="_blank">LICENSE</a></p>
-  </section>
+</div>
+<div class="wrap">
+  <div class="repo-row">
+    <section class="plate open-source" aria-labelledby="open-title">
+      <h2 id="open-title">${esc(a.openTitle)}</h2>
+      ${a.open.map((p) => `<p>${fill(prose(p), { repo: REPO_LINK })}</p>`).join('\n    ')}
+      <p class="license">MIT License · Copyright (c) 2026 Dong Nguyen · <a href="${REPO_URL}/blob/main/LICENSE" rel="noopener" target="_blank">LICENSE</a></p>
+    </section>
+    <section class="plate credit-box" aria-labelledby="credit-title">
+      <h2 id="credit-title">${esc(a.creditTitle)}</h2>
+      ${credit.join('\n    ')}
+      <p class="license">MIT License · Copyright (c) 2026 kevintngo · <a href="/third-party-notices.txt">${esc(c.s.footer.notices)}</a></p>
+    </section>
+  </div>
+</div>
+<div class="wrap narrow">
   <section class="plate maker" aria-labelledby="maker-title">
     <h2 id="maker-title">${esc(a.makerTitle)}</h2>
     ${a.maker.map((p) => `<p>${fill(prose(p), { github: MAKER_LINK, email: MAKER_EMAIL })}</p>`).join('\n    ')}
