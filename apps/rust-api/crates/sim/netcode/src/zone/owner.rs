@@ -5,10 +5,13 @@
 //! happens, not every tick. The quest log (P15) sends only the slots that changed. `PVP` (P30)
 //! is the avatar's PK state (§15), with its timers as end ticks too. `ENDGAME` (P25) is the world
 //! tier, the keystone and the rift of the instance (§14). `PETS` is the tamer's companions
-//! (`docs/content/variety.md`). Inventory comes with its phase.
+//! (`docs/content/variety.md`). `PURSUIT` is the walk toward the target (move to attack): the
+//! target's wire id and the distance the walk stops at, which the own-avatar prediction replays
+//! (§9.3). Inventory comes with its phase.
 
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::endgame;
+use rb_sim_world::zone::systems::movement;
 use rb_sim_world::zone::systems::pets::PET_SLOTS;
 use rb_sim_world::zone::systems::pvp::{DuelPhase, PEACE_IDLE_S, PkMode};
 use rb_sim_world::zone::systems::quests::QUEST_SLOTS;
@@ -16,7 +19,7 @@ use rb_sim_world::zone::systems::rift::{self, RiftPhase};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
-use crate::zone::entity::pet_wire;
+use crate::zone::entity::{monster_wire, pet_wire};
 use crate::zone::{OWNER_STATE_MAX, avatar_wire};
 
 pub mod owner_sections {
@@ -31,7 +34,10 @@ pub mod owner_sections {
     pub const ENDGAME: u8 = 1 << 5;
     /// Tamer companions: the order, the slots and each roster entry.
     pub const PETS: u8 = 1 << 6;
-    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP | ENDGAME | PETS;
+    /// The pursuit walk: its target and stop distance.
+    pub const PURSUIT: u8 = 1 << 7;
+    /// Every bit: a ninth section needs a wider mask.
+    pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP | ENDGAME | PETS | PURSUIT;
 }
 
 pub const BAR_SLOTS: usize = 6;
@@ -61,6 +67,46 @@ pub const NO_RIFT: u8 = 0xFF;
 const PETS_BYTES: usize = 2 + PET_SLOTS * 10;
 /// `OwnerPet.id` of a companion not in the world, `OwnerPet.pet` of an empty entry.
 pub const NO_PET: u16 = 0xFFFF;
+/// `target u16 · stop f32`.
+const PURSUIT_BYTES: usize = 6;
+/// `OwnerPursuit.target` when the avatar does not walk to a target.
+pub const NO_PURSUIT: u16 = 0xFFFF;
+
+/// The pursuit walk (move to attack): the server walks the avatar toward `target` until it is
+/// within `stop`, with [`movement::pursuit_input`]. The prediction runs the same walk.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OwnerPursuit {
+    /// The target monster's wire id, or [`NO_PURSUIT`].
+    pub target: u16,
+    /// The distance the walk stops at (exact, it decides the tick the walk ends on).
+    pub stop: f32,
+}
+
+impl Default for OwnerPursuit {
+    fn default() -> Self {
+        Self {
+            target: NO_PURSUIT,
+            stop: 0.0,
+        }
+    }
+}
+
+impl OwnerPursuit {
+    fn fill(w: &ZoneWorld, slot: u16) -> Self {
+        match movement::pursuit(w, usize::from(slot)) {
+            Some((m, stop)) => Self {
+                target: monster_wire(m),
+                stop,
+            },
+            None => Self::default(),
+        }
+    }
+
+    /// The target's wire id and the stop distance, while the avatar pursues.
+    pub fn active(&self) -> Option<(u16, f32)> {
+        (self.target != NO_PURSUIT).then_some((self.target, self.stop))
+    }
+}
 
 /// The tick a cooldown with `left` ticks to go ends on; 0 when it is ready. A ready skill sent as
 /// "ready on this tick" would change every tick and resend the bar and the vitals every tick
@@ -373,6 +419,7 @@ pub struct OwnerState {
     pub pvp: OwnerPvp,
     pub endgame: OwnerEndgame,
     pub pets: OwnerPets,
+    pub pursuit: OwnerPursuit,
 }
 
 impl Default for OwnerState {
@@ -402,6 +449,7 @@ impl Default for OwnerState {
             pvp: OwnerPvp::default(),
             endgame: OwnerEndgame::default(),
             pets: OwnerPets::default(),
+            pursuit: OwnerPursuit::default(),
         }
     }
 }
@@ -466,6 +514,7 @@ impl OwnerState {
         self.pvp = OwnerPvp::fill(w, slot, tick, dt);
         self.endgame = OwnerEndgame::fill(w, slot);
         self.pets = OwnerPets::fill(w, slot, tick);
+        self.pursuit = OwnerPursuit::fill(w, slot);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -539,6 +588,11 @@ impl OwnerState {
         if self.pets != old.pets {
             m |= owner_sections::PETS;
         }
+        if (self.pursuit.target, self.pursuit.stop.to_bits())
+            != (old.pursuit.target, old.pursuit.stop.to_bits())
+        {
+            m |= owner_sections::PURSUIT;
+        }
         m
     }
 
@@ -566,6 +620,9 @@ impl OwnerState {
         }
         if sections & owner_sections::PETS != 0 {
             need += PETS_BYTES;
+        }
+        if sections & owner_sections::PURSUIT != 0 {
+            need += PURSUIT_BYTES;
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -663,6 +720,10 @@ impl OwnerState {
                 c.u32(e.ready);
             }
         }
+        if sections & owner_sections::PURSUIT != 0 {
+            c.u16(self.pursuit.target);
+            c.u32(self.pursuit.stop.to_bits());
+        }
         Ok(c.at)
     }
 
@@ -676,10 +737,9 @@ impl OwnerState {
             return Err(DecodeError::BadTag);
         }
         let tick = r.u32()?;
+        // Every bit of the mask is a section (`owner_sections::ALL` is `0xFF`): a ninth section
+        // needs a wider mask and a new `ZONE_PROTO_VERSION`.
         let sections = r.u8()?;
-        if sections & !owner_sections::ALL != 0 {
-            return Err(DecodeError::BadValue);
-        }
         // Decode into a copy: a bad message leaves `self` as it was.
         let mut s = *self;
         s.tick = tick;
@@ -789,6 +849,12 @@ impl OwnerState {
                 };
             }
             s.pets = p;
+        }
+        if sections & owner_sections::PURSUIT != 0 {
+            s.pursuit = OwnerPursuit {
+                target: r.u16()?,
+                stop: r.f32()?,
+            };
         }
         if r.at != msg.len() {
             return Err(DecodeError::BadLength);

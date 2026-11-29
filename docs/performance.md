@@ -814,11 +814,45 @@ holds 3 rooms, 60 room ticks a second).
 - **Prediction corrections while fighting:** 264 000 in the window, about 5.5 a second per bot. The fighting bots make
   them: `probe-wander` (20 bots, no fights) had 4 in 20 s. The server walks an avatar to its target and the client does
   not predict that walk (`predict.rs`). There is no budget for it and the correction is smoothed, but it is the next
-  thing to look at for how a fight feels (docs/decisions.md).
+  thing to look at for how a fight feels (docs/decisions.md). Fixed since: [pursuit prediction](#pursuit-prediction-2026-11-29), 5.5 → 0.2 a second.
 - **Input late or missing:** about 37/s on the 3-room shard, 10/s on the next (of 8 000 inputs a second in all). The
   bots and the server share the CPU, so a bot's 20 Hz send drifts; not separated from a server cause in this run.
 - **Not measured:** Linux lateness with the default spin, separate machines for the bots and the server, RSS over a
   soak, and the bots' own memory (462 MB for 400 bots, held histograms; not a server number).
+
+## Pursuit prediction (2026-11-29)
+
+The client now predicts the server's walk to a clicked target (docs/decisions.md, "Pursuit prediction").
+
+**Machine and method.** As [the T2 load test](#mmo-t2-zone-load-test-2026-11-29): Apple M4, 10 cores, 16 GB, Darwin
+25.1.0, `pnpm load:zone -- --bots 400 --zones 0:0,0:-1,1:0,-1:0 --duration 120s --warmup 15s`. "Before" is
+`t2-400x4-fixed` (main at 20013b9), "after" is `pursuit-after`; both are in `docs/playtest/runs/load-zone/`. The
+harness numbers come from `cargo test -p rb_sim_netcode --release --test zone_codec a_pursuit_walk` (8 fights against
+a bristlehog, server and client in step, 50 ms ticks) and the native-against-wasm trace
+`node scripts/check-rules-parity.mjs`.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Corrections in the 120 s window, 400 bots | 263 992 | 9 545 |
+| Corrections a second per bot | 5.50 | 0.20 |
+| Harness: corrections over 8 fights (≈ 420 ticks) | 141 | 8 (one per pursuit start, 0.27 each: one tick of walk) |
+| Allocations in a predicted fight (harness) | — | 0 |
+| Parity `pursue`: server against predictor, 1 200 ticks | — | bit-equal on every tick, native and wasm |
+| Parity `pursue`: a predictor fed deltas 5 ticks late | — | 24 corrections for 12 pursuit starts (each start and each kill) |
+| `OwnerState` `PURSUIT` (sent on change only) | — | 12 B when it changes; harness 18 times in 580 ticks |
+| Crowd test bytes a client a tick (`zone_crowd`) | 754 mean, 789 max | 754 mean, 789 max; `OwnerState` 0.6 |
+| Load: down per client | 9.1 KB/s (453 B a delta) | 9.8 KB/s (492 B a delta) |
+| Load: zone room step p99, busiest shard (median / worst) | 107 / 171 µs | 109 / 334 µs |
+| Load: zone room publish p99, busiest shard (median / worst) | 843 / 1753 µs | 963 / 1579 µs |
+
+- **Remaining corrections** are the pursuit starts and the deaths of pursued targets, which the client learns of a
+  round trip late. Each is one smoothed correction of about one tick of walk.
+- **Down per client rose 9 %**, almost all of it on shard 1 (the shard with three rooms: 2.82 → 3.16 MB/s); the others
+  moved both ways. It is not the new section: the crowd test's bytes are unchanged and `PURSUIT` costs under 1 B a
+  client a tick. The likely source is how the bots fought (actions sent 36 557 → 38 141, and the pursuit no longer
+  crawls during a wind-up), but this was not separated from run-to-run spread. Still within budget (16 KB/s).
+- **Not measured:** a human playtest of how the start-of-walk correction looks, and a "before" run on the same day
+  (the baseline is the merged T2 run on the same machine and configuration).
 
 ## Economy (mmo.md §13.8, P22)
 

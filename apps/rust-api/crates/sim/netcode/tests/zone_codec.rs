@@ -6,20 +6,22 @@
 use std::sync::OnceLock;
 
 use allocation_counter::measure;
+use rb_sim_content::common::MonsterRank;
 use rb_sim_content::common::Rarity;
-use rb_sim_content::ids::{ClassId, UniqueId};
+use rb_sim_content::ids::{ClassId, MonsterId, UniqueId};
 use rb_sim_content::{Content, ContentDb};
+use rb_sim_netcode::zone::{Action, ActionOp, action_command, monster_wire};
 use rb_sim_netcode::zone::{
-    ENTITY_INFO_MAX, EntityInfo, EntityInfoReader, EntityInfoWriter, IdMap, NAME_MAX, NO_SKILL,
-    OWNER_STATE_MAX, OwnerState, TerrainKey, WireEvent, ZDeltaReader, ZDeltaWriter, ZEntity,
-    ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_BIT, ZONE_PROTO_VERSION, ZRecord, ZReplica,
-    ZoneClient, ZoneClientState, ZoneClientSync, ZoneEncoder, ZoneEventsReader, ZoneEventsWriter,
-    ZoneFrame, ZoneSyncConfig, ZoneWelcome, avatar_wire, gear_digest, gear_look, owner_sections,
-    zone_fingerprint, zone_input,
+    ENTITY_INFO_MAX, EntityInfo, EntityInfoReader, EntityInfoWriter, IdMap, NAME_MAX, NO_PURSUIT,
+    NO_SKILL, OWNER_STATE_MAX, OwnerPursuit, OwnerState, TerrainKey, WireEvent, ZDeltaReader,
+    ZDeltaWriter, ZEntity, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_BIT, ZONE_PROTO_VERSION,
+    ZRecord, ZReplica, ZoneClient, ZoneClientState, ZoneClientSync, ZoneEncoder, ZoneEventsReader,
+    ZoneEventsWriter, ZoneFrame, ZoneSyncConfig, ZoneWelcome, avatar_wire, gear_digest, gear_look,
+    owner_sections, zone_fingerprint, zone_input,
 };
 use rb_sim_netcode::{
-    DeltaHeader, InputFrame, MsgTag, NET_PROTO_VERSION, NO_OWN_ID, decode_input, encode_control,
-    peek_tag,
+    DeltaHeader, InputFrame, MsgTag, NET_PROTO_VERSION, NO_OWN_ID, decode_control, decode_input,
+    encode_control, peek_tag,
 };
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
@@ -318,6 +320,25 @@ fn owner_state_sends_only_changed_sections() {
     // A bad message leaves the state as it was.
     assert!(client.apply(&buf[..m - 1]).is_err());
     assert_eq!(client, b);
+
+    // A pursuit starts, then ends: the six-byte `PURSUIT` section alone, the stop exact.
+    let mut c = b;
+    c.pursuit = OwnerPursuit {
+        target: 300,
+        stop: 1.6 + 0.45 - 0.2,
+    };
+    assert_eq!(c.changed(&b), owner_sections::PURSUIT);
+    let m = c.encode(owner_sections::PURSUIT, &mut buf).unwrap();
+    assert_eq!(m, 6 + 6);
+    client.apply(&buf[..m]).unwrap();
+    assert_eq!(client.pursuit.active(), Some((300, 1.6 + 0.45 - 0.2)));
+    let mut d = c;
+    d.pursuit = OwnerPursuit::default();
+    assert_eq!(d.changed(&c), owner_sections::PURSUIT);
+    let m = d.encode(owner_sections::PURSUIT, &mut buf).unwrap();
+    client.apply(&buf[..m]).unwrap();
+    assert_eq!(client.pursuit.active(), None);
+    assert_eq!(client.pursuit.target, NO_PURSUIT);
 }
 
 #[test]
@@ -469,6 +490,8 @@ struct Server {
     owner: OwnerState,
     buf: Vec<u8>,
     cmds: Vec<ZoneCommand>,
+    /// Actions received since the last tick (the room applies them before the tick's input).
+    actions: Vec<ZoneCommandKind>,
 }
 
 impl Server {
@@ -508,6 +531,7 @@ impl Server {
             owner: OwnerState::default(),
             buf: vec![0; ZONE_DELTA_MAX + ENTITY_INFO_MAX],
             cmds: Vec::with_capacity(4),
+            actions: Vec::with_capacity(4),
         }
     }
 
@@ -546,6 +570,13 @@ impl Server {
             let n = usize::from(u16::from_le_bytes([out[0], out[1]]));
             let msg = &out[2..2 + n];
             out = &out[2 + n..];
+            if peek_tag(msg) == Ok(MsgTag::Action) {
+                let a: Action = decode_control(msg).unwrap();
+                if let Ok(kind) = action_command(&a.op, &self.world) {
+                    self.actions.push(kind);
+                }
+                continue;
+            }
             if peek_tag(msg) != Ok(MsgTag::Input) {
                 continue;
             }
@@ -565,6 +596,12 @@ impl Server {
         let f = if at == t { f } else { self.last };
         self.last = f;
         self.cmds.clear();
+        for kind in self.actions.drain(..) {
+            self.cmds.push(ZoneCommand {
+                avatar: self.slot,
+                kind,
+            });
+        }
         self.cmds.push(ZoneCommand {
             avatar: self.slot,
             kind: ZoneCommandKind::Input(zone_input(&f)),
@@ -730,10 +767,7 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
 /// the sim's `ProgressOp` and `TradeOp` (wire ids become slots; bad ones are refused).
 #[test]
 fn trade_and_progress_actions_round_trip_and_map() {
-    use rb_sim_netcode::decode_control;
-    use rb_sim_netcode::zone::{
-        Action, ActionCode, ActionOp, NPC_BASE, ProgressAction, TradeAction, action_command,
-    };
+    use rb_sim_netcode::zone::{ActionCode, NPC_BASE, ProgressAction, TradeAction};
     use rb_sim_world::zone::ProgressOp;
     use rb_sim_world::zone::systems::trade::TradeOp;
 
@@ -920,4 +954,91 @@ fn owner_state_of_an_idle_avatar_does_not_change_between_ticks() {
         assert_eq!((cur.evade_ready_tick, cur.tonic_ready_tick), (0, 0));
         prev = cur;
     }
+}
+
+/// One fight of the pursuit test: a monster 6 units off, `Target` with pursuit, a basic attack
+/// every 16 ticks until it dies. Returns (ticks, units walked, killed).
+fn pursuit_fight(
+    s: &mut Server,
+    c: &mut ZoneClient,
+    now: &mut u64,
+    monster: MonsterId,
+    side: f32,
+) -> (u32, f32, bool) {
+    let a = s.world.avatars().mv[s.slot as usize];
+    let r = s
+        .world
+        .spawn_monster(monster, MonsterRank::Normal, 1, a.x + 6.0 * side, a.z + 1.5)
+        .expect("spawned");
+    let target = (monster_wire(r.slot), r.generation as u8);
+    // The monster reaches the client first, as on a real server.
+    run(s, c, now, 1, 0);
+    c.send_action(ActionOp::Target {
+        entity: target.0,
+        generation: target.1,
+        pursue: true,
+    });
+    let mut walked = 0.0f32;
+    for k in 0..160u32 {
+        if k % 16 == 4 {
+            c.send_action(ActionOp::Cast {
+                slot: 0,
+                target: Some(target),
+                point: None,
+            });
+        }
+        let before = s.world.avatars().mv[s.slot as usize];
+        run(s, c, now, 1, 0);
+        let after = s.world.avatars().mv[s.slot as usize];
+        let (dx, dz) = (after.x - before.x, after.z - before.z);
+        walked += rb_sim_math::sqrt(dx * dx + dz * dz);
+        if s.world.monster_ref(r.slot) != Some(r) {
+            run(s, c, now, 10, 0);
+            return (k + 1, walked, true);
+        }
+    }
+    (160, walked, false)
+}
+
+/// Move to attack (the pursuit walk): the client predicts the server's walk toward its target
+/// with the same functions and the server's pursuit state (`OwnerState` `PURSUIT`), so a fight
+/// (walk in, swing, follow the target as it moves, the next monster) needs one correction at
+/// most, at the start of the walk (the client learns of it a round trip after the server applies
+/// the action), where it needed one every few ticks. A fight allocates nothing.
+#[test]
+fn a_pursuit_walk_is_predicted_without_corrections() {
+    let mut s = Server::new();
+    let mut c = ZoneClient::new(content().hash);
+    let mut now = 1_000_000;
+    c.hello(b"ticket", now);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    run(&mut s, &mut c, &mut now, 20, 0);
+    assert_eq!(c.stats().corrections, 0);
+    let hog = MonsterId(db().monsters.find("bristlehog").unwrap() as u16);
+    let (mut walked, mut ticks, mut kills) = (0.0f32, 0u32, 0u32);
+    for round in 0..8 {
+        let side = if round % 2 == 0 { 1.0 } else { -1.0 };
+        let (t, w, killed) = pursuit_fight(&mut s, &mut c, &mut now, hog, side);
+        ticks += t;
+        walked += w;
+        kills += u32::from(killed);
+    }
+    let corrections = c.stats().corrections;
+    println!(
+        "pursuit: {kills} kills in {ticks} ticks, walked {walked:.1} units, {corrections} corrections"
+    );
+    assert!(kills >= 6, "the fights ended: {kills} kills");
+    assert!(walked > 20.0, "the avatar walked to its targets: {walked}");
+    // Before the pursuit was predicted: 141 corrections over the same fights.
+    assert!(
+        corrections <= 8,
+        "one correction a fight at most: {corrections}"
+    );
+    let before = c.stats().corrections;
+    let alloc = measure(|| {
+        pursuit_fight(&mut s, &mut c, &mut now, hog, 1.0);
+    });
+    assert_eq!(alloc.count_total, 0, "{alloc:?}");
+    assert!(c.stats().corrections <= before + 1);
 }

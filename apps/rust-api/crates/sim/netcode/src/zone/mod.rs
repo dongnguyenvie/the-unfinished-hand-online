@@ -47,17 +47,18 @@ pub use msg::{
     action_command,
 };
 pub use owner::{
-    BAR_SLOTS, NO_DUEL, NO_MODE, NO_PET, NO_QUEST, NO_RIFT, NO_SKILL, OWNER_STATUSES, OwnerEndgame,
-    OwnerPet, OwnerPets, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus, owner_sections, rift_state,
+    BAR_SLOTS, NO_DUEL, NO_MODE, NO_PET, NO_PURSUIT, NO_QUEST, NO_RIFT, NO_SKILL, OWNER_STATUSES,
+    OwnerEndgame, OwnerPet, OwnerPets, OwnerPursuit, OwnerPvp, OwnerQuest, OwnerState, OwnerStatus,
+    owner_sections, rift_state,
 };
-pub use predict::{OwnPredictor, PREDICT_RING, zone_input};
+pub use predict::{OwnPredictor, PREDICT_RING, PursuitTrack, zone_input};
 pub use replica::{INTERP_TICKS, ZReplica, ZView};
 
 /// Set in every zone protocol version and in no match one, so that a bump of either number
 /// cannot reach the other: `Hello.proto` alone tells the node which protocol a client speaks.
 pub const ZONE_PROTO_BIT: u16 = 0x8000;
 /// `Hello.proto` of a zone mode.
-pub const ZONE_PROTO_VERSION: u16 = ZONE_PROTO_BIT | 2;
+pub const ZONE_PROTO_VERSION: u16 = ZONE_PROTO_BIT | 3;
 const _: () = assert!(
     crate::NET_PROTO_VERSION & ZONE_PROTO_BIT == 0,
     "NET_PROTO_VERSION is in the zone range"
@@ -70,8 +71,9 @@ const _: () = assert!(
 /// worn gear of an avatar in `EntityInfo`, and its tunic and hair as bytes of `look`; the tamer:
 /// `ZKind::Pet` and its id block, the `PETS` owner section, `ActionOp::Pet` and event kinds
 /// 42..=46; content variety: 128 mastery ranks in `OwnerGear`, and an avatar's cloak, face and
-/// hair style in `EntityInfo` `rank` and `affix_mask`).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e02_000b;
+/// hair style in `EntityInfo` `rank` and `affix_mask`; pursuit prediction: the `PURSUIT` owner
+/// section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_000c;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
@@ -80,7 +82,7 @@ pub const ZONE_DELTA_BUDGET: u32 = 800;
 pub const ENTITY_INFO_MAX: usize = 2048;
 pub const ZONE_EVENTS_MAX: usize = 4 + 1 + MAX_EVENTS_PER_TICK * EVENT_BYTES;
 /// Vitals, bar, statuses, every quest slot (25 × 14 bytes), the PK state, the endgame state and
-/// the companions fit (565 bytes).
+/// the companions and the pursuit fit (571 bytes).
 pub const OWNER_STATE_MAX: usize = 576;
 /// `ZoneEvents` per tick per client (§9.1).
 pub const MAX_EVENTS_PER_TICK: usize = 64;
