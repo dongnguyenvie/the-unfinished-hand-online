@@ -7,9 +7,11 @@ mod accounts;
 mod apple_grants;
 mod consents;
 mod identity_tokens;
+mod my_credentials;
 mod my_sessions;
 mod otp;
 mod otp_mail_job;
+mod passwords;
 mod phone_countries;
 mod platform_reads;
 mod ports;
@@ -18,17 +20,23 @@ mod publish_signed_out_everywhere;
 mod publish_signed_up;
 mod refresh_session;
 mod request_email_otp;
+mod request_password_reset;
 mod request_phone_otp;
+mod reset_password;
 mod revoke_session;
 mod send_phone_changed_notice;
 mod session_issuer;
+mod set_password;
 mod sign_in;
 mod sign_in_with_apple;
 mod sign_in_with_email_bypass;
 mod sign_in_with_facebook;
 mod sign_in_with_google;
+mod sign_in_with_password;
 mod sign_out;
 mod sign_out_everywhere;
+mod sign_up_with_email;
+mod sign_up_with_username;
 mod subscriptions_reads;
 #[cfg(test)]
 pub(crate) mod testing;
@@ -55,13 +63,14 @@ pub use validator::MemberTokenValidator;
 use std::sync::Arc;
 use std::time::Duration;
 
+use rb_infra_audit::AuditWriter;
 use rb_infra_cache::Cache;
 use rb_infra_events::Publisher;
 use rb_infra_mailer::TemplatedMailer;
 use rb_infra_observability::Analytics;
 use rb_infra_queue::Queue;
 use rb_infra_ratelimit::Limiter;
-use rb_infra_security::TokenProvider;
+use rb_infra_security::{PasswordHashing, TokenProvider};
 use rb_infra_sms::Sender as SmsSender;
 use rb_kernel_core::Clock;
 use rb_kernel_db::Db;
@@ -102,6 +111,10 @@ pub struct Components {
     /// The identity providers.
     pub idp: Idp,
     pub grant_store: Arc<dyn AppleGrantStore>,
+    /// Argon2id on the bounded pool: the member passwords.
+    pub hasher: Arc<dyn PasswordHashing>,
+    /// The audit log of account changes (sign-up by username, password set, change, reset).
+    pub audit: Arc<dyn AuditWriter>,
 }
 
 /// The use cases of the module on their shared components.
@@ -123,6 +136,10 @@ pub struct UseCases {
     members: Arc<dyn Members>,
     idp: Idp,
     grant_store: Arc<dyn AppleGrantStore>,
+    hasher: Arc<dyn PasswordHashing>,
+    audit: Arc<dyn AuditWriter>,
+    /// The hash an unknown account is verified against, made on first use.
+    dummy_hash: tokio::sync::OnceCell<String>,
 }
 
 impl UseCases {
@@ -146,6 +163,9 @@ impl UseCases {
             members: c.consumers.members,
             idp: c.idp,
             grant_store: c.grant_store,
+            hasher: c.hasher,
+            audit: c.audit,
+            dummy_hash: tokio::sync::OnceCell::new(),
         }
     }
 

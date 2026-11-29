@@ -3,19 +3,26 @@
 //! under `/v1`.
 
 mod accept_consent;
+mod my_credentials;
 mod my_sessions;
 mod phone_countries;
 mod refresh_session;
 mod request_email_otp;
+mod request_password_reset;
 mod request_phone_otp;
+mod reset_password;
 mod revoke_session;
 mod schemas;
+mod set_password;
 mod sign_in_with_apple;
 mod sign_in_with_email_bypass;
 mod sign_in_with_facebook;
 mod sign_in_with_google;
+mod sign_in_with_password;
 mod sign_out;
 mod sign_out_everywhere;
+mod sign_up_with_email;
+mod sign_up_with_username;
 mod verify_email_otp;
 mod verify_phone_otp;
 
@@ -39,6 +46,13 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(
             sign_in_with_email_bypass::sign_in_with_email_bypass
         ))
+        .routes(routes!(sign_up_with_username::sign_up_with_username))
+        .routes(routes!(sign_up_with_email::sign_up_with_email))
+        .routes(routes!(sign_in_with_password::sign_in_with_password))
+        .routes(routes!(request_password_reset::request_password_reset))
+        .routes(routes!(reset_password::reset_password))
+        .routes(routes!(set_password::set_password))
+        .routes(routes!(my_credentials::my_credentials))
         .routes(routes!(phone_countries::phone_countries))
         .routes(routes!(request_phone_otp::request_phone_otp))
         .routes(routes!(verify_phone_otp::verify_phone_otp))

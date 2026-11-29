@@ -127,6 +127,8 @@ fn build_cases(deps: &Deps, consumers: Consumers) -> Arc<UseCases> {
         consumers,
         idp: idp(deps),
         grant_store: Arc::new(infra::PgStore),
+        hasher: deps.hasher.clone(),
+        audit: deps.audit.clone(),
     }))
 }
 
@@ -223,19 +225,26 @@ mod tests {
         ops.sort();
         let want = [
             "acceptConsent",
+            "myCredentials",
             "mySessions",
             "phoneCountries",
             "refreshSession",
             "requestEmailOtp",
+            "requestPasswordReset",
             "requestPhoneOtp",
+            "resetPassword",
             "revokeSession",
+            "setPassword",
             "signInWithApple",
             // Always routed; 404 unless `AUTH_EMAIL_BYPASS` (temporary).
             "signInWithEmailBypass",
             "signInWithFacebook",
             "signInWithGoogle",
+            "signInWithPassword",
             "signOut",
             "signOutEverywhere",
+            "signUpWithEmail",
+            "signUpWithUsername",
             "verifyEmailOtp",
             "verifyPhoneOtp",
         ];

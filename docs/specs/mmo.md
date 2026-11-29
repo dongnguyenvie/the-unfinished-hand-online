@@ -102,8 +102,8 @@ Each is also in `docs/decisions.md` ("MMO-lite spec").
 
 ## 3. Accounts and auth
 
-Reuse the boilerplate as is: sign-in methods, member tokens (`MemberAuth`), sessions, consent, deletion. Nothing
-new to sign in. Rules:
+Reuse the boilerplate: sign-in methods, member tokens (`MemberAuth`), sessions, consent, deletion. The one
+addition is username or email plus password (§3.1). Rules:
 
 - Every MMO REST route is member-authenticated. A route that acts on a character checks `characters.user_id =
   member.id` in the same query (no separate ownership lookup).
@@ -123,6 +123,49 @@ TicketBody v2 { match_id: [u8;16], user_id: [u8;16], slot: u8 /* 0xFF in zones *
   `characters.json` (characters, items, quest log, PK history).
 - **Bans and mutes** are `rb_mod_social` rows (§11.5); a ban also revokes sessions through the auth port and kicks
   the online character (`mmo:kick:<character_id>`).
+
+### 3.1 Passwords and usernames
+
+The email code (`/auth/email/otp/*`) keeps working unchanged. A player can also sign up with a **username and a
+password** (no email) or an **email and a password** (verified once with the usual code), and then sign in with
+either name in one field. The tokens, sessions, consent and tickets are those of any other sign-in.
+
+| Route                          | Who    | Does                                                                                     |
+| ------------------------------ | ------ | ---------------------------------------------------------------------------------------- |
+| `POST /auth/sign-up/username`  | public | `{username, password, consent, device}` → session; `USERNAME_TAKEN` (409) when in use     |
+| `POST /auth/sign-up/email`     | public | `{email, password, locale}` → OTP challenge; `verifyEmailOtp` on it signs in and stores it |
+| `POST /auth/password/sign-in`  | public | `{identifier, password, consent?, device}` → session                                      |
+| `POST /auth/password/forgot`   | public | `{identifier, locale}` → OTP challenge (`RESET` code to the recovery address)             |
+| `POST /auth/password/reset`    | public | `{challengeId, code, newPassword, device}` → session; every other session ends            |
+| `PUT /auth/password`           | member | `{currentPassword?, newPassword}`; needed when one is set; ends the member's other sessions |
+| `GET /auth/credentials`        | member | `{username, hasPassword, recoveryEmail}` for the account page                             |
+| `POST /me/email-change[/confirm]` | member | adds or changes the recovery email with a code (the existing `rb_mod_users` route)     |
+
+- **Storage.** Table `credentials` (one row per member with a username or a password; migration
+  `20261129100000_auth_credentials.sql`). Accounts without one have no row and keep working. A username account's
+  `users.email` is the synthetic `user-<id>@username.invalid`, never mailed and never shown.
+- **Username.** 3–20 of `A–Z a–z 0–9 _`, unique case-insensitively (`username_key = lower(username)`), shown as
+  typed. Reserved names (`admin`, `support`, `gm`, ... and any name containing `admin`, `brushwild`, `moderator`,
+  `gamemaster`, `official`) and a profanity list are refused: `INVALID_USERNAME` with `reason` `shape`, `reserved`
+  or `blocked`.
+- **Password.** 8–128 characters, not in the common-password list (`domain/common_passwords.txt`), not the
+  username or the email: otherwise `WEAK_PASSWORD` with `reason` `too_short`, `too_long`, `common` or `personal`.
+  Argon2id (`argon2` pinned in the workspace) on the bounded hasher pool; a saturated pool is 503
+  `TEMPORARILY_UNAVAILABLE`, never a failure. The check is constant time.
+- **No enumeration.** A wrong password, an unknown name or email, and an account without a password are the same
+  401 `INVALID_CREDENTIALS` and cost one Argon2id each (a dummy hash). Email sign-up answers the same challenge for a
+  new and a known address; for a known one the verified code is proof enough to replace its password. Forgot
+  answers the same challenge for every identifier and mails only an account with a verified recovery address.
+- **Limits (Redis).** Password sign-in 20 per client address per 10 min; sign-ups 10 per address per hour; codes
+  keep their limits (30 per address per hour, 10 per email per day, 60 s cooldown per address). **Lockout:** 5
+  wrong passwords within an hour lock the account (or the unknown name, alike) for 30 s, doubling per further miss
+  up to 15 min: 429 `TOO_MANY_ATTEMPTS` with `retryAfterSeconds`. A right password or a reset clears it. A wrong
+  current password in `PUT /auth/password` is 400 `INVALID_CREDENTIALS` and counts towards the same lockout.
+- **Audit rows** (`audit_logs`, entity `member`): `member.signed_up_username`, `member.password_set`,
+  `member.password_changed`, `member.password_reset`, `member.password_lockout`.
+- **Recovery.** A username-only account has none until it adds an email; the sign-up form says so. The web client
+  has Sign in / Create account tabs, "Sign in with a code instead", "Forgot password?", and an Account panel in
+  Settings (username, recovery email, add or change the password).
 
 ---
 

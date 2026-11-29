@@ -33,32 +33,45 @@ impl UseCases {
         if !validate::email(&email) {
             return Err(invalid_email());
         }
-        let limits = [
+        let limits = Self::email_otp_limits(&email, ip);
+        self.issue_otp(&email, &limits, |id, code| self.mail_code(id, code, locale))
+            .await
+    }
+
+    /// The email code limits: 30 per client address and hour, 10 per address and day.
+    pub(crate) fn email_otp_limits(email: &str, ip: &str) -> [OtpLimit; 2] {
+        [
             OtpLimit::new(format!("otp-ip:{}", hashed(ip)), OTP_PER_IP_PER_HOUR, HOUR),
             OtpLimit::new(
-                format!("otp-email:{}", hashed(&email)),
+                format!("otp-email:{}", hashed(email)),
                 OTP_PER_EMAIL_PER_DAY,
                 DAY,
             ),
-        ];
-        let locale = otp_locale(locale);
-        self.issue_otp(&email, &limits, |id, code| async move {
-            let sealed = self
-                .otp_mail_cipher()?
-                .encrypt(&code)
-                .map_err(AppError::internal)?;
-            self.cache
-                .set(&mail_code_key(&id), sealed.as_bytes(), OTP_TTL)
-                .await
-                .map_err(AppError::internal)?;
-            self.enqueue_otp_mail(&OtpMailPayload {
-                challenge_id: id,
-                locale,
-            })
+        ]
+    }
+
+    /// Seals the code of challenge `id` and enqueues its mail (`auth.otp-mail` mails the
+    /// challenge's subject).
+    pub(crate) async fn mail_code(
+        &self,
+        id: String,
+        code: String,
+        locale: Locale,
+    ) -> Result<(), AppError> {
+        let sealed = self
+            .otp_mail_cipher()?
+            .encrypt(&code)
+            .map_err(AppError::internal)?;
+        self.cache
+            .set(&mail_code_key(&id), sealed.as_bytes(), OTP_TTL)
             .await
-            .map(|_| ())
+            .map_err(AppError::internal)?;
+        self.enqueue_otp_mail(&OtpMailPayload {
+            challenge_id: id,
+            locale: otp_locale(locale),
         })
         .await
+        .map(|_| ())
     }
 }
 

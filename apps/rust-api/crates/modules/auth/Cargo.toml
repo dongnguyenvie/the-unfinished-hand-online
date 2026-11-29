@@ -36,6 +36,9 @@ rb_infra_mailer = { path = "../../infra/mailer", default-features = false }
 rb_infra_sms = { path = "../../infra/sms", default-features = false }
 rb_infra_observability = { path = "../../infra/observability" }
 phonenumber.workspace = true
+rb_infra_audit = { path = "../../infra/audit" }
+tokio.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 rb_kernel_testkit = { path = "../../kernel/testkit" }

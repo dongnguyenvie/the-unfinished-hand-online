@@ -6,7 +6,7 @@ use rb_kernel_core::ids;
 use rb_kernel_db::{Conn, DbError, first};
 
 use crate::app::Repository;
-use crate::domain::{Consent, Identity, Session};
+use crate::domain::{Consent, Credential, Identity, Session};
 
 /// Postgres implementation of [`Repository`]. Stateless: the connection comes in as a [`Conn`].
 pub struct PgStore;
@@ -82,6 +82,30 @@ async fn lock(g: &mut sqlx::PgConnection, user_id: &str) -> Result<(), DbError> 
 /// Every column of `identities`; ids are cast to text.
 const IDENTITY_COLUMNS: &str = "id::text AS id, user_id::text AS user_id, provider, \
     provider_user_id, email, email_verified, refresh_token_enc, client_id, created_at, updated_at";
+
+/// A row of `credentials`; ids are cast to text.
+#[derive(sqlx::FromRow)]
+struct CredentialRow {
+    user_id: String,
+    username: Option<String>,
+    password_hash: Option<String>,
+    password_changed_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+}
+
+impl From<CredentialRow> for Credential {
+    fn from(r: CredentialRow) -> Self {
+        Self {
+            user_id: r.user_id,
+            username: r.username,
+            password_hash: r.password_hash,
+            password_changed_at: r.password_changed_at,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+        }
+    }
+}
 
 /// A row of `identities`.
 #[derive(sqlx::FromRow)]
@@ -629,12 +653,87 @@ impl Repository for PgStore {
         .map_err(DbError::from_sqlx)
     }
 
+    async fn credential_of(
+        &self,
+        conn: Conn<'_>,
+        user_id: &str,
+    ) -> Result<Option<Credential>, DbError> {
+        let mut guard = conn.acquire().await?;
+        let row: Option<CredentialRow> = sqlx::query_as(
+            "SELECT user_id::text AS user_id, username, password_hash, password_changed_at, \
+             created_at, updated_at FROM credentials WHERE user_id = $1::uuid",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *guard)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Credential::from))
+    }
+
+    async fn user_id_by_username(
+        &self,
+        conn: Conn<'_>,
+        key: &str,
+    ) -> Result<Option<String>, DbError> {
+        let mut guard = conn.acquire().await?;
+        let row: Option<(String,)> =
+            sqlx::query_as("SELECT user_id::text FROM credentials WHERE username_key = $1")
+                .bind(key)
+                .fetch_optional(&mut *guard)
+                .await
+                .map_err(DbError::from_sqlx)?;
+        Ok(row.map(|(id,)| id))
+    }
+
+    async fn insert_credential(&self, conn: Conn<'_>, row: &Credential) -> Result<(), DbError> {
+        exec(
+            conn,
+            sqlx::query(
+                "INSERT INTO credentials (user_id, username, username_key, password_hash, \
+                 password_changed_at, created_at, updated_at) \
+                 VALUES ($1::uuid, $2, lower($2), $3, $4, $5, $6)",
+            )
+            .bind(&row.user_id)
+            .bind(&row.username)
+            .bind(&row.password_hash)
+            .bind(row.password_changed_at)
+            .bind(row.created_at)
+            .bind(row.updated_at),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn set_password_hash(
+        &self,
+        conn: Conn<'_>,
+        user_id: &str,
+        hash: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        exec(
+            conn,
+            sqlx::query(
+                "INSERT INTO credentials (user_id, password_hash, password_changed_at, \
+                 created_at, updated_at) VALUES ($1::uuid, $2, $3, $3, $3) \
+                 ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, \
+                 password_changed_at = EXCLUDED.password_changed_at, updated_at = EXCLUDED.updated_at",
+            )
+            .bind(user_id)
+            .bind(hash)
+            .bind(now),
+        )
+        .await
+        .map(|_| ())
+    }
+
     async fn purge_member(&self, conn: Conn<'_>, user_id: &str) -> Result<(), DbError> {
         let mut g = conn.acquire().await?;
         for sql in [
             "DELETE FROM sessions WHERE user_id = $1::uuid",
             "DELETE FROM identities WHERE user_id = $1::uuid",
             "DELETE FROM consents WHERE user_id = $1::uuid",
+            "DELETE FROM credentials WHERE user_id = $1::uuid",
         ] {
             sqlx::query(sql)
                 .bind(user_id)

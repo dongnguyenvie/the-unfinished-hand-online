@@ -17,7 +17,7 @@ import { effect, signal } from '@preact/signals';
 import { gameAudio, TITLE_SCAPE, zonePrefix } from '../../shared/audio';
 import { chooseLang, lang, t } from '../../shared/i18n';
 import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
-import { errorLine, normalizeEmail } from './api-error';
+import { errorLine } from './api-error';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
 import { ZoneMap } from './zone-map';
@@ -43,6 +43,7 @@ import { Social } from './social';
 import { SocialApi } from './social-api';
 import { SocialCentre, SocialLeft, SocialOverlays, SocialRight } from './social-ui';
 import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
+import { AccountPanel } from './mmo-account-panel';
 import { SettingsPanel } from './mmo-settings-panel';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
@@ -93,6 +94,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   let zoneKey = '';
   let zoneName = '';
   const settingsOpen = signal(false);
+  const accountOpen = signal(false);
   const settings = signal<MmoSettings>(initialSettings);
   if (!forceLow) effect(() => view.setGraphics(settings.value.graphics));
 
@@ -111,7 +113,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     s.paused = false;
   });
 
-  let challengeId = '';
   let api: MmoApi | null = null;
   let zoneApi: ZoneApi | null = null;
   let activeCharacter: CharacterSummary | null = null;
@@ -140,6 +141,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   panelSounds(() => [
     menuOpen.value && 'menu',
     settingsOpen.value && 'settings',
+    accountOpen.value && 'account',
     mapOpen.value && 'map',
     economy.value?.panel.value,
     social.value?.panel.value,
@@ -369,6 +371,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   const doSignOut = async (): Promise<void> => {
     await auth.signOut();
+    accountOpen.value = false;
     api = null;
     zoneApi = null;
     characters.value = [];
@@ -462,48 +465,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             season={season.value}
             journey={journey.value}
             journeyHero={journeyHero.value}
-            onRequestOtp={async (rawEmail) => {
-              const email = normalizeEmail(rawEmail);
-              if (!email) {
-                error.value = t('lobby.email.invalid');
-                return;
-              }
-              busy.value = true;
+            auth={auth}
+            onSignedIn={async (me) => {
               error.value = '';
-              try {
-                const ch = await auth.requestEmailOtp(email, lang);
-                challengeId = ch.challengeId;
-                otpEmail.value = email;
-                step.value = 'otp';
-              } catch (e) {
-                error.value = errorLine(e);
-              } finally {
-                busy.value = false;
-              }
-            }}
-            onVerifyOtp={async (rawCode) => {
-              const code = rawCode.trim();
-              if (!code) {
-                error.value = t('mmo.otp.invalid');
-                return;
-              }
-              busy.value = true;
-              error.value = '';
-              try {
-                const me = await auth.verifyEmailOtp(challengeId, code, otpEmail.value);
-                settings.value = loadSettings(me.id);
-                initApis();
-                await loadHeroes();
-                step.value = 'realm';
-              } catch (e) {
-                error.value = errorLine(e);
-              } finally {
-                busy.value = false;
-              }
-            }}
-            onBackToSignIn={() => {
-              error.value = '';
-              step.value = 'signin';
+              settings.value = loadSettings(me.id);
+              initApis();
+              await loadHeroes();
+              if (api) step.value = 'realm';
             }}
             onSelectRealm={(realm) => {
               selectedRealm.value = realm;
@@ -568,9 +536,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             onSignOut={() => void doSignOut()}
             onOpenSettings={() => {
               settingsOpen.value = true;
-            }}
-            onOAuthHint={() => {
-              error.value = t('mmo.signIn.oauthUnavailable');
             }}
             onCreateHero={async (rawName, cls, look) => {
               if (!api) return;
@@ -657,11 +622,20 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               }
               chooseLang(nextLang);
             }}
+            onOpenAccount={
+              auth.token
+                ? () => {
+                    settingsOpen.value = false;
+                    accountOpen.value = true;
+                  }
+                : undefined
+            }
             onClose={() => {
               settingsOpen.value = false;
             }}
           />
         )}
+        {accountOpen.value && <AccountPanel auth={auth} onClose={() => (accountOpen.value = false)} />}
       </>
     );
   }

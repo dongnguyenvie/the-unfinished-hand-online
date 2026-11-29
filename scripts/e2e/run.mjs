@@ -65,6 +65,25 @@ async function runFlow(name, stack, browser, debug) {
     report,
     sleep,
     players,
+    /** The letters this run adds to names and e-mails, so runs never collide. */
+    suffix,
+    /** A signed-out page on the title (no seeded session), for flows that drive the sign-in card itself. */
+    async newVisitor({ name: nick, locale = 'en', screen } = {}) {
+      const p = new Player({
+        browser,
+        stack,
+        account: { storage: () => ({}) },
+        character: { id: '', name: '' },
+        report,
+        name: nick,
+        locale,
+        screen,
+      });
+      await p.open();
+      await p.page.goto(stack.pageUrl(), { waitUntil: 'domcontentloaded' });
+      players.push(p);
+      return p;
+    },
     /** An account through the real OTP flow, a character, a page in the zone, and (not `fresh`) a preset. */
     async newPlayer({
       name: nick,

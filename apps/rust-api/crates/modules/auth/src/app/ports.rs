@@ -12,7 +12,7 @@ use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError};
 use rb_mod_users_port::{AuthMember, CreateAuthMemberError};
 
-use crate::domain::{Consent, Identity, Session};
+use crate::domain::{Consent, Credential, Identity, Session};
 
 /// The `sessions` and `consents` tables.
 #[async_trait]
@@ -167,7 +167,33 @@ pub trait Repository: Send + Sync {
         user_id: &str,
     ) -> Result<Option<(String, String)>, DbError>;
 
-    /// Deletes the sessions, identities and consents rows of a member.
+    /// The member's row of `credentials`, or `None`.
+    async fn credential_of(
+        &self,
+        conn: Conn<'_>,
+        user_id: &str,
+    ) -> Result<Option<Credential>, DbError>;
+
+    /// The member who holds the username of `key` (its lower case form), or `None`.
+    async fn user_id_by_username(
+        &self,
+        conn: Conn<'_>,
+        key: &str,
+    ) -> Result<Option<String>, DbError>;
+
+    /// Inserts a `credentials` row; a taken username is a unique violation.
+    async fn insert_credential(&self, conn: Conn<'_>, row: &Credential) -> Result<(), DbError>;
+
+    /// Sets the member's password hash, creating the row when the member has none.
+    async fn set_password_hash(
+        &self,
+        conn: Conn<'_>,
+        user_id: &str,
+        hash: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError>;
+
+    /// Deletes the sessions, identities, consents and credentials rows of a member.
     async fn purge_member(&self, conn: Conn<'_>, user_id: &str) -> Result<(), DbError>;
 }
 
