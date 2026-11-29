@@ -1066,6 +1066,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       if (slot === ownId) {
         ownEntity = e;
+        if (zCurr) sound.ownFlags(zflags);
         if (e.dead !== dead) {
           dead = e.dead;
           scene.paused = dead;

@@ -1,12 +1,14 @@
 // What the zone sounds like (docs/audio.md has the table): zone events to sounds, the own hero's steps, heartbeat and
-// resource, the companions, meditation, and the scape of where the hero stands. `listen` and `pet` run every frame and allocate
-// nothing; `event` writes one reused payload, which a sound reads before `play` returns.
+// resource, the companions, meditation, and the scape of where the hero stands, or of the boss being fought. `listen`
+// and `pet` run every frame and allocate nothing; `event` writes one reused payload, which a sound reads before `play`
+// returns.
 import { content, story } from '@repo/contract';
 import { ZONE_OWNER } from '@repo/engine';
 import type { PencilEntity, PencilView } from '@repo/renderer-three/pencil';
 
-import { gameAudio, scapeFor, zonePrefix } from '../../shared/audio';
+import { bossScape, CUE_SOUNDS, FAMILY_CUES, gameAudio, scapeFor, zonePrefix, type Scape } from '../../shared/audio';
 import { QUEST_CODE } from './endgame';
+import { AGGRESSOR, RED_NAME } from './pk';
 
 /** `ZoneEventKind` codes (rb_sim_world::zone::ZoneEventKind) that make a sound. */
 const EV = {
@@ -41,7 +43,11 @@ const EV = {
   tonic: 34,
   blast: 35,
   chain: 36,
+  pkMode: 37,
   pvpRefused: 38,
+  pkKill: 39,
+  duel: 40,
+  vendetta: 41,
   petSummoned: 42,
   petHurt: 43,
   petFell: 44,
@@ -72,16 +78,65 @@ const LOOT_ITEM = 1;
 /** `Rarity` indices. */
 const RARE = 2;
 const LEGENDARY = 3;
-/** `trade_event`. */
+/** `trade_event`, and the sound of each step of a table (the rest are handled apart). */
 const TRADE_ASKED = 0;
 const TRADE_DONE = 5;
 const TRADE_CANCELLED = 6;
 const TRADE_REFUSED = 7;
-/** `quest_code` (the others are in endgame.ts `QUEST_CODE`). */
-const QUEST_ACCEPTED = 0;
-const QUEST_READY = 3;
-const QUEST_DONE = 4;
-const QUEST_REFUSED = 7;
+const TRADE_STEPS: readonly (string | undefined)[] = [
+  undefined,
+  'trade:open',
+  'trade:offer',
+  'trade:lock',
+  'trade:lock',
+];
+/** `quest_code` (the others are in endgame.ts `QUEST_CODE`), and the sound of each of our own quest's steps. */
+const QUEST_SOUNDS: Readonly<Record<number, string>> = {
+  0: 'quest:accept',
+  1: 'quest:step',
+  2: 'quest:progress',
+  3: 'quest:ready',
+  4: 'quest:complete',
+  5: 'quest:fail',
+  7: 'deny',
+  8: 'quest:offer',
+  13: 'title:earned',
+  23: 'item:key',
+};
+const QUEST_CUE = 9;
+const QUEST_EVENT_START = 14;
+const QUEST_EVENT_END = 15;
+const QUEST_PUZZLE = 20;
+/** `OpResult` op codes (`vendors::OP_MARKET`, `mail`): the market clerk and the mailbox. */
+const OP_MARKET = 0x0500;
+const OP_MAIL_TAKE = 0x0510;
+const OP_MAIL_ARRIVED = 0x0511;
+const MARKET_SOUNDS: readonly (string | undefined)[] = ['market:list', 'market:buy', 'market:cancel'];
+/** `mail.kind` of the gold for a sold listing. */
+const MAIL_MARKET_SALE = 0;
+/** `pvp::duel_code`. */
+const DUEL_INVITED = 0;
+const DUEL_DECLINED = 1;
+const DUEL_COUNTDOWN = 2;
+const DUEL_FIGHT = 3;
+const DUEL_WON = 4;
+/** `PkMode` events: `flags` switched, channel started, channel broken off. */
+const PK_SWITCHED = 0;
+const PK_CHANNEL = 1;
+const RANK_BOSS = 2;
+/** `NO_WIRE`: an event of the whole zone names no avatar. */
+const NOBODY = 0xffff;
+/** A boss this far from the listener is being fought; its theme ends past `BOSS_FAR` or this long without a sign. */
+const BOSS_NEAR = 30;
+const BOSS_FAR = 42;
+const BOSS_HOLD = 10;
+/**
+ * A monster may notice us on the tick it appears, before its figure is drawn: its alert then waits this long for a
+ * figure this near the event. At most `ALERTS` wait at once.
+ */
+const ALERT_WAIT = 0.5;
+const FIGURE_NEAR = 4;
+const ALERTS = 4;
 
 const ELEMENTS = ['physical', 'fire', 'frost', 'storm', 'poison', 'shadow'] as const;
 /** The voices the reference gives its creatures; ours take one by their figure. */
@@ -139,6 +194,19 @@ function voiceFor(archetype: string): string {
   return v;
 }
 
+/** A boss's voice is its own: a pitch from its figure, the same every time. */
+const bossPitches = new Map<string, number>();
+function bossPitch(archetype: string): number {
+  let p = bossPitches.get(archetype);
+  if (p === undefined) {
+    let h = 0;
+    for (let i = 0; i < archetype.length; i++) h = (h * 31 + archetype.charCodeAt(i)) >>> 0;
+    p = 0.78 + (h % 11) * 0.045;
+    bossPitches.set(archetype, p);
+  }
+  return p;
+}
+
 export interface ZoneAudioOptions {
   view: PencilView;
   zoneKey: string;
@@ -188,6 +256,14 @@ export class ZoneAudio {
   /** Each slot's companion action and its phase in the last frame, to hear an attack begin. */
   private readonly petAction: Uint8Array;
   private readonly petPhase: Float32Array;
+  /** The scape of the ground, and the boss being fought over it. */
+  private ground: Scape | null = null;
+  private bossFor = 0;
+  private bossSlot = -1;
+  /** The own name colour bits last seen, -1 before the first look. */
+  private nameBits = -1;
+  /** Alerts waiting for their figure; a slot of -1 is free. */
+  private readonly alerts = Array.from({ length: ALERTS }, () => ({ slot: -1, x: 0, z: 0, left: 0 }));
 
   constructor(opts: ZoneAudioOptions) {
     this.view = opts.view;
@@ -251,6 +327,73 @@ export class ZoneAudio {
       this.surveyIn = SURVEY_EVERY;
       this.survey(hero.x, hero.z);
     }
+
+    if (this.bossFor > 0) {
+      this.bossFor -= dt;
+      const boss = this.slots[this.bossSlot];
+      if (hero.dead || !boss || boss.rank !== RANK_BOSS || boss.dead) this.bossFor = 0;
+      else if (Math.hypot(boss.x - ear.x, boss.z - ear.z) > BOSS_FAR) this.bossFor = 0;
+    }
+    const scape = this.bossFor > 0 ? bossScape(this.prefix) : this.ground;
+    if (scape) s.scape = scape;
+
+    for (let i = 0; i < ALERTS; i++) {
+      const waiting = this.alerts[i];
+      if (!waiting || waiting.slot < 0) continue;
+      waiting.left -= dt;
+      const m = this.figureAt(waiting.slot, waiting.x, waiting.z);
+      if (!m && waiting.left > 0) continue;
+      this.alerted(waiting.slot, m, waiting.x, waiting.z);
+      waiting.slot = -1;
+    }
+  }
+
+  /** The monster figure of `slot`, when it is the one at (x, z): the slot may still hold an earlier monster. */
+  private figureAt(slot: number, x: number, z: number): PencilEntity | null {
+    const m = this.slots[slot];
+    return m && m.kind === 'monster' && !m.dead && Math.hypot(m.x - x, m.z - z) < FIGURE_NEAR ? m : null;
+  }
+
+  private alert(slot: number, x: number, z: number): void {
+    const m = this.figureAt(slot, x, z);
+    const free = m ? null : this.alerts.find((w) => w.slot < 0);
+    if (!free) {
+      this.alerted(slot, m, x, z);
+      return;
+    }
+    free.slot = slot;
+    free.x = x;
+    free.z = z;
+    free.left = ALERT_WAIT;
+  }
+
+  /** A monster noticed someone: a boss's war cry, its family's, or the plain call. */
+  private alerted(slot: number, m: PencilEntity | null, x: number, z: number): void {
+    const family = m && FAMILY_CUES[m.archetype];
+    if (m?.rank === RANK_BOSS) this.engage(slot);
+    else if (family) gameAudio.play(family.aggro, this.creature(m, x, z));
+    else gameAudio.play('monster:alert', this.monster(m, x, z));
+  }
+
+  /** The own name's colour, from the hero's zone flags: it sounds when the name turns orange or red. */
+  ownFlags(zflags: number): void {
+    const bits = zflags & (RED_NAME | AGGRESSOR);
+    if (bits === this.nameBits) return;
+    const gained = this.nameBits < 0 ? 0 : bits & ~this.nameBits;
+    this.nameBits = bits;
+    if (gained & RED_NAME) this.play('pk:red');
+    else if (gained & AGGRESSOR) this.play('pk:aggressor');
+  }
+
+  /** A sign of a boss's fight near by: its theme starts or goes on, and a new fight begins with its war cry. */
+  private engage(slot: number): void {
+    const m = this.slots[slot];
+    if (!m || m.kind !== 'monster' || m.rank !== RANK_BOSS || m.dead) return;
+    const ear = gameAudio.state.listener;
+    if (Math.hypot(m.x - ear.x, m.z - ear.z) > BOSS_NEAR) return;
+    if (this.bossFor <= 0 || this.bossSlot !== slot) gameAudio.play('boss:aggro', this.creature(m, m.x, m.z));
+    this.bossFor = BOSS_HOLD;
+    this.bossSlot = slot;
   }
 
   /** Every owner message: the hero's resource and which companions are its own. */
@@ -339,7 +482,7 @@ export class ZoneAudio {
     if (!this.surveyed || (land === this.pendingLand && town === this.pendingTown)) {
       this.land = land;
       this.town = town;
-      gameAudio.state.scape = scapeFor(this.prefix, land, town);
+      this.ground = scapeFor(this.prefix, land, town);
     }
     this.pendingLand = land;
     this.pendingTown = town;
@@ -376,19 +519,22 @@ export class ZoneAudio {
           gameAudio.play('miss', this.p);
         }
         break;
-      case EV.monsterDied: {
-        const m = this.slots[actor];
-        gameAudio.play('monster:died', this.monster(m, x, z));
-        if (m && m.rank === 2 && (this.prefix === 'dg' || this.prefix === 'rd')) this.play('dungeon:cleared', 0.6);
+      case EV.monsterDied:
+        this.died(actor, x, z);
         break;
-      }
       case EV.alert:
-        gameAudio.play('monster:alert', this.monster(this.slots[actor], x, z));
+        this.alert(actor, x, z);
         break;
-      case EV.special:
-        gameAudio.play('monster:special', this.monster(this.slots[actor], x, z));
+      case EV.special: {
+        this.engage(actor);
+        const m = this.slots[actor];
+        const family = m && FAMILY_CUES[m.archetype];
+        if (m?.rank === RANK_BOSS) gameAudio.play('boss:attack', this.creature(m, x, z));
+        else if (family) gameAudio.play(family.attack, this.creature(m, x, z));
+        else gameAudio.play('monster:special', this.monster(m, x, z));
         if (value === SPECIAL_SHOT || value === SPECIAL_VOLLEY) {
-          // The same monster's payload, once the wind-up has sounded.
+          // The same monster's voice, once the wind-up has sounded.
+          this.monster(m, x, z);
           this.p.delay = 0.35;
           gameAudio.play('monster:shot', this.p);
         } else if (value === SPECIAL_CLOUD) {
@@ -400,7 +546,9 @@ export class ZoneAudio {
           gameAudio.play('charge:dust', this.p);
         }
         break;
+      }
       case EV.telegraph:
+        this.engage(actor);
         // It sounds when it lands, `b` seconds from now.
         this.spot(x, z, Math.max(0, Math.min(4, b)));
         this.p.heavy = a >= 3;
@@ -408,10 +556,12 @@ export class ZoneAudio {
         break;
       case EV.monsterSpawned:
         // `other` is the rank.
-        if (other === 2) this.playAt('boss:spawn', x, z, 1);
+        if (other === RANK_BOSS) this.playAt('boss:spawn', x, z, 1);
         break;
       case EV.enraged:
-        this.playAt('boss:spawn', x, z, 0.7);
+        // A boss's next phase.
+        this.engage(actor);
+        gameAudio.play('boss:phase', this.creature(this.slots[actor], x, z));
         break;
       case EV.skillCast:
         // `a, b` is the aim point.
@@ -468,7 +618,7 @@ export class ZoneAudio {
         if (mine) this.play('attune');
         break;
       case EV.lootDropped:
-        if (mine && flags === LOOT_ITEM && b >= LEGENDARY) this.play('item:legendary');
+        if (mine && flags === LOOT_ITEM && b >= LEGENDARY) this.play(b > LEGENDARY ? 'item:unique' : 'item:legendary');
         break;
       case EV.pickup:
         if (mine) {
@@ -481,9 +631,7 @@ export class ZoneAudio {
         if (mine) this.play('deny');
         break;
       case EV.opResult:
-        // `flags` is the refusal (0 done), `a` the gold spent or gained.
-        if (mine && flags !== 0) this.play('deny');
-        else if (mine && a !== 0) this.play('trade');
+        if (mine) this.opResult(value, flags, a);
         break;
       case EV.found:
         if (!mine) break;
@@ -509,18 +657,29 @@ export class ZoneAudio {
         if (mine) this.play('recovered');
         break;
       case EV.trade:
-        if (!mine && other !== own) break;
-        if (value === TRADE_DONE && mine) this.play('trade');
-        else if (value === TRADE_ASKED && other === own) this.play('guide:step');
-        else if (value === TRADE_CANCELLED || value === TRADE_REFUSED) this.play('deny');
+        if (mine || other === own) this.trade(value, mine, other === own);
         break;
       case EV.quest:
-        if (value === QUEST_CODE.bossWarn) this.play('boss:spawn');
-        else if (!mine) break;
-        else if (value === QUEST_CODE.rift) this.play('dungeon:cleared');
-        else if (value === QUEST_DONE) this.play('bounty:claimed');
-        else if (value === QUEST_ACCEPTED || value === QUEST_READY) this.play('guide:step');
-        else if (value === QUEST_REFUSED) this.play('deny');
+        this.quest(value, mine, actor === NOBODY, b);
+        break;
+      case EV.pkMode:
+        if (!mine) break;
+        if (flags === PK_CHANNEL) this.play('pk:channel');
+        else if (flags !== PK_SWITCHED) this.play('deny');
+        else this.play(value === 0 ? 'pk:peace' : 'pk:flag');
+        break;
+      case EV.pkKill:
+        // `value` is the PK points the killer gained, 0 for a lawful kill.
+        if (mine) this.play(value > 0 ? 'pk:murder' : 'pk:kill');
+        else if (other === own) this.play('pk:slain');
+        break;
+      case EV.duel:
+        if (mine || other === own) this.duel(value, mine, other === own);
+        break;
+      case EV.vendetta:
+        if (!mine && other !== own) break;
+        if (value === 0) this.play('pk:vendetta');
+        else if (mine) this.play('pk:vendetta:done');
         break;
       case EV.transferRefused:
       case EV.pvpRefused:
@@ -555,6 +714,72 @@ export class ZoneAudio {
     }
   }
 
+  /** A monster fell: its family's or a boss's last cry, and what a boss's fall means here. */
+  private died(slot: number, x: number, z: number): void {
+    const m = this.slots[slot];
+    const boss = m?.rank === RANK_BOSS;
+    const family = m && FAMILY_CUES[m.archetype];
+    if (boss) gameAudio.play('boss:death', this.creature(m, x, z));
+    else if (family) gameAudio.play(family.death, this.creature(m, x, z));
+    else gameAudio.play('monster:died', this.monster(m, x, z));
+    if (!boss) return;
+    if (slot === this.bossSlot) this.bossFor = 0;
+    // After the death cry. A rift tells of its guardian in a quest event.
+    if (this.prefix === 'ow') this.play('worldboss:slain', 1, 1.6);
+    else if (this.prefix !== 'rf') this.play('dungeon:cleared', 0.6, 1.6);
+  }
+
+  private opResult(op: number, refusal: number, a: number): void {
+    // A mail put into the mailbox: `a` is its kind.
+    if (op === OP_MAIL_ARRIVED) this.play(a === MAIL_MARKET_SALE ? 'market:sale' : 'mail:arrive');
+    else if (refusal !== 0) this.play('deny');
+    else if (op === OP_MAIL_TAKE) this.play('mail:take');
+    else if ((op & 0xff00) === OP_MARKET) this.play(MARKET_SOUNDS[op & 0xff] ?? 'trade');
+    // `a` is the gold spent or gained.
+    else if (a !== 0) this.play('trade');
+  }
+
+  private trade(step: number, mine: boolean, toUs: boolean): void {
+    if (step === TRADE_ASKED) {
+      if (toUs) this.play('trade:asked');
+    } else if (step === TRADE_DONE) {
+      if (mine) this.play('trade:done');
+    } else if (step === TRADE_CANCELLED || step === TRADE_REFUSED) {
+      this.play('deny');
+    } else {
+      const name = TRADE_STEPS[step];
+      if (name) this.play(name);
+    }
+  }
+
+  private duel(code: number, mine: boolean, toUs: boolean): void {
+    if (code === DUEL_INVITED) {
+      if (toUs) this.play('duel:invite');
+    } else if (code === DUEL_DECLINED) this.play('deny');
+    else if (code === DUEL_COUNTDOWN) this.play('duel:countdown');
+    else if (code === DUEL_FIGHT) this.play('duel:fight');
+    // `actor` won.
+    else if (code === DUEL_WON) this.play(mine ? 'duel:won' : 'duel:lost');
+  }
+
+  /** `detail` is the event's `b`: a cue id, or 1 for success. `zone`: the event is the whole zone's. */
+  private quest(code: number, mine: boolean, zone: boolean, detail: number): void {
+    if (code === QUEST_CODE.bossWarn) this.play('worldboss:warn');
+    else if (code === QUEST_EVENT_START) this.play('event:start');
+    else if (code === QUEST_EVENT_END) this.play(detail === 1 ? 'event:won' : 'event:lost');
+    else if (code === QUEST_CUE) {
+      // A world event's cues are the zone's. A cutscene cue has its stings from the overlay (story-audio.ts).
+      const name = mine || zone ? CUE_SOUNDS[content.CUE_KEYS[detail] ?? ''] : undefined;
+      if (name) this.play(name);
+    } else if (!mine) return;
+    else if (code === QUEST_CODE.rift) this.play('rift:cleared');
+    else if (code === QUEST_PUZZLE) this.play(detail === 1 ? 'puzzle:right' : 'puzzle:wrong');
+    else {
+      const name = QUEST_SOUNDS[code];
+      if (name) this.play(name);
+    }
+  }
+
   private damage(
     flags: number,
     actor: number,
@@ -567,6 +792,8 @@ export class ZoneAudio {
     // Cloud and damage-over-time ticks stay silent.
     if (flags & (QUIET | DOT)) return;
     const toMonster = (flags & TO_MONSTER) !== 0;
+    if (toMonster) this.engage(other);
+    else if (flags & FROM_MONSTER) this.engage(actor);
     const hit = this.slots[other];
     this.reset();
     const target = this.targetAt(x, z, toMonster ? 'monster' : 'player');
@@ -586,7 +813,10 @@ export class ZoneAudio {
     }
     if (!toMonster && flags & FROM_MONSTER) {
       const m = this.slots[actor];
-      gameAudio.play('monster:strike', this.monster(m, m?.x ?? x, m?.z ?? z));
+      const family = m && FAMILY_CUES[m.archetype];
+      if (m?.rank === RANK_BOSS) gameAudio.play('boss:attack', this.creature(m, m.x, m.z));
+      else if (family) gameAudio.play(family.attack, this.creature(m, m.x, m.z));
+      else gameAudio.play('monster:strike', this.monster(m, m?.x ?? x, m?.z ?? z));
     }
     if (element > 0) {
       this.spot(x, z, 0);
@@ -705,9 +935,22 @@ export class ZoneAudio {
     return this.p;
   }
 
-  private play(name: string, gain = 1): void {
+  /** The payload of a sound of ours placed at a monster: a bigger figure speaks lower. */
+  private creature(m: PencilEntity | null | undefined, x: number, z: number): ZoneAudio['p'] {
+    this.reset();
+    this.at.x = x;
+    this.at.z = z;
+    this.p.at = this.at;
+    let pitch = 1;
+    if (m) pitch = m.rank === RANK_BOSS ? bossPitch(m.archetype) : 1 / Math.sqrt(Math.max(0.5, m.scale));
+    this.p.pitch = pitch;
+    return this.p;
+  }
+
+  private play(name: string, gain = 1, delay = 0): void {
     this.reset();
     this.p.gain = gain;
+    this.p.delay = delay;
     gameAudio.play(name, this.p);
   }
 

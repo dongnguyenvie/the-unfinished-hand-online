@@ -394,7 +394,6 @@ impl ZoneEvents {
     }
 
     /// Forgets the first `n` events and keeps the rest for this tick.
-    #[cfg(feature = "debug-tools")]
     fn forget(&mut self, n: usize) {
         self.list.drain(..n.min(self.list.len()));
         self.dropped = 0;
@@ -740,6 +739,8 @@ pub struct ZoneWorld {
     pub(crate) npcs: Npcs,
     pub(crate) hazards: Hazards,
     pub(crate) events: ZoneEvents,
+    /// Where the events raised since the last tick begin (`keep_for_next_tick`).
+    keep_from: Option<u32>,
     pub(crate) keys: Keys,
     /// Skill tree per class id.
     pub(crate) trees: Vec<Tree>,
@@ -888,6 +889,7 @@ impl ZoneWorld {
             },
             hazards,
             events: ZoneEvents::new(),
+            keep_from: None,
             keys,
             trees,
             rng_ai: Pcg32::new(cfg.seed, stream::AI),
@@ -1074,6 +1076,7 @@ impl ZoneWorld {
     /// Puts a mail the node received (`mmo:mail:<id>`) into avatar `slot`'s mailbox;
     /// false when it is there already, was taken in this room or does not fit.
     pub fn deliver_mail(&mut self, slot: u16, m: &MailDelivery) -> bool {
+        self.keep_for_next_tick();
         mail::deliver(self, usize::from(slot), m)
     }
 
@@ -1442,9 +1445,7 @@ impl ZoneWorld {
         slot: u16,
         op: &crate::zone::systems::debug::DebugOp,
     ) -> crate::zone::systems::debug::DebugOutcome {
-        // At most `MAX_EVENTS`.
-        let published = self.events.as_slice().len() as u32;
-        self.debug.events_from.get_or_insert(published);
+        self.keep_for_next_tick();
         crate::zone::systems::debug::apply(self, usize::from(slot), op)
     }
 
@@ -1518,18 +1519,22 @@ impl ZoneWorld {
         }
     }
 
+    /// Call before anything outside the tick that reports to the client: the events raised from
+    /// here on stay for the next tick, which would otherwise clear them unpublished.
+    fn keep_for_next_tick(&mut self) {
+        // At most `MAX_EVENTS`.
+        let published = self.events.as_slice().len() as u32;
+        self.keep_from.get_or_insert(published);
+    }
+
     /// Runs one tick (§8.3).
     pub fn tick(&mut self) {
-        #[cfg(not(feature = "debug-tools"))]
-        self.events.clear();
-        #[cfg(feature = "debug-tools")]
-        {
-            match self.debug.events_from.take() {
-                Some(n) => self.events.forget(n as usize),
-                None => self.events.clear(),
-            }
-            crate::zone::systems::debug::tick_god(self);
+        match self.keep_from.take() {
+            Some(n) => self.events.forget(n as usize),
+            None => self.events.clear(),
         }
+        #[cfg(feature = "debug-tools")]
+        crate::zone::systems::debug::tick_god(self);
         skills::run_actions(self);
         movement::run(self);
         zones::run(self);

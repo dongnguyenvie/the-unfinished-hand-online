@@ -46,6 +46,7 @@ import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
 import { SettingsPanel } from './mmo-settings-panel';
 import { MmoTitle, type MmoTitleStep } from './mmo-title';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
+import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
 
@@ -135,6 +136,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   /** The quest log, dialogue and guide; it outlives zone transfers. */
   const quests = signal<Quests | null>(null);
 
+  installStorySounds(quests);
   panelSounds(() => [
     menuOpen.value && 'menu',
     settingsOpen.value && 'settings',
@@ -318,8 +320,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       zoneHandle?.dispose();
       zoneHandle = null;
       await launchTicket(activeCharacter, res.ticket);
-      // A dungeon, rift or lair opens with a rumble; the open air with a bell.
-      gameAudio.play(zonePrefix(res.ticket.zone.key) === 'ow' ? 'travel:arrive' : 'zone:enter');
+      // A dungeon or lair opens with a rumble, a rift with its own rush; the open air with a bell.
+      const prefix = zonePrefix(res.ticket.zone.key);
+      gameAudio.play(prefix === 'ow' ? 'travel:arrive' : prefix === 'rf' ? 'rift:enter' : 'zone:enter');
       if (res.via === 'enter') showToast(lines.back, zoneLabel(content, res.ticket.zone.key, res.ticket.zone.name), 3);
     } catch (e) {
       showToast(errorLine(e), '', 4);

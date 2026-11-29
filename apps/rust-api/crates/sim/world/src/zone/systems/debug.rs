@@ -155,19 +155,16 @@ pub enum DebugOutcome {
     Refused(&'static str),
 }
 
-/// Per-world debug state: god mode bits, and the events ops added since the last tick.
+/// Per-world debug state: god mode bits.
 #[derive(Clone, Debug)]
 pub struct DebugState {
     pub(crate) god: Vec<bool>,
-    /// Where the events of ops applied since the last tick begin in the zone's event buffer.
-    pub(crate) events_from: Option<u32>,
 }
 
 impl DebugState {
     pub(crate) fn new(avatars: usize) -> Self {
         Self {
             god: vec![false; avatars],
-            events_from: None,
         }
     }
 }
