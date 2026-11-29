@@ -10,7 +10,7 @@ use rb_kernel_core::AppError;
 use uuid::Uuid;
 
 use super::{NewMatch, UseCases};
-use crate::domain::{MODES, Mode, QUEUE_EXPIRY_S, mode};
+use crate::domain::{Mode, QUEUE_EXPIRY_S, mode};
 
 impl UseCases {
     /// Forms at most one match of `m` in `region`. True when one formed.
@@ -27,9 +27,8 @@ impl UseCases {
             .first()
             .map(|q| (now - q.created_at).to_std().unwrap_or_default())
             .unwrap_or_default();
-        let ready = n == usize::from(m.size)
-            || (n >= usize::from(m.min_players) && waited >= m.fill_wait(self.fill_wait));
-        if !ready {
+        // Human-only: a match forms full.
+        if n < usize::from(m.size) {
             tx.rollback().await?;
             return Ok(false);
         }
@@ -54,7 +53,7 @@ impl UseCases {
                     user_id: q.user_id.hyphenated().to_string(),
                 })
                 .collect(),
-            bots: m.bot_mask(n),
+            bots: 0,
             created_unix_ms: now.timestamp_millis().max(0) as u64,
             // An arena match is a zone room (§15.8).
             zone: (m.team_size > 0).then(|| ZoneSpecDto {
@@ -103,7 +102,6 @@ impl UseCases {
             mode = m.name,
             region,
             players = n,
-            bots = m.bot_mask(n).count_ones(),
             server = %server.server_id,
             waited_ms = waited.as_millis() as u64,
             pick_us,
@@ -124,9 +122,7 @@ impl UseCases {
             .map_err(|e| retry(e.into()))?;
         for (name, region) in queues {
             // A mode this build no longer serves stays until it expires.
-            let Some(m) =
-                mode(&name, self.production).or_else(|| MODES.iter().find(|m| m.name == name))
-            else {
+            let Some(m) = mode(&name) else {
                 continue;
             };
             // A queue keeps forming while it has enough players.

@@ -36,6 +36,7 @@ pub struct GameConfig {
     pub redis_url: String,
     /// Key prefix shared with the API cache (`REDIS_KEY_PREFIX` there).
     pub redis_prefix: String,
+    /// The mode of a `GAME_DIRECTORY=dev` match (default 5, zone; the arena modes 1 to 4 are gone).
     pub dev_mode: u16,
     /// Zone rooms (mmo.md P9): characters from the cache, saves to the shared Redis queue.
     pub zones: bool,
@@ -173,7 +174,7 @@ impl GameConfig {
             redis_prefix: var("REDIS_KEY_PREFIX")
                 .or_else(|| std::env::var("REDIS_KEY_PREFIX").ok())
                 .unwrap_or_else(|| "app:".to_owned()),
-            dev_mode: parse("DEV_MODE", 1)?,
+            dev_mode: parse("DEV_MODE", 5)?,
             zones: flag("ZONES")?,
             content_path: or("CONTENT_PATH", "content/gen/content.bin"),
             afk_xp: mmo_flag("AFK_XP")?,

@@ -28,7 +28,7 @@ export function pageAt(path: string): { lang: Lang; id: PageId } | null {
 }
 
 /** Where "Play now" goes: the real sign-in and realm flow, in the page's language. */
-export const playUrl = (lang: Lang): string => `/play/?mmo&lang=${lang}`;
+export const playUrl = (lang: Lang): string => `/play/?lang=${lang}`;
 
 /** The key every page and the game keep the chosen language under (src/shared/i18n/index.ts). */
 export const LANG_STORAGE_KEY = 'game.lang';

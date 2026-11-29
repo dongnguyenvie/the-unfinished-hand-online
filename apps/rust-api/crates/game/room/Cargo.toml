@@ -25,10 +25,5 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 allocation-counter = { workspace = true }
-criterion = { workspace = true }
 rb_sim_contract = { path = "../../sim/contract" }
 rb_sim_rng = { path = "../../sim/rng" }
-
-[[bench]]
-name = "room"
-harness = false

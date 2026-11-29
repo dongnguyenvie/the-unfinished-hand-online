@@ -7,16 +7,16 @@ Read the [root CLAUDE.md](../../CLAUDE.md) first. Design: [client spec](../../do
 
 input → input ring → sim (WASM) → frame snapshot → frame source → `RendererAdapter.draw(prev, curr, alpha)`
 
-| Path (`src/`)       | Role                                                                                     |
-| ------------------- | ---------------------------------------------------------------------------------------- |
-| `engine.ts`         | `createEngine`: tier choice, frame loop                                                  |
-| `host/`             | runs the sim in a worker (`worker-host.ts`) or on the page thread (`inline-host.ts`)     |
-| `worker/`           | the worker entry and the buffer-pool pipeline                                            |
-| `shared/`           | rings, memory layouts, worker protocol, tick loop, `SimRunner`                           |
-| `frame/`, `clock/`  | frame sources and the interpolation clock                                                |
-| `input/`            | keyboard, mouse and touch to commands                                                    |
-| `net/`              | `NetClient`: the WebSocket of online play, on the sim's thread (arena or zone `NetPort`) |
-| `render/adapter.ts` | the interface both renderers implement                                                   |
+| Path (`src/`)       | Role                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `engine.ts`         | `createEngine`: tier choice, frame loop                                              |
+| `host/`             | runs the sim in a worker (`worker-host.ts`) or on the page thread (`inline-host.ts`) |
+| `worker/`           | the worker entry and the buffer-pool pipeline                                        |
+| `shared/`           | rings, memory layouts, worker protocol, tick loop, `SimRunner`                       |
+| `frame/`, `clock/`  | frame sources and the interpolation clock                                            |
+| `input/`            | the input ring and sampler the MMO's controls write to                               |
+| `net/`              | `NetClient`: the zone's WebSocket, on the sim's thread (`zonePort`)                  |
+| `render/adapter.ts` | the interface both renderers implement                                               |
 
 ## Tiers
 
@@ -36,5 +36,5 @@ serves the page without isolation.
   at init or resize and use indexed `for` loops. Tier B's message objects are an accepted exception.
 - Frame data is read through the views of `@repo/contract`. Do not hard-code offsets.
 - A change to `render/adapter.ts` updates `renderer-three` (the only renderer since MMO phase P0).
-- Check with `pnpm check` and `pnpm --filter web build` (after `pnpm generate`). The allocation ceilings are tested
-  by `apps/web/e2e/heap.spec.ts`, a slow test for performance tasks.
+- Check with `pnpm check` and `pnpm --filter web build` (after `pnpm generate`). `pnpm e2e render-perf` measures the
+  frame cost in the real client, a slow run for performance tasks.

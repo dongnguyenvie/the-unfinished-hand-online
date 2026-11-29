@@ -3,13 +3,12 @@
 mod cancel;
 mod enqueue;
 mod form_matches;
-mod join_open;
 mod poll;
 pub mod ports;
 mod rejoin;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use chrono::{DateTime, Utc};
 use rb_game_ticket::TICKET_EXPIRY_MS;
@@ -21,8 +20,8 @@ use uuid::Uuid;
 
 pub use self::enqueue::Enqueued;
 pub use self::ports::{
-    MatchSpecWriter, MatchedSlot, NewMatch, NewRequest, OpenMatch, OpenSeats, OwnedSlot,
-    PickedServer, Queued, RequestStore, RequestView, ServerPicker, TicketMinter,
+    MatchSpecWriter, MatchedSlot, NewMatch, NewRequest, PickedServer, Queued, RequestStore,
+    RequestView, ServerPicker, TicketMinter,
 };
 use crate::domain::MatchmakingError;
 
@@ -42,13 +41,9 @@ pub struct UseCases {
     pub(crate) picker: Arc<dyn ServerPicker>,
     pub(crate) specs: Arc<dyn MatchSpecWriter>,
     pub(crate) minter: Arc<dyn TicketMinter>,
-    pub(crate) open: Arc<dyn OpenSeats>,
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) guards: Arc<Guards>,
-    pub(crate) production: bool,
-    /// `MATCHMAKING_FILL_WAIT_MS`.
-    pub(crate) fill_wait: Duration,
     /// The ids of requests that left the queue in this process (matched or cancelled): it wakes
     /// their held status requests.
     pub(crate) settled: broadcast::Sender<Arc<[Uuid]>>,
@@ -74,24 +69,18 @@ impl UseCases {
         picker: Arc<dyn ServerPicker>,
         specs: Arc<dyn MatchSpecWriter>,
         minter: Arc<dyn TicketMinter>,
-        open: Arc<dyn OpenSeats>,
         db: Db,
         clock: Arc<dyn Clock>,
         guards: Arc<Guards>,
-        production: bool,
-        fill_wait: Duration,
     ) -> Self {
         Self {
             store,
             picker,
             specs,
             minter,
-            open,
             db,
             clock,
             guards,
-            production,
-            fill_wait,
             settled: broadcast::Sender::new(SETTLED_BUFFER),
         }
     }

@@ -11,8 +11,6 @@ pub enum MatchmakingError {
     NotQueued,
     /// Not on the roster, or the match ended.
     MatchNotLive,
-    /// No open room had a free slot and no game server could take a new one.
-    NoRoom,
 }
 
 impl From<MatchmakingError> for AppError {
@@ -36,12 +34,6 @@ impl From<MatchmakingError> for AppError {
             MatchmakingError::MatchNotLive => {
                 AppError::conflict(codes::MATCH_NOT_LIVE, "the match is not live")
             }
-            MatchmakingError::NoRoom => AppError::new(
-                503,
-                codes::TEMPORARILY_UNAVAILABLE,
-                "no open room available",
-            )
-            .with_extra("retryAfterSeconds", 1),
         }
     }
 }

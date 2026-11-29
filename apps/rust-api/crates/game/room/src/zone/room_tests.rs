@@ -12,7 +12,6 @@ use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{ClassId, ItemBaseId};
 use rb_sim_netcode::{Inbound, MatchId, NetMode, SessionId, TickTimeline};
 use rb_sim_rng::Pcg32;
-use rb_sim_world::WorldConfig;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::items::ItemInstance;
 use rb_sim_world::zone::systems::trade::TradeOp;
@@ -20,28 +19,17 @@ use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{ZoneCommandKind, ZoneConfig};
 
 use super::*;
-use crate::config::RoomKind;
 use crate::outbox::{Outbox, OutboxError};
 use crate::zone::record::{AvatarRecord, EntryPoint, ZoneJoin};
 
 static MODE: ModeSpec = ModeSpec {
     id: 5,
     name: "zone",
-    kind: RoomKind::Zone,
     net: NetMode::StateSync,
-    world: WorldConfig {
-        seed: 0,
-        tick_hz: 20,
-        deco_count: 0,
-        projectile_cap: 256,
-        bot_mask: 0,
-        connected_mask: 0,
-    },
+    tick_hz: 20,
     slots: 2,
-    match_ticks: 0,
     byte_budget: 800,
     view_radius_cells: 8,
-    open: false,
 };
 
 const ITEM: u64 = 900;

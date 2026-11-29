@@ -2,7 +2,7 @@
 
 Every sound and all the music are synthesised in the browser with WebAudio; the repository holds no audio file. The
 synth is vendored from [procedural-rpg](https://github.com/kevintngo/procedural-rpg) `src/audio/audio.js` (MIT,
-[notices](../THIRD_PARTY_NOTICES.md)). Only the MMO client (`?mmo`) has sound: the arena and the `?world` demo are
+[notices](../THIRD_PARTY_NOTICES.md)). Only the MMO client (`/play`) has sound: the `?world` demo is
 silent.
 
 ## Architecture

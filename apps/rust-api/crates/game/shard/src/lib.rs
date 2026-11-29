@@ -6,7 +6,6 @@ mod ctl;
 mod effect;
 mod metrics;
 mod run;
-mod slot;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
@@ -19,7 +18,6 @@ pub use clock::{TickClock, sleep_until};
 pub use ctl::ShardCtl;
 pub use effect::Effect;
 pub use metrics::{Counters, MetricsPipe, ShardMetrics};
-pub use slot::RoomSlot;
 
 /// Default `spin_us`: how long the shard spins before each tick deadline instead of sleeping.
 /// macOS coalesces timers, so a 250 µs spin left tick lateness p99 near 1 ms (budget 100 µs) even at
@@ -30,8 +28,7 @@ pub const DEFAULT_SPIN_US: u32 = if cfg!(target_os = "macos") { 6000 } else { 25
 pub struct ShardConfig {
     pub index: u16,
     pub max_rooms: u16,
-    /// Zone rooms this shard takes at most (`GAME_ZONES_PER_SHARD`); the rest of `max_rooms`
-    /// is for match rooms.
+    /// Zone rooms this shard takes at most (`GAME_ZONES_PER_SHARD`).
     pub max_zones: u16,
     pub spin_us: u32,
     pub max_catch_up: u8,

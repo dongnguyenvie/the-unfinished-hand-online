@@ -6,7 +6,6 @@ use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
 use rb_game_net::{Admitted, INPUT_RING, ZONE_OUTBOX_DEPTH};
-use rb_game_room::RoomKind;
 use rb_game_room::zone::{EntryPoint, SocialCtl, ZoneJoin, ZoneStateRecord};
 use rb_game_shard::ShardCtl;
 use rb_game_ticket::ZoneClaims;
@@ -60,11 +59,7 @@ impl HostAdmission {
             tracing::warn!("zone instance on a node without zone providers");
             return Err(RejectCode::Internal);
         };
-        let Some(mode) = h
-            .modes
-            .iter()
-            .find(|m| m.id == spec.mode && m.kind == RoomKind::Zone)
-        else {
+        let Some(mode) = h.modes.iter().find(|m| m.id == spec.mode) else {
             tracing::warn!(mode = spec.mode, "unknown zone mode");
             return Err(RejectCode::Internal);
         };
@@ -125,11 +120,7 @@ impl HostAdmission {
             h.side.spawn(async move { drop(back) });
             return Err(RejectCode::Busy);
         }
-        Ok(Route {
-            shard,
-            timeline,
-            zone: true,
-        })
+        Ok(Route { shard, timeline })
     }
 
     pub(crate) async fn admit_zone(
@@ -156,9 +147,6 @@ impl HostAdmission {
             }
         };
         let route = self.route(id).await?;
-        if !route.zone {
-            return Err(RejectCode::BadTicket);
-        }
         let zone_key = h.zones.zone_key(id);
         let base = dto.clone();
         let content = z.content;
@@ -218,7 +206,7 @@ impl HostAdmission {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(
                 session,
-                Seat::Zone {
+                Seat {
                     instance: id,
                     shard: route.shard,
                 },

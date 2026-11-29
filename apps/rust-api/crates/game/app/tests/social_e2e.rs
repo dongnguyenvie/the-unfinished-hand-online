@@ -13,14 +13,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use rb_game_app::adapters::{NoopReplayStore, PubSubSocial, TicketJoinVerifier};
+use rb_game_app::adapters::{PubSubSocial, TicketJoinVerifier};
 use rb_game_host::{
-    CharacterSource, ChatLog, ChatLogLine, HandoffStore, HostConfig, MatchResultSink, MatchSpec,
-    Mutes, OpenRoom, PortError, Presence, Providers, RoomDirectory, Runtimes, SaveSink,
-    ServerStatus, SocialProviders, UidBlocks, ZoneProviders,
+    CharacterSource, ChatLog, ChatLogLine, HandoffStore, HostConfig, MatchSpec, Mutes, PortError,
+    Presence, Providers, RoomDirectory, Runtimes, SaveSink, ServerStatus, SocialProviders,
+    UidBlocks, ZoneProviders,
 };
 use rb_game_net::{SessionConfig, WsConfig};
-use rb_game_room::{MatchResult, RoomDefaults};
 use rb_game_shard::ShardConfig;
 use rb_game_ticket::ZoneClaims;
 use rb_game_ticket::directory::{WORLD_SEED, ZoneSpecDto};
@@ -232,23 +231,6 @@ impl RoomDirectory for ZoneDirectory {
     async fn heartbeat(&self, _s: &ServerStatus, _ttl: Duration) -> Result<(), PortError> {
         Ok(())
     }
-    async fn open_room(
-        &self,
-        _id: &MatchId,
-        _room: Option<&OpenRoom>,
-        _ttl: Duration,
-    ) -> Result<(), PortError> {
-        Ok(())
-    }
-}
-
-struct NoResults;
-
-#[async_trait::async_trait]
-impl MatchResultSink for NoResults {
-    async fn record(&self, _r: &MatchResult) -> Result<(), PortError> {
-        Ok(())
-    }
 }
 
 struct Node {
@@ -266,8 +248,6 @@ impl Node {
         let providers = Providers {
             verifier: Arc::new(TicketJoinVerifier(verifier)),
             directory: Arc::new(ZoneDirectory),
-            results: Arc::new(NoResults),
-            replays: Arc::new(NoopReplayStore),
             unix_ms: Arc::new(unix_ms),
             zones: Some(ZoneProviders {
                 characters: fake(),
@@ -299,7 +279,6 @@ impl Node {
             admin_bind: admin,
             shards: vec![ShardConfig::new(0)],
             modes: rb_game_app::modes::MODES,
-            room_defaults: RoomDefaults::default(),
             drain_grace: Duration::from_secs(3),
         };
         let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();

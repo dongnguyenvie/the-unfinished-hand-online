@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use rb_game_ticket::directory::{MatchSpecDto, OpenRoomDto};
+use rb_game_ticket::directory::MatchSpecDto;
 use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, DbError, Tx};
 use uuid::Uuid;
@@ -31,16 +31,6 @@ pub struct MatchedSlot {
     pub match_status: String,
 }
 
-/// One of a member's slots in a match.
-#[derive(Debug, Clone)]
-pub struct OwnedSlot {
-    pub slot: MatchedSlot,
-    /// The match's API mode.
-    pub mode: String,
-    /// No later request got this slot.
-    pub newest: bool,
-}
-
 /// A locked queued request.
 #[derive(Debug, Clone, Copy)]
 pub struct Queued {
@@ -56,16 +46,7 @@ pub struct NewRequest<'a> {
     pub user_id: Uuid,
     pub mode: &'a str,
     pub region: &'a str,
-    /// From the application clock, which also measures the fill wait: no skew with the database.
-    pub created_at: DateTime<Utc>,
-}
-
-/// A live match of an open mode.
-#[derive(Debug, Clone)]
-pub struct OpenMatch {
-    pub id: Uuid,
-    pub server_id: String,
-    pub server_url: String,
+    /// From the application clock, which also measures the queue expiry: no skew with the database.
     pub created_at: DateTime<Utc>,
 }
 
@@ -119,48 +100,6 @@ pub trait RequestStore: Send + Sync {
     ) -> Result<(), DbError>;
     /// Queued before `before` → expired; the count.
     async fn expire(&self, conn: Conn<'_>, before: DateTime<Utc>) -> Result<u64, DbError>;
-    /// The live matches of an open mode, oldest first.
-    async fn open_matches(
-        &self,
-        conn: Conn<'_>,
-        mode: &str,
-        region: &str,
-    ) -> Result<Vec<OpenMatch>, DbError>;
-    /// Live → ended (an open match whose room is gone or over).
-    async fn end_match(&self, conn: Conn<'_>, id: Uuid) -> Result<(), DbError>;
-    /// A request that is matched from the start (open modes).
-    #[allow(clippy::too_many_arguments)]
-    async fn insert_matched(
-        &self,
-        tx: &mut Tx<'_>,
-        id: Uuid,
-        user: Uuid,
-        mode: &str,
-        region: &str,
-        match_id: Uuid,
-        slot: u8,
-    ) -> Result<(), DbError>;
-    /// The member's slots in a match, newest first (open modes hand a slot out again once its
-    /// player left, so a member may have several).
-    async fn slots_in(
-        &self,
-        conn: Conn<'_>,
-        match_id: Uuid,
-        user: Uuid,
-    ) -> Result<Vec<OwnedSlot>, DbError>;
-}
-
-/// The open rooms in the game directory (`docs/specs/open-room.md`).
-#[async_trait]
-pub trait OpenSeats: Send + Sync {
-    /// The node's entry for the room (`game:open:<id>`), if any.
-    async fn room(&self, match_id: Uuid) -> Result<Option<OpenRoomDto>, AppError>;
-    /// Claims the slot for a ticket (atomic `incr`): true for the first caller in the claim's
-    /// TTL.
-    async fn claim(&self, match_id: Uuid, slot: u8) -> Result<bool, AppError>;
-    /// The right to make a new room of (mode, region): true for one caller at a time.
-    async fn create_lock(&self, mode: &str, region: &str) -> Result<bool, AppError>;
-    async fn release_create_lock(&self, mode: &str, region: &str) -> Result<(), AppError>;
 }
 
 /// A game server that can take one more room.

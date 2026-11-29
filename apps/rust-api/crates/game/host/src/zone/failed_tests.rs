@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use bytes::Bytes;
 use rb_game_room::zone::{AvatarRecord, EntryPoint, ZoneJoin, ZoneRoom, ZoneRoomConfig};
-use rb_game_room::{MatchResult, ModeSpec, Outbox, OutboxError, RoomDefaults, RoomKind};
+use rb_game_room::{ModeSpec, Outbox, OutboxError};
 use rb_game_shard::{Effect, TickClock};
 use rb_game_ticket::JoinClaims;
 use rb_game_ticket::directory::ZoneInstanceDto;
@@ -22,7 +22,6 @@ use rb_game_ticket::mmo::{
 };
 use rb_sim_content::Content;
 use rb_sim_netcode::{MatchId, NetMode, RejectCode, SessionId, TickTimeline};
-use rb_sim_world::WorldConfig;
 use rb_sim_world::zone::ZoneConfig;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 
@@ -30,11 +29,9 @@ use super::ZoneBook;
 use super::effects::handle;
 use crate::drain::Draining;
 use crate::metrics::HostMetrics;
-use crate::open_rooms::OpenRooms;
 use crate::ports::{
-    CharacterSource, HandoffStore, JoinVerifier, MatchResultSink, MatchSpec, OpenRoom, PortError,
-    Presence, Providers, ReplayStore, RoomDirectory, SaveSink, ServerStatus, UidBlocks,
-    ZoneProviders,
+    CharacterSource, HandoffStore, JoinVerifier, MatchSpec, PortError, Presence, Providers,
+    RoomDirectory, SaveSink, ServerStatus, UidBlocks, ZoneProviders,
 };
 use crate::router::RoomRouter;
 use crate::social::SocialHub;
@@ -43,21 +40,11 @@ use crate::state::HostState;
 static ZONE: ModeSpec = ModeSpec {
     id: 5,
     name: "zone",
-    kind: RoomKind::Zone,
     net: NetMode::StateSync,
-    world: WorldConfig {
-        seed: 0,
-        tick_hz: 20,
-        deco_count: 0,
-        projectile_cap: 256,
-        bot_mask: 0,
-        connected_mask: 0,
-    },
+    tick_hz: 20,
     slots: 4,
-    match_ticks: 0,
     byte_budget: 800,
     view_radius_cells: 8,
-    open: false,
 };
 
 const INSTANCE: MatchId = MatchId([0xAB; 16]);
@@ -125,14 +112,6 @@ impl RoomDirectory for Fake {
     async fn heartbeat(&self, _: &ServerStatus, _: Duration) -> Result<(), PortError> {
         Ok(())
     }
-    async fn open_room(
-        &self,
-        _: &MatchId,
-        _: Option<&OpenRoom>,
-        _: Duration,
-    ) -> Result<(), PortError> {
-        Ok(())
-    }
     async fn zone_instance(
         &self,
         id: &MatchId,
@@ -170,23 +149,6 @@ impl UidBlocks for Fake {
     }
 }
 
-#[async_trait]
-impl MatchResultSink for Fake {
-    async fn record(&self, _: &MatchResult) -> Result<(), PortError> {
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl ReplayStore for Fake {
-    async fn append(&self, _: &MatchId, _: Bytes) -> Result<(), PortError> {
-        Ok(())
-    }
-    async fn finish(&self, _: &MatchId) -> Result<(), PortError> {
-        Ok(())
-    }
-}
-
 impl JoinVerifier for Fake {
     fn verify(&self, _: &[u8], _: u64) -> Result<JoinClaims, RejectCode> {
         Err(RejectCode::BadTicket)
@@ -201,12 +163,9 @@ fn host(backend: &Arc<Backend>) -> Arc<HostState> {
         region: "local".to_owned(),
         public_url: "ws://unused/play".to_owned(),
         modes: &[],
-        room_defaults: RoomDefaults::default(),
         providers: Providers {
             verifier: fake(),
             directory: fake(),
-            results: fake(),
-            replays: fake(),
             unix_ms: Arc::new(|| 1_000),
             zones: Some(ZoneProviders {
                 characters: fake(),
@@ -228,7 +187,6 @@ fn host(backend: &Arc<Backend>) -> Arc<HostState> {
         clock: TickClock::new(Instant::now()),
         side: tokio::runtime::Handle::current(),
         directory_ok: AtomicBool::new(true),
-        open_rooms: OpenRooms::new().0,
         zones: ZoneBook::default(),
         social: SocialHub::default(),
         save_pool: None,
@@ -551,5 +509,4 @@ async fn zone_rooms_go_to_shards_below_their_zone_cap() {
     );
     open(&host, 3, 1);
     assert!(host.pick_zone_shard().is_none(), "every shard at its cap");
-    assert!(host.pick_shard().is_some(), "match rooms still fit");
 }

@@ -8,7 +8,7 @@ They should look the same: the same shaders, colours, world generator and HUD.
 
 ## 1. Scope
 
-- 3D only. The 2D pixi renderer and the arena `ThreeRenderer` are unchanged.
+- 3D only. The 2D pixi renderer and the arena `ThreeRenderer` were left unchanged (both were removed later).
 - Shaders: pencil hatching, paper grain, ink outlines, day and night, fog, the reveal hole around the hero, the hurt
   vignette and the minimap.
 - Procedural world: ground, biomes, cobblestone, trees, houses, mushrooms, rocks and the Hearthmere town.
@@ -30,7 +30,7 @@ The reference draws everything with raw WebGL2: SDF raymarched figures, a full-s
 sharing a G-buffer. Rebuilding that on three materials would change the picture, and a pixel-faithful copy was asked
 for. So the reference `gfx`, `world` and `core` JS is copied as-is into `packages/renderer-three/src/pencil/vendor`
 and typed TS glue is written around it (`docs/decisions.md`). The package keeps one renderer per dimension: `./pencil`
-is a second export of `@repo/renderer-three`, beside the arena renderer.
+is an export of `@repo/renderer-three` (it was beside the arena renderer, removed with the arena shooter).
 
 ## 3. File map
 
@@ -95,8 +95,8 @@ network client can write the same signals.
 
 ## 5. Running it
 
-`/play/?world` boots the pencil world (a lazy chunk). Without it the page boots the arena as before, and `?online` the
-lobby. The camera, the world seed (`20261123`), the day length (720 s) and the start hour (9.5) are the reference
+`/play/?world` boots the pencil world (a lazy chunk). Without it the page boots the MMO (the arena and its
+`?online` lobby were removed). The camera, the world seed (`20261123`), the day length (720 s) and the start hour (9.5) are the reference
 values. Hearthmere (the town at the origin) has its four townsfolk, and the fields around it have creatures from
 the biome's monster list.
 

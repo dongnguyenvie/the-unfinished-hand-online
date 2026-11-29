@@ -27,7 +27,7 @@ use super::admit::ZONE_FULL;
 use super::convert::{id_string, save_of};
 use crate::state::HostState;
 
-/// Retry backoff of the save path, as for match results.
+/// Retry backoff of the save path (100 ms → 5 s).
 const RETRY_FIRST: Duration = Duration::from_millis(100);
 const RETRY_MAX: Duration = Duration::from_secs(5);
 /// A full room asks the client to come back after this.

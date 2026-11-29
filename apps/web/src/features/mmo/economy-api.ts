@@ -1,7 +1,7 @@
 // Hand-written REST client for the read-only economy endpoints: the market and the mail list (mmo.md §13.7, P21).
 // Buying, listing, cancelling and claiming happen in the zone, through the wire (`Economy`).
 import { t, type MessageKey } from '../../shared/i18n';
-import { errorLine } from '../match/email-sign-in';
+import { errorLine } from './api-error';
 import type { MmoApi } from './mmo-api';
 
 export interface ItemView {

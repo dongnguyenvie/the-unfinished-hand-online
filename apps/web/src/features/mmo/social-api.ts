@@ -1,6 +1,6 @@
 // Hand-written REST client for the social endpoints (`/v1/mmo/*`, mmo.md §11).
 import { t, type MessageKey } from '../../shared/i18n';
-import { ApiError, errorLine } from '../match/email-sign-in';
+import { ApiError, errorLine } from './api-error';
 import type { MmoApi } from './mmo-api';
 
 export interface SocialMember {

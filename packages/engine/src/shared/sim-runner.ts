@@ -1,5 +1,5 @@
-// One tick of the worker pipeline over the wasm `Sim` (§8.4). Used by the worker (A/B) and the
-// inline host (D).
+// One tick of the worker pipeline over the wasm `ZoneSim` (client spec §8.4, mmo.md §9.4). Used by the
+// worker (A/B) and the inline host (D).
 import { C, Event, content } from '@repo/contract';
 import {
   ZONE_EVENT_WORDS,
@@ -11,12 +11,11 @@ import {
   GEAR_SLOTS,
   GEAR_ITEM_BYTES,
   loadSimWasm,
-  type SimHandle,
   type SimWasmModule,
   type ZoneSimHandle,
 } from '@repo/sim-wasm';
 
-import { NetClient, arenaPort, zonePort, type NetPort } from '../net/net-client';
+import { NetClient, zonePort } from '../net/net-client';
 import type { NetConfig, NetListener, ZoneChatLine } from '../net/net-types';
 import type { ZoneAction } from './protocol';
 
@@ -34,29 +33,23 @@ export interface ZoneCallbacks {
 }
 
 export interface SimConfig {
-  seed: number;
   tickHz: 20 | 30 | 60;
-  decoCount: number;
-  botMask: number;
-  /** Online (server spec §5.10): the sim is a predicted `NetSim` fed by a room over WebSocket;
-   *  with `net.zone`, a `ZoneSim` fed by a zone room (`mmo.md` §9.4). */
-  net?: NetConfig;
+  /** The zone room the `ZoneSim` connects to (`mmo.md` §9.4). */
+  net: NetConfig;
 }
 
 export class SimRunner {
   readonly slotBytes: number;
   readonly staticBytes: number;
   readonly module: SimWasmModule;
-  private readonly sim: SimHandle;
+  private readonly sim: ZoneSimHandle;
   private readonly memory: WebAssembly.Memory;
   private buffer: ArrayBuffer | SharedArrayBuffer | null = null;
   private input!: Uint32Array;
   private snap!: Uint8Array;
   private events!: Uint32Array;
   private statics!: Uint8Array;
-  private readonly net: NetClient | null;
-  /** The zone client in zone mode: its `zone_*` calls (actions, events, owner state). */
-  readonly zone: ZoneSimHandle | null;
+  private readonly net: NetClient;
   private zoneOwner!: Uint32Array;
   private zoneEvents!: Uint32Array;
   private zoneInfo!: Uint32Array;
@@ -73,17 +66,10 @@ export class SimRunner {
   private readonly zoneInfoScratch = new Uint32Array(ZONE_INFO_WORDS);
   private readonly zoneCb: ZoneCallbacks | undefined;
 
-  private constructor(
-    module: SimWasmModule,
-    sim: SimHandle,
-    net: NetClient | null,
-    zone: ZoneSimHandle | null,
-    zoneCb?: ZoneCallbacks,
-  ) {
+  private constructor(module: SimWasmModule, sim: ZoneSimHandle, net: NetClient, zoneCb?: ZoneCallbacks) {
     this.module = module;
     this.sim = sim;
     this.net = net;
-    this.zone = zone;
     this.zoneCb = zoneCb;
     this.memory = module.memory();
     this.slotBytes = sim.snapshot_len();
@@ -91,31 +77,17 @@ export class SimRunner {
     this.refreshViews();
   }
 
-  /** `onNet` receives the online state and stats (unused offline). */
+  /** `onNet` receives the connection state and stats. */
   static async create(cfg: SimConfig, onNet?: NetListener, zoneCb?: ZoneCallbacks): Promise<SimRunner> {
     const module = await loadSimWasm();
-    if (!cfg.net) {
-      return new SimRunner(module, module.createSim(cfg.seed, cfg.tickHz, cfg.decoCount, cfg.botMask), null, null);
-    }
-    let sim: SimHandle;
-    let port: NetPort;
-    let zone: ZoneSimHandle | null = null;
-    if (cfg.net.zone) {
-      zone = module.createZoneSim(content.CONTENT_HASH);
-      sim = zone;
-      port = zonePort(zone);
-    } else {
-      const s = module.createNetSim(cfg.net.maxPredict ?? 0);
-      sim = s;
-      port = arenaPort(s, module.netFingerprintLo(), module.netFingerprintHi());
-    }
+    const sim = module.createZoneSim(content.CONTENT_HASH);
     const onChat = zoneCb?.onChat;
-    const net = new NetClient(port, module.memory(), {
+    const net = new NetClient(zonePort(sim), module.memory(), {
       ...cfg.net,
       onInfo: onNet ?? ((): void => {}),
       ...(onChat && { onChat }),
     });
-    const runner = new SimRunner(module, sim, net, zone, zoneCb);
+    const runner = new SimRunner(module, sim, net, zoneCb);
     net.connect();
     return runner;
   }
@@ -130,16 +102,13 @@ export class SimRunner {
     this.snap = new Uint8Array(buf, s.snapshot_ptr(), this.slotBytes);
     this.events = new Uint32Array(buf, s.events_ptr(), C.EVENT_CAP * Event.WORDS);
     this.statics = new Uint8Array(buf, s.static_ptr(), this.staticBytes);
-    if (this.zone) {
-      const z = this.zone;
-      this.zoneOwner = new Uint32Array(buf, z.zone_owner_ptr(), ZONE_OWNER_WORDS);
-      this.zoneGear = new Uint32Array(buf, z.zone_gear_words_ptr(), ZONE_GEAR_WORDS);
-      this.zoneGearItems = new Uint8Array(buf, z.zone_gear_items_ptr(), GEAR_SLOTS * GEAR_ITEM_BYTES);
-      this.zoneEvents = new Uint32Array(buf, z.zone_events_ptr(), 64 * ZONE_EVENT_WORDS);
-      this.zoneJournal = new Uint32Array(buf, z.zone_journal_ptr(), ZONE_JOURNAL_WORDS);
-      this.zoneDialogue = new Uint32Array(buf, z.zone_dialogue_ptr(), ZONE_DIALOGUE_WORDS);
-      this.zoneInfo = new Uint32Array(buf, z.zone_info_ptr(), ZONE_INFO_WORDS);
-    }
+    this.zoneOwner = new Uint32Array(buf, s.zone_owner_ptr(), ZONE_OWNER_WORDS);
+    this.zoneGear = new Uint32Array(buf, s.zone_gear_words_ptr(), ZONE_GEAR_WORDS);
+    this.zoneGearItems = new Uint8Array(buf, s.zone_gear_items_ptr(), GEAR_SLOTS * GEAR_ITEM_BYTES);
+    this.zoneEvents = new Uint32Array(buf, s.zone_events_ptr(), 64 * ZONE_EVENT_WORDS);
+    this.zoneJournal = new Uint32Array(buf, s.zone_journal_ptr(), ZONE_JOURNAL_WORDS);
+    this.zoneDialogue = new Uint32Array(buf, s.zone_dialogue_ptr(), ZONE_DIALOGUE_WORDS);
+    this.zoneInfo = new Uint32Array(buf, s.zone_info_ptr(), ZONE_INFO_WORDS);
   }
 
   inputView(): Uint32Array {
@@ -178,20 +147,18 @@ export class SimRunner {
   tick(nInputs: number, cam: Float32Array, flags: number, snapshot: boolean): number {
     const s = this.sim;
     if (nInputs > 0) s.push_inputs(nInputs);
-    // Online: the session runs its own due ticks (prediction, rollback); the returned tick may
-    // jump, and TickLoop re-epochs on a jump.
-    if (this.net) {
-      this.net.advance(performance.now());
-      if (this.zone) this.emitZone();
-    } else s.step();
+    // The session runs its own due ticks (prediction); the returned tick may jump, and TickLoop
+    // re-epochs on a jump.
+    this.net.advance(performance.now());
+    this.emitZone();
     if (snapshot) s.write_snapshot(cam[0] as number, cam[1] as number, cam[2] as number, cam[3] as number, flags);
     return s.tick();
   }
 
   private emitZone(): void {
-    const z = this.zone;
+    const z = this.sim;
     const cb = this.zoneCb;
-    if (!z || !cb) return;
+    if (!cb) return;
     this.refreshViews();
     if (cb.onOwner) {
       let changed = !this.hasOwner;
@@ -242,8 +209,7 @@ export class SimRunner {
   }
 
   dispatchZoneAction(a: ZoneAction): void {
-    const z = this.zone;
-    if (!z) return;
+    const z = this.sim;
     switch (a.kind) {
       case 'cast':
         z.zone_cast(a.slot, a.target, a.generation, a.hasPoint, a.x, a.z);
@@ -332,7 +298,7 @@ export class SimRunner {
         break;
       }
     }
-    this.net?.flush(true);
+    this.net.flush(true);
   }
 
   /** Puts the target id and the text in the zone inbox (free between socket messages) and sends. */
@@ -346,9 +312,9 @@ export class SimRunner {
     z.zone_chat_send(channel, target !== null, bytes.length);
   }
 
-  /** Online: the net session's next tick deadline (ms); 0 offline or while not running. */
+  /** The net session's next tick deadline (ms); 0 while not running. */
   netWakeMs(): number {
-    return this.net?.nextWakeupMs() ?? 0;
+    return this.net.nextWakeupMs();
   }
 
   /** write_snapshot without a tick (the initial frame). */
@@ -356,13 +322,13 @@ export class SimRunner {
     this.sim.write_snapshot(cam[0] as number, cam[1] as number, cam[2] as number, cam[3] as number, flags);
   }
 
-  /** Online: reconnect the same session (the room resumes it or sends full state). */
+  /** Reconnect the same session (the room resumes it or sends full state). */
   netReconnect(url: string, ticket: Uint8Array): void {
-    this.net?.reconnect(url, ticket);
+    this.net.reconnect(url, ticket);
   }
 
   dispose(): void {
-    this.net?.close();
+    this.net.close();
     this.sim.free();
   }
 }

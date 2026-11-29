@@ -13,7 +13,7 @@ use rb_game_room::zone::{
     Retired, SAY_RANGE, SaveReason, SocialCtl, TransferCtl, TransferTo, ZoneEffect, ZoneJoin,
     ZoneJoinError, ZoneRoom, ZoneRoomConfig, ZoneStatus,
 };
-use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind, SessionId};
+use rb_game_room::{ModeSpec, Outbox, OutboxError, SessionId};
 use rb_sim_content::ids::ClassId;
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_netcode::zone::{Action, ActionCode, ActionOp, ActionResult, ZoneTransfer};
@@ -22,7 +22,6 @@ use rb_sim_netcode::{
     NetMode, TickTimeline, decode_control, peek_tag,
 };
 use rb_sim_rng::Pcg32;
-use rb_sim_world::WorldConfig;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::ZoneConfig;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
@@ -30,21 +29,11 @@ use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 static MODE: ModeSpec = ModeSpec {
     id: 5,
     name: "zone",
-    kind: RoomKind::Zone,
     net: NetMode::StateSync,
-    world: WorldConfig {
-        seed: 0,
-        tick_hz: 20,
-        deco_count: 0,
-        projectile_cap: 256,
-        bot_mask: 0,
-        connected_mask: 0,
-    },
+    tick_hz: 20,
     slots: 3,
-    match_ticks: 0,
     byte_budget: 800,
     view_radius_cells: 8,
-    open: false,
 };
 
 fn db() -> &'static ContentDb {
@@ -335,19 +324,6 @@ fn a_speed_hacking_client_gains_nothing_and_is_flagged() {
     assert!(cheat_counts[Reject::InputFlood as usize] >= 100);
     assert_eq!(cheat_flags.len(), 1, "{cheat_flags:?}");
     assert_eq!(cheat_flags[0].2, FlagKind::InputFlood);
-}
-
-#[test]
-fn a_zone_room_needs_a_zone_mode() {
-    let mut mode = Box::new(MODE);
-    mode.kind = RoomKind::Match;
-    let cfg = ZoneRoomConfig::new(
-        MatchId([1; 16]),
-        Box::leak(mode),
-        ZoneConfig::overworld(1),
-        terrain(),
-    );
-    assert!(ZoneRoom::new(cfg, db(), Arc::new(TickTimeline::new(0, 20))).is_err());
 }
 
 #[test]
@@ -955,21 +931,11 @@ fn an_arena_room_saves_nothing_and_reports_its_result() {
     static ARENA: ModeSpec = ModeSpec {
         id: 8,
         name: "arena1",
-        kind: RoomKind::Zone,
         net: NetMode::StateSync,
-        world: WorldConfig {
-            seed: 0,
-            tick_hz: 20,
-            deco_count: 0,
-            projectile_cap: 256,
-            bot_mask: 0,
-            connected_mask: 0,
-        },
+        tick_hz: 20,
         slots: 2,
-        match_ticks: 0,
         byte_budget: 800,
         view_radius_cells: 8,
-        open: false,
     };
     let mut cfg = ZoneRoomConfig::new(
         MatchId([8; 16]),

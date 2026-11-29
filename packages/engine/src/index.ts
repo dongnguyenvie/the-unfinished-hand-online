@@ -20,11 +20,9 @@ export {
 } from '@repo/sim-wasm';
 export {
   NetState,
-  NET_STATS_FIELDS,
   type NetConfig,
   type NetInfo,
   type NetListener,
-  type NetStats,
   ZONE_CLOSE_TRANSFER,
   ZONE_STATS_FIELDS,
   type ZoneChatLine,
@@ -35,8 +33,5 @@ export type { FramePair, FrameSource, SourceCounters } from './frame/frame-sourc
 export { selectPair } from './frame/frame-source';
 export type { CameraState, RenderStats, RendererAdapter, RendererOptions, ViewRect } from './render/adapter';
 export { Action, ACTION_COUNT, ActionState, AimSource, type InputDevice } from './input/actions';
-export { DEFAULT_BINDINGS, type Bindings } from './input/bindings';
-export { KeyboardMouseDevice } from './input/keyboard-mouse';
-export { TouchDevice, TOUCH_STICK_RADIUS, type TouchStick } from './input/touch';
 export { InputSampler, type CommandSink } from './input/input-sampler';
 export { computeSabLayout, CTRL, type SabLayout } from './shared/sab-layout';

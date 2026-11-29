@@ -72,9 +72,9 @@ export interface EngineOptions {
   profile?: boolean;
   onFrame(ctx: FrameContext): void;
   onFatal(err: EngineFatal): void;
-  /** Online (`sim.net`): connection state and net stats, on changes and at 4 Hz. */
+  /** Connection state and zone stats, on changes and at 4 Hz. */
   onNet?: NetListener;
-  /** Zone (`sim.net.zone`): owner vitals/bar updates, zone events, and entity info replies. */
+  /** Zone: owner vitals/bar updates, zone events, and entity info replies. */
   onZone?: ZoneCallbacks;
 }
 

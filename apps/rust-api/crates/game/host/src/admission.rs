@@ -6,16 +6,11 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use rb_game_net::{Admission, Admitted, CloseReason, INPUT_RING, OUTBOX_DEPTH};
-use rb_game_room::JoinRequest;
+use rb_game_net::{Admission, Admitted, CloseReason};
 use rb_game_shard::ShardCtl;
 use rb_sim_netcode::zone::{ZONE_PROTO_VERSION, zone_fingerprint};
-use rb_sim_netcode::{
-    Hello, MatchId, NET_PROTO_VERSION, Reject, RejectCode, SessionId, decode_control,
-    net_fingerprint,
-};
+use rb_sim_netcode::{Hello, MatchId, Reject, RejectCode, SessionId, decode_control};
 
-use crate::builder::build_room;
 use crate::router::{Lookup, Route};
 use crate::state::HostState;
 
@@ -25,16 +20,9 @@ pub struct HostAdmission {
 }
 
 /// Where a session plays.
-pub(crate) enum Seat {
-    Match {
-        match_id: MatchId,
-        slot: u8,
-        shard: u16,
-    },
-    Zone {
-        instance: MatchId,
-        shard: u16,
-    },
+pub(crate) struct Seat {
+    pub instance: MatchId,
+    pub shard: u16,
 }
 
 pub(crate) fn reject(code: RejectCode) -> Reject {
@@ -73,8 +61,7 @@ impl HostAdmission {
         r
     }
 
-    /// First join of a match on this node: directory lookup, room build on the side runtime,
-    /// adoption by the least loaded shard.
+    /// First join of an instance on this node: directory lookup, then `create_zone`.
     async fn create(&self, id: MatchId) -> Result<Route, RejectCode> {
         let h = self.host.clone();
         if h.draining.get() {
@@ -91,36 +78,11 @@ impl HostAdmission {
         if spec.server_id != h.server_id {
             return Err(RejectCode::WrongServer);
         }
-        if spec.zone.is_some() {
-            return self.create_zone(spec).await;
+        if spec.zone.is_none() {
+            // Not a zone instance: the arena shooter's matches are gone.
+            return Err(RejectCode::MatchNotFound);
         }
-        let Some(mode) = h.modes.iter().find(|m| m.id == spec.mode) else {
-            tracing::warn!(mode = spec.mode, "unknown game mode");
-            return Err(RejectCode::Internal);
-        };
-        let (shard, ctl) = h.pick_shard().ok_or(RejectCode::Busy)?;
-        let defaults = h.room_defaults;
-        let clock = h.clock;
-        let built = h
-            .side
-            .spawn(async move { build_room(&spec, mode, &defaults, clock) })
-            .await
-            .map_err(|_| RejectCode::Internal)?;
-        let (room, timeline) = built.map_err(|e| {
-            tracing::error!(error = %e, "room build failed");
-            RejectCode::Internal
-        })?;
-        if let Err(e) = ctl.try_send(ShardCtl::Adopt(room)) {
-            // Free the room on the side runtime, not here.
-            let back = e.into_inner();
-            h.side.spawn(async move { drop(back) });
-            return Err(RejectCode::Busy);
-        }
-        Ok(Route {
-            shard,
-            timeline,
-            zone: false,
-        })
+        self.create_zone(spec).await
     }
 
     async fn admit_inner(&self, hello: &[u8]) -> Result<Admitted, RejectCode> {
@@ -135,10 +97,8 @@ impl HostAdmission {
             if hash.map(zone_fingerprint) != Some(hello.fingerprint) {
                 return Err(RejectCode::FingerprintMismatch);
             }
-        } else if hello.proto != NET_PROTO_VERSION {
+        } else {
             return Err(RejectCode::ProtoMismatch);
-        } else if hello.fingerprint != net_fingerprint() {
-            return Err(RejectCode::FingerprintMismatch);
         }
         let claims = h
             .providers
@@ -148,60 +108,10 @@ impl HostAdmission {
         if h.draining.get() && !h.router.is_live(id) {
             return Err(RejectCode::Draining);
         }
-        match (claims.zone, zone_proto) {
-            (Some(zone), true) => return self.admit_zone(id, claims.user_id, zone, started).await,
-            (Some(_), false) | (None, true) => return Err(RejectCode::ProtoMismatch),
-            (None, false) => {}
+        match claims.zone {
+            Some(zone) => self.admit_zone(id, claims.user_id, zone, started).await,
+            None => Err(RejectCode::ProtoMismatch),
         }
-        let routing = Instant::now();
-        let route = self.route(id).await?;
-        if route.zone {
-            // A match ticket for a zone room.
-            return Err(RejectCode::BadTicket);
-        }
-        // The directory lookup and room build, for the first join of a match.
-        let route_us = routing.elapsed().as_micros() as u64;
-        let (producer, consumer) = rtrb::RingBuffer::new(INPUT_RING);
-        let (tx, rx) = tokio::sync::mpsc::channel(OUTBOX_DEPTH);
-        let session = SessionId(h.next_session.fetch_add(1, Ordering::Relaxed));
-        let req = JoinRequest {
-            slot: claims.slot,
-            session,
-            user_id: claims.user_id,
-            resume_tick: hello.resume_tick,
-            input: consumer,
-            outbox: Box::new(crate::outbox::TokioOutbox(tx)),
-        };
-        let ctl = h.shard_ctl(route.shard).ok_or(RejectCode::Internal)?;
-        if let Err(e) = ctl.try_send(ShardCtl::Join { match_id: id, req }) {
-            drop(e);
-            return Err(RejectCode::Busy);
-        }
-        self.sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(
-                session,
-                Seat::Match {
-                    match_id: id,
-                    slot: claims.slot,
-                    shard: route.shard,
-                },
-            );
-        h.metrics.sessions.fetch_add(1, Ordering::Relaxed);
-        tracing::debug!(
-            session = session.0,
-            route_us,
-            admit_us = started.elapsed().as_micros() as u64,
-            "admitted"
-        );
-        Ok(Admitted {
-            session,
-            input: producer,
-            outbox: rx,
-            timeline: route.timeline,
-            social: None,
-        })
     }
 }
 
@@ -232,21 +142,8 @@ impl Admission for HostAdmission {
         self.host.metrics.sessions.fetch_sub(1, Ordering::Relaxed);
         self.host.social.session_closed(session);
         tracing::debug!(session = session.0, ?why, "session closed");
-        let (shard, msg) = match seat {
-            Seat::Match {
-                match_id,
-                slot,
-                shard,
-            } => (
-                shard,
-                ShardCtl::Leave {
-                    match_id,
-                    slot,
-                    session,
-                },
-            ),
-            Seat::Zone { instance, shard } => (shard, ShardCtl::LeaveZone { instance, session }),
-        };
+        let Seat { instance, shard } = seat;
+        let msg = ShardCtl::LeaveZone { instance, session };
         if let Some(ctl) = self.host.shard_ctl(shard) {
             let _ = ctl.try_send(msg);
         }

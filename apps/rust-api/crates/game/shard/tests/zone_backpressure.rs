@@ -13,7 +13,7 @@ use rb_game_room::zone::{
     AvatarRecord, EntryPoint, SaveReason, SaveTicket, SocialCtl, TransferCtl, ZoneEffect, ZoneJoin,
     ZoneJoinError, ZoneRoom, ZoneRoomConfig,
 };
-use rb_game_room::{Fault, ModeSpec, Outbox, OutboxError, RoomKind};
+use rb_game_room::{Fault, ModeSpec, Outbox, OutboxError};
 use rb_game_shard::{
     Effect, MetricsPipe, SavePipe, ShardConfig, ShardCtl, ShardMetrics, TickClock, spawn_shard,
 };
@@ -23,7 +23,6 @@ use rb_sim_netcode::{
     Inbound, KickReason, MatchId, MsgTag, NetMode, SessionId, TickTimeline, peek_tag,
 };
 use rb_sim_rng::Pcg32;
-use rb_sim_world::WorldConfig;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::ZoneConfig;
 use rb_sim_world::zone::systems::economy::GoldReason;
@@ -32,21 +31,11 @@ use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 static ZONE: ModeSpec = ModeSpec {
     id: 5,
     name: "zone",
-    kind: RoomKind::Zone,
     net: NetMode::StateSync,
-    world: WorldConfig {
-        seed: 0,
-        tick_hz: 20,
-        deco_count: 0,
-        projectile_cap: 256,
-        bot_mask: 0,
-        connected_mask: 0,
-    },
+    tick_hz: 20,
     slots: 4,
-    match_ticks: 0,
     byte_budget: 800,
     view_radius_cells: 8,
-    open: false,
 };
 
 /// Longer than the 2 s a shutting down shard waits for a pooled record.

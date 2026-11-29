@@ -5,7 +5,7 @@
 import type { ZoneTransferInfo } from '@repo/engine';
 
 import { t, type MessageKey } from '../../shared/i18n';
-import { ApiError, apiError } from '../match/email-sign-in';
+import { ApiError, apiError } from './api-error';
 
 /** `ZoneTicketBody` of `rb_mod_zones`. */
 export interface ZoneTicket {

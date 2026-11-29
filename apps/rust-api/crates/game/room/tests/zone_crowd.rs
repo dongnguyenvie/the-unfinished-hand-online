@@ -16,7 +16,7 @@ use rb_game_room::zone::{
     AvatarRecord, EntryPoint, InlineStr, LocalChat, SocialCtl, ZoneEffect, ZoneJoin, ZoneRoom,
     ZoneRoomConfig,
 };
-use rb_game_room::{ModeSpec, Outbox, OutboxError, RoomKind, SessionId};
+use rb_game_room::{ModeSpec, Outbox, OutboxError, SessionId};
 use rb_sim_content::ids::ClassId;
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_netcode::zone::{Action, ActionOp};
@@ -24,7 +24,6 @@ use rb_sim_netcode::{
     ChatChannel, Inbound, InputFrame, InputPacket, MatchId, NetMode, TickTimeline,
 };
 use rb_sim_rng::Pcg32;
-use rb_sim_world::WorldConfig;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::ZoneConfig;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
@@ -36,21 +35,11 @@ const CLASSES: [&str; 5] = ["warden", "emberwright", "strider", "cyborg", "tamer
 static MODE: ModeSpec = ModeSpec {
     id: 5,
     name: "zone",
-    kind: RoomKind::Zone,
     net: NetMode::StateSync,
-    world: WorldConfig {
-        seed: 0,
-        tick_hz: 20,
-        deco_count: 0,
-        projectile_cap: 256,
-        bot_mask: 0,
-        connected_mask: 0,
-    },
+    tick_hz: 20,
     slots: 120,
-    match_ticks: 0,
     byte_budget: 800,
     view_radius_cells: 8,
-    open: false,
 };
 
 fn db() -> &'static ContentDb {

@@ -1,5 +1,5 @@
-// Net state codes and the `NetStats` view (server spec §5.10.5). The field order mirrors
-// `rb_sim_netcode::client::NetStats` (#[repr(C)], every field 4 bytes); hand-written until
+// Net state codes and the `ZoneStats` view (mmo.md §9.4). The field order mirrors
+// `rb_sim_netcode::zone::ZoneStats` (#[repr(C)], every field 4 bytes); hand-written until
 // contract_gen emits it (decisions.md).
 
 export const NetState = {
@@ -11,51 +11,6 @@ export const NetState = {
   Closed: 5,
 } as const;
 export type NetState = (typeof NetState)[keyof typeof NetState];
-
-/** u32 unless listed in `I32`/`F32`. */
-export const NET_STATS_FIELDS = [
-  'state',
-  'close',
-  'slot',
-  'tickHz',
-  'rttUs',
-  'jitterUs',
-  'leadUs',
-  'leadTargetUs',
-  'rate',
-  'confirmedTick',
-  'predictedTick',
-  'rollbacks',
-  'rollbackTicks',
-  'maxDepth',
-  'stalls',
-  'resyncs',
-  'snaps',
-  'bytesIn',
-  'bytesOut',
-  'msgsIn',
-  'msgsOut',
-  'droppedOut',
-  'ended',
-  'winner',
-  'inputDelay',
-  'window',
-] as const;
-export type NetStatsField = (typeof NET_STATS_FIELDS)[number];
-export type NetStats = Record<NetStatsField, number>;
-
-const I32: ReadonlySet<NetStatsField> = new Set(['leadUs', 'leadTargetUs', 'winner']);
-const F32: ReadonlySet<NetStatsField> = new Set(['rate']);
-
-/** The stats block at `ptr`, for `readNetStats`. */
-export function netStatsView(buf: ArrayBufferLike, ptr: number): DataView {
-  return new DataView(buf, ptr, NET_STATS_FIELDS.length * 4);
-}
-
-/** Reads the stats block into `out`. */
-export function readNetStats(v: DataView, out: NetStats): NetStats {
-  return readStats(v, NET_STATS_FIELDS, I32, F32, out);
-}
 
 function readStats<F extends string>(
   v: DataView,
@@ -121,21 +76,13 @@ export function emptyZoneStats(): ZoneStats {
   return s;
 }
 
-export function emptyNetStats(): NetStats {
-  const s = {} as NetStats;
-  for (const f of NET_STATS_FIELDS) s[f] = 0;
-  return s;
-}
-
 /** Posted to the page (worker → main, or directly in tier D) on state changes and at 4 Hz. */
 export interface NetInfo {
   state: NetState;
   /** The WebSocket close code once closed (0 while open). */
   wsClose: number;
-  /** The arena session's stats (all 0 in a zone). */
-  stats: NetStats;
-  /** The zone client's stats, in zone mode only. */
-  zone?: ZoneStats;
+  /** The zone client's stats. */
+  zone: ZoneStats;
   /** Set once the zone server sent `ZoneTransfer` (close code 2, `mmo.md` §7.2): the page trades
    *  the token at `/v1/mmo/transfer` and joins the ticket it gets. */
   transfer?: ZoneTransferInfo;
@@ -159,13 +106,8 @@ export type NetListener = (info: NetInfo) => void;
 /** What the page passes in `SimConfig.net` (structured-cloneable: it goes to the worker). */
 export interface NetConfig {
   url: string;
-  /** The raw ticket bytes (base64url-decoded `ticket` from the API). */
+  /** The raw zone ticket bytes (base64url-decoded `ticket` from `/mmo/enter`). */
   ticket: Uint8Array;
-  /** Caps `Welcome.max_predict` (the largest prediction window); 0 = 48. */
-  maxPredict?: number;
-  /** An MMO zone (`mmo.md` §9): the sim is a `ZoneSim` (replica + own prediction) and the ticket
-   *  is a zone ticket from `/mmo/enter`. */
-  zone?: boolean;
 }
 
 /** One received chat line (`Chat`, mmo.md §11.1). */

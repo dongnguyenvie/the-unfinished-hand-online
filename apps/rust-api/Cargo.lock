@@ -3564,12 +3564,10 @@ dependencies = [
  "futures-util",
  "hdrhistogram",
  "lexopt",
- "rb_game_ticket",
  "rb_sim_content",
  "rb_sim_netcode",
  "rb_sim_world",
  "reqwest",
- "serde",
  "serde_json",
  "tokio",
  "tokio-tungstenite",
@@ -3590,7 +3588,6 @@ version = "0.0.0"
 dependencies = [
  "allocation-counter",
  "console_error_panic_hook",
- "criterion",
  "rb_sim_content",
  "rb_sim_contract",
  "rb_sim_math",
@@ -3689,7 +3686,6 @@ version = "0.0.0"
 dependencies = [
  "allocation-counter",
  "bytes",
- "criterion",
  "rb_sim_content",
  "rb_sim_contract",
  "rb_sim_netcode",
@@ -4305,7 +4301,6 @@ name = "rb_sim_netcode"
 version = "0.0.0"
 dependencies = [
  "allocation-counter",
- "criterion",
  "postcard",
  "proptest",
  "rb_sim_content",
@@ -4328,7 +4323,6 @@ name = "rb_sim_world"
 version = "0.0.0"
 dependencies = [
  "allocation-counter",
- "criterion",
  "rb_sim_content",
  "rb_sim_contract",
  "rb_sim_math",

@@ -1,25 +1,16 @@
-//! World, apply, tick, state_hash, save/load and copy_from: deterministic, and allocation-free
-//! after `World::new` (`clone` allocates; use `copy_from` in loops).
+//! The zone world of the MMO (`zone`), its RPG rules (`rpg`) and the state hash. Deterministic,
+//! and allocation-free after construction.
 
 // SoA systems index several parallel arrays with one entity index.
 #![allow(clippy::needless_range_loop)]
 
-mod arena;
-mod checkpoint;
-mod config;
 mod hash;
 pub mod rpg;
-mod state;
-mod systems;
-mod world;
 pub mod zone;
 
-pub use arena::{ARENA_HALF, ArenaMap, PILLAR_COUNT, SPAWN_COUNT, WALL_COUNT};
-pub use config::{TUNING, Tuning, WorldConfig, WorldError};
 pub use hash::StateHasher;
-pub use state::{DecoRange, Decos, EventBuf, NO_TARGET, PLAYERS, Players, Projectiles};
-pub use world::World;
 
-/// Bump on any change to the gameplay rules or `TUNING`: builds with different rules must never
-/// share a match (it is part of the network fingerprint).
+/// Part of the network fingerprint (`rb_sim_netcode::zone::zone_fingerprint`). It was the arena's
+/// rules version; kept at 1 so the zone fingerprint did not change when the arena was removed. Bump
+/// `zone::ZONE_RULES_VERSION` for a zone rule change.
 pub const RULES_VERSION: u32 = 1;
