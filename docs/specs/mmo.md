@@ -1873,7 +1873,8 @@ mode inside a safe area is instant. The current mode and its since-tick are save
 
 `content/zones.json` and area data set a PvP policy per area: `safe` (towns, markets, waystone rings, quest hubs: no
 player damage, guards present), `normal` (modes apply), `war` (faction territory during a war: other factions are
-always hostile, no PK points), `pve` (dungeons and raids: no player damage), `arena` (arena instances: teams only).
+always hostile, no PK points), `pve` (dungeons and raids: no player damage), `arena` (arena instances: teams only),
+`duel` (a duel ground, area kind `duel`: only accepted duels hurt, §15.12).
 Entering a safe area while flagged keeps the flag; red names (≥ 3) are refused by waystones, town vendors and the market clerk.
 
 ### 15.5 Death penalties
@@ -1913,7 +1914,7 @@ Bound items (`items.bound`) never drop. A dropped item keeps its uid; its owner 
 
 ### 15.8 Duels and arena
 
-- **Duel**: `DuelInvite{target}` / answer, both within 10 units, outside safe areas or in a duel ring; 3 s
+- **Duel**: `DuelInvite{target}` / answer, both within 10 units, outside safe areas or both in a duel ground; 3 s
   countdown, ring of 20 units (leaving it loses), ends at 1 hp (no death, no penalty, no PK points).
 - **Arena**: matchmaking modes `arena1` (1v1), `arena2`, `arena3` in `rb_mod_matchmaking::domain::mode::MODES`
   (and the other mode tables). The match runs in an arena `ZoneRoom` (mode 8–10) with gear normalised to the
@@ -2011,6 +2012,40 @@ zone, lawful, reason) through the save job (§4.4).
   score on screen (a later UI task: `ZoneWorld::war_report` and `war_points` are not on the wire); the story's
   Keeper, war channels with a `pve` channel for the rest, respawn outside the zone, the winner's extra reputation
   and title, per-Studio holding flavours (spawns, repair, ghost-shops) and Circle emblems.
+
+### 15.12 Duel grounds and refusal reasons
+
+- **Content (format 19).** Area kind `duel` and PvP policy `duel` go together (the validator refuses one without
+  the other). A duel ground is a circle of radius 6 to 24 that overlaps no other placed area or spot of its zone.
+  A zone whose own policy is `safe` must have one, so a level 1 player can always duel; `duel` is never a zone's or
+  an event's policy. Hearthmere's is `hearthmere_duel_ground` at (-36, -64), radius 10: south-west of the square, 30
+  units off the road and clear of every story spot. Other zones are `normal` outside their towns and need none.
+- **Inside** (`pvp::can_damage`): when either side stands in a `duel` area, a hit lands only when both do and they
+  are in a running duel with each other. Open PK, vendettas, aggressor flags, PK points and area skills on anyone
+  else do nothing there; mode switches are instant, as in a safe area. Duels keep their own rules (§15.10): no level
+  floor, they stop at 1 hp, no points or penalties.
+- **Invite and accept** both need inviter and invitee inside the same kind of place: both in a duel ground, or both
+  outside safe and `pve` areas. A refused accept keeps the invite open, so the invitee can step in and accept again.
+- **Leaving loses.** A duel accepted in a duel ground (`Duel::ground`) ends the moment either duellist stands outside
+  a `duel` area: the one who left loses (`end_duel`, a `WON` event for the other), as with leaving the 20-unit ring.
+- **No spawns.** `spawner::clear` refuses any point within 6 units of a duel ground, so no monster spawns or respawns
+  inside; a monster can still chase someone in.
+- **Drawn** (`features/mmo/duel-grounds.ts`): a dashed chalk circle on the edge (`story_mark` `chalkDash`), eight
+  posts just outside (`story_object` `duelPost`) and a sign towards the town (`duelSign`); a paper blip on the
+  minimap (`PencilScene.grounds`); on the zone map a teal ring with crossed blades, its name and "Duels only".
+- **Refusal reasons.** A refused PK or duel action sends `PvpRefused` with a reason in its flags, and the client
+  says where to go instead (`pk.refused.*`). New codes (no wire change, the field is the same `u8`):
+
+  | Code | Name | Where the player stands |
+  |---|---|---|
+  | 8 | `SAFE_ZONE` | a zone whose policy is `safe` (Hearthmere), outside its duel ground |
+  | 9 | `TOWN` | a town, market or waystone ring of another zone (`life.safe`, or a `safe` area of those kinds) |
+  | 10 | `DUNGEON` | a dungeon or raid |
+  | 11 | `JAIL` | the jail |
+  | 12 | `GROUND` | one side in a duel ground, the other not |
+  | 13 | `VENDETTA_LEVEL` | a vendetta below level 30 (was `LEVEL`) |
+
+  `LEVEL` (open PK below level 20) now says where a duel is possible instead. `SAFE` stays for any other safe area.
 
 ---
 

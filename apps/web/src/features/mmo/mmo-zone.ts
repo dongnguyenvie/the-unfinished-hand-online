@@ -52,6 +52,7 @@ import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestMarks } from './quest-marks';
 import { TALK_RANGE, type NpcSeen, type Quests } from './quests';
+import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
@@ -779,11 +780,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const tgt = hasTgt ? slots[targetSlot] : null;
     const tx = tgt ? tgt.x : p.x - Math.sin(p.yaw) * 4;
     const tz = tgt ? tgt.z : p.z + Math.cos(p.yaw) * 4;
+    // A cast names only a monster (the server refuses any other id); a player is aimed at by the point.
+    const named = hasTgt && tgt?.kind !== 'player';
     sendAction({
       kind: 'cast',
       slot: i,
-      target: hasTgt ? targetSlot : 0xffff,
-      generation: hasTgt ? targetGen : 0,
+      target: named ? targetSlot : 0xffff,
+      generation: named ? targetGen : 0,
       hasPoint: true,
       x: tx,
       z: tz,
@@ -1399,12 +1402,19 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   // The story's objects stand in Hearthmere, as far as this hero has got.
   let storyIds: () => readonly string[] = () => [];
   let dropStory = (): void => {};
+  // The duel grounds of the zone: fixed, so built once; the story's props are added to them.
+  const grounds = new DuelGrounds(ticket.zone.key, (x, z) => view.surfaceAt(x, z));
+  scene.grounds = grounds.centres;
+  scene.props = grounds.list;
   if (ticket.zone.key === STORY_ZONE) {
     const props = new StoryProps((x, z) => view.surfaceAt(x, z));
     const mending = new Mending(quests.characterId);
+    let shown: readonly PencilEntity[] | null = null;
     dropStory = effect(() => {
       props.update(quests.storySeen(mending));
-      scene.props = props.list;
+      if (props.list === shown) return;
+      shown = props.list;
+      scene.props = grounds.list.length ? [...grounds.list, ...props.list] : props.list;
     });
     storyIds = () => props.ids;
   }
@@ -1452,8 +1462,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       moveTo: (x, z) => walkTo(x, z),
       where: () => ({ x: scene.player.x, z: scene.player.z }),
       target: (slot, pursue) => {
-        if (!slots[slot]) return false;
-        sendAction({ kind: 'target', entity: slot, generation: Math.max(0, slotGen[slot] ?? 0), pursue });
+        const picked = slots[slot];
+        if (!picked) return false;
+        // As a click does: the hotbar aims its casts at the client's target (a player is never a server target).
+        targetSlot = slot;
+        targetGen = Math.max(0, slotGen[slot] ?? 0);
+        scene.target = picked;
+        sendAction({ kind: 'target', entity: slot, generation: targetGen, pursue });
         return true;
       },
       entities,

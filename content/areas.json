@@ -37,6 +37,13 @@
     }
   },
   {
+    "id": "hearthmere_duel_ground",
+    "zone": "hearthmere",
+    "kind": "duel",
+    "shape": { "circle": { "x": -36, "z": -64, "r": 10 } },
+    "pvp": "duel"
+  },
+  {
     "id": "larkmeadow_waystone",
     "zone": "larkmeadow",
     "kind": "waystone",

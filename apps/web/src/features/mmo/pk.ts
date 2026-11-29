@@ -35,6 +35,12 @@ const REFUSED: readonly MessageKey[] = [
   'pk.refused.gold',
   'pk.refused.limit',
   'pk.refused.safe',
+  'pk.refused.safeZone',
+  'pk.refused.town',
+  'pk.refused.dungeon',
+  'pk.refused.jail',
+  'pk.refused.ground',
+  'pk.refused.vendettaLevel',
 ];
 
 /** The gold a vendetta costs (`pvp::VENDETTA_GOLD`). */

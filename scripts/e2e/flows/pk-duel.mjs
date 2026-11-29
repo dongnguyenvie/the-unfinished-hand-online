@@ -1,30 +1,211 @@
-// A duel in hearthmere's training ground: A challenges B, B accepts, they fight until it ends, both are alive and the
-// phase returns to none. The skills are cast through the real hotbar.
-import { seeOther, stores } from '../lib/page.mjs';
+// PvP in two zones, in Vietnamese. Hearthmere is a safe zone with a duel ground (mmo.md §15.12): outside it a duel and
+// open PK are refused with a line that says where to go; inside it only an accepted duel hurts, a level 1 hero can
+// duel there, and the one who walks out loses. Then Larkmeadow: a waystone refuses with its own line, and two geared
+// heroes fight a duel out in the open until it ends. The skills are cast through the real hotbar.
+import { seeOther, stores, untilTrue } from '../lib/page.mjs';
+
+/** Hearthmere's duel ground (`content/areas.json` `hearthmere_duel_ground`). */
+const GROUND = { x: -36, z: -64, r: 10 };
+
+/** Waits for a toast whose title holds `part`; returns the title. */
+const toast = (p, part) =>
+  untilTrue(
+    `${p.name} to see a toast with "${part}"`,
+    async () => {
+      const t = (await p.snap()).hud.toast;
+      return t && t.title.includes(part) ? t.title : null;
+    },
+    { timeoutMs: 10_000, everyMs: 200 },
+  );
+
+/** Debug teleport takes whole world units. */
+const place = (c, p, x, z) => c.debug.op(p.id, 'teleport', { x: Math.round(x), z: Math.round(z) });
 
 export default {
-  title: 'Two geared accounts duel: challenge, accept, countdown, fight, the duel ends.',
+  title:
+    'PvP refusals that say where to go, the Hearthmere duel ground (only duels, level 1 welcome, leaving loses), then a duel fight in Larkmeadow.',
   async run(c) {
     let a;
     let b;
+    let k;
     await c.step(
-      'Two accounts at level 30 with gear; the debug kit sends both to larkmeadow (hearthmere is a safe zone)',
-      async ({ shot }) => {
-        [a, b] = await Promise.all([
-          c.newPlayer({ name: 'Aria', preset: 'lvl30-geared' }),
-          c.newPlayer({ name: 'Bryn', preset: 'lvl30-geared' }),
+      'Three accounts in Vietnamese in Hearthmere: Aria and Bryn level 30 with gear, Cleo level 1',
+      async () => {
+        [a, b, k] = await Promise.all([
+          c.newPlayer({ name: 'Aria', preset: 'lvl30-geared', locale: 'vi' }),
+          c.newPlayer({ name: 'Bryn', preset: 'lvl30-geared', locale: 'vi' }),
+          c.newPlayer({ name: 'Cleo', preset: 'fresh', locale: 'vi' }),
         ]);
-        // Same landing point for both, so they meet.
-        await Promise.all([a, b].map((p) => c.debug.op(p.id, 'zone', { zx: 0, zz: -1, x: 0, z: 0 })));
         await Promise.all(
-          [a, b].map((p) => p.waitFor("s.zone.key === 'ow:0:-1' && s.probe && s.probe.tick > 0", 45_000)),
+          [a, b, k].map((p) => p.waitFor("s.zone.key === 'ow:0:0' && s.probe && s.probe.tick > 0", 45_000)),
         );
-        const other = await seeOther(a, b.character.name);
+        // Beside the ground, outside it.
+        await place(c, a, GROUND.x + 16, GROUND.z + 2);
+        await place(c, b, GROUND.x + 16, GROUND.z + 6);
+        await place(c, k, GROUND.x + 19, GROUND.z + 4);
+        await seeOther(a, b.character.name);
         await seeOther(b, a.character.name);
-        await shot(a, 'arena');
-        return `${a.character.name} sees ${other.name}`;
+        return `levels ${(await a.snap()).hud.level}, ${(await b.snap()).hud.level}, ${(await k.snap()).hud.level}`;
       },
     );
+
+    await c.step(
+      'Outside the ground Hearthmere stays safe: a duel and open PK are refused, each line says where to go',
+      async ({ shot }) => {
+        const them = await seeOther(a, b.character.name);
+        await a.send({ kind: 'pvp', op: 1, a: them.slot });
+        const safe = await toast(a, 'Sân Tỉ Thí');
+        c.assert(safe.includes('Hearthmere'), `the safe-zone line does not name Hearthmere: ${safe}`);
+        await shot(a, 'refused-safe-zone');
+        c.assert(!(await b.snap()).social.duelOffer, 'B got a duel offer outside the ground');
+        // Cleo, level 1, asks for Free-kill.
+        await k.send({ kind: 'pvp', op: 0, a: 4 });
+        const level = await toast(k, 'cấp 20');
+        c.assert(level.includes('Sân Tỉ Thí'), `the level line does not point to the duel ground: ${level}`);
+        await shot(k, 'refused-level');
+        return `"${safe}" / "${level}"`;
+      },
+    );
+
+    await c.step(
+      'The ground in the world (posts, a chalk circle, a sign) and on the map with its name',
+      async ({ shot }) => {
+        await place(c, a, GROUND.x + 4, GROUND.z + 14);
+        await c.sleep(2500);
+        await shot(a, 'ground');
+        await a.openPanel('map');
+        const canvas = a.page.locator('[data-testid=map-canvas]');
+        await canvas.waitFor({ timeout: 10_000 });
+        const box = await canvas.boundingBox();
+        await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        for (let i = 0; i < 6; i++) {
+          await a.page.mouse.wheel(0, -240);
+          await c.sleep(150);
+        }
+        const row = a.page.locator('[data-testid=map-row]', { hasText: 'Sân Tỉ Thí' });
+        c.assert((await row.count()) > 0, 'no "Sân Tỉ Thí" row in the map list');
+        await row.first().click();
+        await c.sleep(800);
+        await shot(a, 'map');
+        await a.page.keyboard.press('Escape');
+        return 'the map lists Sân Tỉ Thí';
+      },
+    );
+
+    await c.step('One inside and one outside: refused, both must stand in the ground', async ({ shot }) => {
+      await place(c, a, GROUND.x, GROUND.z + 6);
+      await place(c, b, GROUND.x, GROUND.z + 13);
+      const them = await seeOther(a, b.character.name);
+      await a.send({ kind: 'pvp', op: 1, a: them.slot });
+      const line = await toast(a, 'Cả hai');
+      await shot(a, 'refused-ground');
+      return line;
+    });
+
+    await c.step(
+      'Inside: Aria and Bryn duel and a hit lands; Cleo beside them is never hurt; Bryn walks out and loses',
+      async ({ shot }) => {
+        await place(c, a, GROUND.x - 1, GROUND.z);
+        await place(c, b, GROUND.x + 1, GROUND.z);
+        await place(c, k, GROUND.x + 2, GROUND.z + 3);
+        const them = await seeOther(a, b.character.name);
+        await a.send({ kind: 'pvp', op: 1, a: them.slot });
+        await b.waitFor('s.social.duelOffer', 15_000);
+        await stores(b, (s) => s.social.answerDuel(true));
+        await Promise.all([a, b].map((p) => p.waitFor('s.social.pk.duelPhase === 3', 20_000)));
+        const kHp = (await k.snap()).hud.hp;
+        const start = await Promise.all([a.snap(), b.snap()]);
+        const ob = await seeOther(a, b.character.name);
+        const oa = await seeOther(b, a.character.name);
+        await Promise.all([a.target(ob.slot), b.target(oa.slot)]);
+        // Until the first hit lands, so the duel is still on for the walk out.
+        let hurt = '';
+        for (let n = 0; n < 40 && !hurt; n++) {
+          if (n % 10 === 9) await Promise.all([a.target(ob.slot), b.target(oa.slot)]).catch(() => {});
+          await Promise.all([a.cast(n % 2), b.cast(n % 2)]);
+          await c.sleep(500);
+          const [sa, sb] = await Promise.all([a.snap(), b.snap()]);
+          if (sa.hud.hp < start[0].hud.hp) hurt = `Aria ${Math.round(start[0].hud.hp)} → ${Math.round(sa.hud.hp)}`;
+          else if (sb.hud.hp < start[1].hud.hp) hurt = `Bryn ${Math.round(start[1].hud.hp)} → ${Math.round(sb.hud.hp)}`;
+          if (sa.social.pk.duelPhase === 0) break;
+        }
+        await shot(a, 'ground-fight');
+        c.assert(hurt, 'no duel hit landed inside the ground');
+        c.assert((await k.snap()).hud.hp >= kHp, `Cleo was hurt by the duel (${kHp} → ${(await k.snap()).hud.hp})`);
+        // Bryn walks out over the chalk line.
+        if ((await a.snap()).social.pk.duelPhase !== 0) {
+          await b.walkTo(GROUND.x + GROUND.r + 4, GROUND.z, { within: 2 });
+          await Promise.all([a, b].map((p) => p.waitFor('s.social.pk.duelPhase === 0', 10_000)));
+          const lost = await toast(b, 'thắng');
+          await shot(b, 'left-lost');
+          return `${hurt}, Cleo untouched; Bryn: "${lost}"`;
+        }
+        c.gap('Leaving loses', 'the duel ended at 1 hp before Bryn could walk out; the unit test covers it');
+        return `${hurt}, Cleo untouched`;
+      },
+    );
+
+    await c.step('A level 1 hero duels in the ground: it ends at 1 hp, nobody dies', async () => {
+      await Promise.all([a, b, k].map((p) => c.debug.op(p.id, 'heal', {})));
+      // `heal` gives life back, not mana: Aria drinks a mana potion (the hotbar's F) so her skills cast.
+      await a.page.keyboard.press('KeyF');
+      await a.waitFor('s.hud.mana >= 40', 10_000);
+      await place(c, a, GROUND.x - 1, GROUND.z - 2);
+      await place(c, k, GROUND.x + 1, GROUND.z - 2);
+      const them = await seeOther(k, a.character.name);
+      await k.send({ kind: 'pvp', op: 1, a: them.slot });
+      await a.waitFor('s.social.duelOffer', 15_000);
+      await stores(a, (s) => s.social.answerDuel(true));
+      await Promise.all([a, k].map((p) => p.waitFor('s.social.pk.duelPhase === 3', 20_000)));
+      const trace = [];
+      for (let n = 0; n < 40; n++) {
+        const sk = await k.snap();
+        if (sk.social.pk.duelPhase === 0) break;
+        // Aim again now and then, in case the target was dropped.
+        if (n % 4 === 0) {
+          const ok = await seeOther(a, k.character.name);
+          await a.target(ok.slot);
+        }
+        await a.cast(n % 2);
+        await c.sleep(500);
+        if (n % 8 === 0) {
+          const sa = await a.snap();
+          trace.push(
+            `${n}: Cleo ${Math.round(sk.hud.hp)}, Aria mana ${sa.hud.mana}, aim ${sa.hud.target?.name ?? '-'}`,
+          );
+        }
+      }
+      const sk = await k.snap();
+      c.assert(sk.social.pk.duelPhase === 0, `the level 1 duel did not end (${trace.join(' | ')})`);
+      c.assert(sk.hud.hp >= 1 && !sk.probe.dead, `Cleo died in a duel (hp ${sk.hud.hp})`);
+      return `Cleo ends at ${Math.round(sk.hud.hp)} hp`;
+    });
+
+    await c.step('Larkmeadow: a waystone refuses with its own line', async ({ shot }) => {
+      await Promise.all([a, b].map((p) => c.debug.op(p.id, 'heal', {})));
+      // No point given: both land at the zone's waystone.
+      await Promise.all([a, b].map((p) => c.debug.op(p.id, 'zone', { zx: 0, zz: -1 })));
+      await Promise.all(
+        [a, b].map((p) => p.waitFor("s.zone.key === 'ow:0:-1' && s.probe && s.probe.tick > 0", 45_000)),
+      );
+      const them = await seeOther(a, b.character.name);
+      await a.send({ kind: 'pvp', op: 1, a: them.slot });
+      const line = await toast(a, 'Đá Dẫn Đường');
+      await shot(a, 'refused-town');
+      return line;
+    });
+
+    await c.step('Out in the open in Larkmeadow, both meet for a duel fight', async ({ shot }) => {
+      // Away from the waystone and its town, side by side.
+      const at = await a.probe();
+      await place(c, a, at.x + 60, at.z);
+      await place(c, b, at.x + 62, at.z + 1);
+      await c.sleep(1000);
+      const other = await seeOther(a, b.character.name);
+      await seeOther(b, a.character.name);
+      await shot(a, 'arena');
+      return `${a.character.name} sees ${other.name}`;
+    });
 
     await c.step('A challenges B to a duel; B sees the offer and accepts; the countdown runs', async ({ shot }) => {
       const them = await seeOther(a, b.character.name);
@@ -68,7 +249,7 @@ export default {
         if (Date.now() - moved > 10_000 && Math.min(sa.hud.hp, sb.hud.hp) <= 40) {
           stalled = true;
           const pb = await b.probe();
-          await c.debug.op(b.id, 'teleport', { x: pb.x + 30, z: pb.z });
+          await place(c, b, pb.x + 30, pb.z);
           await a.waitFor('s.social.pk.duelPhase === 0', 10_000);
           break;
         }

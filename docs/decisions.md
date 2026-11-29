@@ -1,5 +1,35 @@
 # Decisions
 
+## A duel ground in Hearthmere, and PvP refusals that say where to go
+
+Hearthmere is a `safe` zone, so a new player could not duel anywhere before Larkmeadow, and every refusal read the
+same "this area is safe". mmo.md §15.12 has the rules; the choices behind them:
+
+- **A new policy, not a new rule in code.** The ground is content: area kind `duel` with PvP policy `duel` (format
+  19). `can_damage` treats `duel` as stricter than `safe` for everything but a running duel between two players who
+  both stand in it, so no PK mode, vendetta, aggressor flag, point or splash can leak in. The rest of Hearthmere
+  stays `safe`.
+- **Both inside, to invite and to accept.** A pair with one foot in and one out would make the ground's edge a
+  place to pull people out of safety. The accept is checked on its own, and a refused one keeps the invite, so the
+  invitee can step in and try again.
+- **Leaving the ground loses the duel** rather than ending it as a draw: it is the rule the duel ring already has,
+  and a draw by walking out would let a losing duellist escape the result. A duel started outside a ground keeps
+  the old ring rule only.
+- **Only Hearthmere has one.** The validator asks for a ground in every zone whose own policy is `safe`; the other
+  zones are `normal` outside their towns, so a duel is possible a few steps out. More grounds are a content change.
+- **The place, (-36, -64), radius 10**, was picked by measuring the content and the generated road: flat, 30 units
+  from the road, clear of the square, every story spot and every area, a short walk from spawn. It is in
+  `content/areas.json` (the zone map reads only that file).
+- **No monster spawns inside** (`spawner::clear`, 6 units of margin). Monsters can still follow a player in; a leash
+  at the edge would be a new behaviour and was not asked for.
+- **Refusal reasons are new codes in the same `u8`** of `PvpRefused`, so the wire, the snapshot and the contract
+  stay as they were. `LEVEL` and the new `SAFE_ZONE` both name the duel ground; the vendetta's level refusal got its
+  own code (it used to say "PK starts at level 20" for a level 30 rule).
+- **A fix found on the way: a skill cast at a clicked player.** The hotbar sent the player as the cast's named
+  target, and the server refuses a named target that is not a monster (`Invalid`), so the cast was dropped. It now
+  names only a monster and aims at a player by the point. The debug kit's `target()` also sets the client's target as
+  a click does, so the e2e casts aim at the other duellist rather than wherever the hero faces.
+
 ## The repository is MIT licensed and public
 
 The code is released under the MIT license, copyright 2026 Dong Nguyen (`LICENSE`; `"license": "MIT"` in every

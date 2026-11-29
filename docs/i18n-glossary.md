@@ -137,6 +137,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Waystone (attune)             | Đá Dẫn Đường (kích hoạt)                          |
 | Bounty, Warden's board        | treo thưởng, Bảng Treo Thưởng                     |
 | Dungeon / Den / Shrine        | Hầm Ngục / Hang Ổ / Đền Thờ                       |
+| Duel ground                   | Sân Tỉ Thí                                        |
 | Rift / Keystone / Rift key    | vết nứt / ấn khóa / Chìa Khóa Vết Nứt             |
 | World tiers                   | Phiêu Lưu / Lão Luyện / Ác Mộng / Khổ Hình        |
 | The Commons / The Slate Yard  | Bãi Chung / Sân Đá Phiến                          |
