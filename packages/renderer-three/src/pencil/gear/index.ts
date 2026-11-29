@@ -18,4 +18,5 @@ export {
   type WornPiece,
 } from './art';
 export { FORMS, Hold, type Form } from './forms';
+export { gearMesh, VERTEX_FLOATS, type GearMesh } from './mesh';
 export { Mat, partBounds, PartKind, type Part } from './parts';

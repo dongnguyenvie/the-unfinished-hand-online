@@ -19,6 +19,8 @@ export interface ItemView {
   upgrade: number;
   durability: number;
   durabilityMax: number;
+  /** A unique's power roll, null for the default one. */
+  powerRoll: number | null;
 }
 
 export interface ListingView {

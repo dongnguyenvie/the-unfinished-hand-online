@@ -6,6 +6,11 @@
 //! - `walk`: the server's `ZoneWorld` moves one avatar while the client's [`OwnPredictor`] gets
 //!   the same inputs (over walls, through water, with evades and late reconciles). The two must
 //!   agree to the bit on every tick, on each build and so across builds.
+//! - `pursue`: the same for the pursuit walk (move to attack): the avatar walks to monsters
+//!   that move, stops in reach, kills them, and a stick move ends the walk. The predictor gets
+//!   the server's pursuit and the target's position, as a client gets them from `OwnerState`
+//!   and its replica; a second one, fed only late deltas, corrects only where a pursuit starts or
+//!   ends.
 //! - `open` and `rift`: fights with every playable class (casts, statuses, damage, deaths,
 //!   loot, levels, spawns, a rift), as one state hash per tick.
 //! - `skills`: every skill of the content table, a bar at a time against monsters, as one
@@ -22,12 +27,14 @@ use rb_sim_content::ids::{ClassId, MonsterId, SkillId, ZoneId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::len2;
 use rb_sim_netcode::InputFrame;
-use rb_sim_netcode::zone::{OwnPredictor, ZEntity, ZoneQuant, zone_input};
+use rb_sim_netcode::zone::{
+    OwnPredictor, PursuitTrack, ZEntity, ZoneQuant, monster_wire, zone_input,
+};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::Inventory;
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
-use rb_sim_world::zone::systems::movement::{WET_DEPTH, water_depth};
+use rb_sim_world::zone::systems::movement::{self, WET_DEPTH, water_depth};
 use rb_sim_world::zone::systems::zones::entry_point;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, DungeonTheme, ZoneTerrain};
 use rb_sim_world::zone::{
@@ -38,6 +45,7 @@ use rb_sim_world::zone::{
 const WALK_TICKS: u32 = 1_600;
 /// Ticks a delta is late by when the predictor reconciles with it.
 const LATE: u32 = 5;
+const PURSUE_TICKS: u32 = 1_200;
 const OPEN_TICKS: u32 = 1_200;
 const RIFT_TICKS: u32 = 1_500;
 /// The `skills` runs: ticks between two casts, ticks left after the last one, and the most one
@@ -54,6 +62,7 @@ pub fn zone_rules_trace(content: &[u8]) -> Result<String, String> {
     let db: &'static ContentDb = &Box::leak(Box::new(content)).db;
     let mut out = String::new();
     walk(db, &mut out)?;
+    pursue(db, &mut out)?;
     open(db, &mut out)?;
     rift(db, &mut out)?;
     skills(db, &mut out)?;
@@ -215,8 +224,8 @@ fn walk(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
             server.apply(&[command(a, ZoneCommandKind::Evade { dir_x, dir_z })]);
         }
         server.tick();
-        client.step(&terrain, t, &frame, evade);
-        late.step(&terrain, t, &frame, evade);
+        client.step(&terrain, t, &frame, evade, None);
+        late.step(&terrain, t, &frame, evade, None);
 
         let s = server.avatars().mv[i];
         let c = *client.state();
@@ -271,7 +280,7 @@ fn walk(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
                     yaw: q.yaw(h.yaw),
                     ..ZEntity::default()
                 };
-                let err = late.reconcile(&terrain, &q, &own, at);
+                let err = late.reconcile(&terrain, &q, &own, at, None);
                 let l = late.state();
                 writeln!(
                     out,
@@ -295,6 +304,229 @@ fn walk(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
         return Err(format!(
             "walk met too little: distance={distance} blocked={blocked} wet={wet} \
              evades={evades} stood={stood}"
+        ));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pursue: the server's pursuit walk against the client's prediction
+
+/// The monster `slot` after the last tick, moving at `vel`, as of `tick`.
+fn track_of(w: &ZoneWorld, slot: u16, vel: (f32, f32), tick: u32) -> PursuitTrack {
+    let p = w.monsters().pos[usize::from(slot)];
+    PursuitTrack {
+        x: p.x,
+        z: p.z,
+        vx: vel.0,
+        vz: vel.1,
+        tick,
+    }
+}
+
+fn pursue(db: &'static ContentDb, out: &mut String) -> Result<(), String> {
+    let cfg = ZoneConfig {
+        spawning: false,
+        ..ZoneConfig::overworld(43)
+    };
+    let terrain = town_terrain();
+    // Room to walk: the site nearest the middle of the map.
+    let site = *terrain
+        .sites()
+        .iter()
+        .min_by(|a, b| len2(a.x, a.z).total_cmp(&len2(b.x, b.z)))
+        .ok_or("pursue: no site")?;
+    let (sx, sz) = walkable_near(&terrain, site.x + 6.0, site.z - 4.0);
+    let (sx, sz) = ((sx * 64.0).round() / 64.0, (sz * 64.0).round() / 64.0);
+    let mut server = ZoneWorld::new(cfg, db, terrain.clone()).map_err(|e| format!("{e:?}"))?;
+    // A melee basic attack (an empty bar), which the pursuit walks in for. Its casts slow the
+    // stick, not the pursuit, so the stick moves only between casts.
+    let mut sheet = caster(db, class_id(db, "warden"), 30);
+    sheet.bar = [None; BAR_SIZE];
+    let a = server
+        .join_avatar(&sheet, sx, sz)
+        .ok_or("pursue: no slot")?;
+    let i = usize::from(a);
+    let q = ZoneQuant::new((-1024, -1024));
+    let hog = MonsterId(
+        db.monsters
+            .find("bristlehog")
+            .ok_or("pursue: no bristlehog")? as u16,
+    );
+
+    let mut client = OwnPredictor::new(server.dt());
+    let mut late = OwnPredictor::new(server.dt());
+    let dt = server.dt();
+    let mut starts = 0_u32;
+    // The server's pursuit after each tick and its target's track (as the `OwnerState` and the
+    // delta of that tick give them), for the late reconciles.
+    let mut after = vec![(None, None); PURSUE_TICKS as usize + 1];
+    let mut history = vec![ServerAt::default(); PURSUE_TICKS as usize + 1];
+    let mut rng = Pcg32::new(0x9e7, 5);
+    let mut target: Option<rb_sim_world::zone::MonsterRef> = None;
+    let mut stick_left = 0_u32;
+    let mut resume = false;
+    let mut stick = (0_i16, 0_i16);
+    let (mut chased, mut reached, mut cancelled, mut targets) = (0_u32, 0_u32, 0_u32, 0_u32);
+    let mut distance = 0.0_f32;
+
+    for t in 1..=PURSUE_TICKS {
+        let mv = server.avatars().mv[i];
+        if t == 1 {
+            let own = ZEntity {
+                x: q.pos(sx, 0),
+                y: q.pos(sz, 1),
+                yaw: q.yaw(mv.yaw),
+                ..ZEntity::default()
+            };
+            let speed = movement::AVATAR_SPEED * server.avatars().build[i].derived.move_speed;
+            client.reset(&q, &own, 0, speed, mv.radius);
+            late.reset(&q, &own, 0, speed, mv.radius);
+        }
+        // A new monster to walk to every so often, a few units off in a random direction.
+        // The walk comes back with a new click once the stick is idle.
+        let mut start = core::mem::take(&mut resume)
+            && target.is_some_and(|r| server.monster_ref(r.slot) == Some(r));
+        if stick_left == 0 && (target.is_none() || t % 150 == 0) {
+            let ang = (rng.next_u32() % 628) as f32 / 100.0;
+            let (sn, cs) = rb_sim_math::sin_cos(ang);
+            let d = 5.0 + (rng.next_u32() % 40) as f32 / 10.0;
+            let (mx, mz) = walkable_near(&terrain, mv.x + cs * d, mv.z + sn * d);
+            if let Some(r) = server.spawn_monster(hog, MonsterRank::Normal, 1, mx, mz) {
+                target = Some(r);
+                start = true;
+                targets += 1;
+            }
+        }
+        // Now and then the stick: it ends the walk on both sides.
+        if stick_left == 0 && t % 61 == 30 && server.avatars().act[i].cast.is_none() {
+            stick_left = 4 + rng.next_u32() % 8;
+            stick = (
+                (rng.next_u32() % 65_535) as i32 as i16,
+                (rng.next_u32() % 65_535) as i32 as i16,
+            );
+        }
+        let frame = if stick_left > 0 {
+            stick_left -= 1;
+            resume = stick_left == 0;
+            InputFrame {
+                move_x: stick.0,
+                move_y: stick.1,
+                ..InputFrame::default()
+            }
+        } else {
+            InputFrame::default()
+        };
+        server.apply(&[command(a, ZoneCommandKind::Input(zone_input(&frame)))]);
+        starts += u32::from(start);
+        if start && let Some(r) = target {
+            server.apply(&[command(
+                a,
+                ZoneCommandKind::Target {
+                    target: Some(r),
+                    pursue: true,
+                },
+            )]);
+        }
+        // The client: the server's pursuit (its `OwnerState`), and the target where the
+        // server's walk of this tick reads it (the replica's newest frame).
+        let pursuit = movement::pursuit(&server, i).map(|(slot, stop)| (monster_wire(slot), stop));
+        let track = movement::pursuit(&server, i)
+            .map(|(slot, _)| track_of(&server, slot, (0.0, 0.0), t - 1));
+        // `client` takes a new pursuit at once, so it stays exact; `late` only from the late
+        // deltas, as a real client does (one correction per pursuit start).
+        client.set_pursuit(pursuit);
+        if start {
+            client.follow_pursuit();
+        }
+        cancelled += u32::from(frame.move_x != 0 && client.chasing().is_some());
+        let before = server.monsters().pos.clone();
+        server.tick();
+        client.step(&terrain, t, &frame, None, track.as_ref());
+        late.step(&terrain, t, &frame, None, track.as_ref());
+
+        let s = server.avatars().mv[i];
+        let c = *client.state();
+        let moved = rb_sim_math::sqrt(len2(s.x - mv.x, s.z - mv.z));
+        distance += moved;
+        let walking = frame.move_x == 0 && pursuit.is_some();
+        chased += u32::from(walking && moved > 0.0);
+        reached += u32::from(walking && moved == 0.0);
+        after[t as usize] = movement::pursuit(&server, i).map_or((None, None), |(slot, stop)| {
+            let (b, p) = (
+                before[usize::from(slot)],
+                server.monsters().pos[usize::from(slot)],
+            );
+            let vel = ((p.x - b.x) / dt, (p.z - b.z) / dt);
+            (
+                Some((monster_wire(slot), stop)),
+                Some(track_of(&server, slot, vel, t)),
+            )
+        });
+        writeln!(
+            out,
+            "pursue {t} {:08x} {:08x} {}",
+            s.x.to_bits(),
+            s.z.to_bits(),
+            u8::from(pursuit.is_some())
+        )
+        .map_err(|e| e.to_string())?;
+        if (s.x.to_bits(), s.z.to_bits()) != (c.x.to_bits(), c.z.to_bits()) {
+            return Err(format!(
+                "pursue tick {t}: predicted ({}, {}) but the server is at ({}, {})",
+                c.x, c.z, s.x, s.z
+            ));
+        }
+        history[t as usize] = ServerAt {
+            x: s.x,
+            z: s.z,
+            yaw: s.yaw,
+        };
+        // A late, quantized delta, its target moved on by its velocity: the replay is traced
+        // (not exact: the wire position is quantized, and the velocity is a guess).
+        if t > LATE && t % 3 == 0 {
+            let at = t - LATE;
+            let h = history[at as usize];
+            let own = ZEntity {
+                x: q.pos(h.x, 0),
+                y: q.pos(h.z, 1),
+                yaw: q.yaw(h.yaw),
+                ..ZEntity::default()
+            };
+            let (pursuit, track) = after[at as usize];
+            late.set_pursuit(pursuit);
+            let err = late.reconcile(&terrain, &q, &own, at, track.as_ref());
+            let l = late.state();
+            writeln!(
+                out,
+                "pursue-late {t} {:08x} {:08x} {:08x}",
+                err.to_bits(),
+                l.x.to_bits(),
+                l.z.to_bits()
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    writeln!(
+        out,
+        "pursue-cover distance={distance:.0} targets={targets} chased={chased} \
+         reached={reached} cancelled={cancelled} starts={starts} corrections={}",
+        late.corrections()
+    )
+    .map_err(|e| e.to_string())?;
+    // What the late deltas cannot know: when a pursuit starts (the server applies the click)
+    // and when its target dies (damage is not predicted). Two each, with room for one more; the
+    // walk between them needs none.
+    if late.corrections() > starts * 3 {
+        return Err(format!(
+            "pursue: {} late corrections for {starts} pursuit starts",
+            late.corrections()
+        ));
+    }
+    if targets < 6 || chased < 100 || reached < 100 || cancelled < 5 || distance < 50.0 {
+        return Err(format!(
+            "pursue met too little: distance={distance} targets={targets} chased={chased} \
+             reached={reached} cancelled={cancelled}"
         ));
     }
     Ok(())

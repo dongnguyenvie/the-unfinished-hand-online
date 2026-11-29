@@ -476,6 +476,14 @@ body:not(.touch) .hud-left #chat #log {
   width: 36px;
   height: 36px;
 }
+.mmo-mail-item em.mmo-power {
+  display: block;
+}
+.mmo-recipe {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .mmo-mail-item {
   display: inline-flex;
   align-items: center;

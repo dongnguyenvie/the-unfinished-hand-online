@@ -5,16 +5,22 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use rb_sim_content::common::{ItemKind, Rarity};
-use rb_sim_content::ids::{ClassId, ItemBaseId, MonsterId, UniqueId, ZoneId};
+use rb_sim_content::common::{ItemKind, NpcRole, Rarity};
+use rb_sim_content::ids::{ClassId, FlagId, ItemBaseId, MonsterId, UniqueId, ZoneId};
+use rb_sim_content::quests::Action;
 use rb_sim_content::{Content, ContentDb, Keyed};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::{CharacterSheet, compile_build, set_pieces};
 use rb_sim_world::rpg::inventory::{EquipSlot, slots_for};
 use rb_sim_world::rpg::items::{
-    DropSource, ItemInstance, RollOptions, base_drops, generate_item, unique_weight, usable_by,
+    DropSource, ItemInstance, ROLL_HALF, RollOptions, aspect_value, base_drops, generate_item,
+    unique_weight, usable_by,
 };
 use rb_sim_world::rpg::stats::StatId;
+use rb_sim_world::zone::systems::vendors::{Vendor, stock_item, stock_size, vendor_at};
+use rb_sim_world::zone::terrain::sites::SiteNpcRole;
+use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+use rb_sim_world::zone::{ZoneConfig, ZoneWorld};
 
 static CONTENT: LazyLock<Content> = LazyLock::new(|| {
     let path = concat!(
@@ -302,4 +308,170 @@ fn the_same_piece_worn_twice_counts_once() {
     sheet.inventory.equipment.set(EquipSlot::Amulet, Some(road));
     let set = db().item_sets.find("long_walk").unwrap();
     assert_eq!(set_pieces(db(), &sheet.inventory.equipment)[set], 1);
+}
+
+/// Every regional base is sold by the towns of its zones and made by one recipe, and the chapter
+/// flag a recipe waits on is one some quest or dialogue sets.
+#[test]
+fn every_regional_base_is_stocked_and_crafted() {
+    let set_somewhere = |flag: FlagId| {
+        let sets = |actions: &[Action]| actions.contains(&Action::SetFlag(flag));
+        db().quests.rows().iter().any(|q| {
+            q.stages
+                .iter()
+                .any(|s| sets(&s.on_enter) || sets(&s.on_complete))
+        }) || db().dialogues.rows().iter().any(|d| {
+            d.nodes
+                .iter()
+                .any(|n| sets(&n.actions) || n.choices.iter().any(|c| sets(&c.actions)))
+        })
+    };
+    for (i, base) in db().item_bases.rows().iter().enumerate() {
+        if base.zones.is_empty() {
+            continue;
+        }
+        for zone in &base.zones {
+            let tier = db().zones.get(zone.index()).unwrap().vendor_tier;
+            let carried = &db().vendors.tier(tier).unwrap().bases;
+            assert!(
+                carried.contains(&ItemBaseId(i as u16)),
+                "{}: tier {tier} towns do not carry it",
+                base.key
+            );
+        }
+        let made: Vec<_> = db()
+            .recipes
+            .rows()
+            .iter()
+            .filter(|r| r.base.index() == i)
+            .collect();
+        assert_eq!(made.len(), 1, "{}: one recipe", base.key);
+        let recipe = made[0];
+        assert!(
+            recipe.ilvl[0] >= u16::from(base.levels[0]) && recipe.ilvl[1] <= 99,
+            "{}: made below its level",
+            recipe.key
+        );
+        if let Some(chapter) = recipe.chapter {
+            let chapter = db().chapters.get(chapter.index()).unwrap();
+            assert!(
+                set_somewhere(chapter.done_flag),
+                "{}: nothing sets the flag of chapter {}",
+                recipe.key,
+                chapter.key
+            );
+        }
+    }
+}
+
+/// Each country has a smith in at least one of its zones, so its stock can be seen: a generated
+/// village's, or a content NPC.
+#[test]
+#[ignore = "generates the terrain of a zone or more per country; run with --ignored after moving zones or villages"]
+fn every_country_has_a_smith_to_sell_its_make() {
+    let mut countries = BTreeSet::new();
+    for base in db().item_bases.rows() {
+        if !base.zones.is_empty() {
+            countries.insert(base.zones.iter().map(|z| z.0).collect::<Vec<_>>());
+        }
+    }
+    let mut without = Vec::new();
+    for zones in countries {
+        let smith = zones.iter().any(|&z| {
+            let content = db().npcs.rows().iter().any(|n| {
+                n.role == NpcRole::Smith
+                    && db()
+                        .areas
+                        .get(n.area.index())
+                        .is_some_and(|a| a.zone.0 == z)
+            });
+            if content {
+                return true;
+            }
+            let [zx, zz] = db().zones.get(usize::from(z)).unwrap().at.unwrap();
+            let terrain =
+                ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, i32::from(zx), i32::from(zz));
+            terrain
+                .sites()
+                .iter()
+                .any(|s| s.npcs().iter().any(|n| n.role == SiteNpcRole::Smith))
+        });
+        if !smith {
+            without.push(
+                db().zones
+                    .get(usize::from(zones[0]))
+                    .unwrap()
+                    .key()
+                    .to_owned(),
+            );
+        }
+    }
+    assert!(without.is_empty(), "countries with no smith: {without:?}");
+}
+
+// The same cases as the client's `uniquePower` (apps/web/test/gear-art.test.ts): the market and the
+// mailbox send a unique's roll, and the client words its value.
+#[test]
+fn a_unique_power_value_follows_its_roll_and_level() {
+    let value = |key: &str, roll: u16, ilvl: u16| {
+        let power = &db().uniques.get(unique(key).index()).unwrap().power;
+        aspect_value(power.range, power.format, roll, ilvl)
+    };
+    let close = |a: f32, b: f32| assert!((a - b).abs() < 1e-4, "{a} is not {b}");
+    close(value("redline", 0, 1), 0.7);
+    close(value("redline", u16::MAX, 51), 1.44);
+    close(value("redline", ROLL_HALF, 51), 1.140005);
+    close(value("kitebreaker", u16::MAX, 60), 2.0);
+    close(value("kitebreaker", 0, 60), 1.0);
+}
+
+/// Deepfir's generated zones have no village, so Hob's Halt has a smith of its own: on walkable
+/// ground, selling the country's make.
+#[test]
+fn the_hobs_halt_smith_sells_deepfir_make() {
+    let zone = db().zones.find("firstsnow").unwrap();
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, -1, -2);
+    let mut config = ZoneConfig::overworld(31);
+    config.spawning = false;
+    let mut w = ZoneWorld::new(config, db(), terrain.clone()).unwrap();
+    w.set_zone(ZoneId(zone as u16));
+    w.tick();
+    let def = db().npcs.find("hobs_smith").unwrap();
+    let (index, x, z) = w
+        .npcs()
+        .list
+        .iter()
+        .enumerate()
+        .find(|(_, n)| n.npc.is_some_and(|d| d.index() == def))
+        .map(|(i, n)| (i as u16, n.x, n.z))
+        .expect("the smith stands in the zone");
+    for dx in -2..=2 {
+        for dz in -2..=2 {
+            assert!(
+                terrain.is_walkable(x + dx as f32, z + dz as f32),
+                "({x}, {z}) is not open ground"
+            );
+        }
+    }
+    let mut uid = 1;
+    let mut sheet =
+        CharacterSheet::new_starter(db(), class("warden"), &mut Pcg32::new(3, 1), &mut uid);
+    sheet.level = 27;
+    let a = w.join_avatar(&sheet, x + 0.5, z).unwrap();
+    assert_eq!(vendor_at(&w, a as usize, index), Ok(Vendor::Smith));
+    let mut sold = BTreeSet::new();
+    let mut goods = *w.goods(a).unwrap();
+    for key in 0..60 {
+        goods.stock_key = key;
+        w.set_goods(a, &goods);
+        for i in 0..stock_size(db(), Vendor::Smith) {
+            let item = stock_item(&w, a as usize, index, Vendor::Smith, i).unwrap();
+            let base = db().item_bases.get(item.base.index()).unwrap();
+            if !base.zones.is_empty() {
+                sold.insert(base.key.clone());
+            }
+        }
+    }
+    // The mail is anyone's; the Fir Bough is an emberwright's staff.
+    assert_eq!(sold.into_iter().collect::<Vec<_>>(), ["needle_mail"]);
 }

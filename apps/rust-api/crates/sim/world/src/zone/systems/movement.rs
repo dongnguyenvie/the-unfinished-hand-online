@@ -1,6 +1,7 @@
 // Ported from Brushwild (MIT) src/game/systems/player.ts — see THIRD_PARTY_NOTICES.md
-//! Avatar movement (`docs/specs/mmo.md` §8.3 step 3, §9.3). [`step_avatar`] is the one function
-//! the server and the client's own-avatar prediction both run.
+//! Avatar movement (`docs/specs/mmo.md` §8.3 step 3, §9.3). [`step_avatar`], [`pursuit_input`]
+//! and [`step_pursuit`] are the functions the server and the client's own-avatar prediction both
+//! run.
 
 use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
@@ -117,25 +118,25 @@ pub fn step_avatar(terrain: &ZoneTerrain, mv: &mut AvatarMove, input: &InputFram
     moved
 }
 
-/// The input the server walks with: the latched stick, else a step toward the pursued target.
-fn effective_input(p: &ZoneWorld, a: usize, act: &AvatarAct) -> InputFrame {
-    if act.input.moving()
-        || act.input.flags & crate::zone::systems::movement::input_flags::STAND != 0
-    {
-        return act.input;
-    }
-    let Some(t) = act.target else {
-        return InputFrame::default();
-    };
+/// The pursuit of avatar `a`: the slot of the live monster it walks to, and the distance its walk
+/// stops at (`engage_range + radius - 0.2`). The client predicts the walk from this
+/// (`OwnerState` `PURSUIT`, `docs/specs/mmo.md` §9.3).
+pub fn pursuit(p: &ZoneWorld, a: usize) -> Option<(u16, f32)> {
+    let act = &p.avatars.act[a];
+    let t = act.target?;
     if !act.pursue || !monster_ref_live(p, t) {
-        return InputFrame::default();
+        return None;
     }
-    let m = t.slot as usize;
-    let mv = &p.avatars.mv[a];
-    let mp = &p.monsters.pos[m];
-    let (dx, dz) = (mp.x - mv.x, mp.z - mv.z);
+    let stop = skills::engage_range(p, a) + p.monsters.info[t.slot as usize].radius - 0.2;
+    Some((t.slot, stop))
+}
+
+/// One tick of the pursuit walk from `(x, z)` toward a target at `(tx, tz)`: a unit step toward
+/// it, nothing once within `stop`. The server and the client's prediction both run it.
+#[inline]
+pub fn pursuit_input(x: f32, z: f32, tx: f32, tz: f32, stop: f32) -> InputFrame {
+    let (dx, dz) = (tx - x, tz - z);
     let dist = sqrt(len2(dx, dz));
-    let stop = skills::engage_range(p, a) + p.monsters.info[m].radius - 0.2;
     if dist <= stop || dist < 1.0e-4 {
         return InputFrame::default();
     }
@@ -144,6 +145,41 @@ fn effective_input(p: &ZoneWorld, a: usize, act: &AvatarAct) -> InputFrame {
         move_z: dz / dist,
         flags: 0,
     }
+}
+
+/// The pursuit walk ignores the cast slow (`docs/decisions.md`, pursuit prediction).
+pub const PURSUIT_SLOW: f32 = 1.0;
+
+/// Steps `mv` along the pursuit walk `input`: the cast slow does not apply (the client cannot
+/// know on which tick the server's next swing starts), the rest of [`step_avatar`] does.
+#[inline]
+pub fn step_pursuit(
+    terrain: &ZoneTerrain,
+    mv: &mut AvatarMove,
+    input: &InputFrame,
+    dt: f32,
+) -> f32 {
+    let slow = mv.slow;
+    mv.slow = PURSUIT_SLOW;
+    let moved = step_avatar(terrain, mv, input, dt);
+    mv.slow = slow;
+    moved
+}
+
+/// The input the server walks with: the latched stick, else a step toward the pursued target.
+/// True when it is the pursuit walk.
+fn effective_input(p: &ZoneWorld, a: usize, act: &AvatarAct) -> (InputFrame, bool) {
+    if act.input.moving()
+        || act.input.flags & crate::zone::systems::movement::input_flags::STAND != 0
+    {
+        return (act.input, false);
+    }
+    let Some((m, stop)) = pursuit(p, a) else {
+        return (InputFrame::default(), false);
+    };
+    let mv = &p.avatars.mv[a];
+    let mp = &p.monsters.pos[m as usize];
+    (pursuit_input(mv.x, mv.z, mp.x, mp.z, stop), true)
 }
 
 /// Avatar walking, pursuit, safe areas and waystone attunement.
@@ -161,7 +197,7 @@ pub fn run(p: &mut ZoneWorld) {
         }
         let act = p.avatars.act[a];
         let held = status::stopped(&p.avatars.statuses[a], &p.keys);
-        let mut input = effective_input(p, a, &act);
+        let (mut input, pursuing) = effective_input(p, a, &act);
         if act.input.moving() {
             // Walking cancels the pursuit (`p.pursue = false`).
             p.avatars.act[a].pursue = false;
@@ -176,7 +212,11 @@ pub fn run(p: &mut ZoneWorld) {
         mv.slow = if casting { 0.2 } else { 1.0 };
         mv.held = held;
         mv.lock_yaw = act.cast.is_some();
-        step_avatar(&p.terrain, mv, &input, dt);
+        if pursuing {
+            step_pursuit(&p.terrain, mv, &input, dt);
+        } else {
+            step_avatar(&p.terrain, mv, &input, dt);
+        }
         let (x, z) = (mv.x, mv.z);
         // Face the target while in reach (`dampAngle(.., 18, dt)`).
         if let Some(t) = act.target

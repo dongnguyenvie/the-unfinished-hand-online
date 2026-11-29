@@ -93,6 +93,9 @@ pub struct ItemBody {
     upgrade: u8,
     durability: u16,
     durability_max: u16,
+    // A unique's power roll (0–65535), null for the default middle roll.
+    #[schema(required = true)]
+    power_roll: Option<u16>,
 }
 
 // One rolled affix: an `affixes` key and its roll (0–65535).
@@ -129,6 +132,7 @@ impl From<&ItemDto> for ItemBody {
             upgrade: i.upgrade,
             durability: i.durability,
             durability_max: i.durability_max,
+            power_roll: i.power_roll,
         }
     }
 }

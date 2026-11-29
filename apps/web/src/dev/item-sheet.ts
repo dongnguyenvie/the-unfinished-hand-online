@@ -1,11 +1,11 @@
 // The item sheet (docs/content/items-sheet.png): every item base at every tier, every unique and set piece, as the
-// shader raymarches it and as the HUD draws its icon, plus figures wearing them. Not part of the game's build:
+// gear pass draws its mesh and as the HUD draws its icon, plus figures wearing them. Not part of the game's build:
 // `node apps/web/tools/item-sheet.mjs` serves item-sheet.html and screenshots it with headless Chrome.
 import { content } from '@repo/contract';
 import { CLASS_LOOKS, decodePiece, NO_PIECE, rarityClass } from '@repo/renderer-three/pencil';
-import { GearAtlas } from '../../../../packages/renderer-three/src/pencil/gear/atlas';
-import '../../../../packages/renderer-three/src/pencil/gear/gear-shader';
+import { GearPass } from '../../../../packages/renderer-three/src/pencil/gear/pass';
 import { createContext } from '../../../../packages/renderer-three/src/pencil/vendor/gfx/gl.js';
+import '../../../../packages/renderer-three/src/pencil/vendor/gfx/archetypes/humanoid.js';
 import '../../../../packages/renderer-three/src/pencil/vendor/gfx/glsl/common.js';
 import {
   EntityPass,
@@ -25,6 +25,8 @@ interface Figure {
   extra: number;
   spare: number;
   yaw: number;
+  /** A figure's outfit row, 0 for the class kit. */
+  outfit?: number;
   /** World height the box shows, and the height at its middle. */
   span: number;
   mid: number;
@@ -52,15 +54,14 @@ function main(): void {
   // The first request sets the context's attributes: transparent, unlike the game's, so the page shows through.
   canvas.getContext('webgl2', { alpha: true, antialias: false, preserveDrawingBuffer: true });
   const { gl } = createContext(canvas) as { gl: WebGL2RenderingContext };
-  const atlas = new GearAtlas(gl);
+  const gear = new GearPass(gl);
   const pass = new EntityPass(gl);
 
   const item = (box: HTMLElement, base: number, unique: number, tier: number, rarity: number): void => {
-    const row = atlas.look({ base, unique, tier });
     figures.push({
       box,
       archetype: 'gear_item',
-      extra: row,
+      extra: gear.look({ base, unique, tier }),
       spare: rarityClass(rarity, unique),
       yaw: 0.28,
       span: 1.12,
@@ -78,7 +79,10 @@ function main(): void {
 
   // ---- Figures wearing gear --------------------------------------------------------------------------------------
   if (!only || only === 'worn') {
-    const grid = section('Worn on the figure: class kit, then Rough to Inkbound gear, then the four sets', 'heroes');
+    const grid = section(
+      'Worn on the figure: class kit, then Rough to Inkbound gear, then the sets (Tamer and Glossator have none)',
+      'heroes',
+    );
     const baseId = content.ITEM_BASE as Readonly<Record<string, number>>;
     const uniqueId = content.UNIQUE as Readonly<Record<string, number>>;
     const piece = (key: string, tier: number, rarity: number): number => {
@@ -114,6 +118,25 @@ function main(): void {
         ['shortbow', 'graphite_case', 'graphite_brim', 'road_coat', 'graphite_wraps', 'breeches', 'road_sandals'],
       ],
     };
+    // The Tamer's own two bases, then dressed from the rest.
+    outfits['tamer'] = [0, 1, 2, 3, 4, 5].map((i) => [
+      'rawhide_lash',
+      'bone_whistle',
+      ['cap', 'brim_hat', 'hood', 'fisher_cap', 'thorn_circlet', 'brim_hat'][i] as string,
+      i < 3 ? 'jerkin' : 'needle_mail',
+      'gloves',
+      'breeches',
+      'boots',
+    ]);
+    outfits['glossator'] = [0, 1, 2, 3, 4, 5].map((i) => [
+      i < 3 ? 'quill' : 'wand',
+      i < 3 ? 'inkwell' : 'focus',
+      ['hood', 'slate_hood', 'thorn_circlet', 'brim_hat', 'cap', 'hood'][i] as string,
+      i < 3 ? 'robe' : 'studio_smock',
+      'gloves',
+      'breeches',
+      'boots',
+    ]);
     let row = 1;
     for (const [cls, list] of Object.entries(outfits)) {
       const look = CLASS_LOOKS[cls]!;
@@ -128,19 +151,21 @@ function main(): void {
             const key = k === 'helm_' ? 'umber_casque' : k === 'wraps_' ? 'gloves' : k;
             return key && (baseId[key] !== undefined || uniqueId[key] !== undefined) ? piece(key, tier, rarity) : N;
           });
-          outfit = atlas.outfit(row++, pieces);
+          outfit = gear.outfit(row++, pieces);
           label =
-            i === 6
+            i === 6 && cls !== 'tamer' && cls !== 'glossator'
               ? `${cls}: set pieces`
               : `${cls}: tier ${tier + 1}, ${content.ITEM_BASE_KEYS[decodePiece(pieces[0]!)!.base] ?? ''}`;
         }
         el(box, 'label', label);
-        const gear = look.kit === 0 ? 1 : look.kit === 2 ? 2 : 4;
+        // The humanoid's gear flags of the class kit, as the zone sets them (mmo-zone.ts `classKitGear`).
+        const kit = look.kit === 0 ? 1 : look.kit === 2 ? 2 : look.kit === 3 ? 4 : 0;
         figures.push({
           box,
           archetype: 'humanoid',
           extra: look.kit,
-          spare: gear + 64 * outfit,
+          spare: kit + gear.bodyBits(outfit),
+          outfit,
           yaw: 0.45,
           span: 2.5,
           mid: 0.84,
@@ -191,12 +216,12 @@ function main(): void {
     });
   }
 
-  render(gl, pass);
+  render(gl, pass, gear);
 }
 
 const SUN = [0.37, 0.82, 0.43];
 
-function render(gl: WebGL2RenderingContext, pass: InstanceType<typeof EntityPass>): void {
+function render(gl: WebGL2RenderingContext, pass: InstanceType<typeof EntityPass>, gear: GearPass): void {
   const dpr = window.devicePixelRatio || 1;
   const width = document.documentElement.scrollWidth;
   const height = document.documentElement.scrollHeight;
@@ -250,10 +275,15 @@ function render(gl: WebGL2RenderingContext, pass: InstanceType<typeof EntityPass
         gl.viewport(x, y, w, h);
       },
     };
+    // The same path as the game: a figure is raymarched, its gear and a lone item are the gear pass's meshes.
+    const item = f.archetype === 'gear_item';
+    gear.begin();
+    if (item) gear.alone(f.extra, f.spare, data, 0);
+    else if (f.outfit) gear.wear(f.outfit, data, 0);
     pass.render(
       target as never,
-      { camera, far, timeTwos: 0 } as never,
-      new Map([[f.archetype, batch]]) as never,
+      { camera, far, timeTwos: 0, gear } as never,
+      new Map(item ? [] : [[f.archetype, batch]]) as never,
       (p: { set(name: string, value: unknown): unknown }) => {
         p.set('uCamPos', camera.pos);
         p.set('uCamRight', camera.right);

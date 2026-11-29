@@ -24,7 +24,7 @@ use crate::zone::msg::{
     Action, ActionCode, ActionOp, ActionResult, Dialogue, TerrainKey, ZoneTransfer, ZoneWelcome,
 };
 use crate::zone::owner::OwnerState;
-use crate::zone::predict::OwnPredictor;
+use crate::zone::predict::{OwnPredictor, PursuitTrack};
 use crate::zone::replica::{INTERP_TICKS, ZReplica, ZView};
 use crate::zone::{MAX_EVENTS_PER_TICK, ZONE_PROTO_VERSION, zone_fingerprint};
 
@@ -146,6 +146,9 @@ pub struct ZoneClient {
     terrain: Option<Box<ZoneTerrain>>,
     terrain_key: Option<(i32, TerrainKey)>,
     pending_evade: Option<(f32, f32)>,
+    /// The tick of a `ZoneDelta` not reconciled yet: the reconcile waits for the next `advance`,
+    /// so that the same tick's `OwnerState` (sent after the delta) has set the pursuit.
+    reconcile_tick: Option<u32>,
     next_seq: u16,
     events: Vec<WireEvent>,
     /// The tick each kept event came in on.
@@ -184,6 +187,7 @@ impl ZoneClient {
             terrain: None,
             terrain_key: None,
             pending_evade: None,
+            reconcile_tick: None,
             next_seq: 1,
             events: Vec::with_capacity(ZONE_EVENTS_KEPT),
             event_ticks: Vec::with_capacity(ZONE_EVENTS_KEPT),
@@ -349,6 +353,7 @@ impl ZoneClient {
                 self.owner.apply(msg)?;
                 self.predictor
                     .set_body(self.owner.move_speed, self.owner.radius);
+                self.predictor.set_pursuit(self.owner.pursuit.active());
                 self.stats.owner_seq = self.stats.owner_seq.wrapping_add(1);
                 Ok(())
             }
@@ -431,7 +436,9 @@ impl ZoneClient {
         self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);
         self.predictor
             .set_body(self.owner.move_speed, self.owner.radius);
+        self.predictor.set_pursuit(self.owner.pursuit.active());
         self.pending_evade = None;
+        self.reconcile_tick = None;
         self.state = ZoneClientState::Running;
         if resync {
             // The local clock goes on; the server dropped its baselines.
@@ -483,7 +490,9 @@ impl ZoneClient {
             self.stats.snaps += 1;
         }
         let own_id = self.welcome.own_id;
-        if let (Some(own), Some(terrain)) = (self.replica.get(own_id), self.terrain.as_deref()) {
+        if let Some(own) = self.replica.get(own_id)
+            && self.terrain.is_some()
+        {
             let own = *own;
             let q = *self.replica.quant();
             if !self.predictor.started() || own.generation != self.welcome.own_gen {
@@ -496,11 +505,33 @@ impl ZoneClient {
                     self.owner.move_speed,
                     self.owner.radius,
                 );
+                self.reconcile_tick = None;
             } else {
-                self.stats.correction = self.predictor.reconcile(terrain, &q, &own, header.tick);
+                self.reconcile_tick = Some(header.tick);
             }
         }
         Ok(())
+    }
+
+    /// Reconciles the prediction with the newest delta, if one came since the last time.
+    fn reconcile(&mut self) {
+        let Some(tick) = self.reconcile_tick.take() else {
+            return;
+        };
+        let own_id = self.welcome.own_id;
+        if self.replica.newest_tick() != Some(tick) {
+            return;
+        }
+        if let (Some(own), Some(terrain)) = (self.replica.get(own_id), self.terrain.as_deref()) {
+            let own = *own;
+            let track = self
+                .predictor
+                .pursuing()
+                .and_then(|id| PursuitTrack::of(&self.replica, id));
+            self.stats.correction =
+                self.predictor
+                    .reconcile(terrain, self.replica.quant(), &own, tick, track.as_ref());
+        }
     }
 
     fn on_info(&mut self, msg: &[u8]) -> Result<(), DecodeError> {
@@ -587,6 +618,7 @@ impl ZoneClient {
         ) {
             return 0;
         }
+        self.reconcile();
         if now_us.saturating_sub(self.last_ping_us) >= PING_EVERY_US {
             self.last_ping_us = now_us;
             self.push_control(&Ping {
@@ -634,7 +666,12 @@ impl ZoneClient {
                 && let Some(terrain) = self.terrain.as_deref()
             {
                 let evade = self.pending_evade.take();
-                self.predictor.step(terrain, tick, &input, evade);
+                let track = self
+                    .predictor
+                    .chasing()
+                    .and_then(|id| PursuitTrack::of(&self.replica, id));
+                self.predictor
+                    .step(terrain, tick, &input, evade, track.as_ref());
             }
         }
         // A delta of server tick T arrives half an RTT after T.

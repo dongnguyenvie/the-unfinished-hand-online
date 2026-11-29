@@ -862,6 +862,11 @@ mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (aft
 row + 1; 0 none) and `affix_mask` its face (bits 0..3) and hair style (bits 3..6); `look` keeps the tunic and hair in
 its low bytes. The record layout is unchanged. `OwnerGear` holds 128 mastery ranks. `ZONE_WIRE_FINGERPRINT` …000b.
 
+**As built (pursuit prediction).** `OwnerState` gains section `PURSUIT` (bit 7, 6 bytes): `target u16` (the monster's
+wire id; 0xFFFF for no pursuit) · `stop f32` (the distance the walk stops at, `engage_range + radius - 0.2`). The
+server sends it on change, set while the avatar walks to its clicked target (`movement::pursuit`). It is the last
+bit of the section mask. `ZONE_PROTO_VERSION` 3, `ZONE_WIRE_FINGERPRINT` …000c.
+
 **As built (quest UI).** `Journal` (`0x48`, S→C): `tag · done_len u8 · done_len × u64 · open_len u8 · open_len × u64`,
 trailing empty words left off. `done` is the quests turned in (a repeatable until it resets), `open` those an NPC or an
 area giver would hand out now; the room reads it when the quest log's version moved and once a second, and sends it
@@ -869,7 +874,7 @@ only when it differs. The progress block of `OwnerGear` also carries the bonus s
 (128, node order of `rb_sim_content::tree`) and 25 sheet numbers (`f32`: weapon, multipliers, defences, find bonuses,
 life, resource, xp to the next level and the attributes with gear). The wasm client hands the quest slots to the host
 in the owner words, the journal and the open `Dialogue` in `zone_journal_ptr` and `zone_dialogue_ptr`, and sends
-`zone_choose`, `zone_close_dialogue`, `zone_use_object` and `zone_quest`. `ZONE_WIRE_FINGERPRINT` …000c.
+`zone_choose`, `zone_close_dialogue`, `zone_use_object` and `zone_quest`. `ZONE_WIRE_FINGERPRINT` …000d.
 An NPC's wire id is its slot, and its generation moves on when another NPC takes the slot (a quest spawn reusing a
 freed one), so the client is sent a full record and a new `EntityInfo`.
 
@@ -898,6 +903,13 @@ which the encoder already is.
   `zone::systems::movement::step_avatar(&terrain, &mut AvatarMove, &InputFrame, dt)`, the same function the server
   runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). Evade and dash
   are predicted; casts show the animation at once and wait for the server's hit events.
+- **Pursuit walk** (move to attack, as built): with the stick idle and `OwnerState` `PURSUIT` set, the predictor walks
+  toward the target with the server's `pursuit_input` and `step_pursuit`. The target's position is the replica's
+  newest frame, moved on by its replicated velocity for the ticks the client is ahead (8 at most). A moving stick ends
+  the walk on both sides. The pursuit walk is not slowed by a cast (the stick walk is). The reconcile of a delta waits
+  for the next local step, so the same tick's `OwnerState` (sent after the delta) is in. Not predicted: the tick a
+  pursuit starts (the server applies the click when it arrives) and the death of its target. Each costs one
+  smoothed correction at most.
 - The client never predicts damage, loot, inventory or quests.
 
 ### 9.4 Wasm and engine

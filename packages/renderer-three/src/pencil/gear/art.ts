@@ -1,5 +1,5 @@
 // What one item looks like (docs/content/variety.md): its parts from the content's form, tier and unique mark,
-// and how its rarity reads (accent pencil, line weight, hatching). The 3D atlas and the SVG icons both start here.
+// and how its rarity reads (accent pencil, line weight, hatching). The 3D meshes and the SVG icons both start here.
 import { content } from '@repo/contract';
 
 import { FORMS, Hold } from './forms';
@@ -30,7 +30,7 @@ export const LINE_WEIGHT: readonly number[] = [1, 1.2, 1.45, 1.7, 1.9, 1.9];
 /** Hatching of each class: 0 none, 1 one way, 2 crossed. */
 export const HATCH: readonly number[] = [0, 0, 1, 2, 2, 1];
 
-/** Parts one look can hold (the shader's loop and the atlas row). */
+/** Parts one look holds at most, so that a mesh stays within 16-bit indices. */
 export const MAX_PARTS = 16;
 
 export interface ItemRef {
