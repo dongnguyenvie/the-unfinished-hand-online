@@ -1,5 +1,39 @@
 # Decisions
 
+## Quests easy to follow: words that say where, gold marks in the world, an area on the map
+
+Players said quest items were hard to see and quests hard to do without guidance. Playing chapter 1 as a new player
+(`pnpm e2e story-ch1`) and reading every objective line showed why.
+
+- **Where the words came short.** A line said "Gather Oak Plank" and nothing more: no place, no source, no way to
+  find either. A collect only counts the bag, so it needed no `area` and most had none; a kill counted anywhere had
+  no mark at all (m2_07's 12 inkbound). The line now says the place and which way it lies from town ("The Orchard
+  Wall, south-west of Hearthmere"), the monster a material drops from, and where the NPC of a talk or hand-in
+  stands. The compiler works these out (`foes`, `near`, `dir` in `content-story.ts`) instead of the content saying
+  them twice, so they stay right when a spawn or a drop table moves. They are client words only: `content.bin` and
+  `CONTENT_FORMAT_VERSION` do not change.
+- **A hint per stage, as text.** The rest ("about every other one drops a plank", "press E at the new bench") cannot
+  be derived, so each stage may have `quest.<quest>.hint.<stage>` in the text bundle, shown under the objectives.
+  It is text, not a table field: prose lives only in `content/text`, a missing one shows nothing, and the compiler
+  refuses a key that names no stage. Chapter 1 has one for all 61 stages, in English and Vietnamese.
+- **m2_06_whiting_bench took 125 s against 39 s expected.** Oak planks drop only from Bristlehogs, which stand at one
+  spot about 250 m south-west of the plaza, at 40 %. The objective had no area, so no mark, and the line gave no
+  source. Four planks at 40 % need ten kills on average with a long tail, which is the spread the runs show
+  (125, 39, 31 and 43 s). Fixed with an `orchard_wall` area and mark at that spot, the words above, and the chance at
+  60 % (about seven kills). m2_01's word scraps got the `cellar_steps` area for the same reason. m1_06 has the same
+  luck problem: five Feverfew and three Millrace Mint at 35 % each need about 23 kills, and one run took 141 s against
+  55 s for the one before. Both are now 50 % (about 16 kills). Measured with `pnpm e2e story-ch1` (Apple M4,
+  the kit's level 20 hero): whiting_bench 43 and 45 s before, 34, 29, 26 and 48 s after; m1_06 55, 141 and 34 s
+  before the herb change, 6, 23 and 38 s after. The whole chapter passes; `E2E_LOCALE=vi` gives the Vietnamese shots in
+  `docs/playtest/quest-clarity/`.
+- **Marks in the world for this hero only.** `quest-glow.ts` rings what the open objectives ask for in gold, with a
+  bobbing star over it (a new `quest` effect that ignores `life`, so it can be held). It uses the pencil effects pool
+  and moves held particles, so a frame allocates nothing. A drop's payload kind already arrives in `ZoneMeta.ACTION`
+  and its material in the info, so no wire change was needed. It reads the flags from the same rule the marks use
+  (not done, the first of an `in_order` stage), and only within 48 m: the map shows the area beyond that.
+- **An area on the map, not only a pin.** A kill or collect spread over an area washes the area in red on the map and
+  the minimap (a radius blip kind in the vendored minimap shader, marked `brushwild-online`).
+
 ## Auto-walk to quests and map pins: the choices
 
 The behaviour is in [client.md §9.6](specs/client.md#96-auto-walk). These are the choices the task left open.

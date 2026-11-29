@@ -127,6 +127,7 @@ pnpm e2e all                   # every flow, each on its own fresh stack (one bu
 pnpm e2e market --headed       # show the browsers
 pnpm e2e market --keep         # leave the stack up (ports are printed; remove the rbe2e-* containers yourself)
 pnpm e2e market --reuse-build  # skip cargo build when the debug binaries are already built with the feature
+E2E_LOCALE=vi pnpm e2e story-ch1  # players in Vietnamese (default en) unless the flow names a language
 ```
 
 Needs Docker, Chrome (`E2E_CHANNEL`, default `chrome`; `E2E_SOFTWARE_GL=1` on a machine without a GPU), `nvm use`,

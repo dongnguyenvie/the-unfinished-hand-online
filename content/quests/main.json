@@ -1206,7 +1206,9 @@
                 }
               }
             },
-            "count": 5
+            "count": 5,
+            "area": "cellar_steps",
+            "show_on_map": true
           }
         ],
         "on_complete": [
@@ -1815,7 +1817,9 @@
                 "consume": true
               }
             },
-            "count": 4
+            "count": 4,
+            "area": "orchard_wall",
+            "show_on_map": true
           },
           {
             "kind": {

@@ -18,6 +18,7 @@ export const GLYPH_FX = [
   'scrawl',
   'dash',
   'pin',
+  'quest',
 ] as const;
 
 // A thick pencil stroke along uv.y, drawn from the near end to the far one: the line through a word.
@@ -251,5 +252,20 @@ vec4 fx_pin(vec2 uv, float life, float seed, vec4 col) {
   float shape = max(d, -hole);
   vec4 c = over(mark(FX_INK, pen(shape) * 0.9), mark(col.rgb, body(shape) * (0.6 + 0.4 * hatch(uv, seed))));
   return c * min(col.a, 1.0);
+}`,
+);
+
+// The gold star over what an active quest asks for (apps/web/src/features/mmo/quest-glow.ts): a four-point twinkle in
+// an ink outline. It ignores `life`, so it can be held for as long as the objective is open.
+registerFx(
+  'quest',
+  `
+vec4 fx_quest(vec2 uv, float life, float seed, vec4 col) {
+  float beat = 0.86 + 0.14 * sin(uTime * 4.0 + seed * 6.2832);
+  vec2 a = abs(uv) / beat;
+  float d = min(a.x * 3.4 + a.y, a.y * 3.4 + a.x) - 0.92;
+  float glint = pen(length(uv) - 0.98 * beat) * step(0.6, fract(atan(uv.y, uv.x) / 6.2832 * 8.0 + uTime * 0.4)) * 0.6;
+  vec4 c = over(mark(FX_INK, pen(d) * 0.9), mark(mix(FX_PAPER, col.rgb, 0.7 + 0.3 * hatch(uv, seed)), body(d)));
+  return over(c, mark(col.rgb * 0.85, glint)) * min(col.a, 1.0);
 }`,
 );

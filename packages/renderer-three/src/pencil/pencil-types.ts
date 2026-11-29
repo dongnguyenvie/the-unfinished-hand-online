@@ -87,8 +87,9 @@ export interface PencilScene {
   fade: number;
   /** No reveal hole around the hero (title screen, death). */
   paused: boolean;
-  /** Places the minimap marks in red (quest goals), as the reference marks a bounty. */
-  marks?: readonly { x: number; z: number }[];
+  /** Places the minimap marks in red (quest goals), as the reference marks a bounty; `r` (m) above 0 also washes the
+   * area the goal is spread over. */
+  marks?: readonly { x: number; z: number; r?: number }[];
   /** Duel grounds (content areas of kind `duel`): a paper blip on the minimap. */
   grounds?: readonly { x: number; z: number }[];
   /**

@@ -40,7 +40,7 @@
       },
       {
         "material": "feverfew",
-        "chance": 0.35,
+        "chance": 0.5,
         "count": [1, 1]
       }
     ],
@@ -135,7 +135,7 @@
       },
       {
         "material": "oak_plank",
-        "chance": 0.4,
+        "chance": 0.6,
         "count": [1, 1]
       }
     ],
@@ -232,7 +232,7 @@
       },
       {
         "material": "millrace_mint",
-        "chance": 0.35,
+        "chance": 0.5,
         "count": [1, 1]
       }
     ],

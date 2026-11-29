@@ -59,6 +59,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
   | `season`                                                                                                                           | `name`, `theme`, and `goal.<goal>` per journey goal                  |
 
   Also `cluster.<c>.name`, `tier.<n>.name` per item tier, `rare.first.<n>` and `rare.<slot>.<n>` (rare item names).
+  A quest may also have `hint.<stage>` per stage (optional, `quest.<quest>.hint.<stage>`): one or two sentences under
+  the stage's objective lines in the tracker and the journal, saying where to go and how (which monster drops it,
+  which way from town, which key). Chapter 1 has one for every stage.
   Dialogue names its text keys explicitly (`dlg.<npc>.<line>`). A `TextId` is the key's index in the sorted bundle.
 
 ## Languages
@@ -265,6 +268,12 @@ next    = {"stage": id} | {"by_choice": [{choice, stage}]} | "done"
   `per_counter` (`{counter, pct, reward}`: the amount of an `xp`, `xp_pct`, `gold` or `item` reward times
   `1 + pct / 100 × counter`).
 
+The client's copy of the quests (`content-story.ts`, not `content.bin`) also carries what the compiler works out for
+the words and the marks: a stage's `id`, an objective's `foes` (the monsters a kill counts or a collected material
+drops from, nearest the objective's area or the stage's spawns first, then by drop chance) and `near` (for a kill or
+collect with no `area`, the first area the stage spawns one of its foes in), and an area's `dir` (which of eight
+compass points it lies from its zone's town, `""` inside it).
+
 **NPCs** (`npcs.json`) stand at the centre of their `area`; `at: [dx, dz]` moves one off that centre so the NPCs of
 one area (the market's smith, alchemist, jeweller and clerk) do not share a point.
 
@@ -357,7 +366,7 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
   checks under [Languages](#languages). A file or folder no
   table reads (`quest.json` for `quests`) is an error; `gen/` and `*.md` are allowed.
 - Classes: start and bar skills belong to the class. Passives: `max` ≥ 1.
-- Quests: 1–16 stages of 1–4 objectives; every stage is reachable from the first and can reach `done`; `by_choice`
+- Quests: a `quest.<quest>.hint.<stage>` key names an existing quest and one of its stages; 1–16 stages of 1–4 objectives; every stage is reachable from the first and can reach `done`; `by_choice`
   choices are distinct; `reach`, `survive`, `hold` and `carry` name an area; an escort has a `fail_if`; a `signal`
   objective has a `signal` action somewhere; a `contribute` objective names its own event; no prerequisite cycles
   (through `quest_state`); xp rewards and actions stay within `quest_xp_k · xp_to_next(level)` (`xp_pct` within

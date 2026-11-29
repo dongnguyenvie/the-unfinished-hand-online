@@ -2164,6 +2164,16 @@ the one way into Character, Bag, Skill tree, Journal and Menu. `E` talks to the 
 quest asks for; keys 1–9 pick a dialogue choice while one is open. Tutorial prompts follow the `hint_*` cues of the
 active stage, so a reload keeps them until they are put away.
 
+**As built (quest guidance).** Each objective line names what, how many, and where: the area, which way it lies from
+the zone's town (`dir`), the monster that drops a collected material (`foes[0]`), and the NPC's place for a talk or a
+hand-in. Under the lines the tracker, the journal and the offer show the stage's hint (`quest.<quest>.hint.<stage>`,
+content/README.md), if any. Every open objective with a place has a mark on the map and the minimap; a kill or collect
+spread over an area also washes that area in red on both. `quest-glow.ts` picks out, for this client only, what the
+open objectives ask for, within 48 m of the hero: a gold dashed ground ring and a bobbing gold star (the `quest` effect)
+over each monster a kill counts (inside the objective's area if it has one) or that drops a collected material, over
+each material drop the hero still needs, and at each thing to use (`interact`, puzzle elements). The flags are rebuilt
+when the quests change; a frame only moves held particles, and a done objective drops its marks at once.
+
 - `apps/web/src/features/mmo/`: character select and create (class, name, look), entering (`/v1/mmo/enter`), zone
   view, transfer page-turn, death and respawn, chat, party frames, quest log and tracker, dialogue panel, map with
   zone grid, PK mode button and name colours.

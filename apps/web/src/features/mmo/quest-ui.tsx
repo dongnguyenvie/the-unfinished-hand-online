@@ -19,45 +19,57 @@ import {
   fillSlots,
   npcName,
   objectiveLine,
+  placeName,
   questKey,
   questSummary,
   questTitle,
   rewardLine,
   rewardLines,
+  stageHint,
   text,
 } from './story-text';
 
 const kindName = (kind: string): string => t(`quest.kind.${kind}` as MessageKey);
 
-/** The objectives of a stage, each with how far it is; `live` is the hero's slot of the quest. */
+/** The objectives of a stage, each with how far it is, and the stage's hint; `live` is the hero's slot of the quest. */
 function Objectives({ q, quest, live }: { q: Quests; quest: number; live: ActiveQuest | null }) {
   const row = story.QUESTS[quest];
   const stage = row?.stages[live?.stage ?? 0];
   if (!row || !stage) return null;
   if (live?.ready && row.turnIn >= 0) {
+    const line = t('quest.handIn.to', { name: npcName(q.content, row.turnIn) });
+    const home = story.NPCS[row.turnIn]?.area ?? -1;
     return (
       <ul class="todo">
-        <li>{t('quest.handIn.to', { name: npcName(q.content, row.turnIn) })}</li>
+        <li>{home >= 0 ? t('quest.obj.at', { what: line, place: placeName(q.content, home) }) : line}</li>
       </ul>
     );
   }
+  const hint = stageHint(q.content, quest, live?.stage ?? 0);
   return (
-    <ul class="todo">
-      {stage.objectives.map((o, i) => {
-        // A bounty's target and count are the board's, not the content's.
-        const bounty = o.kind === 'bounty' ? q.bounties.value.get(quest) : undefined;
-        const count = bounty?.need ?? o.count;
-        const done = live ? ((live.done >> i) & 1) === 1 : false;
-        const have = Math.min(count, live?.counters[i] ?? 0);
-        return (
-          <li key={i} class={done ? 'done' : ''}>
-            {done ? '✓ ' : ''}
-            {bounty ? bountyLine(q.content, row.bounty, bounty.target) : objectiveLine(q.content, o)}
-            {count > 1 ? ` (${done ? count : have}/${count})` : ''}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul class="todo">
+        {stage.objectives.map((o, i) => {
+          // A bounty's target and count are the board's, not the content's.
+          const bounty = o.kind === 'bounty' ? q.bounties.value.get(quest) : undefined;
+          const count = bounty?.need ?? o.count;
+          const done = live ? ((live.done >> i) & 1) === 1 : false;
+          const have = Math.min(count, live?.counters[i] ?? 0);
+          return (
+            <li key={i} class={done ? 'done' : ''}>
+              {done ? '✓ ' : ''}
+              {bounty ? bountyLine(q.content, row.bounty, bounty.target) : objectiveLine(q.content, o)}
+              {count > 1 ? ` (${done ? count : have}/${count})` : ''}
+            </li>
+          );
+        })}
+      </ul>
+      {hint && (
+        <p class="quest-hint" data-testid="quest-hint">
+          {hint}
+        </p>
+      )}
+    </>
   );
 }
 
