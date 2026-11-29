@@ -2,7 +2,7 @@
 
 The chapter 1 story objects stand where the quests use them and change with the hero’s story.
 
-Run 2026-11-29T02:31:52.214Z, 76 s, by `pnpm e2e story-props` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-29T03:09:27.340Z, 71 s, by `pnpm e2e story-props` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
@@ -66,5 +66,5 @@ Run 2026-11-29T02:31:52.214Z, 76 s, by `pnpm e2e story-props` ([docs/debug-kit.m
 ![29-aria-ghost-cross.jpg](29-aria-ghost-cross.jpg)
 
 
-Ports: web 61514, api 61511, game 61512.
+Ports: web 62787, api 62784, game 62785.
 

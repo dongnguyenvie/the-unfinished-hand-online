@@ -97,6 +97,8 @@ void main() {
   if (h < 0.0) discard;
   h = sqrt(h);
   float t = max(-b - h, 0.0), tEnd = -b + h;
+  // brushwild-online: def.span narrows the part of the ray worth marching (flat marks: their slab).
+  ${def.span || ''}
 
   entPose();
   float pix = uPixel / scale;

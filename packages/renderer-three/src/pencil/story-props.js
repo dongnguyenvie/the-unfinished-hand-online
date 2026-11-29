@@ -410,12 +410,21 @@ float entMap(vec3 p, out float mat) {
 `;
 
 registerArchetype({ id: 'story_object', boundY: 1.0, boundR: 1.25, glsl: OBJECT + SURF, steps: 72, again: 0.2 });
+// A flat mark fills only a thin slab on the ground: march the ray where it crosses that, not the whole sphere.
+const SLAB = glsl`
+  if (ld.y > -1e-4) discard;
+  t = max(t, (0.07 - lo.y) / ld.y);
+  tEnd = min(tEnd, (-0.03 - lo.y) / ld.y);
+  if (t > tEnd) discard;
+`;
+
 registerArchetype({
   id: 'story_mark',
   boundY: 0.02,
   boundR: 1.0,
   glsl: MARK + SURF,
-  steps: 72,
+  span: SLAB,
+  steps: 48,
   again: 0,
   outline: 0.25,
 });
