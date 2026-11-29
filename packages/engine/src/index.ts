@@ -21,6 +21,7 @@ export {
 export {
   NetState,
   type NetConfig,
+  type NetFaultOp,
   type NetInfo,
   type NetListener,
   ZONE_CLOSE_TRANSFER,
@@ -28,6 +29,8 @@ export {
   type ZoneChatLine,
   type ZoneStats,
   type ZoneTransferInfo,
+  WS_CLOSE_CONNECT_TIMEOUT,
+  WS_CLOSE_SILENT,
 } from './net/net-types';
 export type { FramePair, FrameSource, SourceCounters } from './frame/frame-source';
 export { selectPair } from './frame/frame-source';

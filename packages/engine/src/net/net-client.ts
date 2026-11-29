@@ -5,6 +5,8 @@ import { ZONE_CHAT_HEAD, ZONE_TRANSFER_WORDS, type ZoneSimHandle } from '@repo/s
 
 import {
   NetState,
+  WS_CLOSE_CONNECT_TIMEOUT,
+  WS_CLOSE_SILENT,
   ZONE_CLOSE_TRANSFER,
   emptyZoneStats,
   readZoneStats,
@@ -19,8 +21,27 @@ import {
 /** Inputs are skipped while this much is still buffered (input redundancy covers the gap). */
 const MAX_BUFFERED = 16 * 1024;
 const INFO_EVERY_MS = 250;
+/**
+ * An open zone socket that brings nothing for this long is dead (mmo.md §9.5): the server sends a
+ * `ZoneDelta` every tick and a `Pong` four times a second, so silence means a stalled link (a wifi dip,
+ * a sleeping laptop, a half-open TCP after a network change) the browser has not noticed. It is closed,
+ * and the page reconnects.
+ */
+export const SILENT_MS = 6000;
+/** A socket still connecting after this long is given up (a black-holed network can hang for a minute). */
+export const CONNECT_MS = 8000;
+/** `advance` runs every tick while the page is awake; a gap this long means it slept. */
+const SLEPT_MS = 1000;
 /** Cached outbox views; cleared when full. Steady play sends a handful of (offset, length) pairs. */
 const MAX_OUT_VIEWS = 64;
+
+/** How `NetClient` opens its socket. The debug kit's `net/net-fault.ts` swaps in one that fakes network faults. */
+export type SocketFactory = (url: string) => WebSocket;
+let openSocket: SocketFactory = (url) => new WebSocket(url);
+
+export function setSocketFactory(f: SocketFactory): void {
+  openSocket = f;
+}
 
 export interface NetClientOptions extends NetConfig {
   onInfo: NetListener;
@@ -118,6 +139,12 @@ export class NetClient {
   private transfer: ZoneTransferInfo | null = null;
   private lastInfoMs = 0;
   private wsClose = 0;
+  /** `performance.now()` of the socket's open call, and of the last message on it. */
+  private openedMs = 0;
+  private heardMs = 0;
+  private lastWatchMs = 0;
+  /** A `reconnect` whose socket has not opened yet. */
+  private resuming = false;
   private url: string;
   private ticket: Uint8Array;
 
@@ -130,8 +157,11 @@ export class NetClient {
     this.ticket = opts.ticket;
   }
 
-  /** A new socket and ticket for the same session: `Hello` carries `resume_tick`, so the room
-   *  relays from the confirmed tick (or sends full state); the predicted world is kept. */
+  /**
+   * A new socket with a fresh ticket after the old one was lost (mmo.md §9.5). The new `Hello` is a fresh
+   * join: the welcome resets the replica, prediction and clock, and the room sends everything in interest in
+   * full, so the world is rebuilt from nothing. Until the new socket opens the state reads `AwaitWelcome`.
+   */
   reconnect(url: string, ticket: Uint8Array): void {
     const old = this.ws;
     this.ws = null;
@@ -142,18 +172,23 @@ export class NetClient {
     this.url = url;
     this.ticket = ticket;
     this.wsClose = 0;
+    this.lastState = -1;
+    this.resuming = true;
     this.connect();
   }
 
   connect(): void {
-    const ws = (this.ws = new WebSocket(this.url));
+    const ws = (this.ws = openSocket(this.url));
     ws.binaryType = 'arraybuffer';
+    this.openedMs = this.heardMs = performance.now();
     ws.onopen = (): void => {
       const t = this.ticket;
       if (t.length > this.sim.inboxCap()) return this.close(1009);
       this.refreshViews();
       this.inbox.set(t);
-      this.sim.hello(t.length, performance.now());
+      this.heardMs = performance.now();
+      this.resuming = false;
+      this.sim.hello(t.length, this.heardMs);
       this.flush(true);
       this.report(performance.now(), true);
     };
@@ -167,6 +202,7 @@ export class NetClient {
       this.refreshViews();
       this.inbox.set(src);
       const now = performance.now();
+      this.heardMs = now;
       this.sim.onMessage(src.length, now);
       if (this.opts.onChat) {
         const line = this.sim.chat(this.memory.buffer);
@@ -191,6 +227,7 @@ export class NetClient {
 
   /** `zone_advance` + flush. Returns the ticks stepped. */
   advance(nowMs: number): number {
+    this.watch(nowMs);
     const n = this.sim.advance(nowMs);
     this.flush(false);
     this.report(nowMs, false);
@@ -200,9 +237,25 @@ export class NetClient {
   close(code = 1000): void {
     const ws = this.ws;
     this.ws = null;
-    if (ws && ws.readyState <= WebSocket.OPEN) ws.close(code);
+    // A page may only close with 1000 or 3000-4999; our other codes (1003, 1009) are for `wsClose` alone.
+    if (ws && ws.readyState <= WebSocket.OPEN) ws.close(code === 1000 || code >= 3000 ? code : 1000);
     this.wsClose = code;
     this.report(performance.now(), true);
+  }
+
+  /** Closes a socket that stopped talking, or never opened (`SILENT_MS`, `CONNECT_MS`). */
+  private watch(nowMs: number): void {
+    // A long gap between two calls is the page asleep (a hidden or frozen tab), not the link: nothing could be
+    // heard meanwhile, so the link gets its full time from now.
+    if (nowMs - this.lastWatchMs > SLEPT_MS) this.heardMs = this.openedMs = nowMs;
+    this.lastWatchMs = nowMs;
+    const ws = this.ws;
+    if (!ws) return;
+    if (ws.readyState === WebSocket.CONNECTING) {
+      if (nowMs - this.openedMs > CONNECT_MS) this.close(WS_CLOSE_CONNECT_TIMEOUT);
+    } else if (ws.readyState === WebSocket.OPEN && nowMs - this.heardMs > SILENT_MS) {
+      this.close(WS_CLOSE_SILENT);
+    }
   }
 
   /** Rebuilds the views when wasm memory grew. The inbox and stats blocks never move otherwise. */
@@ -262,7 +315,7 @@ export class NetClient {
     this.lastInfoMs = nowMs;
     this.refreshViews();
     this.sim.readStats(this.statsView, this.zoneStats);
-    const closed = this.wsClose !== 0 ? NetState.Closed : (state as NetState);
+    const closed = this.wsClose !== 0 ? NetState.Closed : this.resuming ? NetState.AwaitWelcome : (state as NetState);
     const zone = { ...this.zoneStats };
     if (!this.transfer && zone.close === ZONE_CLOSE_TRANSFER && this.buffer) {
       this.transfer = this.sim.transfer(this.buffer);

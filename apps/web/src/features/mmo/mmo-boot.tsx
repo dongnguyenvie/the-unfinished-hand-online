@@ -52,6 +52,7 @@ import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
+import { ZoneReconnect } from './zone-reconnect';
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -200,6 +201,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       endgame: () => endgame.value,
       zoneKey: () => zoneKey,
       zoneName: () => zoneName,
+      reconnects: () => reconnect.count,
       character: () =>
         activeCharacter
           ? {
@@ -317,8 +319,16 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         dead.value = d;
       },
       onTransfer: (tr) => {
+        reconnect.cancel();
         void handleTransfer(tr);
       },
+      onLost: (final) => {
+        if (!final) return reconnect.lost();
+        reconnect.cancel();
+        leaveToTitle('heroes');
+        error.value = t('mmo.zone.disconnected');
+      },
+      onBack: () => reconnect.running(),
       onToggleMenu: () => {
         if (settingsOpen.value) settingsOpen.value = false;
         else menuOpen.value = !menuOpen.value;
@@ -366,6 +376,27 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     }
   };
 
+  // The network came back after a drop (mmo.md §9.5): a fresh ticket, the same zone if it is still there.
+  const reconnect = new ZoneReconnect({
+    enter: () => {
+      if (!zoneApi || !activeCharacter) return Promise.reject(new Error('not in the world'));
+      return zoneApi.enter(activeCharacter.id, region ? { region } : {});
+    },
+    resume: (ticket) => zoneHandle?.reconnect(ticket) ?? false,
+    relaunch: async (ticket) => {
+      if (!activeCharacter) return;
+      zoneHandle?.dispose();
+      zoneHandle = null;
+      await launchTicket(activeCharacter, ticket);
+    },
+    trying: (tries, max) => showToast(t('mmo.zone.reconnecting', { tries, max }), '', 6),
+    back: () => showToast(zoneLabel(content, zoneKey, zoneName), '', 2),
+    giveUp: (e) => {
+      leaveToTitle('heroes');
+      error.value = e ? errorLine(e) : t('mmo.zone.disconnected');
+    },
+  });
+
   const enterCharacter = async (c: CharacterSummary): Promise<void> => {
     if (!zoneApi) return;
     busy.value = true;
@@ -385,6 +416,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   };
 
   const leaveToTitle = (nextStep: MmoTitleStep): void => {
+    reconnect.cancel();
     zoneHandle?.dispose();
     zoneHandle = null;
     activeCharacter = null;

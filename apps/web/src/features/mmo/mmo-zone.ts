@@ -10,6 +10,7 @@ import {
   type Engine,
   type EngineFatal,
   type FrameContext,
+  type NetFaultOp,
   type NetInfo,
   type RenderStats,
   type RendererAdapter,
@@ -103,6 +104,16 @@ const ZEV_PET_HURT = 43;
 const ZEV_PET_FELL = 44;
 const ZEV_PET_MEND = 45;
 const ZEV_TYPING = 47;
+
+/**
+ * `ZoneStats.close` codes after which a reconnect would not help (mmo.md §9.5): a protocol error, a client
+ * the server no longer speaks to (reject `ProtoMismatch`, `FingerprintMismatch`), and the kicks `Replaced`
+ * (the hero went into the world from another tab), `Protocol` and `Banned`. Every other close is the network.
+ */
+const FINAL_CLOSES: readonly number[] = [1, 100, 101, 201, 203, 208];
+function finalClose(code: number): boolean {
+  return FINAL_CLOSES.includes(code);
+}
 
 /** `event_flags` bits. */
 const EFLAG_CRIT = 1 << 2;
@@ -225,6 +236,13 @@ export interface MmoZoneOptions {
   heroClass: string;
   onDeadChange(dead: boolean): void;
   onTransfer(tr: ZoneTransferInfo): void;
+  /**
+   * The zone socket is gone with no transfer (mmo.md §9.5), once per loss. `final`: the server meant it
+   * (another tab took the hero, a ban, a client too old), so a reconnect would not help.
+   */
+  onLost(final: boolean): void;
+  /** The zone runs: at the start and again after each `reconnect`. */
+  onBack(): void;
   onToggleMenu(): void;
   /** M: opens or closes the zone map. */
   onToggleMap(): void;
@@ -261,6 +279,11 @@ export interface MmoZoneHandle {
   where(): { x: number; z: number };
   /** The hero and the party, for the zone map; updated in place each frame. */
   readonly mapFrame: MapFrame;
+  /**
+   * Joins the same zone instance again on a new socket with a fresh ticket after `onLost` (mmo.md §9.5).
+   * False when `next` is for another instance or server: the caller starts the zone afresh.
+   */
+  reconnect(next: ZoneTicket): boolean;
   /** The debug kit's view into the zone (`docs/debug-kit.md`). Only set in a `VITE_DEBUG_TOOLS=1` build. */
   debug?: ZoneDebugHooks;
 }
@@ -313,6 +336,8 @@ export interface ZoneDebugHooks {
   crowd(n: number, x: number, z: number, geared: boolean): number;
   /** Holds the drawn hour of the day at `hour` (0 to 24) for pictures; a negative hour follows the clock again. */
   pinHour(hour: number): void;
+  /** A network fault on the zone socket for `ms` (`__debug.net`, docs/debug-kit.md). */
+  netFault(op: NetFaultOp, ms: number): void;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
@@ -402,6 +427,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let netState: NetInfo['state'] = NetState.Idle;
   let netClose = 0;
   let transferHandled = false;
+  // The reconnect (mmo.md §9.5): `lostTold` once `onLost` went out for this socket; `fresh` from a
+  // `reconnect` until the first word of the new socket (the old one's last words still arrive); `backDue` until the
+  // zone runs again.
+  let lostTold = false;
+  let fresh = false;
+  let backDue = true;
   const barSkills = new Int32Array(6).fill(-1);
   const barReady = new Uint32Array(6);
   const barMaxCd = new Float32Array([0.4, 4, 6, 8, 1.2, 1.2]);
@@ -1334,6 +1365,20 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         fadeGoal = 0;
         opts.onTransfer(info.transfer);
       }
+      if (fresh) {
+        if (info.wsClose !== 0) return;
+        fresh = false;
+      }
+      if (info.wsClose !== 0) {
+        if (!lostTold && !info.transfer && !transferHandled) {
+          lostTold = true;
+          backDue = true;
+          opts.onLost(finalClose(info.zone?.close ?? 0));
+        }
+      } else if (backDue && info.state === NetState.Running) {
+        backDue = false;
+        opts.onBack();
+      }
     },
     onZone: {
       onOwner: onZoneOwner,
@@ -1447,6 +1492,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       pinHour: (hour) => {
         pinnedHour = hour >= 0 ? Math.min(hour, 23.99) : -1;
       },
+      netFault: (op, ms) => engine?.netFault(op, ms),
       probe: () => ({
         tier: engine?.tier ?? '',
         netState,
@@ -1474,6 +1520,20 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     interact: () => quests.interact(scene.player.x, scene.player.z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
     mapFrame,
+    reconnect: (next) => {
+      if (!engine || next.instanceId !== ticket.instanceId || next.serverUrl !== ticket.serverUrl) return false;
+      // A fresh join: the avatar may come back in another slot and every entity is sent again in full, so what the
+      // page knew of each slot (names, defs, looks, the asked-for info) is forgotten.
+      slotGen.fill(-1);
+      infoReqGen.fill(-1);
+      ownId = 0;
+      targetSlot = -1;
+      lostTold = false;
+      fresh = true;
+      backDue = true;
+      engine.netReconnect(next.serverUrl, ticketBytes(next.ticket));
+      return true;
+    },
     dispose: () => {
       social.onSay = null;
       bubbles.dispose();

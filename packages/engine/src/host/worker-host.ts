@@ -9,7 +9,7 @@ import { InputRingWriter } from '../shared/input-ring';
 import { INPUT_BATCH_CAP, computePoolLayout } from '../shared/pool-layout';
 import type { ContractInfo, FromWorker, ToWorker, ZoneAction } from '../shared/protocol';
 import { CONTROL_BYTES, controlView, writeCullRect, type SabLayout } from '../shared/sab-layout';
-import type { NetListener } from '../net/net-types';
+import type { NetFaultOp, NetListener } from '../net/net-types';
 import type { SimConfig, ZoneCallbacks } from '../shared/sim-runner';
 import type { InputSink, SimHost } from './sim-host';
 
@@ -135,6 +135,11 @@ export class TierAHost implements SimHost, WorkerSide {
 
   netReconnect(url: string, ticket: Uint8Array): void {
     this.worker.postMessage({ t: 'net-reconnect', url, ticket } satisfies ToWorker);
+  }
+
+  netFault(op: NetFaultOp, ms: number): void {
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1')
+      this.worker.postMessage({ t: 'net-fault', op, ms } satisfies ToWorker);
   }
 
   sendZoneAction(action: ZoneAction): void {
@@ -290,6 +295,11 @@ export class TierBHost implements SimHost, WorkerSide {
 
   netReconnect(url: string, ticket: Uint8Array): void {
     this.worker.postMessage({ t: 'net-reconnect', url, ticket } satisfies ToWorker);
+  }
+
+  netFault(op: NetFaultOp, ms: number): void {
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1')
+      this.worker.postMessage({ t: 'net-fault', op, ms } satisfies ToWorker);
   }
 
   sendZoneAction(action: ZoneAction): void {

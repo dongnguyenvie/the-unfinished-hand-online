@@ -157,6 +157,9 @@ scope.onmessage = (e: MessageEvent<ToWorker>): void => {
     case 'net-reconnect':
       simRunner?.netReconnect(msg.url, msg.ticket);
       break;
+    case 'net-fault':
+      if (import.meta.env.VITE_DEBUG_TOOLS === '1') simRunner?.netFault(msg.op, msg.ms);
+      break;
     case 'zone-action':
       simRunner?.dispatchZoneAction(msg.action);
       break;

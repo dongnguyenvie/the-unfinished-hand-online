@@ -1151,3 +1151,78 @@ fn a_preloaded_terrain_is_kept_by_the_welcome() {
     );
     assert_eq!(c.terrain().map(|t| t.zone_coords()), Some((1, 0)));
 }
+
+/// The network drops and comes back (mmo.md §9.5): the server keeps ticking while nothing reaches the client,
+/// then the client says `Hello` again on a new socket. The room restarts the slot's sync (`SlotNet::restart`), so
+/// every entity in interest goes out in full again, and the client's welcome throws its old world away: the replica
+/// is rebuilt with the other player and the monsters, and the prediction runs on without corrections.
+#[test]
+fn a_reconnect_rebuilds_the_whole_world_from_a_fresh_join() {
+    let mut s = Server::new();
+    // Another hero three metres away.
+    let (x, z) = spawn(s.world.terrain());
+    let cid = ClassId(db().classes.find("warrior").unwrap_or(0) as u16);
+    let mut uid = 100;
+    let sheet = CharacterSheet::new_starter(db(), cid, &mut Pcg32::new(5, 1), &mut uid);
+    let other = s.world.join_avatar(&sheet, x + 3.0, z).unwrap();
+    s.frame.bump_avatar(other);
+    s.frame.set_avatar_ident(other, b"Bex", 0);
+    let other = avatar_wire(other);
+
+    let mut c = ZoneClient::new(content().hash);
+    let mut now = 1_000_000;
+    c.hello(b"ticket", now);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    run(&mut s, &mut c, &mut now, 30, 0);
+    let before = c.replica().views().len();
+    assert!(c.replica().get(other).is_some(), "sees the other hero");
+    assert!(
+        before > 2,
+        "the hero, the other one and the monsters: {before}"
+    );
+
+    // The link is gone for two seconds: the client still predicts, the server still ticks and sends into nothing.
+    for _ in 0..40 {
+        now += 50_000;
+        c.advance(now, InputFrame::default());
+        c.clear_outgoing();
+        s.tick(|_| {});
+    }
+
+    // A new socket: the room's `restart`, then `Hello` and the welcome.
+    s.sync.reset();
+    s.owner = OwnerState::default();
+    c.hello(b"ticket-2", now);
+    assert_eq!(c.state(), &ZoneClientState::AwaitWelcome);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    assert_eq!(c.state(), &ZoneClientState::Running);
+    assert!(
+        c.replica().views().is_empty(),
+        "the old world is gone with the welcome"
+    );
+
+    // A few ticks bring everything back in full (`run` checks the replica against the server's sync each tick).
+    run(&mut s, &mut c, &mut now, 10, 0);
+    assert!(
+        c.replica().get(other).is_some(),
+        "sees the other hero again"
+    );
+    let after = c.replica().views().len();
+    assert!(
+        after >= before,
+        "everything in interest is back: {after} of {before}"
+    );
+    let info = c
+        .replica()
+        .info(other)
+        .copied()
+        .expect("the other hero's EntityInfo again");
+    assert_eq!(info.name(), b"Bex");
+    assert_eq!(c.stats().resyncs, 0, "{:?}", c.stats());
+
+    // And the hero walks on, predicted, without a correction.
+    run(&mut s, &mut c, &mut now, 20, i16::MAX);
+    assert_eq!(c.stats().corrections, 0, "{:?}", c.stats());
+}
