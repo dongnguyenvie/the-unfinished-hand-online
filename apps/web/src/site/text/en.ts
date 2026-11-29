@@ -163,6 +163,11 @@ export const en = {
       'This is a fun hobby project, made in spare evenings. There is no company behind it, no shop and nothing to buy. Things may break, the world may be reset, and some features are still half drawn.',
       'If you enjoy it, tell a friend and bring them along. If something breaks, we would love to hear about it.',
     ],
+    makerTitle: 'Who made it',
+    maker: [
+      'Hi, I am Dong Nguyen, a software developer from Viet Nam. I built The Unfinished Hand on my own, with AI coding agents as my crew: the Rust MMO server, the zones and netcode, the classes, the story and these pages.',
+      'More of my projects are on GitHub: {github}. Ideas, bug reports and a hello are all welcome there.',
+    ],
     play: 'Play now',
   },
   story: {

@@ -53,6 +53,6 @@ export function story(c: Ctx): string {
   </nav>
   ${body.join('\n')}
   <p class="story-end">${prose(t.end)}</p>
-  <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}">${esc(t.play)}</a></p>
+  <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(t.play)}</a></p>
 </div>`;
 }

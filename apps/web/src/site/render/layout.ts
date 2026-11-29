@@ -136,7 +136,7 @@ function header(c: Ctx): string {
     <nav class="site-nav" aria-label="${esc(c.s.menu)}"><ul>${nav.join('')}</ul></nav>
     <div class="head-end">
       <a class="lang-switch" href="${pageUrl(other, c.id)}" hreflang="${other}" lang="${other}" data-lang="${other}" title="${esc(c.s.langSwitchLabel)}">${esc(c.s.langSwitch)}</a>
-      <a class="btn primary play" href="${esc(playUrl(c.lang))}">${esc(c.s.nav.play)}</a>
+      <a class="btn primary play" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(c.s.nav.play)}</a>
     </div>
   </div>
 </header>`;

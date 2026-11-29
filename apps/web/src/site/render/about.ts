@@ -1,10 +1,13 @@
-// The about page: the Brushwild credit first, then what this project built on top, then the hobby note.
+// The about page: the Brushwild credit first, then what this project built on top, then the hobby note and who made it.
 import { playUrl } from '../pages.ts';
 import { esc, fill, prose } from './html.ts';
 import { type Ctx, pic } from './layout.ts';
 
 /** A picture beside some of the "built" cards, by index in `about.built`. */
 const BUILT_PICS: Record<number, string> = { 1: 'panel-map', 2: 'panel-pk', 4: 'panel-market', 6: 'panel-tier' };
+
+const MAKER_LINK =
+  '<a href="https://github.com/dongnguyenvie" rel="noopener" target="_blank"><strong>github.com/dongnguyenvie</strong></a>';
 
 export function about(c: Ctx): string {
   const a = c.s.about;
@@ -41,6 +44,10 @@ export function about(c: Ctx): string {
     <h2 id="hobby-title">${esc(a.hobbyTitle)}</h2>
     ${a.hobby.map((p) => `<p>${prose(p)}</p>`).join('\n    ')}
   </section>
-  <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}">${esc(a.play)}</a></p>
+  <section class="plate maker" aria-labelledby="maker-title">
+    <h2 id="maker-title">${esc(a.makerTitle)}</h2>
+    ${a.maker.map((p) => `<p>${fill(prose(p), { github: MAKER_LINK })}</p>`).join('\n    ')}
+  </section>
+  <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(a.play)}</a></p>
 </div>`;
 }
