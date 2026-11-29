@@ -754,7 +754,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let goalOn = false;
   let goalT = 0;
   let goalLastD = 0;
+  /** The wire slot of the person a click walks up to; the hero talks on arrival. -1 when none. */
+  let goalTalk = -1;
   const walkTo = (x: number, z: number): void => {
+    goalTalk = -1;
     goalX = x;
     goalZ = z;
     goalOn = true;
@@ -784,8 +787,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const e = slots[slot];
     if (!e) return;
     const distance = Math.hypot(e.x - scene.player.x, e.z - scene.player.z);
-    if (distance > TALK_RANGE) walkTo(e.x, e.z);
-    else goalOn = false;
+    if (distance > TALK_RANGE) {
+      // Too far: walk up, and talk once there (a click on a person is the whole action).
+      walkTo(e.x, e.z);
+      goalTalk = slot;
+      return;
+    }
+    goalOn = false;
     quests.talkAt(slot, slotDefs[slot] ?? -1, distance);
   };
   opts.pets.bind(sendAction);
@@ -1461,8 +1469,20 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const gz = goalZ - ownEntity.z;
       const gd = Math.hypot(gx, gz);
       goalT += dt;
-      if (gd < GOAL_REACHED) goalOn = false;
-      else if (gd < goalLastD - 0.5) {
+      const tk = goalTalk >= 0 ? slots[goalTalk] : undefined;
+      if (goalTalk >= 0 && !tk) goalTalk = -1;
+      if (tk) {
+        // Walking up to a person: stop at talking range and open the talk.
+        const td = Math.hypot(tk.x - ownEntity.x, tk.z - ownEntity.z);
+        if (td <= TALK_RANGE - 0.5) {
+          goalOn = false;
+          const s = goalTalk;
+          goalTalk = -1;
+          quests.talkAt(s, slotDefs[s] ?? -1, td);
+        }
+      }
+      if (goalOn && gd < GOAL_REACHED) goalOn = false;
+      else if (goalOn && gd < goalLastD - 0.5) {
         goalLastD = gd;
         goalT = 0;
       } else if (goalT > 1) goalOn = false;

@@ -84,7 +84,7 @@ export const en = {
       },
       {
         title: 'Step into the drawing',
-        body: 'You wake on the square of Hearthmere. Look for “!” over the townsfolk, and press E to talk.',
+        body: 'You wake on the square of Hearthmere. Look for “!” over the townsfolk, and click them to talk.',
       },
     ],
     featuresTitle: 'What waits on the page',
@@ -225,10 +225,10 @@ export const en = {
           'The game plays with keyboard and mouse, and with touch on a phone or tablet (turn it sideways for a wider view).',
         ],
         list: [
-          '*W A S D* or the arrow keys walk.',
+          '*Click* the ground to walk; click a creature to attack it, or a person to walk up and talk.',
           'Hold the *right mouse button* and drag to turn the view; the *wheel* zooms.',
-          '*Click* a creature to attack it, or a person to talk.',
           '*1 2 3 4* use the skills on your bar; *R* and *F* drink your tonics.',
+          '*W A S D* or the arrow keys walk too, if you prefer the keyboard.',
           '*Space* evades: a quick roll out of harm.',
           '*E* talks, opens chests and doors, and picks the next line in a cutscene.',
           '*I* bag and gear, *C* character, *K* skill tree, *J* journal.',

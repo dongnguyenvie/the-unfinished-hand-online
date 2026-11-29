@@ -25,11 +25,11 @@ export function KeyList() {
   const rows = KEYS.filter(([, what]) => full || what !== 'keys.fullscreen');
   return (
     <div class="keys-list" data-testid="key-list">
+      <Row keys={[t('keys.leftClick')]} what={t('keys.click')} />
+      <Row keys={[t('keys.drag')]} what={t('keys.turn')} />
       {rows.map(([keys, what]) => (
         <Row key={what} keys={keys.split(' ')} what={t(what)} />
       ))}
-      <Row keys={[t('keys.leftClick')]} what={t('keys.click')} />
-      <Row keys={[t('keys.drag')]} what={t('keys.turn')} />
     </div>
   );
 }
