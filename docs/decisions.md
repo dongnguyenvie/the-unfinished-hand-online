@@ -1,5 +1,13 @@
 # Decisions
 
+## Companion slots by class; meditation's sounds
+
+- **Which classes keep companions comes from content**: one with a `summon` skill. `pets::slots` gave every class one
+  slot, so every hero had an empty pet frame with order buttons. No new content field, so the content format is
+  unchanged.
+- **Meditation's breath is the client's.** The sim reports sitting down and getting up (`Meditation`); while the hero
+  sits, the client plays `meditate:tick` every 6 s. The server's own one-second count would be far too often.
+
 ## Sound wave 2: class voices built from content, and debug ops keep their events
 
 [audio.md](audio.md) is the reference.

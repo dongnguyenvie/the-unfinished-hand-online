@@ -8,7 +8,8 @@
 //! never searched for and never allocated after [`Pets::new`]. A slot's generation moves on at
 //! every sketch, so the wire and the monster AI tell one companion from the next.
 
-use rb_sim_content::combat::{MAX_PET_KINDS, PetAttack, PetDef};
+use rb_sim_content::ContentDb;
+use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetDef};
 use rb_sim_content::common::{Element, SkillTag};
 use rb_sim_content::ids::PetId;
 use rb_sim_math::{len2, sin_cos, sqrt};
@@ -274,11 +275,20 @@ pub struct Pets {
     pub owners: Vec<PetOwner>,
     /// Per avatar: the nearest monster attacking it this tick, or [`NONE`].
     attacker: Vec<u16>,
+    /// Per class: whether it keeps companions, that is, has a skill that sketches one.
+    keepers: Vec<bool>,
 }
 
 impl Pets {
-    pub(crate) fn new(avatars: usize) -> Self {
+    pub(crate) fn new(db: &ContentDb, avatars: usize) -> Self {
+        let sketches = |class| {
+            db.skills
+                .rows()
+                .iter()
+                .any(|s| s.behavior == Behavior::Summon && s.class.index() == class)
+        };
         Self {
+            keepers: (0..db.classes.len()).map(sketches).collect(),
             list: vec![Pet::EMPTY; avatars * PET_SLOTS],
             owners: vec![PetOwner::NEW; avatars],
             attacker: vec![NONE; avatars],
@@ -310,8 +320,13 @@ pub(crate) struct PetNumbers {
 // ---------------------------------------------------------------------------------------------
 // Numbers
 
-/// Companions avatar `a` may keep: 1 + `petSlots`, at most [`PET_SLOTS`].
+/// Companions avatar `a` may keep: none for a class that sketches none, else 1 + `petSlots`, at
+/// most [`PET_SLOTS`].
 pub(crate) fn slots(w: &ZoneWorld, a: usize) -> usize {
+    let class = w.avatars.sheet[a].class_id.index();
+    if !w.pets.keepers.get(class).copied().unwrap_or(false) {
+        return 0;
+    }
     let t = &w.avatars.build[a].totals;
     let extra = (t.add_of(StatId::PetSlots) * t.more_of(StatId::PetSlots)).round();
     (1.0 + extra.max(0.0)).min(PET_SLOTS as f32) as usize

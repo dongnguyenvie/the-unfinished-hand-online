@@ -918,7 +918,7 @@ impl ZoneWorld {
             arena: arena::ArenaState::new(db.progression.arena, na),
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
-            pets: pets::Pets::new(na),
+            pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
         };
         spawner::spawn_site_npcs(&mut w);

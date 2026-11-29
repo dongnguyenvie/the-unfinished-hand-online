@@ -96,6 +96,8 @@ seen twice. Instances go by the zone key's prefix.
 | low health (HUD)                         | every 1.6 s while low and alive                 | `lowhealth`                                               |
 | `AvatarDied` / `AvatarRespawned`         | own                                             | `player:died` / `player:respawn`                          |
 | `LevelUp` / `MasteryUp`                  | own (another's level up is placed)              | `levelup`; own `LevelUp` adds `levelup:<class>`, one fanfare in 1.5 s |
+| `Meditation`                             | sat down or got up (another’s is placed)        | `meditate:start` / `meditate:end`                         |
+| own meditation (client)                  | every 6 s while sitting                         | `meditate:tick`                                           |
 | `Tonic`                                  | own adds the chime                              | `drink`, `heal`                                           |
 | `Pickup`                                 | own; rare and better ring twice                 | `pickup`                                                  |
 | `LootDropped`                            | own item of legendary or unique rarity          | `item:legendary`                                          |
@@ -113,7 +115,7 @@ seen twice. Instances go by the zone key's prefix.
 | a sheet, menu, map or dialogue           | opens / closes                                  | `ui:open` / `ui:close`                                    |
 
 Not wired yet: boss phases, quest steps and objectives, duels and PK (`PkMode`, `PkKill`, `Duel`, `Vendetta`), the
-market and mail panels, cutscenes and `play_cue` sound cues, meditation.
+market and mail panels, cutscenes and `play_cue` sound cues.
 
 ## Classes
 

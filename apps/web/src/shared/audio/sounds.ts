@@ -9,6 +9,21 @@ import type { Kit, SoundFn } from './vendor/audio';
 export const GAME_SOUNDS: Record<string, SoundFn<never>> = {
   ...CLASS_SOUNDS,
   ...PET_SOUNDS,
+  // Meditation: a bowl struck as the hero sits, one quiet ring a breath, two notes on getting up.
+  'meditate:start'(k) {
+    k.noise({ filter: 'lowpass', freq: 900, to: 260, attack: 0.5, decay: 1.1, gain: 0.035 });
+    k.tone({ bus: 'chime', freq: k.key(0, 45), attack: 0.7, hold: 0.4, decay: 1.8, gain: 0.05 });
+    k.bell(k.key(0, 57), { bus: 'chime', at: 0.15, decay: 3, gain: 0.06 });
+    k.bell(k.key(3, 57), { bus: 'chime', at: 0.6, decay: 2.6, gain: 0.035 });
+  },
+  'meditate:tick'(k) {
+    k.noise({ filter: 'lowpass', freq: 420, to: 700, glide: 0.9, attack: 0.9, decay: 1.2, gain: 0.014 });
+    k.bell(k.key(3, 69), { bus: 'chime', at: 0.5, decay: 2.2, gain: 0.022 });
+  },
+  'meditate:end'(k) {
+    k.bell(k.key(2, 62), { bus: 'chime', decay: 1.2, gain: 0.05 });
+    k.bell(k.key(5, 62), { bus: 'chime', at: 0.2, decay: 1.6, gain: 0.05 });
+  },
   // Names starting `ui:` play on the UI bus.
   'ui:open'(k) {
     k.noise({ freq: 900, to: 2400, glide: 0.1, q: 1.1, attack: 0.02, decay: 0.12, gain: 0.04 });
