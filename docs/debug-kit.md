@@ -171,7 +171,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `market`     | A lists an item at the market clerk, B buys it, both get mail, both claim                                  |
 | `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
 | `map-chat`   | the pencil map in en and vi (M, a row centres it, Esc closes it), the typing and say bubbles between two players, the key list in the Esc menu, fullscreen from the HUD button and F10 |
-| `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends at 1 hp |
+| `pk-duel`    | in Vietnamese: Hearthmere outside its duel ground refuses a duel and a level 1 hero's open PK with lines that say where to go; the ground in the world and on the map (M); one inside and one outside refused; two duellists inside hurt each other, a bystander is untouched, the one who walks out loses; a level 1 duel ends at 1 hp; a Larkmeadow waystone refuses with its own line; then two geared heroes duel in the open until it ends |
 | `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
 | `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |
 | `rift`       | level 60 at tier 3 opens a rift with a keystone at the statue, a kill, the way out                          |

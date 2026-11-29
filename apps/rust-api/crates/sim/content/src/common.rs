@@ -89,8 +89,8 @@ closed!(
     NpcRole { Smith, Alchemist, Warden, Stash, Tinker, Sage, Jeweller, MarketClerk, Guard, QuestGiver, Townsfolk }
 );
 closed!(
-    /// PvP policy of a zone or area (mmo.md §15.2).
-    PvpPolicy { Safe, Normal, War, Pve, Arena }
+    /// PvP policy of a zone or area (mmo.md §15.2). `Duel` is a duel ground: only accepted duels hurt.
+    PvpPolicy { Safe, Normal, War, Pve, Arena, Duel }
 );
 
 /// sRGB colour, 0..=255 per channel, as the reference writes pencils.

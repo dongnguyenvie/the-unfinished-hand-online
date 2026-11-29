@@ -762,6 +762,10 @@ export class PencilView {
         mm.add(m, 4, 4.5);
       }
     }
+    const grounds = scene.grounds;
+    if (grounds) {
+      for (let i = 0; i < grounds.length; i++) mm.add(grounds[i] as { x: number; z: number }, 3, 4.2);
+    }
   }
 }
 

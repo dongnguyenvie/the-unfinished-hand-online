@@ -287,6 +287,12 @@ areas, NPCs and events of the content zone placed there. All 49 launch zones are
 `jail: true` marks the jail (mmo.md §15.6): the `jail` zone key runs that zone as a dungeon room, at most one zone sets
 it. An area shape may be `{"entrance": {r}}`, a circle around the start room of a dungeon terrain (the jail's desk).
 
+An area's `pvp` (`safe | normal | war | pve | arena | duel`) overrides its zone's where it lies (mmo.md §15.4). A
+**duel ground** is an area of kind `duel` with `pvp: "duel"` (format 19, §15.12): only accepted duels between two
+players standing in it hurt, and no monster spawns in it. It is a placed circle of radius 6–24 that overlaps no other
+placed area or spot of its zone. Every zone whose own `pvp` is `safe` (Hearthmere) needs one; `duel` is never a
+zone's or an event's policy. Give it an `area.<id>.name` like any area: the zone map shows it.
+
 Items are `{"base"}`, `{"material"}` or `{"unique"}`.
 
 ## Dialogue
@@ -363,6 +369,8 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
   say. `start_dialogue` on a choice is free to loop, because the player drives it.
 - Cues and allies: only a `cutscene` or `camera` cue has beats, at most 8 of 1–12 seconds; an ally has positive
   `damage` and `reach`, `every_s` ≥ 0.2, and a spawn group that brings it on.
+- Duel grounds: kind `duel` ⇔ `pvp` `duel`; a placed circle of radius 6–24 clear of the zone's other areas and spots;
+  one in every `safe` zone; no zone or event with `pvp` `duel`.
 - Houses and wars: exactly three houses; a territory is a placed zone with a `window` within the level cap and 1–3
   `hooks` inside the zone; the war rules above; `arena` has positive `ilvl`, `wait_s` and `fight_s`.
 - Events: one per quest, area inside the zone, tiers by `min`, at most 16 per zone, a `counter` schedule names a

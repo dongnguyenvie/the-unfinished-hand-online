@@ -18,7 +18,7 @@ use crate::zone::state::{
     SpecialState, Statuses, Threat,
 };
 use crate::zone::systems::movement::water_depth;
-use crate::zone::systems::{endgame, spots};
+use crate::zone::systems::{endgame, quests, spots};
 use crate::zone::terrain::{BIOME_COUNT, BiomeId, WorldGen, ZoneTerrain, biome_weights};
 use crate::zone::world::{
     MAX_NPCS, ZoneConfig, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, rank_index,
@@ -207,9 +207,12 @@ fn dens(w: &mut ZoneWorld) {
     }
 }
 
-/// Is `(x, z)` dry ground a monster can stand on, away from safe sites?
-pub(crate) fn clear(w: &ZoneWorld, x: f32, z: f32) -> bool {
-    if !w.terrain.is_walkable(x, z) || water_depth(&w.terrain, x, z) > 0.1 {
+/// Is `(x, z)` dry ground a monster can stand on, away from safe sites and duel grounds?
+pub fn clear(w: &ZoneWorld, x: f32, z: f32) -> bool {
+    if !w.terrain.is_walkable(x, z)
+        || water_depth(&w.terrain, x, z) > 0.1
+        || quests::near_duel_ground(w, x, z, 6.0)
+    {
         return false;
     }
     !w.terrain.sites().iter().any(|s| {

@@ -480,10 +480,56 @@ pub(crate) fn pvp_policy(
             return Some(p);
         }
     }
+    zone_pvp(w)
+}
+
+/// The zone row's own policy (Hearthmere is `safe` everywhere), before any area or event.
+pub(crate) fn zone_pvp(w: &ZoneWorld) -> Option<rb_sim_content::common::PvpPolicy> {
     w.quests
         .zone
         .and_then(|z| w.db.zones.get(z.index()))
         .map(|d| d.pvp)
+}
+
+/// `(x, z)` lies inside a duel ground of this zone, or within `margin` of its edge.
+pub(crate) fn near_duel_ground(w: &ZoneWorld, x: f32, z: f32, margin: f32) -> bool {
+    use rb_sim_content::world::{AreaKind, AreaShape};
+    w.quests.areas.iter().any(|zone_area| {
+        w.db.areas
+            .get(usize::from(zone_area.area))
+            .is_some_and(|d| match d.shape {
+                AreaShape::Circle { x: cx, z: cz, r } if d.kind == AreaKind::Duel => {
+                    let r = r + margin;
+                    rb_sim_math::len2(x - cx, z - cz) < r * r
+                }
+                _ => false,
+            })
+    })
+}
+
+/// The kind of the area whose policy [`pvp_policy`] gives `(x, z)`, or `None` when an event or the
+/// zone row gives it.
+pub(crate) fn pvp_area_kind(
+    w: &ZoneWorld,
+    x: f32,
+    z: f32,
+) -> Option<rb_sim_content::world::AreaKind> {
+    for r in &w.quests.runs {
+        if r.running
+            && let Some(d) = w.db.events.get(usize::from(r.event))
+            && d.war.is_none()
+            && d.pvp.is_some()
+            && (r.area == NONE || areas::contains(w, r.area, x, z))
+        {
+            return None;
+        }
+    }
+    w.quests.areas.iter().find_map(|zone_area| {
+        w.db.areas
+            .get(usize::from(zone_area.area))
+            .filter(|d| d.pvp.is_some() && zone_area.contains(x, z))
+            .map(|d| d.kind)
+    })
 }
 
 pub use war::{Hook, NO_HOUSE, WarReport};

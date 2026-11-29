@@ -8,6 +8,7 @@
 
 use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::common::{Element, NpcRole, PvpPolicy, SkillTag};
+use rb_sim_content::world::AreaKind;
 use rb_sim_math::{len2, sqrt};
 
 use crate::rpg::damage::{AttackerView, DefenderView, HitSpec, resolve_hit};
@@ -119,7 +120,7 @@ pub enum NameColour {
 
 /// Why a PvP operation was refused (`flags` of [`ZoneEventKind::PvpRefused`]).
 pub mod refused {
-    /// Below [`super::MIN_LEVEL`] (or [`super::VENDETTA_LEVEL`] for a vendetta).
+    /// Below [`super::MIN_LEVEL`]: no combat mode yet (duels have no floor).
     pub const LEVEL: u8 = 0;
     /// Back to Peace needs a minute without PvP and no aggressor flag.
     pub const ENGAGED: u8 = 1;
@@ -133,8 +134,20 @@ pub mod refused {
     pub const GOLD: u8 = 5;
     /// Three vendettas a day, three at once.
     pub const LIMIT: u8 = 6;
-    /// Duels are fought outside safe areas.
+    /// A safe place no other code names (a running event's safe area).
     pub const SAFE: u8 = 7;
+    /// A zone that is safe everywhere (Hearthmere): duel at its duel ground, or in the next zones.
+    pub const SAFE_ZONE: u8 = 8;
+    /// A town or a waystone ring of a zone that fights outside it.
+    pub const TOWN: u8 = 9;
+    /// A dungeon (or a raid): monsters only.
+    pub const DUNGEON: u8 = 10;
+    /// The jail.
+    pub const JAIL: u8 = 11;
+    /// A duel ground holds both duellists or neither: one stands inside, the other outside.
+    pub const GROUND: u8 = 12;
+    /// Below [`super::VENDETTA_LEVEL`] for a vendetta.
+    pub const VENDETTA_LEVEL: u8 = 13;
 }
 
 /// What a [`ZoneEventKind::Duel`] event says (`value`).
@@ -218,6 +231,8 @@ pub struct Duel {
     /// The ring's centre.
     pub x: f32,
     pub z: f32,
+    /// Accepted inside a duel ground: stepping out of it loses, like leaving the ring.
+    pub ground: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -236,6 +251,7 @@ impl Duel {
         t: 0.0,
         x: 0.0,
         z: 0.0,
+        ground: false,
     };
 }
 
@@ -559,6 +575,11 @@ pub fn can_damage(w: &ZoneWorld, a: usize, b: usize) -> bool {
         || matches!(pb, PvpPolicy::Safe | PvpPolicy::Pve)
     {
         return false;
+    }
+    // A duel ground: only the two of an accepted duel, both inside. No open PK, vendetta or
+    // aggressor flag reaches in or out, and an area skill spares everyone else.
+    if pa == PvpPolicy::Duel || pb == PvpPolicy::Duel {
+        return pa == pb && dueling(w, a, b);
     }
     if dueling(w, a, b) {
         return true;
@@ -988,10 +1009,10 @@ fn run_op(w: &mut ZoneWorld, a: usize, op: PvpOp) {
 }
 
 /// A mode switch (§15.1): Peace → combat after a 10 s channel, combat → Peace after a quiet
-/// minute without the flag, 10 s between combat modes; a safe area skips the channel and the
-/// cooldown.
+/// minute without the flag, 10 s between combat modes; a safe area or a duel ground skips the
+/// channel and the cooldown.
 fn switch(w: &mut ZoneWorld, a: usize, m: PkMode) {
-    let safe = policy(w, a) == PvpPolicy::Safe;
+    let safe = matches!(policy(w, a), PvpPolicy::Safe | PvpPolicy::Duel);
     let s = w.pvp.per[a];
     if m == s.mode {
         if let Some(p) = s.pending {
@@ -1042,6 +1063,45 @@ fn available(w: &ZoneWorld, b: usize) -> bool {
         && !zones::leaving(w, b)
 }
 
+/// Why a duel between `a` (who asks or answers) and `b` cannot start where they stand, or `None`.
+/// `a`'s own place speaks first, then a duel ground that holds only one of them, then `b`'s place.
+fn duel_refusal(w: &ZoneWorld, a: usize, b: usize) -> Option<u8> {
+    let (pa, pb) = (policy(w, a), policy(w, b));
+    if matches!(pa, PvpPolicy::Safe | PvpPolicy::Pve) {
+        return Some(place_refusal(w, a));
+    }
+    if (pa == PvpPolicy::Duel) != (pb == PvpPolicy::Duel) {
+        return Some(refused::GROUND);
+    }
+    if matches!(pb, PvpPolicy::Safe | PvpPolicy::Pve) {
+        return Some(place_refusal(w, b));
+    }
+    None
+}
+
+/// Why nobody fights where avatar `a` stands (its policy is `safe` or `pve`): the refusal that
+/// tells the player where to go instead.
+pub(crate) fn place_refusal(w: &ZoneWorld, a: usize) -> u8 {
+    if w.cfg.jail {
+        return refused::JAIL;
+    }
+    if w.cfg.kind == ZoneKind::Dungeon {
+        return refused::DUNGEON;
+    }
+    if quests::zone_pvp(w) == Some(PvpPolicy::Safe) {
+        return refused::SAFE_ZONE;
+    }
+    if w.avatars.life[a].safe {
+        return refused::TOWN;
+    }
+    let mv = &w.avatars.mv[a];
+    match quests::pvp_area_kind(w, mv.x, mv.z) {
+        Some(AreaKind::Town | AreaKind::Market | AreaKind::Waystone) => refused::TOWN,
+        Some(AreaKind::Dungeon) => refused::DUNGEON,
+        _ => refused::SAFE,
+    }
+}
+
 fn invite(w: &mut ZoneWorld, a: usize, b: usize) {
     if a == b || !available(w, b) || !in_reach(w, a, b, DUEL_RANGE) {
         return refuse(w, a, refused::TARGET);
@@ -1054,10 +1114,8 @@ fn invite(w: &mut ZoneWorld, a: usize, b: usize) {
     {
         return refuse(w, a, refused::TARGET);
     }
-    if matches!(policy(w, a), PvpPolicy::Safe | PvpPolicy::Pve)
-        || matches!(policy(w, b), PvpPolicy::Safe | PvpPolicy::Pve)
-    {
-        return refuse(w, a, refused::SAFE);
+    if let Some(why) = duel_refusal(w, a, b) {
+        return refuse(w, a, why);
     }
     w.pvp.per[a].duel = Duel {
         with: b as u16,
@@ -1091,6 +1149,11 @@ fn answer(w: &mut ZoneWorld, b: usize, a: usize, accept: bool) {
     {
         return refuse(w, b, refused::TARGET);
     }
+    // Where both stand now, not where they stood at the invite: the invite stays open.
+    if let Some(why) = duel_refusal(w, b, a) {
+        return refuse(w, b, why);
+    }
+    let ground = policy(w, b) == PvpPolicy::Duel;
     let (ma, mb) = (w.avatars.mv[a], w.avatars.mv[b]);
     let (x, z) = ((ma.x + mb.x) * 0.5, (ma.z + mb.z) * 0.5);
     let duel = |with: usize| Duel {
@@ -1099,6 +1162,7 @@ fn answer(w: &mut ZoneWorld, b: usize, a: usize, accept: bool) {
         t: DUEL_COUNTDOWN_S,
         x,
         z,
+        ground,
     };
     w.pvp.per[a].duel = duel(b);
     w.pvp.per[b].duel = duel(a);
@@ -1140,7 +1204,9 @@ fn step_duel(w: &mut ZoneWorld, a: usize) {
                 return;
             }
             let mv = w.avatars.mv[a];
-            if len2(mv.x - d.x, mv.z - d.z) > DUEL_RING * DUEL_RING {
+            if len2(mv.x - d.x, mv.z - d.z) > DUEL_RING * DUEL_RING
+                || d.ground && policy(w, a) != PvpPolicy::Duel
+            {
                 return end_duel(w, b, a);
             }
             if d.phase == DuelPhase::Countdown {
@@ -1161,7 +1227,7 @@ fn step_duel(w: &mut ZoneWorld, a: usize) {
     }
 }
 
-/// `winner` beat `loser` (1 hp or out of the ring): no death, no penalty, no points.
+/// `winner` beat `loser` (1 hp, out of the ring or out of the duel ground): no death, no penalty, no points.
 fn end_duel(w: &mut ZoneWorld, winner: usize, loser: usize) {
     w.pvp.per[winner].duel = Duel::NONE;
     w.pvp.per[loser].duel = Duel::NONE;
@@ -1172,7 +1238,7 @@ fn end_duel(w: &mut ZoneWorld, winner: usize, loser: usize) {
 
 fn declare(w: &mut ZoneWorld, a: usize, b: usize) {
     if w.avatars.sheet[a].level < VENDETTA_LEVEL {
-        return refuse(w, a, refused::LEVEL);
+        return refuse(w, a, refused::VENDETTA_LEVEL);
     }
     if a == b || !available(w, b) || w.pvp.per[b].key == 0 {
         return refuse(w, a, refused::TARGET);
@@ -1266,7 +1332,9 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         h.f32(s.aggressor);
         h.f32(s.protect);
         h.u32(s.decay_ticks);
-        h.u32(u32::from(s.duel.with) | (s.duel.phase as u32) << 16);
+        h.u32(
+            u32::from(s.duel.with) | (s.duel.phase as u32) << 16 | u32::from(s.duel.ground) << 24,
+        );
         h.f32(s.duel.t);
     }
     h.u32(w.pvp.kills.len() as u32);

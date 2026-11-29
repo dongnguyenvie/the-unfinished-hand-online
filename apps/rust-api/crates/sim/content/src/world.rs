@@ -256,7 +256,8 @@ closed!(AreaKind {
     Arena,
     Dungeon,
     Story,
-    Wild
+    Wild,
+    Duel
 });
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]

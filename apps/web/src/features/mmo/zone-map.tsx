@@ -51,6 +51,7 @@ const FONT_PIN = `bold 11px ${HAND}`;
 const FONT_MARK = `bold 18px ${HAND}`;
 const HUNT_FILL = 'rgba(226,176,52,0.22)';
 const WAR_FILL = 'rgba(214,70,52,0.12)';
+const DUEL_FILL = 'rgba(70,150,150,0.16)';
 const DASH = [5, 4];
 const DOTS = [2, 3];
 const SOLID: number[] = [];
@@ -73,6 +74,7 @@ export type MapIcon =
   | 'folk'
   | 'hunt'
   | 'war'
+  | 'duel'
   | 'road'
   | 'water';
 
@@ -101,6 +103,7 @@ const KIND_KEYS: Readonly<Record<string, MessageKey>> = {
   dungeon: 'map.kind.dungeon',
   waystone: 'map.kind.waystone',
   war: 'map.kind.war',
+  duel: 'map.kind.duel',
 };
 const KIND_ICON: Readonly<Record<string, MapIcon>> = {
   town: 'town',
@@ -112,6 +115,7 @@ const KIND_ICON: Readonly<Record<string, MapIcon>> = {
   farm: 'site',
   dungeon: 'dungeon',
   war: 'war',
+  duel: 'duel',
 };
 
 const LEGEND: readonly (readonly [MapIcon, MessageKey])[] = [
@@ -130,6 +134,7 @@ const LEGEND: readonly (readonly [MapIcon, MessageKey])[] = [
   ['folk', 'map.lg.folk'],
   ['hunt', 'map.lg.hunt'],
   ['war', 'map.kind.war'],
+  ['duel', 'map.lg.duel'],
   ['road', 'map.lg.road'],
   ['water', 'map.lg.water'],
 ];
@@ -153,7 +158,7 @@ interface Pin {
   icon: MapIcon;
   x: number;
   z: number;
-  /** World radius of a ring (a hunting area, a warfront), 0 for a point. */
+  /** World radius of a ring (a hunting area, a warfront, a duel ground), 0 for a point. */
   r: number;
   label: string;
   sub: string;
@@ -227,7 +232,8 @@ function pinsOf(sheet: Sheet, c: ContentText): { places: Pin[]; hunts: Pin[]; pe
     const icon = KIND_ICON[kind];
     const sub = KIND_KEYS[kind];
     if (!icon || !sub) return;
-    places.push({ icon, x: a.x, z: a.z, r: kind === 'war' ? a.r : 0, label: areaName(c, i), sub: t(sub), npc: -1 });
+    const r = kind === 'war' || kind === 'duel' ? a.r : 0;
+    places.push({ icon, x: a.x, z: a.z, r, label: areaName(c, i), sub: t(sub), npc: -1 });
   });
   const near = (x: number, z: number, d: number): boolean =>
     places.some((p) => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < d * d);
@@ -426,6 +432,25 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: MapIcon, x: number, 
       g.fill();
       g.stroke();
       g.setLineDash(SOLID);
+      return;
+    case 'duel':
+      // Two crossed blades on a chalk disc: the duel ground.
+      disc(g, x, y, h * 0.95, PAPER);
+      g.strokeStyle = TEAL;
+      g.lineWidth = 1.6;
+      g.stroke();
+      g.beginPath();
+      g.moveTo(x - h * 0.55, y + h * 0.55);
+      g.lineTo(x + h * 0.55, y - h * 0.55);
+      g.moveTo(x + h * 0.55, y + h * 0.55);
+      g.lineTo(x - h * 0.55, y - h * 0.55);
+      g.moveTo(x - h * 0.6, y + h * 0.2);
+      g.lineTo(x - h * 0.2, y + h * 0.6);
+      g.moveTo(x + h * 0.6, y + h * 0.2);
+      g.lineTo(x + h * 0.2, y + h * 0.6);
+      g.strokeStyle = INK_DARK;
+      g.lineWidth = 1.5;
+      g.stroke();
       return;
     case 'road':
       g.beginPath();
@@ -676,6 +701,24 @@ export function ZoneMap({
         const r = Math.max(6, p.r * kk);
         bg.beginPath();
         bg.arc(x, y, r, 0, Math.PI * 2);
+        if (p.icon === 'duel') {
+          // A chalk ring of posts, the crossed blades inside, the name under it.
+          bg.fillStyle = DUEL_FILL;
+          bg.fill();
+          bg.setLineDash(DASH);
+          bg.strokeStyle = TEAL;
+          bg.lineWidth = 2;
+          bg.stroke();
+          bg.setLineDash(SOLID);
+          drawIcon(bg, 'duel', x, y, Math.min(16, r * 1.2));
+          bg.font = FONT;
+          bg.textAlign = 'center';
+          bg.textBaseline = 'middle';
+          label(bg, p.label, x, y + r + 9);
+          bg.font = FONT_SMALL;
+          label(bg, p.sub, x, y + r + 22, INK_SEPIA);
+          continue;
+        }
         bg.fillStyle = p.icon === 'hunt' ? HUNT_FILL : WAR_FILL;
         bg.fill();
         bg.setLineDash(DOTS);

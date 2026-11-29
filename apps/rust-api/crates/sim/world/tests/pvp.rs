@@ -8,7 +8,8 @@ use std::sync::LazyLock;
 
 use rb_sim_content::common::{NpcRole, PvpPolicy};
 use rb_sim_content::ids::ClassId;
-use rb_sim_content::world::AreaShape;
+use rb_sim_content::ids::ZoneId;
+use rb_sim_content::world::{AreaKind, AreaShape};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
@@ -18,6 +19,7 @@ use rb_sim_world::zone::systems::pvp::{
     VENDETTA_MS, refused as pvp_refused,
 };
 use rb_sim_world::zone::systems::quests::QuestLog;
+use rb_sim_world::zone::systems::spawner;
 use rb_sim_world::zone::systems::vendors::Goods;
 use rb_sim_world::zone::systems::zones::{EXIT_RANGE, entry_point, refused};
 use rb_sim_world::zone::terrain::{
@@ -323,12 +325,12 @@ fn nobody_is_hurt_in_a_safe_area_and_modes_switch_at_once() {
         events_of(&w, ZoneEventKind::PkMode, b),
         vec![(PkMode::Party as u32, 0)]
     );
-    // And a duel is refused.
+    // And a duel is refused: towns are safe (no content zone set, so no zone-wide rule).
     op(&mut w, a, PvpOp::Duel { target: b });
     w.tick();
     assert_eq!(
         events_of(&w, ZoneEventKind::PvpRefused, a),
-        vec![(0, pvp_refused::SAFE)]
+        vec![(0, pvp_refused::TOWN)]
     );
 }
 
@@ -757,7 +759,7 @@ fn a_vendetta_hunts_one_target_for_thirty_minutes() {
     w.tick();
     assert_eq!(
         events_of(&w, ZoneEventKind::PvpRefused, s[5]),
-        vec![(0, pvp_refused::LEVEL)]
+        vec![(0, pvp_refused::VENDETTA_LEVEL)]
     );
     op(&mut w, hunter, PvpOp::Vendetta { target: s[1] });
     w.tick();
@@ -784,6 +786,274 @@ fn a_vendetta_hunts_one_target_for_thirty_minutes() {
     w.set_clock(NOW_MS + VENDETTA_MS + 1000);
     w.tick();
     assert!(!can(&w, hunter, s[1]));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The duel ground (§15.2)
+
+fn zone_id(key: &str) -> ZoneId {
+    ZoneId(db().zones.find(key).unwrap() as u16)
+}
+
+/// Hearthmere's duel ground: `(x, z, r)` of the content circle.
+fn duel_ground() -> (f32, f32, f32) {
+    let hearthmere = zone_id("hearthmere");
+    db().areas
+        .rows()
+        .iter()
+        .find_map(|a| match a.shape {
+            AreaShape::Circle { x, z, r } if a.kind == AreaKind::Duel && a.zone == hearthmere => {
+                Some((x, z, r))
+            }
+            _ => None,
+        })
+        .expect("Hearthmere has a duel ground")
+}
+
+/// Hearthmere (ow:0:0) placed as its content zone, as the room places it.
+fn hearthmere() -> ZoneWorld {
+    let mut w = world(&OW_0_0);
+    w.set_zone(zone_id("hearthmere"));
+    w
+}
+
+fn invite_and_accept(w: &mut ZoneWorld, a: u16, b: u16) {
+    op(w, a, PvpOp::Duel { target: b });
+    w.tick();
+    op(
+        w,
+        b,
+        PvpOp::DuelAnswer {
+            from: a,
+            accept: true,
+        },
+    );
+    w.tick();
+}
+
+#[test]
+fn hearthmere_lets_duels_and_nothing_else_hurt_inside_its_duel_ground() {
+    let mut w = hearthmere();
+    let (gx, gz, _) = duel_ground();
+    // Two new characters (a level 1 player reaches it) and two red-handed level 30s.
+    let a = w.join_avatar(&sheet(1), gx - 2.0, gz).unwrap();
+    let b = w.join_avatar(&sheet(1), gx + 2.0, gz).unwrap();
+    let c = w.join_avatar(&sheet(30), gx, gz - 2.0).unwrap();
+    let d = w.join_avatar(&sheet(30), gx, gz + 2.0).unwrap();
+    w.tick();
+    for x in [a, b, c, d] {
+        assert!(!w.avatars().life[x as usize].safe, "no safe ring here");
+        assert_eq!(pvp::policy(&w, x as usize), PvpPolicy::Duel);
+    }
+    // Open PK is off inside: Free-kill against Free-kill hurts nobody.
+    set_mode(&mut w, c, PkMode::FreeKill, 0);
+    set_mode(&mut w, d, PkMode::FreeKill, 0);
+    assert!(!can(&w, c, d));
+    assert!(!can(&w, d, c));
+    // A vendetta can be declared but does not reach in.
+    let mut g = Goods::new();
+    g.gold = VENDETTA_GOLD;
+    w.set_goods(c, &g);
+    op(&mut w, c, PvpOp::Vendetta { target: d });
+    w.tick();
+    assert_eq!(events_of(&w, ZoneEventKind::Vendetta, c).len(), 1);
+    assert!(!can(&w, c, d));
+    // A duel between the two level 1s is accepted and lets only them fight.
+    invite_and_accept(&mut w, a, b);
+    assert_eq!(w.pvp(a).unwrap().duel.phase, DuelPhase::Countdown);
+    assert!(w.pvp(a).unwrap().duel.ground);
+    ticks(&mut w, pvp::DUEL_COUNTDOWN_S as u32 * 20 + 2);
+    assert_eq!(w.pvp(a).unwrap().duel.phase, DuelPhase::Fight);
+    assert!(can(&w, a, b));
+    assert!(can(&w, b, a));
+    // An area skill spares everyone else: the same check gates it.
+    assert!(!can(&w, a, c));
+    assert!(!can(&w, c, a), "a Free-kill bystander cannot join in");
+    // A fight inside leaves no aggressor flag and no PK point.
+    assert_eq!(points(&w, a), 0);
+    assert!(w.pvp(a).unwrap().aggressor <= 0.0);
+}
+
+#[test]
+fn hearthmere_stays_safe_outside_its_duel_ground() {
+    let mut w = hearthmere();
+    let (x, z) = town(&OW_0_0);
+    let a = w.join_avatar(&sheet(30), x, z).unwrap();
+    let b = w.join_avatar(&sheet(30), x + 2.0, z).unwrap();
+    w.tick();
+    assert_eq!(pvp::policy(&w, a as usize), PvpPolicy::Safe);
+    set_mode(&mut w, a, PkMode::FreeKill, 0);
+    set_mode(&mut w, b, PkMode::FreeKill, 0);
+    assert!(!can(&w, a, b));
+    // The refusal names the zone-wide rule and the way out (the ground, or the next zones).
+    op(&mut w, a, PvpOp::Duel { target: b });
+    w.tick();
+    assert_eq!(
+        events_of(&w, ZoneEventKind::PvpRefused, a),
+        vec![(0, pvp_refused::SAFE_ZONE)]
+    );
+    // Open country of Hearthmere, far from town and ground, is safe too.
+    let (gx, gz, gr) = duel_ground();
+    let (ox, oz) = (gx + gr + 30.0, gz);
+    let o = w.join_avatar(&sheet(30), ox, oz).unwrap();
+    w.tick();
+    assert!(!w.avatars().life[o as usize].safe);
+    assert_eq!(pvp::policy(&w, o as usize), PvpPolicy::Safe);
+}
+
+#[test]
+fn both_duellists_stand_inside_the_ground_to_invite_and_to_accept() {
+    let mut w = hearthmere();
+    let (gx, gz, gr) = duel_ground();
+    let inside = w.join_avatar(&sheet(5), gx + gr - 2.0, gz).unwrap();
+    let outside = w.join_avatar(&sheet(5), gx + gr + 3.0, gz).unwrap();
+    w.tick();
+    assert_eq!(pvp::policy(&w, inside as usize), PvpPolicy::Duel);
+    assert_eq!(pvp::policy(&w, outside as usize), PvpPolicy::Safe);
+    // Inside asking outside: the ground holds only one of them.
+    op(&mut w, inside, PvpOp::Duel { target: outside });
+    w.tick();
+    assert_eq!(
+        events_of(&w, ZoneEventKind::PvpRefused, inside),
+        vec![(0, pvp_refused::GROUND)]
+    );
+    // Outside asking inside: its own place speaks first.
+    op(&mut w, outside, PvpOp::Duel { target: inside });
+    w.tick();
+    assert_eq!(
+        events_of(&w, ZoneEventKind::PvpRefused, outside),
+        vec![(0, pvp_refused::SAFE_ZONE)]
+    );
+    // Invited inside, the answer comes from outside: refused, and the invite stays open.
+    let mate = w.join_avatar(&sheet(5), gx + gr - 5.0, gz).unwrap();
+    w.tick();
+    op(&mut w, mate, PvpOp::Duel { target: inside });
+    w.tick();
+    assert_eq!(w.pvp(mate).unwrap().duel.phase, DuelPhase::Invited);
+    walk_out(&mut w, inside, (gx + gr + 2.0, gz));
+    assert_eq!(pvp::policy(&w, inside as usize), PvpPolicy::Safe);
+    op(
+        &mut w,
+        inside,
+        PvpOp::DuelAnswer {
+            from: mate,
+            accept: true,
+        },
+    );
+    w.tick();
+    assert_eq!(
+        events_of(&w, ZoneEventKind::PvpRefused, inside),
+        vec![(0, pvp_refused::SAFE_ZONE)]
+    );
+    assert_eq!(w.pvp(mate).unwrap().duel.phase, DuelPhase::Invited);
+}
+
+/// Walks avatar `a` toward `to` until it stands there (at most 10 s).
+fn walk_out(w: &mut ZoneWorld, a: u16, to: (f32, f32)) {
+    for _ in 0..200 {
+        let mv = w.avatars().mv[a as usize];
+        if len2(to.0 - mv.x, to.1 - mv.z) < 0.5 {
+            break;
+        }
+        step_toward(w, a, to);
+    }
+}
+
+fn step_toward(w: &mut ZoneWorld, a: u16, (tx, tz): (f32, f32)) {
+    let mv = w.avatars().mv[a as usize];
+    let (dx, dz) = (tx - mv.x, tz - mv.z);
+    let inv = 1.0 / rb_sim_math::sqrt(len2(dx, dz).max(1e-6));
+    w.apply(&[ZoneCommand {
+        avatar: a,
+        kind: ZoneCommandKind::Input(InputFrame {
+            move_x: dx * inv,
+            move_z: dz * inv,
+            flags: 0,
+        }),
+    }]);
+    w.tick();
+}
+
+#[test]
+fn a_duellist_who_leaves_the_duel_ground_loses() {
+    let mut w = hearthmere();
+    let (gx, gz, gr) = duel_ground();
+    let a = w.join_avatar(&sheet(1), gx - 1.0, gz).unwrap();
+    let b = w.join_avatar(&sheet(1), gx + 1.0, gz).unwrap();
+    w.tick();
+    invite_and_accept(&mut w, a, b);
+    ticks(&mut w, pvp::DUEL_COUNTDOWN_S as u32 * 20 + 2);
+    assert_eq!(w.pvp(a).unwrap().duel.phase, DuelPhase::Fight);
+    // A steps out of the ground, well inside the 20-unit duel ring: the ground rule ends it.
+    let to = (gx + gr + 4.0, gz);
+    assert!(gr + 4.0 < pvp::DUEL_RING);
+    let mut won = false;
+    for _ in 0..200 {
+        step_toward(&mut w, a, to);
+        if events_of(&w, ZoneEventKind::Duel, b).contains(&(pvp::duel_code::WON, 0)) {
+            won = true;
+            break;
+        }
+    }
+    assert!(won, "B wins when A leaves the ground");
+    let mv = w.avatars().mv[a as usize];
+    assert!(len2(mv.x - gx, mv.z - gz) > gr * gr, "A is just outside");
+    assert_eq!(w.pvp(a).unwrap().duel.phase, DuelPhase::None);
+    assert_eq!(w.pvp(b).unwrap().duel.phase, DuelPhase::None);
+    assert!(!can(&w, a, b));
+    assert!(!can(&w, b, a));
+    assert_eq!(points(&w, a), 0);
+    assert_eq!(points(&w, b), 0);
+}
+
+#[test]
+fn no_monster_spawns_in_the_duel_ground() {
+    let w = hearthmere();
+    let (gx, gz, gr) = duel_ground();
+    for (x, z) in [(gx, gz), (gx + gr - 1.0, gz), (gx, gz - gr - 2.0)] {
+        assert!(
+            !spawner::clear(&w, x, z),
+            "({x}, {z}) is in or by the ground"
+        );
+    }
+}
+
+#[test]
+fn towns_dungeons_and_the_jail_each_say_why() {
+    // A town of a zone that fights outside it (Larkmeadow, ow:0:-1).
+    let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, -1);
+    let mut w = world(&t);
+    w.set_zone(zone_id("larkmeadow"));
+    let (x, z) = town(&t);
+    let a = w.join_avatar(&sheet(5), x, z).unwrap();
+    let b = w.join_avatar(&sheet(5), x + 2.0, z).unwrap();
+    w.tick();
+    op(&mut w, a, PvpOp::Duel { target: b });
+    w.tick();
+    assert_eq!(
+        events_of(&w, ZoneEventKind::PvpRefused, a),
+        vec![(0, pvp_refused::TOWN)]
+    );
+    for (mut w, why) in [
+        (
+            world_with(&JAIL, ZoneConfig::dungeon(7)),
+            pvp_refused::DUNGEON,
+        ),
+        (jail_world(), pvp_refused::JAIL),
+    ] {
+        let r = *w
+            .terrain()
+            .dungeon_rooms()
+            .iter()
+            .find(|r| r.kind == DungeonRoomKind::Entrance)
+            .unwrap();
+        let a = w.join_avatar(&sheet(30), r.x, r.z).unwrap();
+        let b = w.join_avatar(&sheet(30), r.x + 1.0, r.z).unwrap();
+        w.tick();
+        op(&mut w, a, PvpOp::Duel { target: b });
+        w.tick();
+        assert_eq!(events_of(&w, ZoneEventKind::PvpRefused, a), vec![(0, why)]);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -89,6 +89,8 @@ export interface PencilScene {
   paused: boolean;
   /** Places the minimap marks in red (quest goals), as the reference marks a bounty. */
   marks?: readonly { x: number; z: number }[];
+  /** Duel grounds (content areas of kind `duel`): a paper blip on the minimap. */
+  grounds?: readonly { x: number; z: number }[];
   /**
    * Standing things that are not game entities (story objects, story-props.js): drawn like figures, with no shadow
    * blob, never picked.

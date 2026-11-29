@@ -31,6 +31,8 @@ export const STORY_OBJECT = {
   ghostWell: 16,
   chalkHouse: 17,
   chalkWashing: 18,
+  duelPost: 19,
+  duelSign: 20,
 };
 
 /** Shapes of `story_mark` (`PencilEntity.extra`). */
@@ -47,6 +49,7 @@ export const STORY_MARK = {
   inkPool: 8,
   wordScrap: 9,
   benchSketch: 10,
+  chalkDash: 11,
 };
 
 const SHARED = glsl`
@@ -281,6 +284,25 @@ float entMap(vec3 p, out float mat) {
     ADD(seg(a, vec3(0.62, 0.92, 0.38), vec3(0.0, 1.55, 0.38), 0.022), M_CHALK)
     ADD(seg(a, vec3(0.0, 1.55, 0.0), vec3(0.0, 1.55, 0.38), 0.022), M_CHALK)
     ADD(max(doorFrame(p - vec3(0.0, 0.0, 0.38), 0.15, 0.55, 0.018), abs(p.z - 0.38) - 0.016), M_CHALK)
+  } else if (k == 19) {
+    // A post of a duel ground: rough wood, a rope wound under its head, a band of red chalk.
+    vec3 s = p; s.x += s.y * 0.04 * (hsh(3.0) - 0.5);
+    d = sdTaper(s, vec3(0.0), vec3(0.0, 1.25, 0.0), 0.11, 0.08); mat = M_WOOD;
+    ADD(sdTorusY(p - vec3(0.0, 1.06, 0.0), 0.095, 0.028), M_MUSTARD)
+    ADD(sdTorusY(p - vec3(0.0, 0.94, 0.0), 0.1, 0.026), M_MUSTARD)
+    ADD(max(sdTaper(s, vec3(0.0), vec3(0.0, 1.25, 0.0), 0.122, 0.092), abs(p.y - 0.52) - 0.07), M_CHALK)
+    ADD(grass(p, vec3(0.2, 0.0, 0.12), 0.5), M_LEAF)
+  } else if (k == 20) {
+    // A duel ground's sign: a board on a post, two crossed blades inked on it in a red chalk frame.
+    d = seg(p, vec3(0.0), vec3(0.0, 1.3, 0.0), 0.045); mat = M_WOOD;
+    vec3 b = p - vec3(0.0, 1.34, 0.0);
+    ADD(sdRoundBox(b, vec3(0.42, 0.24, 0.025), 0.01), M_PAPER)
+    float face = abs(b.z - 0.028) - 0.008;
+    vec2 u = b.xy;
+    float x = min(abs(dot(u, vec2(0.707, -0.707))), abs(dot(u, vec2(0.707, 0.707))));
+    ADD(max(max(x - 0.02, length(u) - 0.17), face), M_INK)
+    ADD(max(abs(sdBox(vec3(u, 0.0), vec3(0.35, 0.18, 1.0))) - 0.014, face), M_CHALK)
+    ADD(grass(p, vec3(-0.16, 0.0, 0.1), 1.0), M_LEAF)
   } else {
     // Washing on a line between two posts.
     mat = M_CHALK;
@@ -395,6 +417,10 @@ float entMap(vec3 p, out float mat) {
     d = max(abs(w.x) - 0.78, abs(w.y) - 0.48); mat = M_PAPER;
     if (stroke(w, vec2(-0.5, 0.0), vec2(0.45, 0.03), 0.07) < 0.0 && fract(w.x * 3.4) < 0.7) mat = M_INK;
     if (w.x > 0.62 + 0.1 * vnoise(w * 7.0)) mat = M_WOOD;
+  } else if (k == 11) {
+    // A dash of a duel ground's chalk circle, sketched twice along its length.
+    d = stroke(u, vec2(-0.92, 0.0), vec2(0.92, 0.02), 0.06); mat = M_CHALK;
+    ADD(stroke(u, vec2(-0.6, 0.1), vec2(0.7, 0.08), 0.022), M_CHALK)
   } else {
     // A bench, not yet made: its outline in chalk.
     mat = M_GHOST;

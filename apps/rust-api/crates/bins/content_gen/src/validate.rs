@@ -23,8 +23,8 @@ use rb_sim_content::quests::{
 };
 use rb_sim_content::seasons::{LADDER_REWARD_TOP_MAX, SEASON_GOALS_MAX};
 use rb_sim_content::world::{
-    CueKind, FlagScope, HOUSES, MAX_BEATS, MAX_HOOKS, MAX_SPOT_PACK_SIZE, MAX_SPOT_PACKS,
-    MAX_ZONE_SPOTS, SpawnWho, SpotRules,
+    AreaKind, AreaShape, CueKind, FlagScope, HOUSES, MAX_BEATS, MAX_HOOKS, MAX_SPOT_PACK_SIZE,
+    MAX_SPOT_PACKS, MAX_ZONE_SPOTS, SpawnWho, SpotRules,
 };
 use rb_sim_content::{ContentDb, Keyed};
 
@@ -78,6 +78,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     endgame(&mut cx);
     rifts(&mut cx);
     world_state(&mut cx);
+    duel_grounds(&mut cx);
     bounties(&mut cx);
     puzzles(&mut cx);
     daily_pools(&mut cx);
@@ -1287,6 +1288,110 @@ fn events(cx: &mut Ctx) {
 }
 
 /// A zone saves its world flags and counters in a fixed record (§5.4).
+/// Smallest and largest radius of a duel ground: room for two fighters, small enough to stay one place.
+const DUEL_GROUND_R: [f32; 2] = [6.0, 24.0];
+
+/// Duel grounds (mmo.md §15.2): a `duel` area is a placed circle with the `duel` policy, and only such an
+/// area has that policy; it overlaps no other placed area or training spot of its zone (no story spot, road
+/// stop or monster pack lies inside); and a zone that is `safe` everywhere has one, so its refusal can send a
+/// player there.
+fn duel_grounds(cx: &mut Ctx) {
+    let db = cx.db;
+    for (i, z) in db.zones.rows().iter().enumerate() {
+        if z.pvp == PvpPolicy::Duel {
+            cx.err(
+                Kind::Zone,
+                i,
+                &z.key,
+                "`duel` is an area policy, not a zone's",
+            );
+        }
+        let has_ground = db
+            .areas
+            .rows()
+            .iter()
+            .any(|a| a.zone.index() == i && a.kind == AreaKind::Duel);
+        if z.pvp == PvpPolicy::Safe && !has_ground {
+            cx.err(Kind::Zone, i, &z.key, "a `safe` zone needs a `duel` area");
+        }
+    }
+    for (i, e) in db.events.rows().iter().enumerate() {
+        if e.pvp == Some(PvpPolicy::Duel) {
+            cx.err(
+                Kind::Event,
+                i,
+                &e.key,
+                "`duel` is an area policy, not an event's",
+            );
+        }
+    }
+    for (i, a) in db.areas.rows().iter().enumerate() {
+        let duel_pvp = a.pvp == Some(PvpPolicy::Duel);
+        if (a.kind == AreaKind::Duel) != duel_pvp {
+            cx.err(
+                Kind::Area,
+                i,
+                &a.key,
+                "a `duel` area has `pvp: duel`, and only it",
+            );
+        }
+        if a.kind != AreaKind::Duel {
+            continue;
+        }
+        let AreaShape::Circle { x, z, r } = a.shape else {
+            cx.err(Kind::Area, i, &a.key, "a `duel` area is a `circle`");
+            continue;
+        };
+        if !(DUEL_GROUND_R[0]..=DUEL_GROUND_R[1]).contains(&r) {
+            cx.err(
+                Kind::Area,
+                i,
+                &a.key,
+                format!(
+                    "a `duel` area's `r` is {}–{}",
+                    DUEL_GROUND_R[0], DUEL_GROUND_R[1]
+                ),
+            );
+        }
+        for b in db.areas.rows() {
+            if b.zone != a.zone || std::ptr::eq(a, b) {
+                continue;
+            }
+            let near = match b.shape {
+                AreaShape::Circle {
+                    x: bx,
+                    z: bz,
+                    r: br,
+                } => (bx - x).hypot(bz - z) < r + br,
+                AreaShape::Rect { x0, z0, x1, z1 } => {
+                    let cx_ = x.clamp(x0.min(x1), x0.max(x1));
+                    let cz = z.clamp(z0.min(z1), z0.max(z1));
+                    (cx_ - x).hypot(cz - z) < r
+                }
+                _ => false,
+            };
+            if near {
+                cx.err(
+                    Kind::Area,
+                    i,
+                    &a.key,
+                    format!("overlaps the area `{}`", b.key),
+                );
+            }
+        }
+        for s in db.spots.rows() {
+            if s.zone == a.zone && (s.at[0] - x).hypot(s.at[1] - z) < r + s.r {
+                cx.err(
+                    Kind::Area,
+                    i,
+                    &a.key,
+                    format!("overlaps the spot `{}`", s.key),
+                );
+            }
+        }
+    }
+}
+
 fn world_state(cx: &mut Ctx) {
     let flags = cx.db.flags.rows().iter();
     if flags.filter(|f| f.scope == FlagScope::World).count() > MAX_WORLD_FLAGS {
