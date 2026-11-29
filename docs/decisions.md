@@ -1,5 +1,11 @@
 # Decisions
 
+## The target frame names a monster by its content row
+
+The wire names no monster, and the frame showed the look key (`bristlehog`). The client takes `monster.<id>.name` from
+the content text by the row the zone frame already carries. Not by look: several rows share one (`bristlehog` and
+`linnet_duelist`).
+
 ## MMO HUD on short and phone-width windows
 
 All of it is CSS in `features/mmo/mmo.css`; the vendored sheets stay as they are.
@@ -8,7 +14,8 @@ All of it is CSS in `features/mmo/mmo.css`; the vendored sheets stay as they are
   line. From 1024px wide the column runs to the bottom of the window; narrower, it stops above the hotbar and menu row
   and the first-steps plate is held between the two side columns.
 - **The bounty board puts each button beside its offer** and uses a smaller portrait, so three offers fit in a 720px
-  window. At 600px the sheet scrolls to reach Back.
+  window. In a window 660px tall or less its sheet also covers the hotbar and menu row, so Back shows at 600px without
+  scrolling. Only the board does this: other dialogues stay above the hotbar.
 - **The first-steps plate is hidden under a dialogue,** where its edge read as more of the dialogue.
 - **A phone-width portrait window (700px and under) is a narrow desktop HUD,** with side sheets across the whole
   window. The MMO has no touch mode: `features/controls` adds `.touch` only in the arena app, so there is no touch

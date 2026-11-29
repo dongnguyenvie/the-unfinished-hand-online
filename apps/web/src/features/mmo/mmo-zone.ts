@@ -296,6 +296,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     creatureFromRow(content.MONSTER_KEYS[i] ?? 'sproutling', row as MonsterLookRow),
   );
   const monsterLookOf = (def: number): CreatureLook => monsterLooks[def] ?? CREATURES.sproutling!;
+  // Every monster row's name, built once (a new language reloads the page). The wire names no monster, and several
+  // rows share one look, so the name goes by row.
+  const monsterNames: string[] = content.MONSTER_KEYS.map((key) => contentText[`monster.${key}.name`] ?? key);
   const N = C.ZONE_INSTANCE_CAP;
   const slots: (PencilEntity | null)[] = new Array(N).fill(null);
   const slotGen = new Int16Array(N).fill(-1);
@@ -1071,7 +1074,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           targetSlot = -1;
           scene.target = null;
         } else {
-          hud.targetName.value = slotNames[slot] || e.archetype;
+          // A player whose name has not arrived has an empty one, and the frame waits for it.
+          hud.targetName.value = kind === 7 ? (monsterNames[archDef] ?? '') : (slotNames[slot] as string);
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
