@@ -56,7 +56,7 @@ import { QuestMarks } from './quest-marks';
 import { TALK_RANGE, type NpcSeen, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
-import { ZEV, type Social } from './social';
+import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { skillIcon } from './skill-icons';
 import { ZoneAudio } from './zone-audio';
@@ -64,6 +64,13 @@ import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
 const HOLD_EVERY = 0.14;
+/** A right click moves at most this many px, or it is a camera drag. */
+const CLICK_SLOP = 4;
+/** A finger held this long (ms) on a player opens the menu, and may stray this many px. */
+const LONG_PRESS_MS = 500;
+const PRESS_SLOP = 10;
+/** A click on a player this close swings without walking up first. */
+const STRIKE_REACH = 4;
 const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, KeyR: 4, KeyF: 5 };
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
@@ -824,6 +831,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let wheel = 0;
   let leftDown = false;
   let rightDown = false;
+  /** How far (px) the pointer moved since the right button went down: a click opens the menu, a drag orbits. */
+  let rightTravel = 0;
+  /** The last press was a finger: the menu hint says "press and hold". */
+  let touchDown = false;
+  /** The player the left press began on, or -1: holding on one does not walk the hero to the cursor. */
+  let pressSlot = -1;
+  let pressTimer = 0;
+  let pressX = 0;
+  let pressY = 0;
   let holdT = 0;
   let mx = 0.5;
   let my = 0.5;
@@ -832,6 +848,48 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const r = canvas.getBoundingClientRect();
     mx = (e.clientX - r.left) / Math.max(1, r.width);
     my = (e.clientY - r.top) / Math.max(1, r.height);
+  };
+
+  /** The card of the player in wire slot `s`, or null while their name has not arrived. */
+  const playerPick = (s: number): PlayerPick | null =>
+    slotNames[s] ? { slot: s, name: slotNames[s] as string, level: slotLevels[s] ?? 1 } : null;
+
+  /** A click on this player means a blow: their duel is on, or we are in a PK mode and they are not in our party. */
+  const canHurt = (s: number): boolean =>
+    social.duelFoe() === s || (social.pk.mode.value !== 0 && !social.inParty(slotNames[s] ?? ''));
+
+  /**
+   * Attacks the player in slot `s` the way a click on a monster does. The server pursues monsters only, so the
+   * hero walks up when the player is out of reach and the basic attack goes at their point.
+   */
+  const strike = (s: number): void => {
+    const e = slots[s];
+    if (!e) return;
+    if (Math.hypot(e.x - scene.player.x, e.z - scene.player.z) > STRIKE_REACH) walkTo(e.x, e.z);
+    else goalOn = false;
+    useSlot(0);
+  };
+
+  /** Targets the player in wire slot `s` and opens their menu; false when they are gone or have no name yet. */
+  const openMenuOf = (s: number): boolean => {
+    const card = dead || s < 0 || s === ownId ? null : playerPick(s);
+    const e = slots[s];
+    if (!card || !e) return false;
+    if (targetSlot !== s) {
+      targetSlot = s;
+      targetGen = Math.max(0, slotGen[s] ?? 0);
+      scene.target = e;
+      sendAction({ kind: 'target', entity: s, generation: targetGen, pursue: false });
+    }
+    social.noteTarget(card, touchDown);
+    social.openMenu(card);
+    return true;
+  };
+
+  /** The player under the pointer, or -1. */
+  const playerAt = (): number => {
+    const picked = view.pickEntity(mx, my, activeEntities, scene.player);
+    return picked && picked.kind === 'player' ? (entityToSlot.get(picked) ?? -1) : -1;
   };
 
   const handleClick = (repeatHold: boolean): void => {
@@ -856,11 +914,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           targetSlot = s;
           targetGen = gen;
           scene.target = picked;
-          // A player is picked for their card, not chased: attacking one takes a PK mode or a duel.
+          // A player is targeted, not chased and not opened: the menu is the right click, the long press or the
+          // target frame's button. Attacking one takes a duel or a PK mode, and then the click swings (below).
           const player = picked.kind === 'player' && s !== ownId;
-          social.pick.value =
-            player && slotNames[s] ? { slot: s, name: slotNames[s] as string, level: slotLevels[s] ?? 1 } : null;
+          social.noteTarget(player ? playerPick(s) : null, touchDown);
           sendAction({ kind: 'target', entity: s, generation: gen, pursue: !player });
+          if (player) {
+            pressSlot = s;
+            if (canHurt(s)) strike(s);
+          }
           return;
         }
       }
@@ -883,19 +945,46 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
 
   const onDown = (e: PointerEvent): void => {
     normPointer(e);
+    touchDown = e.pointerType === 'touch';
     if (e.button === 0) {
       leftDown = true;
       holdT = HOLD_EVERY * 2;
+      pressSlot = -1;
       handleClick(false);
+      // A finger held still on a player opens their menu: a tap only targets.
+      if (touchDown) {
+        pressX = e.clientX;
+        pressY = e.clientY;
+        window.clearTimeout(pressTimer);
+        pressTimer = window.setTimeout(() => {
+          pressTimer = 0;
+          if (leftDown && pressSlot >= 0) openMenuOf(pressSlot);
+        }, LONG_PRESS_MS);
+      }
     } else if (e.button === 2) {
       rightDown = true;
+      rightTravel = 0;
     }
     canvas.setPointerCapture(e.pointerId);
   };
 
   const onUp = (e: PointerEvent): void => {
-    if (e.button === 0) leftDown = false;
-    else if (e.button === 2) rightDown = false;
+    if (e.type === 'pointercancel') {
+      window.clearTimeout(pressTimer);
+      pressTimer = 0;
+    }
+    if (e.button === 0) {
+      leftDown = false;
+      window.clearTimeout(pressTimer);
+      pressTimer = 0;
+    } else if (e.button === 2) {
+      rightDown = false;
+      // A right click that did not drag opens the menu; past a few pixels it was the camera.
+      if (e.type === 'pointerup' && rightTravel <= CLICK_SLOP) {
+        normPointer(e);
+        openMenuOf(playerAt());
+      }
+    }
     if (!leftDown && !rightDown && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
   };
 
@@ -903,6 +992,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (rightDown) {
       dragX += e.movementX;
       dragY += e.movementY;
+      rightTravel += Math.abs(e.movementX) + Math.abs(e.movementY);
+    }
+    if (pressTimer && Math.hypot(e.clientX - pressX, e.clientY - pressY) > PRESS_SLOP) {
+      window.clearTimeout(pressTimer);
+      pressTimer = 0;
     }
     normPointer(e);
   };
@@ -1041,7 +1135,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       view.camera.zoom(wheel > 0 ? 1.12 : 0.89);
       wheel = 0;
     }
-    if (leftDown) {
+    if (leftDown && pressSlot < 0) {
       holdT -= dt;
       if (holdT <= 0) {
         holdT = HOLD_EVERY;
@@ -1202,6 +1296,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         } else {
           // A player whose name has not arrived has an empty one, and the frame waits for it.
           hud.targetName.value = kind === 7 ? (monsterNames[archDef] ?? '') : (slotNames[slot] as string);
+          hud.targetPlayer.value = kind === 6 && slot !== ownId;
           hud.targetLevel.value = level;
           hud.targetHp.value = quant(hpFrac, 0.001);
         }
@@ -1270,6 +1365,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (targetSlot < 0) {
       hud.targetName.value = '';
       hud.targetLevel.value = 0;
+      hud.targetPlayer.value = false;
+      if (social.targeted.peek()) social.noteTarget(null, false);
     }
 
     // Update HUD clock and cooldowns (zero allocation).
@@ -1590,6 +1687,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       dropStory();
       observer.disconnect();
       window.removeEventListener('resize', layout);
+      window.clearTimeout(pressTimer);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);

@@ -151,6 +151,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | English                      | Vietnamese                                       |
 | ---------------------------- | ------------------------------------------------ |
 | Menu / Settings              | Menu / Cài đặt                                   |
+| Player menu (right click)    | Menu người chơi (bấm chuột phải; nhấn giữ trên cảm ứng) |
 | Character / Inventory        | Nhân vật / Túi đồ                                |
 | Skill tree / Journal / Map   | Cây kỹ năng / Nhật ký / Bản đồ                   |
 | Quest: main / side           | nhiệm vụ: Cốt truyện chính / Nhiệm vụ phụ        |
