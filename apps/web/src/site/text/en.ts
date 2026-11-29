@@ -165,7 +165,7 @@ export const en = {
     ],
     makerTitle: 'About the Maker',
     maker: [
-      "Hi, I'm Dong Nguyen, a solo developer based in Vietnam building The Unfinished Hand (the title says it all about the progress). Riding shotgun with me is a crew of AI assistants: Claude, Gemini, Codex, and a few others. Together, we handle everything from the Rust-powered MMO server, zoning, and netcode to class design, lore, and this modest website.",
+      "Hi, I'm Dong Nguyen, a solo developer. Riding shotgun with me is a crew of AI assistants: Claude, Gemini, Codex, and a few others. Together, we handle everything from the Rust-powered MMO server, zoning, and netcode to class design, lore, and this modest website.",
       "If you'd like to check out my other random side projects, drop by my GitHub at {github}. Found a bug (bound to be a few), got feedback, or just want to say hi? Feel free to reach out.",
       'Reach me at {email}',
     ],
