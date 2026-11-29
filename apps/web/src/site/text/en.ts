@@ -62,6 +62,7 @@ export const en = {
     creditLink: 'Brushwild (procedural-rpg)',
     hobby: 'The Unfinished Hand is a fun hobby project. It is free to play and has no shop.',
     notices: 'Third-party notices',
+    source: 'Source code (MIT)',
     top: 'Back to top',
   },
   home: {
@@ -168,6 +169,10 @@ export const en = {
     hobby: [
       'This is a fun hobby project, made in spare evenings. There is no company behind it, no shop and nothing to buy. Things may break, the world may be reset, and some features are still half drawn.',
       'If you enjoy it, tell a friend and bring them along. If something breaks, we would love to hear about it.',
+    ],
+    openTitle: 'Open source',
+    open: [
+      'The Unfinished Hand is open source under the MIT license. The whole code is public: read it, learn from it, fork it. The repository is {repo}.',
     ],
     makerTitle: 'About the Maker',
     maker: [

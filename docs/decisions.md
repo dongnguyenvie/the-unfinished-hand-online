@@ -1,5 +1,14 @@
 # Decisions
 
+## The repository is MIT licensed and public
+
+The code is released under the MIT license, copyright 2026 Dong Nguyen (`LICENSE`; `"license": "MIT"` in every
+`package.json`, `license` in the Cargo workspace and `fuzz` manifest). Ported code keeps its own credit
+(`THIRD_PARTY_NOTICES.md`; procedural-rpg is MIT). The About page has an "Open source" block and the site footer a
+link to the repository. The ticket keys in the `.env.example` files, the test fixture `tests/fixtures/go-security.json`
+and the test secrets in Rust tests are public by design: never deploy them (`docs/deploy.md`). Workflows stay
+`workflow_dispatch` only.
+
 ## Zone reconnect after a long idle: the cause, a badge, and a modal when it gives up
 
 The owner left the game open in a background tab for a long time and came back to a frozen world (the night tint of
