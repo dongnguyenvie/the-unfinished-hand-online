@@ -1,4 +1,4 @@
-// `/play/` (old links: `?mmo`): the MMO client shell (Email OTP auth, realm select, character select/create, ZoneApi.enter/travel,
+// `/play/`: the MMO client shell (Email OTP auth, realm select, character select/create, ZoneApi.enter/travel,
 // Settings panel, Esc menu, and PencilView zone).
 import '@fontsource/alegreya/700.css';
 import '@fontsource/patrick-hand/400.css';

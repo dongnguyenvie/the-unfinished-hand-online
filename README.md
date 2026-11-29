@@ -20,12 +20,11 @@ build time from `content/` and the sim's own numbers; they load a small script a
 game or the WASM. **Play now** opens `/play/`, the game. The code is `apps/web/src/site`
 ([decisions](docs/decisions.md)): `pnpm --filter web dev` serves the pages too, and
 `pnpm --filter web test:site` checks the rates page against the data. The pictures in `apps/web/public/site` are
-taken in the real game by `pnpm e2e site-shots` ([debug kit](docs/debug-kit.md)). An old link with a query
-(`/?mmo`, `/?world`) is sent on to `/play/`.
+taken in the real game by `pnpm e2e site-shots` ([debug kit](docs/debug-kit.md)).
 
 ## The web client
 
-The game is at `/play/`: the title screen, sign-in, character select and the world. Old `?mmo` links still work.
+The game is at `/play/`: the title screen, sign-in, character select and the world.
 [`apps/web/src/app/start.ts`](apps/web/src/app/start.ts) picks what the page boots.
 
 | URL parameter | Values                                                          | Without it                             |
