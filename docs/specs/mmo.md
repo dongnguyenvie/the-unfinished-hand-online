@@ -861,6 +861,11 @@ mend's `actor`) is the companion's wire id. `ZONE_WIRE_FINGERPRINT` …000a (aft
 row + 1; 0 none) and `affix_mask` its face (bits 0..3) and hair style (bits 3..6); `look` keeps the tunic and hair in
 its low bytes. The record layout is unchanged. `OwnerGear` holds 128 mastery ranks. `ZONE_WIRE_FINGERPRINT` …000b.
 
+**As built (pursuit prediction).** `OwnerState` gains section `PURSUIT` (bit 7, 6 bytes): `target u16` (the monster's
+wire id; 0xFFFF for no pursuit) · `stop f32` (the distance the walk stops at, `engage_range + radius - 0.2`). The
+server sends it on change, set while the avatar walks to its clicked target (`movement::pursuit`). It is the last
+bit of the section mask. `ZONE_PROTO_VERSION` 3, `ZONE_WIRE_FINGERPRINT` …000c.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -886,6 +891,13 @@ which the encoder already is.
   `zone::systems::movement::step_avatar(&terrain, &mut AvatarMove, &InputFrame, dt)`, the same function the server
   runs, keeps a ring of 32 inputs and reconciles on each `ZoneDelta` (`ack_input_tick` + own record). Evade and dash
   are predicted; casts show the animation at once and wait for the server's hit events.
+- **Pursuit walk** (move to attack, as built): with the stick idle and `OwnerState` `PURSUIT` set, the predictor walks
+  toward the target with the server's `pursuit_input` and `step_pursuit`. The target's position is the replica's
+  newest frame, moved on by its replicated velocity for the ticks the client is ahead (8 at most). A moving stick ends
+  the walk on both sides. The pursuit walk is not slowed by a cast (the stick walk is). The reconcile of a delta waits
+  for the next local step, so the same tick's `OwnerState` (sent after the delta) is in. Not predicted: the tick a
+  pursuit starts (the server applies the click when it arrives) and the death of its target. Each costs one
+  smoothed correction at most.
 - The client never predicts damage, loot, inventory or quests.
 
 ### 9.4 Wasm and engine
