@@ -58,11 +58,11 @@ export const en = {
   },
   footer: {
     credit:
-      'The pencil look, the world generator and the creatures come from {link} by kevintngo, released under the MIT License. Thank you.',
+      'Third party: the pencil look, the world generator and the creatures are based on {link}, a separate project by kevintngo (MIT License). Thank you.',
     creditLink: 'Brushwild (procedural-rpg)',
     hobby: 'The Unfinished Hand is a fun hobby project. It is free to play and has no shop.',
     notices: 'Third-party notices',
-    source: 'Source code (MIT)',
+    source: 'Our source code (MIT)',
     top: 'Back to top',
   },
   home: {
@@ -117,7 +117,7 @@ export const en = {
   about: {
     title: 'About the game',
     lead: 'The Unfinished Hand is an online action RPG drawn in pen and pencil, made for fun by a small hobby team.',
-    creditTitle: 'Built on Brushwild',
+    creditTitle: 'Built on Brushwild (third party)',
     credit: [
       'The look of this game is not ours to begin with. It comes from {link}, the browser action RPG by kevintngo: the pencil and paper rendering, the hatching and the ink outlines, the procedural world, the terrain, the creatures and the first rules of combat and loot. It is released under the MIT License, and we kept its credit in every file we took and in our third-party notices.',
       'Brushwild is a single-player game that draws a whole world on the page. We loved it, and wanted to walk that world with other people.',
