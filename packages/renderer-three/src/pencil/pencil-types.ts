@@ -47,7 +47,7 @@ export interface PencilEntity {
    * A `gear_item` figure: its rarity class.
    */
   gear: number;
-  /** A player's outfit row in the gear atlas (`PencilView.gear.outfit`), 0 for the class kit. */
+  /** A player's outfit row (`PencilView.gear.outfit`), 0 for the class kit. */
   outfit: number;
   /** Humanoid hair style, 0..7 (0 the classic cut). */
   hairStyle: number;

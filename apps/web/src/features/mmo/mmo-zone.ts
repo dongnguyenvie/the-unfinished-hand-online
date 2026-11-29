@@ -261,7 +261,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotDefs = new Int32Array(N).fill(-1);
   const slotLevels = new Uint8Array(N);
   // Worn gear and item drops (docs/content/variety.md): the appearance word last seen of each slot, the outfit
-  // atlas row of an avatar, and the look row and rarity class of an item drop (-1: not an item).
+  // outfit row of an avatar, and the look row and rarity class of an item drop (-1: not an item).
   const slotKind = new Uint8Array(N);
   // The figure each slot was last dressed as: a new one is dressed again.
   const slotEntity: (PencilEntity | null)[] = new Array(N).fill(null);

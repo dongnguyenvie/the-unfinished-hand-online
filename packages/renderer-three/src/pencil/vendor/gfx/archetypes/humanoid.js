@@ -1,7 +1,7 @@
 // Vendored from procedural-rpg src/gfx/archetypes/humanoid.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
-// brushwild-online adds (marked "brushwild-online:"): hair styles, cloaks, the Glossator kit (5), townsfolk
-// dress flags, and worn gear (the `outfit` chunk of ../../../gear/gear-shader.ts), which replaces the class
-// kit's weapons and hood. `eSpare` = gear + 8*face + 64*outfit row + 16384*hair style + 131072*cloak
+// brushwild-online adds (marked "brushwild-online:"): hair styles, cloaks, the Glossator kit (5) and townsfolk
+// dress flags. A figure wearing gear (../../../gear/pass.ts draws it) puts away its kit's weapons and, under a
+// helm, its hood or cap. `eSpare` = gear + 8*face + 64 (geared) + 128 (helm) + 16384*hair style + 131072*cloak
 // (pencil-view.ts).
 import { registerArchetype } from '../passes/entities.js';
 import { glsl } from '../shaderlib.js';
@@ -121,11 +121,19 @@ void basePose() {
 `;
 
 registerArchetype({
-  id: 'humanoid', boundY: 0.8, boundR: 1.16, steps: 68,
+  id: 'humanoid', boundY: 0.8, boundR: 1.08, steps: 60,
   glsl: glsl`
 ${SKELETON}
-#include <outfit>
-void entPose() { outfitLoad(); basePose(); outfitFrame(); }
+// brushwild-online: the flags of eSpare, decoded once a pixel: entMap runs at every march step.
+float gHair, gCut;
+bool gGeared, gHelm;
+void entPose() {
+  basePose();
+  gHair = hairStyleOf();
+  gCut = cloakOf();
+  gGeared = gearBit(64.0) > 0.5;
+  gHelm = gearBit(128.0) > 0.5;
+}
 
 // brushwild-online: where a cloak's hem hangs (also read by the surface for its stripe).
 vec3 cloakHem(float cut) {
@@ -150,7 +158,7 @@ float sdCloak(vec3 p, float cut) {
 
 // brushwild-online: the eight hair styles; 0 is the reference's.
 float sdHair(vec3 hp) {
-  float style = hairStyleOf();
+  float style = gHair;
   float r = 0.365;
   if (style > 0.5 && style < 1.5) r = 0.345;
   else if (style > 4.5 && style < 5.5) r = 0.368 + 0.02 * sin(hp.x * 31.0) * sin(hp.y * 29.0 + 1.0) * sin(hp.z * 33.0 + 2.0);
@@ -159,14 +167,14 @@ float sdHair(vec3 hp) {
   hair = max(hair, hp.z * 0.85 - hp.y * 0.55 - 0.17 - 0.025 * sin(hp.x * 24.0));
   if (style < 0.5) {
     // The Glossator's flat cap sits too low for the tuft, which would show through it.
-    if (!glossator() || outfitHas(2)) hair = smin(hair, length(hp - vec3(0.02, 0.33, -0.1)) - 0.09, 0.1);
+    if (!glossator() || gHelm) hair = smin(hair, length(hp - vec3(0.02, 0.33, -0.1)) - 0.09, 0.1);
   } else if (style < 1.5) {
     return hair;
   } else if (style < 2.5) {
     hair = smin(hair, sdTaper(hp, vec3(0.0, 0.0, -0.21), vec3(0.0, -0.44, -0.24 - 0.07 * ePose.w), 0.21, 0.11), 0.08);
   } else if (style < 3.5) {
     // The knot is tucked away under worn head gear, which it would poke through.
-    if (!outfitHas(2)) hair = smin(hair, length(hp - vec3(0.0, 0.41, -0.09)) - 0.12, 0.045);
+    if (!gHelm) hair = smin(hair, length(hp - vec3(0.0, 0.41, -0.09)) - 0.12, 0.045);
   } else if (style < 4.5) {
     float plait = 0.062 + 0.014 * sin(hp.y * 52.0);
     vec3 m = vec3(abs(hp.x), hp.y, hp.z);
@@ -183,7 +191,6 @@ float sdHair(vec3 hp) {
 }
 
 float entMap(vec3 p, out float mat) {
-  gWeight = 1.0;
   vec3 hp = p - hHead;
   float d = length(hp) - 0.33;
   mat = 0.0;
@@ -191,21 +198,23 @@ float entMap(vec3 p, out float mat) {
   float hair = sdHair(hp);
   float accent = 1e3, wood = 1e3, metal = 1e3, glow = 1e3, shield = 1e3, inky = 1e3;
   if (eExtra < 0.5) {
-    if (hairStyleOf() < 0.5) hair = smin(hair, sdCapsule(hp, vec3(0.0, 0.05, -0.3), vec3(0.0, -0.2, -0.42 - 0.05 * ePose.w), 0.07), 0.08);
+    if (gHair < 0.5) hair = smin(hair, sdCapsule(hp, vec3(0.0, 0.05, -0.3), vec3(0.0, -0.2, -0.42 - 0.05 * ePose.w), 0.07), 0.08);
     vec3 neck = hChest + vec3(0.0, 0.15, 0.0);
     accent = sdTorusY(p - neck, 0.13, 0.06);
     float sway = sin(uTime * 3.0 + eLook.x * 9.0);
     vec3 ta = neck + vec3(0.06, 0.0, -0.13);
     vec3 tb = ta + vec3(0.05 + 0.05 * sway, -0.14 + 0.1 * ePose.w, -0.26 - 0.14 * ePose.w);
     accent = smin(accent, sdTaper(p, ta, tb, 0.055, 0.035), 0.05);
-    float big = gearBit(2.0);
-    metal = sdTaper(p, hHandR + hBlade * 0.1, hHandR + hBlade * mix(0.82, 1.16, big), mix(0.042, 0.056, big), 0.014);
-    vec3 side = normalize(cross(hBlade, vec3(0.0, 0.0, 1.0)) + 1e-3);
-    wood = min(sdCapsule(p, hHandR - hBlade * mix(0.07, 0.2, big), hHandR + hBlade * 0.08, 0.03),
-               sdCapsule(p, hHandR + hBlade * 0.1 - side * 0.1, hHandR + hBlade * 0.1 + side * 0.1, 0.028));
-    if (gearBit(1.0) > 0.5) {
-      vec3 sq = p - hHandL - vec3(-0.05, 0.02, 0.07);
-      shield = max(length(sq.xy * vec2(1.0, 0.86)) - 0.23, abs(sq.z) - 0.028) - 0.008;
+    if (!gGeared) {
+      float big = gearBit(2.0);
+      metal = sdTaper(p, hHandR + hBlade * 0.1, hHandR + hBlade * mix(0.82, 1.16, big), mix(0.042, 0.056, big), 0.014);
+      vec3 side = normalize(cross(hBlade, vec3(0.0, 0.0, 1.0)) + 1e-3);
+      wood = min(sdCapsule(p, hHandR - hBlade * mix(0.07, 0.2, big), hHandR + hBlade * 0.08, 0.03),
+                 sdCapsule(p, hHandR + hBlade * 0.1 - side * 0.1, hHandR + hBlade * 0.1 + side * 0.1, 0.028));
+      if (gearBit(1.0) > 0.5) {
+        vec3 sq = p - hHandL - vec3(-0.05, 0.02, 0.07);
+        shield = max(length(sq.xy * vec2(1.0, 0.86)) - 0.23, abs(sq.z) - 0.028) - 0.008;
+      }
     }
   } else if (eExtra < 1.5) {
     // brushwild-online: townsfolk flags: 1 bare head, 2 a small cap, 4 no apron.
@@ -218,10 +227,10 @@ float entMap(vec3 p, out float mat) {
   } else if (eExtra < 2.5) {
     float hood = length(hp - vec3(0.0, 0.03, -0.05)) - 0.4;
     hood = max(hood, hp.z * 0.9 - hp.y * 0.35 - 0.2);
-    if (outfitHas(2)) hood = 1e3;
+    if (gHelm) hood = 1e3;
     accent = smin(hood, sdTaper(p, hChest + vec3(0.0, 0.12, -0.08), hHip + vec3(0.0, -0.2, -0.16), 0.2, 0.26), 0.1);
     // brushwild-online: robed townsfolk flag 1: no staff.
-    if (gearBit(1.0) < 0.5) {
+    if (gearBit(1.0) < 0.5 && !gGeared) {
       vec3 st = hHandR + vec3(0.02, 0.0, 0.05);
       wood = sdCapsule(p, st - vec3(0.0, 0.62, 0.0), st + vec3(0.0, 0.85, 0.0), 0.03);
       glow = length(p - st - vec3(0.0, 0.95, 0.0)) - 0.09;
@@ -233,9 +242,9 @@ float entMap(vec3 p, out float mat) {
     float brim = max(length(hb.xz) - 0.47, abs(hb.y + 0.01 * length(hb.xz)) - 0.025);
     float crown = sdTaper(hp, vec3(0.0, 0.24, -0.02), vec3(0.0, 0.46, -0.04), 0.27, 0.21);
     accent = min(brim, crown);
-    if (outfitHas(2)) accent = 1e3;
+    if (gHelm) accent = 1e3;
     float quill = sdTaper(p, hHead + vec3(0.2, 0.36, -0.06), hHead + vec3(0.32, 0.7, -0.28), 0.035, 0.006);
-    metal = quill;
+    metal = gHelm ? 1e3 : quill;
     float satchel = sdRoundBox(p - hHip - vec3(-0.22, -0.02, 0.02), vec3(0.06, 0.11, 0.12), 0.03);
     float strap = sdCapsule(p, hChest + vec3(0.14, 0.14, 0.08), hHip + vec3(-0.2, 0.08, 0.08), 0.022);
     vec3 grip = hHandR + hBlade * 0.06;
@@ -245,18 +254,20 @@ float entMap(vec3 p, out float mat) {
     vec3 tip = grip + hBlade * mix(0.5, 1.1, crack) + vec3(0.0, mix(-0.38, -0.05, crack), 0.0);
     vec3 mid = mix(grip + hBlade * 0.2, tip, 0.5) + vec3(0.0, mix(-0.12, 0.08, crack), 0.0);
     float lash = min(sdCapsule(p, hHandR + hBlade * 0.2, mid, 0.017), sdCapsule(p, mid, tip, 0.011));
-    wood = min(min(satchel, strap), min(handle, lash));
+    // Worn gear replaces the lash; the satchel stays.
+    wood = min(satchel, strap);
+    if (!gGeared) wood = min(wood, min(handle, lash));
   } else if (eExtra > 4.5) {
     // brushwild-online: the Glossator: a flat scribe's cap with a feather, a satchel on a strap,
     // a long quill in the right hand and an ink pot at the left hip.
     // A worn helm replaces the cap, and worn gear the quill, its drop and the pot.
-    if (!outfitHas(2)) {
+    if (!gHelm) {
       accent = max(sdEllipsoid(hp - vec3(0.04, 0.26, -0.04), vec3(0.37, 0.165, 0.36)), 0.2 - hp.y);
       metal = sdTaper(hp, vec3(0.27, 0.27, -0.02), vec3(0.46, 0.6, -0.22), 0.048, 0.008);
     }
     wood = sdCapsule(p, hChest + vec3(-0.15, 0.13, 0.12), hHip + vec3(0.19, 0.08, 0.15), 0.026);
     wood = min(wood, sdRoundBox(p - hHip - vec3(0.23, 0.04, 0.02), vec3(0.045, 0.075, 0.085), 0.03));
-    if (gOutfit == 0) {
+    if (!gGeared) {
       wood = min(wood, sdCapsule(p, hHandR - hBlade * 0.08, hHandR + hBlade * 0.68, 0.022));
       accent = min(accent, sdTaper(p, hHandR - hBlade * 0.06, hHandR - hBlade * 0.38, 0.022, 0.075));
       metal = min(metal, sdTaper(p, hHandR + hBlade * 0.68, hHandR + hBlade * 0.84, 0.042, 0.005));
@@ -267,9 +278,11 @@ float entMap(vec3 p, out float mat) {
   } else {
     float hood = length(hp - vec3(0.0, 0.03, -0.05)) - 0.4;
     hood = max(hood, hp.z * 0.9 - hp.y * 0.35 - 0.2);
-    if (outfitHas(2)) hood = 1e3;
+    if (gHelm) hood = 1e3;
     accent = smin(hood, sdTaper(p, hChest + vec3(0.0, 0.12, -0.08), hChest + vec3(0.0, -0.16, -0.22), 0.17, 0.12), 0.08);
-    if (gearBit(4.0) > 0.5) {
+    if (gGeared) {
+      // Worn gear is the weapon: nothing of the kit to march.
+    } else if (gearBit(4.0) > 0.5) {
       metal = sdTaper(p, hHandR + hBlade * 0.08, hHandR + hBlade * 0.44, 0.032, 0.008);
       wood = sdCapsule(p, hHandR - hBlade * 0.05, hHandR + hBlade * 0.07, 0.028);
     } else {
@@ -283,7 +296,6 @@ float entMap(vec3 p, out float mat) {
       if (hDraw > 0.05) metal = min(metal, sdCapsule(p, hHandR, hHandL + normalize(hHandL - hHandR) * 0.18, 0.011));
     }
   }
-  if (gOutfit > 0) { metal = 1e3; wood = 1e3; glow = 1e3; shield = 1e3; }
   if (hair < d) { d = hair; mat = 1.0; }
 
   float torso = sdTaper(p, hHip + vec3(0.0, 0.1, 0.0), hChest + vec3(0.0, 0.04, 0.0), 0.162, 0.15);
@@ -310,13 +322,12 @@ float entMap(vec3 p, out float mat) {
   if (glow < d) { d = glow; mat = 8.0; }
   if (shield < d) { d = shield; mat = 9.0; }
   // brushwild-online: cloaks and ink.
-  float cut = cloakOf();
+  float cut = gCut;
   if (cut > 0.5) {
     float cloak = sdCloak(p, cut);
     if (cloak < d) { d = cloak; mat = 10.0; }
   }
   if (inky < d) { d = inky; mat = 11.0; }
-  outfitMap(p, d, mat);
   return d;
 }
 
@@ -387,7 +398,6 @@ void entFace(vec3 f, inout Surf s) {
 
 void entSurf(vec3 p, float mat, inout Surf s) {
   int m = int(mat + 0.5);
-  if (m >= 100) { outfitSurf(p, m, s); return; }
   if (m == 0) {
     s.albedo = P_APRICOT; s.cover = 0.1; s.wrap = 0.35;
     vec3 f = p - hHead;

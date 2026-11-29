@@ -102,5 +102,458 @@
     "house": "chalk",
     "min_rep": 100,
     "uses_aspect": true
+  },
+  {
+    "id": "make_pen_sabre",
+    "base": "pen_sabre",
+    "rarity": "magic",
+    "ilvl": [21, 27],
+    "gold": 188,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "crag_shard", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_leaf_blade",
+    "base": "leaf_blade",
+    "rarity": "magic",
+    "ilvl": [13, 19],
+    "gold": 124,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "sprout_leaf", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_nib_sword",
+    "base": "nib_sword",
+    "rarity": "rare",
+    "ilvl": [41, 48],
+    "gold": 400,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "crag_shard", "count": 5 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_kindling_hatchet",
+    "base": "kindling_hatchet",
+    "rarity": "magic",
+    "ilvl": [10, 16],
+    "gold": 100,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "crag_shard", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_amber_crescent",
+    "base": "amber_crescent",
+    "rarity": "rare",
+    "ilvl": [36, 43],
+    "gold": 350,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "sprout_leaf", "count": 5 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_register_stamp",
+    "base": "register_stamp",
+    "rarity": "rare",
+    "ilvl": [46, 53],
+    "gold": 630,
+    "materials": [
+      { "material": "thread", "count": 8 },
+      { "material": "inkstone", "count": 1 },
+      { "material": "hog_bristle", "count": 8 }
+    ],
+    "chapter": "overdrawn"
+  },
+  {
+    "id": "make_straightedge",
+    "base": "straightedge",
+    "rarity": "rare",
+    "ilvl": [58, 65],
+    "gold": 798,
+    "materials": [
+      { "material": "thread", "count": 8 },
+      { "material": "inkstone", "count": 1 },
+      { "material": "hog_bristle", "count": 8 }
+    ],
+    "chapter": "overdrawn"
+  },
+  {
+    "id": "make_scraper_axe",
+    "base": "scraper_axe",
+    "rarity": "rare",
+    "ilvl": [52, 59],
+    "gold": 714,
+    "materials": [
+      { "material": "thread", "count": 8 },
+      { "material": "inkstone", "count": 1 },
+      { "material": "crag_shard", "count": 8 }
+    ],
+    "chapter": "overdrawn"
+  },
+  {
+    "id": "make_loaded_brush",
+    "base": "loaded_brush",
+    "rarity": "rare",
+    "ilvl": [31, 38],
+    "gold": 300,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "crag_shard", "count": 5 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_eel_lantern",
+    "base": "eel_lantern",
+    "rarity": "magic",
+    "ilvl": [17, 23],
+    "gold": 156,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "snap_claw", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_fir_bough",
+    "base": "fir_bough",
+    "rarity": "rare",
+    "ilvl": [26, 33],
+    "gold": 250,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "crag_shard", "count": 5 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_lark_quill",
+    "base": "lark_quill",
+    "rarity": "magic",
+    "ilvl": [10, 16],
+    "gold": 100,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "hog_bristle", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_chalk_wand",
+    "base": "chalk_wand",
+    "rarity": "rare",
+    "ilvl": [64, 71],
+    "gold": 882,
+    "materials": [
+      { "material": "thread", "count": 8 },
+      { "material": "inkstone", "count": 1 },
+      { "material": "crag_shard", "count": 8 }
+    ],
+    "chapter": "overdrawn"
+  },
+  {
+    "id": "make_straw_longbow",
+    "base": "straw_longbow",
+    "rarity": "rare",
+    "ilvl": [71, 78],
+    "gold": 1400,
+    "materials": [
+      { "material": "thread", "count": 10 },
+      { "material": "inkstone", "count": 2 },
+      { "material": "crag_shard", "count": 10 }
+    ],
+    "chapter": "margin"
+  },
+  {
+    "id": "make_hog_recurve",
+    "base": "hog_recurve",
+    "rarity": "rare",
+    "ilvl": [31, 38],
+    "gold": 300,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "hog_bristle", "count": 5 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_engravers_burin",
+    "base": "engravers_burin",
+    "rarity": "rare",
+    "ilvl": [41, 48],
+    "gold": 400,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "snap_claw", "count": 5 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_kite_board",
+    "base": "kite_board",
+    "rarity": "magic",
+    "ilvl": [10, 16],
+    "gold": 100,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "crag_shard", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_gate_shutter",
+    "base": "gate_shutter",
+    "rarity": "rare",
+    "ilvl": [52, 59],
+    "gold": 714,
+    "materials": [
+      { "material": "thread", "count": 8 },
+      { "material": "inkstone", "count": 1 },
+      { "material": "hog_bristle", "count": 8 }
+    ],
+    "chapter": "overdrawn"
+  },
+  {
+    "id": "make_palette_shield",
+    "base": "palette_shield",
+    "rarity": "magic",
+    "ilvl": [13, 19],
+    "gold": 124,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "puff_spore", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_brine_inkpot",
+    "base": "brine_inkpot",
+    "rarity": "magic",
+    "ilvl": [21, 27],
+    "gold": 188,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "snap_claw", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_map_tube",
+    "base": "map_tube",
+    "rarity": "rare",
+    "ilvl": [64, 71],
+    "gold": 882,
+    "materials": [
+      { "material": "thread", "count": 8 },
+      { "material": "inkstone", "count": 1 },
+      { "material": "wisp_ember", "count": 8 }
+    ],
+    "chapter": "overdrawn"
+  },
+  {
+    "id": "make_fisher_cap",
+    "base": "fisher_cap",
+    "rarity": "magic",
+    "ilvl": [17, 23],
+    "gold": 156,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "crag_shard", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_brim_hat",
+    "base": "brim_hat",
+    "rarity": "rare",
+    "ilvl": [71, 78],
+    "gold": 1400,
+    "materials": [
+      { "material": "thread", "count": 10 },
+      { "material": "inkstone", "count": 2 },
+      { "material": "sprout_leaf", "count": 10 }
+    ],
+    "chapter": "margin"
+  },
+  {
+    "id": "make_umber_casque",
+    "base": "umber_casque",
+    "rarity": "rare",
+    "ilvl": [46, 53],
+    "gold": 630,
+    "materials": [
+      { "material": "thread", "count": 8 },
+      { "material": "inkstone", "count": 1 },
+      { "material": "snap_claw", "count": 8 }
+    ],
+    "chapter": "overdrawn"
+  },
+  {
+    "id": "make_thorn_circlet",
+    "base": "thorn_circlet",
+    "rarity": "rare",
+    "ilvl": [78, 85],
+    "gold": 1540,
+    "materials": [
+      { "material": "thread", "count": 10 },
+      { "material": "inkstone", "count": 2 },
+      { "material": "sprout_leaf", "count": 10 }
+    ],
+    "chapter": "margin"
+  },
+  {
+    "id": "make_studio_smock",
+    "base": "studio_smock",
+    "rarity": "magic",
+    "ilvl": [4, 8],
+    "gold": 45,
+    "materials": [
+      { "material": "scrap", "count": 4 },
+      { "material": "crag_shard", "count": 2 }
+    ]
+  },
+  {
+    "id": "make_needle_mail",
+    "base": "needle_mail",
+    "rarity": "rare",
+    "ilvl": [26, 33],
+    "gold": 250,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "sprout_leaf", "count": 5 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_bark_plate",
+    "base": "bark_plate",
+    "rarity": "rare",
+    "ilvl": [92, 99],
+    "gold": 1820,
+    "materials": [
+      { "material": "thread", "count": 10 },
+      { "material": "inkstone", "count": 2 },
+      { "material": "crag_shard", "count": 10 }
+    ],
+    "chapter": "margin"
+  },
+  {
+    "id": "make_kiln_gauntlets",
+    "base": "kiln_gauntlets",
+    "rarity": "rare",
+    "ilvl": [41, 48],
+    "gold": 400,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "crag_shard", "count": 5 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_weir_greaves",
+    "base": "weir_greaves",
+    "rarity": "magic",
+    "ilvl": [17, 23],
+    "gold": 156,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "snap_claw", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_gill_kilt",
+    "base": "gill_kilt",
+    "rarity": "rare",
+    "ilvl": [85, 92],
+    "gold": 1680,
+    "materials": [
+      { "material": "thread", "count": 10 },
+      { "material": "inkstone", "count": 2 },
+      { "material": "crag_shard", "count": 10 }
+    ],
+    "chapter": "margin"
+  },
+  {
+    "id": "make_tide_sandals",
+    "base": "tide_sandals",
+    "rarity": "magic",
+    "ilvl": [21, 27],
+    "gold": 188,
+    "materials": [
+      { "material": "scrap", "count": 6 },
+      { "material": "thread", "count": 2 },
+      { "material": "crag_shard", "count": 3 }
+    ],
+    "chapter": "first_term"
+  },
+  {
+    "id": "make_spore_charm",
+    "base": "spore_charm",
+    "rarity": "rare",
+    "ilvl": [85, 92],
+    "gold": 1680,
+    "materials": [
+      { "material": "thread", "count": 10 },
+      { "material": "inkstone", "count": 2 },
+      { "material": "puff_spore", "count": 10 }
+    ],
+    "chapter": "margin"
+  },
+  {
+    "id": "make_birch_locket",
+    "base": "birch_locket",
+    "rarity": "rare",
+    "ilvl": [92, 99],
+    "gold": 1820,
+    "materials": [
+      { "material": "thread", "count": 10 },
+      { "material": "inkstone", "count": 2 },
+      { "material": "sprout_leaf", "count": 10 }
+    ],
+    "chapter": "margin"
+  },
+  {
+    "id": "make_resin_band",
+    "base": "resin_band",
+    "rarity": "rare",
+    "ilvl": [36, 43],
+    "gold": 350,
+    "materials": [
+      { "material": "scrap", "count": 8 },
+      { "material": "thread", "count": 4 },
+      { "material": "crag_shard", "count": 5 }
+    ],
+    "chapter": "first_term"
   }
 ]

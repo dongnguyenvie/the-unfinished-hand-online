@@ -10,11 +10,13 @@ import { createServer, type ViteDevServer } from 'vite';
 type Gear = typeof import('@repo/renderer-three/gear');
 type Icons = typeof import('../src/features/world/icons');
 type Content = typeof import('@repo/contract').content;
+type Values = typeof import('../src/features/mmo/item-values.ts');
 
 let server: ViteDevServer;
 let gear: Gear;
 let icons: Icons;
 let content: Content;
+let values: Values;
 
 before(async () => {
   server = await createServer({
@@ -26,6 +28,7 @@ before(async () => {
   gear = (await server.ssrLoadModule('@repo/renderer-three/gear')) as Gear;
   icons = (await server.ssrLoadModule('/src/features/world/icons.ts')) as Icons;
   content = ((await server.ssrLoadModule('@repo/contract')) as { content: Content }).content;
+  values = (await server.ssrLoadModule('/src/features/mmo/item-values.ts')) as Values;
 });
 
 after(() => server.close());
@@ -96,4 +99,61 @@ test('rarity changes the icon, and every item has one', () => {
     const set = art.set >= 0;
     assert.equal(gear.rarityClass(4, unique) === gear.RarityClass.set, set, key);
   });
+});
+
+test('percent affixes read as percentages, in the language’s way of writing them', () => {
+  const affix = (key: string) => (content.AFFIX as Readonly<Record<string, number>>)[key]!;
+  assert.equal(values.affixValue(affix('critChance'), 0.034, 'en'), '3.4%');
+  assert.equal(values.affixValue(affix('critChance'), 0.034, 'vi'), '3,4%');
+  assert.equal(values.affixValue(affix('lifePct'), 0.12, 'en'), '12%');
+  assert.equal(values.affixValue(affix('might'), 14, 'en'), '14');
+  assert.equal(values.affixValue(affix('lifeRegen'), 1.25, 'en'), '1.3');
+  assert.equal(values.affixValue(affix('life'), 1500, 'en'), '1500');
+  // Every affix content scales as a percentage has values below 1 at level 1: a fraction.
+  content.AFFIX_PCT.forEach((pct, i) => {
+    if (pct) assert.match(values.affixValue(i, 0.05, 'en'), /%$/, content.AFFIX_KEYS[i]);
+  });
+});
+
+// The same cases as `a_unique_power_value_follows_its_roll_and_level` (rb_sim_world tests/item_variety.rs).
+test('a unique power value follows its roll and level, as the sim computes it', () => {
+  const unique = (key: string) => (content.UNIQUE as Readonly<Record<string, number>>)[key]!;
+  const at = (key: string, roll: number | null, ilvl: number) => values.uniquePower(unique(key), roll, ilvl)!;
+  const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-4, `${a} is not ${b}`);
+  close(at('redline', 0, 1).value, 0.7);
+  close(at('redline', 65_535, 51).value, 1.44);
+  close(at('redline', null, 51).value, 1.140005);
+  assert.equal(at('kitebreaker', 65_535, 60).value, 2);
+  assert.equal(at('kitebreaker', 0, 60).value, 1);
+  assert.equal(at('redline', 0, 1).format, 'pct');
+  const seconds = (n: string) => `${n} s`;
+  assert.equal(values.formatValue(0.84, 'pct', 'en', seconds), '84%');
+  assert.equal(values.formatValue(0.3, 'sec', 'en', seconds), '0.3 s');
+  assert.equal(values.uniquePower(9999, null, 1), null);
+});
+
+test('every look tessellates into a mesh the pass can draw', () => {
+  const refs = [
+    ...content.ITEM_BASE_KEYS.map((_, base) => ({ base, unique: -1 })),
+    ...content.UNIQUE_KEYS.map((_, unique) => ({ base: -1, unique })),
+  ];
+  let most = 0;
+  let count = 0;
+  const from = performance.now();
+  for (const ref of refs) {
+    for (let tier = 0; tier < gear.TIERS; tier++) {
+      const art = gear.itemArt({ ...ref, tier })!;
+      const mesh = gear.gearMesh(art);
+      const vertices = mesh.vertices.length / gear.VERTEX_FLOATS;
+      // Drawn with 16-bit indices.
+      assert.ok(vertices > 0 && vertices < 65_536, `${vertices} vertices`);
+      assert.ok(mesh.indices.length > 0 && mesh.indices.length % 3 === 0);
+      assert.ok(mesh.indices.every((i) => i < vertices));
+      assert.ok(mesh.vertices.every(Number.isFinite));
+      most = Math.max(most, vertices);
+      count++;
+    }
+  }
+  const each = (performance.now() - from) / count;
+  console.log(`# ${count} looks, at most ${most} vertices, ${each.toFixed(2)} ms to tessellate one (with checks)`);
 });

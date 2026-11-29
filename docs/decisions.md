@@ -1,5 +1,19 @@
 # Decisions
 
+## Worn gear is rasterized, not raymarched
+
+- **Measured first** ([performance.md](performance.md#worn-gear-gpu)): the raymarched gear of the first version cost
+  4.5 to 5 times the frame with 40 geared players, and about a quarter to a third more with nobody geared. The limit
+  set for it was 10 %.
+- **Tuning could not close that,** so the same part lists are now tessellated and drawn as instanced meshes
+  (`pencil/gear/mesh.ts`, `pass.ts`), with a depth pre-pass so that the pencil shading runs once a pixel.
+- **The outline is an inked hull,** not the raymarcher's near-miss line. It reads close to it, with a little aliasing.
+- **The vendored humanoid is back to the reference** but for putting away the class kit and hood; `passes/entities.js`
+  has one line calling the gear pass. The gear pass repeats the entity pass's shading: a change there needs one here.
+- **Vendor stock and recipes** now include the regional bases; recipes gate on chapter flags content really sets.
+- **Hob's Halt has a smith** because the generated world puts no village in any Deepfir zone, so that country's make
+  could not be bought. One content NPC and a small safe area; the rest of the town is not built.
+
 ## Pursuit prediction: the client predicts the walk to its target
 
 The numbers are in [performance.md](performance.md#pursuit-prediction-2026-11-29); the wire is in
@@ -283,11 +297,7 @@ The design is [content/variety.md](content/variety.md); these are the reasons.
 
 - **One part list per item, read by the shader and the icon.** Two hand-made drawings of 400 looks would drift. The
   cost is that icons are flat front views.
-- **The parts are texture data, not generated GLSL.** One program stays small and content can add looks without a
-  longer shader compile. Each look is a row of a float texture; a figure reads a part only near that piece.
-- **Worn gear is inside the humanoid's raymarch,** so it shares its pose, depth and lighting. It needed small edits
-  to two vendored files, marked `brushwild-online`: `archetypes/humanoid.js` (hooks; the class kit's weapon and
-  hood give way; the face id is read modulo 8) and `passes/entities.js` (an outline weight per part, for rarity).
+- **Worn gear was first raymarched inside the humanoid** (parts in a float texture); replaced, see above.
 - **`shape` on item bases is gone** (nothing read it) in favour of `form`, `tint`, `levels` and `zones`. Content
   format 14.
 - **Appearance travels in `EntityInfo`, not in frames.** It changes rarely. `EntityInfo.look` now holds tunic and
@@ -480,7 +490,6 @@ Numbers and routes are in mmo.md §16 ("As built (P31)").
   tests wait for what they assert instead of sleeping a fixed time.
   The allocation test required equal counts for its short and long runs; under load either run could make 2 more
   one-off blocks (144 bytes), so it now allows a difference of 4 blocks.
-
 
 ## MMO phase P28: house wars and territory, house cup, arena
 
