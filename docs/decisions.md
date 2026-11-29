@@ -1,5 +1,18 @@
 # Decisions
 
+## Story objects are drawn as figures, on the client
+
+- **Entity pass, not world props.** The world raymarch keeps one prop per 4 × 4 cell, shared with trees and houses
+  whose collision the server's terrain generates. A story prop there could hide a tree that still blocks the hero.
+  The entity pass draws free-standing shapes with the same pencil shading, and lets each hero see their own story.
+- **Two archetypes** (standing, flat) for every shape, so two programs compile at load (`warm()`), not twenty.
+- **Per client.** The story changes the plaza only for who played it (main-act-1.md), so no server or wire change.
+  After the turn-in the server no longer says which line was mended: the client keeps it per character in the
+  browser, and a new browser shows the three lines torn again.
+- **`ghost_cross` moved** from (−18, 6) to (−16, 0): a town house stood between it and the camera, hiding the hero
+  and whatever was drawn there.
+- **No collision:** the hero walks through a door frame or a bench.
+
 ## Pencil renderer round 2: figures from a sprite cache, a cached minimap, packed uniforms
 
 The numbers are in [performance.md](performance.md#pencil-renderer-round-2-sprite-cache-minimap-cache-packed-uniforms-2026-11-29).
@@ -75,8 +88,7 @@ Scope is what chapter 1 and the little chapter 2 content reference. The wire is 
 - **Meditation stays off** (owner answer 8). The controls appear only when the room runs with `MMO_AFK_XP`.
 - **Cyborg stays locked** (owner answer 1). The debug kit's `/debug/unlock` opens it to one account while the API
   process runs; the code is behind the `debug-tools` feature and `check:prod-build` looks for the route.
-- **Not drawn:** the story's own objects (the swept doorway, the mural, the torn lines) have no art, so their beats
-  describe what the picture does not show.
+- **Not drawn then:** the story's own objects came afterwards (above).
 
 ## Every zone room has a uid block of its own (follow-up to the entry below)
 

@@ -1992,6 +1992,12 @@ audited (`social.sanction_created`, `social.sanction_lifted`). There is no admin
 
 ## 17. Client (for orientation; the UI tasks own the details)
 
+**As built (story objects).** In Hearthmere the client stands the objects chapter 1 uses and its cutscenes speak of
+(`story-props.ts`: where, from the content areas, and when). They follow this hero's quests: the standing stone's
+memory draws the town in red chalk while it plays, Odette's word scraps lie out during her puzzle, a torn line shows
+how it was mended, the stain goes and the bench comes with Whiting's lesson, and Act I's plaza lines stay for those
+who finished it. They are drawing only: nothing collides, and other players see their own.
+
 **As built (story pieces).** The bounty board is a view of the warden's dialogue window (offered where the server lists
 offers). `cutscene.ts` and `cutscene-ui.tsx` play a cue's beats on the `CUE` quest event: two paper bands, the line,
 Space or a click for the next, Escape or Skip to end; the hero stands, the HUD and the minimap step aside, and the

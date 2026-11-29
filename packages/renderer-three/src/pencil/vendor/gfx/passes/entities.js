@@ -110,6 +110,8 @@ void main() {
   if (h < 0.0) discard;
   h = sqrt(h);
   float t = max(-b - h, 0.0), tEnd = -b + h;
+  // brushwild-online: def.span narrows the part of the ray worth marching (flat marks: their slab).
+  ${def.span || ''}
 
   entPose();
   float pix = uPixel / scale;
@@ -130,7 +132,10 @@ void main() {
   }
   vec3 pe = lo + ld * tEdge;
   float press = mix(0.72, 1.0, vnoise(pe.xy * 5.0 + eLook.x * 31.0));
-  float contour = hit ? 0.0 : smoothstep(w, w * 0.5, minD);
+  // brushwild-online: def.outline thins the ink lines (the flat marks of ../../../story-props.js); 1 is the reference.
+  const float EDGE = ${(def.outline ?? 1).toFixed(2)};
+  inner *= EDGE;
+  float contour = hit ? 0.0 : smoothstep(w, w * 0.5, minD) * EDGE;
   float again = hit ? 0.0 : smoothstep(1.85 * w, 1.65 * w, minD) * smoothstep(1.2 * w, 1.35 * w, minD)
     * step(0.76, vnoise(pe.xy * 1.6 + eLook.x * 9.0)) * ${(def.again ?? 0.3).toFixed(2)};
   float edge = max(max(contour, inner) * press, again);

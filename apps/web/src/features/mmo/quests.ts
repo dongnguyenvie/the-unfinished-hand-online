@@ -19,6 +19,7 @@ import type { ContentText } from '../../shared/i18n/content-text';
 import { showToast } from '../world/hud-store';
 import { Cutscene } from './cutscene';
 import { cueKey, HINTS, SeenHints } from './quest-hints';
+import type { Mending, StorySeen } from './story-props';
 import {
   areaName,
   bountyReward,
@@ -481,6 +482,43 @@ export class Quests {
     const offer = row?.choices[choice]?.offer ?? -1;
     if (offer >= 0) this.talk.value = { ...talk, offer };
     this.zone?.send({ kind: 'choose', node: talk.node.node, choice });
+  }
+
+  /** What of the story decides the objects standing in Hearthmere (story-props.ts). Reads the signals. */
+  storySeen(mended: Mending): StorySeen {
+    const done = this.done.value;
+    const active = this.active.value;
+    const playing = this.cutscene.now.value;
+    const cue = playing ? (content.CUE_KEYS[playing.cue] ?? '') : '';
+    const idOf = (q: content.QuestKey): number => (content.QUEST_KEYS as readonly string[]).indexOf(q);
+    const areaOf = (a: content.AreaKey): number => (content.AREA_KEYS as readonly string[]).indexOf(a);
+    const slotOf = (q: content.QuestKey): ActiveQuest | undefined => active.find((a) => a.quest === idOf(q));
+    // The mend: told by its cutscene, and by the robe stage that follows it (named after the studio).
+    const mend = slotOf('m2_09_the_mending');
+    const robes = mend ? (story.QUESTS[mend.quest]?.stages[mend.stage]?.objectives[0]?.area ?? -1) : -1;
+    const line =
+      cue === 'mend_ink' || robes === areaOf('scriptorium')
+        ? 1
+        : cue === 'mend_beside' || robes === areaOf('tracing_loft')
+          ? 2
+          : cue === 'mend_wipe' || robes === areaOf('slate_yard')
+            ? 3
+            : 0;
+    if (line) mended.set(line);
+    const past = (q: content.QuestKey, area: content.AreaKey): boolean => {
+      if (done.has(idOf(q))) return true;
+      const slot = slotOf(q);
+      const stages = slot ? story.QUESTS[slot.quest]?.stages : undefined;
+      const at = stages?.findIndex((s) => s.objectives.some((o) => o.area === areaOf(area))) ?? -1;
+      return !!slot && at >= 0 && slot.stage > at;
+    };
+    return {
+      done: (q) => done.has(idOf(q)),
+      started: (q) => done.has(idOf(q)) || slotOf(q) !== undefined,
+      past,
+      cue,
+      mended: mended.line,
+    };
   }
 
   /** Opens or leaves the bounty board in the dialogue window. */

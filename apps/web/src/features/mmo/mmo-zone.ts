@@ -1,6 +1,7 @@
 // MMO zone session: wires P10 Engine zone mode (ZoneSim in worker/inline) to PencilView and the pencil HUD.
 // Zero per-frame allocation in `onFrame` and `PencilRendererAdapter.draw`.
 import { C, Meta, Pose, ZoneMeta, content, story } from '@repo/contract';
+import { effect } from '@preact/signals';
 import {
   NetState,
   ZONE_EVENT_WORDS,
@@ -50,6 +51,7 @@ import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestMarks } from './quest-marks';
 import { TALK_RANGE, type NpcSeen, type Quests } from './quests';
+import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { skillIcon } from './skill-icons';
@@ -1257,6 +1259,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     view.setMapRect(r.left - c.left + r.width / 2, r.top - c.top + r.height / 2, shown ? r.width / 2 - 3 : 0, r.width);
   };
   mapLayout = layout;
+  // The story's objects stand in Hearthmere, as far as this hero has got.
+  let storyIds: () => readonly string[] = () => [];
+  let dropStory = (): void => {};
+  if (ticket.zone.key === STORY_ZONE) {
+    const props = new StoryProps((x, z) => view.surfaceAt(x, z));
+    const mending = new Mending(quests.characterId);
+    dropStory = effect(() => {
+      props.update(quests.storySeen(mending));
+      scene.props = props.list;
+    });
+    storyIds = () => props.ids;
+  }
   const observer = new ResizeObserver(layout);
   observer.observe(canvas);
   window.addEventListener('resize', layout);
@@ -1297,7 +1311,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       send: (action) => sendAction(action),
       touch: talkTo,
       interact: () => quests.interact(scene.player.x, scene.player.z),
-      quests: () => quests.state(),
+      quests: () => ({ ...quests.state(), props: storyIds() }),
       moveTo: (x, z) => walkTo(x, z),
       where: () => ({ x: scene.player.x, z: scene.player.z }),
       target: (slot, pursue) => {
@@ -1356,6 +1370,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     interact: () => quests.interact(scene.player.x, scene.player.z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
     dispose: () => {
+      dropStory();
       observer.disconnect();
       window.removeEventListener('resize', layout);
       canvas.removeEventListener('pointerdown', onDown);
