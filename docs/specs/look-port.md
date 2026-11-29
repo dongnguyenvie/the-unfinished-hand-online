@@ -65,6 +65,10 @@ Added since the port (not in the reference): worn and dropped items (`pencil/gea
 `archetypes/humanoid.js` (a geared figure puts away its kit) and `passes/entities.js` (one line calls the gear pass).
 The gear pass repeats the shading of `entities.js`, so a change to one belongs in both.
 
+The hero preview on the character screens (`apps/web/src/features/mmo/hero-preview.ts`) is the reference's
+`session.preview` (src/main.ts): the title camera in `portrait` with `shift`, plus one marked edit to `gfx/camera.js`,
+`lift`, the vertical twin of `shift`, so the hero can stand over the card on a phone.
+
 The story objects of chapter 1 (`pencil/story-props.js`) are entity-pass figures too, in two archetypes (standing and
 flat), drawn from `PencilScene.props`: no shadow blob, never picked, no collision. One marked edit to
 `passes/entities.js`: an archetype's `outline` thins its ink lines (1, the reference, for every other figure).

@@ -47,7 +47,7 @@ import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
 import { ChatBubbles } from './chat-bubbles';
 import type { Economy } from './economy';
-import { applyHeroLook, applyNpcLook } from './mmo-looks';
+import { applyHeroLook, applyNpcLook, applyPetLook } from './mmo-looks';
 import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestMarks } from './quest-marks';
@@ -501,16 +501,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     } else if (kind === 8) {
       applyNpcLook(e, def, rank);
     } else if (kind === KIND_PET) {
-      const look = content.PET_LOOK[def];
-      if (look) {
-        e.colors[0] = [(look[2] ?? 0) / 255, (look[3] ?? 0) / 255, (look[4] ?? 0) / 255];
-        e.colors[1] = [(look[5] ?? 0) / 255, (look[6] ?? 0) / 255, (look[7] ?? 0) / 255];
-        e.colors[2] = [(look[8] ?? 0) / 255, (look[9] ?? 0) / 255, (look[10] ?? 0) / 255];
-        e.scale = look[0] ?? 1;
-      }
-      e.height = 0.9;
-      e.radius = 0.4;
-      e.rank = 0;
+      applyPetLook(e, def);
     } else if (kind === 10 || kind === 11) {
       const elemCol = ELEM_COLORS[def % ELEM_COLORS.length] ?? FX_COLORS.WHITE;
       e.colors[0] = elemCol;

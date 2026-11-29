@@ -10,6 +10,8 @@ export interface ClassChoice {
   creatable: boolean;
   /** `SKILL_KEYS` rows of the starting skills. */
   start: readonly number[];
+  /** The level a hero of the class begins at (1 for most). */
+  startLevel: number;
 }
 
 export interface LookChoice {
@@ -21,6 +23,7 @@ export const CLASS_CHOICES: readonly ClassChoice[] = content.CLASS_KEYS.map((id,
   id,
   creatable: content.CLASS_INFO[row]?.creatable ?? false,
   start: content.CLASS_INFO[row]?.start ?? [],
+  startLevel: Math.max(1, content.CLASS_INFO[row]?.startLevel ?? 1),
 }));
 
 function looksOf(kind: number): readonly LookChoice[] {

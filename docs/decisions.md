@@ -1,5 +1,26 @@
 # Decisions
 
+## Hero preview on the character screens: in the title's world, not a second renderer
+
+Character create and select show the hero live (class, look, starting gear, the Tamer's companion, the typed name on
+a plate), beside the card on a wide screen and above it on a phone.
+
+- **One canvas, one WebGL context.** The hero and the companion are figures added to the title scene, and the title
+  camera is framed on them the way procedural-rpg's `session.preview` does (`portrait`, `shift`). A separate three.js
+  or pencil canvas would have meant a second context, a second world build and a second shader compile. The preview
+  pane is an empty element the world shows through; `hero-preview.ts` computes the camera distance, `shift` and the
+  new `lift` from its rectangle when the layout changes, not every frame.
+- **`camera.js` gets `lift`** (marked `brushwild-online:`): the vertical twin of `shift`, so on a phone the hero stands
+  in the top part of the screen above the card. With `lift` and `shift` at 0 the camera is the reference's.
+- **Same looks as the world, no fork.** `heroLookWords` packs a `CharacterLook` the way the server's `look_word` does,
+  `applyHeroLook` dresses the figure, `starterGearWords` builds the outfit words of a new hero's starting gear (common,
+  item level 1; legendary at its level for a class that starts high), and `applyPetLook` (moved from `mmo-zone.ts`)
+  dresses the companion. `CLASS_INFO` in the generated content now carries each class's `gear`, `startLevel` and the
+  `pet` of its first summon skill (no table changed shape, so no format bump).
+- **Lazy.** `hero-preview.ts` is its own chunk, loaded by `hero-stage.ts` when a character screen first opens; the
+  sign-in card does not load it. A frame allocates nothing; the plate's transform string is written only when the
+  plate moves (the camera settles in about a second).
+
 ## The intro video: no voice, Vietnamese captions burned into the picture (changes the voice decision below)
 
 The owner dropped the voice: the video has the game's own music and sound and nothing else, and the Vietnamese

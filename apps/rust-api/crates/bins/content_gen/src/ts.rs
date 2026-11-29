@@ -229,20 +229,27 @@ fn emit_looks(s: &mut String, db: &ContentDb) {
 fn emit_classes(s: &mut String, db: &ContentDb) {
     list(
         s,
-        "Per `CLASS_KEYS` row: the pencil kit, the three pencils, the starting skills (`SkillKey` rows) and whether creation offers it.",
+        "Per `CLASS_KEYS` row: the pencil kit, the three pencils, the starting skills (`SkillKey` rows), whether creation offers it, the starting gear (`ItemBaseKey` rows), the starting level (0: level 1 in common starter gear) and the companion of its first starting summon skill (`PetKey` row, -1: none).",
         "CLASS_INFO",
-        "readonly { readonly kit: number; readonly pencils: readonly (readonly [number, number, number])[]; readonly start: readonly number[]; readonly creatable: boolean }[]",
+        "readonly { readonly kit: number; readonly pencils: readonly (readonly [number, number, number])[]; readonly start: readonly number[]; readonly creatable: boolean; readonly gear: readonly number[]; readonly startLevel: number; readonly pet: number }[]",
         db.classes.rows().iter().map(|c| {
+            let rows = |ids: &mut dyn Iterator<Item = usize>| {
+                ids.map(|i| i.to_string()).collect::<Vec<_>>().join(", ")
+            };
+            let pet = c
+                .start
+                .iter()
+                .find_map(|k| db.skills.get(k.index()).and_then(|d| d.pet))
+                .map_or(-1, |p| p.index() as i64);
             format!(
-                "{{ kit: {}, pencils: [{}], start: [{}], creatable: {} }}",
+                "{{ kit: {}, pencils: [{}], start: [{}], creatable: {}, gear: [{}], startLevel: {}, pet: {} }}",
                 c.kit,
                 c.pencils.map(rgb).join(", "),
-                c.start
-                    .iter()
-                    .map(|k| k.index().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                c.unlock.is_none()
+                rows(&mut c.start.iter().map(|k| k.index())),
+                c.unlock.is_none(),
+                rows(&mut c.gear.iter().map(|b| b.index())),
+                c.start_level.unwrap_or(0),
+                pet
             )
         }),
     );

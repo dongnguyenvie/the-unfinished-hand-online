@@ -1,6 +1,6 @@
 // MMO title screens: Sign in / Create account (mmo-sign-in.tsx), Realm select, Character select, and Character create.
 // Styled with the vendored pencil sheets (ui.css, game.css).
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { CLASS_LOOKS } from '@repo/renderer-three/pencil';
 
 import { lang, t } from '../../shared/i18n';
@@ -8,6 +8,7 @@ import type { ContentText } from '../../shared/i18n/content-text';
 import type { CharacterLook, CharacterSeason, CharacterSummary, SeasonInfo } from './mmo-api';
 import type { MeAccount, MmoAuth } from './mmo-auth';
 import { CLASS_CHOICES, LOOK_CHOICES, type LookChoice } from './mmo-creation';
+import type { HeroStage, PreviewHero } from './hero-stage';
 import { SignInFlow } from './mmo-sign-in';
 import { skillIcon } from './skill-icons';
 
@@ -28,6 +29,8 @@ export interface MmoTitleProps {
   journey: CharacterSeason | null;
   journeyHero: CharacterSummary | null;
   auth: MmoAuth;
+  /** The hero preview beside the character cards (the title's own world, `hero-preview.ts`). */
+  heroStage: HeroStage;
   /** A session is open: load the member's heroes. */
   onSignedIn(me: MeAccount): Promise<void>;
   onSelectRealm(realm: number): void;
@@ -45,6 +48,32 @@ export interface MmoTitleProps {
 
 /** A season date as the reader's day (no time). */
 const day = (iso: string): string => new Date(iso).toLocaleDateString(lang);
+
+/**
+ * Where the hero stands: an empty pane the title's world shows through, beside the card (above it on a phone), with
+ * the name plate. Kept across the select and create steps, so the camera does not leave the hero between them.
+ */
+function HeroStagePane(props: { stage: HeroStage }) {
+  const pane = useRef<HTMLDivElement>(null);
+  const plate = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const s = pane.current;
+    const p = plate.current;
+    if (!s || !p) return;
+    props.stage.attach(s, p);
+    return () => props.stage.detach(s);
+  }, [props.stage]);
+  return (
+    <div ref={pane} class="hero-stage" role="img" aria-label={t('mmo.preview.label')} title={t('mmo.preview.hint')}>
+      <div ref={plate} class="np pc" hidden>
+        <span />
+        <small />
+      </div>
+    </div>
+  );
+}
+
+const previewOf = (c: CharacterSummary): PreviewHero => ({ cls: c.class, look: c.look, name: c.name, level: c.level });
 
 function RealmCard(props: {
   content: ContentText;
@@ -113,8 +142,13 @@ function HeroesCard(props: {
   onChangeRealm(): void;
   onSignOut(): void;
   onOpenSettings(): void;
+  onPreview(h: PreviewHero): void;
 }) {
   const inRealm = props.characters.filter((c) => c.realm === props.selectedRealm);
+  const first = inRealm[0];
+  useEffect(() => {
+    if (first) props.onPreview(previewOf(first));
+  }, [first]);
   return (
     <div class="title-card heroes">
       <div class="row">
@@ -138,7 +172,12 @@ function HeroesCard(props: {
           {inRealm.map((c) => {
             const clsName = props.content[`class.${c.class}.name`] ?? CLASS_LOOKS[c.class]?.name ?? c.class;
             return (
-              <li key={c.id} class="hero">
+              <li
+                key={c.id}
+                class="hero"
+                onMouseEnter={() => props.onPreview(previewOf(c))}
+                onFocusIn={() => props.onPreview(previewOf(c))}
+              >
                 <button type="button" class="hero-play" disabled={props.busy} onClick={() => props.onSelectHero(c)}>
                   <strong>{c.name}</strong>
                   <span>
@@ -252,6 +291,7 @@ function CreateCard(props: {
   onBack(): void;
   onOpenSettings(): void;
   onCreate(name: string, cls: string, look: CharacterLook): void;
+  onPreview(h: PreviewHero): void;
 }) {
   const [cls, setCls] = useState(CLASS_CHOICES[0]?.id ?? 'warden');
   const [name, setName] = useState('');
@@ -263,6 +303,10 @@ function CreateCard(props: {
 
   const open = (id: string) => CLASS_CHOICES.some((c) => c.id === id && (c.creatable || props.cyborgUnlocked));
   const classDesc = props.content[`class.${cls}.about`] ?? '';
+  useEffect(() => {
+    const level = CLASS_CHOICES.find((c) => c.id === cls)?.startLevel ?? 1;
+    props.onPreview({ cls, look: { tunic, hair, face, hairStyle, cloak }, name, level });
+  }, [cls, name, tunic, hair, face, hairStyle, cloak]);
 
   return (
     <div class="title-card create">
@@ -463,8 +507,13 @@ function JourneyCard(props: {
 }
 
 export function MmoTitle(props: MmoTitleProps) {
+  const withHero =
+    props.step === 'create' ||
+    (props.step === 'heroes' && props.characters.some((c) => c.realm === props.selectedRealm));
+  const preview = (h: PreviewHero): void => props.heroStage.show(h);
   return (
-    <div id="title">
+    <div id="title" class={withHero ? 'side with-hero' : undefined}>
+      {withHero && <HeroStagePane stage={props.heroStage} />}
       {props.step === 'signin' && (
         <SignInFlow
           auth={props.auth}
@@ -499,6 +548,7 @@ export function MmoTitle(props: MmoTitleProps) {
           onChangeRealm={props.onChangeRealm}
           onSignOut={props.onSignOut}
           onOpenSettings={props.onOpenSettings}
+          onPreview={preview}
         />
       )}
       {props.step === 'create' && (
@@ -511,6 +561,7 @@ export function MmoTitle(props: MmoTitleProps) {
           onBack={props.onBackToHeroes}
           onOpenSettings={props.onOpenSettings}
           onCreate={props.onCreateHero}
+          onPreview={preview}
         />
       )}
       {props.step === 'journey' && (

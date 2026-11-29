@@ -1405,3 +1405,53 @@ body:not(.touch) .scrim > .panel {
   max-height: calc(100vh - 32px);
   overflow-y: auto;
 }
+
+/*
+ * The hero preview (hero-preview.ts). The pane is empty: the title's paper world shows through it, framed so the
+ * hero stands in its middle. Beside the card on a wide screen, above it on a phone. The card sits left as in
+ * procedural-rpg's `#title.side`.
+ */
+#title.with-hero {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+}
+#title.with-hero > .title-card {
+  grid-column: 1;
+  grid-row: 1;
+  width: min(540px, calc(100vw - 32px));
+}
+.hero-stage {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: stretch;
+  justify-self: stretch;
+  position: relative;
+  min-height: 0;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.hero-stage:active {
+  cursor: grabbing;
+}
+.hero-stage .np {
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  #title.with-hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(170px, 36%) minmax(0, 1fr);
+    align-items: start;
+  }
+  #title.with-hero > .title-card {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: center;
+    max-height: calc(100% - 8px);
+  }
+  .hero-stage {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}

@@ -2,6 +2,7 @@
 // (no email, the no-recovery warning), an email + password account confirmed by its code, a wrong password, the
 // account panel adding an email and a password, "sign in with a code instead" and "forgot password". The codes come
 // from `/debug/otp`. One code per address and minute (the resend cooldown), so each address gets one code at a time.
+// Last, the create card's hero preview for three classes on the desktop and the phone.
 import { sleep } from '../lib/stack.mjs';
 
 const PASSWORD = 'pencil-and-ink-42';
@@ -44,13 +45,62 @@ async function openAccount(p) {
 
 const closeAccount = (p) => p.page.getByTestId('account-panel').getByRole('button', { name: 'Close' }).click();
 
+/** Classes the hero preview is pictured with: a sword and shield, a staff, and a Tamer with its companion. */
+const PREVIEW_CLASSES = [
+  ['Warden', 'Ash'],
+  ['Emberwright', 'Cinder'],
+  ['Tamer', 'Wren'],
+];
+
+/**
+ * The create card's hero preview: the realm's create card opens with the hero beside it (above it on a phone), each
+ * class redraws it with the typed name on its plate, and a drag turns it.
+ */
+async function previewShots(c, p, shot) {
+  await realm(p).click();
+  const stage = p.page.locator('.hero-stage');
+  await stage.waitFor({ timeout: 15_000 });
+  const plate = stage.locator('.np');
+  const names = [];
+  for (const [cls, name] of PREVIEW_CLASSES) {
+    await p.page.locator('.class-card').filter({ hasText: cls }).click();
+    await p.page.locator('.name-field input').fill(name);
+    await plate.filter({ hasText: name }).waitFor({ state: 'visible', timeout: 15_000 });
+    // The camera settles on the hero in about a second.
+    await sleep(1500);
+    const [s, card, np] = await Promise.all([
+      stage.boundingBox(),
+      p.page.locator('.title-card.create').boundingBox(),
+      plate.boundingBox(),
+    ]);
+    c.assert(s && card && np, 'the stage, the card and the plate are laid out');
+    const beside = s.x >= card.x + card.width - 1 || s.y + s.height <= card.y + 1;
+    c.assert(beside, `the stage is beside or above the card: stage ${JSON.stringify(s)}, card ${JSON.stringify(card)}`);
+    const inside = np.x >= s.x - 40 && np.x + np.width <= s.x + s.width + 40 && np.y >= s.y - 20;
+    c.assert(inside, `the name plate is over the stage: ${JSON.stringify(np)} in ${JSON.stringify(s)}`);
+    await shot(p, `preview-${cls.toLowerCase()}`);
+    names.push(cls);
+  }
+  const box = await stage.boundingBox();
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await p.page.mouse.move(cx, cy);
+  await p.page.mouse.down();
+  await p.page.mouse.move(cx + 140, cy, { steps: 8 });
+  await p.page.mouse.up();
+  await sleep(600);
+  await shot(p, 'preview-dragged');
+  return `${names.join(', ')} with their names on the plate, then turned by a drag`;
+}
+
 async function code(c, email) {
   const { code } = await c.debug.otp(email);
   return code;
 }
 
 export default {
-  title: 'Sign up and sign in both ways through the pencil card: username + password, email + password, codes.',
+  title:
+    'Sign up and sign in both ways through the pencil card: username + password, email + password, codes; the hero preview.',
   async run(c) {
     const name = `e2e_${c.suffix}`;
     const emailA = `e2e-${c.suffix}-a@example.test`;
@@ -206,5 +256,11 @@ export default {
       await signedIn(b);
       return 'the reset signs in; the old password no longer works';
     });
+
+    await c.step('Desktop: the create card has the hero preview beside it, one per class', ({ shot }) =>
+      previewShots(c, b, shot),
+    );
+
+    await c.step('Phone: the hero preview sits above the create card', ({ shot }) => previewShots(c, a, shot));
   },
 };

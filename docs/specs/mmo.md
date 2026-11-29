@@ -2112,6 +2112,10 @@ active stage, so a reload keeps them until they are put away.
 - `apps/web/src/features/mmo/`: character select and create (class, name, look), entering (`/v1/mmo/enter`), zone
   view, transfer page-turn, death and respawn, chat, party frames, quest log and tracker, dialogue panel, map with
   zone grid, PK mode button and name colours.
+- Character select and create show the hero live beside the card (above it on a phone): the world's own figure with
+  its class, look, starting gear, the Tamer's companion and a name plate with the typed name, idling, turning slowly
+  and turned by a drag. It stands in the title's paper world (`hero-preview.ts`, loaded on first use): no second
+  canvas or WebGL context. On character select it shows the first hero, then the one under the pointer or focus.
 - The HUD and panels are the Preact pencil UI ported from the reference `src/ui/` (separate task: "look exactly like
   that repo"), reading `OwnerState`, `ZoneEvents` and the replica through a store like the reference `ui/store.ts`.
 - Text and item drawings are client-side from the content bundle (the reference draws every item in code).
