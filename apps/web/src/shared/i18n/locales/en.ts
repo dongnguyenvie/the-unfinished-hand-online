@@ -227,6 +227,7 @@ export const en = {
   'mmo.heroes.title': 'Choose a hero',
   'mmo.heroes.empty': 'No heroes yet. Create one to step into the drawing.',
   'mmo.heroes.new': 'New hero',
+  'mmo.heroes.enter': 'Enter game',
   'mmo.heroes.delete': 'Delete',
   'mmo.heroes.confirmDelete': 'Delete {name}? This cannot be undone.',
   'mmo.heroes.entering': 'Entering {zone}…',

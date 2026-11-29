@@ -229,6 +229,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.heroes.title': 'Chọn anh hùng',
   'mmo.heroes.empty': 'Chưa có anh hùng nào. Hãy tạo một nhân vật để bước vào bức vẽ.',
   'mmo.heroes.new': 'Anh hùng mới',
+  'mmo.heroes.enter': 'Vào game',
   'mmo.heroes.delete': 'Xóa',
   'mmo.heroes.confirmDelete': 'Xóa {name}? Hành động này không thể hoàn tác.',
   'mmo.heroes.entering': 'Đang vào {zone}…',

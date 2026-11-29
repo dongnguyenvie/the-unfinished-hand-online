@@ -1,6 +1,7 @@
 // MMO title screens: Sign in / Create account (mmo-sign-in.tsx), Realm select, Character select, and Character create.
 // Styled with the vendored pencil sheets (ui.css, game.css).
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { content as ids } from '@repo/contract';
 import { CLASS_LOOKS } from '@repo/renderer-three/pencil';
 
 import { lang, t } from '../../shared/i18n';
@@ -11,6 +12,7 @@ import { CLASS_CHOICES, LOOK_CHOICES, type LookChoice } from './mmo-creation';
 import type { HeroStage, PreviewHero } from './hero-stage';
 import { SignInFlow } from './mmo-sign-in';
 import { skillIcon } from './skill-icons';
+import { zoneIndexOf } from './zone-map';
 
 export type MmoTitleStep = 'signin' | 'realm' | 'heroes' | 'create' | 'journey';
 
@@ -71,6 +73,15 @@ function HeroStagePane(props: { stage: HeroStage }) {
       </div>
     </div>
   );
+}
+
+/** The player-facing name of a hero's zone (content text), or '' when the key names no known zone. */
+function zoneNameOf(text: ContentText, key: string): string {
+  const index = zoneIndexOf(key);
+  if (index < 0) return '';
+  const zones = ids.ZONE as Readonly<Record<string, number>>;
+  const id = Object.keys(zones).find((k) => zones[k] === index);
+  return (id !== undefined ? text[`zone.${id}.name`] : undefined) ?? '';
 }
 
 const previewOf = (c: CharacterSummary): PreviewHero => ({ cls: c.class, look: c.look, name: c.name, level: c.level });
@@ -146,9 +157,27 @@ function HeroesCard(props: {
 }) {
   const inRealm = props.characters.filter((c) => c.realm === props.selectedRealm);
   const first = inRealm[0];
+  const [pickedId, setPickedId] = useState('');
+  const picked = inRealm.find((c) => c.id === pickedId) ?? first;
+  const pick = (c: CharacterSummary): void => {
+    setPickedId(c.id);
+    props.onPreview(previewOf(c));
+  };
   useEffect(() => {
     if (first) props.onPreview(previewOf(first));
   }, [first]);
+  // Enter anywhere on the card (not on a button or a field, which handle it themselves) enters with the picked hero.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || props.busy || !picked) return;
+      const el = e.target as HTMLElement | null;
+      if (el && el.closest('button, a, input, textarea, select, [role="dialog"]')) return;
+      e.preventDefault();
+      props.onSelectHero(picked);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picked, props.busy, props.onSelectHero]);
   return (
     <div class="title-card heroes">
       <div class="row">
@@ -171,32 +200,49 @@ function HeroesCard(props: {
         <ul class="hero-list">
           {inRealm.map((c) => {
             const clsName = props.content[`class.${c.class}.name`] ?? CLASS_LOOKS[c.class]?.name ?? c.class;
+            const zone = zoneNameOf(props.content, c.zoneKey);
             return (
               <li
                 key={c.id}
-                class="hero"
-                onMouseEnter={() => props.onPreview(previewOf(c))}
-                onFocusIn={() => props.onPreview(previewOf(c))}
+                class={`hero${picked?.id === c.id ? ' picked' : ''}`}
+                onMouseEnter={() => pick(c)}
+                onFocusIn={() => pick(c)}
               >
                 <button type="button" class="hero-play" disabled={props.busy} onClick={() => props.onSelectHero(c)}>
                   <strong>{c.name}</strong>
                   <span>
-                    {clsName} · {t('hud.plateLevel', { level: c.level })} · {c.zoneKey}
+                    {clsName} · {t('hud.plateLevel', { level: c.level })}
+                    {zone && ` · ${zone}`}
                   </span>
                 </button>
-                {c.realm > 0 && (
-                  <button type="button" class="btn small" disabled={props.busy} onClick={() => props.onOpenJourney(c)}>
-                    {t('mmo.journey.open')}
+                <div class="hero-actions">
+                  <button
+                    type="button"
+                    class="btn primary mmo-hero-enter"
+                    disabled={props.busy}
+                    onClick={() => props.onSelectHero(c)}
+                  >
+                    {t('mmo.heroes.enter')}
                   </button>
-                )}
-                <button
-                  type="button"
-                  class="btn danger mmo-hero-del"
-                  disabled={props.busy}
-                  onClick={() => props.onDeleteHero(c)}
-                >
-                  {t('mmo.heroes.delete')}
-                </button>
+                  {c.realm > 0 && (
+                    <button
+                      type="button"
+                      class="btn small"
+                      disabled={props.busy}
+                      onClick={() => props.onOpenJourney(c)}
+                    >
+                      {t('mmo.journey.open')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    class="btn danger mmo-hero-del"
+                    disabled={props.busy}
+                    onClick={() => props.onDeleteHero(c)}
+                  >
+                    {t('mmo.heroes.delete')}
+                  </button>
+                </div>
               </li>
             );
           })}

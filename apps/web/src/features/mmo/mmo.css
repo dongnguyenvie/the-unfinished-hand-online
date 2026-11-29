@@ -113,9 +113,50 @@
   border-radius: 50%;
 }
 
-.mmo-hero-del {
+.mmo-hero-del,
+.mmo-hero-enter {
   padding: 6px 12px 8px;
   font-size: 15px;
+}
+
+.mmo-hero-enter {
+  font-size: 17px;
+  padding-inline: 16px;
+}
+
+/* The title cards' header links ("Switch realm", "Sign out") sit apart, not run together. */
+#title .head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* A hero row: the name and class on the left, Enter game (primary) and Delete (red) on the right. */
+#title .hero-list .hero {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 600px) {
+  #title .hero-list .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .hero-actions {
+    justify-content: stretch;
+  }
+  .hero-actions .btn {
+    flex: 1 1 0;
+  }
 }
 
 .mmo-death {
