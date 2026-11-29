@@ -178,8 +178,35 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `reconnect` | the network drops and comes back (mmo.md §9.5): a 3 s dip, a wifi switch, a 15 s silence past the server timeout, 45 s offline past the ticket, a frozen tab; after each the hero sees the other hero and the monsters again within 10 s, by `probe()` counts |
 | `site-shots` | the site's pictures (`apps/web/public/site`, [README](../README.md#the-site)): twelve scenes with the HUD hidden at a pinned hour, the HUD and nine panels the guide shows, and one geared hero per class close up, as WebP (1200 px and a 720 px `-sm` copy) with their sizes in `shots.json`. `SITE_SHOTS=scenes,hud,classes` takes only those groups. Commit the pictures |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
+| `intro-video` | the site's intro video (`apps/web/public/site/intro-vi.*`): a Vietnamese visitor at 1280x720 signs in and makes an Emberwright, then title and end cards, a quest at Bram, a walk, the map, a fight with four skills, the camera turned, zoomed and tilted with the real mouse (with drawn hints), a party and say bubbles with a second account, the market and the world boss. Each part is a clip (CDP screencast, the game's own sound tapped from WebAudio); the cut is described in [Re-recording the intro video](#re-recording-the-intro-video). Commit the media |
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.
+
+### Re-recording the intro video
+
+```sh
+pnpm e2e intro-video --reuse-build        # records every clip, then cuts (about 10 minutes)
+node scripts/e2e/lib/intro-cut.mjs        # cuts again from the last recorded clips, no stack needed
+INTRO_VOICE=0 node scripts/e2e/lib/intro-cut.mjs   # captions only, no voice
+```
+
+The script (what each segment shows, its length, the Vietnamese and English captions, the voice lines and the text
+drawn over the picture) is `scripts/e2e/lib/intro-script.mjs`; the flow is `scripts/e2e/flows/intro-video.mjs` and the
+recorder `scripts/e2e/lib/recorder.mjs`. Clips land in `node_modules/.cache/intro-video/` (`clips.json` lists their
+frames, sound and marks). `scripts/e2e/lib/intro-cut.mjs` needs `ffmpeg` (with libx264, libvpx-vp9, libopus) and
+`cwebp`: it turns each clip into 30 fps, trims each segment from its mark (speeding up the stretch to a later mark when
+one is given), joins them with short cross-fades, reads the voice with the offline macOS voice `say -v Linh` (none
+when that voice is missing), ducks the game's sound under it and encodes, sized to stay under 8 MB:
+
+| File in `apps/web/public/site` | What |
+| ------------------------------ | ---- |
+| `intro-vi.mp4`                 | H.264 + AAC, two-pass, the size budget sets the bitrate |
+| `intro-vi.webm`                | VP9 + Opus, two-pass |
+| `intro-poster.webp`            | the poster (the title card) |
+| `intro.vi.vtt`, `intro.en.vtt` | captions, one cue per segment |
+
+The run's report, the poster and three stills go to `docs/playtest/runs/intro-video/`. The site embeds the video with
+`apps/web/src/site/render/video.ts` (home and How to play; its text is `video` in `site/text/<lang>.ts`).
 
 ## The zone load test: `pnpm load:zone`
 

@@ -1,5 +1,20 @@
 # Decisions
 
+## The intro video: recorded by an e2e flow, Vietnamese voice, captions in the page's language
+
+The home and How to play pages show an 80 to 90 second tour of the game. It is recorded from the real UI by
+`pnpm e2e intro-video` on the throwaway stack and cut by ffmpeg (docs/debug-kit.md "Re-recording the intro video"), so
+a re-record after a UI change is one command and needs no video editor.
+
+- **Spoken in Vietnamese, the game's default language.** What the flow draws over the picture is Vietnamese. The voice
+  is the offline macOS voice Linh (`say -v Linh`), never a cloud service; without it the cut keeps captions only.
+- **Two caption tracks, the page's language on by default.** `/vi/` shows Vietnamese captions, `/` English ones, the
+  other track one click away. An English reader with no captions would hear only Vietnamese.
+- **Nothing loads before play.** `preload="none"` and a WebP poster: the page costs the poster (about 100 kB) until
+  the reader presses play. No autoplay, muted or not. WebM (VP9 + Opus) first, MP4 (H.264 + AAC) for Safari; each is
+  sized to stay under 8 MB.
+- **The media are committed** in `apps/web/public/site`, like the site's pictures.
+
 ## Zone reconnect: the client finds a dead link, asks for a fresh ticket and rebuilds from a full join
 
 After a network drop the hero stood in an empty world until they left the zone. The server's resume path was right:

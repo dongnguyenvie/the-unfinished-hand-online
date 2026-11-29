@@ -1,8 +1,9 @@
-// The landing page (`/`, `/vi/`): the title over a slow loop of scenes, the big Play button, three steps to start,
-// what the game holds and links to the other pages.
+// The landing page (`/`, `/vi/`): the title over a slow loop of scenes, the big Play button, the intro video, three
+// steps to start, what the game holds and links to the other pages.
 import { pageUrl, playUrl } from '../pages.ts';
 import { esc, prose } from './html.ts';
 import { type Ctx, pic } from './layout.ts';
+import { introVideo } from './video.ts';
 
 /** The scenes behind the title, in the order they fade in (client/site.ts). */
 export const HERO_SCENES = ['scene-hearthmere', 'scene-overdraw', 'scene-redfield', 'scene-atelier'];
@@ -42,6 +43,7 @@ export function home(c: Ctx): string {
   </div>
 </section>
 <div class="wrap">
+  ${introVideo(c, 'video', 'narrow')}
   <section aria-labelledby="steps-title">
     <h2 id="steps-title">${esc(h.stepsTitle)}</h2>
     <ol class="steps">${steps.join('')}</ol>

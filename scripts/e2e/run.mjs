@@ -68,7 +68,7 @@ async function runFlow(name, stack, browser, debug) {
     /** The letters this run adds to names and e-mails, so runs never collide. */
     suffix,
     /** A signed-out page on the title (no seeded session), for flows that drive the sign-in card itself. */
-    async newVisitor({ name: nick, locale = 'en', screen } = {}) {
+    async newVisitor({ name: nick, locale = 'en', screen, init } = {}) {
       const p = new Player({
         browser,
         stack,
@@ -78,6 +78,7 @@ async function runFlow(name, stack, browser, debug) {
         name: nick,
         locale,
         screen,
+        init,
       });
       await p.open();
       await p.page.goto(stack.pageUrl(), { waitUntil: 'domcontentloaded' });
@@ -92,12 +93,13 @@ async function runFlow(name, stack, browser, debug) {
       locale = 'en',
       look,
       screen,
+      init,
       cutscene = 'skip',
     } = {}) {
       const email = `e2e-${suffix}-${nick.toLowerCase()}@example.test`;
       const account = await new Account(stack.apiBase, email, locale).signIn(debug);
       const character = await account.createCharacter({ name: `${nick}${suffix}`.slice(0, 16), cls, ...look });
-      const p = new Player({ browser, stack, account, character, report, name: nick, locale, screen });
+      const p = new Player({ browser, stack, account, character, report, name: nick, locale, screen, init });
       await p.open();
       await p.enterGame();
       players.push(p);

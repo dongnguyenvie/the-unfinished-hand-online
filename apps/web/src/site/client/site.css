@@ -558,6 +558,27 @@ figure {
   }
 }
 
+/* The intro video (home and guide): as wide as its column, 16:9 before the poster loads. */
+.intro-video.narrow {
+  margin-left: auto;
+  margin-right: auto;
+}
+.video-frame video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1.6px solid var(--pen);
+  border-radius: var(--wobble);
+  box-shadow: 2px 3px 0 rgba(98, 60, 30, 0.16);
+  background: var(--paper);
+}
+.video-frame figcaption {
+  margin: 10px 0 0;
+  font-size: 16px;
+  color: var(--ink);
+}
+
 /* Guide. */
 .guide-section {
   scroll-margin-top: 80px;

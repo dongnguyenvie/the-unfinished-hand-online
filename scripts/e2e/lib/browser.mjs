@@ -22,7 +22,8 @@ export async function launchBrowser({ headed = false } = {}) {
 export class Player {
   /**
    * @param {{browser: any, stack: any, account: any, character: any, report: any, name: string, locale?: string,
-   *   screen?: {width: number, height: number, dpr?: number}}} o
+   *   screen?: {width: number, height: number, dpr?: number}, init?: Function[]}} o
+   *   `init`: more scripts to run in the page before its own (flows/intro-video.mjs taps the sound).
    */
   constructor(o) {
     Object.assign(this, o);
@@ -50,6 +51,7 @@ export class Player {
         ...(this.locale ? { 'game.lang': this.locale } : {}),
       },
     );
+    for (const script of this.init ?? []) await this.context.addInitScript(script);
     this.page = await this.context.newPage();
     this.page.on('pageerror', (e) => this.consoleErrors.push(`pageerror: ${e.message}`));
     this.page.on('console', (m) => {

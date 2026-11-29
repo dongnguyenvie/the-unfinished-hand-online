@@ -448,6 +448,14 @@ export const en = {
     ],
     contact: 'Questions about your data: write to {email}.',
   },
+  video: {
+    title: 'The game in a minute and a half',
+    label: 'Intro video of The Unfinished Hand',
+    caption:
+      'A short tour, spoken in Vietnamese, with Vietnamese and English captions (the *CC* button): signing in, the six classes, fighting, the map, quests, a party, the market, a world boss and, at the end, how to turn, zoom and tilt the camera.',
+    tracks: { vi: 'Tiếng Việt', en: 'English' },
+    download: 'Your browser cannot play this video here: download it (MP4).',
+  },
   alt: {
     hero: 'A hero in the pencil-drawn world of The Unfinished Hand',
     class: 'The {name}, drawn in the game',
