@@ -269,7 +269,7 @@ impl SeasonStore for PgStore {
         let mut g = conn.acquire().await?;
         let rows: Vec<(i64,)> = sqlx::query_as(
             "SELECT uid FROM items WHERE owner_kind = 1 AND owner_id = $1 AND realm = $2 \
-             ORDER BY slot, uid",
+             ORDER BY slot, uid FOR UPDATE",
         )
         .bind(user)
         .bind(realm_db(realm))

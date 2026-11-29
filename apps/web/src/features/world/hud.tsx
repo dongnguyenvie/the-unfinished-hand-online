@@ -201,15 +201,22 @@ const MENU: readonly [string, string, string][] = (
 ).map(([id, key]) => [id, t(`hud.menu.${id}` satisfies MessageKey), key]);
 
 function Menu({ act }: { act: HudActions }) {
+  const on = hud.menuOn.value;
+  const alerts = hud.menuAlert.value.split(' ');
   return (
     <nav id="menu" aria-label={TEXT.menus}>
       {MENU.map(([id, name, key]) => (
         <button
           type="button"
           key={id}
+          class={`${alerts.includes(id) ? 'alert' : ''} ${on === id ? 'on' : ''}`}
           title={`${name} (${key})`}
           aria-label={name}
-          onClick={() => act.menu(id)}
+          data-menu={id}
+          onClick={(e) => {
+            act.menu(id);
+            if (e.detail) e.currentTarget.blur();
+          }}
           dangerouslySetInnerHTML={{ __html: MENU_ICONS[id] ?? '' }}
         />
       ))}
@@ -222,6 +229,8 @@ export interface HudExtras {
   left?: ComponentChildren;
   center?: ComponentChildren;
   right?: ComponentChildren;
+  /** Above the hotbar (the reference's tutorial plate and prompt). */
+  dock?: ComponentChildren;
 }
 
 export function App({ act, showTitle = true, extras }: { act: HudActions; showTitle?: boolean; extras?: HudExtras }) {
@@ -244,6 +253,7 @@ export function App({ act, showTitle = true, extras }: { act: HudActions; showTi
           {extras?.right}
         </div>
         <div class="hud-dock">
+          {extras?.dock}
           <div class="hud-row">
             <Hotbar act={act} />
             <Menu act={act} />

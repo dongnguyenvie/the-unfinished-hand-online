@@ -9,27 +9,28 @@
 //! - `season.merge` killed at every await of every step, then run again, ends where an
 //!   undisturbed run does, and each step is all or nothing (T1).
 //! - Several runs at once do what one does (T1).
+//! - A journey claim and the merge of its character take turns, in either order, and no mail
+//!   stays in the season; two merges of an account with nothing but a seasonal stash mail it
+//!   once. Both are forced with a row lock the test holds until each side waits for it.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::future::{Future, poll_fn};
 use std::pin::pin;
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
-use rb_game_ticket::mmo::UID_BLOCK_KEY;
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
 use rb_infra_events::MemoryOutbox;
 use rb_kernel_core::{AppError, FixedClock};
-use rb_kernel_db::{Conn, Db, Tx};
+use rb_kernel_db::{Conn, Db, DbOptions, Tx};
 use rb_kernel_http::Guards;
 use rb_mod_characters::app::{
     CreateCharacter, LadderStore, LadderWrite, MergeRun, SocialMembership, UseCases,
 };
-use rb_mod_characters::infra::{CachePresence, CacheUids, PgStore};
+use rb_mod_characters::infra::{CachePresence, PgStore, PgUids};
 use rb_mod_social_port::CharacterSocial;
 use serde_json::json;
 use uuid::Uuid;
@@ -64,42 +65,99 @@ struct Rig {
     winners: Arc<Mutex<Vec<Uuid>>>,
 }
 
+/// The use cases on `db`.
+fn use_cases(db: &Db, now: DateTime<Utc>, winners: &Arc<Mutex<Vec<Uuid>>>) -> UseCases {
+    let cache: Arc<dyn Cache> = Arc::new(MemoryCache::new(10_000));
+    UseCases::new(
+        Arc::new(PgStore),
+        Arc::new(PgUids::new(db.clone(), cache.clone())),
+        Arc::new(CachePresence(cache)),
+        Arc::new(MemoryOutbox::new(None)),
+        db.clone(),
+        Arc::new(FixedClock::new(now)),
+        Arc::new(Guards::new()),
+    )
+    .with_social(Arc::new(Cup {
+        winners: winners.clone(),
+    }))
+}
+
+/// A process of its own: use cases on a pool whose connections Postgres shows under `name`,
+/// so a test can see that this side waits for a lock.
+struct Side {
+    cases: UseCases,
+    name: String,
+}
+
 impl Rig {
+    fn side(&self, role: &str) -> Side {
+        let name = format!("{role}-{}", Uuid::new_v4().simple());
+        let url = std::env::var("TEST_DATABASE_URL").unwrap();
+        let joint = if url.contains('?') { '&' } else { '?' };
+        let mut options = DbOptions::new(format!("{url}{joint}application_name={name}"));
+        options.min_connections = 0;
+        options.max_connections = 4;
+        let db = Db::connect_lazy(&options).unwrap();
+        Side {
+            cases: use_cases(&db, self.now, &self.winners),
+            name,
+        }
+    }
+
+    /// Returns once a statement of `side` waits for a lock.
+    async fn blocked(&self, side: &Side) {
+        // Well inside the pool's statement timeout, which would end the wait with an error.
+        for _ in 0..800 {
+            let n = self
+                .i64(
+                    "SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 \
+                     AND wait_event_type = 'Lock'",
+                    &[&side.name],
+                )
+                .await;
+            if n > 0 {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        panic!("{} never waited for a lock", side.name);
+    }
+
+    /// A transaction that holds the rows `sql` locks (`$1` is `id`) until it is dropped.
+    async fn hold(&self, sql: &str, id: Uuid) -> Tx<'static> {
+        let mut tx = self.db.begin().await.unwrap();
+        let held = sqlx::query(sql)
+            .bind(id)
+            .fetch_all(tx.executor())
+            .await
+            .unwrap();
+        assert!(!held.is_empty(), "nothing to hold");
+        tx
+    }
+
     /// A season (realm) `season_embers` that ended `ended_ago` before the rig's clock.
     async fn new(ended_ago: ChronoDuration) -> Option<Self> {
         let db = rb_kernel_testkit::migrated_db().await?;
-        let cache: Arc<dyn Cache> = Arc::new(MemoryCache::new(10_000));
-        let start = u64::from(Uuid::new_v4().as_u128() as u32 >> 9) + 1;
-        cache
-            .set(UID_BLOCK_KEY, start.to_string().as_bytes(), Duration::ZERO)
-            .await
-            .unwrap();
         let now = Utc::now();
         let winners = Arc::new(Mutex::new(Vec::new()));
-        let cases = UseCases::new(
-            Arc::new(PgStore),
-            Arc::new(CacheUids::new(cache.clone())),
-            Arc::new(CachePresence(cache)),
-            Arc::new(MemoryOutbox::new(None)),
-            db.clone(),
-            Arc::new(FixedClock::new(now)),
-            Arc::new(Guards::new()),
-        )
-        .with_social(Arc::new(Cup {
-            winners: winners.clone(),
-        }));
-        let season = (Uuid::new_v4().as_u128() % 15_000) as u16 + 1000;
-        rb_kernel_testkit::exec(
-            &db,
-            "INSERT INTO seasons (id, name, theme, starts_at, ends_at) \
-             VALUES ($1::smallint, 'season_embers', 'season_embers', $2, $3)",
-            &[
-                (&season.to_string()).into(),
-                (now - ChronoDuration::days(30)).into(),
-                (now - ended_ago).into(),
-            ],
-        )
-        .await;
+        let cases = use_cases(&db, now, &winners);
+        // A realm no earlier run on this database took.
+        let season = loop {
+            let season = (Uuid::new_v4().as_u128() % 15_000) as u16 + 1000;
+            let inserted = sqlx::query(
+                "INSERT INTO seasons (id, name, theme, starts_at, ends_at) \
+                 VALUES ($1, 'season_embers', 'season_embers', $2, $3) ON CONFLICT (id) DO NOTHING",
+            )
+            .bind(season.cast_signed())
+            .bind(now - ChronoDuration::days(30))
+            .bind(now - ended_ago)
+            .execute(db.pool())
+            .await
+            .unwrap();
+            if inserted.rows_affected() == 1 {
+                break season;
+            }
+        };
         Some(Self {
             cases,
             db,
@@ -706,4 +764,157 @@ async fn season_merge_runs_at_once_do_what_one_run_does() {
         );
         assert_eq!(e.outcome().await, expected, "round {round}");
     }
+}
+
+/// A claim passes its checks while the season runs, and the merge of its character is under
+/// way before the reward is written. Both queue on the character's row, held by the test;
+/// Postgres serves them in the order they arrived. Returns the claim's result.
+async fn claim_against_merge(
+    rig: &Rig,
+    user: Uuid,
+    hero: Uuid,
+    claim_first: bool,
+) -> Option<String> {
+    let (claiming, merging) = (rig.side("claim"), rig.side("merge"));
+    let held = rig
+        .hold("SELECT 1 FROM characters WHERE id = $1 FOR UPDATE", hero)
+        .await;
+    let (u, h) = (user.to_string(), hero.to_string());
+    let claim = claiming.cases.claim_season_goal(&u, &h, "reach_20");
+    let merge = merging.cases.merge_season(rig.season);
+    let claim = async {
+        if !claim_first {
+            // The claim reads the season as running: it was, when the request came in.
+            rig.blocked(&merging).await;
+            rig.open(true).await;
+        } else {
+            rig.open(true).await;
+        }
+        claim.await
+    };
+    let merge = async {
+        if claim_first {
+            rig.blocked(&claiming).await;
+            rig.open(false).await;
+        }
+        merge.await
+    };
+    let release = async {
+        rig.blocked(&claiming).await;
+        rig.blocked(&merging).await;
+        held.rollback().await.unwrap();
+    };
+    let (claim, merge, ()) = tokio::join!(claim, merge, release);
+    assert_eq!(merge.unwrap().merged, 1);
+    claim.err().map(|e| e.code().to_owned())
+}
+
+/// A journey claim racing the season's merge leaves nothing in the season: when the claim has
+/// the character first, the merge moves its mail along; when the merge has it first, the claim
+/// is refused.
+#[tokio::test]
+async fn a_claim_racing_the_merge_leaves_no_mail_in_the_season() {
+    for claim_first in [true, false] {
+        let Some(rig) = Rig::new(ChronoDuration::hours(1)).await else {
+            return;
+        };
+        let user = Uuid::now_v7();
+        let hero = rig.warden(user, false).await;
+        let (h, s) = (hero.to_string(), rig.season.to_string());
+        rig.exec(
+            "UPDATE characters SET level = 20 WHERE id = $1::uuid",
+            &[&h],
+        )
+        .await;
+
+        let refused = claim_against_merge(&rig, user, hero, claim_first).await;
+
+        let left = rig
+            .i64(
+                "SELECT count(*) FROM mail WHERE realm = $1::smallint",
+                &[&s],
+            )
+            .await;
+        assert_eq!(
+            left, 0,
+            "claim first: {claim_first}; mail left in the season"
+        );
+        let mails = rig.mails(hero, "journey:reach_20", 0).await;
+        let rewards = rig
+            .i64(
+                "SELECT count(*) FROM season_rewards WHERE season = $1::smallint \
+                 AND reward = 'journey:reach_20'",
+                &[&s],
+            )
+            .await;
+        if claim_first {
+            assert_eq!(refused, None);
+            assert_eq!((mails, rewards), (1, 1));
+        } else {
+            assert_eq!(refused.as_deref(), Some("SEASON_ENDED"));
+            assert_eq!((mails, rewards), (0, 0), "refused: nothing was granted");
+        }
+    }
+}
+
+/// An account with seasonal stash items and no character in the season's realm has no
+/// character row for a merge to lock. Two runs at once must still mail the stash once. No
+/// path of the game leaves an account like that; the test writes the rows itself.
+#[tokio::test]
+async fn two_merges_of_a_stash_without_a_seasonal_character_mail_it_once() {
+    let Some(rig) = Rig::new(ChronoDuration::hours(1)).await else {
+        return;
+    };
+    let user = Uuid::now_v7();
+    let eternal = rig.warden(user, true).await;
+    let (season, s) = (rig.season, rig.season.to_string());
+    let base = uid_base();
+    for k in 0..9_u16 {
+        rig.item(base + u64::from(k), season, 1, user, k, eternal)
+            .await;
+    }
+    rig.exec(
+        "UPDATE seasons SET frozen_at = now() WHERE id = $1::smallint",
+        &[&s],
+    )
+    .await;
+
+    let (x, y) = (rig.side("merge-x"), rig.side("merge-y"));
+    let held = rig
+        .hold(
+            "SELECT 1 FROM items WHERE owner_kind = 1 AND owner_id = $1 FOR UPDATE",
+            user,
+        )
+        .await;
+    let release = async {
+        rig.blocked(&x).await;
+        rig.blocked(&y).await;
+        held.rollback().await.unwrap();
+    };
+    let (rx, ry, ()) = tokio::join!(
+        x.cases.merge_season(season),
+        y.cases.merge_season(season),
+        release
+    );
+    rx.unwrap();
+    ry.unwrap();
+
+    let reference = format!("season:{season}:stash");
+    assert_eq!(rig.mails(eternal, &reference, 0).await, 2, "8 + 1 items");
+    let empty = rig
+        .i64(
+            "SELECT count(*) FROM mail m WHERE m.ref = $1 AND NOT EXISTS \
+             (SELECT 1 FROM items i WHERE i.owner_kind = 3 AND i.owner_id = m.id)",
+            &[&reference],
+        )
+        .await;
+    assert_eq!(empty, 0, "empty stash mails");
+    let mailed = rig
+        .i64(
+            "SELECT count(*) FROM items i JOIN mail m ON m.id = i.owner_id \
+             WHERE i.owner_kind = 3 AND i.realm = 0 AND m.ref = $1",
+            &[&reference],
+        )
+        .await;
+    assert_eq!(mailed, 9);
 }

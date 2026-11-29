@@ -755,10 +755,23 @@ zone ticket). `state_hash` exists for tests and replays (not exchanged with clie
 
 ### 8.6 Item uids
 
-`uid = (uid_block << 40) | counter` (u64, stored as `bigint`). `uid_block` (24 bits) is taken once per room from
-`incr mmo:uidblock` (Redis, side runtime) when the room is built; 2⁴⁰ items per room. Vendor and quest items use the
-same counter. The API mints starter items with blocks from the same counter. The counter lives in Redis only, so a
-Postgres kept without its Redis needs the counter set again before the services start ([deploy.md](../deploy.md)).
+`uid = (uid_block << 40) | counter` (u64, stored as `bigint`). `uid_block` (24 bits) is taken once per room, when the
+room is built (side runtime); 2⁴⁰ items per room. Vendor and quest items use the same counter. The API mints starter
+items with blocks of its own, one per process.
+
+**No block is given out twice, whatever happens to Redis.** Every block is reserved in Postgres before anything can use
+it: one row, `item_uid_blocks.high_water`, raised by an `UPDATE` that commits on its own, never inside another
+transaction. The highest saved uid would not do: a running room holds a block that no row shows yet.
+
+- Game nodes have no database. The API reserves their blocks and leaves them in a pool of 64 slots in Redis
+  (`mmo:uidpool:<incarnation>:<slot>`, 24 h), which it tops up before it issues a zone ticket (`/mmo/enter`,
+  `/mmo/transfer`, `/mmo/arena/enter`). A node takes one with `GETDEL` and never makes one up.
+- With the pool empty the room fails to build (`Reject` internal) and the next ticket refills it. That takes more than
+  64 rooms built since the last ticket.
+- A Redis that restarted may offer blocks it had already given out (its snapshot or append-only file can be behind).
+  So the pool's keys carry the server's `run_id`, read before and after a take: nothing from an earlier run is used.
+- `mmo:uidblock` keeps a copy of the mark, which the API takes as a floor. It carries over the counter of earlier
+  versions, and covers a Postgres restored from a backup ([deploy.md](../deploy.md)).
 
 ---
 
@@ -778,6 +791,7 @@ assert), so a bump of either cannot reach the other. The fingerprint adds `CONTE
 | `ZoneEvents` | S→C | hits (target, amount, crit, element), telegraphs (kind, point, radius, dir, windup), casts, deaths, pickups, level ups, quest toasts | events of entities in interest only; ≤ 64 per tick per client |
 | `OwnerState` | S→C | diff of private state: inventory slots, gold, xp, resource, cooldowns, bar, quest log, PK points, buffs | reliable, on change, ≤ 4 per second batched |
 | `Dialogue` | S→C | npc, node id, allowed choices (bit mask) | text comes from the client content bundle |
+| `Journal` | S→C | the quests turned in, and those an NPC or an area would hand out now (a bit per quest) | on change only |
 | `ActionResult` | S→C | action seq, ok or reason code | answers every `Action` |
 | `Chat` | S→C | channel, from character id, from (name, guild tag), text | from the room (say, yell) or the social bus; channel `Offline` answers a whisper to a character not online (tag `0x0B`) |
 | `ZoneTransfer` | S→C | token, target zone name, kind | §7 |
@@ -865,6 +879,17 @@ its low bytes. The record layout is unchanged. `OwnerGear` holds 128 mastery ran
 wire id; 0xFFFF for no pursuit) · `stop f32` (the distance the walk stops at, `engage_range + radius - 0.2`). The
 server sends it on change, set while the avatar walks to its clicked target (`movement::pursuit`). It is the last
 bit of the section mask. `ZONE_PROTO_VERSION` 3, `ZONE_WIRE_FINGERPRINT` …000c.
+
+**As built (quest UI).** `Journal` (`0x48`, S→C): `tag · done_len u8 · done_len × u64 · open_len u8 · open_len × u64`,
+trailing empty words left off. `done` is the quests turned in (a repeatable until it resets), `open` those an NPC or an
+area giver would hand out now; the room reads it when the quest log's version moved and once a second, and sends it
+only when it differs. The progress block of `OwnerGear` also carries the bonus skill points, the skill tree ranks
+(128, node order of `rb_sim_content::tree`) and 25 sheet numbers (`f32`: weapon, multipliers, defences, find bonuses,
+life, resource, xp to the next level and the attributes with gear). The wasm client hands the quest slots to the host
+in the owner words, the journal and the open `Dialogue` in `zone_journal_ptr` and `zone_dialogue_ptr`, and sends
+`zone_choose`, `zone_close_dialogue`, `zone_use_object` and `zone_quest`. `ZONE_WIRE_FINGERPRINT` …000d.
+An NPC's wire id is its slot, and its generation moves on when another NPC takes the slot (a quest spawn reusing a
+freed one), so the client is sent a full record and a new `EntityInfo`.
 
 ### 9.2 `ZEntity` record
 
@@ -1520,7 +1545,8 @@ Boss mechanics are data (phase list of behaviour ids with parameters) over the c
 - **Season end** (worker job `season.merge`, idempotent): seasonal characters get `realm = 0`; their stash items move to
   realm-0 mail in batches (the eternal stash may be full); open seasonal listings are cancelled and returned by mail;
   ladders are frozen and rewards (titles, cosmetics) are granted by mail. Characters online at the merge are kicked
-  first (`mmo:kick:*`) so no zone holds a seasonal lease during the move.
+  first (`mmo:kick:*`) so no zone holds a seasonal lease during the move. A journey claim locks its character and
+  checks the realm again, so it either lands before the merge, which moves its mail, or is refused (`SEASON_ENDED`).
 - Item uids are global, so merged items keep their identity.
 
 ### 14.6 Ladders
@@ -1941,6 +1967,16 @@ audited (`social.sanction_created`, `social.sanction_lifted`). There is no admin
 ---
 
 ## 17. Client (for orientation; the UI tasks own the details)
+
+**As built (quest UI).** In `features/mmo/`: `quests.ts` holds the quest state (slots, journal, dialogue, marks,
+tutorial prompt) as signals, `quest-ui.tsx` the dialogue window, HUD tracker, journal, tutorial plate and "press E"
+prompt, `quest-marks.ts` the plates over the town folk and the guide arrow, `portrait.ts` the pencil portraits,
+`skills-ui.tsx` the skill tree and mastery boards (K) and `character-ui.tsx` the character sheet (C). Rows the
+panels need beyond the ids (quest stages, dialogue nodes, areas, tree nodes) are `content-story.ts`, written by
+`rb_bin_content_gen`; every line shown comes from the content bundle or the web locale files. The HUD's menu bar is
+the one way into Character, Bag, Skill tree, Journal and Menu. `E` talks to the NPC in reach or uses the thing a
+quest asks for; keys 1–9 pick a dialogue choice while one is open. Tutorial prompts follow the `hint_*` cues of the
+active stage, so a reload keeps them until they are put away.
 
 - `apps/web/src/features/mmo/`: character select and create (class, name, look), entering (`/v1/mmo/enter`), zone
   view, transfer page-turn, death and respawn, chat, party frames, quest log and tracker, dialogue panel, map with

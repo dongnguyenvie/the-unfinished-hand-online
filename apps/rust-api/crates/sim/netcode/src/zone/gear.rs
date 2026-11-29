@@ -16,6 +16,8 @@ use rb_sim_world::rpg::inventory::{
 use rb_sim_world::rpg::items::{
     ItemInstance, MAX_DURABILITY, MAX_SOCKETS, affix_value, aspect_value,
 };
+use rb_sim_world::rpg::stats::{Derived, xp_to_next};
+use rb_sim_world::rpg::tree::MAX_TREE_NODES;
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
@@ -37,8 +39,13 @@ pub const GEAR_COUNTS_PER_MSG: usize = 24;
 /// Material counts, then gem counts.
 pub const COUNT_SLOTS: usize = MATERIAL_CAP + GEM_CAP;
 const COUNT_BYTES: usize = 6;
-/// Attributes, stat points left, mastery level (u16 each), then one rank per mastery node.
-const PROGRESS_BYTES: usize = 4 * 2 + 2 + 2 + MAX_MASTERY_NODES;
+/// Numbers of the character sheet ([`GearProgress::sheet`]).
+pub const GEAR_SHEET: usize = 25;
+/// Skill tree nodes a progress block carries.
+pub const GEAR_TREE: usize = MAX_TREE_NODES;
+/// Attributes, stat points left, mastery level, bonus skill points (u16 each), one rank per
+/// mastery node, one per skill tree node, then the sheet's `f32`s.
+const PROGRESS_BYTES: usize = 4 * 2 + 3 * 2 + MAX_MASTERY_NODES + GEAR_TREE + GEAR_SHEET * 4;
 pub const GEAR_MAX: usize = 6
     + 1
     + GEAR_ITEMS_PER_MSG * (1 + ITEM_BYTES)
@@ -213,11 +220,21 @@ pub fn item_block(
 /// Attributes, mastery and the counts of one avatar, as the client shows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GearProgress {
-    /// Might, grace, vigor, mind.
+    /// Might, grace, vigor, mind: the points spent.
     pub attrs: [u16; 4],
     pub stat_points: u16,
     pub mastery_level: u16,
+    /// Skill points beyond what the level earns.
+    pub bonus_points: u16,
     pub ranks: [u8; MAX_MASTERY_NODES],
+    /// Rank per skill tree node (`rb_sim_content::tree` order).
+    pub tree: [u8; GEAR_TREE],
+    /// The derived numbers the character sheet shows, as `f32` bits: weapon min and max, main
+    /// attribute multiplier, crit chance, crit multiplier, attack speed, cooldown reduction,
+    /// armor, dodge, block, damage taken, average resistance, thorns, life a second, move speed,
+    /// gold find, magic find, xp multiplier, max life, max resource, xp to the next level, then
+    /// might, grace, vigor, mind with level and gear.
+    pub sheet: [u32; GEAR_SHEET],
 }
 
 impl Default for GearProgress {
@@ -226,19 +243,58 @@ impl Default for GearProgress {
             attrs: [0; 4],
             stat_points: 0,
             mastery_level: 0,
+            bonus_points: 0,
             ranks: [0; MAX_MASTERY_NODES],
+            tree: [0; GEAR_TREE],
+            sheet: [0; GEAR_SHEET],
         }
     }
 }
 
+fn sheet_numbers(level: u8, d: &Derived) -> [u32; GEAR_SHEET] {
+    let r = &d.resist;
+    let resist = (r.fire + r.frost + r.storm + r.poison + r.shadow) / 5.0;
+    [
+        d.weapon.min,
+        d.weapon.max,
+        d.main_mult,
+        d.crit_chance,
+        d.crit_mult,
+        d.attack_speed,
+        d.cdr,
+        d.armor,
+        d.dodge,
+        d.block,
+        d.taken,
+        resist,
+        d.thorns,
+        d.life_regen,
+        d.move_speed,
+        d.gold_find,
+        d.magic_find,
+        d.xp_mul,
+        d.max_life as f32,
+        d.max_resource as f32,
+        xp_to_next(level) as f32,
+        d.attrs.might as f32,
+        d.attrs.grace as f32,
+        d.attrs.vigor as f32,
+        d.attrs.mind as f32,
+    ]
+    .map(f32::to_bits)
+}
+
 impl GearProgress {
-    pub fn of(sheet: &CharacterSheet) -> Self {
+    pub fn of(sheet: &CharacterSheet, derived: &Derived) -> Self {
         let a = sheet.attributes;
         Self {
             attrs: [a.might, a.grace, a.vigor, a.mind],
             stat_points: sheet.stat_points,
             mastery_level: sheet.mastery_level,
+            bonus_points: sheet.bonus_points,
             ranks: sheet.mastery.ranks,
+            tree: sheet.tree.ranks,
+            sheet: sheet_numbers(sheet.level, derived),
         }
     }
 }
@@ -349,9 +405,16 @@ impl<'a> GearWriter<'a> {
         }
         self.out[self.at..self.at + 2].copy_from_slice(&p.stat_points.to_le_bytes());
         self.out[self.at + 2..self.at + 4].copy_from_slice(&p.mastery_level.to_le_bytes());
-        self.at += 4;
+        self.out[self.at + 4..self.at + 6].copy_from_slice(&p.bonus_points.to_le_bytes());
+        self.at += 6;
         self.out[self.at..self.at + MAX_MASTERY_NODES].copy_from_slice(&p.ranks);
         self.at += MAX_MASTERY_NODES;
+        self.out[self.at..self.at + GEAR_TREE].copy_from_slice(&p.tree);
+        self.at += GEAR_TREE;
+        for v in p.sheet {
+            self.out[self.at..self.at + 4].copy_from_slice(&v.to_le_bytes());
+            self.at += 4;
+        }
         Ok(())
     }
 
@@ -482,9 +545,21 @@ impl GearView {
             }
             self.progress.stat_points = w(&mut p);
             self.progress.mastery_level = w(&mut p);
+            self.progress.bonus_points = w(&mut p);
             self.progress
                 .ranks
                 .copy_from_slice(&msg[p..p + MAX_MASTERY_NODES]);
+            p += MAX_MASTERY_NODES;
+            self.progress.tree.copy_from_slice(&msg[p..p + GEAR_TREE]);
+            p += GEAR_TREE;
+            for (v, b) in self
+                .progress
+                .sheet
+                .iter_mut()
+                .zip(msg[p..].as_chunks::<4>().0)
+            {
+                *v = u32::from_le_bytes(*b);
+            }
         }
         self.seq = self.seq.wrapping_add(1);
         Ok(sections)

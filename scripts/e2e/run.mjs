@@ -77,6 +77,15 @@ async function runFlow(name, stack, browser, debug) {
       if (preset !== 'fresh') await ctx.applyPreset(p, preset);
       return p;
     },
+    /** Another hero of `p`'s account, in a page of its own (one sign-in code per account). */
+    async newHero(p, { name: nick, cls }) {
+      const character = await p.account.createCharacter({ name: `${nick}${suffix}`.slice(0, 16), cls });
+      const hero = new Player({ browser, stack, account: p.account, character, report, name: nick, locale: p.locale });
+      await hero.open();
+      await hero.enterGame();
+      players.push(hero);
+      return hero;
+    },
     async applyPreset(p, preset) {
       await debug.preset(p.id, preset);
       const level = { 'ch1-done': 10, 'lvl30-geared': 30, 'lvl60-tier3': 60 }[preset];

@@ -308,6 +308,8 @@ pub struct Quests {
     /// Quests with an `auto` giver, and `(area, quest)` of those with an `area` giver.
     pub(crate) autos: Vec<u16>,
     pub(crate) area_givers: Vec<(u16, u16)>,
+    /// Quests an NPC or an area hands out (the journal's open set).
+    pub(crate) givers: Vec<u16>,
     /// Item bases of each slot, for `roll` rewards with a slot.
     pub(crate) bases_by_slot: Vec<Vec<ItemBaseId>>,
     /// Per avatar this tick: [`FELL`] and [`EVADED`] (cargo).
@@ -344,10 +346,15 @@ impl Quests {
             .collect();
         let mut autos = Vec::new();
         let mut area_givers = Vec::new();
+        let mut givers = Vec::new();
         for (i, q) in db.quests.rows().iter().enumerate() {
             match q.giver {
                 rb_sim_content::quests::Giver::Auto(_) => autos.push(i as u16),
-                rb_sim_content::quests::Giver::Area(ar) => area_givers.push((ar.0, i as u16)),
+                rb_sim_content::quests::Giver::Area(ar) => {
+                    area_givers.push((ar.0, i as u16));
+                    givers.push(i as u16);
+                }
+                rb_sim_content::quests::Giver::Npc(_) => givers.push(i as u16),
                 _ => {}
             }
         }
@@ -355,6 +362,7 @@ impl Quests {
         Self {
             autos,
             area_givers,
+            givers,
             logs: vec![QuestLog::new(); na],
             dialog: vec![DialogueView::CLOSED; na],
             offered: vec![[NONE; log::OFFERED_SLOTS]; na],
@@ -847,6 +855,31 @@ pub fn dialogue(w: &ZoneWorld, slot: u16) -> Option<&DialogueView> {
         .copied()
         .unwrap_or(false)
         .then(|| &w.quests.dialog[a])
+}
+
+/// What the journal of avatar `slot` shows beyond its quest slots: `done` has the quests turned
+/// in (a repeatable until its reset), `open` those an NPC or an area would hand out now. False
+/// when the slot is empty. Reads only; both sets are overwritten.
+pub fn journal(w: &ZoneWorld, slot: u16, done: &mut QuestBits, open: &mut QuestBits) -> bool {
+    let Some(l) = log(w, slot) else {
+        return false;
+    };
+    *done = l.done;
+    let now = now_ms(w);
+    for r in l
+        .repeats
+        .iter()
+        .filter(|r| r.quest != NONE && r.available_ms > now)
+    {
+        done.set(usize::from(r.quest));
+    }
+    *open = QuestBits::new();
+    for &q in &w.quests.givers {
+        if engine::refusal(w, usize::from(slot), q).is_none() {
+            open.set(usize::from(q));
+        }
+    }
+    true
 }
 
 /// The bounty board offers for avatar `slot` (§12.6).

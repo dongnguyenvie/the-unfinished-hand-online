@@ -7,8 +7,9 @@
 #   DATABASE_URL=postgresql://... REDIS_URL=redis://127.0.0.1:6379/0 scripts/transfer-e2e.sh
 # With scripts/test-stack.sh: eval "$(bash scripts/test-stack.sh env)" first.
 # Needs content/gen/content.bin (pnpm generate:content). The run applies the migrations and the seed,
-# makes one new account and character, and keeps its Redis keys under its own prefix (so the test
-# first moves the item uid block counter to blocks the database has not used).
+# makes one new account and character, and keeps its Redis keys under its own prefix. So every run
+# on a database used before is a Postgres that outlived its Redis: item uid blocks must come from
+# the mark in Postgres (§8.6).
 # Optional: E2E_PORT (the first of five ports, default 17201), E2E_DIR (logs, default a mktemp
 # dir), CARGO_TARGET_DIR.
 set -euo pipefail
@@ -101,7 +102,6 @@ kill -0 "$B_PID" 2>/dev/null || fail "node b exited"
 
 STACK_API_URL="http://127.0.0.1:$BASE/v1" \
   STACK_DATABASE_URL="$DATABASE_URL" \
-  STACK_REDIS_URL="$REDIS_URL" STACK_REDIS_PREFIX="$REDIS_KEY_PREFIX" \
   STACK_MAIL_LOG="$DIR/worker.log" \
   STACK_NODES="ws://127.0.0.1:$((BASE + 1))/play=$A_PID,ws://127.0.0.1:$((BASE + 3))/play=$B_PID" \
   cargo test -q -p rb_game_app --test stack_transfer -- --nocapture || fail "the transfer test"

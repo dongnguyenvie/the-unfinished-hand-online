@@ -30,7 +30,17 @@ export interface DebugContext {
 type Predicate = ((s: Snapshot) => unknown) | string;
 export type Snapshot = Record<string, unknown>;
 
-const ECONOMY_PANELS: readonly Panel[] = ['bag', 'character', 'shop', 'market', 'tier', 'rift', 'ladder'];
+const ECONOMY_PANELS: readonly Panel[] = [
+  'bag',
+  'character',
+  'skills',
+  'journal',
+  'shop',
+  'market',
+  'tier',
+  'rift',
+  'ladder',
+];
 const SOCIAL_PANELS = ['social', 'house', 'pk'] as const;
 const SHELL_PANELS = ['menu', 'map', 'settings'] as const;
 
@@ -189,6 +199,7 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
         bossWarning: end.bossWarning.value !== null,
       },
       probe: hooks()?.probe() ?? null,
+      quests: hooks()?.quests() ?? null,
     };
   };
 

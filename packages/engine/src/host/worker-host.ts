@@ -40,6 +40,10 @@ function startWorker<H extends WorkerSide>(
         zoneCb?.onOwner?.(m.words);
       } else if (m.t === 'zone-gear') {
         zoneCb?.onGear?.(m.words, m.items);
+      } else if (m.t === 'zone-journal') {
+        zoneCb?.onJournal?.(m.words);
+      } else if (m.t === 'zone-dialogue') {
+        zoneCb?.onDialogue?.(m.npc, m.node, m.choices);
       } else if (m.t === 'zone-events') {
         zoneCb?.onEvents?.(m.words, m.count);
       } else if (m.t === 'zone-info') {

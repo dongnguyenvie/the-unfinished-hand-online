@@ -4,7 +4,16 @@ export { detectTier, type Tier } from './tier/detect';
 export { preloadSim } from './preload';
 export type { SimConfig, ZoneCallbacks } from './shared/sim-runner';
 export type { ZoneAction } from './shared/protocol';
-export { ZONE_EVENT_WORDS, ZONE_OWNER } from '@repo/sim-wasm';
+export {
+  GEAR_RANKS,
+  GEAR_SHEET,
+  GEAR_TREE,
+  JOURNAL_SET_WORDS,
+  QUEST_SLOTS,
+  ZONE_EVENT_WORDS,
+  ZONE_OWNER,
+  ZONE_QUEST_WORDS,
+} from '@repo/sim-wasm';
 export {
   NetState,
   NET_STATS_FIELDS,

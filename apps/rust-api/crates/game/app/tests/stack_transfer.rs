@@ -15,9 +15,6 @@ use base64::Engine as _;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use rb_game_ticket::directory::WORLD_SEED;
-use rb_game_ticket::mmo::UID_BLOCK_KEY;
-use rb_infra_cache::Cache;
-use rb_infra_cache::redis_driver::RedisCache;
 use rb_sim_content::Content;
 use rb_sim_netcode::zone::{ZONE_PROTO_VERSION, ZoneTransfer, ZoneWelcome, zone_fingerprint};
 use rb_sim_netcode::{
@@ -40,9 +37,6 @@ struct Stack {
     /// `http://127.0.0.1:<port>/v1`.
     api: String,
     database: String,
-    redis: String,
-    /// `REDIS_KEY_PREFIX` of the stack.
-    prefix: String,
     /// The worker's log: with no `SMTP_HOST` it writes each mail there.
     mail_log: String,
     /// `(public url, pid)` of each game node.
@@ -65,8 +59,6 @@ impl Stack {
         Some(Self {
             api,
             database: var("STACK_DATABASE_URL").expect("STACK_DATABASE_URL"),
-            redis: var("STACK_REDIS_URL").expect("STACK_REDIS_URL"),
-            prefix: var("STACK_REDIS_PREFIX").expect("STACK_REDIS_PREFIX"),
             mail_log: var("STACK_MAIL_LOG").expect("STACK_MAIL_LOG"),
             nodes,
             content: var("STACK_CONTENT").unwrap_or_else(|| {
@@ -249,43 +241,6 @@ async fn sign_in(api: &mut Api, mail_log: &str, run: u128) {
         .as_str()
         .expect("an access token")
         .clone_into(&mut api.token);
-}
-
-/// The stack's Redis prefix is new but its database may not be, and item uid blocks come from
-/// the counter `mmo:uidblock` alone (§8.6): a fresh counter issues uids the database already
-/// holds (docs/deploy.md, a restore without Redis). So the counter is first moved to a run of
-/// blocks no item or ledger row has used. Not simply past the highest one: `cargo test` on the
-/// same database leaves rows in blocks all over the range.
-async fn seed_uid_blocks(stack: &Stack, db: &PgPool, run: u128) {
-    const ROOM: i64 = 64;
-    let mut start = (run % 16_000_000) as i64 + 1;
-    loop {
-        let used: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM (SELECT uid FROM items UNION ALL \
-             SELECT item_uid FROM character_ledger WHERE item_uid IS NOT NULL) u \
-             WHERE (uid >> 40) & 16777215 BETWEEN $1 AND $2)",
-        )
-        .bind(start)
-        .bind(start + ROOM)
-        .fetch_one(db)
-        .await
-        .unwrap();
-        if !used {
-            break;
-        }
-        start = (start + 7919) % 16_000_000 + 1;
-    }
-    let redis = RedisCache::connect(&stack.redis, &stack.prefix)
-        .await
-        .unwrap();
-    redis
-        .set(
-            UID_BLOCK_KEY,
-            (start - 1).to_string().as_bytes(),
-            Duration::ZERO,
-        )
-        .await
-        .unwrap();
 }
 
 /// A name of letters only, new for each run.
@@ -486,7 +441,6 @@ async fn a_character_travels_between_zones_on_the_local_stack() {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    seed_uid_blocks(&stack, &db, run).await;
     let mut api = Api {
         http: reqwest::Client::new(),
         base: stack.api.clone(),

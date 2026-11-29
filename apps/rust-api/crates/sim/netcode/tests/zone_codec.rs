@@ -930,6 +930,43 @@ fn a_summoned_companion_is_in_the_frame_with_its_info_and_owner_state() {
     assert_eq!(owner.pets.entries[0].hp, 255);
 }
 
+/// A quest NPC can take the slot another one left between two frames. Its generation moves on,
+/// so the client drops the old name and look and is sent the new `EntityInfo`.
+#[test]
+fn an_npc_slot_taken_by_someone_else_gets_a_new_generation() {
+    use rb_sim_content::ids::NpcId;
+    use rb_sim_netcode::zone::NPC_BASE;
+    let world_with = |npc: u16| {
+        let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+        let (x, z) = spawn(&terrain);
+        let mut world = ZoneWorld::new(
+            ZoneConfig {
+                spawning: false,
+                ..ZoneConfig::overworld(3)
+            },
+            db(),
+            terrain,
+        )
+        .unwrap();
+        let slot = world.spawn_npc(NpcId(npc), x, z).unwrap();
+        (world, NPC_BASE + slot)
+    };
+    let (first, id) = world_with(0);
+    let (second, same) = world_with(1);
+    assert_eq!(id, same, "both take the same slot");
+    let mut frame = ZoneFrame::new();
+    frame.fill(&first);
+    let g0 = frame.get(id).unwrap().generation;
+    frame.fill(&first);
+    assert_eq!(
+        frame.get(id).unwrap().generation,
+        g0,
+        "the same NPC keeps it"
+    );
+    frame.fill(&second);
+    assert_ne!(frame.get(id).unwrap().generation, g0);
+}
+
 /// An avatar standing with nothing on cooldown has nothing new to send: a ready skill, evade and
 /// tonic are "ready tick 0", not "ready on this tick" (that moved every tick and resent the bar
 /// and the vitals to every client every tick, T2).

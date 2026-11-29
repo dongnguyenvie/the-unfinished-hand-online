@@ -51,6 +51,9 @@ export const hud = {
   /** Briefly pressed (key or click), for the pressed look. */
   fired: Array.from({ length: SLOT_COUNT }, () => signal(false)),
   toast: signal<Toast | null>(null),
+  /** The menu button whose sheet is open ('' none), and those with something new (space separated). */
+  menuOn: signal(''),
+  menuAlert: signal(''),
 };
 
 let toastId = 0;

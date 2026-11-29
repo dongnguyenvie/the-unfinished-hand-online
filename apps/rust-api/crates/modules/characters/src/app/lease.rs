@@ -20,6 +20,11 @@ pub struct Leased {
 }
 
 impl UseCases {
+    /// Tops up the item uid blocks the game nodes take (§8.6); not part of any transaction.
+    pub async fn supply_rooms(&self) -> Result<(), AppError> {
+        self.uids.supply_rooms().await
+    }
+
     /// The lease in `tx` (the caller commits).
     pub async fn lease(
         &self,

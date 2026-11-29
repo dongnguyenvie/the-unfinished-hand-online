@@ -22,7 +22,6 @@ import {
   FX_COLORS,
   castSkillFx,
   GEAR_PIECES,
-  PENCIL_GAME,
   creatureFromRow,
   hourName,
   makeEntity,
@@ -49,6 +48,8 @@ import type { Economy } from './economy';
 import { applyHeroLook, applyNpcLook } from './mmo-looks';
 import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
+import { QuestMarks } from './quest-marks';
+import { TALK_RANGE, type NpcSeen, type Quests } from './quests';
 import { ZEV, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { skillIcon } from './skill-icons';
@@ -60,6 +61,10 @@ const SLOT_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Dig
 
 /** `Meta.kind` of a tamer companion (`Kind::ZonePet`). */
 const KIND_PET = 12;
+/** One world day in ms (`stakes::DAY_SECONDS`, mmo.md M15). */
+const WORLD_DAY_MS = 7_200_000;
+/** The hour the whole realm shares, which night rules and night-only quests go by (mmo.md M15). */
+const worldHour = (ms: number): number => ((ms % WORLD_DAY_MS) * 24) / WORLD_DAY_MS;
 
 /** `ZEntity.flags` bits (rb_sim_netcode::zone::zflags). */
 const ZFLAG_DEAD = 1 << 0;
@@ -105,6 +110,10 @@ const ELEM_COLORS: readonly Vec3[] = [
 /** Metres from a click-to-move goal at which the hero counts as arrived. */
 const GOAL_REACHED = 0.5;
 const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
+/** Town folk tracked at once for talking, plates and the guide arrow. */
+const NPCS_SEEN = 64;
+type PanelKey = 'bag' | 'character' | 'skills' | 'journal';
+const PANEL_KEYS: Record<string, PanelKey> = { KeyI: 'bag', KeyC: 'character', KeyK: 'skills', KeyJ: 'journal' };
 const f32Scratch = new Float32Array(1);
 const u32Scratch = new Uint32Array(f32Scratch.buffer);
 
@@ -187,6 +196,7 @@ export interface MmoZoneOptions {
   social: Social;
   economy: Economy;
   endgame: Endgame;
+  quests: Quests;
   pets: Pets;
   content: ContentText;
   ticket: ZoneTicket;
@@ -203,6 +213,8 @@ export interface MmoZoneHandle {
   useSlot(i: number): void;
   layout(): void;
   dispose(): void;
+  /** What E does: talks to the NPC in reach or uses what a quest asks for. True when there was one. */
+  interact(): boolean;
   /** Where the hero stands (world x, z). */
   where(): { x: number; z: number };
   /** The debug kit's view into the zone (`docs/debug-kit.md`). Only set in a `VITE_DEBUG_TOOLS=1` build. */
@@ -218,7 +230,7 @@ export interface DebugEntity {
   name: string;
   /** NPC def id, or -1. */
   def: number;
-  /** NPC content key (`bram`), or ''. NPCs carry no wire name. */
+  /** NPC or monster content key (`bram`, `inkblot`), or ''. NPCs carry no wire name. */
   key: string;
   /** NPC role, or -1. */
   role: number;
@@ -226,6 +238,9 @@ export interface DebugEntity {
   archetype: string;
   x: number;
   z: number;
+  /** Where the figure is drawn, in CSS pixels (-1 behind the camera): a headless run clicks it there. */
+  sx: number;
+  sy: number;
 }
 
 /** What a debug-kit build adds to a zone handle. */
@@ -235,6 +250,10 @@ export interface ZoneDebugHooks {
   send(action: ZoneAction): void;
   /** The same as clicking the town folk in `slot`. */
   touch(slot: number): void;
+  /** The same as pressing E. */
+  interact(): boolean;
+  /** What the quest panels hold now: slots, journal, dialogue, marks, prompt. */
+  quests(): object;
   moveTo(x: number, z: number): void;
   where(): { x: number; z: number };
   /** Targets the entity in `slot`; false when it is not in view. */
@@ -251,8 +270,13 @@ export interface ZoneDebugHooks {
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
-  const { canvas, view, plates, content: contentText, ticket, social, economy, endgame } = opts;
+  const { canvas, view, plates, content: contentText, ticket, social, economy, endgame, quests } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
+  const ui = document.getElementById('ui') ?? opts.plateRoot;
+  const questMarks = new QuestMarks(view, opts.plateRoot, ui, quests, contentText);
+  const npcs: NpcSeen[] = Array.from({ length: NPCS_SEEN }, () => ({ slot: 0, def: -1, x: 0, z: 0 }));
+  let npcCount = 0;
+  const ground = (x: number, z: number): number => view.world.surface(x, z);
   // The look of every monster row, built once: a monster draws from the generated `MONSTER_LOOK` (variety.md).
   const monsterLooks: CreatureLook[] = content.MONSTER_LOOK.map((row, i) =>
     creatureFromRow(content.MONSTER_KEYS[i] ?? 'sproutling', row as MonsterLookRow),
@@ -291,11 +315,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     entities: activeEntities,
     player: ownFallback,
     target: null,
-    hour: PENCIL_GAME.START_HOUR,
+    hour: worldHour(Date.now()),
     time: 0,
     hurt: 0,
     fade: 0,
     paused: false,
+    marks: quests.minimap,
   };
 
   let fadeGoal = 1;
@@ -305,6 +330,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let dead = false;
   let currentTick = 0;
   let serverTickHz: number = ZONE_MODE_HZ[ticket.zone.key] ?? 20;
+  let welcomeDayMs = 0;
+  // Added to `performance.now()` it gives ms into the world day.
+  let dayOffset = (Date.now() % WORLD_DAY_MS) - performance.now() + WORLD_DAY_MS;
   let netState: NetInfo['state'] = NetState.Idle;
   let netClose = 0;
   let transferHandled = false;
@@ -456,7 +484,6 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.maxMana.value = maxRes;
     hud.gold.value = gold;
     hud.level.value = level;
-    hud.xp.value = quant((xp % Math.max(1, level * 100)) / Math.max(1, level * 100), 0.01);
     hud.low.value = hp > 0 && hp < maxHp * 0.3;
     (hud.count[4] as (typeof hud.count)[number]).value = potions;
     (hud.count[5] as (typeof hud.count)[number]).value = potions;
@@ -469,6 +496,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     barReady[4] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
     barReady[5] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
     buildHotbar();
+    economy.setOwner(level, xp, barSkills);
+    hud.xp.value = quant(Math.min(1, xp / Math.max(1, economy.xpToNext())), 0.01);
+    quests.onOwner(w);
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
@@ -519,6 +549,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         // Quest events carry their code in `value`; `a` and `b` depend on it, `other` is a quest or event id.
         if (value === QUEST_CODE.bossWarn) endgame.onBossWarning(a, b);
         else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other === 1, a, b);
+        else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);
       } else if (kind === ZEV_OP_RESULT && actor === ownId && flags !== 0) {
@@ -606,6 +637,26 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
   economy.bind({ send: sendAction, npcDef: (slot) => slotDefs[slot] ?? -1, npcName: (slot) => slotNames[slot] ?? '' });
   endgame.bind(sendAction);
+  quests.bind(
+    {
+      send: sendAction,
+      openNpc: (slot) => economy.openNpc(slot),
+      closePanels: () => economy.close(),
+    },
+    opts.heroClass,
+    ticket.zone.key,
+  );
+  economy.classKey = opts.heroClass;
+
+  /** Talks to the town folk in wire slot `slot`; one too far off is walked towards. */
+  const talkTo = (slot: number): void => {
+    const e = slots[slot];
+    if (!e) return;
+    const distance = Math.hypot(e.x - scene.player.x, e.z - scene.player.z);
+    if (distance > TALK_RANGE) walkTo(e.x, e.z);
+    else goalOn = false;
+    quests.talkAt(slot, slotDefs[slot] ?? -1, distance);
+  };
   opts.pets.bind(sendAction);
   social.bind({ send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId }, serverTickHz);
 
@@ -663,8 +714,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
             return;
           }
           if (picked.kind === 'npc') {
-            sendAction({ kind: 'interact', entity: s });
-            economy.openNpc(s);
+            talkTo(s);
             return;
           }
           targetSlot = s;
@@ -763,6 +813,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       return;
     }
     if (e.repeat) return;
+    // An open dialogue takes the number keys: they pick the n-th choice it offers.
+    const talk = quests.talk.value;
+    if (talk?.node && /^Digit[1-9]$/.test(e.code)) {
+      let n = Number(e.code.slice(5));
+      for (let i = 0; i < 32; i++) {
+        if (((talk.node.choices >>> i) & 1) === 1 && --n === 0) {
+          quests.choose(i);
+          return;
+        }
+      }
+      return;
+    }
     const slot = SLOT_KEYS[e.code];
     if (slot !== undefined) {
       useSlot(slot);
@@ -772,11 +834,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const p = scene.player;
         sendAction({ kind: 'evade', dirX: -Math.sin(p.yaw), dirZ: Math.cos(p.yaw) });
       }
-    } else if (e.code === 'KeyI') {
-      economy.toggle('bag');
-    } else if (e.code === 'KeyC') {
-      economy.toggle('character');
+    } else if (e.code === 'KeyE') {
+      if (!dead) quests.interact(scene.player.x, scene.player.z);
+    } else if (PANEL_KEYS[e.code]) {
+      quests.closeTalk();
+      economy.toggle(PANEL_KEYS[e.code] as PanelKey);
     } else if (e.code === 'Escape') {
+      if (quests.talk.value) {
+        quests.closeTalk();
+        return;
+      }
       if (economy.panel.value !== '') {
         economy.close();
         return;
@@ -809,7 +876,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const dt = Math.min(0.1, Math.max(0.001, ctx.frameMs / 1000));
     adapter.setFrameDt(dt);
     scene.time += dt;
-    scene.hour = (scene.hour + (dt * 24) / PENCIL_GAME.DAY_SECONDS) % 24;
+    scene.hour = worldHour(performance.now() + dayOffset);
     scene.fade = damp(scene.fade, fadeGoal, 3.5, dt);
     scene.hurt = Math.max(hud.low.value ? 0.25 : 0, scene.hurt - dt * 2.2);
 
@@ -837,6 +904,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     let ownEntity = scene.player;
     const cap = curr.instanceCap;
     avatarPlates.begin();
+    questMarks.begin();
+    npcCount = 0;
     for (let slot = 0; slot < cap; slot++) {
       const mAt = slot * Meta.WORDS;
       const flagsCurr = curr.meta[mAt + Meta.FLAGS] as number;
@@ -889,6 +958,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       if (slotGen[slot] !== gen) {
         slotGen[slot] = gen;
         slotNames[slot] = '';
+        slotDefs[slot] = -1;
         slotLook[slot] = 0;
         slotOutfit[slot] = 0;
         slotAffix[slot] = 0;
@@ -906,11 +976,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.grow = 1;
         e.flash = 0;
       }
-      // The info can arrive after the entity does: a player still without a name is asked for again.
-      const nameless = kind === 6 && !slotNames[slot] && scene.time - (infoAskedAt[slot] ?? 0) > 1;
+      // The info can arrive after the entity does: a player still without a name, or anyone else still without a
+      // def (an NPC then has no name and cannot be talked to), is asked for again.
+      const told = kind === 6 ? !!slotNames[slot] : (slotDefs[slot] ?? -1) >= 0;
       if (
-        nameless ||
-        (infoReqGen[slot] !== gen && (kind === 6 || kind === 7 || kind === 8 || kind === 9 || kind === KIND_PET))
+        (kind === 6 || kind === 7 || kind === 8 || kind === 9 || kind === KIND_PET) &&
+        (infoReqGen[slot] !== gen || (!told && scene.time - (infoAskedAt[slot] ?? 0) > 1))
       ) {
         infoReqGen[slot] = gen;
         infoAskedAt[slot] = scene.time;
@@ -975,6 +1046,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const own = slot === ownId;
         if (!own) social.seeMember(name, e.dead ? 0 : hpFrac);
         avatarPlates.show(slot, e, name, level, hpFrac, zflags, own, scene.player.x, scene.player.z);
+      } else if (kind === 8) {
+        const def = slotDefs[slot] ?? -1;
+        if (npcCount < NPCS_SEEN) {
+          const n = npcs[npcCount++] as NpcSeen;
+          n.slot = slot;
+          n.def = def;
+          n.x = e.x;
+          n.z = e.z;
+        }
+        questMarks.show(slot, e, def, scene.player.x, scene.player.z);
       }
       activeEntities.push(e);
     }
@@ -1003,6 +1084,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const picked = social.pick.value;
     if (picked && picked.slot !== targetSlot) social.pick.value = null;
     scene.player = ownEntity;
+    quests.frame(ownEntity.x, ownEntity.z, npcs, npcCount);
+    questMarks.end(ownEntity.x, ownEntity.z, npcs, npcCount, ground);
     if (targetSlot < 0) {
       hud.targetName.value = '';
       hud.targetLevel.value = 0;
@@ -1030,7 +1113,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const wz = -f * Math.cos(cyaw) - r * Math.sin(cyaw);
       const len = Math.hypot(wx, wz) || 1;
       st.moveX = wx / len;
-      st.moveY = -wz / len;
+      // A zone takes the stick as world (x, z) (`zone_input`): no flip, unlike the arena's y-up ground plane.
+      st.moveY = wz / len;
     } else if (!dead && goalOn) {
       // Click-to-move: steer at the goal; give up on arrival or after a second without getting closer (a wall).
       const gx = goalX - ownEntity.x;
@@ -1084,6 +1168,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       if (info.zone) {
         ownId = info.zone.ownId;
         serverTickHz = info.zone.tickHz || tickHz;
+        // The server's clock rules the night; the device's only stands in until the welcome.
+        if (info.zone.worldDayMs !== welcomeDayMs) {
+          welcomeDayMs = info.zone.worldDayMs;
+          dayOffset = welcomeDayMs - performance.now() + WORLD_DAY_MS;
+        }
         social.tickRate(serverTickHz);
       }
       if (info.transfer && !transferHandled) {
@@ -1097,6 +1186,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       onEvents: onZoneEvents,
       onInfo: onZoneInfo,
       onGear: (words, items) => economy.onGear(words, items),
+      onJournal: (words) => quests.onJournal(words),
+      onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
       onChat: (line: ZoneChatLine) => social.onChat(line),
     },
   });
@@ -1120,6 +1211,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   engine.start();
 
   const makeDebugHooks = (): ZoneDebugHooks => {
+    const at = { x: 0, y: 0, w: 0 };
+    const screen = (e: PencilEntity): { sx: number; sy: number } => {
+      const r = canvas.getBoundingClientRect();
+      const seen = view.project(e.x, e.y + e.lift + e.height * e.scale * 0.5, e.z, at);
+      return { sx: seen ? r.left + at.x * r.width : -1, sy: seen ? r.top + at.y * r.height : -1 };
+    };
     const entities = (): DebugEntity[] =>
       activeEntities.map((e) => {
         const sl = entityToSlot.get(e) ?? -1;
@@ -1130,19 +1227,24 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           kind: e.kind,
           name: slotNames[sl] ?? '',
           def,
-          key: def >= 0 ? (content.NPC_KEYS[def] ?? '') : '',
+          key:
+            def >= 0
+              ? (content.NPC_KEYS[def] ?? '')
+              : e.kind === 'monster'
+                ? (content.MONSTER_KEYS[slotDefs[sl] ?? -1] ?? '')
+                : '',
           role: def >= 0 ? (content.NPC_ROLE[def] ?? -1) : -1,
           archetype: e.archetype,
           x: e.x,
           z: e.z,
+          ...screen(e),
         };
       });
     return {
       send: (action) => sendAction(action),
-      touch: (slot) => {
-        sendAction({ kind: 'interact', entity: slot });
-        economy.openNpc(slot);
-      },
+      touch: talkTo,
+      interact: () => quests.interact(scene.player.x, scene.player.z),
+      quests: () => quests.state(),
       moveTo: (x, z) => walkTo(x, z),
       where: () => ({ x: scene.player.x, z: scene.player.z }),
       target: (slot, pursue) => {
@@ -1183,11 +1285,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         x: scene.player.x,
         y: scene.player.y,
         z: scene.player.z,
+        yaw: view.camera.yaw,
         entities: activeEntities.length,
         dead,
         target: targetSlot,
         mobs: entities().filter((e) => e.kind === 'monster' || e.kind === 'player'),
         npcs: entities().filter((e) => e.kind === 'npc'),
+        drops: entities().filter((e) => e.kind === 'drop'),
       }),
     };
   };
@@ -1196,6 +1300,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     respawn: () => sendAction({ kind: 'respawn' }),
     useSlot,
     layout,
+    interact: () => quests.interact(scene.player.x, scene.player.z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
     dispose: () => {
       observer.disconnect();
@@ -1210,7 +1315,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       window.removeEventListener('keyup', onKeyUp);
       economy.dispose();
       endgame.dispose();
+      quests.dispose();
       avatarPlates.dispose();
+      questMarks.dispose();
       engine?.dispose();
     },
   };

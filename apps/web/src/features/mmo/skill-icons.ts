@@ -110,11 +110,14 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M10 4h15l7 7v25H10z" fill="#fffdf4"/><path d="M25 4v7h7"/><path d="M3 12l6 3M3 28l6-3M37 20h-4" stroke="${c}" stroke-width="3.4"/>`,
 };
 
+/** The icon content names `name`: one of ours, else the reference's. */
+export function namedIcon(name: string, color: string): string {
+  const own = OWN[name];
+  return own ? iconFrame(own(color)) : glyph(name, color);
+}
+
 /** The icon of a skill row, filled with its element's pencil. */
 export function skillIcon(skill: number): string {
   const info = content.SKILL_INFO[skill];
-  const name = info?.[0] ?? 'slash';
-  const color = ELEMENTS[info?.[1] ?? 0] ?? ELEMENT_PENCIL.physical;
-  const own = OWN[name];
-  return own ? iconFrame(own(color)) : glyph(name, color);
+  return namedIcon(info?.[0] ?? 'slash', ELEMENTS[info?.[1] ?? 0] ?? ELEMENT_PENCIL.physical);
 }

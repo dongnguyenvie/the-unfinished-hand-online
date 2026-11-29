@@ -5,8 +5,8 @@
 
 use bytes::Bytes;
 use rb_sim_netcode::zone::{
-    ActionCode, ActionResult, ENTITY_INFO_MAX, GEAR_MAX, OWNER_STATE_MAX, OwnerState,
-    ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZoneClientSync, ZoneSyncConfig, owner_sections,
+    ActionCode, ActionResult, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX, Journal, OWNER_STATE_MAX,
+    OwnerState, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZoneClientSync, ZoneSyncConfig, owner_sections,
 };
 use rb_sim_netcode::{EncodeError, InputFrame, MsgTag};
 
@@ -36,6 +36,7 @@ pub(crate) const SLOT_BYTES: usize = ZONE_DELTA_MAX
     + ZONE_EVENTS_MAX
     + OWNER_STATE_MAX
     + GEAR_MAX
+    + JOURNAL_MAX
     + MsgTag::ZoneWelcome.max_size()
     + RESULTS * MsgTag::ActionResult.max_size();
 
@@ -54,6 +55,10 @@ pub(crate) struct SlotNet {
     pub owner_full: bool,
     /// What the client holds of its bag, gear and progress (P29).
     pub gear: GearSync,
+    /// The `Journal` last sent; `journal_version` is the quest log's version it was read at, none
+    /// before the first.
+    pub journal: Journal,
+    pub journal_version: Option<u32>,
     pub results: Fifo<ActionResult, RESULTS>,
     /// `DialogueView::seq` last sent.
     pub dialogue_seq: u32,
@@ -75,6 +80,8 @@ impl SlotNet {
             owner_tick: 0,
             owner_full: true,
             gear: GearSync::new(),
+            journal: Journal::default(),
+            journal_version: None,
             results: Fifo::new(ActionResult::default()),
             dialogue_seq: 0,
             actions: 0,
@@ -92,6 +99,7 @@ impl SlotNet {
         self.welcomed = false;
         self.owner_full = true;
         self.gear.restart();
+        self.journal_version = None;
         while self.results.pop().is_some() {}
         self.actions = 0;
         self.drop_since = None;

@@ -1,0 +1,776 @@
+// The quest state of the open zone (mmo.md §12): the active slots (`OwnerState`), the done and open quest sets
+// (`Journal`), the open dialogue, and what they point the player to: the next giver, the places and folk of the
+// current objectives, the tutorial prompt. Panels read the signals; the zone session calls the `on…` methods when the
+// server sends something and `frame` every frame, which allocates nothing.
+import { content, story } from '@repo/contract';
+import { JOURNAL_SET_WORDS, QUEST_SLOTS, ZONE_OWNER, ZONE_QUEST_WORDS, type ZoneAction } from '@repo/engine';
+import { batch, signal } from '@preact/signals';
+
+import { t, type MessageKey } from '../../shared/i18n';
+import type { ContentText } from '../../shared/i18n/content-text';
+import { showToast } from '../world/hud-store';
+import { cueKey, HINTS, SeenHints } from './quest-hints';
+import { areaName, npcName, questTitle, rewardLines, text, type Objective, type Quest } from './story-text';
+
+/** `quest_code` of a `Quest` zone event (rb_sim_world::zone::systems::quests). */
+const CODE = {
+  accepted: 0,
+  ready: 3,
+  done: 4,
+  failed: 5,
+  abandoned: 6,
+  refused: 7,
+  offer: 8,
+  title: 13,
+  puzzle: 20,
+} as const;
+
+/** Refusal reasons (`refused` of the same module), by their number. */
+const REFUSED: readonly MessageKey[] = [
+  'quest.refused.unknown',
+  'quest.refused.far',
+  'quest.refused.requirements',
+  'quest.refused.done',
+  'quest.refused.cooldown',
+  'quest.refused.full',
+  'quest.refused.party',
+  'quest.refused.notReady',
+  'quest.refused.bagFull',
+  'quest.refused.active',
+  'quest.refused.notOffered',
+];
+
+const NO_QUEST = 0xffff;
+const CLOSED = 0xffffffff;
+const NONE16 = 0xffff;
+/** `dialogue::TALK_RANGE`: the server refuses a talk or a choice from farther off. */
+export const TALK_RANGE = 4;
+/** `quests::USE_RANGE`, for a puzzle's elements. */
+const USE_RANGE = 3;
+/** `NpcRole` indices (content-ids `NPC_ROLE`) whose talk offers a counter of its own. */
+export const SERVICE_ROLES: readonly number[] = [0, 1, 3, 4, 5, 6, 7];
+
+export interface ActiveQuest {
+  quest: number;
+  stage: number;
+  ready: boolean;
+  /** Bit `i`: objective `i` of the stage is done. */
+  done: number;
+  counters: readonly number[];
+}
+
+/** How an NPC is marked: nothing, a quest to give, a quest waiting for them. */
+export const NPC_MARK = { none: 0, offer: 1, waiting: 2 } as const;
+/** Folk this close stand on one spot: a click or E reaches the one with a quest, the window lists the rest. */
+const STACKED = 0.8;
+
+/** A dialogue window: who is speaking, the server's node, and a quest held out for the player's yes. */
+export interface Talk {
+  /** The NPC's content id. */
+  npc: number;
+  /** Its wire id, -1 for a dialogue a quest started. */
+  slot: number;
+  node: { dialogue: number; node: number; choices: number } | null;
+  offer: number;
+  /** The others standing on the same spot. */
+  others: readonly { slot: number; npc: number }[];
+}
+
+/** A place or person the map, the minimap and the guide arrow point to. */
+export interface Mark {
+  quest: number;
+  x: number;
+  z: number;
+  /** The area's radius, 0 for a person or a thing. */
+  r: number;
+  /** The NPC's content id, or -1: its live position wins over the area's. */
+  npc: number;
+  label: string;
+}
+
+/** Something E does where the hero stands. */
+interface Use {
+  x: number;
+  z: number;
+  r: number;
+  object: number;
+  element: number;
+  label: string;
+}
+
+export interface Prompt {
+  key: string;
+  line: string;
+}
+
+export interface Hint {
+  id: string;
+  line: MessageKey;
+  points: string | undefined;
+  index: number;
+  total: number;
+}
+
+/** An NPC in view: the zone session fills the pool, `frame` reads it. */
+export interface NpcSeen {
+  slot: number;
+  def: number;
+  x: number;
+  z: number;
+}
+
+export interface QuestZone {
+  send(action: ZoneAction): void;
+  /** Opens the counter (shop, market, sage) of the NPC in wire slot `slot`; true when there is one. */
+  openNpc(slot: number): boolean;
+  /** Puts away the open sheet: a dialogue takes its place. */
+  closePanels(): void;
+}
+
+const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
+  a.size === b.size && [...a].every((v) => b.has(v));
+
+function readSet(words: Uint32Array, from: number): Set<number> {
+  const out = new Set<number>();
+  for (let i = 0; i < JOURNAL_SET_WORDS; i++) {
+    const w = words[from + i] ?? 0;
+    for (let b = 0; w !== 0 && b < 32; b++) if ((w >>> b) & 1) out.add(i * 32 + b);
+  }
+  return out;
+}
+
+const QUEST_KEYS: readonly string[] = content.QUEST_KEYS;
+const questAt = (id: number): Quest | undefined => story.QUESTS[id];
+const byKey = (a: number, b: number): number =>
+  (content.QUEST_KEYS[a] ?? '').localeCompare(content.QUEST_KEYS[b] ?? '');
+const hash = (s: string): number => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h >>> 0;
+};
+
+export class Quests {
+  readonly active = signal<readonly ActiveQuest[]>([]);
+  readonly done = signal<ReadonlySet<number>>(new Set());
+  readonly open = signal<ReadonlySet<number>>(new Set());
+  readonly talk = signal<Talk | null>(null);
+  readonly picked = signal(-1);
+  readonly prompt = signal<Prompt | null>(null);
+  readonly hint = signal<Hint | null>(null);
+  readonly level = signal(1);
+  /** Where the guide points and what the maps mark; rebuilt when the quests move. */
+  readonly marks = signal<readonly Mark[]>([]);
+  /** `NPC_MARK` per NPC content id, kept with the quests. */
+  readonly npcMarks = new Uint8Array(story.NPCS.length);
+  /** The folk in view, from the last `frame`. */
+  private npcs: readonly NpcSeen[] = [];
+  private npcCount = 0;
+  /** The mark of the tracked quest the guide arrow follows. */
+  goal: Mark | null = null;
+  /** The marks again as a list the minimap reads every frame (rewritten in place). */
+  readonly minimap: { x: number; z: number }[] = [];
+
+  /** The class's content id and the content zone the hero stands in (-1: none known). */
+  classId = -1;
+  private zoneId = -1;
+  private zone: QuestZone | null = null;
+  private readonly slots = new Uint32Array(QUEST_SLOTS * ZONE_QUEST_WORDS);
+  private seeded = false;
+  private uses: Use[] = [];
+  private readonly seen: SeenHints;
+  /** What the prompt shows: 0 nothing, 1 an object or element, 2 a talk; and which. */
+  private promptKind = 0;
+  private promptAt = -1;
+  private nearNpc: NpcSeen | null = null;
+  private nearUse: Use | null = null;
+  private readonly trackedKey: string;
+
+  constructor(
+    readonly content: ContentText,
+    readonly characterId: string,
+    readonly heroName: string,
+  ) {
+    this.seen = new SeenHints(characterId);
+    this.trackedKey = `mmo.tracked.${characterId}`;
+    try {
+      const key = localStorage.getItem(this.trackedKey);
+      // `content` here is the constructor's text bundle, not the ids.
+      if (key) this.picked.value = QUEST_KEYS.indexOf(key);
+    } catch {
+      // Storage is off: nothing is remembered.
+    }
+  }
+
+  bind(zone: QuestZone, classKey: string, zoneKey: string): void {
+    this.zone = zone;
+    this.classId = (content.CLASS_KEYS as readonly string[]).indexOf(classKey);
+    const cell = /^ow:(-?\d+):(-?\d+)$/.exec(zoneKey);
+    this.zoneId = cell
+      ? story.ZONE_CELLS.findIndex((at) => at?.[0] === Number(cell[1]) && at[1] === Number(cell[2]))
+      : -1;
+    this.seeded = false;
+    this.talk.value = null;
+    this.prompt.value = null;
+    this.promptKind = 0;
+  }
+
+  dispose(): void {
+    this.zone = null;
+    this.uses = [];
+    this.minimap.length = 0;
+    batch(() => {
+      this.talk.value = null;
+      this.prompt.value = null;
+      this.hint.value = null;
+    });
+  }
+
+  // ---- What the server sends ----------------------------------------------------------------------
+
+  /** The quest slots of the owner state. Allocates only when a slot changed. */
+  onOwner(words: Uint32Array): void {
+    const level = Math.max(1, words[ZONE_OWNER.LEVEL] ?? 1);
+    const levelled = level !== this.level.peek();
+    let changed = !this.seeded;
+    for (let i = 0; i < this.slots.length; i++) {
+      const w = words[ZONE_OWNER.QUESTS + i] ?? 0;
+      if (this.slots[i] !== w) {
+        this.slots[i] = w;
+        changed = true;
+      }
+    }
+    if (!changed && !levelled) return;
+    this.seeded = true;
+    this.level.value = level;
+    if (changed) {
+      const active: ActiveQuest[] = [];
+      for (let s = 0; s < QUEST_SLOTS; s++) {
+        const at = s * ZONE_QUEST_WORDS;
+        const head = this.slots[at] ?? 0;
+        const quest = head & 0xffff;
+        if (quest === NO_QUEST || !questAt(quest)) continue;
+        const a = this.slots[at + 2] ?? 0;
+        const b = this.slots[at + 3] ?? 0;
+        active.push({
+          quest,
+          stage: (head >>> 16) & 0xff,
+          ready: head >>> 24 === 1,
+          done: this.slots[at + 1] ?? 0,
+          counters: [a & 0xffff, a >>> 16, b & 0xffff, b >>> 16],
+        });
+      }
+      this.active.value = active;
+    }
+    this.refresh();
+  }
+
+  onJournal(words: Uint32Array): void {
+    const done = readSet(words, 1);
+    const open = readSet(words, 1 + JOURNAL_SET_WORDS);
+    if (sameSet(done, this.done.peek()) && sameSet(open, this.open.peek())) return;
+    batch(() => {
+      this.done.value = done;
+      this.open.value = open;
+    });
+    this.refresh();
+  }
+
+  onDialogue(npcWire: number, node: number, choices: number): void {
+    const talk = this.talk.peek();
+    if (node === CLOSED) {
+      if (!talk?.node) return;
+      // A closing choice that offers a quest leaves the window up for the answer.
+      this.talk.value = talk.offer >= 0 ? { ...talk, node: null } : null;
+      return;
+    }
+    const dialogue = node >>> 8;
+    const at = node & 0xff;
+    const row = story.DIALOGUES[dialogue]?.[at];
+    if (!row) return;
+    const slot = npcWire === NONE16 ? -1 : npcWire;
+    const npc = talk && talk.slot === slot && slot >= 0 ? talk.npc : this.npcOfDialogue(dialogue, row.speaker);
+    const others = talk && talk.slot === slot ? talk.others : [];
+    this.talk.value = { npc, slot, node: { dialogue, node: at, choices }, offer: talk?.offer ?? -1, others };
+  }
+
+  private npcOfDialogue(dialogue: number, speaker: number): number {
+    if (speaker >= 0) return speaker;
+    return story.NPCS.findIndex((n) => n.dialogue === dialogue);
+  }
+
+  /** A `Quest` zone event of this avatar: `a` the stage or step, `b` a detail, `flags` a refusal. */
+  onEvent(code: number, quest: number, a: number, b: number, flags: number, xpToNext: number): void {
+    const q = questAt(quest);
+    const title = q ? questTitle(this.content, quest) : '';
+    switch (code) {
+      case CODE.accepted:
+        if (q?.kind === 'main') this.track(quest);
+        showToast(t('quest.toast.accepted'), title, 3);
+        break;
+      case CODE.ready:
+        if (q && q.turnIn >= 0) {
+          showToast(t('quest.toast.ready', { name: npcName(this.content, q.turnIn) }), title, 3.5);
+        }
+        break;
+      case CODE.done: {
+        const lines = q ? rewardLines(this.content, q, xpToNext).join(' · ') : '';
+        showToast(t('quest.toast.done', { title }), lines, 5);
+        if (this.picked.peek() === quest) this.picked.value = -1;
+        break;
+      }
+      case CODE.failed:
+        showToast(t('quest.toast.failed'), title, 4);
+        break;
+      case CODE.abandoned:
+        showToast(t('quest.toast.abandoned'), title, 3);
+        break;
+      case CODE.refused:
+        showToast(t(REFUSED[flags] ?? 'quest.refused.unknown'), title, 3);
+        break;
+      case CODE.offer: {
+        const talk = this.talk.peek();
+        if (!q) break;
+        if (talk) this.talk.value = { ...talk, offer: quest };
+        else this.talk.value = { npc: q.giverNpc, slot: -1, node: null, offer: quest, others: [] };
+        break;
+      }
+      case CODE.title:
+        showToast(
+          t('quest.toast.title', { name: text(this.content, `title.${content.TITLE_KEYS[b] ?? ''}.name`) }),
+          '',
+          4,
+        );
+        break;
+      case CODE.puzzle:
+        showToast(t(b === 1 ? 'quest.toast.puzzleRight' : 'quest.toast.puzzleWrong', { n: a }), title, 2);
+        break;
+    }
+  }
+
+  // ---- What the player does ------------------------------------------------------------------------
+
+  /** The folk standing on the spot of wire slot `slot`, the one with the most to say first. */
+  private spotOf(slot: number): NpcSeen[] {
+    const seen = this.npcs.slice(0, this.npcCount);
+    const at = seen.find((n) => n.slot === slot);
+    if (!at) return [];
+    return seen
+      .filter((n) => n.def >= 0 && Math.hypot(n.x - at.x, n.z - at.z) <= STACKED)
+      .sort((a, b) => (this.npcMarks[b.def] ?? 0) - (this.npcMarks[a.def] ?? 0) || Number(b === at) - Number(a === at));
+  }
+
+  /** A click on, or E beside, the figure in wire slot `slot`, `distance` away: talks to whoever there has a quest. */
+  talkAt(slot: number, npc: number, distance: number): void {
+    const first = this.spotOf(slot)[0];
+    if (first) this.talkTo(first.slot, first.def, distance);
+    else this.talkTo(slot, npc, distance);
+  }
+
+  /** Talks to the NPC in wire slot `slot`, `distance` away. */
+  talkTo(slot: number, npc: number, distance: number): void {
+    const zone = this.zone;
+    if (!zone || npc < 0) return;
+    if (distance > TALK_RANGE) {
+      showToast(t('quest.tooFar', { name: npcName(this.content, npc) }), '', 2.5);
+      return;
+    }
+    zone.send({ kind: 'interact', entity: slot });
+    zone.closePanels();
+    const row = story.NPCS[npc];
+    const role = content.NPC_ROLE[npc] ?? -1;
+    // A counter with nothing to say and no quest of its own opens at once.
+    const others = this.spotOf(slot).flatMap((n) => (n.slot === slot ? [] : [{ slot: n.slot, npc: n.def }]));
+    const quiet = row !== undefined && row.dialogue < 0 && this.questsAt(npc).length === 0;
+    if (quiet && others.length === 0 && SERVICE_ROLES.includes(role) && zone.openNpc(slot)) return;
+    const talk = this.talk.peek();
+    if (talk?.node && talk.slot !== slot) zone.send({ kind: 'closeDialogue' });
+    this.talk.value = { npc, slot, node: null, offer: -1, others };
+  }
+
+  /** The quests NPC `npc` can take or hand over outside its dialogue lines. */
+  questsAt(npc: number): readonly { quest: number; ready: boolean }[] {
+    const out: { quest: number; ready: boolean }[] = [];
+    for (const a of this.active.value) {
+      if (a.ready && questAt(a.quest)?.turnIn === npc) out.push({ quest: a.quest, ready: true });
+    }
+    for (const id of this.open.value) {
+      const q = questAt(id);
+      if (q && !q.offered && q.giver === 'npc' && q.giverNpc === npc) out.push({ quest: id, ready: false });
+    }
+    return out;
+  }
+
+  choose(choice: number): void {
+    const talk = this.talk.peek();
+    if (!talk?.node) return;
+    const row = story.DIALOGUES[talk.node.dialogue]?.[talk.node.node];
+    const offer = row?.choices[choice]?.offer ?? -1;
+    if (offer >= 0) this.talk.value = { ...talk, offer };
+    this.zone?.send({ kind: 'choose', node: talk.node.node, choice });
+  }
+
+  /** Holds quest `quest` out for the player's yes or no. */
+  offer(quest: number): void {
+    const talk = this.talk.peek();
+    if (talk) this.talk.value = { ...talk, offer: quest };
+  }
+
+  accept(quest: number): void {
+    this.zone?.send({ kind: 'quest', op: 0, quest, pick: 0 });
+    this.answered();
+  }
+
+  decline(): void {
+    this.answered();
+  }
+
+  private answered(): void {
+    const talk = this.talk.peek();
+    if (!talk) return;
+    this.talk.value = talk.node ? { ...talk, offer: -1 } : null;
+  }
+
+  turnIn(quest: number, pick: number): void {
+    this.zone?.send({ kind: 'quest', op: 2, quest, pick });
+  }
+
+  abandon(quest: number): void {
+    this.zone?.send({ kind: 'quest', op: 1, quest, pick: 0 });
+  }
+
+  closeTalk(): void {
+    const talk = this.talk.peek();
+    if (!talk) return;
+    if (talk.node) this.zone?.send({ kind: 'closeDialogue' });
+    this.talk.value = null;
+  }
+
+  openCounter(): void {
+    const talk = this.talk.peek();
+    if (!talk || talk.slot < 0) return;
+    const slot = talk.slot;
+    this.closeTalk();
+    this.zone?.openNpc(slot);
+  }
+
+  /** E: uses the thing or talks to the person the prompt names. True when there was one. */
+  interact(hx: number, hz: number): boolean {
+    if (this.promptKind === 1 && this.nearUse) {
+      this.zone?.send({ kind: 'useObject', object: this.nearUse.object, element: this.nearUse.element });
+      return true;
+    }
+    const n = this.nearNpc;
+    if (this.promptKind === 2 && n) {
+      this.talkAt(n.slot, n.def, Math.hypot(n.x - hx, n.z - hz));
+      return true;
+    }
+    return false;
+  }
+
+  track(quest: number): void {
+    this.picked.value = quest;
+    try {
+      localStorage.setItem(this.trackedKey, content.QUEST_KEYS[quest] ?? '');
+    } catch {
+      // Storage is off: nothing is remembered.
+    }
+    this.refresh();
+  }
+
+  dismissHint(): void {
+    const h = this.hint.peek();
+    if (!h) return;
+    this.seen.add(h.id);
+    this.refresh();
+  }
+
+  // ---- What it adds up to --------------------------------------------------------------------------
+
+  /** The quest the tracker leads with: the player's pick, else the main story's, else any. */
+  trackedQuest(): ActiveQuest | null {
+    const active = this.active.value;
+    return (
+      active.find((a) => a.quest === this.picked.value) ??
+      active.find((a) => questAt(a.quest)?.kind === 'main') ??
+      active.find((a) => questAt(a.quest)?.chapter !== -1) ??
+      active[0] ??
+      null
+    );
+  }
+
+  /** The story quests of chapter `chapter` this class plays, in their order. */
+  chapterQuests(chapter: number): number[] {
+    const out: number[] = [];
+    story.QUESTS.forEach((q, id) => {
+      if (q.chapter === chapter && (q.classId < 0 || q.classId === this.classId)) out.push(id);
+    });
+    return out.sort(byKey);
+  }
+
+  /** The first chapter with a quest still to do, or the last one with quests. */
+  currentChapter(): number {
+    const order = story.CHAPTER_NUMBERS.map((n, id) => [n, id] as const).sort((a, b) => a[0] - b[0]);
+    let last = -1;
+    for (const [, id] of order) {
+      const list = this.chapterQuests(id);
+      if (list.length === 0) continue;
+      if (list.some((q) => !this.done.value.has(q))) return id;
+      last = id;
+    }
+    return last;
+  }
+
+  /** The story step to go and fetch when no story quest is being worked on, or -1. */
+  nextStory(): number {
+    const chapter = this.currentChapter();
+    if (chapter < 0) return -1;
+    const active = this.active.value;
+    const list = this.chapterQuests(chapter);
+    if (list.some((id) => active.some((a) => a.quest === id))) return -1;
+    const left = list.filter((id) => !this.done.value.has(id));
+    return left.find((id) => this.open.value.has(id)) ?? left[0] ?? -1;
+  }
+
+  /** Where to go for the next story step, in words. */
+  nextLine(id: number): string {
+    const q = questAt(id);
+    if (!q) return '';
+    if (!this.open.value.has(id)) {
+      if (this.level.value < q.levelReq) return t('quest.next.locked', { level: q.levelReq });
+      const [from, to] = q.hours;
+      if (from !== undefined && to !== undefined) return t('quest.next.hours', { from, to });
+      return t('quest.next.wait');
+    }
+    if (q.giver === 'npc') return t('quest.next.talk', { name: npcName(this.content, q.giverNpc) });
+    if (q.giver === 'area' && q.giverArea >= 0)
+      return t('quest.next.go', { place: areaName(this.content, q.giverArea) });
+    return t('quest.next.wait');
+  }
+
+  private npcMark(quest: number, npc: number, label: string): Mark | null {
+    const row = story.NPCS[npc];
+    const area = story.AREAS[row?.area ?? -1];
+    if (!row || !area?.placed || (this.zoneId >= 0 && area.zone !== this.zoneId)) return null;
+    return { quest, x: area.x + (row.at[0] ?? 0), z: area.z + (row.at[1] ?? 0), r: 0, npc, label };
+  }
+
+  private areaMark(quest: number, area: number, label: string): Mark | null {
+    const a = story.AREAS[area];
+    if (!a?.placed || (this.zoneId >= 0 && a.zone !== this.zoneId)) return null;
+    return { quest, x: a.x, z: a.z, r: a.r, npc: -1, label };
+  }
+
+  private objectiveMarks(quest: number, o: Objective, marks: Mark[], uses: Use[]): void {
+    const push = (m: Mark | null): void => {
+      if (m) marks.push(m);
+    };
+    const name = o.npc >= 0 ? npcName(this.content, o.npc) : '';
+    const place = o.area >= 0 ? areaName(this.content, o.area) : '';
+    // Someone the quest stood up is where it put them, not at home.
+    const person = (): Mark | null => {
+      if (o.spawn < 0) return this.npcMark(quest, o.npc, name);
+      const m = this.areaMark(quest, o.spawn, name);
+      return m && { ...m, r: 0, npc: o.npc };
+    };
+    if (o.kind === 'talk' || o.kind === 'deliver') {
+      push(person());
+      return;
+    }
+    if (o.kind === 'puzzle') {
+      const puzzle = story.PUZZLES[o.puzzle];
+      const at = puzzle ? story.AREAS[puzzle.area] : undefined;
+      if (!puzzle || !at?.placed) return;
+      puzzle.elements.forEach(([object, dx, dz], element) => {
+        uses.push({
+          x: at.x + dx,
+          z: at.z + dz,
+          r: USE_RANGE,
+          object,
+          element,
+          label: t('quest.prompt.element', { object: t(`quest.object.${object}` as MessageKey), n: element + 1 }),
+        });
+      });
+      push(this.areaMark(quest, puzzle.area, areaName(this.content, puzzle.area)));
+      return;
+    }
+    if (o.area < 0) return;
+    const mark = this.areaMark(quest, o.area, place);
+    push(mark);
+    if (o.kind === 'interact' && mark) {
+      const label = t('quest.prompt.use', { object: t(`quest.object.${o.object}` as MessageKey) });
+      uses.push({ x: mark.x, z: mark.z, r: mark.r, object: o.object, element: 0xff, label });
+    }
+    if (o.kind === 'escort') push(person());
+  }
+
+  /** Rebuilds the marks, the things E can use and the tutorial prompt. */
+  private refresh(): void {
+    const tracked = this.trackedQuest();
+    const marks: Mark[] = [];
+    const uses: Use[] = [];
+    // The tracked quest first: the guide arrow follows the first mark.
+    const list = [...this.active.peek()].sort((a, b) => Number(b === tracked) - Number(a === tracked));
+    for (const a of list) {
+      const q = questAt(a.quest);
+      if (!q) continue;
+      if (a.ready) {
+        const m = q.turnIn >= 0 ? this.npcMark(a.quest, q.turnIn, npcName(this.content, q.turnIn)) : null;
+        if (m) marks.push(m);
+        continue;
+      }
+      const stage = q.stages[a.stage];
+      if (!stage) continue;
+      const left = stage.objectives.map((o, i) => [o, i] as const).filter(([, i]) => ((a.done >> i) & 1) === 0);
+      for (const [o] of stage.mode === 'in_order' ? left.slice(0, 1) : left) {
+        this.objectiveMarks(a.quest, o, marks, uses);
+      }
+    }
+    const next = this.nextStory();
+    const q = next >= 0 ? questAt(next) : undefined;
+    if (q && this.open.peek().has(next)) {
+      const m =
+        q.giver === 'npc'
+          ? this.npcMark(next, q.giverNpc, npcName(this.content, q.giverNpc))
+          : q.giver === 'area' && q.giverArea >= 0
+            ? this.areaMark(next, q.giverArea, areaName(this.content, q.giverArea))
+            : null;
+      // The next story step leads the guide: side work waits its turn.
+      if (m) marks.unshift(m);
+    }
+    this.uses = uses;
+    this.markFolk();
+    this.goal = marks[0] ?? null;
+    this.minimap.length = 0;
+    for (const m of marks) this.minimap.push({ x: m.x, z: m.z });
+    this.promptKind = 0;
+    this.prompt.value = null;
+    this.marks.value = marks;
+    this.hint.value = this.currentHint(list);
+  }
+
+  private markFolk(): void {
+    this.npcMarks.fill(NPC_MARK.none);
+    for (const id of this.open.peek()) {
+      const q = questAt(id);
+      if (q?.giver === 'npc' && q.giverNpc >= 0) this.npcMarks[q.giverNpc] = NPC_MARK.offer;
+    }
+    for (const a of this.active.peek()) {
+      const q = questAt(a.quest);
+      if (!q) continue;
+      if (a.ready) {
+        if (q.turnIn >= 0) this.npcMarks[q.turnIn] = NPC_MARK.waiting;
+        continue;
+      }
+      q.stages[a.stage]?.objectives.forEach((o, i) => {
+        if ((o.kind === 'talk' || o.kind === 'deliver') && ((a.done >> i) & 1) === 0) {
+          this.npcMarks[o.npc] = NPC_MARK.waiting;
+        }
+      });
+    }
+  }
+
+  private currentHint(active: readonly ActiveQuest[]): Hint | null {
+    for (const a of active) {
+      const stage = questAt(a.quest)?.stages[a.stage];
+      if (!stage) continue;
+      const cues = stage.cues.map(cueKey).filter((c) => HINTS[c]);
+      for (let i = 0; i < cues.length; i++) {
+        const cue = cues[i] as string;
+        const id = `${content.QUEST_KEYS[a.quest] ?? ''}:${a.stage}:${cue}`;
+        const hint = HINTS[cue];
+        if (!hint || this.seen.has(id)) continue;
+        return { id, line: hint.line, points: hint.points, index: i, total: cues.length };
+      }
+    }
+    return null;
+  }
+
+  /** What the hero is near: the prompt follows it, and a dialogue left behind closes. */
+  frame(hx: number, hz: number, npcs: readonly NpcSeen[], count: number): void {
+    this.npcs = npcs;
+    this.npcCount = count;
+    let use: Use | null = null;
+    let useAt = -1;
+    let best = Infinity;
+    for (let i = 0; i < this.uses.length; i++) {
+      const u = this.uses[i] as Use;
+      const d = (u.x - hx) * (u.x - hx) + (u.z - hz) * (u.z - hz);
+      if (d <= u.r * u.r && d < best) {
+        best = d;
+        use = u;
+        useAt = i;
+      }
+    }
+    let npc: NpcSeen | null = null;
+    let near = (TALK_RANGE - 0.25) * (TALK_RANGE - 0.25);
+    let weight = -1;
+    for (let i = 0; i < count; i++) {
+      const n = npcs[i] as NpcSeen;
+      const d = (n.x - hx) * (n.x - hx) + (n.z - hz) * (n.z - hz);
+      const w = n.def >= 0 ? (this.npcMarks[n.def] ?? 0) : 0;
+      // The nearer one; on the same spot, the one with a quest.
+      if (n.def >= 0 && (d < near - 0.5 || (d <= near + 0.5 && w > weight && d <= (TALK_RANGE - 0.25) ** 2))) {
+        near = d;
+        npc = n;
+        weight = w;
+      }
+    }
+    this.nearUse = use;
+    this.nearNpc = npc;
+
+    const talk = this.talk.peek();
+    if (talk && talk.slot >= 0) {
+      for (let i = 0; i < count; i++) {
+        const n = npcs[i] as NpcSeen;
+        if (n.slot === talk.slot && (n.x - hx) ** 2 + (n.z - hz) ** 2 > (TALK_RANGE + 0.5) ** 2) this.closeTalk();
+      }
+    }
+
+    const kind = talk ? 0 : use ? 1 : npc ? 2 : 0;
+    const at = kind === 1 ? useAt : kind === 2 && npc ? npc.slot : -1;
+    if (kind === this.promptKind && at === this.promptAt) return;
+    this.promptKind = kind;
+    this.promptAt = at;
+    // Only when what is near changes: the line may allocate.
+    this.prompt.value =
+      kind === 1 && use
+        ? { key: 'E', line: use.label }
+        : kind === 2 && npc
+          ? { key: 'E', line: t('quest.prompt.talk', { name: npcName(this.content, npc.def) }) }
+          : null;
+  }
+
+  /** The seeded names of the hero's under-figure (dialogue slots, docs/story/quests/npc-chains.md). */
+  slotsText(): { hero: string; under: string; trade: string } {
+    const h = hash(this.characterId);
+    return {
+      hero: this.heroName,
+      under: t(`quest.under.name.${h % 6}` as MessageKey),
+      trade: t(`quest.under.trade.${(h >>> 8) % 6}` as MessageKey),
+    };
+  }
+
+  /** For headless runs and the debug kit: what the panels hold now. */
+  state(): object {
+    const key = (id: number): string => content.QUEST_KEYS[id] ?? '';
+    const talk = this.talk.peek();
+    const tracked = this.trackedQuest();
+    const next = this.nextStory();
+    return {
+      active: this.active.peek().map((a) => ({ ...a, key: key(a.quest) })),
+      done: [...this.done.peek()].map(key),
+      open: [...this.open.peek()].map(key),
+      tracked: tracked ? key(tracked.quest) : null,
+      next: next >= 0 ? key(next) : null,
+      talk: talk && {
+        npc: content.NPC_KEYS[talk.npc] ?? '',
+        slot: talk.slot,
+        node: talk.node,
+        offer: talk.offer >= 0 ? key(talk.offer) : null,
+      },
+      marks: this.marks.peek(),
+      prompt: this.prompt.peek(),
+      hint: this.hint.peek()?.id ?? null,
+    };
+  }
+}

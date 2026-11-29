@@ -414,6 +414,10 @@ mod tests {
 
     #[async_trait]
     impl CharacterLeases for Outside {
+        async fn supply_uid_blocks(&self) -> Result<(), AppError> {
+            Ok(())
+        }
+
         async fn lease(
             &self,
             _: &mut Tx<'_>,
