@@ -57,11 +57,11 @@ export const vi: SiteText = {
   },
   footer: {
     credit:
-      'Nét vẽ bút chì, bộ tạo thế giới và các sinh vật lấy từ {link} của kevintngo, phát hành theo giấy phép MIT. Xin cảm ơn.',
+      'Bên thứ ba: nét vẽ bút chì, bộ tạo thế giới và các sinh vật dựa trên {link}, một dự án riêng của kevintngo (giấy phép MIT). Xin cảm ơn.',
     creditLink: 'Brushwild (procedural-rpg)',
     hobby: 'The Unfinished Hand là một dự án sở thích làm cho vui. Game miễn phí và không có cửa hàng.',
     notices: 'Ghi công bên thứ ba',
-    source: 'Mã nguồn (MIT)',
+    source: 'Mã nguồn của chúng tôi (MIT)',
     top: 'Lên đầu trang',
   },
   home: {
@@ -116,7 +116,7 @@ export const vi: SiteText = {
   about: {
     title: 'Giới thiệu game',
     lead: 'The Unfinished Hand là một game nhập vai hành động trực tuyến vẽ bằng bút mực và bút chì, do một nhóm nhỏ làm cho vui.',
-    creditTitle: 'Dựng trên Brushwild',
+    creditTitle: 'Dựng trên Brushwild (bên thứ ba)',
     credit: [
       'Nét vẽ của game này vốn không phải của chúng tôi. Nó đến từ {link}, game nhập vai hành động trên trình duyệt của kevintngo: cách vẽ bút chì trên giấy, nét gạch bóng và viền mực, thế giới tạo tự động, địa hình, các sinh vật cùng những luật chiến đấu và rơi đồ đầu tiên. Dự án phát hành theo giấy phép MIT, và chúng tôi giữ lời ghi công trong mọi tệp đã lấy và trong phần ghi công bên thứ ba.',
       'Brushwild là game một người chơi, vẽ cả một thế giới lên trang giấy. Chúng tôi mê nó, và muốn được đi khắp thế giới ấy cùng người khác.',

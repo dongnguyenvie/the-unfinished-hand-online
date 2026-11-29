@@ -153,9 +153,9 @@ function footer(c: Ctx): string {
   const link = `<a href="https://github.com/kevintngo/procedural-rpg" rel="noopener">${esc(f.creditLink)}</a>`;
   return `<footer class="site-foot">
   <div class="wrap">
-    <p class="credit">${fill(esc(f.credit), { link })}</p>
     <p>${esc(f.hobby)}</p>
     <p class="foot-links"><a href="${pageUrl(c.lang, 'privacy')}">${esc(c.s.nav.privacy)}</a> · <a href="/third-party-notices.txt">${esc(f.notices)}</a> · <a href="https://github.com/dongnguyenvie/the-unfinished-hand-online" rel="noopener" target="_blank">${esc(f.source)}</a> · <a href="#top">${esc(f.top)}</a></p>
+    <p class="credit">${fill(esc(f.credit), { link })}</p>
   </div>
 </footer>`;
 }

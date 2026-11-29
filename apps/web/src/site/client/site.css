@@ -207,8 +207,8 @@ body.site {
   line-height: 1.45;
 }
 .site-foot .credit {
-  color: var(--ink);
-  font-size: 18px;
+  color: var(--dim);
+  font-size: 14px;
 }
 .foot-links {
   margin-top: 10px;
@@ -464,14 +464,14 @@ figure {
 }
 .credit-box {
   margin: 0;
-  border-width: 2.2px;
-  border-color: var(--vermilion);
 }
 .credit-box h2 {
   margin-top: 0;
 }
 .open-source {
   margin: 0;
+  border-width: 2.2px;
+  border-color: var(--vermilion);
 }
 .open-source h2 {
   margin-top: 0;

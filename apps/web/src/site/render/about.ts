@@ -17,7 +17,7 @@ const MAKER_EMAIL = '<a href="mailto:dongnguyenvie@gmail.com"><strong>dongnguyen
 
 export function about(c: Ctx): string {
   const a = c.s.about;
-  const link = `<a href="https://github.com/kevintngo/procedural-rpg" rel="noopener"><strong>${esc(c.s.footer.creditLink)}</strong></a>`;
+  const link = `<a href="https://github.com/kevintngo/procedural-rpg" rel="noopener">${esc(c.s.footer.creditLink)}</a>`;
   const credit = a.credit.map((p) => `<p>${fill(prose(p), { link })}</p>`);
   const built = a.built.map((b, i) => {
     const shot = BUILT_PICS[i];
