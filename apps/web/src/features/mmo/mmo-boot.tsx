@@ -530,6 +530,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const act: HudActions = {
     begin: () => {},
     useSlot: (i) => zoneHandle?.useSlot(i),
+    targetMenu: () => social.value?.openMenu(),
     menu: (id) => {
       if (id === 'menu') menuOpen.value = !menuOpen.value;
       else if (id === 'map') mapOpen.value = !mapOpen.value;

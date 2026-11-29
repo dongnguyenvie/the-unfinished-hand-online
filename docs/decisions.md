@@ -1,5 +1,23 @@
 # Decisions
 
+## The player menu is a right click, a long press or the target frame (2026-11-29)
+
+Issue 107. A left click on a player used to target them and open their card, so click-moving through a crowd threw the
+card over the screen and a duel or PK fight meant clicking the opponent again and again through it. Frontend only; the
+server rules in `pvp.rs` are unchanged.
+
+- **Left click on a player targets only.** The click that used to open the card now swings when a hit is lawful as far as
+  the client can know: the duel with that player is on, or the hero is in a PK mode other than Peace and the player is
+  not in the party. The server pursues monsters only (`monster_ref_live`), so the swing is the basic attack aimed at the
+  player's point, with a walk toward them when they are more than 4 units away. The server still decides whether it hurts.
+- **Right click opens the card**, on release with at most 4 px of travel since the press; past that it was the camera
+  orbit as before. A press held still for 0.5 s with a finger (10 px of slack) does the same on touch; a tap only targets.
+- **The target frame has a "⋯" button** for a player target (`hud.targetPlayer`, `HudActions.targetMenu`), the way in for
+  a trackpad or any pointer without a right button.
+- **A hint, once per browser** (`mmo.hint.player-menu` in `localStorage`, set when it is shown, in try/catch): "Right-click
+  a player to open the menu." or, when the targeting press was a finger, "Press and hold a player to open the menu."
+  It shows 7 s under the target frame and goes away when the menu opens.
+
 ## A cooler 60: held frames while the camera stands still (2026-11-29)
 
 Issue 100: at 60 fps the GPU sat at 85–100 % busy in town and the field on an M2 at default settings, and the "Heat"

@@ -15,6 +15,8 @@ export interface HudActions {
   begin(): void;
   useSlot(i: number): void;
   menu(id: string): void;
+  /** Opens the menu of the targeted player (the target frame's "⋯" button). */
+  targetMenu?(): void;
 }
 
 const pct = (v: number): string => `scaleX(${Math.max(0, Math.min(1, v)).toFixed(3)})`;
@@ -35,6 +37,7 @@ const TEXT = {
   mana: t('hud.mana'),
   xp: t('hud.xp'),
   target: t('hud.target'),
+  playerMenu: t('social.player.menu'),
   compass: t('hud.compass'),
   map: t('hud.map'),
   mapKey: `${t('hud.map')} (M)`,
@@ -101,7 +104,7 @@ function Status() {
   );
 }
 
-function Target() {
+function Target({ act }: { act: HudActions }) {
   const name = hud.targetName.value;
   if (!name) return null;
   return (
@@ -109,6 +112,18 @@ function Target() {
       <div class="who">
         <span>{name}</span>
         <span class="dim">{t('hud.level', { level: hud.targetLevel.value })}</span>
+        {hud.targetPlayer.value && act.targetMenu && (
+          <button
+            type="button"
+            class="btn small target-menu"
+            data-testid="target-menu"
+            aria-label={TEXT.playerMenu}
+            title={TEXT.playerMenu}
+            onClick={act.targetMenu}
+          >
+            ⋯
+          </button>
+        )}
       </div>
       <div class="bar hp" role="meter" aria-label={t('hud.targetHealth', { name })}>
         <i style={{ transform: pct(hud.targetHp.value) }} />
@@ -255,7 +270,7 @@ export function App({ act, showTitle = true, extras }: { act: HudActions; showTi
           {extras?.left}
         </div>
         <div class="hud-col hud-center">
-          <Target />
+          <Target act={act} />
           <Toast />
           {extras?.center}
         </div>

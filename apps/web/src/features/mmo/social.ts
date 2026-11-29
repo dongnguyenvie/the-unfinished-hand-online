@@ -20,6 +20,11 @@ import {
   type SocialOverview,
 } from './social-api';
 
+/** Set once the player has been shown how to open a player's menu (per browser). */
+const HINT_KEY = 'mmo.hint.player-menu';
+/** How long that hint stays up. */
+const HINT_MS = 7000;
+
 /** `ChatChannel` numbers (rb_sim_netcode::chat). */
 export const CHANNEL = {
   say: 0,
@@ -155,7 +160,12 @@ export class Social {
   readonly dismissed = signal<readonly string[]>([]);
   readonly panel = signal<'' | 'social' | 'house' | 'pk'>('');
   readonly house = signal<HouseView | null>(null);
+  /** The player whose menu is open. */
   readonly pick = signal<PlayerPick | null>(null);
+  /** The player the hero has targeted, for the target frame's menu button; null for none or a monster. */
+  readonly targeted = signal<PlayerPick | null>(null);
+  /** The first-time hint on how to open a player's menu: which wording, '' when none shows. */
+  readonly hint = signal<'' | 'mouse' | 'touch'>('');
   readonly confirm = signal<Confirm | null>(null);
   readonly duelOffer = signal<DuelOffer | null>(null);
   readonly duelOfferS = signal(0);
@@ -195,6 +205,8 @@ export class Social {
   private quietEnd = 0;
   private duelEnd = 0;
   private duelWith = 0xffff;
+  private hintUntil = 0;
+  private hintShown = false;
 
   constructor(
     api: SocialApi,
@@ -213,6 +225,50 @@ export class Social {
     void this.refresh();
   }
 
+  /** The slot of the duel opponent while the fight runs, else -1. */
+  duelFoe(): number {
+    return this.pk.duelPhase.value === 3 ? this.duelWith : -1;
+  }
+
+  /** True when `name` is in our party: a swing at them would only miss. */
+  inParty(name: string): boolean {
+    const rows = this.partyRows.value;
+    for (let i = 0; i < rows.length; i++) if ((rows[i] as PartyRow).member.name === name) return true;
+    return false;
+  }
+
+  /** The zone targeted a player (`null`: not any more). The first time per browser it also shows the hint. */
+  noteTarget(p: PlayerPick | null, touch: boolean): void {
+    this.targeted.value = p;
+    if (!p || this.hintSeen()) return;
+    this.hint.value = touch ? 'touch' : 'mouse';
+    this.hintUntil = performance.now() + HINT_MS;
+    try {
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      // Storage is off: the hint shows again after a reload.
+    }
+    this.hintShown = true;
+  }
+
+  private hintSeen(): boolean {
+    if (this.hintShown) return true;
+    try {
+      return localStorage.getItem(HINT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  /** Opens the menu of `p`, or of the targeted player when none is given. */
+  openMenu(p: PlayerPick | null = this.targeted.value): void {
+    if (!p) return;
+    batch(() => {
+      this.pick.value = p;
+      this.hint.value = '';
+    });
+  }
+
   dispose(): void {
     this.disposed = true;
     window.clearInterval(this.timer);
@@ -228,6 +284,8 @@ export class Social {
     this.duelWith = 0xffff;
     batch(() => {
       this.pick.value = null;
+      this.targeted.value = null;
+      this.hint.value = '';
       this.confirm.value = null;
       this.duelOffer.value = null;
       this.pk.duelPhase.value = 0;
@@ -556,6 +614,7 @@ export class Social {
 
   /** Per frame: the countdowns. */
   frame(now: number): void {
+    if (this.hint.value !== '' && now > this.hintUntil) this.hint.value = '';
     this.pk.channelS.value = this.left(this.channelEnd, now);
     this.pk.cooldownS.value = this.left(this.cooldownEnd, now);
     this.pk.quietS.value = this.left(this.quietEnd, now);

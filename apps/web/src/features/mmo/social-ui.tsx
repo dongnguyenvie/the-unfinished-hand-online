@@ -242,6 +242,17 @@ function PlayerCard({ s }: { s: Social }) {
   );
 }
 
+/** Shown once per browser, the first time a player is targeted. */
+function MenuHint({ s }: { s: Social }) {
+  const hint = s.hint.value;
+  if (!hint || s.pick.value) return null;
+  return (
+    <section id="menu-hint" class="plate small" role="status">
+      {t(hint === 'touch' ? 'social.hint.menuTouch' : 'social.hint.menuMouse')}
+    </section>
+  );
+}
+
 function DuelStatus({ s }: { s: Social }) {
   const phase = s.pk.duelPhase.value;
   if (phase === 0) return null;
@@ -294,6 +305,7 @@ export function SocialCentre({ s }: { s: Social }) {
   return (
     <>
       <PlayerCard s={s} />
+      <MenuHint s={s} />
       <DuelStatus s={s} />
       <Invites s={s} />
     </>

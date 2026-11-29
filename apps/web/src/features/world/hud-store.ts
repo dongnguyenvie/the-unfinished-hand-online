@@ -39,6 +39,8 @@ export const hud = {
   /** Empty when there is no target. */
   targetName: signal(''),
   targetLevel: signal(0),
+  /** The target is another player: its frame offers the player menu. */
+  targetPlayer: signal(false),
   /** 0..1, three decimals. */
   targetHp: signal(1),
   place: signal(''),
