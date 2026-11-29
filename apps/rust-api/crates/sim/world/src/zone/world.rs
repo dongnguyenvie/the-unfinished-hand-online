@@ -392,6 +392,13 @@ impl ZoneEvents {
         self.list.clear();
         self.dropped = 0;
     }
+
+    /// Forgets the first `n` events and keeps the rest for this tick.
+    #[cfg(feature = "debug-tools")]
+    fn forget(&mut self, n: usize) {
+        self.list.drain(..n.min(self.list.len()));
+        self.dropped = 0;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1427,13 +1434,17 @@ impl ZoneWorld {
         spawner::spawn_group(self, group, x, z, level)
     }
 
-    /// Debug kit: runs `op` on avatar `slot` (`docs/debug-kit.md`).
+    /// Debug kit: runs `op` on avatar `slot` (`docs/debug-kit.md`). Called between ticks: what the
+    /// op reports (a level up, a spawn) is kept for the next tick's events.
     #[cfg(feature = "debug-tools")]
     pub fn debug_apply(
         &mut self,
         slot: u16,
         op: &crate::zone::systems::debug::DebugOp,
     ) -> crate::zone::systems::debug::DebugOutcome {
+        // At most `MAX_EVENTS`.
+        let published = self.events.as_slice().len() as u32;
+        self.debug.events_from.get_or_insert(published);
         crate::zone::systems::debug::apply(self, usize::from(slot), op)
     }
 
@@ -1509,9 +1520,16 @@ impl ZoneWorld {
 
     /// Runs one tick (§8.3).
     pub fn tick(&mut self) {
+        #[cfg(not(feature = "debug-tools"))]
         self.events.clear();
         #[cfg(feature = "debug-tools")]
-        crate::zone::systems::debug::tick_god(self);
+        {
+            match self.debug.events_from.take() {
+                Some(n) => self.events.forget(n as usize),
+                None => self.events.clear(),
+            }
+            crate::zone::systems::debug::tick_god(self);
+        }
         skills::run_actions(self);
         movement::run(self);
         zones::run(self);

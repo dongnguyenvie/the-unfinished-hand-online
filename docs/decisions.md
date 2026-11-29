@@ -1,5 +1,21 @@
 # Decisions
 
+## Sound wave 2: class voices built from content, and debug ops keep their events
+
+[audio.md](audio.md) is the reference.
+
+- **Built, not written one by one.** 102 skills share 17 behaviour shapes on six class instruments, coloured by element
+  and pitched by their place in the class. A new skill sounds with no code; one that deserves more is overridden in
+  `SKILLS`.
+- **Client only, from what is already sent.** Blows take the class from the actor's last `SkillCast` (a `Damage`
+  carries none), a companion's attack from its animation in the frame, the resource cues from the owner message. A
+  companion's blow is attributed to its tamer by the sim, so it also plays the tamer's `hit`.
+- **Resource "not enough" is judged by the client** with the skill's base cost; the server sends no refusal event.
+- **Debug ops keep their events** (`debug-tools` only). The room applies an op between ticks, and the next tick cleared
+  the event buffer before anything was published, so `addXp` levelled a hero without a `LevelUp` (the same for a
+  spawn's or a quest's events). `ZoneWorld::debug_apply` now marks where they start and the tick keeps them. Production
+  builds are unchanged.
+
 ## Sound: the reference's synth, vendored into the web app
 
 [audio.md](audio.md) is the reference.
@@ -16,7 +32,7 @@
   hero's own fight; the focus is the distance, the camera's yaw is the pan.
 - **The one Audio volume setting is replaced** by mute and five levels; a stored value becomes Master.
 - **Only `?mmo` has sound.** The arena and the `?world` demo stay silent.
-- **Left for wave 2:** class skill sounds, pets, bosses, quest steps, PK, the market, cutscenes and `play_cue` sounds.
+- **Left for later:** bosses, quest steps, PK, the market, cutscenes and `play_cue` sounds (classes and pets: wave 2).
 
 ## Capacity ramp: zone rooms per shard is a setting; late inputs were the clients', fixed
 

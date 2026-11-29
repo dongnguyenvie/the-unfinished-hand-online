@@ -22,7 +22,9 @@ buses sfx · chime · ui · music · amb · air → master (soft clip) → speak
 | ---------------------------- | ------------------------------------------------------------------------------------------ |
 | `shared/audio/vendor/audio.js` | The reference's synth: kit (`tone`, `noise`, `bell`, `piano`), sound table, music, ambience. Its header lists every change from upstream; keep it close |
 | `shared/audio/engine.ts`     | `gameAudio`: unlock on the first gesture, the schedule timer, mute on a hidden tab, `play` |
-| `shared/audio/sounds.ts`     | Our sounds, skill behaviours the reference lacks, per-skill sounds                         |
+| `shared/audio/sounds.ts`     | Our sounds, and the registry of the two files below                                        |
+| `shared/audio/class-voices.ts` | The six classes' instruments, one sound per skill, their blows, channels and resource    |
+| `shared/audio/pet-sounds.ts` | The Tamer's companions                                                                     |
 | `shared/audio/scapes.ts`     | Music and ambience of each biome, town and instance kind                                   |
 | `shared/audio/mix.ts`        | The stored settings (percentages and mute)                                                 |
 | `features/mmo/zone-audio.ts` | Zone events → sounds, footsteps, heartbeat, which scape to play                            |
@@ -68,11 +70,20 @@ seen twice. Instances go by the zone key's prefix.
 | Game event (`ZoneEventKind` or client)   | When                                            | Sound                                                     |
 | ---------------------------------------- | ----------------------------------------------- | --------------------------------------------------------- |
 | the hero's walk                          | each footfall of the walk cycle                 | `step` on grass, water, stone, snow, sand, leaves or mud  |
-| `SkillCast`, melee behaviour             | basic: light, any other: heavy                  | `swing` (others placed)                                   |
-| `SkillCast`, other behaviour             | the skill's own sound, else behaviour × element | `skill` (others placed)                                   |
+| `SkillCast`, melee behaviour             | basic: light, any other: heavy                  | `swing`, then `skill` (others placed)                     |
+| `SkillCast`, any behaviour               | the skill's own sound in its class's instrument | `skill` (others placed)                                   |
 | `Damage`                                 | not a damage-over-time or cloud tick            | `damage` (a monster's, or a hero's heavier thud; crits ring) |
 | `Damage`, `BLOCKED` or guard up          | on a monster                                    | `guard` instead of `damage`                               |
 | `Damage` from a monster on a hero        |                                                 | plus `monster:strike`                                     |
+| `Damage` by an avatar                    | not on a guard; a companion's blow is its tamer's | `hit:<class>` at the target                             |
+| `SkillCast` of a beam or a standing area | for as long as it lasts, 12 s at most           | `channel:<class>`: our beam centred, an area where it stands |
+| own `SkillCast` of a builder             | the skill generates and the bar is not full     | `resource:gain:<class>`, higher the fuller                |
+| own resource (owner message)             | full again after under half                     | `resource:full:<class>`                                   |
+| own resource                             | spent to under a tenth, or a bar key that costs more than is left | `resource:empty:<class>`, at most every 0.45 s |
+| `PetSummoned` / `PetFell`                | own centred                                     | `pet:summon` / `pet:fell`                                 |
+| a companion's attack animation (frame)   | as it begins                                    | `pet:attack`                                              |
+| `PetHurt` / `PetMend`                    | not a quiet or damage-over-time tick            | `pet:hurt` / `pet:mend`                                   |
+| `PetOrder`                               | own (only the tamer is told)                    | `pet:command`: attack rising, guard held, heel falling    |
 | `Damage` with an element                 | on a monster / on a hero                        | plus `bolt:hit` / `shot:hit`                              |
 | `Miss` on the own hero                   |                                                 | `miss`                                                    |
 | `Evade`                                  |                                                 | `evade`                                                   |
@@ -84,7 +95,7 @@ seen twice. Instances go by the zone key's prefix.
 | `MonsterSpawned` of boss rank, `Enraged` |                                                 | `boss:spawn`                                              |
 | low health (HUD)                         | every 1.6 s while low and alive                 | `lowhealth`                                               |
 | `AvatarDied` / `AvatarRespawned`         | own                                             | `player:died` / `player:respawn`                          |
-| `LevelUp` / `MasteryUp`                  | own (another's level up is placed)              | `levelup`                                                 |
+| `LevelUp` / `MasteryUp`                  | own (another's level up is placed)              | `levelup`; own `LevelUp` adds `levelup:<class>`, one fanfare in 1.5 s |
 | `Tonic`                                  | own adds the chime                              | `drink`, `heal`                                           |
 | `Pickup`                                 | own; rare and better ring twice                 | `pickup`                                                  |
 | `LootDropped`                            | own item of legendary or unique rarity          | `item:legendary`                                          |
@@ -101,17 +112,42 @@ seen twice. Instances go by the zone key's prefix.
 | a click on a button, tab or link; a setting changed | not the hotbar                       | `ui:click`                                                |
 | a sheet, menu, map or dialogue           | opens / closes                                  | `ui:open` / `ui:close`                                    |
 
-Not wired yet (wave 2): the six classes' own skill sounds, pets (`Pet*`), boss phases, quest steps and objectives,
-duels and PK (`PkMode`, `PkKill`, `Duel`, `Vendetta`), the market and mail panels, cutscenes and `play_cue` sound
-cues, meditation.
+Not wired yet: boss phases, quest steps and objectives, duels and PK (`PkMode`, `PkKill`, `Duel`, `Vendetta`), the
+market and mail panels, cutscenes and `play_cue` sound cues, meditation.
+
+## Classes
+
+Each class is one instrument (`class-voices.ts`, `VOICES`): a note, a breath of noise, a blow and a drone.
+
+| Class         | Instrument     | Made of                                                                |
+| ------------- | -------------- | ---------------------------------------------------------------------- |
+| `warden`      | iron and drum  | low filtered saw with an off-key partial, low-pass noise, a deep thud  |
+| `emberwright` | glass and flame | high sines in the long reverb, band-pass fire noise                   |
+| `strider`     | string and wood | plucked triangle, high-pass swish, a knock                            |
+| `cyborg`      | circuit        | stepped squares, a narrow resonant sweep, a zap                        |
+| `tamer`       | whistle and hide | sine whistle with vibrato, a whip's crack and a hand drum            |
+| `glossator`   | pen and ink    | an ink drop's glide, three strokes of the nib, a blot                  |
+
+A skill's sound is its behaviour's gesture (`GESTURES`) on its class's instrument, with a thin layer of its element, at
+a pitch and length set by its place among the class's skills; an ultimate adds a deep blow and the octave below. Every
+skill in `content/skills.json` gets one when the module loads. `emberbolt`, `mend` and `galestep` keep the
+reference's own sounds.
+
+The resource cues are the client's reading of the owner message: the cost is the skill's base cost in content, so a
+build that changes a cost can be off by that much.
+
+## Pets
+
+`pet-sounds.ts` has a call per kind (`blotmastiff` a woof, `quillfinch` chirps, `hatchbeetle` clicks, `smudgemoth` a
+flutter), bent and pitched for summon (after three pencil strokes), attack, hurt and fall.
 
 ## How to add a sound
 
-1. **Write it** in `shared/audio/sounds.ts`, in `GAME_SOUNDS` under a new name (`'pet:summon'`). It gets the kit and
+1. **Write it** in `shared/audio/sounds.ts`, in `GAME_SOUNDS` under a new name (`'market:sold'`). It gets the kit and
    the payload and runs once:
 
    ```ts
-   'pet:summon'(k) {
+   'market:sold'(k) {
      k.noise({ filter: 'lowpass', freq: 500, to: 1500, glide: 0.3, attack: 0.15, decay: 0.3, gain: 0.05 });
      k.bell(k.key(3, 69), { bus: 'chime', at: 0.2, decay: 1.2, gain: 0.05 });
    },
@@ -122,8 +158,9 @@ cues, meditation.
    - `k.key(step, floor)` gives a pentatonic step in the land's key, so chimes fit the music.
    - Buses: `sfx` (default, dry), `chime` (long reverb). A name starting `ui:` goes to the Interface volume.
    - A name that exists replaces the vendored sound. Do not edit `vendor/audio.js` to add one.
-2. **A skill** needs no event: add it to `SKILLS` by its content key (`content/skills.json`). A new behaviour goes in
-   `BEHAVIORS`.
+2. **A skill** needs nothing: it gets a sound from its class, behaviour and element. For one of its own, add it to
+   `SKILLS` after the spread, by its content key (`content/skills.json`). A new behaviour needs a row in `GESTURES`, a
+   new class an instrument in `VOICES`, a new companion a call in `pet-sounds.ts`.
 3. **Play it** from where the event is decoded. For a zone event: add the code to `EV` in `zone-audio.ts` and a
    `case` in `event`, using `this.play` (centred), `this.playAt` (placed) or `this.own` (centred for us, placed for
    others). Anywhere else: `gameAudio.play('name')`, or `gameAudio.play('name', { at: { x, z }, gain, delay })`.
@@ -136,6 +173,6 @@ No player-facing text belongs to a sound. A new setting label goes in the locale
 ## Testing
 
 `window.__debug.audio(reset?)` ([debug-kit.md](debug-kit.md)) reports the context state, the settings, the scape, how
-often each sound was asked for (`counts`) and started a voice (`heard`), the last 80 triggers and the mix's peak level.
+often each sound was asked for (`counts`) and started a voice (`heard`; a `skill` is also counted as `skill:<key>`), the last 80 triggers and the mix's peak level.
 `pnpm e2e audio` drives the game and asserts them. It proves sounds are scheduled and the mix carries a signal; how
 they sound is for a person to judge.
