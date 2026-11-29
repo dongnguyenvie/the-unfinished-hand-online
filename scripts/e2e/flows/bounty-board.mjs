@@ -72,16 +72,17 @@ export default {
       return `${b.need} × ${b.monster}`;
     });
 
-    await c.step('Hand it in at Bram: the board’s pay arrives and it posts again', async ({ shot }) => {
+    await c.step('Talking to Bram hands it in: the board’s pay arrives and it posts again', async ({ shot }) => {
+      // Gold drops of the hunt are in already: only the hand-in adds from here.
+      await story.approach(story.npcSpot('bram'), 3);
       const gold0 = Number((await a.snap()).hud.gold);
       await openBram(story, a);
-      const hand = a.page.locator('[data-testid=quest-handin][data-quest=bounty_cull]');
-      await hand.waitFor({ timeout: 8000 });
-      const reward = await hand.locator('[data-testid=quest-rewards]').innerText();
-      c.assert(reward.includes(String(offer.gold)) && reward.includes(String(offer.xp)), `rewards: ${reward}`);
-      await shot(a, 'handin');
-      await hand.locator('[data-act=turn-in]').click();
       await a.waitFor("!s.quests.active.some((q) => q.key === 'bounty_cull')", 10_000);
+      const toast = a.page.locator('#toast.show');
+      await toast.waitFor({ timeout: 5000 });
+      const words = await toast.innerText();
+      c.assert(words.includes(`${offer.xp} xp`) && words.includes(`${offer.gold} gold`), `toast: ${words}`);
+      await shot(a, 'paid');
       await untilTrue('the gold', async () => Number((await a.snap()).hud.gold) >= gold0 + offer.gold, {
         timeoutMs: 8000,
       });
@@ -90,7 +91,7 @@ export default {
       const { offers } = await quests(a);
       c.assert(offers.length >= 1, 'the board is empty after the hand-in');
       await shot(a, 'posted-again');
-      return `gold ${gold0} to ${(await a.snap()).hud.gold}; now offered: ${offers.map((o) => o.key).join(', ')}`;
+      return `${words.replace(/\s+/g, ' ')}; gold ${gold0} to ${(await a.snap()).hud.gold}; now offered: ${offers.map((o) => o.key).join(', ')}`;
     });
 
     await c.step('The same board in Vietnamese', async ({ shot }) => {

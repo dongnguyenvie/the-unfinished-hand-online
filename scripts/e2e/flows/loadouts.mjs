@@ -6,9 +6,16 @@ import { stores, untilTrue } from '../lib/page.mjs';
 const state = (p) =>
   stores(p, (s) => ({
     bar: s.economy.bar.value.filter((id) => id >= 0),
-    worn: s.economy.worn.value.filter(Boolean).length,
+    // The item base of each worn slot, -1 empty.
+    worn: s.economy.worn.value.map((i) => (i ? i.base : -1)),
+    bag: s.economy.bag.value.filter(Boolean).length,
     saved: s.economy.loadouts.value.map((l) => l.saved),
   }));
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const holds = async (p, want) => {
+  const s = await state(p);
+  return same(s.bar, want.bar) && same(s.worn, want.worn);
+};
 const slot = (p, i) => p.page.locator(`[data-testid=loadouts] [data-slot="${i}"]`);
 
 export default {
@@ -40,9 +47,11 @@ export default {
       return `${await slot(a, 0).locator('[data-testid=loadout-bar]').innerText()}`;
     });
 
-    await c.step('Change the bar and take the jerkin off, then save that as loadout 2', async ({ shot }) => {
+    await c.step('Change the bar and the weapon, then save that as loadout 2', async ({ shot }) => {
       const page = a.page;
       await page.keyboard.press('c');
+      await c.debug.op(a.id, 'giveItem', { base: 'axe', ilvl: 1, rarity: 0 });
+      await untilTrue('the axe in the bag', async () => (await state(a)).bag > one.bag);
       await page.keyboard.press('k');
       // The first learned skill (Strike) into the third bar slot.
       await page.locator('.skilltree .node.k-skill.has').first().click();
@@ -50,32 +59,26 @@ export default {
       await sleep(800);
       await page.keyboard.press('k');
       await page.keyboard.press('i');
-      await page.locator('.mmo-panel .mmo-cell[title*="Jerkin"]').first().click();
-      await page.locator('.mmo-panel [data-act=unequip]').click();
-      await untilTrue('the jerkin in the bag', async () => (await state(a)).worn === one.worn - 1);
+      await page.locator('.mmo-panel .mmo-cell[title*="Axe"]').first().click();
+      await page.locator('.mmo-panel [data-act=equip]').click();
+      await untilTrue('the axe in hand', async () => !same((await state(a)).worn, one.worn));
       await page.keyboard.press('i');
       await page.keyboard.press('c');
       await slot(a, 1).locator('[data-act=loadout-save]').click();
       await untilTrue('loadout 2', async () => (await state(a)).saved[1]);
       two = await state(a);
-      c.assert(JSON.stringify(two.bar) !== JSON.stringify(one.bar), `the bar did not change: ${two.bar}`);
+      c.assert(!same(two.bar, one.bar), `the bar did not change: ${two.bar}`);
       await slot(a, 1).scrollIntoViewIfNeeded();
       await shot(a, 'saved-2');
-      return `bar ${one.bar} → ${two.bar}, worn ${one.worn} → ${two.worn}`;
+      return `bar ${one.bar} → ${two.bar}, worn bases ${one.worn.filter((x) => x >= 0)} → ${two.worn.filter((x) => x >= 0)}`;
     });
 
     await c.step('Switch to 1 and back to 2: bar and gear follow', async ({ shot }) => {
       await slot(a, 0).locator('[data-act=loadout-use]').click();
-      await untilTrue('loadout 1 on', async () => {
-        const s = await state(a);
-        return JSON.stringify(s.bar) === JSON.stringify(one.bar) && s.worn === one.worn;
-      });
+      await untilTrue('loadout 1 on', () => holds(a, one));
       await shot(a, 'on-1');
       await slot(a, 1).locator('[data-act=loadout-use]').click();
-      await untilTrue('loadout 2 on', async () => {
-        const s = await state(a);
-        return JSON.stringify(s.bar) === JSON.stringify(two.bar) && s.worn === two.worn;
-      });
+      await untilTrue('loadout 2 on', () => holds(a, two));
       await shot(a, 'on-2');
       return 'both ways';
     });
@@ -90,10 +93,7 @@ export default {
       await slot(a, 0).waitFor({ timeout: 8000 });
       await untilTrue('both loadouts', async () => (await state(a)).saved.every(Boolean));
       await slot(a, 0).locator('[data-act=loadout-use]').click();
-      await untilTrue('loadout 1 after the reload', async () => {
-        const s = await state(a);
-        return JSON.stringify(s.bar) === JSON.stringify(one.bar) && s.worn === one.worn;
-      });
+      await untilTrue('loadout 1 after the reload', () => holds(a, one));
       await shot(a, 'after-reload');
       return 'saved, and switching still works';
     });

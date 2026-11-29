@@ -1,5 +1,5 @@
-// Meditation, on a server that allows it (`MMO_AFK_XP=true`, off by default): an alt sits in town, the day's count
-// runs, walking gets them up, and the account's highest hero is refused. The experience itself pays once every ten
+// Meditation, on a server that allows it (`MMO_AFK_XP=true`, off by default): the account's highest hero is refused;
+// then an alt sits in town, the day's count runs and walking gets them up. The experience itself pays once every ten
 // minutes of sitting; the sim's tests cover it (crates/sim/world/tests/progression.rs).
 import { sleep } from '../lib/stack.mjs';
 import { untilTrue } from '../lib/page.mjs';
@@ -25,7 +25,18 @@ export default {
       return 'level 20';
     });
 
+    await c.step('The account’s highest hero is refused', async ({ shot }) => {
+      await main.page.keyboard.press('c');
+      await panel(main).locator('[data-act=meditate]').click();
+      await main.page.getByText('You are too high a level for that.').waitFor({ timeout: 8000 });
+      c.assert((await panel(main).getAttribute('data-sitting')) === '0', 'the main sat down');
+      await shot(main, 'refused');
+      return 'too high a level';
+    });
+
     await c.step('A level 1 alt sits down: the sheet counts the day', async ({ shot }) => {
+      // An account has one hero in the world at a time.
+      await main.close();
       alt = await c.newHero(main, { name: 'Sitter', cls: 'warden' });
       await alt.page.keyboard.press('c');
       await panel(alt).waitFor({ timeout: 8000 });
@@ -46,16 +57,6 @@ export default {
       await untilTrue('up', async () => (await panel(alt).getAttribute('data-sitting')) === '0');
       await shot(alt, 'up');
       return 'sitting ended';
-    });
-
-    await c.step('The account’s highest hero is refused', async ({ shot }) => {
-      await main.page.bringToFront();
-      await main.page.keyboard.press('c');
-      await panel(main).locator('[data-act=meditate]').click();
-      await main.page.getByText('You are too high a level for that.').waitFor({ timeout: 8000 });
-      c.assert((await panel(main).getAttribute('data-sitting')) === '0', 'the main sat down');
-      await shot(main, 'refused');
-      return 'too high a level';
     });
   },
 };

@@ -18,6 +18,8 @@ const LEASH: f32 = 16.0;
 /// Monsters within this of the owner are fought.
 const GUARD: f32 = 8.0;
 const RADIUS: f32 = 0.35;
+/// How far to its side of the owner an ally stands.
+const SIDE: f32 = 1.4;
 /// Seconds a blow shows.
 pub const SWING_S: f32 = 0.4;
 
@@ -116,7 +118,13 @@ pub(crate) fn run(w: &mut ZoneWorld) {
             continue;
         }
         // The two allies of a pair keep to either side.
-        let side = if i % 2 == 0 { 1.4 } else { -1.4 };
+        let second = w.npcs.list[..i].iter().any(|n| {
+            n.owner == slot.owner
+                && n.npc
+                    .and_then(|id| w.db.npcs.get(id.index()))
+                    .is_some_and(|d| d.ally.is_some())
+        });
+        let side = if second { -SIDE } else { SIDE };
         let (ox, oz) = (w.avatars.mv[a].x, w.avatars.mv[a].z);
         if len2(slot.x - ox, slot.z - oz) > LEASH * LEASH {
             let (x, z) = w.terrain.move_circle(ox, oz, side, 0.8, RADIUS);
@@ -129,7 +137,8 @@ pub(crate) fn run(w: &mut ZoneWorld) {
             let (x, z) = (w.npcs.list[i].x, w.npcs.list[i].z);
             let d = sqrt(len2(mx - x, mz - z));
             if d > reach {
-                walk(w, i, mx, mz, (SPEED * dt).min(d - reach));
+                // Each closes from its own side, so the pair does not stand on one point.
+                walk(w, i, mx + side * 0.5, mz, (SPEED * dt).min(d - reach + 0.1));
             } else {
                 w.npcs.list[i].yaw = atan2(mx - x, -(mz - z));
                 if s.cooldown <= 0.0 {

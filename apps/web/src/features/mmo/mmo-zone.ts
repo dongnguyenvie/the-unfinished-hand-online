@@ -277,6 +277,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const npcs: NpcSeen[] = Array.from({ length: NPCS_SEEN }, () => ({ slot: 0, def: -1, x: 0, z: 0 }));
   /** The point a cutscene beat looks at (rewritten in place). */
   const focus = { x: 0, z: 0 };
+  let watching = false;
+  /** Places the minimap again; set once the layout exists. */
+  let mapLayout = (): void => {};
   let npcCount = 0;
   const ground = (x: number, z: number): number => view.world.surface(x, z);
   // The look of every monster row, built once: a monster draws from the generated `MONSTER_LOOK` (variety.md).
@@ -1118,7 +1121,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
 
     // The hero stands while a cutscene plays.
-    const watching = quests.cutscene.now.peek() !== null;
+    if (watching !== (quests.cutscene.now.peek() !== null)) {
+      watching = !watching;
+      mapLayout();
+    }
     const f = watching ? 0 : (held.w || held.up ? 1 : 0) - (held.s || held.down ? 1 : 0);
     const r = watching ? 0 : (held.d || held.right ? 1 : 0) - (held.a || held.left ? 1 : 0);
     if (watching) goalOn = false;
@@ -1217,9 +1223,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     const r = ring.getBoundingClientRect();
     const c = canvas.getBoundingClientRect();
-    const shown = hud.screen.value === 'game' && r.width > 0;
+    // A cutscene is the whole picture: the map in the corner goes too.
+    const shown = hud.screen.value === 'game' && r.width > 0 && !watching;
     view.setMapRect(r.left - c.left + r.width / 2, r.top - c.top + r.height / 2, shown ? r.width / 2 - 3 : 0, r.width);
   };
+  mapLayout = layout;
   const observer = new ResizeObserver(layout);
   observer.observe(canvas);
   window.addEventListener('resize', layout);

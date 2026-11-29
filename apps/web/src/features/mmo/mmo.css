@@ -839,7 +839,7 @@ body:not(.touch) #panels > .panel.p-dialogue {
   font-weight: 700;
 }
 
-/* Cutscenes: two bands of paper close in, the line sits on the lower one, the HUD's prompts step aside. */
+/* Cutscenes: two bands of paper close in, the line sits on the lower one, the HUD steps aside. */
 #cutscene {
   position: fixed;
   inset: 0;
@@ -870,6 +870,7 @@ body:not(.touch) #panels > .panel.p-dialogue {
 }
 #cutscene .words {
   width: min(720px, 100%);
+  padding: 10px 18px 12px;
 }
 #cutscene p {
   margin: 4px 0 8px;
@@ -879,9 +880,14 @@ body:not(.touch) #panels > .panel.p-dialogue {
 #cutscene .mmo-actions {
   justify-content: flex-end;
 }
+body.cutscene .hud-col,
+body.cutscene .hud-dock,
 body.cutscene #tracker,
 body.cutscene #guide,
-body.cutscene #prompt {
+body.cutscene #prompt,
+body.cutscene #toast,
+body.cutscene #social-bar,
+body.cutscene #floaters {
   visibility: hidden;
 }
 @keyframes band-in {
