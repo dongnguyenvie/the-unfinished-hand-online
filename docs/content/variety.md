@@ -198,7 +198,8 @@ What scales them (`pets::numbers`):
 - **Attributes**: damage × the owner's `main_mult` (1 + 1% per point of the primary attribute, Vigor for the
   Tamer); life × (1 + 0.4% per Vigor point).
 - **Stats**: `petDamage`, `petLife`, `petHaste` (add and more); `petSolo` multiplies damage and life while exactly
-  one companion is out; `petSlots` opens the 2nd and 3rd roster entries.
+  one companion is out; `petSlots` opens the 2nd and 3rd roster entries. A class with no `summon` skill has no roster
+  (0 slots), so its HUD shows no pet frames.
 - **Bond (pet levels)**: each kind levels by the kills it is out for (`2 + monster level / 4` bond xp per kill, `40 ·
   level²` to pass a level), up to bond 20, +3% damage and life per bond level. Bonds are saved per kind.
 - **Boosts**: Sic (attack speed), Bold Strokes, Crowded Margin and The Great Sketch (damage and speed), timed.

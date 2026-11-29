@@ -1,5 +1,5 @@
 // What the zone sounds like (docs/audio.md has the table): zone events to sounds, the own hero's steps, heartbeat and
-// resource, the companions, and the scape of where the hero stands. `listen` and `pet` run every frame and allocate
+// resource, the companions, meditation, and the scape of where the hero stands. `listen` and `pet` run every frame and allocate
 // nothing; `event` writes one reused payload, which a sound reads before `play` returns.
 import { content, story } from '@repo/contract';
 import { ZONE_OWNER } from '@repo/engine';
@@ -32,6 +32,7 @@ const EV = {
   daybreak: 23,
   recovered: 25,
   masteryUp: 26,
+  meditation: 27,
   trade: 28,
   quest: 29,
   transferRefused: 30,
@@ -102,6 +103,8 @@ const SURFACES: Readonly<Record<string, string>> = {
 const SURVEY_EVERY = 1;
 /** Seconds between two heartbeats while low on health. */
 const HEARTBEAT = 1.6;
+/** Seconds between two breaths of a meditating hero. */
+const BREATH = 6;
 /** `zaction::ATTACK`, a companion's attack in the frame. */
 const ZACTION_ATTACK = 1;
 /** Roster entries of the owner message (`pets::PET_SLOTS`). */
@@ -166,6 +169,9 @@ export class ZoneAudio {
   private site = '';
   private beatIn = 0;
   private surveyed = false;
+  /** The hero sits in meditation, and the seconds to its next breath. */
+  private sitting = false;
+  private breathIn = 0;
   /** The hero's `CLASS_KEYS` row. */
   private readonly ownClass: number;
   /** The class row each avatar slot last cast as, -1 unknown: a blow carries no class. */
@@ -230,6 +236,14 @@ export class ZoneAudio {
     if (low && !hero.dead && this.beatIn <= 0) {
       this.beatIn = HEARTBEAT;
       this.play('lowhealth');
+    }
+
+    if (this.sitting && !hero.dead) {
+      this.breathIn -= dt;
+      if (this.breathIn <= 0) {
+        this.breathIn = BREATH;
+        this.play('meditate:tick');
+      }
     }
 
     this.surveyIn -= dt;
@@ -435,6 +449,14 @@ export class ZoneAudio {
         break;
       case EV.masteryUp:
         if (mine) this.play('levelup');
+        break;
+      case EV.meditation:
+        // `value` 1 sat down, 0 got up. Only our own breathing is heard.
+        if (mine) {
+          this.sitting = value === 1;
+          this.breathIn = BREATH;
+        }
+        this.own(value === 1 ? 'meditate:start' : 'meditate:end', mine, x, z);
         break;
       case EV.avatarDied:
         if (mine) this.play('player:died');
