@@ -468,7 +468,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   });
 
   const enterCharacter = async (c: CharacterSummary): Promise<void> => {
-    if (!zoneApi) return;
+    if (!zoneApi || busy.value) return;
     busy.value = true;
     error.value = '';
     try {
