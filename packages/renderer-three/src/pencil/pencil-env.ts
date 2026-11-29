@@ -34,7 +34,7 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 function setNorm(out: Vec3, x: number, y: number, z: number): void {
-  const l = Math.hypot(x, y, z) || 1;
+  const l = Math.sqrt(x * x + y * y + z * z) || 1;
   out[0] = x / l;
   out[1] = y / l;
   out[2] = z / l;
@@ -76,6 +76,9 @@ const HOURS: readonly [number, string][] = [
 
 /** The HUD's word for the hour (procedural-rpg src/ui/hud.tsx). */
 export function hourName(hour: number): string {
-  for (const [h, name] of HOURS) if (hour < h) return name;
+  for (let i = 0; i < HOURS.length; i++) {
+    const row = HOURS[i] as (typeof HOURS)[number];
+    if (hour < row[0]) return row[1];
+  }
   return 'Night';
 }

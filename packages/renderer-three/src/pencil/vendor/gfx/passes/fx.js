@@ -376,6 +376,7 @@ export class FxPass {
     this.vao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
     this.capacity = 0;
+    this.invRes = new Float32Array(2);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     for (let i = 0; i < 4; i++) {
@@ -402,7 +403,9 @@ export class FxPass {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const cam = frame.camera;
     p.set('uViewProj', cam.viewProj).set('uCamPos', cam.pos).set('uCamRight', cam.right).set('uCamUp', cam.up);
-    p.set('uFar', frame.far).set('uTime', frame.time).set('uInvRes', [1 / target.width, 1 / target.height]).set('uDpr', frame.dpr);
+    // brushwild-online: uDpr is the entity target's pixel ratio (the Graphics setting can draw it below the screen's).
+    this.invRes[0] = 1 / target.width; this.invRes[1] = 1 / target.height;
+    p.set('uFar', frame.far).set('uTime', frame.time).set('uInvRes', this.invRes).set('uDpr', frame.entDpr ?? frame.dpr);
     p.tex('uGbuf', sceneGbuf);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);

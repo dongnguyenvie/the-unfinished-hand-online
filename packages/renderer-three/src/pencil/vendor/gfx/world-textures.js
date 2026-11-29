@@ -4,6 +4,7 @@ import { createTexture } from './gl.js';
 
 const T = WORLD.TEX, N = WORLD.CHUNK, S = T / N;
 const C = T / WORLD.CELL, CN = N / WORLD.CELL;
+const byDist = (a, b) => a.d - b.d;
 
 export class WorldTextures {
   constructor(gl, world) {
@@ -38,7 +39,8 @@ export class WorldTextures {
       if (slot && slot.cx === cx && slot.cz === cz) { if (slot.maxH > maxY) maxY = slot.maxH; continue; }
       missing.push({ cx, cz, si, d: Math.hypot(cx + 0.5 - x / N, cz + 0.5 - z / N) });
     }
-    missing.sort((a, b) => a.d - b.d);
+    // brushwild-online: a module comparator, not a closure a frame.
+    missing.sort(byDist);
     const n = Math.min(budget, missing.length);
     for (let i = 0; i < n; i++) {
       const m = missing[i];

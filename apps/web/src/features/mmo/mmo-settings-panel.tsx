@@ -1,6 +1,13 @@
 // Pencil-styled Settings panel (language, audio volume, graphics quality) used from the title and Esc menu.
 import { LANG_NAMES, LANGS, lang, t, type Lang } from '../../shared/i18n';
-import type { GraphicsQuality, MmoSettings } from './mmo-settings';
+import { GRAPHICS_QUALITIES, type GraphicsQuality, type MmoSettings } from './mmo-settings';
+
+const QUALITY_LABEL = {
+  auto: 'mmo.settings.qualityAuto',
+  high: 'mmo.settings.qualityHigh',
+  medium: 'mmo.settings.qualityMedium',
+  low: 'mmo.settings.qualityLow',
+} as const satisfies Record<GraphicsQuality, string>;
 
 export interface SettingsPanelProps {
   settings: MmoSettings;
@@ -64,14 +71,14 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onClose }: Set
               <small>{t('mmo.settings.qualityHint')}</small>
             </div>
             <div class="chips">
-              {(['high', 'lite'] as readonly GraphicsQuality[]).map((q) => (
+              {GRAPHICS_QUALITIES.map((q) => (
                 <button
                   key={q}
                   type="button"
-                  class={`chip ${settings.quality === q ? 'on' : ''}`}
-                  onClick={() => onChange({ ...settings, quality: q })}
+                  class={`chip ${settings.graphics === q ? 'on' : ''}`}
+                  onClick={() => onChange({ ...settings, graphics: q })}
                 >
-                  {t(q === 'high' ? 'mmo.settings.qualityHigh' : 'mmo.settings.qualityLite')}
+                  {t(QUALITY_LABEL[q])}
                 </button>
               ))}
             </div>

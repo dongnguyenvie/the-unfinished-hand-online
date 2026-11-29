@@ -261,6 +261,12 @@ export interface ZoneDebugHooks {
   entities(): DebugEntity[];
   tick(): number;
   targetSlot(): number;
+  /**
+   * Draws `n` extra figures walking around (x, z), client only: avatars of every class with tamer pets beside
+   * every third one; `geared` dresses the avatars in the hero's worn gear. A render-performance tool
+   * (`__debug.crowd`); 0 removes them.
+   */
+  crowd(n: number, x: number, z: number, geared: boolean): number;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
@@ -299,6 +305,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const infoAskedAt = new Float64Array(N);
   const activeEntities: PencilEntity[] = [];
   const entityToSlot = new Map<PencilEntity, number>();
+  // Debug-kit figures (`crowd()`): only a VITE_DEBUG_TOOLS build ever fills it.
+  const debugCrowd: PencilEntity[] = [];
+  let crowdX = 0;
+  let crowdZ = 0;
 
   const ownFallback = makeEntity('player', 'humanoid');
   const scene: PencilScene = {
@@ -1049,6 +1059,25 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       activeEntities.push(e);
     }
+    if (import.meta.env.VITE_DEBUG_TOOLS === '1' && debugCrowd.length) {
+      // Each figure walks its own circle; a pet follows the avatar before it.
+      for (let i = 0; i < debugCrowd.length; i++) {
+        const e = debugCrowd[i] as PencilEntity;
+        const k = e.seed * TAU;
+        const rad = 3 + (i % 7) * 1.6;
+        const ang = k + scene.time * (0.25 + (i % 5) * 0.05) * (i & 1 ? 1 : -1) - (e.kind === 'monster' ? 0.25 : 0);
+        const nx = crowdX + Math.cos(ang) * rad;
+        const nz = crowdZ + Math.sin(ang) * rad;
+        const moved = Math.hypot(nx - e.x, nz - e.z);
+        e.yaw = Math.atan2(nx - e.x, nz - e.z);
+        e.x = nx;
+        e.z = nz;
+        e.y = view.world.surface(nx, nz);
+        e.move = 1;
+        e.walk += moved * 2.2;
+        activeEntities.push(e);
+      }
+    }
     avatarPlates.end();
     social.endFrame();
     social.frame(performance.now());
@@ -1226,6 +1255,27 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       entities,
       tick: () => currentTick,
       targetSlot: () => targetSlot,
+      crowd: (n, x, z, geared) => {
+        debugCrowd.length = 0;
+        crowdX = x;
+        crowdZ = z;
+        const classes = content.CLASS_KEYS.length;
+        for (let i = 0; i < n; i++) {
+          if (i % 3 === 2) {
+            const def = i % content.PET_KEYS.length;
+            const pet = makeEntity('monster', content.PET_KEYS[def] ?? 'blotmastiff');
+            applyLookAndColors(pet, KIND_PET, def, 0, 0, 0);
+            debugCrowd.push(pet);
+          } else {
+            const e = makeEntity('player', 'humanoid');
+            applyHeroLook(e, i % classes, ((i * 3) % 8) | (((i * 5) % 8) << 8), 1 + (i % 4), i & 0x3f);
+            // Geared: every avatar wears the hero's outfit (the gear pass draws it, docs/content/variety.md).
+            if (geared) e.outfit = scene.player.outfit;
+            debugCrowd.push(e);
+          }
+        }
+        return debugCrowd.length;
+      },
       probe: () => ({
         tier: engine?.tier ?? '',
         netState,

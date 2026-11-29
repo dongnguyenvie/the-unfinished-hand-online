@@ -1,5 +1,48 @@
 # Decisions
 
+## Pencil renderer: the output pixel ratio is the main quality knob
+
+The numbers are in [performance.md](performance.md#pencil-renderer-frame-2026-11-29).
+
+- **Auto and the Graphics presets set the output pixel ratio, not only the render scale.** The world raymarch runs at
+  the render scale, but the entity billboards and the final pass ran at the screen's pixel ratio whatever the scale.
+  On a Retina screen those two were most of a crowded frame, so adapt() reached its floor (0.45) and the frame still
+  took 50–60 ms. Now the canvas and entity target are drawn at `dprCap` (Auto: 2 at scale 1, 1.5 at 0.75, 1 at
+  0.55 and below) and the browser scales the canvas up. HUD, plates and picking use CSS pixels, so nothing else changes.
+- **adapt() goes by the frame time on ANGLE Metal.** There a `TIME_ELAPSED` query spans whole command buffers and
+  reads about a frame's interval even on an idle GPU, so adapt() lowered the scale to its floor (0.45) in every
+  scene, an empty field included, and never raised it. The whole-frame query is not made on a Metal renderer (the
+  name from `WEBGL_debug_renderer_info`), and elsewhere a reading above `1.3 × frame time + 3 ms` is ignored.
+- **Two fixes to the reference's frame-time path.** A step down is 0.12 (was 0.06), so each crosses a pixel ratio
+  level: a smaller one changed only the world pass, which frame times quantized to the refresh rate did not show, and
+  two such steps counted as futile. And a futile hold now skips the decisions: before, each held period counted as
+  futile again and renewed the hold, so the scale stayed at its start for as long as frames were slow. At the floor
+  the scale is no longer sent back to the start.
+- **A step up that costs frames is taken back.** The reference does nothing between 17.6 and 21.5 ms, so a step up
+  into that band stayed and dropped frames (the quiet field sat at 19 ms). Now the step is undone and the next try
+  waits about 14 s: a short hitch that often, instead of a steady loss.
+- **Graphics setting (Settings, per device and account): Auto, High, Medium, Low.** High is scale 1, pixel ratio up
+  to 2 and the full shaders; Medium 0.75, 1.5, fewer march and shadow steps, 70 % of the thin particles; Low 0.55, 1,
+  the reference's low shaders, 45 %. Auto starts at High's look and adapts. The stored `quality: 'lite'` reads as Low,
+  the old `'high'` (which adapted) as Auto. `?lite` still forces Low.
+- **Culling.** Figures outside the view frustum (a sphere round the archetype's bound) and fx particles outside it are
+  not uploaded. Their poses still advance and their shadow casters are still written, so what enters the view and the
+  shadows on screen look the same.
+- **The entity billboard is an octagon** round the cone to the bounding sphere the shader marches, not a square: the
+  same pixels, about half the fragments.
+- **World raymarch:** the march stops where the ray leaves the height bound towards the sky, and pixels in the
+  fade ring past 97 % of the view distance skip their shadow rays (fully faded there). Both are exact; neither moved
+  the measured field much, because the cost is the shadow march of near terrain, not steps or sky.
+- **Not done, on measurement:** the minimap is drawn in the final pass for 0.2–0.5 ms; caching it at a lower rate
+  would save about that and make the player arrow step, so it stays per frame. Chunk uploads were already only of
+  missing slots (`WorldTextures.update`), so there was nothing redundant to remove.
+- **Vendored files changed** (`passes/world.js`, `entities.js`, `fx.js`, `post.js`, `minimap.js`, `gl.js`, `camera.js`,
+  `renderer.js`, `world-textures.js`), each change marked `brushwild-online:`. Besides the above, the per-frame arrays
+  they built (uniform pairs, draw buffer lists, camera vectors, the paper hold) are written in place, and Map
+  iterators, closures, `for…of` and `Math.hypot` left the frame path. The renderer still allocates about 3 KB a frame
+  (main: 7.5 KB), mostly V8 boxing scalar uniforms on their way to `gl.uniform*`: not the spec's 0, recorded as a miss
+  in performance.md. Removing it would mean typed-array storage for every scalar uniform.
+
 ## Two season-end races (T1 follow-up)
 
 Both were first seen by reading `season.merge`. `characters/tests/seasons.rs` forces each with a row lock the test

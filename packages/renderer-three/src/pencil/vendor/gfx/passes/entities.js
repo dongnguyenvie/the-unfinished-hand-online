@@ -11,6 +11,11 @@ export function registerArchetype(def) {
   return def;
 }
 
+// brushwild-online: the billboard is an octagon round the cone from the camera to the bounding sphere the fragment
+// shader marches (radius 1.1 boundR), in the plane square to that cone, instead of a camera-aligned square of half
+// size 1.22 boundR + 0.12. Every pixel the sphere covers is still covered, so the picture is the same, with about half
+// the fragments (most of a square's fragments were thrown away by the sphere test). With the camera at or in the
+// sphere it falls back to the square.
 const ENTITY_VS = glsl`
 layout(location = 0) in vec4 iPosScale;
 layout(location = 1) in vec4 iPose;
@@ -19,15 +24,31 @@ layout(location = 3) in vec4 iColA;
 layout(location = 4) in vec4 iColB;
 layout(location = 5) in vec4 iColC;
 uniform mat4 uViewProj;
-uniform vec3 uCamRight, uCamUp;
+uniform vec3 uCamPos, uCamRight, uCamUp;
 uniform vec2 uBound;
 out vec3 vWorld;
 flat out vec4 vPosScale, vPose, vLook, vColA, vColB, vColC;
+// Triangle-strip order of the octagon's corners (corner k at angle (k + 0.5) * 45 degrees).
+const int OCT[8] = int[8](0, 1, 7, 2, 6, 3, 5, 4);
 void main() {
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   float s = iPosScale.w;
   vec3 c = iPosScale.xyz + vec3(0.0, uBound.x * s, 0.0);
-  vec3 wp = c + (uCamRight * corner.x + uCamUp * corner.y) * (uBound.y * s * 1.22 + 0.12);
+  float r = uBound.y * s * 1.1;
+  vec3 v = c - uCamPos;
+  float D = length(v);
+  vec3 wp;
+  if (D > r * 1.05) {
+    vec3 f = v / D;
+    vec3 a = normalize(uCamRight - f * dot(uCamRight, f));
+    vec3 b = cross(f, a);
+    float rho = r * D * inversesqrt(D * D - r * r) * 1.0824 * 1.03 + 0.02;
+    float ang = (float(OCT[gl_VertexID]) + 0.5) * 0.7853982;
+    wp = c + (a * cos(ang) + b * sin(ang)) * rho;
+  } else {
+    int id = min(gl_VertexID, 3);
+    vec2 corner = vec2(float(id & 1), float(id >> 1)) * 2.0 - 1.0;
+    wp = c + (uCamRight * corner.x + uCamUp * corner.y) * (uBound.y * s * 1.22 + 0.12);
+  }
   vWorld = wp;
   vPosScale = iPosScale; vPose = iPose; vLook = iLook; vColA = iColA; vColB = iColB; vColC = iColC;
   gl_Position = uViewProj * vec4(wp, 1.0);
@@ -148,6 +169,10 @@ export class EntityPass {
     this.vao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
     this.capacity = 0;
+    // brushwild-online: the batches are drawn by Map.forEach with this bound method (a for-of over the Map made an
+    // iterator and an [id, batch] pair per batch each frame).
+    this.cur = { target: null, frame: null, applyFrame: null };
+    this.drawBatch = this.drawBatch.bind(this);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     for (let i = 0; i < 6; i++) {
@@ -165,10 +190,30 @@ export class EntityPass {
       if (!def) throw new Error(`Unknown archetype "${id}"`);
       p = new Program(this.gl, 'entity:' + id, ENTITY_VS, entityFS(def), { OUTLINE_PX: '1.6' });
       p.def = def;
+      p.bound = new Float32Array([def.boundY, def.boundR]);
       def.init?.(this.gl);
       this.programs.set(id, p);
     }
     return p;
+  }
+
+  drawBatch(batch, id) {
+    if (!batch.count) return;
+    const gl = this.gl;
+    const { target, frame, applyFrame } = this.cur;
+    const p = this.program(id).use();
+    applyFrame(p);
+    p.set('uTime', frame.timeTwos);
+    p.set('uViewProj', frame.camera.viewProj).set('uBound', p.bound);
+    p.set('uFar', frame.far).set('uPixel', 2 * frame.camera.tan[1] / target.height);
+    p.def.bind?.(p, gl);
+    const bytes = batch.count * INSTANCE_FLOATS * 4;
+    if (bytes > this.capacity) {
+      this.capacity = bytes * 2;
+      gl.bufferData(gl.ARRAY_BUFFER, this.capacity, gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data, 0, batch.count * INSTANCE_FLOATS);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, batch.count);
   }
 
   render(target, frame, batches, applyFrame) {
@@ -184,23 +229,15 @@ export class EntityPass {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    for (const [id, batch] of batches) {
-      if (!batch.count) continue;
-      const p = this.program(id).use();
-      applyFrame(p);
-      p.set('uTime', frame.timeTwos);
-      p.set('uViewProj', frame.camera.viewProj).set('uBound', [p.def.boundY, p.def.boundR]);
-      p.set('uFar', frame.far).set('uPixel', 2 * frame.camera.tan[1] / target.height);
-      p.def.bind?.(p, gl);
-      const bytes = batch.count * INSTANCE_FLOATS * 4;
-      if (bytes > this.capacity) {
-        this.capacity = bytes * 2;
-        gl.bufferData(gl.ARRAY_BUFFER, this.capacity, gl.DYNAMIC_DRAW);
-      }
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data, 0, batch.count * INSTANCE_FLOATS);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.count);
-    }
+    const cur = this.cur;
+    cur.target = target;
+    cur.frame = frame;
+    cur.applyFrame = applyFrame;
+    batches.forEach(this.drawBatch);
+    cur.target = cur.frame = cur.applyFrame = null;
     // brushwild-online: worn and dropped items, rasterized into the same target (../../../gear/pass.ts).
+    frame.passTimer?.end();
+    frame.passTimer?.begin(3);
     frame.gear?.draw(gl, frame, applyFrame, target.height);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);

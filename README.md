@@ -34,7 +34,7 @@ in the browser ([rules](docs/specs/mmo.md#184-languages)). `pnpm --filter web te
 Add `?world` instead to open the pen-and-pencil world: the Brushwild look and HUD, ported from
 [procedural-rpg](https://github.com/kevintngo/procedural-rpg) (MIT, [notices](THIRD_PARTY_NOTICES.md)), with a local
 demo of Hearthmere and the creatures around it. Its options are `at=x,z` (start position), `hour=h` (start hour),
-`view=above|behind` (camera), `lite` (cheaper shaders) and `debug` (`window.__world`).
+`view=above|behind` (camera), `lite` (the Low Graphics preset) and `debug` (`window.__world`).
 [docs/specs/look-port.md](docs/specs/look-port.md) has the details.
 `?bestiary` draws every monster and boss silhouette on the town plaza for review
 ([docs/content/bosses.md](docs/content/bosses.md) lists its options; the sheet is `docs/content/bosses-sheet.png`).
