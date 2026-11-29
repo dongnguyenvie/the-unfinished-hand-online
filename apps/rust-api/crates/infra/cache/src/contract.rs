@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use crate::supply::Supply;
+use crate::supply::{IdSupply, Supply};
 use crate::{Cache, CacheError};
 
 const NO_TTL: Duration = Duration::ZERO;
@@ -64,6 +64,65 @@ pub async fn take_once(c: &dyn Cache) {
     assert_eq!(c.take("take:a").await.unwrap().as_deref(), Some(&b"1"[..]));
     assert_eq!(c.take("take:a").await.unwrap(), None);
     assert_eq!(c.get("take:a").await.unwrap(), None);
+}
+
+/// touch restarts the life of a key that is there, keeps its value, and never makes one.
+pub async fn touch_restarts_a_life(c: &dyn Cache) {
+    assert!(
+        !c.touch("touch:none", Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
+    assert!(!c.touch("touch:none", NO_TTL).await.unwrap());
+    assert_eq!(c.get("touch:none").await.unwrap(), None);
+
+    c.set("touch:longer", b"1", Duration::from_millis(400))
+        .await
+        .unwrap();
+    c.set("touch:forever", b"2", Duration::from_millis(400))
+        .await
+        .unwrap();
+    c.set("touch:shorter", b"3", NO_TTL).await.unwrap();
+    assert!(
+        c.touch("touch:longer", Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
+    assert!(c.touch("touch:forever", NO_TTL).await.unwrap());
+    // A key without an expiry is there too.
+    assert!(c.touch("touch:forever", NO_TTL).await.unwrap());
+    assert!(
+        c.touch("touch:shorter", Duration::from_millis(400))
+            .await
+            .unwrap()
+    );
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(c.get("touch:longer").await.unwrap().unwrap(), b"1");
+    assert_eq!(c.get("touch:forever").await.unwrap().unwrap(), b"2");
+    assert_eq!(c.get("touch:shorter").await.unwrap(), None);
+    assert!(!c.touch("touch:shorter", NO_TTL).await.unwrap(), "expired");
+
+    c.take("touch:longer").await.unwrap();
+    assert!(!c.touch("touch:longer", NO_TTL).await.unwrap(), "taken");
+    assert_eq!(c.get("touch:longer").await.unwrap(), None);
+}
+
+/// An [`IdSupply`] gives each id's value to one of the callers that ask at once, and has a gap
+/// only for an id without one.
+pub async fn id_supply_hands_each_value_out_once(c: &dyn Cache) {
+    const SUPPLY: IdSupply = IdSupply::new("ids", Duration::from_secs(60));
+    assert_eq!(SUPPLY.take(c, "a").await.unwrap(), None);
+    for (id, value) in [("a", b"1"), ("b", b"2")] {
+        let gap = SUPPLY.gap(c, id).await.unwrap();
+        assert_eq!(gap.len(), 1);
+        SUPPLY.fill(c, gap, value).await.unwrap();
+        assert!(SUPPLY.gap(c, id).await.unwrap().is_empty());
+    }
+    let taken = join_all((0..20).map(|_| SUPPLY.take(c, "a")).collect()).await;
+    let got: Vec<Vec<u8>> = taken.into_iter().filter_map(|v| v.unwrap()).collect();
+    assert_eq!(got, vec![b"1".to_vec()]);
+    assert_eq!(SUPPLY.gap(c, "a").await.unwrap().len(), 1);
+    assert_eq!(SUPPLY.take(c, "b").await.unwrap(), Some(b"2".to_vec()));
 }
 
 /// get_many answers in the keys' order, `None` where a key is missing; the incarnation holds
@@ -191,6 +250,10 @@ pub async fn closed_fails(c: &dyn Cache) {
     ));
     assert!(matches!(c.delete(&["cl:k"]).await, Err(CacheError::Closed)));
     assert!(matches!(
+        c.touch("cl:k", NO_TTL).await,
+        Err(CacheError::Closed)
+    ));
+    assert!(matches!(
         c.incr("cl:n", NO_TTL).await,
         Err(CacheError::Closed)
     ));
@@ -240,7 +303,9 @@ mod tests {
     suite!(delete_missing_keys);
     suite!(take_once);
     suite!(many_and_incarnation);
+    suite!(touch_restarts_a_life);
     suite!(supply_hands_each_value_out_once);
+    suite!(id_supply_hands_each_value_out_once);
     suite!(incr_fixed_window);
     suite!(closed_fails);
 }

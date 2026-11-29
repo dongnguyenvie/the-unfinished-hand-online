@@ -51,8 +51,8 @@ impl UseCases {
             return Err(ZonesError::BadRegion.into());
         }
         let cid = id.hyphenated().to_string();
-        // Before the ticket: the node it leads to may have to build the room (§8.6).
-        self.leases.supply_uid_blocks().await?;
+        // Early, so an entry that cannot get uid blocks spends nothing (§8.6).
+        self.leases.supply_uid_spares().await?;
         if let Some(skip) = req.skip_instance.as_deref()
             && let Ok(skip) = Uuid::parse_str(skip)
         {
@@ -120,16 +120,9 @@ impl UseCases {
             key_affixes,
         };
         let row = self.place(cid, &target, region).await?;
-        let now = self.clock.now();
-        let exp = now + TimeDelta::milliseconds(TICKET_EXPIRY_MS as i64);
-        let ticket = self.minter.mint(
-            row.id,
-            user,
-            id,
-            ch.lease_epoch,
-            &row.server_id,
-            exp.timestamp_millis().max(0) as u64,
-        );
+        let (ticket, exp) = self
+            .ticket(row.id, user, id, ch.lease_epoch, &row.server_id)
+            .await?;
         tracing::info!(character = %cid, instance = %row.id, zone = %zone_key, channel = row.channel,
             epoch = ch.lease_epoch, "zone enter");
         Ok(Entered {
@@ -142,6 +135,30 @@ impl UseCases {
             channel: row.channel,
             epoch: ch.lease_epoch,
         })
+    }
+
+    /// A v2 ticket into the room of `instance`, and when it expires. Every zone ticket is made
+    /// here: the node it leads to may have to build the room, so the room's item uid block is
+    /// there first (§8.6).
+    pub(crate) async fn ticket(
+        &self,
+        instance: Uuid,
+        user: Uuid,
+        character: Uuid,
+        epoch: u64,
+        server_id: &str,
+    ) -> Result<(String, DateTime<Utc>), AppError> {
+        self.leases.supply_room_uids(instance).await?;
+        let exp = self.clock.now() + TimeDelta::milliseconds(TICKET_EXPIRY_MS as i64);
+        let ticket = self.minter.mint(
+            instance,
+            user,
+            character,
+            epoch,
+            server_id,
+            exp.timestamp_millis().max(0) as u64,
+        );
+        Ok((ticket, exp))
     }
 
     /// The account's live character is kicked (`Kick{Replaced}`), the same one too (a reconnect

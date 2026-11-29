@@ -12,6 +12,9 @@
 //! - A journey claim and the merge of its character take turns, in either order, and no mail
 //!   stays in the season; two merges of an account with nothing but a seasonal stash mail it
 //!   once. Both are forced with a row lock the test holds until each side waits for it.
+//! - A GM gift and a seasonal create that race the merge, overtaken by it or caught in flight:
+//!   the gift and the new character end in the eternal realm, or the create is refused. Both
+//!   orders are forced with a lock the test holds.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::future::{Future, poll_fn};
@@ -28,8 +31,10 @@ use rb_kernel_core::{AppError, FixedClock};
 use rb_kernel_db::{Conn, Db, DbOptions, Tx};
 use rb_kernel_http::Guards;
 use rb_mod_characters::app::{
-    CreateCharacter, LadderStore, LadderWrite, MergeRun, SocialMembership, UseCases,
+    Audit, CharacterRow, CreateCharacter, LadderStore, LadderWrite, MergeRun, SocialMembership,
+    Staff, StaffAction, UidSource, UseCases,
 };
+use rb_mod_characters::domain::{GiftItem, name_key, normalize_name};
 use rb_mod_characters::infra::{CachePresence, PgStore, PgUids};
 use rb_mod_social_port::CharacterSocial;
 use serde_json::json;
@@ -56,6 +61,20 @@ impl SocialMembership for Cup {
     }
 }
 
+/// An audit log that keeps nothing (a GM command is refused without one). With a lock key it
+/// first takes that advisory lock, so a test can stop a command before its commit.
+struct Unkept(Option<i64>);
+
+#[async_trait]
+impl Audit for Unkept {
+    async fn record(&self, tx: &mut Tx<'_>, _: StaffAction) -> Result<(), AppError> {
+        if let Some(key) = self.0 {
+            tx.advisory_lock(key).await?;
+        }
+        Ok(())
+    }
+}
+
 struct Rig {
     cases: UseCases,
     db: Db,
@@ -65,12 +84,62 @@ struct Rig {
     winners: Arc<Mutex<Vec<Uuid>>>,
 }
 
+/// Uids that first take an advisory lock, so a test can stop a command after what it read
+/// before it asked for uids, and before it writes.
+struct GatedUids {
+    uids: PgUids,
+    db: Db,
+    key: i64,
+}
+
+#[async_trait]
+impl UidSource for GatedUids {
+    async fn take(&self, n: usize) -> Result<Vec<u64>, AppError> {
+        let mut tx = self.db.begin().await?;
+        tx.advisory_lock(self.key).await?;
+        drop(tx);
+        self.uids.take(n).await
+    }
+
+    async fn supply_room(&self, instance: Uuid) -> Result<(), AppError> {
+        self.uids.supply_room(instance).await
+    }
+
+    async fn supply_spares(&self) -> Result<(), AppError> {
+        self.uids.supply_spares().await
+    }
+}
+
+/// An advisory lock key of the test's own.
+fn lock_key() -> i64 {
+    (Uuid::new_v4().as_u128() as u64).cast_signed()
+}
+
 /// The use cases on `db`.
 fn use_cases(db: &Db, now: DateTime<Utc>, winners: &Arc<Mutex<Vec<Uuid>>>) -> UseCases {
+    use_cases_with(db, now, winners, None)
+}
+
+/// The use cases on `db`, their uids gated by `uid_gate`.
+fn use_cases_with(
+    db: &Db,
+    now: DateTime<Utc>,
+    winners: &Arc<Mutex<Vec<Uuid>>>,
+    uid_gate: Option<i64>,
+) -> UseCases {
     let cache: Arc<dyn Cache> = Arc::new(MemoryCache::new(10_000));
+    let uids = PgUids::new(db.clone(), cache.clone());
+    let uids: Arc<dyn UidSource> = match uid_gate {
+        None => Arc::new(uids),
+        Some(key) => Arc::new(GatedUids {
+            uids,
+            db: db.clone(),
+            key,
+        }),
+    };
     UseCases::new(
         Arc::new(PgStore),
-        Arc::new(PgUids::new(db.clone(), cache.clone())),
+        uids,
         Arc::new(CachePresence(cache)),
         Arc::new(MemoryOutbox::new(None)),
         db.clone(),
@@ -80,6 +149,7 @@ fn use_cases(db: &Db, now: DateTime<Utc>, winners: &Arc<Mutex<Vec<Uuid>>>) -> Us
     .with_social(Arc::new(Cup {
         winners: winners.clone(),
     }))
+    .with_audit(Arc::new(Unkept(None)))
 }
 
 /// A process of its own: use cases on a pool whose connections Postgres shows under `name`,
@@ -91,6 +161,15 @@ struct Side {
 
 impl Rig {
     fn side(&self, role: &str) -> Side {
+        self.side_at(role, self.now)
+    }
+
+    /// A side whose clock reads `now`.
+    fn side_at(&self, role: &str, now: DateTime<Utc>) -> Side {
+        self.side_with(role, now, None)
+    }
+
+    fn side_with(&self, role: &str, now: DateTime<Utc>, uid_gate: Option<i64>) -> Side {
         let name = format!("{role}-{}", Uuid::new_v4().simple());
         let url = std::env::var("TEST_DATABASE_URL").unwrap();
         let joint = if url.contains('?') { '&' } else { '?' };
@@ -99,20 +178,27 @@ impl Rig {
         options.max_connections = 4;
         let db = Db::connect_lazy(&options).unwrap();
         Side {
-            cases: use_cases(&db, self.now, &self.winners),
+            cases: use_cases_with(&db, now, &self.winners, uid_gate),
             name,
         }
     }
 
     /// Returns once a statement of `side` waits for a lock.
     async fn blocked(&self, side: &Side) {
+        self.blocked_in(side, "").await;
+    }
+
+    /// Returns once a statement of `side` that starts with `statement` waits for a lock. A
+    /// side also waits for a moment on rows every test shares, the uid reservation's for one.
+    async fn blocked_in(&self, side: &Side, statement: &str) {
+        let pattern = format!("{statement}%");
         // Well inside the pool's statement timeout, which would end the wait with an error.
         for _ in 0..800 {
             let n = self
                 .i64(
                     "SELECT count(*) FROM pg_stat_activity WHERE application_name = $1 \
-                     AND wait_event_type = 'Lock'",
-                    &[&side.name],
+                     AND wait_event_type = 'Lock' AND query LIKE $2",
+                    &[&side.name, &pattern],
                 )
                 .await;
             if n > 0 {
@@ -251,6 +337,25 @@ impl Rig {
             &[(&self.season.to_string()).into(), end.into()],
         )
         .await;
+    }
+
+    /// Gives the season a day of its own, centuries ahead, and returns its end. A create takes
+    /// the lowest season that is live at its clock, so on a shared database only a day no
+    /// other season covers is sure to give it this one.
+    async fn own_day(&self) -> DateTime<Utc> {
+        let days = (Uuid::new_v4().as_u128() % 300_000) as i64;
+        let ends = self.now + ChronoDuration::days(36_500 + days);
+        rb_kernel_testkit::exec(
+            &self.db,
+            "UPDATE seasons SET starts_at = $2, ends_at = $3 WHERE id = $1::smallint",
+            &[
+                (&self.season.to_string()).into(),
+                (ends - ChronoDuration::days(1)).into(),
+                ends.into(),
+            ],
+        )
+        .await;
+        ends
     }
 
     /// A ladder row of `character` on the solo rift board of the season.
@@ -917,4 +1022,240 @@ async fn two_merges_of_a_stash_without_a_seasonal_character_mail_it_once() {
         )
         .await;
     assert_eq!(mailed, 9);
+}
+
+/// A GM gift of 250 gold and a sword to `hero`.
+async fn gift(side: &Side, hero: Uuid) -> Result<Uuid, AppError> {
+    let staff = Staff {
+        admin_id: Uuid::now_v7().to_string(),
+        ..Staff::default()
+    };
+    let items = [GiftItem {
+        base: "sword".into(),
+        ilvl: 5,
+    }];
+    side.cases
+        .gm_give(&staff, &hero.to_string(), 250, &items, "lost in a crash")
+        .await
+}
+
+/// The gift, its sword with it, is in the eternal realm and nothing is left in the season.
+async fn gift_arrived(rig: &Rig, hero: Uuid, case: &str) {
+    let (h, s) = (hero.to_string(), rig.season.to_string());
+    for table in ["mail", "items"] {
+        let left = rig
+            .i64(
+                &format!("SELECT count(*) FROM {table} WHERE realm = $1::smallint"),
+                &[&s],
+            )
+            .await;
+        assert_eq!(left, 0, "{case}: {table} left in the season");
+    }
+    assert_eq!(rig.mails(hero, "gm", 0).await, 1, "{case}");
+    let swords = rig
+        .i64(
+            "SELECT count(*) FROM items i JOIN mail m ON m.id = i.owner_id \
+             WHERE i.owner_kind = 3 AND i.realm = 0 AND m.character_id = $1::uuid \
+             AND m.ref = 'gm'",
+            &[&h],
+        )
+        .await;
+    assert_eq!(swords, 1, "{case}");
+}
+
+/// A GM gift that has looked its character up and not yet written when the whole merge runs
+/// goes to the realm the character is in by then. It waits where it takes its uids.
+#[tokio::test]
+async fn a_gm_gift_overtaken_by_the_merge_follows_the_character() {
+    let Some(rig) = Rig::new(ChronoDuration::hours(1)).await else {
+        return;
+    };
+    let hero = rig.warden(Uuid::now_v7(), false).await;
+    let key = lock_key();
+    let giving = rig.side_with("gift", rig.now, Some(key));
+    let merging = rig.side("merge");
+    let mut held = rig.db.begin().await.unwrap();
+    held.advisory_lock(key).await.unwrap();
+
+    let drive = async {
+        rig.blocked(&giving).await;
+        let run = merging.cases.merge_season(rig.season).await;
+        held.rollback().await.unwrap();
+        run
+    };
+    let (given, run) = tokio::join!(gift(&giving, hero), drive);
+    assert_eq!(run.unwrap().merged, 1);
+    given.unwrap();
+
+    gift_arrived(&rig, hero, "overtaken").await;
+}
+
+/// A merge that comes while a GM gift is written and not committed waits for it, and moves it.
+#[tokio::test]
+async fn a_merge_waits_for_a_gm_gift_in_flight_and_moves_it() {
+    let Some(rig) = Rig::new(ChronoDuration::hours(1)).await else {
+        return;
+    };
+    let hero = rig.warden(Uuid::now_v7(), false).await;
+    let (giving, merging) = (rig.side("gift"), rig.side("merge"));
+    let key = lock_key();
+    let giving = Side {
+        cases: giving.cases.with_audit(Arc::new(Unkept(Some(key)))),
+        name: giving.name,
+    };
+    let mut held = rig.db.begin().await.unwrap();
+    held.advisory_lock(key).await.unwrap();
+
+    let drive = async {
+        rig.blocked(&giving).await;
+        let mut merge = pin!(merging.cases.merge_season(rig.season));
+        // The merge waits for the gift, or (the fault) runs to its end past it.
+        let early = tokio::select! {
+            done = &mut merge => Some(done),
+            () = rig.blocked(&merging) => None,
+        };
+        held.rollback().await.unwrap();
+        match early {
+            Some(done) => done,
+            None => merge.await,
+        }
+    };
+    let (given, run) = tokio::join!(gift(&giving, hero), drive);
+    given.unwrap();
+    assert_eq!(run.unwrap().merged, 1);
+
+    gift_arrived(&rig, hero, "in flight").await;
+}
+
+/// A new seasonal warden of `user` with `name`.
+async fn seasonal_warden(side: &Side, user: Uuid, name: &str) -> Result<CharacterRow, AppError> {
+    side.cases
+        .create(
+            &user.hyphenated().to_string(),
+            CreateCharacter {
+                name,
+                class: "warden",
+                tunic: "tunic_brick",
+                hair: "hair_ink",
+                face: "",
+                hair_style: "",
+                cloak: "",
+                seasonal: true,
+            },
+        )
+        .await
+}
+
+/// A seasonal create that has chosen the season and not committed when the merge comes: the
+/// season stays open until the character is in it, and the next run moves the character.
+#[tokio::test]
+async fn a_season_does_not_close_under_a_create_in_flight() {
+    let Some(rig) = Rig::new(ChronoDuration::hours(1)).await else {
+        return;
+    };
+    let ends = rig.own_day().await;
+    // Frozen by an earlier run: only the close itself still takes the season's row.
+    rig.exec(
+        "UPDATE seasons SET frozen_at = now() WHERE id = $1::smallint",
+        &[&rig.season.to_string()],
+    )
+    .await;
+    let user = Uuid::new_v4();
+    let other = rig.warden(Uuid::new_v4(), true).await;
+    let name = unique_name();
+    let key = name_key(&normalize_name(&name).unwrap());
+    // The create's insert waits for this: another character takes its name and gives it back.
+    let mut held = rig.db.begin().await.unwrap();
+    sqlx::query("UPDATE characters SET name_key = $2 WHERE id = $1")
+        .bind(other)
+        .bind(&key)
+        .execute(held.executor())
+        .await
+        .unwrap();
+    // The create began before the season's end; the merge comes after the grace.
+    let creating = rig.side_at("create", ends - ChronoDuration::minutes(1));
+    let merging = rig.side_at("merge", ends + ChronoDuration::hours(1));
+
+    let create = seasonal_warden(&creating, user, &name);
+    let drive = async {
+        rig.blocked_in(&creating, "INSERT INTO characters").await;
+        let mut merge = pin!(merging.cases.merge_season(rig.season));
+        // The merge waits for the create, or (the fault) runs to its end past it.
+        let early = tokio::select! {
+            done = &mut merge => Some(done),
+            () = rig.blocked(&merging) => None,
+        };
+        held.rollback().await.unwrap();
+        match early {
+            Some(done) => done,
+            None => merge.await,
+        }
+    };
+    let (created, first) = tokio::join!(create, drive);
+    let hero = created.unwrap().id;
+    let first = first.unwrap();
+    assert_eq!(
+        first.merged, 0,
+        "closed with a character on its way: {first:?}"
+    );
+
+    let second = merging.cases.merge_season(rig.season).await.unwrap();
+    assert_eq!((second.characters, second.merged), (1, 1), "{second:?}");
+    let (h, s) = (hero.to_string(), rig.season.to_string());
+    for table in ["characters", "items", "mail"] {
+        let left = rig
+            .i64(
+                &format!("SELECT count(*) FROM {table} WHERE realm = $1::smallint"),
+                &[&s],
+            )
+            .await;
+        assert_eq!(left, 0, "{table} left in the season");
+    }
+    let moved = rig
+        .i64(
+            "SELECT count(*) FROM characters WHERE id = $1::uuid AND realm = 0",
+            &[&h],
+        )
+        .await;
+    assert_eq!(moved, 1);
+}
+
+/// A seasonal create overtaken by the whole merge is refused, though the season was running
+/// when the request came in.
+#[tokio::test]
+async fn a_create_overtaken_by_the_merge_is_refused() {
+    let Some(rig) = Rig::new(ChronoDuration::hours(1)).await else {
+        return;
+    };
+    let ends = rig.own_day().await;
+    let user = Uuid::new_v4();
+    let b = user.as_bytes();
+    let account_lock = i64::from_be_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
+    let mut held = rig.db.begin().await.unwrap();
+    held.advisory_lock(account_lock).await.unwrap();
+    let creating = rig.side_at("create", ends - ChronoDuration::minutes(1));
+    let merging = rig.side_at("merge", ends + ChronoDuration::hours(1));
+
+    let name = unique_name();
+    let create = seasonal_warden(&creating, user, &name);
+    let drive = async {
+        rig.blocked_in(&creating, "SELECT pg_advisory_xact_lock")
+            .await;
+        let run = merging.cases.merge_season(rig.season).await;
+        held.rollback().await.unwrap();
+        run
+    };
+    let (created, run) = tokio::join!(create, drive);
+    assert_eq!(run.unwrap().merged, 1);
+    assert_eq!(
+        created.err().map(|e| e.code().to_owned()).as_deref(),
+        Some("NO_SEASON")
+    );
+    let made = rig
+        .i64(
+            "SELECT count(*) FROM characters WHERE user_id = $1::uuid",
+            &[&user.to_string()],
+        )
+        .await;
+    assert_eq!(made, 0, "a character in a merged season");
 }

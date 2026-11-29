@@ -57,16 +57,6 @@ impl UseCases {
             hair_style: input.hair_style.to_owned(),
             cloak: input.cloak.to_owned(),
         };
-        let realm = if input.seasonal {
-            // The realm of the season running now; none open is a refusal (M16, §14.5).
-            let now = self.clock.now();
-            match self.store.live_season(self.db.conn(), now).await? {
-                Some(s) => s.id,
-                None => return Err(CharactersError::NoSeason.into()),
-            }
-        } else {
-            ETERNAL_REALM
-        };
         let state = starter_state(cls);
         let uids = self.uids.take(cls.gear.len()).await?;
         let items = starter_items(cls, &uids);
@@ -75,6 +65,18 @@ impl UseCases {
         let mut tx = self.db.begin().await?;
         // One creation per account at a time, so the limit holds under concurrent requests.
         tx.advisory_lock(account_lock(user)).await?;
+        let realm = if input.seasonal {
+            // The realm of the season running now; none open is a refusal (M16, §14.5). Its
+            // row is held until the commit, so the merge cannot close the season without
+            // this character, and a season that has been merged is not found.
+            let now = self.clock.now();
+            match self.store.lock_live_season(&mut tx, now).await? {
+                Some(s) => s.id,
+                None => return Err(CharactersError::NoSeason.into()),
+            }
+        } else {
+            ETERNAL_REALM
+        };
         let live = self.store.count_live(tx.conn(), user, realm).await?;
         if live >= MAX_PER_REALM as i64 {
             return Err(CharactersError::Limit.into());

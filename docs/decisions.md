@@ -1,5 +1,40 @@
 # Decisions
 
+## Every zone room has a uid block of its own (follow-up to the entry below)
+
+**More than 64 rooms could be built between two tickets.** The 64 slots were topped up when a ticket was issued, not
+when a block was taken. A ticket lives 30 s, a node runs 4 zone rooms per shard, and several nodes drew from the one
+pool. So 65 tickets into new instances, all issued before any of their players connected, left the 65th room without
+a block (`Reject` internal). A larger pool only moves that number. How it works now is in mmo.md §8.6.
+
+- **A block per instance, made sure of at every ticket.** When a ticket is minted its room's key exists with a full
+  life, and only a node that builds the room removes it (or Redis loses it). So no number of rooms waiting to be built
+  can empty another's key. `characters/tests/uid_blocks.rs` and the node's adapter test give 193 rooms their tickets
+  before any is built, and each finds a block; `zones` tests that the block is there before a ticket is minted.
+- **`GETEX`, not read then write.** Writing the block back to renew it could revive one a node took in between, and
+  give it out twice. `Cache::touch` renews a key only if it is there. Two tickets for a new room at once may both
+  reserve: one block is wasted, none repeats.
+- **The pool stays as spares.** A room's key is gone once taken, so a room built again with no ticket since, or a
+  build retried after its take, needs another source. It also keeps old and new `api` and `game` working together.
+- **Cost:** an `INFO` and a `GETEX` more on every zone ticket, and a reservation in Postgres per room that has none
+  waiting. A ticket into a running room leaves a block that may expire unused. Blocks are 24 bits, 16.7 million.
+
+## Season-end reads in GM gifts and seasonal creates (follow-up)
+
+Both read a realm before their transaction, as the journey claim below did. `characters/tests/seasons.rs` forces each
+against the merge in both ways, overtaken by it and caught before the commit; all four tests failed before the fix.
+
+- **A GM gift** now takes the realm from the character's row, which it locks. Without that its mail and items could be
+  left in a merged season.
+- **A seasonal create** was the worse one: a character committed into a merged season stayed there, since no later
+  run looks at it. The create now picks the season inside its transaction with `FOR SHARE`, and the close, which holds
+  the row `FOR UPDATE`, checks again that nothing is left. The lock alone is not enough: the merge looked before it
+  asked for the row. A test with only the recheck removed fails.
+- **A share lock on the season, not a second check of the clock.** The merge decides by its own clock and the create
+  by its own, on two machines.
+- **Market mail needed no change.** A save takes the realm from its locked character, and cancel and expiry from the
+  listing row they hold, which the merge must lock before it moves the seller.
+
 ## Pencil renderer: the output pixel ratio is the main quality knob
 
 The numbers are in [performance.md](performance.md#pencil-renderer-frame-2026-11-29).
@@ -57,8 +92,7 @@ holds, and both tests failed before the fix.
   items; no item was doubled or lost). The stash rows are now read `FOR UPDATE`. No path of the game leaves a stash
   without a seasonal character (deleted ones keep their realm; the account purge removes both), so this guards rows
   changed by hand or by a later bug.
-- **Not changed:** `gm/give` also reads the character's realm before its transaction, and a seasonal character
-  create reads the open season before it. Each would need the same stall through the grace.
+- **Left for later, fixed since** (above): `gm/give` and the seasonal character create had the same kind of read.
 
 ## Item uid blocks are reserved in Postgres (T1 bug 7)
 
@@ -71,7 +105,8 @@ How it works is in mmo.md §8.6, the upgrade in [deploy.md](deploy.md).
   authenticated route and an HTTP client. The nodes already read Redis when a room is built.
 - **The pool is filled when a zone ticket is issued**, so every room a ticket leads to has had a top-up just before,
   with no timer and no new job. A top-up reads the 64 slots with one `MGET` plus the server's `run_id`, and writes only
-  the empty ones. Cost: those two round trips on every zone ticket.
+  the empty ones. Cost: those two round trips on every zone ticket. (One top-up per ticket did not keep up with many
+  new rooms at once; each room now has its own block, above.)
 - **Losing a pool key is always safe; keeping an old one is not.** A restart can bring back keys that were already
   taken (a `GETDEL` not yet on disk). `rb_infra_cache::supply` puts the server's `run_id` in the keys and checks it
   again after a take. Blocks are 24 bits (16.7 million), so those a restart leaves unused do not matter.

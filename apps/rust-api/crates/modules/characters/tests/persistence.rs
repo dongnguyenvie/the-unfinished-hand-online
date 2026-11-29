@@ -47,7 +47,11 @@ impl UidSource for OneBlock {
             .collect())
     }
 
-    async fn supply_rooms(&self) -> Result<(), AppError> {
+    async fn supply_room(&self, _: Uuid) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    async fn supply_spares(&self) -> Result<(), AppError> {
         Ok(())
     }
 }

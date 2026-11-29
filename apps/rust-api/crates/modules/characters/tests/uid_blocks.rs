@@ -1,7 +1,8 @@
 //! Item uid blocks across a lost Redis (`docs/specs/mmo.md` §8.6): the API's allocator on real
 //! Postgres (`TEST_DATABASE_URL`, migrated) and real Redis (`REDIS_URL`, under a prefix of the
-//! test's own), and the game nodes' side of the pool, as `rb_game_app`'s `CacheUidBlocks` takes
-//! from it. Skipped when either is unset. The seeding test needs the database only.
+//! test's own), and the game nodes' side of the rooms' blocks and the spares, as `rb_game_app`'s
+//! `CacheUidBlocks` takes them. Skipped when either is unset. The seeding test needs the database
+//! only.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::HashSet;
@@ -10,11 +11,12 @@ use std::time::Duration;
 
 use chrono::Utc;
 use rb_game_ticket::mmo::{
-    UID_BLOCK_KEY, UID_BLOCK_MAX, UID_POOL_KEY, UID_POOL_SLOTS, UID_POOL_TTL_S, item_uid,
+    UID_BLOCK_KEY, UID_BLOCK_MAX, UID_BLOCK_TTL_S, UID_POOL_KEY, UID_POOL_SLOTS, UID_ROOM_KEY,
+    item_uid,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::redis_driver::RedisCache;
-use rb_infra_cache::supply::Supply;
+use rb_infra_cache::supply::{IdSupply, Supply};
 use rb_infra_events::MemoryOutbox;
 use rb_kernel_core::FixedClock;
 use rb_kernel_db::Db;
@@ -23,11 +25,9 @@ use rb_mod_characters::app::{CreateCharacter, UidSource, UseCases};
 use rb_mod_characters::infra::{CachePresence, PgStore, PgUids};
 use uuid::Uuid;
 
-const POOL: Supply = Supply::new(
-    UID_POOL_KEY,
-    UID_POOL_SLOTS,
-    Duration::from_secs(UID_POOL_TTL_S),
-);
+const BLOCK_TTL: Duration = Duration::from_secs(UID_BLOCK_TTL_S);
+const POOL: Supply = Supply::new(UID_POOL_KEY, UID_POOL_SLOTS, BLOCK_TTL);
+const ROOM: IdSupply = IdSupply::new(UID_ROOM_KEY, BLOCK_TTL);
 
 /// One test's own corner of the shared Redis.
 struct Redis {
@@ -86,7 +86,21 @@ impl Redis {
         Some(std::str::from_utf8(&value).unwrap().parse().unwrap())
     }
 
-    /// Rooms until the pool is empty.
+    /// The block waiting for the room of `instance`, which a node building it takes.
+    async fn own_block(&self, instance: Uuid) -> Option<u64> {
+        let instance = instance.hyphenated().to_string();
+        let value = ROOM.take(self.cache.as_ref(), &instance).await.unwrap()?;
+        Some(std::str::from_utf8(&value).unwrap().parse().unwrap())
+    }
+
+    /// [`Self::own_block`] without taking it.
+    async fn waiting_block(&self, instance: Uuid) -> Option<Vec<u8>> {
+        let incarnation = self.cache.incarnation().await.unwrap();
+        let key = format!("{UID_ROOM_KEY}:{incarnation}:{}", instance.hyphenated());
+        self.cache.get(&key).await.unwrap()
+    }
+
+    /// Spare blocks until the pool is empty.
     async fn every_room_block(&self) -> Vec<u64> {
         let mut out = Vec::new();
         while let Some(block) = self.room_block().await {
@@ -199,7 +213,7 @@ async fn a_wiped_redis_hands_out_no_uid_twice() {
     let cases = redis.cases(&db, api.clone());
     seen.add(character_items(&db, &cases).await);
     seen.add(api.take(50).await.unwrap());
-    api.supply_rooms().await.unwrap();
+    api.supply_spares().await.unwrap();
     // These rooms save nothing: only the mark in Postgres knows their blocks are taken.
     for _ in 0..3 {
         seen.add_room(redis.room_block().await.expect("a block for the room"));
@@ -227,7 +241,7 @@ async fn a_wiped_redis_hands_out_no_uid_twice() {
     assert!(fresh.iter().all(|uid| block_of(*uid) > before));
     seen.add(fresh);
     seen.add(character_items(&db, &redis.cases(&db, restarted.clone())).await);
-    restarted.supply_rooms().await.unwrap();
+    restarted.supply_spares().await.unwrap();
     let rooms = redis.every_room_block().await;
     assert_eq!(rooms.len(), UID_POOL_SLOTS);
     for block in rooms {
@@ -253,7 +267,7 @@ async fn allocators_and_rooms_at_once_share_no_block() {
         for _ in 0..6 {
             let api = redis.api(&db);
             apis.spawn(async move {
-                api.supply_rooms().await.unwrap();
+                api.supply_spares().await.unwrap();
                 block_of(api.take(1).await.unwrap()[0])
             });
         }
@@ -287,6 +301,72 @@ async fn allocators_and_rooms_at_once_share_no_block() {
     assert!(api_blocks.is_disjoint(&room_blocks));
 }
 
+/// Any number of rooms ticketed before the first is built, with no top-up in between: the pool
+/// holds 64 spares, so before each room had its own block the 65th room had none.
+#[tokio::test]
+async fn more_rooms_than_the_pool_holds_each_have_a_block() {
+    let (Some(db), Some(redis)) = (rb_kernel_testkit::migrated_db().await, Redis::new().await)
+    else {
+        return;
+    };
+    let mut seen = Seen::default();
+    let apis = [redis.api(&db), redis.api(&db)];
+    let rooms: Vec<Uuid> = (0..3 * UID_POOL_SLOTS + 1)
+        .map(|_| Uuid::now_v7())
+        .collect();
+    for (i, room) in rooms.iter().enumerate() {
+        apis[i % 2].supply_room(*room).await.unwrap();
+    }
+    // Another ticket for a room nobody built yet reserves nothing more.
+    for (i, room) in rooms.iter().enumerate() {
+        let waiting = redis.waiting_block(*room).await;
+        assert!(waiting.is_some(), "room {i}");
+        apis[(i + 1) % 2].supply_room(*room).await.unwrap();
+        assert_eq!(redis.waiting_block(*room).await, waiting, "room {i}");
+    }
+    assert_eq!(redis.room_block().await, None, "no spare was put or used");
+    for (i, room) in rooms.iter().enumerate() {
+        let block = redis.own_block(*room).await;
+        seen.add_room(block.unwrap_or_else(|| panic!("room {i} has no block")));
+        assert_eq!(redis.own_block(*room).await, None, "taken once");
+    }
+
+    // A ticket into a room that runs leaves a block for when the node builds it again.
+    apis[0].supply_room(rooms[0]).await.unwrap();
+    seen.add_room(redis.own_block(rooms[0]).await.unwrap());
+
+    // A wiped Redis loses the waiting blocks; the next tickets bring new ones.
+    apis[0].supply_room(rooms[0]).await.unwrap();
+    redis.wipe().await;
+    assert_eq!(redis.own_block(rooms[0]).await, None);
+    let restarted = redis.api(&db);
+    restarted.supply_room(rooms[0]).await.unwrap();
+    seen.add_room(redis.own_block(rooms[0]).await.unwrap());
+    assert!(high_water(&db).await >= seen.highest_block());
+}
+
+/// Tickets for one new room from many APIs at once may reserve more than one block; only the
+/// last stays, and one node gets it.
+#[tokio::test]
+async fn tickets_for_one_room_at_once_give_it_one_block() {
+    let (Some(db), Some(redis)) = (rb_kernel_testkit::migrated_db().await, Redis::new().await)
+    else {
+        return;
+    };
+    let mut seen = Seen::default();
+    for _ in 0..4 {
+        let room = Uuid::now_v7();
+        let mut apis = tokio::task::JoinSet::new();
+        for _ in 0..6 {
+            let api = redis.api(&db);
+            apis.spawn(async move { api.supply_room(room).await.unwrap() });
+        }
+        apis.join_all().await;
+        seen.add_room(redis.own_block(room).await.expect("a block for the room"));
+        assert_eq!(redis.own_block(room).await, None);
+    }
+}
+
 /// The cache keeps a copy of the mark. It is ahead of Postgres after an upgrade from the counter
 /// that lived in Redis, and after a Postgres restored from a backup with Redis kept.
 #[tokio::test]
@@ -318,7 +398,7 @@ async fn a_cache_ahead_of_postgres_is_a_floor() {
             .await
             .unwrap();
         assert!(redis.api(&db).take(1).await.is_err(), "{bad}");
-        assert!(redis.api(&db).supply_rooms().await.is_err(), "{bad}");
+        assert!(redis.api(&db).supply_spares().await.is_err(), "{bad}");
     }
 }
 
