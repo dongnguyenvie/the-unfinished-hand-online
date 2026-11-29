@@ -80,7 +80,7 @@ export const en = {
       },
       {
         title: 'Pick a realm and a hero',
-        body: 'Choose a realm, then draw a hero from five classes. Your heroes are saved on the server.',
+        body: 'Choose a realm, then draw a hero from six classes. Your heroes are saved on the server.',
       },
       {
         title: 'Step into the drawing',
