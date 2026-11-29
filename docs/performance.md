@@ -719,6 +719,32 @@ more than all of that (`mmo-zone.ts` per frame, the name plates), as on main.
 
 **Not measured:** other GPUs, Windows, Firefox and Safari; the 4096 atlas's 134 MB of GPU memory on a small GPU.
 
+## Chapter 1 story objects (2026-11-29)
+
+The story objects of [decisions.md](decisions.md) ("Story objects are drawn as figures"), on top of the sprite cache.
+
+**Machine.** Apple M4 (Mac mini, 10-core GPU), 16 GB, macOS 15.5, Google Chrome 157.0 headless, ANGLE Metal.
+Viewport 1440 × 900 CSS pixels at device pixel ratio 2. A shared machine: other work ran on it.
+
+**Method.** Same browser session, same scene, render scale pinned at 1.0 (high): the story objects switched off and on
+six times alternately, 3 s of `__debug.gfx()` each, mean ± standard deviation. The switch was a temporary, uncommitted
+line in `mmo-zone.ts`. A before-and-after pair of whole runs is not used: on this machine the quiet field, where no
+story object stands, moved by a third between two runs.
+
+| Scene | Shapes drawn (off → on) | GPU ms, off → on | Entity pass ms, off → on |
+| --- | --- | --- | --- |
+| Hearthmere market with 40 walking figures | 36 → 47 | 19.2 ±1.3 → 21.0 ±1.7 | 6.0 → 7.6 |
+| Plaza by the torn lines, Act I done | 3 → 7 | 15.5 ±0.8 → 16.3 ±1.1 | 2.3 → 3.0 |
+
+**Cost.** About 1.8 ms of GPU in the crowded market and 0.8 ms in the plaza at full resolution; nothing outside
+Hearthmere. Auto takes it out of the render scale. A flat mark first cost 2.5 ms in the plaza (before the sprite
+cache): each was marched through its whole bounding sphere. `def.span` now marches it through its slab only. Flat
+marks are not put in the sprite cache (a moved picture's depth would sink them into the ground); the standing shapes
+are.
+
+**`pnpm e2e render-perf`** on the final tree (report in `docs/playtest/runs/render-perf/story-props/`), Auto: field
+16.7 ms (scale 1.0), market 18.4 (0.95), geared market 16.7 (1.0), Glossator boss 17.0 (0.9), Tamer boss 19.4 (0.85).
+
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
 Same machine as the reference run (Apple M4, macOS 15.5, shared, load average about 2), cargo profile `release`

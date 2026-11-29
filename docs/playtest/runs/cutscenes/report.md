@@ -2,7 +2,7 @@
 
 Cutscenes play their beats, hold the hero, and can be skipped.
 
-Run 2026-11-29T01:47:39.328Z, 28 s, by `pnpm e2e cutscenes` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-29T03:31:58.367Z, 23 s, by `pnpm e2e cutscenes` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
@@ -22,5 +22,5 @@ Run 2026-11-29T01:47:39.328Z, 28 s, by `pnpm e2e cutscenes` ([docs/debug-kit.md]
 ![06-bich-wet-ink-vi.jpg](06-bich-wet-ink-vi.jpg)
 
 
-Ports: web 58373, api 58370, game 58371.
+Ports: web 63618, api 63615, game 63616.
 
