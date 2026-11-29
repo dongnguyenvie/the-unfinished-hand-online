@@ -421,6 +421,85 @@ ONLINE_GAME=ws://localhost:47200/play pnpm exec playwright test --project=online
 Stop the node before timing anything else: on macOS its shard spins between ticks (about half a core). The ticket
 key is a fixed test key (`e2e/net-stack.ts`); never list it on a deployed node.
 
+## Worn gear GPU
+
+The pencil renderer (`?mmo`) with many players in view, before item variety and after it
+(`node apps/web/tools/gear-bench.mjs`, 2026-11-29).
+
+**Result.** The first version of worn gear (merged in #47) cost **4.5 to 5.4 times the frame** with a geared crowd and
+was replaced. Now a fully geared crowd costs **3–4 % more** than before item variety, and a crowd without gear
+**4–9 % more** (that includes what main added since, such as the Glossator), both inside the 10 % limit set for it.
+
+**Machine.** Apple M4 (10-core GPU), 16 GB, macOS 15.5, Google Chrome 157.0.8103.81 headless, ANGLE Metal, Node
+24.22.1. A shared machine: load average 1.8–2.8 during the runs below.
+
+**Method.** One page draws a fixed scene with the pencil renderer: Hearthmere's plaza at noon, N players in a grid,
+half of them walking, a still camera, 1600 × 900, the renderer's resolution adaptation held off. With N = 40 the camera
+shows 39 of them, with N = 80 it shows 65. Geared means seven pieces each. Variants are interleaved, five runs each
+(three at pixel ratio 2), each run in a fresh browser.
+
+- **Frame ms** is wall time per frame over batches of 12 frames drawn back to back (240 frames), the median batch,
+  then the median run. Frames synced one by one let the GPU clock follow the load, and a heavier frame could then read
+  as a faster one.
+- **GPU timer** is `EXT_disjoint_timer_query_webgl2` over the same batches. Its absolute value is about 2.6 times the
+  wall time (passes overlap), so only its change is quoted.
+- **Compile** is compile and link of one program, with a random line added to each fragment shader so that no cache
+  answers.
+
+"Before" is the pencil renderer of `14c3365` (the last commit without gear), "raymarched" that of `20013b9` (main,
+which still has the gear of #47), "now" that of `7d89e3d`. "vs before" compares the medians; "run by run" is the
+median of each run's ratio to the "before" of the same run.
+
+| Players | Variant                  | Frame ms (run range)    | vs before | run by run | GPU timer, vs before |
+| ------- | ------------------------ | ----------------------- | --------- | ---------- | -------------------- |
+| 40      | before                   | 18.52 (17.99–19.23)     |           |            |                      |
+| 40      | raymarched, nobody geared | 25.27 (24.97–27.04)     | +36 %     | +39 %      | +37 %                |
+| 40      | raymarched, all geared   | 91.95 (89.97–93.73)     | +397 %    | +387 %     | +401 %               |
+| 40      | **now, nobody geared**   | **19.90** (18.65–20.04) | **+7 %**  | +4 %       | +7 %                 |
+| 40      | **now, all geared**      | **19.00** (18.42–19.72) | **+3 %**  | +2 %       | −1 %                 |
+| 80      | before                   | 25.70 (21.25–26.19)     |           |            |                      |
+| 80      | raymarched, nobody geared | 37.19 (36.44–38.45)     | +45 %     | +46 %      | +45 %                |
+| 80      | raymarched, all geared   | 139.40 (136.36–143.24)  | +442 %    | +437 %     | +446 %               |
+| 80      | **now, nobody geared**   | **26.75** (21.83–28.01) | **+4 %**  | +8 %       | +4 %                 |
+| 80      | **now, all geared**      | **26.86** (21.31–27.47) | **+4 %**  | +4 %       | +3 %                 |
+| 40, 2×  | before (3200 × 1800)     | 48.34 (47.10–51.29)     |           |            |                      |
+| 40, 2×  | **now, nobody geared**   | **52.92** (50.40–54.08) | **+9 %**  | +7 %       | +10 %                |
+| 40, 2×  | **now, all geared**      | **50.14** (48.07–51.36) | **+4 %**  | +2 %       | +2 %                 |
+
+**Nearest the limit:** the crowd without gear, at pixel ratio 2 (+9 %, GPU timer +10 %) and at 80 players run by run
+(+8 %). It costs more than the geared crowd because a geared figure skips its kit's weapons in the march. The
+80-player run ranges are wide (the GPU clock moves between two states), so single runs there read well above and below
+these medians. As a cross-check,
+Chrome performance traces of an earlier build of the same pass (`--trace`, the GPU process's `GPUTask` time) agreed
+with the wall times within 1.4 ms a frame.
+
+| Compile ms (40 players)        | before | raymarched | now   |
+| ------------------------------ | ------ | ---------- | ----- |
+| Humanoid program               | 89.1   | 164.8      | 102.9 |
+| Items: `gear_item` / gear pass | –      | 104.6      | 36.4  |
+
+The humanoid's rise over "before" comes with main's Glossator and new looks (#55): before that merge it compiled in
+87.7 ms. The gear pass is a new program, 36 ms once, compiled during warm-up. A look's mesh is built the first time it
+is seen: 435 looks, at most 864 vertices, about 0.07 ms each in Node.
+
+**Missed, and older than this:** at the bench's fixed resolution scale the pencil renderer takes **19 ms for 40
+players and 26 ms for 80** on this M4 without any gear, over a 60 Hz frame (16.7 ms). The game lowers its resolution
+to compensate; the bench holds that off to compare like with like. Not addressed here.
+
+**What was changed.** #47 raymarched gear inside the humanoid shader: each march step tested seven pieces and read
+their parts from a texture, which also raised the cost of figures wearing nothing (a bigger shader, a larger bound,
+more steps). Now:
+
+1. The same part lists are tessellated and drawn as instanced meshes; the humanoid is the reference's again but for
+   putting its kit away. (Geared: 82.6 → 25.7 ms in single trial runs.)
+2. Depth is set per vertex instead of written by the fragment shader, and back faces are culled. (→ 23.0 ms.)
+3. A depth-only pass first, so the pencil shading runs once a pixel. (→ about the baseline.)
+4. A geared figure no longer marches the kit weapons it has put away, and gear takes one shadow stroke layer where a
+   figure averages two.
+
+**Not measured:** mobile and integrated Intel or AMD GPUs, Windows (ANGLE on D3D11, where compile times differ most),
+Firefox and Safari, a large pile of dropped items, and CPU time of the instance upload.
+
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
 Same machine as the reference run (Apple M4, macOS 15.5, shared, load average about 2), cargo profile `release`
@@ -814,11 +893,45 @@ holds 3 rooms, 60 room ticks a second).
 - **Prediction corrections while fighting:** 264 000 in the window, about 5.5 a second per bot. The fighting bots make
   them: `probe-wander` (20 bots, no fights) had 4 in 20 s. The server walks an avatar to its target and the client does
   not predict that walk (`predict.rs`). There is no budget for it and the correction is smoothed, but it is the next
-  thing to look at for how a fight feels (docs/decisions.md).
+  thing to look at for how a fight feels (docs/decisions.md). Fixed since: [pursuit prediction](#pursuit-prediction-2026-11-29), 5.5 → 0.2 a second.
 - **Input late or missing:** about 37/s on the 3-room shard, 10/s on the next (of 8 000 inputs a second in all). The
   bots and the server share the CPU, so a bot's 20 Hz send drifts; not separated from a server cause in this run.
 - **Not measured:** Linux lateness with the default spin, separate machines for the bots and the server, RSS over a
   soak, and the bots' own memory (462 MB for 400 bots, held histograms; not a server number).
+
+## Pursuit prediction (2026-11-29)
+
+The client now predicts the server's walk to a clicked target (docs/decisions.md, "Pursuit prediction").
+
+**Machine and method.** As [the T2 load test](#mmo-t2-zone-load-test-2026-11-29): Apple M4, 10 cores, 16 GB, Darwin
+25.1.0, `pnpm load:zone -- --bots 400 --zones 0:0,0:-1,1:0,-1:0 --duration 120s --warmup 15s`. "Before" is
+`t2-400x4-fixed` (main at 20013b9), "after" is `pursuit-after`; both are in `docs/playtest/runs/load-zone/`. The
+harness numbers come from `cargo test -p rb_sim_netcode --release --test zone_codec a_pursuit_walk` (8 fights against
+a bristlehog, server and client in step, 50 ms ticks) and the native-against-wasm trace
+`node scripts/check-rules-parity.mjs`.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Corrections in the 120 s window, 400 bots | 263 992 | 9 545 |
+| Corrections a second per bot | 5.50 | 0.20 |
+| Harness: corrections over 8 fights (≈ 420 ticks) | 141 | 8 (one per pursuit start, 0.27 each: one tick of walk) |
+| Allocations in a predicted fight (harness) | — | 0 |
+| Parity `pursue`: server against predictor, 1 200 ticks | — | bit-equal on every tick, native and wasm |
+| Parity `pursue`: a predictor fed deltas 5 ticks late | — | 24 corrections for 12 pursuit starts (each start and each kill) |
+| `OwnerState` `PURSUIT` (sent on change only) | — | 12 B when it changes; harness 18 times in 580 ticks |
+| Crowd test bytes a client a tick (`zone_crowd`) | 754 mean, 789 max | 754 mean, 789 max; `OwnerState` 0.6 |
+| Load: down per client | 9.1 KB/s (453 B a delta) | 9.8 KB/s (492 B a delta) |
+| Load: zone room step p99, busiest shard (median / worst) | 107 / 171 µs | 109 / 334 µs |
+| Load: zone room publish p99, busiest shard (median / worst) | 843 / 1753 µs | 963 / 1579 µs |
+
+- **Remaining corrections** are the pursuit starts and the deaths of pursued targets, which the client learns of a
+  round trip late. Each is one smoothed correction of about one tick of walk.
+- **Down per client rose 9 %**, almost all of it on shard 1 (the shard with three rooms: 2.82 → 3.16 MB/s); the others
+  moved both ways. It is not the new section: the crowd test's bytes are unchanged and `PURSUIT` costs under 1 B a
+  client a tick. The likely source is how the bots fought (actions sent 36 557 → 38 141, and the pursuit no longer
+  crawls during a wind-up), but this was not separated from run-to-run spread. Still within budget (16 KB/s).
+- **Not measured:** a human playtest of how the start-of-walk correction looks, and a "before" run on the same day
+  (the baseline is the merged T2 run on the same machine and configuration).
 
 ## Economy (mmo.md §13.8, P22)
 
@@ -840,3 +953,25 @@ GROUP BY realm, reason
 ORDER BY realm, reason;
 ```
 
+
+## Capacity estimate: 1000 players (extrapolated, not measured)
+
+Extrapolated on 2026-11-29 from the T2 zone load test above (Apple M4, 400 bots in 8 instances: game RSS 322 MB,
+9.1 KB/s down and 387 B/s up per client, Postgres 13.8 commits/s, Redis 296 cmd/s). These numbers are an estimate
+for sizing only; a measured 1000-bot run (bots on a separate machine) is a queued ticket and replaces this table.
+
+| Part | 1000 players (estimate) | Basis |
+|---|---|---|
+| Game server | ~0.8–1 GB RAM, ~13 zone instances (soft cap 80 per instance) | 322 MB at 400, mostly per instance |
+| CPU | ~4 cores | 4 zone instances per shard thread (mmo.md §1) |
+| API | ~200–300 MB RAM | not measured under load |
+| Postgres | ~1–2 GB RAM, ~35 commits/s | 13.8 commits/s at 400, linear |
+| Redis | ~100–200 MB RAM, ~750 cmd/s | 296 cmd/s at 400, linear |
+| Egress | ~9 MB/s (~75 Mbps) sustained | 9.1 KB/s per client |
+| Ingress | ~0.4 MB/s | 387 B/s per client |
+
+**Sizing:** one 4 vCPU / 6 GB RAM host runs 1000 players with headroom; **bandwidth is the first limit, not RAM**.
+Check the host's port speed and monthly traffic: 75 Mbps sustained is about 24 TB/month at full load.
+
+**The measured run will check:** where tick time and publish time start missing budget, Postgres/Redis latency at
+that load, per-client bytes as instance density grows, and sizing for 1000 / 2000 / 5000 players.

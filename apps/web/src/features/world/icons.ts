@@ -126,7 +126,7 @@ export const EVADE_ICON = iconFrame(
 );
 
 // ---- Item icons (docs/content/variety.md) ------------------------------------------------------------------------
-// Pencil drawings of the same part lists the 3D meshes are raymarched from (renderer-three `pencil/gear`), so an
+// Pencil drawings of the same part lists the 3D meshes are built from (renderer-three `pencil/gear`), so an
 // icon cannot drift from its mesh. Rarity reads as on the mesh: accent pencil, line weight and hatching. Strings are
 // built once per look and kept.
 

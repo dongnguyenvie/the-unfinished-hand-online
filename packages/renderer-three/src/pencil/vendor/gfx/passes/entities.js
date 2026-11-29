@@ -71,8 +71,6 @@ uniform float uFar, uPixel;
 vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
 float eMove, eExtra, eSpare;
-// brushwild-online: an archetype may raise the outline weight of the part nearest the ray (gear rarity).
-float gWeight = 1.0;
 ${def.glsl}
 
 vec3 entNormal(vec3 p) {
@@ -102,20 +100,20 @@ void main() {
 
   entPose();
   float pix = uPixel / scale;
-  float mat = 0.0, minD = 1e3, tEdge = t, inner = 0.0, weight = 1.0;
+  float mat = 0.0, minD = 1e3, tEdge = t, inner = 0.0;
   bool hit = false;
   float w = max(OUTLINE_PX * pix * t, 0.03);
   for (int i = 0; i < ${def.steps || 56}; i++) {
     float d = entMap(lo + ld * t, mat);
     if (d < 0.5 * pix * t) { hit = true; break; }
-    if (d < minD) { minD = d; tEdge = t; weight = gWeight; }
+    if (d < minD) { minD = d; tEdge = t; }
     else if (minD < w * 0.6 && d > minD + w * 0.5) inner = max(inner, smoothstep(w * 0.6, w * 0.25, minD));
     t += d * 0.92;
     if (t > tEnd) break;
   }
   vec3 pe = lo + ld * tEdge;
   float press = mix(0.72, 1.0, vnoise(pe.xy * 5.0 + eLook.x * 31.0));
-  float contour = hit ? 0.0 : smoothstep(w * weight, w * weight * 0.5, minD);
+  float contour = hit ? 0.0 : smoothstep(w, w * 0.5, minD);
   float again = hit ? 0.0 : smoothstep(1.85 * w, 1.65 * w, minD) * smoothstep(1.2 * w, 1.35 * w, minD)
     * step(0.76, vnoise(pe.xy * 1.6 + eLook.x * 9.0)) * ${(def.again ?? 0.3).toFixed(2)};
   float edge = max(max(contour, inner) * press, again);
@@ -224,6 +222,8 @@ export class EntityPass {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.data, 0, batch.count * INSTANCE_FLOATS);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 8, batch.count);
     }
+    // brushwild-online: worn and dropped items, rasterized into the same target (../../../gear/pass.ts).
+    frame.gear?.draw(gl, frame, applyFrame, target.height);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);

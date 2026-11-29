@@ -203,5 +203,11 @@
     "area": "torn_lines",
     "dialogue": "mending_choice",
     "look": "grisaille"
+  },
+  {
+    "id": "hobs_smith",
+    "role": "smith",
+    "area": "hobs_halt",
+    "look": "tamsin"
   }
 ]

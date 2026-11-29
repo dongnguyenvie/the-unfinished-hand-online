@@ -9,8 +9,7 @@ import { Renderer } from './vendor/gfx/renderer.js';
 import './variety-archetypes.js';
 import './pet-archetypes.js';
 import { World } from './vendor/world/world.js';
-import { GearAtlas } from './gear/atlas';
-import './gear/gear-shader';
+import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
 import { FLYING_ARCHETYPES } from './pencil-looks';
@@ -132,8 +131,10 @@ export interface ScreenPoint {
 export class PencilView {
   readonly world: World;
   readonly renderer: Renderer;
-  /** Item looks and worn outfits, for the figures that show gear. */
-  readonly gear: GearAtlas;
+  /** Item looks and worn outfits, and the pass that draws them. */
+  readonly gear: GearPass;
+  /** The instance floats of a dropped item: no raymarched figure takes them. */
+  private readonly aloneData = new Float32Array(INSTANCE_FLOATS);
   readonly camera = new Camera();
   readonly env: PencilEnv = createEnv();
   readonly fx = new PencilFx();
@@ -169,7 +170,7 @@ export class PencilView {
   constructor(canvas: HTMLCanvasElement, opts: PencilViewOptions = {}) {
     this.world = new World(opts.seed ?? GAME.SEED);
     this.renderer = new Renderer(canvas, this.world, { lite: !!opts.lite });
-    this.gear = new GearAtlas(this.renderer.gl);
+    this.gear = new GearPass(this.renderer.gl);
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
     this.groundAt = (x, z) => this.world.surface(x, z);
     this.ambient = {
@@ -209,6 +210,7 @@ export class PencilView {
       lightCol: new Float32Array(RENDER.MAX_LIGHTS * 3),
       lightCount: 0,
       batches: this.batches,
+      gear: this.gear,
       fx: this.fx,
       reveal: [0, 0, 0, 0],
     };
@@ -284,7 +286,7 @@ export class PencilView {
     this.camTarget[1] = p.y + 1;
     this.camTarget[2] = p.z;
     this.camera.update(real, this.camTarget, r.size.cssW / r.size.cssH, this.groundAt);
-    if (!this.warmed) this.warmed = r.warm();
+    if (!this.warmed) this.warmed = r.warm() && this.gear.warm();
     r.adapt(real * 1000);
     r.render(this.build(scene));
     if (this.profiling) {
@@ -419,6 +421,7 @@ export class PencilView {
     const cam = this.camera;
     const world = this.world;
     for (const b of this.batches.values()) b.count = 0;
+    this.gear.begin();
     const ents = scene.entities;
     const time = scene.time;
     const tick = Math.floor(time * 12);
@@ -436,14 +439,20 @@ export class PencilView {
       ] as number;
       e.shade += (1 - occ * 0.75 - e.shade) * 0.12;
 
-      const b = this.batch(e.archetype);
-      if ((b.count + 1) * INSTANCE_FLOATS > b.data.length) {
-        const bigger = new Float32Array(b.data.length * 2);
-        bigger.set(b.data);
-        b.data = bigger;
+      // A dropped item is a mesh of the gear pass; everything else is a raymarched figure.
+      const item = e.archetype === 'gear_item';
+      let d: Float32Array = this.aloneData;
+      let o = 0;
+      if (!item) {
+        const b = this.batch(e.archetype);
+        if ((b.count + 1) * INSTANCE_FLOATS > b.data.length) {
+          const bigger = new Float32Array(b.data.length * 2);
+          bigger.set(b.data);
+          b.data = bigger;
+        }
+        d = b.data;
+        o = b.count++ * INSTANCE_FLOATS;
       }
-      const d = b.data;
-      const o = b.count++ * INSTANCE_FLOATS;
       const c = e.colors;
       const pose = e.pose;
       if (newDrawing || pose[3]! < 0) {
@@ -477,14 +486,13 @@ export class PencilView {
       d[o + 20] = c[2][0];
       d[o + 21] = c[2][1];
       d[o + 22] = c[2][2];
-      // The humanoid's `eSpare` (humanoid.js): gear + 8 face + 64 outfit + 16384 hair style + 131072 cloak.
-      // A `gear_item` figure's is its rarity class.
-      const worn = e.kind === 'player' ? e.outfit : 0;
+      // The humanoid's `eSpare` (humanoid.js): gear + 8 face + 64 geared + 128 helm + 16384 hair style +
+      // 131072 cloak.
       const dressed = e.kind === 'player' || e.kind === 'npc';
-      d[o + 23] =
-        e.archetype === 'gear_item'
-          ? e.gear
-          : (dressed ? e.gear + 64 * worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
+      const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
+      d[o + 23] = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
+      if (item) this.gear.alone(e.extra, e.gear, d, o);
+      else if (e.kind === 'player' && e.outfit) this.gear.wear(e.outfit, d, o);
       if (e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
         // Insertion into the distance-sorted list.
         let j = casters++;

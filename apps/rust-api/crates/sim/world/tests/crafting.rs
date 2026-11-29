@@ -596,3 +596,57 @@ fn crafting_ops_and_tick_allocate_zero_bytes() {
     assert_eq!(info.count_total, 0, "crafting tick allocated: {info:?}");
     let _ = EquipSlot::Mainhand;
 }
+
+/// Every regional recipe makes its base once its chapter is done, and is locked before.
+#[test]
+fn regional_recipes_craft_their_bases() {
+    let regional: Vec<(RecipeId, usize)> = db()
+        .recipes
+        .rows()
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.key.starts_with("make_"))
+        .map(|(i, r)| (RecipeId(i as u16), r.base.index()))
+        .collect();
+    assert_eq!(regional.len(), 35);
+    for (id, base) in regional {
+        let def = db().recipes.get(id.index()).unwrap();
+        let mut r = setup(100_000);
+        for m in &def.materials {
+            give_mat(&mut r.w, r.a, m.material, m.count);
+        }
+        let op = CraftOp::Craft {
+            npc: r.smith,
+            recipe: id,
+            aspect: None,
+        };
+        if let Some(chapter) = def.chapter {
+            assert_eq!(
+                run_craft(&mut r.w, r.a, op).0,
+                OpResult::Locked,
+                "{}",
+                def.key
+            );
+            let mut progress = CraftProgress::default();
+            progress.flags.set(
+                db().chapters
+                    .get(chapter.index())
+                    .unwrap()
+                    .done_flag
+                    .index(),
+            );
+            r.w.set_craft_progress(r.a, &progress);
+        }
+        let (res, cost) = run_craft(&mut r.w, r.a, op);
+        assert_eq!((res, cost), (OpResult::Ok, def.gold), "{}", def.key);
+        let item = r.w.avatars().sheet[r.a as usize].inventory.bag[0].unwrap();
+        assert_eq!(item.base.index(), base, "{}", def.key);
+        assert_eq!(item.rarity, def.rarity, "{}", def.key);
+        assert!(
+            (def.ilvl[0]..=def.ilvl[1]).contains(&item.ilvl),
+            "{}: ilvl {}",
+            def.key,
+            item.ilvl
+        );
+    }
+}

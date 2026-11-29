@@ -36,7 +36,8 @@
         "breeches",
         "boots",
         "amulet",
-        "ring"
+        "ring",
+        "studio_smock"
       ]
     },
     {
@@ -69,7 +70,18 @@
         "breeches",
         "boots",
         "amulet",
-        "ring"
+        "ring",
+        "pen_sabre",
+        "leaf_blade",
+        "kindling_hatchet",
+        "eel_lantern",
+        "lark_quill",
+        "kite_board",
+        "palette_shield",
+        "brine_inkpot",
+        "fisher_cap",
+        "weir_greaves",
+        "tide_sandals"
       ]
     },
     {
@@ -102,7 +114,16 @@
         "breeches",
         "boots",
         "amulet",
-        "ring"
+        "ring",
+        "nib_sword",
+        "amber_crescent",
+        "loaded_brush",
+        "fir_bough",
+        "hog_recurve",
+        "engravers_burin",
+        "needle_mail",
+        "kiln_gauntlets",
+        "resin_band"
       ]
     },
     {
@@ -135,7 +156,14 @@
         "breeches",
         "boots",
         "amulet",
-        "ring"
+        "ring",
+        "register_stamp",
+        "straightedge",
+        "scraper_axe",
+        "chalk_wand",
+        "gate_shutter",
+        "map_tube",
+        "umber_casque"
       ]
     },
     {
@@ -168,7 +196,14 @@
         "breeches",
         "boots",
         "amulet",
-        "ring"
+        "ring",
+        "straw_longbow",
+        "brim_hat",
+        "thorn_circlet",
+        "bark_plate",
+        "gill_kilt",
+        "spore_charm",
+        "birch_locket"
       ]
     }
   ],
