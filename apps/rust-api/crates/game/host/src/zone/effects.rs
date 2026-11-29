@@ -305,6 +305,13 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
             kind,
             counts,
         } => flag(host, &character_id, epoch, kind, counts),
+        ZoneEffect::Seen {
+            character_id,
+            epoch,
+            x,
+            z,
+            level,
+        } => host.zones.seen(&(character_id, epoch), x, z, level),
         // Saves travel as `Effect::ZoneSave`; the close as `Effect::ZoneClosed`.
         ZoneEffect::Save(_) | ZoneEffect::Closed => {}
     }

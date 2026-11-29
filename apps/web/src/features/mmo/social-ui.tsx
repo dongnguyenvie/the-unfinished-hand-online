@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
+import { FOLLOW } from './online';
 import { modeName, PK_MODES } from './pk';
 import { CHANNEL, CHAT_TABS, type ChatEntry, type ChatTab, type Social } from './social';
 import type { SocialInvite } from './social-api';
@@ -40,7 +41,7 @@ const blurAfterClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
   if (e.detail) e.currentTarget.blur();
 };
 
-function Btn({ children, onClick, ...rest }: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { onClick(): void }) {
+export function Btn({ children, onClick, ...rest }: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { onClick(): void }) {
   return (
     <button
       type="button"
@@ -124,7 +125,7 @@ function Line({ s, line }: { s: Social; line: ChatEntry }) {
   );
 }
 
-function Chat({ s }: { s: Social }) {
+function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
   const tab = s.tab.value;
   const bit = 1 << CHAT_TABS.indexOf(tab);
   const unread = s.unread.value;
@@ -160,6 +161,7 @@ function Chat({ s }: { s: Social }) {
             {t(TAB_NAMES[id])}
           </Btn>
         ))}
+        {extra}
       </div>
       <form
         class="mmo-say"
@@ -200,11 +202,12 @@ function Chat({ s }: { s: Social }) {
   );
 }
 
-export function SocialLeft({ s }: { s: Social }) {
+/** `online`: the online list's button, beside the chat tabs (issue 115). */
+export function SocialLeft({ s, online }: { s: Social; online?: JSX.Element | null }) {
   return (
     <>
       <PartyFrames s={s} />
-      <Chat s={s} />
+      <Chat s={s} extra={online} />
     </>
   );
 }
@@ -243,6 +246,11 @@ function PlayerCard({ s }: { s: Social }) {
         <Btn class="btn small" data-act="whisper" onClick={() => void s.whisper(p.name)}>
           {t('social.player.whisper')}
         </Btn>
+        {FOLLOW && (
+          <Btn class="btn small" data-act="follow" onClick={() => s.onFollow?.(p)}>
+            {t('follow.menu')}
+          </Btn>
+        )}
         <Btn class="btn small" data-act="mute" onClick={() => s.toggleMute(p.name)}>
           {t(muted ? 'social.player.unmute' : 'social.player.mute')}
         </Btn>
@@ -377,7 +385,7 @@ export function SocialRight({ s }: { s: Social }) {
 
 // ---- Panels and dialogs ---------------------------------------------------------------------------
 
-function Panel({ s, title, children }: { s: Social; title: string; children: JSX.Element | JSX.Element[] }) {
+export function Panel({ s, title, children }: { s: Social; title: string; children: JSX.Element | JSX.Element[] }) {
   return (
     <section class="plate mmo-panel" role="dialog" aria-label={title}>
       <header>
@@ -486,7 +494,7 @@ function GuildForm({ s }: { s: Social }) {
   );
 }
 
-function SocialPanel({ s }: { s: Social }) {
+function SocialPanel({ s, online }: { s: Social; online?: JSX.Element | null }) {
   const o = s.overview.value;
   const party = o?.party;
   const guild = o?.guild;
@@ -495,6 +503,7 @@ function SocialPanel({ s }: { s: Social }) {
   const dismissed = s.dismissed.value;
   return (
     <Panel s={s} title={t('social.title')}>
+      {online ? <div class="mmo-actions">{online}</div> : <></>}
       <>
         {o?.invites
           .filter((i) => !dismissed.includes(i.id))
@@ -690,13 +699,21 @@ function Dialogs({ s }: { s: Social }) {
 }
 
 /** The panels and dialogs over the HUD, while a zone is on screen. */
-export function SocialOverlays({ s, content }: { s: Social; content: ContentText }) {
+export function SocialOverlays({
+  s,
+  content,
+  online,
+}: {
+  s: Social;
+  content: ContentText;
+  online?: JSX.Element | null;
+}) {
   if (hud.screen.value !== 'game') return null;
   const panel = s.panel.value;
   return (
     <>
       {panel === 'pk' && <PkPanel s={s} />}
-      {panel === 'social' && <SocialPanel s={s} />}
+      {panel === 'social' && <SocialPanel s={s} online={online} />}
       {panel === 'house' && <HousePanel s={s} content={content} />}
       <Dialogs s={s} />
     </>

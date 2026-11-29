@@ -1463,9 +1463,22 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
   - On the zone map: a dashed vermilion line over paper.
   - The trail is drawn from the next waypoint on. All of it is written into the held effect quads and minimap blips
     with no allocation per frame.
-- **Debug kit.** `__debug.probe().walk` is `{mode, label, via, points, next, toGate, pin, ended}`. `ended` is
+- **Following a hero** (mmo.md §11.6). `AutoWalk.goTo(name, x, z, zoneKey)` starts a `walk` whose goal is another
+  hero: the online list's Go to and the player menu's Follow.
+  - Each frame the zone feeds the hero's drawn position (`see`, matched by name, no allocation); the online list's
+    position (`seeFar`) is used only when the hero was not in view that frame.
+  - Arrival is 2.5 m. A new leg starts when the hero is 4 m away. A route is re-asked when the hero moved more than
+    2 m, at most every 0.4 s, and the old route is walked until the new one arrives.
+  - The badge says "Đang đi tới X" while going and "Đang theo sau X" while beside them (`data-follow`).
+  - A hero in another zone gets a gate leg as above, toward the zone cell named by the list. After the transfer the
+    follow resumes for 30 s once the list shows the hero in our zone.
+  - It stops like any walk, and also on Esc, and when the hero leaves the zone or goes offline (a toast says which).
+    A follow does not end on arrival.
+- **Debug kit.** `__debug.probe().walk` is `{mode, label, via, points, next, toGate, pin, ended, follow, followDist,
+  resume}`. `ended` is
   `'arrived'` or `'failed'` after the last walk ended. In a debug build the map's top canvas has `toPx(x, z)`.
-  `pnpm e2e auto-walk` drives all of this in Vietnamese.
+  `pnpm e2e auto-walk` drives all of this in Vietnamese; `pnpm e2e follow-online` drives the follow and the
+  online list.
 
 ---
 

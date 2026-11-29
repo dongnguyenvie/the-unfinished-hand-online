@@ -1201,6 +1201,31 @@ in the `faction` columns always means a house.
 `social_sanctions` rows: mute (cache key `mmo:mute:<user_id>` with TTL = remaining time) and ban (revokes sessions
 through the auth port, publishes `mmo:kick:<character_id>`). Admin routes in `rb_mod_admin` style.
 
+### 11.6 Online list and Follow (issue 115)
+
+The Social panel and a button beside the chat tabs open **Online players** ("Người chơi trực tuyến"): the heroes online
+in the caller's realm, with the ones in the caller's zone first.
+
+- **Roster.** Every game server keeps, per loaded hero, the last position the room reported (`ZoneEffect::Seen`, one
+  slot per tick round-robin, each hero about every 40 ticks, capped at half the effect buffer) and its level. On each
+  heartbeat (2 s) the host writes a `RosterDto` (`rb_game_ticket::mmo`) to the cache key `mmo:roster:<server_id>`
+  with a 6 s TTL: character id, user id, name, class, level, realm, zone key, instance, position and the party and
+  guild marks from the social hub. A stopped server's roster expires on its own.
+- **Endpoint.** `GET /v1/mmo/characters/{id}/online` (member auth) reads the rosters of the configured game servers in
+  one `get_many`. The caller's character must be in a roster with the caller's user id, else 404. The reply has the
+  same realm only, without the caller, one row per character, sorted same instance, then same zone, then by name,
+  at most 200 rows. **`x`/`z` are given only for a hero in the caller's zone instance**, who is visible there anyway.
+- **Client.** `features/mmo/online.ts` polls every 3 s while the panel is open, a follow runs or a follow waits for a
+  gate transfer, and never otherwise. Rows show name, level, class, zone and party/guild marks, with Go to, Whisper
+  and Invite to party.
+- **Go to** ("Đi tới") is the auto-walk of client spec §9.6 in a follow mode: same path, guide line and stop rules.
+  It walks to the hero, retargets as they move and then follows 2.5 m behind. A hero in another zone that a road
+  gate leads toward gets a gate leg; after the transfer the follow resumes for 30 s once the list places the hero in
+  the new zone. A zone no gate leads to disables the button and names the zone.
+- **Follow** ("Theo sau") in the player menu starts the same follow on a hero in view.
+- Both sit behind the client switches `ONLINE_LIST` and `FOLLOW` (`online.ts`). Nothing is stored; the server only
+  moves the hero by the same commands held keys send.
+
 ---
 
 ## 12. Quest engine and dialogue

@@ -53,6 +53,8 @@ import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
 import { SocialApi } from './social-api';
 import { SocialCentre, SocialLeft, SocialOverlays, SocialRight } from './social-ui';
+import { Online, ONLINE_LIST } from './online';
+import { OnlineButton, OnlinePanel } from './online-ui';
 import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
 import { AccountPanel } from './mmo-account-panel';
 import { SettingsPanel } from './mmo-settings-panel';
@@ -186,6 +188,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const dropSocial = (): void => {
     social.value?.dispose();
     social.value = null;
+    online.value?.dispose();
+    online.value = null;
     quests.value?.dispose();
     quests.value = null;
     economy.value?.dispose();
@@ -201,6 +205,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const quests = signal<Quests | null>(null);
   /** Auto-walk to quests and the map pin; bound to each zone in turn. */
   const walk = new AutoWalk();
+  /** The online list and its "Go to" (mmo.md §11.6); it outlives zone transfers with the social state. */
+  const online = signal<Online | null>(null);
 
   installStorySounds(quests);
   panelSounds(() => [
@@ -359,7 +365,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     if (!api) throw new Error('not signed in');
     if (social.value?.characterId !== c.id) {
       dropSocial();
-      social.value = new Social(new SocialApi(api), c.id, c.name);
+      const socialApi = new SocialApi(api);
+      social.value = new Social(socialApi, c.id, c.name);
+      if (ONLINE_LIST) online.value = new Online(socialApi, social.value, walk, () => content);
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
       endgame.value = new Endgame(economy.value, api, () => c.realm, c.id);
@@ -548,6 +556,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   function MmoShell() {
     const s = social.value;
+    const o = online.value;
     const eco = economy.value;
     const end = endgame.value;
     const log = quests.value;
@@ -563,7 +572,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                   left: (
                     <>
                       <PetFrames p={pets} />
-                      <SocialLeft s={s} />
+                      <SocialLeft s={s} online={o && <OnlineButton o={o} id="online-chat-button" />} />
                     </>
                   ),
                   center: (
@@ -617,7 +626,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           </div>
         )}
         {hud.screen.value === 'game' && log && <CutsceneOverlay q={log} />}
-        {s && <SocialOverlays s={s} content={content} />}
+        {s && <SocialOverlays s={s} content={content} online={o && <OnlineButton o={o} id="online-button" />} />}
+        {s && o && <OnlinePanel s={s} o={o} walk={walk} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {hud.screen.value === 'title' && (

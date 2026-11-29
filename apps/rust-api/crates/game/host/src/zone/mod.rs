@@ -16,7 +16,8 @@ use std::time::Duration;
 
 use rb_game_ticket::directory::{SERVER_TTL_S, ZoneInstanceDto};
 use rb_game_ticket::mmo::{
-    CharacterDto, CharacterSaveDto, ONLINE_REFRESH_S, ONLINE_TTL_S, ZoneKey,
+    CharacterDto, CharacterSaveDto, ONLINE_REFRESH_S, ONLINE_TTL_S, ROSTER_TTL_S, RosterDto,
+    RosterEntryDto, ZoneKey,
 };
 use rb_sim_netcode::MatchId;
 
@@ -28,6 +29,10 @@ struct Loaded {
     dto: Arc<CharacterDto>,
     instance: MatchId,
     online: bool,
+    /// The last `ZoneEffect::Seen` (the saved spot and level until then), for the roster.
+    x: f32,
+    z: f32,
+    level: u16,
 }
 
 /// A zone room this node runs.
@@ -78,10 +83,14 @@ impl ZoneBook {
     fn loaded(&self, key: ([u8; 16], u64), dto: Arc<CharacterDto>, instance: MatchId) {
         let mut chars = self.chars();
         // A reconnect with the same lease keeps the entry (and its online flag).
+        let (x, z, level) = (dto.state.pos_x, dto.state.pos_z, dto.state.level);
         chars.entry(key).or_insert(Loaded {
             dto,
             instance,
             online: false,
+            x,
+            z,
+            level,
         });
     }
 
@@ -280,6 +289,51 @@ impl ZoneBook {
         }
     }
 
+    /// A room reported where the lease's avatar is (`ZoneEffect::Seen`).
+    fn seen(&self, key: &([u8; 16], u64), x: f32, z: f32, level: u8) {
+        if let Some(l) = self.chars().get_mut(key) {
+            l.x = x;
+            l.z = z;
+            l.level = u16::from(level);
+        }
+    }
+
+    /// Every character in the world here (§11.6), with the party, guild and tag of `marks`.
+    fn roster(&self, marks: &crate::social::Marks) -> Vec<RosterEntryDto> {
+        let chars = self.chars();
+        let instances = self.instances();
+        let mut newest: HashMap<[u8; 16], (u64, &Loaded)> = HashMap::new();
+        for ((c, e), l) in chars.iter().filter(|(_, l)| l.online) {
+            if newest.get(c).is_none_or(|(was, _)| *was < *e) {
+                newest.insert(*c, (*e, l));
+            }
+        }
+        newest
+            .iter()
+            .filter_map(|(c, (_, l))| {
+                let inst = instances.get(&l.instance)?;
+                let (party, guild, guild_tag) = marks.get(c).cloned().unwrap_or_default();
+                Some(RosterEntryDto {
+                    character_id: l.dto.character_id.clone(),
+                    user_id: l.dto.user_id.clone(),
+                    name: l.dto.name.clone(),
+                    class: l.dto.class.clone(),
+                    level: l.level,
+                    realm: inst.realm,
+                    zone_key: inst.zone_key.clone(),
+                    instance: uuid::Uuid::from_bytes(l.instance.0)
+                        .hyphenated()
+                        .to_string(),
+                    x: l.x,
+                    z: l.z,
+                    party,
+                    guild,
+                    guild_tag,
+                })
+            })
+            .collect()
+    }
+
     fn online(&self) -> Vec<Ids> {
         self.chars()
             .values()
@@ -354,6 +408,18 @@ pub(crate) async fn beat(h: &HostState, beat: u64) {
         {
             tracing::warn!(error = %e, "zone heartbeat failed");
         }
+    }
+    let roster = RosterDto {
+        server_id: h.server_id.clone(),
+        players: h.zones.roster(&h.social.marks()),
+        updated_unix_ms: now,
+    };
+    if let Err(e) = z
+        .presence
+        .roster(&roster, Duration::from_secs(ROSTER_TTL_S))
+        .await
+    {
+        tracing::warn!(error = %e, "roster write failed");
     }
     let every = (ONLINE_REFRESH_S / rb_game_ticket::directory::HEARTBEAT_S).max(1);
     if beat.is_multiple_of(every) {

@@ -2,6 +2,7 @@
 
 mod arena_enter;
 mod enter_zone;
+mod list_online;
 mod list_territories;
 mod transfer_zone;
 
@@ -18,6 +19,7 @@ pub fn router(cases: Arc<UseCases>) -> ModuleRouter {
         .routes(routes!(transfer_zone::transfer_zone))
         .routes(routes!(arena_enter::enter_arena))
         .routes(routes!(list_territories::list_territories))
+        .routes(routes!(list_online::list_online))
         // gen:operations
         .with_state(cases)
 }

@@ -153,6 +153,9 @@ struct Hub {
 /// Room messages to send once the hub lock is released: (instance, message).
 type Out = Vec<(MatchId, SocialCtl)>;
 
+/// Per character: its party id, guild id and guild tag (the online list's marks, mmo.md §11.6).
+pub(crate) type Marks = HashMap<[u8; 16], (Option<String>, Option<String>, String)>;
+
 #[derive(Default)]
 pub(crate) struct SocialHub {
     hub: Mutex<Hub>,
@@ -335,6 +338,23 @@ impl SocialHub {
             .members
             .get(character)
             .and_then(|m| m.party.clone())
+    }
+
+    /// Party id, guild id and guild tag of every character here, for the roster (§11.6).
+    pub(crate) fn marks(&self) -> Marks {
+        let hub = self.hub();
+        hub.members
+            .iter()
+            .map(|(id, m)| {
+                let tag = m
+                    .guild
+                    .as_ref()
+                    .and_then(|g| hub.guilds.get(g))
+                    .map(|g| g.0.clone())
+                    .unwrap_or_default();
+                (*id, (m.party.clone(), m.guild.clone(), tag))
+            })
+            .collect()
     }
 
     /// The lease left the world (or its room closed): its topics go.

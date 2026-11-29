@@ -2,6 +2,7 @@
 
 mod arena;
 mod enter;
+mod online;
 mod place;
 pub mod ports;
 mod state;
@@ -16,6 +17,7 @@ use rb_kernel_http::{GuardState, Guards};
 
 pub use self::arena::ArenaEnterRequest;
 pub use self::enter::{EnterRequest, Entered};
+pub use self::online::{ONLINE_MAX, OnlineList, OnlinePlayer};
 pub use self::ports::{
     CharacterLeases, DueWar, HouseCup, InstanceRow, InstanceStore, Lease, LockedWar, NewInstance,
     PickedServer, ServerPicker, TerritoryStore, ZoneDirectory, ZoneTicketMinter,

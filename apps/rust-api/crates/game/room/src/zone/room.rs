@@ -52,6 +52,11 @@ const EFFECTS: usize = 512;
 const CLOSE_EFFECTS: usize = 4;
 /// Seconds between two score reports of a running war.
 pub const WAR_REPORT_S: u32 = 10;
+/// Ticks between two [`ZoneEffect::Seen`] of one avatar (the online list, mmo.md §11.6): the slots take turns,
+/// so a tick reports about `slots / SEEN_EVERY` of them.
+pub const SEEN_EVERY: u32 = 40;
+/// `Seen` effects are left out while the queue holds more than this: saves come first.
+const SEEN_ROOM: usize = EFFECTS / 2;
 /// Seconds an arena match stays open after its end, for the players to see it.
 const ARENA_LINGER_S: u32 = 5;
 /// `Kick` frames outside a publish.
@@ -984,6 +989,34 @@ impl ZoneRoom {
                     >= WAR_REPORT_S * u32::from(self.world.config().tick_hz))
         {
             self.send_war(war, t);
+        }
+
+        // 5c'. Where each avatar is, for the online list (§11.6): every slot once per `SEEN_EVERY` ticks.
+        for i in 0..self.slots.len() {
+            if !(i as u32).wrapping_add(t).is_multiple_of(SEEN_EVERY)
+                || self.effects.len() >= SEEN_ROOM
+            {
+                continue;
+            }
+            let s = &self.slots[i];
+            if s.state != SlotState::Live {
+                continue;
+            }
+            let Some(rec) = s.record.as_deref() else {
+                continue;
+            };
+            let a = usize::from(s.avatar);
+            let av = self.world.avatars();
+            let (Some(mv), Some(sheet)) = (av.mv.get(a), av.sheet.get(a)) else {
+                continue;
+            };
+            self.effects.push(ZoneEffect::Seen {
+                character_id: rec.character_id,
+                epoch: rec.epoch,
+                x: mv.x,
+                z: mv.z,
+                level: sheet.level,
+            });
         }
 
         // 5d. The arena's result, then the room closes (§15.8).

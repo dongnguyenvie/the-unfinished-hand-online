@@ -11,9 +11,10 @@ use rb_game_ticket::directory::{
     zone_pending_key, zone_skip_key,
 };
 use rb_game_ticket::mmo::{
-    CHAR_TTL_S, CharacterDto, CharacterSaveDto, KICK_REPLACED, TERRITORY_TTL_S, TRANSFER_TTL_S,
-    TerritoryDto, TransferDto, WORLD_CHANNEL, ZONE_STATE_TTL_S, ZoneStateDto, char_key, hand_key,
-    kick_channel, online_account_key, territory_key, transfer_key, zone_state_key,
+    CHAR_TTL_S, CharacterDto, CharacterSaveDto, KICK_REPLACED, RosterDto, TERRITORY_TTL_S,
+    TRANSFER_TTL_S, TerritoryDto, TransferDto, WORLD_CHANNEL, ZONE_STATE_TTL_S, ZoneStateDto,
+    char_key, hand_key, kick_channel, online_account_key, roster_key, territory_key, transfer_key,
+    zone_state_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_pubsub::PubSub;
@@ -272,6 +273,27 @@ impl ServerPicker for CacheServerPicker {
             .iter()
             .find(|s| s.server_id == server_id)
             .map(|s| s.public_url.clone()))
+    }
+
+    async fn rosters(&self) -> Result<Vec<RosterDto>, AppError> {
+        let keys: Vec<String> = self.servers.iter().map(|id| roster_key(id)).collect();
+        let refs: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let raw = self
+            .cache
+            .get_many(&refs)
+            .await
+            .map_err(AppError::internal)?;
+        Ok(raw
+            .into_iter()
+            .flatten()
+            .filter_map(|r| match serde_json::from_slice::<RosterDto>(&r) {
+                Ok(d) => Some(d),
+                Err(e) => {
+                    tracing::warn!(error = %e, "bad game server roster");
+                    None
+                }
+            })
+            .collect())
     }
 }
 

@@ -447,6 +447,7 @@ export const vi: SiteText = {
     othersTitle: 'Ai khác thấy được',
     others: [
       'Không ai mua hay nhận dữ liệu của bạn để quảng cáo. Công ty chạy máy chủ và công ty gửi email xử lý những gì đi qua họ, ví dụ địa chỉ của bạn khi gửi mã đăng nhập.',
+      'Khi bạn chơi, những người chơi khác đã đăng nhập cùng máy chủ thấy nhân vật của bạn trong danh sách trực tuyến: tên, cấp, lớp, vùng và tổ đội hay bang hội. Vị trí nhân vật chỉ hiện với người chơi cùng vùng, những người vốn đã thấy bạn ở đó. Máy chủ chỉ giữ danh sách này trong bộ nhớ vài giây.',
     ],
     choiceTitle: 'Bạn có thể làm gì',
     choice: [

@@ -52,6 +52,12 @@ analytics or any other non-essential storage needs a real consent choice first.
 | game data                                         | characters, items, friends, guilds, market, mail, reports          |
 | chat (`chat_log`)                                 | kept 14 days, for abuse reports                                    |
 | chat history (Redis `mmo:chat:hist:*`)            | last 50 zone, party, guild and login lines; 7 days idle; no whisper |
+| online roster (Redis `mmo:roster:<server>`)      | name, level, class, zone, party/guild, position; 6 s TTL (below)   |
 | admin audit (`admin_audit_events`)                | admin actions; IP and user agent hashed                            |
+
+The online roster is rewritten by each game server every 2 s and expires 6 s after the last write. Signed-in players
+of the same realm see name, level, class, zone and party/guild marks in the online list (`GET
+/v1/mmo/characters/{id}/online`); the position is returned only to a caller in the same zone instance, who already
+sees the hero there.
 
 The e-mail provider receives the address and the code it delivers. The static host and the server host see requests.
