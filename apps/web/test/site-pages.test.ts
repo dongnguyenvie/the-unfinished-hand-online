@@ -2,7 +2,7 @@
 // rendered pages against a fake browser, reads the head's canonical and hreflang links, and checks that every storage
 // key the web client uses is on the privacy page. Needs `pnpm generate` (content/gen) first.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -12,6 +12,7 @@ import { loadSiteData } from '../src/site/build/data.ts';
 import { PAGES, type PageId, pageAt, pageUrl } from '../src/site/pages.ts';
 import { renderPage } from '../src/site/render/index.ts';
 import { STORAGE_ENTRIES } from '../src/site/render/privacy.ts';
+import { INTRO_VIDEO } from '../src/site/render/video.ts';
 
 const data = loadSiteData();
 const ORIGIN = 'https://example.test';
@@ -128,6 +129,26 @@ test('every page has the notice and a footer link to the privacy page', () => {
       const html = render(lang, id);
       assert.match(html, /<section class="notice plate" data-notice[^>]* hidden>/);
       assert.match(html, new RegExp(`<p class="foot-links"><a href="${pageUrl(lang, 'privacy')}">`));
+    }
+  }
+});
+
+test('the home and guide pages carry the intro video: nothing loads before play, captions in both languages', () => {
+  const site = join(import.meta.dirname, '../public');
+  for (const file of [INTRO_VIDEO.webm, INTRO_VIDEO.mp4, INTRO_VIDEO.poster, ...Object.values(INTRO_VIDEO.captions)]) {
+    assert.ok(statSync(join(site, file)).size > 0, `${file} is missing: pnpm e2e intro-video writes it`);
+  }
+  for (const lang of LANGS) {
+    for (const id of ['home', 'guide'] as const) {
+      const html = render(lang, id);
+      const video = /<video [^>]*>/.exec(html)?.[0] ?? '';
+      assert.match(video, / controls /, `${lang} ${id}`);
+      assert.match(video, / preload="none" /);
+      assert.match(video, / poster="\/site\/intro-poster\.webp" /);
+      assert.match(video, / aria-label="[^"]+" /);
+      assert.doesNotMatch(video, /autoplay|muted|loop/);
+      assert.match(html, new RegExp(`<track kind="captions" srclang="${lang}" [^>]*default>`));
+      for (const other of LANGS) assert.match(html, new RegExp(`<track kind="captions" srclang="${other}" `));
     }
   }
 });

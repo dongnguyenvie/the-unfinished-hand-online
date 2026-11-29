@@ -46,7 +46,8 @@ build time from `content/` and the sim's own numbers; they load a small script a
 game or the WASM. **Play now** opens `/play/`, the game. The code is `apps/web/src/site`
 ([decisions](docs/decisions.md)): `pnpm --filter web dev` serves the pages too, and
 `pnpm --filter web test:site` checks the rates page against the data, the language redirect and the privacy page. The pictures in `apps/web/public/site` are
-taken in the real game by `pnpm e2e site-shots` ([debug kit](docs/debug-kit.md)).
+taken in the real game by `pnpm e2e site-shots` ([debug kit](docs/debug-kit.md)). The intro video on the home and How to play pages
+is recorded the same way by `pnpm e2e intro-video` ([re-recording it](docs/debug-kit.md#re-recording-the-intro-video)).
 
 ## The web client
 

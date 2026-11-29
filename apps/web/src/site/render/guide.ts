@@ -1,7 +1,9 @@
-// The how-to-play page: one section per topic from the locale table, each with a picture from the game.
+// The how-to-play page: the intro video, then one section per topic from the locale table, each with a picture from
+// the game.
 import { playUrl } from '../pages.ts';
 import { esc, fill, prose } from './html.ts';
 import { type Ctx, pic } from './layout.ts';
+import { introVideo } from './video.ts';
 
 /** The picture of each section, by section id. */
 export const GUIDE_PICS: Record<string, string> = {
@@ -45,6 +47,7 @@ export function guide(c: Ctx): string {
     <h1>${esc(g.title)}</h1>
     <p class="lead">${prose(g.lead)}</p>
   </header>
+  ${introVideo(c, 'video')}
   <nav class="plate contents" aria-labelledby="contents-title">
     <h2 id="contents-title">${esc(g.contents)}</h2>
     <ul class="cols">${contents.join('')}</ul>
