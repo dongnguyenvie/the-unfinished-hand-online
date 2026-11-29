@@ -29,6 +29,7 @@ pub mod spots;
 pub mod stakes;
 pub mod status;
 pub mod trade;
+pub mod typing;
 pub mod vendors;
 pub mod zones;
 

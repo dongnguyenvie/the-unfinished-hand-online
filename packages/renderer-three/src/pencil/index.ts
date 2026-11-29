@@ -43,3 +43,4 @@ export { GearPass } from './gear/pass';
 export { GAME as PENCIL_GAME, VIEWS as PENCIL_VIEWS } from './vendor/config.js';
 export { VARIETY_ARCHETYPES } from './variety-archetypes.js';
 export { STORY_ARCHETYPES, STORY_MARK, STORY_OBJECT } from './story-props.js';
+export { ZoneChart, type ChartBiome, type ChartPlace } from './zone-chart';

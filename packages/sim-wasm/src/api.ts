@@ -257,6 +257,8 @@ export interface ZoneSimHandle extends SimHandle {
   zone_endgame(op: number, a: number): number;
   /** Companion order (tamer): 0 attack, 1 guard, 2 heel; see `ZoneSim::zone_pet`. */
   zone_pet(order: number): number;
+  /** The chat typing flag: 1 typing, 0 stopped; see `ZoneSim::zone_typing`. */
+  zone_typing(on: number): number;
 }
 
 /** Typed wrapper over `ZoneChunksHandle` that copies wasm buffers into caller-owned `ZoneChunkOut`. */

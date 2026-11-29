@@ -951,6 +951,10 @@ takes one with `ActionOp::BoardTake`. The progress block of `OwnerGear` ends wit
 zero unless `MMO_AFK_XP`). An ally NPC is sent with its velocity and, while it strikes, the attack action.
 `ZONE_WIRE_FINGERPRINT` …000e.
 
+**As built (chat bubbles).** `ActionOp::Typing { on }` (`zone_typing` in the wasm client) asks the room to show or
+clear the avatar's typing flag; event kind 47 `Typing` (`actor` the avatar, `value` 1 on, 0 off) goes to the interest
+set. `ZONE_PROTO_VERSION` 4, `ZONE_WIRE_FINGERPRINT` …000f.
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1066,6 +1070,13 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
 - Delivery to sessions bypasses the shard: the host keeps a clone of each session's social sender
   (`mpsc::channel::<Bytes>(32)`, a second queue the writer task selects on). A full queue drops chat (counted).
 - Client-side profanity masking is a setting; moderation works on reports (`POST /v1/mmo/reports`).
+- **Typing and say bubbles (as built).** While the player types a say line (not a `/` command), the client sends
+  `Typing{on}` at most once per 3 s; it clears it on send, on blur, on leaving the Say tab and when the field empties.
+  The room (`systems/typing.rs`) latches the last ask per tick, ignores a new start within 0.5 s of the last one, ends
+  a flag after 8 s without a refresh, repeats an "on" every 3 s for avatars that walk into view, and clears the flag
+  when the avatar dies or leaves (a sent line clears it through the client's "off"). Over the head (`features/mmo/chat-bubbles.ts`): three moving dots
+  while typing, then the said line for 5 s, cut to 64 characters at a word. Only say lines show; party, guild, whisper,
+  world and system lines never do, and a muted player's lines and typing are not shown.
 
 ### 11.2 Parties
 
@@ -2075,6 +2086,18 @@ a line typed in World goes to the zone channel. `/w Name text` whispers from any
 whisper, so the client shows its own copy. Mutes are per character in the browser's storage and only hide lines.
 Clicking another player opens a card (duel, vendetta, party and guild invite, whisper, mute) and targets without
 chasing. The guild panel founds a guild through the REST call that is built today (§11.3 plans the in-game path).
+
+**As built (map, keys, fullscreen).** M opens the zone map (`features/mmo/zone-map.tsx`) and M or Esc closes it; no
+game key fires while a text field has focus. The map is the vendored pencil chart (`pencil/zone-chart.ts`: biomes,
+water, roads, relief) painted once per zone and kept for the page's life (three zones at most), with the places on
+it: towns and markets, shrines, camps, ruins and farms, dungeon doors, rift obelisks, warfronts, hunting areas with
+their level band, NPCs by role (vendor, service, quest giver, townsfolk) and the `!`/`?` of the quest log. A second
+canvas is redrawn each frame with the numbered quest pins (the tracker's order and numbers), party members and the
+hero's arrow, and allocates nothing. Drag pans, the wheel and +/− zoom (1×–6×), ◎ centres on the hero, and a row of
+the side list centres on its place. The legend uses the minimap's colours. The Esc menu and Settings list the keys
+(`key-list.tsx`). F10, the HUD button and the Settings switch toggle fullscreen on the page root
+(`shared/fullscreen.ts`). Browsers need a gesture, so the saved setting enters fullscreen at the first click or key
+after load, and leaving with Esc turns the setting off. The landing page's Play now does not ask for fullscreen.
 
 ---
 

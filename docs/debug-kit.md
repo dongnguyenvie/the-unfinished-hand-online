@@ -167,6 +167,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `meditation` | with `MMO_AFK_XP=true`: an alt sits, the day counts, walking gets them up, the highest hero is refused |
 | `market`     | A lists an item at the market clerk, B buys it, both get mail, both claim                                  |
 | `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
+| `map-chat`   | the pencil map in en and vi (M, a row centres it, Esc closes it), the typing and say bubbles between two players, the key list in the Esc menu, fullscreen from the HUD button and F10 |
 | `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends at 1 hp |
 | `dungeon`    | hoarwood door, a dungeon zone, a kill inside, the way out                                                  |
 | `transfer`   | through a road gate and back with the client's own transfer handling, then a reload; zone, level, gold and bag in the HUD and the database after each leg (the protocol's refusals and node drains: `apps/rust-api/scripts/transfer-e2e.sh`) |

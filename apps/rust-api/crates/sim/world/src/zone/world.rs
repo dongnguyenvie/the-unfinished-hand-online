@@ -33,7 +33,7 @@ pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
     ai, allies, arena, combat, crafting, discover, loot, mail, market, movement, pets, progression,
-    pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, vendors, zones,
+    pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -272,6 +272,9 @@ pub enum ZoneEventKind {
     PetMend = 45,
     /// Avatar `actor` gave its companions order `value` (`pets::PetOrder`).
     PetOrder = 46,
+    /// Avatar `actor` started (`value` 1, repeated every few seconds) or stopped (0) typing a chat line
+    /// (`typing`).
+    Typing = 47,
 }
 
 pub mod event_flags {
@@ -447,6 +450,8 @@ pub enum ZoneCommandKind {
     Endgame(EndgameOp),
     /// An order to the avatar's companions (the HUD's pet buttons), run by the pet step.
     Pet(pets::PetOrder),
+    /// The player is typing a chat line (`on`), or stopped: run by the typing step.
+    Typing { on: bool },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -793,6 +798,8 @@ pub struct ZoneWorld {
     pub(crate) pets: pets::Pets,
     /// Quest companions, by NPC slot.
     pub(crate) allies: allies::Allies,
+    /// The chat typing flags (`typing`).
+    pub(crate) typing: typing::Typing,
 }
 
 impl ZoneWorld {
@@ -922,6 +929,7 @@ impl ZoneWorld {
             rift: rift::RiftState::new(db, cfg.rift),
             pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
+            typing: typing::Typing::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -1142,6 +1150,7 @@ impl ZoneWorld {
         pvp::forget(self, i);
         arena::forget(self, i);
         pets::leave(self, i);
+        typing::leave(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
                 continue;
@@ -1515,6 +1524,7 @@ impl ZoneWorld {
                 ZoneCommandKind::Pvp(op) => pvp::latch(self, i, op),
                 ZoneCommandKind::Endgame(op) => endgame::latch(self, i, op),
                 ZoneCommandKind::Pet(o) => pets::want_order(self, i, o),
+                ZoneCommandKind::Typing { on } => typing::want(self, i, on),
             }
         }
     }
@@ -1558,6 +1568,7 @@ impl ZoneWorld {
         rift::run(self);
         quests::run(self);
         respawn::run(self);
+        typing::run(self);
         self.tick += 1;
     }
 

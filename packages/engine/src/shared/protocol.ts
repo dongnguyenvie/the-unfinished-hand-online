@@ -49,6 +49,8 @@ export type ZoneAction =
   | { kind: 'endgame'; op: number; a: number }
   /** An order to the own companions (tamer), `ZoneSim::zone_pet`: 0 attack, 1 guard, 2 heel. */
   | { kind: 'pet'; order: number }
+  /** The chat typing flag (`ZoneSim::zone_typing`): the room shows a bubble over the avatar until it ends. */
+  | { kind: 'typing'; on: boolean }
   /** Market (P21): `id` is the listing's uuid as four LE words. */
   | { kind: 'market'; op: number; npc: number; a: number; price: number; id: readonly [number, number, number, number] }
   | { kind: 'mailTake'; npc: number; id: readonly [number, number, number, number] };

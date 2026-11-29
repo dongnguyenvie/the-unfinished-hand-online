@@ -173,6 +173,7 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         | K::Blast
         | K::Pickup
         | K::Meditation
+        | K::Typing
         | K::TransferOut => {
             w.actor = avatar(e.actor);
             Scope::Interest(w.actor, w.other)

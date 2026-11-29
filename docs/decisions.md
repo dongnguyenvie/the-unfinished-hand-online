@@ -1,5 +1,24 @@
 # Decisions
 
+## Zone map, chat bubbles and fullscreen
+
+- **The map paints the vendored chart once per zone** and keeps up to three in a module cache. The chart's paint
+  (procedural-rpg's generator) allocates, spread over frames at 6 ms each; that is a one-time cost per zone, not a
+  per-frame one. The per-frame marker layer is a second canvas that allocates nothing: strings are built when the
+  map opens and the frame data is a fixed `Float32Array` (`MapFrame`, eight party slots).
+- **Places come from content first, then the world generator.** A generator site within 30 units of a content area
+  is the same place and is dropped. A wild region whose name a hunting area also has keeps only the hunting area's
+  label. The side list shows one row per NPC name and role (story NPCs stand in one area per chapter), while the map
+  still marks each one.
+- **The minimap does not show party members**; the full map does. The minimap was left alone.
+- **Typing is a room event, not a field of the entity record.** It is rare and short-lived, so an event (kind 47) with
+  an "on" repeat every 3 s for avatars that come into view costs less than a bit in every snapshot. The room
+  validates and rate-limits it, and ends it on the client's "off" (sent with the line), death, leave or 8 s without a refresh.
+- **Fullscreen is on `document.documentElement` and its key is F10.** Alt+Enter is taken by some browsers and
+  systems, and F11 is the browser's own fullscreen, which the page cannot see as element fullscreen. The game has no
+  pointer lock, so there is nothing to restore after Esc. Browsers refuse fullscreen without a gesture, so the saved
+  setting is a wish: it enters at the first click or key after load, and leaving fullscreen turns it off.
+
 ## Passwords and usernames: a credentials table beside the code sign-in
 
 [mmo.md §3.1](specs/mmo.md#31-passwords-and-usernames) is the reference. User management follows

@@ -173,7 +173,11 @@ function Chat({ s }: { s: Social }) {
               : t('social.chat.placeholder')
           }
           value={s.draft.value}
-          onInput={(e) => (s.draft.value = e.currentTarget.value)}
+          onInput={(e) => {
+            s.draft.value = e.currentTarget.value;
+            s.typing(s.draft.value.trim() !== '');
+          }}
+          onBlur={() => s.typing(false)}
           onKeyDown={(e) => {
             if (e.key === 'Escape' || (e.key === 'Enter' && !s.draft.value.trim())) {
               e.preventDefault();
