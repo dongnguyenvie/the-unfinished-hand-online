@@ -18,7 +18,7 @@ import { gameAudio, TITLE_SCAPE, zonePrefix } from '../../shared/audio';
 import { armFullscreen, disarmFullscreen, fullscreenOn, installFullscreen } from '../../shared/fullscreen';
 import { chooseLang, lang, t } from '../../shared/i18n';
 import { loadContentText, zoneLabel } from '../../shared/i18n/content-text';
-import { errorLine } from './api-error';
+import { ApiError, errorLine } from './api-error';
 import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
 import { ZoneMap } from './zone-map';
@@ -53,7 +53,8 @@ import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
-import { ZoneReconnect } from './zone-reconnect';
+import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
+import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -95,6 +96,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const dead = signal(false);
   const menuOpen = signal(false);
   const mapOpen = signal(false);
+  /** The zone's link while it is down (mmo.md §9.5): the badge while it tries, the modal when the tries gave up. */
+  const link = signal<LinkState>({ kind: 'up' });
   let zoneKey = '';
   let zoneName = '';
   const settingsOpen = signal(false);
@@ -203,6 +206,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       zoneKey: () => zoneKey,
       zoneName: () => zoneName,
       reconnects: () => reconnect.count,
+      link: () => ({ ...link.value, gaveUp: reconnect.gaveUp }),
+      reconnectTries: (n) => (reconnect.max = n > 0 ? n : RECONNECT_TRIES),
       character: () =>
         activeCharacter
           ? {
@@ -326,10 +331,15 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       },
       onTransfer: (tr) => {
         reconnect.cancel();
+        link.value = { kind: 'up' };
         void handleTransfer(tr);
       },
       onLost: (final) => {
-        if (!final) return reconnect.lost();
+        if (!final) {
+          // The modal stays up until the player picks: its stale world does not try by itself.
+          if (link.value.kind !== 'lost') reconnect.lost();
+          return;
+        }
         reconnect.cancel();
         leaveToTitle('heroes');
         error.value = t('mmo.zone.disconnected');
@@ -395,11 +405,28 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       zoneHandle = null;
       await launchTicket(activeCharacter, ticket);
     },
-    trying: (tries, max) => showToast(t('mmo.zone.reconnecting', { tries, max }), '', 6),
-    back: () => showToast(zoneLabel(content, zoneKey, zoneName), '', 2),
+    trying: (tries, max) => {
+      link.value = { kind: 'trying', tries, max };
+    },
+    back: () => {
+      link.value = { kind: 'up' };
+      showToast(zoneLabel(content, zoneKey, zoneName), '', 2);
+    },
     giveUp: (e) => {
-      leaveToTitle('heroes');
-      error.value = e ? errorLine(e) : t('mmo.zone.disconnected');
+      if (!e) {
+        // The tries ran out: the stale world stays drawn under a modal that asks (Reconnect, Reload).
+        link.value = { kind: 'lost' };
+        return;
+      }
+      // The session or the hero is gone: no ticket will come, so back to where the player can act, saying why.
+      const signedOut = e instanceof ApiError && e.status === 401;
+      if (signedOut) {
+        auth.clear();
+        api = null;
+        zoneApi = null;
+      }
+      leaveToTitle(signedOut ? 'signin' : 'heroes');
+      error.value = `${t(signedOut ? 'mmo.lost.signedOut' : 'mmo.lost.heroGone')} ${errorLine(e)}`;
     },
   });
 
@@ -423,6 +450,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   const leaveToTitle = (nextStep: MmoTitleStep): void => {
     reconnect.cancel();
+    link.value = { kind: 'up' };
     zoneHandle?.dispose();
     zoneHandle = null;
     activeCharacter = null;
@@ -706,6 +734,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           />
         )}
         {accountOpen.value && <AccountPanel auth={auth} onClose={() => (accountOpen.value = false)} />}
+        {hud.screen.value === 'game' && link.value.kind === 'trying' && <ReconnectBadge state={link.value} />}
+        {hud.screen.value === 'game' && link.value.kind === 'lost' && (
+          <LinkLostModal onReconnect={() => reconnect.retry()} onReload={() => location.reload()} />
+        )}
       </>
     );
   }

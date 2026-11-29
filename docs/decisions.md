@@ -1,5 +1,33 @@
 # Decisions
 
+## Zone reconnect after a long idle: the cause, a badge, and a modal when it gives up
+
+The owner left the game open in a background tab for a long time and came back to a frozen world (the night tint of
+the hour it froze) that never recovered.
+
+- **The cause.** A hidden tab pauses the tick loop, and the client pings only from the tick, so the server's 10 s
+  idle timeout drops every tab hidden longer than that. The reconnect then ran in the background: it got a ticket and
+  called `NetClient.reconnect`, but with the loop paused no `NetInfo` report went to the page. When the new socket
+  failed too (the game server not reachable yet, a ticket that timed out in a throttled tab), its close
+  reached the page as the first report after the reconnect, and the page's `fresh` gate (which skips the old
+  socket's late reports) took it for the old socket's and swallowed it. `ZoneReconnect` sat in `joining` for good,
+  with no timer, and the last frame stayed drawn. `pnpm e2e reconnect` reproduces it on `main` as "a hidden tab whose
+  game server refuses for 12 s": the probe reads `netState` 5, `wsClose` 1006, no reconnect, for 15 s after the tab is
+  shown, and nothing changes after that.
+- **The fix, in the path.** `NetClient.reconnect` sends a forced report, so the gate opens on the new socket's own
+  first report. `ZoneReconnect` arms a `JOIN_MS` (20 s) watchdog while it joins, so a missing report can never strand
+  it again. A hidden tab's tries wait for the tab to be shown (one try at once), so a night in the background spends
+  none. A sleep gap now leaves the silence clock 2 s (`WAKE_GRACE_MS`) instead of a full 6 s, so a dead link is found
+  quickly on return.
+- **Giving up is the player's choice.** After 24 tries, or after three failed tries once the outage is past two
+  minutes (wall time), a modal covers the stale world and takes the keys: Reconnect (a fresh round) or Reload. It
+  stays up when the network returns, so a player is never dropped into a world while looking away. 401 goes to the
+  sign-in card, 403 and 404 to the hero list, each with a line that says why.
+- **Not done: a keepalive for a hidden tab.** Pinging from the worker while the loop is paused would keep the socket
+  (and the avatar in the world, AFK) through a short tab switch. That is a game-design choice (should an unattended
+  hero stay in the zone?) and needs a wasm export for the ping, so it is left open; today a tab hidden over 10 s shows
+  the badge for about a second when it comes back.
+
 ## Hero preview on the character screens: in the title's world, not a second renderer
 
 Character create and select show the hero live (class, look, starting gear, the Tamer's companion, the typed name on

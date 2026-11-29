@@ -155,6 +155,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Quest: main / side           | nhiệm vụ: Cốt truyện chính / Nhiệm vụ phụ        |
 | Delete / Cancel              | Xóa / Hủy                                        |
 | Chat                         | chat                                             |
+| Connection lost / Reconnect / Reload | Mất kết nối / Kết nối lại / Tải lại      |
 
 ## Account
 

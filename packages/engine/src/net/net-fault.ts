@@ -142,6 +142,6 @@ export function netFault(op: NetFaultOp, ms: number): void {
     s?.stall(ms);
     return;
   }
-  if (op === 'offline') offlineUntil = performance.now() + ms;
+  if (op === 'offline' || op === 'refuse') offlineUntil = performance.now() + ms;
   s?.drop();
 }

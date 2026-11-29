@@ -32,6 +32,12 @@ export const SILENT_MS = 6000;
 export const CONNECT_MS = 8000;
 /** `advance` runs every tick while the page is awake; a gap this long means it slept. */
 const SLEPT_MS = 1000;
+/**
+ * After a sleep an open socket gets this long to speak before `SILENT_MS` closes it. What a live link sent meanwhile
+ * is delivered the moment the page wakes (a frozen page) or was delivered already (a hidden tab: the socket's events
+ * still run, only the tick loop pauses), so a woken link that stays quiet this long is dead (a laptop that slept).
+ */
+const WAKE_GRACE_MS = 2000;
 /** Cached outbox views; cleared when full. Steady play sends a handful of (offset, length) pairs. */
 const MAX_OUT_VIEWS = 64;
 
@@ -175,6 +181,9 @@ export class NetClient {
     this.lastState = -1;
     this.resuming = true;
     this.connect();
+    // Told now, in order after the old socket's last reports: the page takes every close after this one for the new
+    // socket's. A tick loop paused in a hidden tab sends no other report before the new socket opens or fails.
+    this.report(performance.now(), true);
   }
 
   connect(): void {
@@ -245,9 +254,13 @@ export class NetClient {
 
   /** Closes a socket that stopped talking, or never opened (`SILENT_MS`, `CONNECT_MS`). */
   private watch(nowMs: number): void {
-    // A long gap between two calls is the page asleep (a hidden or frozen tab), not the link: nothing could be
-    // heard meanwhile, so the link gets its full time from now.
-    if (nowMs - this.lastWatchMs > SLEPT_MS) this.heardMs = this.openedMs = nowMs;
+    // A long gap between two calls is the page asleep (a hidden or frozen tab), not the link. A socket still opening
+    // gets its full time from now; an open one `WAKE_GRACE_MS` to show it is alive.
+    if (nowMs - this.lastWatchMs > SLEPT_MS) {
+      this.openedMs = nowMs;
+      const grace = nowMs - SILENT_MS + WAKE_GRACE_MS;
+      if (this.heardMs < grace) this.heardMs = grace;
+    }
     this.lastWatchMs = nowMs;
     const ws = this.ws;
     if (!ws) return;

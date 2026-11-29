@@ -1018,16 +1018,22 @@ per-entity fields renderers need (archetype, colours, action) with a `RENDER_CON
 
 ### 9.5 Reconnect (as built)
 
-The network drops and comes back: a short dip, a wifi switch, a long outage, a sleeping tab. The hero is back in the
-same zone on a new socket and sees everyone again by itself, with no trip to the title.
+The network drops and comes back: a short dip, a wifi switch, a long outage, a sleeping tab, a tab left in the
+background for hours. The hero is back in the same zone on a new socket and sees everyone again by itself, with no
+trip to the title; when it cannot come back the page says so and the player picks.
 
 **Detect (`NetClient`).** The browser does not always notice a dead link (a half-open TCP after a network change, a
 stalled wifi), so the client watches it: an open socket that brings nothing for `SILENT_MS` (6 s) is closed with
 `wsClose` 4000 (`WS_CLOSE_SILENT`); the server sends a `ZoneDelta` every tick and a `Pong` four times a second, so
 silence means the link is gone. A socket still connecting after `CONNECT_MS` (8 s) is closed with 4001
 (`WS_CLOSE_CONNECT_TIMEOUT`). A gap of over a second between two ticks is the page asleep (a hidden or frozen tab),
-not the link: both clocks start again from the wake. A close the page asks for keeps its code in `wsClose` but
-closes the socket with 1000 (a page may not send 1003 or 1009).
+not the link: the connect clock starts again from the wake, and the silence clock is left `WAKE_GRACE_MS` (2 s) to
+run, so a link that died while the tab slept is found 2 s after the wake, not 6. A close the page asks for keeps its
+code in `wsClose` but closes the socket with 1000 (a page may not send 1003 or 1009).
+
+A hidden tab's tick loop is paused, and the client sends its `Ping` only from the tick, so the server's 10 s idle
+timeout (`limits.rs`) drops a tab hidden longer than that: the player who comes back sees the badge for a moment
+while the zone reconnects. Keeping a hidden tab's socket alive is a choice left open (`docs/decisions.md`).
 
 **Decide (`mmo-zone.ts`).** `wsClose` set with no `ZoneTransfer` is a loss, reported once (`onLost`). It is final
 when `ZoneStats.close` says the server meant it: 1 (protocol), 100 and 101 (`ProtoMismatch`,
@@ -1037,13 +1043,25 @@ network and is reconnected.
 
 **Reconnect (`zone-reconnect.ts`).** Each try asks `/mmo/enter` for a fresh ticket: the old one is spent and lives
 30 s, and enter kicks the old session if the server still holds it (it saves; §7.2). The tries wait 0.5, 1, 2, 4 and
-then 5 s, 24 in all (about two minutes); the `online` event and the tab becoming visible try at once. The toast shows
-`mmo.zone.reconnecting` (try n of 24). An enter that fails offline, busy or with a save in flight is tried again; 401,
-403 or 404 (signed out, barred, no such hero) gives up. A ticket for the same instance and server goes to
+then 5 s, 24 in all (about two minutes); the `online` event and the tab becoming visible try at once. A hidden tab
+does not try: its next try waits for the tab to be shown, so a night in the background spends none of them. While it
+tries a small badge at the top (`mmo.lost.trying`, then `mmo.zone.reconnecting`, try n of 24) says so; it takes no
+input. An enter that fails offline, busy or with a save in flight is tried again. A ticket handed to the zone whose
+socket neither runs nor is lost within `JOIN_MS` (20 s) counts as lost (a report that went missing must not strand
+the episode), and `NetClient.reconnect` sends a forced report at once, so the page's gate on the old socket's last
+reports (`fresh`) opens in order, before the new socket's close can be taken for the old one's. A ticket for the same instance and server goes to
 `MmoZoneHandle.reconnect`, which keeps the engine and the renderer: it forgets what the page knew of each slot
 (`slotGen`, `infoReqGen`: names, defs, looks and info are asked for again), the own id and the target, and calls
 `Engine.netReconnect`. A ticket for another instance starts the zone afresh, as a transfer does. The zone running
 again (`onBack`) ends the episode; a new socket that is lost too schedules the next try.
+
+**Give up (`reconnect-ui.tsx`).** The tries run out (24), or the outage is older than `RECONNECT_LIMIT_MS` (120 s, wall
+time: the machine may have slept) and three tries since have failed: a modal in the HUD's pencil style
+(`mmo.lost.title`, `mmo.lost.body`) covers the stale world and takes every key, so nothing reaches the zone's
+controls or the chat. **Reconnect** starts a fresh round at once (the badge again); **Reload** reloads the page. The
+network coming back does not close it: the player picks. An enter refused with 401 (the session ended meanwhile) signs
+out and opens the sign-in card with `mmo.lost.signedOut`; 403 or 404 (barred, no such hero) opens the hero list with
+`mmo.lost.heroGone`; both add the server's reason.
 
 **Rebuild.** The new `Hello` is a fresh join (`resume_tick` stays `None`): the ticket's newer epoch makes the room
 drop the stale avatar and join a new one, or the same epoch takes the slot back (§6.2); both call
@@ -1052,8 +1070,10 @@ full (nearest and most important first, within the byte budget). The client's no
 replica, the prediction, the owner state and the events, so nothing of the old world is kept, and the frames after
 it draw what the server sends. Until the new socket opens `NetInfo.state` reads `AwaitWelcome`, so the page does not
 take the old `Running` for a way back. The test is `a_reconnect_rebuilds_the_whole_world_from_a_fresh_join`
-(`crates/sim/netcode/tests/zone_codec.rs`); `pnpm e2e reconnect` drives the five cases through the debug kit's
-`__debug.net` and Chrome's page freeze.
+(`crates/sim/netcode/tests/zone_codec.rs`); `pnpm e2e reconnect` drives seven cases through the debug kit's
+`__debug.net`, `__debug.hide` and Chrome's page freeze: the five network faults, a hidden tab whose game server
+refuses the new socket, and the tries running out (`__debug.reconnectTries(3)`) to the modal and its Reconnect. After
+each the hero sees the other hero, the monsters and every NPC it saw before.
 
 ---
 
