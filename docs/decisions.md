@@ -1,5 +1,33 @@
 # Decisions
 
+## Pursuit prediction: the client predicts the walk to its target
+
+The numbers are in [performance.md](performance.md#pursuit-prediction-2026-11-29); the wire is in
+[mmo.md](specs/mmo.md) §9.1 and §9.3.
+
+- **The client predicts the pursuit walk (move to attack).** It made about 5.5 corrections a second per fighting bot
+  in the T2 load test: the server walked an avatar to its clicked target and the client did not. The walk is now a
+  shared sim path: `movement::pursuit` (target and stop distance), `pursuit_input` (the step toward it) and
+  `step_pursuit` run on the server and in `OwnPredictor`, with the same inputs. The client's inputs are the server's
+  pursuit from `OwnerState` and the target's position from its replica (`PursuitTrack`: the newest frame, moved on by
+  the replicated velocity for the ticks the client is ahead, 8 at most).
+- **`OwnerState` gains section `PURSUIT` (bit 7).** It carries the target's wire id and the stop distance (6 bytes,
+  only on change). It is the last bit of the section mask, so a ninth section needs a wider mask. `ZONE_PROTO_VERSION`
+  3, `ZONE_WIRE_FINGERPRINT` …000c.
+- **The reconcile waits for the next `advance`.** A tick's `OwnerState` is sent after its `ZoneDelta`, so reconciling
+  as the delta arrived replayed with the previous tick's pursuit. `ZoneClient` now holds the delta's tick and
+  reconciles before the next local step, once both are in.
+- **The pursuit walk is not slowed by a cast.** The stick walk during a cast's wind-up stays at 20 % speed, and the
+  pursuit walk now ignores it (`PURSUIT_SLOW` 1.0). The client cannot know when the server's next basic attack starts
+  (it starts when the target comes into reach, after damage the client does not predict), so a slowed pursuit could
+  not be predicted. It shows when the target moves off during a wind-up (or the swing started in the 0.35 between
+  reach and the stop distance): the avatar now follows at walking speed instead of a fifth of it. Making the pursuit client-steered instead (the client sends the
+  walk as stick input) was rejected: it lets a client skip the cast slow.
+- **Not predicted, accepted:** the start of a pursuit and the death of its target. The server applies a `Target`
+  action on the tick it arrives, which the client learns a round trip later, and damage is not predicted. Each costs
+  one smoothed correction at most. Applying `Target` on the client's input tick instead was rejected: it reorders
+  actions against each other and delays a cast by the input buffer.
+
 ## Zone load test (mmo T2): what it changed and why
 
 The numbers are in [performance.md](performance.md#mmo-t2-zone-load-test-2026-11-29); how to run it is in
@@ -24,7 +52,7 @@ The numbers are in [performance.md](performance.md#mmo-t2-zone-load-test-2026-11
 - **Not fixed: prediction corrections while fighting.** About 6 a second per fighting bot; a wandering run without
   fights has 4 in 20 s for 20 bots. The server walks an avatar toward its target and the client does not predict that
   walk (`predict.rs` predicts the stick and dashes). A correction folds into a decaying visual offset, so a player sees a short glide, not a jump; worth a
-  look when the prediction of pursuit is designed.
+  look when the prediction of pursuit is designed. (Fixed since: "Pursuit prediction" above.)
 - **The load bot talks REST.** The zone scenario signs in, creates characters and enters through `/v1/mmo/enter` like
   a player, so the structure rule for `bins/loadbot` now allows serde_json and the reqwest client (still no server
   framework). Its match scenarios still sign their own tickets. `--origin` sets the socket's `Origin`, since the game
