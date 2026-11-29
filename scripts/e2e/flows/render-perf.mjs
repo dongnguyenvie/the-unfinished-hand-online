@@ -61,7 +61,13 @@ export default {
         await p.dbg((d, s) => d.pinScale(s), auto.scale);
         const autoPasses = await p.dbg((d, ms) => d.gfx(ms), Math.min(MS, 3000));
         await p.dbg((d) => d.pinScale(0));
-        out.scenes[scene] = { pinned, noMap, auto, autoPasses, minimapMs: round(pinned.gpu.final - noMap.gpu.final, 3) };
+        out.scenes[scene] = {
+          pinned,
+          noMap,
+          auto,
+          autoPasses,
+          minimapMs: round(pinned.gpu.final - noMap.gpu.final, 3),
+        };
         return [
           line('scale 1.0', pinned),
           line('auto', auto),
@@ -107,7 +113,7 @@ export default {
       return detail;
     });
 
-    await c.step('The same market crowd, every avatar in the hero\'s worn gear', async ({ shot }) => {
+    await c.step("The same market crowd, every avatar in the hero's worn gear", async ({ shot }) => {
       const n = await a.dbg((d) => d.crowd(40, true));
       c.assert(n === 40, `crowd(40, geared) drew ${n}`);
       await c.sleep(1500);

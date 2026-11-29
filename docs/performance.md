@@ -500,6 +500,126 @@ more steps). Now:
 **Not measured:** mobile and integrated Intel or AMD GPUs, Windows (ANGLE on D3D11, where compile times differ most),
 Firefox and Safari, a large pile of dropped items, and CPU time of the instance upload.
 
+## Pencil renderer frame (2026-11-29)
+
+The game's renderer (`?mmo` zones), measured on a real local stack with the debug kit: a quiet field, a crowded market
+(about 40 avatars and tamer pets), the same crowd in worn gear, and a boss fight with heavy skill fx (Glossator, then
+Tamer with its companion). Before and after the render work in [decisions.md](decisions.md) ("the output pixel ratio
+is the main quality knob").
+
+**Result.** In Auto, the crowded market went from **61.6 to 23.0 ms** a frame, the geared market from 54.2 to 21.7,
+the Glossator boss fight from 30.8 to **17.0** (60 fps but for some frames) and the Tamer boss fight from 52.3 to
+**17.6**. The quiet field stays at 60 fps and is drawn sharper (scale 0.80, pixel ratio 1.5, was 0.45 and 2). At a
+pinned full resolution the per-pass GPU time moved little (−5 % in the market): the gain is that Auto now lowers what
+costs, the output pixel ratio, and no longer sinks to its floor on a wrong timer. **Missed:** the 40-figure market does
+not hold 60 fps on this M2 even on Low (about 23 ms).
+
+**Machine.** Apple M2 (10-core GPU), 16 GB, macOS 15.7.5, Google Chrome 158.0.8127.38 headless (`--use-angle=metal`),
+ANGLE Metal, Node 24.22.0. Viewport 1440 × 900 CSS pixels at device pixel ratio 2.
+
+**Method.** `pnpm e2e render-perf` ([debug-kit.md](debug-kit.md)): a throwaway stack (Postgres, Redis, `rb_bin_api`,
+`rb_bin_game` with `debug-tools`), headless Chrome through the real UI, a level 30 character placed by the kit. Each
+scene is measured three ways, 6 s each after a warm-up:
+
+- **Pinned:** scale 1, pixel ratio 2, High shaders (`__debug.gfx.pinScale(1)`). GPU ms per pass by **fence**
+  timing (`pass-timer.js`: a `readPixels` after each pass), so the passes do not overlap and their sum is above the
+  frame time; it compares passes, not frames.
+- **Auto:** adapt() free, no pass timer. Frame ms is the `requestAnimationFrame` interval (quantized to 16.7 ms
+  steps), CPU ms is the time in `PencilView.render`. The scale and pixel ratio are the ones Auto settled on.
+- **Auto passes:** the passes at the settled scale, fence timed.
+
+"Before" is merged main (`d2c0e9a`) with only the pass timer and the flow added, run 2026-11-29 00:24 UTC; "after" is
+this branch, 00:59 UTC. Reports, `perf.json` and screenshots: `docs/playtest/runs/render-perf/{before,after}/`.
+Rerun: `pnpm e2e render-perf --out <dir>`; `PERF_GRAPHICS=medium|low` fixes the setting, `PERF_MS` sets the window.
+
+### Pinned at scale 1, pixel ratio 2 (GPU ms per pass, fence)
+
+| Scene         |        | GPU total | world | entities | gear | fx  | final | frame ms | figures drawn | particles drawn |
+| ------------- | ------ | --------- | ----- | -------- | ---- | --- | ----- | -------- | ------------- | --------------- |
+| field         | before | 26.4      | 14.8  | 3.3      | 0.4  | 0.2 | 7.2   | 28.1     | 26            | 27              |
+|               | after  | 26.9      | 15.0  | 3.1      | 0.5  | 0.3 | 7.3   | 29.3     | 1             | 5               |
+| market        | before | 74.8      | 15.3  | 49.7     | 0.4  | 0.2 | 8.5   | 77.0     | 91            | 14              |
+|               | after  | 71.3      | 15.6  | 45.5     | 0.5  | 0.4 | 8.6   | 74.0     | 36            | 4               |
+| market, gear  | before | 68.9      | 14.7  | 41.2     | 1.0  | 0.3 | 11.0  | 71.2     | 91            | 14              |
+|               | after  | 70.1      | 14.9  | 42.3     | 1.0  | 0.3 | 11.0  | 72.3     | 35            | 4               |
+| boss          | before | 40.9      | 10.7  | 18.2     | 0.3  | 0.3 | 10.9  | 46.3     | 45            | 41              |
+|               | after  | 40.0      | 10.8  | 17.1     | 0.3  | 0.3 | 10.9  | 44.5     | 16            | 20              |
+| boss, Tamer   | before | 60.3      | 10.9  | 36.9     | 0.4  | 0.4 | 11.1  | 65.7     | 56            | 32              |
+|               | after  | 58.9      | 10.8  | 36.1     | 0.3  | 0.3 | 10.9  | 64.3     | 28            | 24              |
+
+Ink is 0.5–0.8 ms in every row. Culling halves the figures and particles uploaded, but the ones it drops were off
+screen and already cheap (the fragment shader discards outside the sphere), so the entity pass gains 1–4 ms. The
+octagon billboard is about 1 ms of that. The boss rows move between runs by a few ms with where the boss stands (it
+can fill the screen): an earlier after run read 23 ms of entities in the Glossator fight.
+
+### Auto
+
+| Scene         |        | frame ms (p95) | scale | pixel ratio | GPU at that scale (fence) | entities | final | CPU render ms |
+| ------------- | ------ | -------------- | ----- | ----------- | ------------------------- | -------- | ----- | ------------- |
+| field         | before | 16.7 (16.7)    | 0.45  | 2           | 15.4                      | 3.3      | 7.3   | 0.09          |
+|               | after  | 16.7 (16.7)    | 0.80  | 1.5         | 18.1                      | 2.4      | 4.3   | 0.15          |
+| market        | before | 61.6 (66.7)    | 0.45  | 2           | 65.1                      | 49.6     | 10.6  | 0.13          |
+|               | after  | 23.0 (33.3)    | 0.45  | 1           | 24.8                      | 16.4     | 3.0   | 0.14          |
+| market, gear  | before | 54.2 (66.7)    | 0.45  | 2           | 47.3                      | 33.7     | 8.2   | 0.14          |
+|               | after  | 21.7 (33.3)    | 0.45  | 1           | 21.6                      | 14.2     | 2.3   | 0.11          |
+| boss          | before | 30.8 (33.3)    | 0.45  | 2           | 32.0                      | 17.8     | 10.8  | 0.15          |
+|               | after  | 17.0 (16.7)    | 0.68  | 1.25        | 17.8                      | 7.4      | 4.4   | 0.12          |
+| boss, Tamer   | before | 52.3 (66.7)    | 0.45  | 2           | 54.1                      | 39.4     | 11.0  | 0.16          |
+|               | after  | 17.6 (16.7)    | 0.47  | 1           | 17.3                      | 11.1     | 2.8   | 0.65          |
+
+Before, Auto sat at its floor (0.45) in every scene, the empty field included: ANGLE Metal's `TIME_ELAPSED` query
+read about a frame's interval whatever the load (it spans whole command buffers), and that is what adapt() went by.
+At the floor the frame was still 30–60 ms, because the entity and final passes ran at the full pixel ratio. CPU time
+in `render` is 0.1–0.15 ms (median 0.12 everywhere); the Tamer's mean of 0.65 is resizes while Auto probes a step.
+
+### Graphics presets (after; 4 s a scene, the same flow with the setting fixed; `presets/{medium,low}.json`)
+
+| Scene        | Medium (0.75, ratio 1.5): frame ms (p95) | entities | Low (0.55, ratio 1): frame ms (p95) | world | entities |
+| ------------ | ---------------------------------------- | -------- | ----------------------------------- | ----- | -------- |
+| field        | 16.7 (16.7)                              | 2.3      | 16.7 (16.7)                         | 11.0  | 2.6      |
+| market       | 45.3 (50.0)                              | 29.6     | 23.4 (33.3)                         | 5.2   | 17.2     |
+| market, gear | 40.4 (50.0)                              | 22.8     | 21.4 (33.3)                         | 5.1   | 13.7     |
+| boss         | 27.4 (33.3)                              | 12.2     | 16.7 (16.7)                         | 5.0   | 10.1     |
+| boss, Tamer  | 46.7 (50.0)                              | 24.8     | 19.3 (33.3)                         | 3.8   | 11.5     |
+
+High is the pinned table above. Medium is fixed, so it does not drop to ratio 1 the way Auto does; Auto is the better
+choice on this machine and stays the default.
+
+### Where the time goes, and what did not help
+
+- **World pass (field, scale 1, 12.6 ms in that probe view):** the shadow march of near terrain is about 4.7 ms;
+  cutting its steps from 28 to 12 saved only about 1 ms (most rays leave early), and the caster loops 0.8–1.4 ms. With
+  shadows, clouds and casters off it is 7.0 ms, the march alone 3.4 ms. So fewer march steps at distance and the sky
+  exit are exact but small: the measured field moved within noise. Medium and Low lower the steps anyway.
+- **Output pixel ratio (same view):** entities 5.9 / 4.0 / 2.4 ms and final 7.4 / 4.3 / 2.2 ms at ratio 2 / 1.5 / 1.
+  These two passes cost per device pixel and are most of a crowded frame, which is why the ratio became the knob.
+- **Minimap:** 0.08–0.6 ms of the final pass (the flow's on/off difference; noisy at this size). Caching it at a lower
+  rate would save at most that, so it stays per frame.
+- **Chunk uploads:** `WorldTextures.update` already uploads only missing slots (two a frame at most); nothing redundant.
+
+### Allocations
+
+A sampling heap profile (CDP `HeapProfiler.startSampling`, 256-byte interval, minor and major GC objects kept) of
+`?world` for 15 s at 60 fps, same machine, bytes a frame in the renderer's files (`vendor/gfx`, `pencil-view`,
+`pencil-fx`, `pencil-env`):
+
+| Renderer allocations           | B/frame |
+| ------------------------------ | ------- |
+| main (`d2c0e9a`)               | ≈ 7 500 |
+| this branch                    | ≈ 3 100 |
+
+Gone: the per-frame arrays of the passes and the camera (in the first commit), Map iterators in the entity pass and
+`build`, the paper hold's three closures, the chunk sort's comparator, `for…of` over arrays and `Math.hypot` (V8's
+builtin allocates its argument list). **Not zero, missed:** about 1.5 KB is V8 boxing doubles passed to the uniform
+setters (`Program.set` with a scalar, through `SETTERS[type]`), about 0.6 KB the minimap's site list, rebuilt each
+8 m the player moves, and the rest small boxed numbers in `camera.update`, `adapt` and the fx pass. Outside the renderer,
+`?world`'s demo game and its name plates (`features/world/plates.ts`, a transform string per plate per frame) allocate
+more than all of that, as on main.
+
+**Not measured:** other GPUs (Intel, AMD, mobile), Windows and ANGLE D3D11 (where the timer query may be right and
+adapt() takes its GPU path), Firefox and Safari, a 4K screen, and the frame times after the last allocation commit
+(it changes CPU work only).
+
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
 Same machine as the reference run (Apple M4, macOS 15.5, shared, load average about 2), cargo profile `release`

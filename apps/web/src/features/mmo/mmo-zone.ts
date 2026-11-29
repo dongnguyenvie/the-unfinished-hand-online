@@ -1166,7 +1166,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
             debugCrowd.push(pet);
           } else {
             const e = makeEntity('player', 'humanoid');
-            applyHeroLook(e, i % classes, (i * 3) % 8 | ((i * 5) % 8 << 8), 1 + (i % 4), i & 0x3f);
+            applyHeroLook(e, i % classes, ((i * 3) % 8) | (((i * 5) % 8) << 8), 1 + (i % 4), i & 0x3f);
             // Geared: every avatar wears the hero's outfit (the gear pass draws it, docs/content/variety.md).
             if (geared) e.outfit = scene.player.outfit;
             debugCrowd.push(e);

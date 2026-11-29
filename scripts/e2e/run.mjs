@@ -51,7 +51,8 @@ class FlowAbort extends Error {}
 
 async function runFlow(name, stack, browser, debug) {
   const flow = (await import(pathToFileURL(join(FLOW_DIR, `${name}.mjs`)).href)).default;
-  const outDir = flows.length === 1 && opt('--out') ? resolve(ROOT, opt('--out')) : join(ROOT, 'docs/playtest/runs', name);
+  const outDir =
+    flows.length === 1 && opt('--out') ? resolve(ROOT, opt('--out')) : join(ROOT, 'docs/playtest/runs', name);
   const report = new Report({ flow: name, dir: outDir, title: flow.title });
   console.log(`\nflow ${name}: ${flow.title}`);
   const players = [];
