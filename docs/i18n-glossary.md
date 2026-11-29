@@ -1,0 +1,157 @@
+# Vietnamese glossary
+
+One name per thing, in `content/text/vi.json` and `apps/web/src/shared/i18n/locales/vi.ts` alike. Add a term here
+when you add it to the game. When a line in either file disagrees with this page, one of them is a bug.
+
+## Voice
+
+- Game terms lean on the vocabulary of Vietnamese online wuxia games (Võ Lâm Truyền Kỳ): short Hán-Việt names for
+  classes, ranks, PK states and item grades (Hộ Vệ, Hỏa Sư, Cừu sát, hồng danh, môn phái, lão đại).
+- Story prose and dialogue are plain, spoken Vietnamese. Do not force Hán-Việt into them, and do not translate word
+  for word: write the sentence a Vietnamese speaker would say.
+- Interface text is short. A button is a verb (Trang bị, Tháo, Phân giải); a refusal says what is wrong, then what
+  to do.
+- Address the player as "bạn". Story characters keep the forms of address the dialogue already uses for each one.
+
+## Spelling
+
+- Text is Unicode NFC.
+- In an open syllable ending in oa, oe or uy, the tone mark goes on the first vowel: hóa, khóa, xóa, họa, hủy,
+  tùy (not hoá, khoá, xoá, hoạ, huỷ, tuỳ).
+- "tỉ lệ", not "tỷ lệ".
+- Item names put the noun first: Áo Choàng Studio Chalk, Nón Thợ Đồ Nét. `affix.*.adj` and `rare.*` are name parts
+  that follow the noun.
+
+## Proper names
+
+Names of people and places in the story stay as designed, surnames included: Hearthmere, Larkmeadow, Hoarwood,
+Odette, Ysolde, Corvin, Grisaille, Mother Rasp (Mẹ Rasp), Eskil Deckle, Hobb Wick, Juniper Sail, Maud Wash,
+Perpetua Stipple, Fenwick Burnisher, Isolde Vellum, Mags Ferrule, Ottilie Gesso. The Atelier and the Studios
+(Studio Chalk, Studio Graphite, Studio Sepia) stay too. Region names before the colon in a zone name stay in English
+(`Roseheath: Đồi Tầm Xuân`).
+
+Translate titles, jobs and epithets around a name: Thầy / Cô (Master, by the character's gender: Whiting, Wenna Coale
+are Cô), Sứ Giả Corvin, Chủ Quán Marl, Hiền Giả Alder, Cai Ngục Mottram, Thư Lại Mottram, Pim Lem Nhem.
+Names of places that are ordinary words are translated (see the world table).
+
+## Classes and resources
+
+| English   | Vietnamese    | Resource          |
+| --------- | ------------- | ----------------- |
+| Warden    | Hộ Vệ         | Resolve: Ý Chí    |
+| Emberwright | Hỏa Sư      | Focus: Tập Trung  |
+| Strider   | Du Hiệp       | Breath: Hơi Sức   |
+| Tamer     | Thuần Thú Sư  | Rapport: Gắn Kết  |
+| Glossator | Chú Giải Sư   | Wet Ink: Mực Ướt  |
+| Cyborg    | Cyborg        | Compute: Tính Lực |
+
+Class: lớp. A class teacher: người thầy dạy nghề.
+
+## Attributes and stats
+
+`stat.*.name` in the content file is the list; these are the ones that other lines repeat.
+
+| English                       | Vietnamese                                      |
+| ----------------------------- | ----------------------------------------------- |
+| Might / Grace / Vigor / Mind  | Sức Mạnh / Uyển Chuyển / Sinh Lực / Trí Tuệ     |
+| Health, Life                  | máu ("Sinh Lực" is only the attribute Vigor)    |
+| Health regeneration           | hồi máu mỗi giây                                |
+| Armor / Block / Dodge         | giáp / đỡ đòn / né tránh                        |
+| Critical chance / damage      | tỉ lệ chí mạng / sát thương chí mạng            |
+| Weapon damage                 | sát thương vũ khí                               |
+| Attack speed / Move speed     | tốc độ đánh / tốc độ di chuyển                  |
+| Cooldown; "N seconds shorter" | hồi chiêu; "Hồi chiêu ngắn hơn N giây"          |
+| Cooldowns recover N% faster   | Tốc độ hồi chiêu tăng N%                        |
+| Resistance                    | kháng                                           |
+| Damage taken                  | sát thương phải chịu                            |
+| Gold found / Finer finds      | tìm vàng / tìm đồ hiếm                          |
+| A skill "Gives" a resource    | Tạo ra ("Hồi" is only cooldown and healing)     |
+| Experience (xp)               | kinh nghiệm (EXP in a floating number)          |
+| Level / skill rank            | cấp / cấp kỹ năng                               |
+| Injured (below 35% health)    | bị thương                                       |
+| Close / Distant               | ở gần / ở xa                                    |
+| Gold (the currency, "glint")  | vàng                                            |
+
+## Statuses and combat
+
+Capitalize a status name where a line means the status.
+
+| English                 | Vietnamese                          |
+| ----------------------- | ----------------------------------- |
+| Stun / Freeze / Slow    | Choáng / Đóng Băng / Bị Chậm        |
+| Chill, Chilled          | Nhiễm Lạnh                          |
+| Burn / Bleed / Poison   | Thiêu Đốt / Chảy Máu / Trúng Độc    |
+| Vulnerable              | Sơ Hở                               |
+| Barrier                 | lá chắn                             |
+| Ambush                  | Phục Kích                           |
+| Haste                   | Thần Tốc                            |
+| Unstoppable             | Không Thể Cản                       |
+| Evade                   | Né Tránh                            |
+| Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
+| Crowd control           | khống chế                           |
+| Elite / Boss / Elder    | tinh anh / trùm / lão đại           |
+| Companions              | bầy thú (a single one: thú)         |
+| Pet orders: Attack / Guard / Heel | Tấn công / Phòng thủ / Gọi về |
+
+Skill groups: Cơ Bản (Basic), Cốt Lõi (Core), Phòng Thủ (Defensive), Cơ Động (Mobility), Tinh Thông (Mastery),
+Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng tối.
+
+## Items
+
+| English                                             | Vietnamese                                           |
+| --------------------------------------------------- | ---------------------------------------------------- |
+| Rarity: Common / Magic / Rare / Legendary / Unique  | Thường / Phép thuật / Hiếm / Huyền thoại / Độc nhất  |
+| Quality: Sacred / Ancestral                         | Thánh / Tổ truyền                                    |
+| Tier: Rough / Fine / Masterwork / Starforged / Inkbound | Thô / Tinh Xảo / Kiệt Tác / Đúc Từ Sao / Mực Ám  |
+| Amulet / Ring / Robe / Cloak                        | Dây Chuyền / Nhẫn / Trường Bào / Áo Choàng           |
+| Gem sizes: Grain / Flake / Chip / Pan / Cake        | Hạt / Vảy / Mảnh / Khay / Bánh                       |
+| Socket (noun / verb)                                | ổ khảm / khảm                                        |
+| Equip / Take off / Worn                             | Trang bị / Tháo / Đang trang bị                      |
+| Salvage / Re-ink                                    | Phân giải / Tô lại                                   |
+| Affix                                               | thuộc tính                                           |
+
+## PK and social
+
+| English                                         | Vietnamese                                                  |
+| ----------------------------------------------- | ----------------------------------------------------------- |
+| Modes: Peace / Party / Guild / Faction / Free-kill | Luyện công / Tổ đội / Bang hội / Môn phái / Đồ sát       |
+| Vendetta                                        | Cừu sát                                                     |
+| Names: orange / red / dark red                  | Gây hấn / Hồng danh / Tội đồ                                |
+| Outlaw, red name (a person)                     | kẻ hồng danh                                                |
+| Duel                                            | tỉ thí                                                      |
+| Party / Guild                                   | tổ đội / bang hội                                           |
+| House (the player's allegiance, in the interface) | môn phái; the three themselves are Studio Chalk, ...      |
+| House reputation                                | danh vọng môn phái                                          |
+| Market, list for sale / take off sale           | chợ, đăng bán / hủy đăng bán                                |
+
+## World
+
+| English                       | Vietnamese                                        |
+| ----------------------------- | ------------------------------------------------- |
+| Wayfarer                      | Lữ Khách                                          |
+| Spill / Blot                  | Vết Loang / Vết Mực                               |
+| Inkbound                      | Mực Ám                                            |
+| Erased                        | Người Bị Tẩy Xóa                                  |
+| Scrapers                      | bọn Cạo Giấy                                      |
+| The Pumice                    | Đá Bọt                                            |
+| Waystone (attune)             | Đá Dẫn Đường (kích hoạt)                          |
+| Bounty, Warden's board        | treo thưởng, Bảng Treo Thưởng                     |
+| Dungeon / Den / Shrine        | Hầm Ngục / Hang Ổ / Đền Thờ                       |
+| Rift / Keystone / Rift key    | vết nứt / ấn khóa / Chìa Khóa Vết Nứt             |
+| World tiers                   | Phiêu Lưu / Lão Luyện / Ác Mộng / Khổ Hình        |
+| The Commons / The Slate Yard  | Bãi Chung / Sân Đá Phiến                          |
+| The Tracing Loft; a Tracer    | Gác Đồ Nét; Thợ Đồ Nét                            |
+| The Overdraw (area) / Overdraw (key trait) | Vùng Vẽ Đè / Vẽ Quá Tay              |
+| Heat writing                  | Chữ Hơ Lửa                                        |
+| The Gutter                    | Rãnh Gáy Sách                                     |
+
+## Interface
+
+| English                      | Vietnamese                                       |
+| ---------------------------- | ------------------------------------------------ |
+| Menu / Settings              | Menu / Cài đặt                                   |
+| Character / Inventory        | Nhân vật / Túi đồ                                |
+| Skill tree / Journal / Map   | Cây kỹ năng / Nhật ký / Bản đồ                   |
+| Quest: main / side           | nhiệm vụ: Cốt truyện chính / Nhiệm vụ phụ        |
+| Delete / Cancel              | Xóa / Hủy                                        |
+| Chat                         | chat                                             |
