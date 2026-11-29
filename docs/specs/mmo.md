@@ -755,10 +755,23 @@ zone ticket). `state_hash` exists for tests and replays (not exchanged with clie
 
 ### 8.6 Item uids
 
-`uid = (uid_block << 40) | counter` (u64, stored as `bigint`). `uid_block` (24 bits) is taken once per room from
-`incr mmo:uidblock` (Redis, side runtime) when the room is built; 2⁴⁰ items per room. Vendor and quest items use the
-same counter. The API mints starter items with blocks from the same counter. The counter lives in Redis only, so a
-Postgres kept without its Redis needs the counter set again before the services start ([deploy.md](../deploy.md)).
+`uid = (uid_block << 40) | counter` (u64, stored as `bigint`). `uid_block` (24 bits) is taken once per room, when the
+room is built (side runtime); 2⁴⁰ items per room. Vendor and quest items use the same counter. The API mints starter
+items with blocks of its own, one per process.
+
+**No block is given out twice, whatever happens to Redis.** Every block is reserved in Postgres before anything can use
+it: one row, `item_uid_blocks.high_water`, raised by an `UPDATE` that commits on its own, never inside another
+transaction. The highest saved uid would not do: a running room holds a block that no row shows yet.
+
+- Game nodes have no database. The API reserves their blocks and leaves them in a pool of 64 slots in Redis
+  (`mmo:uidpool:<incarnation>:<slot>`, 24 h), which it tops up before it issues a zone ticket (`/mmo/enter`,
+  `/mmo/transfer`, `/mmo/arena/enter`). A node takes one with `GETDEL` and never makes one up.
+- With the pool empty the room fails to build (`Reject` internal) and the next ticket refills it. That takes more than
+  64 rooms built since the last ticket.
+- A Redis that restarted may offer blocks it had already given out (its snapshot or append-only file can be behind).
+  So the pool's keys carry the server's `run_id`, read before and after a take: nothing from an earlier run is used.
+- `mmo:uidblock` keeps a copy of the mark, which the API takes as a floor. It carries over the counter of earlier
+  versions, and covers a Postgres restored from a backup ([deploy.md](../deploy.md)).
 
 ---
 
@@ -1532,7 +1545,8 @@ Boss mechanics are data (phase list of behaviour ids with parameters) over the c
 - **Season end** (worker job `season.merge`, idempotent): seasonal characters get `realm = 0`; their stash items move to
   realm-0 mail in batches (the eternal stash may be full); open seasonal listings are cancelled and returned by mail;
   ladders are frozen and rewards (titles, cosmetics) are granted by mail. Characters online at the merge are kicked
-  first (`mmo:kick:*`) so no zone holds a seasonal lease during the move.
+  first (`mmo:kick:*`) so no zone holds a seasonal lease during the move. A journey claim locks its character and
+  checks the realm again, so it either lands before the merge, which moves its mail, or is refused (`SEASON_ENDED`).
 - Item uids are global, so merged items keep their identity.
 
 ### 14.6 Ladders

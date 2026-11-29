@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use crate::supply::Supply;
 use crate::{Cache, CacheError};
 
 const NO_TTL: Duration = Duration::ZERO;
@@ -63,6 +64,53 @@ pub async fn take_once(c: &dyn Cache) {
     assert_eq!(c.take("take:a").await.unwrap().as_deref(), Some(&b"1"[..]));
     assert_eq!(c.take("take:a").await.unwrap(), None);
     assert_eq!(c.get("take:a").await.unwrap(), None);
+}
+
+/// get_many answers in the keys' order, `None` where a key is missing; the incarnation holds
+/// while the store runs.
+pub async fn many_and_incarnation(c: &dyn Cache) {
+    assert!(c.get_many(&[]).await.unwrap().is_empty());
+    assert_eq!(c.get_many(&["many:none"]).await.unwrap(), vec![None]);
+    c.set("many:a", b"1", NO_TTL).await.unwrap();
+    c.set("many:b", b"2", NO_TTL).await.unwrap();
+    assert_eq!(
+        c.get_many(&["many:b", "many:none", "many:a"])
+            .await
+            .unwrap(),
+        vec![Some(b"2".to_vec()), None, Some(b"1".to_vec())]
+    );
+    assert_eq!(
+        c.get_many(&["many:a"]).await.unwrap(),
+        vec![Some(b"1".to_vec())]
+    );
+    let id = c.incarnation().await.unwrap();
+    assert!(!id.is_empty());
+    assert_eq!(c.incarnation().await.unwrap(), id);
+}
+
+/// A [`Supply`] gives every value to one of the callers that ask at once, and fills only gaps.
+pub async fn supply_hands_each_value_out_once(c: &dyn Cache) {
+    const SUPPLY: Supply = Supply::new("sup", 8, Duration::from_secs(60));
+    assert_eq!(SUPPLY.take(c).await.unwrap(), None);
+    let gaps = SUPPLY.gaps(c).await.unwrap();
+    assert_eq!(gaps.len(), 8);
+    let values: Vec<Vec<u8>> = (0..8u8).map(|n| vec![n]).collect();
+    SUPPLY.fill(c, gaps, &values).await.unwrap();
+    assert!(SUPPLY.gaps(c).await.unwrap().is_empty());
+
+    let taken = join_all((0..20).map(|_| SUPPLY.take(c)).collect()).await;
+    let mut got: Vec<Vec<u8>> = taken.into_iter().filter_map(|v| v.unwrap()).collect();
+    while let Some(v) = SUPPLY.take(c).await.unwrap() {
+        got.push(v);
+    }
+    got.sort_unstable();
+    assert_eq!(got, values);
+
+    let gaps = SUPPLY.gaps(c).await.unwrap();
+    assert_eq!(gaps.len(), 8);
+    SUPPLY.fill(c, gaps, &[vec![9]]).await.unwrap();
+    assert_eq!(SUPPLY.gaps(c).await.unwrap().len(), 7);
+    assert_eq!(SUPPLY.take(c).await.unwrap(), Some(vec![9]));
 }
 
 /// incr starts at 1, counts up, keeps the expiry of an existing key (a fixed window) and refuses
@@ -191,6 +239,8 @@ mod tests {
     suite!(ttl_expiry);
     suite!(delete_missing_keys);
     suite!(take_once);
+    suite!(many_and_incarnation);
+    suite!(supply_hands_each_value_out_once);
     suite!(incr_fixed_window);
     suite!(closed_fails);
 }

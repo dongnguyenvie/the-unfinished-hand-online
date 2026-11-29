@@ -1,53 +1,102 @@
-//! Item uids for the API (§8.6): one block of `incr mmo:uidblock` per process at a time, its
-//! counter in memory. A restart takes a new block; the rest of the old one is never used.
+//! Item uid blocks (mmo.md §8.6). Every block is reserved in Postgres (`item_uid_blocks`)
+//! before anything can use it, so no loss of the cache makes one come back. The API keeps one
+//! block per process for its own items, its counter in memory (a restart takes a new block; the
+//! rest of the old one is never used), and fills the pool the game nodes take their rooms'
+//! blocks from.
 
+use std::ops::RangeInclusive;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
-use rb_game_ticket::mmo::{UID_BLOCK_KEY, UID_BLOCK_MAX, UID_COUNTER_MAX, item_uid};
+use rb_game_ticket::mmo::{
+    UID_BLOCK_KEY, UID_BLOCK_MAX, UID_COUNTER_MAX, UID_POOL_KEY, UID_POOL_SLOTS, UID_POOL_TTL_S,
+    item_uid,
+};
 use rb_infra_cache::Cache;
+use rb_infra_cache::supply::Supply;
 use rb_kernel_core::AppError;
+use rb_kernel_db::{Db, DbError};
 use tokio::sync::Mutex;
 
 use crate::app::UidSource;
 
-pub struct CacheUids {
+const UID_POOL: Supply = Supply::new(
+    UID_POOL_KEY,
+    UID_POOL_SLOTS,
+    Duration::from_secs(UID_POOL_TTL_S),
+);
+
+pub struct PgUids {
+    db: Db,
     cache: Arc<dyn Cache>,
+    /// One reservation at a time in this process, so the cache's copy of the mark only rises.
+    reserving: Mutex<()>,
     /// `(block, next counter)`; `None` before the first take.
     state: Mutex<Option<(u64, u64)>>,
 }
 
-impl CacheUids {
-    pub fn new(cache: Arc<dyn Cache>) -> Self {
+impl PgUids {
+    pub fn new(db: Db, cache: Arc<dyn Cache>) -> Self {
         Self {
+            db,
             cache,
+            reserving: Mutex::new(()),
             state: Mutex::new(None),
         }
     }
 
-    async fn new_block(&self) -> Result<u64, AppError> {
-        let b = self
+    /// The highest block the cache knows of; 0 without one.
+    async fn cached_mark(&self) -> Result<u64, AppError> {
+        let value = self
             .cache
-            .incr(UID_BLOCK_KEY, std::time::Duration::ZERO)
+            .get(UID_BLOCK_KEY)
             .await
             .map_err(AppError::internal)?;
-        let b = u64::try_from(b).map_err(AppError::internal)?;
-        if b == 0 || b > UID_BLOCK_MAX {
-            return Err(AppError::internal("mmo:uidblock is out of blocks"));
-        }
-        Ok(b)
+        let Some(value) = value else { return Ok(0) };
+        std::str::from_utf8(&value)
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|mark| *mark <= UID_BLOCK_MAX)
+            .ok_or_else(|| AppError::internal("mmo:uidblock is not a uid block"))
+    }
+
+    /// `n` blocks nobody has had. The statement commits alone, never inside a caller's
+    /// transaction: a rollback would give blocks back that may be in use already.
+    async fn reserve(&self, n: u64) -> Result<RangeInclusive<u64>, AppError> {
+        let _one = self.reserving.lock().await;
+        let floor = self.cached_mark().await?;
+        let mut conn = self.db.conn().acquire().await?;
+        let row: Option<(i64,)> = sqlx::query_as(
+            "UPDATE item_uid_blocks SET high_water = GREATEST(high_water, $1) + $2 \
+             WHERE GREATEST(high_water, $1) + $2 <= $3 RETURNING high_water",
+        )
+        .bind(i64::try_from(floor).map_err(AppError::internal)?)
+        .bind(i64::try_from(n).map_err(AppError::internal)?)
+        .bind(i64::try_from(UID_BLOCK_MAX).map_err(AppError::internal)?)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        let (mark,) = row.ok_or_else(|| AppError::internal("out of item uid blocks"))?;
+        let mark = u64::try_from(mark).map_err(AppError::internal)?;
+        // For a database that is later restored from before this reservation.
+        self.cache
+            .set(UID_BLOCK_KEY, mark.to_string().as_bytes(), Duration::ZERO)
+            .await
+            .map_err(AppError::internal)?;
+        Ok(mark - n + 1..=mark)
     }
 }
 
 #[async_trait]
-impl UidSource for CacheUids {
+impl UidSource for PgUids {
     async fn take(&self, n: usize) -> Result<Vec<u64>, AppError> {
         let mut state = self.state.lock().await;
         let mut out = Vec::with_capacity(n);
         while out.len() < n {
             let (block, next) = match *state {
                 Some((b, c)) if c <= UID_COUNTER_MAX => (b, c),
-                _ => (self.new_block().await?, 1),
+                _ => (*self.reserve(1).await?.start(), 1),
             };
             let uid = item_uid(block, next).ok_or_else(|| AppError::internal("uid range"))?;
             out.push(uid);
@@ -55,23 +104,22 @@ impl UidSource for CacheUids {
         }
         Ok(out)
     }
-}
 
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-    use super::*;
-    use rb_infra_cache::memory::MemoryCache;
-
-    #[tokio::test]
-    async fn blocks_and_counters() {
-        let cache: Arc<dyn Cache> = Arc::new(MemoryCache::new(100));
-        let a = CacheUids::new(cache.clone());
-        let b = CacheUids::new(cache);
-        let x = a.take(2).await.unwrap();
-        let y = b.take(1).await.unwrap();
-        assert_eq!(x, vec![(1 << 40) | 1, (1 << 40) | 2]);
-        assert_eq!(y, vec![(2 << 40) | 1]);
-        assert_eq!(a.take(1).await.unwrap(), vec![(1 << 40) | 3]);
+    async fn supply_rooms(&self) -> Result<(), AppError> {
+        let cache = self.cache.as_ref();
+        let gaps = UID_POOL.gaps(cache).await.map_err(AppError::internal)?;
+        if gaps.is_empty() {
+            return Ok(());
+        }
+        let n = u64::try_from(gaps.len()).map_err(AppError::internal)?;
+        let blocks: Vec<Vec<u8>> = self
+            .reserve(n)
+            .await?
+            .map(|block| block.to_string().into_bytes())
+            .collect();
+        UID_POOL
+            .fill(cache, gaps, &blocks)
+            .await
+            .map_err(AppError::internal)
     }
 }

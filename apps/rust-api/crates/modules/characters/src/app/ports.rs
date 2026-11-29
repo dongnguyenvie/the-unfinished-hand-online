@@ -228,7 +228,8 @@ pub trait SeasonStore: Send + Sync {
         characters: &[Uuid],
         realm: u16,
     ) -> Result<u64, DbError>;
-    /// The uids of the account's stash in `realm`, in slot order.
+    /// The uids of the account's stash in `realm`, in slot order, their rows locked: a second
+    /// merge of the account waits, then finds them gone. Call it in a transaction.
     async fn stash_uids(&self, conn: Conn<'_>, user: Uuid, realm: u16)
     -> Result<Vec<u64>, DbError>;
     /// Sets the realm of item rows `uids`.
@@ -486,10 +487,14 @@ pub trait CharacterStore:
     async fn deduct_gold(&self, tx: &mut Tx<'_>, id: Uuid, amount: i64) -> Result<bool, DbError>;
 }
 
-/// Item uids for the API (§8.6): blocks of `incr mmo:uidblock`.
+/// Item uids (§8.6), from blocks no loss of the cache brings back.
 #[async_trait]
 pub trait UidSource: Send + Sync {
+    /// `n` uids for items the API makes.
     async fn take(&self, n: usize) -> Result<Vec<u64>, AppError>;
+    /// Tops up the blocks the game nodes build their zone rooms with. Called before a zone
+    /// ticket is issued, outside any transaction.
+    async fn supply_rooms(&self) -> Result<(), AppError>;
 }
 
 /// `mmo:online:<character_id>` (§4.5, §16.2).

@@ -89,8 +89,7 @@ export class Stack {
     this.apiUrl = `http://127.0.0.1:${api}`;
     this.apiBase = `${this.apiUrl}/v1`;
     this.webUrl = origin;
-    // Without Docker: an existing pair. Both must be throwaway and belong together, empty or left by an earlier run:
-    // the item uid counter is in Redis (docs/deploy.md), so a new Redis beside a used database reissues uids.
+    // Without Docker: an existing pair. Both must be throwaway: the kit writes test data into them.
     const external = [process.env.E2E_DATABASE_URL, process.env.E2E_REDIS_URL];
     if (external.some(Boolean) && !external.every(Boolean)) {
       throw new Error('set both E2E_DATABASE_URL and E2E_REDIS_URL, or neither');

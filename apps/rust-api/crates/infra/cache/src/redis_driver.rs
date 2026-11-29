@@ -77,6 +77,33 @@ impl Cache for RedisCache {
         c.get(self.key(key)).await.map_err(backend)
     }
 
+    async fn get_many(&self, keys: &[&str]) -> Result<Vec<Option<Vec<u8>>>> {
+        let mut c = self.conn().await?;
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ks: Vec<String> = keys.iter().map(|k| self.key(k)).collect();
+        redis::cmd("MGET")
+            .arg(ks)
+            .query_async(&mut c)
+            .await
+            .map_err(backend)
+    }
+
+    /// The server's `run_id`: new at every start, and a replica has its own.
+    async fn incarnation(&self) -> Result<String> {
+        let mut c = self.conn().await?;
+        let info: String = redis::cmd("INFO")
+            .arg("server")
+            .query_async(&mut c)
+            .await
+            .map_err(backend)?;
+        info.lines()
+            .find_map(|l| l.strip_prefix("run_id:"))
+            .map(|id| id.trim().to_owned())
+            .ok_or_else(|| backend("INFO server has no run_id"))
+    }
+
     async fn set(&self, key: &str, value: &[u8], ttl: Duration) -> Result<()> {
         let mut c = self.conn().await?;
         let k = self.key(key);
