@@ -32,7 +32,7 @@ for (const [device, d] of Object.entries(DEVICES)) {
       });
       const page = await context.newPage();
       const errors = collectErrors(page);
-      await page.goto(`${ISOLATED}/?${view}&debug`);
+      await page.goto(`${ISOLATED}/play/?${view}&debug`);
       await expect.poll(() => readProbe(page)).not.toBeNull();
       const cdp = await context.newCDPSession(page);
       await cdp.send('Performance.enable');

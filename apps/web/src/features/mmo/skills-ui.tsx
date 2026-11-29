@@ -6,6 +6,7 @@ import { useState } from 'preact/hooks';
 
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
+import { fillSkillParams } from '../../shared/skill-params';
 import type { Economy } from './economy';
 import { Btn } from './economy-ui';
 import { Tabs } from './pencil-panel';
@@ -15,35 +16,12 @@ import { namedIcon, skillIcon } from './skill-icons';
 
 /** Hotbar slots the web casts from (keys 1 to 4). */
 const BAR_KEYS = ['1', '2', '3', '4'] as const;
-const PCT_PARAMS = new Set([
-  'stunChance',
-  'potency',
-  'pct',
-  'barrierPct',
-  'chill',
-  'slow',
-  'burn',
-  'bleed',
-  'poison',
-  'zoneCoef',
-  'echo',
-  'crit',
-  'vulnChance',
-  'hasteSelf',
-  'falloff',
-]);
 
 const skillKey = (id: number): string => content.SKILL_KEYS[id] ?? '';
 const skillName = (c: ContentText, id: number): string => text(c, `skill.${skillKey(id)}.name`);
 
 function skillText(c: ContentText, id: number): string {
-  const params = story.SKILLS[id]?.params ?? {};
-  return text(c, `skill.${skillKey(id)}.desc`).replace(/\{(\w+)\}/g, (slot, k: string) => {
-    const v = params[k];
-    if (v === undefined) return slot;
-    if (/coef$/i.test(k) || PCT_PARAMS.has(k)) return `${Math.round(v * 100)}%`;
-    return String(+v.toFixed(1));
-  });
+  return fillSkillParams(text(c, `skill.${skillKey(id)}.desc`), story.SKILLS[id]?.params ?? {});
 }
 
 function nodeName(c: ContentText, n: TreeNode): string {

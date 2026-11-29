@@ -207,7 +207,7 @@ export class Stack {
         env: { ...this.env, VITE_DEBUG_TOOLS: '1' },
       },
     );
-    await waitFor('vite', async () => (await fetch(origin)).ok, { timeoutMs: 90_000, dead: () => this.dead() });
+    await waitFor('vite', async () => (await fetch(`${origin}/play/`)).ok, { timeoutMs: 90_000, dead: () => this.dead() });
     log(`stack up: web ${origin}, api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
   }
 
@@ -272,7 +272,7 @@ export class Stack {
 
   /** The URL a page opens: the MMO shell, this run's API, English. */
   pageUrl(extra = '') {
-    return `${this.webUrl}/?mmo&api=${encodeURIComponent(this.apiBase)}${extra}`;
+    return `${this.webUrl}/play/?mmo&api=${encodeURIComponent(this.apiBase)}${extra}`;
   }
 
   runLogged(cmd, args, opts, name) {

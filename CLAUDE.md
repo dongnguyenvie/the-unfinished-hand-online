@@ -17,6 +17,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Worker, tiers, clock, input, net client    | `packages/engine`                                                                                |
 | 3D drawing (the only renderer)             | `packages/renderer-three`                                                                        |
 | Boot, camera, HUD, lobby                   | `apps/web/src`                                                                                   |
+| Site pages (`/`, `/vi/`; the game is `/play/`) | `apps/web/src/site` (text in `site/text`), pictures `apps/web/public/site` (`pnpm e2e site-shots`) |
 | Pencil look and HUD (`?world`)             | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                              |
 | Sound: synth, events, music, settings      | `apps/web/src/shared/audio`, `features/mmo/{zone,ui}-audio.ts` ([audio](docs/audio.md))          |
 | Monster and boss silhouettes (`?bestiary`) | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`             |
@@ -80,13 +81,14 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 - **Never hard-code player-facing text** (mmo.md §18.4). The game ships English (default) and Vietnamese. Content
   prose goes in `content/text/<lang>.json` by key, web UI text in `apps/web/src/shared/i18n/locales/<lang>.ts`
   through `t()`. Every new key needs `en`, and `vi` is expected in the same change (`pnpm check` warns about a missing
-  one). Vietnamese follows [docs/i18n-glossary.md](docs/i18n-glossary.md). Resolve strings when the UI is built: no
+  one). The site pages (`apps/web/src/site`) are built ahead of time and keep their text in `site/text/<lang>.ts`, one
+  typed object per language (the type checker refuses a missing `vi` line); game names there come from the content. Vietnamese follows [docs/i18n-glossary.md](docs/i18n-glossary.md). Resolve strings when the UI is built: no
   `t()` with parameters in per-frame code.
 
 ## Debug kit and end-to-end runs
 
 [docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
-(`story-ch1`, `market`, `party-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `render-perf`; `pnpm e2e list`): it starts a
+(`story-ch1`, `market`, `party-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `render-perf`, `site-shots`; `pnpm e2e list`): it starts a
 throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
 to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
 set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the

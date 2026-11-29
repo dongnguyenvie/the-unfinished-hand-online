@@ -1,14 +1,16 @@
 <!doctype html>
-<!-- The app has one page and routes by query string. With this file Cloudflare Pages answers 404 for
-     a missing path instead of index.html, so a stale /assets/ URL is not cached as HTML (_headers). -->
+<!-- The site's pages and the game (/play/) are fixed paths. With this file Cloudflare Pages answers 404 for a missing
+     path instead of a page, so a stale /assets/ URL is not cached as HTML (_headers). -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
     <title>Not found</title>
   </head>
-  <body>
-    <!-- A static page outside the app, so it cannot read the locale files: both languages. -->
-    <p>Not found. <a href="/">Open the game</a></p>
-    <p lang="vi">Không tìm thấy trang. <a href="/?lang=vi">Mở trò chơi</a></p>
+  <body style="background: #e8e2d4; color: #623c1e; font: 18px/1.5 Georgia, serif; padding: 40px 16px">
+    <!-- A static page outside the site build, so it cannot read the locale files: both languages. -->
+    <p>Not found. <a href="/">The Unfinished Hand</a> · <a href="/play/?mmo">Play now</a></p>
+    <p lang="vi">Không tìm thấy trang. <a href="/vi/">The Unfinished Hand</a> · <a href="/play/?mmo&amp;lang=vi">Chơi ngay</a></p>
   </body>
 </html>

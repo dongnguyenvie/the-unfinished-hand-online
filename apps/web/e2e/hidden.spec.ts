@@ -75,7 +75,7 @@ test('a really hidden tab pauses and resumes', async () => {
       return { targetId, sessionId };
     };
     // 30 Hz: each tick's snapshot stays on screen for two frames, so a frame sees the RESYNC one.
-    const game = await attach(`${ISOLATED}/?hz=30&debug`);
+    const game = await attach(`${ISOLATED}/play/?hz=30&debug`);
     const evaluate = async <T>(expression: string): Promise<T> => {
       const r = await send<{ result: { value: T } }>(
         'Runtime.evaluate',

@@ -11,7 +11,7 @@ export function Title({ onBegin }: { onBegin: () => void }) {
   return (
     <div id="title">
       <div class="title-card">
-        <h1>Brushwild</h1>
+        <h1>{t('app.title')}</h1>
         <p class="tag">{t('title.tagline')}</p>
         <div class="title-actions">
           <button type="button" class="primary" onClick={onBegin}>

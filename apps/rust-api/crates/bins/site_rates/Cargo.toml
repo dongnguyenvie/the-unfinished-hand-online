@@ -1,0 +1,13 @@
+[package]
+name = "rb_bin_site_rates"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rb_sim_content = { path = "../../sim/content" }
+rb_sim_world = { path = "../../sim/world" }
+serde_json = { workspace = true }

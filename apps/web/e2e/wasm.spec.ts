@@ -18,7 +18,7 @@ test('wasm tick and write_snapshot at 50k', async ({ page }) => {
       headers: { 'cross-origin-resource-policy': 'same-origin' },
     });
   });
-  await page.goto('/?deco=0&renderer=2d');
+  await page.goto('/play/?deco=0&renderer=2d');
   const result = await page.evaluate(async (ticks) => {
     interface Sim {
       step(): void;

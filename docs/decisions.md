@@ -1,5 +1,39 @@
 # Decisions
 
+## The site: static pages at `/`, the game moved to `/play/`
+
+The game's public name is **The Unfinished Hand** (the repository keeps its name). The site is six pages (home,
+about, story, classes, how to play, crafting rates) in English at `/` and Vietnamese at `/vi/`.
+
+- **The game moved from `/` to `/play/`** (`apps/web/play/index.html`). The pages must not boot the game or the WASM,
+  and the game reads its mode from the query string, so they cannot share one HTML file. Old links still work: the
+  English home page sends any query other than `lang` on to `/play/` with the same query (`/?online` →
+  `/play/?online`). **Play now** opens `/play/?mmo&lang=<lang>`, the real e-mail code sign-in and realm list.
+- **Static HTML from a Vite plugin, no framework** (`apps/web/src/site/build/plugin.ts`). `vite build` renders every
+  page in every language to a file; the dev server renders one per request. Each page loads one script of about
+  0.5 kB (the language switch and the scene fade), the game's own fonts and `ui.css` and a small `site.css`: the
+  same paper, ink and hand fonts as the HUD, no new UI kit. The plugin collects CSS through the entry's imported
+  chunks, because the fonts and `ui.css` are shared with the game and Rollup gives them chunks of their own.
+- **Language.** An English page moves to its Vietnamese twin on `?lang=vi`, the game's saved choice (`game.lang`) or a
+  Vietnamese browser; a Vietnamese page stays (a link is a choice). The switch saves the choice, so the game opens in
+  the same language. Each page has its `hreflang` pair, canonical URL and Open Graph picture; `VITE_SITE_URL` makes
+  them absolute (`docs/deploy.md`).
+- **The site's text is in `apps/web/src/site/text/<lang>.ts`, not the game's locale files.** It is long (the story
+  alone is eleven chapters) and only the build reads it, so it would only weigh down the game's bundle. One typed
+  object per language: a missing Vietnamese line fails the type check. Names of classes, skills, items, materials,
+  gems and tiers come from `content/text/<lang>.json`, so the pages and the game cannot disagree.
+- **The rates page is the sim's own numbers.** The upgrade, socket, imprint, reroll and drop tables are Rust
+  constants and functions in `rb_sim_world`, not content, so `rb_bin_site_rates` writes them to
+  `content/gen/site-rates.json` (`pnpm generate:site`, part of `generate:content`) by calling the same functions the
+  game uses; recipes and gems come from `content/`. `pnpm --filter web test:site` renders the page in both languages,
+  reads every keyed number back and fails on any missing, extra or different one (also in `gates:game`). It is not
+  in `pnpm check`, which runs no tests. The socket count of the add-socket material is a literal in the crafting
+  system and is not exported, so the page names the material without the count.
+- **Pictures are taken in the real game** by `pnpm e2e site-shots` with two new debug commands, `pinHour` and
+  `camera` (`docs/debug-kit.md`): WebP at 1200 px plus a 720 px copy for phones, 4.1 MB in all, none over 200 kB. The story's
+  illustrations are in-game scenes, not drawn art, so the site shows exactly what a player sees.
+- The about page and every footer credit Brushwild (kevintngo/procedural-rpg, MIT) and link the third-party notices,
+  which the build publishes as `/third-party-notices.txt`.
 ## The target frame names a monster by its content row
 
 The wire names no monster, and the frame showed the look key (`bristlehog`). The client takes `monster.<id>.name` from

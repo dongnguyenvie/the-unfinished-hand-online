@@ -872,10 +872,16 @@ pub fn max_sockets_for(db: &ContentDb, base_id: ItemBaseId) -> u8 {
     let Some(base) = db.item_bases.get(base_id.index()) else {
         return 0;
     };
-    match base.slot {
+    sockets_for_slot(base.slot, base.hands == Some(2))
+}
+
+/// The socket cap of a slot (`mmo.md` §13.4); a two-handed weapon holds one more.
+#[inline]
+pub const fn sockets_for_slot(slot: BaseSlot, two_handed: bool) -> u8 {
+    match slot {
         BaseSlot::Chest => 3,
         BaseSlot::Weapon => {
-            if base.hands == Some(2) {
+            if two_handed {
                 3
             } else {
                 2
@@ -1093,8 +1099,9 @@ impl RarityOdds {
     }
 }
 
-/// Rolls an item [`Rarity`] (`rollRarity` in `items.ts` + world-tier multipliers of `mmo.md` §14.1).
-pub fn roll_rarity(rng: &mut Pcg32, odds: &RarityOdds) -> Rarity {
+/// The relative weight of each rarity for one drop (`mmo.md` §13.4, §14.1); [`roll_rarity`] picks
+/// from these. The site's rates page prints them (`rb_bin_site_rates`).
+pub fn rarity_weights(odds: &RarityOdds) -> [(Rarity, f32); 5] {
     let rank_mul = match odds.rank {
         DropRank::Boss => 3.0,
         DropRank::Chest => 2.0,
@@ -1102,7 +1109,7 @@ pub fn roll_rarity(rng: &mut Pcg32, odds: &RarityOdds) -> Rarity {
         DropRank::Normal => 1.0,
     };
     let lift = odds.magic_find * rank_mul * odds.tier.rarity_weight_mul();
-    let weights: [(Rarity, f32); 5] = [
+    [
         (
             Rarity::Common,
             if odds.rank == DropRank::Normal {
@@ -1125,8 +1132,12 @@ pub fn roll_rarity(rng: &mut Pcg32, odds: &RarityOdds) -> Rarity {
                 0.0
             },
         ),
-    ];
+    ]
+}
 
+/// Rolls an item [`Rarity`] (`rollRarity` in `items.ts` + world-tier multipliers of `mmo.md` §14.1).
+pub fn roll_rarity(rng: &mut Pcg32, odds: &RarityOdds) -> Rarity {
+    let weights = rarity_weights(odds);
     let mut total = 0.0f32;
     for &(_, w) in &weights {
         total += w.max(0.0);

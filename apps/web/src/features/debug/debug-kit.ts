@@ -119,6 +119,10 @@ export interface DebugApi {
    * in the hero's worn gear. 0 removes them.
    */
   crowd(n: number, geared?: boolean): number;
+  /** Draws the world at `hour` of the day (0 to 24) for pictures (`pnpm e2e site-shots`); a negative hour unpins. */
+  pinHour(hour: number): number;
+  /** Sets the camera's pitch (0.2 to 1.35 rad, low is level), distance (7 to 42) and turn (yaw), for pictures. */
+  camera(pitch: number, distance: number, yaw?: number): number;
   /** Hides (false) or shows the minimap, to measure what it costs. */
   minimap(on: boolean): boolean;
   /** Turns the figures' sprite cache off (every figure marched each frame) or on, to compare the look and cost. */
@@ -424,6 +428,17 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       if (!h) return 0;
       const me = h.where();
       return h.crowd(n, me.x, me.z, geared);
+    },
+    pinHour: (hour) => {
+      hooks()?.pinHour(hour);
+      return hour;
+    },
+    camera: (pitch, distance, yaw) => {
+      const goal = ctx.view().camera.goal;
+      goal.pitch = Math.min(Math.max(pitch, 0.2), 1.35);
+      goal.distance = Math.min(Math.max(distance, 7), 42);
+      if (yaw !== undefined) goal.yaw = yaw;
+      return goal.pitch;
     },
     minimap: (on) => {
       if (on) ctx.zone()?.layout();

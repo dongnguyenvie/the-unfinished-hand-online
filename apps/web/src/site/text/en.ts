@@ -1,0 +1,411 @@
+// The site's English text: the source every other language follows (vi.ts must have the same shape, which the
+// type checker enforces). Game terms and names follow the game's own text (content/text/en.json, locales/en.ts).
+// `*words*` is emphasis; `{slots}` are filled when the page is built.
+
+export const en = {
+  langName: 'English',
+  langSwitch: 'Tiếng Việt',
+  langSwitchLabel: 'Đọc bằng tiếng Việt',
+  skip: 'Skip to the page',
+  menu: 'Menu',
+  nav: {
+    home: 'Home',
+    about: 'About',
+    story: 'Story',
+    classes: 'Classes',
+    guide: 'How to play',
+    rates: 'Crafting rates',
+    play: 'Play now',
+  },
+  meta: {
+    siteName: 'The Unfinished Hand',
+    home: {
+      title: 'The Unfinished Hand: a pencil-drawn action RPG in your browser',
+      description:
+        'A free online action RPG drawn in pen and pencil. Six classes, a shared world, dungeons, rifts, PK modes and a long dark fairy tale. Play in the browser, no download.',
+    },
+    about: {
+      title: 'About The Unfinished Hand',
+      description:
+        'Who made the game and how: a hobby project built on the Brushwild look by kevintngo (MIT), with its own Rust MMO server, zones, PK, guilds, market and story.',
+    },
+    story: {
+      title: 'The story: a dark fairy tale in eleven chapters',
+      description:
+        'The saga of The Unfinished Hand: a world drawn over an older one that was rubbed out, the Inkbound, the Pumice and the Wayfarer who walks the page wider.',
+    },
+    classes: {
+      title: 'The six classes: Warden, Emberwright, Strider, Tamer, Glossator, Cyborg',
+      description:
+        'Every class of The Unfinished Hand with its role, resource, weapons and signature skills, drawn as they look in the game.',
+    },
+    guide: {
+      title: 'How to play: controls, combat, quests, PK, market and endgame',
+      description:
+        'A guide to The Unfinished Hand: controls, combat, the journal, parties and chat, PK modes and red names, the market and mail, crafting, dungeons, rifts, events and seasons.',
+    },
+    rates: {
+      title: 'Crafting and upgrade rates',
+      description:
+        'Every upgrade chance, socket and gem, imprint and reroll cost, rarity drop weight and recipe of The Unfinished Hand, made from the game data itself.',
+    },
+  },
+  footer: {
+    credit:
+      'The pencil look, the world generator and the creatures come from {link} by kevintngo, released under the MIT License. Thank you.',
+    creditLink: 'Brushwild (procedural-rpg)',
+    hobby: 'The Unfinished Hand is a fun hobby project. It is free to play and has no shop.',
+    notices: 'Third-party notices',
+    top: 'Back to top',
+  },
+  home: {
+    kicker: 'A pencil-drawn action RPG in your browser',
+    tagline:
+      'The world was drawn on paper over an older one somebody rubbed out. The ink remembers. Pick up your pencil and walk the page wider.',
+    play: 'Play now',
+    playNote: 'Free, in the browser, no download. Sign in with an email code.',
+    readStory: 'Read the story',
+    stepsTitle: 'Start in three steps',
+    steps: [
+      {
+        title: 'Sign in',
+        body: 'Press Play now and type your email. We send a one-time code: no password to remember.',
+      },
+      {
+        title: 'Pick a realm and a hero',
+        body: 'Choose a realm, then draw a hero from five classes. Your heroes are saved on the server.',
+      },
+      {
+        title: 'Step into the drawing',
+        body: 'You wake on the square of Hearthmere. Look for “!” over the townsfolk, and press E to talk.',
+      },
+    ],
+    featuresTitle: 'What waits on the page',
+    features: [
+      {
+        title: 'One shared world',
+        body: 'Towns, roads, fens and snowfields drawn in pencil, with other players walking them beside you.',
+      },
+      {
+        title: 'Six classes',
+        body: 'Shield and steel, fire and frost, bow and knife, a pack of doodled beasts, ink that writes on the world.',
+      },
+      {
+        title: 'Fight together, or not',
+        body: 'Parties of five, guilds, three academy houses and PK modes with red names and outlaws.',
+      },
+      {
+        title: 'An endgame that keeps going',
+        body: 'Dungeons with keys, timed rifts with keystones, world bosses, four world tiers and seasons.',
+      },
+    ],
+    moreTitle: 'Read on',
+    more: {
+      story: 'Eleven chapters of a dark fairy tale, from the first line to the last fold.',
+      classes: 'The six classes, how they fight and what they carry.',
+      guide: 'Controls, quests, PK, the market, crafting and the endgame.',
+      rates: 'Every upgrade chance and drop weight, straight from the game data.',
+    },
+  },
+  about: {
+    title: 'About the game',
+    lead: 'The Unfinished Hand is an online action RPG drawn in pen and pencil, made for fun by a small hobby team.',
+    creditTitle: 'Built on Brushwild',
+    credit: [
+      'The look of this game is not ours to begin with. It comes from {link}, the browser action RPG by kevintngo: the pencil and paper rendering, the hatching and the ink outlines, the procedural world, the terrain, the creatures and the first rules of combat and loot. It is released under the MIT License, and we kept its credit in every file we took and in our third-party notices.',
+      'Brushwild is a single-player game that draws a whole world on the page. We loved it, and wanted to walk that world with other people.',
+    ],
+    builtTitle: 'What we built on top',
+    built: [
+      {
+        title: 'A Rust MMO server',
+        body: 'The game rules run on the server, in Rust, at 20 ticks a second. The same rules compile to WebAssembly for the browser, which predicts your moves so the game feels instant.',
+      },
+      {
+        title: 'Zones and instances',
+        body: 'The world is cut into zones, each run by its own room with channels when it fills up. Dungeons, rifts and boss lairs are instances for you and your party.',
+      },
+      {
+        title: 'PK modes',
+        body: 'Training, Party, Guild, House and Massacre modes, Vendetta, aggressors, red names and outlaws, in the spirit of classic Vietnamese wuxia games.',
+      },
+      {
+        title: 'Guilds and houses',
+        body: 'Parties of five, guilds with ranks, and the three academy houses, Studio Chalk, Studio Graphite and Studio Sepia, with house points and a house cup.',
+      },
+      {
+        title: 'Market and mail',
+        body: 'One market per realm, a listing fee and a sales tax, and mail that carries every sale, refund and reward safely to your hero.',
+      },
+      {
+        title: 'Seasons',
+        body: 'Seasonal realms where everyone starts at level 1, a season journey with titles, ladders, and a merge into the eternal realm when the season ends.',
+      },
+      {
+        title: 'Rifts and world tiers',
+        body: 'Timed rifts with keystones up to level 150, rift ladders, and four world tiers from Adventurer to Torment.',
+      },
+      {
+        title: 'Six classes',
+        body: 'The Warden, Emberwright and Strider, plus three of our own: the Tamer with a pack of doodled beasts, the Glossator who writes on the world, and the Cyborg, who should not be here at all.',
+      },
+      {
+        title: 'The Pentimento story',
+        body: 'A long story in chapters, with quests, cutscenes, bounty boards and choices, about a world drawn over an older one. *Pentimento* is a painter’s word: the old line that shows through the new paint.',
+      },
+      {
+        title: 'A debug kit',
+        body: 'A test kit that drives the real game in a headless browser, plays whole flows end to end and took the pictures on this site. It never ships in the live game.',
+      },
+    ],
+    hobbyTitle: 'A hobby project',
+    hobby: [
+      'This is a fun hobby project, made in spare evenings. There is no company behind it, no shop and nothing to buy. Things may break, the world may be reset, and some features are still half drawn.',
+      'If you enjoy it, tell a friend and bring them along. If something breaks, we would love to hear about it.',
+    ],
+    play: 'Play now',
+  },
+  story: {
+    title: 'The story',
+    lead: 'A dark fairy tale in eleven chapters: the saga behind the quests, as the world itself would tell it.',
+    contents: 'Chapters',
+    chapter: 'Chapter {n}',
+    spoiler: 'It follows the main story of the game, so it tells what happens. Read it before you play, or after.',
+    end: 'The page is not finished. Neither are you.',
+    play: 'Walk it yourself',
+  },
+  classes: {
+    title: 'The six classes',
+    lead: 'Every hero is one of six classes. Each has its own resource, weapons and about twenty-five skills on its skill tree, of which four go on your keys.',
+    role: 'Role',
+    resource: 'Resource',
+    primary: 'Main attribute',
+    weapons: 'Weapons',
+    offhand: 'Off hand',
+    none: 'None',
+    starts: 'Starts with',
+    signature: 'Ultimate skills',
+    allSkills: 'The whole skill tree',
+    locked: 'Not open to players yet: the Cyborg is a story secret for now.',
+    roles: {
+      warden: 'Melee fighter and protector',
+      emberwright: 'Ranged caster of fire, frost and storm',
+      strider: 'Archer or knife fighter, fast on the feet',
+      cyborg: 'Overpowered visitor from beyond the map',
+      tamer: 'Commander of a pack of drawn beasts',
+      glossator: 'Ranged scribe who marks and erases foes',
+    },
+  },
+  guide: {
+    title: 'How to play',
+    lead: 'The things worth knowing, from your first steps on the square of Hearthmere to the last rift.',
+    contents: 'On this page',
+    sections: [
+      {
+        id: 'controls',
+        title: 'Controls',
+        paras: [
+          'The game plays with keyboard and mouse, and with touch on a phone or tablet (turn it sideways for a wider view).',
+        ],
+        list: [
+          '*W A S D* or the arrow keys walk.',
+          'Hold the *right mouse button* and drag to turn the view; the *wheel* zooms.',
+          '*Click* a creature to attack it, or a person to talk.',
+          '*1 2 3 4* use the skills on your bar; *R* and *F* drink your tonics.',
+          '*Space* evades: a quick roll out of harm.',
+          '*E* talks, opens chests and doors, and picks the next line in a cutscene.',
+          '*I* bag and gear, *C* character, *K* skill tree, *J* journal.',
+          '*Enter* opens the chat. *Escape* closes a panel or opens the menu.',
+        ],
+      },
+      {
+        id: 'combat',
+        title: 'Combat',
+        paras: [
+          'Each class fills its own resource and spends it on skills: Resolve, Focus, Breath, Rapport, Wet Ink or Compute. Basic skills give it, core skills spend it.',
+          'Watch the ground. Hatching on the ground warns of a blow before it lands: step out of it or press Space. Elites hit harder and carry extra powers; bosses fight in phases.',
+          'Levels give attribute points (C) and skill points (K). Learn skills on the tree and put them on your keys. Later, the mastery board grows your hero further.',
+        ],
+        list: [],
+      },
+      {
+        id: 'quests',
+        title: 'Quests and the journal',
+        paras: [
+          'A “!” over someone means they have work for you; a “?” means they are waiting to hear from you. Your journal (J) has four tabs: Active, Story, Daily & weekly, and Done. Track a quest to see its steps on the screen and its places on the map.',
+          'The main story runs in chapters, with cutscenes along the way. The bounty board in each town gives daily and weekly work. A few doors open only when the story says so.',
+        ],
+        list: [],
+      },
+      {
+        id: 'party',
+        title: 'Party, guild and chat',
+        paras: [
+          'Invite up to four friends into a party of five: you share experience and kill credit, and see each other on the map. Guilds have ranks and a tag over your name. At level 10 the first chapter ends with your sorting into one of three academy houses: Studio Chalk, Studio Graphite or Studio Sepia.',
+          'The chat has five tabs: Say (people near you), Party, Guild, Whisper and World. Type /w Name and your message to whisper.',
+        ],
+        list: [],
+      },
+      {
+        id: 'pk',
+        title: 'PK modes and red names',
+        paras: [
+          'Below level 20 nobody can fight you and you cannot fight players. After that you choose a PK mode. A switch to a fighting mode takes 10 seconds, and going back to Training needs 60 seconds of peace. Towns and markets are safe areas: no player can hurt another there.',
+        ],
+        list: [
+          '*Training*: you fight nobody. A Massacre player or a vendetta hunter can still attack you in the open.',
+          '*Party*: you can fight anyone outside your party who is not in Training.',
+          '*Guild*: anyone outside your guild who is not in Training.',
+          '*House*: players of the other academy houses who are not in Training.',
+          '*Massacre*: anyone outside your party. Your name turns orange while you are in it.',
+          '*Vendetta*: not a mode but a hunt. For gold, from level 30, you mark one named player for 30 minutes, whatever their mode.',
+        ],
+        after: [
+          'Hitting a player who was not hostile to you makes you an *Aggressor* (orange) for a minute: anyone not in Training may then hit you back. An unlawful kill gives PK points. With points your name turns *red*; with five or more you are an *Outlaw* (dark red). A red name loses some experience and may drop worn gear when killed, town guards attack it, and merchants and the market clerk will not serve it. Points fade with time online, or through penance quests.',
+        ],
+      },
+      {
+        id: 'market',
+        title: 'Market and mail',
+        paras: [
+          'Each realm has one market, at the market clerk in town. Listing an item costs a fee of 2% of the price (at least 10 gold), and a sale pays the seller the price less an 8% tax. You may have 20 items for sale; a listing that does not sell in 48 hours comes back.',
+          'Everything the market moves arrives by mail: the item you bought, the gold you earned, the listing that came back. Take it at the mailbox in any town. Season rewards and event rewards come by mail too. Unclaimed mail is kept for 30 days.',
+        ],
+        list: [],
+      },
+      {
+        id: 'crafting',
+        title: 'Crafting and upgrades',
+        paras: [
+          'Salvage the gear you do not need for materials, then take them to the town’s craftspeople. The smith crafts from recipes, upgrades items up to +10, imprints a legendary power and rerolls a property. The jeweller adds sockets, sets gems in them and combines three gems into one of the next grade.',
+          'Upgrades to +5 and beyond can fail, and once an item is +7 a failure drops it a level, unless you use a ward. The crafting rates page has every chance and cost.',
+        ],
+        list: [],
+      },
+      {
+        id: 'endgame',
+        title: 'Dungeons, rifts and world bosses',
+        paras: [
+          'Dungeons are crypts and caves that end in a boss. From world tier III, elites and bosses drop keys that add powers to a dungeon’s monsters and better loot to its end.',
+          'A rift is a gallery cut for one run, open from world tier III. Open it at the rift obelisk in town with a rift key: beat its monsters to fill the bar, then beat the guardian. Win within 15 minutes to earn a keystone, and keystone rifts go up to level 150, with ladders for the fastest.',
+          'World bosses come on a schedule: everyone who helps to bring one down gets loot, once a day per boss. Lair bosses are summoned with rare materials, for you and your party.',
+        ],
+        list: [],
+      },
+      {
+        id: 'tiers',
+        title: 'World tiers',
+        paras: [
+          'Change your world tier at the statue in town. Each tier makes the monsters stronger and the rewards richer: *Adventurer*, then *Veteran* after a story quest, *Nightmare* at level 70 with sacred items, and *Torment* at level 99 with ancestral items.',
+        ],
+        list: [],
+      },
+      {
+        id: 'events',
+        title: 'Dailies and events',
+        paras: [
+          'The bounty board and the townsfolk have daily and weekly work. World events come round on a clock in the open world, such as a Spillover in Larkmeadow every few hours, the Inkwell rising there, or the Hanging in the Withy Fens on Sundays. A sign warns you before a world boss arrives.',
+        ],
+        list: [],
+      },
+      {
+        id: 'seasons',
+        title: 'Seasons',
+        paras: [
+          'A season lasts about three months. A seasonal hero starts at level 1 in a fresh realm with everyone else; the season journey gives gold and titles for its goals, and the ladders crown the fastest. When the season ends, seasonal heroes and their things move to the eternal realm, and a new page begins.',
+        ],
+        list: [],
+      },
+    ],
+    play: 'Try it now',
+  },
+  rates: {
+    title: 'Crafting and upgrade rates',
+    lead: 'Every number on this page is read from the game’s own data when the site is built, and a test fails if they ever disagree.',
+    ilvlNote: 'Gold costs depend on the item level: one column for each item level band, from the lowest item level it starts at.',
+    ilvl: 'Item level {n}+',
+    gold: 'Gold',
+    materials: 'Materials',
+    none: '—',
+    upgradeTitle: 'Upgrading (smith)',
+    upgradeLead:
+      'An upgrade adds {pct}% to the item’s stats per level, up to +{max}. Once an item is +{drop}, a failed upgrade drops it one level; a {ward} keeps it where it is.',
+    level: 'Upgrade',
+    chance: 'Success',
+    onFail: 'On failure',
+    stays: 'Stays',
+    dropsOne: 'Drops one level',
+    socketsTitle: 'Sockets and gems (jeweller)',
+    socketsLead:
+      'Items can hold up to {max} sockets. Adding one costs a {material} and gold; taking a gem out costs gold by the gem’s grade. {n} gems of one grade combine into one of the next.',
+    slot: 'Item slot',
+    sockets: 'Sockets',
+    addSocket: 'Add a socket',
+    unsocket: 'Remove a gem',
+    grade: 'Grade',
+    combine: 'Combine into the next',
+    gemsTitle: 'Gems',
+    gem: 'Gem',
+    inWeapon: 'In a weapon',
+    inArmor: 'In armour',
+    inJewelry: 'In jewellery',
+    imprintTitle: 'Imprint and reroll (smith)',
+    imprintLead:
+      'Imprinting copies a legendary power onto an item. A reroll draws one property again; the second and later rerolls of the same item cost more.',
+    rarity: 'Rarity',
+    imprint: 'Imprint',
+    reroll: 'First reroll',
+    rerollAgain: 'Later rerolls',
+    dropsTitle: 'What drops',
+    dropsLead:
+      'How many items a kill drops, and how rare each one is, by the monster’s rank and the world tier. Items below item level {ilvl} are never unique and more rarely legendary. A boss’s first item is always legendary, or unique {unique}% of the time.',
+    rank: 'Monster',
+    sure: 'Sure drops',
+    extra: 'Chance of one more',
+    tier: 'World tier',
+    smartLoot: 'Smart loot: {pct}% of the gear that drops is made for your own class.',
+    recipesTitle: 'Recipes (smith)',
+    recipesLead: 'What the smith can craft, the item level it is made at, and what it costs.',
+    recipe: 'Recipe',
+    makes: 'Makes',
+    itemLevel: 'Item level',
+    slots: {
+      weapon: 'One-handed weapon',
+      weapon_2h: 'Two-handed weapon',
+      offhand: 'Off hand',
+      helm: 'Helm',
+      chest: 'Chest',
+      gloves: 'Gloves',
+      legs: 'Legs',
+      boots: 'Boots',
+      amulet: 'Amulet',
+      ring: 'Ring',
+    } as Record<string, string>,
+    ranks: {
+      normal: 'Normal',
+      elite: 'Elite',
+      boss: 'Boss',
+      chest: 'Chest',
+    } as Record<string, string>,
+  },
+  alt: {
+    hero: 'A hero in the pencil-drawn world of The Unfinished Hand',
+    class: 'The {name}, drawn in the game',
+    hud: 'The game screen with its skill bar, health and the minimap',
+    panel: 'The {name} panel in the game',
+    chapter: 'An illustration for chapter {n}: {title}',
+  },
+  shots: {
+    'panel-journal': 'journal',
+    'panel-skills': 'skill tree',
+    'panel-bag': 'bag and gear',
+    'panel-character': 'character',
+    'panel-pk': 'PK mode',
+    'panel-map': 'map',
+    'panel-tier': 'world tier',
+    'panel-market': 'market',
+    'panel-rift': 'rift',
+  } as Record<string, string>,
+};
+
+export type SiteText = typeof en;
