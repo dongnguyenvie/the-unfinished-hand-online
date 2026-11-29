@@ -8,6 +8,7 @@ import { classes } from './classes.ts';
 import { guide } from './guide.ts';
 import { HERO_SCENES, home } from './home.ts';
 import { type Assets, type Ctx, layout, makeCtx } from './layout.ts';
+import { privacy } from './privacy.ts';
 import { rates } from './rates.ts';
 import { story } from './story.ts';
 
@@ -19,6 +20,7 @@ const PAGES: Record<PageId, { main: (c: Ctx) => string; og: string }> = {
   classes: { main: classes, og: 'scene-fight' },
   guide: { main: guide, og: 'hud-fight' },
   rates: { main: rates, og: 'panel-bag' },
+  privacy: { main: privacy, og: 'scene-atelier' },
 };
 
 export function renderPage(lang: Lang, id: PageId, data: SiteData, assets: Assets): string {

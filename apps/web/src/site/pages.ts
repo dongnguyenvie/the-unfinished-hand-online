@@ -1,13 +1,13 @@
 // The site's pages (`/`, `/about/`, ..., and the same under `/vi/`): static HTML written at build time by
 // build/plugin.ts. The game itself is at `/play/` and boots only from there.
-import { DEFAULT_LANG, LANGS, type Lang } from '../shared/i18n/core.ts';
+import { LANGS, SOURCE_LANG, type Lang } from '../shared/i18n/core.ts';
 
-export const PAGES = ['home', 'about', 'story', 'classes', 'guide', 'rates'] as const;
+export const PAGES = ['home', 'about', 'story', 'classes', 'guide', 'rates', 'privacy'] as const;
 export type PageId = (typeof PAGES)[number];
 
 /** The page's path: `/`, `/about/`, `/vi/`, `/vi/about/`. */
 export function pageUrl(lang: Lang, id: PageId): string {
-  const base = lang === DEFAULT_LANG ? '/' : `/${lang}/`;
+  const base = lang === SOURCE_LANG ? '/' : `/${lang}/`;
   return id === 'home' ? base : `${base}${id}/`;
 }
 
@@ -29,6 +29,9 @@ export function pageAt(path: string): { lang: Lang; id: PageId } | null {
 
 /** Where "Play now" goes: the real sign-in and realm flow, in the page's language. */
 export const playUrl = (lang: Lang): string => `/play/?lang=${lang}`;
+
+/** The privacy page in the reader's language; `?lang=` keeps it so whatever is saved. */
+export const privacyUrl = (lang: Lang): string => `${pageUrl(lang, 'privacy')}?lang=${lang}`;
 
 /** The key every page and the game keep the chosen language under (src/shared/i18n/index.ts). */
 export const LANG_STORAGE_KEY = 'game.lang';

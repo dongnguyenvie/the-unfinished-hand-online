@@ -914,4 +914,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'dbg.overlay.target': 'mục tiêu',
   'dbg.overlay.net': 'mạng',
   'dbg.overlay.hint': 'F9 để ẩn',
+  'notice.label': 'Trình duyệt này lưu gì',
+  'notice.text':
+    'Game lưu phiên đăng nhập, ngôn ngữ và cài đặt của bạn trong trình duyệt này. Không quảng cáo, không theo dõi.',
+  'notice.ok': 'Đã hiểu',
+  'notice.privacy': 'Quyền riêng tư và cookie',
 };

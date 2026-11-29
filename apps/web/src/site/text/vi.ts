@@ -14,6 +14,7 @@ export const vi: SiteText = {
     classes: 'Các lớp',
     guide: 'Cách chơi',
     rates: 'Tỉ lệ chế tạo',
+    privacy: 'Quyền riêng tư và cookie',
     play: 'Chơi ngay',
   },
   meta: {
@@ -47,6 +48,11 @@ export const vi: SiteText = {
       title: 'Tỉ lệ chế tạo và nâng cấp',
       description:
         'Mọi tỉ lệ nâng cấp, ổ khảm và ngọc, chi phí khắc ấn và đổi thuộc tính, tỉ lệ rơi đồ theo độ hiếm và công thức chế tạo của The Unfinished Hand, lấy thẳng từ dữ liệu game.',
+    },
+    privacy: {
+      title: 'Quyền riêng tư và cookie',
+      description:
+        'The Unfinished Hand lưu gì trong trình duyệt và trên máy chủ, và để làm gì. Không quảng cáo, không script phân tích, không cookie theo dõi.',
     },
   },
   footer: {
@@ -394,6 +400,53 @@ export const vi: SiteText = {
       boss: 'Trùm',
       chest: 'Rương',
     },
+  },
+  notice: {
+    label: 'Trình duyệt này lưu gì',
+    text: 'The Unfinished Hand lưu phiên đăng nhập, ngôn ngữ và cài đặt của bạn trong trình duyệt này. Không quảng cáo, không theo dõi.',
+    ok: 'Đã hiểu',
+  },
+  privacy: {
+    title: 'Quyền riêng tư và cookie',
+    lead: 'The Unfinished Hand là một game làm cho vui. Game chỉ lưu những gì cần để đăng nhập, nhớ lựa chọn của bạn và chạy được.',
+    cookiesTitle: 'Cookie và theo dõi',
+    cookies: [
+      'Game và các trang này không đặt cookie nào. Những gì trình duyệt giữ cho game nằm trong bộ nhớ cục bộ (local storage), liệt kê bên dưới.',
+      'Không có quảng cáo, không có script phân tích, không có pixel theo dõi. Phông chữ, hình ảnh và mã đều đi cùng trang: không tải gì từ công ty khác.',
+    ],
+    browserTitle: 'Lưu trong trình duyệt của bạn',
+    browserIntro: 'Mỗi mục nằm đó cho đến khi bị ghi đè hoặc bạn xóa dữ liệu của trang này trong trình duyệt.',
+    cols: { name: 'Tên', purpose: 'Dùng để làm gì' },
+    items: {
+      lang: 'Ngôn ngữ bạn đã chọn.',
+      notice: 'Bạn đã đóng thông báo về những gì được lưu.',
+      access: 'Phiên đăng nhập: cho máy chủ biết đó là bạn. Bị xóa khi bạn đăng xuất.',
+      refresh: 'Gia hạn phiên, để bạn không phải đăng nhập lại mỗi lần vào. Bị xóa khi bạn đăng xuất.',
+      userId: 'Mã số tài khoản của bạn. Bị xóa khi bạn đăng xuất.',
+      email: 'Địa chỉ email dùng lần gần nhất, để điền sẵn vào ô đăng nhập.',
+      deviceId: 'Một số ngẫu nhiên cho trình duyệt này, để mỗi thiết bị của bạn có phiên riêng.',
+      settings: 'Cài đặt âm thanh, đồ họa và toàn màn hình, cho trình duyệt này và cho từng tài khoản đã dùng nó.',
+      hints: 'Những gợi ý mà mỗi nhân vật đã cất đi.',
+      tracked: 'Nhiệm vụ mỗi nhân vật đang theo dõi.',
+      muted: 'Những người chơi mỗi nhân vật đã tắt tiếng.',
+      mended: 'Một lựa chọn trong cốt truyện của mỗi nhân vật, để về sau vẫn đọc đúng như vậy.',
+    },
+    serverTitle: 'Lưu trên máy chủ',
+    server: [
+      'Tài khoản: địa chỉ email hoặc tên đăng nhập, mã băm một chiều của mật khẩu nếu bạn đặt, và ngôn ngữ của bạn.',
+      'Các phiên đăng nhập và việc bạn chấp nhận điều khoản, kèm địa chỉ mạng (IP) và loại trình duyệt đã dùng. Địa chỉ mạng còn được dùng để chặn việc thử đăng nhập liên tục.',
+      'Dữ liệu chơi: nhân vật, vật phẩm, bạn bè, bang hội, hàng đang rao ở chợ, thư và báo cáo.',
+      'Tin nhắn chat, trong 14 ngày, để kiểm tra khi có báo cáo quấy rối.',
+    ],
+    othersTitle: 'Ai khác thấy được',
+    others: [
+      'Không ai mua hay nhận dữ liệu của bạn để quảng cáo. Công ty chạy máy chủ và công ty gửi email xử lý những gì đi qua họ, ví dụ địa chỉ của bạn khi gửi mã đăng nhập.',
+    ],
+    choiceTitle: 'Bạn có thể làm gì',
+    choice: [
+      'Đăng xuất để xóa phiên khỏi trình duyệt. Xóa dữ liệu của trang này để xóa hết những mục ở trên; khi đó bạn cần đăng nhập lại và cài đặt trở về mặc định.',
+    ],
+    contact: 'Có câu hỏi về dữ liệu của bạn: viết cho {email}.',
   },
   alt: {
     hero: 'Một nhân vật trong thế giới vẽ bút chì của The Unfinished Hand',

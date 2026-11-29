@@ -1,6 +1,7 @@
 // The frame every site page shares: the head (title, description, canonical and hreflang links, Open Graph), the
-// language redirect, the header with its nav, language switch and Play button, and the credit footer.
-import { LANGS, type Lang } from '../../shared/i18n/core.ts';
+// language redirect, the header with its nav, language switch and Play button, the credit footer and the notice of
+// what the browser keeps.
+import { DEFAULT_LANG, LANGS, type Lang } from '../../shared/i18n/core.ts';
 import { en as uiEn } from '../../shared/i18n/locales/en.ts';
 import { vi as uiVi } from '../../shared/i18n/locales/vi.ts';
 import type { SiteData } from '../build/data.ts';
@@ -74,22 +75,20 @@ export function pic(
 const abs = (c: Ctx, path: string): string => `${c.assets.origin}${path}`;
 
 /**
- * Runs before the page paints. An English page moves to its Vietnamese twin when `?lang=vi` asks, or the saved choice is Vietnamese, or nothing is
- * saved and the browser prefers Vietnamese (the game's own rule, shared/i18n/core.ts `pickLang`). A Vietnamese page
- * moves back only on `?lang=en`: a /vi/ link is a choice.
+ * Runs before the page paints, with the game's own rule (shared/i18n/core.ts `pickLang`): `?lang=`, then the saved
+ * choice, then Vietnamese. A page in another language moves to its twin, keeping the query, so a `?lang=` still holds
+ * there. A `?lang=` seen with nothing saved is saved, so the next link followed stays in that language. The language
+ * switch saves from here too, so a click made before the module script has run still counts.
  */
 function redirectScript(c: Ctx): string {
   const twin = pageUrl(c.lang === 'en' ? 'vi' : 'en', c.id);
-  const langs = JSON.stringify(LANGS);
-  return `(function(){var l=location,q=new URLSearchParams(l.search),a=q.get('lang');
-var s=null;try{s=localStorage.getItem('${LANG_STORAGE_KEY}')}catch(e){}
-var L=${langs},ok=function(x){return L.indexOf(x)>=0?x:null},b=null,p=navigator.languages||[navigator.language||''];
-for(var i=0;i<p.length&&!b;i++)b=ok(String(p[i]).toLowerCase().split('-')[0]);
-var w=${c.lang === 'en' ? 'ok(a)||ok(s)||b' : 'ok(a)'};
-if(w&&w!=='${c.lang}'){q.delete('lang');var r=q.toString();l.replace('${twin}'+(r?'?'+r:'')+l.hash)}})();`.replace(
-    /\n/g,
-    '',
-  );
+  return `(function(){var l=location,K='${LANG_STORAGE_KEY}',L=${JSON.stringify(LANGS)},
+ok=function(x){return L.indexOf(x)>=0?x:null},a=ok(new URLSearchParams(l.search).get('lang')),s=null;
+try{s=ok(localStorage.getItem(K));if(a&&!s)localStorage.setItem(K,a)}catch(e){}
+var save=function(v){var t=v.target,x=t&&t.closest&&t.closest('a[data-lang]');
+if(x)try{localStorage.setItem(K,x.getAttribute('data-lang'))}catch(e){}};
+document.addEventListener('click',save,true);document.addEventListener('auxclick',save,true);
+if((a||s||'${DEFAULT_LANG}')!=='${c.lang}')l.replace('${twin}'+l.search+l.hash)})();`.replace(/\n/g, '');
 }
 
 function head(c: Ctx, ogImage: string): string {
@@ -105,7 +104,7 @@ function head(c: Ctx, ogImage: string): string {
     '<link rel="icon" href="data:,">',
     `<link rel="canonical" href="${esc(abs(c, pageUrl(c.lang, c.id)))}">`,
     ...alternates,
-    `<link rel="alternate" hreflang="x-default" href="${esc(abs(c, pageUrl('en', c.id)))}">`,
+    `<link rel="alternate" hreflang="x-default" href="${esc(abs(c, pageUrl(DEFAULT_LANG, c.id)))}">`,
     `<meta property="og:type" content="${c.id === 'home' ? 'website' : 'article'}">`,
     `<meta property="og:site_name" content="${esc(c.s.meta.siteName)}">`,
     `<meta property="og:title" content="${esc(m.title)}">`,
@@ -125,7 +124,8 @@ function head(c: Ctx, ogImage: string): string {
 
 function header(c: Ctx): string {
   const other: Lang = c.lang === 'en' ? 'vi' : 'en';
-  const nav = PAGES.filter((id) => id !== 'home').map((id) => {
+  // The privacy page is linked from the footer and the notice, not the nav.
+  const nav = PAGES.filter((id) => id !== 'home' && id !== 'privacy').map((id) => {
     const current = id === c.id ? ' aria-current="page"' : '';
     return `<li><a href="${pageUrl(c.lang, id)}"${current}>${esc(c.s.nav[id])}</a></li>`;
   });
@@ -135,7 +135,7 @@ function header(c: Ctx): string {
     <a class="brand" href="${pageUrl(c.lang, 'home')}"${c.id === 'home' ? ' aria-current="page"' : ''}>${esc(c.s.meta.siteName)}</a>
     <nav class="site-nav" aria-label="${esc(c.s.menu)}"><ul>${nav.join('')}</ul></nav>
     <div class="head-end">
-      <a class="lang-switch" href="${pageUrl(other, c.id)}" hreflang="${other}" lang="${other}" data-lang="${other}" title="${esc(c.s.langSwitchLabel)}">${esc(c.s.langSwitch)}</a>
+      <a class="lang-switch" href="${pageUrl(other, c.id)}?lang=${other}" hreflang="${other}" lang="${other}" data-lang="${other}" title="${esc(c.s.langSwitchLabel)}">${esc(c.s.langSwitch)}</a>
       <a class="btn primary play" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(c.s.nav.play)}</a>
     </div>
   </div>
@@ -149,9 +149,18 @@ function footer(c: Ctx): string {
   <div class="wrap">
     <p class="credit">${fill(esc(f.credit), { link })}</p>
     <p>${esc(f.hobby)}</p>
-    <p class="foot-links"><a href="/third-party-notices.txt">${esc(f.notices)}</a> · <a href="#top">${esc(f.top)}</a></p>
+    <p class="foot-links"><a href="${pageUrl(c.lang, 'privacy')}">${esc(c.s.nav.privacy)}</a> · <a href="/third-party-notices.txt">${esc(f.notices)}</a> · <a href="#top">${esc(f.top)}</a></p>
   </div>
 </footer>`;
+}
+
+/** Hidden until the client finds it was never closed (client/site.ts). */
+function notice(c: Ctx): string {
+  const n = c.s.notice;
+  return `<section class="notice plate" data-notice aria-label="${esc(n.label)}" hidden>
+  <p>${esc(n.text)} <a href="${pageUrl(c.lang, 'privacy')}">${esc(c.s.nav.privacy)}</a></p>
+  <button type="button" class="btn primary">${esc(n.ok)}</button>
+</section>`;
 }
 
 /** The whole document around a page's `<main>` content. `ogImage` is a picture name in public/site. */
@@ -167,6 +176,7 @@ ${header(c)}
 ${main}
 </main>
 ${footer(c)}
+${notice(c)}
 </body>
 </html>
 `;

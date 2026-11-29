@@ -1,0 +1,56 @@
+# What is stored, and where
+
+The audit behind the site's Privacy and cookies page (`/privacy/`, `/vi/privacy/`). Change this file, the page
+(`apps/web/src/site/render/privacy.ts` and `site/text/<lang>.ts`) together when the app stores or sends something new.
+`pnpm --filter web test:site` fails when the web client uses a storage key the page does not list.
+
+## Browser
+
+All of it is `localStorage` on the site's own origin. Nothing expires by itself.
+
+| Key                        | Written by                      | Purpose                                              | Removed                  |
+| -------------------------- | ------------------------------- | ---------------------------------------------------- | ------------------------ |
+| `game.lang`                | `shared/i18n`, site pages       | the chosen language                                  | never                    |
+| `game.cookieNotice`        | `shared/cookie-notice.ts`       | the notice was closed                                | never                    |
+| `mmo.accessToken`          | `features/mmo/mmo-auth.ts`      | sign-in session (bearer token)                       | sign out, failed refresh |
+| `mmo.refreshToken`         | `mmo-auth.ts`                   | renews the session                                   | sign out, failed refresh |
+| `mmo.userId`               | `mmo-auth.ts`                   | account id, for per-account settings                 | sign out, failed refresh |
+| `mmo.email`                | `mmo-auth.ts`                   | the last e-mail used, to fill the sign-in field      | username sign-up         |
+| `mmo.deviceId`             | `mmo-auth.ts`                   | random id of this browser; one session per device    | never                    |
+| `mmo.settings.v1`          | `features/mmo/mmo-settings.ts`  | sound, graphics, fullscreen, for this browser        | never                    |
+| `mmo.settings.acct.<user>` | `mmo-settings.ts`               | the same, per account                                | never                    |
+| `mmo.hints.<character>`    | `features/mmo/quest-hints.ts`   | hints put away                                       | never                    |
+| `mmo.tracked.<character>`  | `features/mmo/quests.ts`        | the tracked quest                                    | never                    |
+| `mmo.muted.<character>`    | `features/mmo/social.ts`        | muted players                                        | never                    |
+| `mmo.mended.<character>`   | `features/mmo/story-props.ts`   | which story line the hero mended                     | never                    |
+
+`mmo.cyborg_unlocked` is read by `mmo-boot.tsx` and never written by the app.
+
+- **No cookies.** Neither the web client nor the API sets one. The API takes the token in the `Authorization` header.
+- **No `sessionStorage`, IndexedDB, Cache API or service worker.** Files are only in the browser's HTTP cache.
+- **No third-party requests, analytics or ads.** Fonts are bundled (`@fontsource`), and the pages load code and
+  pictures from their own origin; requests go to the game's own API and WebSocket (`VITE_API_URL` and the ticket's
+  URL). The Google and Apple buttons (shown only with a client id) load no provider script yet. Links to GitHub and the
+  maker's e-mail are followed only on a click. A host that injects something of its own (for example a CDN's
+  analytics switch) would make this wrong: do not turn one on without updating this page.
+
+## The notice
+
+A first visit shows a short notice with one button, on every site page and at `/play/`. It only informs: pressing the
+button sets `game.cookieNotice`, and nothing else reads it. There is no optional storage to accept or refuse. Adding
+analytics or any other non-essential storage needs a real consent choice first.
+
+## Server
+
+| What                                              | Notes                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| account: e-mail or username, locale               | username accounts get a synthetic address that is never mailed     |
+| password                                          | Argon2id hash, only if one was set                                 |
+| sessions (`sessions`)                             | device id, platform, IP address, user agent, hashed refresh token  |
+| acceptance of terms (`consents`)                  | document, version, IP address, user agent, platform                |
+| rate limits and one-time codes (Redis)            | keyed by address or IP; codes last 10 minutes                      |
+| game data                                         | characters, items, friends, guilds, market, mail, reports          |
+| chat (`chat_log`)                                 | kept 14 days, for abuse reports                                    |
+| admin audit (`admin_audit_events`)                | admin actions; IP and user agent hashed                            |
+
+The e-mail provider receives the address and the code it delivers. The static host and the server host see requests.

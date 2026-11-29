@@ -15,6 +15,7 @@ export const en = {
     classes: 'Classes',
     guide: 'How to play',
     rates: 'Crafting rates',
+    privacy: 'Privacy and cookies',
     play: 'Play now',
   },
   meta: {
@@ -48,6 +49,11 @@ export const en = {
       title: 'Crafting and upgrade rates',
       description:
         'Every upgrade chance, socket and gem, imprint and reroll cost, rarity drop weight and recipe of The Unfinished Hand, made from the game data itself.',
+    },
+    privacy: {
+      title: 'Privacy and cookies',
+      description:
+        'What The Unfinished Hand keeps in your browser and on its server, and why. No ads, no analytics scripts, no tracking cookies.',
     },
   },
   footer: {
@@ -394,6 +400,53 @@ export const en = {
       boss: 'Boss',
       chest: 'Chest',
     } as Record<string, string>,
+  },
+  notice: {
+    label: 'What this browser keeps',
+    text: 'The Unfinished Hand keeps your sign-in session, language and settings in this browser. No ads, no tracking.',
+    ok: 'OK',
+  },
+  privacy: {
+    title: 'Privacy and cookies',
+    lead: 'The Unfinished Hand is a hobby game. It keeps only what it needs to sign you in, remember your choices and run the game.',
+    cookiesTitle: 'Cookies and tracking',
+    cookies: [
+      'The game and these pages set no cookies. What your browser keeps for us is in its local storage, listed below.',
+      'There are no ads, no analytics scripts and no tracking pixels. Fonts, pictures and code are served with the site: nothing is loaded from another company.',
+    ],
+    browserTitle: 'Kept in your browser',
+    browserIntro: 'Each entry stays until it is replaced or you clear this site’s data in your browser.',
+    cols: { name: 'Name', purpose: 'What it is for' },
+    items: {
+      lang: 'The language you picked.',
+      notice: 'That you have closed the notice about what is stored.',
+      access: 'Your sign-in session: proves to the server that it is you. Removed when you sign out.',
+      refresh: 'Renews the session, so you stay signed in between visits. Removed when you sign out.',
+      userId: 'The identifier of your account. Removed when you sign out.',
+      email: 'The e-mail address you last used, so the sign-in field is filled in.',
+      deviceId: 'A random number for this browser, so each of your devices has its own session.',
+      settings: 'Your sound, graphics and fullscreen settings, for this browser and for each account that used it.',
+      hints: 'The hints each hero has put away.',
+      tracked: 'The quest each hero is tracking.',
+      muted: 'The players each hero has muted.',
+      mended: 'A story choice of each hero, so it reads the same later.',
+    },
+    serverTitle: 'Kept on the server',
+    server: [
+      'Your account: e-mail address or username, a one-way hash of your password if you set one, and your language.',
+      'Your sign-in sessions and your acceptance of the terms, with the network (IP) address and browser type they came from. Addresses are also used to limit repeated sign-in attempts.',
+      'Your game: heroes, items, friends, guilds, market listings, mail and reports.',
+      'Chat messages, for 14 days, so that reports of abuse can be checked.',
+    ],
+    othersTitle: 'Who else sees it',
+    others: [
+      'Nobody buys or receives your data for advertising. The companies that host the game and deliver its e-mail handle what passes through them, such as your address when a sign-in code is sent.',
+    ],
+    choiceTitle: 'Your choices',
+    choice: [
+      'Sign out to remove the session from the browser. Clear this site’s data to remove everything listed above; you will need to sign in again, and the settings go back to their defaults.',
+    ],
+    contact: 'Questions about your data: write to {email}.',
   },
   alt: {
     hero: 'A hero in the pencil-drawn world of The Unfinished Hand',

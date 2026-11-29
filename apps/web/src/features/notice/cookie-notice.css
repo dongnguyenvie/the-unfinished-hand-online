@@ -1,0 +1,45 @@
+/* The notice at /play/ (cookie-notice.ts), in the game's paper and ink (features/world/styles). It sits at the foot of
+   the title screens, which shrink to make room, and at the top over the world, clear of the hotbar and guide. */
+#cookie-notice {
+  position: fixed;
+  z-index: 28; /* over the HUD and title, under the sheets on a scrim */
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(8px + var(--st, 0px));
+  width: min(560px, calc(100vw - 16px)); /* between the status plate and the minimap at 1280 */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 11px 18px;
+}
+body.titled #cookie-notice {
+  top: auto;
+  bottom: calc(8px + var(--sb, 0px));
+}
+#cookie-notice p {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+}
+#cookie-notice a {
+  color: var(--blue-ink);
+  text-underline-offset: 3px;
+}
+#cookie-notice .btn {
+  flex: none;
+  min-width: 64px;
+  min-height: 44px;
+}
+body.titled.noticed #title {
+  padding-bottom: calc(var(--notice-h, 0px) + 8px);
+}
+body.titled.noticed #title .title-card {
+  max-height: calc(100vh - 32px - var(--notice-h, 0px));
+  overflow-y: auto;
+}
+@supports (height: 100dvh) {
+  body.titled.noticed #title .title-card {
+    max-height: calc(100dvh - 32px - var(--notice-h, 0px));
+  }
+}

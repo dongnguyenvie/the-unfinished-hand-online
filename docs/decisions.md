@@ -1,5 +1,22 @@
 # Decisions
 
+## Vietnamese by default, no language guessing; an informing cookie notice
+
+- **Order: `?lang=`, then the saved choice, then Vietnamese** (owner). The browser's languages are no longer read, by
+  the game or by the site's redirect. This replaces the language notes of the two earlier entries on languages and the
+  site. English stays the source language (`SOURCE_LANG`); `DEFAULT_LANG` is only what an undecided reader sees.
+- **URLs did not move.** English stays at `/` and Vietnamese at `/vi/`, so links keep working; `x-default` now points
+  to `/vi/`. An English page with nothing saved and no `?lang=en` redirects in the browser. **Risk:** a crawler that
+  runs scripts has nothing saved, so it may treat the English pages as redirects and index only Vietnamese. The head
+  still pairs them with `hreflang`. If English search traffic matters, the fix is Vietnamese at `/`.
+- **A `/vi/` page now follows a saved `en`** (before, a `/vi/` link always stayed).
+- **The language switch links to the twin with `?lang=`**, so it works with storage blocked, and saves the choice from
+  the inline head script, so an early click counts. A `?lang=` seen with nothing saved is saved by the site, or the
+  next nav link of an English reader would go back to Vietnamese. The game does not save it: it is one URL.
+- **The notice has one button and gates nothing** (owner: the consent is symbolic). The app stores only what signing
+  in, the language and settings need, and loads nothing from third parties ([privacy.md](privacy.md)). Optional
+  storage or analytics would need a real choice first.
+
 ## Zone map, chat bubbles and fullscreen
 
 - **The map paints the vendored chart once per zone** and keeps up to three in a module cache. The chart's paint
@@ -120,9 +137,8 @@ about, story, classes, how to play, crafting rates) in English at `/` and Vietna
   0.5 kB (the language switch and the scene fade), the game's own fonts and `ui.css` and a small `site.css`: the
   same paper, ink and hand fonts as the HUD, no new UI kit. The plugin collects CSS through the entry's imported
   chunks, because the fonts and `ui.css` are shared with the game and Rollup gives them chunks of their own.
-- **Language.** An English page moves to its Vietnamese twin on `?lang=vi`, the game's saved choice (`game.lang`) or a
-  Vietnamese browser; a Vietnamese page stays (a link is a choice). The switch saves the choice, so the game opens in
-  the same language. Each page has its `hreflang` pair, canonical URL and Open Graph picture; `VITE_SITE_URL` makes
+- **Language.** The pages and the game share one rule and one saved choice (`game.lang`); see the entry at the top.
+  Each page has its `hreflang` pair, canonical URL and Open Graph picture; `VITE_SITE_URL` makes
   them absolute (`docs/deploy.md`).
 - **The site's text is in `apps/web/src/site/text/<lang>.ts`, not the game's locale files.** It is long (the story
   alone is eleven chapters) and only the build reads it, so it would only weigh down the game's bundle. One typed
@@ -1305,7 +1321,8 @@ choice. Where the engine or the world cannot yet do what the story says:
 
 - **A reload changes the language.** The client reads it once, so every string is resolved while the UI is built and no
   frame allocates for text. The pickers are on screens where a reload loses nothing but a typed email.
-- **The browser's language is not read.** The owner asked for English by default: `?lang=`, then the saved choice.
+- **The browser's language is not read:** `?lang=`, then the saved choice, then the default (Vietnamese since the
+  entry at the top).
 - **The fallback happens in the compiler** for content (each bundle is complete) and at lookup for web UI text, where
   `vi.ts` is a `Partial` so a missing line warns instead of failing.
 - **The vendored world generator keeps its English.** `features/world/names.ts` translates its hour words, townsfolk

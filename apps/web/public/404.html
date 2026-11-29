@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- The site's pages and the game (/play/) are fixed paths. With this file Cloudflare Pages answers 404 for a missing
      path instead of a page, so a stale /assets/ URL is not cached as HTML (_headers). -->
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -19,9 +19,7 @@
     "
   >
     <!-- A static page outside the site build, so it cannot read the locale files: both languages. -->
-    <p>Not found. <a href="/">The Unfinished Hand</a> · <a href="/play/">Play now</a></p>
-    <p lang="vi">
-      Không tìm thấy trang. <a href="/vi/">The Unfinished Hand</a> · <a href="/play/?lang=vi">Chơi ngay</a>
-    </p>
+    <p>Không tìm thấy trang. <a href="/vi/">The Unfinished Hand</a> · <a href="/play/">Chơi ngay</a></p>
+    <p lang="en">Not found. <a href="/?lang=en">The Unfinished Hand</a> · <a href="/play/?lang=en">Play now</a></p>
   </body>
 </html>
