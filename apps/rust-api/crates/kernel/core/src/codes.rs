@@ -86,6 +86,10 @@ pub const EXPORT_RATE_LIMITED: &str = "EXPORT_RATE_LIMITED";
 pub const EXPORT_NOT_READY: &str = "EXPORT_NOT_READY";
 /// `EXPORT_EXPIRED`.
 pub const EXPORT_EXPIRED: &str = "EXPORT_EXPIRED";
+/// `INVALID_USERNAME`: a username that breaks the rules, is reserved or is blocked.
+pub const INVALID_USERNAME: &str = "INVALID_USERNAME";
+/// `USERNAME_TAKEN`.
+pub const USERNAME_TAKEN: &str = "USERNAME_TAKEN";
 /// `INVALID_CREDENTIALS`.
 pub const INVALID_CREDENTIALS: &str = "INVALID_CREDENTIALS";
 /// `ADMIN_LOCKED`.

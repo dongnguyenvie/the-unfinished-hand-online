@@ -93,3 +93,46 @@ pub fn account_banned() -> AppError {
 pub fn account_pending_deletion() -> AppError {
     AppError::forbidden(codes::ACCOUNT_PENDING_DELETION, "account pending deletion")
 }
+
+/// 400 `INVALID_USERNAME` with `reason` (`shape`, `reserved` or `blocked`).
+pub fn invalid_username(problem: super::UsernameProblem) -> AppError {
+    AppError::bad_request(codes::INVALID_USERNAME, "username not allowed")
+        .with_extra("reason", problem.as_str())
+}
+
+/// 409 `USERNAME_TAKEN`.
+pub fn username_taken() -> AppError {
+    AppError::new(409, codes::USERNAME_TAKEN, "username taken")
+}
+
+/// 400 `WEAK_PASSWORD` with `reason` (`too_short`, `too_long`, `common` or `personal`).
+pub fn weak_password(problem: super::PasswordProblem) -> AppError {
+    AppError::bad_request(codes::WEAK_PASSWORD, "password too weak")
+        .with_extra("reason", problem.as_str())
+}
+
+/// 401 `INVALID_CREDENTIALS`: one answer for an unknown account, a wrong password and an account
+/// without a password, so nobody learns which accounts exist.
+pub fn invalid_credentials() -> AppError {
+    AppError::new(
+        401,
+        codes::INVALID_CREDENTIALS,
+        "wrong username, email or password",
+    )
+}
+
+/// 429 `TOO_MANY_ATTEMPTS` (the caller adds `retryAfterSeconds`).
+pub fn too_many_attempts() -> AppError {
+    AppError::new(429, codes::TOO_MANY_ATTEMPTS, "too many wrong passwords")
+}
+
+/// 503 `TEMPORARILY_UNAVAILABLE`: the password hasher is saturated.
+pub fn hasher_busy() -> AppError {
+    AppError::new(503, codes::TEMPORARILY_UNAVAILABLE, "try again in a moment")
+}
+
+/// 400 `INVALID_CREDENTIALS`: the current password of a change is wrong (400, not 401, so a
+/// client does not read it as a lost session).
+pub fn wrong_current_password() -> AppError {
+    AppError::bad_request(codes::INVALID_CREDENTIALS, "wrong current password")
+}

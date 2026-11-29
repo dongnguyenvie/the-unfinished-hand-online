@@ -1,4 +1,4 @@
-// MMO title screens: Email OTP (request + verify), Realm select, Character select, and Character create.
+// MMO title screens: Sign in / Create account (mmo-sign-in.tsx), Realm select, Character select, and Character create.
 // Styled with the vendored pencil sheets (ui.css, game.css).
 import { useState } from 'preact/hooks';
 import { CLASS_LOOKS } from '@repo/renderer-three/pencil';
@@ -6,11 +6,12 @@ import { CLASS_LOOKS } from '@repo/renderer-three/pencil';
 import { lang, t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import type { CharacterLook, CharacterSeason, CharacterSummary, SeasonInfo } from './mmo-api';
-import { appleConfigured, googleConfigured } from './mmo-auth';
+import type { MeAccount, MmoAuth } from './mmo-auth';
 import { CLASS_CHOICES, LOOK_CHOICES, type LookChoice } from './mmo-creation';
+import { SignInFlow } from './mmo-sign-in';
 import { skillIcon } from './skill-icons';
 
-export type MmoTitleStep = 'signin' | 'otp' | 'realm' | 'heroes' | 'create' | 'journey';
+export type MmoTitleStep = 'signin' | 'realm' | 'heroes' | 'create' | 'journey';
 
 export interface MmoTitleProps {
   step: MmoTitleStep;
@@ -26,9 +27,9 @@ export interface MmoTitleProps {
   /** The journey of the hero opened on the `journey` step; null while it loads. */
   journey: CharacterSeason | null;
   journeyHero: CharacterSummary | null;
-  onRequestOtp(email: string): void;
-  onVerifyOtp(code: string): void;
-  onBackToSignIn(): void;
+  auth: MmoAuth;
+  /** A session is open: load the member's heroes. */
+  onSignedIn(me: MeAccount): Promise<void>;
   onSelectRealm(realm: number): void;
   onChangeRealm(): void;
   onSelectHero(c: CharacterSummary): void;
@@ -37,7 +38,6 @@ export interface MmoTitleProps {
   onBackToHeroes(): void;
   onSignOut(): void;
   onOpenSettings(): void;
-  onOAuthHint(): void;
   onCreateHero(name: string, cls: string, look: CharacterLook): void;
   onOpenJourney(c: CharacterSummary): void;
   onClaimGoal(goal: string): void;
@@ -45,127 +45,6 @@ export interface MmoTitleProps {
 
 /** A season date as the reader's day (no time). */
 const day = (iso: string): string => new Date(iso).toLocaleDateString(lang);
-
-function SignInCard(props: {
-  email: string;
-  busy: boolean;
-  error: string;
-  onRequestOtp(email: string): void;
-  onOpenSettings(): void;
-  onOAuthHint(): void;
-}) {
-  const [email, setEmail] = useState(props.email);
-  const showGoogle = googleConfigured();
-  const showApple = appleConfigured();
-  return (
-    <div class="title-card">
-      <h1>Brushwild</h1>
-      <p class="tag">{t('title.tagline')}</p>
-      <form
-        class="mmo-signin-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          props.onRequestOtp(email);
-        }}
-      >
-        <input
-          type="email"
-          name="email"
-          autocomplete="email"
-          placeholder={t('lobby.email.placeholder')}
-          aria-label={t('lobby.email.label')}
-          value={email}
-          onInput={(e) => setEmail(e.currentTarget.value)}
-          disabled={props.busy}
-        />
-        <div class="title-actions">
-          <button type="submit" class="primary" disabled={props.busy}>
-            {props.busy ? t('mmo.signIn.signingIn') : t('mmo.signIn.button')}
-          </button>
-        </div>
-      </form>
-      {(showGoogle || showApple) && (
-        <div class="mmo-oauth">
-          {showGoogle && (
-            <button type="button" class="btn" disabled={props.busy} onClick={props.onOAuthHint}>
-              {t('mmo.signIn.google')}
-            </button>
-          )}
-          {showApple && (
-            <button type="button" class="btn" disabled={props.busy} onClick={props.onOAuthHint}>
-              {t('mmo.signIn.apple')}
-            </button>
-          )}
-        </div>
-      )}
-      {props.error && (
-        <p class="mmo-error" role="alert">
-          {props.error}
-        </p>
-      )}
-      <div class="mmo-title-foot">
-        <button type="button" class="btn small" onClick={props.onOpenSettings}>
-          {t('mmo.settings.title')}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function OtpCard(props: {
-  email: string;
-  busy: boolean;
-  error: string;
-  onVerify(code: string): void;
-  onBack(): void;
-  onOpenSettings(): void;
-}) {
-  const [code, setCode] = useState('');
-  return (
-    <div class="title-card">
-      <h2>{t('mmo.otp.title')}</h2>
-      <p class="tag">{t('mmo.otp.sent', { email: props.email })}</p>
-      <form
-        class="mmo-signin-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          props.onVerify(code);
-        }}
-      >
-        <input
-          type="text"
-          name="otp"
-          inputMode="numeric"
-          autocomplete="one-time-code"
-          maxLength={16}
-          placeholder={t('mmo.otp.placeholder')}
-          aria-label={t('mmo.otp.codeLabel')}
-          value={code}
-          onInput={(e) => setCode(e.currentTarget.value)}
-          disabled={props.busy}
-        />
-        <div class="title-actions">
-          <button type="submit" class="primary" disabled={props.busy}>
-            {props.busy ? t('mmo.otp.verifying') : t('mmo.otp.verify')}
-          </button>
-        </div>
-      </form>
-      {props.error && (
-        <p class="mmo-error" role="alert">
-          {props.error}
-        </p>
-      )}
-      <div class="mmo-title-foot">
-        <button type="button" class="link" onClick={props.onBack} disabled={props.busy}>
-          {t('mmo.otp.back')}
-        </button>
-        <button type="button" class="btn small" onClick={props.onOpenSettings}>
-          {t('mmo.settings.title')}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 function RealmCard(props: {
   content: ContentText;
@@ -587,22 +466,11 @@ export function MmoTitle(props: MmoTitleProps) {
   return (
     <div id="title">
       {props.step === 'signin' && (
-        <SignInCard
+        <SignInFlow
+          auth={props.auth}
           email={props.email}
-          busy={props.busy}
           error={props.error}
-          onRequestOtp={props.onRequestOtp}
-          onOpenSettings={props.onOpenSettings}
-          onOAuthHint={props.onOAuthHint}
-        />
-      )}
-      {props.step === 'otp' && (
-        <OtpCard
-          email={props.email}
-          busy={props.busy}
-          error={props.error}
-          onVerify={props.onVerifyOtp}
-          onBack={props.onBackToSignIn}
+          onSignedIn={props.onSignedIn}
           onOpenSettings={props.onOpenSettings}
         />
       )}

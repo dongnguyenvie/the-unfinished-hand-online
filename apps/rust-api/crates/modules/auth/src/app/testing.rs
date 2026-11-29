@@ -24,7 +24,7 @@ use rb_mod_auth_port::VerifiedIdentity;
 use rb_mod_users_port::{AuthMember, CreateAuthMemberError};
 
 use super::*;
-use crate::domain::{Consent, Identity, Session};
+use crate::domain::{Consent, Credential, Identity, Session};
 use rb_mod_auth_port::{ClientMeta, DeviceInput};
 
 /// A clock that only moves when the test says so.
@@ -55,6 +55,7 @@ pub struct FakeRepo {
     pub consents: Mutex<Vec<Consent>>,
     pub consent_reads: Mutex<usize>,
     pub identities: Mutex<Vec<Identity>>,
+    pub credentials: Mutex<Vec<Credential>>,
 }
 
 #[async_trait]
@@ -253,8 +254,15 @@ impl Repository for FakeRepo {
         self.identities.lock().unwrap().push(row.clone());
         Ok(())
     }
-    async fn list_identities(&self, _: Conn<'_>, _: &str) -> Result<Vec<Identity>, DbError> {
-        unimplemented!()
+    async fn list_identities(&self, _: Conn<'_>, user_id: &str) -> Result<Vec<Identity>, DbError> {
+        Ok(self
+            .identities
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|i| i.user_id == user_id)
+            .cloned()
+            .collect())
     }
     async fn lock_identities(&self, _: Conn<'_>, _: &str) -> Result<(), DbError> {
         unimplemented!()
@@ -292,6 +300,60 @@ impl Repository for FakeRepo {
         _: &str,
     ) -> Result<Option<(String, String)>, DbError> {
         unimplemented!()
+    }
+    async fn credential_of(
+        &self,
+        _: Conn<'_>,
+        user_id: &str,
+    ) -> Result<Option<Credential>, DbError> {
+        Ok(self
+            .credentials
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|c| c.user_id == user_id)
+            .cloned())
+    }
+    async fn user_id_by_username(&self, _: Conn<'_>, key: &str) -> Result<Option<String>, DbError> {
+        Ok(self
+            .credentials
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|c| c.username.as_deref().map(str::to_lowercase).as_deref() == Some(key))
+            .map(|c| c.user_id.clone()))
+    }
+    async fn insert_credential(&self, _: Conn<'_>, row: &Credential) -> Result<(), DbError> {
+        // The unique index on the username is Postgres's (a `DbError` holds a driver error the
+        // app layer may not build): the use case's own check answers here.
+        let mut rows = self.credentials.lock().unwrap();
+        rows.push(row.clone());
+        Ok(())
+    }
+    async fn set_password_hash(
+        &self,
+        _: Conn<'_>,
+        user_id: &str,
+        hash: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), DbError> {
+        let mut rows = self.credentials.lock().unwrap();
+        match rows.iter_mut().find(|c| c.user_id == user_id) {
+            Some(c) => {
+                c.password_hash = Some(hash.to_owned());
+                c.password_changed_at = Some(now);
+                c.updated_at = now;
+            }
+            None => rows.push(Credential {
+                user_id: user_id.to_owned(),
+                username: None,
+                password_hash: Some(hash.to_owned()),
+                password_changed_at: Some(now),
+                created_at: now,
+                updated_at: now,
+            }),
+        }
+        Ok(())
     }
     async fn purge_member(&self, _: Conn<'_>, _: &str) -> Result<(), DbError> {
         unimplemented!()
@@ -642,6 +704,7 @@ pub struct Harness {
     pub events: Arc<FakeEvents>,
     pub tokens: Arc<JwtProvider>,
     pub jobs: Arc<OtpQueue>,
+    pub audit: Arc<rb_infra_audit::MemoryAuditWriter>,
 }
 
 /// The queue of the harness: records every job; with `inline` on (the default harness) it runs an
@@ -784,6 +847,7 @@ impl Harness {
             inline,
             ..OtpQueue::default()
         });
+        let audit = Arc::new(rb_infra_audit::MemoryAuditWriter::new());
         let cases = UseCases::new(Components {
             repo: repo.clone(),
             db: db.clone(),
@@ -828,11 +892,25 @@ impl Harness {
                 grants: grants.clone(),
             },
             grant_store: grant_store.clone(),
+            hasher: Arc::new(rb_infra_security::BoundedHasher::new(
+                Arc::new(rb_infra_security::Argon2idHasher::new(
+                    rb_infra_security::Params {
+                        memory: 1024,
+                        time: 1,
+                        threads: 1,
+                        salt_len: 16,
+                        key_len: 32,
+                    },
+                )),
+                rb_infra_security::Bounds::default(),
+            )),
+            audit: audit.clone(),
         });
         let cases = Arc::new(cases);
         let _ = jobs.cases.set(Arc::downgrade(&cases));
         Self {
             jobs,
+            audit,
             cases,
             grants,
             grant_store,

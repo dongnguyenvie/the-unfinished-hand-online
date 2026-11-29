@@ -148,13 +148,14 @@ A step is `ok`, `FAIL` (the flow stops; the report adds the API and game log tai
 failed. Console errors of the pages are listed in the report.
 
 Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, env?, run(ctx)}` with `ctx.newPlayer({name, preset, locale,
-cutscene})`, `ctx.debug.op(id, name, fields)`, `ctx.step(title, fn)`, `ctx.gap(...)`). `env` adds server variables to
+cutscene})`, `ctx.newVisitor({name, locale, screen})` (a page on the title screen, signed out), `ctx.debug.op(id, name, fields)`, `ctx.step(title, fn)`, `ctx.gap(...)`). `env` adds server variables to
 that flow's stack. A new hero opens on a cutscene that holds them still; `newPlayer` and `newHero` skip it unless
 `cutscene: 'keep'`.
 
 | Flow         | What it covers                                                                                             |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
 | `story-ch1`  | arrival, click-to-move, the first quest giver, a fight, then all 22 chapter 1 quests through the dialogue window (`lib/story.mjs`; the kit does travel, quest monsters, a level 20 hero in god mode and the night clock), journal, skill tree and character sheet, and the save in the database |
+| `auth`       | sign up and sign in both ways, on a phone and a desktop: a username account (bad and reserved names refused, the no-recovery warning, a case-insensitive sign-in, a wrong password), an e-mail account verified with a code, an e-mail added in Settings → Account, a password added to a code account, a forgotten password reset by code (the old one refused) |
 | `skill-trees` | one hero per class, all six (Cyborg refused, then unlocked by the kit): K, a point spent by clicks, the class’s mastery boards |
 | `bounty-board` | the offers at Bram, one taken, hunted and paid, the board posting again, and the board in Vietnamese |
 | `allies`     | Linnet and Dunstan in the cellar: they follow, kill blots while the hero casts nothing, fight the boss and leave |

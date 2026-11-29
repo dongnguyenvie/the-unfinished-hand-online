@@ -105,15 +105,27 @@ impl UseCases {
             },
         };
 
+        let method = v.provider.as_str().to_lowercase();
+        self.open_session(&member, is_new, &method, sc).await
+    }
+
+    /// The tail of every sign-in: a new session for the member, the `signed_up` analytics of a
+    /// new one and the consent standing.
+    pub(crate) async fn open_session(
+        &self,
+        member: &AuthMember,
+        is_new: bool,
+        method: &str,
+        sc: &SignInContext,
+    ) -> Result<AuthPayload, AppError> {
         let mut tx = self.db.begin().await?;
         let issued = self
             .create_session(&mut tx, &member.id, &sc.device, &sc.meta)
             .await?;
         tx.commit().await?;
-        let method = v.provider.as_str().to_lowercase();
         if is_new {
             let mut props = Props::new();
-            props.insert("method".into(), method.clone().into());
+            props.insert("method".into(), method.into());
             self.analytics.capture(&member.id, "signed_up", props);
         }
         let needs_consent = if is_new {
@@ -121,12 +133,12 @@ impl UseCases {
         } else {
             !self.consents.has(&member.id).await?
         };
-        tracing::info!(user_id = %member.id, provider = %v.provider.as_str(), new = is_new, "member_sign_in");
+        tracing::info!(user_id = %member.id, method, new = is_new, "member_sign_in");
         Ok(AuthPayload {
             access_token: issued.access.value,
             refresh_token: issued.refresh_token,
             access_token_expires_at: issued.access.expires_at,
-            user: to_auth_user(&member),
+            user: to_auth_user(member),
             is_new_user: is_new,
             needs_consent,
         })
@@ -188,7 +200,10 @@ impl UseCases {
         Ok((member, false))
     }
 
-    async fn member_by_verified_email(&self, email: &str) -> Result<Option<AuthMember>, AppError> {
+    pub(crate) async fn member_by_verified_email(
+        &self,
+        email: &str,
+    ) -> Result<Option<AuthMember>, AppError> {
         let Some(identity) = self
             .repo
             .find_identity_by_verified_email(self.db.conn(), email)
@@ -233,22 +248,7 @@ impl UseCases {
             created_at: now,
             updated_at: now,
         };
-        let consent = |document: ConsentDocument, version: &str| Consent {
-            id: ids::new_string(),
-            user_id: id.clone(),
-            document: document.as_str().to_owned(),
-            version: version.to_owned(),
-            accepted_at: now,
-            ip: non_empty(&sc.meta.ip),
-            user_agent: non_empty(&sc.meta.user_agent),
-            platform: non_empty(&sc.device.platform),
-            app_version: sc.device.app_version.as_deref().and_then(non_empty),
-            created_at: now,
-        };
-        let rows = [
-            consent(ConsentDocument::Terms, &versions.terms),
-            consent(ConsentDocument::Privacy, &versions.privacy),
-        ];
+        let rows = consent_rows(&id, versions, sc, now);
 
         let mut tx = self.db.begin().await?;
         self.members.create(tx.conn(), &m).await?;
@@ -267,7 +267,7 @@ impl UseCases {
         Ok((m, true))
     }
 
-    async fn publish_in_savepoint(
+    pub(crate) async fn publish_in_savepoint(
         &self,
         tx: &mut rb_kernel_db::Tx<'_>,
         event: &SignedUp,
@@ -279,7 +279,7 @@ impl UseCases {
     }
 
     /// `ACCOUNT_PENDING_DELETION` with a restore token for `restoreAccount`.
-    async fn refuse_deleted(&self, m: &AuthMember, now: DateTime<Utc>) -> AppError {
+    pub(crate) async fn refuse_deleted(&self, m: &AuthMember, now: DateTime<Utc>) -> AppError {
         let grace = TimeDelta::days(DELETION_GRACE_DAYS);
         let purge_at = m
             .purge_after
@@ -302,6 +302,31 @@ impl UseCases {
             .with_extra("purgeAt", wire_time(purge_at))
             .with_extra("restoreToken", token)
     }
+}
+
+/// The terms and privacy rows a new member accepts at sign-up.
+pub(crate) fn consent_rows(
+    user_id: &str,
+    versions: &LegalVersions,
+    sc: &SignInContext,
+    now: DateTime<Utc>,
+) -> [Consent; 2] {
+    let consent = |document: ConsentDocument, version: &str| Consent {
+        id: ids::new_string(),
+        user_id: user_id.to_owned(),
+        document: document.as_str().to_owned(),
+        version: version.to_owned(),
+        accepted_at: now,
+        ip: non_empty(&sc.meta.ip),
+        user_agent: non_empty(&sc.meta.user_agent),
+        platform: non_empty(&sc.device.platform),
+        app_version: sc.device.app_version.as_deref().and_then(non_empty),
+        created_at: now,
+    };
+    [
+        consent(ConsentDocument::Terms, &versions.terms),
+        consent(ConsentDocument::Privacy, &versions.privacy),
+    ]
 }
 
 fn new_identity(user_id: &str, v: &VerifiedSignIn, now: DateTime<Utc>) -> Identity {

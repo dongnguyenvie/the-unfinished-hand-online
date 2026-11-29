@@ -147,6 +147,9 @@ a **Dev duel** button (two players, no bots). `bash scripts/test-stack.sh down` 
 - `AUTH_OTP_SECRET` (any long string) and a catch-all inbox such as Mailpit on SMTP 1025. Sign in with the real
   e-mail code, not `AUTH_EMAIL_BYPASS`; read it from the inbox at <http://localhost:8025>.
 - **The worker**, `cargo run -p rb_bin_worker`: it sends the mail. Without it no code arrives.
+- The title screen signs in with a username or e-mail and a password, or with an e-mail code; **Create account** takes
+  a username (no e-mail, no recovery) or an e-mail verified with one code. Settings → Account adds an e-mail or a
+  password later ([mmo.md §3.1](docs/specs/mmo.md#31-passwords-and-usernames)). `pnpm e2e auth` runs it end to end.
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `APP_ENCRYPTION_KEY` (base64 of 32 bytes) for the admin API and its TOTP
   (`/v1/admin/...`, GM commands).
 - If port 7001 is taken, run the API on another `PORT` and `PUBLIC_API_URL`, and open

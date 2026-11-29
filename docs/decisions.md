@@ -1,5 +1,27 @@
 # Decisions
 
+## Passwords and usernames: a credentials table beside the code sign-in
+
+[mmo.md §3.1](specs/mmo.md#31-passwords-and-usernames) is the reference. User management follows
+rust-ts-boilerplate (the hasher pool, the session issuer, the Redis limiter and the audit writer are reused as they
+are); member password sign-in is new code.
+
+- **One `credentials` row per member with a username or a password**, not columns on `users`: accounts that only
+  use a code or a provider have no row, so the migration changes nothing for them. A username account gets a
+  synthetic `users.email` (`user-<id>@username.invalid`, like the phone accounts' `@phone.invalid`) because
+  `users.email` is `NOT NULL`; it is never mailed or shown.
+- **Email sign-up is the email code plus a waiting hash.** The hash is kept in Redis under the challenge for the
+  code's 10 minutes; verifying the code stores it. A known address gets the same answer and the code is proof of
+  ownership, so it may replace that account's password. This keeps one verification path and names no account.
+- **Forgot password is a code to the recovery address**, never a link: the same mail, limits and `/debug/otp`.
+- **Accepted leaks and costs.** The 60 s code cooldown is per address across kinds (sign-in, sign-up, reset), so a
+  reset right after a sign-up code waits. A lockout of a real account writes an audit row (one database write an
+  unknown name does not cost; the answer is the same). Password sign-in has its own limit (20 per address per
+  10 min) instead of the shared public limit of 10, because one typo-prone player should not lock out a household.
+- **`AUTH_EMAIL_BYPASS` is untouched**: nothing here uses or extends it.
+- **Not in scope** (follow-ups): an admin users page, bans and moderation from it, Google and Apple sign-in in the
+  MMO client, a device sessions page.
+
 ## Sound: the reference's synth, vendored into the web app
 
 [audio.md](audio.md) is the reference.

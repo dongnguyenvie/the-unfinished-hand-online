@@ -1,4 +1,4 @@
-// Pencil-styled Settings panel (language, sound, graphics quality) used from the title and Esc menu.
+// Pencil-styled Settings panel (account, language, sound, graphics quality) used from the title and Esc menu.
 import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { LANG_NAMES, LANGS, lang, t, type Lang } from '../../shared/i18n';
 import { GRAPHICS_QUALITIES, type GraphicsQuality, type MmoSettings } from './mmo-settings';
@@ -22,10 +22,12 @@ export interface SettingsPanelProps {
   settings: MmoSettings;
   onChange(next: MmoSettings): void;
   onChangeLang(next: Lang): void;
+  /** Opens the Account panel; absent while signed out. */
+  onOpenAccount?: () => void;
   onClose(): void;
 }
 
-export function SettingsPanel({ settings, onChange, onChangeLang, onClose }: SettingsPanelProps) {
+export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount, onClose }: SettingsPanelProps) {
   return (
     <div class="scrim" role="dialog" aria-modal="true" aria-label={t('mmo.settings.title')}>
       <div class="plate panel">
@@ -36,6 +38,17 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onClose }: Set
           </button>
         </header>
         <div class="body">
+          {onOpenAccount && (
+            <div class="setting">
+              <div>
+                <strong>{t('auth.account.title')}</strong>
+                <small>{t('auth.account.hint')}</small>
+              </div>
+              <button type="button" class="btn small" data-testid="open-account" onClick={onOpenAccount}>
+                {t('auth.account.open')}
+              </button>
+            </div>
+          )}
           <div class="setting choice">
             <div>
               <strong>{t('lang.label')}</strong>

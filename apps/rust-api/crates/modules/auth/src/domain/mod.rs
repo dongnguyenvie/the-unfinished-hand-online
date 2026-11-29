@@ -10,9 +10,11 @@ use rb_kernel_core::{AppError, codes};
 use rb_mod_auth_port::AuthUser;
 use rb_mod_users_port::AuthMember;
 
+mod credentials;
 mod errors;
 pub mod jobs;
 
+pub use credentials::*;
 pub use errors::*;
 
 /// How long a validated session stays cached.
@@ -165,11 +167,16 @@ pub fn member_refused(status: &str) -> bool {
         || status == MemberStatus::Banned.as_str()
 }
 
-/// The member of a session payload: a phone account's synthetic email is hidden.
+/// Whether `users.email` is a synthetic one (a phone or a username account): never shown or mailed.
+pub fn is_synthetic_email(email: &str) -> bool {
+    email.ends_with(".invalid")
+}
+
+/// The member of a session payload: a phone or username account's synthetic email is hidden.
 pub fn to_auth_user(m: &AuthMember) -> AuthUser {
     AuthUser {
         id: m.id.clone(),
-        email: (!m.email.ends_with(PHONE_EMAIL_SUFFIX)).then(|| m.email.clone()),
+        email: (!is_synthetic_email(&m.email)).then(|| m.email.clone()),
         name: m.name.clone(),
         status: m.status.clone(),
     }
@@ -286,6 +293,8 @@ mod tests {
         assert_eq!(m.email, "phone-u1@phone.invalid");
         let u = to_auth_user(&m);
         assert_eq!(u.email, None);
+        m.email = username_user_email("u1");
+        assert_eq!(to_auth_user(&m).email, None);
         assert_eq!((u.id.as_str(), u.name.as_deref()), ("u1", Some("Ann")));
     }
 

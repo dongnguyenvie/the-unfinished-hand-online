@@ -106,6 +106,8 @@ impl OtpLimit {
 pub(crate) enum OtpKind {
     Email,
     Phone,
+    /// A password reset mailed to the member's verified email: only `resetPassword` takes it.
+    Reset,
 }
 
 impl OtpKind {
@@ -113,6 +115,7 @@ impl OtpKind {
         match self {
             Self::Email => "EMAIL",
             Self::Phone => "PHONE",
+            Self::Reset => "RESET",
         }
     }
 
@@ -150,6 +153,22 @@ impl UseCases {
     /// challenge per subject, then `send` with the challenge id and the code.
     pub(crate) async fn issue_otp<F, Fut>(
         &self,
+        subject: &str,
+        limits: &[OtpLimit],
+        send: F,
+    ) -> Result<OtpChallenge, AppError>
+    where
+        F: FnOnce(String, String) -> Fut,
+        Fut: Future<Output = Result<(), AppError>>,
+    {
+        self.issue_otp_of(OtpKind::of(subject), subject, limits, send)
+            .await
+    }
+
+    /// [`Self::issue_otp`] with an explicit kind (a password reset is an email of kind `RESET`).
+    pub(crate) async fn issue_otp_of<F, Fut>(
+        &self,
+        kind: OtpKind,
         subject: &str,
         limits: &[OtpLimit],
         send: F,
@@ -207,7 +226,7 @@ impl UseCases {
         let hash = self.otp_hash(&id, &code)?;
         let raw = serde_json::to_vec(&StoredChallenge {
             subject: subject.to_owned(),
-            kind: OtpKind::of(subject).as_str().to_owned(),
+            kind: kind.as_str().to_owned(),
             hash,
         })
         .map_err(AppError::internal)?;

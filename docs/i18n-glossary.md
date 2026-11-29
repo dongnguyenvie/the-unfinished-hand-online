@@ -155,3 +155,16 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Quest: main / side           | nhiệm vụ: Cốt truyện chính / Nhiệm vụ phụ        |
 | Delete / Cancel              | Xóa / Hủy                                        |
 | Chat                         | chat                                             |
+
+## Account
+
+| English                          | Vietnamese                         |
+| -------------------------------- | ---------------------------------- |
+| Account                          | tài khoản                          |
+| Sign in / Sign out               | Đăng nhập / Đăng xuất              |
+| Create account (sign up)         | Tạo tài khoản (đăng ký)            |
+| Username                         | tên đăng nhập                      |
+| Password / Forgot password       | mật khẩu / Quên mật khẩu           |
+| Code (one-time, mailed)          | mã xác thực (short: mã)            |
+| Recover the account              | khôi phục tài khoản                |
+| Email                            | email (not "thư điện tử")          |

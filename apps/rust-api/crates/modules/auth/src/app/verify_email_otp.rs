@@ -1,10 +1,12 @@
 use rb_kernel_core::AppError;
-use rb_kernel_core::enums::AuthProvider;
+use rb_kernel_core::enums::{AuthProvider, MemberStatus};
 use rb_mod_auth_port::AuthPayload;
 
 use super::UseCases;
 use super::otp::OtpKind;
+use super::passwords::Revoke;
 use super::sign_in::{SignInContext, VerifiedSignIn};
+use crate::domain::{assert_sign_in_allowed, pending_password_key};
 
 impl UseCases {
     /// The verified email of an email challenge, burning it; the users module's contact
@@ -25,6 +27,25 @@ impl UseCases {
         sc: &SignInContext,
     ) -> Result<AuthPayload, AppError> {
         let email = self.verify_email_code(challenge_id, code).await?;
+        // The password of an email sign-up (`signUpWithEmail`) waits for this challenge.
+        let pending = self
+            .cache
+            .take(&pending_password_key(challenge_id))
+            .await
+            .map_err(AppError::internal)?
+            .map(|raw| String::from_utf8_lossy(&raw).into_owned());
+        // A known member gets it before the session opens, so the sessions a replaced password
+        // ends never include the new one.
+        let mut stored_for = None;
+        if let Some(hash) = &pending
+            && let Some(m) = self.member_by_verified_email(&email).await?
+            && m.status != MemberStatus::Deleted.as_str()
+            && assert_sign_in_allowed(&m, self.clock.now()).is_ok()
+        {
+            self.store_password(&m.id, hash, Revoke::IfReplacing, &sc.meta)
+                .await?;
+            stored_for = Some(m.id);
+        }
         let v = VerifiedSignIn {
             provider: AuthProvider::Email,
             subject: email.clone(),
@@ -32,7 +53,14 @@ impl UseCases {
             email_verified: true,
             name: None,
         };
-        self.sign_in(&v, sc).await
+        let payload = self.sign_in(&v, sc).await?;
+        if let Some(hash) = &pending
+            && stored_for.as_deref() != Some(payload.user.id.as_str())
+        {
+            self.store_password(&payload.user.id, hash, Revoke::Never, &sc.meta)
+                .await?;
+        }
+        Ok(payload)
     }
 }
 
