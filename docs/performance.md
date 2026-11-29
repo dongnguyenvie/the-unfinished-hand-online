@@ -1264,8 +1264,46 @@ form, as on the Mac) before and after are **identical** at noon and at night; on
 old one pass by at most 1 of 255 (0 pixels off by more than 2). GL and D3D11 differ from each other by the same 1.8 %
 before and after.
 
-**Not measured:** a Mac (the one-pass form is the reference's code; the coordinator runs the macOS tier shots), other
-Windows GPUs, Firefox, a production build on the live site.
+**Not measured:** other Windows GPUs, Firefox, a production build on the live site; the Windows numbers above were
+taken before `ENT_ONE_LOOP` (below), whose D3D11 form is the same shader code.
+
+### macOS: the merged loops
+
+Mac mini (Apple M4), macOS 15.5, headless Chrome 157 on ANGLE Metal, 2026-11-30. The `--use-angle=gl` shots above did
+not show what Metal does: with the figures' march and normal taps in one loop **on every platform** (this change before
+`ENT_ONE_LOOP`, against `main` at `666d163`), 140 of 304 still shots differed by more than 1/255 (up to 172/255, at
+most 0.009 % of a shot's pixels: nicks and gaps in ink lines), and 33 of 43 figure shaders were over 2 % dearer in the
+entity pass in all 3 paired runs (median of those 5.8 %; `lantern_mother` +11.3 %, `colossus` +7.8 %). With `main`'s
+shader text put back, High matched again (74 of 76 identical, 2 at 1/255). So the one loop is now D3D11 only. Below:
+that fix (`9bcfd8c`'s code) against `main` at `1de515d`.
+
+**Method** (temporary local harnesses, not in the repository). Still shots: one fresh page per scene and tier, 1440 × 900
+at pixel ratio 2, a fixed time and hour, seeded `Math.random`, every program linked first, shots at about frames 4 and
+64: the plaza at three hours, twelve geared heroes, skill effects, every figure shader, 13 biome spots at noon and
+night. GPU: `main`'s pencil renderer and the branch's in one browser run, in alternating order, every figure marched
+live and every frame whole (sprite cache and held frames off), scale 1.0, the renderer's fence timer over 240 frames.
+
+| Still shots against `main` | Shots | Identical | Differ by 1/255 | Over 1/255 |
+| --- | --- | --- | --- | --- |
+| High | 76 | 74 | 2 (one pixel each) | 0 |
+| Low | 76 | 76 | 0 | 0 |
+
+`main` against itself and the branch against itself: 152 of 152 identical. A second pair of runs gave the same table.
+
+| Entity pass, GPU ms, 5 paired runs (High; Medium and Low within 0.1 %) | `main` | Branch | Paired ratio (min to max) |
+| --- | --- | --- | --- |
+| every figure shader twice (76 figures) | 19.77 | 19.78 | 1.000 to 1.001 |
+| 40 humanoids | 32.13 | 32.13 | 1.000 to 1.000 |
+
+Each figure shader alone (12 on screen, 3 paired runs): **none of 43 was more than 1 % dearer in all 3 runs**; the
+median change is 0.02 %. Single runs swing about ±25 % either way when the GPU changes clock (the unchanged `final` pass
+moves with them), which put `arrow` and `blot_grandmother` 24 to 27 % up at the median and `drop` 23 % down; at the same
+clock they match (`arrow` 1.24 and 1.24 ms, `blot_grandmother` 5.67 to 5.70 and 5.67 ms). In the two steady mixed
+scenes the world pass was about 1 % (0.05 ms) dearer in every run (ratios 1.003 to 1.014) and the whole frame 0.1 to
+0.3 %. The town and wild scenes, one figure each, swung too much to read (ratios 0.65 to 1.58).
+
+Chrome (headed, a new profile; measured before `ENT_ONE_LOOP`): the loading screen was up for 29 ms (the system shader cache was not cleared), the world drew,
+and the console held what `main`'s does.
 
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
