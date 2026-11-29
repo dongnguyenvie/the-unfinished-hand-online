@@ -9,12 +9,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "preview:noisolation": "vite preview --mode noisolation",
-    "check-types": "tsc --noEmit && tsc -p e2e",
+    "check-types": "tsc --noEmit",
     "test:i18n": "node --test test/i18n.test.ts",
-    "test:gear": "node --test test/gear-art.test.ts",
-    "test:e2e": "playwright test --project=smoke",
-    "test:perf": "playwright test --project=perf",
-    "test:online": "playwright test --project=online"
+    "test:gear": "node --test test/gear-art.test.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

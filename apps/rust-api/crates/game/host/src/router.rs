@@ -1,4 +1,4 @@
-//! match → shard. One room creation per match: a `OnceCell` per match id, the map lock is held
+//! instance → shard. One room creation per instance: a `OnceCell` per instance id, the map lock is held
 //! only to clone the `Arc` (never across `.await`, never touched by a shard).
 
 use std::collections::HashMap;
@@ -8,15 +8,13 @@ use std::time::{Duration, Instant};
 use rb_sim_netcode::{MatchId, TickTimeline};
 use tokio::sync::OnceCell;
 
-/// How long an ended match answers `MatchEnded` to late joins.
+/// How long a closed instance answers `MatchEnded` to late joins.
 const TOMBSTONE: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 pub struct Route {
     pub shard: u16,
     pub timeline: Arc<TickTimeline>,
-    /// A zone room (`ShardCtl::JoinZone`), not a match.
-    pub zone: bool,
 }
 
 #[derive(Default)]
@@ -45,7 +43,7 @@ impl RoomRouter {
         Lookup::Cell(live.entry(id).or_default().clone())
     }
 
-    /// The match runs here now (initialized cell).
+    /// The instance runs here now (initialized cell).
     pub fn is_live(&self, id: MatchId) -> bool {
         let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         live.get(&id).is_some_and(|c| c.initialized())
@@ -59,7 +57,7 @@ impl RoomRouter {
         }
     }
 
-    /// `RoomClosed`/`RoomFailed`: the match leaves the map and becomes a tombstone.
+    /// `ZoneClosed`/`ZoneFailed`: the instance leaves the map and becomes a tombstone.
     pub fn closed(&self, id: MatchId) {
         self.live
             .lock()

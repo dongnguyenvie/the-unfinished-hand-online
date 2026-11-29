@@ -10,9 +10,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::Utc;
 use rb_game_ticket::TicketVerifier;
-use rb_game_ticket::directory::{
-    MatchSpecDto, OpenRoomDto, ServerStatusDto, match_key, open_room_key, server_key,
-};
+use rb_game_ticket::directory::{MatchSpecDto, ServerStatusDto, match_key, server_key};
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
 use rb_kernel_core::FixedClock;
@@ -21,12 +19,11 @@ use rb_kernel_http::Guards;
 use rb_mod_matchmaking::app::{MatchTicket, UseCases};
 use rb_mod_matchmaking::domain::{QUEUE_EXPIRY_S, RequestStatus};
 use rb_mod_matchmaking::infra::{
-    CacheMatchSpecWriter, CacheOpenSeats, CacheServerPicker, Ed25519TicketMinter, PgStore,
+    CacheMatchSpecWriter, CacheServerPicker, Ed25519TicketMinter, PgStore,
 };
 use uuid::Uuid;
 
 const PROTO: u16 = 1;
-const FILL_WAIT: Duration = Duration::from_secs(1);
 const SEED: [u8; 32] = [42u8; 32];
 
 struct Rig {
@@ -51,12 +48,9 @@ impl Rig {
             )),
             Arc::new(CacheMatchSpecWriter(cache.clone())),
             Arc::new(Ed25519TicketMinter::from_seed(3, &SEED)),
-            Arc::new(CacheOpenSeats(cache.clone())),
             db,
             clock.clone(),
             Arc::new(Guards::new()),
-            false,
-            FILL_WAIT,
         );
         let region = format!("t-{}", &Uuid::now_v7().simple().to_string()[20..]);
         Self {
@@ -134,17 +128,17 @@ fn verify(t: &MatchTicket, server_id: &str) -> rb_game_ticket::JoinClaims {
 }
 
 #[tokio::test]
-async fn a_full_duel_forms_and_both_tickets_verify_on_the_game_node() {
+async fn a_full_arena1_forms_and_both_tickets_verify_on_the_game_node() {
     let Some((db, _serial)) = db().await else {
         return;
     };
     let r = Rig::new(db, &["g1"]).await;
     r.server(0, 0, 40, false).await;
     let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
-    let ra = r.enqueue(a, "duel-dev").await;
+    let ra = r.enqueue(a, "arena1").await;
     assert_eq!(r.poll(a, &ra).await.0, RequestStatus::Queued);
-    // The second request fills the duel and forms it inline.
-    let rb = r.enqueue(b, "duel-dev").await;
+    // The second request fills the arena and forms it inline.
+    let rb = r.enqueue(b, "arena1").await;
     let (sa, ta) = r.poll(a, &ra).await;
     let (sb, tb) = r.poll(b, &rb).await;
     assert_eq!((sa, sb), (RequestStatus::Matched, RequestStatus::Matched));
@@ -169,9 +163,10 @@ async fn a_full_duel_forms_and_both_tickets_verify_on_the_game_node() {
         .expect("match spec in the directory");
     let spec: MatchSpecDto = serde_json::from_slice(&raw).unwrap();
     assert_eq!(spec.server_id, "g1");
-    assert_eq!(spec.mode, 2);
+    assert_eq!(spec.mode, 8);
     assert_eq!(spec.roster.len(), 2);
-    assert_eq!(spec.bots, 0, "duel is human-only");
+    assert_eq!(spec.bots, 0, "an arena is human-only");
+    assert!(spec.zone.is_some(), "an arena match is a zone room");
     for s in &spec.roster {
         let user = if s.slot == ta.slot { a } else { b };
         assert_eq!(s.user_id, user.hyphenated().to_string());
@@ -200,10 +195,10 @@ async fn one_queued_request_per_user_and_cancel_rules() {
     };
     let r = Rig::new(db, &["g1"]).await;
     let a = Uuid::now_v7();
-    let id = r.enqueue(a, "arena8").await;
+    let id = r.enqueue(a, "arena2").await;
     let e = r
         .cases
-        .enqueue(&a.to_string(), "arena8", Some(&r.region))
+        .enqueue(&a.to_string(), "arena2", Some(&r.region))
         .await
         .unwrap_err();
     assert_eq!(e.status(), 409, "{e:?}");
@@ -225,7 +220,7 @@ async fn one_queued_request_per_user_and_cancel_rules() {
         409
     );
     // Cancelled frees the user to queue again.
-    r.enqueue(a, "arena8").await;
+    r.enqueue(a, "arena2").await;
     // Unknown mode, bad region.
     assert_eq!(
         r.cases
@@ -237,7 +232,7 @@ async fn one_queued_request_per_user_and_cancel_rules() {
     );
     assert_eq!(
         r.cases
-            .enqueue(&Uuid::now_v7().to_string(), "arena8", Some("Bad Region"))
+            .enqueue(&Uuid::now_v7().to_string(), "arena2", Some("Bad Region"))
             .await
             .unwrap_err()
             .status(),
@@ -246,45 +241,42 @@ async fn one_queued_request_per_user_and_cancel_rules() {
 }
 
 #[tokio::test]
-async fn arena8_forms_after_the_wait_with_bots_and_old_requests_expire() {
+async fn an_arena_forms_only_full_and_old_requests_expire() {
     let Some((db, _serial)) = db().await else {
         return;
     };
     let r = Rig::new(db, &["g1"]).await;
     r.server(0, 0, 40, false).await;
-    let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
-    let ra = r.enqueue(a, "arena8").await;
-    let rb = r.enqueue(b, "arena8").await;
+    let users: Vec<Uuid> = (0..4).map(|_| Uuid::now_v7()).collect();
+    let mut ids = Vec::new();
+    for u in &users[..3] {
+        ids.push(r.enqueue(*u, "arena2").await);
+    }
+    // Three of four, however long they wait: still queued.
+    r.clock.advance(Duration::from_secs(30));
     r.cases.run_form_matches().await.unwrap();
-    assert_eq!(r.poll(a, &ra).await.0, RequestStatus::Queued);
-    // After the wait the two queued players share one match; bots take the six other slots.
-    r.clock.advance(Duration::from_secs(4));
-    r.cases.run_form_matches().await.unwrap();
-    let (sa, ta) = r.poll(a, &ra).await;
-    let (sb, tb) = r.poll(b, &rb).await;
-    assert_eq!((sa, sb), (RequestStatus::Matched, RequestStatus::Matched));
-    let ta = ta.unwrap();
-    assert_eq!(ta.match_id, tb.unwrap().match_id);
+    assert_eq!(r.poll(users[0], &ids[0]).await.0, RequestStatus::Queued);
+    // The fourth fills it.
+    ids.push(r.enqueue(users[3], "arena2").await);
+    let mut matched = Vec::new();
+    for (u, id) in users.iter().zip(&ids) {
+        let (s, t) = r.poll(*u, id).await;
+        assert_eq!(s, RequestStatus::Matched);
+        matched.push(t.unwrap());
+    }
+    assert!(matched.iter().all(|t| t.match_id == matched[0].match_id));
     let raw = r
         .cache
-        .get(&match_key(&ta.match_id.hyphenated().to_string()))
+        .get(&match_key(&matched[0].match_id.hyphenated().to_string()))
         .await
         .unwrap()
         .expect("match spec in the directory");
     let spec: MatchSpecDto = serde_json::from_slice(&raw).unwrap();
-    assert_eq!(spec.bots, 0b1111_1100);
+    assert_eq!((spec.mode, spec.bots, spec.roster.len()), (9, 0, 4));
 
-    // A lone request plays with seven bots after the wait.
-    let c = Uuid::now_v7();
-    let rc = r.enqueue(c, "arena8").await;
-    assert_eq!(r.poll(c, &rc).await.0, RequestStatus::Queued);
-    r.clock.advance(Duration::from_secs(4));
-    r.cases.run_form_matches().await.unwrap();
-    assert_eq!(r.poll(c, &rc).await.0, RequestStatus::Matched);
-
-    // A lone duel request never forms and expires after QUEUE_EXPIRY_S.
+    // A lone request never forms and expires after QUEUE_EXPIRY_S.
     let d = Uuid::now_v7();
-    let rd = r.enqueue(d, "duel-dev").await;
+    let rd = r.enqueue(d, "arena1").await;
     r.clock
         .advance(Duration::from_secs(QUEUE_EXPIRY_S as u64 + 1));
     r.cases.run_form_matches().await.unwrap();
@@ -298,8 +290,8 @@ async fn no_usable_server_keeps_the_queue_and_draining_or_full_servers_are_skipp
     };
     let r = Rig::new(db, &["g1", "g2", "g3"]).await;
     let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
-    let ra = r.enqueue(a, "duel-dev").await;
-    let rb = r.enqueue(b, "duel-dev").await;
+    let ra = r.enqueue(a, "arena1").await;
+    let rb = r.enqueue(b, "arena1").await;
     // No status at all.
     assert_eq!(r.poll(a, &ra).await.0, RequestStatus::Queued);
     // Draining and full ones only.
@@ -321,121 +313,45 @@ async fn no_usable_server_keeps_the_queue_and_draining_or_full_servers_are_skipp
     assert_eq!(r.poll(b, &rb).await.0, RequestStatus::Matched);
 }
 
-/// docs/specs/open-room.md: `open` answers with a ticket at once. Eight concurrent requests share
-/// one room on eight different slots (every slot a bot in the spec), the ninth makes a second
-/// room, a room the node reports ended is skipped and ended, and rejoin keeps the member's slot.
+/// A held status request answers as soon as its request leaves the queue in this process.
 #[tokio::test]
-async fn open_requests_fill_one_room_on_distinct_slots_then_make_another() {
-    let Some((db, _serial)) = db().await else {
-        return;
-    };
-    let r = Rig::new(db, &["g1"]).await;
-    r.server(0, 0, 40, false).await;
-    let users: Vec<Uuid> = (0..9).map(|_| Uuid::now_v7()).collect();
-    let open = |u: Uuid| {
-        let cases = &r.cases;
-        let region = r.region.clone();
-        async move {
-            cases
-                .enqueue(&u.to_string(), "open", Some(&region))
-                .await
-                .unwrap()
-        }
-    };
-    let first = futures_util::future::join_all(users[..8].iter().map(|u| open(*u))).await;
-    let tickets: Vec<MatchTicket> = first.iter().map(|e| e.ticket.clone().unwrap()).collect();
-    let room = tickets[0].match_id;
-    assert!(tickets.iter().all(|t| t.match_id == room));
-    let mut slots: Vec<u8> = tickets.iter().map(|t| t.slot).collect();
-    slots.sort_unstable();
-    assert_eq!(slots, (0..8).collect::<Vec<u8>>());
-    for (e, (t, u)) in first.iter().zip(tickets.iter().zip(&users)) {
-        let c = verify(t, "g1");
-        assert_eq!((c.slot, c.user_id), (t.slot, *u.as_bytes()));
-        let (status, polled) = r.poll(*u, &e.id.to_string()).await;
-        assert_eq!(status, RequestStatus::Matched);
-        assert_eq!(polled.unwrap().slot, t.slot);
-    }
-    let raw = r
-        .cache
-        .get(&match_key(&room.to_string()))
-        .await
-        .unwrap()
-        .unwrap();
-    let spec: MatchSpecDto = serde_json::from_slice(&raw).unwrap();
-    assert_eq!((spec.mode, spec.bots, spec.roster.len()), (4, 0xFF, 0));
-
-    // Full: the ninth makes a new room.
-    let ninth = open(users[8]).await.ticket.unwrap();
-    assert_ne!(ninth.match_id, room);
-    assert_eq!(ninth.slot, 0);
-
-    // Rejoin keeps the slot.
-    let again = r
-        .cases
-        .rejoin(&users[3].to_string(), &room.to_string())
-        .await
-        .unwrap();
-    assert_eq!(again.slot, tickets[3].slot);
-
-    // The node reports the first room ended: skipped and ended, rejoin refused.
-    let ended = serde_json::to_vec(&OpenRoomDto {
-        seats: 0xFF,
-        ended: true,
-        updated_unix_ms: 0,
-    })
-    .unwrap();
-    r.cache
-        .set(
-            &open_room_key(&room.to_string()),
-            &ended,
-            Duration::from_secs(6),
-        )
-        .await
-        .unwrap();
-    let tenth = open(Uuid::now_v7()).await.ticket.unwrap();
-    assert_eq!(tenth.match_id, ninth.match_id);
-    assert_eq!(tenth.slot, 1);
-    let e = r
-        .cases
-        .rejoin(&users[3].to_string(), &room.to_string())
-        .await
-        .unwrap_err();
-    assert_eq!(e.status(), 409, "{e:?}");
-}
-
-/// The use cases run on a fixed clock, so the waiter sees the fill wait pass only when the test
-/// advances it.
-#[tokio::test]
-async fn a_held_status_request_forms_its_queue_when_the_fill_wait_ends_and_wakes_on_cancel() {
+async fn a_held_status_request_wakes_when_its_match_forms_or_on_cancel() {
     let Some((db, _serial)) = db().await else {
         return;
     };
     let r = Rig::new(db, &["g1"]).await;
     r.server(0, 0, 40, false).await;
 
-    // Held until the wait is over: still queued.
+    // Alone: held for the whole wait, still queued.
     let a = Uuid::now_v7();
-    let ra = r.enqueue(a, "arena8").await;
+    let ra = r.enqueue(a, "arena1").await;
     let started = std::time::Instant::now();
     let (s, _) = r.hold(a, &ra, Duration::from_millis(600)).await;
     assert_eq!(s, RequestStatus::Queued);
     assert!(started.elapsed() >= Duration::from_millis(600));
 
-    // The fill wait passes: the held request forms the match itself, with no cron run.
-    r.clock.advance(FILL_WAIT);
-    let (s, t) = r.hold(a, &ra, Duration::from_secs(5)).await;
+    // A second player fills the arena: the held request answers at once.
+    let b = Uuid::now_v7();
+    let started = std::time::Instant::now();
+    let ((s, t), _) = tokio::join!(r.hold(a, &ra, Duration::from_secs(5)), async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        r.enqueue(b, "arena1").await
+    });
     assert_eq!(s, RequestStatus::Matched);
     verify(&t.unwrap(), "g1");
+    assert!(
+        started.elapsed() < Duration::from_millis(450),
+        "woken by the match"
+    );
 
     // A cancel answers the held request at once.
-    let b = Uuid::now_v7();
-    let rb = r.enqueue(b, "arena8").await;
+    let c = Uuid::now_v7();
+    let rc = r.enqueue(c, "arena1").await;
     let started = std::time::Instant::now();
-    let user = b.to_string();
-    let (held, cancelled) = tokio::join!(r.hold(b, &rb, Duration::from_secs(5)), async {
+    let user = c.to_string();
+    let (held, cancelled) = tokio::join!(r.hold(c, &rc, Duration::from_secs(5)), async {
         tokio::time::sleep(Duration::from_millis(100)).await;
-        r.cases.cancel(&user, &rb).await
+        r.cases.cancel(&user, &rc).await
     });
     cancelled.unwrap();
     assert_eq!(held.0, RequestStatus::Cancelled);

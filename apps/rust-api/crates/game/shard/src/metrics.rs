@@ -34,15 +34,13 @@ pub struct Counters {
     /// Gauges, set at the swap.
     pub rooms: u32,
     pub players: u32,
-    /// Of `rooms`, the zone rooms.
+    /// The same as `rooms` (every room is a zone room; the gauge `zone_rooms` stays).
     pub zone_rooms: u32,
 }
 
 pub struct ShardMetrics {
     pub shard: u16,
-    /// Match rooms (`game_room_step_us{kind="match"}`).
-    pub step_us: Histogram<u32>,
-    /// Zone rooms (`game_room_step_us{kind="zone"}`, mmo.md M1).
+    /// Zone room steps (`game_tick_step_us`, `game_room_step_us{kind="zone"}`, mmo.md M1).
     pub zone_step_us: Histogram<u32>,
     pub publish_us: Histogram<u32>,
     pub lateness_us: Histogram<u32>,
@@ -65,7 +63,6 @@ impl ShardMetrics {
     pub fn new(shard: u16) -> Self {
         Self {
             shard,
-            step_us: hist(1_000_000),
             zone_step_us: hist(1_000_000),
             publish_us: hist(1_000_000),
             lateness_us: hist(1_000_000),
@@ -76,7 +73,6 @@ impl ShardMetrics {
 
     /// Clears values (the consumer does this before sending the set back).
     pub fn reset(&mut self) {
-        self.step_us.reset();
         self.zone_step_us.reset();
         self.publish_us.reset();
         self.lateness_us.reset();

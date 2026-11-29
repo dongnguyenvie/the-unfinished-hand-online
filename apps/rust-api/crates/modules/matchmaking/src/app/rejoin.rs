@@ -1,5 +1,4 @@
-//! `POST /v1/matchmaking/matches/{match_id}/ticket`: a new ticket for a roster member. In an open
-//! match the slot may have gone to someone else since (`join_open::rejoin_open`).
+//! `POST /v1/matchmaking/matches/{match_id}/ticket`: a new ticket for a roster member.
 
 use rb_kernel_core::AppError;
 
@@ -11,9 +10,6 @@ impl UseCases {
         let user = uuid_of(user_id)?;
         let match_id =
             uuid_of(match_id).map_err(|_| AppError::from(MatchmakingError::MatchNotLive))?;
-        if let Some(t) = self.rejoin_open(user, match_id).await? {
-            return Ok(t);
-        }
         let m = self
             .store
             .slot_in(self.db.conn(), match_id, user)

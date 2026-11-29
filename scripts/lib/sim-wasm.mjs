@@ -1,4 +1,4 @@
-// The built sim (packages/sim-wasm/pkg) under Node, for the hash check and the wasm timings.
+// The built sim (packages/sim-wasm/pkg) under Node, for the parity checks and the size gate.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

@@ -4,6 +4,6 @@ mod directory;
 mod store;
 mod ticket;
 
-pub use directory::{CacheMatchSpecWriter, CacheOpenSeats, CacheServerPicker};
+pub use directory::{CacheMatchSpecWriter, CacheServerPicker};
 pub use store::PgStore;
 pub use ticket::Ed25519TicketMinter;

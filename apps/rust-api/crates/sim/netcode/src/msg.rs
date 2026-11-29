@@ -87,12 +87,14 @@ impl MsgTag {
             Self::Leave => 8,
             Self::Kick => 16,
             Self::ResyncRequest => 32,
-            Self::StateChunk => crate::state::STATE_CHUNK_MAX + 32,
+            // The arena's full-state chunk (8 KiB); the tag stays on the wire.
+            Self::StateChunk => 8 * 1024 + 32,
             Self::MatchEvent => 128,
             Self::Chat => crate::chat::CHAT_MAX,
             Self::ChatSend => crate::chat::CHAT_SEND_MAX,
             Self::Input => crate::input::INPUT_HEADER + 8 * crate::input::MAX_REDUNDANCY,
-            Self::Relay => crate::relay::RELAY_MAX,
+            // The arena's relay frame (16 ticks of 72 bytes); the tag stays on the wire.
+            Self::Relay => 25 + 16 * 72,
             Self::StateDelta => 4096,
             Self::ZoneWelcome => 256,
             Self::Dialogue => 64,

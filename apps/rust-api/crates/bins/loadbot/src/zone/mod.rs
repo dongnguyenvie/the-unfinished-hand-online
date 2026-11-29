@@ -10,6 +10,7 @@
 mod api;
 mod bot;
 mod stats;
+mod ws;
 
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};

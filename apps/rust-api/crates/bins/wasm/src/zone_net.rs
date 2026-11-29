@@ -186,14 +186,14 @@ pub struct ZoneSim {
     inbox: Vec<u8>,
     input_words: Vec<u32>,
     /// Input for the next `zone_advance`: the last `Input` command, plus the buttons pressed
-    /// since a tick last carried them (as `NetSim`).
+    /// since a tick last carried them.
     latched: InputFrame,
     held_buttons: u16,
     pressed: u16,
     layout: SlotLayout,
     snap: Vec<u32>,
     statics: Vec<u32>,
-    /// The arena `Event` block of the `Sim` surface: always empty in a zone.
+    /// The `Event` block of the `Sim` surface: always empty in a zone (zone events have their own).
     events: Vec<u32>,
     zone_events: Vec<u32>,
     zone_event_count: u32,

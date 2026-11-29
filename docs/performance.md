@@ -4,6 +4,25 @@ Budgets: `docs/specs/client.md` §0.2, §3.2, §6.6, §6.7, §7.4 and `docs/spec
 This file records the sim (`rb_sim_*`, `rb_bin_wasm`) numbers, then the browser numbers of the client (engine and
 renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the last section.
 
+> **The arena shooter is gone** (`docs/decisions.md`, "Arena shooter removed", 2026-11-29). The sections measured on
+> it (the 50k world, `arena8` and `arena8-sync`, L1 to L3, B2, T9, T10, the Playwright suites, solo start latency)
+> are kept as records of that code; their commands (`scripts/bench-wasm.mjs`, `scripts/check-wasm-hash.mjs`,
+> `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
+> `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
+
+## Wasm size after the arena removal (2026-11-29)
+
+Apple M4 (10 cores, 16 GB), `pnpm --filter rust-api build:wasm` (`wasm-release` + `wasm-opt -O3`), the size step of
+`scripts/bench-gate.mjs` (brotli quality 11). The wasm now holds only the zone client (`ZoneSim`, `ZoneChunks`), the
+contract exports and the rules parity exports.
+
+| | Raw | Brotli | Budget |
+|---|---|---|---|
+| `rb_bin_wasm` | 242 156 B (236.5 KB) | 74 050 B (72.3 KB) | 300 KB brotli: **met** |
+
+`bench-gate.json` had a stale size baseline of 36 727 B from before the zone sim (it was 93.2 KB brotli with the arena
+and zone sims together, "Zone client" below). The baseline is now 74 050 B, `max` 150 000 B (about 2×).
+
 ## Reference run (2026-11-27)
 
 Apple M4 (10 cores, 16 GB), macOS 15.5, rustc 1.99.1, Node 24, criterion 0.8.2. The machine was a shared
@@ -56,9 +75,9 @@ In both builds the culled snapshot is slower than the all-visible one, although 
 
 ## Bench gate
 
-`scripts/bench-gate.mjs`, the last step of `pnpm gates:game`, runs the benches above and fails when a median (or the
-brotli size) is over its `max` in `apps/rust-api/bench-gate.json`, when a bench has no limit, or when a limit has no
-bench. `max` is about 2× the recorded baseline and never above the budget: most budgets are more than 10× above today's
+`scripts/bench-gate.mjs`, the last step of `pnpm gates:game`, runs the native benches left (`rng_next_u32_x1000`; the
+sim and snapshot benches above went with the arena world) and the wasm brotli size, and fails when one is over its
+`max` in `apps/rust-api/bench-gate.json`, when a bench has no limit, or when a limit has no bench. `max` is about 2× the recorded baseline and never above the budget: most budgets are more than 10× above today's
 numbers, so a gate at the budget would miss a large regression. `state_hash_50k` is the exception: its `max` is the
 1 ms budget, a little under 2× its baseline.
 
@@ -68,11 +87,10 @@ without a code change.
 ## Rerun
 
 ```sh
-pnpm gates:game                       # checks, tests, wasm build, hash check, bench gate
+pnpm gates:game                       # tests, quest fuzz, wasm build, rules parity, bench gate
 pnpm --filter rust-api build:wasm
-node scripts/check-wasm-hash.mjs      # native ↔ wasm state hash
+node scripts/check-rules-parity.mjs   # native ↔ wasm zone rules
 node scripts/bench-gate.mjs           # benches + limits
-node scripts/bench-wasm.mjs           # wasm timings with p99
 ```
 
 `pnpm gates:game` needs `pnpm install`, the `wasm32-unknown-unknown` target and the pinned `wasm-bindgen-cli`

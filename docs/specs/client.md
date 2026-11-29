@@ -4,6 +4,12 @@ Implementation-ready design for the client side of `docs/web-game-boilerplate.md
 crates, `bins/wasm`, `@repo/contract`, `@repo/engine`, both renderers, the HUD and `pnpm gen renderer`.
 Read `docs/worker-rules.md` first. Deviations from v4 are listed in §0.3 and logged in `docs/decisions.md`.
 
+> **The arena shooter is gone** (`docs/decisions.md`, "Arena shooter removed"). The arena world (`ArenaMap`, pillars,
+> projectiles, bots, decorations), `Sim`/`NetSim`, the arena HUD and camera, `apps/web/e2e` and the single-player
+> boot described below no longer exist; the game is the MMO at `/play` (`docs/specs/mmo.md`). What still holds: the
+> sim rules and lints (§0.2, allocation), the render contract and its codegen, the engine's tiers A, B and D, the
+> frame transport, the clock and `RendererAdapter`. Read the rest as the history of those pieces.
+
 - **Scope rows.** M1 = sim contract, codegen, world (arena + 50k decorations), lints. M2 = `bins/wasm`,
   engine tier A + 4-slot ring, renderer-three, web wiring. **M2b** = renderer-pixi and
   `pnpm gen renderer --keep` (worker rules: both renderers ship; v4 puts pixi in M9, this run pulls it

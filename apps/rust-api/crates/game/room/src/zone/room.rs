@@ -28,7 +28,7 @@ use rb_sim_world::zone::{
 use crate::arena::FrameArena;
 use crate::config::ModeSpec;
 use crate::player::{Link, SessionParts};
-use crate::relay_mode::Sent;
+use crate::room::Sent;
 use crate::room::{Fifo, PublishReport, StepReport};
 use crate::zone::config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
 use crate::zone::guard::{Guard, REJECT_REASONS, Reject, RejectCounts};
@@ -38,7 +38,7 @@ use crate::zone::net::{
 use crate::zone::record::{
     ArenaOutcome, AvatarRecord, EntryPoint, LocalChat, PK_KILLS_KEPT, PkKillRow, Retired,
     SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl, TransferTicket,
-    TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError, is_zone,
+    TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
 use crate::zone::rift_roll::RiftRoll;
 
@@ -231,9 +231,6 @@ impl ZoneRoom {
         content: &'static ContentDb,
         timeline: Arc<TickTimeline>,
     ) -> Result<ZoneRoom, ZoneError> {
-        if !is_zone(cfg.mode) {
-            return Err(ZoneError::Config("not a zone mode"));
-        }
         let slots = usize::from(cfg.mode.slots);
         if slots == 0 {
             return Err(ZoneError::Config("a zone mode needs slots"));

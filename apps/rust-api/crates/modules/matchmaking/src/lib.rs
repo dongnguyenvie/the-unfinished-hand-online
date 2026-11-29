@@ -13,26 +13,12 @@ use std::sync::Arc;
 
 use rb_infra_queue::HandlerOptions;
 use rb_kernel_platform::{Deps, EventRouter, JobRegistry, Module, ModuleRouter, QueueError};
-use serde::{Deserialize, Serialize};
 
 use crate::app::UseCases;
-use crate::domain::{FORM_MATCHES_JOB, RECORD_RESULT_JOB};
+use crate::domain::FORM_MATCHES_JOB;
 
 /// The module name: the tag of its operations.
 pub const NAME: &str = "matchmaking";
-
-/// The payload of `matchmaking.record-result`, fixed here; M7 adds its handler in bins/worker.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RecordResultPayload {
-    pub match_id: String,
-    pub end_tick: u32,
-    pub aborted: bool,
-    pub winner_slot: Option<u8>,
-    pub scores: Vec<i32>,
-}
-
-/// The job name of [`RecordResultPayload`].
-pub const RECORD_RESULT: &str = RECORD_RESULT_JOB;
 
 /// The seed of the dev pair in `.env.example` (DEV ONLY, public): used when no key is set, which
 /// production refuses at boot.
@@ -71,12 +57,9 @@ impl MatchmakingModule {
             )),
             Arc::new(infra::CacheMatchSpecWriter(deps.cache.clone())),
             minter,
-            Arc::new(infra::CacheOpenSeats(deps.cache.clone())),
             deps.db.clone(),
             deps.clock.clone(),
             deps.guards.clone(),
-            deps.config.is_production(),
-            mm.fill_wait,
         );
         Self {
             cases: Arc::new(cases),

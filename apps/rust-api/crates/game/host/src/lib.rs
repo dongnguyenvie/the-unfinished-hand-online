@@ -4,14 +4,12 @@
 
 mod admin;
 mod admission;
-mod builder;
 #[cfg(feature = "debug-tools")]
 mod debug;
 mod drain;
 mod effects;
 mod heartbeat;
 mod metrics;
-mod open_rooms;
 mod outbox;
 mod ports;
 mod router;
@@ -26,8 +24,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::time::{Duration, Instant};
 
 use rb_game_net::{NetError, SessionConfig, WsConfig, WsListener};
+use rb_game_room::ModeSpec;
 use rb_game_room::zone::AvatarRecord;
-use rb_game_room::{ModeSpec, RoomDefaults};
 use rb_game_shard::{
     MetricsPipe, SAVE_POOL, SavePipe, ShardConfig, ShardCtl, ShardMetrics, TickClock, spawn_shard,
 };
@@ -39,10 +37,9 @@ pub use drain::Draining;
 pub use metrics::HostMetrics;
 pub use outbox::TokioOutbox;
 pub use ports::{
-    BusChat, CharacterSource, ChatLog, ChatLogLine, HandoffStore, JoinVerifier, MatchResultSink,
-    MatchSpec, Mutes, OpenRoom, PortError, Presence, Providers, ReplayStore, RoomDirectory,
-    SaveSink, ServerStatus, SocialBus, SocialEvent, SocialProviders, SocialSubscription,
-    SocialTopic, UidBlocks, ZoneProviders,
+    BusChat, CharacterSource, ChatLog, ChatLogLine, HandoffStore, JoinVerifier, MatchSpec, Mutes,
+    PortError, Presence, Providers, RoomDirectory, SaveSink, ServerStatus, SocialBus, SocialEvent,
+    SocialProviders, SocialSubscription, SocialTopic, UidBlocks, ZoneProviders,
 };
 pub use social::{CHAT_LOG_EVERY, clean_text};
 
@@ -63,7 +60,6 @@ pub struct HostConfig {
     pub admin_bind: SocketAddr,
     pub shards: Vec<ShardConfig>,
     pub modes: &'static [ModeSpec],
-    pub room_defaults: RoomDefaults,
     pub drain_grace: Duration,
 }
 
@@ -153,13 +149,11 @@ pub async fn run(
     drop(effects_tx);
     drop(full_tx);
 
-    let (open_rooms, open_rx) = open_rooms::OpenRooms::new();
     let host = Arc::new(HostState {
         server_id: cfg.server_id,
         region: cfg.region,
         public_url: cfg.public_url,
         modes: cfg.modes,
-        room_defaults: cfg.room_defaults,
         providers: p,
         router: router::RoomRouter::default(),
         shards,
@@ -169,7 +163,6 @@ pub async fn run(
         clock,
         side: rt.side.clone(),
         directory_ok: AtomicBool::new(false),
-        open_rooms,
         zones: zone::ZoneBook::default(),
         social: social::SocialHub::default(),
         save_pool: save_pool.map(|(tx, _)| tx),
@@ -191,8 +184,6 @@ pub async fn run(
     // Heartbeat and admin (side).
     heartbeat::beat_once(&host).await;
     rt.side.spawn(heartbeat::run(host.clone(), stop_rx.clone()));
-    rt.side
-        .spawn(open_rooms::run(host.clone(), open_rx, stop_rx.clone()));
     let admin = rt
         .side
         .spawn(admin::bind(cfg.admin_bind))

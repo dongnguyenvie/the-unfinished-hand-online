@@ -11,7 +11,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rb_game_host::{HostConfig, Providers, RoomDirectory, SocialProviders, ZoneProviders};
 use rb_game_net::{SessionConfig, WsConfig};
-use rb_game_room::RoomDefaults;
 use rb_game_shard::ShardConfig;
 use rb_game_ticket::TicketVerifier;
 
@@ -19,8 +18,7 @@ pub use config::{DirectoryKind, GameConfig, LOADBOT_KIDS, parse_ticket_keys};
 
 use crate::adapters::{
     CacheCharacters, CacheDirectory, CacheHandoff, CacheMutes, CachePresence, CacheUidBlocks,
-    DevDirectory, LogResultSink, NoopReplayStore, PubSubSocial, QueueChatLog, QueueSaves,
-    TicketJoinVerifier,
+    DevDirectory, PubSubSocial, QueueChatLog, QueueSaves, TicketJoinVerifier,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -141,8 +139,6 @@ pub async fn build(cfg: &GameConfig) -> Result<(HostConfig, Providers), AppError
     let providers = Providers {
         verifier: Arc::new(TicketJoinVerifier(verifier)),
         directory,
-        results: Arc::new(LogResultSink),
-        replays: Arc::new(NoopReplayStore),
         unix_ms: Arc::new(unix_ms),
         zones,
     };
@@ -166,7 +162,6 @@ pub async fn build(cfg: &GameConfig) -> Result<(HostConfig, Providers), AppError
         admin_bind: cfg.admin_bind,
         shards,
         modes: modes::MODES,
-        room_defaults: RoomDefaults::default(),
         drain_grace: cfg.drain_grace,
     };
     Ok((host, providers))

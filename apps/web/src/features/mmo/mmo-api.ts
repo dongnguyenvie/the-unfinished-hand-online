@@ -1,5 +1,5 @@
 // Hand-written REST client for the MMO character and zone entry endpoints (`/v1/mmo/*`).
-import { apiError } from '../match/email-sign-in';
+import { apiError } from './api-error';
 
 /** `content/looks.json` keys. */
 export interface CharacterLook {

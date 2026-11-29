@@ -9,8 +9,7 @@ const require = createRequire(join(ROOT, 'apps/web/package.json'));
 
 export async function launchBrowser({ headed = false } = {}) {
   const { chromium } = require('@playwright/test');
-  // The same flags as apps/web/playwright.config.ts: the installed Chrome on the real GPU; E2E_SOFTWARE_GL=1 for a
-  // machine without one.
+  // The installed Chrome on the real GPU; E2E_SOFTWARE_GL=1 for a machine without one.
   const args =
     process.env.E2E_SOFTWARE_GL === '1'
       ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']

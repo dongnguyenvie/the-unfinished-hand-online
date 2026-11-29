@@ -1,6 +1,6 @@
 // MMO authentication and session management via rb_mod_auth & rb_mod_users.
 // Uses Email OTP (request + verify), refresh token persistence, and optional Google/Apple when configured.
-import { apiError } from '../match/email-sign-in';
+import { apiError } from './api-error';
 import type { Lang } from '../../shared/i18n';
 
 const ACCESS_KEY = 'mmo.accessToken';

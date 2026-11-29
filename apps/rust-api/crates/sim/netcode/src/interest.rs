@@ -1,24 +1,10 @@
 //! Interest math: a uniform grid over quantized positions (counting sort) and the priority
 //! selection of §5.3.5. No allocation after `Grid::new`.
 
-use crate::quant::QEntity;
-
 /// Something the grid can sort: a quantized position and an id.
 pub trait GridItem {
     fn grid_pos(&self) -> [u32; 2];
     fn grid_id(&self) -> u16;
-}
-
-impl GridItem for QEntity {
-    #[inline]
-    fn grid_pos(&self) -> [u32; 2] {
-        [self.x, self.y]
-    }
-
-    #[inline]
-    fn grid_id(&self) -> u16 {
-        self.id
-    }
 }
 
 /// All lengths are in quantized position units (`QEntity::x`/`y`). Items outside the covered

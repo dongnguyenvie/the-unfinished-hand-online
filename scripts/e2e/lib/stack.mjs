@@ -272,7 +272,7 @@ export class Stack {
 
   /** The URL a page opens: the MMO shell, this run's API, English. */
   pageUrl(extra = '') {
-    return `${this.webUrl}/?mmo&api=${encodeURIComponent(this.apiBase)}${extra}`;
+    return `${this.webUrl}/play?api=${encodeURIComponent(this.apiBase)}${extra}`;
   }
 
   runLogged(cmd, args, opts, name) {

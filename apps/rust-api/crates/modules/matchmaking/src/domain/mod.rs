@@ -22,5 +22,3 @@ pub const QUEUE_EXPIRY_S: i64 = 120;
 pub const DEFAULT_REGION: &str = "local";
 /// The job that forms matches and expires old requests, every second.
 pub const FORM_MATCHES_JOB: &str = "matchmaking.form-matches";
-/// The job a game node's result sink enqueues (wired in M7).
-pub const RECORD_RESULT_JOB: &str = "matchmaking.record-result";

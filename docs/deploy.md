@@ -123,11 +123,10 @@ API setting means. Compose refuses to start without the first group.
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | RS256 pair, base64 PEM |
 | `AUTH_OTP_SECRET`, `APP_ENCRYPTION_KEY`, `MARKETING_UNSUBSCRIBE_SECRET` | three different random values |
 | `MATCHMAKING_TICKET_KEY`, `GAME_TICKET_KEYS` | Ed25519 seed and `1:<public key>` |
-| `MATCHMAKING_FILL_WAIT_MS` | optional, default `1000`: how long `arena8` waits for more players before bots fill the room; `0` starts a solo player at once |
 | `GAME_ZONES` | optional, default `0`: `1` runs MMO zone rooms (`POST /v1/mmo/enter`, mmo.md P9). The image ships `content.bin` and sets `GAME_CONTENT_PATH`; the API reuses the `MATCHMAKING_*` ticket key and game servers for zones. A zone node also joins the social bus (Redis pubsub on `GAME_REDIS_URL` or `REDIS_URL`, with `REDIS_KEY_PREFIX` matching the API's). The arena queues (`arena1`..`arena3`, mmo.md §15.8) make zone rooms too, so every game server that matchmaking may pick needs it for them to work |
 | `GAME_ZONES_PER_SHARD` | optional, default `4`: zone rooms (channels of up to 120 players) a shard thread takes; a node with every shard at it refuses new channels (`busy`). A node holds about shards × this × 80–120 players; raise it and `GAME_MEM_LIMIT` (about 0.5 GB at 1000 players) together ([performance.md](performance.md#capacity-measured-2026-11-29)) |
 | `MMO_AFK_XP` | optional, default `false`: `true` lets zone rooms grant AFK meditation xp (mmo.md §13.2, off by the owner's choice) |
-| `AUTH_EMAIL_BYPASS` | **temporary**, default `false`: `true` lets anyone sign in as any email with no code (`POST /v1/auth/email-bypass`, the web lobby's email field). Turn it off and remove it before real users |
+| `AUTH_EMAIL_BYPASS` | **temporary**, default `false`: `true` lets anyone sign in as any email with no code (`POST /v1/auth/email-bypass`; the web client no longer calls it). Turn it off and remove it before real users |
 | `SMTP_HOST`, `MAIL_FROM` | the mail server and sender; set `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` to match |
 
 Fixed in the compose file, so not variables: `APP_ENV=production`, `GAME_ENV=production`, the database and Redis
@@ -216,9 +215,9 @@ curl -s -o /dev/null -w '%{http_code}\n' --http1.1 --max-time 5 -H 'Origin: http
   -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' https://play.example.com/play
 ```
 
-The online lobby is `https://game.example.com/?online=1`. Its only sign-in is the email field, which works with
-`AUTH_EMAIL_BYPASS=true` (temporary, see the table above). Without it, pass an access token as `?token=`, which you
-get from the API's sign-in endpoints (for example `POST /v1/auth/email-otp`, then `/v1/auth/email-otp/verify`).
+The game is `https://game.example.com/play`. It signs in with the e-mail code (`POST /v1/auth/email-otp`, then
+`/v1/auth/email-otp/verify`), so the worker must be able to send mail. Pages serves `/play` with `public/_redirects`
+(a 200 rewrite to `index.html`); old `?mmo` links land on `/` and move to `/play`.
 
 ## Run the stack locally
 

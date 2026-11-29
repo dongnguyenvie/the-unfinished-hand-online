@@ -5,9 +5,7 @@ use chrono::{DateTime, Utc};
 use rb_kernel_db::{Conn, DbError, Tx, first};
 use uuid::Uuid;
 
-use crate::app::{
-    MatchedSlot, NewMatch, NewRequest, OpenMatch, OwnedSlot, Queued, RequestStore, RequestView,
-};
+use crate::app::{MatchedSlot, NewMatch, NewRequest, Queued, RequestStore, RequestView};
 use crate::domain::RequestStatus;
 
 /// Stateless: the connection comes in as a [`Conn`] or a [`Tx`].
@@ -240,108 +238,5 @@ impl RequestStore for PgStore {
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(done.rows_affected())
-    }
-
-    async fn open_matches(
-        &self,
-        conn: Conn<'_>,
-        mode: &str,
-        region: &str,
-    ) -> Result<Vec<OpenMatch>, DbError> {
-        let mut g = conn.acquire().await?;
-        let rows: Vec<(Uuid, String, String, DateTime<Utc>)> = sqlx::query_as(
-            "SELECT id, server_id, server_url, created_at FROM matchmaking_matches \
-             WHERE status = 'live' AND mode = $1 AND region = $2 ORDER BY created_at LIMIT 64",
-        )
-        .bind(mode)
-        .bind(region)
-        .fetch_all(&mut *g)
-        .await
-        .map_err(DbError::from_sqlx)?;
-        Ok(rows
-            .into_iter()
-            .map(|(id, server_id, server_url, created_at)| OpenMatch {
-                id,
-                server_id,
-                server_url,
-                created_at,
-            })
-            .collect())
-    }
-
-    async fn end_match(&self, conn: Conn<'_>, id: Uuid) -> Result<(), DbError> {
-        let mut g = conn.acquire().await?;
-        sqlx::query(
-            "UPDATE matchmaking_matches SET status = 'ended', ended_at = now() \
-             WHERE id = $1 AND status = 'live'",
-        )
-        .bind(id)
-        .execute(&mut *g)
-        .await
-        .map_err(DbError::from_sqlx)?;
-        Ok(())
-    }
-
-    async fn insert_matched(
-        &self,
-        tx: &mut Tx<'_>,
-        id: Uuid,
-        user: Uuid,
-        mode: &str,
-        region: &str,
-        match_id: Uuid,
-        slot: u8,
-    ) -> Result<(), DbError> {
-        sqlx::query(
-            "INSERT INTO matchmaking_requests (id, user_id, mode, region, status, match_id, slot) \
-             VALUES ($1, $2, $3, $4, 'matched', $5, $6)",
-        )
-        .bind(id)
-        .bind(user)
-        .bind(mode)
-        .bind(region)
-        .bind(match_id)
-        .bind(i16::from(slot))
-        .execute(tx.executor())
-        .await
-        .map_err(DbError::from_sqlx)?;
-        Ok(())
-    }
-
-    async fn slots_in(
-        &self,
-        conn: Conn<'_>,
-        match_id: Uuid,
-        user: Uuid,
-    ) -> Result<Vec<OwnedSlot>, DbError> {
-        #[derive(sqlx::FromRow)]
-        struct Row {
-            #[sqlx(flatten)]
-            slot: SlotRow,
-            mode: String,
-            newest: bool,
-        }
-        let mut g = conn.acquire().await?;
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT m.id AS match_id, r.slot, m.server_id, m.server_url, m.status AS match_status, m.mode, \
-             NOT EXISTS (SELECT 1 FROM matchmaking_requests o WHERE o.match_id = r.match_id \
-               AND o.slot = r.slot AND o.status = 'matched' AND o.created_at > r.created_at) AS newest \
-             FROM matchmaking_requests r JOIN matchmaking_matches m ON m.id = r.match_id \
-             WHERE r.match_id = $1 AND r.user_id = $2 AND r.status = 'matched' AND r.slot IS NOT NULL \
-             ORDER BY r.created_at DESC",
-        )
-        .bind(match_id)
-        .bind(user)
-        .fetch_all(&mut *g)
-        .await
-        .map_err(DbError::from_sqlx)?;
-        Ok(rows
-            .into_iter()
-            .map(|r| OwnedSlot {
-                slot: r.slot.into(),
-                mode: r.mode,
-                newest: r.newest,
-            })
-            .collect())
     }
 }
