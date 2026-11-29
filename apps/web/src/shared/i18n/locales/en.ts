@@ -135,7 +135,6 @@ export const en = {
   'place.caves': 'Caves of {name}',
   'place.hollow': '{name} Hollow',
   // MMO client shell
-  'mmo.signIn.title': 'Sign in',
   'mmo.signIn.button': 'Send code',
   'mmo.signIn.signingIn': 'Sending code…',
   'mmo.signIn.changeAccount': 'Sign out',
@@ -144,12 +143,10 @@ export const en = {
   'mmo.signIn.oauthUnavailable': 'OAuth sign-in requires the native app or configured web SDK.',
   'mmo.otp.title': 'Enter code',
   'mmo.otp.sent': 'We emailed a 6-digit code to {email}.',
-  'mmo.otp.placeholder': '6-digit code',
   'mmo.otp.codeLabel': 'Verification code',
   'mmo.otp.verify': 'Verify & sign in',
   'mmo.otp.verifying': 'Verifying…',
   'mmo.otp.invalid': 'Enter the 6-digit code from your email.',
-  'mmo.otp.back': 'Use another email',
   // Sign-in, sign-up and account (docs/specs/mmo.md §3.1)
   'auth.tab.signIn': 'Sign in',
   'auth.tab.create': 'Create account',

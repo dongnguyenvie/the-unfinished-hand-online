@@ -135,7 +135,6 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'place.caves': 'Hang động {name}',
   'place.hollow': 'Hang {name}',
   // MMO client shell
-  'mmo.signIn.title': 'Đăng nhập',
   'mmo.signIn.button': 'Gửi mã',
   'mmo.signIn.signingIn': 'Đang gửi mã…',
   'mmo.signIn.changeAccount': 'Đăng xuất',
@@ -144,12 +143,10 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.signIn.oauthUnavailable': 'Đăng nhập OAuth cần ứng dụng hoặc cấu hình web SDK.',
   'mmo.otp.title': 'Nhập mã xác thực',
   'mmo.otp.sent': 'Chúng tôi đã gửi mã 6 chữ số tới {email}.',
-  'mmo.otp.placeholder': 'Mã 6 chữ số',
   'mmo.otp.codeLabel': 'Mã xác thực',
   'mmo.otp.verify': 'Xác nhận & đăng nhập',
   'mmo.otp.verifying': 'Đang xác nhận…',
   'mmo.otp.invalid': 'Hãy nhập mã 6 chữ số trong email.',
-  'mmo.otp.back': 'Dùng email khác',
   // Đăng nhập, tạo tài khoản và tài khoản (docs/specs/mmo.md §3.1)
   'auth.tab.signIn': 'Đăng nhập',
   'auth.tab.create': 'Tạo tài khoản',
