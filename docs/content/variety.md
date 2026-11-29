@@ -118,7 +118,7 @@ Gear replaces the class kit's weapon, shield and hood; a hero with nothing worn 
 - The client sets one outfit row per avatar (seven mesh ids), only when it changes. A frame allocates nothing: the
   figure carries the row number and the pass copies its instance floats into arrays that only grow.
 - The humanoid shader only puts away the class kit (and the hood under a helm); it draws no gear itself.
-- The first version raymarched gear inside the humanoid: 40 geared players cost 4.7 times the frame. The numbers are
+- The first version raymarched gear inside the humanoid: 40 geared players cost 4.5 to 5 times the frame. The numbers are
   in [performance.md](../performance.md#worn-gear-gpu).
 - A dropped item is drawn as itself (a unique names its row in its `EntityInfo`).
 

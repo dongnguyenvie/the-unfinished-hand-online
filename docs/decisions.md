@@ -3,7 +3,8 @@
 ## Worn gear is rasterized, not raymarched
 
 - **Measured first** ([performance.md](performance.md#worn-gear-gpu)): the raymarched gear of the first version cost
-  4.7 times the frame with 40 geared players, and 29 % more with nobody geared. The limit set for it was 10 %.
+  4.5 to 5 times the frame with 40 geared players, and about a quarter to a third more with nobody geared. The limit
+  set for it was 10 %.
 - **Tuning could not close that,** so the same part lists are now tessellated and drawn as instanced meshes
   (`pencil/gear/mesh.ts`, `pass.ts`), with a depth pre-pass so that the pencil shading runs once a pixel.
 - **The outline is an inked hull,** not the raymarcher's near-miss line. It reads close to it, with a little aliasing.

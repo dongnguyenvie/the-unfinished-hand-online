@@ -426,13 +426,12 @@ key is a fixed test key (`e2e/net-stack.ts`); never list it on a deployed node.
 The pencil renderer (`?mmo`) with many players in view, before item variety and after it
 (`node apps/web/tools/gear-bench.mjs`, 2026-11-29).
 
-**Result.** The first version of worn gear (merged in #47) cost **4.5 times the frame** with 40 geared players and
-was replaced. Now a fully geared crowd costs **3–8 % more** than before item variety, inside the 10 % limit set for
-it, and a crowd without gear costs the same.
+**Result.** The first version of worn gear (merged in #47) cost **4.5 to 5.4 times the frame** with a geared crowd and
+was replaced. Now a fully geared crowd costs **3–4 % more** than before item variety, and a crowd without gear
+**4–9 % more** (that includes what main added since, such as the Glossator), both inside the 10 % limit set for it.
 
 **Machine.** Apple M4 (10-core GPU), 16 GB, macOS 15.5, Google Chrome 157.0.8103.81 headless, ANGLE Metal, Node
-24.22.1. A shared machine: load average 3–6 during the runs, and another process used headless Chrome for part of the
-time.
+24.22.1. A shared machine: load average 1.8–2.8 during the runs below.
 
 **Method.** One page draws a fixed scene with the pencil renderer: Hearthmere's plaza at noon, N players in a grid,
 half of them walking, a still camera, 1600 × 900, the renderer's resolution adaptation held off. With N = 40 the camera
@@ -444,44 +443,44 @@ shows 39 of them, with N = 80 it shows 65. Geared means seven pieces each. Varia
   as a faster one.
 - **GPU timer** is `EXT_disjoint_timer_query_webgl2` over the same batches. Its absolute value is about 2.6 times the
   wall time (passes overlap), so only its change is quoted.
-- **Trace** is a Chrome performance trace of one more run: the GPU process's `GPUTask` time between the page's
-  marks, per frame.
 - **Compile** is compile and link of one program, with a random line added to each fragment shader so that no cache
   answers.
 
-"Before" is the pencil renderer of `14c3365` (the last commit without gear), "#47" that of `4e9b24c`.
+"Before" is the pencil renderer of `14c3365` (the last commit without gear), "raymarched" that of `20013b9` (main,
+which still has the gear of #47), "now" that of `7d89e3d`. "vs before" compares the medians; "run by run" is the
+median of each run's ratio to the "before" of the same run.
 
-| Players | Variant                 | Frame ms (run range)    | vs before | GPU timer, vs before | Trace GPUTask ms |
-| ------- | ----------------------- | ----------------------- | --------- | -------------------- | ---------------- |
-| 40      | before                  | 19.12 (18.28–19.94)     |           |                      | 18.09            |
-| 40      | #47, nobody geared      | 23.71 (22.99–25.76)     | +24 %     | +25 %                | 23.12            |
-| 40      | #47, all geared         | 86.95 (85.95–88.38)     | +355 %    | +360 %               | 87.62            |
-| 40      | **now, nobody geared**  | **18.79** (18.38–19.09) | −2 %      | −0 %                 | 18.55            |
-| 40      | **now, all geared**     | **19.75** (19.47–21.12) | **+3 %**  | +1 %                 | 19.14            |
-| 80      | before                  | 25.89 (24.98–26.83)     |           |                      | 27.24            |
-| 80      | #47, nobody geared      | 33.81 (33.60–34.61)     | +31 %     | +30 %                | 33.20            |
-| 80      | #47, all geared         | 130.34 (127.74–132.52)  | +403 %    | +405 %               | 129.33           |
-| 80      | **now, nobody geared**  | **25.65** (25.20–26.49) | −1 %      | −1 %                 | 25.01            |
-| 80      | **now, all geared**     | **27.91** (27.35–30.43) | **+8 %**  | +7 %                 | 26.88            |
-| 40, 2×  | before (3200 × 1800)    | 48.49 (47.21–48.59)     |           |                      |                  |
-| 40, 2×  | **now, nobody geared**  | **48.33** (47.43–48.43) | −0 %      | −0 %                 |                  |
-| 40, 2×  | **now, all geared**     | **50.88** (50.28–51.75) | **+5 %**  | +4 %                 |                  |
+| Players | Variant                  | Frame ms (run range)    | vs before | run by run | GPU timer, vs before |
+| ------- | ------------------------ | ----------------------- | --------- | ---------- | -------------------- |
+| 40      | before                   | 18.52 (17.99–19.23)     |           |            |                      |
+| 40      | raymarched, nobody geared | 25.27 (24.97–27.04)     | +36 %     | +39 %      | +37 %                |
+| 40      | raymarched, all geared   | 91.95 (89.97–93.73)     | +397 %    | +387 %     | +401 %               |
+| 40      | **now, nobody geared**   | **19.90** (18.65–20.04) | **+7 %**  | +4 %       | +7 %                 |
+| 40      | **now, all geared**      | **19.00** (18.42–19.72) | **+3 %**  | +2 %       | −1 %                 |
+| 80      | before                   | 25.70 (21.25–26.19)     |           |            |                      |
+| 80      | raymarched, nobody geared | 37.19 (36.44–38.45)     | +45 %     | +46 %      | +45 %                |
+| 80      | raymarched, all geared   | 139.40 (136.36–143.24)  | +442 %    | +437 %     | +446 %               |
+| 80      | **now, nobody geared**   | **26.75** (21.83–28.01) | **+4 %**  | +8 %       | +4 %                 |
+| 80      | **now, all geared**      | **26.86** (21.31–27.47) | **+4 %**  | +4 %       | +3 %                 |
+| 40, 2×  | before (3200 × 1800)     | 48.34 (47.10–51.29)     |           |            |                      |
+| 40, 2×  | **now, nobody geared**   | **52.92** (50.40–54.08) | **+9 %**  | +7 %       | +10 %                |
+| 40, 2×  | **now, all geared**      | **50.14** (48.07–51.36) | **+4 %**  | +2 %       | +2 %                 |
 
-A second matrix of five runs later the same night, without #47, read: 40 players 19.63 before, 19.59 (−0 %) nobody
-geared, 20.49 (+4 %) all geared; 80 players 26.03, 26.16 (+0 %), 28.09 (+8 %). One short run (24 frames) read +10 %
-at 80 players, so **80 geared players is the case nearest the limit**.
+**Nearest the limit:** the crowd without gear, at pixel ratio 2 (+9 %, GPU timer +10 %) and at 80 players run by run
+(+8 %). It costs more than the geared crowd because a geared figure skips its kit's weapons in the march. The
+80-player run ranges are wide (the GPU clock moves between two states), so single runs there read well above and below
+these medians. As a cross-check,
+Chrome performance traces of an earlier build of the same pass (`--trace`, the GPU process's `GPUTask` time) agreed
+with the wall times within 1.4 ms a frame.
 
-After a last change to the gear outline widths (three runs, load average 1–3): 80 players 20.77 before, 20.98 (+1 %)
-nobody geared, 22.16 (+7 %) all geared. The 40-player runs split between two GPU clock states, about 15 and 19 ms, so
-their median says nothing; state by state, all geared read 15.77 against 15.04 (+5 %) and 19.82 against 19.18 (+3 %).
+| Compile ms (40 players)        | before | raymarched | now   |
+| ------------------------------ | ------ | ---------- | ----- |
+| Humanoid program               | 89.1   | 164.8      | 102.9 |
+| Items: `gear_item` / gear pass | –      | 104.6      | 36.4  |
 
-| Compile ms (40 players)          | before | #47   | now   |
-| -------------------------------- | ------ | ----- | ----- |
-| Humanoid program                 | 89.7   | 155.9 | 87.7  |
-| Items: `gear_item` / gear pass   | –      | 108.9 | 35.8  |
-
-The gear pass is a new program, 36 ms once, compiled during warm-up. A look's mesh is built the first time it is
-seen: 435 looks, at most 864 vertices, about 0.07 ms each in Node.
+The humanoid's rise over "before" comes with main's Glossator and new looks (#55): before that merge it compiled in
+87.7 ms. The gear pass is a new program, 36 ms once, compiled during warm-up. A look's mesh is built the first time it
+is seen: 435 looks, at most 864 vertices, about 0.07 ms each in Node.
 
 **Missed, and older than this:** at the bench's fixed resolution scale the pencil renderer takes **19 ms for 40
 players and 26 ms for 80** on this M4 without any gear, over a 60 Hz frame (16.7 ms). The game lowers its resolution
@@ -495,6 +494,8 @@ more steps). Now:
    putting its kit away. (Geared: 82.6 → 25.7 ms in single trial runs.)
 2. Depth is set per vertex instead of written by the fragment shader, and back faces are culled. (→ 23.0 ms.)
 3. A depth-only pass first, so the pencil shading runs once a pixel. (→ about the baseline.)
+4. A geared figure no longer marches the kit weapons it has put away, and gear takes one shadow stroke layer where a
+   figure averages two.
 
 **Not measured:** mobile and integrated Intel or AMD GPUs, Windows (ANGLE on D3D11, where compile times differ most),
 Firefox and Safari, a large pile of dropped items, and CPU time of the instance upload.
