@@ -99,9 +99,7 @@ if(w&&w!=='${c.lang}'){q.delete('lang');var r=q.toString();l.replace('${twin}'+(
 function head(c: Ctx, ogImage: string): string {
   const m = c.s.meta[c.id];
   const og = c.data.shots[`${ogImage}.webp`];
-  const alternates = LANGS.map(
-    (l) => `<link rel="alternate" hreflang="${l}" href="${esc(abs(c, pageUrl(l, c.id)))}">`,
-  );
+  const alternates = LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${esc(abs(c, pageUrl(l, c.id)))}">`);
   return lines([
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',

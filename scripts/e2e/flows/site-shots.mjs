@@ -60,34 +60,28 @@ const VIEW = { land: [0.42, 24], fight: [0.55, 15], hero: [0.5, 8], hud: [0.8, 1
  */
 async function scenery(p, view = VIEW.land) {
   await p.page.evaluate(() => {
-    if (document.getElementById('site-shots')) return;
-    const style = document.createElement('style');
+    if (globalThis.document.getElementById('site-shots')) return;
+    const style = globalThis.document.createElement('style');
     style.id = 'site-shots';
     style.textContent = '#app,#plates,#floaters{visibility:hidden!important}';
-    document.head.append(style);
+    globalThis.document.head.append(style);
   });
-  await p.dbg(
-    (d, [pitch, distance]) => {
-      d.pinHour(13);
-      d.minimap(false);
-      d.camera(pitch, distance);
-    },
-    view,
-  );
+  await p.dbg((d, [pitch, distance]) => {
+    d.pinHour(13);
+    d.minimap(false);
+    d.camera(pitch, distance);
+  }, view);
   await sleep(900);
 }
 
 /** The HUD back, for the guide's pictures. */
 async function showHud(p) {
-  await p.page.evaluate(() => document.getElementById('site-shots')?.remove());
-  await p.dbg(
-    (d, [pitch, distance]) => {
-      d.pinHour(13);
-      d.minimap(true);
-      d.camera(pitch, distance);
-    },
-    VIEW.hud,
-  );
+  await p.page.evaluate(() => globalThis.document.getElementById('site-shots')?.remove());
+  await p.dbg((d, [pitch, distance]) => {
+    d.pinHour(13);
+    d.minimap(true);
+    d.camera(pitch, distance);
+  }, VIEW.hud);
 }
 
 async function toZone(c, p, zx, zz, area) {

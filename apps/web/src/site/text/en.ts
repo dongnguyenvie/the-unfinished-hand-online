@@ -322,7 +322,8 @@ export const en = {
   rates: {
     title: 'Crafting and upgrade rates',
     lead: 'Every number on this page is read from the game’s own data when the site is built, and a test fails if they ever disagree.',
-    ilvlNote: 'Gold costs depend on the item level: one column for each item level band, from the lowest item level it starts at.',
+    ilvlNote:
+      'Gold costs depend on the item level: one column for each item level band, from the lowest item level it starts at.',
     ilvl: 'Item level {n}+',
     gold: 'Gold',
     materials: 'Materials',

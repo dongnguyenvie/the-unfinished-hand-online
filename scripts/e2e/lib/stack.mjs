@@ -207,7 +207,10 @@ export class Stack {
         env: { ...this.env, VITE_DEBUG_TOOLS: '1' },
       },
     );
-    await waitFor('vite', async () => (await fetch(`${origin}/play/`)).ok, { timeoutMs: 90_000, dead: () => this.dead() });
+    await waitFor('vite', async () => (await fetch(`${origin}/play/`)).ok, {
+      timeoutMs: 90_000,
+      dead: () => this.dead(),
+    });
     log(`stack up: web ${origin}, api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
   }
 

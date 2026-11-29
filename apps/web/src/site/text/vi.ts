@@ -169,7 +169,8 @@ export const vi: SiteText = {
     lead: 'Một truyện cổ tích u tối trong mười một chương: câu chuyện đằng sau các nhiệm vụ, như chính thế giới này kể lại.',
     contents: 'Các chương',
     chapter: 'Chương {n}',
-    spoiler: 'Truyện đi theo cốt truyện chính của game nên kể cả những gì sẽ xảy ra. Bạn có thể đọc trước khi chơi, hoặc sau.',
+    spoiler:
+      'Truyện đi theo cốt truyện chính của game nên kể cả những gì sẽ xảy ra. Bạn có thể đọc trước khi chơi, hoặc sau.',
     end: 'Trang giấy chưa vẽ xong. Bạn cũng vậy.',
     play: 'Tự mình bước vào',
   },
@@ -321,7 +322,8 @@ export const vi: SiteText = {
   rates: {
     title: 'Tỉ lệ chế tạo và nâng cấp',
     lead: 'Mọi con số trên trang này được đọc từ chính dữ liệu của game khi dựng trang, và một bài kiểm tra sẽ báo lỗi nếu chúng lệch nhau.',
-    ilvlNote: 'Giá vàng tùy theo cấp vật phẩm: mỗi cột là một khoảng cấp vật phẩm, tính từ cấp thấp nhất của khoảng đó.',
+    ilvlNote:
+      'Giá vàng tùy theo cấp vật phẩm: mỗi cột là một khoảng cấp vật phẩm, tính từ cấp thấp nhất của khoảng đó.',
     ilvl: 'Cấp vật phẩm {n}+',
     gold: 'Vàng',
     materials: 'Nguyên liệu',

@@ -77,7 +77,10 @@ function sockets(c: Ctx): string {
     esc(c.ct(`material.${s.add_material}.name`)),
   ]);
   const grades = s.unsocket_gold.map((_, i) => `${esc(r.grade)} ${i + 1}`);
-  const unsocket = row(esc(r.unsocket), s.unsocket_gold.map((g, i) => k(`socket.unsocket.${i + 1}`, num(g, c.lang))));
+  const unsocket = row(
+    esc(r.unsocket),
+    s.unsocket_gold.map((g, i) => k(`socket.unsocket.${i + 1}`, num(g, c.lang))),
+  );
   return `<section id="sockets" aria-labelledby="sockets-title">
   <h2 id="sockets-title">${esc(r.socketsTitle)}</h2>
   <p>${lead}</p>

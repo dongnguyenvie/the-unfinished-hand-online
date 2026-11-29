@@ -34,7 +34,11 @@ function expected(d: SiteData, lang: Lang): Map<string, Want> {
     w.set(`upgrade.${l.to}.to`, l.to);
     w.set(`upgrade.${l.to}.chance`, l.chance);
     w.set(`upgrade.${l.to}.fail`, l.drops_on_fail ? SITE_TEXT[lang].rates.dropsOne : SITE_TEXT[lang].rates.stays);
-    assert.equal(l.drops_on_fail, l.to - 1 >= r.upgrade.drop_at, `+${l.to}: a fail drops a level from +${r.upgrade.drop_at}`);
+    assert.equal(
+      l.drops_on_fail,
+      l.to - 1 >= r.upgrade.drop_at,
+      `+${l.to}: a fail drops a level from +${r.upgrade.drop_at}`,
+    );
     assert.equal(l.gold.length, r.ilvls.length);
     l.gold.forEach((g, i) => w.set(`upgrade.${l.to}.gold.${i}`, g));
     mats(`upgrade.${l.to}.mat`, l.materials);
@@ -95,7 +99,11 @@ function expected(d: SiteData, lang: Lang): Map<string, Want> {
 }
 
 const unescape = (s: string): string =>
-  s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  s
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
 
 /** The page's keyed cells; a key used twice fails. */
 function shown(html: string): Map<string, string> {
@@ -110,7 +118,7 @@ function shown(html: string): Map<string, string> {
 
 /** `1,164` / `1.164` / `13,29%` -> a number, by the page's number style; null when it is not one. */
 function parse(text: string, lang: Lang): number | null {
-  let t = text.replace(/[%+\s ]/g, '');
+  let t = text.replace(/[%+\s\u00a0]/g, '');
   t = lang === 'vi' ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
   return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
 }
@@ -137,7 +145,10 @@ for (const lang of LANGS) {
       const n = parse(text, lang);
       assert.ok(n !== null, `${key}: "${text}" is not a number`);
       // Pages print up to three decimals (toLocaleString).
-      assert.ok(Math.abs(n - value) < 0.0005 + Math.abs(value) * 1e-9, `${key}: page shows "${text}", data has ${value}`);
+      assert.ok(
+        Math.abs(n - value) < 0.0005 + Math.abs(value) * 1e-9,
+        `${key}: page shows "${text}", data has ${value}`,
+      );
     }
   });
 }
