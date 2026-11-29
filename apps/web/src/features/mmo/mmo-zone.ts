@@ -44,6 +44,7 @@ import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
+import { ChatBubbles } from './chat-bubbles';
 import type { Economy } from './economy';
 import { applyHeroLook, applyNpcLook } from './mmo-looks';
 import type { Pets } from './pets';
@@ -74,6 +75,7 @@ const ZFLAG_INVULN = 1 << 2;
 const ZFLAG_ELITE = 1 << 3;
 const ZFLAG_BOSS = 1 << 4;
 const ZFLAG_GUARD = 1 << 12;
+const ZFLAG_PARTY = 1 << 8;
 
 /** `ZoneEventKind::Meditation`: `value` 1 sat down, 0 got up. */
 const ZEV_MEDITATION = 27;
@@ -100,6 +102,7 @@ const ZEV_PET_SUMMONED = 42;
 const ZEV_PET_HURT = 43;
 const ZEV_PET_FELL = 44;
 const ZEV_PET_MEND = 45;
+const ZEV_TYPING = 47;
 
 /** `event_flags` bits. */
 const EFLAG_CRIT = 1 << 2;
@@ -122,6 +125,16 @@ const SLOT_KEY_LABELS = ['1', '2', '3', '4', 'R', 'F'] as const;
 const NPCS_SEEN = 64;
 type PanelKey = 'bag' | 'character' | 'skills' | 'journal';
 const PANEL_KEYS: Record<string, PanelKey> = { KeyI: 'bag', KeyC: 'character', KeyK: 'skills', KeyJ: 'journal' };
+
+/** A key pressed while writing (chat, a name, a price): the game's shortcuts leave it alone. */
+export function typingIn(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
 const f32Scratch = new Float32Array(1);
 const u32Scratch = new Uint32Array(f32Scratch.buffer);
 
@@ -213,7 +226,28 @@ export interface MmoZoneOptions {
   onDeadChange(dead: boolean): void;
   onTransfer(tr: ZoneTransferInfo): void;
   onToggleMenu(): void;
+  /** M: opens or closes the zone map. */
+  onToggleMap(): void;
+  /** Escape: closes the zone map when it is open (true), before anything else. */
+  onCloseMap(): boolean;
   onFatal(err: EngineFatal): void;
+}
+
+/** Party members the zone map shows (`zone-map.tsx`). */
+export const MAP_PARTY = 8;
+
+/** What the zone map reads each frame, written in place by the zone loop (no allocation). */
+export interface MapFrame {
+  x: number;
+  z: number;
+  /** The hero's facing, `PencilEntity.yaw`: 0 faces +z. */
+  yaw: number;
+  /** Party members in view: world x, z pairs and names, `partyN` of them. */
+  party: Float32Array;
+  partyNames: string[];
+  partyN: number;
+  /** Bumped by every frame that wrote it. */
+  frame: number;
 }
 
 export interface MmoZoneHandle {
@@ -225,6 +259,8 @@ export interface MmoZoneHandle {
   interact(): boolean;
   /** Where the hero stands (world x, z). */
   where(): { x: number; z: number };
+  /** The hero and the party, for the zone map; updated in place each frame. */
+  readonly mapFrame: MapFrame;
   /** The debug kit's view into the zone (`docs/debug-kit.md`). Only set in a `VITE_DEBUG_TOOLS=1` build. */
   debug?: ZoneDebugHooks;
 }
@@ -282,6 +318,16 @@ export interface ZoneDebugHooks {
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
   const { canvas, view, plates, content: contentText, ticket, social, economy, endgame, quests } = opts;
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
+  const bubbles = new ChatBubbles(view, opts.plateRoot);
+  const mapFrame: MapFrame = {
+    x: 0,
+    z: 0,
+    yaw: 0,
+    party: new Float32Array(MAP_PARTY * 2),
+    partyNames: Array.from({ length: MAP_PARTY }, () => ''),
+    partyN: 0,
+    frame: 0,
+  };
   const ui = document.getElementById('ui') ?? opts.plateRoot;
   const questMarks = new QuestMarks(view, opts.plateRoot, ui, quests, contentText);
   const npcs: NpcSeen[] = Array.from({ length: NPCS_SEEN }, () => ({ slot: 0, def: -1, x: 0, z: 0 }));
@@ -607,6 +653,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         view.fx.dust(x, y - 0.9, z, 8);
       } else if (kind === ZEV_PET_MEND) {
         view.fx.sparkle(x, y - 0.3, z, FX_COLORS.LEAFY, 5);
+      } else if (kind === ZEV_TYPING) {
+        // A muted player's dots stay hidden, like their lines.
+        if (actor !== ownId) bubbles.typing(actor, value === 1 && !social.isMuted(slotNames[actor] ?? ''), scene.time);
       } else if (kind === ZEV_TONIC) {
         const ent = slots[actor];
         if (ent) view.fx.heal(ent, value === 0 ? FX_COLORS.LEAFY : FX_COLORS.SKY);
@@ -684,6 +733,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
   opts.pets.bind(sendAction);
   social.bind({ send: sendAction, nameOf: (slot) => slotNames[slot] ?? '', ownId: () => ownId }, serverTickHz);
+  // A say line puts a bubble over its speaker, found by name among the avatars in view (one scan per line).
+  social.onSay = (name, text) => {
+    for (let s = 0; s < N; s++) {
+      if (slotKind[s] === 6 && slotNames[s] === name) {
+        bubbles.say(s, text, scene.time);
+        return;
+      }
+    }
+  };
 
   const useSlot = (i: number): void => {
     if (dead || !engine) return;
@@ -834,7 +892,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (typingIn(e.target)) return;
     if (setKey(e.code, true)) {
       e.preventDefault();
       return;
@@ -859,6 +917,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       return;
     }
+    // Ctrl+C, Cmd+R and the like belong to the browser, not to the sheets and slots.
+    if ((e.ctrlKey || e.metaKey || e.altKey) && e.code !== 'Escape') return;
     const slot = SLOT_KEYS[e.code];
     if (slot !== undefined) {
       useSlot(slot);
@@ -873,7 +933,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     } else if (PANEL_KEYS[e.code]) {
       quests.closeTalk();
       economy.toggle(PANEL_KEYS[e.code] as PanelKey);
+    } else if (e.code === 'KeyM') {
+      opts.onToggleMap();
     } else if (e.code === 'Escape') {
+      if (opts.onCloseMap()) {
+        e.preventDefault();
+        return;
+      }
       if (quests.talk.value) {
         quests.closeTalk();
         return;
@@ -941,6 +1007,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     let ownMoved = 0;
     const cap = curr.instanceCap;
     avatarPlates.begin();
+    bubbles.begin(scene.time);
+    mapFrame.partyN = 0;
     questMarks.begin();
     npcCount = 0;
     for (let slot = 0; slot < cap; slot++) {
@@ -1001,6 +1069,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
         slotEntity[slot] = null;
+        bubbles.forget(slot);
       }
       const e = ensureSlotEntity(slot, kind, archDef);
       if (slotEntity[slot] !== e) {
@@ -1090,6 +1159,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const own = slot === ownId;
         if (!own) social.seeMember(name, e.dead ? 0 : hpFrac);
         avatarPlates.show(slot, e, name, level, hpFrac, zflags, own, scene.player.x, scene.player.z);
+        bubbles.show(slot, e, scene.player.x, scene.player.z);
+        if (!own && (zflags & ZFLAG_PARTY) !== 0 && !e.dead && mapFrame.partyN < MAP_PARTY) {
+          const k = mapFrame.partyN++;
+          mapFrame.party[k * 2] = e.x;
+          mapFrame.party[k * 2 + 1] = e.z;
+          mapFrame.partyNames[k] = name;
+        }
       } else if (kind === 8) {
         const def = slotDefs[slot] ?? -1;
         if (npcCount < NPCS_SEEN) {
@@ -1123,11 +1199,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
     }
     avatarPlates.end();
+    bubbles.end();
     social.endFrame();
     social.frame(performance.now());
     const picked = social.pick.value;
     if (picked && picked.slot !== targetSlot) social.pick.value = null;
     scene.player = ownEntity;
+    mapFrame.x = ownEntity.x;
+    mapFrame.z = ownEntity.z;
+    mapFrame.yaw = ownEntity.yaw;
+    mapFrame.frame++;
     quests.frame(ownEntity.x, ownEntity.z, npcs, npcCount);
     questMarks.end(ownEntity.x, ownEntity.z, npcs, npcCount, ground);
     if (targetSlot < 0) {
@@ -1392,7 +1473,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     layout,
     interact: () => quests.interact(scene.player.x, scene.player.z),
     where: () => ({ x: scene.player.x, z: scene.player.z }),
+    mapFrame,
     dispose: () => {
+      social.onSay = null;
+      bubbles.dispose();
       dropStory();
       observer.disconnect();
       window.removeEventListener('resize', layout);

@@ -425,7 +425,7 @@ export const vi: SiteText = {
       userId: 'Mã số tài khoản của bạn. Bị xóa khi bạn đăng xuất.',
       email: 'Địa chỉ email dùng lần gần nhất, để điền sẵn vào ô đăng nhập.',
       deviceId: 'Một số ngẫu nhiên cho trình duyệt này, để mỗi thiết bị của bạn có phiên riêng.',
-      settings: 'Cài đặt âm thanh và đồ họa, cho trình duyệt này và cho từng tài khoản đã dùng nó.',
+      settings: 'Cài đặt âm thanh, đồ họa và toàn màn hình, cho trình duyệt này và cho từng tài khoản đã dùng nó.',
       hints: 'Những gợi ý mà mỗi nhân vật đã cất đi.',
       tracked: 'Nhiệm vụ mỗi nhân vật đang theo dõi.',
       muted: 'Những người chơi mỗi nhân vật đã tắt tiếng.',

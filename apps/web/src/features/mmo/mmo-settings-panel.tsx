@@ -1,6 +1,9 @@
-// Pencil-styled Settings panel (account, language, sound, graphics quality) used from the title and Esc menu.
+// Pencil-styled Settings panel (account, language, sound, graphics quality, fullscreen, the keys) used from the title
+// and Esc menu.
 import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
+import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang } from '../../shared/i18n';
+import { KeyList } from './key-list';
 import { GRAPHICS_QUALITIES, type GraphicsQuality, type MmoSettings } from './mmo-settings';
 
 const QUALITY_LABEL = {
@@ -125,6 +128,40 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
                 </button>
               ))}
             </div>
+          </div>
+
+          {canFullscreen() && (
+            <div class="setting choice">
+              <div>
+                <strong>{t('mmo.settings.fullscreen')}</strong>
+                <small>{t('mmo.settings.fullscreenHint')}</small>
+              </div>
+              <div class="chips">
+                {[true, false].map((on) => (
+                  <button
+                    key={String(on)}
+                    type="button"
+                    class={`chip ${fullscreenOn.value === on ? 'on' : ''}`}
+                    aria-pressed={fullscreenOn.value === on}
+                    data-testid={on ? 'fullscreen-on' : 'fullscreen-off'}
+                    onClick={() => {
+                      // The click is the gesture the browser asks for; fullscreenchange saves the choice.
+                      setFullscreen(on);
+                      onChange({ ...settings, fullscreen: on });
+                    }}
+                  >
+                    {t(on ? 'mmo.settings.fullscreenOn' : 'mmo.settings.fullscreenOff')}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div class="setting keys">
+            <div>
+              <strong>{t('mmo.settings.keys')}</strong>
+            </div>
+            <KeyList />
           </div>
         </div>
       </div>

@@ -425,7 +425,7 @@ export const en = {
       userId: 'The identifier of your account. Removed when you sign out.',
       email: 'The e-mail address you last used, so the sign-in field is filled in.',
       deviceId: 'A random number for this browser, so each of your devices has its own session.',
-      settings: 'Your sound and graphics settings, for this browser and for each account that used it.',
+      settings: 'Your sound, graphics and fullscreen settings, for this browser and for each account that used it.',
       hints: 'The hints each hero has put away.',
       tracked: 'The quest each hero is tracking.',
       muted: 'The players each hero has muted.',

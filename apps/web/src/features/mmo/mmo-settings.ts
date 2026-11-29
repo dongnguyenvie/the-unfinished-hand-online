@@ -1,4 +1,4 @@
-// Per-device and per-account settings (sound, graphics quality; language is in shared/i18n + /me/locale).
+// Per-device and per-account settings (sound, graphics quality, fullscreen; language is in shared/i18n + /me/locale).
 import { DEFAULT_AUDIO, parseAudio, type AudioSettings } from '../../shared/audio/mix';
 
 /** The Graphics setting (PencilView.setGraphics): 'auto' adapts the resolution to the frame time. */
@@ -8,6 +8,11 @@ export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['auto', 'high', '
 export interface MmoSettings {
   audio: AudioSettings;
   graphics: GraphicsQuality;
+  /**
+   * Play fullscreen. A wish, not a state: browsers enter fullscreen only from a user gesture, so the game enters at the
+   * first click or key after it starts (`armFullscreen`), and Esc leaving it turns the wish off.
+   */
+  fullscreen: boolean;
 }
 
 const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
@@ -16,15 +21,22 @@ const ACCOUNT_SETTINGS_PREFIX = 'mmo.settings.acct.';
 const DEFAULT_SETTINGS: MmoSettings = {
   audio: { ...DEFAULT_AUDIO },
   graphics: 'auto',
+  fullscreen: false,
 };
 
 function parseSettings(raw: string | null): MmoSettings | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as { audio?: unknown; audioVolume?: unknown; graphics?: unknown; quality?: unknown };
+    const parsed = JSON.parse(raw) as {
+      audio?: unknown;
+      audioVolume?: unknown;
+      graphics?: unknown;
+      quality?: unknown;
+      fullscreen?: unknown;
+    };
     const audio = parseAudio(parsed.audio, parsed.audioVolume);
     const graphics = readGraphics(parsed.graphics, parsed.quality);
-    return { audio, graphics };
+    return { audio, graphics, fullscreen: parsed.fullscreen === true };
   } catch {
     return null;
   }

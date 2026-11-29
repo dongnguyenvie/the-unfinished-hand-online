@@ -5,7 +5,7 @@
 //! P10 maps the `Action` ops the sim has (cast, evade, tonic, pick up, target, stop, inventory,
 //! vendor, trade, progress); P15 adds the quest ops (talk, choose, use, accept, abandon, turn in,
 //! board) and `Interact` on an NPC (a talk); P12 adds `Travel`, P27 `Pvp`, P24 `WorldTier`, `UseKey` and
-//! `Summon`, P25 `OpenRift`, the tamer `Pet`. `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else answer
+//! `Summon`, P25 `OpenRift`, the tamer `Pet`, the chat `Typing` flag. `MoveTo`, `Respawn`, `Emote` and `Interact` on anything else answer
 //! `Unsupported` until their phases (P11).
 
 use rb_sim_content::common::{Attr, BaseSlot};
@@ -252,6 +252,10 @@ pub enum ActionOp {
     /// An order to the own companions (`PetOrder`: 0 attack, 1 guard, 2 heel).
     Pet {
         order: u8,
+    },
+    /// The player is typing a chat line, or stopped (§11.1): the room times it out.
+    Typing {
+        on: bool,
     },
 }
 
@@ -803,6 +807,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
         ActionOp::Pet { order } => {
             ZoneCommandKind::Pet(PetOrder::from_u8(order).ok_or(ActionCode::Invalid)?)
         }
+        ActionOp::Typing { on } => ZoneCommandKind::Typing { on },
         ActionOp::Shop { .. }
         | ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }

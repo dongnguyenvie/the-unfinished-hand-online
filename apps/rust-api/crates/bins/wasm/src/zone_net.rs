@@ -1061,6 +1061,11 @@ impl ZoneSim {
         self.act(ActionOp::Pet { order })
     }
 
+    /// The chat typing flag (§11.1): 1 typing, 0 stopped. The room rate-limits and times it out.
+    pub fn zone_typing(&mut self, on: u8) -> u32 {
+        self.act(ActionOp::Typing { on: on != 0 })
+    }
+
     // ---- The `Sim` surface the engine's SimRunner uses ----
 
     pub fn input_ptr(&self) -> u32 {

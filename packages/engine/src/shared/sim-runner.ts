@@ -277,6 +277,9 @@ export class SimRunner {
       case 'pet':
         z.zone_pet(a.order);
         break;
+      case 'typing':
+        z.zone_typing(a.on ? 1 : 0);
+        break;
       case 'progress':
         z.zone_progress(a.op, a.a, a.b);
         break;

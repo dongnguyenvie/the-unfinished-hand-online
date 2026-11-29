@@ -4,6 +4,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
+import { canFullscreen, FULLSCREEN_KEY, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t, type MessageKey } from '../../shared/i18n';
 import { hud } from './hud-store';
 import { glyph, MENU_ICONS } from './icons';
@@ -36,6 +37,8 @@ const TEXT = {
   target: t('hud.target'),
   compass: t('hud.compass'),
   map: t('hud.map'),
+  mapKey: `${t('hud.map')} (M)`,
+  fullscreenOff: t('hud.menu.fullscreenOff'),
   hotbar: t('hud.hotbar'),
   menus: t('hud.menus'),
 };
@@ -138,7 +141,7 @@ function Toast() {
 function Compass({ act }: { act: HudActions }) {
   return (
     <section id="compass" aria-label={TEXT.compass}>
-      <button type="button" id="map-ring" title={TEXT.map} aria-label={TEXT.map} onClick={() => act.menu('map')} />
+      <button type="button" id="map-ring" title={TEXT.mapKey} aria-label={TEXT.map} onClick={() => act.menu('map')} />
       <div id="place" class="plate small">
         <span id="zone">{hud.place.value}</span>
         <span id="clock" class="dim">
@@ -196,6 +199,8 @@ const MENU: readonly [string, string, string][] = (
     ['inventory', 'I'],
     ['skills', 'K'],
     ['journal', 'J'],
+    ['map', 'M'],
+    ['fullscreen', FULLSCREEN_KEY],
     ['menu', 'Esc'],
   ] as const
 ).map(([id, key]) => [id, t(`hud.menu.${id}` satisfies MessageKey), key]);
@@ -203,23 +208,29 @@ const MENU: readonly [string, string, string][] = (
 function Menu({ act }: { act: HudActions }) {
   const on = hud.menuOn.value;
   const alerts = hud.menuAlert.value.split(' ');
+  const full = fullscreenOn.value;
   return (
     <nav id="menu" aria-label={TEXT.menus}>
-      {MENU.map(([id, name, key]) => (
-        <button
-          type="button"
-          key={id}
-          class={`${alerts.includes(id) ? 'alert' : ''} ${on === id ? 'on' : ''}`}
-          title={`${name} (${key})`}
-          aria-label={name}
-          data-menu={id}
-          onClick={(e) => {
-            act.menu(id);
-            if (e.detail) e.currentTarget.blur();
-          }}
-          dangerouslySetInnerHTML={{ __html: MENU_ICONS[id] ?? '' }}
-        />
-      ))}
+      {MENU.map(([id, name, key]) =>
+        id === 'fullscreen' && !canFullscreen() ? null : (
+          <button
+            type="button"
+            key={id}
+            class={`${alerts.includes(id) ? 'alert' : ''} ${on === id || (id === 'fullscreen' && full) ? 'on' : ''}`}
+            title={`${id === 'fullscreen' && full ? TEXT.fullscreenOff : name} (${key})`}
+            aria-label={name}
+            aria-pressed={id === 'fullscreen' ? full : undefined}
+            data-menu={id}
+            onClick={(e) => {
+              // A click is the gesture the Fullscreen API needs, so it is asked for here and not through `act`.
+              if (id === 'fullscreen') toggleFullscreen();
+              else act.menu(id);
+              if (e.detail) e.currentTarget.blur();
+            }}
+            dangerouslySetInnerHTML={{ __html: MENU_ICONS[id] ?? '' }}
+          />
+        ),
+      )}
     </nav>
   );
 }

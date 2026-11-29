@@ -136,6 +136,8 @@ const POLL_MS = 30_000;
 const INVITE_TAG = '\u0001invite';
 const DUEL_OFFER_MS = 30_000;
 const CHAT_BYTES = 800;
+/** How often a typing flag is refreshed while the say field keeps text: under the room's timeout (`typing.rs`). */
+const TYPING_REFRESH_MS = 3_000;
 const utf8 = new TextEncoder();
 
 export class Social {
@@ -173,6 +175,11 @@ export class Social {
   private readonly api: SocialApi;
   private readonly muteKey: string;
   private zone: ZoneLink | null = null;
+  /** The typing flag the room holds for us, and when it was last sent. */
+  private typingOn = false;
+  private typingAt = 0;
+  /** A say line from a player not muted: the zone shows it over the speaker's head (`chat-bubbles.ts`). */
+  onSay: ((name: string, text: string) => void) | null = null;
   private readonly ids = new Map<string, string>();
   private lineId = 0;
   private timer = 0;
@@ -214,6 +221,7 @@ export class Social {
 
   bind(zone: ZoneLink, tickHz: number): void {
     this.zone = zone;
+    this.typingOn = false;
     this.hz = tickHz;
     this.tick = 0;
     this.channelEnd = this.cooldownEnd = this.quietEnd = this.duelEnd = 0;
@@ -261,10 +269,12 @@ export class Social {
     }
     if (line.name) this.ids.set(line.name.toLowerCase(), line.from);
     if (this.isMuted(line.name)) return;
+    if (line.channel === CHANNEL.say && line.name) this.onSay?.(line.name, line.text);
     this.push({ channel: line.channel, name: line.name, guildTag: line.guildTag, text: line.text, sent: false });
   }
 
   openTab(tab: ChatTab): void {
+    if (tab !== 'say') this.typing(false);
     batch(() => {
       this.tab.value = tab;
       this.unread.value &= ~(1 << CHAT_TABS.indexOf(tab));
@@ -307,6 +317,27 @@ export class Social {
     }
     this.zone.send({ kind: 'chat', channel, target, text });
     this.draft.value = '';
+    this.typing(false);
+  }
+
+  /**
+   * The chat field changed, took focus or lost it (`on`: it holds a say line being written). Others nearby see a
+   * bubble over our head while the room holds the flag. Only the say tab tells: party, guild, world and whisper lines
+   * stay private, and so does a command (`/w`).
+   */
+  typing(on: boolean): void {
+    const zone = this.zone;
+    if (!zone) return;
+    const now = performance.now();
+    if (on && this.tab.peek() === 'say' && !this.draft.peek().startsWith('/')) {
+      if (this.typingOn && now - this.typingAt < TYPING_REFRESH_MS) return;
+      this.typingOn = true;
+      this.typingAt = now;
+      zone.send({ kind: 'typing', on: true });
+    } else if (this.typingOn) {
+      this.typingOn = false;
+      zone.send({ kind: 'typing', on: false });
+    }
   }
 
   /** Opens the whisper tab on `name`. */
