@@ -1,18 +1,22 @@
 // Cuts the intro video from the clips flows/intro-video.mjs recorded (lib/recorder.mjs): each segment of the script
-// (lib/intro-script.mjs) from its clip, crossfaded in order; the game's sound under an offline Vietnamese voice
-// (macOS `say -v Linh`, when it is there; `INTRO_VOICE=0` leaves it out); the WebVTT captions in Vietnamese and
-// English; an H.264 mp4 and a VP9 WebM small enough for the site, a WebP poster and three stills for the report.
+// (lib/intro-script.mjs) from its clip, crossfaded in order, at its natural length; the game's own music and sound,
+// no voice (`INTRO_VOICE=1` adds the offline Vietnamese voice, macOS `say -v Linh`, and stretches a segment to fit
+// its line); the Vietnamese captions burned into the frames (lib/intro-captions.mjs); an optional English WebVTT
+// track; an H.264 mp4 and a VP9 WebM small enough for the site, a WebP poster and three stills for the report.
 //
 //   node scripts/e2e/lib/intro-cut.mjs    cut again from the last recording (node_modules/.cache/intro-video)
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { SEGMENTS } from './intro-script.mjs';
+import { MARGIN_BOTTOM, renderCaptions } from './intro-captions.mjs';
+import { CLIP_SCENES, SEGMENTS } from './intro-script.mjs';
 import { ROOT } from './stack.mjs';
 
 export const CLIPS_DIR = join(ROOT, 'node_modules/.cache/intro-video');
+/** The raw material of the last cut: gitignored, outside the committed media. */
+export const SOURCE_DIR = join(ROOT, '.local/intro-video-source');
 const OUT = join(ROOT, 'apps/web/public/site');
 const REPORT = join(ROOT, 'docs/playtest/runs/intro-video');
 const FPS = 30;
@@ -47,11 +51,11 @@ const vttTime = (t) => {
   return `${pad(h)}:${pad(m)}:${pad(s)}.${pad(ms % 1000, 3)}`;
 };
 
-/** The voice line of each segment as a 48 kHz WAV, or nulls when there is no offline voice. */
+/** The voice line of each segment as a 48 kHz WAV, or nulls: no voice unless `INTRO_VOICE=1` (and the voice is there). */
 function voices(work) {
-  if (process.env.INTRO_VOICE === '0') return SEGMENTS.map(() => null);
+  if (process.env.INTRO_VOICE !== '1') return SEGMENTS.map(() => null);
   if (!has('say', ['-v', 'Linh', '-o', join(work, 'probe.aiff'), 'a'])) {
-    console.log('[intro-cut] no offline Vietnamese voice (macOS `say -v Linh`): captions only');
+    console.log('[intro-cut] no offline Vietnamese voice (macOS `say -v Linh`): no voice');
     return SEGMENTS.map(() => null);
   }
   return SEGMENTS.map((s, i) => {
@@ -63,9 +67,14 @@ function voices(work) {
   });
 }
 
-/** A clip's frames at a steady 30 fps, from the moment it started (`t0`). */
-function clipVideo(work, name, clip) {
-  const file = join(work, `clip-${name}.mp4`);
+/**
+ * A clip as one file: its frames at a steady 30 fps from the moment it started (`t0`), full length, with the game's
+ * sound laid under them at the same clock (silence when the clip has none). No captions, no voice: this is the raw
+ * material the cut works from and the source folder keeps.
+ */
+function clipMedia(work, name, clip) {
+  const silent = join(work, `clip-${name}.video.mkv`);
+  const file = join(work, `clip-${name}.mkv`);
   // CDP's frame time is the moment of drawing; when it is off from the arrival time (another clock), arrival it is.
   const drawn = clip.frames.every((f) => Math.abs(f.t - f.w) < 1000);
   const at = clip.frames.map((f) => ((drawn ? f.t : f.w) - clip.t0) / 1000);
@@ -79,90 +88,188 @@ function clipVideo(work, name, clip) {
   const list = join(work, `clip-${name}.txt`);
   writeFileSync(list, `${lines.join('\n')}\n`);
   ff([
-    '-f',
-    'concat',
-    '-safe',
-    '0',
-    '-i',
-    list,
-    '-vf',
-    `fps=${FPS},scale=1280:720:flags=lanczos,format=yuv420p`,
-    '-c:v',
-    'libx264',
-    '-preset',
-    'veryfast',
-    '-crf',
-    '12',
-    file,
+    ...['-f', 'concat', '-safe', '0', '-i', list],
+    ...['-vf', `fps=${FPS},scale=1280:720:flags=lanczos,format=yuv420p`],
+    ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', silent],
   ]);
+  const len = seconds(silent);
+  if (clip.audio && existsSync(clip.audio.file)) {
+    // The sound file starts at `audio.t0` (wall clock), the clip at `t0`.
+    const as = (clip.t0 - clip.audio.t0) / 1000;
+    ff([
+      ...['-i', silent, '-i', clip.audio.file],
+      ...[
+        '-filter_complex',
+        `[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start=${Math.max(0, as).toFixed(3)},` +
+          `asetpts=PTS-STARTPTS,adelay=${Math.round(Math.max(0, -as) * 1000)}:all=1,apad,atrim=duration=${len.toFixed(3)}[a]`,
+      ],
+      ...['-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'pcm_s16le', file],
+    ]);
+  } else {
+    ff([
+      ...['-i', silent, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'],
+      ...['-map', '0:v', '-map', '1:a', '-t', len.toFixed(3), '-c:v', 'copy', '-c:a', 'pcm_s16le', file],
+    ]);
+  }
   return file;
 }
 
 /** One segment, exactly `len` seconds: its stretch of the clip (sped up between two marks) and the clip's sound. */
-function segment(work, i, seg, len, clips, videos) {
-  const clip = clips[seg.clip];
-  if (!clip) throw new Error(`no clip "${seg.clip}" for segment ${i}`);
-  const ss = clip.marks[seg.mark];
+function segment(work, i, seg, len, sources) {
+  const src = sources[seg.clip];
+  if (!src) throw new Error(`no clip "${seg.clip}" for segment ${i}`);
+  const ss = src.marks[seg.mark];
   if (ss === undefined) throw new Error(`clip "${seg.clip}" has no mark "${seg.mark}"`);
-  const srcLen = seg.to ? clip.marks[seg.to] - ss : len;
+  const srcLen = seg.to ? src.marks[seg.to] - ss : len;
   const speed = srcLen / len;
   const file = join(work, `seg-${i}.mkv`);
-  const args = ['-ss', ss.toFixed(3), '-t', (srcLen + 1).toFixed(3), '-i', videos[seg.clip]];
-  let audio;
-  if (clip.audio && existsSync(clip.audio.file)) {
-    // The sound file starts at `audio.t0` (wall clock), the clip at `t0`. The sound is never sped up: the music
-    // plays on at its own pace under a sped-up stretch.
-    const as = ss + (clip.t0 - clip.audio.t0) / 1000;
-    args.push('-i', clip.audio.file);
-    audio =
-      `[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start=${Math.max(0, as).toFixed(3)},` +
-      `asetpts=PTS-STARTPTS,adelay=${Math.round(Math.max(0, -as) * 1000)}:all=1,apad,atrim=duration=${len.toFixed(3)}[a]`;
-  } else {
-    audio = `anullsrc=r=48000:cl=stereo,atrim=duration=${len.toFixed(3)}[a]`;
-  }
+  // The sound is never sped up: the music plays on at its own pace under a sped-up stretch.
+  const audio = `[0:a]aresample=48000,apad,atrim=duration=${len.toFixed(3)},asetpts=PTS-STARTPTS[a]`;
   const video =
     `[0:v]setpts=(PTS-STARTPTS)/${speed.toFixed(5)},fps=${FPS},tpad=stop_mode=clone:stop_duration=${len.toFixed(3)},` +
     `trim=duration=${len.toFixed(3)},setpts=PTS-STARTPTS[v]`;
   ff([
-    ...args,
-    '-filter_complex',
-    `${video};${audio}`,
-    '-map',
-    '[v]',
-    '-map',
-    '[a]',
-    '-c:v',
-    'libx264',
-    '-preset',
-    'veryfast',
-    '-crf',
-    '12',
-    '-c:a',
-    'pcm_s16le',
-    file,
+    ...['-ss', ss.toFixed(3), '-t', (srcLen + 1).toFixed(3), '-i', src.file],
+    ...['-filter_complex', `${video};${audio}`, '-map', '[v]', '-map', '[a]'],
+    ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-c:a', 'pcm_s16le', file],
   ]);
   return { file, speed };
 }
 
 /** Captions: one cue per segment, from just after its crossfade in to the middle of the next one. */
-function vtt(lang, plan, total) {
-  const cues = plan.map((p, i) => {
-    const from = p.start + (i === 0 ? 0.3 : XF / 2);
-    const to = i + 1 < plan.length ? plan[i + 1].start + XF / 2 - 0.05 : total - 0.2;
-    return `${i + 1}\n${vttTime(from)} --> ${vttTime(to)}\n${p.seg[lang]}`;
-  });
-  return `WEBVTT\n\n${cues.join('\n\n')}\n`;
+function cues(plan, total) {
+  return plan.map((p, i) => ({
+    seg: p.seg,
+    from: p.start + (i === 0 ? 0.6 : XF / 2),
+    to: i + 1 < plan.length ? plan[i + 1].start + XF / 2 - 0.05 : total - 0.9,
+  }));
 }
 
 /**
- * Cuts the video. `clips` is the recorder's manifest (`clips.json`), `report` the run folder for the stills.
- * Returns the facts for the report.
+ * A WebVTT track. The site's English one (the Vietnamese is burned into the picture) puts its cues at the top of the
+ * frame (`top`), so they do not cover the burned Vietnamese line at the foot.
  */
-export async function cut({ clips, report = REPORT } = {}) {
-  clips ??= JSON.parse(readFileSync(join(CLIPS_DIR, 'clips.json'), 'utf8'));
+function vtt(list, lang, top = false) {
+  const body = list.map(
+    (c, i) => `${i + 1}\n${vttTime(c.from)} --> ${vttTime(c.to)}${top ? ' line:4% align:center' : ''}\n${c.seg[lang]}`,
+  );
+  return `WEBVTT\n\n${body.join('\n\n')}\n`;
+}
+
+/**
+ * Keeps the raw material in `dir` (gitignored): every clip full length with the game's sound and no captions, the
+ * sound track of the cut, the clean master (no burned captions, no voice unless `INTRO_VOICE=1`), the caption cues
+ * (both WebVTT files, the PNG plates and `cues.json`) and a manifest. A cut from the folder itself (`from`) leaves
+ * the clips as they are.
+ */
+function saveSource({ dir, from, sources, plan, list, caps, clean, length, segs, voice }) {
+  const prev = from ? JSON.parse(readFileSync(join(from, 'manifest.json'), 'utf8')) : null;
+  mkdirSync(join(dir, 'clips'), { recursive: true });
+  rmSync(join(dir, 'captions'), { recursive: true, force: true });
+  mkdirSync(join(dir, 'captions'), { recursive: true });
+  const clipInfo = prev ? { ...prev.clips } : {};
+  for (const [name, src] of Object.entries(sources)) {
+    const file = `clips/${name}.mkv`;
+    if (resolve(src.file) !== resolve(dir, file)) copyFileSync(src.file, join(dir, file));
+    clipInfo[name] = {
+      file,
+      scene: CLIP_SCENES[name] ?? '',
+      seconds: Number(seconds(join(dir, file)).toFixed(2)),
+      marks: src.marks,
+    };
+  }
+  for (const [name, c] of Object.entries(clipInfo)) {
+    c.segments = plan.flatMap((p, i) => (p.seg.clip === name ? [i] : []));
+  }
+  copyFileSync(clean, join(dir, 'master-clean.mkv'));
+  ff(['-i', clean, '-vn', '-c:a', 'pcm_s16le', join(dir, 'soundtrack.wav')]);
+  caps.forEach((c, i) => copyFileSync(c.file, join(dir, 'captions', `caption-${String(i + 1).padStart(2, '0')}.png`)));
+  writeFileSync(join(dir, 'captions/intro.vi.vtt'), vtt(list, 'vi'));
+  writeFileSync(join(dir, 'captions/intro.en.vtt'), vtt(list, 'en', true));
+  const cueRows = list.map((c, i) => ({
+    n: i + 1,
+    from: Number(c.from.toFixed(3)),
+    to: Number(c.to.toFixed(3)),
+    png: `captions/caption-${String(i + 1).padStart(2, '0')}.png`,
+    size: [caps[i].width, caps[i].height],
+    vi: c.seg.vi,
+    en: c.seg.en,
+  }));
+  writeFileSync(join(dir, 'captions/cues.json'), `${JSON.stringify(cueRows, null, 2)}\n`);
+  const manifest = {
+    made: new Date().toISOString(),
+    seconds: Number(length.toFixed(2)),
+    voice,
+    clips: clipInfo,
+    segments: plan.map((p, i) => ({
+      index: i + 1,
+      clip: p.seg.clip,
+      mark: p.seg.mark,
+      to: p.seg.to ?? null,
+      start: Number(p.start.toFixed(2)),
+      seconds: p.len,
+      speed: Number(segs[i].speed.toFixed(3)),
+      vi: p.seg.vi,
+    })),
+    files: {
+      masterClean: 'master-clean.mkv',
+      soundtrack: 'soundtrack.wav',
+      captions: 'captions/',
+    },
+  };
+  writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(
+    join(dir, 'README.md'),
+    `# Intro video, raw material
+
+Written by \`scripts/e2e/lib/intro-cut.mjs\` (docs/debug-kit.md "Re-recording the intro video"). Not in git.
+
+- \`clips/<name>.mkv\`: every recorded clip, full length, 1280x720 at 30 fps, H.264 (crf 12) with the game's own sound
+  (PCM 48 kHz) laid under it at the same clock. No captions, no voice, no drawn labels removed: the flow's own
+  overlays (labels, hints, cards) are in the picture.
+- \`soundtrack.wav\`: the sound of the cut (the game's music and sound, loudness -16 LUFS, with the fades).
+- \`master-clean.mkv\`: the final cut with no burned subtitles.
+- \`captions/\`: \`intro.vi.vtt\`, \`intro.en.vtt\`, \`cues.json\` (time, text and PNG of each cue) and the PNG plates
+  (\`overlay\` them centred, 96 px above the foot: over the game's hotbar and skill bar, for the cue's time).
+- \`manifest.json\`: each clip (scene, length, marks, the script segments cut from it) and each segment of the cut.
+
+Cut again without recording (edit \`scripts/e2e/lib/intro-script.mjs\` first, for lengths or text):
+
+    node scripts/e2e/lib/intro-cut.mjs --from .local/intro-video-source
+`,
+  );
+  const mb = (Number(execFileSync('du', ['-sk', dir]).toString().split('\t')[0]) / 1024).toFixed(0);
+  return { dir, mb };
+}
+
+/**
+ * Cuts the video. `clips` is the recorder's manifest (`clips.json`); `from` a source folder instead (what a past cut
+ * kept: `clips/<name>.mkv` and `manifest.json`), to cut again without a recording; `report` the run folder for the
+ * stills; `keepSource` (default on) the folder for the raw material (`SOURCE_DIR`, `false` to skip). Returns the facts
+ * for the report.
+ */
+export async function cut({ clips, from, report = REPORT, keepSource = process.env.INTRO_KEEP_SOURCE !== '0' } = {}) {
   const work = join(CLIPS_DIR, 'cut');
   mkdirSync(work, { recursive: true });
   mkdirSync(report, { recursive: true });
+
+  /** name -> {file, marks}: each clip as one full-length file with its sound, and where its marks are. */
+  const sources = {};
+  const used = [...new Set(SEGMENTS.map((s) => s.clip))];
+  if (from) {
+    const kept = JSON.parse(readFileSync(join(from, 'manifest.json'), 'utf8'));
+    for (const name of used) {
+      const c = kept.clips[name];
+      if (!c) throw new Error(`${from} has no clip "${name}"`);
+      sources[name] = { file: join(from, c.file), marks: c.marks };
+    }
+  } else {
+    clips ??= JSON.parse(readFileSync(join(CLIPS_DIR, 'clips.json'), 'utf8'));
+    for (const name of Object.keys(clips)) {
+      if (clips[name]?.frames?.length)
+        sources[name] = { file: clipMedia(work, name, clips[name]), marks: clips[name].marks };
+    }
+  }
 
   const vo = voices(work);
   let start = 0;
@@ -174,11 +281,19 @@ export async function cut({ clips, report = REPORT } = {}) {
   });
   const total = start + XF;
 
-  const used = [...new Set(SEGMENTS.map((s) => s.clip))];
-  const videos = Object.fromEntries(used.map((name) => [name, clipVideo(work, name, clips[name])]));
-  const segs = plan.map((p, i) => segment(work, i, p.seg, p.len, clips, videos));
+  const segs = plan.map((p, i) => segment(work, i, p.seg, p.len, sources));
+  const list = cues(plan, total);
+  for (const c of list) {
+    const cps = [...c.seg.vi].length / (c.to - c.from);
+    if (cps > 18) console.log(`[intro-cut] caption too fast to read (${cps.toFixed(1)} chars/s): ${c.seg.vi}`);
+  }
+  const caps = await renderCaptions(
+    list.map((c) => c.seg.vi),
+    work,
+  );
 
-  // The master: crossfades, the game's sound ducked under the voice, loudness to -16 LUFS, fades at both ends.
+  // The clean master (no captions): crossfades, the game's sound (under the voice when there is one), loudness to
+  // -16 LUFS, fades at both ends.
   const inputs = segs.flatMap((s) => ['-i', s.file]);
   const voiced = plan.map((p, i) => (vo[i] ? { i, at: p.start + VOICE_IN } : null)).filter(Boolean);
   for (const v of voiced) inputs.push('-i', vo[v.i].file);
@@ -211,24 +326,29 @@ export async function cut({ clips, report = REPORT } = {}) {
   f.push(
     `[mix]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,afade=t=in:d=0.6,afade=t=out:st=${(total - 0.9).toFixed(3)}:d=0.9[a]`,
   );
-  const master = join(work, 'master.mkv');
+  const clean = join(work, 'master-clean.mkv');
   ff([
     ...inputs,
-    '-filter_complex',
-    f.join(';'),
-    '-map',
-    '[v]',
-    '-map',
-    '[a]',
-    '-c:v',
-    'libx264',
-    '-preset',
-    'veryfast',
-    '-crf',
-    '12',
-    '-c:a',
-    'pcm_s16le',
-    master,
+    ...['-filter_complex', f.join(';'), '-map', '[v]', '-map', '[a]'],
+    ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-c:a', 'pcm_s16le', clean],
+  ]);
+
+  // The Vietnamese captions, burned in: each plate centred above the hotbar and skill bar (`MARGIN_BOTTOM`) for its cue.
+  const burn = [];
+  let vCap = '[0:v]';
+  list.forEach((c, k) => {
+    const out = k === list.length - 1 ? '[v]' : `[vc${k}]`;
+    burn.push(
+      `${vCap}[${k + 1}:v]overlay=x=(main_w-overlay_w)/2:y=main_h-overlay_h-${MARGIN_BOTTOM}:` +
+        `enable='between(t,${c.from.toFixed(3)},${c.to.toFixed(3)})'${out}`,
+    );
+    vCap = out;
+  });
+  const master = join(work, 'master.mkv');
+  ff([
+    ...['-i', clean, ...caps.flatMap((c) => ['-i', c.file])],
+    ...['-filter_complex', burn.join(';'), '-map', '[v]', '-map', '0:a'],
+    ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-c:a', 'copy', master],
   ]);
   const length = seconds(master);
 
@@ -279,15 +399,14 @@ export async function cut({ clips, report = REPORT } = {}) {
   ff(['-i', master, ...vp9, '-pass', '1', '-an', '-f', 'null', '/dev/null']);
   ff(['-i', master, ...vp9, '-pass', '2', '-c:a', 'libopus', '-b:a', '80k', webm]);
 
-  // Poster: the title card, two seconds in.
+  // Poster: the title card, two seconds in, without the caption (from the first segment, before the captions).
   const posterPng = join(work, 'poster.png');
-  ff(['-ss', '2.2', '-i', master, '-frames:v', '1', posterPng]);
+  ff(['-ss', '2.2', '-i', segs[0].file, '-frames:v', '1', posterPng]);
   const poster = join(OUT, 'intro-poster.webp');
   execFileSync('cwebp', ['-quiet', '-q', '72', posterPng, '-o', poster]);
   copyFileSync(poster, join(report, 'intro-poster.webp'));
 
-  writeFileSync(join(OUT, 'intro.vi.vtt'), vtt('vi', plan, length));
-  writeFileSync(join(OUT, 'intro.en.vtt'), vtt('en', plan, length));
+  writeFileSync(join(OUT, 'intro.en.vtt'), vtt(list, 'en', true));
 
   // Stills for the report: the middle of the fight, the camera turn and the market.
   const stills = [];
@@ -304,7 +423,7 @@ export async function cut({ clips, report = REPORT } = {}) {
 
   const mb = (file) => (statSync(file).size / 1024 / 1024).toFixed(2);
   const summary =
-    `${length.toFixed(1)} s, ${plan.length} segments, voice ${voiced.length ? 'Linh (offline)' : 'none'}; ` +
+    `${length.toFixed(1)} s, ${plan.length} segments, voice ${voiced.length ? 'Linh (offline)' : 'none'}, ${list.length} burned captions; ` +
     `intro-vi.mp4 ${mb(mp4)} MB (H.264 ${vKbps} kbps), intro-vi.webm ${mb(webm)} MB (VP9), ` +
     `poster ${Math.round(statSync(poster).size / 1024)} KB; stills ${stills.join(', ')}`;
   writeFileSync(
@@ -315,10 +434,39 @@ export async function cut({ clips, report = REPORT } = {}) {
       2,
     ),
   );
+  const source = keepSource
+    ? saveSource({
+        dir: SOURCE_DIR,
+        from,
+        sources,
+        plan,
+        list,
+        caps,
+        clean,
+        length,
+        segs,
+        voice: voiced.length ? 'Linh (offline)' : 'none',
+      })
+    : null;
   console.log(`[intro-cut] ${summary}`);
-  return { summary, length, mp4, webm, poster, stills };
+  if (source) console.log(`[intro-cut] raw material kept in ${source.dir} (${source.mb} MB)`);
+  return {
+    summary: source ? `${summary}; source ${source.dir} (${source.mb} MB)` : summary,
+    length,
+    mp4,
+    webm,
+    poster,
+    stills,
+    source,
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await cut();
+  // `--from [dir]`: cut again from the kept source folder (default `.local/intro-video-source`), no recording needed.
+  const i = process.argv.indexOf('--from');
+  const from =
+    i < 0
+      ? undefined
+      : resolve(process.argv[i + 1]?.startsWith('--') ? SOURCE_DIR : (process.argv[i + 1] ?? SOURCE_DIR));
+  await cut({ from, keepSource: process.argv.includes('--no-keep-source') ? false : undefined });
 }

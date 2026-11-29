@@ -31,6 +31,22 @@ export const ON_SCREEN = {
   chat: ['Đi săn cùng mình không?', 'Đi thôi!'],
 };
 
+/** What each recorded clip shows, for the source folder's manifest (`.local/intro-video-source/manifest.json`). */
+export const CLIP_SCENES = {
+  signin: 'The sign-in with an e-mail code, the realm and the six class cards, a new Emberwright, the first steps',
+  title: 'Title card over Hearthmere at midday, the camera turning slowly',
+  end: 'End card over Hearthmere: free, nothing to download, play now',
+  quest: 'The quest giver Bram: walk up, read his lines, accept; the tracker shows the next step',
+  walk: 'Clicks on the ground, then W and D held, at midday',
+  map: 'M opens the drawn map of the zone, M closes it',
+  combat: 'A level 30 geared hero fights bristlehogs and a cragling with the skills on keys 1 to 4',
+  camera:
+    'The camera with the real mouse: right drag turns it, the wheel zooms, a drag up or down tilts it, with drawn hints',
+  party: 'A party with a second account, and the say bubbles of their chat',
+  market: 'The market panel with its listings',
+  boss: 'The world boss, the Inkwell, rises in the spill basin; two heroes fight it',
+};
+
 /**
  * `clip` names the clip the flow records, `mark` the moment in it where the segment starts (`Recorder.mark`), `to`
  * an optional later mark: the stretch between the two is sped up to fit. `dur` is the planned length in seconds (a
@@ -40,7 +56,7 @@ export const SEGMENTS = [
   {
     clip: 'title',
     mark: 'title',
-    dur: 4.5,
+    dur: 5.5,
     vi: 'The Unfinished Hand: game nhập vai vẽ bằng bút chì, chơi ngay trên trình duyệt.',
     en: 'The Unfinished Hand: a pencil-drawn action RPG you play in the browser.',
   },
@@ -114,8 +130,8 @@ export const SEGMENTS = [
     clip: 'camera',
     mark: 'rotate',
     dur: 5.5,
-    vi: 'Giữ chuột phải và kéo sang trái hoặc phải để xoay camera quanh nhân vật.',
-    en: 'Hold the right mouse button and drag left or right to turn the camera around your hero.',
+    vi: 'Giữ chuột phải, kéo sang trái hoặc phải để xoay camera.',
+    en: 'Hold the right mouse button and drag left or right to turn the camera.',
   },
   {
     clip: 'camera',
@@ -128,8 +144,8 @@ export const SEGMENTS = [
     clip: 'camera',
     mark: 'tilt',
     dur: 6.5,
-    vi: 'Giữ chuột phải và kéo lên hoặc xuống để đổi góc nhìn: từ trên cao, hay nhìn ngang ra xa.',
-    en: 'Hold the right mouse button and drag up or down to change the view angle: from high above, or low across the land.',
+    vi: 'Giữ chuột phải, kéo lên hoặc xuống để đổi góc nhìn.',
+    en: 'Hold the right mouse button and drag up or down to change the view angle.',
   },
   {
     clip: 'end',

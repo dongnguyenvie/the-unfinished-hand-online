@@ -2,11 +2,13 @@
 // A visitor signs in with an e-mail code and makes a hero, then plays: a quest, a walk, the map, a fight, the camera
 // controls with the real mouse, a party and chat with a second account, the market and a dungeon boss. Each part is
 // a clip of screencast frames and the game's own sound (lib/recorder.mjs); lib/intro-cut.mjs cuts them to the
-// script (lib/intro-script.mjs) with captions, the offline voice and the encodes. The kit only sets the stage
-// (presets, spawns, travel, god mode, the clock); every move on screen is a real click, key or mouse drag.
+// script (lib/intro-script.mjs) with the Vietnamese captions burned in, no voice, and the encodes. The kit only sets
+// the stage (presets, spawns, travel, god mode, the clock); every move on screen is a real click, key or mouse drag.
 //
-//   pnpm e2e intro-video --reuse-build      record and cut (about 6 minutes)
+//   pnpm e2e intro-video --reuse-build      record and cut (about 6 minutes); the raw material is kept in
+//                                           .local/intro-video-source (gitignored); `--no-keep-source` skips it
 //   node scripts/e2e/lib/intro-cut.mjs      cut again from the last recording
+//   node scripts/e2e/lib/intro-cut.mjs --from .local/intro-video-source    cut again from the kept source
 import { cut, CLIPS_DIR } from '../lib/intro-cut.mjs';
 import { ON_SCREEN as T } from '../lib/intro-script.mjs';
 import { stores, untilTrue } from '../lib/page.mjs';
@@ -588,9 +590,16 @@ export default {
       return `${casts} skill presses at ${boss.name || boss.archetype} (${boss.archetype})`;
     });
 
-    await c.step('Cut: the clips to the script, voice, captions, mp4 + webm, poster and stills', async () => {
-      const out = await cut({ clips: rec.manifest(), report: c.report.dir });
-      return out.summary;
-    });
+    await c.step(
+      'Cut: the clips to the script, burned captions, mp4 + webm, poster, stills and the raw source',
+      async () => {
+        const out = await cut({
+          clips: rec.manifest(),
+          report: c.report.dir,
+          keepSource: !process.argv.includes('--no-keep-source'),
+        });
+        return out.summary;
+      },
+    );
   },
 };

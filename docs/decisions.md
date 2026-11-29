@@ -1,6 +1,31 @@
 # Decisions
 
-## The intro video: recorded by an e2e flow, Vietnamese voice, captions in the page's language
+## The intro video: no voice, Vietnamese captions burned into the picture (changes the voice decision below)
+
+The owner dropped the voice: the video has the game's own music and sound and nothing else, and the Vietnamese
+captions are part of the frames, so they show in every player, on every page and in a shared clip.
+
+- **Burned in by Chrome and ffmpeg `overlay`.** The local ffmpeg has no libass and no drawtext, so
+  `scripts/e2e/lib/intro-captions.mjs` draws each line to a transparent PNG in the headless Chrome the flow already
+  uses (paper plate, pen border, ink text, safe margins; Chrome gets the Vietnamese diacritics right) and the cut
+  overlays it for the cue's time. One cue list feeds both the picture and the WebVTT file.
+- **The plate sits above the hotbar and skill bar** (96 px above the foot: they start at y 634 of 720), under the quest
+  tracker and the chat box (both end at y 480). Two long camera captions were cut to one line so they clear the
+  drawn camera hints (which end at y 544). A modal the game opens (the sign-in card, a dialog, the map, the market)
+  can still lie under the plate: it is the scene, and the hotbar is the part kept clear. The talk prompt ("E ...")
+  just above the hotbar is covered for a moment near an NPC.
+- **No default caption track.** A default Vietnamese track would double the burned text, so `intro.vi.vtt` is gone.
+  `intro.en.vtt` stays as an optional English translation, listed on English pages only and never `default`; its cues
+  sit at the top of the frame (`line:4%`) so they do not cover the burned line. It can touch the drawn
+  labels near the top for a moment: the reader chose it.
+- **The voice is an opt-in** (`INTRO_VOICE=1`, the offline macOS voice Linh; the code stays, it was cheap to keep).
+  Segments keep their planned length, which a voice line used to stretch.
+- **The raw material is kept, outside git.** Each run writes the clips (full length, with the game's sound, no
+  captions), the sound track, a clean master, the caption cues and a manifest to `.local/intro-video-source/`
+  (`.local/` is gitignored, so a large file never gets committed), and `intro-cut.mjs --from` cuts again from it with no
+  recording. The committed files stay the two encodes, the poster and the English track.
+
+## The intro video: recorded by an e2e flow, Vietnamese voice, captions in the page's language (superseded above)
 
 The home and How to play pages show an 80 to 90 second tour of the game. It is recorded from the real UI by
 `pnpm e2e intro-video` on the throwaway stack and cut by ffmpeg (docs/debug-kit.md "Re-recording the intro video"), so
