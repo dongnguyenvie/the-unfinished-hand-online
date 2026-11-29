@@ -1,5 +1,20 @@
 # Decisions
 
+## MMO HUD on short and phone-width windows
+
+All of it is CSS in `features/mmo/mmo.css`; the vendored sheets stay as they are.
+
+- **The right column no longer stops above the whole dock.** At 600px tall that left the quest tracker one clipped
+  line. From 1024px wide the column runs to the bottom of the window; narrower, it stops above the hotbar and menu row
+  and the first-steps plate is held between the two side columns.
+- **The bounty board puts each button beside its offer** and uses a smaller portrait, so three offers fit in a 720px
+  window. At 600px the sheet scrolls to reach Back.
+- **The first-steps plate is hidden under a dialogue,** where its edge read as more of the dialogue.
+- **A phone-width portrait window (700px and under) is a narrow desktop HUD,** with side sheets across the whole
+  window. The MMO has no touch mode: `features/controls` adds `.touch` only in the arena app, so there is no touch
+  stick and the tutorial still names keys. This is layout only, not phone support, and it was checked at 390 x 844.
+  Shorter phones and phone landscape are not handled.
+
 ## Companion slots by class; meditation's sounds
 
 - **Which classes keep companions comes from content**: one with a `summon` skill. `pets::slots` gave every class one
