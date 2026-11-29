@@ -581,6 +581,15 @@ body:not(.touch) #panels > .panel.p-dialogue {
   width: 64px;
   height: 64px;
 }
+/* On a short window the three offers and Back need more height than a dialogue has above the hotbar, so the board's
+   sheet covers the hotbar and menu row too. */
+@media (max-height: 660px) {
+  #panels > .panel.p-dialogue:has(.mmo-board),
+  body:not(.touch) #panels > .panel.p-dialogue:has(.mmo-board) {
+    bottom: 16px;
+    max-height: calc(100vh - 32px);
+  }
+}
 /* A first-steps plate is about walking the world: while a dialogue covers it, its edge must not show under the sheet
    like more of the sheet's text. */
 body:has(#panels > .p-dialogue) #guide {
