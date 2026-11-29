@@ -270,6 +270,9 @@ pub struct PvpRestore {
     /// The guild's house, or [`NONE`].
     pub guild_house: u16,
     pub vendettas: [Vendetta; VENDETTAS],
+    /// Played by the wanderers service (issue 116): never hurt by or hurting another avatar, no
+    /// duel, vendetta or trade either way.
+    pub wanderer: bool,
 }
 
 /// PvP state of one avatar.
@@ -300,6 +303,8 @@ pub struct PvpSlot {
     pub guard_cd: f32,
     /// Killed by a guard at dark red: goes to the jail once it is back on its feet.
     pub jail: bool,
+    /// [`PvpRestore::wanderer`].
+    pub wanderer: bool,
     op: Option<PvpOp>,
 }
 
@@ -323,6 +328,7 @@ impl PvpSlot {
         guard_seen: 0.0,
         guard_cd: 0.0,
         jail: false,
+        wanderer: false,
         op: None,
     };
 }
@@ -400,6 +406,12 @@ pub(crate) fn restore(w: &mut ZoneWorld, slot: u16, r: &PvpRestore) {
     s.guild = r.guild;
     s.guild_house = r.guild_house;
     s.vendettas = r.vendettas;
+    s.wanderer = r.wanderer;
+}
+
+/// Avatar `a` is played by the wanderers service (issue 116).
+pub(crate) fn wanderer(w: &ZoneWorld, a: usize) -> bool {
+    w.pvp.per.get(a).is_some_and(|s| s.wanderer)
 }
 
 pub(crate) fn slot(w: &ZoneWorld, slot: u16) -> Option<&PvpSlot> {
@@ -563,6 +575,8 @@ pub fn can_damage(w: &ZoneWorld, a: usize, b: usize) -> bool {
         || zones::leaving(w, a)
         || zones::leaving(w, b)
         || w.pvp.per[b].protect > 0.0
+        || w.pvp.per[a].wanderer
+        || w.pvp.per[b].wanderer
     {
         return false;
     }
@@ -1103,7 +1117,8 @@ pub(crate) fn place_refusal(w: &ZoneWorld, a: usize) -> u8 {
 }
 
 fn invite(w: &mut ZoneWorld, a: usize, b: usize) {
-    if a == b || !available(w, b) || !in_reach(w, a, b, DUEL_RANGE) {
+    // A wanderer never asks; asking one goes through and is never accepted (issue 116).
+    if a == b || wanderer(w, a) || !available(w, b) || !in_reach(w, a, b, DUEL_RANGE) {
         return refuse(w, a, refused::TARGET);
     }
     if w.pvp.per[a].duel.phase != DuelPhase::None && w.pvp.per[a].duel.phase != DuelPhase::Invited
@@ -1131,7 +1146,7 @@ fn answer(w: &mut ZoneWorld, b: usize, a: usize, accept: bool) {
     let invited = available(w, a)
         && w.pvp.per[a].duel.phase == DuelPhase::Invited
         && w.pvp.per[a].duel.with == b as u16;
-    if !invited {
+    if !invited || accept && (wanderer(w, a) || wanderer(w, b)) {
         return refuse(w, b, refused::TARGET);
     }
     if !accept {
@@ -1240,7 +1255,7 @@ fn declare(w: &mut ZoneWorld, a: usize, b: usize) {
     if w.avatars.sheet[a].level < VENDETTA_LEVEL {
         return refuse(w, a, refused::VENDETTA_LEVEL);
     }
-    if a == b || !available(w, b) || w.pvp.per[b].key == 0 {
+    if a == b || !available(w, b) || w.pvp.per[b].key == 0 || wanderer(w, a) || wanderer(w, b) {
         return refuse(w, a, refused::TARGET);
     }
     let now = quests::now_ms(w);

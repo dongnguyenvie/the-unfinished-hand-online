@@ -408,6 +408,7 @@ fn stray_files(root: &Path, errs: &mut Vec<String>) {
         let known = if is_dir {
             name == "gen"
                 || name == "text"
+                || name == crate::wanderers::DIR
                 || Kind::TABLES
                     .iter()
                     .any(|k| *k != Kind::Text && file_name(*k) == name)

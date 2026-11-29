@@ -1,0 +1,25 @@
+[package]
+name = "rb_bin_wanderers"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rb_sim_netcode = { path = "../../sim/netcode" }
+rb_sim_content = { path = "../../sim/content" }
+rb_sim_world = { path = "../../sim/world" }
+tokio = { workspace = true, features = ["io-util"] }
+tokio-tungstenite = { workspace = true }
+futures-util = { workspace = true, features = ["sink"] }
+bytes = { workspace = true }
+base64 = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

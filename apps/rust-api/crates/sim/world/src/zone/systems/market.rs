@@ -195,7 +195,8 @@ pub(crate) fn need_clerk(w: &ZoneWorld, a: usize, npc: u16) -> Result<(), OpResu
         Some(def) => matches!(def.role, NpcRole::MarketClerk | NpcRole::Stash),
         None => n.role == SITE_CLERK_ROLE,
     };
-    if !clerk {
+    // A wanderer never reaches the market or the stash (issue 116).
+    if !clerk || pvp::wanderer(w, a) {
         return Err(OpResult::WrongVendor);
     }
     // Red names are refused by the clerk (P27, §15.3), as by the town vendors.

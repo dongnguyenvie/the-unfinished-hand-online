@@ -43,6 +43,8 @@ x-api-env: &api-env
   MATCHMAKING_TICKET_KEY: ${MATCHMAKING_TICKET_KEY:?set MATCHMAKING_TICKET_KEY}
   MATCHMAKING_TICKET_KID: ${MATCHMAKING_TICKET_KID:-1}
   MMO_LOGIN_ANNOUNCE: ${MMO_LOGIN_ANNOUNCE:-true}
+  # The key of the wanderers service (issue 116), at least 32 characters; empty turns its routes off.
+  WANDERERS_KEY: ${WANDERERS_KEY:-}
 
   SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
   SMTP_PORT: ${SMTP_PORT:-587}
@@ -192,6 +194,38 @@ services:
       start_period: 5s
     # Longer than GAME_DRAIN_GRACE_S, so running matches can end before the kill.
     stop_grace_period: ${GAME_STOP_GRACE_PERIOD:-45s}
+
+  # Wanderers (issue 116): a few computer-played characters near the real players online, playing
+  # through the API and the game socket like any client. WANDERERS_ENABLED is the one switch; without
+  # WANDERERS_KEY (the API's too) the service idles. docs/deploy.md, "Wanderers".
+  wanderers:
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER}/brushwild-online-game:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    mem_limit: ${WANDERERS_MEM_LIMIT:-96m}
+    entrypoint: ['/usr/local/bin/wanderers']
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      WANDERERS_ENABLED: ${WANDERERS_ENABLED:-true}
+      WANDERERS_KEY: ${WANDERERS_KEY:-}
+      WANDERERS_API_URL: http://api:7001
+      # The game node inside the stack; the Origin must be one of GAME_ALLOWED_ORIGINS.
+      WANDERERS_GAME_URL: ws://game:7000/play
+      WANDERERS_ORIGIN: ${WANDERERS_ORIGIN:-${PUBLIC_WEB_URL:?set PUBLIC_WEB_URL}}
+      WANDERERS_MAX: ${WANDERERS_MAX:-8}
+      WANDERERS_PER_ZONE: ${WANDERERS_PER_ZONE:-2}
+      WANDERERS_CHAT_EVERY_S: ${WANDERERS_CHAT_EVERY_S:-180}
+      WANDERERS_RESET_S: ${WANDERERS_RESET_S:-259200}
+      WANDERERS_SESSION_MIN: ${WANDERERS_SESSION_MIN:-40}
+      WANDERERS_EN_PCT: ${WANDERERS_EN_PCT:-10}
+      WANDERERS_CONTENT_PATH: /usr/local/share/game/content.bin
+      WANDERERS_POOL_PATH: /usr/local/share/game/wanderers.json
+    depends_on:
+      api:
+        condition: service_started
+      game:
+        condition: service_started
+    stop_grace_period: 20s
 
 volumes:
   postgres-data:

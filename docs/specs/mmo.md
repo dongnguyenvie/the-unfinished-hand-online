@@ -1226,6 +1226,51 @@ in the caller's realm, with the ones in the caller's zone first.
 - Both sit behind the client switches `ONLINE_LIST` and `FOLLOW` (`online.ts`). Nothing is stored; the server only
   moves the hero by the same commands held keys send.
 
+### 11.7 Wanderers (issue 116)
+
+A few computer-played characters keep a quiet world from feeling empty. They are played by a separate service,
+`rb_bin_wanderers` (the compose service `wanderers`, the game image with another entrypoint), which plays as the
+load bot does: the REST API and a zone socket, the same messages as the web client. The server and the client have
+no wanderer code path beyond the rules below.
+
+- **Accounts.** One account per slot (0 to `WANDERERS_MAX` − 1), the reserved username `wanderer.<slot>`
+  (`check_username` refuses a dot, so no player can take or sign in with it), made on first use by
+  `POST /v1/internal/wanderers/session` with no password. A slot's characters carry `characters.wanderer`, set by
+  `POST /v1/internal/wanderers/characters/{id}/setup` (with the slot's own session) before each entry. The flag never leaves the server: no DTO the web
+  client reads has it. The internal routes take `X-Wanderers-Key` (`WANDERERS_KEY`, at least 32 characters); an empty
+  key, or a wrong one, answers 404.
+- **Demand.** Every `WANDERERS_POLL_S` the director reads `GET /v1/internal/wanderers/demand`: realm, level, zone
+  and place of each real character online now that saved in the last 2 minutes (no id or name). Each overworld
+  zone with a player wants 1 to `WANDERERS_PER_ZONE` wanderers (a per-zone hash that changes hourly), at most
+  `WANDERERS_MAX` in all, the first about 20 s after the player and the next about a minute later. A zone whose
+  players left keeps its wanderers 90 s (a reload or a zone change finds them), then they log off. Nobody real
+  online: nobody plays.
+- **A session.** Setup places the wanderer 12 to 35 m from a real player of that zone at a level near theirs (−3
+  to +2 per slot; one far below catches up, one a little below gains a level now and then), and adds plain bound
+  gear of that level for the slots a player would have filled by then. Then it enters through `/mmo/enter`, so it
+  gets the World login line (§11.1) and a row in the online list (§11.6). It walks to a hunting ground of the zone
+  (a content `spots` row, by day) whose monster levels are closest to its own, along the auto-walk's A* route
+  (`client.md` §9.6, by stick input like a player; one shared finder for the service), and hunts monsters up to 3
+  levels above its own that it meets on the way and there, loots its own drops, drinks a potion when low, rests when hurt or every few minutes, visits a
+  nearby NPC now and then (and takes and turns in quests there, or a board bounty), wanders between spots within
+  140 m of that ground, and logs off after `WANDERERS_SESSION_MIN` (0.5 to 1.5 times). A slot rests
+  about a seventh of a session between two; its next session is wherever a player is then, so the same faces turn
+  up in other zones. A road gate its walk crosses takes it through like a player (`/mmo/transfer`).
+- **Chat.** Lines come only from `content/wanderers/<lang>.json` (casual Vietnamese without diacritics, a shorter
+  English pool), compiled to `content/gen/wanderers.json`. Each zone has one shared turn: at most one unprompted
+  line per `WANDERERS_CHAT_EVERY_S` on average (Say, or World 30 %), plus a greeting for a newcomer close by (25 %)
+  and a bye at logoff. A whisper, or a Say line that names it, gets a short reply 3 to 10 s later 70 % of the time,
+  at most one answer per 45 s and never to the same player twice in a row.
+- **Out of the economy and the rankings.** The sim refuses a wanderer the market and stash clerk, opening a trade,
+  duels and vendettas either way, and PvP damage either way (`pvp::wanderer`). A duel invite to a wanderer is
+  declined after a few seconds, sometimes with a line; a trade request gets a line 40 % of the time and no table. It
+  never answers a party invite. Ladders, season standings and the house cup leave `wanderer` characters out.
+- **Reset.** When a slot's oldest character is older than `WANDERERS_RESET_S` (3 days), the next session first calls
+  `POST /v1/internal/wanderers/reset`, which purges every character of that account and all they own (refused while
+  one is online), and makes a new one with a new name from `content/wanderers/names.json`.
+- **Switch.** `WANDERERS_ENABLED=false` (or no key) and the service idles; stopping it logs every wanderer off.
+  Defaults and compose settings: `docs/deploy.md`.
+
 ---
 
 ## 12. Quest engine and dialogue

@@ -5,7 +5,8 @@
 //!   key in all of them). A key a language lacks holds the English line, and is counted in a
 //!   `check-content: warning:` line;
 //! - `<out-ts>/content-ids.ts`: the hash and every table's key → id map, for the web client;
-//! - `<out-ts>/content-story.ts`: the quest, dialogue, area and skill tree rows of its panels.
+//! - `<out-ts>/content-story.ts`: the quest, dialogue, area and skill tree rows of its panels;
+//! - `<out>/wanderers.json`: the names and chat lines of `rb_bin_wanderers` (`content/wanderers/`).
 //!
 //! `rb_bin_content_gen --content <dir> --out <dir> --out-ts <dir>`
 //!
@@ -19,6 +20,7 @@ mod story;
 mod text;
 mod ts;
 mod validate;
+mod wanderers;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -87,6 +89,7 @@ fn compile(root: &Path) -> Result<(load::Loaded, Vec<u8>, Content), Vec<String>>
 fn run() -> Result<(), Vec<String>> {
     let args = parse_args(std::env::args().skip(1)).map_err(|e| vec![e])?;
     let (loaded, bin, decoded) = compile(&args.content)?;
+    let pools = wanderers::compile(&args.content)?;
 
     let one = |r: Result<(), String>| r.map_err(|e| vec![e]);
     one(write_if_changed(&args.out.join("content.bin"), &bin))?;
@@ -122,6 +125,10 @@ fn run() -> Result<(), Vec<String>> {
     one(write_if_changed(
         &args.out_ts.join("content-story.ts"),
         story::emit(&decoded.db).as_bytes(),
+    ))?;
+    one(write_if_changed(
+        &args.out.join("wanderers.json"),
+        pools.as_bytes(),
     ))?;
     Ok(())
 }

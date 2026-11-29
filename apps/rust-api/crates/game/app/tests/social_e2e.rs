@@ -419,6 +419,7 @@ fn character(id: &str, user: &str, name: &str, epoch: u64) -> CharacterDto {
         market_open: 0,
         entry: None,
         announce_login: false,
+        wanderer: false,
     }
 }
 

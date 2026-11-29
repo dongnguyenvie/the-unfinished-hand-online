@@ -1813,3 +1813,41 @@ against 3 µs, as at 1000–1400 bots above. Not a clear win on this Mac, so the
 
 Linux (default spin, pinned shards), the server and the bots on separate machines, many nodes, RSS over hours, and
 the API under a login storm on its own. Decisions: [docs/decisions.md](decisions.md), "Capacity ramp".
+
+## Wanderers: cost (2026-11-30)
+
+Issue 116, mmo.md §11.7. A wanderer is a real hero in a zone room, so the server's cost is that of one more player;
+what is new is the `rb_bin_wanderers` process and its requests.
+
+**Machine and method.** As [MMO T2](#mmo-t2-zone-load-test-2026-11-29): Apple M4, 10 cores, 16 GB, macOS 26.1
+(Darwin 25.1.0), everything on one machine. `pnpm load:zone --reuse-build -- --bots 400 --zones 0:0,0:-1,1:0,-1:0
+--duration 120s --warmup 15s`, once without wanderers (`wanderers-0`) and twice with `--wanderers 8` (`wanderers-8`,
+`wanderers-8b`): the script starts the service (release build) after the bots are in, with `WANDERERS_MAX=8`,
+`WANDERERS_PER_ZONE=2`, `WANDERERS_POLL_S=3` and `WANDERERS_CHAT_EVERY_S=20` (nine times the production chat rate),
+waits until they are in (7 of 8 both times: each zone wants 1 or 2 this hour), then measures. Reports in
+`docs/playtest/runs/load-zone/wanderers-*`.
+
+| Item | Budget | Without (`wanderers-0`) | With 7 (`wanderers-8`) | With 7 (`wanderers-8b`) | Result |
+| --- | --- | --- | --- | --- | --- |
+| Zone room step p99, busiest shard (median / worst period) | sim ≤ 4 ms | 180 / 369 µs | 151 / 1050 µs | 106 / 181 µs | **met** |
+| Zone room publish p99, busiest shard | ≤ 5 ms | 1204 / 1804 µs | 1115 / 1776 µs | 848 / 963 µs | **met** |
+| Tick lateness p99 (median / worst period) | ≤ 100 µs | 1–40 / 477 µs | 1–3 / 19 311 µs | 1–2 / 1850 µs | median **met**; worst periods missed in both runs with wanderers, see below |
+| Work (step + publish), cores | — | 0.084 | 0.086 | 0.073 | no change |
+| Down per client | ≤ 16 KB/s | 9.9 KB/s | 8.1 KB/s | 8.2 KB/s | **met** |
+| Frames or ticks dropped, disconnects | 0 | 0 | 0 | 0 | **met** |
+| Saves/s, Postgres commits/s | — | 13.1, 13.4 | 13.9, 14.6 | 13.9, 14.8 | +7 heroes' saves |
+| Redis commands/s | — | 298 | 323 | 324 | +8 % |
+| `rb_bin_wanderers` CPU (window mean), RSS | `WANDERERS_MEM_LIMIT` 96 MB | — | 1.2 %, 17 MB | 0.9 %, 24 MB | **met** |
+
+- **The zone budgets do not change.** Step and publish stay where the run-to-run spread of the baseline puts them (the
+  second run with wanderers is below the baseline). Work per second is the same within noise.
+- **Lateness.** `wanderers-8` had one bad period on every shard at once (6–19 ms), which is the macOS timer noise
+  T2 also saw, not a room cost. The service runs in its own process and touches no shard thread. `wanderers-8b` had
+  one 1.85 ms period on one shard. Both runs with wanderers missed the 100 µs budget in their worst period. The
+  baseline missed it too (477 µs). In every run the median period is 1–40 µs. Linux with the default spin is the
+  reference and was not run.
+- **The service.** Under 1.5 % of a core and 17 to 24 MB for 7 wanderers, far under its 96 MB limit. That RSS
+  holds the zone terrains it shares between wanderers and one A* finder (about 5 MB, decisions.md); the split was not
+  measured. Each
+  wanderer thinks 4 times a second and advances its client at the zone's tick rate.
+- **Not measured:** a soak of the service over hours (its RSS over a reset), and Linux.

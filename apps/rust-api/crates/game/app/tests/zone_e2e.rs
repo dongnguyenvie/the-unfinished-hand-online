@@ -404,6 +404,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         market_open: 0,
         entry: None,
         announce_login: false,
+        wanderer: false,
     }
 }
 

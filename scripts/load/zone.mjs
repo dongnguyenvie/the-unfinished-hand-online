@@ -16,7 +16,8 @@
 // under `nice` in its own process group. On macOS a niced process's timers fire late, and its bots' inputs with
 // them: docs/performance.md, "Capacity: measured"), `--soft-cap N` (the zone instance
 // soft cap, default 100; 0 keeps the production rule, two thirds of the slots), `--zones-per-shard N` (the node's
-// `GAME_ZONES_PER_SHARD`, default unset: 4 zone rooms a shard).
+// `GAME_ZONES_PER_SHARD`, default unset: 4 zone rooms a shard), `--wanderers N` (also run `rb_bin_wanderers` with
+// `WANDERERS_MAX=N`, 2 a zone, on short periods, and start the window once they are in: their cost, mmo.md §11.7).
 // The load bots run with `--go-stdin`: the script starts their warmup together, so they measure one window.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -37,6 +38,7 @@ function parseArgs(argv) {
     nice: 0,
     softCap: 100,
     zonesPerShard: 0,
+    wanderers: 0,
     bot: [],
   };
   const dash = argv.indexOf('--');
@@ -51,9 +53,10 @@ function parseArgs(argv) {
     else if (a === '--nice') o.nice = Number(own[++i]);
     else if (a === '--soft-cap') o.softCap = Number(own[++i]);
     else if (a === '--zones-per-shard') o.zonesPerShard = Number(own[++i]);
+    else if (a === '--wanderers') o.wanderers = Number(own[++i]);
     else if (a === '-h' || a === '--help') {
       console.log(
-        'pnpm load:zone [--label NAME] [--reuse-build] [--sample-every MS] [--procs N] [--nice N] [--soft-cap N] [--zones-per-shard N] [-- loadbot options]',
+        'pnpm load:zone [--label NAME] [--reuse-build] [--sample-every MS] [--procs N] [--nice N] [--soft-cap N] [--zones-per-shard N] [--wanderers N] [-- loadbot options]',
       );
       process.exit(0);
     } else throw new Error(`unknown option ${a}`);
@@ -372,6 +375,7 @@ async function main() {
     ...(o.zonesPerShard > 0 ? { GAME_ZONES_PER_SHARD: String(o.zonesPerShard) } : {}),
     LOG_LEVEL: 'warn',
     ...(process.platform === 'darwin' ? { GAME_SPIN_US: '6000' } : {}),
+    ...(o.wanderers > 0 ? { WANDERERS_KEY: randomBytes(24).toString('hex') } : {}),
   };
   const logDir = join(ROOT, 'node_modules/.cache/load-zone', runId);
   const pgArgs = ['-c', 'shared_preload_libraries=pg_stat_statements', '-c', 'pg_stat_statements.track=all'];
@@ -429,7 +433,31 @@ async function main() {
       p.stderr.setEncoding('utf8');
       bots.push(b);
     }
-    const pids = { game: stack.pid('game'), api: stack.pid('api') };
+    if (o.wanderers > 0) {
+      // The bots are the real players the wanderers come to (their demand). Chat every 20 s, not 180: a worst case.
+      const n = String(o.wanderers);
+      log(`wanderers: WANDERERS_MAX=${n}`);
+      stack.startWanderers('wanderers', {
+        LOG_LEVEL: 'info',
+        WANDERERS_ENABLED: 'true',
+        WANDERERS_MAX: n,
+        WANDERERS_PER_ZONE: '2',
+        WANDERERS_POLL_S: '3',
+        WANDERERS_CHAT_EVERY_S: '20',
+      });
+    }
+    const wanderersIn = () =>
+      o.wanderers > 0
+        ? stack
+            .logTail('wanderers', 100_000)
+            .split('\n')
+            .filter((l) => l.includes('wanderer: enters')).length
+        : 0;
+    const pids = {
+      game: stack.pid('game'),
+      api: stack.pid('api'),
+      ...(o.wanderers > 0 ? { wanderers: stack.pid('wanderers') } : {}),
+    };
     for (const b of bots) pids[`loadbot${b.k}`] = b.p.pid;
     let phase = 'setup';
     const samples = { setup: [], measure: [] };
@@ -453,6 +481,18 @@ async function main() {
       if (chunk.includes('loadbot zone: measuring')) b.state = 'measuring';
       if (chunk.includes('loadbot zone: measured')) b.state = 'measured';
       if (phase === 'setup' && bots.every((x) => x.state === 'ready')) {
+        phase = 'wanderers';
+        // The wanderers come once the bots are in (demand), the first of a zone within 30 s, the next a minute apart.
+        const t0 = Date.now();
+        // Each zone wants 1 or 2 this hour, so fewer than N may come: stop once none came for 90 s.
+        let seen = 0;
+        let since = t0;
+        while (o.wanderers > 0 && wanderersIn() < o.wanderers && Date.now() - since < 90_000) {
+          if (wanderersIn() > seen) [seen, since] = [wanderersIn(), Date.now()];
+          await sleep(1000);
+        }
+        if (o.wanderers > 0)
+          log(`${wanderersIn()} of ${o.wanderers} wanderers in after ${Math.round((Date.now() - t0) / 1000)} s`);
         phase = 'warmup';
         log(`all ${bots.length} load bot process(es) ready: go`);
         for (const x of bots) x.p.stdin.write('go\n');
@@ -512,7 +552,7 @@ async function main() {
       const d = names.reduce((a, n) => a + Math.max(0, (lastPs(n)?.cpuS ?? 0) - (before.ps[n]?.cpuS ?? 0)), 0);
       return round((d / seconds) * 100);
     };
-    for (const name of ['game', 'api', 'loadbot', pgName, redisName]) {
+    for (const name of ['game', 'api', 'loadbot', ...(o.wanderers > 0 ? ['wanderers'] : []), pgName, redisName]) {
       const cpu = res.measure.map((s) => s[name]?.cpu).filter(Number.isFinite);
       const mem = res.measure.map((s) => s[name]?.rssMb ?? s[name]?.memMb).filter(Number.isFinite);
       const key = name === pgName ? 'postgres' : name === redisName ? 'redis' : name;
@@ -523,7 +563,7 @@ async function main() {
         memMbMax: round(Math.max(0, ...mem)),
       };
       // Processes: the window's CPU time over its length (exact, unlike the sampled `%cpu`).
-      if (name === 'game' || name === 'api') resStats[key].cpuPctWindow = cpuMean([name]);
+      if (name === 'game' || name === 'api' || name === 'wanderers') resStats[key].cpuPctWindow = cpuMean([name]);
       if (name === 'loadbot') resStats[key].cpuPctWindow = cpuMean(botNames);
     }
     const redisD = delta(before.redis, after.redis);
@@ -610,7 +650,8 @@ async function main() {
         os: `${os.type()} ${os.release()}`,
         platform: process.platform,
       },
-      env,
+      env: { ...env, ...(env.WANDERERS_KEY ? { WANDERERS_KEY: '(random)' } : {}) },
+      wanderers: o.wanderers > 0 ? { max: o.wanderers, in: wanderersIn() } : null,
       botArgs: o.bot,
       procs: parts.length,
       nice: o.nice,
@@ -660,7 +701,8 @@ function markdown(r) {
     `# Zone load run \`${r.label}\``,
     '',
     `${r.machine.cpu}, ${r.machine.cores} cores, ${r.machine.memGb} GB, ${r.machine.os}. Bots: \`${r.botArgs.join(' ')}\`` +
-      ` in ${r.procs} process(es) at nice ${r.nice}; env \`${JSON.stringify(r.env)}\`.`,
+      ` in ${r.procs} process(es) at nice ${r.nice}; env \`${JSON.stringify(r.env)}\`.` +
+      (r.wanderers ? ` Wanderers: ${r.wanderers.in} in (\`WANDERERS_MAX=${r.wanderers.max}\`).` : ''),
     `Measured ${r.measuredS} s after ${b.setup_s} s of setup. ${b.ready}/${b.bots} bots ready, ${r.summary.zoneRooms} zone instances (at most ${r.summary.roomsPerShardMax} on a shard).`,
     '',
     '## Summary',

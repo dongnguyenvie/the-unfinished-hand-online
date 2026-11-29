@@ -251,6 +251,7 @@ fn character(id: u8) -> CharacterDto {
         market_open: 0,
         entry: None,
         announce_login: false,
+        wanderer: false,
     }
 }
 

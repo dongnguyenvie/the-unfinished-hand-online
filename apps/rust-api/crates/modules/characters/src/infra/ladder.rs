@@ -60,7 +60,7 @@ impl LadderStore for PgStore {
             "INSERT INTO ladder_entries (realm, board, class, character_id, score, time_ms, \
              detail, at) \
              SELECT $1, $2, class, id, $4, $5, $6, $7 FROM characters \
-             WHERE id = $3 AND realm = $1 AND deleted_at IS NULL \
+             WHERE id = $3 AND realm = $1 AND deleted_at IS NULL AND NOT wanderer \
              AND NOT EXISTS (SELECT 1 FROM seasons s WHERE s.id = $1 AND $1 > 0 \
                              AND (s.frozen_at IS NOT NULL OR s.ends_at <= $7)) \
              ON CONFLICT (realm, board, character_id) DO UPDATE SET \
@@ -95,7 +95,7 @@ impl LadderStore for PgStore {
         let rows: Vec<LadderDbRow> = sqlx::query_as(
             "SELECT l.character_id, c.name, c.class, c.level, l.score, l.time_ms, l.detail, l.at \
              FROM ladder_entries l \
-             JOIN characters c ON c.id = l.character_id AND c.deleted_at IS NULL \
+             JOIN characters c ON c.id = l.character_id AND c.deleted_at IS NULL AND NOT c.wanderer \
              WHERE l.realm = $1 AND l.board = $2 AND ($3::text IS NULL OR l.class = $3) \
              ORDER BY l.score DESC, l.time_ms, l.at, l.character_id LIMIT $4",
         )

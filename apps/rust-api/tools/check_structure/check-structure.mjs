@@ -106,6 +106,8 @@ const GAME_BINS = {
   // The zone scenario (mmo.md T2) signs in, creates characters and enters zones through the REST API as a
   // player does, so serde_json (and the reqwest client) are allowed; no server framework.
   loadbot: { to: ['sim', 'game/ticket'], deny: WEB },
+  // The wanderers (issue 116) play as the load bot does, through the REST API and a zone socket; no server framework.
+  wanderers: { to: ['sim'], deny: WEB },
   contract_gen: { to: ['sim'], deny: [...ASYNC, ...JSON_CRATES, ...WEB] },
   // Reads the content/*.json sources (mmo.md M4), so serde_json is allowed here (and in the load bot, for the REST API).
   content_gen: { to: ['rb_sim_content'], deny: [...ASYNC, ...WEB] },

@@ -12,6 +12,7 @@ pub mod review;
 pub mod save;
 pub mod season;
 pub mod starter;
+pub mod wanderer;
 
 pub use arena::{START_RATING, elo_change};
 pub use economy::{EconomyRow, Flow, RealmTotals, flow_of, totals};
@@ -24,6 +25,7 @@ pub use review::{HourGain, KILL_TRADE_RUN, TRADE_AUDIT_GOLD, alternating_run, ov
 pub use save::{SaveError, strip_aborted, trade_entries, validate_pair, validate_save};
 pub use season::{Goal, Progress, SEASONS, Season, season_by_key};
 pub use starter::{CLASSES, LOOKS, StarterClass, starter_items, starter_state};
+pub use wanderer::{WANDERER_LEVEL_MAX, missing_gear, wanderer_items};
 
 /// Live characters per account and realm.
 pub const MAX_PER_REALM: usize = 8;

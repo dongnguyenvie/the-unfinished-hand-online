@@ -28,6 +28,12 @@ compiler names a typo where it is written. This file is the summary. The sample 
   `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `rifts.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
+- `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
+  `names.json` (`{"names": [...]}`, names the character API accepts, no real famous people) and one file per language
+  (`vi.json`, `en.json`) with the line kinds `say`, `world`, `greet`, `reply`, `decline` and `bye`. The lines are
+  player chat, not game text: casual, Vietnamese without diacritics, with typos and slang, at most 200 characters,
+  at least 150 Vietnamese lines. They are not in `text/` and never reach the web client; the compiler checks them and
+  writes `gen/wanderers.json`.
 - File and folder names are snake_case (`ls-lint`); files are Prettier-formatted (`pnpm format`).
 
 ## Ids, keys and text

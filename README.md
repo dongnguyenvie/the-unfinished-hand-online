@@ -130,7 +130,7 @@ Crates in `apps/rust-api/crates` are named `rb_<group>_<folder>` (`modules` → 
 | ----------------- | ---------------------------------------------------------------------------------------- |
 | `sim`             | contract (and derive), content, math, rng, world, netcode                                |
 | `game`            | game server: ticket, room, shard, net, host, app                                         |
-| `bins`            | api, worker, cli, game, wasm, contract_gen, content_gen, loadbot, site_rates             |
+| `bins`            | api, worker, cli, game, wasm, contract_gen, content_gen, loadbot, site_rates, wanderers  |
 | `modules`         | auth, users, admin, appconfig, matchmaking, characters, zones, and their `*_port` crates |
 | `kernel`, `infra` | shared API foundations and adapters                                                      |
 
@@ -193,6 +193,9 @@ stack ([debug kit](docs/debug-kit.md)).
 - The title screen signs in with a username or e-mail and a password, or with an e-mail code; **Create account** takes
   a username (no e-mail, no recovery) or an e-mail verified with one code. Settings → Account adds an e-mail or a
   password later ([mmo.md §3.1](docs/specs/mmo.md#31-passwords-and-usernames)). `pnpm e2e auth` runs it end to end.
+- Optional: **the wanderers**, `cargo run -p rb_bin_wanderers` with the same `WANDERERS_KEY` for it and the API
+  (`openssl rand -hex 32`) and `pnpm generate` run once: a few characters that play while a real player is online
+  ([mmo.md §11.7](docs/specs/mmo.md), variables in [deploy.md](docs/deploy.md)). `pnpm e2e wanderers` runs it.
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `APP_ENCRYPTION_KEY` (base64 of 32 bytes) for the admin API and its TOTP
   (`/v1/admin/...`, GM commands).
 - If port 7001 is taken, run the API on another `PORT` and `PUBLIC_API_URL`, and open

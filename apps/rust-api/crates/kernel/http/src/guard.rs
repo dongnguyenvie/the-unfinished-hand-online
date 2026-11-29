@@ -138,6 +138,26 @@ fn unbound() -> AppError {
     AppError::internal("middleware: no validator bound")
 }
 
+/// The header of a service route's key (the wanderers service, issue 116). A header of its own,
+/// so a route can take the service's key and a member's `Authorization` together.
+pub const SERVICE_KEY_HEADER: &str = "x-wanderers-key";
+
+/// A service route's check: `header` (the raw [`SERVICE_KEY_HEADER`]) is exactly `key`, compared
+/// in constant time. An empty `key` (the service is not configured) matches nothing.
+pub fn service_key_matches(header: Option<&str>, key: &str) -> bool {
+    let Some(token) = header.map(str::trim) else {
+        return false;
+    };
+    if key.is_empty() || token.len() != key.len() {
+        return false;
+    }
+    token
+        .bytes()
+        .zip(key.bytes())
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
+}
+
 /// The token of an `Authorization` header: the `bearer ` scheme in any case, then the rest trimmed
 /// (a header no longer than the prefix is refused).
 fn bearer(header: Option<&str>) -> Option<&str> {
@@ -443,5 +463,16 @@ mod tests {
             AlreadyBound("admin").to_string(),
             "guards: the admin validator is already bound"
         );
+    }
+
+    #[test]
+    fn service_key_is_exact() {
+        let key = "k".repeat(32);
+        assert!(super::service_key_matches(Some(&key), &key));
+        assert!(super::service_key_matches(Some(&format!(" {key} ")), &key));
+        assert!(!super::service_key_matches(Some(&"k".repeat(31)), &key));
+        assert!(!super::service_key_matches(Some(&"j".repeat(32)), &key));
+        assert!(!super::service_key_matches(None, &key));
+        assert!(!super::service_key_matches(Some(""), ""));
     }
 }

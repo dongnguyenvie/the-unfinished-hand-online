@@ -18,6 +18,7 @@ mod reads;
 mod review;
 mod season;
 mod staff;
+mod wanderers;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,11 +37,13 @@ pub use self::ports::{
     HourRow, KillRow, LadderRow, LadderStore, LadderWrite, Lease, ListingRow, ListingView, MailBus,
     MarketQuery, MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NewSeasonReward,
     NoGmBus, NoMailBus, NoopSocialMembership, OpsStore, OwnedItem, Presence, Purged,
-    RealmCharacter, SeasonRow, SeasonStore, SocialMembership, StaffAction, TradeAbort, UidSource,
+    RealmCharacter, RecentPlayer, SeasonRow, SeasonStore, SocialMembership, StaffAction,
+    TradeAbort, UidSource,
 };
 pub use self::review::ReviewRun;
 pub use self::season::{GoalView, MergeRun, SeasonInfo, SeasonJourney};
 pub use self::staff::{ENTITY_CHARACTER, Staff};
+pub use self::wanderers::{WandererDemand, WandererSetup};
 use crate::domain::CharactersError;
 
 /// Save counters of this process (mmo.md §18.2 `characters_save_*`); also logged per save.
@@ -85,6 +88,8 @@ pub struct UseCases {
     /// The audit log; without one the staff writes are refused (P31).
     pub(crate) audit: Option<Arc<dyn Audit>>,
     pub counters: SaveCounters,
+    /// `WANDERERS_KEY` (issue 116); empty turns the `/internal/wanderers/*` routes off.
+    pub(crate) wanderers_key: String,
 }
 
 impl GuardState for UseCases {
@@ -122,7 +127,14 @@ impl UseCases {
             gm_bus: Arc::new(NoGmBus),
             audit: None,
             counters: SaveCounters::default(),
+            wanderers_key: String::new(),
         }
+    }
+
+    /// With the key of the wanderers service's routes (issue 116).
+    pub fn with_wanderers_key(mut self, key: String) -> Self {
+        self.wanderers_key = key;
+        self
     }
 
     /// With the mail notices of P21 (`mmo:mail:<character_id>`).

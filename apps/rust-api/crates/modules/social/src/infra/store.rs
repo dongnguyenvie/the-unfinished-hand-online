@@ -806,7 +806,8 @@ impl SocialStore for PgStore {
         let rows: Vec<HouseCupDb> = sqlx::query_as(
             "SELECT house, COALESCE(SUM(points), 0)::bigint AS points, \
              COALESCE(SUM(members), 0)::bigint AS members FROM ( \
-               SELECT house, points, 1 AS members FROM character_houses \
+               SELECT h.house, h.points, 1 AS members FROM character_houses h \
+               WHERE NOT EXISTS (SELECT 1 FROM characters c WHERE c.id = h.character_id AND c.wanderer) \
                UNION ALL SELECT house, points, 0 AS members FROM house_cup_awards WHERE season IS NULL \
              ) AS cup GROUP BY house ORDER BY points DESC, house ASC",
         )

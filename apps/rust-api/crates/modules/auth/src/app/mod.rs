@@ -43,6 +43,7 @@ pub(crate) mod testing;
 mod validator;
 mod verify_email_otp;
 mod verify_phone_otp;
+mod wanderer_session;
 
 pub use accounts::AccountsProvider;
 pub use apple_grants::AppleGrantStore;
@@ -88,6 +89,8 @@ pub struct Settings {
     pub allowed_countries: Vec<String>,
     /// `AUTH_EMAIL_BYPASS`: TEMPORARY sign-in by email alone, no code (`signInWithEmailBypass`).
     pub email_bypass: bool,
+    /// `WANDERERS_KEY`: the bearer key of `wandererSession` (issue 116); empty turns it off.
+    pub wanderers_key: String,
 }
 
 /// What `UseCases::new` takes.

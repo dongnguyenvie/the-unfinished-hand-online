@@ -9,7 +9,9 @@ services:
     build: *api-build
   api:
     build: *api-build
-  game:
+  game: &game-build
     build:
       context: .
       dockerfile: apps/rust-api/docker/game.Dockerfile
+  # The same image as the game (another entrypoint).
+  wanderers: *game-build

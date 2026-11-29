@@ -145,7 +145,18 @@ export class Stack {
       if (release) {
         this.runLogged(
           'cargo',
-          ['build', '--release', '-p', 'rb_bin_api', '-p', 'rb_bin_cli', '--features', 'rb_bin_api/debug-tools'],
+          [
+            'build',
+            '--release',
+            '-p',
+            'rb_bin_api',
+            '-p',
+            'rb_bin_cli',
+            '-p',
+            'rb_bin_wanderers',
+            '--features',
+            'rb_bin_api/debug-tools',
+          ],
           { cwd: RUST },
           'build',
         );
@@ -166,6 +177,8 @@ export class Stack {
             'rb_bin_game',
             '-p',
             'rb_bin_cli',
+            '-p',
+            'rb_bin_wanderers',
             '--features',
             'rb_bin_api/debug-tools,rb_bin_game/debug-tools',
           ],
@@ -176,6 +189,7 @@ export class Stack {
     }
     const dir = (n) => (!release ? 'debug' : n === 'rb_bin_game' ? 'game-release' : 'release');
     const bin = (n) => join(RUST, 'target', dir(n), n);
+    this.bin = bin;
     for (const n of ['rb_bin_api', 'rb_bin_game', 'rb_bin_cli']) {
       if (!existsSync(bin(n))) throw new Error(`${bin(n)} is missing`);
     }
@@ -212,6 +226,44 @@ export class Stack {
       dead: () => this.dead(),
     });
     log(`stack up: web ${origin}, api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
+  }
+
+  /**
+   * The wanderers service (issue 116, `rb_bin_wanderers`) against this stack, with `env` on top (the flow sets
+   * `WANDERERS_ENABLED` and the short periods; the API's `WANDERERS_KEY` comes from the flow's `env`). Its log is
+   * `<name>.log`. Not started by `start()`: a flow that wants it calls this.
+   */
+  startWanderers(name, env = {}) {
+    const bin = this.bin('rb_bin_wanderers');
+    if (!existsSync(bin)) throw new Error(`${bin} is missing`);
+    this.spawnLogged(name, bin, [], {
+      cwd: RUST,
+      env: {
+        ...this.env,
+        WANDERERS_API_URL: this.apiUrl,
+        WANDERERS_GAME_URL: `ws://127.0.0.1:${this.ports.game}/play`,
+        WANDERERS_ORIGIN: this.webUrl,
+        WANDERERS_CONTENT_PATH: join(ROOT, 'content/gen/content.bin'),
+        WANDERERS_POOL_PATH: join(ROOT, 'content/gen/wanderers.json'),
+        ...env,
+      },
+    });
+  }
+
+  /** Stops one service started by this stack (SIGTERM, as compose does) and waits for it to exit. */
+  async stopService(name, timeoutMs = 30_000) {
+    const e = this.procs.find((x) => x.name === name);
+    if (!e) return;
+    e.stopping = true;
+    this.procs = this.procs.filter((x) => x !== e);
+    if (e.exited === null) {
+      try {
+        process.kill(-e.p.pid, 'SIGTERM');
+      } catch {
+        /* gone */
+      }
+      await waitFor(`${name} to exit`, () => e.exited !== null, { timeoutMs });
+    }
   }
 
   /** Throwaway Postgres and Redis in Docker, removed by `stop()`. */
@@ -292,10 +344,10 @@ export class Stack {
     const p = spawn(cmd, args, { env: this.env, ...opts, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     p.stdout.pipe(out);
     p.stderr.pipe(out);
-    const entry = { name, p, exited: null };
+    const entry = { name, p, exited: null, stopping: false };
     p.once('exit', (code, sig) => {
       entry.exited = code ?? sig;
-      if (!this.stopped) this.o.log(`WARNING: ${name} exited (${entry.exited}); see ${name}.log`);
+      if (!this.stopped && !entry.stopping) this.o.log(`WARNING: ${name} exited (${entry.exited}); see ${name}.log`);
     });
     this.procs.push(entry);
   }
