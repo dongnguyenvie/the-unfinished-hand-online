@@ -452,8 +452,8 @@ export const vi: SiteText = {
     title: 'Trò chơi trong một phút rưỡi',
     label: 'Video giới thiệu The Unfinished Hand',
     caption:
-      'Một vòng giới thiệu ngắn, lời đọc tiếng Việt, có phụ đề tiếng Việt và tiếng Anh (nút *CC*): đăng nhập, sáu lớp nhân vật, chiến đấu, bản đồ, nhiệm vụ, tổ đội, chợ, boss thế giới và cuối cùng là cách xoay, phóng to và đổi góc nhìn camera.',
-    tracks: { vi: 'Tiếng Việt', en: 'English' },
+      'Một vòng giới thiệu ngắn, không có lời đọc, phụ đề tiếng Việt nằm ngay trong hình: đăng nhập, sáu lớp nhân vật, chiến đấu, bản đồ, nhiệm vụ, tổ đội, chợ, boss thế giới và cuối cùng là cách xoay, phóng to và đổi góc nhìn camera.',
+    track: 'English',
     download: 'Trình duyệt không phát được video này ở đây: tải video về (MP4).',
   },
   alt: {

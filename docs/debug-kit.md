@@ -178,7 +178,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `reconnect` | the network drops and comes back (mmo.md §9.5): a 3 s dip, a wifi switch, a 15 s silence past the server timeout, 45 s offline past the ticket, a frozen tab; after each the hero sees the other hero and the monsters again within 10 s, by `probe()` counts |
 | `site-shots` | the site's pictures (`apps/web/public/site`, [README](../README.md#the-site)): twelve scenes with the HUD hidden at a pinned hour, the HUD and nine panels the guide shows, and one geared hero per class close up, as WebP (1200 px and a 720 px `-sm` copy) with their sizes in `shots.json`. `SITE_SHOTS=scenes,hud,classes` takes only those groups. Commit the pictures |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
-| `intro-video` | the site's intro video (`apps/web/public/site/intro-vi.*`): a Vietnamese visitor at 1280x720 signs in and makes an Emberwright, then title and end cards, a quest at Bram, a walk, the map, a fight with four skills, the camera turned, zoomed and tilted with the real mouse (with drawn hints), a party and say bubbles with a second account, the market and the world boss. Each part is a clip (CDP screencast, the game's own sound tapped from WebAudio); the cut is described in [Re-recording the intro video](#re-recording-the-intro-video). Commit the media |
+| `intro-video` | the site's intro video (`apps/web/public/site/intro-vi.*`): a Vietnamese visitor at 1280x720 signs in and makes an Emberwright, then title and end cards, a quest at Bram, a walk, the map, a fight with four skills, the camera turned, zoomed and tilted with the real mouse (with drawn hints), a party and say bubbles with a second account, the market and the world boss. Each part is a clip (CDP screencast, the game's own sound tapped from WebAudio); the cut is described in [Re-recording the intro video](#re-recording-the-intro-video). Commit the media; the raw source stays in `.local/intro-video-source/` |
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.
 
@@ -187,26 +187,50 @@ The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as e
 ```sh
 pnpm e2e intro-video --reuse-build        # records every clip, then cuts (about 10 minutes)
 node scripts/e2e/lib/intro-cut.mjs        # cuts again from the last recorded clips, no stack needed
-INTRO_VOICE=0 node scripts/e2e/lib/intro-cut.mjs   # captions only, no voice
+node scripts/e2e/lib/intro-cut.mjs --from .local/intro-video-source   # cuts again from the kept raw material
+INTRO_VOICE=1 node scripts/e2e/lib/intro-cut.mjs   # opt in: the offline Vietnamese voice under the game's sound
 ```
 
-The script (what each segment shows, its length, the Vietnamese and English captions, the voice lines and the text
-drawn over the picture) is `scripts/e2e/lib/intro-script.mjs`; the flow is `scripts/e2e/flows/intro-video.mjs` and the
+The script (what each segment shows, its length, the Vietnamese and English captions, the voice lines used only with
+`INTRO_VOICE=1`, and the text drawn over the picture) is `scripts/e2e/lib/intro-script.mjs`; the flow is `scripts/e2e/flows/intro-video.mjs` and the
 recorder `scripts/e2e/lib/recorder.mjs`. Clips land in `node_modules/.cache/intro-video/` (`clips.json` lists their
 frames, sound and marks). `scripts/e2e/lib/intro-cut.mjs` needs `ffmpeg` (with libx264, libvpx-vp9, libopus) and
 `cwebp`: it turns each clip into 30 fps, trims each segment from its mark (speeding up the stretch to a later mark when
-one is given), joins them with short cross-fades, reads the voice with the offline macOS voice `say -v Linh` (none
-when that voice is missing), ducks the game's sound under it and encodes, sized to stay under 8 MB:
+one is given) at the segment's planned length, joins them with short cross-fades, keeps the game's own music and sound
+(no voice) and encodes, sized to stay under 8 MB. The Vietnamese captions are **burned into the frames**: the local
+ffmpeg has no libass and no drawtext, so `scripts/e2e/lib/intro-captions.mjs` draws each caption line to a transparent
+PNG with the headless Chrome the flow already runs (the game's paper plate and ink, 30 px, centred above a 34 px foot
+margin, Vietnamese set by the browser) and the cut lays each one over the picture with `overlay` and
+`enable='between(t,a,b)'`, from the same cue list as the English track. A caption faster than 18 characters a second
+is reported. With `INTRO_VOICE=1` the offline macOS voice `say -v Linh` reads the `voice` lines, the game's sound
+ducks under it and a segment stretches to fit its line (none when that voice is missing):
 
 | File in `apps/web/public/site` | What |
 | ------------------------------ | ---- |
 | `intro-vi.mp4`                 | H.264 + AAC, two-pass, the size budget sets the bitrate |
 | `intro-vi.webm`                | VP9 + Opus, two-pass |
 | `intro-poster.webp`            | the poster (the title card) |
-| `intro.vi.vtt`, `intro.en.vtt` | captions, one cue per segment |
+| `intro.en.vtt`                 | the English translation, one cue per segment, placed at the top of the frame; an optional track, off by default |
+
+**The raw material is kept**, by default, in `.local/intro-video-source/` (gitignored, never committed; `--no-keep-source`
+on the flow, or `INTRO_KEEP_SOURCE=0` on the cut, skips it). A run replaces it. It holds what an editor needs to cut
+the film again or change it:
+
+| In `.local/intro-video-source/` | What |
+| ------------------------------- | ---- |
+| `clips/<name>.mkv`              | every recorded clip, full length, 1280x720 at 30 fps, with the game's own sound at the same clock; no captions, no voice (the flow's own labels, hints and cards are in the picture) |
+| `soundtrack.wav`                | the sound of the cut: the game's music and sound, the fades, -16 LUFS |
+| `master-clean.mkv`              | the final cut with no burned subtitles |
+| `captions/`                     | `intro.vi.vtt`, `intro.en.vtt`, `cues.json` (time, text and PNG of each cue) and the PNG plates `caption-NN.png` |
+| `manifest.json`, `README.md`    | each clip (scene, length, marks, the script segments cut from it) and each segment of the cut |
+
+`node scripts/e2e/lib/intro-cut.mjs --from .local/intro-video-source` cuts again from the folder with no recording and no
+stack: change the segment lengths or the Vietnamese text in `intro-script.mjs` first. It rewrites the site's files and
+the folder's master, soundtrack and captions, and leaves the clips as they are.
 
 The run's report, the poster and three stills go to `docs/playtest/runs/intro-video/`. The site embeds the video with
-`apps/web/src/site/render/video.ts` (home and How to play; its text is `video` in `site/text/<lang>.ts`).
+`apps/web/src/site/render/video.ts` (home and How to play; its text is `video` in `site/text/<lang>.ts`): no track is
+`default` (it would double the burned text), and only English pages list the English track.
 
 ## The zone load test: `pnpm load:zone`
 

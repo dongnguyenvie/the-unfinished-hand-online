@@ -133,9 +133,9 @@ test('every page has the notice and a footer link to the privacy page', () => {
   }
 });
 
-test('the home and guide pages carry the intro video: nothing loads before play, captions in both languages', () => {
+test('the home and guide pages carry the intro video: nothing loads before play, captions burned in, English track optional', () => {
   const site = join(import.meta.dirname, '../public');
-  for (const file of [INTRO_VIDEO.webm, INTRO_VIDEO.mp4, INTRO_VIDEO.poster, ...Object.values(INTRO_VIDEO.captions)]) {
+  for (const file of [INTRO_VIDEO.webm, INTRO_VIDEO.mp4, INTRO_VIDEO.poster, INTRO_VIDEO.captionsEn]) {
     assert.ok(statSync(join(site, file)).size > 0, `${file} is missing: pnpm e2e intro-video writes it`);
   }
   for (const lang of LANGS) {
@@ -147,8 +147,11 @@ test('the home and guide pages carry the intro video: nothing loads before play,
       assert.match(video, / poster="\/site\/intro-poster\.webp" /);
       assert.match(video, / aria-label="[^"]+" /);
       assert.doesNotMatch(video, /autoplay|muted|loop/);
-      assert.match(html, new RegExp(`<track kind="captions" srclang="${lang}" [^>]*default>`));
-      for (const other of LANGS) assert.match(html, new RegExp(`<track kind="captions" srclang="${other}" `));
+      // The Vietnamese captions are in the picture: no track is on by default, and only English pages offer English.
+      const tracks = html.match(/<track [^>]*>/g) ?? [];
+      assert.equal(tracks.length, lang === 'en' ? 1 : 0, `${lang} ${id} tracks`);
+      for (const t of tracks) assert.doesNotMatch(t, / default/);
+      if (lang === 'en') assert.match(tracks[0], /srclang="en" [^>]*src="\/site\/intro\.en\.vtt"/);
     }
   }
 });
