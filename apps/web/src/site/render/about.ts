@@ -9,6 +9,8 @@ const BUILT_PICS: Record<number, string> = { 1: 'panel-map', 2: 'panel-pk', 4: '
 const MAKER_LINK =
   '<a href="https://github.com/dongnguyenvie" rel="noopener" target="_blank"><strong>github.com/dongnguyenvie</strong></a>';
 
+const MAKER_EMAIL = '<a href="mailto:dongnguyenvie@gmail.com"><strong>dongnguyenvie@gmail.com</strong></a>';
+
 export function about(c: Ctx): string {
   const a = c.s.about;
   const link = `<a href="https://github.com/kevintngo/procedural-rpg" rel="noopener"><strong>${esc(c.s.footer.creditLink)}</strong></a>`;
@@ -46,7 +48,7 @@ export function about(c: Ctx): string {
   </section>
   <section class="plate maker" aria-labelledby="maker-title">
     <h2 id="maker-title">${esc(a.makerTitle)}</h2>
-    ${a.maker.map((p) => `<p>${fill(prose(p), { github: MAKER_LINK })}</p>`).join('\n    ')}
+    ${a.maker.map((p) => `<p>${fill(prose(p), { github: MAKER_LINK, email: MAKER_EMAIL })}</p>`).join('\n    ')}
   </section>
   <p class="cta"><a class="btn primary big" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(a.play)}</a></p>
 </div>`;
