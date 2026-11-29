@@ -49,6 +49,12 @@ export function makeCtx(lang: Lang, id: PageId, data: SiteData, assets: Assets):
   };
 }
 
+/** The URL of a file in public/site, with its content hash so a file made again is fetched again. */
+export function siteFile(c: Ctx, file: string): string {
+  const v = c.data.versions[file];
+  return v ? `/site/${file}?v=${v}` : `/site/${file}`;
+}
+
 /** A picture from public/site: `name` without `.webp`. A `-sm` twin, when there is one, serves narrow screens. */
 export function pic(
   c: Ctx,
@@ -60,8 +66,8 @@ export function pic(
   const size = c.data.shots[file];
   const small = c.data.shots[`${name}-sm.webp`];
   const attrs = [
-    `src="/site/${file}"`,
-    small && size ? `srcset="/site/${name}-sm.webp ${small.w}w, /site/${file} ${size.w}w"` : '',
+    `src="${siteFile(c, file)}"`,
+    small && size ? `srcset="${siteFile(c, `${name}-sm.webp`)} ${small.w}w, ${siteFile(c, file)} ${size.w}w"` : '',
     small ? `sizes="${opts.sizes ?? '100vw'}"` : '',
     size ? `width="${size.w}" height="${size.h}"` : '',
     opts.eager ? 'fetchpriority="high"' : 'loading="lazy"',

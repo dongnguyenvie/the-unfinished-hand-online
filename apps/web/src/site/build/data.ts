@@ -2,7 +2,8 @@
 // (content/gen/text), the classes, skills, item bases, gems and recipes from content/, the sim's own crafting and drop
 // numbers (content/gen/site-rates.json, written by `rb_bin_site_rates`) and the sizes of the pictures in public/site.
 // Needs `pnpm generate` first. Node only: build/plugin.ts and test/site-rates.test.ts use it.
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { LANGS, type Lang } from '../../shared/i18n/core.ts';
@@ -107,6 +108,11 @@ export interface SiteData {
   text: Record<Lang, Record<string, string>>;
   /** Picture sizes in public/site by file name (`scene-fight.webp`), from public/site/shots.json. */
   shots: Record<string, { w: number; h: number }>;
+  /**
+   * A short hash of every file in public/site by file name. The files keep their names when they are made again and
+   * are cached for a day (public/_headers), so the pages ask for `?v=<hash>` and a new file is a new URL.
+   */
+  versions: Record<string, string>;
   classes: ClassDef[];
   skills: SkillDef[];
   itemBases: ItemBase[];
@@ -118,6 +124,18 @@ export interface SiteData {
 function json<T>(path: string, hint: string): T {
   if (!existsSync(path)) throw new Error(`site: ${path} is missing (${hint})`);
   return JSON.parse(readFileSync(path, 'utf8')) as T;
+}
+
+function siteVersions(): Record<string, string> {
+  const dir = `${WEB}public/site/`;
+  const out: Record<string, string> = {};
+  for (const name of readdirSync(dir)) {
+    out[name] = createHash('sha256')
+      .update(readFileSync(`${dir}${name}`))
+      .digest('hex')
+      .slice(0, 10);
+  }
+  return out;
 }
 
 const content = <T>(name: string): T => json<T>(`${ROOT}content/${name}`, 'content/');
@@ -147,6 +165,7 @@ export function loadSiteData(): SiteData {
   return {
     text,
     shots: json(`${WEB}public/site/shots.json`, '`pnpm e2e site-shots` writes it'),
+    versions: siteVersions(),
     classes,
     skills,
     itemBases,
