@@ -1,5 +1,5 @@
-// Pencil-styled Settings panel (account, language, sound, graphics quality, fullscreen, the keys) used from the title
-// and Esc menu.
+// Pencil-styled Settings panel (account, language, sound, graphics quality, frame rate, dark nights, fullscreen, the
+// keys) used from the title and Esc menu.
 import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang } from '../../shared/i18n';
@@ -158,6 +158,27 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
                   onClick={() => onChange({ ...settings, frameRate: f })}
                 >
                   {t(FPS_LABEL[f])}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div class="setting choice">
+            <div>
+              <strong>{t('mmo.settings.darkNights')}</strong>
+              <small>{t('mmo.settings.darkNightsHint')}</small>
+            </div>
+            <div class="chips">
+              {[true, false].map((on) => (
+                <button
+                  key={String(on)}
+                  type="button"
+                  class={`chip ${settings.darkNights === on ? 'on' : ''}`}
+                  aria-pressed={settings.darkNights === on}
+                  data-testid={on ? 'dark-nights-on' : 'dark-nights-off'}
+                  onClick={() => onChange({ ...settings, darkNights: on })}
+                >
+                  {t(on ? 'mmo.settings.darkNightsOn' : 'mmo.settings.darkNightsOff')}
                 </button>
               ))}
             </div>

@@ -13,7 +13,7 @@ export {
 export { PencilGuide } from './pencil-guide';
 export { PencilFx, FX_COLORS, type FxOpts, type FxType, type Particle } from './pencil-fx';
 export { castSkillFx, SKILL_FX, type FxGround, type SkillFxRecipe } from './skill-vfx';
-export { createEnv, hourName, updateEnv, type PencilEnv } from './pencil-env';
+export { createEnv, hourName, READABLE_NIGHT, updateEnv, type PencilEnv } from './pencil-env';
 export {
   CLASS_LOOKS,
   CREATURES,
