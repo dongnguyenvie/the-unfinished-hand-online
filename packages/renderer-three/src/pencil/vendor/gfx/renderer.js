@@ -213,12 +213,14 @@ export class Renderer {
     pt.end(); pt.begin(1);
     this.post.runInk(t, this.frameFn);
     pt.end(); pt.begin(2);
+    // The entity pass ends pass 2 and begins pass 3 (gear) itself, between its figures and the gear meshes.
+    frame.passTimer = pt;
     this.entityPass.render(t.ent, frame, frame.batches, this.frameFn);
-    pt.end(); pt.begin(3);
+    pt.end(); pt.begin(4);
     this.fxPass.render(t.ent, frame, frame.fx.data, frame.fx.count, t.scene.textures[1]);
     pt.end();
     gl.bindVertexArray(this.vao);
-    pt.begin(4);
+    pt.begin(5);
     this.post.runFinal(t, frame, s.width, s.height, this.minimap, this.frameFn);
     pt.end();
     if (pt.on) {

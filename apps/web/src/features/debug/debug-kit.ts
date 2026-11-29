@@ -70,8 +70,11 @@ export interface DebugApi {
   gfx(ms?: number, mode?: 'fence' | 'query' | 'cpu'): Promise<RenderProfile>;
   /** Holds the render scale (adapt() stops), and the world quality when given; 0 lets adapt() run again. */
   pinScale(scale: number, quality?: 'high' | 'low'): number;
-  /** Draws `n` client-only figures (avatars and tamer pets) walking around the hero; 0 removes them. */
-  crowd(n: number): number;
+  /**
+   * Draws `n` client-only figures (avatars and tamer pets) walking around the hero; `geared` dresses the avatars
+   * in the hero's worn gear. 0 removes them.
+   */
+  crowd(n: number, geared?: boolean): number;
   /** Hides (false) or shows the minimap, to measure what it costs. */
   minimap(on: boolean): boolean;
 }
@@ -309,11 +312,11 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       ctx.view().renderer.pinScale(scale, quality);
       return ctx.view().renderer.scale;
     },
-    crowd: (n) => {
+    crowd: (n, geared = false) => {
       const h = hooks();
       if (!h) return 0;
       const me = h.where();
-      return h.crowd(n, me.x, me.z);
+      return h.crowd(n, me.x, me.z, geared);
     },
     minimap: (on) => {
       if (on) ctx.zone()?.layout();

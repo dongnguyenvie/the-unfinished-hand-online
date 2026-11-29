@@ -244,9 +244,10 @@ export interface ZoneDebugHooks {
   targetSlot(): number;
   /**
    * Draws `n` extra figures walking around (x, z), client only: avatars of every class with tamer pets beside
-   * every third one. A render-performance tool (`__debug.crowd`); 0 removes them.
+   * every third one; `geared` dresses the avatars in the hero's worn gear. A render-performance tool
+   * (`__debug.crowd`); 0 removes them.
    */
-  crowd(n: number, x: number, z: number): number;
+  crowd(n: number, x: number, z: number, geared: boolean): number;
 }
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
@@ -1152,7 +1153,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       entities,
       tick: () => currentTick,
       targetSlot: () => targetSlot,
-      crowd: (n, x, z) => {
+      crowd: (n, x, z, geared) => {
         debugCrowd.length = 0;
         crowdX = x;
         crowdZ = z;
@@ -1166,6 +1167,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           } else {
             const e = makeEntity('player', 'humanoid');
             applyHeroLook(e, i % classes, (i * 3) % 8 | ((i * 5) % 8 << 8), 1 + (i % 4), i & 0x3f);
+            // Geared: every avatar wears the hero's outfit (the gear pass draws it, docs/content/variety.md).
+            if (geared) e.outfit = scene.player.outfit;
             debugCrowd.push(e);
           }
         }

@@ -4,14 +4,14 @@
 //             whole-frame query is replaced). The queries are made once and reused from a ring of frames.
 //   'fence'   a fence before and after each pass, timed with performance.now(): the pass's wall time on an idle GPU,
 //             less the cost of an empty fence (measured each frame). The fence is a one-pixel readPixels of the
-//             canvas, because Chrome's gl.finish() does not wait for the GPU. It stalls the pipeline (the frame rate
+//             target the pass drew into, because Chrome's gl.finish() does not wait for the GPU. It stalls the pipeline (the frame rate
 //             drops), but it is right where the queries are not: on ANGLE's Metal back end (Chrome on a Mac) a
 //             TIME_ELAPSED query spans whole command buffers, and the sum of the passes came out at four or five
 //             frames' time (docs/performance.md).
 // adapt() reads the sum of the passes while it is on. A frame allocates nothing.
 
-/** Pass order in Renderer.render (minimap is its own pass only when it is drawn into its own target). */
-export const PASSES = ['world', 'ink', 'entities', 'fx', 'final', 'minimap'];
+/** Pass order in Renderer.render: gear is the worn-gear meshes (gear/pass.ts), drawn at the end of the entity pass. */
+export const PASSES = ['world', 'ink', 'entities', 'gear', 'fx', 'final', 'minimap'];
 const P = PASSES.length;
 /** Frames in flight: results come back a few frames late. */
 const RING = 8;

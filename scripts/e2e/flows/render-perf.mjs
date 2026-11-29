@@ -3,6 +3,7 @@
 // GPU ms per pass compare like for like) and with adapt() running (the scale it reaches). The scenes:
 //   field   a quiet field in larkmeadow, nobody near;
 //   market  the hearthmere market with 40 extra figures walking (avatars of every class, tamer pets);
+//   market-geared  the same crowd with the avatars in the hero's worn gear (the gear mesh pass);
 //   boss    the spill basin with the inkwell boss and elites, a level 30 hero casting every skill without cooldowns
 //           (a Glossator, then a Tamer with its companion).
 // The numbers go to `perf.json` in the run folder; `pnpm e2e render-perf --out <dir>` keeps a before and an after.
@@ -18,7 +19,7 @@ const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
 function line(name, r) {
   const g = r.gpu;
-  const pass = ['world', 'ink', 'entities', 'fx', 'final', 'minimap']
+  const pass = ['world', 'ink', 'entities', 'gear', 'fx', 'final', 'minimap']
     .filter((k) => g[k])
     .map((k) => `${k} ${round(g[k])}`)
     .join(', ');
@@ -102,6 +103,18 @@ export default {
       await a.dbg((d) => d.pinScale(1, 'high'));
       await c.sleep(800);
       await shot(a, 'market');
+      await a.dbg((d) => d.pinScale(0));
+      return detail;
+    });
+
+    await c.step('The same market crowd, every avatar in the hero\'s worn gear', async ({ shot }) => {
+      const n = await a.dbg((d) => d.crowd(40, true));
+      c.assert(n === 40, `crowd(40, geared) drew ${n}`);
+      await c.sleep(1500);
+      const detail = await measure(a, 'market-geared');
+      await a.dbg((d) => d.pinScale(1, 'high'));
+      await c.sleep(800);
+      await shot(a, 'market-geared');
       await a.dbg((d) => d.pinScale(0));
       await a.dbg((d) => d.crowd(0));
       return detail;
