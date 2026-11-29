@@ -145,7 +145,8 @@ Flows (`scripts/e2e/flows/<name>.mjs`; a flow is `{title, run(ctx)}` with `ctx.n
 
 | Flow         | What it covers                                                                                             |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
-| `story-ch1`  | arrival, click-to-move, the first quest giver, a fight, the chapter preset in the database                |
+| `story-ch1`  | arrival, click-to-move, the first quest giver, a fight, then all 22 chapter 1 quests through the dialogue window (`lib/story.mjs`; the kit does travel, quest monsters, a level 20 hero in god mode and the night clock), journal, skill tree and character sheet, and the save in the database |
+| `skill-trees` | one hero per creatable class (Cyborg is locked): K, a point spent by clicks, the mastery boards of the class |
 | `market`     | A lists an item at the market clerk, B buys it, both get mail, both claim                                  |
 | `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
 | `pk-duel`    | two geared heroes meet in larkmeadow (hearthmere is a safe zone), challenge, accept, fight, the duel ends at 1 hp |

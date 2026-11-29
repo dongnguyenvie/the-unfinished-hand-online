@@ -870,6 +870,8 @@ only when it differs. The progress block of `OwnerGear` also carries the bonus s
 life, resource, xp to the next level and the attributes with gear). The wasm client hands the quest slots to the host
 in the owner words, the journal and the open `Dialogue` in `zone_journal_ptr` and `zone_dialogue_ptr`, and sends
 `zone_choose`, `zone_close_dialogue`, `zone_use_object` and `zone_quest`. `ZONE_WIRE_FINGERPRINT` …000c.
+An NPC's wire id is its slot, and its generation moves on when another NPC takes the slot (a quest spawn reusing a
+freed one), so the client is sent a full record and a new `EntityInfo`.
 
 ### 9.2 `ZEntity` record
 

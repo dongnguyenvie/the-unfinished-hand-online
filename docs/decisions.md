@@ -24,6 +24,10 @@
   wrong hour, since no server time is on the wire.
 - **Entity info is asked for again** until it arrives: an NPC whose first answer was lost had no name, no mark and
   could not be talked to.
+- **NPC slots have generations.** NPCs went out with generation 0, so a quest NPC that took a slot freed since the
+  last frame arrived as a change of the old one: the client kept the old name and look, and the escort in
+  `m2_02_the_herald` could not be found. The frame now bumps a slot's generation when its occupant changes (no wire
+  format change, fixed arrays).
 - **Left out:** the bounty board's offers (not on the wire), ally NPCs and cutscene cues (no art), and loadouts and
   meditation.
 
