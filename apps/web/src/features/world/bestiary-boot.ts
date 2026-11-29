@@ -31,7 +31,7 @@ export async function bootBestiary(canvas: HTMLCanvasElement, hudRoot: HTMLEleme
   canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block';
   document.body.style.margin = '0';
   hudRoot.id = 'app';
-  document.title = 'Brushwild bestiary';
+  document.title = 'bestiary';
   document.body.classList.remove('titled');
   const num = (k: string, d: number): number => {
     const v = Number(q.get(k));

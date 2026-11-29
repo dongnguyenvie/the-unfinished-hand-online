@@ -1,4 +1,4 @@
-// `/play` (old links: `?mmo`): the MMO client shell (Email OTP auth, realm select, character select/create, ZoneApi.enter/travel,
+// `/play/` (old links: `?mmo`): the MMO client shell (Email OTP auth, realm select, character select/create, ZoneApi.enter/travel,
 // Settings panel, Esc menu, and PencilView zone).
 import '@fontsource/alegreya/700.css';
 import '@fontsource/patrick-hand/400.css';
@@ -71,7 +71,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', t('world.canvas'));
   hudRoot.id = 'app';
-  document.title = 'Brushwild';
+  document.title = t('app.title');
   document.body.classList.add('titled');
 
   const view = new PencilView(canvas, { graphics: forceLow ? 'low' : initialSettings.graphics });

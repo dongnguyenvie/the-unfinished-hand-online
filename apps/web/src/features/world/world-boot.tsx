@@ -46,7 +46,7 @@ export async function bootWorld(canvas: HTMLCanvasElement, hudRoot: HTMLElement)
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', t('world.canvas'));
   hudRoot.id = 'app';
-  document.title = 'Brushwild';
+  document.title = t('app.title');
   document.body.classList.add('titled');
 
   const view = new PencilView(canvas, { lite: opts.lite });

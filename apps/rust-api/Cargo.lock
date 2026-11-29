@@ -3574,6 +3574,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rb_bin_site_rates"
+version = "0.0.0"
+dependencies = [
+ "rb_sim_content",
+ "rb_sim_world",
+ "serde_json",
+]
+
+[[package]]
 name = "rb_bin_wasm"
 version = "0.0.0"
 dependencies = [

@@ -1,7 +1,8 @@
-// What the zone sounds like (docs/audio.md has the table): zone events to sounds, the own hero's steps and heartbeat,
-// and the scape of where the hero stands. `listen` runs every frame and allocates nothing; `event` writes one reused
-// payload, which a sound reads before `play` returns.
+// What the zone sounds like (docs/audio.md has the table): zone events to sounds, the own hero's steps, heartbeat and
+// resource, the companions, meditation, and the scape of where the hero stands. `listen` and `pet` run every frame and allocate
+// nothing; `event` writes one reused payload, which a sound reads before `play` returns.
 import { content, story } from '@repo/contract';
+import { ZONE_OWNER } from '@repo/engine';
 import type { PencilEntity, PencilView } from '@repo/renderer-three/pencil';
 
 import { gameAudio, scapeFor, zonePrefix } from '../../shared/audio';
@@ -31,6 +32,7 @@ const EV = {
   daybreak: 23,
   recovered: 25,
   masteryUp: 26,
+  meditation: 27,
   trade: 28,
   quest: 29,
   transferRefused: 30,
@@ -40,6 +42,11 @@ const EV = {
   blast: 35,
   chain: 36,
   pvpRefused: 38,
+  petSummoned: 42,
+  petHurt: 43,
+  petFell: 44,
+  petMend: 45,
+  petOrder: 46,
 } as const;
 
 /** `event_flags`. */
@@ -96,6 +103,26 @@ const SURFACES: Readonly<Record<string, string>> = {
 const SURVEY_EVERY = 1;
 /** Seconds between two heartbeats while low on health. */
 const HEARTBEAT = 1.6;
+/** Seconds between two breaths of a meditating hero. */
+const BREATH = 6;
+/** `zaction::ATTACK`, a companion's attack in the frame. */
+const ZACTION_ATTACK = 1;
+/** Roster entries of the owner message (`pets::PET_SLOTS`). */
+const PET_ENTRIES = 3;
+/** Milliseconds between two "not enough" sounds of a held key, and between two level up fanfares. */
+const EMPTY_GAP = 450;
+const LEVEL_GAP = 1500;
+/** The longest a channelled skill is heard for. */
+const CHANNEL_MAX = 12;
+
+/** The names of every class's sounds (class-voices.ts), by `CLASS_KEYS` row, built once. */
+const named = (prefix: string): readonly string[] => content.CLASS_KEYS.map((c) => `${prefix}:${c}`);
+const HIT = named('hit');
+const CHANNEL = named('channel');
+const GAIN = named('resource:gain');
+const FULL = named('resource:full');
+const EMPTY = named('resource:empty');
+const LEVEL = named('levelup');
 
 const voices = new Map<string, string>();
 function voiceFor(archetype: string): string {
@@ -117,6 +144,8 @@ export interface ZoneAudioOptions {
   zoneKey: string;
   /** Wire slot to figure; read at each event. */
   slots: readonly (PencilEntity | null)[];
+  /** The hero's class key. */
+  heroClass: string;
 }
 
 export class ZoneAudio {
@@ -140,11 +169,34 @@ export class ZoneAudio {
   private site = '';
   private beatIn = 0;
   private surveyed = false;
+  /** The hero sits in meditation, and the seconds to its next breath. */
+  private sitting = false;
+  private breathIn = 0;
+  /** The hero's `CLASS_KEYS` row. */
+  private readonly ownClass: number;
+  /** The class row each avatar slot last cast as, -1 unknown: a blow carries no class. */
+  private readonly classOf: Int8Array;
+  /** The hero's resource and its bar, -1 before the first owner message. */
+  private resource = -1;
+  private maxResource = 1;
+  /** It was under half since it was last full. */
+  private sagged = false;
+  private emptyAt = -Infinity;
+  private levelAt = -Infinity;
+  /** Wire slots of the own companions, -1 for none. */
+  private readonly ownPets = new Int32Array(PET_ENTRIES).fill(-1);
+  /** Each slot's companion action and its phase in the last frame, to hear an attack begin. */
+  private readonly petAction: Uint8Array;
+  private readonly petPhase: Float32Array;
 
   constructor(opts: ZoneAudioOptions) {
     this.view = opts.view;
     this.slots = opts.slots;
     this.prefix = zonePrefix(opts.zoneKey);
+    this.ownClass = (content.CLASS_KEYS as readonly string[]).indexOf(opts.heroClass);
+    this.classOf = new Int8Array(opts.slots.length).fill(-1);
+    this.petAction = new Uint8Array(opts.slots.length);
+    this.petPhase = new Float32Array(opts.slots.length);
     const s = gameAudio.state;
     s.world = opts.view.world;
     s.dead = false;
@@ -186,11 +238,84 @@ export class ZoneAudio {
       this.play('lowhealth');
     }
 
+    if (this.sitting && !hero.dead) {
+      this.breathIn -= dt;
+      if (this.breathIn <= 0) {
+        this.breathIn = BREATH;
+        this.play('meditate:tick');
+      }
+    }
+
     this.surveyIn -= dt;
     if (this.surveyIn <= 0) {
       this.surveyIn = SURVEY_EVERY;
       this.survey(hero.x, hero.z);
     }
+  }
+
+  /** Every owner message: the hero's resource and which companions are its own. */
+  owner(w: Uint32Array, resource: number, max: number): void {
+    for (let i = 0; i < PET_ENTRIES; i++) {
+      const id = (w[ZONE_OWNER.PET + i * 3] ?? 0xffff) & 0xffff;
+      this.ownPets[i] = id === 0xffff ? -1 : id;
+    }
+    const was = this.resource;
+    this.resource = resource;
+    this.maxResource = Math.max(1, max);
+    const fill = resource / this.maxResource;
+    if (was >= 0 && !gameAudio.state.dead) {
+      if (fill >= 0.999 && this.sagged) {
+        this.sagged = false;
+        this.classSound(FULL, this.ownClass);
+      }
+      // Run dry by spending, not by a slow decay.
+      if (fill < 0.1 && was / this.maxResource >= 0.1 && was - resource >= this.maxResource * 0.05) this.empty();
+    }
+    if (fill < 0.5) this.sagged = true;
+  }
+
+  /** The hero pressed a bar slot holding `skill`; `ready` is false while it cools down. */
+  press(skill: number, ready: boolean): void {
+    const cost = story.SKILLS[skill]?.params.cost ?? 0;
+    // The bar's number is rounded: within half a point the server decides.
+    if (ready && this.resource >= 0 && cost > this.resource + 0.5) this.empty();
+  }
+
+  /** Every frame for each companion in view: its attack is heard as it begins. */
+  pet(slot: number, e: PencilEntity, action: number, phase: number): void {
+    const began =
+      action === ZACTION_ATTACK &&
+      (this.petAction[slot] !== ZACTION_ATTACK || phase < (this.petPhase[slot] as number) - 0.5);
+    this.petAction[slot] = action;
+    this.petPhase[slot] = phase;
+    if (began) this.petSound('pet:attack', e.archetype, e.x, e.z, this.isOwnPet(slot));
+  }
+
+  private isOwnPet(slot: number): boolean {
+    return this.ownPets[0] === slot || this.ownPets[1] === slot || this.ownPets[2] === slot;
+  }
+
+  /** A companion's sound where it stands, quieter for another tamer's. */
+  private petSound(name: string, pet: string, x: number, z: number, mine: boolean): void {
+    this.spot(x, z, 0);
+    this.at.x = x;
+    this.at.z = z;
+    this.p.at = this.at;
+    this.p.gain = mine ? 1 : OTHERS;
+    this.p.pet = pet;
+    gameAudio.play(name, this.p);
+  }
+
+  private classSound(names: readonly string[], cls: number): void {
+    const name = names[cls];
+    if (name) this.play(name);
+  }
+
+  private empty(): void {
+    const now = performance.now();
+    if (now - this.emptyAt < EMPTY_GAP) return;
+    this.emptyAt = now;
+    this.classSound(EMPTY, this.ownClass);
   }
 
   private step(x: number, z: number): void {
@@ -289,7 +414,9 @@ export class ZoneAudio {
         this.playAt('boss:spawn', x, z, 0.7);
         break;
       case EV.skillCast:
-        this.cast(value, mine, x, z);
+        // `a, b` is the aim point.
+        this.cast(value, mine, x, z, a, b);
+        if (actor < this.classOf.length) this.classOf[actor] = content.SKILL_INFO[value]?.[3] ?? -1;
         break;
       case EV.blast:
         this.spot(x, z, 0);
@@ -312,10 +439,24 @@ export class ZoneAudio {
         }
         break;
       case EV.levelUp:
-        this.own('levelup', mine, x, z);
+        if (!mine) this.playAt('levelup', x, z, OTHERS);
+        // Many levels at once are one fanfare.
+        else if (performance.now() - this.levelAt >= LEVEL_GAP) {
+          this.levelAt = performance.now();
+          this.play('levelup');
+          this.classSound(LEVEL, this.ownClass);
+        }
         break;
       case EV.masteryUp:
         if (mine) this.play('levelup');
+        break;
+      case EV.meditation:
+        // `value` 1 sat down, 0 got up. Only our own breathing is heard.
+        if (mine) {
+          this.sitting = value === 1;
+          this.breathIn = BREATH;
+        }
+        this.own(value === 1 ? 'meditate:start' : 'meditate:end', mine, x, z);
         break;
       case EV.avatarDied:
         if (mine) this.play('player:died');
@@ -385,6 +526,32 @@ export class ZoneAudio {
       case EV.pvpRefused:
         if (mine) this.play('deny');
         break;
+      case EV.petSummoned:
+      case EV.petFell:
+        // `value` is the `pets.json` row, `actor` the tamer. Our own sketching is centred, as our actions are.
+        this.petSound(
+          kind === EV.petSummoned ? 'pet:summon' : 'pet:fell',
+          content.PET_KEYS[value] ?? '',
+          mine ? gameAudio.state.listener.x : x,
+          mine ? gameAudio.state.listener.z : z,
+          mine,
+        );
+        break;
+      case EV.petHurt:
+        // `other` is the companion.
+        if (flags & (QUIET | DOT)) break;
+        this.petSound('pet:hurt', this.slots[other]?.archetype ?? '', x, z, this.isOwnPet(other));
+        break;
+      case EV.petMend:
+        this.petSound('pet:mend', this.slots[actor]?.archetype ?? '', x, z, this.isOwnPet(actor));
+        break;
+      case EV.petOrder:
+        // Only the tamer is told.
+        if (!mine) break;
+        this.reset();
+        this.p.order = value;
+        gameAudio.play('pet:command', this.p);
+        break;
     }
   }
 
@@ -425,12 +592,25 @@ export class ZoneAudio {
       this.spot(x, z, 0);
       gameAudio.play(toMonster ? 'bolt:hit' : 'shot:hit', this.p);
     }
+    // An avatar's blow lands in its class's instrument too (a companion's blow is its tamer's).
+    if (flags & FROM_MONSTER || target.guard) return;
+    const name = HIT[actor === own ? this.ownClass : (this.classOf[actor] ?? -1)];
+    if (!name) return;
+    this.spot(x, z, 0);
+    this.at.x = x;
+    this.at.z = z;
+    this.p.at = this.at;
+    this.p.gain = actor === own ? 1 : OTHERS;
+    this.p.element = ELEMENTS[element] ?? 'physical';
+    this.p.crit = (flags & CRIT) !== 0;
+    gameAudio.play(name, this.p);
   }
 
-  private cast(skill: number, mine: boolean, x: number, z: number): void {
+  private cast(skill: number, mine: boolean, x: number, z: number, aimX: number, aimZ: number): void {
     const info = content.SKILL_INFO[skill];
     const id = content.SKILL_KEYS[skill];
-    if (!info || !id) return;
+    const def = story.SKILLS[skill];
+    if (!info || !id || !def) return;
     const behavior = info[2];
     this.reset();
     if (!mine) {
@@ -439,15 +619,57 @@ export class ZoneAudio {
       this.p.at = this.at;
       this.p.gain = OTHERS;
     }
+    // The blade's whoosh, then the skill's own sound in its class's instrument.
     if (behavior === 'melee') {
-      this.p.heavy = story.SKILLS[skill]?.category !== 'basic';
+      this.p.heavy = def.category !== 'basic';
       gameAudio.play('swing', this.p);
-      return;
     }
     this.p.id = id;
     this.p.behavior = behavior;
     this.p.element = ELEMENTS[info[1]] ?? 'physical';
     gameAudio.play('skill', this.p);
+
+    const params = def.params;
+    // A builder gains at the cast.
+    if (mine && (params.generate ?? 0) > 0 && this.resource < this.maxResource) {
+      const name = GAIN[this.ownClass];
+      if (name) {
+        this.reset();
+        this.p.fill = Math.max(0, this.resource) / this.maxResource;
+        gameAudio.play(name, this.p);
+      }
+    }
+    this.channel(info, params, mine, x, z, aimX, aimZ);
+  }
+
+  /** A beam or a standing area is heard for as long as it lasts. */
+  private channel(
+    info: (typeof content.SKILL_INFO)[number],
+    params: Readonly<Record<string, number>>,
+    mine: boolean,
+    x: number,
+    z: number,
+    aimX: number,
+    aimZ: number,
+  ): void {
+    const [, element, behavior, cls] = info;
+    let seconds = 0;
+    if (behavior === 'beam') seconds = (params.castTime ?? 0.4) * 0.45 + (params.ticks ?? 1) * (params.gap ?? 0.1);
+    else if (behavior === 'zone') seconds = params.duration ?? 0;
+    const name = CHANNEL[cls];
+    if (!name || seconds <= 0) return;
+    this.reset();
+    this.p.gain = mine ? 1 : OTHERS;
+    // An area that stays where it was cast is heard from there; a beam and a following area from the caster.
+    const stays = behavior === 'zone' && !params.follow;
+    if (stays || !mine) {
+      this.at.x = stays ? aimX : x;
+      this.at.z = stays ? aimZ : z;
+      this.p.at = this.at;
+    }
+    this.p.element = ELEMENTS[element] ?? 'physical';
+    this.p.seconds = Math.min(CHANNEL_MAX, seconds);
+    gameAudio.play(name, this.p);
   }
 
   /** Clears the reused payload's placing. */

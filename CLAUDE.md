@@ -4,25 +4,26 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 
 ## Project map
 
-| Task                                       | Where                                                                                            |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| Game rules, state, physics, bots           | `apps/rust-api/crates/sim/world`                                                                 |
-| Render data layout                         | `apps/rust-api/crates/sim/contract` → `packages/contract`                                        |
-| Wire protocol, prediction, state sync      | `apps/rust-api/crates/sim/netcode`                                                               |
-| WASM exports, culling, snapshot writing    | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`                                            |
-| Rooms, shards, sockets, tickets            | `apps/rust-api/crates/game`                                                                      |
-| REST API, matchmaking, auth                | `apps/rust-api/crates/modules`                                                                   |
-| Characters, saves, epoch fencing           | `apps/rust-api/crates/modules/characters`, DTOs in `crates/game/ticket/src/mmo.rs`               |
-| Zone entry, placement, zone rooms          | `apps/rust-api/crates/modules/zones` (`/mmo/enter`), `crates/game/{room,shard,host}/src/zone`    |
-| Worker, tiers, clock, input, net client    | `packages/engine`                                                                                |
-| 3D drawing (the only renderer)             | `packages/renderer-three`                                                                        |
-| Boot (`/play`), camera, HUD, sign-in       | `apps/web/src`                                                                                   |
-| Pencil look and HUD (`?world`)             | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                              |
-| Sound: synth, events, music, settings      | `apps/web/src/shared/audio`, `features/mmo/{zone,ui}-audio.ts` ([audio](docs/audio.md))          |
-| Monster and boss silhouettes (`?bestiary`) | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`             |
-| Item meshes, icons, worn gear              | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`) |
-| Tamer companions                           | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)     |
-| Game content (data) and its compiler       | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen` |
+| Task                                           | Where                                                                                              |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Game rules, state, physics, bots               | `apps/rust-api/crates/sim/world`                                                                   |
+| Render data layout                             | `apps/rust-api/crates/sim/contract` → `packages/contract`                                          |
+| Wire protocol, prediction, state sync          | `apps/rust-api/crates/sim/netcode`                                                                 |
+| WASM exports, culling, snapshot writing        | `apps/rust-api/crates/bins/wasm`, `packages/sim-wasm`                                              |
+| Rooms, shards, sockets, tickets                | `apps/rust-api/crates/game`                                                                        |
+| REST API, matchmaking, auth                    | `apps/rust-api/crates/modules`                                                                     |
+| Characters, saves, epoch fencing               | `apps/rust-api/crates/modules/characters`, DTOs in `crates/game/ticket/src/mmo.rs`                 |
+| Zone entry, placement, zone rooms              | `apps/rust-api/crates/modules/zones` (`/mmo/enter`), `crates/game/{room,shard,host}/src/zone`      |
+| Worker, tiers, clock, input, net client        | `packages/engine`                                                                                  |
+| 3D drawing (the only renderer)                 | `packages/renderer-three`                                                                          |
+| Boot (`/play/`), camera, HUD, sign-in          | `apps/web/src`                                                                                     |
+| Site pages (`/`, `/vi/`; the game is `/play/`) | `apps/web/src/site` (text in `site/text`), pictures `apps/web/public/site` (`pnpm e2e site-shots`) |
+| Pencil look and HUD (`?world`)                 | `packages/renderer-three/src/pencil`, `apps/web/src/features/world`                                |
+| Sound: synth, events, music, settings          | `apps/web/src/shared/audio`, `features/mmo/{zone,ui}-audio.ts` ([audio](docs/audio.md))            |
+| Monster and boss silhouettes (`?bestiary`)     | `packages/renderer-three/src/pencil/variety-archetypes.js`, `docs/content/bosses.md`               |
+| Item meshes, icons, worn gear                  | `packages/renderer-three/src/pencil/gear`, `features/world/icons.ts` (`docs/content/variety.md`)   |
+| Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)       |
+| Game content (data) and its compiler           | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen`   |
 
 More rules: [apps/rust-api/CLAUDE.md](apps/rust-api/CLAUDE.md), [packages/engine/CLAUDE.md](packages/engine/CLAUDE.md).
 
@@ -72,7 +73,7 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 - `packages/contract` keeps the Rust sim and the web client in step. Its layout is generated
   (`packages/contract/src/gen`, gitignored): never edit it. After a layout change, bump `RENDER_CONTRACT_VERSION`
   in `crates/sim/contract/src/registry.rs`, run `pnpm generate:contract` and commit `contract.fingerprint`. It does
-  not cover the REST API: `apps/web/src/features/match/match-api.ts` is written by hand.
+  not cover the REST API: the `apps/web/src/features/mmo/*-api.ts` clients are written by hand.
 - Game content is data in `content/` (mmo.md M4): `rb_bin_content_gen` validates it in `pnpm check` and writes
   `content/gen/` and `packages/contract/src/gen/content-ids.ts` (gitignored). A content change bumps nothing by hand;
   a change to the shape of a table in `crates/sim/content` bumps `CONTENT_FORMAT_VERSION` and updates
@@ -80,13 +81,14 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 - **Never hard-code player-facing text** (mmo.md §18.4). The game ships English (default) and Vietnamese. Content
   prose goes in `content/text/<lang>.json` by key, web UI text in `apps/web/src/shared/i18n/locales/<lang>.ts`
   through `t()`. Every new key needs `en`, and `vi` is expected in the same change (`pnpm check` warns about a missing
-  one). Vietnamese follows [docs/i18n-glossary.md](docs/i18n-glossary.md). Resolve strings when the UI is built: no
+  one). The site pages (`apps/web/src/site`) are built ahead of time and keep their text in `site/text/<lang>.ts`, one
+  typed object per language (the type checker refuses a missing `vi` line); game names there come from the content. Vietnamese follows [docs/i18n-glossary.md](docs/i18n-glossary.md). Resolve strings when the UI is built: no
   `t()` with parameters in per-frame code.
 
 ## Debug kit and end-to-end runs
 
 [docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
-(`story-ch1`, `market`, `party-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `render-perf`; `pnpm e2e list`): it starts a
+(`story-ch1`, `market`, `party-chat`, `pk-duel`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `render-perf`, `site-shots`; `pnpm e2e list`): it starts a
 throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
 to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
 set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the

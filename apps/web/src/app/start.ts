@@ -1,11 +1,8 @@
-// Picks what the page boots. `/play` is the MMO (docs/specs/mmo.md); `?mmo` is its old address and moves to `/play`.
+// Picks what `/play/` boots: the MMO (docs/specs/mmo.md); `?mmo`, its old switch, is dropped from the address.
 // `?world` opens the pen-and-pencil world (docs/specs/look-port.md), `?bestiary` the monster figures. Each boot is
 // its own chunk.
 import { showFatal } from '../features/overlay/fatal-overlay';
 import { t } from '../shared/i18n';
-
-/** The MMO's address. */
-export const PLAY_PATH = '/play';
 
 export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | null): void {
   if (!canvas) throw new Error('missing #game canvas');
@@ -23,11 +20,11 @@ export function start(canvas: HTMLCanvasElement | null, hudRoot: HTMLElement | n
     run(import('../features/world/bestiary-boot').then((m) => m.bootBestiary(canvas, hudRoot)));
     return;
   }
-  // Until the landing page owns `/`, every other address plays: `/`, `/play` and the old `?mmo` links.
-  if (location.pathname !== PLAY_PATH || q.has('mmo')) {
+  // `?mmo` was the MMO's switch before it became the only game; its links (the site forwards `/?mmo`) drop it.
+  if (q.has('mmo')) {
     q.delete('mmo');
     const search = q.toString();
-    history.replaceState(history.state, '', `${PLAY_PATH}${search ? `?${search}` : ''}${location.hash}`);
+    history.replaceState(history.state, '', `${location.pathname}${search ? `?${search}` : ''}${location.hash}`);
   }
   run(import('../features/mmo/mmo-boot').then((m) => m.bootMmo(canvas, hudRoot)));
 }

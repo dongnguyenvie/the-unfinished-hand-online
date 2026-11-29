@@ -1,3 +1,0 @@
-# Cloudflare Pages: the MMO lives at /play, served by the one page (public/404.html answers the rest).
-/play   /index.html   200
-/play/  /index.html   200

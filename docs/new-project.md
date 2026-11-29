@@ -57,7 +57,7 @@ rename below becomes a likely merge conflict.
 | SMS texts, EN and VI | "your Boilerplate code" | `crates/modules/auth/src/app/request_phone_otp.rs`, `send_phone_changed_notice.rs` (and their tests) |
 | Data export read-me | `Boilerplate: …` | `crates/modules/users/src/app/build_data_export.rs` |
 | Mail senders | `Boilerplate <…@boilerplate.example.com>`, `Game <no-reply@example.com>` | `crates/kernel/config/src/groups.rs`, `crates/infra/mailer/src/lib.rs` (tests), both `.env.example` files |
-| Page title | `<title>Game</title>` | `apps/web/index.html` |
+| Page title | `<title>Game</title>` | `apps/web/play/index.html`; the site's name and text in `apps/web/src/site/text` |
 | Spec and docs | `docs/web-game-boilerplate.md` and the files that cite it | rename or replace it, then fix the references (`docs/worker-rules.md`, `docs/specs/`, `tools/check_structure`, `apps/rust-api/README.md`, `README.md` and the agent docs) |
 
 (`crates/…` and `tools/…` are under `apps/rust-api`.)

@@ -519,7 +519,7 @@ body:not(.touch) #panels > .panel.p-dialogue {
   bottom: 112px;
   transform: translateX(-50%);
   width: min(640px, calc(100vw - 32px));
-  max-height: min(70vh, calc(100vh - 160px));
+  max-height: calc(100vh - 128px);
 }
 .mmo-talk {
   display: grid;
@@ -561,6 +561,40 @@ body:not(.touch) #panels > .panel.p-dialogue {
 .offer.mmo-quest {
   grid-template-columns: 1fr;
 }
+/* The board posts three offers: the button sits beside the words and the speaker takes less room, so all three show at
+   once in a 720px window. A shorter window scrolls the sheet's body. */
+.mmo-board {
+  display: grid;
+  gap: 8px;
+}
+.mmo-board .offer.mmo-quest {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.mmo-board .offer.mmo-quest .mmo-actions {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+}
+.p-dialogue:has(.mmo-board) .mmo-talk {
+  grid-template-columns: 64px 1fr;
+}
+.p-dialogue:has(.mmo-board) .mmo-portrait {
+  width: 64px;
+  height: 64px;
+}
+/* On a short window the three offers and Back need more height than a dialogue has above the hotbar, so the board's
+   sheet covers the hotbar and menu row too. */
+@media (max-height: 660px) {
+  #panels > .panel.p-dialogue:has(.mmo-board),
+  body:not(.touch) #panels > .panel.p-dialogue:has(.mmo-board) {
+    bottom: 16px;
+    max-height: calc(100vh - 32px);
+  }
+}
+/* A first-steps plate is about walking the world: while a dialogue covers it, its edge must not show under the sheet
+   like more of the sheet's text. */
+body:has(#panels > .p-dialogue) #guide {
+  visibility: hidden;
+}
 .mmo-quest .todo,
 .mmo-offer .todo {
   font-size: 16px;
@@ -568,10 +602,31 @@ body:not(.touch) #panels > .panel.p-dialogue {
 .todo li.done {
   color: var(--dim);
 }
-/* The tracker needs the height: nothing of the dock reaches under the right column on a wide screen. */
-@media (min-width: 1100px) {
+/* The tracker needs the height. From 1024px wide the hotbar and menu row ends left of the right column, so the column
+   runs to the bottom of the window. Below that the column stops just above that row, and the guide stays between the
+   two sides. Either way the column no longer stops at --dock, which at 600px tall left the tracker one clipped line. */
+@media (min-width: 1024px) {
   body:not(.touch) .hud-right {
     bottom: 16px;
+  }
+}
+@media (max-width: 1023px) {
+  body:not(.touch) .hud-right {
+    bottom: 96px;
+  }
+  body:not(.touch) #guide {
+    max-width: min(600px, calc(100vw - 2 * (var(--hr) + 24px)));
+  }
+}
+/* The guide can stand a little taller than the dock's reserve. */
+body:not(.touch) .hud-left {
+  bottom: calc(var(--dock) + 10px);
+}
+/* The vendored sheets reserve 290px under 880px wide. The dock needs far less while the hotbar and menu share a row,
+   and on a short window the chat tabs then climbed over the pet frames. */
+@media (min-width: 701px) and (max-width: 880px) {
+  body:not(.touch) {
+    --dock: 236px;
   }
 }
 #tracker {
@@ -898,5 +953,99 @@ body.cutscene #floaters {
 @media (prefers-reduced-motion: reduce) {
   #cutscene .band {
     animation: none;
+  }
+}
+
+/* A sheet on a scrim (Settings): the scrim's grid centres it. The desktop sheet rule drops the reference's translate and
+   keeps `left: 50%`, which put it right of centre, and off the window on a narrow one. */
+body:not(.touch) .scrim > .panel {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+
+/* A phone-width window (390 x 844). The MMO has no touch controls yet, so a phone gets the desktop HUD: narrower side
+   columns that both end above the guide, prompt and hotbar, and the target frame and toast under the hero's side
+   instead of in a middle gap that does not exist at this width. */
+@media (max-width: 700px) and (orientation: portrait) {
+  body:not(.touch) {
+    --hl: calc(100vw - var(--hr) - 24px);
+    --hr: 124px;
+    --dock: 330px;
+  }
+  body:not(.touch) .hud-left {
+    left: 8px;
+    top: 8px;
+    max-width: 300px;
+  }
+  body:not(.touch) .hud-right {
+    right: 8px;
+    top: 8px;
+    bottom: var(--dock);
+  }
+  body:not(.touch) .hud-center {
+    left: 8px;
+    top: 250px;
+    transform: none;
+    width: min(300px, var(--hl));
+    z-index: 2;
+  }
+  /* Side sheets are half the window wide in the reference, 171px here: they take the whole window. */
+  body:not(.touch) .panel.left,
+  body:not(.touch) .panel.right,
+  body:not(.touch) .panel.wide {
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+  body:not(.touch) .hud-dock {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+  }
+  body:not(.touch) #guide {
+    max-width: 100%;
+  }
+  /* The skill tree's header has no room for one row: the title takes the first one, with the close button in its
+     corner, and the tabs and points the second. */
+  .overlay.skilltree > header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .skilltree > header h2 {
+    width: calc(100% - 44px);
+  }
+  .skilltree > header .x {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+  }
+  /* Settings: one label column for the volume rows, so the sliders line up and a label takes two lines at most. */
+  .setting.slider {
+    grid-template-columns: 112px minmax(0, 1fr) 44px;
+    column-gap: 12px;
+  }
+  /* The stat labels do not wrap: two columns need slightly smaller words and gaps. */
+  .p-character .sheet {
+    column-gap: 12px;
+    font-size: 15px;
+  }
+  .p-character .sheet div {
+    gap: 6px;
+  }
+  body:not(.touch) #toast {
+    padding: 8px 14px 10px;
+  }
+  body:not(.touch) #toast strong {
+    font-size: 22px;
+  }
+  #social-bar,
+  #social-bar .mmo-actions {
+    max-width: 100%;
+  }
+  #social-bar .btn,
+  #economy-bar .btn,
+  #tracker {
+    font-size: 14px;
   }
 }

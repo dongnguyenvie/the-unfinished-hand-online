@@ -178,6 +178,7 @@ signs with the public key. Search the log for that line after the first deploy.
 | Build command | `bash scripts/build-pages.sh` |
 | Build output directory | `apps/web/dist` |
 | `VITE_API_URL` | `https://api.example.com` (no `/v1`) |
+| `VITE_SITE_URL` | `https://game.example.com`: the site's canonical and link-preview URLs become absolute (optional) |
 | `NODE_VERSION` | the content of `.nvmrc` |
 | `PNPM_VERSION` | the version in `package.json` → `packageManager` |
 
@@ -202,22 +203,27 @@ does not set it.
   them there is no `SharedArrayBuffer` and the engine drops to tier B), a one-year immutable cache for the hashed
   files in `/assets/`, and `Content-Type: application/wasm`. Under `require-corp`, a third-party script, image or
   iframe loads only if it sends CORP or CORS headers (spec §15).
-- `404.html`: the app has one page and uses query parameters, so it needs no SPA fallback.
+  The site's pictures (`/site/`) keep their names when retaken, so they get a one-day cache.
+- `404.html`: the site's pages and the game (`/play/`) are fixed paths, so there is no SPA fallback.
+
+The build writes the site's pages ([README](../README.md#the-site)) as `index.html`, `about/index.html`, ...,
+`vi/...`, and the game as `play/index.html`. Without `VITE_SITE_URL` the canonical, `hreflang` and `og:` URLs are
+relative; link previews need it absolute, so set it to the address the site is served at.
 
 ## Check after deploying
 
 ```bash
 curl -fsS https://api.example.com/readyz
-curl -sI https://game.example.com | grep -i cross-origin   # both headers
+curl -sI https://game.example.com/play/ | grep -i cross-origin   # both headers
 # 101 for your origin, 403 for any other:
 curl -s -o /dev/null -w '%{http_code}\n' --http1.1 --max-time 5 -H 'Origin: https://game.example.com' \
   -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
   -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' https://play.example.com/play
 ```
 
-The game is `https://game.example.com/play`. It signs in with the e-mail code (`POST /v1/auth/email-otp`, then
-`/v1/auth/email-otp/verify`), so the worker must be able to send mail. Pages serves `/play` with `public/_redirects`
-(a 200 rewrite to `index.html`); old `?mmo` links land on `/` and move to `/play`.
+The game is `https://game.example.com/play/`. It signs in with the e-mail code (`POST /v1/auth/email-otp`, then
+`/v1/auth/email-otp/verify`), so the worker must be able to send mail. Old `?mmo` links (`/?mmo`, `/play/?mmo`) move
+to `/play/`.
 
 ## Run the stack locally
 

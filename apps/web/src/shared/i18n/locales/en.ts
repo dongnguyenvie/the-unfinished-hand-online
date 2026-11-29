@@ -3,7 +3,7 @@
 import type { Message } from '../core';
 
 export const en = {
-  'app.title': 'Game',
+  'app.title': 'The Unfinished Hand',
   'lang.label': 'Language',
   // Fatal error
   'fatal.title': 'The game stopped ({kind})',
@@ -28,7 +28,7 @@ export const en = {
   'title.keys.walk': 'WASD to walk',
   'title.keys.skills': '1–4 skills',
   'title.keys.turn': 'drag right mouse to turn the view',
-  'world.canvas': 'The world of Brushwild, drawn in pen and pencil',
+  'world.canvas': 'The world of The Unfinished Hand, drawn in pen and pencil',
   // Pencil world: HUD
   'hud.hero': 'Your hero',
   'hud.levelTitle': 'Level',
@@ -142,7 +142,7 @@ export const en = {
   'mmo.menu.switchHero': 'Switch hero',
   'mmo.menu.signOut': 'Sign out',
   'mmo.heroes.title': 'Choose a hero',
-  'mmo.heroes.empty': 'No heroes yet. Create one to step into Brushwild.',
+  'mmo.heroes.empty': 'No heroes yet. Create one to step into the drawing.',
   'mmo.heroes.new': 'New hero',
   'mmo.heroes.delete': 'Delete',
   'mmo.heroes.confirmDelete': 'Delete {name}? This cannot be undone.',

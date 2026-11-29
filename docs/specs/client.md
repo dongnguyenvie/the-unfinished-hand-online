@@ -1549,7 +1549,7 @@ Budget: ≤ 1 ms on an update frame, ≈ 0 ms otherwise.
 apps/web/package.json                    deps: @repo/engine, @repo/contract, @repo/renderer-three, @repo/renderer-pixi
 apps/web/vite.config.ts                  + worker: { format: 'es' }; build.target es2022; isolation headers kept
                                          + a `preview:noisolation` mode (env flag) without COOP/COEP for tier B tests
-apps/web/index.html                      #game canvas + #hud root
+apps/web/play/index.html                 #game canvas + #hud root (the game at /play/)
 apps/web/src/main.ts                     start()
 apps/web/src/app/start.ts                reads query (?tier, ?renderer, ?backend, ?deco), createEngine, wires features
 apps/web/src/app/renderer.ts             loadRenderer(search): Promise<RendererAdapter>  (gen markers, 12.2)

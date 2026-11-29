@@ -27,6 +27,15 @@ pub const UPGRADE_DROP_AT: u8 = 7;
 /// Success percentage per target level `+1..=+10` (§13.6: 100% to +4, then 80/65/50/40/30/20%).
 pub const UPGRADE_CHANCE: [u8; MAX_UPGRADE as usize] = [100, 100, 100, 100, 80, 65, 50, 40, 30, 20];
 
+/// The rare material a Jeweller spends on each new socket.
+pub const ADD_SOCKET_MATERIAL: &str = "burin_point";
+
+/// The material that keeps a failed upgrade at `+7` or more from dropping a level.
+pub const WARD_MATERIAL: &str = "fixative";
+
+/// Gems of one grade the jeweller combines into one of the next grade.
+pub const GEM_COMBINE_COUNT: u32 = 3;
+
 /// Priority save threshold in gold (§13.6: > 1 000 gold).
 pub const PRIORITY_GOLD: u32 = 1_000;
 
@@ -278,6 +287,22 @@ pub fn imprint_gold_cost(rarity: Rarity, ilvl: u16) -> u32 {
     } else {
         base
     }
+}
+
+/// Material `(key, count)` requirements to imprint an aspect onto `rarity` at `ilvl`.
+#[inline]
+pub fn imprint_materials(rarity: Rarity, ilvl: u16) -> [(&'static str, u32); 2] {
+    let ink_n = if rarity == Rarity::Rare { 2 } else { 1 };
+    [("thread", 3 + u32::from(ilvl / 15)), ("inkstone", ink_n)]
+}
+
+/// Material `(key, count)` requirements to reroll an affix on `rarity` after `reroll_count` rerolls.
+#[inline]
+pub fn reroll_materials(rarity: Rarity, reroll_count: u8) -> [(&'static str, u32); 2] {
+    [
+        ("thread", 1 + u32::from(reroll_count.min(10))),
+        ("inkstone", u32::from(rarity == Rarity::Legendary)),
+    ]
 }
 
 /// Gold cost to reroll an affix on `rarity` at `ilvl` after `reroll_count` prior rerolls.
@@ -576,9 +601,7 @@ fn run_imprint(
     if w.goods[a].gold < gold {
         return Err(OpResult::NoGold);
     }
-    let thread_n = 3 + u32::from(item.ilvl / 15);
-    let ink_n = if item.rarity == Rarity::Rare { 2 } else { 1 };
-    let reqs = [("thread", thread_n), ("inkstone", ink_n)];
+    let reqs = imprint_materials(item.rarity, item.ilvl);
     check_mats(w, a, &reqs)?;
 
     w.goods[a].gold -= gold;
@@ -627,9 +650,7 @@ fn run_reroll(
     if w.goods[a].gold < gold {
         return Err(OpResult::NoGold);
     }
-    let thread_n = 1 + u32::from(item.reroll_count.min(10));
-    let ink_n = u32::from(item.rarity == Rarity::Legendary);
-    let reqs = [("thread", thread_n), ("inkstone", ink_n)];
+    let reqs = reroll_materials(item.rarity, item.reroll_count);
     check_mats(w, a, &reqs)?;
 
     let class_id = w.avatars.sheet[a].class_id;
@@ -677,7 +698,7 @@ fn run_upgrade(
     }
     let mats = upgrade_materials(next);
     let ward_n = u32::from(use_ward && item.upgrade >= UPGRADE_DROP_AT);
-    let reqs = [mats[0], mats[1], ("fixative", ward_n)];
+    let reqs = [mats[0], mats[1], (WARD_MATERIAL, ward_n)];
     check_mats(w, a, &reqs)?;
 
     w.goods[a].gold -= gold;
@@ -711,7 +732,7 @@ fn run_add_socket(w: &mut ZoneWorld, a: usize, npc: u16, bag: u16) -> Result<(u3
     if w.goods[a].gold < gold {
         return Err(OpResult::NoGold);
     }
-    let reqs = [("burin_point", 1)];
+    let reqs = [(ADD_SOCKET_MATERIAL, 1)];
     check_mats(w, a, &reqs)?;
 
     w.goods[a].gold -= gold;
@@ -805,7 +826,7 @@ fn run_combine_gem(
     let Some(next) = def.next else {
         return Err(OpResult::AtMaxTier);
     };
-    if gem_count(&w.avatars.sheet[a].inventory.gems, gem) < 3 {
+    if gem_count(&w.avatars.sheet[a].inventory.gems, gem) < GEM_COMBINE_COUNT {
         return Err(OpResult::MissingMaterials);
     }
     if w.goods[a].gold < def.combine_gold {
@@ -813,7 +834,11 @@ fn run_combine_gem(
     }
 
     w.goods[a].gold -= def.combine_gold;
-    let _ = spend_gem(&mut w.avatars.sheet[a].inventory.gems, gem, 3);
+    let _ = spend_gem(
+        &mut w.avatars.sheet[a].inventory.gems,
+        gem,
+        GEM_COMBINE_COUNT,
+    );
     add_gem(&mut w.avatars.sheet[a].inventory.gems, next, 1);
     Ok((def.combine_gold, 0))
 }

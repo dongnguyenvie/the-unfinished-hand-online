@@ -11,7 +11,8 @@
     "preview:noisolation": "vite preview --mode noisolation",
     "check-types": "tsc --noEmit",
     "test:i18n": "node --test test/i18n.test.ts",
-    "test:gear": "node --test test/gear-art.test.ts"
+    "test:gear": "node --test test/gear-art.test.ts",
+    "test:site": "node --test test/site-rates.test.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
