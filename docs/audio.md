@@ -207,3 +207,7 @@ last 80 triggers and the mix's peak level.
 `pnpm e2e audio` drives the game and asserts them (its second part is `scripts/e2e/lib/audio-wave2.mjs`); sounds that
 chance decides (a monster's special, a legendary drop) are reported as gaps when they do not come. It proves sounds are
 scheduled and the mix carries a signal; how they sound is for a person to judge.
+
+The flow does not assert `attune`, `boon`, `recovered`, `miss`, `chain`, `item:unique`, `rift:cleared`, `puzzle:*`,
+`quest:fail`, `quest:ready`, `quest:offer`, `title:earned`, `item:key`, `event:lost`, `pk:peace`, `pk:kill`,
+`pk:vendetta:done`, a declined duel, `market:cancel`, `cue:spill_alarm`, a full bag or any `trade:*`.
