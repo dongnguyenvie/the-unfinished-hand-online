@@ -32,6 +32,16 @@ pub struct ZoneBotStats {
     pub deltas: u64,
     pub delta_gap_us: Histogram<u32>,
     pub rtt_us: Histogram<u32>,
+    /// The server's lead feedback on each delta (its minimum over 32 inputs), µs, 0 when late.
+    pub lead_us: Histogram<u32>,
+    /// Deltas whose lead feedback was below zero: that bot's newest input reached the room late.
+    pub lead_negative: u64,
+    /// How late a bot woke for its clock's next tick, µs (tokio's timer plus the OS's).
+    pub wake_late_us: Histogram<u32>,
+    /// The bot's own input tick minus the delta's tick as each delta arrives, + 100.
+    pub ahead_ticks: Histogram<u32>,
+    /// Per bot (in the totals): the share of its deltas with a negative lead, %.
+    pub bot_negative_pct: Histogram<u32>,
     pub decode_errors: u64,
     pub resyncs: u64,
     pub corrections: u64,
@@ -49,6 +59,8 @@ pub struct ZoneBotStats {
 
     pub debug_ops: u64,
     pub debug_op_errors: u64,
+    /// Setup ops sent again: the level did not show in time (published before the node listened).
+    pub setup_resent: u64,
 
     /// Completed zone transfers (ZoneTransfer → `/mmo/transfer` → next `ZoneWelcome`).
     pub transfers: u64,
@@ -83,6 +95,11 @@ impl Default for ZoneBotStats {
             deltas: 0,
             delta_gap_us: histogram(),
             rtt_us: histogram(),
+            lead_us: histogram(),
+            lead_negative: 0,
+            wake_late_us: histogram(),
+            ahead_ticks: histogram(),
+            bot_negative_pct: histogram(),
             decode_errors: 0,
             resyncs: 0,
             corrections: 0,
@@ -98,6 +115,7 @@ impl Default for ZoneBotStats {
             chat_in: 0,
             debug_ops: 0,
             debug_op_errors: 0,
+            setup_resent: 0,
             transfers: 0,
             transfers_measured: 0,
             transfers_failed: 0,
@@ -162,6 +180,15 @@ impl ZoneBotStats {
         };
         add(&mut self.delta_gap_us, &o.delta_gap_us);
         add(&mut self.rtt_us, &o.rtt_us);
+        add(&mut self.lead_us, &o.lead_us);
+        add(&mut self.wake_late_us, &o.wake_late_us);
+        self.lead_negative += o.lead_negative;
+        add(&mut self.ahead_ticks, &o.ahead_ticks);
+        add(&mut self.bot_negative_pct, &o.bot_negative_pct);
+        if !o.lead_us.is_empty() {
+            self.bot_negative_pct
+                .saturating_record((o.lead_negative * 100 / o.lead_us.len()).max(1));
+        }
         add(&mut self.transfer_us, &o.transfer_us);
         self.bytes_in += o.bytes_in;
         self.bytes_out += o.bytes_out;
@@ -183,6 +210,7 @@ impl ZoneBotStats {
         self.chat_in += o.chat_in;
         self.debug_ops += o.debug_ops;
         self.debug_op_errors += o.debug_op_errors;
+        self.setup_resent += o.setup_resent;
         self.transfers += o.transfers;
         self.transfers_measured += o.transfers_measured;
         self.transfers_failed += o.transfers_failed;

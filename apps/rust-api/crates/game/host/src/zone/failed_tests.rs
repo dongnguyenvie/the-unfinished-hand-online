@@ -507,3 +507,49 @@ async fn a_failed_room_that_owes_nothing_is_still_logged_and_closed() {
         "{flushed}"
     );
 }
+
+/// Not a failed room: the shard pick honours each shard's `max_zones` (`GAME_ZONES_PER_SHARD`),
+/// and a node whose shards are all at it answers no shard (`Busy`). It needs a whole host
+/// state, which this file builds.
+#[tokio::test]
+async fn zone_rooms_go_to_shards_below_their_zone_cap() {
+    use std::sync::atomic::AtomicU32;
+
+    use crate::state::ShardRef;
+
+    let backend = Arc::new(Backend::default());
+    let mut host = host(&backend);
+    let state = Arc::get_mut(&mut host).expect("only owner");
+    let (ctl, _rx) = crossbeam_channel::bounded(4);
+    for max_zones in [1, 2] {
+        state.shards.push(ShardRef {
+            ctl: ctl.clone(),
+            rooms: Arc::new(AtomicU32::new(0)),
+            max_rooms: 40,
+            max_zones,
+        });
+    }
+    let open = |host: &HostState, n: u8, shard: u16| {
+        host.zones
+            .opened(MatchId([n; 16]), shard, "ow:0:0".to_owned(), 1, 120);
+        host.shards[usize::from(shard)]
+            .rooms
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    };
+    assert_eq!(host.pick_zone_shard().map(|(s, _)| s), Some(0));
+    open(&host, 1, 0);
+    assert_eq!(
+        host.pick_zone_shard().map(|(s, _)| s),
+        Some(1),
+        "shard 0 is at 1"
+    );
+    open(&host, 2, 1);
+    assert_eq!(
+        host.pick_zone_shard().map(|(s, _)| s),
+        Some(1),
+        "shard 1 takes 2"
+    );
+    open(&host, 3, 1);
+    assert!(host.pick_zone_shard().is_none(), "every shard at its cap");
+    assert!(host.pick_shard().is_some(), "match rooms still fit");
+}

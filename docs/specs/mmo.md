@@ -39,7 +39,7 @@ before the first render-contract change (phase P0), so contract changes touch on
 | Entities per zone instance | avatars 128, monsters 768, NPCs 64, drops 1024, missiles + areas 1024 | wire id is 12 bits (4096, server.md §4.6) |
 | Dungeon and rift instance | 1–5 players (one party); raid and boss lair 6–20 (raid group) | reference dungeons are solo; party size of common ARPGs |
 | World tiers | I–IV (§14.1); realms: eternal + the live season (M16) | each `(zone, realm, tier)` has its own channels |
-| Rooms per shard thread | 4 zone instances, or 40 arena matches | 4 × (≤ 4 ms sim + ≤ 5 ms encode) < 50 ms tick |
+| Rooms per shard thread | 4 zone instances (`GAME_ZONES_PER_SHARD`), or 40 arena matches | 4 × (≤ 4 ms sim + ≤ 5 ms encode) < 50 ms tick; measured rooms take ≈ 1 ms a tick (performance.md, "Capacity: measured") |
 | Interest radius | 64 units (8 cells of 8 units), hysteresis 1 s | reference monsters spawn at 26–58 units, render view 108 |
 | Byte budget | 800 B per client per tick (128 kbit/s) | 600 B arena default, RPG entities carry more fields |
 | Periodic save | every 30 s of play, plus on events (§16.1) | ≤ 30 s of progress lost on a node crash |

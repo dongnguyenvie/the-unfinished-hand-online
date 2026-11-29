@@ -1,0 +1,140 @@
+{
+  "actions": {
+    "casts": 9609,
+    "invalid": 579,
+    "ok": 16594,
+    "rate_limited": 0,
+    "sent": 17220,
+    "spawn_requests": 28,
+    "unsupported": 0
+  },
+  "away": "0:-1",
+  "bots": 200,
+  "chat": {
+    "received": 17040,
+    "sent": 799
+  },
+  "client": {
+    "corrections": 3783,
+    "decode_errors": 0,
+    "max_entities_in_view": 193,
+    "resyncs": 0
+  },
+  "debug_ops": {
+    "errors": 0,
+    "sent": 662
+  },
+  "delta_gap_ms": {
+    "count": 479992,
+    "max": 55.3,
+    "p50": 50.18,
+    "p90": 50.18,
+    "p99": 50.18
+  },
+  "disconnects": {},
+  "errors": {},
+  "failed": 0,
+  "instances": 5,
+  "lead_ms": {
+    "count": 480019,
+    "max": 301.06,
+    "p50": 1.9,
+    "p90": 2.82,
+    "p99": 59.14
+  },
+  "lead_negative": 70535,
+  "lost_in_setup": 0,
+  "market": {
+    "browses": 33,
+    "ok": 19,
+    "refused": 0,
+    "sent": 19
+  },
+  "measured_s": 120.0,
+  "per_client": {
+    "deltas_s": 20.0,
+    "down_bytes_per_delta": 412.0,
+    "down_bytes_s": 8233.0,
+    "down_msgs_s": 42.1,
+    "up_bytes_s": 550.0
+  },
+  "ready": 200,
+  "reentered": 0,
+  "roles": {
+    "-1:0": {
+      "bots": 50,
+      "buy": 0,
+      "fight": 22,
+      "sell": 0,
+      "transfer": 5,
+      "wander": 23
+    },
+    "0:-1": {
+      "bots": 50,
+      "buy": 0,
+      "fight": 27,
+      "sell": 0,
+      "transfer": 0,
+      "wander": 23
+    },
+    "0:0": {
+      "bots": 50,
+      "buy": 2,
+      "fight": 20,
+      "sell": 3,
+      "transfer": 5,
+      "wander": 20
+    },
+    "1:0": {
+      "bots": 50,
+      "buy": 0,
+      "fight": 22,
+      "sell": 0,
+      "transfer": 5,
+      "wander": 23
+    }
+  },
+  "rtt_ms": {
+    "count": 94298,
+    "max": 186.37,
+    "p50": 0.06,
+    "p90": 0.11,
+    "p99": 0.14
+  },
+  "scenario": "zone",
+  "setup_s": 23.0,
+  "setup_worst_ms": {
+    "enter_rest": 639,
+    "enter_to_welcome": 1939,
+    "sign_in": 2139
+  },
+  "total": {
+    "down_bytes_s": 1646691.0,
+    "up_bytes_s": 109907.0
+  },
+  "transfer_ms": {
+    "count": 27,
+    "max": 74.24,
+    "p50": 57.34,
+    "p90": 62.98,
+    "p99": 74.24
+  },
+  "transfers": {
+    "done": 179,
+    "failed": 0,
+    "measured": 27
+  },
+  "wake_late_ms": {
+    "count": 480122,
+    "max": 139.26,
+    "p50": 1.13,
+    "p90": 1.98,
+    "p99": 2.64
+  },
+  "zones": [
+    "0:0",
+    "0:-1",
+    "1:0",
+    "-1:0"
+  ]
+}

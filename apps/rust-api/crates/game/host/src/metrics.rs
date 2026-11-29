@@ -76,6 +76,7 @@ impl HostMetrics {
             t.panics += c.panics;
             t.kicks += c.kicks;
             t.arena_grew += c.arena_grew;
+            t.busy_us += c.busy_us;
             t.zone_saves += c.zone_saves;
             t.zone_save_deferred += c.zone_save_deferred;
             for (total, n) in t.zone_rejected.iter_mut().zip(c.zone_rejected) {
@@ -157,7 +158,7 @@ impl HostMetrics {
                 }
             }
         }
-        let counters: [(&str, &str, CounterOf); 16] = [
+        let counters: [(&str, &str, CounterOf); 17] = [
             ("game_ticks_total", "counter", |c| c.ticks),
             ("game_ticks_dropped_total", "counter", |c| c.ticks_dropped),
             ("game_outbox_drops_total", "counter", |c| c.outbox_drops),
@@ -169,6 +170,7 @@ impl HostMetrics {
             ("game_arena_grew_total", "counter", |c| c.arena_grew),
             ("game_bytes_out_total", "counter", |c| c.bytes_out),
             ("game_frames_total", "counter", |c| c.frames),
+            ("game_busy_us_total", "counter", |c| c.busy_us),
             ("game_rooms", "gauge", |c| u64::from(c.rooms)),
             ("game_players", "gauge", |c| u64::from(c.players)),
             ("zone_saves_total", "counter", |c| c.zone_saves),

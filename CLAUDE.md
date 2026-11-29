@@ -92,6 +92,7 @@ set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cas
 loopback-only `/debug/*` routes (ops, presets, `/debug/otp`).
 `pnpm load:zone` is the zone load test (mmo T2) on the same throwaway stack: `rb_bin_loadbot --scenario zone`, with
 server metrics, CPU, RAM, Redis and Postgres load in `docs/playtest/runs/load-zone/<label>/` (a load task only).
+`pnpm load:ramp` runs it at rising bot counts until a server budget breaks (`<prefix>/ramp.md`).
 
 - The kit is **never** in a production build: new debug code goes behind `#[cfg(feature = "debug-tools")]` or
   `import.meta.env.VITE_DEBUG_TOOLS`. `pnpm check:prod-build` proves a production web bundle and release binaries hold

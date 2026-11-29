@@ -188,6 +188,7 @@ impl Shard {
 
             let now = self.clock.now_us();
             busy_us += now - loop_start;
+            self.metrics.c.busy_us += now - loop_start;
             if now - busy_from >= BUSY_WINDOW_US {
                 let pct = busy_us * 100 / (now - busy_from).max(1);
                 ShardMetrics::rec(&mut self.metrics.busy_ratio_pct, pct);

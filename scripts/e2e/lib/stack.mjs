@@ -216,12 +216,23 @@ export class Stack {
     const { runId, log } = this.o;
     this.containerNames = [`${runId}-pg`, `${runId}-redis`];
     log(`containers ${this.containerNames.join(', ')} on ports ${pg}, ${redis}`);
-    const up = (name, port, inner, image, extra = []) => {
-      const r = sh('docker', ['run', '-d', '--name', name, '-p', `127.0.0.1:${port}:${inner}`, ...extra, image]);
+    const up = (name, port, inner, image, extra = [], cmd = []) => {
+      const r = sh('docker', [
+        'run',
+        '-d',
+        '--name',
+        name,
+        '-p',
+        `127.0.0.1:${port}:${inner}`,
+        ...extra,
+        image,
+        ...cmd,
+      ]);
       if (r.status !== 0) throw new Error(`docker run ${image} failed: ${r.stderr || r.stdout}`);
       this.containers.push(name);
     };
-    up(this.containerNames[0], pg, 5432, 'postgres:16-alpine', ['-e', 'POSTGRES_PASSWORD=postgres']);
+    // `pgArgs`: server options after the image (`-c name=value`), e.g. pg_stat_statements for `pnpm load:zone`.
+    up(this.containerNames[0], pg, 5432, 'postgres:16-alpine', ['-e', 'POSTGRES_PASSWORD=postgres'], this.o.pgArgs);
     up(this.containerNames[1], redis, 6379, 'redis:7-alpine');
     await waitFor(
       'postgres',

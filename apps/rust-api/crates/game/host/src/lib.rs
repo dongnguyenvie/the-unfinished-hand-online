@@ -127,6 +127,7 @@ pub async fn run(
             sc.saves = Some(SavePipe { empty: rx.clone() });
         }
         let max_rooms = u32::from(sc.max_rooms);
+        let max_zones = u32::from(sc.max_zones);
         // One spare set per shard waits in its `empty` queue.
         let (empty_tx, empty_rx) = crossbeam_channel::bounded::<Box<ShardMetrics>>(2);
         let _ = empty_tx.try_send(Box::new(ShardMetrics::new(i as u16)));
@@ -144,6 +145,7 @@ pub async fn run(
             ctl: h.ctl.clone(),
             rooms: h.rooms.clone(),
             max_rooms,
+            max_zones,
         });
         threads.push(h.thread);
     }

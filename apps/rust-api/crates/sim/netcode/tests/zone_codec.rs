@@ -1079,3 +1079,75 @@ fn a_pursuit_walk_is_predicted_without_corrections() {
     assert_eq!(alloc.count_total, 0, "{alloc:?}");
     assert!(c.stats().corrections <= before + 1);
 }
+
+/// A clock seconds behind (its thread stalled, a tab back from the background) catches up within
+/// a few snaps: a snap owes all its ticks, run 4 extra an `advance`. It used to run 4 and lose
+/// the rest, then wait out the snap cooldown (2 s) for the next 4, so a 3 s stall sent every input
+/// late for about half a minute (docs/decisions.md, capacity ramp).
+#[test]
+fn a_clock_far_behind_catches_up_within_a_few_snaps() {
+    let mut s = Server::new();
+    let mut c = ZoneClient::new(content().hash);
+    let mut now = 1_000_000;
+    c.hello(b"ticket", now);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    run(&mut s, &mut c, &mut now, 20, 0);
+    assert!(c.stats().input_tick >= c.stats().server_tick);
+
+    // 3 s without an `advance`: the server runs on, the client only reads.
+    for _ in 0..60 {
+        now += 50_000;
+        s.tick(|m| c.on_message(m, now).unwrap());
+    }
+    let behind = c.stats().server_tick - c.stats().input_tick;
+    assert!(behind > 50, "behind {behind} ticks");
+
+    // Its first inputs tell the room it is late; the next snap must cover all of it.
+    run(&mut s, &mut c, &mut now, 40, 0);
+    let st = c.stats();
+    assert!(
+        st.input_tick >= st.server_tick,
+        "input tick {} behind the server's {} after 2 s ({} snaps)",
+        st.input_tick,
+        st.server_tick,
+        st.snaps
+    );
+    assert!(st.snaps <= 2, "{st:?}");
+}
+
+/// A terrain handed in before the welcome is the one the client runs: the welcome does not
+/// generate it again (a load bot shares one per zone).
+#[test]
+fn a_preloaded_terrain_is_kept_by_the_welcome() {
+    let mut s = Server::new();
+    let mut c = ZoneClient::new(content().hash);
+    let now = 1_000_000;
+    c.hello(b"ticket", now);
+    c.clear_outgoing();
+    // Zone (1, 0)'s terrain under zone (0, 0)'s key: only a kept preload ends up running it.
+    let other = rb_sim_netcode::zone::zone_terrain(
+        DEFAULT_WORLD_SEED,
+        TerrainKey::Overworld { zx: 1, zz: 0 },
+    );
+    c.preload_terrain(
+        DEFAULT_WORLD_SEED,
+        TerrainKey::Overworld { zx: 0, zz: 0 },
+        Box::new(other),
+    );
+    c.on_message(&s.welcome(), now).unwrap();
+    assert_eq!(c.state(), &ZoneClientState::Running);
+    assert_eq!(c.terrain().map(|t| t.zone_coords()), Some((1, 0)));
+
+    // Once running, a preload changes nothing.
+    let own = rb_sim_netcode::zone::zone_terrain(
+        DEFAULT_WORLD_SEED,
+        TerrainKey::Overworld { zx: 0, zz: 0 },
+    );
+    c.preload_terrain(
+        DEFAULT_WORLD_SEED,
+        TerrainKey::Overworld { zx: 0, zz: -1 },
+        Box::new(own),
+    );
+    assert_eq!(c.terrain().map(|t| t.zone_coords()), Some((1, 0)));
+}

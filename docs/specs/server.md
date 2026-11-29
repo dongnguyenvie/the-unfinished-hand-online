@@ -1010,7 +1010,8 @@ threads. Full drain behavior and tests: M7.
 Prometheus metrics (labels: `shard` only, never room): `game_tick_step_us` and `game_tick_publish_us` and
 `game_tick_lateness_us` (summary p50/p90/p99/p999), `game_ticks_total`, `game_ticks_dropped_total`,
 `game_outbox_drops_total`, `game_input_late_total`, `game_input_missing_total`, `game_input_overflow_total`,
-`game_room_panics_total`, `game_kicks_total`, `game_arena_grew_total`, `game_rooms`, `game_players`,
+`game_room_panics_total`, `game_kicks_total`, `game_arena_grew_total`, `game_busy_us_total` (the loop's
+work without its sleep and spin), `game_rooms`, `game_players`,
 `game_sessions` (host), `game_rejects_total{code}`, `game_bytes_out_total`, `game_chat_dropped_total` and
 `game_chat_delivered_total` (host, zone chat, mmo.md §11.1).
 
@@ -1041,7 +1042,7 @@ infra crates (§16.4); never `rb_kernel_config`/`rb_kernel_platform`.
 
 Config keys (`GAME_*`): `SERVER_ID` (required), `REGION` (`local`), `PUBLIC_URL` (`ws://localhost:7000/play`),
 `BIND` (`0.0.0.0:7000`), `ADMIN_BIND` (`127.0.0.1:7001`), `IO_THREADS` (2), `SIDE_THREADS` (1), `SHARDS` (0 = auto:
-cores − io − side − 1, ≥ 1), `MAX_ROOMS_PER_SHARD` (40), `SPIN_US` (250; 6000 on macOS), `PIN_CORES` (false), `SCHED_FIFO` (false),
+cores − io − side − 1, ≥ 1), `MAX_ROOMS_PER_SHARD` (40), `ZONES_PER_SHARD` (4, zone rooms a shard takes; ≤ `MAX_ROOMS_PER_SHARD`), `SPIN_US` (250; 6000 on macOS), `PIN_CORES` (false), `SCHED_FIFO` (false),
 `TICKET_KEYS` (`kid:base64pub,…`, required), `DIRECTORY` (`redis` | `dev`), `REDIS_URL`, `DEV_MODE` (1),
 `ALLOWED_ORIGINS`, `DRAIN_GRACE_S` (900), `ENV` (`development`), plus `SENTRY_DSN`, `RUST_LOG`.
 Production validation: `DIRECTORY=redis`, `TICKET_KEYS` without the loadbot kid range (250–255) unless
@@ -1230,6 +1231,9 @@ Rules:
   that only once the error lasted 160 + rtt/dt feedbacks on the same side (a TCP retransmit spike stays in the
   room's 32-input minimum and would snap the clock a full RTT early, then hold it back).
 - The local tick clock: `next_tick_us += dt_us / rate`. `advance` runs every due tick (≤ 4 per call; more → snap).
+  A snap's ticks are owed, not dropped: extra ticks add to `catch_up` (≤ `MAX_OWED` = 64) and run at most
+  `MAX_CATCH_UP` = 4 per `advance`; held ticks add to `hold` (≤ 16). The zone client (`netcode/src/zone/client.rs`)
+  does the same (it used to drop all but 4, capacity ramp in docs/decisions.md).
   The browser worker sleeps until `net_next_wakeup_ms` (the next due tick), not on a fixed frame grid.
 - Session resume (§5.3.4): the `ClockSync` samples are kept when the tick rate is unchanged. The restart target is
   computed as for a first join; the ticks owed to reach it (`catch_up`) are capped at `MAX_OWED = 64` (the room's

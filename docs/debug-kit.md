@@ -178,6 +178,7 @@ The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as e
 pnpm load:zone -- --bots 100                                     # one instance of 100 avatars, 120 s
 pnpm load:zone --label t2-400x4 -- --bots 400 --zones 0:0,0:-1,1:0,-1:0 --duration 120s --warmup 15s
 pnpm load:zone --reuse-build -- --bots 20 --duration 20s         # skip cargo when the optimized binaries are built
+pnpm load:ramp --prefix cap --steps 200,400,600,800,1000,1200 --soft-cap 0 -- --zones 0:0,0:-1,1:0,-1:0 --duration 120s
 ```
 
 `scripts/load/zone.mjs` starts the same throwaway stack as `pnpm e2e` (`scripts/e2e/lib/stack.mjs`) with optimized
@@ -198,7 +199,28 @@ Around the bots' measuring window the script samples the game node's `/metrics`,
 
 - **`GAME_DEBUG_ZONE_SOFT_CAP`** (debug-tools build only, the script sets 100): the soft cap every overworld zone
   instance reports, so placement packs 100 bots into one instance instead of opening a new one at two thirds of the
-  slots. Unset keeps the two-thirds rule.
+  slots. `--soft-cap N` changes it, and `--soft-cap 0` leaves it unset: the production two-thirds rule (80 of 120).
+- **`--zones-per-shard N`** sets the node's `GAME_ZONES_PER_SHARD` (not a debug setting: the zone rooms a shard takes,
+  default 4). Six shards × 4 refused channels at 2000 bots (performance.md, "Capacity: measured").
+- **The bots' process:** every load bot runs in its own process group under `nice -n N` (`--nice N`, default 0).
+  `--procs N` splits `--bots` over N load bot processes (`rb_bin_loadbot --first K` numbers each one's bots on from
+  K, `--go-stdin` holds each at the end of its setup until the script starts all their warmups at once). On this
+  Mac the ramp keeps one process at nice 0: nice 10 did not lower the server's tick lateness (performance.md,
+  "Capacity: measured").
+- **The summary** in `report.md` is the run on one table: the busiest shard's step, publish and lateness p99, the
+  shard loops' work without their spin (`game_busy_us_total`, as cores and as the busiest shard's share of wall time),
+  egress and ingress, drops, transfers, Postgres commits and statement times (`pg_stat_statements`, loaded in the
+  throwaway container), Redis commands a second and per-command latency (`INFO latencystats`, reset at the window's
+  start). Process CPU is the window's CPU time over its length (`cpuPctWindow`).
+- **The bots' clock** in `loadbot.json`: `lead_ms` is the server's lead feedback on every delta (its minimum over a
+  player's last 32 inputs, 0 when late), `lead_negative` the deltas where it was below zero, `bot_negative_pct` each
+  bot's share of those, `ahead_ticks_plus_100` the bot's input tick minus the delta's tick (+ 100), and
+  `wake_late_ms` how late a bot woke for its next local tick. A bot that wakes on time with a negative lead lost the
+  time between its socket write and the server's receive stamp; one far behind (`ahead` under 100) is a stalled
+  client. `debug_ops.setup_resent` counts setups sent again because the level had not shown after 3 s.
+- **`pnpm load:ramp`** (`scripts/load/ramp.mjs`) runs `load:zone` once per `--steps` bot count, a fresh stack each,
+  labelled `<prefix>-<bots>`, and stops after the first step that breaks a server budget (`--keep-going` runs them
+  all). Its table is `docs/playtest/runs/load-zone/<prefix>/ramp.md`.
 - On macOS the script sets `GAME_SPIN_US=6000` (the timer is coarse there); the spin is most of the game server's
   CPU in the report.
 

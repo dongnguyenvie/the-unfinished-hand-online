@@ -14,6 +14,7 @@
     "check:strip": "node scripts/check-strip.mjs",
     "e2e": "node scripts/e2e/run.mjs",
     "load:zone": "node scripts/load/zone.mjs",
+    "load:ramp": "node scripts/load/ramp.mjs",
     "check:prod-build": "node scripts/check-prod-build.mjs",
     "gen": "node scripts/gen/gen.mjs",
     "generate": "pnpm generate:contract && pnpm generate:content && pnpm --filter rust-api build:wasm",

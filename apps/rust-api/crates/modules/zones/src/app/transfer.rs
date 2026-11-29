@@ -87,6 +87,11 @@ impl UseCases {
             return Err(ZonesError::TransferStale.into());
         }
         if ch.state.level < t.min_level {
+            // The zone checks the level before it writes the token, so this is a saved level
+            // behind the live one.
+            tracing::warn!(character = %cid, level = ch.state.level, need = t.min_level,
+                from = %t.from_zone, to = %t.zone_key, applied = lease.handoff_applied,
+                "transfer refused on level");
             return Err(ZonesError::LevelGate {
                 min_level: t.min_level,
             }

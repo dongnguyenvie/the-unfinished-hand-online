@@ -1,5 +1,48 @@
 # Decisions
 
+## Capacity ramp: zone rooms per shard is a setting; late inputs were the clients', fixed
+
+The numbers are in [performance.md](performance.md#capacity-measured-2026-11-29).
+
+- **`GAME_ZONES_PER_SHARD` (default 4) replaces the `ZONES_PER_SHARD` constant.** At 2000 bots the node refused new
+  channels (`busy`) at 6 shards × 4 rooms while its busiest shard was 7 % busy: the 4 is mmo.md §0's worst-case
+  budget (4 × (4 + 5 ms) < 50 ms), and measured rooms take about 1 ms a tick. The default stays at the spec's 4: a
+  room that fights a world boss or holds 120 players in one view has not been measured near the cap, and the spec
+  sets it. A deploy that runs zones on few cores raises it (a 4 vCPU host has one shard, so 4 rooms, about 320
+  players); `ShardConfig::max_zones` carries it, and it must be at most `GAME_MAX_ROOMS_PER_SHARD`.
+
+- **The first ramp counted up to 50 000 late inputs a second** (1400 bots), with the server's own tick on time. Two
+  client bugs, both fixed:
+  - **The load bot stalled its own threads.** Its zone client generated the zone's terrain (about 160 ms of CPU) on
+    each welcome, on a tokio worker, so the other bots on that worker missed their ticks (`MAX_DUE` drops anything
+    past 4 ticks) and fell seconds behind. The load bot now generates a terrain once per zone and hands it to the
+    client before the welcome (`ZoneClient::preload_terrain`, `zone_terrain`); a welcome keeps a preloaded terrain of
+    its key. A browser has one avatar and is not affected.
+  - **The zone client lost the rest of a clock snap.** A snap of N ticks ran at most `MAX_DUE` (4) extra ticks and
+    dropped the rest, so a clock seconds behind (a stalled thread, a tab back from the background) caught up 4 ticks
+    a snap, one snap every 2 s, and sent late inputs all that time. It now keeps what a snap owes and pays it 4 ticks
+    an advance (`MAX_OWED` 64, about one saturated lead feedback), as the arena client does; a negative snap holds
+    up to 16 ticks the same way.
+  - At 800 bots late inputs went from 28 275/s to 37–98/s, upload from 1452 to 384 B/s per client (the input
+    redundancy follows the acknowledged tick) and the bots' CPU from 100 % to 84 %.
+- **A third bug, one the faster welcome exposed.** The node subscribes a character's debug channel after its
+  welcome, and Redis pub/sub drops what nobody listens to. The load bot used to spend the 160 ms on the terrain first;
+  now its setup ops (`ch1-done`, level 10) went out at once and were often lost. Those bots then travelled at level 1
+  and the API refused them ("the zone needs a higher level", 392 of 1022 transfers at 800 bots). The bot
+  now waits until its own level shows the setup, sends the ops again after 3 s (`debug_ops.setup_resent`, about one
+  bot in nine), and runs its setup again after a refused transfer. The API logs a level-refused transfer with the
+  saved and needed levels. The GM channel has the same window for a shipping `gm/*` command sent in a character's
+  first moments; it is not changed here.
+- **The bots run in one process at nice 0.** The ticket asked for lower priority or two processes so the bots do not
+  starve the server. With the bugs fixed, nice 10 no longer hurts the bots (late inputs 33/s at 800), but it did not
+  help the server either: one shard thread ran 139 µs late at p99 where nice 0 had 3 µs. On this Mac a shard thread's
+  lateness depends on where the scheduler puts it, not on the bots' nice level. `--procs` and `--nice` stay for a
+  Linux host or a second machine.
+- **Two more load bot fixes.** The server closes a socket right after a transfer's last frame, so an input written in
+  between failed and the bot re-entered without its token. A failed write now reads what came first, as a browser
+  does. A bot that lost its socket during setup now runs its setup ops again when it comes back.
+- **Late inputs and failed transfers do not break a ramp step**: they are in the table, and a regression shows there.
+
 ## Story objects are drawn as figures, on the client
 
 - **Entity pass, not world props.** The world raymarch keeps one prop per 4 × 4 cell, shared with trees and houses
