@@ -24,6 +24,7 @@ pub use appearance::{
 };
 pub use client::{
     ZONE_EVENTS_KEPT, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneStats, action_code,
+    zone_terrain,
 };
 pub use delta::{ZDeltaReader, ZDeltaWriter, ZRecord};
 pub use encoder::{ZoneClientSync, ZoneEncoder, ZoneSyncConfig};

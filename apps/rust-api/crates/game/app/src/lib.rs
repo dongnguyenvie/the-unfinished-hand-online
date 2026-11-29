@@ -152,6 +152,7 @@ pub async fn build(cfg: &GameConfig) -> Result<(HostConfig, Providers), AppError
         .map(|i| {
             let mut s = ShardConfig::new(i as u16);
             s.max_rooms = cfg.max_rooms_per_shard;
+            s.max_zones = cfg.zones_per_shard;
             s.spin_us = cfg.spin_us;
             s
         })

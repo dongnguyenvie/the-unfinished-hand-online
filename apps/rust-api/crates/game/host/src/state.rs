@@ -12,12 +12,14 @@ use crate::open_rooms::OpenRooms;
 use crate::ports::Providers;
 use crate::router::RoomRouter;
 use crate::social::SocialHub;
-use crate::zone::{ZONES_PER_SHARD, ZoneBook};
+use crate::zone::ZoneBook;
 
 pub(crate) struct ShardRef {
     pub ctl: Sender<ShardCtl>,
     pub rooms: Arc<AtomicU32>,
     pub max_rooms: u32,
+    /// `ShardConfig::max_zones`.
+    pub max_zones: u32,
 }
 
 /// Shared by admission, the effects dispatcher, the heartbeat and admin.
@@ -58,14 +60,14 @@ impl HostState {
             .map(|(i, s)| (i as u16, s.ctl.clone()))
     }
 
-    /// [`Self::pick_shard`] among the shards with fewer than [`ZONES_PER_SHARD`] zone rooms.
+    /// [`Self::pick_shard`] among the shards below their `max_zones` zone rooms.
     pub fn pick_zone_shard(&self) -> Option<(u16, Sender<ShardCtl>)> {
         self.shards
             .iter()
             .enumerate()
             .filter(|(i, s)| {
                 s.rooms.load(Ordering::Relaxed) < s.max_rooms
-                    && self.zones.zones_on(*i as u16) < ZONES_PER_SHARD
+                    && self.zones.zones_on(*i as u16) < s.max_zones
             })
             .min_by_key(|(_, s)| s.rooms.load(Ordering::Relaxed))
             .map(|(i, s)| (i as u16, s.ctl.clone()))

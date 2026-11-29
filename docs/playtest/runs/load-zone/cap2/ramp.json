@@ -1,0 +1,882 @@
+{
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "memGb": 16,
+    "os": "Darwin 25.1.0",
+    "platform": "darwin"
+  },
+  "env": {
+    "TRUST_PROXY_HOPS": "1",
+    "LOG_LEVEL": "warn",
+    "GAME_SPIN_US": "6000"
+  },
+  "botArgs": [
+    "--zones",
+    "0:0,0:-1,1:0,-1:0",
+    "--duration",
+    "120s",
+    "--warmup",
+    "15s",
+    "--setup",
+    "32"
+  ],
+  "steps": [
+    {
+      "bots": 200,
+      "label": "cap2-200",
+      "broken": [],
+      "summary": {
+        "bots": 200,
+        "ready": 200,
+        "zoneRooms": 6,
+        "roomsPerShardMax": 3,
+        "zoneStepP99Us": {
+          "shard": 1,
+          "median": 70,
+          "worst": 167
+        },
+        "publishP99Us": {
+          "shard": 1,
+          "median": 435,
+          "worst": 672
+        },
+        "latenessP99Us": {
+          "shard": 1,
+          "median": 2,
+          "worst": 426
+        },
+        "workCores": 0.031,
+        "shardBusyPctMax": 2.3,
+        "egressKbS": 1438.2,
+        "ingressKbS": 74.8,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 3.8,
+        "savesPerS": 6.8,
+        "transfers": {
+          "done": 181,
+          "failed": 0,
+          "measured": 31
+        },
+        "transferMs": {
+          "count": 31,
+          "max": 76.29,
+          "p10": 26.62,
+          "p50": 38.4,
+          "p90": 62.98,
+          "p99": 76.29
+        },
+        "disconnects": 0,
+        "corrections": 3440,
+        "pgCommitsPerS": 13.3,
+        "pgActiveMsPerCommit": 1.168,
+        "pgCommitMs": {
+          "mean": 0,
+          "max": 0
+        },
+        "pgStatementMsMean": 0.051,
+        "redisCmdPerS": 193,
+        "redisUsecPerCall": 18.49,
+        "redisP99Usec": 432.127
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 82.6,
+          "cpuPctMax": 85.3,
+          "memMbMedian": 181.2,
+          "memMbMax": 228.3,
+          "cpuPctWindow": 84.4
+        },
+        "api": {
+          "cpuPctMedian": 0.1,
+          "cpuPctMax": 0.6,
+          "memMbMedian": 43.9,
+          "memMbMax": 47.9,
+          "cpuPctWindow": 0.5
+        },
+        "loadbot": {
+          "cpuPctMedian": 17.4,
+          "cpuPctMax": 21,
+          "memMbMedian": 206.7,
+          "memMbMax": 296.3,
+          "cpuPctWindow": 18.3
+        },
+        "postgres": {
+          "cpuPctMedian": 4.7,
+          "cpuPctMax": 8.9,
+          "memMbMedian": 115.8,
+          "memMbMax": 118.2
+        },
+        "redis": {
+          "cpuPctMedian": 2.4,
+          "cpuPctMax": 3.5,
+          "memMbMedian": 10.4,
+          "memMbMax": 12.2
+        }
+      }
+    },
+    {
+      "bots": 400,
+      "label": "cap2-400",
+      "broken": [],
+      "summary": {
+        "bots": 400,
+        "ready": 400,
+        "zoneRooms": 11,
+        "roomsPerShardMax": 3,
+        "zoneStepP99Us": {
+          "shard": 1,
+          "median": 100,
+          "worst": 270
+        },
+        "publishP99Us": {
+          "shard": 1,
+          "median": 715,
+          "worst": 1086
+        },
+        "latenessP99Us": {
+          "shard": 0,
+          "median": 3,
+          "worst": 5075
+        },
+        "workCores": 0.068,
+        "shardBusyPctMax": 3.8,
+        "egressKbS": 3117,
+        "ingressKbS": 149.8,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 2.6,
+        "savesPerS": 13.3,
+        "transfers": {
+          "done": 368,
+          "failed": 0,
+          "measured": 64
+        },
+        "transferMs": {
+          "count": 64,
+          "max": 78.85,
+          "p10": 28.42,
+          "p50": 59.65,
+          "p90": 71.68,
+          "p99": 78.85
+        },
+        "disconnects": 0,
+        "corrections": 8335,
+        "pgCommitsPerS": 13.6,
+        "pgActiveMsPerCommit": 1.234,
+        "pgCommitMs": {
+          "mean": 0.001,
+          "max": 0
+        },
+        "pgStatementMsMean": 0.047,
+        "redisCmdPerS": 301.6,
+        "redisUsecPerCall": 15.94,
+        "redisP99Usec": 362.495
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 125.4,
+          "cpuPctMax": 131.6,
+          "memMbMedian": 396.1,
+          "memMbMax": 397.5,
+          "cpuPctWindow": 128.2
+        },
+        "api": {
+          "cpuPctMedian": 0.3,
+          "cpuPctMax": 1.2,
+          "memMbMedian": 48,
+          "memMbMax": 48.5,
+          "cpuPctWindow": 0.6
+        },
+        "loadbot": {
+          "cpuPctMedian": 39.2,
+          "cpuPctMax": 41.2,
+          "memMbMedian": 473.6,
+          "memMbMax": 476.9,
+          "cpuPctWindow": 40.2
+        },
+        "postgres": {
+          "cpuPctMedian": 5.6,
+          "cpuPctMax": 10.2,
+          "memMbMedian": 137.2,
+          "memMbMax": 141.4
+        },
+        "redis": {
+          "cpuPctMedian": 3.3,
+          "cpuPctMax": 4.7,
+          "memMbMedian": 15.7,
+          "memMbMax": 18.2
+        }
+      }
+    },
+    {
+      "bots": 600,
+      "label": "cap2-600",
+      "broken": [],
+      "summary": {
+        "bots": 600,
+        "ready": 600,
+        "zoneRooms": 13,
+        "roomsPerShardMax": 3,
+        "zoneStepP99Us": {
+          "shard": 1,
+          "median": 103,
+          "worst": 221
+        },
+        "publishP99Us": {
+          "shard": 5,
+          "median": 650,
+          "worst": 821
+        },
+        "latenessP99Us": {
+          "shard": 1,
+          "median": 2,
+          "worst": 5155
+        },
+        "workCores": 0.106,
+        "shardBusyPctMax": 4,
+        "egressKbS": 4919.5,
+        "ingressKbS": 224.6,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 6.5,
+        "savesPerS": 19.9,
+        "transfers": {
+          "done": 555,
+          "failed": 0,
+          "measured": 86
+        },
+        "transferMs": {
+          "count": 86,
+          "max": 80.9,
+          "p10": 33.53,
+          "p50": 52.48,
+          "p90": 67.07,
+          "p99": 80.9
+        },
+        "disconnects": 0,
+        "corrections": 12561,
+        "pgCommitsPerS": 12.7,
+        "pgActiveMsPerCommit": 1.149,
+        "pgCommitMs": {
+          "mean": 0.001,
+          "max": 0
+        },
+        "pgStatementMsMean": 0.046,
+        "redisCmdPerS": 399.4,
+        "redisUsecPerCall": 14.85,
+        "redisP99Usec": 335.871
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 150.2,
+          "cpuPctMax": 157.1,
+          "memMbMedian": 392,
+          "memMbMax": 394.7,
+          "cpuPctWindow": 152.8
+        },
+        "api": {
+          "cpuPctMedian": 0.4,
+          "cpuPctMax": 2,
+          "memMbMedian": 47.5,
+          "memMbMax": 47.8,
+          "cpuPctWindow": 0.6
+        },
+        "loadbot": {
+          "cpuPctMedian": 61.1,
+          "cpuPctMax": 63.8,
+          "memMbMedian": 470.2,
+          "memMbMax": 517.5,
+          "cpuPctWindow": 62
+        },
+        "postgres": {
+          "cpuPctMedian": 6.5,
+          "cpuPctMax": 11.5,
+          "memMbMedian": 124.3,
+          "memMbMax": 128.5
+        },
+        "redis": {
+          "cpuPctMedian": 4.2,
+          "cpuPctMax": 5.9,
+          "memMbMedian": 21.6,
+          "memMbMax": 25.2
+        }
+      }
+    },
+    {
+      "bots": 800,
+      "label": "cap2-800",
+      "broken": [],
+      "summary": {
+        "bots": 800,
+        "ready": 800,
+        "zoneRooms": 14,
+        "roomsPerShardMax": 4,
+        "zoneStepP99Us": {
+          "shard": 1,
+          "median": 113,
+          "worst": 179
+        },
+        "publishP99Us": {
+          "shard": 5,
+          "median": 754,
+          "worst": 1178
+        },
+        "latenessP99Us": {
+          "shard": 2,
+          "median": 3,
+          "worst": 7347
+        },
+        "workCores": 0.137,
+        "shardBusyPctMax": 3.7,
+        "egressKbS": 6583.9,
+        "ingressKbS": 299.6,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 14.4,
+        "savesPerS": 26.8,
+        "transfers": {
+          "done": 752,
+          "failed": 0,
+          "measured": 117
+        },
+        "transferMs": {
+          "count": 117,
+          "max": 77.82,
+          "p10": 37.12,
+          "p50": 52.48,
+          "p90": 66.05,
+          "p99": 76.29
+        },
+        "disconnects": 0,
+        "corrections": 17044,
+        "pgCommitsPerS": 12.6,
+        "pgActiveMsPerCommit": 1.029,
+        "pgCommitMs": {
+          "mean": 0.001,
+          "max": 0.1
+        },
+        "pgStatementMsMean": 0.046,
+        "redisCmdPerS": 501.7,
+        "redisUsecPerCall": 15.31,
+        "redisP99Usec": 329.727
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 163.8,
+          "cpuPctMax": 177.9,
+          "memMbMedian": 376.5,
+          "memMbMax": 531.3,
+          "cpuPctWindow": 165.7
+        },
+        "api": {
+          "cpuPctMedian": 0.4,
+          "cpuPctMax": 1.7,
+          "memMbMedian": 37.1,
+          "memMbMax": 47.9,
+          "cpuPctWindow": 0.6
+        },
+        "loadbot": {
+          "cpuPctMedian": 86.1,
+          "cpuPctMax": 90.1,
+          "memMbMedian": 530.3,
+          "memMbMax": 931,
+          "cpuPctWindow": 85.8
+        },
+        "postgres": {
+          "cpuPctMedian": 7.7,
+          "cpuPctMax": 12.7,
+          "memMbMedian": 135.4,
+          "memMbMax": 138.8
+        },
+        "redis": {
+          "cpuPctMedian": 5,
+          "cpuPctMax": 6.6,
+          "memMbMedian": 27.3,
+          "memMbMax": 31.3
+        }
+      }
+    },
+    {
+      "bots": 1000,
+      "label": "cap2-1000",
+      "broken": [
+        "lateness p99 463 µs"
+      ],
+      "summary": {
+        "bots": 1000,
+        "ready": 1000,
+        "zoneRooms": 17,
+        "roomsPerShardMax": 3,
+        "zoneStepP99Us": {
+          "shard": 1,
+          "median": 132,
+          "worst": 214
+        },
+        "publishP99Us": {
+          "shard": 4,
+          "median": 804,
+          "worst": 1361
+        },
+        "latenessP99Us": {
+          "shard": 1,
+          "median": 463,
+          "worst": 768
+        },
+        "workCores": 0.186,
+        "shardBusyPctMax": 4.8,
+        "egressKbS": 9317.9,
+        "ingressKbS": 375,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 36.6,
+        "savesPerS": 33.4,
+        "transfers": {
+          "done": 947,
+          "failed": 0,
+          "measured": 149
+        },
+        "transferMs": {
+          "count": 149,
+          "max": 81.92,
+          "p10": 30.34,
+          "p50": 64.51,
+          "p90": 76.29,
+          "p99": 79.36
+        },
+        "disconnects": 0,
+        "corrections": 30393,
+        "pgCommitsPerS": 12.9,
+        "pgActiveMsPerCommit": 1.08,
+        "pgCommitMs": {
+          "mean": 0.001,
+          "max": 0
+        },
+        "pgStatementMsMean": 0.05,
+        "redisCmdPerS": 603.5,
+        "redisUsecPerCall": 14.51,
+        "redisP99Usec": 344.063
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 186.3,
+          "cpuPctMax": 208.6,
+          "memMbMedian": 436.1,
+          "memMbMax": 506.7,
+          "cpuPctWindow": 188.8
+        },
+        "api": {
+          "cpuPctMedian": 0.5,
+          "cpuPctMax": 1.8,
+          "memMbMedian": 37.2,
+          "memMbMax": 44.9,
+          "cpuPctWindow": 0.7
+        },
+        "loadbot": {
+          "cpuPctMedian": 108.6,
+          "cpuPctMax": 115.8,
+          "memMbMedian": 671.7,
+          "memMbMax": 772.8,
+          "cpuPctWindow": 108.5
+        },
+        "postgres": {
+          "cpuPctMedian": 8.5,
+          "cpuPctMax": 12.8,
+          "memMbMedian": 129.8,
+          "memMbMax": 132.1
+        },
+        "redis": {
+          "cpuPctMedian": 5.6,
+          "cpuPctMax": 7,
+          "memMbMedian": 34.4,
+          "memMbMax": 39
+        }
+      }
+    },
+    {
+      "bots": 1200,
+      "label": "cap2-1200",
+      "broken": [
+        "lateness p99 589 µs"
+      ],
+      "summary": {
+        "bots": 1200,
+        "ready": 1200,
+        "zoneRooms": 19,
+        "roomsPerShardMax": 4,
+        "zoneStepP99Us": {
+          "shard": 0,
+          "median": 120,
+          "worst": 243
+        },
+        "publishP99Us": {
+          "shard": 1,
+          "median": 784,
+          "worst": 1666
+        },
+        "latenessP99Us": {
+          "shard": 0,
+          "median": 589,
+          "worst": 5527
+        },
+        "workCores": 0.214,
+        "shardBusyPctMax": 4.5,
+        "egressKbS": 10345.4,
+        "ingressKbS": 450.1,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 107.5,
+        "savesPerS": 40.2,
+        "transfers": {
+          "done": 1180,
+          "failed": 0,
+          "measured": 172
+        },
+        "transferMs": {
+          "count": 172,
+          "max": 92.16,
+          "p10": 39.94,
+          "p50": 62.98,
+          "p90": 78.33,
+          "p99": 87.04
+        },
+        "disconnects": 0,
+        "corrections": 34674,
+        "pgCommitsPerS": 13.8,
+        "pgActiveMsPerCommit": 1.081,
+        "pgCommitMs": {
+          "mean": 0.001,
+          "max": 0.1
+        },
+        "pgStatementMsMean": 0.05,
+        "redisCmdPerS": 702.4,
+        "redisUsecPerCall": 14.95,
+        "redisP99Usec": 352.255
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 208.7,
+          "cpuPctMax": 224.9,
+          "memMbMedian": 517.6,
+          "memMbMax": 525.6,
+          "cpuPctWindow": 210.3
+        },
+        "api": {
+          "cpuPctMedian": 0.3,
+          "cpuPctMax": 2.2,
+          "memMbMedian": 36.1,
+          "memMbMax": 37.4,
+          "cpuPctWindow": 0.8
+        },
+        "loadbot": {
+          "cpuPctMedian": 129.9,
+          "cpuPctMax": 133,
+          "memMbMedian": 782.9,
+          "memMbMax": 814.3,
+          "cpuPctWindow": 129.4
+        },
+        "postgres": {
+          "cpuPctMedian": 9.1,
+          "cpuPctMax": 13.1,
+          "memMbMedian": 121.6,
+          "memMbMax": 123.4
+        },
+        "redis": {
+          "cpuPctMedian": 6.4,
+          "cpuPctMax": 7.6,
+          "memMbMedian": 40.9,
+          "memMbMax": 46.5
+        }
+      }
+    },
+    {
+      "bots": 1400,
+      "label": "cap2-1400",
+      "broken": [
+        "lateness p99 698 µs"
+      ],
+      "summary": {
+        "bots": 1400,
+        "ready": 1400,
+        "zoneRooms": 22,
+        "roomsPerShardMax": 5,
+        "zoneStepP99Us": {
+          "shard": 4,
+          "median": 133,
+          "worst": 245
+        },
+        "publishP99Us": {
+          "shard": 1,
+          "median": 877,
+          "worst": 1652
+        },
+        "latenessP99Us": {
+          "shard": 0,
+          "median": 698,
+          "worst": 777
+        },
+        "workCores": 0.262,
+        "shardBusyPctMax": 5.3,
+        "egressKbS": 12497.2,
+        "ingressKbS": 525.3,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 93.2,
+        "savesPerS": 47,
+        "transfers": {
+          "done": 1428,
+          "failed": 0,
+          "measured": 209
+        },
+        "transferMs": {
+          "count": 209,
+          "max": 89.6,
+          "p10": 34.82,
+          "p50": 57.09,
+          "p90": 80.9,
+          "p99": 87.04
+        },
+        "disconnects": 0,
+        "corrections": 48800,
+        "pgCommitsPerS": 15.5,
+        "pgActiveMsPerCommit": 1.159,
+        "pgCommitMs": {
+          "mean": 0.001,
+          "max": 0.1
+        },
+        "pgStatementMsMean": 0.057,
+        "redisCmdPerS": 801.8,
+        "redisUsecPerCall": 15.13,
+        "redisP99Usec": 317.439
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 284,
+          "cpuPctMax": 300.4,
+          "memMbMedian": 539.5,
+          "memMbMax": 610.1,
+          "cpuPctWindow": 286.9
+        },
+        "api": {
+          "cpuPctMedian": 0.7,
+          "cpuPctMax": 2.4,
+          "memMbMedian": 35.5,
+          "memMbMax": 37.3,
+          "cpuPctWindow": 1
+        },
+        "loadbot": {
+          "cpuPctMedian": 147.5,
+          "cpuPctMax": 154,
+          "memMbMedian": 833.8,
+          "memMbMax": 932.2,
+          "cpuPctWindow": 147.6
+        },
+        "postgres": {
+          "cpuPctMedian": 9.1,
+          "cpuPctMax": 12,
+          "memMbMedian": 129.3,
+          "memMbMax": 131
+        },
+        "redis": {
+          "cpuPctMedian": 6.8,
+          "cpuPctMax": 7.6,
+          "memMbMedian": 48.1,
+          "memMbMax": 56
+        }
+      }
+    },
+    {
+      "bots": 1600,
+      "label": "cap2-1600",
+      "broken": [],
+      "summary": {
+        "bots": 1600,
+        "ready": 1600,
+        "zoneRooms": 25,
+        "roomsPerShardMax": 5,
+        "zoneStepP99Us": {
+          "shard": 1,
+          "median": 134,
+          "worst": 301
+        },
+        "publishP99Us": {
+          "shard": 1,
+          "median": 801,
+          "worst": 1394
+        },
+        "latenessP99Us": {
+          "shard": 0,
+          "median": 4,
+          "worst": 13815
+        },
+        "workCores": 0.284,
+        "shardBusyPctMax": 5.5,
+        "egressKbS": 13264.4,
+        "ingressKbS": 600.4,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 131.6,
+        "savesPerS": 54.1,
+        "transfers": {
+          "done": 1683,
+          "failed": 1,
+          "measured": 242
+        },
+        "transferMs": {
+          "count": 242,
+          "max": 362.5,
+          "p10": 43.01,
+          "p50": 64,
+          "p90": 88.06,
+          "p99": 105.47
+        },
+        "disconnects": 0,
+        "corrections": 48623,
+        "pgCommitsPerS": 16.9,
+        "pgActiveMsPerCommit": 1.286,
+        "pgCommitMs": {
+          "mean": 0.001,
+          "max": 0
+        },
+        "pgStatementMsMean": 0.062,
+        "redisCmdPerS": 912.8,
+        "redisUsecPerCall": 15.49,
+        "redisP99Usec": 374.783
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 316.9,
+          "cpuPctMax": 363.9,
+          "memMbMedian": 590.9,
+          "memMbMax": 610.6,
+          "cpuPctWindow": 315.9
+        },
+        "api": {
+          "cpuPctMedian": 0.8,
+          "cpuPctMax": 2.9,
+          "memMbMedian": 35.1,
+          "memMbMax": 36.3,
+          "cpuPctWindow": 1.3
+        },
+        "loadbot": {
+          "cpuPctMedian": 168.9,
+          "cpuPctMax": 173.4,
+          "memMbMedian": 905.7,
+          "memMbMax": 941.8,
+          "cpuPctWindow": 167.5
+        },
+        "postgres": {
+          "cpuPctMedian": 9.1,
+          "cpuPctMax": 11.4,
+          "memMbMedian": 122,
+          "memMbMax": 124.6
+        },
+        "redis": {
+          "cpuPctMedian": 7.2,
+          "cpuPctMax": 7.8,
+          "memMbMedian": 56.9,
+          "memMbMax": 65.8
+        }
+      }
+    },
+    {
+      "bots": 2000,
+      "label": "cap2-2000",
+      "broken": [
+        "lateness p99 429 µs",
+        "28 disconnects",
+        "57 bots not ready"
+      ],
+      "summary": {
+        "bots": 2000,
+        "ready": 1943,
+        "zoneRooms": 25,
+        "roomsPerShardMax": 5,
+        "zoneStepP99Us": {
+          "shard": 0,
+          "median": 144,
+          "worst": 3005
+        },
+        "publishP99Us": {
+          "shard": 4,
+          "median": 1077,
+          "worst": 5703
+        },
+        "latenessP99Us": {
+          "shard": 0,
+          "median": 429,
+          "worst": 12175
+        },
+        "workCores": 0.365,
+        "shardBusyPctMax": 7.2,
+        "egressKbS": 16522.2,
+        "ingressKbS": 735.6,
+        "outboxDropsPerS": 0,
+        "ticksDroppedPerS": 0,
+        "inputLatePerS": 549.2,
+        "savesPerS": 65.6,
+        "transfers": {
+          "done": 2266,
+          "failed": 0,
+          "measured": 290
+        },
+        "transferMs": {
+          "count": 290,
+          "max": 4259.84,
+          "p10": 48.38,
+          "p50": 73.22,
+          "p90": 145.41,
+          "p99": 4259.84
+        },
+        "disconnects": 28,
+        "corrections": 88329,
+        "pgCommitsPerS": 20.5,
+        "pgActiveMsPerCommit": 1.629,
+        "pgCommitMs": {
+          "mean": 0.001,
+          "max": 0.4
+        },
+        "pgStatementMsMean": 0.074,
+        "redisCmdPerS": 1096.8,
+        "redisUsecPerCall": 17.13,
+        "redisP99Usec": 540.671
+      },
+      "resources": {
+        "game": {
+          "cpuPctMedian": 329.2,
+          "cpuPctMax": 347.4,
+          "memMbMedian": 599.1,
+          "memMbMax": 620.5,
+          "cpuPctWindow": 328.8
+        },
+        "api": {
+          "cpuPctMedian": 1.1,
+          "cpuPctMax": 3.5,
+          "memMbMedian": 35.1,
+          "memMbMax": 35.6,
+          "cpuPctWindow": 1.6
+        },
+        "loadbot": {
+          "cpuPctMedian": 198.4,
+          "cpuPctMax": 211.9,
+          "memMbMedian": 1044.3,
+          "memMbMax": 1067.9,
+          "cpuPctWindow": 198.7
+        },
+        "postgres": {
+          "cpuPctMedian": 10.4,
+          "cpuPctMax": 12.1,
+          "memMbMedian": 137.6,
+          "memMbMax": 140.8
+        },
+        "redis": {
+          "cpuPctMedian": 8.7,
+          "cpuPctMax": 9,
+          "memMbMedian": 81.7,
+          "memMbMax": 93.6
+        }
+      }
+    }
+  ]
+}

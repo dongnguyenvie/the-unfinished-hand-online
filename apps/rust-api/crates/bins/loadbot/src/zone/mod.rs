@@ -12,10 +12,12 @@ mod bot;
 mod stats;
 
 use std::fmt::Write as _;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 use hdrhistogram::Histogram;
+use rb_sim_netcode::zone::{TerrainKey, zone_terrain};
+use rb_sim_world::zone::terrain::ZoneTerrain;
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, watch};
 use tokio::time::{Duration, Instant};
@@ -53,12 +55,34 @@ pub struct Shared {
     pub failed: AtomicU32,
     measuring: AtomicBool,
     epoch: Instant,
+    /// One terrain per zone for all the bots (`ZoneClient::preload_terrain`). Each welcome into
+    /// another zone generated it (about 160 ms) on a tokio worker, which held the bots queued
+    /// there past their ticks: with 800 bots their clocks lost a quarter of their ticks and sent
+    /// most inputs late (docs/decisions.md, capacity ramp).
+    terrains: Mutex<Vec<((i32, TerrainKey), ZoneTerrain)>>,
 }
 
 impl Shared {
     /// The bots' clock (µs since the run started).
     pub fn now_us(&self) -> u64 {
         self.epoch.elapsed().as_micros() as u64
+    }
+
+    /// A copy of the terrain of `(world_seed, key)`, generated once (off the async workers).
+    pub fn terrain(&self, world_seed: i32, key: TerrainKey) -> Box<ZoneTerrain> {
+        let k = (world_seed, key);
+        {
+            let held = self.terrains.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((_, t)) = held.iter().find(|(at, _)| *at == k) {
+                return Box::new(t.clone());
+            }
+        }
+        let t = tokio::task::block_in_place(|| zone_terrain(world_seed, key));
+        let mut held = self.terrains.lock().unwrap_or_else(|e| e.into_inner());
+        if !held.iter().any(|(at, _)| *at == k) {
+            held.push((k, t.clone()));
+        }
+        Box::new(t)
     }
 
     pub fn measuring(&self) -> bool {
@@ -87,7 +111,7 @@ pub fn plans(a: &ZoneArgs) -> Vec<Plan> {
         for (k, index) in mine.into_iter().enumerate() {
             let k = k as u32;
             let mut p = Plan {
-                index,
+                index: a.first + index,
                 home: a.zones[z as usize],
                 away: None,
                 fight: false,
@@ -149,6 +173,7 @@ pub async fn run(args: ZoneArgs) -> Result<ZoneRun, String> {
         failed: AtomicU32::new(0),
         measuring: AtomicBool::new(false),
         epoch: Instant::now(),
+        terrains: Mutex::new(Vec::new()),
         args,
     });
     drop(content);
@@ -175,6 +200,14 @@ pub async fn run(args: ZoneArgs) -> Result<ZoneRun, String> {
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     let setup_s = started.elapsed().as_secs_f64();
+    if sh.args.go_stdin {
+        eprintln!(
+            "loadbot zone: {} ready, {} failed in {setup_s:.1}s; waiting for go",
+            sh.ready.load(Ordering::Relaxed),
+            sh.failed.load(Ordering::Relaxed),
+        );
+        wait_for_go().await?;
+    }
     eprintln!(
         "loadbot zone: {} ready, {} failed in {setup_s:.1}s; warming up {:?}",
         sh.ready.load(Ordering::Relaxed),
@@ -207,6 +240,19 @@ pub async fn run(args: ZoneArgs) -> Result<ZoneRun, String> {
     })
 }
 
+/// `--go-stdin`: one line on stdin starts the warmup (the bots keep playing meanwhile).
+async fn wait_for_go() -> Result<(), String> {
+    tokio::task::spawn_blocking(|| {
+        let mut line = String::new();
+        std::io::stdin()
+            .read_line(&mut line)
+            .map(|_| ())
+            .map_err(|e| format!("--go-stdin: {e}"))
+    })
+    .await
+    .map_err(|e| format!("--go-stdin: {e}"))?
+}
+
 fn roles(plans: &[Plan]) -> Value {
     let mut m = serde_json::Map::new();
     for p in plans {
@@ -236,6 +282,7 @@ fn quantiles(h: &Histogram<u32>, scale: f64) -> Value {
     let q = |p: f64| (h.value_at_quantile(p) as f64 / scale * 100.0).round() / 100.0;
     json!({
         "count": h.len(),
+        "p10": q(0.1),
         "p50": q(0.5),
         "p90": q(0.9),
         "p99": q(0.99),
@@ -285,6 +332,11 @@ pub fn report(args: &ZoneArgs, r: &ZoneRun) -> String {
             "up_bytes_s": (t.bytes_out as f64 / s).round(),
         },
         "rtt_ms": quantiles(&t.rtt_us, 1000.0),
+        "lead_ms": quantiles(&t.lead_us, 1000.0),
+        "lead_negative": t.lead_negative,
+        "wake_late_ms": quantiles(&t.wake_late_us, 1000.0),
+        "ahead_ticks_plus_100": quantiles(&t.ahead_ticks, 1.0),
+        "bot_negative_pct": quantiles(&t.bot_negative_pct, 1.0),
         "delta_gap_ms": quantiles(&t.delta_gap_us, 1000.0),
         "transfer_ms": quantiles(&t.transfer_us, 1000.0),
         "transfers": { "done": t.transfers, "measured": t.transfers_measured, "failed": t.transfers_failed },
@@ -304,7 +356,7 @@ pub fn report(args: &ZoneArgs, r: &ZoneRun) -> String {
             "ok": t.market_ok,
             "refused": t.market_refused,
         },
-        "debug_ops": { "sent": t.debug_ops, "errors": t.debug_op_errors },
+        "debug_ops": { "sent": t.debug_ops, "errors": t.debug_op_errors, "setup_resent": t.setup_resent },
         "client": {
             "resyncs": t.resyncs,
             "corrections": t.corrections,
@@ -347,5 +399,22 @@ mod tests {
         );
         let fighters = p.iter().filter(|p| p.fight && p.away.is_none()).count();
         assert_eq!(fighters, 85);
+    }
+
+    #[test]
+    fn first_offsets_the_bot_indices() {
+        let a = ZoneArgs {
+            bots: 50,
+            first: 1000,
+            zones: vec![(0, 0), (1, 0)],
+            ..ZoneArgs::default()
+        };
+        let p = plans(&a);
+        assert_eq!(p.len(), 50);
+        assert!(
+            p.iter()
+                .enumerate()
+                .all(|(i, p)| p.index as usize == 1000 + i)
+        );
     }
 }

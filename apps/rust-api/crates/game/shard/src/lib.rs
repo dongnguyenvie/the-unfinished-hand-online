@@ -30,6 +30,9 @@ pub const DEFAULT_SPIN_US: u32 = if cfg!(target_os = "macos") { 6000 } else { 25
 pub struct ShardConfig {
     pub index: u16,
     pub max_rooms: u16,
+    /// Zone rooms this shard takes at most (`GAME_ZONES_PER_SHARD`); the rest of `max_rooms`
+    /// is for match rooms.
+    pub max_zones: u16,
     pub spin_us: u32,
     pub max_catch_up: u8,
     pub ctl_batch: u16,
@@ -48,6 +51,10 @@ pub struct SavePipe {
     pub empty: Receiver<Box<AvatarRecord>>,
 }
 
+/// Zone rooms per shard thread by default (mmo.md §0: 4 × (sim + encode) < 50 ms). The
+/// capacity ramp measured 5 % of a shard busy at that cap (docs/performance.md).
+pub const DEFAULT_ZONES_PER_SHARD: u16 = 4;
+
 /// Records in the save pool (mmo.md §4.4).
 pub const SAVE_POOL: usize = 256;
 
@@ -56,6 +63,7 @@ impl ShardConfig {
         Self {
             index,
             max_rooms: 40,
+            max_zones: DEFAULT_ZONES_PER_SHARD,
             spin_us: DEFAULT_SPIN_US,
             max_catch_up: 3,
             ctl_batch: 64,

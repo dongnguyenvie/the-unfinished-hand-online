@@ -26,6 +26,8 @@ pub struct GameConfig {
     /// 0 = auto.
     pub shards: usize,
     pub max_rooms_per_shard: u16,
+    /// Zone rooms a shard takes at most (`GAME_ZONES_PER_SHARD`, default 4).
+    pub zones_per_shard: u16,
     pub spin_us: u32,
     pub pin_cores: bool,
     pub sched_fifo: bool,
@@ -159,6 +161,7 @@ impl GameConfig {
             side_threads: parse("SIDE_THREADS", 1)?,
             shards: parse("SHARDS", 0)?,
             max_rooms_per_shard: parse("MAX_ROOMS_PER_SHARD", 40)?,
+            zones_per_shard: parse("ZONES_PER_SHARD", rb_game_shard::DEFAULT_ZONES_PER_SHARD)?,
             spin_us: parse("SPIN_US", rb_game_shard::DEFAULT_SPIN_US)?,
             pin_cores: flag("PIN_CORES")?,
             sched_fifo: flag("SCHED_FIFO")?,
@@ -222,6 +225,12 @@ impl GameConfig {
             return Err(AppError::Config(format!(
                 "GAME_DEV_MODE: unknown mode {}",
                 self.dev_mode
+            )));
+        }
+        if self.zones_per_shard == 0 || self.zones_per_shard > self.max_rooms_per_shard {
+            return Err(AppError::Config(format!(
+                "GAME_ZONES_PER_SHARD: 1..=GAME_MAX_ROOMS_PER_SHARD ({}), got {}",
+                self.max_rooms_per_shard, self.zones_per_shard
             )));
         }
         if self.directory == DirectoryKind::Redis && self.redis_url.is_empty() {

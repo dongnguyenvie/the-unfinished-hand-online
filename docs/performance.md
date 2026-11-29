@@ -1114,7 +1114,8 @@ holds 3 rooms, 60 room ticks a second).
   not predict that walk (`predict.rs`). There is no budget for it and the correction is smoothed, but it is the next
   thing to look at for how a fight feels (docs/decisions.md). Fixed since: [pursuit prediction](#pursuit-prediction-2026-11-29), 5.5 → 0.2 a second.
 - **Input late or missing:** about 37/s on the 3-room shard, 10/s on the next (of 8 000 inputs a second in all). The
-  bots and the server share the CPU, so a bot's 20 Hz send drifts; not separated from a server cause in this run.
+  bots and the server share the CPU, so a bot's 20 Hz send drifts; not separated from a server cause in this run. Since
+  separated: the load bot and the zone client, both fixed ([capacity](#capacity-measured-2026-11-29)).
 - **Not measured:** Linux lateness with the default spin, separate machines for the bots and the server, RSS over a
   soak, and the bots' own memory (462 MB for 400 bots, held histograms; not a server number).
 
@@ -1173,24 +1174,177 @@ ORDER BY realm, reason;
 ```
 
 
-## Capacity estimate: 1000 players (extrapolated, not measured)
+## Capacity: measured (2026-11-29)
 
-Extrapolated on 2026-11-29 from the T2 zone load test above (Apple M4, 400 bots in 8 instances: game RSS 322 MB,
-9.1 KB/s down and 387 B/s up per client, Postgres 13.8 commits/s, Redis 296 cmd/s). These numbers are an estimate
-for sizing only; a measured 1000-bot run (bots on a separate machine) is a queued ticket and replaces this table.
+Replaces the 1000-player estimate extrapolated from T2. Measured on `6f1711e` plus the capacity branch (the load
+bot and zone client fixes below, `GAME_ZONES_PER_SHARD`).
 
-| Part | 1000 players (estimate) | Basis |
-|---|---|---|
-| Game server | ~0.8–1 GB RAM, ~13 zone instances (soft cap 80 per instance) | 322 MB at 400, mostly per instance |
-| CPU | ~4 cores | 4 zone instances per shard thread (mmo.md §1) |
-| API | ~200–300 MB RAM | not measured under load |
-| Postgres | ~1–2 GB RAM, ~35 commits/s | 13.8 commits/s at 400, linear |
-| Redis | ~100–200 MB RAM, ~750 cmd/s | 296 cmd/s at 400, linear |
-| Egress | ~9 MB/s (~75 Mbps) sustained | 9.1 KB/s per client |
-| Ingress | ~0.4 MB/s | 387 B/s per client |
+**Machine.** The T2 machine: Apple M4 (4 performance + 6 efficiency cores), 16 GB, macOS 26.1 (Darwin 25.1.0).
+Game server, API, load bots, Postgres 16 and Redis 7 (podman containers) share it: there was no second machine.
 
-**Sizing:** one 4 vCPU / 6 GB RAM host runs 1000 players with headroom; **bandwidth is the first limit, not RAM**.
-Check the host's port speed and monthly traffic: 75 Mbps sustained is about 24 TB/month at full load.
+**Method.** `pnpm load:ramp` ([debug-kit.md](debug-kit.md#the-zone-load-test-pnpm-loadzone)), one fresh `pnpm
+load:zone` stack per step:
 
-**The measured run will check:** where tick time and publish time start missing budget, Postgres/Redis latency at
-that load, per-client bytes as instance density grows, and sizing for 1000 / 2000 / 5000 players.
+```sh
+pnpm load:ramp --prefix cap2 --steps 200,400,600,800,1000,1200,1400,1600,2000 --keep-going --soft-cap 0 \
+  -- --zones 0:0,0:-1,1:0,-1:0 --duration 120s --warmup 15s --setup 32
+```
+
+The bots are the T2 mix (home zones 0:0, 0:-1, 1:0 and −1:0; 50 % fight, 10 % travel, 10 % trade, all chat), set up
+32 at a time, then measured together for 120 s after a 15 s warmup. `--soft-cap 0` keeps production placement: a new
+channel opens at 80 of 120. The node runs the production defaults (`GAME_SHARDS=0`: 6 shards here,
+`GAME_ZONES_PER_SHARD=4`) and the macOS spin (`GAME_SPIN_US=6000`, [timer caveat](#macos-timer-caveat)). The bots run
+in one process at nice 0: nice 10 did not lower the server's lateness (below). Each step's `report.md` and the ramp's table
+are in `docs/playtest/runs/load-zone/cap2-<bots>/` and `cap2/ramp.md`; the first ramp, before the load bot fixes,
+is `cap/`.
+
+### Per step
+
+Server quantiles are the median over the window of the per-second p99, on the worst shard. CPU % is of one core.
+
+| Bots | 200 | 400 | 600 | 800 | 1000 | 1200 | 1400 | 1600 | 2000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| zone rooms (max on a shard) | 6 (3) | 11 (3) | 13 (3) | 14 (4) | 17 (3) | 19 (4) | 22 (5) | 25 (5) | 25 (5) |
+| step p99 µs (budget 4000) | 70 | 100 | 103 | 113 | 132 | 120 | 133 | 134 | 144 |
+| publish p99 µs (budget 5000) | 435 | 715 | 650 | 754 | 804 | 784 | 877 | 801 | 1077 |
+| tick lateness p99 µs (budget 100) | 2 | 3 | 2 | 3 | **463** | **589** | **698** | 4 | **429** |
+| busiest shard busy % (budget 80) | 2.3 | 3.8 | 4.0 | 3.7 | 4.8 | 4.5 | 5.3 | 5.5 | 7.2 |
+| shard work, cores | 0.031 | 0.068 | 0.106 | 0.137 | 0.186 | 0.214 | 0.262 | 0.284 | 0.365 |
+| game CPU % | 84 | 128 | 153 | 166 | 189 | 210 | 287 | 316 | 329 |
+| game RSS MB | 228 | 398 | 395 | 531 | 507 | 526 | 610 | 611 | 621 |
+| API CPU %, RSS MB | 0.5, 48 | 0.6, 49 | 0.6, 48 | 0.6, 48 | 0.7, 45 | 0.8, 37 | 1.0, 37 | 1.3, 36 | 1.6, 36 |
+| Postgres CPU %, RSS MB | 4.7, 118 | 5.6, 141 | 6.5, 129 | 7.7, 139 | 8.5, 132 | 9.1, 123 | 9.1, 131 | 9.1, 125 | 10.4, 141 |
+| Redis CPU %, RSS MB | 2.4, 12 | 3.3, 18 | 4.2, 25 | 5.0, 31 | 5.6, 39 | 6.4, 47 | 6.8, 56 | 7.2, 66 | 8.7, 94 |
+| load bots CPU % | 18 | 40 | 62 | 86 | 109 | 129 | 148 | 168 | 199 |
+| egress MB/s | 1.44 | 3.12 | 4.92 | 6.58 | 9.32 | 10.35 | 12.50 | 13.26 | 16.52 |
+| ingress KB/s | 75 | 150 | 225 | 300 | 375 | 450 | 525 | 600 | 736 |
+| down per client KB/s | 7.4 | 8.1 | 8.4 | 8.5 | 9.6 | 8.9 | 9.2 | 8.5 | 8.8 |
+| Postgres commits/s, ms active per commit | 13.3, 1.17 | 13.6, 1.23 | 12.7, 1.15 | 12.6, 1.03 | 12.9, 1.08 | 13.8, 1.08 | 15.5, 1.16 | 16.9, 1.29 | 20.5, 1.63 |
+| Redis commands/s | 193 | 302 | 399 | 502 | 604 | 702 | 802 | 913 | 1097 |
+| Redis µs per command, p99 µs | 18.5, 432 | 15.9, 362 | 14.9, 336 | 15.3, 330 | 14.5, 344 | 15.0, 352 | 15.1, 317 | 15.5, 375 | 17.1, 541 |
+| saves/s | 6.8 | 13.3 | 19.9 | 26.8 | 33.4 | 40.2 | 47.0 | 54.1 | 65.6 |
+| transfers done/asked (whole run) | 181/181 | 368/368 | 555/555 | 752/752 | 947/947 | 1180/1180 | 1428/1428 | 1683/1684 | 2266/2266 |
+| transfer p99 ms | 76 | 79 | 81 | 76 | 79 | 87 | 87 | 105 | 4260 |
+| drops/s (ticks, outbox frames) | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| late inputs/s (of 20 a bot) | 3.8 | 2.6 | 6.5 | 14.4 | 36.6 | 108 | 93 | 132 | 549 |
+| bots ready, disconnects | 200, 0 | 400, 0 | 600, 0 | 800, 0 | 1000, 0 | 1200, 0 | 1400, 0 | 1600, 0 | **1943, 28** |
+| setup s (sign-in to ready) | 16 | 30 | 44 | 56 | 70 | 87 | 115 | 142 | 211 |
+
+Postgres's commit time itself is under 0.1 ms; "ms active per commit" is all statement time over commits. Saves are
+the 30 s cadence (about 33 a second per 1000 players) and go out through the Redis queue in batches, so commits grow
+slower than saves.
+
+**Verdict for 1000 players: met on this machine.** At 1000 bots every server budget held except tick lateness, and
+that is not load: shards 0 and 1 were late (p99 145 and 463 µs) while shards 2–5, with the same rooms, stayed at
+1–3 µs, the busiest shard was 4.8 % busy, and 1600 bots with more rooms was back at 4 µs. macOS places six spinning
+shard threads, the API, the containers and the bots on 4 performance and 6 efficiency cores as it likes; a shard
+moved to an efficiency core wakes late ([timer caveat](#macos-timer-caveat)). Linux with pinned shards
+(`GAME_PIN_CORES`) is the reference and was not run.
+
+### The first bottleneck: zone rooms per node
+
+2000 bots is the first step that really fails: 57 bots never got in and 28 were refused while travelling. The
+server was not short of CPU (shard work 0.37 cores, the busiest shard 7.2 % busy). The node refused new zone rooms
+with `busy`: 1066 refusals. Its cap is `GAME_ZONES_PER_SHARD` × shards = 4 × 6 = 24 zone rooms, and the peak
+sample counted 25 at both 1600 and 2000 bots (a room counted as it closes). Placement opens a channel at 80 of 120, and travellers spread over
+the neighbouring zones, so 24 rooms hold about 1600–1900 players in this mix, not 24 × 120.
+
+The 4 is mmo.md §0's budget for a worst-case room (4 × (4 ms sim + 5 ms encode) < 50 ms). Measured rooms use about
+0.13 + 0.8 ms a tick at p99: 4 rooms are about 4 % of a shard. The cap is now a setting, `GAME_ZONES_PER_SHARD`
+(default still 4, docs/deploy.md). With it at 8:
+
+`pnpm load:ramp --prefix cap3 --steps 2000,2500,3000 --keep-going --soft-cap 0 --zones-per-shard 8 -- <same>`
+(`cap3/ramp.md`; 3000 was stopped in setup, the machine was saturated at 2500).
+
+| Bots, 8 rooms a shard | 2000 | 2500 |
+| --- | ---: | ---: |
+| bots ready, disconnects | **2000, 0** | 2492, 7 |
+| zone rooms (max on a shard) | 29 (5) | 45 (9) |
+| step / publish p99 µs | 272 / 1528 | 310 / 1647 |
+| tick lateness p99 µs | **1185** | **1357** |
+| busiest shard busy %, shard work cores | 8.1, 0.43 | 12.2, 0.61 |
+| game CPU %, RSS MB | 345, 617 | 447, 867 |
+| load bots CPU % | 205 | 231 |
+| Postgres CPU %, RSS MB, commits/s, ms per commit | 8.9, 159, 19.4, 1.90 | 11.7, 154, 23.6, 2.50 |
+| Redis CPU %, RSS MB, commands/s, µs per command | 7.1, 87, 1114, 20.0 | 10.0, 122, 1315, 27.1 |
+| egress MB/s, ingress KB/s | 17.4, 761 | 20.0, 987 |
+| transfers done/asked, p99 ms | 2205/2205, 153 | 2918/2946, 1237 |
+| drops/s, late inputs/s | 0, 1060 | 0, 3039 |
+| bot wake late p99 ms | 10.3 | 41.7 |
+
+With the cap raised every bot got in at 2000 and none was dropped. Then **the machine runs out**: game 3.5 cores
+plus bots 2 cores plus the containers on 4 performance and 6 efficiency cores. The bots wake 10 ms late (40 ms at
+2500), the shards are late at p99 though the busiest is 8–12 % busy, and at 2500 the node hits 6 × 8 rooms again
+(`no zone instance available` on 8 entries and 28 transfers). The shards' own work is still well inside budget:
+step p99 0.3 ms, publish 1.6 ms, 9 rooms on a shard at 12 % busy. **This co-located Mac holds about 2000 players;
+the server alone, about 1 core of work at 2000, is not what stops it.**
+
+**Where the game server's CPU goes** (`ps -M` and `sample` of the node at 2000 bots, `cap3-2000`): the two `game-io`
+threads 0.42 cores each, more system time than user, mostly `sendto` (one call per frame: about 86 000 a second);
+the six shard threads 0.37–0.51 cores each, of which 0.43 cores in all is work and the rest the macOS spin; `game-side`
+0.015. So a player costs about 0.2 shard and 0.45 io cores per 1000 on an M4, without the spin. Writing a tick's
+frames to a socket in one call would cut the io half; not done here.
+
+**On a real host the first limit is the same cap, and it comes much earlier.** `GAME_SHARDS=0` makes cores − io (2) −
+side (1) − 1 shards, at least one: a 4 vCPU host has **1 shard, so 4 zone rooms: about 320 players** before the node
+refuses. Then memory: the prod files cap the game container at `GAME_MEM_LIMIT=256m`, and the game server is at
+400 MB with 400 players, so the container is killed long before 1000. Raise the cap, `GAME_MEM_LIMIT` and, past
+about 2000 players, `REDIS_MEM_LIMIT` (sizing below).
+
+### Sizing
+
+From the measured steps; 5000 is extrapolated. Per player: 9 KB/s down, 375 B/s up, a save every 30 s, and about 0.65
+M4 cores per 1000 in the game server (0.2 shard + 0.45 io, without the spin). Linux was not run: count a cloud vCPU as
+half an M4 core until it is. Zone rooms: 17 at 1000, 29 at 2000, 45 at 2500 (travellers spread over more zones, and
+channels empty slowly), so set the node's cap (shards × `GAME_ZONES_PER_SHARD`) with half again of headroom. Set
+`GAME_SHARDS` by hand on a small host: auto gives 1 shard on 4 vCPU.
+
+| Players | Zone room cap | Game server CPU | Game RSS | Egress | Postgres | Redis |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1000 | ≥ 26: `GAME_SHARDS=2`, `GAME_ZONES_PER_SHARD=16` | ≈ 0.7 M4 cores: 2 vCPU, a 4 vCPU host with the API, Postgres and Redis | 0.5 GB: `GAME_MEM_LIMIT=1g` | 9.3 MB/s, 75 Mbit/s, 24 TB a month at full load | 13 commits/s, 33 saves/s, 9 % of a core, 0.15 GB | 600 cmd/s, 40 MB, 6 % of a core |
+| 2000 | ≥ 45: 3 × 16 | ≈ 1.3 cores: 4 vCPU, an 8 vCPU host | 0.62 GB: `1g` | 17 MB/s, 140 Mbit/s | 20 commits/s, 66 saves/s, 10 %, 0.16 GB | 1100 cmd/s, 90 MB: `REDIS_MEM_LIMIT=256m` |
+| 5000 | ≥ 110: 8 × 14 on one node, or 2–3 nodes | ≈ 3.3 cores: 8 vCPU for one node | ≈ 1.8 GB (0.87 GB at 2500): `3g` | 45 MB/s, 360 Mbit/s | ≈ 50 commits/s, 170 saves/s; ms per commit rose 1.1 → 2.5 by 2500 | ≈ 2800 cmd/s, ≈ 250 MB: `512m` |
+
+A shard with 9 rooms was 12 % busy, so 16 rooms a shard is about a quarter of one; the spec's 4 stays the default
+until a crowded room (a world boss, 120 in one view) is measured at that density.
+
+The API is idle in play (1–2 % of a core, under 50 MB): it works at sign-in, entry and travel. Setup ran about
+14 players a second with 32 at a time, sign-in p99 3–6 s; a 1000-player login storm after a restart takes over a
+minute at that rate. Redis memory grows with players (about 45 MB per 1000; 122 MB at 2500, against the prod
+`REDIS_MEM_LIMIT=128m`) and was not broken down.
+
+### Late inputs: the load bot and the zone client, fixed
+
+The first ramp (`cap/`, before these fixes) broke at 1400 on lateness and showed 1 100 to 50 000 late inputs a
+second, as if the server were behind. Three client bugs made them:
+
+| 800 bots, 60 s | late inputs/s | up per client | transfers failed | run |
+| --- | ---: | ---: | ---: | --- |
+| before | 28 276 | 1452 B/s | 1 of 735 | `diag-clock-800` |
+| terrain preload + clock snap fix | 36.9 | 384 B/s | 392 of 1022 | `diag-fixed-800` |
+| + setup waits for its level | 98.3 | 384 B/s | 0 of 697 | `diag-setup-800` |
+| same, bots at nice 10 | 32.6 | 384 B/s | 0 of 694 | `diag-nice10-800` |
+| ramp step, 120 s | 14.4 | 384 B/s | 0 of 752 | `cap2-800` |
+
+1. **The load bot built a zone's terrain on every welcome** (about 160 ms) on a tokio worker, so every bot on that
+   worker missed its ticks. Bots now share one built terrain per zone (`zone_terrain`, `preload_terrain`).
+2. **The zone client dropped the rest of a clock snap.** A client more than 4 ticks behind ran 4 and forgot the
+   rest, so it stayed behind and every input came late; it then sent 3 to 4 times the inputs (1452 B/s up). The
+   snap's ticks are now owed: at most 4 a frame, up to 64 owed, up to 16 held (`netcode/src/zone/client.rs`, server.md
+   §5). The web client has the same code. Tests: `a_clock_far_behind_catches_up_within_a_few_snaps`,
+   `a_preloaded_terrain_is_kept_by_the_welcome` (`netcode/tests/zone_codec.rs`).
+3. **Setup ops sent before the node listened.** The node subscribes a character's debug channel after the welcome,
+   so the level preset published right after it could be lost. Those bots travelled at level 1 and the API refused
+   them (`the zone needs a higher level`: 354 of 676 at 400 bots, `diag-lvl-400`; the API now logs the refusal). A
+   bot now waits until it sees level 10 and sends the setup again after 3 s (`debug_ops.setup_resent`, about 1 bot in
+   9). Debug-kit only; the shipping `gm/*` commands use the same channel and were not changed (docs/decisions.md).
+
+With those fixed, late inputs at 1000 bots are 37 a second out of 20 000, and they grow with the bots' own CPU
+(`bot wake late p99` 2.4 ms at 1000, 4.4 ms at 2000): the load bots are the clients that fall behind, not the server.
+**Niced bots:** at nice 10, late inputs were lower (33/s against 98/s), but one shard's lateness went to 139 µs p99
+against 3 µs, as at 1000–1400 bots above. Not a clear win on this Mac, so the ramp keeps one process at nice 0.
+
+### Not measured
+
+Linux (default spin, pinned shards), the server and the bots on separate machines, many nodes, RSS over hours, and
+the API under a login storm on its own. Decisions: [docs/decisions.md](decisions.md), "Capacity ramp".

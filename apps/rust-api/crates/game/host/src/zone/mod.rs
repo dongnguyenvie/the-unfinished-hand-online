@@ -23,9 +23,6 @@ use rb_sim_netcode::MatchId;
 pub(crate) use self::effects::handle;
 use crate::state::HostState;
 
-/// Zone instances per shard thread (mmo.md §0: 4 × (sim + encode) < 50 ms).
-pub(crate) const ZONES_PER_SHARD: u32 = 4;
-
 /// A character and lease the node loaded: the base every save of it is merged on.
 struct Loaded {
     dto: Arc<CharacterDto>,

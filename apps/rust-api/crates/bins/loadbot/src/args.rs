@@ -57,6 +57,10 @@ are not used. `pnpm load:zone` starts the stack and runs this.
   --chat-every D      mean time between chat lines of one bot (default 30s)
   --warmup D          after every bot is ready, before measuring (default 10s)
   --tag NAME          account and character name prefix, letters (default lbt)
+  --first N           index of the first bot (accounts, names, addresses), so several load bot
+                      processes against one stack do not share bots (default 0)
+  --go-stdin          once every bot is ready, wait for a line on stdin before the warmup, so
+                      several processes measure the same window (`pnpm load:zone --procs`)
 ";
 
 /// `--scenario zone`.
@@ -79,6 +83,10 @@ pub struct ZoneArgs {
     pub chat_every_us: u64,
     pub warmup: Duration,
     pub tag: String,
+    /// `--first`: the first bot's index.
+    pub first: u32,
+    /// `--go-stdin`: wait for a line on stdin before the warmup.
+    pub go_stdin: bool,
     pub monster: String,
     pub market_area: String,
     /// Copied from [`Args`].
@@ -105,6 +113,8 @@ impl Default for ZoneArgs {
             chat_every_us: 30_000_000,
             warmup: Duration::from_secs(10),
             tag: "lbt".to_owned(),
+            first: 0,
+            go_stdin: false,
             monster: "sproutling".to_owned(),
             market_area: "hearthmere_market".to_owned(),
             seed: 1,
@@ -272,6 +282,10 @@ pub fn parse() -> Result<Option<Args>, String> {
                 a.rematch = true;
                 continue;
             }
+            Long("go-stdin") => {
+                z.go_stdin = true;
+                continue;
+            }
             Long(name) => name.to_owned(),
             other => return Err(other.unexpected().to_string()),
         };
@@ -354,6 +368,7 @@ pub fn parse() -> Result<Option<Args>, String> {
                 }
                 z.tag = v.to_ascii_lowercase();
             }
+            "first" => z.first = number("first", &v)?,
             "monster" => z.monster = v,
             _ => return Err(format!("unknown option --{name}")),
         }

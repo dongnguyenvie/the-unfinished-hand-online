@@ -1,0 +1,162 @@
+{
+  "actions": {
+    "casts": 19943,
+    "invalid": 810,
+    "ok": 33346,
+    "rate_limited": 0,
+    "sent": 34189,
+    "spawn_requests": 3,
+    "unsupported": 0
+  },
+  "ahead_ticks_plus_100": {
+    "count": 959926,
+    "max": 102.0,
+    "p10": 100.0,
+    "p50": 100.0,
+    "p90": 100.0,
+    "p99": 100.0
+  },
+  "away": "0:-1",
+  "bot_negative_pct": {
+    "count": 400,
+    "max": 1.0,
+    "p10": 1.0,
+    "p50": 1.0,
+    "p90": 1.0,
+    "p99": 1.0
+  },
+  "bots": 400,
+  "chat": {
+    "received": 33083,
+    "sent": 1584
+  },
+  "client": {
+    "corrections": 8335,
+    "decode_errors": 0,
+    "max_entities_in_view": 198,
+    "resyncs": 0
+  },
+  "debug_ops": {
+    "errors": 0,
+    "sent": 1316,
+    "setup_resent": 54
+  },
+  "delta_gap_ms": {
+    "count": 959862,
+    "max": 55.3,
+    "p10": 50.18,
+    "p50": 50.18,
+    "p90": 50.18,
+    "p99": 50.18
+  },
+  "disconnects": {},
+  "errors": {},
+  "failed": 0,
+  "instances": 11,
+  "lead_ms": {
+    "count": 959926,
+    "max": 99.84,
+    "p10": 1.21,
+    "p50": 2.01,
+    "p90": 2.7,
+    "p99": 3.41
+  },
+  "lead_negative": 1767,
+  "lost_in_setup": 0,
+  "market": {
+    "browses": 50,
+    "ok": 51,
+    "refused": 0,
+    "sent": 51
+  },
+  "measured_s": 120.0,
+  "per_client": {
+    "deltas_s": 20.0,
+    "down_bytes_per_delta": 404.0,
+    "down_bytes_s": 8072.0,
+    "down_msgs_s": 42.3,
+    "up_bytes_s": 384.0
+  },
+  "ready": 400,
+  "reentered": 0,
+  "roles": {
+    "-1:0": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 45,
+      "sell": 0,
+      "transfer": 10,
+      "wander": 45
+    },
+    "0:-1": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 55,
+      "sell": 0,
+      "transfer": 0,
+      "wander": 45
+    },
+    "0:0": {
+      "bots": 100,
+      "buy": 5,
+      "fight": 40,
+      "sell": 5,
+      "transfer": 10,
+      "wander": 40
+    },
+    "1:0": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 45,
+      "sell": 0,
+      "transfer": 10,
+      "wander": 45
+    }
+  },
+  "rtt_ms": {
+    "count": 188372,
+    "max": 0.36,
+    "p10": 0.05,
+    "p50": 0.06,
+    "p90": 0.1,
+    "p99": 0.13
+  },
+  "scenario": "zone",
+  "setup_s": 30.2,
+  "setup_worst_ms": {
+    "enter_rest": 280,
+    "enter_to_welcome": 1698,
+    "sign_in": 2957
+  },
+  "total": {
+    "down_bytes_s": 3228684.0,
+    "up_bytes_s": 153441.0
+  },
+  "transfer_ms": {
+    "count": 64,
+    "max": 78.85,
+    "p10": 28.42,
+    "p50": 59.65,
+    "p90": 71.68,
+    "p99": 78.85
+  },
+  "transfers": {
+    "done": 368,
+    "failed": 0,
+    "measured": 64
+  },
+  "wake_late_ms": {
+    "count": 959791,
+    "max": 8.32,
+    "p10": 0.52,
+    "p50": 1.1,
+    "p90": 1.94,
+    "p99": 2.19
+  },
+  "zones": [
+    "0:0",
+    "0:-1",
+    "1:0",
+    "-1:0"
+  ]
+}

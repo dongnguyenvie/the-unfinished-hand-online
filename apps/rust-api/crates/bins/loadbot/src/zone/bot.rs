@@ -10,7 +10,7 @@ use bytes::Bytes;
 use futures_util::SinkExt;
 use rb_sim_netcode::zone::{
     ActionOp, ActionResult, MarketAction, ZKind, ZView, ZoneClient, ZoneClientState,
-    ZoneCloseCause, item_flags,
+    ZoneCloseCause, ZoneWelcome, item_flags,
 };
 use rb_sim_netcode::{ChatChannel, InputFrame, MsgTag, decode_control, peek_tag};
 use rb_sim_world::zone::ZoneEventKind;
@@ -44,6 +44,11 @@ const SPAWN_AFTER_US: u64 = 15_000_000;
 const SPAWN_EVERY_US: u64 = 30_000_000;
 /// A requested transfer that did not come.
 const TRANSFER_TIMEOUT_US: u64 = 20_000_000;
+/// The setup preset's level (`ch1-done`): the zones around the town need it.
+const SETUP_LEVEL: u8 = 10;
+/// The setup ops go again when the level has not shown by then. The node subscribes a
+/// character's debug channel after its welcome, so ops published right away can be lost.
+const SETUP_RETRY_US: u64 = 3_000_000;
 /// Close enough to the clerk to trade (`VENDOR_RANGE` is 2.6).
 const CLERK_REACH: f32 = 1.8;
 /// Market op codes (`MarketOp::code`, `0x0500..=0x050F`).
@@ -90,6 +95,9 @@ struct Brain {
     away_now: bool,
     next_transfer_us: u64,
     transfer_asked_us: Option<u64>,
+    /// The setup ops were sent then and the level has not shown yet; the zone the bot is in.
+    setup_at_us: Option<u64>,
+    setup_zone: Option<(i8, i8)>,
     /// The `ZoneTransfer` that is being followed: when it came.
     transfer_came_us: Option<u64>,
     trade: Trade,
@@ -118,6 +126,8 @@ impl Brain {
             away_now: false,
             next_transfer_us: 0,
             transfer_asked_us: None,
+            setup_at_us: None,
+            setup_zone: None,
             transfer_came_us: None,
             trade: Trade::Idle,
             trade_at_us: 0,
@@ -226,6 +236,7 @@ pub async fn run(sh: Arc<Shared>, plan: Plan, stop: watch::Receiver<bool>) -> Zo
         permit,
         ready: false,
         entered_at: Some(t),
+        redo_setup: false,
         rest_tx: None,
     };
     let mut lost_in_row = 0u32;
@@ -243,6 +254,8 @@ pub async fn run(sh: Arc<Shared>, plan: Plan, stop: watch::Receiver<bool>) -> Zo
                         bot.st.count_error("transfer", &e.to_string());
                         bot.st.transfers_failed += 1;
                         brain.transfer_came_us = None;
+                        // Refused before the bot was ready: its setup may not have landed.
+                        bot.redo_setup |= !bot.ready;
                         match sh.api.enter(&account, &character).await {
                             Ok(e) => entry = e,
                             Err(_) => break,
@@ -253,6 +266,7 @@ pub async fn run(sh: Arc<Shared>, plan: Plan, stop: watch::Receiver<bool>) -> Zo
             End::Lost(why) => {
                 if !bot.ready {
                     bot.st.count_error("lost_before_ready", why);
+                    bot.redo_setup = true;
                 }
                 bot.st.lost(why, sh.measuring());
                 lost_in_row += 1;
@@ -294,6 +308,8 @@ struct Bot<'a> {
     ready: bool,
     /// When the first `/mmo/enter` was sent: `enter_us` ends at its `ZoneWelcome`.
     entered_at: Option<Instant>,
+    /// A session was lost before the bot was ready: the next welcome sends the setup ops again.
+    redo_setup: bool,
     rest_tx: Option<mpsc::UnboundedSender<Rest>>,
 }
 
@@ -436,8 +452,21 @@ impl Bot<'_> {
                         Ok(MsgTag::Chat) => self.st.chat_in += u64::from(measuring),
                         _ => {}
                     }
+                    if matches!(client.state(), ZoneClientState::AwaitWelcome)
+                        && peek_tag(&m) == Ok(MsgTag::ZoneWelcome)
+                        && let Ok(w) = decode_control::<ZoneWelcome>(&m)
+                    {
+                        client.preload_terrain(w.world_seed, w.terrain, sh.terrain(w.world_seed, w.terrain));
+                    }
                     if client.on_message(&m, now).is_err() {
                         self.st.decode_errors += 1;
+                    } else if measuring && welcomed && matches!(peek_tag(&m), Ok(MsgTag::ZoneDelta)) {
+                        let cs = client.stats();
+                        let lead = cs.lead_us;
+                        self.st.lead_negative += u64::from(lead < 0);
+                        self.st.lead_us.saturating_record(u64::from(lead.max(0).unsigned_abs()));
+                        let ahead = i64::from(cs.input_tick) - i64::from(cs.server_tick) + 100;
+                        self.st.ahead_ticks.saturating_record(ahead.clamp(1, 10_000) as u64);
                     }
                     if !welcomed && matches!(client.state(), ZoneClientState::Running) {
                         welcomed = true;
@@ -458,6 +487,9 @@ impl Bot<'_> {
                             self.think(client, brain, now);
                         }
                         if at != 0 && now >= at {
+                            if sh.measuring() {
+                                self.st.wake_late_us.saturating_record(now - at);
+                            }
                             client.advance(now, brain.held);
                         }
                     } else if !welcomed && opened.elapsed() > CONNECT_TIMEOUT {
@@ -466,24 +498,26 @@ impl Bot<'_> {
                 }
             }
             if let ZoneClientState::Closed(cause) = *client.state() {
-                break 'session match cause {
-                    ZoneCloseCause::Transfer => match client.transfer() {
-                        Some(t) => End::Transfer(
-                            String::from_utf8_lossy(&t.token).into_owned(),
-                            sh.now_us(),
-                        ),
-                        None => End::Lost("transfer"),
-                    },
-                    ZoneCloseCause::Rejected(code) => {
-                        self.st.count_error("rejected", code.name());
-                        End::Lost("rejected")
-                    }
-                    ZoneCloseCause::Kicked(_) => End::Lost("kicked"),
-                    ZoneCloseCause::Protocol => End::Lost("protocol"),
-                };
+                break 'session self.closed(cause, client);
             }
             if !flush(&mut ws, client, self.st, sh.measuring()).await {
-                break End::Lost("send");
+                // The server closes the socket right after a transfer's or a kick's last frame:
+                // an input written in between fails. Read what came first, as a browser would
+                // (its `send` on a closing socket does not fail), so a transfer is not a lost
+                // socket that re-enters without its token.
+                let _ = tokio::time::timeout(Duration::from_millis(500), async {
+                    while let Some(m) = next_binary(&mut ws).await {
+                        let _ = client.on_message(&m, sh.now_us());
+                        if matches!(client.state(), ZoneClientState::Closed(_)) {
+                            break;
+                        }
+                    }
+                })
+                .await;
+                break match *client.state() {
+                    ZoneClientState::Closed(cause) => self.closed(cause, client),
+                    _ => End::Lost("send"),
+                };
             }
         };
         let s = client.stats();
@@ -500,27 +534,31 @@ impl Bot<'_> {
         end
     }
 
+    /// How a session the server closed ends.
+    fn closed(&mut self, cause: ZoneCloseCause, client: &ZoneClient) -> End {
+        match cause {
+            ZoneCloseCause::Transfer => match client.transfer() {
+                Some(t) => End::Transfer(
+                    String::from_utf8_lossy(&t.token).into_owned(),
+                    self.sh.now_us(),
+                ),
+                None => End::Lost("transfer"),
+            },
+            ZoneCloseCause::Rejected(code) => {
+                self.st.count_error("rejected", code.name());
+                End::Lost("rejected")
+            }
+            ZoneCloseCause::Kicked(_) => End::Lost("kicked"),
+            ZoneCloseCause::Protocol => End::Lost("protocol"),
+        }
+    }
+
     fn on_welcome(&mut self, brain: &mut Brain, entry: &Entry, now: u64) {
         let sh = self.sh;
         let zone = parse_zone(&entry.zone_key);
-        if let Some(t) = self.entered_at.take() {
+        let first = self.entered_at.take();
+        if let Some(t) = first {
             self.st.enter_us = t.elapsed().as_micros() as u64;
-            // Level 10 with chapter 1 done (the zones around the town are level 10), god mode
-            // (nobody dies), gold for the buyers, then the home zone.
-            let mut ops = vec![("god", json!({ "on": true }))];
-            if self.plan.market == Some(MarketRole::Buyer) {
-                ops.push(("setGold", json!({ "gold": 10_000_000 })));
-            }
-            if zone != Some(self.plan.home) {
-                let (zx, zz) = self.plan.home;
-                ops.push(("zone", json!({ "zx": zx, "zz": zz })));
-                brain.transfer_asked_us = Some(now);
-            }
-            let away = zone != Some(self.plan.home);
-            self.debug_chain(Some("ch1-done"), ops);
-            if away {
-                return;
-            }
         }
         if let Some(came) = brain.transfer_came_us.take() {
             self.st.transfers += 1;
@@ -536,8 +574,36 @@ impl Bot<'_> {
         brain.target = None;
         brain.trade = Trade::Idle;
         self.st.instances.insert(entry.instance_id.clone());
+        // The setup ops on the first welcome, and again after a socket lost before the bot was
+        // ready: they may not have landed (or been saved), and a level-1 traveller is refused
+        // the level-10 zones. They are idempotent. The bot goes on once its level shows
+        // (`think`).
+        if first.is_some() || std::mem::take(&mut self.redo_setup) {
+            self.send_setup(brain, now);
+        }
+        if brain.setup_at_us.is_some() {
+            brain.setup_zone = zone;
+            return;
+        }
+        self.settle(brain, zone, now);
+    }
+
+    /// Level 10 with chapter 1 done (the zones around the town are level 10), god mode (nobody
+    /// dies), gold for the buyers.
+    fn send_setup(&mut self, brain: &mut Brain, now: u64) {
+        let mut ops = vec![("god", json!({ "on": true }))];
+        if self.plan.market == Some(MarketRole::Buyer) {
+            ops.push(("setGold", json!({ "gold": 10_000_000 })));
+        }
+        self.debug_chain(Some("ch1-done"), ops);
+        brain.setup_at_us = Some(now);
+    }
+
+    /// Set up and in zone `zone`: off to the home zone, or ready.
+    fn settle(&mut self, brain: &mut Brain, zone: Option<(i8, i8)>, now: u64) {
+        let sh = self.sh;
         if !self.ready && zone != Some(self.plan.home) {
-            // Still not home (a re-entry put it back in its saved zone): try again.
+            // Not home yet (a new character starts in the town, a re-entry in its saved zone).
             brain.transfer_asked_us = Some(now);
             let (zx, zz) = self.plan.home;
             self.debug_op("zone", json!({ "zx": zx, "zz": zz }));
@@ -609,6 +675,19 @@ impl Bot<'_> {
         let me = (me.0, me.1);
         if brain.anchor.is_none() && client.predictor().started() {
             brain.anchor = Some(me);
+        }
+        // Waiting for the setup's level (it gates the travel); the ops again if they were lost.
+        if let Some(at) = brain.setup_at_us {
+            if client.owner().level >= SETUP_LEVEL {
+                brain.setup_at_us = None;
+                let zone = brain.setup_zone.take();
+                self.settle(brain, zone, now);
+            } else if now.saturating_sub(at) > SETUP_RETRY_US {
+                self.st.setup_resent += 1;
+                self.send_setup(brain, now);
+            }
+            brain.held = InputFrame::default();
+            return;
         }
         // Dead: the server respawns the avatar after its delay (`Respawn` is not a client op).
         if client.owner().max_hp > 0.0 && client.owner().hp <= 0.0 {

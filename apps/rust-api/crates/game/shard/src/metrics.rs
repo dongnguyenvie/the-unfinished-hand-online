@@ -21,6 +21,9 @@ pub struct Counters {
     pub panics: u64,
     pub kicks: u64,
     pub arena_grew: u64,
+    /// Time the shard loop worked, without its sleep and spin (`game_busy_us_total`): the CPU the
+    /// rooms cost, apart from the timer (`GAME_SPIN_US`).
+    pub busy_us: u64,
     /// Zone saves handed to the side runtime (mmo.md §4.4).
     pub zone_saves: u64,
     /// Saves that waited a loop for a pooled record (`zone_save_deferred_total`).

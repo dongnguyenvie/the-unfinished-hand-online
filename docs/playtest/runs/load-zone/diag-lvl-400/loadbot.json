@@ -1,0 +1,174 @@
+{
+  "actions": {
+    "casts": 9867,
+    "invalid": 726,
+    "ok": 29670,
+    "rate_limited": 0,
+    "sent": 30432,
+    "spawn_requests": 4,
+    "unsupported": 0
+  },
+  "ahead_ticks_plus_100": {
+    "count": 479965,
+    "max": 102.0,
+    "p10": 100.0,
+    "p50": 100.0,
+    "p90": 100.0,
+    "p99": 100.0
+  },
+  "away": "0:-1",
+  "bot_negative_pct": {
+    "count": 400,
+    "max": 9.0,
+    "p10": 3.0,
+    "p50": 5.0,
+    "p90": 6.0,
+    "p99": 7.0
+  },
+  "bots": 400,
+  "chat": {
+    "received": 14468,
+    "sent": 741
+  },
+  "client": {
+    "corrections": 8429,
+    "decode_errors": 0,
+    "max_entities_in_view": 180,
+    "resyncs": 0
+  },
+  "debug_ops": {
+    "errors": 0,
+    "sent": 1513
+  },
+  "delta_gap_ms": {
+    "count": 479939,
+    "max": 65.28,
+    "p10": 50.18,
+    "p50": 50.18,
+    "p90": 50.18,
+    "p99": 51.2
+  },
+  "disconnects": {},
+  "errors": {
+    "transfer": {
+      "count": 326,
+      "first": "/v1/mmo/transfer: {\"title\":\"Forbidden\",\"status\":403,\"code\":\"FORBIDDEN\",\"detail\":\"the zone needs a higher level\",\"requestId\":\"01a22503-c243-75d6-aba7-71e2096fff6"
+    }
+  },
+  "failed": 0,
+  "instances": 11,
+  "lead_ms": {
+    "count": 479965,
+    "max": 99.84,
+    "p10": 1.41,
+    "p50": 2.01,
+    "p90": 2.7,
+    "p99": 10.62
+  },
+  "lead_negative": 24412,
+  "lost_in_setup": 0,
+  "market": {
+    "browses": 57,
+    "ok": 39,
+    "refused": 2,
+    "sent": 41
+  },
+  "measured_s": 60.0,
+  "per_client": {
+    "deltas_s": 20.0,
+    "down_bytes_per_delta": 415.0,
+    "down_bytes_s": 8306.0,
+    "down_msgs_s": 43.3,
+    "up_bytes_s": 385.0
+  },
+  "rate_e4": {
+    "count": 479965,
+    "max": 10111.0,
+    "p10": 10047.0,
+    "p50": 10047.0,
+    "p90": 10047.0,
+    "p99": 10047.0
+  },
+  "ready": 400,
+  "reentered": 0,
+  "roles": {
+    "-1:0": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 45,
+      "sell": 0,
+      "transfer": 10,
+      "wander": 45
+    },
+    "0:-1": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 55,
+      "sell": 0,
+      "transfer": 0,
+      "wander": 45
+    },
+    "0:0": {
+      "bots": 100,
+      "buy": 5,
+      "fight": 40,
+      "sell": 5,
+      "transfer": 10,
+      "wander": 40
+    },
+    "1:0": {
+      "bots": 100,
+      "buy": 0,
+      "fight": 45,
+      "sell": 0,
+      "transfer": 10,
+      "wander": 45
+    }
+  },
+  "rtt_ms": {
+    "count": 94221,
+    "max": 1.54,
+    "p10": 0.05,
+    "p50": 0.07,
+    "p90": 0.11,
+    "p99": 0.14
+  },
+  "scenario": "zone",
+  "setup_s": 68.5,
+  "setup_worst_ms": {
+    "enter_rest": 186,
+    "enter_to_welcome": 1595,
+    "sign_in": 2882
+  },
+  "total": {
+    "down_bytes_s": 3322272.0,
+    "up_bytes_s": 153900.0
+  },
+  "transfer_ms": {
+    "count": 24,
+    "max": 141.31,
+    "p10": 26.24,
+    "p50": 57.34,
+    "p90": 73.73,
+    "p99": 141.31
+  },
+  "transfers": {
+    "done": 322,
+    "failed": 354,
+    "measured": 24
+  },
+  "wake_late_ms": {
+    "count": 479911,
+    "max": 17.79,
+    "p10": 0.43,
+    "p50": 1.17,
+    "p90": 1.89,
+    "p99": 3.39
+  },
+  "zones": [
+    "0:0",
+    "0:-1",
+    "1:0",
+    "-1:0"
+  ]
+}

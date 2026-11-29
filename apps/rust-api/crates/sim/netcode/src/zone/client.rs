@@ -32,6 +32,13 @@ const PING_EVERY_US: u64 = 250_000;
 const OUTBOX_CAP: usize = 4096;
 /// Due ticks run per `advance`; more are dropped (the lead feedback recovers).
 const MAX_DUE: u32 = 4;
+/// Extra (catch-up) ticks run per `advance`.
+const MAX_CATCH_UP: u32 = 4;
+/// Catch-up ticks owed at most: a snap's worth (the room's lead saturates at about 3.3 s, 65 ticks
+/// at 20 Hz); a deficit past it takes the next snap.
+const MAX_OWED: u32 = 64;
+/// Held ticks owed at most.
+const MAX_HOLD: u32 = 16;
 const LOCAL: usize = 16;
 /// Events kept between two `clear_events` (a few ticks' worth).
 pub const ZONE_EVENTS_KEPT: usize = MAX_EVENTS_PER_TICK * 8;
@@ -129,6 +136,12 @@ pub struct ZoneClient {
     clock: ClockSync,
     lead: LeadController,
     next_tick_us: u64,
+    /// Ticks a snap still owes: run (`catch_up`, up to `MAX_CATCH_UP` an `advance`) or skip
+    /// (`hold`). A snap larger than one `advance` used to lose its rest, so a clock seconds
+    /// behind (a stalled thread, a tab back from the background) caught up 4 ticks a snap, one
+    /// snap every 2 s, and sent its inputs late all that time (docs/decisions.md, capacity ramp).
+    catch_up: u32,
+    hold: u32,
     last_ping_us: u64,
     local: [InputFrame; LOCAL],
     input_tick: u32,
@@ -172,6 +185,8 @@ impl ZoneClient {
             clock: ClockSync::new(20),
             lead: LeadController::default(),
             next_tick_us: 0,
+            catch_up: 0,
+            hold: 0,
             last_ping_us: 0,
             local: [InputFrame::default(); LOCAL],
             input_tick: 0,
@@ -207,6 +222,8 @@ impl ZoneClient {
         self.out.clear();
         self.clock.reset();
         self.lead.reset();
+        self.catch_up = 0;
+        self.hold = 0;
         self.last_ping_us = now_us;
         self.transfer = None;
         self.dialogue = None;
@@ -261,6 +278,21 @@ impl ZoneClient {
 
     pub fn terrain(&self) -> Option<&ZoneTerrain> {
         self.terrain.as_deref()
+    }
+
+    /// Hands in the terrain of `(world_seed, key)` ([`zone_terrain`]) before the welcome that
+    /// needs it, which then does not generate it (about 160 ms native): a load bot keeps one per
+    /// zone for all its bots. Ignored while the zone runs, and when it is the current one.
+    pub fn preload_terrain(&mut self, world_seed: i32, key: TerrainKey, terrain: Box<ZoneTerrain>) {
+        if matches!(
+            self.state,
+            ZoneClientState::Running | ZoneClientState::Resyncing
+        ) || self.terrain_key == Some((world_seed, key))
+        {
+            return;
+        }
+        self.terrain = Some(terrain);
+        self.terrain_key = Some((world_seed, key));
     }
 
     /// The last `Dialogue` (P15), until `take_dialogue`.
@@ -416,15 +448,7 @@ impl ZoneClient {
         let key = (w.world_seed, w.terrain);
         if self.terrain_key != Some(key) {
             // A new zone: its terrain (the one allocation after `new`).
-            let t = match w.terrain {
-                TerrainKey::Overworld { zx, zz } => {
-                    ZoneTerrain::generate_overworld(w.world_seed, zx, zz)
-                }
-                TerrainKey::Dungeon { theme } => {
-                    ZoneTerrain::generate_dungeon(w.world_seed, DungeonTheme::from_u8(theme))
-                }
-            };
-            self.terrain = Some(Box::new(t));
+            self.terrain = Some(Box::new(zone_terrain(w.world_seed, w.terrain)));
             self.terrain_key = Some(key);
         }
         let resync = self.state == ZoneClientState::Resyncing;
@@ -453,6 +477,8 @@ impl ZoneClient {
         self.input_tick = tick;
         self.first_input = tick + 1;
         self.acked_input = tick;
+        self.catch_up = 0;
+        self.hold = 0;
         self.render_q8 = 0;
         self.next_tick_us = now_us + u64::from(self.dt_us);
         self.clear_events();
@@ -637,12 +663,19 @@ impl ZoneClient {
             self.next_tick_us = now_us + step_us;
             self.lead.unsettle();
         }
-        let mut run = due;
         if snap > 0 {
-            run += (snap as u32).min(MAX_DUE);
+            self.catch_up = (self.catch_up + snap as u32).min(MAX_OWED);
+            self.hold = 0;
         } else if snap < 0 {
-            run = run.saturating_sub(snap.unsigned_abs());
+            self.hold = (self.hold + snap.unsigned_abs()).min(MAX_HOLD);
+            self.catch_up = 0;
         }
+        let extra = self.catch_up.min(MAX_CATCH_UP);
+        self.catch_up -= extra;
+        let mut run = due + extra;
+        let held = self.hold.min(run);
+        self.hold -= held;
+        run -= held;
         let input = sanitize(input);
         let redundancy = u32::from(self.welcome.input_redundancy).clamp(1, MAX_REDUNDANCY as u32);
         for _ in 0..run {
@@ -737,5 +770,15 @@ pub fn action_code(v: u32) -> ActionCode {
         2 => ActionCode::Invalid,
         3 => ActionCode::Unsupported,
         _ => ActionCode::Ok,
+    }
+}
+
+/// The terrain of zone `key` in world `world_seed`: the generator the server runs.
+pub fn zone_terrain(world_seed: i32, key: TerrainKey) -> ZoneTerrain {
+    match key {
+        TerrainKey::Overworld { zx, zz } => ZoneTerrain::generate_overworld(world_seed, zx, zz),
+        TerrainKey::Dungeon { theme } => {
+            ZoneTerrain::generate_dungeon(world_seed, DungeonTheme::from_u8(theme))
+        }
     }
 }
