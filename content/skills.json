@@ -2950,18 +2950,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "firewall",
-              "actions": [
-                {
-                  "status": {
-                    "status": "unstoppable",
-                    "duration": 6,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "reflect",
+              "op": "set",
+              "value": 0.5
             }
           }
         ]
@@ -2969,16 +2962,19 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "firewall",
-              "actions": [
-                {
-                  "heal": {
-                    "pct": 0.3
-                  }
-                }
-              ]
+              "key": "zoneDur",
+              "op": "set",
+              "value": 4
+            }
+          },
+          {
+            "param": {
+              "skill": "firewall",
+              "key": "zoneCoef",
+              "op": "set",
+              "value": 0.2
             }
           }
         ]
@@ -3023,9 +3019,9 @@
           {
             "param": {
               "skill": "hallucination",
-              "key": "echo",
+              "key": "mirage",
               "op": "set",
-              "value": 1
+              "value": 2
             }
           }
         ]
@@ -3033,16 +3029,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "hallucination",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 100
-                  }
-                }
-              ]
+              "key": "echo",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -3084,19 +3075,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "phaseshift",
-              "actions": [
-                {
-                  "status": {
-                    "status": "haste",
-                    "duration": 4,
-                    "potency": 0.5,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "charges",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -3127,6 +3110,7 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "cost": 80,
       "cooldown": 12,
       "castTime": 0.3,
       "radius": 14,
@@ -3200,13 +3184,14 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "cost": 80,
       "cooldown": 20,
       "castTime": 0.25,
       "duration": 10,
       "potency": 0.3,
       "sigil": 1
     },
-    "status": "hawkeye",
+    "status": "overclocked",
     "enhance": {
       "effects": [
         {
@@ -3254,9 +3239,8 @@
               "actions": [
                 {
                   "status": {
-                    "status": "ambush",
+                    "status": "liquidcooled",
                     "duration": 10,
-                    "stacks": 3,
                     "to": "self"
                   }
                 }
@@ -3279,6 +3263,7 @@
     "targeting": "ground",
     "range": 14,
     "params": {
+      "cost": 80,
       "cooldown": 20,
       "castTime": 0.4,
       "radius": 7,
@@ -5555,12 +5540,12 @@
         "effects": [
           {
             "trigger": {
-              "on": "cast",
+              "on": "kill",
               "skill": "backprop",
               "actions": [
                 {
                   "resource": {
-                    "amount": 20
+                    "amount": 30
                   }
                 }
               ]
@@ -5684,17 +5669,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "finetune",
-              "actions": [
-                {
-                  "barrier": {
-                    "pct": 0.5,
-                    "duration": 6
-                  }
-                }
-              ]
+              "key": "rewind",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -5708,7 +5687,7 @@
               "actions": [
                 {
                   "cooldowns": {
-                    "seconds": 3
+                    "seconds": 2
                   }
                 }
               ]
@@ -5756,6 +5735,18 @@
           {
             "param": {
               "skill": "rollout",
+              "key": "rollback",
+              "op": "set",
+              "value": 3
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "rollout",
               "key": "zoneDur",
               "op": "set",
               "value": 3
@@ -5767,23 +5758,6 @@
               "key": "zoneSlow",
               "op": "set",
               "value": 0.6
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "cast",
-              "skill": "rollout",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 50
-                  }
-                }
-              ]
             }
           }
         ]
@@ -5802,6 +5776,7 @@
     "targeting": "enemy",
     "range": 18,
     "params": {
+      "cost": 80,
       "cooldown": 12,
       "castTime": 0.2,
       "radius": 10,

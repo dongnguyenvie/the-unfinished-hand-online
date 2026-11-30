@@ -74,6 +74,8 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 
 ## What it shows today
 
+- The Cyborg kit (#265) moves **no row**: the table is the base's, byte for byte, with the four mastery skills now at
+  80 Compute. The rotation takes no fork, key passive, aspect or defensive skill.
 - The Tamer kit (#263) moves only the Tamer rows. The plan changed with it: Heel and Redraw were on the bar and never
   cast, so Whipcrack and Pounce took their slots, and the rotation is now the summons, Pounce, Whipcrack, Sic, Lash.
   Single target goes from 1586 / 5513 / 10552 to 1671 / 6217 / 13146 at 30 / 60 / 99 (+5 % / +13 % / +25 %), packs

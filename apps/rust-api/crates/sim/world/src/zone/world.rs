@@ -507,6 +507,8 @@ pub(crate) struct StatusKeys {
     pub pointed: StatusId,
     pub blinded: StatusId,
     pub boldstrokes: StatusId,
+    pub miraged: StatusId,
+    pub liquidcooled: StatusId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -551,6 +553,7 @@ pub(crate) struct ParamKeys {
     pub haste: ParamId,
     pub taunt: ParamId,
     pub root: ParamId,
+    pub mirage: ParamId,
 }
 
 /// Elite affix bits in [`MonsterInfo::affix_mask`] (0 when the content lacks the affix).
@@ -610,6 +613,8 @@ impl Keys {
             pointed: status_key(db, "pointed")?,
             blinded: status_key(db, "blinded")?,
             boldstrokes: status_key(db, "boldstrokes")?,
+            miraged: status_key(db, "miraged")?,
+            liquidcooled: status_key(db, "liquidcooled")?,
         };
         let p = ParamKeys {
             reach: param_key(db, "reach"),
@@ -652,6 +657,7 @@ impl Keys {
             haste: param_key(db, "haste"),
             taunt: param_key(db, "taunt"),
             root: param_key(db, "root"),
+            mirage: param_key(db, "mirage"),
         };
         let a = AffixKeys {
             stonehide: affix_bit(db, "stonehide"),

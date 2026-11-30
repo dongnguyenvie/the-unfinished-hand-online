@@ -39,6 +39,35 @@ boss, crowd and Graphics Auto".
   counts by the monster's key. The runs before this are a creature-crowd stress, not the boss fight they name.
   Each scene also starts with the hero's drops cleared (`clearDrops`, a debug-kit op), and the bench records Auto's
   scale steps and resizes inside each window and, with `PERF_PASSES=1`, the GPU ms per pass.
+
+## Cyborg kit: Compute, the free mastery skill and the forks (2026-12-01)
+
+Issue 265 ([classes.md §6](content/classes.md)). `TREE_VERSION` is 6, so every older character that spent a point gets
+its points back once, free, the other classes too (the rule is one number for all trees). Only the debug kit can make a
+Cyborg today. A maxed tree takes the first fork of each skill, so the sim's default Cyborg now holds the A column (Rollback
+among them). `CONTENT_FORMAT_VERSION`, the zone wire and the render contract do not change: `mirage`, `rollback` and the
+statuses `overclocked`, `liquidcooled` and `miraged` are data. **Deploy server and web at the same commit.** No
+coefficient of an existing skill changed (that is #201); the Cyborg stays overpowered on purpose.
+
+- **The four mastery skills now cost 80 Compute** (Drone Swarm, Overclock, Singularity, Regularize). They cost nothing
+  before, so "at full Compute the next mastery skill costs nothing" could never matter. 80 is one second of regen, a
+  first value. A free cast leaves the pool full, so a second mastery skill cast right then is free too. The rule is
+  part of the class's `throttle` rule: no other class has it. The `class_dps` table does not move.
+- **Overclock has its own status, `overclocked`** (crit chance). It used `hawkeye`, which the Strider kit turned into
+  crit damage plus a Mark on crit, so Overclock no longer did what its text says.
+- **Packet Filter** uses the barrier's `reflect` (half of what it soaks, back to the striker). It covers every monster
+  blow the wall soaks, projectiles among them, rather than turning projectiles around. A player's hit never comes back.
+- **Burn-In** leaves the ring where the wall was raised for 4 s (`zoneDur`, `zoneCoef` 0.2 twice a second, Burn). It
+  does not follow the Cyborg.
+- **Mirage** moves only a monster's basic attack: it strikes the nearest other monster in its reach, or nothing when
+  none is there. Skills and telegraphs still go where they were aimed. The blow counts as the Cyborg's. Players are
+  never turned.
+- **Rollback** dashes in a straight line to where the Cyborg stood 3 s before (a per-avatar ring of 64 ticks, sized
+  with the world; walls stop it like any dash). Less than 0.5 m from there, or with no record that old (just arrived,
+  just revived), it dashes ahead as aimed. Skill dashes are not predicted by the client, so the wire is the same.
+- **Liquid Cooling** is a status for Overclock's 10 s. **Gradient Clip** refunds 30 Compute on a kill by Backprop's
+  hit or burst.
+
 ## Tamer kit: Rapport, the Pointed foe and commands (2026-12-01)
 
 Issue 263 ([classes.md §7 and §11](content/classes.md)). Whipcrack, Pounce and Bound are new. `TREE_VERSION` is 5, one
