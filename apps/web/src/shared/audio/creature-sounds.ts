@@ -336,7 +336,11 @@ export const CREATURE_SOUNDS: Record<string, SoundFn> = {
     k.tone({ bus: 'chime', freq: k.key(0, 45), attack: 0.3, hold: 0.4, decay: 1.6, gain: 0.06 });
   },
 
-  // Great drops. `item:legendary` is the reference's.
+  // Drops by rarity: a rare two bells, `item:legendary` the reference's, a unique the longest.
+  'item:rare'(k) {
+    k.bell(k.key(0, 69), { bus: 'chime', decay: 1.2, gain: 0.045 });
+    k.bell(k.key(7, 69), { bus: 'chime', at: 0.08, decay: 1.4, gain: 0.04 });
+  },
   'item:unique'(k) {
     for (const [i, step] of [0, 5, 7, 10, 12, 15].entries())
       k.bell(k.key(step, 69), { bus: 'chime', at: i * 0.1, decay: 2.8, gain: 0.055 });

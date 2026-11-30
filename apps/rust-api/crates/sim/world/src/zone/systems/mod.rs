@@ -15,6 +15,7 @@ pub mod hazards;
 pub mod loot;
 pub mod mail;
 pub mod market;
+pub mod minions;
 pub mod movement;
 pub mod pets;
 pub mod progression;

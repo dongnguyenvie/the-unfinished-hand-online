@@ -115,7 +115,7 @@ seen twice. Instances go by the zone key's prefix.
 | own meditation (client)                  | every 6 s while sitting                         | `meditate:tick`                                           |
 | `Tonic`                                  | own adds the chime                              | `drink`, `heal`                                           |
 | `Pickup`                                 | own; rare and better ring twice                 | `pickup`                                                  |
-| `LootDropped`                            | own item: legendary / unique                    | `item:legendary` / `item:unique`                          |
+| `LootDropped`                            | own item: rare / legendary / unique             | `item:rare` / `item:legendary` / `item:unique`            |
 | `BagFull`, `TransferRefused`, `PvpRefused` | own                                           | `deny`                                                    |
 | `OpResult` (OpReject)                    | own: refused / vendor gold spent or gained      | `deny` / `trade`                                          |
 | `OpResult`, the market clerk             | own: listed / bought / cancelled                | `market:list` / `market:buy` / `market:cancel`            |
@@ -212,6 +212,6 @@ last 80 triggers and the mix's peak level.
 chance decides (a monster's special, a legendary drop) are reported as gaps when they do not come. It proves sounds are
 scheduled and the mix carries a signal; how they sound is for a person to judge.
 
-The flow does not assert `attune`, `boon`, `recovered`, `miss`, `chain`, `item:unique`, `rift:cleared`, `puzzle:*`,
+The flow does not assert `attune`, `boon`, `recovered`, `miss`, `chain`, `item:rare`, `item:unique`, `rift:cleared`, `puzzle:*`,
 `quest:fail`, `quest:ready`, `quest:offer`, `title:earned`, `item:key`, `event:lost`, `pk:peace`, `pk:kill`,
 `pk:vendetta:done`, a declined duel, `market:cancel`, `cue:spill_alarm`, a full bag or any `trade:*`.

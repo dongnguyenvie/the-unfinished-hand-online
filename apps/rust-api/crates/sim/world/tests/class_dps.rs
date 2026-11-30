@@ -326,6 +326,57 @@ impl Run {
     }
 }
 
+/// Whether hero `a` has room for one more companion of `pet`: a free slot (the Tamer's three)
+/// and fewer of the kind out than its cap. A summon never replaces a companion that is out.
+fn room_for(w: &ZoneWorld, a: usize, pet: rb_sim_content::ids::PetId) -> bool {
+    let (mut kin, mut all) = (0, 0);
+    for i in 0..PET_SLOTS {
+        if let Some(x) = w.pets().get(Pets::slot_of(a, i)).filter(|x| x.live()) {
+            all += 1;
+            kin += usize::from(x.kind == pet);
+        }
+    }
+    let cap = db().pets.get(pet.index()).map_or(1, |d| usize::from(d.cap));
+    kin < cap && all < PET_SLOTS
+}
+
+/// The plan's companions sketched before the clock starts (a Tamer comes to a fight with them
+/// out): each tick the first summon of the rotation with room is cast, the resource refilled.
+fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
+    let ai = usize::from(a);
+    for _ in 0..(10.0 * HZ) as u32 {
+        let next = plan.rotation.iter().copied().find(|&s| {
+            let id = skill_id(plan.bar[s]);
+            let def = db().skills.get(id.index()).unwrap();
+            def.pet.is_some_and(|pet| room_for(w, ai, pet)) && w.cooldown_left(a, id) <= 0.0
+        });
+        let pending = plan.rotation.iter().any(|&s| {
+            let def = db().skills.get(skill_id(plan.bar[s]).index()).unwrap();
+            def.pet.is_some_and(|pet| room_for(w, ai, pet))
+        });
+        if !pending {
+            return;
+        }
+        let life = w.avatars().life[ai];
+        w.set_vitals(a, life.max_hp, f32::MAX);
+        if let Some(slot) = next {
+            w.apply(&[ZoneCommand {
+                avatar: a,
+                kind: ZoneCommandKind::Cast(CastRequest {
+                    slot: slot as u8,
+                    target: None,
+                    point: None,
+                }),
+            }]);
+        }
+        w.tick();
+    }
+    panic!(
+        "{}: the companions were not all sketched in 10 s",
+        plan.class
+    );
+}
+
 /// Runs `plan` at `level` against a boss that is replaced when it dies (`pack` false), or a
 /// pack of eight normals (`pack` true).
 fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
@@ -334,6 +385,7 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
     let mut w = ZoneWorld::new(ZoneConfig::dungeon(11), db(), terrain().clone()).unwrap();
     let a = w.join_avatar(&sheet, x, z).unwrap();
     let ai = usize::from(a);
+    sketch_companions(&mut w, plan, a);
     let cragling = MonsterId(db().monsters.find("cragling").unwrap() as u16);
 
     let mut foes: Vec<MonsterRef> = Vec::with_capacity(PACK);
@@ -417,15 +469,8 @@ fn fight(plan: &Plan, level: u8, pack: bool) -> Run {
                 continue;
             }
             let def = db().skills.get(id.index()).unwrap();
-            if let Some(pet) = def.pet {
-                let out = (0..PET_SLOTS).any(|i| {
-                    w.pets()
-                        .get(Pets::slot_of(ai, i))
-                        .is_some_and(|x| x.live() && x.kind == pet)
-                });
-                if out {
-                    continue;
-                }
+            if def.pet.is_some_and(|pet| !room_for(&w, ai, pet)) {
+                continue;
             }
             let cost = w.avatars().build[ai]
                 .skill(id)

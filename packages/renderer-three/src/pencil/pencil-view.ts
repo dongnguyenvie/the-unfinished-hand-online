@@ -10,6 +10,7 @@ import './variety-archetypes.js';
 import './pet-archetypes.js';
 import './story-props.js';
 import { World } from './vendor/world/world.js';
+import { dropBlip, putDropBeams } from './drop-beams';
 import { GearPass } from './gear/pass';
 import { createEnv, updateEnv, type PencilEnv } from './pencil-env';
 import { PencilFx, type AmbientContext, type Particle } from './pencil-fx';
@@ -598,6 +599,7 @@ export class PencilView {
     const world = this.world;
     this.batches.forEach(resetBatch);
     this.gear.begin();
+    this.gear.still = this.renderer.quality === 'low';
     const sprites = this.sprites;
     const ent = this.renderer.targets.ent;
     sprites.begin(cam, ent.width, ent.height, scene.time, p, scene.target);
@@ -747,6 +749,8 @@ export class PencilView {
     f.focus = cam.target;
     this.fx.write(this.renderer.fxDensity, cam);
     this.guide.drawWorld(this.fx, this.surfaceOf, p.x, p.z, time);
+    const focus = cam.target as V3;
+    putDropBeams(this.fx, ents, focus[0], focus[2], this.renderer.quality === 'low');
     this.minimap(scene);
     return f;
   }
@@ -892,7 +896,11 @@ export class PencilView {
       const e = ents[i] as PencilEntity;
       if (e.kind === 'npc') mm.add(e, 1, 2.6);
       else if (e.kind === 'monster' && !e.dead) mm.add(e, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
-      else if (e.kind === 'drop') mm.add(e, 3, 1.4);
+      else if (e.kind === 'drop') {
+        // A great drop is a larger blip in its rarity's pencil, ringed (minimap.js kinds 7 and 8).
+        const great = dropBlip(e);
+        mm.add(e, great < 0 ? 3 : great, great < 0 ? 1.4 : 2.4);
+      }
     }
     if (marks) {
       for (let i = 0; i < marks.length; i++) {

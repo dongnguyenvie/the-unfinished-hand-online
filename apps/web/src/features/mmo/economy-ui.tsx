@@ -1,7 +1,7 @@
 // The bag, vendor and market panels (mmo.md §13, §17; P29), drawn with the vendored pencil sheets (`.plate`, `.btn`,
 // `.offer`) and the `mmo-*` rules of mmo.css. They read only `Economy` signals; item words come from `content` text.
 import { content } from '@repo/contract';
-import { rarityClass, tierOf, type ItemRef } from '@repo/renderer-three/gear';
+import { isWeapon, rarityClass, tierOf, upgradeGlow, type ItemRef } from '@repo/renderer-three/gear';
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 
@@ -82,9 +82,16 @@ function rarityStyle(rarity: number, unique: number): string {
   return rarityClass(rarity, unique) > 4 ? 'rar-set' : `rar-${RARITY_CLASS[Math.min(4, rarity)]}`;
 }
 
-function ItemIcon({ item, rarity }: { item: ItemRef; rarity: number }) {
+function ItemIcon({ item, rarity, upgrade = 0 }: { item: ItemRef; rarity: number; upgrade?: number }) {
+  // A weapon from +5 glows as it does in the hero's hand (gear/pass.ts): `glow-1` faint, `glow-2` strong.
+  const glow = upgrade > 0 && isWeapon(item) ? upgradeGlow(upgrade) : 0;
   // Built once per look (icons.ts keeps them); the markup is ours, never a player's text.
-  return <span class="mmo-icon" dangerouslySetInnerHTML={{ __html: itemIcon(item, rarity) }} />;
+  return (
+    <span
+      class={glow ? `mmo-icon glow-${glow}` : 'mmo-icon'}
+      dangerouslySetInnerHTML={{ __html: itemIcon(item, rarity) }}
+    />
+  );
 }
 
 /** A unique's power in words, its value filled in. */
@@ -118,7 +125,7 @@ function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; worn: re
   const unique = item.unique !== NONE16 ? content.UNIQUE_KEYS[item.unique] : undefined;
   return (
     <div class="mmo-item">
-      <ItemIcon item={refOf(item)} rarity={item.rarity} />
+      <ItemIcon item={refOf(item)} rarity={item.rarity} upgrade={item.upgrade} />
       <strong class={rarityStyle(item.rarity, refOf(item).unique)}>{itemName(item, c)}</strong>
       <small>
         {rarityName(item.rarity)} · {t('economy.item.level', { n: item.ilvl })}
@@ -157,7 +164,7 @@ function Cell({ item, c, on, onClick }: { item: GearItem | null; c: ContentText;
       title={itemName(item, c)}
       onClick={onClick}
     >
-      <ItemIcon item={refOf(item)} rarity={item.rarity} />
+      <ItemIcon item={refOf(item)} rarity={item.rarity} upgrade={item.upgrade} />
       {item.sockets > 0 && <i class="mmo-pip">{item.sockets}</i>}
       {(item.flags & 2) !== 0 && <i class="mmo-junk">✕</i>}
     </Btn>
@@ -440,7 +447,7 @@ function ViewLines({ item, c }: { item: ItemView; c: ContentText }) {
   const set = content.UNIQUE_ART[ref.unique]?.set ?? -1;
   return (
     <div class="mmo-item">
-      <ItemIcon item={ref} rarity={item.rarity} />
+      <ItemIcon item={ref} rarity={item.rarity} upgrade={item.upgrade} />
       <strong class={rarityStyle(item.rarity, ref.unique)}>{viewName(item, c)}</strong>
       {set >= 0 && <small class="rar-set">{text(c, `item_set.${content.ITEM_SET_KEYS[set] ?? ''}.name`)}</small>}
       {power && <small class="mmo-power">{power}</small>}
@@ -540,7 +547,7 @@ function MailTab({ e, c }: { e: Economy; c: ContentText }) {
             {m.gold > 0 ? t('economy.gold', { gold: m.gold }) : ''}
             {m.items.map((i) => (
               <span class="mmo-mail-item" key={i.uid}>
-                <ItemIcon item={viewRef(i)} rarity={i.rarity} />
+                <ItemIcon item={viewRef(i)} rarity={i.rarity} upgrade={i.upgrade} />
                 <span>
                   {viewName(i, c)}
                   {i.uniqueId && <em class="mmo-power">{viewPower(i, c)}</em>}
