@@ -1,5 +1,37 @@
 # Decisions
 
+## Forge recipes follow the chapters: re-gated rares, house tiers, First Draft (2026-11-30)
+
+The recipe list against the chapter bands in `content/chapters.json` (mmo.md §13.6, §13.9).
+
+- **A recipe needs the chapter before its ilvl band**, the dungeon rule. Nine rare `make_*` recipes of ilvl 26 to 48
+  (chapter 2 and 3 gear) needed only `first_term`, so they opened at level 10. They now need `low_tide`.
+- **House recipes have three steps: 100, 300 and 600 reputation.** The code has no reputation tiers (only
+  `REP_PER_LEVEL` = 100), so these steps are a choice. Each house gets a legendary at 300 (ilvl 46 to 55, after
+  `overdrawn`) and one at 600 (ilvl 72 to 82, after `margin`), with an aspect slot.
+- **The endgame has recipes.** Four "First Draft" legendaries (ilvl 95 to 99, after `dog_ears`) cost a Fixative each.
+  Before, nothing past ilvl 48 could be crafted.
+- **The house recipes did not move.** The sorting sets `first_term_done` at level 10, and the house recipes already
+  need it, so they already open after the sorting.
+
+## Forge: +7 waits for chapter 3, wards spent only by a saved failure, sockets on fresh items (2026-11-30)
+
+The forge against `docs/story/saga.md` and mmo.md §13.4, §13.6, §13.9.
+
+- **Re-inking to +7 waits for chapter 3.** §13.9 and the saga (Act III: "Re-inking to +7 and world tier II open") gate
+  it, the code did not: a level-5 hero could take an item to +10. The gate opens with chapter 2's flag, the same rule
+  as a dungeon's (the flag of the chapter before). Items already at +7 or more keep their level; only the next step waits.
+- **A ward (Fixative) is spent only by a failure it saved.** The spec says the ward "prevents the drop"; spending it on
+  a success made the cautious player pay for nothing. It still has to be in the bag to be chosen.
+- **Fresh items roll sockets.** §13.4 says sockets are "rolled at drop"; every item rolled 0, so the jeweller's Burin
+  Point was the only way. `item_rules.json` rarities carry a `sockets` range (`CONTENT_FORMAT_VERSION` 20). The count
+  is drawn from the item's uid, not the loot stream, so no other roll moved.
+- **Salvage returns inlays** to the gem pouch instead of destroying them.
+- **Imprinted and crafted aspects roll their value** like a dropped one's; they were fixed at the minimum (`roll` 0).
+- **Reroll keeps the item's class**: the new affix is drawn for the class the item was rolled for, not the customer's.
+- **Recipe gates read the quest log**, so a chapter finished in this session unlocks its recipes without a rejoin.
+- **A generated town's smith works the forge** (salvage, craft, imprint, reroll, upgrade); before, only content smiths did.
+
 ## Frame spikes: whole-tick pacing, plates written when they move, a Windows hint (2026-11-30)
 
 Issue 169: find and fix the in-game frame spikes that remain on Windows once the shaders are cached. On the Mac

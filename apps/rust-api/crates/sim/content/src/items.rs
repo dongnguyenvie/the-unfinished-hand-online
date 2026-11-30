@@ -276,6 +276,8 @@ pub struct UniquePower {
 pub struct RarityDef {
     pub rarity: Rarity,
     pub affixes: [u8; 2],
+    /// Sockets a fresh item of this rarity rolls, `[min, max]`, capped by its base (mmo.md §13.4).
+    pub sockets: [u8; 2],
     pub sell: f32,
 }
 

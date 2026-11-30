@@ -1652,7 +1652,7 @@ Rules are the reference's (`rules/items.ts`, `rules/loot.ts`, `content/items.ts`
 | Item level and power | `ilvl` from the monster level (+ tier bonus §14.1); `itemPower = ilvl × 10 + RARITY_BONUS`; required level `ilvl − 2` |
 | Affixes | the reference affix pools per slot, `roll` 0..65535 between min and max for the ilvl; **greater affixes** (× 1.5 roll) only at tier III+ (§14.1) |
 | Quality | `sacred` at tier III (+5 ilvl, 15 % greater-affix chance), `ancestral` at tier IV (+10 ilvl, 25 % greater-affix chance); shown as a prefix |
-| Sockets | 0–3 by rarity and base (weapons and chest up to 3, rings 1); rolled at drop (§13.6) |
+| Sockets | 0–3 by rarity and base (weapons and chest up to 3, rings 1); every fresh item rolls them (drop, craft, stock, gamble) within its rarity's `sockets` range in `item_rules.json` (common 0, magic 0–1, rare 0–2, legendary 1–3, unique 0–1), capped by the base; the count comes from the item's uid, not the loot stream (§13.6) |
 | Drops | `rollDrops` per eligible avatar (M9): gold, items, materials, potions; ranks `normal`/`elite`/`boss`/`chest`; `NIGHT_BONUS` at night; world tier multiplies rarity weights (§14.1) |
 | Target farming | a unique may name its sources (zones, monsters) and level band, so players can farm a chase item ([variety.md](../content/variety.md)); per-boss aspect tables are not built |
 | Regional bases | a base may name the zones and levels it drops in; random picks (drops, caches, quest rolls, gamble) keep to them |
@@ -1683,14 +1683,15 @@ family, and one part list per family, tier and unique ornament draws both the me
 ### 13.6 Crafting, upgrading, socketing
 
 All at town NPCs, as `Action::Vendor{op}` validated by range; results are rolled with the `LOOT` stream on the server.
+The smith of a generated town (a site NPC) works the forge like a content smith; there is no site jeweller.
 
 | Op | Rule |
 |---|---|
-| Salvage | item → materials by rarity and slot (reference), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`) |
-| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation |
-| Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials |
-| Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item |
-| Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level; success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (rare drop, tradable) prevents the drop |
+| Salvage | item → materials by rarity and slot (reference), plus legendary → its **aspect** into the character's aspect codex (`journey.codex`); gems in its sockets go back to the gem pouch |
+| Craft | `recipes.json`: materials + gold (+ codex aspect) → an item of a base and ilvl range with rolled affixes; recipes unlock by chapter and house reputation (read live from the quest log, so a chapter finished this session counts at once); a recipe's chapter is the one before its ilvl band, like a dungeon's gate, and house recipes step up at 100, 300 and 600 reputation |
+| Imprint | put a codex aspect on a legendary or rare (rare becomes legendary); gold + materials; the aspect's value is rolled like a dropped one's (so is a crafted aspect's) |
+| Reroll (enchant) | the reference enchant: reroll one affix, the same affix slot stays locked after the first; cost doubles per reroll on that item; the new affix keeps to the class the item was rolled for (the customer's class for an item rolled for none) |
+| Upgrade | `+0 → +10`, each level + 5 % to the item's base stats; cost gold + materials by level; success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 and above drops one level (never destroys); a **ward scroll** (`fixative`, rare drop, tradable) prevents the drop and is used up only by a failure it saved; upgrading **to +7 and above** waits for chapter 3 (§13.9: the flag of chapter 2, refused with `Locked`) |
 | Socket | insert a gem (gems: 5 kinds × 5 grades, `gems.json`, each a `Mod` per slot kind); free to insert; removal at the jeweller costs gold and keeps the gem; adding a socket to an item with fewer than its max is a rare material |
 | Gem combine | 3 of a grade + gold → 1 of the next grade |
 

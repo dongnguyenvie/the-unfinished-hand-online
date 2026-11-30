@@ -19,6 +19,7 @@ use crate::rpg::items::{
     max_sockets_for, roll_replacement_affix, salvage_yield, slot_in_groups,
 };
 use crate::zone::systems::vendors::{OP_CRAFTING, OpResult, VENDOR_RANGE};
+use crate::zone::terrain::sites::SiteNpcRole;
 use crate::zone::world::ZoneWorld;
 
 /// Upgrade level where failures begin dropping 1 level unless protected by a ward scroll (§13.6).
@@ -30,7 +31,15 @@ pub const UPGRADE_CHANCE: [u8; MAX_UPGRADE as usize] = [100, 100, 100, 100, 80, 
 /// The rare material a Jeweller spends on each new socket.
 pub const ADD_SOCKET_MATERIAL: &str = "burin_point";
 
-/// The material that keeps a failed upgrade at `+7` or more from dropping a level.
+/// The first level a smith only re-inks to once the chapter before [`UPGRADE_GATE_CHAPTER`] is done.
+pub const UPGRADE_GATE_AT: u8 = 7;
+
+/// The chapter that opens re-inking to [`UPGRADE_GATE_AT`] and above (mmo.md §13.9: chapter 3
+/// opens "upgrading to +7"); like a dungeon, it opens with the flag of the chapter before it.
+pub const UPGRADE_GATE_CHAPTER: u8 = 3;
+
+/// The material that keeps a failed upgrade at `+7` or more from dropping a level; spent only by a
+/// failure it saves.
 pub const WARD_MATERIAL: &str = "fixative";
 
 /// Gems of one grade the jeweller combines into one of the next grade.
@@ -344,24 +353,56 @@ pub fn unsocket_gold_cost(grade: u8) -> u32 {
 // ---------------------------------------------------------------------------------------------
 // Helpers
 
+/// The smith of a generated town (`zone::terrain::sites`).
+const SITE_SMITH: u8 = SiteNpcRole::Smith as u8;
+
 fn need_npc_role(w: &ZoneWorld, a: usize, npc: u16, role: NpcRole) -> Result<(), OpResult> {
     let Some(entry) = w.npcs.list.get(npc as usize) else {
         return Err(OpResult::UnknownVendor);
     };
-    let Some(id) = entry.npc else {
-        return Err(OpResult::UnknownVendor);
-    };
-    let Some(def) = w.db.npcs.get(id.index()) else {
-        return Err(OpResult::UnknownVendor);
+    // A content NPC has its role in `npcs.json`; a generated town's NPC carries its site role,
+    // and its smith works the forge like any other (it has no jeweller).
+    let have = match entry.npc {
+        Some(id) => match w.db.npcs.get(id.index()) {
+            Some(def) => def.role,
+            None => return Err(OpResult::UnknownVendor),
+        },
+        None if entry.role == SITE_SMITH => NpcRole::Smith,
+        None => return Err(OpResult::UnknownVendor),
     };
     let av = w.avatars.mv[a];
     if len2(av.x - entry.x, av.z - entry.z) > VENDOR_RANGE * VENDOR_RANGE {
         return Err(OpResult::NotNearVendor);
     }
-    if def.role != role {
+    if have != role {
         return Err(OpResult::WrongVendor);
     }
     Ok(())
+}
+
+/// Whether flag `f` is set for avatar `a`: the quest log is live (a chapter finished in this
+/// session counts at once), the join-time copy in [`CraftProgress`] covers a log not loaded yet.
+fn flag_set(w: &ZoneWorld, a: usize, f: usize) -> bool {
+    w.crafting.avatars[a].flags.has(f)
+        || w.quests.logs[a].flags.has(f)
+        || w.quests.world_flags.has(f)
+}
+
+/// Whether avatar `a` belongs to house `h` (the quest log, or the join-time copy).
+fn in_house(w: &ZoneWorld, a: usize, h: u16) -> bool {
+    w.crafting.avatars[a].house.map(u16::from) == Some(h) || w.quests.logs[a].house == h
+}
+
+/// Whether avatar `a` may re-ink an item to `next` (`+7` and above wait for chapter 3, §13.9).
+fn upgrade_open(w: &ZoneWorld, a: usize, next: u8) -> bool {
+    if next < UPGRADE_GATE_AT {
+        return true;
+    }
+    w.db.chapters
+        .rows()
+        .iter()
+        .find(|c| c.number + 1 == UPGRADE_GATE_CHAPTER)
+        .is_none_or(|c| flag_set(w, a, c.done_flag.index()))
 }
 
 fn mat_id(db: &ContentDb, key: &str) -> Option<MaterialId> {
@@ -408,9 +449,18 @@ pub(crate) fn salvage_bag(w: &mut ZoneWorld, a: usize, bag: u16) -> (OpResult, u
     };
     w.avatars.sheet[a].inventory.bag[bag as usize] = None;
     let yield_ = salvage_yield(w.db, &item);
-    let mats = &mut w.avatars.sheet[a].inventory.materials;
+    let inv = &mut w.avatars.sheet[a].inventory;
     for &(id, n) in yield_.iter() {
-        add_material(mats, id, u32::from(n));
+        add_material(&mut inv.materials, id, u32::from(n));
+    }
+    // Inlays survive the salvage: they go back to the gem pouch.
+    for gem in item
+        .sockets
+        .iter()
+        .take(usize::from(item.socket_count))
+        .flatten()
+    {
+        add_gem(&mut inv.gems, *gem, 1);
     }
     if item.rarity == Rarity::Legendary
         && let Some(asp) = item.aspect
@@ -487,12 +537,12 @@ fn run_craft(
         let Some(ch) = w.db.chapters.get(ch_id.index()) else {
             return Err(OpResult::Locked);
         };
-        if !prog.flags.has(ch.done_flag.index()) {
+        if !flag_set(w, a, ch.done_flag.index()) {
             return Err(OpResult::Locked);
         }
     }
     if let Some(house_id) = recipe.house
-        && (prog.house != Some(house_id.index() as u8) || prog.house_rep < recipe.min_rep)
+        && (!in_house(w, a, house_id.index() as u16) || prog.house_rep < recipe.min_rep)
     {
         return Err(OpResult::Locked);
     }
@@ -563,7 +613,7 @@ fn run_craft(
     {
         item.aspect = Some(RolledAspect {
             id: asp_id,
-            roll: 0,
+            roll: w.rng_loot.below(65_536) as u16,
         });
     }
     let _ = add_to_bag(&mut w.avatars.sheet[a].inventory.bag, item);
@@ -616,7 +666,7 @@ fn run_imprint(
     item.rarity = Rarity::Legendary;
     item.aspect = Some(RolledAspect {
         id: aspect,
-        roll: 0,
+        roll: w.rng_loot.below(65_536) as u16,
     });
     w.avatars.sheet[a].inventory.bag[b_idx] = Some(item);
     Ok((gold, item.uid))
@@ -660,7 +710,9 @@ fn run_reroll(
     let reqs = reroll_materials(item.rarity, item.reroll_count);
     check_mats(w, a, &reqs)?;
 
-    let class_id = w.avatars.sheet[a].class_id;
+    // The new affix keeps to the class the item was rolled for, like its other affixes; an item
+    // rolled for no class takes the smith's customer's.
+    let class_id = item.class_id.unwrap_or(w.avatars.sheet[a].class_id);
     let Some(rolled) = roll_replacement_affix(
         w.db,
         &mut w.rng_loot,
@@ -699,23 +751,29 @@ fn run_upgrade(
         return Err(OpResult::AtMaxTier);
     }
     let next = item.upgrade + 1;
+    if !upgrade_open(w, a, next) {
+        return Err(OpResult::Locked);
+    }
     let gold = upgrade_gold_cost(next, item.ilvl);
     if w.goods[a].gold < gold {
         return Err(OpResult::NoGold);
     }
     let mats = upgrade_materials(next);
-    let ward_n = u32::from(use_ward && item.upgrade >= UPGRADE_DROP_AT);
-    let reqs = [mats[0], mats[1], (WARD_MATERIAL, ward_n)];
+    // The ward must be in the bag to be chosen, but only a failure it saves uses it up.
+    let ward = use_ward && item.upgrade >= UPGRADE_DROP_AT;
+    let reqs = [mats[0], mats[1], (WARD_MATERIAL, u32::from(ward))];
     check_mats(w, a, &reqs)?;
 
     w.goods[a].gold -= gold;
-    take_mats(w, a, &reqs);
+    take_mats(w, a, &reqs[..2]);
 
     let chance = u32::from(UPGRADE_CHANCE[usize::from(item.upgrade)]);
     let roll = w.rng_loot.below(100);
     if roll < chance {
         item.upgrade = next;
-    } else if item.upgrade >= UPGRADE_DROP_AT && !use_ward {
+    } else if ward {
+        take_mats(w, a, &reqs[2..]);
+    } else if item.upgrade >= UPGRADE_DROP_AT {
         item.upgrade -= 1;
     }
     w.avatars.sheet[a].inventory.bag[b_idx] = Some(item);
