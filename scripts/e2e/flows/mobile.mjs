@@ -3108,6 +3108,37 @@ export async function petStep(c, shot) {
     c.assert(hits.length === 0, `${label}: ${hits.join('; ')}`);
     return `${label} ${f.w}x${f.h} at [${f.rect.join(',')}]`;
   };
+  // Upright, the chat plate hangs under the left column (client.md §9.5 "Chat preview"): at least 240 px wide, below
+  // the pet strip and the party frame, clear of them, the controls and the banners.
+  const plate = async (label) => {
+    const f = await chatPreviewBox(t);
+    c.assert(f, `${label}: no chat preview`);
+    const w = f.box[2] - f.box[0];
+    c.assert(w >= 240, `${label}: the chat plate is ${w} px wide [${f.box.join(',')}]`);
+    c.assert(f.over.length === 0, `${label}: the chat plate [${f.box.join(',')}] covers ${f.over.join(', ')}`);
+    const col = await t.page.evaluate(() =>
+      Math.round(
+        Math.max(
+          0,
+          ...[...globalThis.document.querySelectorAll('#pets, #party')]
+            .map((e) => e.getBoundingClientRect())
+            .filter((r) => r.width > 0)
+            .map((r) => r.bottom),
+        ),
+      ),
+    );
+    c.assert(f.box[1] >= col, `${label}: the chat plate starts at ${f.box[1]}, above the left column's end ${col}`);
+    const hud = (await hudOverlaps(t)).filter((h) => h.includes('chat-preview'));
+    c.assert(hud.length === 0, `${label}: ${hud.join('; ')}`);
+    return `plate ${w}x${f.box[3] - f.box[1]} at [${f.box.join(',')}] under ${col}`;
+  };
+  // A long line of its own on the plate, so a cut line would show in the shots.
+  await stores(t, async (s) => {
+    s.social.openTab('world');
+    s.social.draft.value = 'Có ai đi Đầm Sương với mình không? Chó của mình cắn đau lắm';
+    await s.social.say();
+    s.social.openTab('all');
+  });
   // An order by a tap: the one tapped is in force (filled), the others not. Gọi về (heel) runs back, then guards.
   const order = async (label, which) => {
     const then = which === 'heel' ? ['heel', 'guard'] : [which];
@@ -3139,7 +3170,7 @@ export async function petStep(c, shot) {
   for (const s of upright) {
     await t.page.setViewportSize({ width: s.width, height: s.height });
     await sleep(1500);
-    rows.push(await check(`${at(s)} upright`));
+    rows.push(`${await check(`${at(s)} upright`)}, ${await plate(`${at(s)} upright`)}`);
     await shot(t, `pet-upright-${at(s)}`);
   }
   await order('upright', 'heel');
@@ -3198,9 +3229,26 @@ export async function petStep(c, shot) {
   for (const s of upright) {
     await t.page.setViewportSize({ width: s.width, height: s.height });
     await sleep(1500);
-    rows.push(await check(`${at(s)} upright, party of three`, true));
+    rows.push(
+      `${await check(`${at(s)} upright, party of three`, true)}, ${await plate(`${at(s)} upright, party of three`)}`,
+    );
     await shot(t, `pet-upright-${at(s)}-party3`);
   }
+  // The party frame open upright: the plate under it, the frame's rows above the plate.
+  await t.page.locator('[data-testid=party-head]').tap();
+  await t.page.locator('#party.open').waitFor({ timeout: 3000 });
+  for (const s of [...upright].reverse()) {
+    await t.page.setViewportSize({ width: s.width, height: s.height });
+    await sleep(1200);
+    const fit = await partyFit(t);
+    c.assert(fit && fit.overStick === false, `${at(s)} upright, party open: ${JSON.stringify(fit)}`);
+    rows.push(
+      `${at(s)} upright, party of three open [${fit.rect.join(',')}] head ${fit.head} rows ${fit.rows.join('/')}: ${await plate(`${at(s)} upright, party open`)}`,
+    );
+    await shot(t, `pet-upright-${at(s)}-party3-open`);
+  }
+  await t.page.locator('[data-testid=party-head]').tap();
+  await t.page.locator('#party.folded').waitFor({ timeout: 3000 });
   await t.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
   await sleep(1500);
   rows.push(await check(`${at(PHONE)} party of three`, true));

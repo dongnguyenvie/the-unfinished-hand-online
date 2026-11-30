@@ -1495,15 +1495,19 @@ change.
   frame is in the left column (folded to its pill or open down to the stick), the plate starts right of it (`--frame-w`
   + 18 px) and is `min(30vw, 260px)` wide. Held upright (the upright HUD, Chơi dọc) the bottom is the controls' and the
   banner column (target, toasts, first steps, the talk prompt) stacks up from them, so the plate hangs from the top of
-  that column instead (`--banner-top`, under the tracker chip and the party pill) on the left, `min(64vw, 280px)` wide,
-  and the column starts under it (`--chat-preview-h`, 66 px, 30 px folded), so a tall stack is cut there rather than
-  laid over it; with the party or pet frame open down the left side it takes the right side beside it. `pnpm e2e
+  that column instead, on the left under the left column (`--plate-top`: `--banner-top`, under the tracker chip, the
+  party pill and the pet strip), `min(70vw, 300px)` wide (273 px at 390, 262 px at 375), never squeezed beside the
+  column; under an open party frame (46 px and 37 px a row: the other members) it moves below the frame, at most so low that
+  116 px stay for the banners over the controls, and the frame's rows scroll above it. The banner column starts under
+  the plate (`--chat-preview-h`, 66 px, 30 px folded), so a tall stack is cut there rather than laid over it. `pnpm e2e
   mobile` checks the hint on an empty log and three lines of three channels in order (over bright stone at noon and a
   dark night, 844 × 390 and 667 × 290, upright at 390 × 844 and 375 × 667), clear of the stick, skills, frame, menu,
   tracker, party, target, prompt and minimap (`hudOverlaps` counts the plate as a plate at every size it checks), still
   there 11 s after a line, the fold, a tap opening the sheet on 'Tất cả' from Gần with the plate gone, and "+3" after
   six new lines; `pnpm e2e party-chat` that it stays clear of a party of two's frame (folded and open) and of a tamer's
-  party of three with its companion card out, sideways and upright.
+  party of three with its companion card out, sideways and upright; the mobile flow's pet step that upright, with
+  a pet out alone, under a party pill of three and under the open party frame, the plate is at least 240 px wide, below
+  the left column and clear of it, the controls and the banners.
 - **Chat channels.** The chat opens on the 'Tất cả' (All) tab on a desktop and a phone: every channel in time order,
   each line with its channel tag ("[Gần]", "[Tổ đội]", "[Bang]", "[Mật]", "[Thế giới]", "[Hệ thống]") in its
   channel's colour. The other tabs are filters and keep their unread dots; All never shows one. In All a picker
