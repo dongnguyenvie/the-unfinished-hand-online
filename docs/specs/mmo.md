@@ -1933,10 +1933,15 @@ The sim code is `zone/systems/endgame/`; the numbers are `content/{tiers,keys,bo
   key ring (24 stacks of 99, saved in `journey`; a key that does not fit is lost). `UseKey` arms one; the next door
   of that theme on tier III+ spends it and carries its affixes through the transfer to
   `zone_instances.key_affixes`. A keyed door never joins an instance with other affixes or none; a party member
-  without a key joins any of the party's instances on its tier. A keyed dungeon fills 3 s after the first player:
-  4 monsters in each hall (`monster_rules.delves`) and the theme's boss. Its affixes add monster HP and elite
+  without a key joins any of the party's instances on its tier. Every dungeon behind a site door, keyed or not,
+  fills 3 s after the first player: 4 monsters in each hall (`monster_rules.delves`, the first one an elite half the
+  time) and the theme's boss, unless a boss is already in (a quest's own). Its monsters take the `band` of the
+  content zone the door stands in (the node reads it from the `dg:<zx>:<zz>:…` key): trash rolls inside the band,
+  an elite leader and the boss stand at its top, and the tier's `level_floor` still lifts them; a door of a zone
+  without a band uses its players' highest level. Rifts fill themselves (§14.3); the jail, arenas and event
+  instances are not filled. A keyed dungeon's affixes add monster HP and elite
   affixes, death patches, a grudge among elites, floor bursts or less healing, and `loot_bonus` raises magic find.
-  The key is spent when the door is used, so a transfer that fails loses it. Unkeyed dungeons are as before.
+  The key is spent when the door is used, so a transfer that fails loses it.
 - **Boss phases** are monster data (P23). `bosses.json` says which monsters are world or lair bosses. A boss kill in
   a dungeon now raises `ClearDungeon` with the tier and the number of key affixes; it names no site, so an objective
   that asks for one does not count it.

@@ -91,6 +91,13 @@ pub struct ZoneConfig {
     pub rift: Option<u8>,
     /// The week (`quests::week_of`) of a weekly rift instance (#198), 0 for any other.
     pub rift_week: u16,
+    /// A dungeon behind a site door (`dg:` keys, keyed or not): it fills with the trash packs
+    /// and the boss of its theme (§14.2). Rifts, the jail, arenas, lairs and event instances
+    /// leave it false.
+    pub delve: bool,
+    /// The `[min, max]` monster level of the content zone the door stands in (`zones.json`
+    /// `band`), `[0, 0]` without one: the fill then takes its players' level.
+    pub delve_band: [u8; 2],
 }
 
 impl ZoneConfig {
@@ -114,6 +121,8 @@ impl ZoneConfig {
             lair: NONE,
             rift: None,
             rift_week: 0,
+            delve: false,
+            delve_band: [0, 0],
         }
     }
 
