@@ -6,7 +6,7 @@ import { signal } from '@preact/signals';
 import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
 import { zoneLabel, type ContentText } from '../../shared/i18n/content-text';
-import type { AutoWalk } from './auto-walk';
+import { FOLLOW_NEAR, type AutoWalk } from './auto-walk';
 import type { Social } from './social';
 import type { OnlinePlayer, SocialApi } from './social-api';
 
@@ -75,6 +75,20 @@ export class Online {
       showToast(t('online.noWay', { zone: zoneLabel(this.text(), p.zoneKey, p.zoneKey) }), '', 3);
     } else {
       this.goTo(p);
+    }
+  }
+
+  /** The Details card's "Go to" on a hero out of sight in our zone instance: to their place in the newest list, and
+   *  stop there (no follow). */
+  async walkToName(name: string): Promise<void> {
+    await this.refresh();
+    const p = this.players.peek().find((r) => r.name === name);
+    if (!p) {
+      showToast(t('follow.toast.offline', { name }), '', 3);
+    } else if (!p.sameZone || p.x === undefined || p.z === undefined) {
+      showToast(t('online.noWay', { zone: zoneLabel(this.text(), p.zoneKey, p.zoneKey) }), '', 3);
+    } else {
+      this.walk.go({ x: p.x, z: p.z, reach: FOLLOW_NEAR, label: name, zone: -1, quest: -1, pin: false }, 'walk');
     }
   }
 

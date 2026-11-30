@@ -1,11 +1,23 @@
 // Friends (mmo.md §11.8): A on a desktop sends a request from B's player menu, B on a phone gets the notice pushed (no
-// poll) and accepts, both lists show the other online, A whispers B from the list, then A removes B and both lists
-// are empty. In Vietnamese; the phone panel is measured at 844x390 and 667x375.
-import { seeOther, stores, untilTrue } from '../lib/page.mjs';
+// poll) and accepts, both lists show the other online, A whispers B from the list, A opens B's Details card from the
+// row (client.md §11.2) and presses Theo sau (following starts; the card's Dừng theo sau ends it), then A removes B
+// from the card and both lists are empty. In Vietnamese; the phone panel is measured at 844x390 and 667x375, the
+// phone card at 844x390 and 667x290.
+import { openCard, personCard, seeOther, stores, untilTrue } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
 const SMALL = { width: 667, height: 375, touch: true };
+/** The smallest phone held sideways (the player sheet's floor, client.md §9.5). */
+const TINY = { width: 667, height: 290, touch: true };
+const walkOf = async (p) => (await p.probe()).walk;
+/** Opens A's Friends panel unless it is open. */
+async function friendsOpen(p, name) {
+  const row = p.page.locator(`.mmo-friend[data-name="${name}"]`);
+  if (!(await row.isVisible())) await p.page.locator('#friends-button').click();
+  await row.waitFor({ state: 'visible', timeout: 8000 });
+  return row;
+}
 /** The poll fallback is 30 s: a notice sooner than this came through the pushed marker. */
 const PUSHED_MS = 20_000;
 
@@ -140,6 +152,34 @@ export default {
       return rows.join('; ');
     });
 
+    await c.step("B opens A's Details card on the phone: a sheet at 844x390 and 667x290", async ({ shot }) => {
+      const an = a.character.name;
+      await b.page.locator('#menu button[data-menu="menu"]').tap();
+      await b.page.locator('#touch-friends-button').waitFor({ state: 'visible', timeout: 5000 });
+      await b.page.locator('#touch-friends-button').tap();
+      await openCard(b, `.mmo-friend[data-name="${an}"]`, an, { tap: true });
+      c.assert(
+        await b.page.locator('#person-card.mmo-player-sheet').isVisible(),
+        'the card is not a sheet on the phone',
+      );
+      const rows = [];
+      for (const screen of [PHONE, TINY]) {
+        const at = `${screen.width}x${screen.height}`;
+        await b.page.setViewportSize({ width: screen.width, height: screen.height });
+        await sleep(800);
+        const m = await personCard(b);
+        c.assert(m.open && m.inside && m.clipped === 0 && m.minHeight >= 40, `${at}: ${JSON.stringify(m)}`);
+        c.assert(m.acts[0] === 'follow', `${at}: Theo sau is not first: ${m.acts}`);
+        await shot(b, `person-card-phone-${at}`);
+        rows.push(`${at}: ${m.acts.length + m.off.length} buttons, ≥${m.minHeight} px, none cut off`);
+      }
+      await b.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+      await b.page.locator('#person-card [data-act=close]').tap();
+      await b.page.locator('#person-card').waitFor({ state: 'detached', timeout: 5000 });
+      await b.page.locator('.mmo-panel header .btn').first().tap();
+      return rows.join('; ');
+    });
+
     await c.step('A whispers B from the list; B gets the line', async ({ shot }) => {
       await a.page.locator(`.mmo-friend[data-name="${b.character.name}"] [data-act=whisper]`).click();
       await untilTrue('the whisper tab on B', () =>
@@ -154,16 +194,73 @@ export default {
       return 'B has the whisper';
     });
 
-    await c.step('A removes B (asked twice); both lists are empty', async ({ shot }) => {
+    await c.step("A opens B's Details card from the friend row and presses Theo sau: A follows B", async ({ shot }) => {
+      const bn = b.character.name;
+      await friendsOpen(a, bn);
+      await openCard(a, `.mmo-friend[data-name="${bn}"]`, bn);
+      // Where B stands comes from the online list, read once as the card opens.
+      const card = await untilTrue('Đi tới on the card (B in this zone)', async () => {
+        const m = await personCard(a);
+        return m.acts?.includes('goto') ? m : null;
+      });
+      c.assert(card.inside, `the card is off the screen: ${JSON.stringify(card)}`);
+      for (const want of ['Cấp', 'Trực tuyến', 'Bạn bè'])
+        c.assert(card.text.includes(want), `no "${want}": ${card.text}`);
+      for (const act of ['follow', 'goto', 'whisper', 'party', 'remove', 'mute']) {
+        c.assert(card.acts.includes(act), `no "${act}" on the card: ${card.acts}`);
+      }
+      c.assert(card.acts[0] === 'follow', `Theo sau is not first: ${card.acts}`);
+      await sleep(300);
+      await shot(a, 'person-card-desktop-1280x720');
+      await a.page.locator('#person-card [data-act=follow]').click();
+      await a.page.locator('#person-card').waitFor({ state: 'detached', timeout: 5000 });
+      const start = await untilTrue('A to start following B', async () => {
+        const w = await walkOf(a);
+        return w.follow === 'going' || w.follow === 'following' ? w : null;
+      });
+      await untilTrue('A following B', async () => (await walkOf(a)).follow === 'following', { timeoutMs: 30_000 });
+      const badge = a.page.locator('[data-testid=auto-walk]');
+      await badge.waitFor({ state: 'visible', timeout: 5000 });
+      c.assert((await badge.innerText()).includes(`Đang theo sau ${bn}`), `badge: ${await badge.innerText()}`);
+      await shot(a, 'following-from-card');
+      return `walk ${start.follow} then following; the badge reads "${(await badge.innerText()).replace(/\s+/g, ' ')}"`;
+    });
+
+    await c.step('A opens the card again: it offers Dừng theo sau, which ends the follow', async ({ shot }) => {
+      const bn = b.character.name;
+      await friendsOpen(a, bn);
+      const card = await openCard(a, `.mmo-friend[data-name="${bn}"]`, bn);
+      c.assert(card.acts[0] === 'follow-stop', `the first button is not "follow-stop": ${card.acts}`);
+      c.assert(card.text.includes(`Đang theo sau ${bn}`), `the card does not say it follows: ${card.text}`);
+      await shot(a, 'person-card-following');
+      await a.page.locator('#person-card [data-act=follow-stop]').click();
+      await untilTrue('the follow to end', async () => {
+        const w = await walkOf(a);
+        return w.follow === '' && w.mode === null;
+      });
+      await a.page.locator('[data-testid=auto-walk]').waitFor({ state: 'detached', timeout: 5000 });
+      await untilTrue('the card to offer Theo sau again', async () => (await personCard(a)).acts?.[0] === 'follow', {
+        timeoutMs: 5000,
+      });
+      return 'stopped; the badge is gone and the card offers Theo sau again';
+    });
+
+    await c.step('A removes B from the card (asked twice); both lists are empty', async ({ shot }) => {
       const row = a.page.locator(`.mmo-friend[data-name="${b.character.name}"]`);
-      await row.locator('[data-act=remove]').click();
-      await row.locator('[data-act=remove-sure]').click();
+      await a.page.locator('#person-card [data-act=remove]').click();
+      await a.page.locator('#person-card [data-act=remove-sure]').click();
       await row.waitFor({ state: 'detached', timeout: 10_000 });
       const aLeft = await friendNames(a);
       const bLeft = await friendNames(b);
       c.assert(aLeft?.length === 0 && bLeft?.length === 0, `left: A ${aLeft}, B ${bLeft}`);
+      const card = await untilTrue('the card to offer Kết bạn', async () => {
+        const m = await personCard(a);
+        return m.acts?.includes('friend') ? m : null;
+      });
+      c.assert(!card.text.includes('Bạn bè'), `the card still says friend: ${card.text}`);
       await shot(a, 'removed');
-      return 'both lists empty';
+      await a.page.locator('#person-card [data-act=close]').click();
+      return 'both lists empty; the card now offers Kết bạn';
     });
 
     await c.step('B (phone) holds a finger on A: the player sheet offers "Kết bạn" again', async ({ shot }) => {

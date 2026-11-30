@@ -1,9 +1,11 @@
 // Two accounts meet: say chat reaches the other, a party invite is accepted, party chat reaches only the party. The HUD
 // party frame (client.md §11.1) on the way: a party of one and of two on a desktop (A, 1280x720 and 1150x500) and a
 // phone held sideways (B, touch, Vietnamese, 844x390, 667x290 and 667x375, folded and unfolded, compact and full HUD),
-// a tap on a member row that targets them and a second that opens their actions, and leaving through the frame.
+// a tap on a member row that targets them and a second that opens their Details card (client.md §11.2), Theo sau
+// from that card (desktop: the row's "Chi tiết"; phone: the second tap) starting a follow that the badge's Dừng ends,
+// and leaving through the frame.
 import { sleep } from '../lib/stack.mjs';
-import { hudOverlaps, seeOther, stores, untilTrue } from '../lib/page.mjs';
+import { hudOverlaps, openCard, personCard, seeOther, stores, untilTrue } from '../lib/page.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
 const PHONES = [PHONE, { width: 667, height: 290 }, { width: 667, height: 375 }];
@@ -153,7 +155,7 @@ export default {
       return `A (desktop) "${two.head}" ${desk}; B folded ${folded}; open ${open}; full HUD open ${full}, folded ${fullFolded}`;
     });
 
-    await c.step("A taps B's row: B is the target; a second tap opens B's actions", async ({ shot }) => {
+    await c.step("A taps B's row: B is the target; a second tap opens B's Details card", async ({ shot }) => {
       const an = a.character.name;
       const bn = b.character.name;
       await a.page.locator(row(bn)).click();
@@ -161,30 +163,75 @@ export default {
       await a.page.locator(`${row(bn)}.on`).waitFor({ timeout: 3000 });
       await shot(a, 'tap-target');
       await a.page.locator(row(bn)).click();
-      const acts = a.page.locator(`[data-testid=party-actions][data-name=${JSON.stringify(bn)}]`);
-      await acts.waitFor({ timeout: 3000 });
-      const kinds = await acts.locator('[data-act]').evaluateAll((els) => els.map((e) => e.dataset.act));
-      c.assert(kinds.includes('whisper') && kinds.includes('kick'), `A's actions on B: ${kinds.join(',')}`);
-      await shot(a, 'tap-actions');
-      await a.page.locator(row(bn)).click();
-      await acts.waitFor({ state: 'detached', timeout: 3000 });
+      await a.page.locator(`#person-card[data-name=${JSON.stringify(bn)}]`).waitFor({ timeout: 3000 });
+      const card = await personCard(a);
+      for (const act of ['follow', 'whisper', 'kick']) c.assert(card.acts.includes(act), `A's card on B: ${card.acts}`);
+      c.assert(/In your party|Cùng tổ đội/.test(card.text), `the card does not say same party: ${card.text}`);
+      await shot(a, 'tap-card');
+      await a.page.locator('#person-card [data-act=close]').click();
+      await a.page.locator('#person-card').waitFor({ state: 'detached', timeout: 3000 });
 
-      // On the phone: unfold, tap A's row; A is the target.
+      // On the phone: unfold, tap A's row; A is the target; a second tap opens the card as a sheet.
       await unfold(b);
       await b.page.locator(`${row(an)}[data-state=seen]`).waitFor({ timeout: 10_000 });
       await b.page.locator(row(an)).tap();
       await b.waitFor(`s.hud.target && s.hud.target.name === ${JSON.stringify(an)}`, 5000);
       await shot(b, 'tap-target');
       await b.page.locator(row(an)).tap();
-      const sheet = b.page.locator(`#party-member-sheet[data-name=${JSON.stringify(an)}]`);
-      await sheet.waitFor({ timeout: 3000 });
-      const phoneKinds = await sheet.locator('[data-act]').evaluateAll((els) => els.map((e) => e.dataset.act));
-      c.assert(phoneKinds.includes('whisper') && !phoneKinds.includes('kick'), `B's actions on A: ${phoneKinds}`);
-      await shot(b, 'tap-sheet');
-      await sheet.locator('button[aria-label]').first().tap();
-      await sheet.waitFor({ state: 'detached', timeout: 3000 });
-      return `A targets ${bn} on a tap, then sees ${kinds.join(', ')}; B targets ${an}, then a sheet with ${phoneKinds.join(', ')}`;
+      await b.page.locator(`#person-card.mmo-player-sheet[data-name=${JSON.stringify(an)}]`).waitFor({ timeout: 3000 });
+      const phone = await personCard(b);
+      c.assert(
+        phone.acts.includes('whisper') && phone.acts.includes('follow') && !phone.acts.includes('kick'),
+        `B's card on A: ${phone.acts}`,
+      );
+      c.assert(phone.inside && phone.clipped === 0, `the phone card: ${JSON.stringify(phone)}`);
+      await shot(b, 'tap-card-sheet');
+      await b.page.locator('#person-card [data-act=close]').tap();
+      await b.page.locator('#person-card').waitFor({ state: 'detached', timeout: 3000 });
+      return `A targets ${bn} on a tap, then a card with ${card.acts.join(', ')}; B targets ${an}, then a sheet with ${phone.acts.join(', ')}`;
     });
+
+    await c.step(
+      'Theo sau from the party frame: A (Chi tiết) and B (second tap) follow, then stop',
+      async ({ shot }) => {
+        const an = a.character.name;
+        const bn = b.character.name;
+        const out = [];
+        for (const [p, them, tap] of [
+          [a, bn, false],
+          [b, an, true],
+        ]) {
+          if (tap) {
+            await unfold(p);
+            await p.page.locator(row(them)).tap();
+            // In sight the first tap targets; one more opens the card.
+            if (!(await p.page.locator('#person-card').isVisible())) await p.page.locator(row(them)).tap();
+            await p.page.locator(`#person-card[data-name=${JSON.stringify(them)}]`).waitFor({ timeout: 3000 });
+          } else {
+            await openCard(p, `#party .mmo-member-row[data-name=${JSON.stringify(them)}]`, them);
+          }
+          const follow = p.page.locator('#person-card [data-act=follow]');
+          if (tap) await follow.tap();
+          else await follow.click();
+          await p.page.locator('#person-card').waitFor({ state: 'detached', timeout: 3000 });
+          const w = await untilTrue(`${p.name} following ${them}`, async () => {
+            const walk = (await p.probe()).walk;
+            return walk.follow === 'going' || walk.follow === 'following' ? walk : null;
+          });
+          const badge = p.page.locator('[data-testid=auto-walk]');
+          await badge.waitFor({ state: 'visible', timeout: 5000 });
+          c.assert((await badge.innerText()).includes(them), `badge: ${await badge.innerText()}`);
+          await shot(p, `follow-from-party-${tap ? 'phone' : 'desktop'}`);
+          const stop = badge.locator('[data-act=walk-cancel]');
+          if (tap) await stop.tap();
+          else await stop.click();
+          await untilTrue(`${p.name} to stop`, async () => (await p.probe()).walk.follow === '', { timeoutMs: 5000 });
+          await badge.waitFor({ state: 'detached', timeout: 5000 });
+          out.push(`${p.name}: ${w.follow}, stopped by Dừng`);
+        }
+        return out.join('; ');
+      },
+    );
 
     await c.step('A speaks in the party channel; B receives it', async ({ shot }) => {
       await stores(a, async (s) => {

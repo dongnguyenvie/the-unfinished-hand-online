@@ -140,6 +140,19 @@ export interface PlayerPick {
 
 export type Confirm = { kind: 'duel' | 'vendetta'; pick: PlayerPick };
 
+/** The person a "Details" card is open on (a friend, a party member, a hero in the online list), as the row that
+ *  opened it knew them; the card reads the newer lists for the rest (`person-ui.tsx`). */
+export interface Person {
+  characterId: string;
+  name: string;
+  level: number;
+  /** The class key, or '' when the row did not say. */
+  class: string;
+  /** The zone of their last save, or '' when unknown. */
+  zoneKey: string;
+  online: boolean;
+}
+
 export interface DuelOffer {
   slot: number;
   name: string;
@@ -209,6 +222,8 @@ export class Social {
   readonly house = signal<HouseView | null>(null);
   /** The player whose menu is open. */
   readonly pick = signal<PlayerPick | null>(null);
+  /** The person whose Details card is open (client.md §11.2), or null. */
+  readonly person = signal<Person | null>(null);
   /** The player the hero has targeted, for the target frame's menu button; null for none or a monster. */
   readonly targeted = signal<PlayerPick | null>(null);
   /** The first-time hint on how to open a player's menu: which wording, '' when none shows. */
@@ -241,8 +256,14 @@ export class Social {
   onFollow: ((p: PlayerPick) => void) | null = null;
   /** The party frame's tap on a member in sight: the zone targets the avatar in wire slot `slot`. */
   onTargetMember: ((slot: number) => void) | null = null;
-  /** The party frame's "Go to": walk to the member and follow them (through the online list when out of sight). */
+  /** Follow a hero by name through the online list (out of sight, or in another zone): its "Go to". */
   onGoToMember: ((name: string) => void) | null = null;
+  /** The zone's avatar of the hero `name` in view, or null: one scan of the slots, on a click only. */
+  findAvatar: ((name: string) => PlayerPick | null) | null = null;
+  /** The card's "Go to" on a hero in view: walk to where their avatar stands, and stop there. */
+  onWalkToAvatar: ((p: PlayerPick) => void) | null = null;
+  /** The card's "Go to" on a hero out of sight in this zone: to their place in the online list, and stop there. */
+  onWalkToName: ((name: string) => void) | null = null;
   /** A party flag in sight disagreed with the frame's members; when the overview was last read for it. */
   private partyStale = false;
   private staleAt = 0;
@@ -352,6 +373,7 @@ export class Social {
     if (!p) return;
     batch(() => {
       this.pick.value = p;
+      this.person.value = null;
       this.hint.value = '';
     });
   }
@@ -373,6 +395,7 @@ export class Social {
     this.duelWith = 0xffff;
     batch(() => {
       this.pick.value = null;
+      this.person.value = null;
       this.targeted.value = null;
       this.hint.value = '';
       this.confirm.value = null;
@@ -919,7 +942,7 @@ export class Social {
     }
   }
 
-  /** The party frame's tap on a member: target them while in sight (a second tap, or out of sight: their actions). */
+  /** The party frame's tap on a member: target them while in sight (a second tap, or out of sight: their card). */
   tapMember(m: SocialMember): void {
     const row = this.partyRows.peek().find((r) => r.member.characterId === m.characterId);
     const slot = row && row.hp.peek() >= 0 ? row.slot : -1;
@@ -928,18 +951,32 @@ export class Social {
       this.onTargetMember(slot);
       return;
     }
-    this.memberPick.value = this.memberPick.peek()?.characterId === m.characterId ? null : m;
+    this.openPerson(memberPerson(m));
   }
 
-  /** "Go to" from the party frame: walk to the member and follow them; out of sight, through the online list. */
-  goToMember(m: SocialMember): void {
+  /** Opens the Details card on `p` (the player menu and the party's own actions close). */
+  openPerson(p: Person): void {
+    batch(() => {
+      this.memberPick.value = null;
+      this.pick.value = null;
+      this.person.value = p;
+    });
+  }
+
+  /** "Follow" (the card, the party): in view, the player menu's Follow; else the online list's Go to, which takes
+   *  the gates to another zone and follows once there. */
+  followPerson(name: string): void {
     this.memberPick.value = null;
-    const row = this.partyRows.peek().find((r) => r.member.characterId === m.characterId);
-    if (row && row.hp.peek() >= 0 && row.slot >= 0 && this.onFollow) {
-      this.onFollow({ slot: row.slot, name: m.name, level: m.level });
-    } else {
-      this.onGoToMember?.(m.name);
-    }
+    const seen = this.findAvatar?.(name) ?? null;
+    if (seen && this.onFollow) this.onFollow(seen);
+    else this.onGoToMember?.(name);
+  }
+
+  /** The card's "Go to": walk to where they stand in this zone and stop there. */
+  walkToPerson(name: string): void {
+    const seen = this.findAvatar?.(name) ?? null;
+    if (seen && this.onWalkToAvatar) this.onWalkToAvatar(seen);
+    else this.onWalkToName?.(name);
   }
 
   /** Is `m` in a zone other than ours (by their last save)? Unknown zones count as ours. */
@@ -1009,3 +1046,15 @@ function onlineLine(name: string, level: string): string {
 }
 
 export const ZEV = { pkMode: 37, refused: 38, pkKill: 39, duel: 40, vendetta: 41 } as const;
+
+/** A party member as the Details card's person. */
+export function memberPerson(m: SocialMember): Person {
+  return {
+    characterId: m.characterId,
+    name: m.name,
+    level: m.level,
+    class: m.class ?? '',
+    zoneKey: m.zoneKey ?? '',
+    online: m.online,
+  };
+}

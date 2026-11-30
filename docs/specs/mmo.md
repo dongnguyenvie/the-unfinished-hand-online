@@ -1319,10 +1319,11 @@ is one index read).
   sends the marker frame of §11.2: no new socket message. The client reads the overview, shows a new request as a
   notice with Accept, Decline and Not now, and when a request it sent is gone and that player is now on the list,
   says so.
-- **Client** (`social.ts`, `social-ui.tsx`, `online-ui.tsx`): "Add friend" in the player menu (the card on a mouse,
-  the sheet on touch) and on each row of the online list, hidden for a friend or a waiting request; a Friends button in the right column and in the touch menu, with the number of waiting requests; the
+- **Client** (`social.ts`, `social-ui.tsx`, `online-ui.tsx`, `person-ui.tsx`): "Add friend" in the player menu (the
+  card on a mouse, the sheet on touch) and on the Details card (client.md §11.2) that every list's "Chi tiết" opens,
+  hidden for a friend or a waiting request; a Friends button in the right column and in the touch menu, with the number of waiting requests; the
   panel has an add-by-name field, the waiting requests, the friends (online dot, name, level, class, zone; Whisper,
-  Invite to party, Remove, which asks once more) and the requests we sent (Cancel). The list is read when the panel
+  Invite to party, Details, whose card has Follow and Remove, which asks once more) and the requests we sent (Cancel). The list is read when the panel
   opens, after each action and once per character, so the player menu knows who is a friend.
 - **Deletion.** Purging a character (a deleted character, or the account purge of §3) deletes its requests and both
   rows of each friendship.
