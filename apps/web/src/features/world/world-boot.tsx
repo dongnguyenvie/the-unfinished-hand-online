@@ -6,9 +6,7 @@ import '@fontsource/alegreya/700.css';
 import '@fontsource/patrick-hand/400.css';
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
-import './styles/ui.css';
-import './styles/game.css';
-import './title-lang.css';
+import './world.css';
 
 import { PencilView } from '@repo/renderer-three/pencil';
 import { render } from 'preact';

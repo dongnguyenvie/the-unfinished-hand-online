@@ -450,7 +450,9 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       if ((SOCIAL_PANELS as readonly string[]).includes(name)) {
         if (!soc) return false;
         eco?.close();
-        soc.panel.value = name as (typeof SOCIAL_PANELS)[number];
+        // The house panel loads on open, as its button does.
+        if (name === 'house') void soc.openHouse();
+        else soc.panel.value = name as (typeof SOCIAL_PANELS)[number];
         return true;
       }
       if ((SHELL_PANELS as readonly string[]).includes(name)) {

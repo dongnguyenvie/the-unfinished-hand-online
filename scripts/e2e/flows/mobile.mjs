@@ -1,23 +1,53 @@
-// Touch mode on a phone and a tablet (issue 122, client.md §9.5), in Vietnamese, with real touch input: the HUD at
-// four landscape sizes from 300 px tall (no plate over a control or another plate, none off the screen) and the
-// rotate hint in portrait, the app manifest and cross-origin isolation, the install hint, the menu's Social, House,
-// PK and Ladders rows, the stick, the Attack button picking the nearest monster, a skill, a tap on a person and on
-// the notice board from afar, the bag as a sheet, the chat and the tracker folds. Then the PC side of the same picker:
-// key 1 with no target and Tab / Shift+Tab, never a player.
+// Touch mode on a phone and a tablet (issue 122, client.md §9.5), in Vietnamese, with real touch input, against the
+// production web build (`web: 'build'`: the stylesheet order of the live site, which the dev server does not have):
+// the HUD at landscape sizes from 290 px tall (no plate over a control or another plate, none off the screen, the
+// share of the screen it covers) and the rotate hint in portrait, the touch settings (compact HUD, hidden frame; kept
+// on the device), the app manifest and cross-origin isolation, the install hint, the menu's Social, House, PK and
+// Ladders rows, the stick, the Attack button picking the nearest monster, a skill, a tap on a person and on the notice
+// board from afar, the chat fold, the tracker's quest sheet, every panel and dialog as a sheet that fits 667x290, the
+// banners in their top-centre slot clear of the controls, the respawn card. Then the PC side: the desktop panels, and
+// the same picker with key 1 with no target and Tab / Shift+Tab, never a player.
 import { sleep } from '../lib/stack.mjs';
-import { untilTrue } from '../lib/page.mjs';
+import { stores, untilTrue } from '../lib/page.mjs';
 import { audio, clear, spawn } from '../lib/audio.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
-/** iPhone Safari in landscape with its toolbars: the shortest game area the HUD is laid out for. */
+/** iPhone Safari in landscape with its toolbars: a short game area the HUD is laid out for. */
 const SHORT = { width: 844, height: 300, touch: true };
+/** A small phone (iPhone SE class) in Safari with its toolbars: the smallest game area the sheets must fit. */
+const TINY = { width: 667, height: 290, touch: true };
+const BIG = { width: 932, height: 430, touch: true };
+const TABLET = { width: 1180, height: 820, touch: true };
 const SIZES = [
+  TINY,
+  { width: 690, height: 300, touch: true },
   SHORT,
   PHONE,
-  { width: 932, height: 430, touch: true },
-  { width: 1180, height: 820, touch: true },
+  BIG,
+  TABLET,
   { width: 874, height: 286, touch: true },
   { width: 667, height: 375, touch: true },
+];
+/** The sizes the banners are checked at (the issue's list). */
+const BANNER_SIZES = SIZES.slice(0, 5);
+/** At most this share (%) of a 667x290 screen under the compact HUD, the stick and the action buttons apart. */
+const COMPACT_COVER = 13;
+/** Every panel the debug kit opens (`__debug.openPanel`); the map has a step of its own. */
+const PANELS = [
+  'character',
+  'bag',
+  'skills',
+  'journal',
+  'menu',
+  'settings',
+  'social',
+  'house',
+  'pk',
+  'shop',
+  'market',
+  'tier',
+  'rift',
+  'ladder',
 ];
 /** An iOS WebKit page as far as the install hint can tell (`navigator.standalone` exists there only). */
 const IOS = () => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => false, configurable: true });
@@ -154,7 +184,10 @@ function mapLayout(p) {
 }
 
 export default {
-  title: 'Touch mode: the phone HUD, the stick, Attack, skills, taps on people and objects; key 1 and Tab on a PC.',
+  title:
+    'Touch mode: the phone HUD, sheets and banners, the stick, Attack, skills, taps on people and objects; key 1 and Tab on a PC.',
+  // The production bundle under `vite preview`, as deployed: its CSS order is the live site's (E2E_WEB=dev overrides).
+  web: 'build',
   async run(c) {
     await c.step('A phone turns touch mode on by itself; held upright it asks to be turned', async ({ shot }) => {
       const v = await c.newVisitor({ name: 'phone', locale: 'vi', screen: PHONE });
@@ -248,7 +281,7 @@ export default {
 
     let a;
     await c.step(
-      'The touch HUD in Vietnamese at 844x300, 844x390, 932x430, 1180x820, 874x286 and 667x375',
+      'The touch HUD in Vietnamese at 667x290, 690x300, 844x300, 844x390, 932x430, 1180x820, 874x286 and 667x375',
       async ({ shot }) => {
         const rows = [];
         a = await c.newPlayer({ name: 'Aria', locale: 'vi', screen: PHONE, query: '&touch=1' });
@@ -260,9 +293,56 @@ export default {
           await shot(a, `hud-${screen.width}x${screen.height}`);
           const hits = await overlaps(a);
           c.assert(hits.length === 0, `${screen.width}x${screen.height}: ${hits.join(', ')}`);
-          rows.push(`${screen.width}x${screen.height} no overlap`);
+          const cover = await hudCover(a);
+          if (screen === TINY) c.assert(cover <= COMPACT_COVER, `the compact HUD covers ${cover} % of 667x290`);
+          rows.push(`${screen.width}x${screen.height} no overlap, HUD ${cover} %`);
         }
         return rows.join('; ');
+      },
+    );
+
+    await c.step(
+      'Touch settings: a compact HUD (on by default) and a hidden player frame, kept on this device only',
+      async ({ shot }) => {
+        const rows = [];
+        const modes = [
+          ['compact', true, false],
+          ['compact, no frame', true, true],
+          ['full', false, false],
+          ['full, no frame', false, true],
+        ];
+        for (const [label, compact, hideFrame] of modes) {
+          await a.page.setViewportSize({ width: TINY.width, height: TINY.height });
+          await a.openPanel('settings');
+          await a.page.locator('[data-testid=touch-settings]').waitFor({ timeout: 5000 });
+          await a.page.locator(`[data-testid=touch-compactHud-${compact ? 'on' : 'off'}]`).tap();
+          await a.page.locator(`[data-testid=touch-hideFrame-${hideFrame ? 'on' : 'off'}]`).tap();
+          if (label === 'compact') await shot(a, 'settings-touch-667x290');
+          await a.openPanel(false);
+          const covers = [];
+          for (const screen of [TINY, PHONE]) {
+            await a.page.setViewportSize({ width: screen.width, height: screen.height });
+            await sleep(800);
+            const hits = await overlaps(a);
+            c.assert(hits.length === 0, `${label} ${screen.width}x${screen.height}: ${hits.join(', ')}`);
+            covers.push(`${screen.width}x${screen.height} ${await hudCover(a)} %`);
+            await shot(a, `hud-${label.replace(/[ ,]+/g, '-')}-${screen.width}x${screen.height}`);
+          }
+          const body = await a.page.evaluate(() => globalThis.document.body.className);
+          c.assert(body.includes('hud-compact') === compact, `${label}: body ${body}`);
+          c.assert(body.includes('no-frame') === hideFrame, `${label}: body ${body}`);
+          rows.push(`${label}: ${covers.join(', ')}`);
+        }
+        // Back to the defaults; the values live in this browser's storage under a touch-only key, nowhere else.
+        await a.openPanel('settings');
+        await a.page.locator('[data-testid=touch-compactHud-on]').tap();
+        await a.page.locator('[data-testid=touch-hideFrame-off]').tap();
+        await a.openPanel(false);
+        const kept = await a.page.evaluate(() => globalThis.localStorage.getItem('mmo.touch.v1'));
+        c.assert(kept && JSON.parse(kept).compactHud === true, `mmo.touch.v1 = ${kept}`);
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        await sleep(600);
+        return `${rows.join('; ')}; stored as mmo.touch.v1 = ${kept}`;
       },
     );
 
@@ -343,14 +423,19 @@ export default {
       const near = dist(await a.probe(), BOARD);
       await sleep(600);
       await shot(a, 'board-read');
+      // The walk up may end in the talk of whoever stands by the board.
+      await closeTalk(a);
       return `tapped from ${from.toFixed(1)}, stage 'do' at ${near.toFixed(1)} from the board`;
     });
 
     await c.step('Attack with no target picks the nearest monster and fights it', async ({ shot }) => {
-      await c.debug.op(a.id, 'teleport', FIELD);
+      // Out of a patrolling guard's reach: with a talk prompt up, Attack talks (E) instead, and the talk is a
+      // full-screen sheet over the Attack button.
+      await c.debug.op(a.id, 'teleport', { x: FIELD.x + 30, z: FIELD.z });
       await sleep(1500);
       await c.debug.op(a.id, 'god', { on: true });
       await spawn(c, a, { monster: 'sproutling', level: 20 });
+      await closeTalk(a);
       c.assert((await a.probe()).target < 0, 'a target before Attack');
       await a.page.locator('[data-testid=touch-attack]').tap();
       const t = await untilTrue('a target', async () => {
@@ -442,7 +527,7 @@ export default {
       return `6 quick taps on Attack and on skill 2, a pinch on the menu row: scale ${scale}; ${cancelled.join(', ')} cancelled`;
     });
 
-    await c.step('The bag opens as a full-screen sheet; the chat and the tracker fold', async ({ shot }) => {
+    await c.step('The bag opens as a full-screen sheet; the chat folds', async ({ shot }) => {
       await c.debug.op(a.id, 'god', { on: false });
       await c.debug.op(a.id, 'teleportArea', { area: 'bram_board' });
       await sleep(1500);
@@ -460,20 +545,111 @@ export default {
       await sleep(500);
       await shot(a, 'chat-open');
       await a.page.locator('[data-testid=chat-toggle]').tap();
-      // The tracker starts folded to its first title; a tap shows the quests, another folds them again.
-      await shot(a, 'tracker-folded');
-      await a.page.locator('#tracker .mmo-fold').tap();
-      await sleep(400);
-      await shot(a, 'tracker-open');
-      await a.page.locator('#tracker .mmo-fold').tap();
       return `bag sheet ${sheet?.w}x${sheet?.h} of 844x390`;
     });
+
+    await c.step('A tap on the tracker opens the quest sheet; Đi tới walks and closes it', async ({ shot }) => {
+      const rows = [];
+      for (const screen of [TINY, PHONE]) {
+        const at = `${screen.width}x${screen.height}`;
+        await a.page.setViewportSize({ width: screen.width, height: screen.height });
+        await sleep(800);
+        const line = await a.page.locator('#tracker').evaluate((el) => ({
+          clipped: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
+          text: el.textContent.trim(),
+        }));
+        c.assert(!line.clipped, `${at}: the tracker clips "${line.text}"`);
+        await shot(a, `tracker-${at}`);
+        await a.page.locator('[data-act=quest-sheet]').tap();
+        await a.page.locator('[data-testid=quest-sheet]').waitFor({ timeout: 5000 });
+        await sleep(500);
+        const fit = await sheetFit(a);
+        assertFit(c, fit, `quest sheet ${at}`);
+        const go = await a.page.locator('[data-testid=quest-sheet] [data-act=sheet-walk]').count();
+        c.assert(go > 0, `${at}: no Đi tới in the quest sheet`);
+        await shot(a, `quest-sheet-${at}`);
+        rows.push(`${at}: sheet ${fit.rect.join(',')}, ${go} × Đi tới`);
+        if (screen === TINY) {
+          await a.page.locator('[data-testid=quest-sheet] [data-act=close]').tap();
+          await a.page.locator('[data-testid=quest-sheet]').waitFor({ state: 'detached', timeout: 5000 });
+        }
+      }
+      await a.page.locator('[data-testid=quest-sheet] [data-act=sheet-walk]').first().tap();
+      await a.page.locator('[data-testid=quest-sheet]').waitFor({ state: 'detached', timeout: 5000 });
+      const walk = await untilTrue('the walk', async () => (await a.probe()).walk.mode, { timeoutMs: 5000 });
+      await shot(a, 'quest-sheet-walk');
+      await a.page.locator('[data-act=walk-cancel]').tap();
+      return `${rows.join('; ')}; the tracker never clipped; Đi tới → walk ${walk}, sheet closed`;
+    });
+
+    await c.step(
+      'Every panel and dialog is a full-screen sheet at 667x290: inside the screen, scrolling, no HUD over it',
+      async ({ shot }) => {
+        const rows = [];
+        const check = async (name, open, shotSizes = [TINY, PHONE]) => {
+          for (const screen of shotSizes) {
+            await a.page.setViewportSize({ width: screen.width, height: screen.height });
+            await sleep(300);
+            await open();
+            await sleep(600);
+            const fit = await sheetFit(a);
+            assertFit(c, fit, `${name} ${screen.width}x${screen.height}`);
+            await shot(a, `sheet-${name}-${screen.width}x${screen.height}`);
+            if (screen === TINY) rows.push(`${name} ${fit.rect.join(',')}${fit.close ? ` ✕${fit.close[1]}` : ''}`);
+          }
+        };
+        const panel = (name, tab) => async () => {
+          await a.openPanel(false);
+          await sleep(150);
+          await a.openPanel(name);
+          if (tab) {
+            await sleep(400);
+            await a.page.locator(`[data-tab=${tab}]`).first().tap();
+          }
+        };
+        for (const name of PANELS) {
+          const more = ['character', 'journal', 'settings', 'bag'].includes(name) ? [BIG, TABLET] : [];
+          await check(name, panel(name), [TINY, PHONE, ...more]);
+        }
+        await check('craft', panel('shop', 'craft'));
+        await check('mail', panel('market', 'mail'));
+        await a.openPanel(false);
+        // Bram's talk and the warden's board inside it.
+        await c.debug.op(a.id, 'teleportArea', { area: 'bram_board' });
+        await sleep(1500);
+        await check('dialogue', async () => {
+          if ((await talk(a).count()) === 0) await a.talk('bram');
+          await talk(a).waitFor({ timeout: 10_000 });
+        });
+        await check('board', async () => {
+          if ((await a.page.locator('[data-testid=bounty-board]').count()) === 0) {
+            await a.page.locator('[data-testid=panel-dialogue] [data-act=board]').tap();
+          }
+          await a.page.locator('[data-testid=bounty-board]').waitFor({ timeout: 10_000 });
+        });
+        await a.page.keyboard.press('Escape').catch(() => {});
+        await a.openPanel(false);
+        // The yes/no cards stay cards on their full-screen scrim, inside the safe area.
+        await check('confirm', () =>
+          stores(a, (s) => {
+            s.social.confirm.value = { kind: 'duel', pick: { name: 'Bryn' } };
+            return true;
+          }),
+        );
+        await stores(a, (s) => {
+          s.social.confirm.value = null;
+          return true;
+        });
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        return rows.join('; ');
+      },
+    );
 
     await c.step(
       'The map is a full-screen sheet at every size: nothing cut off or covered, small zoom buttons, labels apart',
       async ({ shot }) => {
         const rows = [];
-        for (const screen of SIZES.slice(0, 4)) {
+        for (const screen of [SHORT, PHONE, BIG, TABLET]) {
           await a.page.setViewportSize({ width: screen.width, height: screen.height });
           await sleep(1200);
           await openMap(a);
@@ -564,19 +740,128 @@ export default {
       },
     );
 
+    await c.step(
+      'Banners (the auto-walk, an invite, the guide) sit in the top-centre slot, clear of the controls and the tracker',
+      async ({ shot }) => {
+        const rows = [];
+        // A walk to the first tracked quest, started again from the field or the town (whichever it is not near)
+        // when the last one has arrived.
+        let far = 0;
+        const walking = async () => {
+          if ((await a.page.locator('[data-testid=auto-walk]').count()) > 0) return;
+          far += 1;
+          if (far % 2) await c.debug.op(a.id, 'teleport', FIELD);
+          else await c.debug.op(a.id, 'teleportArea', { area: 'bram_board' });
+          await sleep(1500);
+          await a.page.locator('[data-act=quest-sheet]').tap();
+          await a.page.locator('[data-testid=quest-sheet] [data-act=sheet-walk]').first().tap();
+          await a.page.locator('[data-testid=auto-walk]').waitFor({ timeout: 5000 });
+        };
+        for (const screen of BANNER_SIZES) {
+          const at = `${screen.width}x${screen.height}`;
+          await a.page.setViewportSize({ width: screen.width, height: screen.height });
+          await sleep(500);
+          // A party invite from nobody, put back until it shows (the social overview's 30 s poll drops it), and the
+          // walk going: measured once both are on the screen.
+          const b = await untilTrue(
+            'the walk and the invite banners',
+            async () => {
+              await walking();
+              await stores(a, (s) => {
+                const o = s.social.overview.value ?? {};
+                const invites = [{ kind: 'party', fromName: 'Bryn', id: 'e2e', partyId: 'e2e' }];
+                if (!o.invites?.length) s.social.overview.value = { ...o, invites };
+                return true;
+              });
+              await sleep(700);
+              const r = await bannerHits(a);
+              const on = (n) => r.banners.some((x) => x.startsWith(n));
+              return on('mmo-invite') && on('mmo-walk') ? r : null;
+            },
+            { timeoutMs: 30_000, everyMs: 100 },
+          );
+          for (const want of ['mmo-walk', 'mmo-invite'])
+            c.assert(
+              b.banners.some((n) => n.startsWith(want)),
+              `${at}: no ${want} (${b.banners.join(', ')})`,
+            );
+          c.assert(b.hits.length === 0, `${at}: ${b.hits.join(', ')}`);
+          c.assert(b.tall.length === 0, `${at}: banners on more than one line: ${b.tall.join(', ')}`);
+          c.assert(b.cut.length === 0, `${at}: banners cut by the column: ${b.cut.join(', ')}`);
+          await shot(a, `banners-${at}`);
+          rows.push(`${at}: ${b.banners.join(' ')}`);
+        }
+        await stores(a, (s) => {
+          const o = s.social.overview.value ?? {};
+          s.social.overview.value = { ...o, invites: [] };
+          return true;
+        });
+        await a.page.locator('[data-act=walk-cancel]').tap();
+        await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+        return rows.join('; ');
+      },
+    );
+
+    await c.step('Death: the respawn card fits a 667x290 screen and brings the hero back', async ({ shot }) => {
+      await c.debug.ops(a.id, [
+        { op: 'teleport', x: FIELD.x + 40, z: FIELD.z },
+        { op: 'god', on: false },
+        { op: 'heal' },
+      ]);
+      await sleep(1000);
+      // Sproutlings wait to be hit; bristlehogs come for the hero.
+      await c.debug.op(a.id, 'spawn', { monster: 'bristlehog', level: 30, count: 3 });
+      await a.page.locator('.mmo-death').waitFor({ timeout: 60_000 });
+      const rows = [];
+      for (const screen of [TINY, PHONE]) {
+        await a.page.setViewportSize({ width: screen.width, height: screen.height });
+        await sleep(600);
+        const fit = await sheetFit(a);
+        assertFit(c, fit, `respawn ${screen.width}x${screen.height}`);
+        await shot(a, `respawn-${screen.width}x${screen.height}`);
+        rows.push(`${screen.width}x${screen.height} card ${fit.rect.join(',')}`);
+      }
+      await a.page.locator('.mmo-death-card .btn').tap();
+      await a.page.locator('.mmo-death').waitFor({ state: 'detached', timeout: 10_000 });
+      await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+      return `${rows.join('; ')}; respawned`;
+    });
+
     let b;
-    await c.step('PC: the desktop HUD is the mouse one', async ({ shot }) => {
+    await c.step('PC: the desktop HUD and panels are the mouse ones, with no touch settings', async ({ shot }) => {
       b = await c.newPlayer({ name: 'Bo', locale: 'vi' });
       await sleep(2500);
       c.assert(!(await bodyTouch(b)), 'touch mode on a desktop');
       await shot(b, 'desktop-1280x720');
-      return 'no body.touch, no stick or Attack button';
+      for (const name of ['character', 'journal']) {
+        await b.openPanel(name);
+        await sleep(700);
+        await shot(b, `desktop-${name}-1280x720`);
+        await b.openPanel(false);
+      }
+      await b.openPanel('settings');
+      await sleep(500);
+      const touchRows = await b.page.locator('[data-testid=touch-settings]').count();
+      const body = await b.page.evaluate(() => globalThis.document.body.className);
+      await b.openPanel(false);
+      c.assert(touchRows === 0, 'touch settings on a desktop');
+      c.assert(!/hud-compact|no-frame/.test(body), `desktop body ${body}`);
+      return 'no body.touch, no stick or Attack button, no touch settings; character and journal as before';
     });
 
     await c.step('PC: key 1 with no target hits the nearest monster, never the player beside', async ({ shot }) => {
       const at = { x: FIELD.x + 30, z: FIELD.z };
-      await c.debug.op(b.id, 'teleport', at);
-      await sleep(1500);
+      // Sent again until Bo stands there: a single teleport has been seen not to land, leaving Bo in the town.
+      await untilTrue(
+        'Bo in the field',
+        async () => {
+          if (dist(await b.probe(), at) < 3) return true;
+          await c.debug.op(b.id, 'teleport', at);
+          await sleep(1000);
+          return false;
+        },
+        { timeoutMs: 20_000, everyMs: 250 },
+      );
       await c.debug.op(b.id, 'god', { on: true });
       await c.debug.op(a.id, 'teleport', { x: at.x + 1, z: at.z + 1 });
       for (let i = 0; i < 3; i++) await spawn(c, b, { monster: 'sproutling', level: 60 });
@@ -606,23 +891,28 @@ export default {
     });
 
     await c.step('PC: Tab cycles the monsters on screen by distance, Shift+Tab goes back', async ({ shot }) => {
-      const seen = [(await b.probe()).target];
-      for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
-        const before = seen[seen.length - 1];
-        await b.page.keyboard.press(key);
-        const t = await untilTrue(
-          `${key} moves the target`,
-          async () => {
-            const q = await b.probe();
-            return q.target >= 0 && q.target !== before ? q : null;
-          },
-          { timeoutMs: 4000, everyMs: 100 },
-        );
-        const m = t.mobs.find((x) => x.slot === t.target);
-        c.assert(m?.kind === 'monster', `${key} picked ${m?.kind}`);
-        seen.push(t.target);
+      // The order is by distance and the monsters wander, so a cycle whose order changed under it is tried again.
+      let seen = [];
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        seen = [(await b.probe()).target];
+        for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
+          const before = seen[seen.length - 1];
+          await b.page.keyboard.press(key);
+          const t = await untilTrue(
+            `${key} moves the target`,
+            async () => {
+              const q = await b.probe();
+              return q.target >= 0 && q.target !== before ? q : null;
+            },
+            { timeoutMs: 4000, everyMs: 100 },
+          );
+          const m = t.mobs.find((x) => x.slot === t.target);
+          c.assert(m?.kind === 'monster', `${key} picked ${m?.kind}`);
+          seen.push(t.target);
+        }
+        if (seen[3] === seen[1]) break;
       }
-      c.assert(seen[3] === seen[1], `Shift+Tab went to ${seen[3]}, not back to ${seen[1]}`);
+      c.assert(seen[3] === seen[1], `Shift+Tab went to ${seen[3]}, not back to ${seen[1]} (3 tries)`);
       await shot(b, 'tab');
       return `targets ${seen.join(' → ')}`;
     });
@@ -669,5 +959,133 @@ function overlaps(p) {
       if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) out.push(`off screen: ${name(el)}`);
     }
     return out;
+  });
+}
+
+/** Every sheet and dialog card the touch UI opens (one at a time). */
+const SHEETS =
+  '#panels > .panel, #panels > .overlay, .mmo-panel, .scrim > .panel, .scrim > .overlay, .mmo-quest-sheet, ' +
+  '.mmo-dialog .plate, .mmo-death-card';
+
+/**
+ * The open sheet: its box inside the screen, no sideways overflow, its body scrolling (or able to), nothing of the HUD
+ * visible over it, buttons of 36 px or more and the size of its ✕.
+ */
+function sheetFit(p) {
+  return p.page.evaluate((sel) => {
+    const d = globalThis.document;
+    const css = (el) => globalThis.getComputedStyle(el);
+    const box = (el) => el.getBoundingClientRect();
+    const el = d.querySelector(sel);
+    if (!el) return null;
+    const r = box(el);
+    const body = el.querySelector('.body, .branches, .mmo-quest-list') ?? el;
+    const top = body.scrollTop;
+    body.scrollTop = top + 40;
+    const scrolls =
+      body.scrollTop !== top || (body.scrollHeight <= body.clientHeight + 1 && /auto|scroll/.test(css(body).overflowY));
+    body.scrollTop = top;
+    const seen = (e) =>
+      box(e).width > 0 && box(e).height > 0 && css(e).visibility === 'visible' && css(e).display !== 'none';
+    const hud = [...d.querySelectorAll('#ui *')].filter(seen).map((e) => e.id || e.className);
+    const small = [...el.querySelectorAll('button')]
+      .filter(seen)
+      .filter((b) => box(b).height < 35.5)
+      .map((b) => `${(b.textContent || b.getAttribute('aria-label') || '').trim().slice(0, 16)} ${box(b).height}`);
+    const close = [...el.querySelectorAll('header button, [data-act=close]')].pop();
+    return {
+      rect: [r.left, r.top, r.right, r.bottom].map(Math.round),
+      inside: r.left >= 0 && r.top >= 0 && r.right <= globalThis.innerWidth && r.bottom <= globalThis.innerHeight,
+      wide: body.scrollWidth > body.clientWidth + 1,
+      scrolls,
+      hud: hud.slice(0, 4),
+      small: small.slice(0, 4),
+      close: close ? [Math.round(box(close).width), Math.round(box(close).height)] : null,
+    };
+  }, SHEETS);
+}
+
+function assertFit(c, fit, at) {
+  c.assert(fit, `${at}: no sheet open`);
+  c.assert(fit.inside, `${at}: the sheet leaves the screen ${fit.rect.join(',')}`);
+  c.assert(!fit.wide, `${at}: the sheet overflows sideways`);
+  c.assert(fit.scrolls, `${at}: the sheet's content does not scroll`);
+  c.assert(fit.hud.length === 0, `${at}: HUD over the sheet: ${fit.hud.join(', ')}`);
+  c.assert(fit.small.length === 0, `${at}: buttons under 36 px: ${fit.small.join(', ')}`);
+  c.assert(!fit.close || (fit.close[1] >= 36 && fit.close[1] <= 40), `${at}: the ✕ is ${fit.close?.join('x')}`);
+}
+
+/**
+ * The share of the screen (%) the HUD's plates cover, the stick and the action buttons apart (they are the controls):
+ * the union of their boxes on a 2 px grid. Banners are not counted (they come and go).
+ */
+function hudCover(p) {
+  return p.page.evaluate(() => {
+    const d = globalThis.document;
+    const W = globalThis.innerWidth;
+    const H = globalThis.innerHeight;
+    const sel = '#status, #menu, #tracker, #compass, #chat, #party, #pets, #social-bar, #pk-timer';
+    const shown = (el) => {
+      for (let e = el; e && e !== d.body; e = e.parentElement) {
+        const s = globalThis.getComputedStyle(e);
+        if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) < 0.05) return false;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1;
+    };
+    const boxes = [...d.querySelectorAll(sel)].filter(shown).map((el) => el.getBoundingClientRect());
+    let n = 0;
+    for (let y = 0; y < H; y += 2) {
+      for (let x = 0; x < W; x += 2)
+        if (boxes.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)) n++;
+    }
+    return +((400 * n) / (W * H)).toFixed(1);
+  });
+}
+
+/**
+ * The banners in the top-centre slot (`.hud-center`): what they overlap among the controls (skills, Attack, potions,
+ * the stick's base), the tracker, the menu row, the player frame, the minimap and the chat, and which run past one line
+ * (the guide, a tutorial note, and an invite with its answers excepted).
+ */
+/** Closes an open talk (a full-screen sheet in touch mode) with its ✕. */
+async function closeTalk(p) {
+  if ((await talk(p).count()) === 0) return;
+  await p.page.locator('[data-testid=panel-dialogue] header button').last().tap();
+  await talk(p).waitFor({ state: 'detached', timeout: 5000 });
+}
+
+function bannerHits(p) {
+  return p.page.evaluate(() => {
+    const d = globalThis.document;
+    const box = (el) => el.getBoundingClientRect();
+    const shown = (el) => {
+      const r = box(el);
+      const s = globalThis.getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+    };
+    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const name = (el) => {
+      const r = box(el);
+      const n = el.id || el.className.split(' ').find((c) => c.startsWith('mmo-')) || el.className.split(' ')[0];
+      return `${n}[${[r.left, r.top, r.right, r.bottom].map(Math.round)}]`;
+    };
+    const banners = [...d.querySelectorAll('.hud-center > *')].filter(shown);
+    const fixed = [
+      ...d.querySelectorAll(
+        '#hotbar .slot, #stick .base, [data-testid=touch-attack], #tracker, #menu, #status, #compass, #chat',
+      ),
+    ].filter(shown);
+    const hits = [];
+    for (const b of banners)
+      for (const f of fixed) if (!b.contains(f) && hit(box(b), box(f))) hits.push(`${name(b)}×${name(f)}`);
+    // One line each: the guide, an invite (a line and its answers) and the target's frame are the exceptions.
+    const tall = banners
+      .filter((b) => !['guide', 'target'].includes(b.id) && !b.classList.contains('mmo-invite') && box(b).height > 48)
+      .map(name);
+    // The column cuts what would reach the action buttons: none of it may be cut.
+    const col = d.querySelector('.hud-center');
+    const cut = col ? banners.filter((b) => box(b).bottom > box(col).bottom + 0.5).map(name) : [];
+    return { banners: banners.map(name), hits, tall, cut };
   });
 }

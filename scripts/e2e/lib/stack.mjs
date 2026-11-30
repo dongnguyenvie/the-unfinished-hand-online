@@ -66,9 +66,10 @@ export async function waitFor(what, probe, { timeoutMs = 120_000, everyMs = 500,
 export class Stack {
   /**
    * `release`: the API and the CLI with `--release`, the game server with `--profile game-release` (load runs).
-   * `web: false`: no vite. `env`: more variables for the API and the game server.
+   * `web: false`: no vite; `web: 'build'`: a production build under `vite preview` (E2E_WEB=build|dev overrides it).
+   * `env`: more variables for the API and the game server.
    * @param {{ runId: string, logDir: string, log: (m: string) => void, reuseBuild?: boolean, release?: boolean,
-   *   web?: boolean, env?: Record<string, string> }} o
+   *   web?: boolean | 'build', env?: Record<string, string> }} o
    */
   constructor(o) {
     this.o = o;
@@ -211,21 +212,56 @@ export class Stack {
       return;
     }
 
-    // vite with the flag. `--host 127.0.0.1` keeps it local.
-    this.spawnLogged(
-      'web',
-      'pnpm',
-      ['--filter', 'web', 'exec', 'vite', '--port', String(web), '--strictPort', '--host', 'localhost'],
-      {
-        cwd: ROOT,
-        env: { ...this.env, VITE_DEBUG_TOOLS: '1' },
-      },
-    );
+    // vite with the flag. `--host 127.0.0.1` keeps it local. `web: 'build'` (or E2E_WEB=build): a production build
+    // (with the kit) served by `vite preview`, as deployed: chunks, CSS order and minification as on the live site,
+    // which the dev server does not have (a stylesheet order that differs, docs/decisions.md).
+    const webEnv = { ...this.env, VITE_DEBUG_TOOLS: '1' };
+    if (this.webMode() === 'build') {
+      const outDir = join(this.o.logDir, 'web-dist');
+      log('vite build (the production web bundle, with the debug kit)');
+      this.runLogged(
+        'pnpm',
+        ['--filter', 'web', 'exec', 'vite', 'build', '--outDir', outDir, '--emptyOutDir'],
+        { cwd: ROOT, env: webEnv },
+        'web-build',
+      );
+      this.spawnLogged(
+        'web',
+        'pnpm',
+        [
+          '--filter',
+          'web',
+          'exec',
+          'vite',
+          'preview',
+          '--outDir',
+          outDir,
+          '--port',
+          String(web),
+          '--strictPort',
+          '--host',
+          'localhost',
+        ],
+        { cwd: ROOT, env: webEnv },
+      );
+    } else {
+      this.spawnLogged(
+        'web',
+        'pnpm',
+        ['--filter', 'web', 'exec', 'vite', '--port', String(web), '--strictPort', '--host', 'localhost'],
+        { cwd: ROOT, env: webEnv },
+      );
+    }
     await waitFor('vite', async () => (await fetch(`${origin}/play/`)).ok, {
       timeoutMs: 90_000,
       dead: () => this.dead(),
     });
-    log(`stack up: web ${origin}, api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
+    log(`stack up: web ${origin} (${this.webMode()}), api ${this.apiBase}, game ws://127.0.0.1:${game}/play`);
+  }
+
+  /** `dev` (the vite dev server) or `build` (a production build under `vite preview`). */
+  webMode() {
+    return (process.env.E2E_WEB ?? this.o.web) === 'build' ? 'build' : 'dev';
   }
 
   /**

@@ -17,6 +17,8 @@ export interface HudActions {
   menu(id: string): void;
   /** Opens the menu of the targeted player (the target frame's "⋯" button). */
   targetMenu?(): void;
+  /** A tap on the player frame (the MMO's touch HUD opens the character sheet with it). */
+  frame?(): void;
 }
 
 const pct = (v: number): string => `scaleX(${Math.max(0, Math.min(1, v)).toFixed(3)})`;
@@ -46,13 +48,13 @@ const TEXT = {
   menus: t('hud.menus'),
 };
 
-function Status() {
+function Status({ act }: { act: HudActions }) {
   const hp = hud.hp.value;
   const max = hud.maxHp.value;
   const mana = hud.mana.value;
   const maxMana = hud.maxMana.value;
   return (
-    <section id="status" class="plate" aria-label={TEXT.hero}>
+    <section id="status" class="plate" aria-label={TEXT.hero} onClick={act.frame}>
       <div class="badge" title={TEXT.level}>
         {hud.level.value}
       </div>
@@ -272,7 +274,7 @@ export function App({ act, showTitle = true, extras }: { act: HudActions; showTi
         <div id="floaters" />
         {extras?.under}
         <div class="hud-col hud-left">
-          <Status />
+          <Status act={act} />
           {extras?.left}
         </div>
         <div class="hud-col hud-center">
