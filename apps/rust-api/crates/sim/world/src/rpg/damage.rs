@@ -65,6 +65,7 @@ pub struct AttackerView<'a> {
     pub crit_chance: f32,
     pub crit_mult: f32,
     pub hp_frac: f32,
+    /// A player's hit, or a hit of a player's minion (`zone::systems::minions`): Marked applies.
     pub is_player: bool,
 }
 

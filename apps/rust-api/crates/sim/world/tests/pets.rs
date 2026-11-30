@@ -7,7 +7,7 @@
 use std::sync::LazyLock;
 
 use allocation_counter::measure;
-use rb_sim_content::common::MonsterRank;
+use rb_sim_content::common::{MonsterRank, SkillCategory};
 use rb_sim_content::ids::{ClassId, MonsterId, PetId, SkillId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::{len2, sqrt};
@@ -64,8 +64,8 @@ fn monster(key: &str) -> MonsterId {
 /// The tamer's bar: lash, then these skills in slots 1.. .
 const TAMER_BAR: [&str; 5] = ["sketch_mastiff", "sketch_finch", "sic", "heel", "redraw"];
 
-/// A tamer of `level` with every tamer skill learned and, with `full_page`, a second companion
-/// slot (`full_page` passive).
+/// A tamer of `level` with every tamer skill learned (two companion slots) and, with
+/// `full_page`, a third (`full_page` passive).
 fn tamer(level: u8, full_page: bool) -> CharacterSheet {
     let c = class("tamer");
     let mut rng = Pcg32::new(11, 1);
@@ -246,7 +246,7 @@ fn a_summon_skill_sketches_a_companion_that_follows() {
     let (x, z) = open_ground(&OW_1_0);
     let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
     w.tick();
-    assert_eq!(w.pet_slots(a), 1);
+    assert_eq!(w.pet_slots(a), 2);
     assert!(live(&w, a).is_empty());
     cast(&mut w, a, 1, None, None);
     ticks(&mut w, 20);
@@ -275,7 +275,7 @@ fn a_summon_skill_sketches_a_companion_that_follows() {
 fn slots_cap_the_roster_and_finches_fill_three() {
     let mut w = world_on(&OW_1_0, 2);
     let (x, z) = open_ground(&OW_1_0);
-    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    let a = w.join_avatar(&tamer(30, false), x, z).unwrap();
     w.tick();
     assert_eq!(w.pet_slots(a), 2);
     cast(&mut w, a, 1, None, None);
@@ -289,6 +289,61 @@ fn slots_cap_the_roster_and_finches_fill_three() {
     ticks(&mut w, 30);
     let kinds: Vec<PetId> = live(&w, a).iter().map(|p| p.1).collect();
     assert_eq!(kinds, vec![pet("quillfinch"), pet("quillfinch")]);
+}
+
+/// A level-1 tamer (no points spent) has two slots and keeps a hound and a finch out (#200).
+#[test]
+fn a_level_one_tamer_keeps_two_companions_out() {
+    let mut w = world_on(&OW_1_0, 21);
+    let (x, z) = open_ground(&OW_1_0);
+    let c = class("tamer");
+    let mut rng = Pcg32::new(21, 1);
+    let mut uid = 1;
+    let mut s = CharacterSheet::new_starter(db(), c, &mut rng, &mut uid);
+    let tree = build_tree(db(), c);
+    assert!(s.tree.set_by_key(db(), &tree, "sketch_finch", 1));
+    s.bar[1] = Some(skill("sketch_mastiff"));
+    s.bar[2] = Some(skill("sketch_finch"));
+    assert_eq!(s.level, 1);
+    let a = w.join_avatar(&s, x, z).unwrap();
+    w.tick();
+    assert_eq!(w.pet_slots(a), 2);
+    w.set_vitals(a, w.avatars().life[a as usize].max_hp, 100.0);
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 30);
+    w.set_vitals(a, w.avatars().life[a as usize].max_hp, 100.0);
+    cast(&mut w, a, 2, None, None);
+    ticks(&mut w, 30);
+    let kinds: Vec<PetId> = live(&w, a).iter().map(|p| p.1).collect();
+    assert_eq!(kinds, vec![pet("blotmastiff"), pet("quillfinch")]);
+    ticks(&mut w, 200);
+    assert_eq!(live(&w, a).len(), 2, "both stay out");
+}
+
+/// Full Page (a core passive now) opens the third slot; Pack Leader and Crowded Page on top of
+/// it add nothing: the cap stays three.
+#[test]
+fn full_page_opens_the_third_slot_and_the_cap_stays_three() {
+    let mut w = world_on(&OW_1_0, 22);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer(30, true), x, z).unwrap();
+    let mut all = tamer(30, true);
+    let tree = build_tree(db(), class("tamer"));
+    assert!(all.tree.set_by_key(db(), &tree, "pack_leader", 1));
+    let crowded = db().mastery_nodes.find("crowded_page").unwrap();
+    all.mastery
+        .set_rank(rb_sim_content::ids::MasteryNodeId(crowded as u16), 1);
+    let b = w.join_avatar(&all, x + 3.0, z).unwrap();
+    w.tick();
+    assert_eq!(w.pet_slots(a), 3);
+    assert_eq!(w.pet_slots(b), 3);
+    let core = db()
+        .passives
+        .rows()
+        .iter()
+        .find(|p| p.key == "full_page")
+        .unwrap();
+    assert_eq!(core.cluster, SkillCategory::Core);
 }
 
 #[test]
@@ -851,7 +906,7 @@ fn a_starter_tamer_does_not_out_duel_a_starter_warden() {
         }
     }
     eprintln!("duels: {report:#?}");
-    // The numbers in docs/content/variety.md come from this run (3 of 12 at `PVP_SCALE` 0.4):
+    // The numbers in docs/content/variety.md come from this run (3 of 12 at `PVP_SCALE` 0.17):
     // a tamer and its hound are an even match for a warden at most, never the favourite.
     assert!(wins <= 6, "the tamer won {wins} of 12: {report:?}");
 }

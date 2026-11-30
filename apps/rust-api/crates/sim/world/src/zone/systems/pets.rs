@@ -10,7 +10,7 @@
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetDef};
-use rb_sim_content::common::{Element, SkillTag};
+use rb_sim_content::common::Element;
 use rb_sim_content::ids::PetId;
 use rb_sim_math::{len2, sin_cos, sqrt};
 
@@ -19,10 +19,10 @@ use crate::rpg::damage::{AttackerView, DefenderView, HitSpec, resolve_hit};
 use crate::rpg::stats::{ElementResists, StatId};
 use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
-use crate::zone::systems::{combat, monster_ref_live, pvp, skills, status, zones};
+use crate::zone::systems::{combat, minions, monster_ref_live, pvp, skills, status, zones};
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
-/// Companions one avatar keeps at most (the build's `petSlots` opens the 2nd and 3rd).
+/// Companions one avatar keeps at most ([`BASE_SLOTS`] open, the build's `petSlots` the 3rd).
 pub const PET_SLOTS: usize = 3;
 /// Farther than this from the owner, a companion is drawn again at its side (the leash).
 pub const LEASH: f32 = 26.0;
@@ -35,7 +35,7 @@ pub const GUARD: f32 = 6.0;
 /// Sees a foe this close to itself on its own (`Attack` order only).
 pub const NOTICE: f32 = 7.0;
 /// Companion damage against players is scaled by this (duel balance, variety.md).
-pub const PVP_SCALE: f32 = 0.4;
+pub const PVP_SCALE: f32 = 0.17;
 /// Seconds a player who traded blows with the owner stays a companion target.
 pub const FOE_MEMORY: f32 = 8.0;
 /// Seconds a fallen companion stays on the ground before its slot is drawn empty.
@@ -45,6 +45,10 @@ pub const BOND_CAP: u8 = 20;
 pub const BOND_STEP: f32 = 0.03;
 /// Healing of a `mend` companion, as a multiple of its damage.
 pub const MEND_MUL: f32 = 2.2;
+/// Roster entries every keeper has open (#200); `petSlots` opens the rest, up to [`PET_SLOTS`].
+pub const BASE_SLOTS: usize = 2;
+/// A companion's resistances: this share of its owner's (#199).
+pub const RESIST_SHARE: f32 = 0.75;
 
 /// What the owner told its companions (the HUD buttons, `sic`, `heel`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -320,8 +324,8 @@ pub(crate) struct PetNumbers {
 // ---------------------------------------------------------------------------------------------
 // Numbers
 
-/// Companions avatar `a` may keep: none for a class that sketches none, else 1 + `petSlots`, at
-/// most [`PET_SLOTS`].
+/// Companions avatar `a` may keep: none for a class that sketches none, else [`BASE_SLOTS`] +
+/// `petSlots`, at most [`PET_SLOTS`].
 pub(crate) fn slots(w: &ZoneWorld, a: usize) -> usize {
     let class = w.avatars.sheet[a].class_id.index();
     if !w.pets.keepers.get(class).copied().unwrap_or(false) {
@@ -329,7 +333,7 @@ pub(crate) fn slots(w: &ZoneWorld, a: usize) -> usize {
     }
     let t = &w.avatars.build[a].totals;
     let extra = (t.add_of(StatId::PetSlots) * t.more_of(StatId::PetSlots)).round();
-    (1.0 + extra.max(0.0)).min(PET_SLOTS as f32) as usize
+    (BASE_SLOTS as f32 + extra.max(0.0)).min(PET_SLOTS as f32) as usize
 }
 
 fn def(w: &ZoneWorld, kind: PetId) -> Option<&'static PetDef> {
@@ -819,10 +823,16 @@ fn defender(w: &ZoneWorld, p: usize, distance: f32) -> DefenderView<'static> {
     let x = &w.pets.list[p];
     let level = w.avatars.sheet.get(x.owner as usize).map_or(1, |s| s.level);
     let armor = numbers(w, x.owner as usize, p, x.kind).map_or(0.0, |n| n.armor);
+    let mut resist = ElementResists::default();
+    if let Some(b) = w.avatars.build.get(x.owner as usize) {
+        for &e in Element::ALL {
+            resist.set(e, b.derived.resist.get(e) * RESIST_SHARE);
+        }
+    }
     DefenderView {
         level,
         armor,
-        resist: ElementResists::default(),
+        resist,
         taken: 1.0,
         dodge: 0.0,
         block: 0.0,
@@ -998,51 +1008,16 @@ pub(crate) fn note_foe(w: &mut ZoneWorld, a: usize, b: u16) {
     }
 }
 
-/// Pet `p` of owner `a` hits monster `m`.
+/// Pet `p` of owner `a` hits monster `m`: the shared minion hit ([`minions`]), with the owner's
+/// totals, crit, Marked and a share of its weapon.
 fn strike_monster(w: &mut ZoneWorld, p: usize, a: usize, m: usize, n: &PetNumbers, el: Element) {
     let pet = w.pets.list[p];
     let mp = w.monsters.pos[m];
     let distance = sqrt(len2(mp.x - pet.x, mp.z - pet.z));
-    let tags = [SkillTag::Minion];
-    let res = {
-        let info = &w.monsters.info[m];
-        let ml = &w.monsters.life[m];
-        let att = AttackerView {
-            level: w.avatars.sheet[a].level,
-            totals: None,
-            main_mult: 1.0,
-            crit_chance: 0.05,
-            crit_mult: 1.5,
-            hp_frac: pet.hp / pet.max_hp.max(1.0),
-            is_player: false,
-        };
-        let mut resist = ElementResists::default();
-        if let Some(d) = w.db.monsters.get(info.def.index()) {
-            for &(e, v) in &d.resist {
-                resist.set(e, v);
-            }
-        }
-        let dv = DefenderView {
-            level: info.level,
-            armor: info.armor,
-            resist,
-            taken: 1.0 - info.dr,
-            dodge: 0.0,
-            block: 0.0,
-            statuses: w.monsters.statuses[m].as_slice(),
-            hp_frac: if ml.max_hp > 0.0 {
-                ml.hp / ml.max_hp
-            } else {
-                0.0
-            },
-            elite: info.elite(),
-            is_player: false,
-            distance,
-        };
-        let roll = 0.9 + w.rng_combat.next_f32() * 0.2;
-        let spec = HitSpec::new(n.damage * roll, el, &tags, true);
-        resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
-    };
+    let roll = 0.9 + w.rng_combat.next_f32() * 0.2;
+    let base = minions::base(w, a, n.damage * roll);
+    let hp_frac = pet.hp / pet.max_hp.max(1.0);
+    let res = minions::hit_monster(w, a, m, base, el, hp_frac, distance);
     let taunt = def(w, pet.kind).map_or(1.0, |d| d.taunt);
     // The companion draws threat onto itself; the owner gets the credit (xp, loot, quests).
     let ai = &mut w.monsters.ai[m];
@@ -1068,8 +1043,9 @@ fn strike_avatar(w: &mut ZoneWorld, p: usize, a: usize, b: usize, n: &PetNumbers
     if !pvp::can_damage(w, a, b) {
         return;
     }
-    let base = n.damage * PVP_SCALE;
-    pvp::pet_hit_avatar(w, a, b, base, el, pet.x, pet.z);
+    let base = minions::base(w, a, n.damage) * PVP_SCALE;
+    let hp_frac = pet.hp / pet.max_hp.max(1.0);
+    pvp::pet_hit_avatar(w, a, b, base, el, pet.x, pet.z, hp_frac);
 }
 
 /// A `mend` companion heals the most hurt of its owner and its kin in reach, if any is hurt.
