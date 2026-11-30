@@ -1,7 +1,8 @@
 // What a skill cast leaves for later (docs/content/skill-effects.md §3.1): the stamps of its later phases, in a ring,
-// and an on-hit window, a pulse window, a falls window, a chain window and an armed trap per avatar slot. Every record is made in the constructor, so a cast allocates nothing. The
-// clock is the effects' own: it stands still during a hit pause, and so does everything waiting on it. What a stamp
-// looks like is skill-vfx.ts's business; it hands this class the function that draws one.
+// and per avatar slot an on-hit window, a pulse window, a falls window, a chain window and an armed trap. Every record
+// is made in the constructor, so a cast allocates nothing. The clock is the effects' own: it stands still during a hit
+// pause, and so does everything waiting on it. What a stamp looks like is
+// skill-vfx.ts's business; it hands this class the function that draws one.
 import type { PencilFx } from './pencil-fx';
 import type { PencilEntity } from './pencil-types';
 
@@ -91,7 +92,7 @@ interface PendingStamp {
   due: number;
   rank: number;
   order: number;
-  /** Which phase of the recipe, and which of its stamps (-1: its scatter). */
+  /** Which phase of the recipe, and which of its stamps (-1: its scatter, -2: the release's camera shake). */
   phase: number;
   stamp: number;
   readonly cast: SkillCastFx;
@@ -139,6 +140,9 @@ export class SkillSchedule {
   private readonly links: ArmedWindow[] = [];
   private readonly pending: PendingStamp[] = [];
   private readonly windows: HitWindow[] = [];
+  // The recipe and element of each avatar slot's last cast: what its chain jumps draw.
+  private readonly lastRecipe = new Uint16Array(WINDOW_SLOTS);
+  private readonly lastElement = new Uint8Array(WINDOW_SLOTS);
   private readonly pulses: PulseWindow[] = [];
   private waiting = 0;
   private order = 0;
@@ -179,6 +183,21 @@ export class SkillSchedule {
     slot.phase = phase;
     slot.stamp = stamp;
     copyCast(slot.cast, cast);
+  }
+
+  /** Records the cast of avatar slot `actor`. */
+  last(actor: number, recipe: number, element: number): void {
+    this.lastRecipe[actor] = recipe;
+    this.lastElement[actor] = element;
+  }
+
+  /** The recipe `actor` cast last, 0 for none. */
+  recipeOf(actor: number): number {
+    return this.lastRecipe[actor] ?? 0;
+  }
+
+  elementOf(actor: number): number {
+    return this.lastElement[actor] ?? 0;
   }
 
   /** Moves the clock on and draws what has come due. */
@@ -280,7 +299,7 @@ export class SkillSchedule {
     return this.openOf(this.falls[actor]);
   }
 
-  /** Keeps `cast` for the chain jumps of its caster, up to `until` seconds from now. */
+  /** Keeps `cast` for the chain jumps of its caster past its later casts, up to `until` seconds from now. */
   openChain(cast: SkillCastFx, until: number): void {
     this.openAt(this.links[cast.actor], cast, 0, until);
   }
@@ -288,11 +307,6 @@ export class SkillSchedule {
   /** The cast that draws the chain jumps of `actor` now, or null. */
   chained(actor: number): SkillCastFx | null {
     return this.openOf(this.links[actor]);
-  }
-
-  /** Seconds the chain window of `actor` has left. */
-  chainLeft(actor: number): number {
-    return this.chained(actor) ? (this.links[actor] as ArmedWindow).to - this.clock : 0;
   }
 
   private openAt(w: ArmedWindow | undefined, cast: SkillCastFx, after: number, until: number): void {
@@ -320,6 +334,7 @@ export class SkillSchedule {
       p.cast.target = null;
     }
     this.waiting = 0;
+    this.lastRecipe.fill(0);
     for (let i = 0; i < WINDOW_SLOTS; i++) {
       const w = this.windows[i] as HitWindow;
       w.left = 0;

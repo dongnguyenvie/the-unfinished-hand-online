@@ -271,6 +271,11 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.loot.gold': '{n} vàng',
   'mmo.loot.tonic': 'Thuốc',
   'mmo.loot.count': '{name} ×{n}',
+  'mmo.settings.impactMotion': 'Rung màn hình và khựng hình khi ra đòn',
+  'mmo.settings.impactMotionHint':
+    'Bật: đòn lớn làm rung máy quay; khi bạn hạ quái tinh anh, trùm hoặc kết liễu bằng đòn chí mạng, hình khựng lại một nhịp. Tắt: không rung, không khựng.',
+  'mmo.settings.impactMotionOn': 'Bật',
+  'mmo.settings.impactMotionOff': 'Tắt',
   'mmo.settings.healthBars': 'Thanh máu trên đầu nhân vật',
   'mmo.settings.healthBarsHint':
     'Bật: mọi nhân vật, cả bạn, có thanh máu nhỏ trên đầu, kể cả khi đầy máu. Tắt: chỉ nhân vật bị thương mới hiện thanh máu.',

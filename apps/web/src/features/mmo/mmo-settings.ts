@@ -28,6 +28,11 @@ export interface MmoSettings {
   darkNights: boolean;
   /** A health bar over every hero, ours included, also at full HP (issue 110). On by default. */
   healthBars: boolean;
+  /**
+   * Camera shake and hit pause (docs/content/skill-effects.md §4.3). On by default, off on a device that asks for
+   * reduced motion and has no saved choice.
+   */
+  impactMotion: boolean;
 }
 
 const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
@@ -46,7 +51,16 @@ const DEFAULT_SETTINGS: MmoSettings = {
   fullscreen: false,
   darkNights: false,
   healthBars: true,
+  impactMotion: true,
 };
+
+function reducedMotion(): boolean {
+  return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+function freshSettings(): MmoSettings {
+  return { ...DEFAULT_SETTINGS, impactMotion: !reducedMotion() };
+}
 
 function parseSettings(raw: string | null): MmoSettings | null {
   if (!raw) return null;
@@ -61,6 +75,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       fullscreen?: unknown;
       darkNights?: unknown;
       healthBars?: unknown;
+      impactMotion?: unknown;
     };
     const audio = parseAudio(parsed.audio, parsed.audioVolume);
     const graphics = readGraphics(parsed.graphics, parsed.quality, parsed.graphicsDefault === GRAPHICS_DEFAULT_MARK);
@@ -74,6 +89,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       fullscreen: parsed.fullscreen === true,
       darkNights: parsed.darkNights === true,
       healthBars: parsed.healthBars !== false,
+      impactMotion: typeof parsed.impactMotion === 'boolean' ? parsed.impactMotion : !reducedMotion(),
     };
   } catch {
     return null;
@@ -95,9 +111,9 @@ export function loadSettings(userId?: string): MmoSettings {
       const acct = parseSettings(localStorage.getItem(`${ACCOUNT_SETTINGS_PREFIX}${userId}`));
       if (acct) return acct;
     }
-    return parseSettings(localStorage.getItem(DEVICE_SETTINGS_KEY)) ?? { ...DEFAULT_SETTINGS };
+    return parseSettings(localStorage.getItem(DEVICE_SETTINGS_KEY)) ?? freshSettings();
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return freshSettings();
   }
 }
 
