@@ -465,6 +465,7 @@ export const en = {
     others: [
       'Nobody buys or receives your data for advertising. The companies that host the game and deliver its e-mail handle what passes through them, such as your address when a sign-in code is sent.',
       'While you play, other signed-in players of your realm can see your hero in the online list: name, level, class, zone and party or guild. Where your hero stands is shown only to players in the same zone, who can see you there anyway. The server keeps this list in memory for a few seconds only.',
+      'Your friends (heroes that became friends with yours through a friend request) see whether your hero is online, its level, class and the zone where it last saved. A friend request shows your hero’s name and level to the hero you sent it to. Removing a friend, or deleting your hero, removes it from both lists.',
       'To keep a quiet world from feeling empty, the game plays a few heroes of its own. To bring them near players, it reads which zone the heroes online are in, their level and where they stand, never their name or account, and keeps none of it.',
     ],
     choiceTitle: 'Your choices',

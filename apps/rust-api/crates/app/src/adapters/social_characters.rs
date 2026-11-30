@@ -1,4 +1,4 @@
-//! `rb_mod_social` consumes character lookups, faction updates, and offline gold deductions
+//! `rb_mod_social` consumes character lookups (one by one, or a friend list's in one read), faction updates, and offline gold deductions
 //! from `rb_mod_characters`.
 
 use async_trait::async_trait;
@@ -6,7 +6,7 @@ use rb_kernel_core::AppError;
 use rb_kernel_db::{Conn, Tx};
 use rb_kernel_platform::Deps;
 use rb_mod_characters::{CharactersProvider, app::CharacterRow};
-use rb_mod_social::app::{CharacterDirectory, CharacterSummary};
+use rb_mod_social::app::{CharacterCard, CharacterDirectory, CharacterSummary};
 use uuid::Uuid;
 
 pub struct SocialCharacters {
@@ -92,6 +92,27 @@ impl CharacterDirectory for SocialCharacters {
 
     async fn is_online(&self, character_id: Uuid) -> Result<bool, AppError> {
         self.provider.cases.is_character_online(character_id).await
+    }
+
+    async fn cards(&self, conn: Conn<'_>, ids: &[Uuid]) -> Result<Vec<CharacterCard>, AppError> {
+        Ok(self
+            .provider
+            .cases
+            .get_rows_by_ids(conn, ids)
+            .await?
+            .into_iter()
+            .map(|r| CharacterCard {
+                id: r.id,
+                name: r.name,
+                level: r.state.level as i16,
+                class: r.class,
+                zone_key: r.state.zone_key,
+            })
+            .collect())
+    }
+
+    async fn online_many(&self, ids: &[Uuid]) -> Result<Vec<bool>, AppError> {
+        self.provider.cases.are_characters_online(ids).await
     }
 
     async fn unclaimed_mail(&self, conn: Conn<'_>, character_id: Uuid) -> Result<i64, AppError> {

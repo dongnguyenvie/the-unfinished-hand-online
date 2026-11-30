@@ -186,3 +186,11 @@ pub const HOUSE_MISMATCH: &str = "HOUSE_MISMATCH";
 pub const INSUFFICIENT_GOLD: &str = "INSUFFICIENT_GOLD";
 /// `INVITE_EXPIRED`.
 pub const INVITE_EXPIRED: &str = "INVITE_EXPIRED";
+/// `ALREADY_FRIENDS`.
+pub const ALREADY_FRIENDS: &str = "ALREADY_FRIENDS";
+/// `FRIEND_LIMIT`: one of the two lists is full.
+pub const FRIEND_LIMIT: &str = "FRIEND_LIMIT";
+/// `FRIEND_REQUESTS_FULL`: too many requests are waiting.
+pub const FRIEND_REQUESTS_FULL: &str = "FRIEND_REQUESTS_FULL";
+/// `FRIEND_REQUEST_PENDING`: the same request is already waiting.
+pub const FRIEND_REQUEST_PENDING: &str = "FRIEND_REQUEST_PENDING";

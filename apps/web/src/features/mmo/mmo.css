@@ -517,6 +517,34 @@ body.touch #target .who > .dim {
   text-align: center;
 }
 
+/* Friends (mmo.md §11.8): an online dot before each name; offline friends are dimmed. */
+.mmo-friend .who,
+.mmo-friend-request .who {
+  display: grid;
+  min-width: 0;
+}
+.mmo-friend .mmo-actions,
+.mmo-friend-request .mmo-actions {
+  flex: none;
+  justify-content: flex-end;
+}
+.mmo-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 7px 1px 0;
+  border: 1.4px solid var(--pen);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.mmo-friend.on .mmo-dot {
+  background: var(--green-ink);
+  border-color: var(--green-ink);
+}
+.mmo-friend.off > .who {
+  opacity: 0.6;
+}
+
 .mmo-panel {
   position: fixed;
   z-index: 20;
@@ -2870,6 +2898,17 @@ body.touch .scrim > .panel .btn {
 body.touch #panels > .panel .chip,
 body.touch .scrim > .panel .chip {
   min-height: 36px;
+}
+/* A friend's row: the name beside its three 36 px buttons; on a narrow sheet the buttons take their own line. */
+body.touch .mmo-friend,
+body.touch .mmo-friend-request {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+body.touch .mmo-friend .mmo-actions,
+body.touch .mmo-friend-request .mmo-actions {
+  flex-wrap: nowrap;
+  margin-left: auto;
 }
 /* The skill tree's header keeps one row: the title shrinks first. */
 body.touch .overlay.skilltree > header {

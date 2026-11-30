@@ -15,6 +15,9 @@ import {
   socialErrorLine,
   type CharacterHouse,
   type ChatHistoryLine,
+  type Friend,
+  type FriendList,
+  type FriendRequest,
   type HouseStanding,
   type SocialInvite,
   type SocialMember,
@@ -177,7 +180,11 @@ export class Social {
   readonly partyRows = signal<readonly PartyRow[]>([]);
   /** Invites the player put aside for now. */
   readonly dismissed = signal<readonly string[]>([]);
-  readonly panel = signal<'' | 'social' | 'house' | 'pk' | 'online'>('');
+  readonly panel = signal<'' | 'social' | 'house' | 'pk' | 'online' | 'friends'>('');
+  /** The friends list (mmo.md §11.8), read when the panel opens and after each change; null before the first read. */
+  readonly friends = signal<FriendList | null>(null);
+  /** Friend requests the player put aside for now (the notice hides; the panel still lists them). */
+  readonly friendDismissed = signal<readonly string[]>([]);
   readonly house = signal<HouseView | null>(null);
   /** The player whose menu is open. */
   readonly pick = signal<PlayerPick | null>(null);
@@ -234,6 +241,9 @@ export class Social {
   private hunted: { name: string; until: number }[] = [];
   private hintUntil = 0;
   private hintShown = false;
+  /** Ids of the friend requests already announced, and of the sent ones still waiting at the last read. */
+  private friendSeen: Set<string> | null = null;
+  private friendSent = new Map<string, string>();
 
   constructor(
     api: SocialApi,
@@ -550,6 +560,7 @@ export class Social {
     const members = next.party?.members.filter((m) => m.characterId !== this.characterId) ?? [];
     const old = this.partyRows.value;
     for (const m of members) this.ids.set(m.name.toLowerCase(), m.characterId);
+    this.noteFriendRequests(next.friendRequests ?? [], next.friendRequestsSent ?? []);
     batch(() => {
       this.overview.value = next;
       // A "not in a party" / "not in a guild" hint is stale once we are in one.
@@ -658,6 +669,99 @@ export class Social {
     const op = this.house.value?.mine ? 'change' : 'sort';
     await this.act(() => this.api.joinHouse(op, this.characterId, house));
     await this.openHouse();
+  }
+
+  // ---- Friends (mmo.md §11.8) --------------------------------------------------------------------
+
+  /** A new request toasts once; a sent request gone from the list was answered: a friend now, if accepted. The first
+   *  read only remembers what waits, so a reload does not announce old requests again. */
+  private noteFriendRequests(incoming: readonly FriendRequest[], outgoing: readonly FriendRequest[]): void {
+    for (const r of incoming) this.ids.set(r.name.toLowerCase(), r.characterId);
+    const first = this.friendSeen === null;
+    const seen = this.friendSeen ?? new Set<string>();
+    this.friendSeen = seen;
+    // Once per character: the list, so the player menu knows who is a friend already.
+    if (first) void this.loadFriends();
+    for (const r of incoming) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      if (!first) this.system(t('social.friends.requestFrom', { name: r.name }));
+    }
+    let answered = false;
+    for (const id of this.friendSent.keys()) if (!outgoing.some((r) => r.id === id)) answered = true;
+    const before = this.friendSent;
+    this.friendSent = new Map(outgoing.map((r) => [r.id, r.name]));
+    if (answered) void this.checkAccepted(before);
+  }
+
+  /** Some sent requests were answered: reads the list and names the ones who said yes. */
+  private async checkAccepted(before: ReadonlyMap<string, string>): Promise<void> {
+    const list = await this.loadFriends();
+    if (!list) return;
+    for (const [id, name] of before) {
+      if (this.friendSent.has(id)) continue;
+      const key = name.toLowerCase();
+      if (list.friends.some((f) => f.name.toLowerCase() === key)) this.notice(t('social.friends.accepted', { name }));
+    }
+  }
+
+  /** Reads the friends list; failures keep the last one. */
+  async loadFriends(): Promise<FriendList | null> {
+    try {
+      const list = await this.api.friends(this.characterId);
+      if (this.disposed) return null;
+      for (const f of list.friends) this.ids.set(f.name.toLowerCase(), f.characterId);
+      this.friends.value = list;
+      return list;
+    } catch (e) {
+      if (this.panel.value === 'friends') showToast(socialErrorLine(e), '', 4);
+      return null;
+    }
+  }
+
+  openFriends(): void {
+    this.panel.value = 'friends';
+    void this.loadFriends();
+  }
+
+  /** Runs one friend action, then reads the list again. */
+  private async friendAct(run: () => Promise<unknown>, done?: string): Promise<boolean> {
+    const ok = await this.act(run, done);
+    await this.loadFriends();
+    return ok;
+  }
+
+  /** Asks `name` to be friends; when they had asked us first, we are friends at once. */
+  async addFriend(name: string): Promise<boolean> {
+    if (name.toLowerCase() === this.name.toLowerCase()) {
+      showToast(t('social.friends.self'), '', 3);
+      return false;
+    }
+    let friends = false;
+    const ok = await this.friendAct(async () => {
+      friends = (await this.api.sendFriendRequest(this.characterId, name)).friends;
+    });
+    if (ok) showToast(t(friends ? 'social.friends.nowFriends' : 'social.friends.sent', { name }), '', 3);
+    return ok;
+  }
+
+  answerFriend(req: FriendRequest, answer: 'accept' | 'decline' | 'cancel'): Promise<boolean> {
+    this.friendDismissed.value = [...this.friendDismissed.value, req.id];
+    return this.friendAct(
+      () => this.api.answerFriendRequest(req.id, answer),
+      answer === 'accept' ? t('social.friends.nowFriends', { name: req.name }) : undefined,
+    );
+  }
+
+  dismissFriendRequest(req: FriendRequest): void {
+    this.friendDismissed.value = [...this.friendDismissed.value, req.id];
+  }
+
+  removeFriend(f: Friend): Promise<boolean> {
+    return this.friendAct(
+      () => this.api.removeFriend(this.characterId, f.characterId),
+      t('social.friends.removed', { name: f.name }),
+    );
   }
 
   // ---- PK -------------------------------------------------------------------------------------

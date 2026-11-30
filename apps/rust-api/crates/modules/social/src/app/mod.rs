@@ -1,6 +1,7 @@
 //! Social use cases, one concern per file, on the ports of [`ports`].
 
 mod chat;
+mod friends;
 mod guild;
 mod history;
 mod house;
@@ -13,11 +14,13 @@ mod sanctions;
 
 use std::sync::Arc;
 
+use rb_infra_ratelimit::Limiter;
 use rb_kernel_core::{AppError, Clock};
 use rb_kernel_db::Db;
 use rb_kernel_http::{GuardState, Guards};
 use uuid::Uuid;
 
+pub use self::friends::{FriendList, FriendRequestView, FriendSent, FriendView, SendFriendTo};
 pub use self::guild::GuildDetails;
 pub use self::history::HistoryLine;
 pub use self::overview::{
@@ -25,10 +28,10 @@ pub use self::overview::{
 };
 pub use self::party::PartyDetails;
 pub use self::ports::{
-    Audit, CharacterDirectory, CharacterHouseRow, CharacterSummary, ChatHistoryReader, CupClose,
-    GuildInviteRow, GuildMemberRow, GuildRow, HouseCupRow, MuteCache, PartyInviteRow,
-    PartyMemberRow, PartyRow, ReportRow, SanctionRow, SessionRevoker, SocialBus, SocialStore,
-    StaffAction,
+    Audit, CharacterCard, CharacterDirectory, CharacterHouseRow, CharacterSummary,
+    ChatHistoryReader, CupClose, FriendRequestRow, FriendRow, GuildInviteRow, GuildMemberRow,
+    GuildRow, HouseCupRow, MuteCache, PartyInviteRow, PartyMemberRow, PartyRow, ReportRow,
+    SanctionRow, SessionRevoker, SocialBus, SocialStore, StaffAction,
 };
 use crate::domain::SocialError;
 
@@ -46,6 +49,8 @@ pub struct UseCases {
     pub(crate) audit: Option<Arc<dyn Audit>>,
     /// The kept chat lines; without them a history read answers none (§11.1).
     pub(crate) history: Option<Arc<dyn ChatHistoryReader>>,
+    /// The request limiter of friend requests; without one they are not limited (§11.8).
+    pub(crate) limiter: Option<Arc<dyn Limiter>>,
 }
 
 impl GuardState for UseCases {
@@ -81,12 +86,19 @@ impl UseCases {
             guards,
             audit: None,
             history: None,
+            limiter: None,
         }
     }
 
     /// With the audit log of staff sanctions.
     pub fn with_audit(mut self, audit: Arc<dyn Audit>) -> Self {
         self.audit = Some(audit);
+        self
+    }
+
+    /// With the shared request limiter (friend requests, §11.8).
+    pub fn with_limiter(mut self, limiter: Arc<dyn Limiter>) -> Self {
+        self.limiter = Some(limiter);
         self
     }
 

@@ -8,8 +8,9 @@ use sqlx::{FromRow, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::app::{
-    CharacterHouseRow, CupClose, GuildInviteRow, GuildMemberRow, GuildRow, HouseCupRow,
-    PartyInviteRow, PartyMemberRow, PartyRow, ReportRow, SanctionRow, SocialStore,
+    CharacterHouseRow, CupClose, FriendRequestRow, FriendRow, GuildInviteRow, GuildMemberRow,
+    GuildRow, HouseCupRow, PartyInviteRow, PartyMemberRow, PartyRow, ReportRow, SanctionRow,
+    SocialStore,
 };
 
 pub struct PgStore;
@@ -55,6 +56,33 @@ impl From<PartyMemberDb> for PartyMemberRow {
         }
     }
 }
+
+#[derive(FromRow)]
+struct FriendRequestDb {
+    id: Uuid,
+    from_character: Uuid,
+    to_character: Uuid,
+    created_at: DateTime<Utc>,
+}
+
+impl From<FriendRequestDb> for FriendRequestRow {
+    fn from(r: FriendRequestDb) -> Self {
+        Self {
+            id: r.id,
+            from_character: r.from_character,
+            to_character: r.to_character,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct FriendDb {
+    friend_id: Uuid,
+    created_at: DateTime<Utc>,
+}
+
+const FRIEND_REQUEST_COLUMNS: &str = "id, from_character, to_character, created_at";
 
 #[derive(FromRow)]
 struct PartyInviteDb {
@@ -1113,11 +1141,235 @@ impl SocialStore for PgStore {
         Ok(res.rows_affected())
     }
 
+    async fn lock_friend_lists(&self, tx: &mut Tx<'_>, a: Uuid, b: Uuid) -> Result<(), DbError> {
+        let (first, second) = if a <= b { (a, b) } else { (b, a) };
+        for id in [first, second] {
+            sqlx::query(
+                "SELECT pg_advisory_xact_lock(hashtextextended('friends:' || $1::text, 0))",
+            )
+            .bind(id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        }
+        Ok(())
+    }
+
+    async fn list_friends(
+        &self,
+        conn: Conn<'_>,
+        character: Uuid,
+    ) -> Result<Vec<FriendRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let rows: Vec<FriendDb> = sqlx::query_as(
+            "SELECT friend_id, created_at FROM friends WHERE character_id = $1 \
+             ORDER BY created_at, friend_id",
+        )
+        .bind(character)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| FriendRow {
+                friend_id: r.friend_id,
+                created_at: r.created_at,
+            })
+            .collect())
+    }
+
+    async fn count_friends(&self, conn: Conn<'_>, character: Uuid) -> Result<i64, DbError> {
+        let mut g = conn.acquire().await?;
+        sqlx::query_scalar("SELECT count(*) FROM friends WHERE character_id = $1")
+            .bind(character)
+            .fetch_one(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)
+    }
+
+    async fn are_friends(&self, conn: Conn<'_>, a: Uuid, b: Uuid) -> Result<bool, DbError> {
+        let mut g = conn.acquire().await?;
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM friends WHERE character_id = $1 AND friend_id = $2)",
+        )
+        .bind(a)
+        .bind(b)
+        .fetch_one(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)
+    }
+
+    async fn insert_friendship(&self, tx: &mut Tx<'_>, a: Uuid, b: Uuid) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO friends (character_id, friend_id) VALUES ($1, $2), ($2, $1) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(a)
+        .bind(b)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn delete_friendship(&self, tx: &mut Tx<'_>, a: Uuid, b: Uuid) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "DELETE FROM friends WHERE (character_id = $1 AND friend_id = $2) \
+             OR (character_id = $2 AND friend_id = $1)",
+        )
+        .bind(a)
+        .bind(b)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    async fn insert_friend_request(
+        &self,
+        tx: &mut Tx<'_>,
+        r: &FriendRequestRow,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO friend_requests (id, from_character, to_character, created_at) \
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(r.id)
+        .bind(r.from_character)
+        .bind(r.to_character)
+        .bind(r.created_at)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn friend_request_between(
+        &self,
+        conn: Conn<'_>,
+        from: Uuid,
+        to: Uuid,
+    ) -> Result<Option<FriendRequestRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let sql = format!(
+            "SELECT {FRIEND_REQUEST_COLUMNS} FROM friend_requests \
+             WHERE from_character = $1 AND to_character = $2"
+        );
+        let row: Option<FriendRequestDb> = sqlx::query_as(&sql)
+            .bind(from)
+            .bind(to)
+            .fetch_optional(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn take_friend_request(
+        &self,
+        tx: &mut Tx<'_>,
+        id: Uuid,
+    ) -> Result<Option<FriendRequestRow>, DbError> {
+        let sql =
+            format!("DELETE FROM friend_requests WHERE id = $1 RETURNING {FRIEND_REQUEST_COLUMNS}");
+        let row: Option<FriendRequestDb> = sqlx::query_as(&sql)
+            .bind(id)
+            .fetch_optional(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(row.map(Into::into))
+    }
+
+    async fn delete_friend_requests_between(
+        &self,
+        tx: &mut Tx<'_>,
+        a: Uuid,
+        b: Uuid,
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "DELETE FROM friend_requests WHERE (from_character = $1 AND to_character = $2) \
+             OR (from_character = $2 AND to_character = $1)",
+        )
+        .bind(a)
+        .bind(b)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
+    }
+
+    async fn friend_requests_to(
+        &self,
+        conn: Conn<'_>,
+        to: Uuid,
+        limit: i64,
+    ) -> Result<Vec<FriendRequestRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let sql = format!(
+            "SELECT {FRIEND_REQUEST_COLUMNS} FROM friend_requests WHERE to_character = $1 \
+             ORDER BY created_at, id LIMIT $2"
+        );
+        let rows: Vec<FriendRequestDb> = sqlx::query_as(&sql)
+            .bind(to)
+            .bind(limit)
+            .fetch_all(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn friend_requests_from(
+        &self,
+        conn: Conn<'_>,
+        from: Uuid,
+        limit: i64,
+    ) -> Result<Vec<FriendRequestRow>, DbError> {
+        let mut g = conn.acquire().await?;
+        let sql = format!(
+            "SELECT {FRIEND_REQUEST_COLUMNS} FROM friend_requests WHERE from_character = $1 \
+             ORDER BY created_at, id LIMIT $2"
+        );
+        let rows: Vec<FriendRequestDb> = sqlx::query_as(&sql)
+            .bind(from)
+            .bind(limit)
+            .fetch_all(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn count_friend_requests_to(&self, conn: Conn<'_>, to: Uuid) -> Result<i64, DbError> {
+        let mut g = conn.acquire().await?;
+        sqlx::query_scalar("SELECT count(*) FROM friend_requests WHERE to_character = $1")
+            .bind(to)
+            .fetch_one(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)
+    }
+
+    async fn count_friend_requests_from(&self, conn: Conn<'_>, from: Uuid) -> Result<i64, DbError> {
+        let mut g = conn.acquire().await?;
+        sqlx::query_scalar("SELECT count(*) FROM friend_requests WHERE from_character = $1")
+            .bind(from)
+            .fetch_one(&mut *g)
+            .await
+            .map_err(DbError::from_sqlx)
+    }
+
     async fn purge_character_social(
         &self,
         tx: &mut Tx<'_>,
         character_id: Uuid,
     ) -> Result<(), DbError> {
+        sqlx::query("DELETE FROM friend_requests WHERE from_character = $1 OR to_character = $1")
+            .bind(character_id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        sqlx::query("DELETE FROM friends WHERE character_id = $1 OR friend_id = $1")
+            .bind(character_id)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
         sqlx::query("DELETE FROM party_invites WHERE inviter = $1 OR target_character = $1")
             .bind(character_id)
             .execute(tx.executor())

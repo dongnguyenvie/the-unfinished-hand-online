@@ -1,5 +1,33 @@
 # Decisions
 
+## Friends are per character, and a request rides the invite marker (2026-11-30)
+
+A friends list ("Kết bạn"): send, accept, decline, cancel, remove, and a list with online state. Spec: mmo.md §11.8.
+
+- **Between characters, not accounts.** Party and guild membership are per character, and so is everything a friend
+  row shows: the name, the realm, the level, the online state, the zone. An account-level list would have to pick one
+  of several heroes to show (or leak the others), and would cross realms, which M16 keeps apart. A request across
+  realms is refused (`REALM_MISMATCH`).
+- **Two rows per friendship.** `friends` holds one row per side, so a list is one index read and removal is a pair of
+  deletes in one transaction. `friend_requests` is unique per ordered pair; a request back to someone who asked first
+  accepts theirs instead of making a second row. Two lists change under a transaction advisory lock on each id, in
+  id order, so racing requests cannot pass a cap and cannot deadlock.
+- **Caps: 100 friends, 20 requests sent, 50 waiting.** The waiting cap is higher than the sent one so a popular
+  player is not made unreachable by a few spammers as fast; both are checked on the other side too.
+- **No block check.** Moderation has mutes (on this device) and bans, no block list, so there is nothing to check. A
+  player can decline, and the sender cannot ask again while a request waits. A block list is left for later.
+- **Rate limit on the shared limiter.** Party invites have no server limit (one waits per target and expires); a
+  friend request lasts until answered, so sending is limited to 20 per character per 10 minutes, keyed like the other
+  limits and failing open like them.
+- **No new socket message.** `FriendNotice` goes on the target's whisper channel with an `inviteId`, so the game node
+  already reads it as an invite (`SocialEvent::Invite`) and sends the marker frame that makes the client read the
+  overview. The node needs no change; the overview carries the waiting requests both ways, and a sent request that
+  vanished tells the sender to read the list and say who accepted. mmo.md §11.2 said the node did not forward invite
+  notices; it did since P30, and the spec now says so.
+- **Zone is the last save.** The list shows the zone of the friend's last save; presence (one `MGET`) says whether
+  they are online. An online friend saves on every zone entry, so it is where they are; a live roster read per friend
+  was not worth it.
+
 ## Phone player menu as a sheet, a ✕ to drop the target, and the duel opponent before monsters (2026-11-30)
 
 The owner's iPhone (the home-screen app, held sideways) showed three faults: the player menu cut off and over the

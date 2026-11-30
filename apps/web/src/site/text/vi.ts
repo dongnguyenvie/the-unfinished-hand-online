@@ -465,6 +465,7 @@ export const vi: SiteText = {
     others: [
       'Không ai mua hay nhận dữ liệu của bạn để quảng cáo. Công ty chạy máy chủ và công ty gửi email xử lý những gì đi qua họ, ví dụ địa chỉ của bạn khi gửi mã đăng nhập.',
       'Khi bạn chơi, những người chơi khác đã đăng nhập cùng máy chủ thấy nhân vật của bạn trong danh sách trực tuyến: tên, cấp, hệ, vùng và tổ đội hay bang hội. Vị trí nhân vật chỉ hiện với người chơi cùng vùng, những người vốn đã thấy bạn ở đó. Máy chủ chỉ giữ danh sách này trong bộ nhớ vài giây.',
+      'Bạn bè của bạn (những nhân vật đã kết bạn với nhân vật của bạn qua lời mời kết bạn) thấy nhân vật của bạn có đang trực tuyến không, cùng cấp, hệ và vùng lưu gần nhất. Một lời mời kết bạn cho người nhận thấy tên và cấp nhân vật của bạn. Xóa một người bạn, hoặc xóa nhân vật, sẽ xóa tên khỏi danh sách của cả hai bên.',
       'Để thế giới lúc vắng người không quá trống trải, trò chơi tự điều khiển vài nhân vật. Để đưa họ đến gần người chơi, trò chơi đọc vùng, cấp và vị trí của các nhân vật đang trực tuyến, không bao giờ đọc tên hay tài khoản, và không lưu lại gì.',
     ],
     choiceTitle: 'Bạn có thể làm gì',

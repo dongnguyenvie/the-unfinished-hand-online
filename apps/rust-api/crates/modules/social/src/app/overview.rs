@@ -1,11 +1,11 @@
-//! What one character's social UI needs in one read (P30): party, guild, pending invites and
-//! the unclaimed mail count. The client polls it; nothing here changes state.
+//! What one character's social UI needs in one read (P30): party, guild, pending invites, the
+//! waiting friend requests and the unclaimed mail count. The client polls it; nothing here changes state.
 
 use chrono::{DateTime, Utc};
 use rb_kernel_core::AppError;
 use uuid::Uuid;
 
-use super::{PartyRow, UseCases, uuid_of};
+use super::{FriendRequestView, PartyRow, UseCases, uuid_of};
 use crate::domain::SocialError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +54,10 @@ pub struct SocialOverview {
     pub guild: Option<SocialGuild>,
     pub invites: Vec<InviteSummary>,
     pub mail: i64,
+    /// Friend requests waiting on the character (§11.8).
+    pub friend_requests: Vec<FriendRequestView>,
+    /// Friend requests the character sent that still wait.
+    pub friend_requests_sent: Vec<FriendRequestView>,
 }
 
 impl UseCases {
@@ -111,11 +115,14 @@ impl UseCases {
         }
 
         let mail = self.chars.unclaimed_mail(self.db.conn(), id).await?;
+        let (friend_requests, friend_requests_sent) = self.friend_requests_of(id).await?;
         Ok(SocialOverview {
             party,
             guild,
             invites,
             mail,
+            friend_requests,
+            friend_requests_sent,
         })
     }
 

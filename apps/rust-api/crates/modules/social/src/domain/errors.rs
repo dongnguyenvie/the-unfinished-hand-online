@@ -23,6 +23,11 @@ pub enum SocialError {
     /// A seasonal and an eternal character (M16).
     RealmMismatch,
     InsufficientGold,
+    AlreadyFriends,
+    /// Ours (`true`) or theirs is full.
+    FriendLimit(bool),
+    FriendRequestsFull,
+    FriendRequestPending,
     Validation(&'static str, &'static str),
 }
 
@@ -88,6 +93,25 @@ impl From<SocialError> for AppError {
             SocialError::InsufficientGold => AppError::conflict(
                 codes::INSUFFICIENT_GOLD,
                 "not enough gold for this operation",
+            ),
+            SocialError::AlreadyFriends => {
+                AppError::conflict(codes::ALREADY_FRIENDS, "the characters are already friends")
+            }
+            SocialError::FriendLimit(ours) => AppError::conflict(
+                codes::FRIEND_LIMIT,
+                if ours {
+                    "your friend list is full"
+                } else {
+                    "their friend list is full"
+                },
+            ),
+            SocialError::FriendRequestsFull => AppError::conflict(
+                codes::FRIEND_REQUESTS_FULL,
+                "too many friend requests are waiting",
+            ),
+            SocialError::FriendRequestPending => AppError::conflict(
+                codes::FRIEND_REQUEST_PENDING,
+                "a friend request is already waiting",
             ),
             SocialError::Validation(field, msg) => {
                 AppError::validation([FieldError::new(field, msg)])
