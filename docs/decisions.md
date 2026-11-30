@@ -1,5 +1,19 @@
 # Decisions
 
+## Phone HUD: pets side by side, bare chat preview, equal target buttons (2026-12-01)
+
+Issue #258. CSS only; the desktop HUD is unchanged.
+
+- **Target frame.** The "⋯" sat in the name's row and a long name pushed it under the ✕. Both are now the same
+  square (44 px, 36 px on the narrow upright plate), side by side outside the text's space.
+- **Pet strip.** Four orders no longer fit beside a life bar in the compact frame. They have a full row of their own,
+  and companions share the row above as columns, so three are as tall as one. With several out, the bond level is
+  hidden on the phone (a fallen one's countdown replaces its name). At 300 px tall or less the buttons are 24 px,
+  under the 36 px used in sheets: at 286 px about 46 px are left between the party pill and the stick.
+- **Chat preview.** No plate, replacing the "persistent plate" choice below: the lines stay as long as before, as
+  text with a paper halo. Its width now ends before the tonics, which it overlapped beside a party or pet frame at
+  667 × 375 and 568 × 320.
+
 ## Sketch soldiers are a second block of the companion pool (2026-12-01)
 
 Issue 189 ([classes.md §2.2 and §8](content/classes.md)). The Glossator's drafts reuse the Tamer's companion runtime.
