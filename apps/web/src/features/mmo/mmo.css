@@ -3546,7 +3546,8 @@ body.touch .confirm .btn {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-#rotate-hint .rotate-in-app .btn {
+#rotate-hint .rotate-in-app .btn,
+#rotate-hint .rotate-escape .btn {
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -3556,16 +3557,42 @@ body.touch .confirm .btn {
   color: var(--ink);
   font-size: 16px;
 }
-#rotate-hint .rotate-in-app-play {
+#rotate-hint .rotate-play {
   width: 100%;
   min-height: 48px;
   font-size: 18px;
 }
-#rotate-hint .rotate-in-app p.rotate-in-app-copied {
+#rotate-hint p.rotate-copied {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 16px;
   color: var(--green-ink);
 }
-#rotate-hint .rotate-in-app p.rotate-in-app-copied[data-ok='0'] {
+#rotate-hint p.rotate-copied[data-ok='0'] {
   color: var(--red-ink);
+}
+/* The way out under the rotation-lock card (touch-ui.tsx): copy the link and play anyway, side by side. Hidden, its
+   place kept, until four seconds after the hint comes up (the lock card's mark, same clock: no timer in script), so
+   an app's browser the user agent did not give away never traps a player. */
+#rotate-hint .rotate-escape {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+  animation: rotate-escape-show 0.4s ease-out 4s both;
+}
+#rotate-hint .rotate-escape .rotate-play {
+  min-height: 44px;
+}
+@keyframes rotate-escape-show {
+  from {
+    visibility: hidden;
+    opacity: 0;
+  }
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
 }
 #rotate-hint .rotate-in-app p.rotate-in-app-url {
   overflow-wrap: anywhere;

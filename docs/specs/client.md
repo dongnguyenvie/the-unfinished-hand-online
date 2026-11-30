@@ -1502,16 +1502,23 @@ The desktop layout and input do not change.
   It shows the steps of this device's platform with a pen drawing of the switch (iOS and iPadOS: Control Centre's
   padlock in a circular arrow, red when on; the rest: Android's Auto-rotate tile), picked by `appleTouch()`
   (`navigator.standalone` or an iPhone / iPad user agent), never by language. Four seconds after the hint comes up a
-  CSS animation rings the card in red ink (no timer in script). The hint scrolls if it is taller than the screen and
-  keeps clear of the safe-area insets; it fits 390x844, 375x667 and 320x568 without a scroll.
-  Inside another app's browser (`shared/in-app-browser.ts`: Facebook, Messenger, Instagram, Zalo, TikTok, LINE, X,
-  WeChat or an Android WebView, by user agent only) the rotation-lock card is wrong advice: Facebook's browser on an
-  iPhone never turns. A warning card takes its place: "Trình duyệt trong Facebook không xoay ngang được", "Nên mở bằng
+  CSS animation rings the card in red ink (no timer in script), and the same animation clock brings up a way out
+  below its steps: **Sao chép link** and **Chơi luôn** (below), hidden with their place kept until then. An app's
+  browser the user agent does not give away therefore never traps a player, whatever the app. The hint scrolls if it
+  is taller than the screen and keeps clear of the safe-area insets; it fits 390x844, 375x667 and 320x568 without a
+  scroll.
+  Inside another app's browser (`shared/in-app-browser.ts`, by user agent only: Threads, Messenger, Instagram,
+  Facebook, Zalo, TikTok, LINE, X, WeChat, Pinterest, Snapchat, LinkedIn, Reddit, Discord, Telegram, Gmail, the Google
+  app, KakaoTalk, NAVER, an Android WebView (`; wv)`), or an iPhone / iPad WebKit agent without `Safari/` that is no
+  other iOS browser and not the Home Screen app, an unnamed app's WKWebView) the rotation-lock card is wrong advice:
+  Facebook's browser on an iPhone never turns. A warning card takes its place: "Trình duyệt trong Facebook không xoay
+  ngang được" ("Trình duyệt trong ứng dụng này không xoay ngang được" when the app has no name), "Nên mở bằng
   Safari hoặc Chrome để chơi mượt nhất", the platform's menu step (••• → Mở bằng trình duyệt / Mở trong Safari; ⋮ → Mở
   bằng Chrome), **Mở bằng trình duyệt** (Android: an `intent://` for Chrome with the plain address as its fallback;
   iOS: `x-safari-https://`), **Sao chép link** (Clipboard API, else a selected field and `execCommand('copy')`, with
   "Đã chép" or a failure line, and the address on show to copy by hand), both at this page's path and query, and
-  **Chơi luôn**, which takes the hint away for the page's life so the game runs upright. An in-app browser that does
+  **Chơi luôn**, which takes the hint away for the page's life so the game runs upright (the lock card's way out does
+  the same). An in-app browser that does
   turn sideways never sees the hint.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
@@ -1534,8 +1541,8 @@ The desktop layout and input do not change.
   the new icon, with a note that only Safari can do it. Android: ⋮ → "Thêm vào màn hình chính" or "Cài đặt ứng dụng"
   → Install → open; where Chrome fired `beforeinstallprompt` a big Cài đặt button above the steps calls it. The iOS
   tab is first where `navigator.standalone` exists (WebKit only), the Android one elsewhere. In the browser inside
-  another app (Zalo, Facebook, Messenger, Instagram, TikTok, LINE, WeChat, an Android WebView, told by the user agent
-  only: `IN_APP`), a note with its own picture first says to open the page in Safari or Chrome.
+  another app (any that `shared/in-app-browser.ts` names, or an unnamed Android or iOS web view, told by the user
+  agent only), a note with its own picture first says to open the page in Safari or Chrome.
   It opens by itself once, on the title screen after the loading screen, on a touch page in a browser tab: never on a
   desktop or in the installed app (`display-mode` standalone or fullscreen, `navigator.standalone`). Closing it
   (✕, "Đã hiểu", the scrim) or installing sets localStorage `mmo.install_hint` on this device, never synced; it opens

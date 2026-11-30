@@ -53,7 +53,7 @@ const TEXT = {
 /** The browser inside another app, read once from the user agent (shared/in-app-browser.ts). */
 const IN_APP = inAppBrowser();
 
-/** "Play anyway" was pressed in an in-app browser: the rotate hint stays away for this page's life. */
+/** "Play anyway" was pressed: the rotate hint stays away for this page's life. */
 const playUpright = signal(false);
 
 /**
@@ -203,8 +203,10 @@ export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
  * Held up over everything while a phone stands upright (mmo.css shows it only then). Below the turning phone, what to
  * do when turning it changes nothing: in a real browser the system's rotation lock is on, with the steps of this
  * device's platform (iOS or the rest, `appleTouch`; never the language), and mmo.css marks that block a few seconds
- * after the hint shows. Inside another app's browser (Facebook's never turns on an iPhone) the in-app card takes its
- * place instead. In landscape the hint is hidden either way and the game runs.
+ * after the hint shows. The same four seconds bring up a way out below the steps (copy the link, play anyway), so an
+ * app's browser this page cannot tell from a real one never traps a player. Inside an app's browser it can tell
+ * (Facebook's never turns on an iPhone) the in-app card takes the lock card's place. In landscape the hint is hidden
+ * either way and the game runs.
  */
 export function RotateHint() {
   const ios = appleTouch();
@@ -242,6 +244,10 @@ export function RotateHint() {
               <p>{ios ? TEXT.lockIos : TEXT.lockAndroid}</p>
             </div>
             {ios && <p class="rotate-lock-note">{TEXT.lockIosHome}</p>}
+            <div class="rotate-escape" data-testid="rotate-escape">
+              <CopyLink />
+              <PlayAnyway />
+            </div>
           </section>
         )}
       </div>
@@ -255,7 +261,6 @@ export function RotateHint() {
  * that copies the page's address (the address stays on show, to copy by hand), and "Play anyway".
  */
 function InAppCard({ ios }: { ios: boolean }) {
-  const [copied, setCopied] = useState<boolean | null>(null);
   const app = IN_APP == null ? '' : IN_APP_NAME[IN_APP];
   const title = app ? t('touch.inApp.title', { app }) : t('touch.inApp.titleGeneric');
   return (
@@ -275,32 +280,49 @@ function InAppCard({ ios }: { ios: boolean }) {
         >
           {TEXT.inAppOpen}
         </a>
-        <button
-          type="button"
-          class="btn"
-          data-testid="rotate-copy-link"
-          onClick={() => void copyPageLink().then(setCopied)}
-        >
-          {TEXT.inAppCopy}
-        </button>
+        <CopyLink />
       </div>
+      <p class="rotate-in-app-url">{location.href}</p>
+      <PlayAnyway />
+    </section>
+  );
+}
+
+/** Copies the page's address, with what came of it below (copied, or hold the address to copy by hand). */
+function CopyLink() {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        class="btn"
+        data-testid="rotate-copy-link"
+        onClick={() => void copyPageLink().then(setCopied)}
+      >
+        {TEXT.inAppCopy}
+      </button>
       {copied != null && (
-        <p class="rotate-in-app-copied" role="status" data-testid="rotate-copied" data-ok={copied ? '1' : '0'}>
+        <p class="rotate-copied" role="status" data-testid="rotate-copied" data-ok={copied ? '1' : '0'}>
           {copied ? TEXT.inAppCopied : TEXT.inAppCopyFailed}
         </p>
       )}
-      <p class="rotate-in-app-url">{location.href}</p>
-      <button
-        type="button"
-        class="btn primary rotate-in-app-play"
-        data-testid="rotate-play-anyway"
-        onClick={() => {
-          playUpright.value = true;
-        }}
-      >
-        {TEXT.inAppPlay}
-      </button>
-    </section>
+    </>
+  );
+}
+
+/** "Play anyway": the hint goes for this page's life and the game runs upright. */
+function PlayAnyway() {
+  return (
+    <button
+      type="button"
+      class="btn primary rotate-play"
+      data-testid="rotate-play-anyway"
+      onClick={() => {
+        playUpright.value = true;
+      }}
+    >
+      {TEXT.inAppPlay}
+    </button>
   );
 }
 
