@@ -1,0 +1,46 @@
+// The loot filter (issue 193, docs/specs/client.md §10.4): which drops get a ground label, and which labels are marked
+// as usable by the hero's class. It changes the labels only: figures, beams, minimap marks, drop sounds, clicks and
+// the server's pick-up rules are the same whatever it hides. Per device, never per account and never sent.
+import { signal } from '@preact/signals';
+import { RarityClass } from '@repo/renderer-three/pencil';
+
+/** The lowest gear rarity that keeps its label: every one, magic and better, or rare and better. */
+export type LootShow = 'all' | 'magic' | 'rare';
+export const LOOT_SHOWS: readonly LootShow[] = ['all', 'magic', 'rare'];
+
+export interface LootSettings {
+  show: LootShow;
+  /** Marks a gear label the hero's class can use. On by default. */
+  markUsable: boolean;
+}
+
+const KEY = 'mmo.loot.v1';
+const DEFAULT_LOOT: LootSettings = { show: 'all', markUsable: true };
+
+function load(): LootSettings {
+  try {
+    const p = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { show?: unknown; markUsable?: unknown };
+    return {
+      show: LOOT_SHOWS.includes(p.show as LootShow) ? (p.show as LootShow) : DEFAULT_LOOT.show,
+      markUsable: p.markUsable !== false,
+    };
+  } catch {
+    return { ...DEFAULT_LOOT };
+  }
+}
+
+export const lootSettings = signal<LootSettings>(load());
+
+export function setLootSettings(next: LootSettings): void {
+  lootSettings.value = next;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {
+    // Private mode
+  }
+}
+
+/** The lowest `RarityClass` of gear that `show` labels. Legendary, unique and set are above every choice. */
+export function minRarity(show: LootShow): number {
+  return show === 'rare' ? RarityClass.rare : show === 'magic' ? RarityClass.magic : RarityClass.common;
+}

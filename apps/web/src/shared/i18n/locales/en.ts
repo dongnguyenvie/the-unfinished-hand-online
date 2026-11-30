@@ -24,6 +24,8 @@ export const en = {
   'boot.reason.webgl':
     'This browser has no WebGL2, which the game draws with. Update the browser or turn on hardware acceleration.',
   'boot.reason.gpu': 'The graphics card could not start the game’s drawing. Reload, or update the graphics driver.',
+  'boot.reason.gpuIos':
+    'This iPhone or iPad could not start the game’s drawing. Reload, or update iOS (Settings, General, Software Update).',
   'boot.reason.isolation':
     'The page was opened without cross-origin isolation (no SharedArrayBuffer). Open the game’s address in the browser itself.',
   'boot.reason.error': 'Something went wrong while starting. Reloading usually fixes it.',
@@ -249,6 +251,19 @@ export const en = {
     'Off: nights outdoors stay light enough to see roads and monsters. Night rules apply either way. Caves stay dark.',
   'mmo.settings.darkNightsOn': 'On',
   'mmo.settings.darkNightsOff': 'Off',
+  'mmo.settings.loot.show': 'Loot labels',
+  'mmo.settings.loot.showHint':
+    'Which gear on the ground shows its name. Legendary, unique and set gear, gems and materials always do. This device only.',
+  'mmo.settings.loot.all': 'All',
+  'mmo.settings.loot.magic': 'Magic and better',
+  'mmo.settings.loot.rare': 'Rare and better',
+  'mmo.settings.loot.usable': 'Mark gear for your class',
+  'mmo.settings.loot.usableHint': 'A tick before the name of gear your class can use.',
+  'mmo.settings.loot.autoHint': 'Gold, materials and tonics are picked up by themselves when you walk close.',
+  'mmo.settings.loot.on': 'On',
+  'mmo.settings.loot.off': 'Off',
+  'mmo.loot.gold': '{n} gold',
+  'mmo.loot.tonic': 'Tonic',
   'mmo.settings.healthBars': 'Health bars over heroes',
   'mmo.settings.healthBarsHint':
     'On: every hero, you too, shows a small health bar overhead, also at full health. Off: only hurt heroes show one.',

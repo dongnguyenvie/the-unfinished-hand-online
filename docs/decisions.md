@@ -16,6 +16,34 @@ an Atelier copybook (the academy) and an almanac of the Low Tide shore (chapter 
   `ZONE_WIRE_FINGERPRINT` is bumped, and `CONTENT_FORMAT_VERSION` is 22 (the `notebooks` table). Server and web
   deploy together.
 
+## Shaders: no vector-and-number min/max/clamp, gl_VertexID read as int (2026-11-30)
+
+On an older iOS Safari every figure failed to link ("entity:humanoid ... Internal error compiling shader with Metal
+backend ... call to 'min' is ambiguous") and loading stopped at 80 %. ANGLE's Metal translator gives `gl_VertexID` as
+the `uint` of `[[vertex_id]]`, so the entity vertex shader's `min(gl_VertexID, 3)` (added with the octagon billboard,
+#63) became `metal::min(uint, int)` (WebKit bug 244152; newer WebKit casts it, which is why most iPhones were fine).
+Every `gl_VertexID` is now `int(gl_VertexID)`, and the GLSL (`genType`, `float`) overloads of min/max (`max(q, 0.0)`
+with a vector `q`, in `sdBox`, `sdCylinder`, two variety archetypes and the world shader's paper sheet) are written
+with a vector second argument, which Metal has: the same values. `scripts/check-shaders.mjs` (a `pnpm check` step)
+keeps both out. The vendored `common.js`, `entities.js`, `fx.js` and `world.js` differ from procedural-rpg by these
+casts.
+
+## Loot filter: drop labels with a rarity floor; no auto pick-up setting (2026-11-30)
+
+Issue 193 (docs/specs/client.md §10.4).
+
+- **The labels are new.** The zone drew no names over drops (only unused CSS from the world demo), so the filter comes
+  with them. They are DOM nodes like the avatar plates: no shader, no per-frame allocation. The filter and the class
+  mark are per device (`mmo.loot.v1`) and the server never hears of them.
+- **No "auto pick up gold and materials" toggle**, though the issue asked for an optional one, off by default. The sim
+  already does it for everyone: after 0.45 s, gold, materials and tonics fly to their owner within 2.6 m with no
+  request (`zone/systems/loot.rs`, `MAGNET`); only gear needs `PickUp`, which does nothing for the rest. A client
+  toggle would change nothing and could not turn this off. Rejected: walking the hero to farther drops (moves the hero
+  on its own) and a wider server radius (a new wire message for little gain). Settings show a line that says what
+  happens.
+- **Class mark** follows `usable_by`, so armour and jewellery are marked for every class. `content_gen` repeats the
+  rule (it does not depend on the sim) and writes it per item base; no table shape changed.
+
 ## Treasure creature: a Blot Thief that flees and spills loot (2026-11-30)
 
 Issue 191. A pack that is neither elite-led nor a champion pack brings a Blot Thief along at the top 0.5 % of the

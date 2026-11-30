@@ -45,6 +45,7 @@ import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
+import { DropLabels } from './drop-labels';
 import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, type AutoWalk } from './auto-walk';
@@ -463,6 +464,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotDropClass = new Uint8Array(N);
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
+  const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
   const foes = new Foes(N);
@@ -792,6 +794,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       const unique = (w[4] ?? 0) - 1;
       slotDropRow[id] = level > 0 ? view.gear.look({ base: w[0] ?? 0, unique, tier: tierOf(level) }) : -1;
       slotDropClass[id] = rarityClass(w[2] ?? 0, unique);
+      dropLabels.info(id, w[0] ?? 0, level, w[2] ?? 0, w[4] ?? 0);
     }
   };
 
@@ -1575,6 +1578,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     let ownMoved = 0;
     const cap = curr.instanceCap;
     avatarPlates.begin();
+    dropLabels.begin();
     bubbles.begin(scene.time);
     mapFrame.partyN = 0;
     questMarks.begin();
@@ -1639,6 +1643,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotOutfit[slot] = 0;
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
+        dropLabels.forget(slot);
         slotEntity[slot] = null;
         bubbles.forget(slot);
       }
@@ -1756,6 +1761,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         questMarks.show(slot, e, def, scene.player.x, scene.player.z);
       } else if (kind === 7 || kind === 9) {
         questGlow.see(slot, e, kind, kind === 7 ? archDef : (slotDefs[slot] ?? -1), actionId);
+        // A drop's action word is its payload kind.
+        if (kind === 9) dropLabels.show(slot, e, actionId, scene.player.x, scene.player.z);
       }
       activeEntities.push(e);
     }
@@ -1779,6 +1786,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
     }
     avatarPlates.end();
+    dropLabels.end();
     bubbles.end();
     social.endFrame(performance.now());
     social.frame(performance.now());
@@ -2193,6 +2201,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       quests.dispose();
       walk.unbind();
       avatarPlates.dispose();
+      dropLabels.dispose();
       questMarks.dispose();
       questGlow.dispose();
       engine?.dispose();

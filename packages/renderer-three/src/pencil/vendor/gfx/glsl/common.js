@@ -70,13 +70,15 @@ vec2 pavers(vec2 p) {
   return vec2(f2 - f1, id);
 }
 
+// brushwild-online: min/max/clamp take a vector and a vector, never a vector and a bare number, and gl_VertexID is
+// read as int(gl_VertexID): older iOS cannot translate the others to Metal (scripts/check-shaders.mjs).
 mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
 float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 float smax(float a, float b, float k) { return -smin(-a, -b, k); }
 float sdSphere(vec3 p, float r) { return length(p) - r; }
 float sdEllipsoid(vec3 p, vec3 r) { float k0 = length(p / r); float k1 = length(p / (r * r)); return k0 * (k0 - 1.0) / max(k1, 1e-4); }
-float sdBox(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }
+float sdBox(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, vec3(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0); }
 float sdRoundBox(vec3 p, vec3 b, float r) { return sdBox(p, b - r) - r; }
 float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
   vec3 pa = p - a, ba = b - a;
@@ -90,7 +92,7 @@ float sdTaper(vec3 p, vec3 a, vec3 b, float ra, float rb) {
 }
 float sdCylinder(vec3 p, float r, float h) {
   vec2 d = vec2(length(p.xz) - r, abs(p.y - h * 0.5) - h * 0.5);
-  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+  return min(max(d.x, d.y), 0.0) + length(max(d, vec2(0.0)));
 }
 float sdConeUp(vec3 p, float r, float h) {
   vec2 w = vec2(length(p.xz), p.y);
@@ -117,7 +119,7 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 export const FULLSCREEN_VS = glsl`
 out vec2 vUv;
 void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vec2 p = vec2(float((int(gl_VertexID) << 1) & 2), float(int(gl_VertexID) & 2));
   vUv = p;
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }
