@@ -50,10 +50,23 @@ pub fn gear_look(db: &ContentDb, equipment: &Equipment) -> GearLook {
     out
 }
 
+/// The upgrade level (`+0..=+10`) of the worn main-hand weapon: bits 16..24 of an avatar's
+/// `EntityInfo.value`, so that every client draws its glow (`docs/specs/client.md`).
+pub fn weapon_upgrade(equipment: &Equipment) -> u8 {
+    equipment
+        .get(EquipSlot::Mainhand)
+        .map_or(0, |it| it.upgrade)
+}
+
+/// Where [`weapon_upgrade`] sits in an avatar's `EntityInfo.value` (the party id is below it).
+pub const UPGRADE_SHIFT: u32 = 16;
+
 /// A 16-bit digest of `look`: the high half of an avatar's `EntityInfo.look`, so a client sees
 /// from a frame that the gear changed.
-pub fn gear_digest(look: &GearLook) -> u16 {
+/// `upgrade` is the weapon's upgrade level, so that a new one is sent again too.
+pub fn gear_digest(look: &GearLook, upgrade: u8) -> u16 {
     let mut h = 0x811c_9dc5u32;
+    h = (h ^ u32::from(upgrade)).wrapping_mul(0x0100_0193);
     for p in look {
         for b in p.to_le_bytes() {
             h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);

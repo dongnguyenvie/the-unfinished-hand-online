@@ -618,7 +618,9 @@ export class ZoneAudio {
         if (mine) this.play('attune');
         break;
       case EV.lootDropped:
-        if (mine && flags === LOOT_ITEM && b >= LEGENDARY) this.play(b > LEGENDARY ? 'item:unique' : 'item:legendary');
+        // One sound per rarity from rare up, as the beams over them (drop-beams.ts).
+        if (mine && flags === LOOT_ITEM && b >= RARE)
+          this.play(b > LEGENDARY ? 'item:unique' : b === LEGENDARY ? 'item:legendary' : 'item:rare');
         break;
       case EV.pickup:
         if (mine) {

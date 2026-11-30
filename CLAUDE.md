@@ -89,7 +89,7 @@ Never run `gh workflow run` or start a workflow any other way. Every workflow mu
 ## Debug kit and end-to-end runs
 
 [docs/debug-kit.md](docs/debug-kit.md) is the reference. To test the game end to end, run `pnpm e2e <flow>`
-(`story-ch1`, `auth`, `auth-phone`, `market`, `party-chat`, `friends`, `chat-history`, `map-chat`, `auto-walk`, `click-talk`, `follow-online`, `online-panel`, `pk-duel`, `player-menu`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `first-visit`, `loader`, `render-perf`, `perf-bench`, `power`, `soak`, `smooth-play`, `leak-dom`, `reconnect`, `site-shots`, `intro-video`, `night-look`, `hp-bars`, `wanderers`, `mobile`; `pnpm e2e list`): it starts a
+(`story-ch1`, `auth`, `auth-phone`, `market`, `party-chat`, `friends`, `chat-history`, `map-chat`, `auto-walk`, `click-talk`, `follow-online`, `online-panel`, `pk-duel`, `player-menu`, `dungeon`, `rift`, `world-boss`, `transfer`, `audio`, `first-visit`, `loader`, `render-perf`, `perf-bench`, `power`, `soak`, `smooth-play`, `leak-dom`, `reconnect`, `site-shots`, `intro-video`, `night-look`, `hp-bars`, `drop-beams`, `wanderers`, `mobile`; `pnpm e2e list`): it starts a
 throwaway local stack with the kit, drives headless Chrome through the real UI, and writes `report.md` and screenshots
 to `docs/playtest/runs/<flow>/`. For a manual run, build with the cargo feature `debug-tools` and `VITE_DEBUG_TOOLS=1`,
 set `DEBUG_TOOLS=1`, and use `window.__debug` (`probe`, `moveTo`, `target`, `cast`, `talk`, `waitFor`, ...) and the

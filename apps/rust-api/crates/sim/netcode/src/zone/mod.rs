@@ -78,8 +78,9 @@ const _: () = assert!(
 /// section; quest UI: `Journal` and the tree ranks, bonus points and sheet numbers of
 /// `OwnerGear`'s progress section; story pieces: bounty rows in `Journal`, and the saved
 /// loadouts and meditation of the progress section; chat bubbles: `ActionOp::Typing` and event
-/// kind 47).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_000f;
+/// kind 47; upgrade glow: the weapon's upgrade level in an avatar's `EntityInfo.value` bits
+/// 16..24).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0010;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

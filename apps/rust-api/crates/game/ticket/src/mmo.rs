@@ -111,6 +111,8 @@ pub enum DebugOpDto {
         ilvl: Option<u16>,
         rarity: Option<u8>,
         equip: Option<bool>,
+        upgrade: Option<u8>,
+        ground: Option<bool>,
     },
     GiveMaterial {
         material: String,
