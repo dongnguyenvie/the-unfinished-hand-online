@@ -1,5 +1,60 @@
 # Decisions
 
+## The class number pass: a target band over 32 gear rolls (#266, 2026-12-01)
+
+The last step of [classes.md](content/classes.md) §11 (row 17). Numbers only: no rule, skill, rank or node changed, so
+`tree_version` stays 6 and the content format stays 34. Tables: [balance.md](content/balance.md).
+
+- **Target band:** every creatable class within 0.80x to 1.25x of the creatable median for single-target DPS, pack DPS
+  and the time to the first boss kill, at 30, 60 and 99, as the **mean over 32 gear rolls**, and no first boss kill
+  under 0.7 s. One roll (the old table) moves a class by tens of percent, so tuning to it would fit one set of rares.
+  The band is an ignored test in `class_dps.rs`; the default gate's loose bounds are unchanged.
+- **Values** (old -> new):
+
+  | Skill         | Param                     | Old          | New          | Differs from classes.md                          |
+  | ------------- | ------------------------- | ------------ | ------------ | ------------------------------------------------ |
+  | Strike        | coef                      | 0.95         | 1.25         |                                                  |
+  | Cleave        | coef                      | 1.6          | 1.5          |                                                  |
+  | Last Stand    | duration; Lasting fork    | 10 s; +5 s   | 6 s; +3 s    | §3 says 10 s and +5 s                            |
+  | Ember Bolt    | coef; explode; explodeCoef | 2.3; 1.6; 0.5 | 1.8; 2; 0.75 |                                                 |
+  | Ice Lance     | coef; Rime (per strike)   | 2.15; 0.55   | 1.55; 0.4    |                                                  |
+  | Chain Lightning | coef                    | 1.75         | 1.45         |                                                  |
+  | Inkfall       | coef                      | 3            | 2.8          |                                                  |
+  | Quick Shot    | coef                      | 0.95         | 1.15         |                                                  |
+  | Arrow Fan     | coef                      | 0.62         | 0.68         |                                                  |
+  | Piercing Shot | coef; arrow radius        | 1.8; 0.5     | 2.0; 0.7     |                                                  |
+  | Rain of Arrows | coef; radius             | 0.32; 3.4    | 0.36; 4      |                                                  |
+  | Lash          | coef                      | 0.7          | 1.0          |                                                  |
+  | Sic           | potency (attack speed)    | 0.2          | 0.35         | §7 says +20 %                                    |
+  | Whipcrack     | coef; petStrike           | 0.9; 1.0     | 1.3; 0.4     |                                                  |
+  | Pounce        | petStrike                 | 1.5          | 0.6          | §7 says 1.5×                                     |
+
+- **Pounce and Whipcrack.** At 99 one Pounce took 61 % of the first boss's health and the next volley the rest (0.5 s
+  on the table's roll, 0.15 s on the worst of 32). Cutting Pounce alone was not enough: at 0.9 / 0.6 the committed roll
+  took 1.6 s, but other rolls still died in under 0.5 s, because two critical leaps, the companions' own attacks and the
+  Whipcrack strike land within a few ticks. At 0.6 / 0.4 the fastest of 32 rolls is 0.75 s. Cost and cooldown are
+  unchanged; Pile On (+25 % a companion) scales the smaller leap. A companion's blow in Pounce is now less than one of
+  its own attacks, so the skill's worth is the extra instant blows, the Mastiff's knock-down and the switch of target.
+- **Lash stops at 1.0.** It is the starter Tamer's own attack, so it also decides the starter duel
+  (`a_starter_tamer_does_not_out_duel_a_starter_warden`, at most 6 of 12). At 1.2 the Tamer won 12 of 12; at 1.0 it
+  wins 4 ([variety.md](content/variety.md); 3 before this pass). The rest of the Tamer's sustained damage is in
+  Whipcrack and Sic, which a starter does not have.
+- **Ice Lance's Rime fork sets its own coefficient**, so it moved with the base (four strikes of 0.4 against one lance
+  of 1.55; before, four of 0.55 against 2.15). Every other fork and enhance that touches a changed number adds or
+  multiplies. The enhances that add a flat amount (Sic +0.1, Whipcrack +0.25) now add a smaller share.
+- **Last Stand in PvP** (the note from #260). In a duel the floor changes nothing: a duel ends on the blow that would
+  take the last life. In open PvP and arenas the 1-life floor does hold, and 10 s (15 s with Lasting) against a 45 s
+  enhanced cooldown was a third of the time that the Warden could not be killed. Only numbers could change in this pass,
+  so it is 6 s (9 s with Lasting: a fifth of the time at 45 s). The heal (half of what the floor held) and the cooldown
+  are unchanged. A PvE-only floor would be a new rule and is not built.
+- **Notes from the other kit PRs, checked and left:** the Glossator's pack drop (#264) is inside the band, so none of its
+  numbers moved. The Strider's level-60 pack (#262) is in the band after the Strider buffs. Warden Whirl (#260) is a
+  pack tool in the one-off runs and was not an outlier. The Cyborg (#265, mastery skills at 80 Compute) keeps its
+  numbers: its coefficients follow #201, it is above the creatable median on purpose and inside the gate's 4x bound.
+- **Limits:** the band holds for the test's fixed rotations, without forks, passives, key passives or aspects. The
+  Strider's best single-target list is 31 to 44 % above its table row (balance.md "Rotations the table does not play").
+  No PvP numbers were measured beyond the starter duel.
+
 ## Strider and Tamer recipes: strokes round companions and sprung traps (2026-12-01)
 
 Issue 209, PR D ([skill-effects.md](content/skill-effects.md) §3.5, §3.6, §5). Client only.
