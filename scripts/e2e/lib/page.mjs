@@ -155,3 +155,44 @@ export async function openCard(p, rowSelector, name, { tap = false } = {}) {
   await p.page.locator(`#person-card[data-name=${JSON.stringify(name)}]`).waitFor({ state: 'visible', timeout: 5000 });
   return personCard(p);
 }
+
+/** The phone's floating chat feed (chat-feed.tsx): its lines (`cut`: hidden, not fitting whole or under a banner),
+ *  its box, the controls and plates the box overlaps and the banners a shown line lies under, and whether it takes
+ *  taps or has a plate. */
+export function chatFeedBox(p) {
+  return p.page.evaluate(() => {
+    const d = globalThis.document;
+    const feed = d.querySelector('[data-testid=chat-feed]');
+    if (!feed) return null;
+    const r = feed.getBoundingClientRect();
+    const cs = globalThis.getComputedStyle(feed);
+    const meet = (a, b) => b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    const hit = (b) => meet(r, b);
+    const sel =
+      '#stick .base, #hotbar .slot, [data-testid=touch-attack], #tracker, #status, #menu, #party, #pets, #target, ' +
+      '#compass, #prompt, #chat .chat-toggle';
+    const over = [...d.querySelectorAll(sel)]
+      .filter((el) => hit(el.getBoundingClientRect()))
+      .map((el) => el.id || el.dataset.testid || el.className);
+    // A banner of the top slot may reach into the box: no line that shows may lie under it.
+    const shownLines = [...feed.querySelectorAll('p:not(.cut)')].map((el) => el.getBoundingClientRect());
+    for (const el of d.querySelectorAll('.hud-center > *')) {
+      const b = el.getBoundingClientRect();
+      if (shownLines.some((l) => meet(l, b))) over.push(`banner ${el.id || el.className}`);
+    }
+    return {
+      box: [r.left, r.top, r.right, r.bottom].map(Math.round),
+      lines: [...feed.querySelectorAll('p')].map((el) => ({
+        text: el.textContent,
+        cls: el.classList[0] ?? '',
+        cut: el.classList.contains('cut'),
+        rows: Math.round(
+          el.getBoundingClientRect().height / Number.parseFloat(globalThis.getComputedStyle(el).lineHeight),
+        ),
+      })),
+      over,
+      taps: cs.pointerEvents !== 'none',
+      plate: cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || Number.parseFloat(cs.borderTopWidth) > 0,
+    };
+  });
+}

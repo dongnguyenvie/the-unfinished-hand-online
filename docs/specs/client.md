@@ -1417,8 +1417,8 @@ change.
   (§9.7) a phone starts in 'Tự do', unlocked: a drag turns and tilts the view as above.
 - **HUD.** Sized by the landscape unit `--u` of the vendored sheet, inside the safe areas (`--sl/--sr/--st/--sb`).
   A player frame with the menu row under it, the minimap with the zone's name folded into its foot (no clock), and a
-  quest tracker that is a compact summary (the current quest and its next objective, never clipped); the chat is one
-  line and a button until opened as a sheet on the left; the interact prompt is one big button. Social, House, PK
+  quest tracker that is a compact summary (the current quest and its next objective, never clipped); the chat is a
+  button, with the newest lines floating above it (the chat feed), until opened as a sheet on the left; the interact prompt is one big button. Social, House, PK
   mode, Ladders and the mail count are rows of the menu sheet (`TouchMenuRows`), whose button shows the alert dot for
   mail and invites, so only the minimap (and the PK timer under it) sits over the skills. Below 330 px tall (Safari's
   bars on an iPhone held sideways) the left column moves up and its buttons shrink to 38 px. Nothing overlaps the
@@ -1458,7 +1458,52 @@ change.
   taller than the screen). While a sheet is open the HUD (`#ui`) is hidden. `pnpm e2e mobile` opens each at
   667 × 290 and 844 × 390 (some at 932 × 430 and 1180 × 820) and checks it fits the viewport, scrolls, has no HUD
   over it and no button under 36 px.
-- **Chat sheet.** Folded, the chat is its last line and a button. Opened, it is a sheet on the left (at most 440 px
+- **Chat feed.** With the sheet closed, the newest player lines float over the game above the chat button (`ChatFeed`,
+  `chat-feed.tsx`), as on a MOBA phone: at most 4 lines, newest at the bottom, each "[Thế giới] Name: text" in its
+  channel's colour (the table below) with a paper halo and no plate, wrapped to at most 2 rows, then cut. A line fades
+  in, stays and fades out over 8 s (whispers and party lines 12 s) by a CSS animation whose negative delay is the line's
+  age when it mounts (set once); the component renders only on a chat line, on the sheet opening or closing and at a
+  fade's end, never per frame. It shows player lines only (say, yell, World and zone, party and raid, guild, whispers,
+  ours included): system lines are toasts already or answers to a line typed in the sheet, offline replies answer the
+  sheet's whisper, and login lines ("X vừa vào game") would crowd it on a busy World, so those stay in the sheet. It
+  reads the chat log, so a muted player ('Chặn chat') never floats and muting one removes theirs. It hides while the
+  sheet is open, with any other sheet or dialogue (the HUD hides), and when nothing is recent; lines said before the
+  sheet last closed do not float again. Taps pass through it (`pointer-events: none`). Its box is CSS variables on
+  `body.touch` (`--chat-feed-left`, `--chat-feed-bottom`, `--chat-feed-w`, `--chat-feed-h`): from the chat button's left
+  edge (right of the stick's resting place), above the button, `min(36vw, 300px)` wide and `min(30vh, 136px)` tall, an
+  older line that does not fit whole hidden (`cutLines`, run after a render and on a resize; below 330 px tall the feed
+  is `min(26vh, 136px)` tall, so it stays under the top slot's banners); while the interact prompt shows, the feed
+  starts above it (`--chat-feed-lift`, 52 px) with the same top edge, and below 330 px tall its lines are one row each.
+  While the party or pet frame is in the left column (folded to its pill or open down to the stick), the feed starts
+  right of it (`--frame-w` + 18 px) and is `min(30vw, 260px)` wide, so it never covers the frame. Held upright (the
+  upright HUD, Chơi dọc) the bottom is the controls' and the banner column (target, toasts, first steps, the talk
+  prompt) stacks up from them, so the feed hangs from the top of that column instead (`--banner-top`, under the tracker
+  chip and the party pill) on the left, `min(64vw, 280px)` wide and `min(18vh, 136px)` tall; with the party or pet frame
+  open down the left side it takes the right side beside it. `pnpm e2e mobile` checks that it shows new lines with the
+  sheet closed (over bright stone at noon and a dark night, 844 × 390 and 667 × 290, and upright at 390 × 844) clear of
+  the stick, skills, frame, menu, tracker, party, target and minimap, is gone with the sheet open, and fades out; `pnpm
+  e2e party-chat` that it stays clear of a party of two's frame, folded and open, at 844 × 390 and 667 × 290.
+- **Chat channels.** The chat opens on the 'Tất cả' (All) tab on a desktop and a phone: every channel in time order,
+  each line with its channel tag ("[Gần]", "[Tổ đội]", "[Bang]", "[Mật]", "[Thế giới]", "[Hệ thống]") in its
+  channel's colour. The other tabs are filters and keep their unread dots; All never shows one. In All a picker
+  before the field ('Gửi vào kênh') sends on Gần, Tổ đội, Bang or Thế giới: Gần at first, then the last one picked on
+  this device (localStorage `mmo.chat.send`, in try/catch); `/w Name text` and a tap on a speaker's name still open
+  the whisper. The colours (`--chat-*` in mmo.css), shared by the log and the feed, with their contrast on the paper
+  the log is printed on (`--paper` #f1ebdc), which is also the feed's halo:
+
+  | Channel                    | Colour                | Contrast |
+  | -------------------------- | --------------------- | -------- |
+  | Gần (say)                  | `--ink` #4a2e18       | 10.4:1   |
+  | Gần (yell)                 | `--red-ink` #b3341f   | 5.2:1    |
+  | Tổ đội (party, raid)       | `--blue-ink` #48608f  | 5.3:1    |
+  | Bang (guild)               | `--green-ink` #3d7332 | 4.8:1    |
+  | Mật (whisper)              | #7a3b8f               | 6.2:1    |
+  | Thế giới (World, zone)     | #8a5a2b               | 4.9:1    |
+  | Hệ thống (system, offline) | `--dim` #7a5f48       | 5.0:1    |
+
+  On the desktop the six tabs and the online list's button share one row as wide as the log (`pnpm e2e
+  online-panel` at 1280 × 720 and 1150 × 500).
+- **Chat sheet.** Folded, the chat is a button (and the feed above it). Opened, it is a sheet on the left (at most 440 px
   wide, the full height of the safe area) with the other sheets' title row ('Trò chuyện' in 20 px and a 40 px close
   button). The log fills the height between that row and the tabs and scrolls: it opens on the newest line, which
   sits at the bottom next to the tabs and the input, and follows new lines unless the player scrolled up. It holds the
@@ -1468,7 +1513,6 @@ change.
   (`enterkeyhint="send"`), and a Send button ('Gửi', 40 px tall) beside it sends the line as Enter does, empties the
   field and keeps the focus there, so the keyboard stays up; it is pale while the field is empty. `pnpm e2e mobile`
   checks this at 844 × 390 and 667 × 290 with login lines and player lines, `pnpm e2e online-panel` the Send button.
-  On the desktop the channel tabs and the online button share one row as wide as the log.
 - **Quest sheet.** A tap on the tracker in touch mode opens a full-screen sheet (`QuestSheet`, `questSheetOpen`)
   instead of unfolding it: the tracked quests with their objectives and progress, and a 'Đi tới' button per objective
   that starts the auto-walk (§9.6) and closes the sheet. With a mouse the tracker unfolds as before.

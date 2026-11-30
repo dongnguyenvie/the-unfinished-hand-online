@@ -7,24 +7,28 @@ import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { zoneLabel } from '../../shared/i18n/content-text';
 import { hud } from '../world/hud-store';
+import { ChatFeed } from './chat-feed';
+import { channelClass, chatTag } from './chat-channels';
 import { FOLLOW, ONLINE_LIST } from './online';
 import { modeName, PK_MODES } from './pk';
 import {
-  CHANNEL,
   CHAT_TABS,
   PARTY_MAX,
+  SEND_TABS,
   type ChatEntry,
   type ChatTab,
   type PartyRow,
   type PlayerPick,
   memberPerson,
   type Person,
+  type SendTab,
   type Social,
 } from './social';
 import { chatOpen, touchMode } from './touch-mode';
 import type { Friend, FriendRequest, SocialInvite, SocialMember } from './social-api';
 
 const TAB_NAMES: Record<ChatTab, MessageKey> = {
+  all: 'social.tab.all',
   say: 'social.tab.say',
   party: 'social.tab.party',
   guild: 'social.tab.guild',
@@ -38,18 +42,6 @@ const VENDETTA_MINUTES = 30;
 const LINES_SHOWN = 8;
 /** The open chat sheet on a phone scrolls, so it shows the whole kept history (50 per public channel). */
 const LINES_SHEET = 50;
-
-const channelClass: Record<number, string> = {
-  [CHANNEL.yell]: 'yell',
-  [CHANNEL.party]: 'party',
-  [CHANNEL.raid]: 'party',
-  [CHANNEL.guild]: 'guild',
-  [CHANNEL.whisper]: 'whisper',
-  [CHANNEL.offline]: 'system',
-  [CHANNEL.system]: 'system',
-  [CHANNEL.zone]: 'zone',
-  [CHANNEL.world]: 'zone',
-};
 
 const blurAfterClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
   // A focused button would take the next Space or Enter meant for the game.
@@ -376,14 +368,16 @@ function clock(at: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-function Line({ s, line }: { s: Social; line: ChatEntry }) {
-  const cls = channelClass[line.channel] ?? '';
+/** `tagged`: the 'all' tab, where each line names its channel. */
+function Line({ s, line, tagged }: { s: Social; line: ChatEntry; tagged: boolean }) {
+  const cls = channelClass(line.channel);
   const label = line.sent ? t('social.chat.to', { name: line.name }) : line.name;
   return (
     <p class={cls}>
       <time class="dim" dateTime={new Date(line.at).toISOString()}>
         {clock(line.at)}{' '}
       </time>
+      {tagged && <span class="chat-tag">{chatTag(line.channel)} </span>}
       {line.guildTag && <span class="dim">[{line.guildTag}] </span>}
       {line.name && !line.notice && (
         <>
@@ -407,8 +401,8 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
   const tab = s.tab.value;
   const bit = 1 << CHAT_TABS.indexOf(tab);
   const unread = s.unread.value;
-  // Touch mode folds the chat to its last line and a button; open, it is a sheet on the left with the title row of
-  // the other sheets (client.md §9.5).
+  // Touch mode folds the chat to a button (the newest lines float over the game above it, `ChatFeed`); open, it is a
+  // sheet on the left with the title row of the other sheets (client.md §9.5).
   const touch = touchMode.value;
   const open = !touch || chatOpen.value;
   const sheet = touch && open;
@@ -481,7 +475,7 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
         }
       >
         {lines.map((l) => (
-          <Line s={s} line={l} key={l.id} />
+          <Line s={s} line={l} key={l.id} tagged={tab === 'all'} />
         ))}
       </div>
       <div class="mmo-tabs" role="tablist">
@@ -508,6 +502,26 @@ function Chat({ s, extra }: { s: Social; extra?: JSX.Element | null }) {
           if (touch) input.current?.focus();
         }}
       >
+        {tab === 'all' && (
+          // Where a line typed in 'all' goes: Gần by default, then the last one picked on this device.
+          <select
+            class="chat-send-on"
+            data-testid="chat-send-on"
+            aria-label={t('social.chat.sendOn')}
+            value={s.sendTab.value}
+            onChange={(e) => {
+              s.pickSendTab(e.currentTarget.value as SendTab);
+              // The pick is for the next line: the field takes the focus (a game key would change the pick).
+              input.current?.focus();
+            }}
+          >
+            {SEND_TABS.map((id) => (
+              <option key={id} value={id}>
+                {t(TAB_NAMES[id])}
+              </option>
+            ))}
+          </select>
+        )}
         <input
           ref={input}
           id="chat-input"
@@ -560,6 +574,7 @@ export function SocialLeft({ s, online }: { s: Social; online?: JSX.Element | nu
   return (
     <>
       <Chat s={s} extra={online} />
+      <ChatFeed s={s} />
     </>
   );
 }

@@ -1160,7 +1160,8 @@ modal and its Reconnect. After each the hero sees the other hero, the monsters a
   at `Entered`, a World line with the hero as the speaker, the tag `\u{1}online` and the level as the text; the client
   words it "<name> (level N) has come online" (`social.chat.online`). `MMO_LOGIN_ANNOUNCE=false` on the API turns it off.
 - **Typing and say bubbles (as built).** While the player types a say line (not a `/` command), the client sends
-  `Typing{on}` at most once per 3 s; it clears it on send, on blur, on leaving the Say tab and when the field empties.
+  `Typing{on}` at most once per 3 s; it clears it on send, on blur, on leaving the Say tab (or All with Say picked) and
+  when the field empties.
   The room (`systems/typing.rs`) latches the last ask per tick, ignores a new start within 0.5 s of the last one, ends
   a flag after 8 s without a refresh, repeats an "on" every 3 s for avatars that walk into view, and clears the flag
   when the avatar dies or leaves (a sent line clears it through the client's "off"). Over the head (`features/mmo/chat-bubbles.ts`): three moving dots
@@ -2335,9 +2336,12 @@ when the quests change; a frame only moves held particles, and a done objective 
 
 **As built (P30, PK and social).** In `features/mmo/`: `social.ts` holds the state as signals, `social-api.ts` the
 REST calls, `social-ui.tsx` the HUD and `avatar-plates.ts` the name plates. The pieces use the vendored pencil sheets
-(`.plate`, `.btn`, `.offer`, `#log`), with layout and the name colours in `mmo.css`. Chat tabs are Say (say, yell),
+(`.plate`, `.btn`, `.offer`, `#log`), with layout and the name colours in `mmo.css`. Chat tabs are All (the default:
+every channel in time order, each line tagged and coloured by its channel, never an unread dot), Say (say, yell),
 Party (party, raid), Guild, Whisper and World; system lines show in all. Players cannot post on the world channel, so
-a line typed in World goes to the zone channel. `/w Name text` whispers from any tab. The server does not echo a
+a line typed in World goes to the zone channel. In All a picker beside the field says where a typed line goes (Say,
+Party, Guild or World; Say at first, then the last one picked on this device, localStorage `mmo.chat.send`).
+`/w Name text` whispers from any tab. The server does not echo a
 whisper, so the client shows its own copy. Mutes are per character in the browser's storage and only hide lines.
 Clicking another player opens a card (duel, vendetta, party and guild invite, whisper, mute) and targets without
 chasing. The guild panel founds a guild through the REST call that is built today (§11.3 plans the in-game path).
