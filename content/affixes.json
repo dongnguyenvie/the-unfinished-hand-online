@@ -480,5 +480,41 @@
     "min_ilvl": 10,
     "whole": true,
     "category": "basic"
+  },
+  {
+    "id": "petDamage",
+    "stat": "petDamage",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["weapon", "offhand", "amulet", "ring"],
+    "weight": 6,
+    "classes": ["tamer"]
+  },
+  {
+    "id": "petLife",
+    "stat": "petLife",
+    "range": [0.08, 0.15],
+    "scale": "pct",
+    "slots": ["offhand", "amulet", "helm", "chest"],
+    "weight": 5,
+    "classes": ["tamer"]
+  },
+  {
+    "id": "petCrit",
+    "stat": "petCrit",
+    "range": [0.02, 0.05],
+    "scale": "pct",
+    "slots": ["weapon", "gloves", "ring"],
+    "weight": 4,
+    "classes": ["tamer"]
+  },
+  {
+    "id": "petHaste",
+    "stat": "petHaste",
+    "range": [0.03, 0.07],
+    "scale": "pct",
+    "slots": ["weapon", "gloves", "amulet"],
+    "weight": 4,
+    "classes": ["tamer"]
   }
 ]

@@ -1488,7 +1488,7 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   ready, counters `[u16; 4]`, done bits, the picked branch, timer, instance, a bounty's `Fill`), done and failed
   bitsets (4 096), 32 repeat timers, character flags (4 096), titles (256), 64 counters with their period, house,
   reputation, PK points, guild rank, realm, tier, bounties done and a per-character seed. It travels in
-  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 15 of
+  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 14 of
   `stage`, a bounty's fill rides in `counters[4..]`, an active quest's fail time in `available_unix_ms`), the done
   list, `flags` and `pk_points`. Per zone: world flags and counters, 64 instances (escort, puzzle, defend), up to 16
   world event runs, the resolved areas.

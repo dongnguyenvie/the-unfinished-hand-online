@@ -119,12 +119,14 @@ actions). A skill's behaviour is one of 17 coded behaviours (`melee` … `beam`,
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
-attack_time, cooldown, taunt, resummon, cap, pencils, scale }` (text `pet.<id>.name`, `.desc`; at most 8 rows). A
+attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk? }` (`perk`: `cleave` (melee only), `pierce`
+(ranged only), `burst` or `shield` (mend only), the Tamer aspect it reads, #203) (text `pet.<id>.name`, `.desc`; at most 8 rows). A
 `summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A `command` skill
 reads `order` (0 attack its target, 1 heel), `potency` and `duration` (companion attack speed), `vuln`, `pct` (mend)
 and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duration`, `pct`, `revive` (sketch the fallen
 now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
-point opens a roster entry, at most 3), `petHaste` and `petSolo` (with one companion out) scale them; the skill tag
+point opens a roster entry, at most 3), `petHaste`, `petSolo` (with one companion out) and `petCrit` scale them, and `petCleave`, `petPierce`, `petBurst`,
+`petShield` are the perk values; the skill tag
 `minion` marks companion skills.
 
 A **notebook** (`notebooks.json`, issue #195) is `{ id, pages: [page keys], title, elite, chest }`: 3–8 torn pages

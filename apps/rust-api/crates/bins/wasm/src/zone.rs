@@ -90,6 +90,22 @@ impl ZoneChunks {
         }
     }
 
+    /// The x of a dungeon's way out (the entrance room's centre, `zones.rs` `trigger_at`), `NaN` on the overworld.
+    pub fn zone_exit_x(&self) -> f32 {
+        self.dungeon
+            .as_ref()
+            .and_then(DungeonGen::entrance)
+            .map_or(f32::NAN, |r| r.x)
+    }
+
+    /// The z of a dungeon's way out, `NaN` on the overworld.
+    pub fn zone_exit_z(&self) -> f32 {
+        self.dungeon
+            .as_ref()
+            .and_then(DungeonGen::entrance)
+            .map_or(f32::NAN, |r| r.z)
+    }
+
     /// Terrain height at `(x, z)` before clamping to sea level.
     pub fn height_at(&mut self, x: f32, z: f32) -> f32 {
         if let Some(dgen) = &self.dungeon {

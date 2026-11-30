@@ -1,5 +1,6 @@
 // The ground a zone draws (docs/decisions.md, 2026-11-30): the overworld, or a dungeon's own from the welcome's seed
-// and theme (`ZoneStats.terrain`), made by the wasm generator the server and the prediction run.
+// and theme (`ZoneStats.terrain`), made by the wasm generator the server and the prediction run. A dungeon also tells
+// where its way out is (the entrance room, `zones.rs` `trigger_at`), for the map and the minimap.
 import { createZoneChunkOut, loadSimWasm, type ZoneChunkGenerator } from '@repo/engine';
 import { dungeonGen, type PencilView } from '@repo/renderer-three/pencil';
 
@@ -13,7 +14,11 @@ export class ZoneGround {
   private ask = 0;
   private chunks: ZoneChunkGenerator | null = null;
 
-  constructor(private readonly view: PencilView) {}
+  /** `onExit`: a dungeon's way out once its ground is made, `null` on the overworld. */
+  constructor(
+    private readonly view: PencilView,
+    private readonly onExit: (at: { x: number; z: number } | null) => void,
+  ) {}
 
   /** The zone stats' `terrain` and `terrainSeed`, at each net report: nothing when unchanged. */
   set(kind: number, seed: number): void {
@@ -23,6 +28,7 @@ export class ZoneGround {
     const ask = ++this.ask;
     if (kind === 0) {
       this.view.setGround(0, 0, null);
+      this.onExit(null);
       this.free();
       return;
     }
@@ -33,6 +39,7 @@ export class ZoneGround {
         const chunks = m.createDungeonChunks(seed, cave ? 'cave' : 'crypt');
         const out = createZoneChunkOut();
         this.view.setGround(kind, seed, () => dungeonGen(seed, cave, out, (cx, cz, o) => chunks.zoneChunk(cx, cz, o)));
+        this.onExit(chunks.exit());
         this.free();
         this.chunks = chunks;
       })
@@ -45,6 +52,7 @@ export class ZoneGround {
   dispose(): void {
     this.ask++;
     this.view.setGround(0, 0, null);
+    this.onExit(null);
     this.free();
   }
 

@@ -119,6 +119,8 @@ export function objectiveLine(c: ContentText, o: Objective): string {
       return t('quest.obj.bounty');
     case 'quests_done':
       return t('quest.obj.questsDone');
+    case 'reach_level':
+      return t(o.table === 'mastery' ? 'quest.obj.reachMastery' : 'quest.obj.reachLevel', { level: o.target });
     default:
       return at(t('quest.obj.other'));
   }

@@ -2,11 +2,14 @@
   {
     "id": "torn_folio",
     "kind": "treasure",
-    "level": 7,
+    "level": 10,
     "giver": {
       "item": {
         "material": "torn_folio"
       }
+    },
+    "requires": {
+      "level_ge": 10
     },
     "stages": [
       {

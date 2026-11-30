@@ -169,7 +169,7 @@ side. Everything is procedural, drawn by the same shader library as the vendored
 | Mastery board               | `bestiary` (`class: tamer`, the `MasteryBoardDef.class` field the class-5 work named) |
 | Resource                    | Rapport (`Gắn Kết`)                                                                 |
 | Content table               | `pets` (`PetDef`, `Kind::Pet`), `CONTENT_FORMAT_VERSION` 15                         |
-| Stats                       | `petDamage`, `petLife`, `petSlots`, `petHaste`, `petSolo` (appended, `STAT_COUNT` 75) |
+| Stats                       | `petDamage`, `petLife`, `petSlots`, `petHaste`, `petSolo` (appended, `STAT_COUNT` 75); `petCrit`, `petCleave`, `petPierce`, `petBurst`, `petShield` (#203, `STAT_COUNT` 80) |
 | Skill tag, behaviours       | `minion`; `summon`, `command`, `rally`                                              |
 | Wire                        | `ZKind::Pet` 6, ids 2240..2624, `Kind::ZonePet` 12 (render contract 3), owner `PETS`, `Action::Pet`, events 42..=46 |
 | Looks                       | `tunic_fern`, `hair_bramble` (creatable by every class)                             |
@@ -234,6 +234,34 @@ What scales them (`pets::numbers`, and `zone::systems::minions` for each hit):
 
 A `mend` companion heals the most hurt of its owner and its kin in reach (below 90%) for `2.2 × damage × healing`
 instead of attacking.
+
+### Tamer items (#203)
+
+**Affixes** (Tamer-only, `classes: ["tamer"]`, in the rare pool like any other affix):
+
+| Affix       | Roll        | Slots                          | Feeds                                                |
+| ----------- | ----------- | ------------------------------ | ---------------------------------------------------- |
+| `petDamage` | +8–15%      | weapon, off-hand, amulet, ring | `pets::numbers` (companion damage)                   |
+| `petLife`   | +8–15%      | off-hand, amulet, helm, chest  | `pets::numbers` (companion life)                     |
+| `petCrit`   | +2–5%       | weapon, gloves, ring           | `minions::attacker` (added to the owner's crit chance, capped at 75%) |
+| `petHaste`  | +3–7%       | weapon, gloves, amulet         | `pets::numbers` (companion attack speed)             |
+
+**Aspects** change what one kind of companion does. Each kind names its `perk` in `pets.json`; the aspect's stat is
+read only for the kind with that perk (`pets::perk`), so they stack with nothing else:
+
+| Aspect       | Stat        | Roll       | Companion    | What it does                                                                    |
+| ------------ | ----------- | ---------- | ------------ | ------------------------------------------------------------------------------- |
+| Kennelbite   | `petCleave` | 40–70%     | Blot Mastiff | Its bite also hits up to 3 other foes within 2 m of the target for that share.  |
+| Fletchwing   | `petPierce` | 50–80%     | Quill Finch  | Its quill flies on 5 m past the target and hits the 2 nearest foes in its lane for that share. |
+| Broodburst   | `petBurst`  | 200–350%   | Hatch Beetle | When it falls it bursts: every foe within 3 m takes that much of its hit (poison). Monsters only. |
+| Mothlight    | `petShield` | 40–80%     | Smudge Moth  | Each mend also gives a barrier of that share of the heal for 4 s (owner or companion). |
+
+Every extra hit is the same minion hit (`minions::base` and `minions::attacker`): the owner's build, crit and Marked.
+Cleave and pierce draw threat like the main hit; the burst draws none.
+
+**Uniques**: *Kennelmaster's Lash* (rawhide lash, item level 14+, companion crit, and every Mastiff bite cleaves at
+50%) and *Mothmother's Whistle* (bone whistle, item level 30+, more companion life, and every moth mend shields at
+50%). A unique's power grants the perk stat directly, so the two work with or without the aspect.
 
 ### AI (server-authoritative, `zone/systems/pets.rs`)
 

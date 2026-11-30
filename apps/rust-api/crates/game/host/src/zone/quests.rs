@@ -3,7 +3,8 @@
 //! (content moved on) is skipped.
 //!
 //! What `QuestDto` has no field for rides in its existing ones: a quest waiting at its turn-in
-//! NPC has bit 15 of `stage` set ([`READY_BIT`]); `counters` holds the 4 objective counters, then
+//! NPC has bit 14 of `stage` set ([`READY_BIT`]: the column is a `smallint`, and the API
+//! rejects a whole save whose stage does not fit in an `i16`); `counters` holds the 4 objective counters, then
 //! a bounty's fill (target, site, need, xp and gold as 16-bit halves) and the chosen branch;
 //! an active quest's `available_unix_ms` is its fail time.
 
@@ -24,7 +25,12 @@ use rb_sim_world::zone::systems::quests::{
 };
 
 /// `QuestDto.stage` bit of a quest every stage of which is done (it waits for its turn-in).
-pub(crate) const READY_BIT: u16 = 0x8000;
+/// Bit 14, not 15: `character_quests.stage` is a `smallint` and `validate_save` rejects a stage
+/// above `i16::MAX`, which with bit 15 threw away every save of a character holding a ready
+/// quest (and the handoff of a zone change with it).
+pub(crate) const READY_BIT: u16 = 0x4000;
+const _: () =
+    assert!(READY_BIT > u8::MAX as u16 && (READY_BIT | u8::MAX as u16) <= i16::MAX as u16);
 
 fn lo(v: u32) -> i16 {
     (v & 0xFFFF) as u16 as i16

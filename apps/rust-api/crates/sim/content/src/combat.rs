@@ -338,6 +338,14 @@ closed!(
     PetAttack { Melee, Ranged, Mend }
 );
 
+closed!(
+    /// What a companion kind does with its Tamer aspect (#203), read from the owner's totals:
+    /// `cleave` (`petCleave`: a bite also hits the foes around its target), `pierce`
+    /// (`petPierce`: a shot goes on through the foes behind its target), `burst` (`petBurst`: a
+    /// burst of its element where it falls) and `shield` (`petShield`: a mend also shields).
+    PetPerk { Cleave, Pierce, Burst, Shield }
+);
+
 /// A tamer companion (text `pet.<id>.name`, `.desc`; `docs/content/variety.md`). Numbers at
 /// level 1 and per tamer level: `value = base + per_level · (level − 1)`.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -371,4 +379,7 @@ pub struct PetDef {
     /// The pencil look: the archetype draws these three colours.
     pub pencils: [Rgb; 3],
     pub scale: f32,
+    /// What its Tamer aspect makes it do, if any (#203).
+    #[serde(default)]
+    pub perk: Option<PetPerk>,
 }

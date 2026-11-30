@@ -845,5 +845,68 @@
     },
     "mark": "ribbon",
     "tint": [200, 62, 52]
+  },
+  {
+    "id": "kennelmasters_lash",
+    "base": "rawhide_lash",
+    "classes": ["tamer"],
+    "min_ilvl": 14,
+    "affixes": ["vigor", "petDamage", "petHaste"],
+    "power": {
+      "range": [0.08, 0.14],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "petCrit",
+            "value": {
+              "x": 1
+            }
+          }
+        },
+        {
+          "stat": {
+            "stat": "petCleave",
+            "value": 0.5
+          }
+        }
+      ]
+    },
+    "zones": ["petalwood_verge", "the_pressing", "shallows", "withy_fens"],
+    "monsters": ["grandmother_blot"],
+    "mark": "fang",
+    "tint": [176, 92, 60]
+  },
+  {
+    "id": "mothmothers_whistle",
+    "base": "bone_whistle",
+    "classes": ["tamer"],
+    "min_ilvl": 30,
+    "affixes": ["vigor", "petLife", "lifePct"],
+    "power": {
+      "range": [0.15, 0.3],
+      "format": "pct",
+      "effects": [
+        {
+          "stat": {
+            "stat": "petLife",
+            "value": {
+              "x": 1
+            },
+            "more": true
+          }
+        },
+        {
+          "stat": {
+            "stat": "petShield",
+            "value": 0.5
+          }
+        }
+      ]
+    },
+    "zones": ["hoarwood", "the_rooting", "lantern_hollow", "the_thaw"],
+    "monsters": ["gilt_kite"],
+    "mark": "wings",
+    "tint": [196, 170, 214]
   }
 ]

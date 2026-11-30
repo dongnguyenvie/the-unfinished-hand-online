@@ -573,5 +573,73 @@
         }
       }
     ]
+  },
+  {
+    "id": "kennelbite",
+    "range": [0.4, 0.7],
+    "format": "pct",
+    "classes": ["tamer"],
+    "slots": ["weapon", "gloves", "amulet"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "petCleave",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "fletchwing",
+    "range": [0.5, 0.8],
+    "format": "pct",
+    "classes": ["tamer"],
+    "slots": ["weapon", "gloves", "ring"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "petPierce",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "broodburst",
+    "range": [2.0, 3.5],
+    "format": "pct",
+    "classes": ["tamer"],
+    "slots": ["offhand", "chest", "amulet"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "petBurst",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "mothlight",
+    "range": [0.4, 0.8],
+    "format": "pct",
+    "classes": ["tamer"],
+    "slots": ["offhand", "helm", "amulet"],
+    "effects": [
+      {
+        "stat": {
+          "stat": "petShield",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
   }
 ]

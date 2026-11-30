@@ -166,6 +166,8 @@ export interface ZoneChunksHandle {
   zone_open_find(i: number, j: number): void;
   zone_open_hoard(): void;
   height_at(x: number, z: number): number;
+  zone_exit_x(): number;
+  zone_exit_z(): number;
   height_ptr(): number;
   color_ptr(): number;
   mat_ptr(): number;
@@ -308,6 +310,8 @@ export interface ZoneChunkGenerator {
   openFind(i: number, j: number): void;
   openHoard(): void;
   heightAt(x: number, z: number): number;
+  /** A dungeon's way out (the entrance room's centre), or `null` on the overworld. */
+  exit(): { x: number; z: number } | null;
   chunkHashLo(): number;
   chunkHashHi(): number;
   free(): void;

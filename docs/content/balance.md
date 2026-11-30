@@ -55,19 +55,19 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 | 30 | emberwright | 2227 | 2.4 s | 2636 | 3.9 s | 1529 / 141 |
 | 30 | strider | 2139 | 2.5 s | 1904 | 5.4 s | 2017 / 230 |
 | 30 | cyborg | 3620 | 1.5 s | 8224 | 1.2 s | 1205 / 0 |
-| 30 | tamer | 1829 | 3.2 s | 2670 | 3.9 s | 5165 / 212 |
+| 30 | tamer | 1586 | 3.2 s | 2507 | 4.1 s | 3421 / 138 |
 | 30 | glossator | 1671 | 3.5 s | 3545 | 2.9 s | 1125 / 54 |
 | 60 | warden | 6086 | 2.2 s | 10195 | 1.9 s | 1746 / 0 |
 | 60 | emberwright | 8615 | 1.4 s | 5097 | 3.9 s | 1936 / 163 |
 | 60 | strider | 5859 | 2.0 s | 8460 | 2.4 s | 2603 / 0 |
 | 60 | cyborg | 10949 | 1.2 s | 15904 | 1.2 s | 1221 / 0 |
-| 60 | tamer | 4846 | 1.9 s | 6117 | 3.2 s | 9405 / 263 |
+| 60 | tamer | 5510 | 1.9 s | 6212 | 3.2 s | 10697 / 129 |
 | 60 | glossator | 6461 | 1.8 s | 8114 | 2.5 s | 1005 / 126 |
 | 99 | warden | 14023 | 1.6 s | 15051 | 2.1 s | 1558 / 0 |
 | 99 | emberwright | 17730 | 1.2 s | 8297 | 3.9 s | 2746 / 287 |
 | 99 | strider | 13050 | 1.7 s | 6885 | 4.7 s | 2961 / 408 |
 | 99 | cyborg | 35145 | 1.2 s | 25888 | 1.2 s | 357 / 0 |
-| 99 | tamer | 13409 | 1.4 s | 10969 | 3.0 s | 18237 / 0 |
+| 99 | tamer | 10517 | 1.7 s | 11985 | 2.7 s | 21328 / 0 |
 | 99 | glossator | 14312 | 1.4 s | 16180 | 2.0 s | 189 / 0 |
 
 ## What it shows today
@@ -84,6 +84,14 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
   (each companion hits one target). It was at 0.41× / 0.33× / 0.38× and 0.36× / 0.24× / 0.40×. It still takes the
   most damage, more than before (the hero stands in lash reach of the boss; its own defence is not part of this
   change).
+- The Tamer's pet affixes (#203: `petDamage`, `petLife`, `petCrit`, `petHaste`, Tamer-only) joined the rare pool, so
+  its gear in this table rolled differently: 0.98× / 0.91× / 0.75× the Warden single target and 0.85× / 0.61× / 0.80×
+  in packs (it was 1.13× / 0.80× / 0.96×). The other classes did not move. One roll per level is noisy: over four gear
+  seeds, measured before the #201 retune (the test's seed + 0, 1, 5, 6 × 7919; seeds 2, 3, 4 and 7 tripped the
+  gate's own Cyborg bound at 99 then, unrelated),
+  the mean Tamer/Warden single-target ratio is 1.00 / 0.86 / 0.94 before and 0.99 / 0.89 / 0.92 after, every seed
+  between 0.74× and 1.18× either way. The level-99 dip of this seed is its rares rolling almost no damage affix. The
+  table has no aspects, so the four Tamer aspects (cleave, pierce, burst, shield) are not in it.
 - Emberwright leads single target at 99 and falls to the middle in packs; Glossator and Warden lead the packs.
 
 ## Limits
