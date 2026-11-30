@@ -337,6 +337,8 @@ export class PencilFx {
     for (let i = 0; i < live.length; i++) thinLive += this.thin[(live[i] as Particle).type] as number;
     const crowd = thinLive > THIN_MAX ? THIN_MAX / thinLive : 1;
     this.crowd = crowd < this.crowd ? crowd : this.crowd + (crowd - this.crowd) * 0.05;
+    // Back to exactly 1 once near it: below 1 the far particles would stay at half the density.
+    if (this.crowd > 0.995) this.crowd = 1;
     const keep = density * this.crowd;
     let n = 0;
     for (let i = 0; i < live.length; i++) {
