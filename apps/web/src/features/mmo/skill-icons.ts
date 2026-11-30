@@ -94,8 +94,8 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M9 32l11-18 11 18" stroke="${c}" stroke-width="5"/><path d="M9 32l11-18 11 18"/><path d="M20 3v8M16 7h8" stroke="${RED}" stroke-width="2.4"/>`,
   page: (c) =>
     `<path d="M9 5h22v30H9z" fill="${PAPER}"/><path d="M31 5c-9 3-12 9-11 30l11-9z" fill="${c}"/><path d="M13 12h6M13 18h4M13 24h4" stroke-width="1.4"/>`,
-  margin: (c) =>
-    `<path d="M13 5v30" stroke="${RED}"/><path d="M17 11h17M17 17h12M17 23h17" stroke-width="1.3"/><path d="M5 31c4-12 14-16 22-5M27 26l-1-7M27 26l-7 1" stroke="${c}" stroke-width="3"/>`,
+  transpose: (c) =>
+    `<path d="M5 27c0-18 14-18 15-7s15 11 15-7" stroke="${RED}" stroke-width="3.4"/><path d="M8 33h9M23 7h9" stroke="${c}" stroke-width="4"/><path d="M5 27l-3-6M5 27l6-4M35 13l-6 4M35 13l3 6" stroke-width="1.8"/>`,
   ring: (c) =>
     `<path d="M24 7C10 4 4 18 8 27s22 11 26-2C37 14 27 7 17 10" stroke="${c}" stroke-width="4.4"/><path d="M24 7C10 4 4 18 8 27s22 11 26-2C37 14 27 7 17 10" stroke-width="1.2"/><circle cx="21" cy="21" r="3.4" fill="${PEN}"/>`,
   underline: (c) =>

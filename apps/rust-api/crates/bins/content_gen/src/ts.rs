@@ -352,7 +352,7 @@ fn emit_classes(s: &mut String, db: &ContentDb) {
     );
     list(
         s,
-        "Per `CLASS_KEYS` row, the resource bar (#205): `fill` (starts at 0, casts add) or a pool; the bar colour; the `throttle` line (a fraction of the max, 0: none); the `overflow` status (`STATUS_KEYS` row, -1: none).",
+        "Per `CLASS_KEYS` row, the resource bar (#205): `fill` (starts at 0, casts add) or a pool; the bar colour; the `throttle` or `steady` line (a fraction of the max, 0: none); the `overflow` status (`STATUS_KEYS` row, -1: none).",
         "CLASS_RESOURCE",
         "readonly { readonly fill: boolean; readonly color: readonly [number, number, number]; readonly mark: number; readonly overflow: number }[]",
         db.classes.rows().iter().map(|c| {
@@ -360,6 +360,7 @@ fn emit_classes(s: &mut String, db: &ContentDb) {
             let mark = r
                 .rule(|x| match *x {
                     ResourceRule::Throttle { below, .. } => Some(below),
+                    ResourceRule::Steady { above, .. } => Some(above),
                     _ => None,
                 })
                 .unwrap_or(0.0);

@@ -132,9 +132,10 @@ pub enum Effect {
 }
 
 closed!(
-    /// The 17 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
-    /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`).
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally }
+    /// The 18 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`);
+    /// `swap` trades places with a companion, a soldier or a monster (`classes.md` §2.2).
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap }
 );
 closed!(Anim {
     Swing,
@@ -264,6 +265,18 @@ pub enum ResourceRule {
     },
     /// Under `below` of the max, casts take `slow` longer (1 + slow).
     Throttle { below: f32, slow: f32 },
+    /// A cast of `element` gets `per_point` crit chance for each point held when it starts
+    /// (Heat: storm leaves it alone and reads it).
+    PointCrit { element: Element, per_point: f32 },
+    /// Steady: at `above` of the max when a cast starts, or while `status` holds (a skill gave
+    /// it), the cast gets `crit` crit chance and a core projectile goes through `pierce` more
+    /// foes.
+    Steady {
+        above: f32,
+        crit: f32,
+        pierce: u8,
+        status: StatusId,
+    },
 }
 
 /// A class resource (text `class.<id>.resource`).
@@ -352,6 +365,10 @@ pub struct CastBonus {
     pub more: Option<f32>,
     #[serde(default)]
     pub crit: Option<f32>,
+    /// The missiles go through this many more foes. A bonus with `pierce` is only for a
+    /// `projectile` cast: no other cast uses it up.
+    #[serde(default)]
+    pub pierce: Option<u8>,
     pub consume: bool,
 }
 

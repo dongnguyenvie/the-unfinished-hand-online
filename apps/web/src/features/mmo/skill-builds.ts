@@ -34,7 +34,7 @@ export const BUILDS = [
   },
   { id: 'bonded', skills: ['lash', 'sketch_mastiff', 'scamper', 'great_sketch'], key: 'bonded_hand' },
   { id: 'brood', skills: ['sketch_beetle', 'sketch_moth', 'sic', 'redraw', 'heel'], key: 'great_beast' },
-  { id: 'summoner', skills: ['inkflick', 'blot'], key: 'pentimento' },
+  { id: 'summoner', skills: ['inkflick', 'blot', 'transpose'], key: 'pentimento' },
   { id: 'words', skills: ['inkflick', 'rubric', 'nibstroke', 'footnote', 'circle', 'palimpsest'], key: 'scholiast' },
   { id: 'duelist', skills: ['nibstroke', 'rubric', 'strikethrough', 'redline', 'stet', 'redpen'], key: 'overwrite' },
 ] as const satisfies readonly Build[];

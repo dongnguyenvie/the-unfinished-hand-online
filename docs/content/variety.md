@@ -498,7 +498,7 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 | Footnote (`footnote`) | defensive | trap, shadow | 1.3 × 1 | — | 1.30 | cd 9 s |
 | Correction (`correction`) | defensive | heal, frost | — | — | — | cd 14 s |
 | Turn the Page (`turnpage`) | mobility | dash, physical | — | — | — | cd 7 s |
-| Skip to the Margin (`margin_leap`) | mobility | leap, shadow | 0.9 × 1 | — | 0.90 | cd 10 s |
+| Transpose (`transpose`) | mobility | swap, physical | — | — | — | cd 10 s |
 | Circle It (`circle`) | mastery | mark, shadow | — | — | — | cd 12 s |
 | Underline (`underline`) | mastery | buff, fire | — | — | — | cd 18 s |
 | Ditto (`ditto`) | mastery | buff, physical | — | — | — | cd 20 s |

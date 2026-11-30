@@ -1,5 +1,53 @@
 # Decisions
 
+## Class rules, second half: swap and the Heat and Breath skill rules where classes.md leaves it open (2026-12-01)
+
+Issue 204. Content format and the zone wire stay at the base's numbers (the wave ships in one deploy; no new event,
+field or table shape beyond closed enum variants and one optional `CastBonus` field).
+
+- **`swap` and walls.** "Never through walls" is an exact walk over the 1-unit collision cells of the straight line
+  (`CollisionGrid::is_line_walkable`; a line through a cell corner needs both cells beside it), not the sampled sight
+  line over heights. Trees and rocks are walls to the grid, so they block a swap too. Each end is pushed off a wall
+  its new body would overlap.
+- **Partner.** Of the allowed partners in `range` with a clear line, the one nearest the aimed point; a `swap` takes
+  the pointed spot before the locked target. Players are never partners. A monster that cannot be knocked back (boss,
+  guard, Stonehide, in a special) or is under the ground stays. With no partner nothing is cast, paid or cooled down.
+  A swapped monster is angered. The story companion (#190) is never a partner: like summon, recall and revive, `swap`
+  reads only the caster's three pet slots.
+- **`with` 0 and 1 (companion, soldier)** read the same pool today: the sketch soldiers (#189) are not on this base.
+  When they land, `swap_partner` must also walk their slots (and `with` 0 keep to companions).
+- **"Foes near it are knocked"** (Scamper): near where the companion arrives, the spot the Tamer left. The knock does
+  no damage and draws no threat (`coef` 0), so the companion can hold what Bait Taunts.
+- **Twice Shy** needed charges, which did not exist. A skill with `charges` adds one cooldown to the timer per cast
+  and may be cast while no more than `charges − 1` are owed. The client is told only the time to the next charge, so
+  the wire is unchanged; the HUD shows no charge count.
+- **Reorder** ("soldiers swap too, Taunt") is read as the design's synergy line does ("put the soldier where you stood,
+  they Taunt"): the creature swapped with Taunts. Until the soldiers land, the Glossator has nothing it applies to.
+- **Transpose replaces Skip to the Margin** (`margin_leap` is cut, in its place in `skills.json`). Saved ranks of it
+  are dropped on load and the points come back by themselves; a bar slot with it comes back empty. `tree_version` is
+  still not built, so a later node whose cluster gate counted those points keeps its rank.
+- **Gale Step is now fire** (it was storm): it leaves a fire line and vents Heat, and as storm it would have read Heat
+  as crit. The line is laid whether or not there was Heat to vent. **Wildfire**'s second length lies behind the start,
+  so the dash does not carry farther.
+- **Cauterize** keeps the id `mend`. It heals nothing at 0 Heat. Frost Ward gives no Barrier at 0 Heat; Thick Rime
+  still adds its flat 15 %.
+- **Deep Freeze** adds 1 s per 25 Heat (continuously) to the 3.5 s it had; the design names no new base.
+- **Overheated** is read when the cast starts: the Inkfall that reaches 100 falls once. A `vent` still ends an
+  overflow early, Firestorm's included.
+- **Steady** is read before the cast pays, and its crit is fixed to that cast, so an arrow fired Steady keeps it
+  though the shot spent the Breath. "The next core projectile pierces" needs no counter: a core shot costs more than
+  the 20 Breath above the line. It pierces one more foe. Tumble's "next shot" (any projectile) is the status `nocked`,
+  held for Tumble's 2 s.
+- **Forks:** Scamper's `invuln+` / `distance+` are now Bait and Twice Shy. Gale Step and Cauterize got their class
+  forks (Wildfire / Tailwind, Searing / Banked). Other skills keep their forks.
+- **Numbers** the design leaves out (ranges, radii, knock, Searing's hit, the fire line's size and damage, Tailwind's
+  30 %) are first values, not balance-tested. The `class_dps` bands pass.
+- **Left out:** the Vent, Longdraw and Footnote `inscribe` rules (new skills or `inscribe`); Call the Storm's strikes
+  on foes and per Heat, Firestorm's Eye of the Storm, and the other Emberwright forks; the Heat key passives and
+  aspects; Tumble moving the Mark to "the foe you face" (unclear which way a roll faces, and the single quarry is not
+  built); Snare Trap marking the foe it catches (no potency or time given); Hawk's Eye "always Steady" (needs status
+  triggers); Precision's and Fletcher's Patience's lower Steady line.
+
 ## Story companion: Corvin for every class but the Tamer, on the pet runtime in its own pool block (2026-12-01)
 
 Issue 190 ([mmo.md §13.10](specs/mmo.md)).

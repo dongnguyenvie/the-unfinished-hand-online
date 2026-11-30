@@ -1757,6 +1757,7 @@ impl ZoneWorld {
             h.f32(l.max_hp);
             h.f32(l.resource);
             h.f32(l.overflow);
+            h.f32(l.no_burn);
             h.f32(l.barrier);
             h.f32(l.respawn);
             h.u32(a.progress[i].xp);

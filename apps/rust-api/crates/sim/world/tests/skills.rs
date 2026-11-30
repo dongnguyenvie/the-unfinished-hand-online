@@ -561,16 +561,16 @@ fn emberwright_chainlightning_jumps() {
 }
 
 #[test]
-fn emberwright_mend_heals_over_time() {
+fn emberwright_mend_cauterizes_over_time_from_its_heat() {
     let mut t = Arena::new("mend");
-    t.w.set_vitals(t.a, 10.0, 1.0e9);
+    t.w.set_vitals(t.a, 10.0, 60.0);
     t.cast_and_run(None, 1.0, 0.0, 0.5);
     assert!(t.me("mending"));
     let half = t.hp();
     t.run(3.0);
     let max = t.w.avatars().life[t.i()].max_hp;
     assert!(
-        half > 10.0 && t.hp() > half && t.hp() >= 10.0 + max * 0.25,
+        half > 10.0 && t.hp() > half && t.hp() >= 10.0 + max * 0.4,
         "{}",
         t.hp()
     );
@@ -1347,12 +1347,14 @@ fn glossator_turnpage_trail_slows_foes() {
 }
 
 #[test]
-fn glossator_margin_leap_lands_in_ink() {
-    let mut t = Arena::new("margin_leap");
+fn glossator_transpose_trades_places_with_a_foe() {
+    let mut t = Arena::new("transpose");
     let m = t.foe(8.0, 0.0);
-    let log = t.cast_and_run(None, 8.0, 0.0, 0.6);
-    assert!(t.moved() > 5.0, "moved {}", t.moved());
-    assert!(log.hits_on(m) >= 1, "{log:?}");
+    let log = t.cast_and_run(None, 8.0, 0.0, 0.1);
+    assert!(t.moved() > 7.0, "moved {}", t.moved());
+    let p = t.w.monsters().pos[m.slot as usize];
+    assert!(len2(p.x - t.x, p.z - t.z) < 4.0, "{} {}", p.x, p.z);
+    assert!(log.hits.is_empty());
 }
 
 #[test]
@@ -1504,10 +1506,17 @@ fn tamer_redraw_brings_a_fallen_companion_back_at_once() {
 }
 
 #[test]
-fn tamer_scamper_darts_away() {
+fn tamer_scamper_trades_places_with_a_companion() {
     let mut t = Arena::new("scamper");
-    t.cast_and_run(None, 5.0, 0.0, 0.5);
-    assert!((t.moved() - 5.0).abs() < 0.3, "moved {}", t.moved());
+    t.give_pet("blotmastiff", true, 0.0);
+    // The hound steps out to its place beside the hero first.
+    t.run(1.0);
+    let (p, _) = t.pets()[0];
+    let at = t.w.pets().get(p).map(|x| (x.x, x.z)).unwrap();
+    t.cast_and_run(None, 5.0, 0.0, 0.05);
+    let me = t.w.avatars().mv[t.i()];
+    assert!(len2(me.x - at.0, me.z - at.1) < 0.1, "{} {}", me.x, me.z);
+    assert!(t.moved() > 0.5, "moved {}", t.moved());
 }
 
 #[test]
