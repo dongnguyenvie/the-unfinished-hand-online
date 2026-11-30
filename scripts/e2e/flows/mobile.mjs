@@ -571,9 +571,9 @@ export async function chatFeedStep(c, a, shot) {
       rows.push(`${look} ${at}: ${m.lines.length} lines (${tags}) in ${m.box.join(',')}`);
     }
   }
-  // Held upright (Chơi dọc, the upright HUD): the feed sits on the left just above the controls. The banner column
-  // stacks up from the same edge and is drawn over it, so a banner there is reported, not refused; the first-steps
-  // card is put away for the picture.
+  // Held upright (Chơi dọc, the upright HUD): the feed hangs from the top of the banner column on the left, clear of
+  // the controls and of the target and banners stacked up from them; a banner reaching it (a tall stack) is reported,
+  // not refused. The first-steps card is put away for the picture.
   await a.dbg((d) => {
     d.pinHour(12);
     return d.darkNights(false);

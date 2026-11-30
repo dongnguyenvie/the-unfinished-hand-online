@@ -20,6 +20,10 @@ first chat tab that merges every channel. Spec: client.md §9.5 (Chat feed, Chat
 - **Where All sends.** A picker beside the field (Gần, Tổ đội, Bang, Thế giới), not a whisper: a whisper needs a
   target, which `/w` and the speaker's name give. It is kept per device, not per character or account, as the touch
   settings are. All never has an unread dot: it shows everything, and while it is open no other tab gets one.
+- **Upright, the feed hangs from the top.** In the upright HUD (#156) the controls fill the bottom and the target and
+  banners stack up from them, so a feed above the chat button lay under the target frame in every fight. It hangs
+  from the top of the banner column instead (under the tracker and party pill), on the right while the party or pet
+  frame is open down the left.
 - **No muted channels.** The task asked to respect muted channels; the game has no channel mute, only muted players
   ('Chặn chat'), which the feed follows by reading the same log.
 

@@ -1476,12 +1476,13 @@ change.
   starts above it (`--chat-feed-lift`, 52 px) with the same top edge, and below 330 px tall its lines are one row each.
   While the party or pet frame is in the left column (folded to its pill or open down to the stick), the feed starts
   right of it (`--frame-w` + 18 px) and is `min(30vw, 260px)` wide, so it never covers the frame. Held upright (the
-  upright HUD, Chơi dọc) it sits on the left just above the controls' top edge (`--controls-h`), `min(64vw, 280px)` wide
-  and `min(18vh, 136px)` tall, over the talk prompt while it shows; the banner column stacks up from the same edge and
-  is drawn over it. `pnpm e2e mobile` checks that it shows new lines with the sheet closed (over bright stone at noon
-  and a dark night, 844 × 390 and 667 × 290, and upright at 390 × 844) clear of the stick, skills, frame, menu, tracker,
-  party, target and minimap, is gone with the sheet open, and fades out; `pnpm e2e party-chat` that it stays clear of a
-  party of two's frame, folded and open, at 844 × 390 and 667 × 290.
+  upright HUD, Chơi dọc) the bottom is the controls' and the banner column (target, toasts, first steps, the talk
+  prompt) stacks up from them, so the feed hangs from the top of that column instead (`--banner-top`, under the tracker
+  chip and the party pill) on the left, `min(64vw, 280px)` wide and `min(18vh, 136px)` tall; with the party or pet frame
+  open down the left side it takes the right side beside it. `pnpm e2e mobile` checks that it shows new lines with the
+  sheet closed (over bright stone at noon and a dark night, 844 × 390 and 667 × 290, and upright at 390 × 844) clear of
+  the stick, skills, frame, menu, tracker, party, target and minimap, is gone with the sheet open, and fades out; `pnpm
+  e2e party-chat` that it stays clear of a party of two's frame, folded and open, at 844 × 390 and 667 × 290.
 - **Chat channels.** The chat opens on the 'Tất cả' (All) tab on a desktop and a phone: every channel in time order,
   each line with its channel tag ("[Gần]", "[Tổ đội]", "[Bang]", "[Mật]", "[Thế giới]", "[Hệ thống]") in its
   channel's colour. The other tabs are filters and keep their unread dots; All never shows one. In All a picker
