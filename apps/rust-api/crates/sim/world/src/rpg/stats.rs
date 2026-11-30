@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 80;
+pub const STAT_COUNT: usize = 82;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -118,6 +118,10 @@ pub enum StatId {
     PetPierce = 77,
     PetBurst = 78,
     PetShield = 79,
+    /// Warden (#260, Unbroken): while above 0 the class resource does not decay.
+    HoldDecay = 80,
+    /// Warden (#260, Unbroken): a Taunted monster deals this much less to the avatar.
+    TauntedLess = 81,
 }
 
 impl StatId {
@@ -202,6 +206,8 @@ impl StatId {
         StatId::PetPierce,
         StatId::PetBurst,
         StatId::PetShield,
+        StatId::HoldDecay,
+        StatId::TauntedLess,
     ];
 
     #[inline]
@@ -291,6 +297,8 @@ impl StatId {
             StatId::PetPierce => "petPierce",
             StatId::PetBurst => "petBurst",
             StatId::PetShield => "petShield",
+            StatId::HoldDecay => "holdDecay",
+            StatId::TauntedLess => "tauntedLess",
         }
     }
 
@@ -376,6 +384,8 @@ impl StatId {
             "petPierce" => Some(StatId::PetPierce),
             "petBurst" => Some(StatId::PetBurst),
             "petShield" => Some(StatId::PetShield),
+            "holdDecay" => Some(StatId::HoldDecay),
+            "tauntedLess" => Some(StatId::TauntedLess),
             _ => None,
         }
     }

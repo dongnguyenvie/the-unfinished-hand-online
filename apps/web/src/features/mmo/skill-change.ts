@@ -94,6 +94,7 @@ const MORE_PCT = new Set([
   'inkBurst',
 ]);
 const SECONDS = new Set([
+  'keepBarrier',
   'cooldown',
   'shelter',
   'taunt',
@@ -115,6 +116,9 @@ const SECONDS = new Set([
   'vuln',
 ]);
 const METRES = new Set([
+  'allies',
+  'line',
+  'reflectRadius',
   'radius',
   'reach',
   'width',
@@ -127,7 +131,7 @@ const METRES = new Set([
   'explode',
   'lunge',
 ]);
-const FLAGS = new Set(['follow', 'zoneFire', 'implode', 'carry', 'cleanse']);
+const FLAGS = new Set(['follow', 'zoneFire', 'implode', 'carry', 'cleanse', 'undying', 'consumeDot']);
 
 export function paramUnit(key: string): ParamUnit {
   if (/coef$/i.test(key) || PCT_PARAMS.has(key) || MORE_PCT.has(key)) return 'pct';

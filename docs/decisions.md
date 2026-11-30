@@ -1,5 +1,61 @@
 # Decisions
 
+## Warden kit and the one-time free respec (2026-12-01)
+
+Issue 260 ([classes.md §3 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 32, the zone wire (…0019) and the
+render contract (4) stay at the base's numbers: no table, field, event or message layout changed. The new
+`TriggerAction::Spread` is a variant appended to a closed enum, the new stats and params are data. Deploy server and
+web at the same commit.
+
+**Free respec** (§11 row 6).
+
+- **In the journey JSON.** The character state is columns, not one JSON blob, so `tree_version` (and
+  `tree_refunded`, the reason line) live in `journey`, serde-defaulted: no SQL migration.
+- **One number, in code.** `TREE_VERSION` is a constant in `rb_game_ticket::mmo`, which the API (new characters) and
+  the game node (loads) both read. It covers every class: raising it refunds each older character that spent
+  anything, also in a class whose kit did not change (the Cyborg's maxed tree too). The wave's kits ship in one
+  deploy, so a number per class would buy nothing. Later kit PRs only raise it.
+- **Only when there is something to give back.** A saved tree of just the starting skills at rank 1 gets no refund
+  and no line. The saved keys are read, so ranks in a cut skill (Gash) count. Attributes and mastery are untouched,
+  and no gold moves.
+- **The line stays until a skill is learned**, in the skill panel, with a toast once a session. It travels in a spare
+  bit of `OwnerGear`'s meditation byte.
+
+**Warden.** Numbers the design leaves out are first values; only the `class_dps` table measured them.
+
+- **Whirl** deals 0.6 a turn every 0.4 s and drains 7 (at least 7 to cast). **No basic attack while it spins:**
+  basics give more Resolve than the spin drains, so an auto-attack would keep Long Spin up forever. Other skills can
+  be cast; casting Whirl again replaces the spin. What it drains counts as spent for Hold the Line. A Barrier does not
+  stack, so each turn raises it to what the channel has taken in all, as one cast of that size would. Long Spin is
+  data (`duration` 30, longer than any Resolve lasts).
+- **Hearth's Wrath** names its skills instead of the `core` tag: `consume` on Whirl would empty it before the first
+  turn. A pool skill with `consume` now counts its `cost` in `perUnit` ("for each point spent"). Whirl under Wrath
+  spins until empty and grows 1% for each point drained.
+- **`consumeDot`** (Red Harvest) lands what is left of Bleed and of Poison before the blow, whoever laid them, so
+  Reaping's own new Bleed stays. The caster gets the kill, and its kill triggers fire.
+- **Bloodrage** spreads on any kill credited to the Warden, its own Bleed's ticks included: a copy at full length to
+  the 3 foes nearest within 5 paces. The `bloodrage` status stays in the data but nothing grants it.
+- **Unbroken** is two stats under `when: barrier`: `holdDecay` and `tauntedLess`. "Taunted foes" is a monster under
+  any Taunt, and only its hits on the Warden are cut. The old 15% less damage at high Resolve is gone.
+- **Last Stand** loses its +50% damage and −30% damage taken. "What it held" is the damage past 1 life, after the
+  Barrier; half comes back as a heal (healing bonuses apply). A duel still ends at 1 life. In open PvP and the arena
+  the floor holds, which is not balance-tested.
+- **Earthsplitter** breaks the Barrier when it is cast, not when it lands, and the bonus is not stepped (35% broken is
+  +175%). Hearthstone keeps the Barrier and still gives the bonus.
+- **Leap's `pull`** is a reach: foes within 5 paces are dragged to 1 pace from the landing (bosses and what cannot be
+  knocked back stay). Its old knockback is gone. A zone's own `pull` is now the only one that drags each tick, so the
+  Earthwake aspect's fire does not.
+- **Rebuke** counts every foe within 8 paces that the Warden holds Taunted (by any skill), at most five.
+- **Flare** replaced its 3 s cooldown with a condition: the foe was Burning before the stroke. The burst includes it.
+- **Hearth Ward** needs the brand to be burning: 6% Barrier for 4 s.
+- **Rallying Cry** gives the new `warcry` status in place of Rallied (which Ironbound and Gall's Nib still give).
+  Hearth Song heals 10%, War Drum gives 20% attack speed (`wardrum`).
+- **Full Circle** no longer costs 10% damage: the design lists only the arc.
+- **Aspects** Rebounding (3 paces) and Hearthstone (10 s) roll no range. Unending Whirl keeps its id, so worn ones
+  now halve the drain.
+- **`class_dps`** starts a channel only with Resolve for its whole length and does not restart a running one.
+  Without that the priority list recast Whirl every swing (557 DPS at 30).
+
 ## Phone HUD: pets side by side, bare chat preview, equal target buttons (2026-12-01)
 
 Issue #258. CSS only; the desktop HUD is unchanged.

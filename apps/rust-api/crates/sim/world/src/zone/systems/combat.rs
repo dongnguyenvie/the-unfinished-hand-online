@@ -11,13 +11,13 @@ use rb_sim_math::{cos, len2, sin, sqrt};
 use crate::rpg::build::{
     BuildInput, CompiledParams, WhenState, compile_build_with_tree, conds_changed,
 };
-use crate::rpg::damage::{AttackerView, DefenderView, HitSpec, resolve_hit};
+use crate::rpg::damage::{AttackerView, DefenderView, HitResult, HitSpec, resolve_hit};
 use crate::rpg::rng_chance;
-use crate::rpg::stats::{ElementResists, xp_factor};
-use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
+use crate::rpg::stats::{ElementResists, StatId, xp_factor};
+use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::{
-    ai, avatar_fair, endgame, flood, loot, nemesis, pets, progression, pvp, quests, resource, rift,
-    skills, specials, stakes, status, vendors,
+    ai, avatar_fair, behaviors, endgame, flood, loot, nemesis, pets, progression, pvp, quests,
+    resource, rift, skills, specials, stakes, status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -105,6 +105,16 @@ pub fn run(w: &mut ZoneWorld) {
         let l = &mut w.avatars.life[a];
         l.invuln = (l.invuln - dt).max(0.0);
         regen(w, a);
+        end_undying(w, a);
+    }
+}
+
+/// When `undying` runs out, a share of what it held back is healed.
+fn end_undying(w: &mut ZoneWorld, a: usize) {
+    let u = w.skills.avatars[a].undying;
+    if u.until != 0 && w.tick >= u.until {
+        w.skills.avatars[a].undying = Default::default();
+        heal_avatar(w, a, u.held * u.heal, true);
     }
 }
 
@@ -548,6 +558,17 @@ pub(crate) fn miss_avatar(w: &mut ZoneWorld, a: usize, reason: u32) {
     );
 }
 
+/// Unbroken: what a Taunted monster `m` deals to avatar `a` is cut by its `tauntedLess`.
+fn taunted_less(w: &ZoneWorld, a: usize, m: usize, amount: u32) -> u32 {
+    let less = w.avatars.build[a].totals.add_of(StatId::TauntedLess);
+    let taunted = w.monsters.used.get(m).copied().unwrap_or(false)
+        && w.monsters.statuses[m].has(w.keys.s.taunted);
+    if less <= 0.0 || !taunted {
+        return amount;
+    }
+    (amount as f32 * (1.0 - less.min(0.9))).round() as u32
+}
+
 /// `hurtHero`. Returns true when the hit landed.
 pub(crate) fn hurt_avatar(
     w: &mut ZoneWorld,
@@ -604,6 +625,10 @@ pub(crate) fn hurt_avatar(
         }
         return false;
     }
+    let res = HitResult {
+        amount: taunted_less(w, a, usize::from(s.slot), res.amount),
+        ..res
+    };
     let mut flags = if res.blocked { event_flags::BLOCKED } else { 0 };
     if quiet {
         flags |= event_flags::QUIET;
@@ -668,6 +693,15 @@ pub(crate) fn damage_avatar(
         amount -= soak;
         barrier_gone = l.barrier <= 0.0;
     }
+    let undying = &mut w.skills.avatars[a].undying;
+    if w.tick < undying.until {
+        // Cannot fall: life stops at 1 and the rest is held.
+        let room = (l.hp - 1.0).max(0.0);
+        if amount > room {
+            undying.held += amount - room;
+            amount = room;
+        }
+    }
     let lost = amount.min(l.hp);
     l.hp = (l.hp - amount).max(0.0);
     l.calm = 0.0;
@@ -713,19 +747,31 @@ pub(crate) fn damage_avatar(
 /// Monsters only: a player's hit never comes back.
 fn reflect(w: &mut ZoneWorld, a: usize, src: u16, soaked: f32) {
     let r = w.skills.avatars[a].reflect;
-    let m = usize::from(src);
+    let source = usize::from(src);
     let back = (soaked * r.share).round();
-    if back >= 1.0
-        && w.tick < r.until
-        && w.monsters.used.get(m).copied().unwrap_or(false)
-        && !w.monsters.life[m].dead
-    {
-        status::taunt(w, m, a as u16, None, r.taunt);
-        damage_monster(w, m, back as u32, Some(a as u16), Element::Physical, 0);
+    if back >= 1.0 && w.tick < r.until {
+        if w.monsters.used.get(source).copied().unwrap_or(false) {
+            reflect_at(w, a, source, back, r.taunt);
+        }
+        if r.radius > 0.0 {
+            let at = w.avatars.mv[a];
+            for m in 0..w.monsters.used.len() {
+                if m != source && behaviors::near(w, a as u16, m, at.x, at.z, r.radius) {
+                    reflect_at(w, a, m, back, r.taunt);
+                }
+            }
+        }
     }
     // The barrier broke: what is raised next does not reflect.
     if w.avatars.life[a].barrier <= 0.0 {
         w.skills.avatars[a].reflect.share = 0.0;
+    }
+}
+
+fn reflect_at(w: &mut ZoneWorld, a: usize, m: usize, back: f32, taunt: f32) {
+    if !w.monsters.life[m].dead {
+        status::taunt(w, m, a as u16, None, taunt);
+        damage_monster(w, m, back as u32, Some(a as u16), Element::Physical, 0);
     }
 }
 
@@ -762,6 +808,14 @@ pub(crate) fn barrier_avatar(w: &mut ZoneWorld, a: usize, pct: f32, duration: f3
     status::apply_avatar(w, a, warded, duration, barrier, 1);
 }
 
+/// The Barrier is gone at once, with what it reflected (`spendBarrier`).
+pub(crate) fn break_barrier(w: &mut ZoneWorld, a: usize) {
+    w.avatars.life[a].barrier = 0.0;
+    w.skills.avatars[a].reflect.share = 0.0;
+    let warded = w.keys.s.warded;
+    w.avatars.statuses[a].remove(warded);
+}
+
 /// `gain`: resource, scaled by `gen_mul` unless `scaled` is false.
 /// Nothing is gained while the resource overflows; reaching the max may start an overflow.
 pub(crate) fn gain(w: &mut ZoneWorld, a: usize, amount: f32, scaled: bool) {
@@ -791,6 +845,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         l.drop_stances();
         l.frenzy = 0.0;
     }
+    let had = w.monsters.statuses[m];
     w.monsters.statuses[m].clear();
     let info = w.monsters.info[m];
     let pos = w.monsters.pos[m];
@@ -822,6 +877,8 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         if d.resource_on_kill != 0.0 {
             gain(w, a, d.resource_on_kill, false);
         }
+        skills::spread_on_death(w, a, m, &had);
+        hearth_ward(w, a, &had);
     }
     if info.affix_mask & k.a.blazing != 0 {
         specials::patch(w, m, 2.2, 3.0, 0.35, Element::Fire);
@@ -829,6 +886,23 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
     endgame::keys::on_slay(w, m);
     rift::on_slay(w, m);
     nemesis::on_slay(w, m);
+}
+
+/// Hearth Ward: while the brand burns, a kill of a Burning foe raises a Barrier of the brand
+/// skill's `ward` (the share of max life) for `barrierDur`.
+fn hearth_ward(w: &mut ZoneWorld, a: usize, had: &Statuses) {
+    let k = w.keys;
+    if !had.has(k.s.burn) || !w.avatars.statuses[a].has(k.s.brand) {
+        return;
+    }
+    let sk = w.skills.keys;
+    let ward = w.avatars.build[a].skills().iter().find_map(|s| {
+        let pct = s.params.get(sk.ward).filter(|v| *v > 0.0)?;
+        Some((pct, s.params.get(sk.barrier_dur).unwrap_or(4.0)))
+    });
+    if let Some((pct, duration)) = ward {
+        barrier_avatar(w, a, pct, duration);
+    }
 }
 
 /// Whether avatar `b` shares the kill of a monster with threat table `threat` at `pos`: alive,

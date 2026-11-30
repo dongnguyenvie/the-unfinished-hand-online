@@ -77,6 +77,13 @@ pub enum TriggerAction {
         power: Num,
         duration: Num,
     },
+    /// `on: kill` only: when the foe that died held `status`, copies it (its full length and
+    /// potency) onto the `count` foes nearest within `radius` (Bloodrage).
+    Spread {
+        status: StatusId,
+        count: u8,
+        radius: f32,
+    },
 }
 
 const fn one() -> u8 {

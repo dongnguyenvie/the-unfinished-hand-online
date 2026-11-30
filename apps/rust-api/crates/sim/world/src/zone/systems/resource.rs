@@ -4,7 +4,7 @@
 //! casts add to it and some skills empty it. The class skill rules on top (#204, §4 and §5):
 //! what a cast reads before it pays (`point_crit`, `steady`), what vented Heat buys
 //! (`barrierPerUnit`, `freezePerUnit`, a heal's `perUnit`, `bank`) and what bends Overheat
-//! (`noBurn`, `overheat`, `overEcho`).
+//! (`noBurn`, `overheat`, `overEcho`), and the channel that drains it (`drain`, [`channel`]).
 //!
 //! No allocation: the rules are a slice of the static content, read in place.
 
@@ -13,6 +13,7 @@ use rb_sim_content::common::{Element, SkillCategory};
 use rb_sim_content::ids::StatusId;
 
 use crate::rpg::build::CompiledParams;
+use crate::rpg::stats::StatId;
 use crate::zone::state::NONE;
 use crate::zone::systems::{combat, status};
 use crate::zone::world::{ZoneWorld, event_flags};
@@ -35,6 +36,8 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
     let Some(res) = def(w, a) else { return };
     let d = w.avatars.build[a].derived;
     let max = d.max_resource as f32;
+    // Unbroken: nothing decays while the avatar holds what turns `holdDecay` on.
+    let held = w.avatars.build[a].totals.add_of(StatId::HoldDecay) > 0.0;
     let l = &mut w.avatars.life[a];
     l.hurt_t += dt;
     l.cast_t += dt;
@@ -67,7 +70,7 @@ pub(crate) fn tick(w: &mut ZoneWorld, a: usize, calm: f32) {
                     Idle::Calm => l.calm,
                     Idle::Cast => l.cast_t,
                 };
-                if quiet > after {
+                if quiet > after && !held {
                     l.resource = (l.resource - per_s * dt).max(0.0);
                 }
             }
@@ -286,6 +289,10 @@ pub(crate) fn pay(
         let consumed = consume.min(l.resource);
         l.resource -= consumed;
         units += vented + consumed;
+        // A pool skill that also consumes counts every point it spent (Hearth's Wrath).
+        if consume > 0.0 {
+            units += cost;
+        }
         spent += consumed;
         l.calm = l.calm.min(2.0);
         l.cast_t = 0.0;
@@ -316,16 +323,7 @@ pub(crate) fn pay(
             end_overflow(w, a);
         }
     }
-    if spent > 0.0
-        && let Some((barrier, duration)) = res.and_then(|r| {
-            r.rule(|x| match *x {
-                ResourceRule::OnSpend { barrier, duration } => Some((barrier, duration)),
-                _ => None,
-            })
-        })
-    {
-        combat::barrier_avatar(w, a, barrier * spent, duration);
-    }
+    on_spend(w, a, spent);
     if let Some(f) = params.get(k.fill) {
         combat::gain(w, a, f, true);
     }
@@ -336,6 +334,35 @@ pub(crate) fn pay(
         force_overflow(w, a, overheat);
     }
     (get(k.per_unit) * units, units)
+}
+
+/// The `on_spend` rule for `spent` points: a Barrier worth that share of max life.
+fn on_spend(w: &mut ZoneWorld, a: usize, spent: f32) {
+    if spent <= 0.0 {
+        return;
+    }
+    if let Some((barrier, duration)) = def(w, a).and_then(|r| {
+        r.rule(|x| match *x {
+            ResourceRule::OnSpend { barrier, duration } => Some((barrier, duration)),
+            _ => None,
+        })
+    }) {
+        combat::barrier_avatar(w, a, barrier * spent, duration);
+    }
+}
+
+/// One tick of a channel (`drain`): takes up to `amount`, returns what it took (0: nothing is
+/// left and the channel ends). The points are spent: `on_spend` reads `total`, all the channel
+/// has taken with this tick, so its Barrier grows as one cast of that size would.
+pub(crate) fn channel(w: &mut ZoneWorld, a: usize, amount: f32, before: f32) -> f32 {
+    let l = &mut w.avatars.life[a];
+    let took = amount.min(l.resource).max(0.0);
+    if took <= 1.0e-3 {
+        return 0.0;
+    }
+    l.resource -= took;
+    on_spend(w, a, before + took);
+    took
 }
 
 /// Fills the resource and overflows for `seconds` at the least (an `overheat` cast: Firestorm).

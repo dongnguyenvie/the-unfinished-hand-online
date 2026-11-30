@@ -238,7 +238,7 @@
   },
   {
     "id": "unending",
-    "range": [0.1, 0.25],
+    "range": [0.5, 0.5],
     "format": "pct",
     "classes": ["warden"],
     "slots": ["weapon", "amulet", "chest"],
@@ -246,19 +246,10 @@
       {
         "param": {
           "skill": "whirl",
-          "key": "echo",
-          "op": "set",
-          "value": 1
-        }
-      },
-      {
-        "param": {
-          "skill": "whirl",
-          "key": "cost",
+          "key": "drain",
           "op": "mul",
           "value": {
-            "x": -1,
-            "add": 1
+            "x": 1
           }
         }
       }
@@ -666,6 +657,44 @@
               }
             }
           ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "rebounding",
+    "range": [3, 3],
+    "format": "int",
+    "classes": ["warden"],
+    "slots": ["helm", "chest", "gloves", "legs", "boots"],
+    "effects": [
+      {
+        "param": {
+          "skill": "ironhide",
+          "key": "reflectRadius",
+          "op": "set",
+          "value": {
+            "x": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "hearthstone",
+    "range": [10, 10],
+    "format": "int",
+    "classes": ["warden"],
+    "slots": ["weapon", "amulet", "offhand"],
+    "effects": [
+      {
+        "param": {
+          "skill": "earthsplitter",
+          "key": "keepBarrier",
+          "op": "set",
+          "value": {
+            "x": 1
+          }
         }
       }
     ]

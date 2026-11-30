@@ -403,5 +403,41 @@
   },
   {
     "id": "inkBurst"
+  },
+  {
+    "id": "drain"
+  },
+  {
+    "id": "spendBarrier"
+  },
+  {
+    "id": "keepBarrier"
+  },
+  {
+    "id": "undying"
+  },
+  {
+    "id": "undyingHeal"
+  },
+  {
+    "id": "line"
+  },
+  {
+    "id": "consumeDot"
+  },
+  {
+    "id": "genPerTaunted"
+  },
+  {
+    "id": "allyHeal"
+  },
+  {
+    "id": "drum"
+  },
+  {
+    "id": "ward"
+  },
+  {
+    "id": "reflectRadius"
   }
 ]

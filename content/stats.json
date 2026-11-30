@@ -241,5 +241,11 @@
   },
   {
     "id": "petShield"
+  },
+  {
+    "id": "holdDecay"
+  },
+  {
+    "id": "tauntedLess"
   }
 ]

@@ -147,6 +147,22 @@ while overflowing falls again at this share). For Breath: `refill` (given back b
 lands), and on a `dash`, `steady` and `nock` (seconds of Steady and of the piercing next shot). A dash's `trail` also
 reads `trailLength` (in dashes; the part beyond one lies behind the start, up to a wall) and `trailHaste`.
 
+More parameters from the Warden kit (#260). A `zone` with `drain` is a **channel**: each tick takes that much resource
+(spent for `on_spend`, whose Barrier reads the channel's total), the zone ends when none is left, the caster makes no
+basic attack while it runs, casting it again replaces it, and `perUnit` makes it harder per point drained. A `consume`
+beside a `cost` counts both in `perUnit`. Any hit: `consumeDot` (what is left of the foe's Bleed and Poison lands
+first), `spendBarrier` (the cast breaks the caster's Barrier, this much more per 10% of max life broken) with
+`keepBarrier` (once in that many seconds it is kept). A `melee`: `explode` and `explodeCoef` (a foe that was Burning
+bursts), `genPerTaunted` (resource per foe near that the caster holds Taunted, at most 5). A `blast`: `line` (the
+circles fall that far apart toward the aim, not scattered). A `beam`: `zoneDur` (its line stays as fire, hitting with
+`zoneCoef`). A `leap`: `pull` (foes within it are dragged to the landing). A `buff`: `allies` (party within it gets
+it too), `allyHeal`, `drum` (attack speed of the `wardrum` status in place of the skill's status), `undying` 1 (life
+stops at 1 for its `duration`) with `undyingHeal` (the share of what that held off, healed at the end), `ward` (on
+the Hearthfire Brand: a Barrier on each Burning kill while it burns). A `barrier`: `reflectRadius` (the reflection
+also strikes every monster that near). The trigger action `spread {status, count, radius}` (only `on: kill`) copies
+the dead foe's `status` to the foes nearest it. The stats `holdDecay` (the resource does not decay) and `tauntedLess`
+(Taunted monsters deal that much less to the avatar) are the Warden's Unbroken.
+
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
 attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk?, pool?, fade?, weapon_share? }` (text

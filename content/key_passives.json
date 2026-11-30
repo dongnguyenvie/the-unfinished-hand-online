@@ -6,10 +6,16 @@
     "effects": [
       {
         "stat": {
-          "stat": "damageTaken",
-          "value": -0.15,
-          "more": true,
-          "when": "resource_high"
+          "stat": "holdDecay",
+          "value": 1,
+          "when": "barrier"
+        }
+      },
+      {
+        "stat": {
+          "stat": "tauntedLess",
+          "value": 0.2,
+          "when": "barrier"
         }
       }
     ]
@@ -24,10 +30,10 @@
           "on": "kill",
           "actions": [
             {
-              "status": {
-                "status": "bloodrage",
-                "duration": 6,
-                "to": "self"
+              "spread": {
+                "status": "bleed",
+                "count": 3,
+                "radius": 5
               }
             }
           ]
@@ -41,22 +47,67 @@
     "icon": "flame",
     "effects": [
       {
-        "trigger": {
-          "on": "kill",
-          "actions": [
-            {
-              "resource": {
-                "amount": 6
-              }
-            }
-          ]
+        "param": {
+          "skill": "cleave",
+          "key": "consume",
+          "op": "set",
+          "value": 999
         }
       },
       {
-        "stat": {
-          "stat": "dmgCore",
-          "value": 0.2,
-          "more": true
+        "param": {
+          "skill": "cleave",
+          "key": "perUnit",
+          "op": "set",
+          "value": 0.01
+        }
+      },
+      {
+        "param": {
+          "skill": "reaping",
+          "key": "consume",
+          "op": "set",
+          "value": 999
+        }
+      },
+      {
+        "param": {
+          "skill": "reaping",
+          "key": "perUnit",
+          "op": "set",
+          "value": 0.01
+        }
+      },
+      {
+        "param": {
+          "skill": "pyreline",
+          "key": "consume",
+          "op": "set",
+          "value": 999
+        }
+      },
+      {
+        "param": {
+          "skill": "pyreline",
+          "key": "perUnit",
+          "op": "set",
+          "value": 0.01
+        }
+      },
+      {
+        "param": {
+          "skill": "whirl",
+          "key": "duration",
+          "op": "set",
+          "value": 30
+        }
+      },
+      {
+        "param": {
+          "skill": "whirl",
+          "key": "perUnit",
+          "op": "set",
+          "value": 0.01
         }
       }
     ]

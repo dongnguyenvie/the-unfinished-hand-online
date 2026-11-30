@@ -26,7 +26,8 @@ It takes about a second in a debug build, is deterministic (fixed seeds, no cloc
 - **Rotation:** a fixed priority list per class (`PLANS`). Each tick the first skill that is off cooldown, affordable
   and (a summon) has room is cast at the nearest foe; the basic attack is the fallback. The bars are the
   starting skills plus the core skills the class leans on (the Cyborg's bar is its starting bar). No defensive or
-  mobility skills, no ultimates (the Cyborg's `scalinglaw` is part of its starting bar). The Tamer comes to the
+  mobility skills, no ultimates (the Cyborg's `scalinglaw` is part of its starting bar). A channel (a `drain`
+  skill: Whirl) is cast only with the resource for its whole length, and not while one runs. The Tamer comes to the
   fight with its companions out: before the clock starts it sketches a mastiff and two finches (a summon has room
   while a slot is free and its kind is under its cap; the Rapport is refilled for it), then sends them in with `sic`
   and lashes; the companions' damage counts.
@@ -53,25 +54,32 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
 | 30 | warden | 1600 | 4.5 s | 2937 | 3.5 s | 480 / 0 |
 | 30 | emberwright | 2535 | 3.5 s | 2419 | 4.2 s | 1324 / 142 |
-| 30 | strider | 1806 | 2.4 s | 3879 | 2.6 s | 2765 / 50 |
+| 30 | strider | 2113 | 2.3 s | 3879 | 2.6 s | 1505 / 50 |
 | 30 | cyborg | 3171 | 1.5 s | 8224 | 1.2 s | 1322 / 0 |
 | 30 | tamer | 1586 | 3.2 s | 2507 | 4.1 s | 3421 / 138 |
 | 30 | glossator | 2456 | 3.1 s | 5272 | 1.9 s | 781 / 0 |
-| 60 | warden | 6116 | 2.2 s | 10195 | 1.9 s | 838 / 0 |
+| 60 | warden | 6228 | 2.2 s | 10195 | 1.9 s | 1047 / 0 |
 | 60 | emberwright | 8076 | 1.4 s | 6627 | 3.0 s | 1438 / 136 |
 | 60 | strider | 4729 | 1.8 s | 4623 | 4.3 s | 5921 / 170 |
 | 60 | cyborg | 7999 | 1.2 s | 15904 | 1.2 s | 2261 / 0 |
-| 60 | tamer | 5510 | 1.9 s | 6212 | 3.2 s | 10697 / 129 |
+| 60 | tamer | 5513 | 1.9 s | 6212 | 3.2 s | 10418 / 129 |
 | 60 | glossator | 7000 | 1.9 s | 15904 | 1.2 s | 604 / 0 |
-| 99 | warden | 13575 | 1.6 s | 15051 | 2.1 s | 867 / 0 |
+| 99 | warden | 14051 | 1.6 s | 15051 | 2.1 s | 711 / 0 |
 | 99 | emberwright | 20399 | 1.1 s | 15785 | 2.0 s | 1041 / 0 |
 | 99 | strider | 10517 | 1.8 s | 12690 | 2.5 s | 4946 / 290 |
 | 99 | cyborg | 26578 | 1.2 s | 25888 | 1.2 s | 414 / 0 |
-| 99 | tamer | 10517 | 1.7 s | 11985 | 2.7 s | 21328 / 0 |
+| 99 | tamer | 10552 | 1.7 s | 11985 | 2.7 s | 20077 / 0 |
 | 99 | glossator | 15532 | 1.4 s | 34063 | 0.9 s | 573 / 0 |
 
 ## What it shows today
 
+- The Warden kit (#260) moves only the Warden rows, and little: level 30 is the same, single target is +2% at 60
+  and +4% at 99 (Earthsplitter now spends the Barrier that Hold the Line built), packs are unchanged. Damage taken
+  moves both ways (Rallying Cry no longer cuts it; it gives Resolve and damage). The priority list spends Resolve on
+  Cleave before Whirl, so the table does not measure the new spin, and it takes no fork, key passive or ultimate. A
+  channel is started only with Resolve for its whole length and is not restarted while it runs.
+- The Strider (single target at 30) and Tamer rows also differ from the table before this one. That is not #260:
+  the base without it prints the same values for them.
 - Class resources (#205) moved the table: Heat and Wet Ink are fills (their skills lost `cost`, the heavy ones got
   cooldowns), the Strider loses Breath to hits, the Cyborg's Throttle slows casts under 25 % Compute (single-target
   −12 % / −27 % / −24 %), and the Warden's Hold the Line Barrier cuts the damage it takes by about 60 %. The Tamer

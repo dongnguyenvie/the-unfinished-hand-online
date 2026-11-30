@@ -1317,6 +1317,19 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'skills.points': { other: '{count} điểm chưa dùng' },
   'skills.spent': { other: 'đã dùng {count} điểm' },
   'skills.mastery.closed': 'Bảng tinh thông mở sau khi đạt cấp cao nhất.',
+  'skills.param.allies': 'Lan tới đồng đội trong',
+  'skills.param.allyHeal': 'Hồi máu cả tổ đội',
+  'skills.param.consumeDot': 'Dồn ra Chảy Máu và Trúng Độc',
+  'skills.param.drain': 'Rút mỗi vòng',
+  'skills.param.drum': 'Thay bằng tốc độ đánh',
+  'skills.param.genPerTaunted': 'Tạo ra mỗi địch bị Khiêu Khích',
+  'skills.param.keepBarrier': 'Giữ lá chắn, mỗi',
+  'skills.param.line': 'Khoảng cách trong hàng',
+  'skills.param.reflectRadius': 'Phản đòn lan tới',
+  'skills.param.spendBarrier': 'Thêm mỗi 10% lá chắn bị vỡ',
+  'skills.param.undying': 'Máu không tụt dưới 1',
+  'skills.param.undyingHeal': 'Hồi lại phần đã chặn',
+  'skills.param.ward': 'Lá chắn khi hạ địch đang cháy',
   'skills.param.arc': 'Góc quét',
   'skills.param.barrierDur': 'Lá chắn kéo dài',
   'skills.param.barrierPct': 'Lá chắn theo máu',
@@ -1466,6 +1479,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'skills.builds': 'Lối chơi',
   'skills.flow.title': 'Thanh kỹ năng, bộ trang bị và hoàn điểm',
   'skills.flow.swap': 'Chạm hai ô để đổi chỗ',
+  'skills.respec.free':
+    'Bản cập nhật đã đổi kỹ năng, nên toàn bộ điểm kỹ năng được hoàn lại miễn phí. Hãy cộng lại nhé.',
   'skills.flow.respec':
     'Muốn lấy lại điểm, hãy gặp hiền giả: Hoàn điểm lấy lại một điểm, Hoàn tất cả lấy lại mọi điểm kỹ năng. Phí tăng theo cấp; cấp thấp được miễn phí.',
   'skills.flow.loadouts':

@@ -406,6 +406,11 @@ pub enum ResolvedTriggerAction {
         power: f32,
         duration: f32,
     },
+    Spread {
+        status: StatusId,
+        count: u8,
+        radius: f32,
+    },
 }
 
 impl ResolvedTriggerAction {
@@ -459,6 +464,15 @@ impl ResolvedTriggerAction {
                 cap,
                 power: power.eval(x, 1.0),
                 duration: duration.eval(x, 1.0),
+            },
+            TriggerAction::Spread {
+                status,
+                count,
+                radius,
+            } => Self::Spread {
+                status,
+                count,
+                radius,
             },
         }
     }

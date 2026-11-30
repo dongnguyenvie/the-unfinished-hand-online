@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rb_sim_content::combat::{Effect, TriggerAction};
+use rb_sim_content::combat::{Effect, TriggerAction, TriggerOn};
 use rb_sim_content::common::{BaseSlot, ItemKind, MonsterRank, PvpPolicy, Rarity};
 use rb_sim_content::dialogue::{DialogueDef, Goto, MAX_NODES};
 use rb_sim_content::endgame::{
@@ -70,6 +70,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     mastery(&mut cx);
     pets(&mut cx);
     companions(&mut cx);
+    spreads(&mut cx);
     quests(&mut cx);
     prerequisites(&mut cx);
     dialogues(&mut cx);
@@ -302,6 +303,43 @@ fn pets(cx: &mut Ctx) {
                     ),
                 );
             }
+        }
+    }
+}
+
+/// A `spread` action reads the foe that died, so only an `on: kill` trigger can run it.
+fn spreads(cx: &mut Ctx) {
+    let db = cx.db;
+    let bad = |effects: &[Effect]| {
+        effects.iter().any(|e| {
+            let Effect::Trigger { on, actions, .. } = e else {
+                return false;
+            };
+            actions.iter().any(|a| {
+                matches!(*a, TriggerAction::Spread { count, radius, .. }
+                    if *on != TriggerOn::Kill || count == 0 || radius <= 0.0)
+            })
+        })
+    };
+    let say = "a `spread` action needs an `on: kill` trigger, a `count` and a `radius`";
+    for (i, s) in db.skills.rows().iter().enumerate() {
+        if bad(&s.enhance.effects) || s.upgrades.iter().any(|u| bad(&u.effects)) {
+            cx.err(Kind::Skill, i, &s.key, say);
+        }
+    }
+    for (i, p) in db.passives.rows().iter().enumerate() {
+        if bad(&p.effects) {
+            cx.err(Kind::Passive, i, &p.key, say);
+        }
+    }
+    for (i, p) in db.key_passives.rows().iter().enumerate() {
+        if bad(&p.effects) {
+            cx.err(Kind::KeyPassive, i, &p.key, say);
+        }
+    }
+    for (i, a) in db.aspects.rows().iter().enumerate() {
+        if bad(&a.effects) {
+            cx.err(Kind::Aspect, i, &a.key, say);
         }
     }
 }

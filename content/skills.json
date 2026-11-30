@@ -50,9 +50,17 @@
           {
             "param": {
               "skill": "strike",
-              "key": "vuln",
+              "key": "bleed",
               "op": "set",
-              "value": 2
+              "value": 0.35
+            }
+          },
+          {
+            "param": {
+              "skill": "strike",
+              "key": "bleedDur",
+              "op": "set",
+              "value": 3
             }
           }
         ]
@@ -64,7 +72,7 @@
               "skill": "strike",
               "key": "targets",
               "op": "set",
-              "value": 8
+              "value": 3
             }
           },
           {
@@ -100,7 +108,8 @@
       "hits": 1,
       "stun": 1,
       "stunChance": 0.25,
-      "knock": 1.5
+      "knock": 1.5,
+      "taunt": 2
     },
     "enhance": {
       "effects": [
@@ -120,9 +129,25 @@
           {
             "param": {
               "skill": "bash",
-              "key": "knock",
+              "key": "arc",
               "op": "set",
-              "value": 7
+              "value": -1
+            }
+          },
+          {
+            "param": {
+              "skill": "bash",
+              "key": "targets",
+              "op": "set",
+              "value": 12
+            }
+          },
+          {
+            "param": {
+              "skill": "bash",
+              "key": "stunChance",
+              "op": "set",
+              "value": 0.5
             }
           }
         ]
@@ -130,17 +155,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "bash",
-              "actions": [
-                {
-                  "barrier": {
-                    "pct": 0.04,
-                    "duration": 3
-                  }
-                }
-              ]
+              "key": "genPerTaunted",
+              "op": "set",
+              "value": 4
             }
           }
         ]
@@ -188,17 +207,9 @@
           {
             "param": {
               "skill": "cleave",
-              "key": "bleed",
+              "key": "arc",
               "op": "set",
-              "value": 0.6
-            }
-          },
-          {
-            "param": {
-              "skill": "cleave",
-              "key": "bleedDur",
-              "op": "set",
-              "value": 4
+              "value": -1
             }
           }
         ]
@@ -208,17 +219,9 @@
           {
             "param": {
               "skill": "cleave",
-              "key": "arc",
+              "key": "vuln",
               "op": "set",
-              "value": -1
-            }
-          },
-          {
-            "param": {
-              "skill": "cleave",
-              "key": "coef",
-              "op": "mul",
-              "value": 0.9
+              "value": 3
             }
           }
         ]
@@ -232,17 +235,20 @@
     "tags": ["core", "melee", "area", "physical"],
     "element": "physical",
     "icon": "spiral",
-    "behavior": "nova",
+    "behavior": "zone",
     "anim": "swing",
     "targeting": "self",
     "range": 0,
     "params": {
-      "coef": 1.25,
-      "cost": 32,
+      "coef": 0.6,
       "castTime": 0.5,
       "hitAt": 0.5,
       "radius": 2.7,
-      "knock": 1
+      "duration": 2,
+      "tick": 0.4,
+      "follow": 1,
+      "drain": 7,
+      "minUnit": 7
     },
     "enhance": {
       "effects": [
@@ -264,15 +270,7 @@
               "skill": "whirl",
               "key": "pull",
               "op": "set",
-              "value": 1
-            }
-          },
-          {
-            "param": {
-              "skill": "whirl",
-              "key": "knock",
-              "op": "set",
-              "value": 0
+              "value": 3
             }
           }
         ]
@@ -282,9 +280,9 @@
           {
             "param": {
               "skill": "whirl",
-              "key": "genPerHit",
-              "op": "add",
-              "value": 4
+              "key": "duration",
+              "op": "set",
+              "value": 30
             }
           }
         ]
@@ -306,9 +304,11 @@
       "cooldown": 18,
       "castTime": 0.4,
       "duration": 6,
-      "potency": 0.2
+      "potency": 0.2,
+      "generate": 30,
+      "allies": 8
     },
-    "status": "rally",
+    "status": "warcry",
     "enhance": {
       "effects": [
         {
@@ -325,16 +325,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "rally",
-              "actions": [
-                {
-                  "heal": {
-                    "pct": 0.15
-                  }
-                }
-              ]
+              "key": "allyHeal",
+              "op": "set",
+              "value": 0.1
             }
           }
         ]
@@ -342,19 +337,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "rally",
-              "actions": [
-                {
-                  "status": {
-                    "status": "haste",
-                    "duration": 6,
-                    "potency": 0.2,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "drum",
+              "op": "set",
+              "value": 0.2
             }
           }
         ]
@@ -458,7 +445,7 @@
       "distance": 8,
       "radius": 2.6,
       "coef": 1.1,
-      "knock": 2
+      "pull": 5
     },
     "enhance": {
       "effects": [
@@ -586,7 +573,8 @@
       "delay": 0.45,
       "coef": 2.4,
       "knock": 2,
-      "heavy": 1
+      "heavy": 1,
+      "spendBarrier": 0.5
     },
     "enhance": {
       "effects": [
@@ -680,19 +668,19 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "brand",
-              "actions": [
-                {
-                  "status": {
-                    "status": "hawkeye",
-                    "duration": 10,
-                    "potency": 0.1,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "ward",
+              "op": "set",
+              "value": 0.06
+            }
+          },
+          {
+            "param": {
+              "skill": "brand",
+              "key": "barrierDur",
+              "op": "set",
+              "value": 4
             }
           }
         ]
@@ -714,7 +702,8 @@
       "cooldown": 60,
       "castTime": 0.5,
       "duration": 10,
-      "potency": 1
+      "undying": 1,
+      "undyingHeal": 0.5
     },
     "status": "laststand",
     "enhance": {
@@ -733,16 +722,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "laststand",
-              "actions": [
-                {
-                  "heal": {
-                    "pct": 0.3
-                  }
-                }
-              ]
+              "key": "duration",
+              "op": "add",
+              "value": 5
             }
           }
         ]
@@ -750,11 +734,16 @@
       {
         "effects": [
           {
-            "param": {
+            "trigger": {
+              "on": "cast",
               "skill": "laststand",
-              "key": "duration",
-              "op": "add",
-              "value": 5
+              "actions": [
+                {
+                  "resource": {
+                    "amount": 999
+                  }
+                }
+              ]
             }
           }
         ]
@@ -770,8 +759,8 @@
     "icon": "meteor",
     "behavior": "blast",
     "anim": "swing",
-    "targeting": "self",
-    "range": 0,
+    "targeting": "direction",
+    "range": 10,
     "params": {
       "cooldown": 55,
       "castTime": 0.55,
@@ -779,10 +768,10 @@
       "delay": 0.6,
       "coef": 3.2,
       "count": 5,
-      "scatter": 3.5,
       "stagger": 0.22,
       "knock": 2,
-      "heavy": 1
+      "heavy": 1,
+      "line": 2.2
     },
     "enhance": {
       "effects": [
@@ -3975,80 +3964,6 @@
     ]
   },
   {
-    "id": "gash",
-    "class": "warden",
-    "category": "basic",
-    "tags": ["basic", "melee", "physical"],
-    "element": "physical",
-    "icon": "gash",
-    "behavior": "melee",
-    "anim": "swing",
-    "targeting": "enemy",
-    "range": 1.7,
-    "params": {
-      "coef": 0.9,
-      "generate": 11,
-      "castTime": 0.48,
-      "reach": 1.9,
-      "arc": 0.3,
-      "targets": 1,
-      "hits": 1,
-      "bleed": 0.35,
-      "bleedDur": 3
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "gash",
-            "key": "bleedDur",
-            "op": "add",
-            "value": 2
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "gash",
-              "key": "targets",
-              "op": "set",
-              "value": 3
-            }
-          },
-          {
-            "param": {
-              "skill": "gash",
-              "key": "arc",
-              "op": "set",
-              "value": 0
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "trigger": {
-              "on": "crit",
-              "skill": "gash",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 6
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
     "id": "cinderstroke",
     "class": "warden",
     "category": "basic",
@@ -4106,19 +4021,19 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "hit",
+            "param": {
               "skill": "cinderstroke",
-              "icd": 3,
-              "actions": [
-                {
-                  "explode": {
-                    "radius": 1.8,
-                    "coef": 0.35,
-                    "element": "fire"
-                  }
-                }
-              ]
+              "key": "explode",
+              "op": "set",
+              "value": 1.8
+            }
+          },
+          {
+            "param": {
+              "skill": "cinderstroke",
+              "key": "explodeCoef",
+              "op": "set",
+              "value": 0.35
             }
           }
         ]
@@ -4183,9 +4098,9 @@
           {
             "param": {
               "skill": "reaping",
-              "key": "moreVsVulnerable",
+              "key": "consumeDot",
               "op": "set",
-              "value": 0.35
+              "value": 1
             }
           }
         ]
@@ -4252,9 +4167,17 @@
           {
             "param": {
               "skill": "pyreline",
-              "key": "burn",
-              "op": "mul",
-              "value": 2
+              "key": "zoneDur",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "pyreline",
+              "key": "zoneCoef",
+              "op": "set",
+              "value": 0.2
             }
           }
         ]

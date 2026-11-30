@@ -95,6 +95,9 @@ Capitalize a status name where a line means the status.
 | Haste                   | Thần Tốc                            |
 | Unstoppable             | Không Thể Cản                       |
 | Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
+| Called to Arms          | Hào Khí                             |
+| War Drum                | Trống Trận                          |
+| Free respec             | hoàn điểm miễn phí                  |
 | Heat / Overheat         | Nhiệt Lượng / Quá Nhiệt             |
 | Vent (Heat)             | xả (Nhiệt Lượng)                    |
 | Steady                  | Vững Tay                            |

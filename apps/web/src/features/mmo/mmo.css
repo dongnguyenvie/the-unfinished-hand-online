@@ -1416,6 +1416,14 @@ body:not(.touch) .hud-left {
   display: block;
   color: var(--dim);
 }
+/* Why the points came back (the one-time free respec after the skills change). */
+.skilltree .respec-note {
+  flex: none;
+  margin: 0;
+  padding: 4px 10px 6px;
+  border: 1.2px dashed var(--red-ink);
+  border-radius: var(--wobble);
+}
 .skill-flow {
   flex: none;
   padding: 4px 8px 6px;
