@@ -104,6 +104,8 @@ export interface PencilViewOptions {
   lite?: boolean;
   /** A phone or tablet (touch mode): 'auto' starts at a lower scale and climbs no higher than the usual start. */
   compact?: boolean;
+  /** The D3D11 shader forms: the world pass in two stages, a figure's march in one loop (renderer.js). For tests. */
+  worldSplit?: boolean;
 }
 
 /** What `readProfile()` returns: means over the frames since `profile(true)`. */
@@ -185,7 +187,8 @@ export class PencilView {
   private readonly ambient: AmbientContext;
   private readonly addPropLight: (p: Prop) => void;
   private tick = -1;
-  private warmed = false;
+  /** Frames drawn since the view was made (0 while its programs compile: the loading screen waits for one). */
+  framesDrawn = 0;
   // Profiling (`profile()`): per-frame samples in fixed rings, read at the end.
   private profiling = false;
   private profN = 0;
@@ -203,9 +206,13 @@ export class PencilView {
     this.renderer = new Renderer(canvas, this.world, {
       graphics: opts.graphics ?? (opts.lite ? 'low' : 'auto'),
       compact: opts.compact === true,
+      worldSplit: opts.worldSplit,
     });
     this.gear = new GearPass(this.renderer.gl);
     this.sprites = new SpriteCache(this.renderer.gl);
+    // Every program compiles from the start, in the background where the browser can (issue 119).
+    this.gear.warm();
+    this.sprites.prepare();
     for (let i = 0; i < MAX_LIGHT_SLOTS; i++) this.lights.push({ x: 0, y: 0, z: 0, r: 0, k: 0, d: 0 });
     this.groundAt = (x, z) => this.world.surface(x, z);
     this.ambient = {
@@ -330,8 +337,42 @@ export class PencilView {
     return this.world.sites.near(x, z) as Site | null;
   }
 
-  /** Draws one frame. `real` is the wall-clock step in seconds. */
+  /**
+   * True once every program is linked and frames draw (a first visit on Windows compiles for a few seconds: the
+   * loading screen shows meanwhile). Never waits where the browser has KHR_parallel_shader_compile. Throws a program's
+   * compile or link error; false on a lost context.
+   */
+  ready(): boolean {
+    return this.renderer.ready();
+  }
+
+  /**
+   * Builds one more figure program for its first draw ahead of time (renderer.js warmNext); false when none was ready.
+   * Each holds the GPU for up to about 2 s on Windows: for a screen where that does not show (the title).
+   */
+  warmNext(): boolean {
+    return this.renderer.warmNext();
+  }
+
+  /** The share of the programs linked (0 to 1). */
+  compileProgress(): number {
+    return this.renderer.progress();
+  }
+
+  /** True once the WebGL context was lost (the GPU process restarted or the driver reset): nothing is drawn then. */
+  get contextLost(): boolean {
+    return this.renderer.lost;
+  }
+
+  /** Called once when the WebGL context is lost. */
+  onContextLost(fn: () => void): void {
+    this.renderer.onLost = fn;
+    if (this.renderer.lost) fn();
+  }
+
+  /** Draws one frame (nothing until `ready()`). `real` is the wall-clock step in seconds. */
   render(scene: PencilScene, real: number): void {
+    if (!this.renderer.ready()) return;
     const t0 = this.profiling ? performance.now() : 0;
     const p = scene.player;
     const r = this.renderer;
@@ -354,9 +395,9 @@ export class PencilView {
     this.camTarget[1] = (focus ? this.groundAt(focus.x, focus.z) : p.y) + 1;
     this.camTarget[2] = focus ? focus.z : p.z;
     this.camera.update(real, this.camTarget, r.size.cssW / r.size.cssH, this.groundAt);
-    if (!this.warmed) this.warmed = r.warm() && this.gear.warm();
     r.adapt(real * 1000);
     r.render(this.build(scene));
+    this.framesDrawn++;
     if (this.profiling) {
       const k = this.profN++ % PROFILE_FRAMES;
       this.profCpu[k] = performance.now() - t0;
@@ -555,6 +596,8 @@ export class PencilView {
 
       // A dropped item is a mesh of the gear pass; everything else is a raymarched figure.
       const item = e.archetype === 'gear_item';
+      // A figure whose program is still compiling (a creature's, in the first seconds of a first visit) is left out.
+      if (!item && !this.renderer.entityPass.ready(e.archetype)) continue;
       // A figure goes to the sprite cache, which decides below how it is drawn (live past its last slot). A flat mark
       // on the ground (story-props.js) is always marched: a moved picture's depth would sink it into the ground.
       const onGround = e.archetype === 'story_mark';

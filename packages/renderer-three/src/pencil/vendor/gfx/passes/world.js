@@ -1,17 +1,38 @@
 // Vendored from procedural-rpg src/gfx/passes/world.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
-import { Program, drawFullscreen } from '../gl.js';
+import { Program, Target, drawFullscreen } from '../gl.js';
 import { FULLSCREEN_VS } from '../glsl/common.js';
 import '../glsl/lighting.js';
 import '../glsl/terrain.js';
 import '../../world/props.js';
 import { glsl } from '../shaderlib.js';
 
+// brushwild-online: WORLD_STAGE splits the pass in two on ANGLE D3D11 (WorldPass.split below, issue 119); 0 (the
+// default) is the reference's one pass. 1 traces (traceScene) and writes what it found into one RGBA32UI texel (oTrace,
+// main() packs it); 2 reads it (uTrace) and draws the pixel from it as 0 does. ANGLE builds a D3D pixel shader for the draw
+// buffers a program is drawn with, and the one it builds at link has a single output: a program with four outputs is
+// compiled again, whole, on the GPU process' main thread at its first draw (a frozen page, and the GPU watchdog on a
+// slow one). Stage 1 has one output and so links in the background, with the prop SDFs; stage 2's compile on the first
+// draw has neither them nor the march. Stage 2 draws the same picture as 0 up to the packing: the prop normal to 16 bits
+// a component (octahedral), open to 10 bits and the sun's shadow to 16.
 const WORLD_FS = glsl`
+#ifndef WORLD_STAGE
+#define WORLD_STAGE 0
+#endif
 in vec2 vUv;
-layout(location = 0) out vec4 oLay;
+#if WORLD_STAGE == 1
+layout(location = 0) out uvec4 oTrace;
+#else
+// brushwild-online: oSheet first and oLay last (the reference had them the other way round, renderer.js orders the
+// world target to match): the pixel shader ANGLE D3D11 builds at link writes the first output only, and oSheet needs
+// little but the trace, so that build is quick (the program is built again for all four on its first draw).
+layout(location = 0) out vec4 oSheet;
 layout(location = 1) out vec4 oGbuf;
 layout(location = 2) out vec4 oMark;
-layout(location = 3) out vec4 oSheet;
+layout(location = 3) out vec4 oLay;
+#endif
+#if WORLD_STAGE == 2
+uniform highp usampler2D uTrace;
+#endif
 
 uniform vec3 uRockCol;
 uniform vec3 uLeafPal[12];
@@ -49,12 +70,144 @@ float casterContact(vec3 p) {
   return o;
 }
 
+// brushwild-online: traceScene is the reference's marchScene, then (on a prop) propNormal's four taps and the 0.4
+// "open" tap main() took, then shadowMarch towards the sun from the point main() gave it, run in turn as the phases of
+// one loop with one call of propSdf (issue 119). FXC (Chrome and Edge on Windows: ANGLE D3D11) inlines every call, and
+// propSdf holds every prop's SDF: its eight calls made the world shader take 65-87 s to link, and the compile time
+// grows with about the square of the inlined code. Each phase takes the same steps, in the same order, with the same
+// limits and results as its function did. The loop starts at uZero, which is never set (a uniform starts at 0) and so
+// unknown to the compiler, which cannot unroll it.
+//   n: the prop's normal in its own space (propNormal), open: as main() had it, sh: shadowMarch's result, 1 when main()
+//   did not march (no hit, past the fade edge, the ground under water).
+#if WORLD_STAGE == 0
 vec3 propNormal(vec3 q, Prop pr) {
   const vec2 e = vec2(1.0, -1.0) * 0.012;
   float m;
   return normalize(e.xyy * propSdf(q + e.xyy, pr, m) + e.yyx * propSdf(q + e.yyx, pr, m) +
                    e.yxy * propSdf(q + e.yxy, pr, m) + e.xxx * propSdf(q + e.xxx, pr, m));
 }
+#else
+uniform int uZero;
+const int PHASE_MARCH = 0, PHASE_TAPS = 1, PHASE_SUN = 2, PHASE_DONE = 3;
+void traceScene(vec3 ro, vec3 rd, float tMin, float tMax, out Hit hit, out vec3 n, out float open, out float sh) {
+  hit.kind = 0; hit.t = tMax; hit.mat = 0.0; hit.cell = ivec2(0);
+  n = vec3(0.0); open = 0.0; sh = 1.0;
+  int phase = tMin < tMax ? PHASE_MARCH : PHASE_DONE, k = 0;
+  // marchScene's and shadowMarch's state (the cell's prop is shared: the march is over when the shadow starts).
+  float t = tMin, tPrev = tMin;
+  ivec2 last = ivec2(-99999);
+  bool has = false;
+  Prop pr; mat2 pm;
+  // After the march: the point hit, the prop's point (taps) and the shadow ray (shadowMarch's p, t and res).
+  vec3 hp = vec3(0.0), q = vec3(0.0), from = vec3(0.0);
+  bool faded = false;
+  float ts = 0.1, res = 1.0;
+  for (int it = uZero; it < MARCH_STEPS + 5 + SHADOW_STEPS; it++) {
+    if (phase == PHASE_DONE) break;
+    bool ask = false, ended = false;
+    vec3 x = vec3(0.0), e = vec3(0.0);
+    float above = 0.0, eps = 0.0, d = 0.0;
+    ivec2 cell = ivec2(0);
+    if (phase == PHASE_MARCH) {
+      x = ro + rd * t;
+      above = x.y - hAt(x.xz);
+      eps = 0.0016 * t + 0.003;
+      if (above < eps) {
+        float a = tPrev, b = t;
+        for (int j = 0; j < 5; j++) {
+          float m = 0.5 * (a + b);
+          vec3 r = ro + rd * m;
+          if (r.y - hAt(r.xz) < eps) b = m; else a = m;
+        }
+        hit.t = b; hit.kind = 1;
+        ended = true;
+      } else if (above < PROP_HMAX) {
+        d = above * 0.5;
+        cell = ivec2(floor(x.xz / CELL));
+        if (cell != last) { last = cell; has = cellProp(cell, pr); if (has) pm = propRot(pr); }
+        ask = has;
+      } else {
+        d = (above - PROP_HMAX) * 0.5 + 0.35;
+      }
+    } else if (phase == PHASE_TAPS) {
+      // propNormal's taps e.xyy, e.yyx, e.yxy, e.xxx of e = (1, -1) * 0.012, then the open tap.
+      e = (vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) * 2.0 - 1.0) * 0.012;
+      x = k < 4 ? q + e : q + normalize(n) * 0.4;
+      ask = true;
+    } else {
+      x = from + uSunDir * ts;
+      above = x.y - hAt(x.xz);
+      if (above < -0.03) { sh = 0.0; phase = PHASE_DONE; continue; }
+      d = above * 0.6 + 0.06;
+      if (ts > 1.5) res = min(res, 16.0 * above / ts);
+      if (above < PROP_HMAX) {
+        cell = ivec2(floor(x.xz / CELL));
+        if (cell != last) { last = cell; has = cellProp(cell, pr); if (has) pm = propRot(pr); }
+        ask = has;
+      }
+    }
+    float dp = 0.0, m = 0.0;
+    if (ask) dp = propSdf(phase == PHASE_TAPS ? x : toProp(x, pr, pm), pr, m) * (phase == PHASE_TAPS ? 1.0 : pr.scale);
+    if (phase == PHASE_MARCH) {
+      if (!ended) {
+        if (above < PROP_HMAX) {
+          if (ask) {
+            if (dp < eps) {
+              if (!(gReveal && t < gRevealT && propSeeThrough(pr.type, m))) {
+                hit.t = t; hit.kind = 2; hit.mat = m; hit.pr = pr; hit.cell = cell;
+                ended = true;
+              }
+              dp = 0.3;
+            }
+            d = min(d, dp);
+          }
+          d = min(d, cellExit(x.xz, rd.xz));
+        }
+        tPrev = t;
+        t += max(d, 0.02);
+        if (t > tMax) ended = true;
+      }
+      if (++k >= MARCH_STEPS) ended = true;
+      if (ended) {
+        // main()'s next steps: the point hit, then the taps (a prop) or the shadow ray (the ground, not under water).
+        k = 0;
+        phase = PHASE_DONE;
+        if (hit.kind != 0) {
+          hp = ro + rd * hit.t;
+          faded = length(hp.xz - uFocus.xz) >= VIEW_DIST * 0.97;
+          float tw = (rd.y < -1e-4 && ro.y > SEA) ? (SEA - ro.y) / rd.y : 1e9;
+          if (hit.kind == 2) {
+            q = toProp(hp, pr, pm);
+            phase = PHASE_TAPS;
+          } else if (!faded && !(tw < hit.t)) {
+            from = hp + terrainNormal(hp.xz) * 0.05;
+            phase = PHASE_SUN; last = ivec2(-99999); has = false;
+          }
+        }
+      }
+    } else if (phase == PHASE_TAPS) {
+      if (k < 4) n += e * dp;
+      else {
+        open = saturate(dp / 0.4);
+        vec3 ng = normalize(n);
+        from = hp + vec3(transpose(pm) * ng.xz, ng.y).xzy * 0.08;
+        phase = faded ? PHASE_DONE : PHASE_SUN; last = ivec2(-99999); has = false;
+      }
+      k = phase == PHASE_TAPS ? k + 1 : 0;
+    } else {
+      if (ask) {
+        if (dp < 0.01) { sh = 0.0; phase = PHASE_DONE; continue; }
+        res = min(res, 11.0 * dp / ts);
+        d = min(d, dp);
+      }
+      if (above < PROP_HMAX) d = min(d, cellExit(x.xz, uSunDir.xz));
+      ts += clamp(d, 0.07, 5.0);
+      if (res < 0.02 || x.y > uMaxY || ts > 46.0 || ++k >= SHADOW_STEPS) { sh = saturate(res); phase = PHASE_DONE; }
+    }
+  }
+  n = normalize(n);
+}
+#endif
 
 void lightSurf(inout Surf s, vec3 p, vec3 N, float shadow, float ao, out float shade) {
   shade = shadeAmount(s, N, shadow, ao * s.occ);
@@ -87,8 +240,32 @@ void main() {
   gRevealT = uReveal.w - 0.7;
 
   Hit hit;
+  vec3 pn;
+  float open, sun;
+#if WORLD_STAGE == 0
+  // The reference's march; the normal, open and the sun's shadow below, as it took them.
   hit.kind = 0; hit.t = tMax; hit.mat = 0.0; hit.cell = ivec2(0);
   if (tMin < tMax) marchScene(ro, rd, tMin, tMax, hit);
+  sun = 1.0;
+#elif WORLD_STAGE == 2
+  uvec4 tr = texelFetch(uTrace, ivec2(gl_FragCoord.xy), 0);
+  hit.t = uintBitsToFloat(tr.x);
+  hit.kind = int(tr.w & 3u);
+  hit.mat = float((tr.w >> 2) & 15u);
+  open = float((tr.w >> 6) & 1023u) / 1023.0;
+  sun = float(tr.w >> 16) / 65535.0;
+  hit.cell = ivec2(int(tr.z << 16) >> 16, int(tr.z) >> 16);
+  pn = hit.kind == 2 ? octDecode(unpackSnorm2x16(tr.y)) : vec3(0.0);
+  if (hit.kind == 2) cellProp(hit.cell, hit.pr);
+#else
+  traceScene(ro, rd, tMin, tMax, hit, pn, open, sun);
+#endif
+#if WORLD_STAGE == 1
+  oTrace = uvec4(floatBitsToUint(hit.t), hit.kind == 2 ? packSnorm2x16(octEncode(pn)) : 0u,
+                 (uint(hit.cell.x) & 0xffffu) | (uint(hit.cell.y) << 16),
+                 uint(hit.kind) | (uint(hit.mat + 0.5) << 2) | (uint(open * 1023.0 + 0.5) << 6) |
+                   (uint(sun * 65535.0 + 0.5) << 16));
+#else
   float tw = (rd.y < -1e-4 && ro.y > SEA) ? (SEA - ro.y) / rd.y : 1e9;
   bool wet = tw < hit.t;
 
@@ -110,19 +287,25 @@ void main() {
     // brushwild-online: past the fade edge (below) shade, cover and ink are multiplied by 0, so the shadow rays and
     // caster loops there would be thrown away: skip them (the output is the same).
     bool faded = length(p.xz - uFocus.xz) >= VIEW_DIST * 0.97;
+    // brushwild-online: the ground and the props are lit by one call of shadowMarch (stage 0; traceScene marched the
+    // ray in the others) and of lightSurf after both branches (they were called in each, and FXC inlines each call),
+    // with the normal, origin and ao each branch gave them. The same values in the same order.
+    vec3 Nl = N;
+    float ao = 1.0;
+#if WORLD_STAGE == 0
+    vec3 from = p;
+    bool marchSun = false;
+#endif
     if (hit.kind == 1) {
       N = terrainNormal(p.xz);
       vec3 Nd = N;
       float canopy;
       groundSurf(p, hit.t, Nd, s, canopy);
-      float sh = 1.0, ao = 1.0 - 0.3 * canopy;
-      if (!faded) {
-        sh = wet ? 1.0 : shadowMarch(p + N * 0.05, uSunDir);
-        gSun = cloudShadow(p.xz);
-        sh = min(sh, casterShadow(p + N * 0.03));
-        ao *= 1.0 - 0.55 * casterContact(p);
-      }
-      lightSurf(s, p, Nd, sh, ao, shade);
+      ao = 1.0 - 0.3 * canopy;
+      Nl = Nd;
+#if WORLD_STAGE == 0
+      from = p + N * 0.05; marchSun = !wet;
+#endif
       grass = gGrass;
       kind = s.soft;
       id = 0.02;
@@ -130,12 +313,16 @@ void main() {
     } else if (hit.kind == 2) {
       mat2 pm = propRot(hit.pr);
       vec3 q = toProp(p, hit.pr, pm);
+#if WORLD_STAGE == 0
       vec3 n = propNormal(q, hit.pr);
+      vec3 ng = n;
+#else
+      vec3 n = pn;
+#endif
       vec2 buv = (hit.pr.base.xz + 0.5) * INV_T;
       vec4 bm = textureLod(uMatTex, buv, 0.0);
       gSnow = bm.b;
       propMat(q, hit.mat, hit.pr, s);
-      vec3 ng = n;
       if (s.leafy > 0.5) {
         vec3 j = vec3(vnoise3(q * 2.6 + 1.7), vnoise3(q * 2.6 + 5.3), vnoise3(q * 2.6 + 9.1)) - 0.5;
         n = normalize(n + j * 1.1 + vec3(0.0, 0.22, 0.0));
@@ -146,18 +333,34 @@ void main() {
       }
       mat2 back = transpose(pm);
       N = vec3(back * n.xz, n.y).xzy;
-      vec3 Ng = vec3(back * ng.xz, ng.y).xzy;
-      float sh = 1.0;
-      if (!faded) { gSun = cloudShadow(p.xz); sh = shadowMarch(p + Ng * 0.08, uSunDir); }
-      float open = saturate(propSdf(q + ng * 0.4, hit.pr, hit.mat) / 0.4);
-      float ao = (0.6 + 0.4 * saturate(q.y * 0.5)) * mix(0.5, 1.0, open);
-      lightSurf(s, p, N, sh, ao, shade);
+#if WORLD_STAGE == 0
+      from = p + vec3(back * ng.xz, ng.y).xzy * 0.08; marchSun = true;
+      open = saturate(propSdf(q + ng * 0.4, hit.pr, hit.mat) / 0.4);
+#endif
+      ao = (0.6 + 0.4 * saturate(q.y * 0.5)) * mix(0.5, 1.0, open);
+      Nl = N;
       kind = s.soft;
       id = 0.1 + 0.9 * hash12(floor(hit.pr.base.xz * 2.0 + 0.5));
       vec3 stand = hit.pr.base + vec3(0.0, 1.5 * hit.pr.scale, 0.0) - ro;
       sheet = max(vec2(dot(stand, uPaperFwd), dot(stand, uPaperFwdB)), 1.0);
     } else {
       s.albedo = P_SLATE; s.cover = 0.7;
+    }
+    if (hit.kind == 1 || hit.kind == 2) {
+      float sh = 1.0;
+      if (!faded) {
+#if WORLD_STAGE == 0
+        if (marchSun) sh = shadowMarch(from, uSunDir);
+#else
+        sh = sun;
+#endif
+        gSun = cloudShadow(p.xz);
+        if (hit.kind == 1) {
+          sh = min(sh, casterShadow(p + N * 0.03));
+          ao *= 1.0 - 0.55 * casterContact(p);
+        }
+      }
+      lightSurf(s, p, Nl, sh, ao, shade);
     }
     if (wet) {
       vec3 wp = ro + rd * tw;
@@ -190,6 +393,7 @@ void main() {
   oGbuf = vec4(octEncode(N), depth, id);
   oMark = vec4(shade, s.ink, grass, kind);
   oSheet = vec4(sheet, 0.0, 1.0);
+#endif
 }
 `;
 
@@ -204,22 +408,60 @@ export class WorldPass {
   constructor(gl) {
     this.gl = gl;
     this.programs = {};
+    /** brushwild-online: the pass in two stages (WORLD_STAGE above), set by the renderer on ANGLE D3D11. */
+    this.split = false;
+    this.traceTarget = null;
+    this.pen = new Float32Array(1);
   }
+  /** brushwild-online: a quality's programs, made on first ask: { trace, shade }, trace null when not split. */
   program(quality) {
-    return this.programs[quality] || (this.programs[quality] = new Program(this.gl, 'world:' + quality, FULLSCREEN_VS, WORLD_FS, QUALITY[quality]));
+    let pr = this.programs[quality];
+    if (!pr) {
+      const gl = this.gl, d = QUALITY[quality], name = 'world:' + quality;
+      pr = this.programs[quality] = this.split
+        ? { trace: new Program(gl, name + ':trace', FULLSCREEN_VS, WORLD_FS, { ...d, WORLD_STAGE: 1 }),
+            shade: new Program(gl, name + ':shade', FULLSCREEN_VS, WORLD_FS, { ...d, WORLD_STAGE: 2 }) }
+        : { trace: null, shade: new Program(gl, name, FULLSCREEN_VS, WORLD_FS, d) };
+    }
+    return pr;
+  }
+  /** brushwild-online: true once the quality's programs are linked (never waits with KHR_parallel_shader_compile). */
+  ready(pr) {
+    const traced = !pr.trace || pr.trace.poll();
+    return pr.shade.poll() && traced;
   }
   /** brushwild-online: `cuts` (held-frame.js), when given, draws only the held frame's dirty tiles. */
   render(target, frame, worldTex, applyFrame, quality, cuts = null) {
-    const gl = this.gl, p = this.program(quality).use();
-    target.bind();
+    // brushwild-online: a quality whose program is still compiling (the Graphics setting changed) is drawn with the
+    // last program that was ready, until it is (gl.js Program.poll, issue 119).
+    let want = this.program(quality);
+    if (this.ready(want)) this.drawn = want;
+    else if (this.drawn) want = this.drawn;
+    const gl = this.gl;
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    // brushwild-online: through a preallocated array (a number passed to Program.set is boxed).
+    this.pen[0] = 2 * frame.camera.tan[1] / target.height * 1.3;
+    let trace = null;
+    if (want.trace) {
+      // The trace's texels, one per pixel of the world target, kept as the world target is (held frames).
+      const tt = this.traceTarget ??= new Target(gl, [{ uint: true }]);
+      tt.resize(target.width, target.height);
+      tt.bind();
+      this.draw(want.trace.use(), target, frame, worldTex, applyFrame, cuts);
+      trace = tt.textures[0];
+    }
+    const p = want.shade.use();
+    target.bind();
+    this.draw(p, target, frame, worldTex, applyFrame, cuts, trace);
+  }
+  /** brushwild-online: sets a world program's inputs and draws it (the reference's render, split out). */
+  draw(p, target, frame, worldTex, applyFrame, cuts, trace = null) {
+    const gl = this.gl;
     applyFrame(p);
     worldTex.bind(p);
+    if (trace) p.tex('uTrace', trace);
     p.set('uCasters', frame.casters).set('uCasterCount', frame.casterCount);
-    // brushwild-online: through a preallocated array (a number passed to Program.set is boxed).
-    const pen = this.pen ??= new Float32Array(1);
-    pen[0] = 2 * frame.camera.tan[1] / target.height * 1.3;
-    p.set('uPen', pen);
+    p.set('uPen', this.pen);
     if (cuts) cuts.draw(gl, target.width, target.height, 0);
     else drawFullscreen(gl);
   }

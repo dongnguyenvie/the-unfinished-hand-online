@@ -189,7 +189,8 @@ export class Stack {
       }
     }
     const dir = (n) => (!release ? 'debug' : n === 'rb_bin_game' ? 'game-release' : 'release');
-    const bin = (n) => join(RUST, 'target', dir(n), n);
+    // On Windows the binaries end in .exe (the first-visit flow runs there, issue 119).
+    const bin = (n) => join(RUST, 'target', dir(n), process.platform === 'win32' ? `${n}.exe` : n);
     this.bin = bin;
     for (const n of ['rb_bin_api', 'rb_bin_game', 'rb_bin_cli']) {
       if (!existsSync(bin(n))) throw new Error(`${bin(n)} is missing`);
@@ -216,13 +217,14 @@ export class Stack {
     // (with the kit) served by `vite preview`, as deployed: chunks, CSS order and minification as on the live site,
     // which the dev server does not have (a stylesheet order that differs, docs/decisions.md).
     const webEnv = { ...this.env, VITE_DEBUG_TOOLS: '1' };
+    // Windows runs pnpm through its .cmd shim (shell: true below).
     if (this.webMode() === 'build') {
       const outDir = join(this.o.logDir, 'web-dist');
       log('vite build (the production web bundle, with the debug kit)');
       this.runLogged(
         'pnpm',
         ['--filter', 'web', 'exec', 'vite', 'build', '--outDir', outDir, '--emptyOutDir'],
-        { cwd: ROOT, env: webEnv },
+        { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
         'web-build',
       );
       this.spawnLogged(
@@ -242,14 +244,14 @@ export class Stack {
           '--host',
           'localhost',
         ],
-        { cwd: ROOT, env: webEnv },
+        { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
       );
     } else {
       this.spawnLogged(
         'web',
         'pnpm',
         ['--filter', 'web', 'exec', 'vite', '--port', String(web), '--strictPort', '--host', 'localhost'],
-        { cwd: ROOT, env: webEnv },
+        { cwd: ROOT, env: webEnv, shell: process.platform === 'win32' },
       );
     }
     await waitFor('vite', async () => (await fetch(`${origin}/play/`)).ok, {
@@ -405,7 +407,9 @@ export class Stack {
     this.stopped = true;
     for (const { p } of this.procs.reverse()) {
       try {
-        process.kill(-p.pid, 'SIGTERM');
+        // Windows has no process groups: the process and its children by pid.
+        if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F']);
+        else process.kill(-p.pid, 'SIGTERM');
       } catch {
         /* gone */
       }

@@ -278,9 +278,9 @@ export class GearPass {
     this.gl = gl;
   }
 
-  /** Compiles the program ahead of the first geared figure. */
+  /** Starts compiling the program ahead of the first geared figure (it links in the background, issue 119). */
   warm(): boolean {
-    this.use();
+    this.program ??= new Program(this.gl, 'gear', VS, FS);
     return true;
   }
 

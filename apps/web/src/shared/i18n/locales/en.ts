@@ -278,6 +278,12 @@ export const en = {
     'The link to the world dropped and could not be restored. Check your network, then reconnect, or reload the page.',
   'mmo.lost.reconnect': 'Reconnect',
   'mmo.lost.reload': 'Reload',
+  // The graphics: compiling on a first visit, and a lost WebGL context (graphics-ui.tsx)
+  'mmo.gfx.loading': 'Preparing the graphics…',
+  'mmo.gfx.loadingHint': 'The first visit can take a little while.',
+  'mmo.gfx.lost.title': 'The graphics stopped',
+  'mmo.gfx.lost.body':
+    'Your graphics card or its driver restarted, and the game can no longer draw. Reload the page to carry on.',
   'mmo.lost.signedOut': 'Your session ended while the connection was down: sign in again.',
   'mmo.lost.heroGone': 'The connection dropped and the world would not take this hero back.',
   'mmo.death.title': 'You fell',

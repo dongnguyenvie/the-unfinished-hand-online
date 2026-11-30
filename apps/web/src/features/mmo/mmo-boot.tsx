@@ -67,6 +67,7 @@ import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
 import { RECONNECT_TRIES, ZoneReconnect } from './zone-reconnect';
 import { LinkLostModal, ReconnectBadge, type LinkState } from './reconnect-ui';
+import { GraphicsLoading, GraphicsLost } from './graphics-ui';
 
 function apiBase(q: URLSearchParams): string {
   const built = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
@@ -101,6 +102,12 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     compact: touchMode.peek(),
   });
   view.fill(3.5, 6.5);
+  // The graphics' loading screen until the first world frames are drawn (the programs compile in the background: a
+  // first visit on Windows takes seconds), and a notice with Reload if the WebGL context is lost (graphics-ui.tsx).
+  const gfxReady = signal(false);
+  const gfxProgress = signal(0);
+  const gfxLost = signal(false);
+  view.onContextLost(() => (gfxLost.value = true));
 
   const step = signal<MmoTitleStep>('signin');
   const busy = signal(false);
@@ -319,6 +326,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     titleScene.focus = f;
   });
   let last = performance.now();
+  let lastWarm = 0;
   const titleFrame = (now: number): void => {
     if (hud.screen.value !== 'title') return;
     titleRaf = requestAnimationFrame(titleFrame);
@@ -328,7 +336,25 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     last = now;
     titleScene.time += dt;
     if (!heroPreview.frame(dt)) view.camera.goal.yaw += dt * 0.06;
-    view.render(titleScene, dt);
+    try {
+      view.render(titleScene, dt);
+    } catch (err) {
+      // A program that failed to compile: the game cannot draw.
+      cancelAnimationFrame(titleRaf);
+      const e = err instanceof Error ? err : new Error(String(err));
+      showFatal({ kind: 'renderer', message: e.message, stack: e.stack });
+      return;
+    }
+    if (!gfxReady.peek()) {
+      gfxProgress.value = view.compileProgress();
+      // The second frame: the first one builds the world and figure programs for their outputs on ANGLE D3D11.
+      if (view.framesDrawn >= 2) gfxReady.value = true;
+    } else if (now - lastWarm > 400) {
+      // On the title (a first visit signs up here), the figures' programs are built for their first draw one at a time,
+      // so that a creature or a story object does not stall the zone when it first shows (issue 119).
+      lastWarm = now;
+      view.warmNext();
+    }
   };
   const startTitleLoop = (): void => {
     cancelAnimationFrame(titleRaf);
@@ -874,6 +900,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {hud.screen.value === 'game' && link.value.kind === 'lost' && (
           <LinkLostModal onReconnect={() => reconnect.retry()} onReload={() => location.reload()} />
         )}
+        {!gfxReady.value && !gfxLost.value && <GraphicsLoading progress={gfxProgress.value} />}
+        {gfxLost.value && <GraphicsLost />}
       </>
     );
   }

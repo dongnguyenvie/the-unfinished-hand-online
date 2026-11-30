@@ -27,6 +27,55 @@ settings", "Sheets", "Quest sheet", "Banners").
 - **The tracker opens a sheet on touch.** Unfolding it in place pushed it under the controls; the quest sheet lists
   every tracked quest with 'Đi tới' per objective. A mouse still unfolds it.
 
+## Windows: the world shader in two stages, programs that compile in the background (2026-11-30)
+
+Issue 119. On ANGLE D3D11 (Chrome and Edge on Windows, most players) a first visit never reached the world: FXC, the
+D3D shader compiler ANGLE hands its HLSL to, took 65–87 s on the world shader and the page waited on it, then the GPU
+watchdog killed the GPU process. Measured causes and what changed (numbers in [performance.md](performance.md),
+"Windows (geekom), the shader compile"):
+
+- **FXC inlines every function call, and its time grows with about the square of the code.** The world shader called
+  `propSdf` (every prop's SDF, 34 of them) eight times: the march, two shadow marches, four normal taps and the "open"
+  tap. `traceScene` (`passes/world.js`) runs the march, the taps and the sun's shadow march as phases of one loop with one
+  call; the entity shader's march and normal taps are one loop too (`passes/entities.js`). Each phase takes the same
+  steps in the same order with the same limits. A loop starts at `uZero`, a uniform never set (so 0) that the compiler
+  cannot see through, so it is not unrolled. The world shader went from 667 KB of D3D bytecode to 273 KB, the largest
+  figure from 205 KB to 113 KB.
+- **Both merged loops are for D3D11 only.** The world's one loop cost about 10 % more GPU time in the world pass on the
+  780M, so only the D3D11 trace stage below uses it. The figures' one loop did not cost more there, but on ANGLE Metal
+  (an M4) it moved pixels of the ink lines and made most creature figures 3 to 11 % dearer in the entity pass
+  ([performance.md](performance.md) "macOS: the merged loops"). So the renderer picks both forms from the renderer
+  string (`ENT_ONE_LOOP`, `WORLD_STAGE`), and every other platform, the Mac included, compiles the reference's march,
+  `entNormal`, `marchScene`, `propNormal` and `shadowMarch`. A preprocessor branch: a machine compiles one form.
+- **ANGLE compiles a program with several outputs twice.** The pixel shader it builds at link writes the first output
+  only (`GetDefaultOutputLayoutFromShader`); a draw into four targets builds another, whole, on the GPU process' main
+  thread at the first draw (the page and the browser's compositing stop meanwhile, and a long one trips the watchdog).
+  So on D3D11 only (`WorldPass.split`, chosen by the renderer string) the world pass is two programs: a trace with one
+  RGBA32UI output (it links in ANGLE's worker threads, with the SDFs) and a shading stage that reads it (its draw-time
+  build has no SDF and no march). The packing rounds the prop normal to 16 bits a component, open to 10 bits and the
+  sun's shadow to 16: below a visible step. macOS, Linux and Android keep the one pass. The world target's outputs are
+  reordered (sheet first, lay last) so that ANGLE's link-time build, which writes only output 0, is quick.
+- **Padded draw-buffer lists missed the link-time build.** `Target.bind(1)` passed `[ATT0, NONE]`, which never matches
+  ANGLE's `[ATT0]`: the effects program compiled again on its first draw (the 0.7–1.1 s "first fight" hitch). The list
+  is now only the buffers drawn (the same GL state).
+- **No status read before the driver is done.** `Program` (`gl.js`) links without asking `COMPILE_STATUS` or
+  `LINK_STATUS`; `poll()` asks `KHR_parallel_shader_compile`'s `COMPLETION_STATUS`, which does not wait. The renderer
+  starts what a first frame needs (world, post chain, minimap, the humanoid figure, gear, sprite composite), draws
+  nothing until those are linked (`Renderer.ready`), and starts the other 40-odd programs after its first frame; a figure
+  or effect whose program is not linked yet is left out of its frames. A Graphics change draws with the old world
+  program until the new one is linked. Without the extension it waits, as before.
+- **A loading screen** (`graphics-ui.tsx`, en and vi) covers the page until the second world frame is drawn, with a
+  pencil and a bar that move by CSS transforms. **A lost WebGL context** shows a notice with Reload instead of a white
+  page; the renderer stops drawing (it does not rebuild its GL objects, so the page reloads).
+
+- **The figures are warmed on the title.** A figure program (two outputs) is also built again at its first draw, 0.3–2 s
+  each on the GPU process' main thread: the zone stalled 0.7–4 s on its first story objects and creatures. On the title
+  (a first visit signs up there) `PencilView.warmNext` draws one figure program a time, a pixel of an empty instance into
+  the figure target, story objects first. Warming all 40-odd at the loading screen would hold it about 25 s longer.
+
+Left: a player who enters the zone within seconds of the title can still meet a figure that was not warmed yet (a short
+stall the first time it shows). The loading screen waits for the second frame on every platform.
+
 ## The map on a phone: map left, list right, labels thinned (2026-11-30)
 
 At 844 × 300 the map sheet ran off the bottom of an iPhone (its height was `min(720px, 100vh - 32px)`, and iOS's

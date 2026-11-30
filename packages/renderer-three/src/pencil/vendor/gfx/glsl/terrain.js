@@ -43,6 +43,8 @@ struct Hit { float t; int kind; float mat; Prop pr; ivec2 cell; };
 bool gReveal = false;
 float gRevealT = 0.0;
 
+// brushwild-online: the world pass' one-pass form (WORLD_STAGE 0, passes/world.js) marches with these; its two stages
+// on ANGLE D3D11 run the same steps as phases of one loop there (traceScene, issue 119).
 void marchScene(vec3 ro, vec3 rd, float tMin, float tMax, out Hit hit) {
   hit.kind = 0; hit.t = tMax; hit.mat = 0.0; hit.cell = ivec2(0);
   float t = tMin, tPrev = tMin;

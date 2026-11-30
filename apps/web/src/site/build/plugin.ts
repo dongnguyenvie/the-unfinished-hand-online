@@ -51,7 +51,9 @@ export function sitePages(origin: string): Plugin {
     },
     generateBundle(_options, bundle) {
       const entry = Object.values(bundle).find(
-        (f) => f.type === 'chunk' && f.isEntry && f.facadeModuleId === SITE_ENTRY,
+        // Rollup's ids use forward slashes, Windows paths backslashes.
+        (f) =>
+          f.type === 'chunk' && f.isEntry && f.facadeModuleId?.split(sep).join('/') === SITE_ENTRY.split(sep).join('/'),
       );
       if (!entry || entry.type !== 'chunk') this.error(`site: no chunk for ${SITE_ENTRY}`);
       // Its own styles and those of the chunks it imports (the fonts and ui.css it shares with the game), as Vite

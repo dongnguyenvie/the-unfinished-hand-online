@@ -1106,7 +1106,8 @@ pixel.
 The first Windows measurement: the live game (`/play/`, the build with held frames, #111) on a Windows mini PC, in
 a real headed browser on its GPU. Report and the shot of the white screen: `docs/playtest/runs/windows-geekom/`.
 
-**Result. On a first visit the game does not start: it is not lag, the GPU process hangs.** Chrome and Edge on ANGLE
+**Fixed since (issue 119): "Windows (geekom): the shader compile" below.** **Result. On a first visit the game does not
+start: it is not lag, the GPU process hangs.** Chrome and Edge on ANGLE
 D3D11 compile the world shader (`world:high`, a 67 KB fragment shader) in **65–87 s**, during which the page is
 frozen; the next compile hangs the GPU process (about 45–50 s), Chrome's GPU watchdog kills it (`chrome://gpu`: "GPU
 process crashed! Exit code: RESULT_CODE_HUNG"), the WebGL context is lost and the client keeps failing to compile
@@ -1183,6 +1184,180 @@ reconnect. ICMP to the API and game hosts 3.7 and 4.4 ms (10 hops, the same coun
 
 **Not measured:** fan and temperature (the machine was used remotely), Larkmeadow and other zones (level 10), zone
 changes, many players (the live world had few), Firefox, other Windows GPUs (Intel, NVIDIA).
+
+## Windows (geekom): the shader compile (issue 119)
+
+The fix for the first visit above ([decisions.md](decisions.md) "Windows: the world shader in two stages"). Same
+machine (GEEKOM A8 MAX, Ryzen 9 8945HS, Radeon 780M, driver 32.0.21030.2001, Windows 11 Pro 26200), Chrome
+158.0.8127.88 and Edge 157.0.4341.46 on ANGLE D3D11, 2026-11-30.
+
+**Method.** Three tools. (1) `node apps/web/tools/shader-bench.mjs`: the renderer in a headed browser with a new
+profile (a cold shader cache) and `KHR_parallel_shader_compile`; it times each program from its compile call to the
+moment its status is known, the main thread's wait in status reads, the first frame's draws one by one (a 1-pixel read
+after each), then 900 frames of Hearthmere's plaza (12 figures, Graphics High, 1600 × 900, pixel ratio 1) with the GPU
+time per pass over 120 walking frames (the renderer's fence timer). `origin/main` (2cb350e) ran in the same harness.
+(2) ANGLE's translated HLSL (`--dump`, `WEBGL_debug_shaders`) compiled with `d3dcompiler_47.dll` (FXC) from Python,
+timed alone: this is how the causes were found. (3) `pnpm e2e first-visit`: the real `/play/` on the local stack (vite
+dev server, debug build), signed in, new profiles, headed.
+
+### FXC alone, per program
+
+| Program | Before: bytecode, compile | After: bytecode, compile |
+| --- | --- | --- |
+| world (High) | 667 KB, 85.3 s | trace 74 KB, 1.4 s; shading 204 KB, 3.3–3.6 s (one pass with the one loop: 273 KB, 10.4 s) |
+| `entity:humanoid` | 205 KB, 9.2 s | 113 KB, 2.7 s |
+| `entity:story_object` | 262 KB, 9.3 s | 100 KB, 1.9 s |
+| `entity:story_mark` | 286 KB, 9.0 s | 110 KB, 1.6 s |
+| `entity:drop` (a typical creature) | 83 KB, 0.9 s | 61 KB, 0.6 s |
+
+Bisecting the world shader: without the march 5 s, without any prop SDF 4 s (1.3 s without the prop materials too);
+`[loop]` on its loops changed nothing (FXC was not unrolling them); the time grows with about the square of the
+bytecode (133 KB 2.7 s, 266 KB 12 s, 379 KB 31 s, 667 KB 85 s).
+
+### In the browser, cold cache (shader bench)
+
+| | Chrome before | Edge before | Chrome after | Edge after |
+| --- | --- | --- | --- | --- |
+| world: link (page blocked meanwhile, before) | 72.7 s | 70.3 s | trace 2.0 s, shading 0.4 s, not blocking | 2.1 s, 0.4 s |
+| `entity:humanoid` link | 7.7 s | 8.8 s | 3.4 s | 3.4 s |
+| `story_object`, `story_mark` link | 9.2, 9.2 s | 9.5, 8.1 s | 7.9, 7.6 s (in the background, after the first frame) | 8.2, 7.9 s |
+| main thread blocked in all | 128 s | 128 s | longest single wait 3 ms | 20 ms |
+| ready to draw (what a frame needs linked) | 128 s | 128 s | 3.6 s | 3.7 s |
+| first frame (ANGLE builds world shading 3.2 s and humanoid 2.7 s for their outputs) | GPU process hung, context lost, no frame | the same | 6.0 s, drawn at 9.6 s | 6.0 s, drawn at 9.6 s |
+| every program linked | – | – | 17.7 s | 18.1 s |
+| worst frame after the first | – | – | 61 ms | 62 ms |
+
+Before, the first draw built the world shader for its four outputs on the GPU process' main thread (84 s with the
+watchdog off), and the watchdog killed the process: the context was lost and the next compile failed with an empty log.
+
+### First visit, end to end (`pnpm e2e first-visit`)
+
+| Run | Browser (UI) | Loading screen up | World drawn | In the zone (20 s on the title, then the click) | Frame gaps over 250 ms, 20 s walking |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Chrome (en), first | 1.4 s | 8.1 s | 32.5 s (4.4 s after the click) | none |
+| 1 | Edge (en), second | 1.1 s | 4.2 s | 25.9 s (1.7 s) | none |
+| 2 | Edge (en), first | 1.5 s | 8.2 s | 31.6 s (3.5 s) | none |
+| 2 | Chrome (vi), second | 1.2 s | 7.3 s | 29.1 s (1.8 s) | none |
+
+Times from the address bar; the page is served by vite's dev server (unbundled modules, a debug build). The production
+bundle (`pnpm --filter web build`, `vite preview`, the title without an API) drew the world at **7.5 s in Edge and 7.6 s
+in Chrome** from a new profile. 20 s on the title stand for a first visit's sign-up, during which the figures' programs
+are built for their first draw one at a time (`warmNext`); with it there was no frame gap over 250 ms and no main-thread
+stall in 20 s of walking in the zone. Without it (the click at once, an earlier run) the zone stalled 0.7–4 s on its first
+figures. The browser that ran second was faster to the world in each run; the AMD driver's own shader cache (outside
+the profile, kept between runs) may explain part of it. The shots of the loading screen (en and vi), the world, the zone
+and the lost-context notice are in `docs/playtest/runs/first-visit/`.
+
+### GPU time and picture
+
+| GPU ms per pass, 120 walking frames (Chrome) | world | entities | final | total |
+| --- | --- | --- | --- | --- |
+| before (one pass) | 6.62 | 1.22 | 0.96 | 8.83 |
+| after, two stages (D3D11 only) | 7.52 | 1.05 | 0.96 | 9.65 |
+
+The two stages cost about 0.9 ms more a whole frame at 1600 × 900 on the 780M (the trace target's write and read, and
+the one loop); held frames draw a band of it. The one loop in a single pass cost 7.35 ms, so the one-pass form (every
+other platform) keeps the reference's march.
+
+A still scene (fixed time, seeded `Math.random`, `--shot`) compared pixel by pixel: on `--use-angle=gl` (the one-pass
+form, as on the Mac) before and after are **identical** at noon and at night; on D3D11 the two stages differ from the
+old one pass by at most 1 of 255 (0 pixels off by more than 2). GL and D3D11 differ from each other by the same 1.8 %
+before and after.
+
+**Not measured:** other Windows GPUs, Firefox, a production build on the live site; the Windows numbers above were
+taken before `ENT_ONE_LOOP` (below), whose D3D11 form is the same shader code.
+
+### Windows re-check after ENT_ONE_LOOP
+
+The same machine, browsers and driver, 2026-11-30, the branch at `19342c7` against `main` at `1de515d` (`main` got the
+shader bench and the e2e stack's Windows fixes copied in, nothing else). Shots and a short report:
+`docs/playtest/runs/first-visit/windows-recheck/`.
+
+**ENT_ONE_LOOP on D3D11.** `--dump` shows `#define ENT_ONE_LOOP 1` in the figure shaders and no `0` form; the bench made
+53 programs, each of the 43 figures once (`world:high:trace` and `world:high:shade` for the world).
+
+**First visit, `pnpm e2e first-visit`, 3 runs** (run 3 also emptied `D3DSCache` and the AMD `DxCache`/`DxcCache`; files
+the driver held open stayed):
+
+| Run | First browser: world drawn | Second browser: world drawn | In the zone after the click | Frame gaps over 250 ms in the zone |
+| --- | --- | --- | --- | --- |
+| 1 | Chrome (en) 8.3 s | Edge (vi) 7.4 s | 3.6 s, 1.0 s | none |
+| 2 | Edge (en) 7.6 s | Chrome (vi) 7.5 s | 2.8 s, 1.1 s | none |
+| 3 | Chrome (en) 8.2 s | Edge (vi) 4.3 s | 3.9 s, 2.8 s | Edge one of 583 ms |
+
+The loading screen was up at 1.2–1.6 s each time, and no page logged a console error. `main` in the shader bench (new
+profile): the world link blocked the page 79.3 s in Chrome and 73.4 s in Edge (134 and 129 s blocked in all), then the
+GPU process was killed and the context lost (`Shader "sprite composite (vertex)" failed to compile`). With the watchdog
+off, `main` drew its first frame at 227–229 s. The branch in the bench: ready to draw at 3.7–5.1 s, the first frame at
+10.0–12.2 s, every program linked at 20–22 s, the longest status read about 1 ms.
+
+**GPU time, shader bench, Chrome, 900 frames** (the window is frames 330 to 450, after the deferred programs are linked):
+world 6.81 ms on `main`, 7.70 on the branch; whole frame 9.02 and 9.96 ms (Edge, branch: 9.03 and 12.03). With 240
+frames the window is the first 120 frames after the first frame, while about 40 deferred programs still compile in the
+background: there every pass on the branch, `ink` and `final` too, read about 3× dearer (world 23.6–24.1 ms, whole frame
+32.5–33.1 ms, frame p50 27 ms against `main`'s 15 ms). That, not a slower GPU, is the "every pass about 3× slower"
+sanity run above: the first 10 s or so after the world appears run below 60 fps on D3D11.
+
+**`pnpm e2e render-perf`**, headless Chrome on the GPU, 1440 × 900 at pixel ratio 2. `main` needed `--disable-gpu-watchdog`
+and a 400 s `enterGame` timeout to get past its compile; that run of `main` logged no console error either. GPU ms at a
+pinned scale of 1.0 (High), `main` / branch, one sample from the Auto run and one from the High run:
+
+| Scene | GPU whole frame | world | entities | final |
+| --- | --- | --- | --- | --- |
+| field | 8.63 / 9.35, 8.67 / 10.10 | 4.52 / 5.44, 4.82 / 5.85 | 0.49 / 0.48, 0.44 / 0.45 | 3.02 / 2.88, 2.93 / 3.34 |
+| town-idle | 10.35 / 9.90, 10.61 / 10.07 | 1.88 / 2.60, 2.14 / 2.67 | 6.31 / 5.20, 6.04 / 5.09 | 1.92 / 1.92, 2.08 / 2.05 |
+| town-walk | 12.93 / 16.53, 14.08 / 16.58 | 6.05 / 9.57, 6.92 / 9.53 | 2.61 / 2.51, 2.59 / 2.53 | 4.11 / 4.30, 4.41 / 4.35 |
+| market (+40 figures) | 17.53 / 21.44, 21.15 / 21.67 | 6.14 / 9.51, 8.14 / 9.82 | 6.99 / 7.30, 7.77 / 7.08 | 4.11 / 4.21, 4.60 / 4.27 |
+| market-geared | 17.94 / 20.45, 20.65 / 23.10 | 6.36 / 9.42, 8.32 / 9.86 | 6.61 / 6.42, 7.09 / 7.93 | 4.05 / 3.94, 4.32 / 4.24 |
+| boss | 17.07 / 20.44, 20.56 / 22.90 | 5.17 / 7.74, 6.62 / 7.98 | 7.29 / 8.17, 9.46 / 10.78 | 3.96 / 3.81, 3.79 / 3.45 |
+| boss-tamer | 20.29 / 27.05, 25.71 / 32.16 | 5.34 / 8.05, 6.65 / 8.23 | 10.51 / 14.84, 14.79 / 20.21 | 3.72 / 3.44, 3.51 / 2.90 |
+
+- The world pass costs 1.0–3.5 ms more at 5.2 million pixels, about the bench's 0.6 ms a million pixels (the trace
+  target). Because the game's world pass is cheaper per pixel than the bench's plaza, that is +20 to +60 % of it.
+- The entity pass: humanoids are cheaper (`town-idle` −1.0 ms in both samples), creatures dearer: `boss` +0.9 and
+  +1.3 ms, `boss-tamer` (the inkwell, 4 inkblots, 4 wisps, the Tamer's blot mastiff) +4.3 and +5.4 ms (+37 to +41 %).
+  It is the one loop on D3D11, the same direction as on Metal before the fix; it was kept there for the compile time.
+- Frame rate: Auto holds 60 fps on both in every scene (scale 0.65–0.8) and every Graphics setting matches `main`
+  (Auto 60, High 60, Medium 59, Low 59 fps standing in the market). At **High** in the heavy scenes the branch is slower:
+  market-geared 51.8 → 39.9 fps, boss 45.1 → 40.6, boss-tamer 36.7 → 31.3; the plain market 41.7 and 41.6.
+
+### macOS: the merged loops
+
+Mac mini (Apple M4), macOS 15.5, headless Chrome 157 on ANGLE Metal, 2026-11-30. The `--use-angle=gl` shots above did
+not show what Metal does: with the figures' march and normal taps in one loop **on every platform** (this change before
+`ENT_ONE_LOOP`, against `main` at `666d163`), 140 of 304 still shots differed by more than 1/255 (up to 172/255, at
+most 0.009 % of a shot's pixels: nicks and gaps in ink lines), and 33 of 43 figure shaders were over 2 % dearer in the
+entity pass in all 3 paired runs (median of those 5.8 %; `lantern_mother` +11.3 %, `colossus` +7.8 %). With `main`'s
+shader text put back, High matched again (74 of 76 identical, 2 at 1/255). So the one loop is now D3D11 only. Below:
+that fix (`9bcfd8c`'s code) against `main` at `1de515d`.
+
+**Method** (temporary local harnesses, not in the repository). Still shots: one fresh page per scene and tier, 1440 × 900
+at pixel ratio 2, a fixed time and hour, seeded `Math.random`, every program linked first, shots at about frames 4 and
+64: the plaza at three hours, twelve geared heroes, skill effects, every figure shader, 13 biome spots at noon and
+night. GPU: `main`'s pencil renderer and the branch's in one browser run, in alternating order, every figure marched
+live and every frame whole (sprite cache and held frames off), scale 1.0, the renderer's fence timer over 240 frames.
+
+| Still shots against `main` | Shots | Identical | Differ by 1/255 | Over 1/255 |
+| --- | --- | --- | --- | --- |
+| High | 76 | 74 | 2 (one pixel each) | 0 |
+| Low | 76 | 76 | 0 | 0 |
+
+`main` against itself and the branch against itself: 152 of 152 identical. A second pair of runs gave the same table.
+
+| Entity pass, GPU ms, 5 paired runs (High; Medium and Low within 0.1 %) | `main` | Branch | Paired ratio (min to max) |
+| --- | --- | --- | --- |
+| every figure shader twice (76 figures) | 19.77 | 19.78 | 1.000 to 1.001 |
+| 40 humanoids | 32.13 | 32.13 | 1.000 to 1.000 |
+
+Each figure shader alone (12 on screen, 3 paired runs): **none of 43 was more than 1 % dearer in all 3 runs**; the
+median change is 0.02 %. Single runs swing about ±25 % either way when the GPU changes clock (the unchanged `final` pass
+moves with them), which put `arrow` and `blot_grandmother` 24 to 27 % up at the median and `drop` 23 % down; at the same
+clock they match (`arrow` 1.24 and 1.24 ms, `blot_grandmother` 5.67 to 5.70 and 5.67 ms). In the two steady mixed
+scenes the world pass was about 1 % (0.05 ms) dearer in every run (ratios 1.003 to 1.014) and the whole frame 0.1 to
+0.3 %. The town and wild scenes, one figure each, swung too much to read (ratios 0.65 to 1.58).
+
+Chrome (headed, a new profile; measured before `ENT_ONE_LOOP`): the loading screen was up for 29 ms (the system shader cache was not cleared), the world drew,
+and the console held what `main`'s does.
 
 ## Server: netcode, room, shard and load (server.md §8, §10)
 
