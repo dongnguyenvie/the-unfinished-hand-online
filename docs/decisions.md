@@ -33,6 +33,29 @@
   freeze, `blankpage` the damage; `firestorm` is wide and long, `redpen` tight and intense; `stormcall` many light
   fast bolts, `palimpsest` fewer heavy late ones, `avalanche` the tightest and heaviest.
 
+## Five quests gated to the level of the zone they send you to (2026-11-30)
+
+A quest-against-content audit found quests whose places sit in a zone the quest level cannot enter (`zones.json`
+`min_level`), and one kill quest with no steady source of its monsters.
+
+- **`blot_nest`** (co-op, Spill Basin in Larkmeadow, min 10) was level 6 with no gate. Only the `spillover` event
+  (14 blots, one elite, every 3 h) put Inkbound blots there; nothing ambient does. It is now level 10 with `level_ge`
+  10, and its stage spawns `blot_nest_pack` (20 blots and one elite, visible to the party) on entry, so it can be done
+  between events. Event blots still count.
+- **`the_gutter`** (raid, Hoarwood dungeon, min 25) was level 20: now level 25 with `level_ge` 25 beside its flag.
+- **`critique_notice`** (PvP, delivers to the Standing Stones in Hoarwood, min 25) opened at 10: now level 25, `level_ge` 25.
+- **`torn_folio`** (treasure, dig site in Larkmeadow, min 10) was level 7 with no gate: now level 10, `level_ge` 10.
+- **`long_walk`** (cairns in four rings of zones that let you in at 10, 25, 45 and 70) had its level gates on the
+  wrong side: a stage's `requires` holds that stage open, so ring 2 showed its cairns at level 10 in zones that refuse
+  entry, and the gates on rings 2 and 3 never held anything. Ring 4 needed level 92 and the flag `dog_ears_open`,
+  which nothing sets, so the quest could never end. The rings now have no gates; between them sit three stages,
+  `to_ring_2/3/4`, each a `reach_level` objective (25, 45, 70) with a hint. They are appended after `ring_4` so saved
+  stage indices still point at the same rings, and a player already past the level passes through at once. The flag
+  stays in `flags.json` (unused) so saved flag indices do not move. `reach_level` objectives now show "Reach level N"
+  in the quest log (the generator writes the level as the objective's target).
+- **Not changed:** quests whose level sits under a zone's band but at or above its `min_level` (`cellar_raid`, the two
+  above in Hoarwood, band 30 to 32): they can be done, only hard.
+
 ## Nine rare recipes wait on `first_term` again until Act II is built (#228, 2026-11-30)
 
 - **Nothing sets `chapter_2`**, the done flag of `low_tide`. The quest that ends the chapter (`m4.11.odette_on_the_step`,
