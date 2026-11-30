@@ -218,7 +218,7 @@ fn hound_hit(w: &ZoneWorld, a: usize, p: usize, m: usize) -> f32 {
     let mut w = w.clone();
     let n = numbers(&w, a, p, w.pets.list[p].kind).unwrap();
     let before = w.monsters.life[m].hp;
-    strike_monster(&mut w, p, a, m, &n, Element::Physical);
+    strike_monster(&mut w, p, a, m, &n, Element::Physical, 1.0);
     before - w.monsters.life[m].hp
 }
 
@@ -268,7 +268,7 @@ fn a_companion_crits_with_its_owners_crit_chance() {
     w.avatars.build[a].derived.crit_chance = 1.0;
     let n = numbers(&w, a, p, w.pets.list[p].kind).unwrap();
     let seen = w.events.as_slice().len();
-    strike_monster(&mut w, p, a, m, &n, Element::Physical);
+    strike_monster(&mut w, p, a, m, &n, Element::Physical, 1.0);
     let crit = w.events.as_slice()[seen..]
         .iter()
         .any(|e| e.kind == ZoneEventKind::Damage && e.flags & event_flags::CRIT != 0);

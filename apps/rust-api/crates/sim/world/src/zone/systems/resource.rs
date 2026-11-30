@@ -182,8 +182,9 @@ pub(crate) fn sealed(w: &ZoneWorld, a: usize) -> bool {
     w.avatars.life[a].overflow > 0.0
 }
 
-/// A companion of avatar `a` hit a foe: `on_pet_hit`. The sketch soldiers of #189 call this too.
-pub(crate) fn pet_hit(w: &mut ZoneWorld, a: usize) {
+/// A companion of avatar `a` hit a foe: `on_pet_hit`, with `extra` more on a Pointed foe. The
+/// sketch soldiers of #189 call this too.
+pub(crate) fn pet_hit(w: &mut ZoneWorld, a: usize, extra: f32) {
     let Some(res) = def(w, a) else { return };
     let Some((amount, icd)) = res.rule(|r| match *r {
         ResourceRule::OnPetHit { amount, icd } => Some((amount, icd)),
@@ -195,7 +196,7 @@ pub(crate) fn pet_hit(w: &mut ZoneWorld, a: usize) {
         return;
     }
     w.avatars.life[a].pet_icd = icd;
-    combat::gain(w, a, amount, true);
+    combat::gain(w, a, amount + extra, true);
 }
 
 /// Whether avatar `a` can pay for a cast with these parameters: its `cost` and `minUnit`.

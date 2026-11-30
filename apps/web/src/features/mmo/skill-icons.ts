@@ -77,6 +77,16 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M7 8v24M33 8v24M7 8h5M7 32h5M33 8h-5M33 32h-5" stroke-width="2.4"/><path d="M12 24c3-14 5 8 8-4s5 6 8-2" stroke="${c}" stroke-width="3.4"/>`,
   benchmark: (c) =>
     `<path d="M5 35h30"/><rect x="8" y="23" width="6" height="12" fill="${c}"/><rect x="17" y="15" width="6" height="20" fill="${c}"/><rect x="26" y="6" width="6" height="29" fill="${c}"/><path d="M7 15l8-7 5 3 7-8" stroke="${RED}"/>`,
+  // Tamer
+  // A rawhide lash looping out to its crack.
+  whipcrack: (c) =>
+    `<path d="M5 36l7-8" stroke-width="4.4"/><path d="M12 28C23 21 5 15 12 9s21 2 17 12c-2 5 0 8 4 6" stroke="${c}" stroke-width="3.6"/><path d="M12 28C23 21 5 15 12 9s21 2 17 12c-2 5 0 8 4 6" stroke-width="1.1"/><path d="M35 23l3-4M36 29h4M33 32l2 5" stroke="${RED}" stroke-width="2.2"/>`,
+  // A paw coming down out of a high leap.
+  pounce: (c) =>
+    `<path d="M4 27C5 10 17 4 26 10" stroke="${RED}" stroke-width="3"/><path d="M27 5l-1 6-6-1" stroke="${RED}" stroke-width="2.2"/><path d="M17 32c0-5 5-8 8-8s8 3 8 8c0 4-4 4-8 3-4 1-8 1-8-3z" fill="${c}"/><ellipse cx="16" cy="23" rx="2.6" ry="3.4" fill="${c}"/><ellipse cx="22" cy="18" rx="2.6" ry="3.4" fill="${c}"/><ellipse cx="29" cy="18" rx="2.6" ry="3.4" fill="${c}"/><ellipse cx="35" cy="23" rx="2.6" ry="3.4" fill="${c}"/>`,
+  // One long leap, and the pack's prints landing beside yours.
+  bound: (c) =>
+    `<path d="M5 31C9 6 27 6 31 25" stroke="${c}" stroke-width="3.8"/><path d="M5 31C9 6 27 6 31 25" stroke-width="1.1" stroke-dasharray="4 3"/><path d="M25 23l6 5 3-8"/><ellipse cx="29" cy="34" rx="9" ry="3" stroke="${RED}" stroke-width="1.8"/><circle cx="13" cy="35" r="2.4" fill="${PEN}"/><circle cx="10" cy="31" r="1.1" fill="${PEN}"/><circle cx="14" cy="30" r="1.1" fill="${PEN}"/><circle cx="17" cy="32" r="1.1" fill="${PEN}"/>`,
   // Glossator
   nib: (c) =>
     `<path d="M20 36L10 20l4-12h12l4 12z" fill="${PAPER}"/><path d="M20 36V21"/><circle cx="20" cy="18" r="2.6" fill="${PEN}"/><path d="M14 8V4h12v4" fill="${c}"/><circle cx="31" cy="31" r="3.4" fill="${INK}"/><circle cx="35" cy="24" r="1.6" fill="${INK}"/>`,

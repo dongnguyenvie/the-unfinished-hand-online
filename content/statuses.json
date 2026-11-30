@@ -302,5 +302,22 @@
     "stacking": "refresh",
     "tint": [168, 52, 44],
     "effects": [{ "trigger": { "on": "cast", "tag": "basic", "actions": [{ "cast": { "skill": "redline" } }] } }]
+  },
+  {
+    "id": "pointed",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "tint": [198, 128, 76]
+  },
+  {
+    "id": "blinded",
+    "kind": "debuff",
+    "stacking": "refresh"
+  },
+  {
+    "id": "boldstrokes",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "damage", "value": { "x": 1 }, "more": true }]
   }
 ]

@@ -3398,15 +3398,16 @@
     "behavior": "melee",
     "anim": "swing",
     "targeting": "enemy",
-    "range": 2.6,
+    "range": 3.4,
     "params": {
       "coef": 0.7,
       "generate": 10,
       "castTime": 0.45,
-      "reach": 2.8,
+      "reach": 3.6,
       "arc": 0.2,
       "targets": 1,
-      "hits": 1
+      "hits": 1,
+      "point": 3
     },
     "enhance": {
       "effects": [
@@ -3426,18 +3427,6 @@
           {
             "param": {
               "skill": "lash",
-              "key": "vuln",
-              "op": "set",
-              "value": 2
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "lash",
               "key": "targets",
               "op": "set",
               "value": 3
@@ -3448,7 +3437,27 @@
               "skill": "lash",
               "key": "arc",
               "op": "set",
-              "value": 0.6
+              "value": 0.9
+            }
+          },
+          {
+            "param": {
+              "skill": "lash",
+              "key": "reach",
+              "op": "set",
+              "value": 4.4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "lash",
+              "key": "vuln",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -3472,8 +3481,7 @@
       "cooldown": 4,
       "castTime": 0.3,
       "duration": 4,
-      "potency": 0.2,
-      "vuln": 2
+      "potency": 0.2
     },
     "enhance": {
       "effects": [
@@ -3493,9 +3501,9 @@
           {
             "param": {
               "skill": "sic",
-              "key": "vuln",
-              "op": "add",
-              "value": 2
+              "key": "perOut",
+              "op": "set",
+              "value": 0.2
             }
           }
         ]
@@ -3505,9 +3513,17 @@
           {
             "param": {
               "skill": "sic",
-              "key": "pct",
+              "key": "slow",
               "op": "set",
-              "value": 0.08
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "sic",
+              "key": "slowDur",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -3527,9 +3543,9 @@
     "range": 0,
     "params": {
       "cooldown": 2,
-      "cost": 30,
       "castTime": 0.6,
-      "count": 1
+      "count": 1,
+      "pounceStun": 1.0
     },
     "pet": "blotmastiff",
     "enhance": {
@@ -3537,9 +3553,9 @@
         {
           "param": {
             "skill": "sketch_mastiff",
-            "key": "cost",
+            "key": "petMore",
             "op": "add",
-            "value": -10
+            "value": 0.15
           }
         }
       ]
@@ -3548,9 +3564,19 @@
       {
         "effects": [
           {
-            "stat": {
-              "stat": "petLife",
-              "value": 0.15
+            "param": {
+              "skill": "sketch_mastiff",
+              "key": "toughness",
+              "op": "set",
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "sketch_mastiff",
+              "key": "taunt",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -3559,8 +3585,8 @@
         "effects": [
           {
             "stat": {
-              "stat": "petDamage",
-              "value": 0.12
+              "stat": "petCleave",
+              "value": 0.4
             }
           }
         ]
@@ -3580,7 +3606,6 @@
     "range": 0,
     "params": {
       "cooldown": 1,
-      "cost": 18,
       "castTime": 0.6,
       "count": 1
     },
@@ -3590,9 +3615,9 @@
         {
           "param": {
             "skill": "sketch_finch",
-            "key": "cost",
+            "key": "petMore",
             "op": "add",
-            "value": -6
+            "value": 0.15
           }
         }
       ]
@@ -3614,8 +3639,134 @@
         "effects": [
           {
             "stat": {
-              "stat": "petHaste",
-              "value": 0.08
+              "stat": "petPierce",
+              "value": 0.5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "whipcrack",
+    "class": "tamer",
+    "category": "core",
+    "tags": ["core", "melee", "minion", "physical"],
+    "element": "physical",
+    "icon": "whipcrack",
+    "behavior": "melee",
+    "anim": "swing",
+    "targeting": "direction",
+    "range": 3.4,
+    "params": {
+      "coef": 0.9,
+      "cost": 20,
+      "cooldown": 5,
+      "castTime": 0.5,
+      "reach": 3.4,
+      "arc": 0.5,
+      "targets": 5,
+      "hits": 1,
+      "petStrike": 1.0
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "whipcrack",
+            "key": "coef",
+            "op": "add",
+            "value": 0.25
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "whipcrack",
+              "key": "bleed",
+              "op": "set",
+              "value": 0.4
+            }
+          },
+          {
+            "param": {
+              "skill": "whipcrack",
+              "key": "bleedDur",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "whipcrack",
+              "key": "genPerPet",
+              "op": "set",
+              "value": 5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pounce",
+    "class": "tamer",
+    "category": "core",
+    "tags": ["core", "minion", "shout"],
+    "element": "physical",
+    "icon": "pounce",
+    "behavior": "command",
+    "anim": "cast",
+    "targeting": "enemy",
+    "range": 13,
+    "params": {
+      "cost": 25,
+      "order": 2,
+      "cooldown": 6,
+      "castTime": 0.35,
+      "petStrike": 1.5
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "pounce",
+            "key": "cooldown",
+            "op": "add",
+            "value": -1.5
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "pounce",
+              "key": "pileOn",
+              "op": "set",
+              "value": 0.25
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "pounce",
+              "key": "petFollow",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -3701,7 +3852,6 @@
     "range": 0,
     "params": {
       "cooldown": 2,
-      "cost": 24,
       "castTime": 0.6,
       "count": 1
     },
@@ -3711,9 +3861,9 @@
         {
           "param": {
             "skill": "sketch_beetle",
-            "key": "cost",
+            "key": "petMore",
             "op": "add",
-            "value": -8
+            "value": 0.15
           }
         }
       ]
@@ -3722,9 +3872,11 @@
       {
         "effects": [
           {
-            "stat": {
-              "stat": "petLife",
-              "value": 0.12
+            "param": {
+              "skill": "sketch_beetle",
+              "key": "toughness",
+              "op": "set",
+              "value": 0.3
             }
           }
         ]
@@ -3733,8 +3885,8 @@
         "effects": [
           {
             "stat": {
-              "stat": "dmgPoison",
-              "value": 0.1
+              "stat": "petBurst",
+              "value": 2.5
             }
           }
         ]
@@ -3865,6 +4017,81 @@
     ]
   },
   {
+    "id": "bound",
+    "class": "tamer",
+    "category": "mobility",
+    "tags": ["mobility", "movement", "minion"],
+    "element": "physical",
+    "icon": "bound",
+    "behavior": "leap",
+    "anim": "lunge",
+    "targeting": "ground",
+    "range": 8,
+    "params": {
+      "cooldown": 10,
+      "castTime": 0.2,
+      "distance": 8,
+      "radius": 2.6,
+      "coef": 0.8,
+      "invuln": 0.35,
+      "petFollow": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "bound",
+            "key": "cooldown",
+            "op": "add",
+            "value": -2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "bound",
+              "key": "stun",
+              "op": "set",
+              "value": 1
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "bound",
+              "key": "trail",
+              "op": "set",
+              "value": 1.8
+            }
+          },
+          {
+            "param": {
+              "skill": "bound",
+              "key": "trailSlow",
+              "op": "set",
+              "value": 0.3
+            }
+          },
+          {
+            "param": {
+              "skill": "bound",
+              "key": "trailDur",
+              "op": "set",
+              "value": 4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "sketch_moth",
     "class": "tamer",
     "category": "mastery",
@@ -3877,7 +4104,6 @@
     "range": 0,
     "params": {
       "cooldown": 2,
-      "cost": 26,
       "castTime": 0.6,
       "count": 1
     },
@@ -3887,9 +4113,9 @@
         {
           "param": {
             "skill": "sketch_moth",
-            "key": "cost",
+            "key": "petMore",
             "op": "add",
-            "value": -8
+            "value": 0.15
           }
         }
       ]
@@ -3899,8 +4125,8 @@
         "effects": [
           {
             "stat": {
-              "stat": "petLife",
-              "value": 0.1
+              "stat": "petShield",
+              "value": 0.5
             }
           }
         ]
@@ -3908,9 +4134,11 @@
       {
         "effects": [
           {
-            "stat": {
-              "stat": "healing",
-              "value": 0.1
+            "param": {
+              "skill": "sketch_moth",
+              "key": "blind",
+              "op": "set",
+              "value": 0.2
             }
           }
         ]
@@ -3932,8 +4160,9 @@
       "cooldown": 16,
       "castTime": 0.4,
       "duration": 8,
-      "more": 0.3,
-      "potency": 0.15
+      "consume": 999,
+      "perUnit": 0.01,
+      "minUnit": 1
     },
     "enhance": {
       "effects": [
@@ -3953,9 +4182,9 @@
           {
             "param": {
               "skill": "bold_strokes",
-              "key": "more",
+              "key": "duration",
               "op": "add",
-              "value": 0.15
+              "value": 4
             }
           }
         ]
@@ -3965,9 +4194,9 @@
           {
             "param": {
               "skill": "bold_strokes",
-              "key": "pct",
+              "key": "share",
               "op": "set",
-              "value": 0.15
+              "value": 0.5
             }
           }
         ]
@@ -3991,8 +4220,10 @@
       "duration": 10,
       "more": 0.5,
       "potency": 0.3,
-      "revive": 1
+      "revive": 1,
+      "pct": 0.5
     },
+    "escort": "quillfinch",
     "enhance": {
       "effects": [
         {
@@ -4023,9 +4254,9 @@
           {
             "param": {
               "skill": "crowded_margin",
-              "key": "pct",
+              "key": "escorts",
               "op": "set",
-              "value": 0.5
+              "value": 1
             }
           }
         ]

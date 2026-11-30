@@ -46,7 +46,7 @@ consumed), `minUnit` (cannot cast under N). `cost` and `generate` stay for pools
 **Built** (#205): the rules and spend parameters above, `systems/resource.rs`, the format in
 [content/README.md](../../content/README.md). **Built** (#204): the Steady signature (rule `steady`), storm crit per
 Heat (rule `point_crit`) and `perUnit` on heals (a Barrier from vented points is `barrierPerUnit`). Not built from
-this section yet: Rapport starting at 50 (it starts full) and the Pointed and Blot signatures. Where the
+this section yet: the Blot signature (**Built** later by #264, as are Rapport starting at 50 and Pointed by #263). Where the
 build differs (cooldowns on the fill classes' heavy skills, `minUnit` on frost spenders), see
 [decisions.md](../decisions.md).
 
@@ -633,7 +633,7 @@ deploy server and web at the same commit.
 | 11  | **Done** (#260): Warden kit                                                                                                                                                                                                        | M    | 6, 7, 8          | no          | Gash cut                                            |
 | 12  | **Done** (#261): Emberwright kit and Heat                                                                                                                                                                                        | M    | 6, 7, 8          | **yes** (33) | Rime Lance, Blizzard cut                            |
 | 13  | **Done** (#262): Strider kit                                                                                                                                                                                                       | M    | 6, 7, 8          | no          | Flurry cut, Ambusher merged (key refund)            |
-| 14  | Tamer kit, Tamer aspects and items (#203)                                                                                                                                                                                          | L    | 2, 3, 4, 7, 8, 9 | no          | —                                                   |
+| 14  | **Done** (#263): Tamer kit; the Tamer aspects and items came with #203                                                                                                                                                             | L    | 2, 3, 4, 7, 8, 9 | no          | —                                                   |
 | 15  | **Done** (#264): Glossator kit                                                                                                                                                                                                                      | L    | 6, 7, 8, 9, 10   | no          | 6 skills cut                                        |
 | 16  | Cyborg resource rule and forks; its numbers (#201)                                                                                                                                                                                 | S    | 7                | no          | —                                                   |
 | 17  | Number pass for all classes against the DPS test (#201)                                                                                                                                                                            | M    | 11–16            | no          | —                                                   |

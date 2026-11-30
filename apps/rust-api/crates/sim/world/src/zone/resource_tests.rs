@@ -239,8 +239,8 @@ fn decay_counts_from_calm_or_from_the_last_cast() {
 fn on_pet_hit_gives_rapport_once_per_icd() {
     let mut h = Hero::new("tamer", "sic");
     h.set(0.0);
-    resource::pet_hit(&mut h.w, usize::from(h.slot));
-    resource::pet_hit(&mut h.w, usize::from(h.slot));
+    resource::pet_hit(&mut h.w, usize::from(h.slot), 0.0);
+    resource::pet_hit(&mut h.w, usize::from(h.slot), 0.0);
     let gen_mul = h.w.avatars.build[usize::from(h.slot)].derived.gen_mul;
     assert!(
         close(h.res(), 2.0 * gen_mul),
@@ -249,7 +249,7 @@ fn on_pet_hit_gives_rapport_once_per_icd() {
     );
     h.tick(5);
     let before = h.res();
-    resource::pet_hit(&mut h.w, usize::from(h.slot));
+    resource::pet_hit(&mut h.w, usize::from(h.slot), 0.0);
     assert!(
         close(h.res() - before, 2.0 * gen_mul),
         "{before} → {}",
@@ -258,7 +258,7 @@ fn on_pet_hit_gives_rapport_once_per_icd() {
     // Not a Tamer: no rule, nothing gained.
     let mut h = Hero::new("glossator", "strikethrough");
     h.set(0.0);
-    resource::pet_hit(&mut h.w, usize::from(h.slot));
+    resource::pet_hit(&mut h.w, usize::from(h.slot), 0.0);
     assert_eq!(h.res(), 0.0);
 }
 

@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 95;
+pub const STAT_COUNT: usize = 98;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -147,6 +147,13 @@ pub enum StatId {
     SteadyLess = 93,
     /// Venomous: the avatar's Poison stacks this many higher.
     PoisonStacks = 94,
+    /// Tamer (#263, Pack Leader): commands cost this share less per companion out.
+    CommandThrift = 95,
+    /// Great Beast: while only one companion is out, its hits make the foe Pointed.
+    SoloPoint = 96,
+    /// Bonded Hand: you and a companion hitting one foe close together lands a Tandem strike of
+    /// this weapon share.
+    Tandem = 97,
 }
 
 impl StatId {
@@ -246,6 +253,9 @@ impl StatId {
         StatId::SteadyAt,
         StatId::SteadyLess,
         StatId::PoisonStacks,
+        StatId::CommandThrift,
+        StatId::SoloPoint,
+        StatId::Tandem,
     ];
 
     #[inline]
@@ -350,6 +360,9 @@ impl StatId {
             StatId::SteadyAt => "steadyAt",
             StatId::SteadyLess => "steadyLess",
             StatId::PoisonStacks => "poisonStacks",
+            StatId::CommandThrift => "commandThrift",
+            StatId::SoloPoint => "soloPoint",
+            StatId::Tandem => "tandem",
         }
     }
 
@@ -450,6 +463,9 @@ impl StatId {
             "steadyAt" => Some(StatId::SteadyAt),
             "steadyLess" => Some(StatId::SteadyLess),
             "poisonStacks" => Some(StatId::PoisonStacks),
+            "commandThrift" => Some(StatId::CommandThrift),
+            "soloPoint" => Some(StatId::SoloPoint),
+            "tandem" => Some(StatId::Tandem),
             _ => None,
         }
     }

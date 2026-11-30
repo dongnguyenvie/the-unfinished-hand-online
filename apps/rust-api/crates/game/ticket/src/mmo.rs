@@ -931,8 +931,8 @@ pub struct TallyDto {
 /// The version of the class skill trees. A change that cuts, merges or moves a skill raises it:
 /// every character saved under an older one gets its skill points back once, free
 /// (`docs/content/classes.md` §2.5). 1: the Warden kit (#260). 2: the Emberwright kit (#261).
-/// 3: the Glossator kit (#264). 4: the Strider kit (#262).
-pub const TREE_VERSION: u16 = 4;
+/// 3: the Glossator kit (#264). 4: the Strider kit (#262). 5: the Tamer kit (#263).
+pub const TREE_VERSION: u16 = 5;
 
 /// Saved builds per character (§13.3).
 pub const LOADOUT_SLOTS: usize = 2;

@@ -265,17 +265,21 @@ fn pets(cx: &mut Ctx) {
             (false, Some(_)) => cx.err(Kind::Skill, i, &s.key, "only a `summon` skill has a `pet`"),
             _ => {}
         }
-        if let Some(escort) = s.escort
-            && !(s.behavior == Behavior::Summon
+        if let Some(escort) = s.escort {
+            let beside = s.behavior == Behavior::Summon
                 && sketch(db, escort)
-                && s.pet.is_some_and(|p| sketch(db, p)))
-        {
-            cx.err(
-                Kind::Skill,
-                i,
-                &s.key,
-                "an `escort` is a sketch soldier beside a sketch `pet` of a `summon` skill",
-            );
+                && s.pet.is_some_and(|p| sketch(db, p));
+            // A rally draws a companion kind as a guest for its time (Overflowing).
+            let guest = s.behavior == Behavior::Rally && !sketch(db, escort);
+            if !(beside || guest) {
+                cx.err(
+                    Kind::Skill,
+                    i,
+                    &s.key,
+                    "an `escort` is a sketch soldier beside a sketch `pet` of a `summon` skill, \
+                     or a companion a `rally` skill draws",
+                );
+            }
         }
     }
 }

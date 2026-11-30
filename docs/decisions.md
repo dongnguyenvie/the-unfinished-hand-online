@@ -1,5 +1,54 @@
 # Decisions
 
+## Tamer kit: Rapport, the Pointed foe and commands (2026-12-01)
+
+Issue 263 ([classes.md §7 and §11](content/classes.md)). Whipcrack, Pounce and Bound are new. `TREE_VERSION` is 5, one
+past the Strider's, so every older character that spent a point gets its points back once, free.
+`CONTENT_FORMAT_VERSION` stays 34: the new params, stats and statuses (`pointed`, `blinded`, `boldstrokes`) are data,
+and Overflowing uses the base's `escort`. The zone wire and the render contract do not change. **Deploy server and web
+at the same commit.**
+
+Numbers the design leaves out are first values; only the `class_dps` table and the sim tests measured them.
+
+**Rapport and Call and Answer.**
+
+- **A new Tamer starts at 50 Rapport** from its starter save (`start_resource`), not from a content field, so the
+  format does not move. A level-up or a revive fills the pool as before.
+- **One Pointed foe an owner:** the first foe a Lash strikes. A new one takes the status off the old one, unless
+  another Tamer has put its own on it since. Companions and sketch soldiers leave their target for it while they may
+  fight (attack or guard order, inside that order's reach), hit it 20% harder and earn 1 more Rapport, inside the same
+  0.2 s gate. Cleave and pierce shares come off the hit before the 20%. The story companion takes no part.
+
+**Commands.**
+
+- **Sic** loses its Vulnerable and the old mend fork. Frenzy adds 20% attack speed for each companion out when cast.
+  Its attack speed and Hamstring's slow are kept apart from the damage boost, so Bold Strokes does not stretch them.
+- **Pounce** reuses the attack order (`order` 2). It is refused with no foe in range or nothing to leap (sketch
+  soldiers count). A foe that falls during the cast takes nothing, and the Rapport stays spent. The Mastiff's 1 s Stun
+  (`pounceStun`) is the design's knockdown. Leap With Them is a 0.35 s leap, untouchable, that lands no blow.
+- **Bold Strokes** spends all the Rapport for 1% more companion damage a point (Heavy Line: 4 s longer). Shared
+  Strokes gives the Tamer half of it as a status.
+- **Bound** uses the `lunge` animation (there is no leap one in content). Companions land beside the caster and keep
+  their threat, unlike Heel's recall.
+
+**Companions and key passives.**
+
+- **Sketches cost no Rapport.** Their old cost enhancements are now 15% more for that kind (`petMore`; the moth's
+  mends too). A kind's forks are params on its `summon` skill, read for every companion of the kind.
+- **Night Moth** blinds only monsters' basic blows (on a hero or a companion); skills and telegraphs still land.
+- **Heavy Ink** Taunts again with every bite.
+- **Crowded Margin** revives and heals 50% without a fork. Overflowing draws a **guest** Quill Finch: a soldier slot,
+  outside the roster's cap, shaped by the Finch's forks and the pack's boosts, gone when the time is up. The content
+  validator now lets a `rally` skill name such an `escort`.
+- **Pack Leader** (`commandThrift`) takes 25% off every Rapport cost, Whipcrack's too, for each roster companion out,
+  90% at most. The server prices the cast; the bar still dims a slot by the full cost.
+- **Great Beast** (`soloPoint`): a lone companion's hits Point their foe for 3 s.
+- **Bonded Hand** is Tandem only: your hit and a companion's on one foe within 0.6 s add a blow of 50% weapon damage.
+  It fires no trigger and has no other cooldown; each pair of hits is spent once.
+- **Tamer aspects** stay the four of #203 (`kennelbite`, `fletchwing`, `broodburst`, `mothlight`); the design's names
+  for them (Mauling, Barbed, Brood, Dust Wings) are not new items.
+- **Companion slots** stay 2, and 3 with Full Page or Pack Leader.
+
 ## Strider kit: Breath, Steady and the Mark (2026-12-01)
 
 Issue 262 ([classes.md §5 and §11](content/classes.md)). Flurry (`flurry`) merges into Shadow Fang's first fork, the

@@ -563,5 +563,35 @@
   },
   {
     "id": "steadyCrit"
+  },
+  {
+    "id": "point"
+  },
+  {
+    "id": "perOut"
+  },
+  {
+    "id": "pounceStun"
+  },
+  {
+    "id": "petMore"
+  },
+  {
+    "id": "blind"
+  },
+  {
+    "id": "petStrike"
+  },
+  {
+    "id": "petFollow"
+  },
+  {
+    "id": "pileOn"
+  },
+  {
+    "id": "genPerPet"
+  },
+  {
+    "id": "share"
   }
 ]

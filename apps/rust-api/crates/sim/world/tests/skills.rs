@@ -1470,13 +1470,14 @@ fn tamer_lash_cracks_a_foe_in_reach() {
 }
 
 #[test]
-fn tamer_sic_sends_the_companions_and_leaves_the_target_vulnerable() {
+fn tamer_sic_sends_the_companions_in_a_frenzy() {
     let mut t = Arena::new("sic");
     t.give_pet("blotmastiff", true, 0.0);
     let m = t.foe(6.0, 0.0);
     let log = t.cast_and_run(Some(m), 6.0, 0.0, 0.2);
     assert_eq!(log.hits_on(m), 0, "Sic itself does not hit");
-    assert!(t.on(m, "vulnerable"));
+    let rush = t.w.pet_owner(t.a).unwrap().rush;
+    assert!(rush.haste > 0.0 && rush.left > 3.0, "{rush:?}");
     let later = t.run(3.0);
     assert!(later.hits_on(m) >= 1, "the hound bites: {later:?}");
 }
@@ -1561,7 +1562,43 @@ fn tamer_bold_strokes_boosts_every_companion() {
     t.give_pet("quillfinch", true, 0.0);
     t.cast_and_run(None, 0.0, 2.0, 0.5);
     let b = t.w.pet_owner(t.a).unwrap().boost;
-    assert!(b.more >= 0.3 && b.haste > 0.0 && b.left > 5.0, "{b:?}");
+    assert!(b.more >= 0.5 && b.left > 5.0, "{b:?}");
+    assert!(t.resource() < 3.0, "it spends all the Rapport");
+}
+
+#[test]
+fn tamer_whipcrack_cracks_a_foe_in_reach() {
+    let mut t = Arena::new("whipcrack");
+    let m = t.foe(2.2, 0.0);
+    let log = t.cast_and_run(Some(m), 2.2, 0.0, 0.8);
+    assert_eq!(log.hits_on(m), 1, "{log:?}");
+}
+
+#[test]
+fn tamer_pounce_leaps_the_companions_onto_the_target() {
+    let mut t = Arena::new("pounce");
+    t.give_pet("blotmastiff", true, 0.0);
+    t.run(1.0);
+    let m = t.foe(8.0, 0.0);
+    let log = t.cast_and_run(Some(m), 8.0, 0.0, 0.9);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+    let (p, _) = t.pets()[0];
+    let at = t.w.pets().get(p).map(|x| (x.x, x.z)).unwrap();
+    let foe = t.w.monsters().pos[m.slot as usize];
+    assert!(len2(foe.x - at.0, foe.z - at.1) < 3.0, "{at:?}");
+}
+
+#[test]
+fn tamer_bound_leaps_with_the_companions() {
+    let mut t = Arena::new("bound");
+    t.give_pet("blotmastiff", true, 0.0);
+    t.run(1.0);
+    t.cast_and_run(None, 7.0, 0.0, 0.7);
+    assert!(t.moved() > 5.0, "moved {}", t.moved());
+    let (p, _) = t.pets()[0];
+    let at = t.w.pets().get(p).map(|x| (x.x, x.z)).unwrap();
+    let me = t.w.avatars().mv[t.i()];
+    assert!(len2(me.x - at.0, me.z - at.1) < 3.0, "{at:?}");
 }
 
 #[test]

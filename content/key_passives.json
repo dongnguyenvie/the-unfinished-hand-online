@@ -299,6 +299,12 @@
           "value": 0.1,
           "more": true
         }
+      },
+      {
+        "stat": {
+          "stat": "commandThrift",
+          "value": 0.25
+        }
       }
     ]
   },
@@ -319,6 +325,12 @@
           "value": 0.3,
           "more": true
         }
+      },
+      {
+        "stat": {
+          "stat": "soloPoint",
+          "value": 1
+        }
       }
     ]
   },
@@ -329,21 +341,8 @@
     "effects": [
       {
         "stat": {
-          "stat": "damage",
-          "value": 0.25,
-          "more": true
-        }
-      },
-      {
-        "stat": {
-          "stat": "petDamage",
-          "value": 0.15
-        }
-      },
-      {
-        "stat": {
-          "stat": "lifeOnHit",
-          "value": 3
+          "stat": "tandem",
+          "value": 0.5
         }
       }
     ]

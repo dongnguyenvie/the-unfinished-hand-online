@@ -124,10 +124,10 @@ const PLANS: [Plan; 6] = [
             "sketch_mastiff",
             "sketch_finch",
             "sic",
-            "heel",
-            "redraw",
+            "whipcrack",
+            "pounce",
         ],
-        rotation: &[1, 2, 3, 0],
+        rotation: &[1, 2, 5, 4, 3, 0],
         passive: "full_page",
     },
     Plan {

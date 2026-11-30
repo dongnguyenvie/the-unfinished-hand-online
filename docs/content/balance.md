@@ -29,8 +29,8 @@ It takes about a second in a debug build, is deterministic (fixed seeds, no cloc
   mobility skills, no ultimates (the Cyborg's `scalinglaw` is part of its starting bar). A channel (a `drain`
   skill: Whirl) is cast only with the resource for its whole length, and not while one runs. The Tamer comes to the
   fight with its companions out: before the clock starts it sketches a mastiff and two finches (a summon has room
-  while a slot is free and its kind is under its cap; the Rapport is refilled for it), then sends them in with `sic`
-  and lashes; the companions' damage counts. The Glossator writes Words and casts `read_aloud` only with three of
+  while a slot is free and its kind is under its cap; the Rapport is refilled for it), then orders them with `pounce`,
+  `whipcrack` and `sic` and lashes; the companions' damage counts. The Glossator writes Words and casts `read_aloud` only with three of
   them down.
 - **Single target:** a `cragling` of the hero's level at **boss rank**, 30 s. When it dies a new one steps up, so the
   number is sustained DPS and "boss dead in" is the first kill.
@@ -57,23 +57,34 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 | 30 | emberwright | 2535 | 3.5 s | 2419 | 4.2 s | 1324 / 142 |
 | 30 | strider | 2227 | 2.3 s | 4283 | 2.4 s | 1053 / 50 |
 | 30 | cyborg | 3171 | 1.5 s | 8224 | 1.2 s | 1322 / 0 |
-| 30 | tamer | 1586 | 3.2 s | 2507 | 4.1 s | 3421 / 138 |
+| 30 | tamer | 1671 | 3.0 s | 2448 | 4.2 s | 4031 / 112 |
 | 30 | glossator | 2332 | 2.9 s | 3316 | 3.1 s | 630 / 54 |
 | 60 | warden | 6228 | 2.2 s | 10195 | 1.9 s | 1047 / 0 |
 | 60 | emberwright | 8076 | 1.4 s | 6627 | 3.0 s | 1438 / 136 |
 | 60 | strider | 4729 | 1.8 s | 3976 | 5.0 s | 5921 / 439 |
 | 60 | cyborg | 7999 | 1.2 s | 15904 | 1.2 s | 2261 / 0 |
-| 60 | tamer | 5513 | 1.9 s | 6212 | 3.2 s | 10418 / 129 |
+| 60 | tamer | 6217 | 1.7 s | 6739 | 3.0 s | 9666 / 108 |
 | 60 | glossator | 7460 | 2.1 s | 6117 | 3.2 s | 945 / 252 |
 | 99 | warden | 14051 | 1.6 s | 15051 | 2.1 s | 711 / 0 |
 | 99 | emberwright | 20399 | 1.1 s | 15785 | 2.0 s | 1041 / 0 |
 | 99 | strider | 12762 | 1.8 s | 12690 | 2.5 s | 1864 / 290 |
 | 99 | cyborg | 26578 | 1.2 s | 25888 | 1.2 s | 414 / 0 |
-| 99 | tamer | 10552 | 1.7 s | 11985 | 2.7 s | 20077 / 0 |
+| 99 | tamer | 13146 | 0.5 s | 13483 | 2.4 s | 17599 / 0 |
 | 99 | glossator | 18405 | 1.8 s | 12944 | 2.5 s | 1010 / 165 |
 
 ## What it shows today
 
+- The Tamer kit (#263) moves only the Tamer rows. The plan changed with it: Heel and Redraw were on the bar and never
+  cast, so Whipcrack and Pounce took their slots, and the rotation is now the summons, Pounce, Whipcrack, Sic, Lash.
+  Single target goes from 1586 / 5513 / 10552 to 1671 / 6217 / 13146 at 30 / 60 / 99 (+5 % / +13 % / +25 %), packs
+  from 2507 / 6212 / 11985 to 2448 / 6739 / 13483 (−2 % / +8 % / +13 %). The Tamer is now at 0.73× / 0.91× / 0.81×
+  the median single target and 0.78× / 1.01× / 0.95× the median pack. The first boss at 99 dies in 0.5 s: one Pounce
+  (a blow from each of three companions) takes 61 % of its health and the next volley the rest. One one-off run (the
+  old rotation on the new kit, not committed) separates the two: single target 1610 / 5570 / 10517 (+2 % / +1 % /
+  0 %), packs 2187 / 6739 / 11159 (−13 % / +8 % / −7 %). So the single-target gain is the two new spenders; with the
+  old list the kit moves packs both ways (Lash now turns the whole pack on one foe, and Sic no longer leaves it
+  Vulnerable). The Tamer's rise moves the level-60 pack median from 6420 to 6683, so the ratios quoted below for that
+  level, written before this kit, are about 4 % high. The rotation takes no fork, key passive, aspect or ultimate.
 - The Strider kit (#262) moves only the Strider rows, and all of it is the Mark's jump: with `markJump` set to 0 the
   rows are the base's again, byte for byte. Single target is +5 % / 0 % / +21 % at 30 / 60 / 99 (when the boss falls, the
   Mark is already on the next one). Packs are +10 % / −14 % / 0 %: the jump changes which foe takes more, so the kill
