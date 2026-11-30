@@ -782,10 +782,21 @@ fn run_ops(w: &mut ZoneWorld) {
             result,
             value,
         });
+        // An upgrade spends its cost whether the roll holds or not: `b` tells the level it ended at.
+        let detail = match op {
+            Op::Craft(crafting::CraftOp::Upgrade { bag, .. }) => w.avatars.sheet[a]
+                .inventory
+                .bag
+                .get(bag as usize)
+                .copied()
+                .flatten()
+                .map_or(0.0, |i| f32::from(i.upgrade)),
+            _ => 0.0,
+        };
         w.events.push(
             ZoneEvent::new(ZoneEventKind::OpResult, avatar, NONE)
                 .value(u32::from(code))
-                .ab(value as f32, 0.0)
+                .ab(value as f32, detail)
                 .flags(result as u8),
         );
     }

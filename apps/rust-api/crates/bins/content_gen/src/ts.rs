@@ -415,6 +415,50 @@ fn item_values(s: &mut String, db: &ContentDb) {
     let _ = writeln!(s);
     let _ = writeln!(
         s,
+        "/** Per `RECIPE_KEYS` row: its gold, `[MATERIAL_KEYS row, count]` pairs, `HOUSE_KEYS` row (-1 none) and reputation. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const RECIPE_COST: readonly {{ gold: number; materials: readonly (readonly [number, number])[]; house: number; minRep: number }}[] = ["
+    );
+    for r in db.recipes.rows() {
+        let mats: Vec<String> = r
+            .materials
+            .iter()
+            .map(|m| format!("[{}, {}]", m.material.index(), m.count))
+            .collect();
+        let house = r.house.map_or(-1, |h| h.index() as i64);
+        let _ = writeln!(
+            s,
+            "  {{ gold: {}, materials: [{}], house: {}, minRep: {} }},",
+            r.gold,
+            mats.join(", "),
+            house,
+            r.min_rep
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `GEM_KEYS` row: its grade, the `GEM_KEYS` row three of it make (-1 none) and the gold that costs. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const GEM_COMBINE: readonly {{ grade: number; next: number; gold: number }}[] = ["
+    );
+    for g in db.gems.rows() {
+        let next = g.next.map_or(-1, |n| n.index() as i64);
+        let _ = writeln!(
+            s,
+            "  {{ grade: {}, next: {}, gold: {} }},",
+            g.grade, next, g.combine_gold
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
         "/** Per `RECIPE_KEYS` row: it takes an aspect from the codex (the Commonplace Book). */"
     );
     let uses: Vec<String> = db

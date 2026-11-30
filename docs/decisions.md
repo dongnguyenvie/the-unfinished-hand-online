@@ -12,8 +12,9 @@ never saw the codex, so neither could be used from the UI (every craft sent `NON
   `slot_in_groups` (`group_has` in `ts.rs`) to write `ASPECT_FIT` (base slots and classes per aspect); the client
   only filters. The server still checks everything.
 - **No new screen.** The smith's craft tab lists the book, imprint buttons under a picked rare or legendary, and one
-  craft button per fitting aspect for a `uses_aspect` recipe; a recipe with none fitting says so. Costs are not shown
-  here (the separate forge UI branch adds a cost line and may conflict with this tab).
+  craft button per fitting aspect for a `uses_aspect` recipe; a recipe with none fitting says so. The imprint buttons
+  show their price: like the forge's other prices it comes from `forge-costs.ts`, which copies the formulas of
+  `crafting.rs` (change both together).
 - **Vietnamese.** Aspect is "dấu ấn", imprint "Khắc", the Commonplace Book "Sổ Chép Tay" (added to the glossary).
 
 ## Studio stock and holding perks: reputation pins stock rows, Sepia repairs cheaper, Graphite's ghost-shop (2026-12-01)

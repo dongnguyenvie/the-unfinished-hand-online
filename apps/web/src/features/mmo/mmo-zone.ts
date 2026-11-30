@@ -742,6 +742,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_OP_RESULT && actor === ownId && flags !== 0) {
         const line = opRejectLine(flags);
         if (line) showToast(line, '', 3);
+      } else if (kind === ZEV_OP_RESULT && actor === ownId) {
+        economy.onOpDone(value, b);
       } else if (kind === ZEV_EVADE) {
         view.fx.dust(x, y - 0.9, z, 5);
       } else if (kind === ZEV_SKILL_CAST) {
