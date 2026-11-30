@@ -217,6 +217,38 @@ skill_keys! {
     pet_more => "petMore", blind => "blind", pet_strike => "petStrike",
     pet_follow => "petFollow", pile_on => "pileOn", gen_per_pet => "genPerPet",
     share => "share",
+    // The Cyborg kit (#265).
+    rollback => "rollback",
+}
+
+/// Ticks of positions the path remembers: 3.2 s at 20 Hz.
+pub(crate) const PATH_TICKS: usize = 64;
+/// A rollback this short, in metres, runs ahead as aimed instead: the caster never left.
+pub(crate) const ROLLBACK_MIN: f32 = 0.5;
+
+/// Where an avatar stood in its last [`PATH_TICKS`] ticks, one bucket per tick. A dash with
+/// `rollback` runs back to the bucket `rollback` seconds old.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Path {
+    at: [(u64, f32, f32); PATH_TICKS],
+}
+
+impl Path {
+    const EMPTY: Self = Self {
+        at: [(u64::MAX, 0.0, 0.0); PATH_TICKS],
+    };
+
+    pub(crate) fn record(&mut self, tick: u64, x: f32, z: f32) {
+        self.at[(tick % PATH_TICKS as u64) as usize] = (tick, x, z);
+    }
+
+    /// Where the avatar stood `window` ticks before `now`; `None` when it was not recorded then
+    /// (not in the zone, dead, or longer ago than the ring holds).
+    pub(crate) fn back(&self, now: u64, window: u64) -> Option<(f32, f32)> {
+        let then = now.checked_sub(window)?;
+        let (tick, x, z) = self.at[(then % PATH_TICKS as u64) as usize];
+        (tick == then).then_some((x, z))
+    }
 }
 
 /// Ticks of damage the rewind ring remembers: 3.2 s at 20 Hz.
@@ -394,10 +426,11 @@ pub struct Skills {
     /// The skill a dash looses free (`quickAt`, `quickAll`).
     pub(crate) quickshot: SkillId,
     /// Position of each skill among its class's skills, by skill id.
-    ordinal: Vec<u8>,
+    pub(crate) ordinal: Vec<u8>,
     pub(crate) avatars: Vec<AvatarSkills>,
-    /// Per avatar, apart from [`AvatarSkills`] for its size.
+    /// Per avatar, apart from [`AvatarSkills`] for its size: the life it lost, and where it stood.
     pub(crate) rewind: Vec<Rewind>,
+    pub(crate) paths: Vec<Path>,
     pub(crate) pending: Vec<Pending>,
     /// Scratch for the actions due this tick.
     pub(crate) due: Vec<Pending>,
@@ -449,6 +482,7 @@ impl Skills {
             ordinal,
             avatars: vec![AvatarSkills::new(); max_avatars],
             rewind: vec![Rewind::EMPTY; max_avatars],
+            paths: vec![Path::EMPTY; max_avatars],
             pending: Vec::with_capacity(MAX_PENDING),
             due: Vec::with_capacity(MAX_PENDING),
             shots: Vec::with_capacity(MAX_SHOTS),
@@ -696,12 +730,14 @@ pub(crate) fn join(w: &mut ZoneWorld, a: usize) {
     s.potions = w.avatars.build[a].derived.potion_charges.max(0) as u16;
     w.skills.avatars[a] = s;
     w.skills.rewind[a] = Rewind::EMPTY;
+    w.skills.paths[a] = Path::EMPTY;
 }
 
 /// Avatar `a` left: everything it cast leaves with it, so a reused slot owns nothing.
 pub(crate) fn leave(w: &mut ZoneWorld, a: u16) {
     w.skills.avatars[a as usize] = AvatarSkills::new();
     w.skills.rewind[a as usize] = Rewind::EMPTY;
+    w.skills.paths[a as usize] = Path::EMPTY;
     w.skills.pending.retain(|p| p.ctx.owner != a);
     w.skills.shots.retain(|s| s.ctx.owner != a);
     w.skills.blasts.retain(|b| b.ctx.owner != a);
@@ -726,6 +762,7 @@ pub(crate) fn debug_clear_cooldowns(w: &mut ZoneWorld, a: usize) {
 pub(crate) fn interrupt(w: &mut ZoneWorld, a: usize) {
     w.skills.avatars[a].interrupt();
     w.skills.rewind[a] = Rewind::EMPTY;
+    w.skills.paths[a] = Path::EMPTY;
 }
 
 /// A waystone gives free tonics up to half the carried count (§13.5).
@@ -1094,6 +1131,7 @@ fn cast(
         return false;
     }
     pets::thrift(w, a, &mut params, k.cost);
+    resource::full_free(w, a, def, &mut params, &k);
     if !resource::affordable(w, a, &params, &k) {
         return false;
     }
@@ -1102,6 +1140,10 @@ fn cast(
         return false;
     }
     let mut aim = aim(w, a, def, target, point);
+    // A rollback runs back to where the caster stood, not toward the aim.
+    if def.behavior == Behavior::Dash && params.get(k.rollback).is_some_and(|v| v > 0.0) {
+        aim = behaviors::rollback_aim(w, a, &params, &k, aim);
+    }
     // A swap with nobody to trade with is not cast: it costs and cools down nothing.
     let mut partner = Partner::None;
     if def.behavior == Behavior::Swap {

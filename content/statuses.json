@@ -319,5 +319,24 @@
     "kind": "buff",
     "stacking": "refresh",
     "mods": [{ "stat": "damage", "value": { "x": 1 }, "more": true }]
+  },
+  {
+    "id": "overclocked",
+    "kind": "buff",
+    "stacking": "refresh",
+    "mods": [{ "stat": "critChance", "value": { "x": 1 } }],
+    "tint": [47, 168, 200]
+  },
+  {
+    "id": "liquidcooled",
+    "kind": "buff",
+    "stacking": "refresh",
+    "tint": [86, 160, 214]
+  },
+  {
+    "id": "miraged",
+    "kind": "debuff",
+    "stacking": "refresh",
+    "tint": [112, 86, 160]
   }
 ]

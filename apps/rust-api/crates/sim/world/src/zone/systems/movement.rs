@@ -194,6 +194,9 @@ pub fn run(p: &mut ZoneWorld) {
             continue;
         }
         combat::recompile(p, a, false);
+        // Where it stands this tick: what a Rollback (#265) runs back to.
+        let at = p.avatars.mv[a];
+        p.skills.paths[a].record(p.tick, at.x, at.z);
         // A mount out of combat (§13.3): `1 + bonus` on the derived move speed.
         let ride = 1.0 + mounts::update(p, a);
         if behaviors::run_dash(p, a) {

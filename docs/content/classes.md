@@ -374,6 +374,9 @@ Each class's mobility and defensive skills have one rule that only that class ha
 
 ## 6. Cyborg
 
+**Built** (#265): every row of this section. The mastery skills cost 80 Compute so that the free cast matters; where
+else the build differs, see [decisions.md](../decisions.md).
+
 Not creatable (unlocked by an account flag, starts at 99, fixed bar). It stays overpowered on purpose
 ([decisions.md](../decisions.md)); this pass only gives it a resource rule and play-changing forks. The size of its
 coefficients (up to 80, #201) is decided in #201's number PR, not here.
@@ -635,7 +638,7 @@ deploy server and web at the same commit.
 | 13  | **Done** (#262): Strider kit                                                                                                                                                                                                       | M    | 6, 7, 8          | no          | Flurry cut, Ambusher merged (key refund)            |
 | 14  | **Done** (#263): Tamer kit; the Tamer aspects and items came with #203                                                                                                                                                             | L    | 2, 3, 4, 7, 8, 9 | no          | —                                                   |
 | 15  | **Done** (#264): Glossator kit                                                                                                                                                                                                                      | L    | 6, 7, 8, 9, 10   | no          | 6 skills cut                                        |
-| 16  | Cyborg resource rule and forks; its numbers (#201)                                                                                                                                                                                 | S    | 7                | no          | —                                                   |
+| 16  | **Done** (#265): Cyborg resource rule and forks; its numbers stay with #201                                                                                                                                                                                 | S    | 7                | no          | —                                                   |
 | 17  | Number pass for all classes against the DPS test (#201)                                                                                                                                                                            | M    | 11–16            | no          | —                                                   |
 | 18  | Skill UI: resource widgets, bar, tree, phone (#208)                                                                                                                                                                                | L    | 7, 11–16         | no          | —                                                   |
 | 19  | Skill effects: a recipe per skill, impact feedback, telegraphs (#209), split per class if large                                                                                                                                    | L    | 11–16            | no          | perf compare table                                  |

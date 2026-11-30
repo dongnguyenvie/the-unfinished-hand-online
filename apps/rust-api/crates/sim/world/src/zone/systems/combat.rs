@@ -405,6 +405,9 @@ pub(crate) fn leave_statuses(
     if let Some(v) = p(k.p.taunt).filter(|v| *v != 0.0) {
         status::taunt(w, m, a as u16, None, v * d);
     }
+    if let Some(v) = p(k.p.mirage).filter(|v| *v != 0.0) {
+        status::apply_monster(w, m, k.s.miraged, v * d, 0.0, 1, src);
+    }
 }
 
 /// `applyOnHitRules`.
@@ -610,7 +613,44 @@ pub(crate) fn maul(w: &mut ZoneWorld, m: usize) {
         miss_avatar(w, a, miss::DODGED);
         return;
     }
+    // A Miraged monster strikes the nearest other monster in its reach instead (Mirage).
+    if mirage(w, m, reach) {
+        return;
+    }
     hurt_avatar(w, striker(w, m), a, 1.0, false, Element::Physical);
+}
+
+/// Mirage: monster `m`, Miraged by an avatar, strikes the nearest other monster within `reach`
+/// for its basic attack instead of its target; with none in reach it strikes nothing. True when
+/// it was Miraged. The blow is credited to the avatar that Miraged it.
+fn mirage(w: &mut ZoneWorld, m: usize, reach: f32) -> bool {
+    let Some(by) = w.monsters.statuses[m]
+        .get(w.keys.s.miraged)
+        .and_then(|s| s.src)
+    else {
+        return false;
+    };
+    let p = w.monsters.pos[m];
+    let mut best = usize::MAX;
+    let mut best_d = 0.0;
+    for o in 0..w.monsters.used.len() {
+        if o == m || !w.monsters.used[o] || w.monsters.life[o].dead || w.monsters.life[o].under {
+            continue;
+        }
+        let q = w.monsters.pos[o];
+        let to = reach + w.monsters.info[o].radius;
+        let d2 = len2(q.x - p.x, q.z - p.z);
+        if d2 < to * to && (best == usize::MAX || d2 < best_d) {
+            best = o;
+            best_d = d2;
+        }
+    }
+    if best != usize::MAX {
+        let roll = 0.85 + w.rng_combat.next_f32() * 0.3;
+        let amount = (striker(w, m).atk * roll).round().max(1.0) as u32;
+        damage_monster(w, best, amount, Some(by), Element::Physical, 0);
+    }
+    true
 }
 
 pub(crate) fn miss_avatar(w: &mut ZoneWorld, a: usize, reason: u32) {

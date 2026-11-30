@@ -17,8 +17,8 @@ use crate::zone::systems::glyphs::{self, Pen, Word, Wording};
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::skills::{
-    Aim, CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, Reflect, Undying,
-    dir_from_yaw, foe, ticks,
+    Aim, CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, ROLLBACK_MIN, Reflect,
+    SkillKeys, Undying, dir_from_yaw, foe, ticks,
 };
 use crate::zone::systems::{combat, monster_ref_live, pets, pvp, quarry, resource, skills, status};
 use crate::zone::terrain::ZoneTerrain;
@@ -2082,6 +2082,36 @@ fn end_area(w: &mut ZoneWorld, area: &Area) {
     );
 }
 
+/// Where a dash with `rollback` seconds ends: where the caster stood then, when it has left that
+/// spot ([`ROLLBACK_MIN`] metres at least); else `distance` ahead as aimed. The cast made it the
+/// aim point, so the dash runs to its aim, as far as that is, and what it leaves points that way.
+pub(crate) fn rollback_aim(
+    w: &ZoneWorld,
+    a: usize,
+    params: &CompiledParams,
+    k: &SkillKeys,
+    aim: Aim,
+) -> Aim {
+    let mv = w.avatars.mv[a];
+    let window = ticks(w, params.get(k.rollback).unwrap_or(0.0));
+    let end = w.skills.paths[a]
+        .back(w.tick, window)
+        .filter(|&(x, z)| len2(x - mv.x, z - mv.z) >= ROLLBACK_MIN * ROLLBACK_MIN)
+        .unwrap_or_else(|| {
+            let d = params.get(k.distance).unwrap_or(6.0);
+            (mv.x + aim.dir_x * d, mv.z + aim.dir_z * d)
+        });
+    let (dx, dz) = (end.0 - mv.x, end.1 - mv.z);
+    let d = sqrt(len2(dx, dz)).max(1.0e-3);
+    Aim {
+        x: end.0,
+        z: end.1,
+        dir_x: dx / d,
+        dir_z: dz / d,
+        target: aim.target,
+    }
+}
+
 fn dash(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
@@ -2103,7 +2133,14 @@ fn dash(w: &mut ZoneWorld, ctx: &CastCtx) {
         };
         glyphs::write(w, ctx, x, z, Word::Night);
     }
-    let mut motion = Dash::line(ctx.aim.dir_x, ctx.aim.dir_z, speed, ctx.or(k.distance, 6.0));
+    // A dash with `rollback` runs to its aim point, which is where the caster stood.
+    let distance = if ctx.val(k.rollback) > 0.0 {
+        let mv = w.avatars.mv[a];
+        sqrt(len2(ctx.aim.x - mv.x, ctx.aim.z - mv.z))
+    } else {
+        ctx.or(k.distance, 6.0)
+    };
+    let mut motion = Dash::line(ctx.aim.dir_x, ctx.aim.dir_z, speed, distance);
     motion.ctx = Some(*ctx);
     w.skills.avatars[a].dash = Some(motion);
     // A dash's own status holds while it runs (Charge: Unstoppable).
@@ -2428,6 +2465,11 @@ fn heal(w: &mut ZoneWorld, ctx: &CastCtx) {
         let mending = w.keys.s.mending;
         status::apply_avatar(w, a, mending, duration, potency, 1);
     }
+    // Checkpoint Restore: the life lost in the last `rewind` seconds comes back at once.
+    let rewind = ctx.val(k.rewind);
+    if rewind > 0.0 {
+        rewind_life(w, a, rewind);
+    }
     // A heal with a blow of its own (Searing).
     let r = ctx.val(k.radius);
     if r > 0.0 && ctx.val(k.coef) != 0.0 {
@@ -2466,6 +2508,30 @@ fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {
     let allies = ctx.val(k.allies);
     if allies > 0.0 {
         cover_party(w, ctx, allies, pct, duration);
+    }
+    // Burn-In: the ring stays alight where the wall was raised.
+    let burning = ctx.val(k.zone_dur);
+    if burning > 0.0 {
+        add_area(
+            w,
+            Area {
+                x: mv.x,
+                z: mv.z,
+                r,
+                left: burning,
+                element: Element::Fire,
+                follow: false,
+                tick: 0.5,
+                next: 0.5,
+                damage: true,
+                slow: 0.0,
+                volley: false,
+                fired: 0,
+                trail: false,
+                drained: 0.0,
+                ctx: *ctx,
+            },
+        );
     }
 }
 
