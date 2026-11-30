@@ -14,6 +14,8 @@ docs
 packages/contract/src/gen
 content/gen
 packages/sim-wasm/pkg
+# Written by the Tauri build (gitignored).
+apps/desktop/src-tauri/gen
 # Vendored from procedural-rpg (MIT, THIRD_PARTY_NOTICES.md): kept as close to upstream as possible.
 packages/renderer-three/src/pencil/vendor
 apps/web/src/features/world/styles
