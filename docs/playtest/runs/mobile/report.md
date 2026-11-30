@@ -2,7 +2,7 @@
 
 Touch mode: the phone HUD, sheets and banners, the stick, Attack, skills, taps on people and objects; key 1 and Tab on a PC.
 
-Run 2026-11-30T05:12:01.733Z, 359 s, by `pnpm e2e mobile` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
+Run 2026-11-30T05:20:29.566Z, 365 s, by `pnpm e2e mobile` ([docs/debug-kit.md](../../../debug-kit.md)). Stack: Postgres and Redis containers, `rb_bin_api` and `rb_bin_game` built with `debug-tools` (`DEBUG_TOOLS=1`, `GAME_ZONES=1`), vite with `VITE_DEBUG_TOOLS=1`, headless Chrome.
 
 | # | Step | Result | Detail |
 | - | ---- | ------ | ------ |
@@ -18,10 +18,10 @@ Run 2026-11-30T05:12:01.733Z, 359 s, by `pnpm e2e mobile` ([docs/debug-kit.md](.
 | 10 | The install guide opens again from the touch settings and from the menu | ok | Settings → Thêm vào Màn hình chính → Xem hướng dẫn, and Menu → Thêm vào Màn hình chính, each open the guide ([43](43-aria-settings-install-row-844x390.jpg) [44](44-aria-install-guide-from-settings-844x390.jpg) [45](45-aria-install-guide-from-menu-844x390.jpg)) |
 | 11 | Camera view: Mặc định, Trên cao and Tự do, with and without Khóa xoay, at 667x290 and 844x390; kept after a reload | ok | fresh phone: Tự do + Khóa xoay off, pitch 0.80, 15.5 m, a drag turned 0.96 rad; default-locked: pitch 0.80, 15.5 m, drag turned 0.00 rad; default-turned: pitch 0.80, 15.5 m, drag turned 0.96 rad; top-locked: pitch 1.15, 20.0 m, drag turned 0.00 rad; top-turned: pitch 1.15, 20.0 m, drag turned 0.96 rad; free-locked: pitch 0.80, 15.5 m, drag turned 0.00 rad; free-turned: pitch 0.80, 15.5 m, drag turned 0.96 rad; Tự do tilted to 0.54 and pinched to 7.0 m, the same after a reload (0.54, 7.0 m); stored as mmo.touch.v1 = {"compactHud":true,"hideFrame":false,"camera":{"preset":"free","lockYaw":true,"zoom":{"default":0,"top":0,"free":7},"tilt":0.538}}; no mmo.camera.v1; back to Tự do unlocked: pitch 0.80, 15.5 m, a drag turned 0.96 rad ([46](46-aria-camera-fresh-phone-844x390.jpg) [47](47-aria-settings-camera-fresh-phone-844x390.jpg) [48](48-aria-camera-default-locked-667x290.jpg) [49](49-aria-camera-default-locked-844x390.jpg) [50](50-aria-camera-default-turned-667x290.jpg) [51](51-aria-camera-default-turned-844x390.jpg) [52](52-aria-camera-top-locked-667x290.jpg) [53](53-aria-camera-top-locked-844x390.jpg) [54](54-aria-camera-top-turned-667x290.jpg) [55](55-aria-camera-top-turned-844x390.jpg) [56](56-aria-camera-free-locked-667x290.jpg) [57](57-aria-camera-free-locked-844x390.jpg) [58](58-aria-camera-free-turned-667x290.jpg) [59](59-aria-camera-free-turned-844x390.jpg) [60](60-aria-camera-free-kept-after-reload-844x390.jpg) [61](61-aria-settings-camera-667x290.jpg)) |
 | 12 | At 844x300 the menu holds Social, House, PK mode and Ladders; their bar is gone | ok | no social bar on the HUD; menu rows shown; Social opened from the menu ([62](62-aria-menu-844x300.jpg) [63](63-aria-social-from-menu.jpg)) |
-| 13 | The stick walks the hero | ok | walked 10.5 units ([64](64-aria-stick.jpg)) |
+| 13 | The stick walks the hero | ok | walked 10.3 units ([64](64-aria-stick.jpg)) |
 | 14 | Tap Bram from afar: the hero walks up and the talk opens | ok | tapped from 10.3, talk opened, closed with the big button ([65](65-aria-bram-talk.jpg)) |
 | 15 | Tap the notice board from afar: the hero walks up and reads it (m1_05 take) | ok | tapped from 8.5 (spot 1), stage 'do' at 2.5 from the board ([66](66-aria-board-before.jpg) [67](67-aria-board-read.jpg)) |
-| 16 | Attack with no target picks the nearest monster and fights it | ok | picked sproutling (slot 129, 4.0 away), hp 1 → 0.941 ([68](68-aria-attack.jpg)) |
+| 16 | Attack with no target picks the nearest monster and fights it | ok | picked sproutling (slot 132, 4.0 away), hp 1 → 0.953 ([68](68-aria-attack.jpg)) |
 | 17 | A tap on a skill slot casts it at the target | ok | Chém Quét (slot 2) cast: skill:cleave, heard, fury 36 before the tap (cost 30) (the auto-attack: skill:strike) ([69](69-aria-skill.jpg)) |
 | 18 | Quick taps on Attack and a skill, and a pinch on the HUD, never zoom the page | ok | 6 quick taps on Attack and on skill 2, a pinch on the menu row: scale 1; gesturestart, gesturechange, dblclick cancelled ([70](70-aria-no-zoom.jpg)) |
 | 19 | The bag opens as a full-screen sheet; the chat folds | ok | bag sheet 836x382 of 844x390 ([71](71-aria-bag.jpg) [72](72-aria-chat-open.jpg)) |
@@ -33,10 +33,11 @@ Run 2026-11-30T05:12:01.733Z, 359 s, by `pnpm e2e mobile` ([docs/debug-kit.md](.
 | 25 | Death: the respawn card fits a 667x290 screen and brings the hero back | ok | 667x290 card 208,78,459,212; 844x390 card 297,128,547,262; respawned ([13](138-aria-respawn-667x290.jpg) [13](139-aria-respawn-844x390.jpg)) |
 | 26 | PC: the desktop HUD and panels are the mouse ones, with no touch settings | ok | no body.touch, no stick or Attack button, no touch settings; character and journal as before ([14](140-bo-desktop-1280x720.jpg) [14](141-bo-desktop-character-1280x720.jpg) [14](142-bo-desktop-journal-1280x720.jpg)) |
 | 27 | PC: the camera view is Tự do by default, has its own rows and its own key | ok | Tự do by default: pitch 0.80, 15.5 m, unlocked, no key stored; Trên cao + Khóa xoay: pitch 1.15, 20.0 m, yaw 0, a right-drag held; back to Tự do 0.80, 15.5 m; mmo.camera.v1 = {"preset":"free","lockYaw":false,"zoom":{"default":0,"top":0,"free":0},"tilt":0}, no mmo.touch.v1 ([14](143-bo-settings-camera-desktop-1280x720.jpg) [14](144-bo-camera-top-locked-1280x720.jpg)) |
-| 28 | PC: key 1 with no target hits the nearest monster, never the player beside | ok | picked sproutling slot 169 (the nearest of 44 was 169), hp 1 → 0.992, a player 1.4 away ([14](145-bo-key1.jpg)) |
-| 29 | PC: Tab cycles the monsters on screen by distance, Shift+Tab goes back | ok | targets 169 → 150 → 156 → 150 ([14](146-bo-tab.jpg)) |
+| 28 | PC: key 1 with no target hits the nearest monster, never the player beside | ok | picked sproutling slot 132 (the nearest of 37 was 132), hp 1 → 0.953, a player 1.4 away ([14](145-bo-key1.jpg)) |
+| 29 | PC: Tab cycles the monsters on screen by distance, Shift+Tab goes back | ok | targets 132 → 173 → 159 → 173 ([14](146-bo-tab.jpg)) |
 | 30 | Phone: the player menu is a full sheet at 844x390 and 667x290, every button shown, the HUD under it | ok | 844x390: 7 buttons in 4,4,840,386; 667x290: 7 buttons in 4,4,663,286 ([14](147-aria-player-sheet-844x390.jpg) [14](148-aria-player-sheet-667x290.jpg)) |
 | 31 | Phone: the target frame's ✕ drops the target (a mouse has no ✕; Esc and a click are as before) | ok | the ✕ shows on the phone only; a tap on it leaves no target and no frame ([14](149-aria-target-with-clear.jpg) [15](150-aria-target-dropped.jpg)) |
+| 32 | Phone: the party frame fits its box at 844x390, 667x290 and 932x430, alone and with three, compact and full HUD | ok | alone: 844x390 [6,88,190,169] head 34, rows -, 84 px above the stick, 667x290 [6,88,190,167] head 32, rows -, 21 px above the stick, 932x430 [6,88,190,169] head 34, rows -, 110 px above the stick; three: 844x390 [6,88,190,208] head 34, rows 34/34, 45 px above the stick, 667x290 [6,88,190,182] head 32, rows 30/30, 6 px above the stick, 932x430 [6,88,190,208] head 34, rows 34/34, 71 px above the stick; three, full HUD: 844x390 [10,146,236,247] head 34, rows 34/34, 6 px above the stick, 667x290 [10,138,236,182] head 32, rows 30/30, 6 px above the stick, 932x430 [10,146,236,266] head 34, rows 34/34, 13 px above the stick; folds on the header, the ⋯ sheet has panel,invite,leave ([15](151-aria-party-one-844x390.jpg) [15](152-aria-party-one-667x290.jpg) [15](153-aria-party-one-932x430.jpg) [15](154-aria-party-three-844x390.jpg) [15](155-aria-party-three-667x290.jpg) [15](156-aria-party-three-932x430.jpg) [15](157-aria-party-three-full-844x390.jpg) [15](158-aria-party-three-full-667x290.jpg) [15](159-aria-party-three-full-932x430.jpg) [16](160-aria-party-three-folded-844x390.jpg) [16](161-aria-party-self-sheet-844x390.jpg)) |
 
 ## Notes
 
@@ -344,6 +345,28 @@ Run 2026-11-30T05:12:01.733Z, 359 s, by `pnpm e2e mobile` ([docs/debug-kit.md](.
 
 ![150-aria-target-dropped.jpg](150-aria-target-dropped.jpg)
 
+![151-aria-party-one-844x390.jpg](151-aria-party-one-844x390.jpg)
 
-Ports: web 64769, api 64766, game 64767.
+![152-aria-party-one-667x290.jpg](152-aria-party-one-667x290.jpg)
+
+![153-aria-party-one-932x430.jpg](153-aria-party-one-932x430.jpg)
+
+![154-aria-party-three-844x390.jpg](154-aria-party-three-844x390.jpg)
+
+![155-aria-party-three-667x290.jpg](155-aria-party-three-667x290.jpg)
+
+![156-aria-party-three-932x430.jpg](156-aria-party-three-932x430.jpg)
+
+![157-aria-party-three-full-844x390.jpg](157-aria-party-three-full-844x390.jpg)
+
+![158-aria-party-three-full-667x290.jpg](158-aria-party-three-full-667x290.jpg)
+
+![159-aria-party-three-full-932x430.jpg](159-aria-party-three-full-932x430.jpg)
+
+![160-aria-party-three-folded-844x390.jpg](160-aria-party-three-folded-844x390.jpg)
+
+![161-aria-party-self-sheet-844x390.jpg](161-aria-party-self-sheet-844x390.jpg)
+
+
+Ports: web 51776, api 51773, game 51774.
 
