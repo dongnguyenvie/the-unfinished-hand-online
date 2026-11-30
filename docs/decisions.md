@@ -16,7 +16,7 @@ Issue 197 (mmo.md §14.10). An elite that kills a player in the open world becom
   save needs no migration and an old save reads as no nemeses. A record whose monster or zone left the content is
   kept in the save as it was, but not loaded.
 - **The owner state grows by 21 bytes** (`ENDGAME`, three entries of 7); `OWNER_STATE_MAX` goes from 576 to 600.
-- **A new single `nemesis.json`** (`CONTENT_FORMAT_VERSION` 25, after mounts took 24) with a character counter and a title, so the numbers
+- **A new single `nemesis.json`** (`CONTENT_FORMAT_VERSION` 24) with a character counter and a title, so the numbers
   and the reward are content.
 
 ## Dungeon zones draw their own ground (2026-11-30)
