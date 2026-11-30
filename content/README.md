@@ -119,12 +119,14 @@ actions). A skill's behaviour is one of 17 coded behaviours (`melee` … `beam`,
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
-attack_time, cooldown, taunt, resummon, cap, pencils, scale }` (text `pet.<id>.name`, `.desc`; at most 8 rows). A
+attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk? }` (`perk`: `cleave` (melee only), `pierce`
+(ranged only), `burst` or `shield` (mend only), the Tamer aspect it reads, #203) (text `pet.<id>.name`, `.desc`; at most 8 rows). A
 `summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A `command` skill
 reads `order` (0 attack its target, 1 heel), `potency` and `duration` (companion attack speed), `vuln`, `pct` (mend)
 and `barrierPct`/`barrierDur`; a `rally` skill reads `more`, `potency`, `duration`, `pct`, `revive` (sketch the fallen
 now), `solo` (the first companion only) and the barrier pair. The stats `petDamage`, `petLife`, `petSlots` (each
-point opens a roster entry, at most 3), `petHaste` and `petSolo` (with one companion out) scale them; the skill tag
+point opens a roster entry, at most 3), `petHaste`, `petSolo` (with one companion out) and `petCrit` scale them, and `petCleave`, `petPierce`, `petBurst`,
+`petShield` are the perk values; the skill tag
 `minion` marks companion skills.
 
 A **notebook** (`notebooks.json`, issue #195) is `{ id, pages: [page keys], title, elite, chest }`: 3–8 torn pages
@@ -139,8 +141,10 @@ calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes th
 `{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is
 `{ilvl, wait_s, countdown_s, fight_s}` (§15.8).
 
-There are three `houses`: `{id, color, min_level, holding}`, where `holding` is the status a member carries in a
-territory the house holds (§15.7). A **territory** is a placed zone with `territory: {window: [min, max], hooks:
+There are three `houses`: `{id, color, min_level, holding, holding_repair_off?, holding_ghost_stock?}`, where
+`holding` is the status a member carries in a territory the house holds (§15.7). There a member also pays
+`holding_repair_off` percent less for repairs (0 to 100), and with `holding_ghost_stock` the first row of a smith's
+or alchemist's stock is a legendary (the First-Draft ghost-shop). A **territory** is a placed zone with `territory: {window: [min, max], hooks:
 [[x, z]]}`: the levels that join its war and 1–3 capture points, from the zone's centre.
 
 `xp_scale.json` is a list of `{levels: [lo, hi], scale: [at_lo, at_hi]}` rows covering `1..=level_cap` in order: the
@@ -171,7 +175,9 @@ cloak that members of that house wear in place of the one they picked. A **maste
 
 `vendors.json` is `{ buy_markup, smith: {size, slots}, alchemist: {size, slots}, tiers: [{tier, max_ilvl, rarity:
 [common, magic, rare], bases}], gamble: {base, per_level}, tonic_seconds_per_gold, refill_per_charge,
-potion_tiers: [{gold, needs: [{material, count}]}] }` (mmo.md §13.5). A zone's `vendor_tier` picks the tier; stock is
+potion_tiers: [{gold, needs: [{material, count}]}], studio_stock?: [{min_rep, rarity}] }` (mmo.md §13.5).
+`studio_stock` tiers rise by `min_rep` (no more tiers than a stock has rows): each tier a sorted character's house
+reputation reaches pins one stock row, from the end, to its rarity. A zone's `vendor_tier` picks the tier; stock is
 rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and, from bases without `zones`, something
 for every class at every tier; a regional base in a tier's list is stocked only in its own zones, so one of them has
 that `vendor_tier`. `refill_per_charge` and `potion_tiers` have 5 rows.

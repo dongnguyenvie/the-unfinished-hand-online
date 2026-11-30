@@ -17,6 +17,7 @@ import {
   affords,
   type Cost,
   GEM_COMBINE_COUNT,
+  imprintCost,
   MAX_UPGRADE,
   rerollCost,
   unsocketGold,
@@ -378,6 +379,21 @@ function CostLine({ cost, e, c }: { cost: Cost; e: Economy; c: ContentText }) {
   );
 }
 
+/** Rarity rows that take an imprint (Rare, Legendary), as the server's `run_imprint`. */
+const RARE = 2;
+const LEGENDARY = 3;
+
+/** Whether codex aspect `aspect` fits item base `base` for class row `cls` (the server's slot and class checks). */
+function aspectFits(aspect: number, base: number, cls: number): boolean {
+  const fit = content.ASPECT_FIT[aspect];
+  const slot = content.ITEM_BASE_ART[base]?.slot;
+  return !!fit && !!slot && fit.slots.includes(slot) && (fit.classes.length === 0 || fit.classes.includes(cls));
+}
+
+function aspectName(aspect: number, c: ContentText): string {
+  return text(c, `aspect.${content.ASPECT_KEYS[aspect] ?? ''}.name`);
+}
+
 /** The bag item the forge works on; a worn pick asks to take it off first. */
 function forgeItem(e: Economy): { slot: number; item: GearItem | null; worn: boolean } {
   const slot = e.picked.value;
@@ -482,6 +498,29 @@ function RerollBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: num
   );
 }
 
+/** A recipe's craft button, or one per fitting codex aspect when the recipe takes one. */
+function RecipeCraft({ e, c, id, can }: { e: Economy; c: ContentText; id: number; can: boolean }) {
+  if (!content.RECIPE_ASPECT[id]) {
+    return (
+      <Btn class="btn small" data-act="craft" disabled={!can} onClick={() => e.craft(1, id, NONE16)}>
+        {t('economy.craft')}
+      </Btn>
+    );
+  }
+  const base = content.RECIPE_BASE[id] ?? -1;
+  const fits = e.codex.value.filter((a) => aspectFits(a, base, e.classRow));
+  if (fits.length === 0) return <small class="mmo-hint">{t('economy.codex.needs')}</small>;
+  return (
+    <div class="mmo-actions">
+      {fits.map((a) => (
+        <Btn class="btn small" key={a} data-act="craft" disabled={!can} onClick={() => e.craft(1, id, a)}>
+          {t('economy.craftWith', { aspect: aspectName(a, c) })}
+        </Btn>
+      ))}
+    </div>
+  );
+}
+
 function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
   return (
     <div class="mmo-list">
@@ -504,14 +543,7 @@ function RecipeList({ e, c }: { e: Economy; c: ContentText }) {
                 </small>
               )}
             </div>
-            <Btn
-              class="btn small"
-              data-act="craft"
-              disabled={!affords(cost, e.gold.value, e.counts.value.materials)}
-              onClick={() => e.craft(1, id, NONE16)}
-            >
-              {t('economy.craft')}
-            </Btn>
+            <RecipeCraft e={e} c={c} id={id} can={affords(cost, e.gold.value, e.counts.value.materials)} />
           </div>
         );
       })}
@@ -531,8 +563,31 @@ function MaterialList({ e, c }: { e: Economy; c: ContentText }) {
   );
 }
 
+/** One button per codex aspect the picked rare or legendary can take; nothing when none fits. */
+function ImprintBox({ e, c, slot, item }: { e: Economy; c: ContentText; slot: number; item: GearItem }) {
+  if (item.unique !== NONE16 || (item.rarity !== RARE && item.rarity !== LEGENDARY)) return null;
+  const fits = e.codex.value.filter((a) => a !== item.aspect && aspectFits(a, item.base, e.classRow));
+  if (fits.length === 0) return null;
+  const cost = imprintCost(item.rarity, item.ilvl);
+  const can = affords(cost, e.gold.value, e.counts.value.materials);
+  return (
+    <div class="mmo-forge-box">
+      <h4>{t('economy.imprint')}</h4>
+      <CostLine cost={cost} e={e} c={c} />
+      <div class="mmo-actions">
+        {fits.map((a) => (
+          <Btn class="btn small" key={a} data-act="imprint" disabled={!can} onClick={() => e.craft(2, slot, a)}>
+            {aspectName(a, c)}
+          </Btn>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ForgeTab({ e, c }: { e: Economy; c: ContentText }) {
   const { slot, item, worn } = forgeItem(e);
+  const codex = e.codex.value;
   return (
     <>
       <BagGrid e={e} c={c} />
@@ -541,6 +596,7 @@ function ForgeTab({ e, c }: { e: Economy; c: ContentText }) {
           <ItemLines item={item} c={c} worn={e.worn.value} />
           <UpgradeBox e={e} c={c} slot={slot} item={item} />
           <RerollBox e={e} c={c} slot={slot} item={item} />
+          <ImprintBox e={e} c={c} slot={slot} item={item} />
           <div class="mmo-forge-box">
             <h4>{t('economy.salvage')}</h4>
             {item.gems.some((g) => g !== NONE16) && <small>{t('economy.forge.salvageGems')}</small>}
@@ -556,6 +612,10 @@ function ForgeTab({ e, c }: { e: Economy; c: ContentText }) {
       )}
       <h3>{t('economy.recipes')}</h3>
       <RecipeList e={e} c={c} />
+      <h3>{t('economy.codex')}</h3>
+      <p class="mmo-hint" data-codex={codex.length}>
+        {codex.length === 0 ? t('economy.codex.empty') : codex.map((a) => aspectName(a, c)).join(' · ')}
+      </p>
       <MaterialList e={e} c={c} />
     </>
   );

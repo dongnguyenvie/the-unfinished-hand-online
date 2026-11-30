@@ -964,6 +964,12 @@ entries `monster u16 (0xFFFF empty) · level u8 · first u8 · second u8 · wire
 monster row). `OWNER_STATE_MAX` 600; the wasm owner words end with two words per nemesis (`ZONE_OWNER.NEMESES`).
 `ZONE_WIRE_FINGERPRINT` …0013 (after the weekly rift took …0012).
 
+**As built (Commonplace Book).** The progress block of `OwnerGear` ends with the aspect codex: `GEAR_CODEX_WORDS` (8)
+`u64` LE, bit `i` aspect `i` learned (`CraftProgress::codex`). The wasm client hands it on as 16 words (low, high
+halves) after meditation. The smith's craft tab lists it, offers an imprint of each fitting aspect on a selected rare
+or legendary, and a recipe with `uses_aspect` offers one craft per fitting aspect; fitting is the server's slot and
+class check, read from the generated `ASPECT_FIT` and `RECIPE_ASPECT` tables. `ZONE_WIRE_FINGERPRINT` …0016 (after mounts took …0014 and …0015).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1219,7 +1225,10 @@ in the `faction` columns always means a house.
   picks a house (the dialogue can recommend one from their answers). Changing house: once per season, at a gold
   cost and a reset of house reputation.
 - **House reputation** (`faction_rep`, tiers neutral → honoured → exalted) from house dailies and weeklies, world
-  events and wars; tiers unlock house vendor stock (recipes, cosmetics, a few aspects) and titles.
+  events and wars; tiers unlock house vendor stock (recipes, cosmetics, a few aspects) and titles. Built: house
+  recipes at 100, 300 and 600, and `vendors.json` `studio_stock` (300 pins a smith's or alchemist's last stock row
+  to rare, 600 to legendary); a holding house's members get `houses.json` perks in its territory (Sepia repairs for
+  less, Graphite's first stock row is a legendary ghost-shop piece).
 - **House cup**: every quest, event score, rift clear and lawful war kill also gives **house points**; the season's
   house cup ladder (§14.6) is the sum per house; the winning house gets a season-long cosmetic and a small xp buff.
 - Drives house chat, the Faction PK mode (§15.1), territory wars (§15.7), house quest chains and dailies.
@@ -1479,7 +1488,7 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   ready, counters `[u16; 4]`, done bits, the picked branch, timer, instance, a bounty's `Fill`), done and failed
   bitsets (4 096), 32 repeat timers, character flags (4 096), titles (256), 64 counters with their period, house,
   reputation, PK points, guild rank, realm, tier, bounties done and a per-character seed. It travels in
-  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 15 of
+  `AvatarRecord.quests`; `rb_game_host::zone::quests` converts it to `QuestDto` rows (a ready quest is bit 14 of
   `stage`, a bounty's fill rides in `counters[4..]`, an active quest's fail time in `available_unix_ms`), the done
   list, `flags` and `pk_points`. Per zone: world flags and counters, 64 instances (escort, puzzle, defend), up to 16
   world event runs, the resolved areas.

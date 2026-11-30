@@ -56,13 +56,25 @@ export const GEAR_TREE = 128;
 export const GEAR_SHEET = 25;
 /** Saved loadouts, and the words of one: saved, items, a skill (0xFFFF: empty) per bar slot. */
 export const GEAR_LOADOUTS = 2;
+/** Words of the aspect codex (the Commonplace Book): 8 u64 sent as 16 u32 (low, high); bit `i`
+ *  is aspect `i`. */
+export const GEAR_CODEX_WORDS = 16;
 export const ZONE_LOADOUT_WORDS = 8;
 /** Words of `zone_gear_words_ptr`: seq, four words of touched slot bits, `GEAR_COUNTS` counts
  *  (materials 64, then gems 64), four attributes, stat points, mastery level, `GEAR_RANKS` ranks,
  *  bonus skill points, `GEAR_TREE` skill tree ranks, `GEAR_SHEET` sheet numbers (f32 bits),
- *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap). */
+ *  `GEAR_LOADOUTS` loadouts, then meditation (flags: 1 allowed, 2 sitting; seconds today; cap), then the codex. */
 export const ZONE_GEAR_WORDS =
-  5 + GEAR_COUNTS + 6 + GEAR_RANKS + 1 + GEAR_TREE + GEAR_SHEET + GEAR_LOADOUTS * ZONE_LOADOUT_WORDS + 3;
+  5 +
+  GEAR_COUNTS +
+  6 +
+  GEAR_RANKS +
+  1 +
+  GEAR_TREE +
+  GEAR_SHEET +
+  GEAR_LOADOUTS * ZONE_LOADOUT_WORDS +
+  3 +
+  GEAR_CODEX_WORDS;
 /** Bytes of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 · tag_len u8 ·
  *  text_len u16 LE`, then the three UTF-8 strings. */
 export const ZONE_CHAT_HEAD = 21;
@@ -154,6 +166,8 @@ export interface ZoneChunksHandle {
   zone_open_find(i: number, j: number): void;
   zone_open_hoard(): void;
   height_at(x: number, z: number): number;
+  zone_exit_x(): number;
+  zone_exit_z(): number;
   height_ptr(): number;
   color_ptr(): number;
   mat_ptr(): number;
@@ -296,6 +310,8 @@ export interface ZoneChunkGenerator {
   openFind(i: number, j: number): void;
   openHoard(): void;
   heightAt(x: number, z: number): number;
+  /** A dungeon's way out (the entrance room's centre), or `null` on the overworld. */
+  exit(): { x: number; z: number } | null;
   chunkHashLo(): number;
   chunkHashHi(): number;
   free(): void;

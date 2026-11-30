@@ -2,14 +2,14 @@
   {
     "id": "critique_notice",
     "kind": "pk",
-    "level": 12,
+    "level": 25,
     "giver": {
       "npc": "grisaille"
     },
     "requires": {
       "all": [
         {
-          "level_ge": 10
+          "level_ge": 25
         },
         {
           "not": {

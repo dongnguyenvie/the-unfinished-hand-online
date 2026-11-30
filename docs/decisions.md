@@ -1,5 +1,50 @@
 # Decisions
 
+## The Commonplace Book reaches the client: codex in `OwnerGear`, imprint and aspect crafts in the smith's tab (2026-12-01)
+
+The server has kept the aspect codex since P19 and taken `CraftOp::Imprint` and a recipe's aspect, but the client
+never saw the codex, so neither could be used from the UI (every craft sent `NONE16`).
+
+- **The codex rides the progress block of `OwnerGear`** (8 `u64`, 64 bytes, sent on change only like the rest of the
+  block), not a message of its own: it changes on salvage, which already sends the bag. `ZONE_WIRE_FINGERPRINT`
+  …0016 (…0010 in the fork; main had reached …0015); `ZONE_PROTO_VERSION` stays 4, as for the loadouts and meditation (…000e).
+- **Fitting is computed at content build time.** `content_gen` cannot depend on the world crate, so it repeats
+  `slot_in_groups` (`group_has` in `ts.rs`) to write `ASPECT_FIT` (base slots and classes per aspect); the client
+  only filters. The server still checks everything.
+- **No new screen.** The smith's craft tab lists the book, imprint buttons under a picked rare or legendary, and one
+  craft button per fitting aspect for a `uses_aspect` recipe; a recipe with none fitting says so. The imprint buttons
+  show their price: like the forge's other prices it comes from `forge-costs.ts`, which copies the formulas of
+  `crafting.rs` (change both together).
+- **Vietnamese.** Aspect is "dấu ấn", imprint "Khắc", the Commonplace Book "Sổ Chép Tay" (added to the glossary).
+
+## Studio stock and holding perks: reputation pins stock rows, Sepia repairs cheaper, Graphite's ghost-shop (2026-12-01)
+
+The saga's Studios (`docs/story/saga.md`, "When it holds a territory" and "Studio reputation") against the vendors.
+
+- **Reputation tiers pin smith and alchemist stock, there are no Studio quartermasters yet.** mmo.md §11.4 says tiers
+  "unlock house vendor stock"; the saga names a vendor per Studio (Bede, Lettice, Kit Chalker), but none is placed and
+  a common room is not built. Until they are, every town's stock carries it: `vendors.json` `studio_stock` pins one row
+  per tier reached, from the end (300 rep: the last row is rare; 600: the last is legendary, the one before rare). The
+  tiers match the house recipes' (100 opens the first). The cosmetics and aspects the spec also names wait for
+  cosmetics and the codex on the client.
+- **Holding perks follow the saga's table, not the earlier review.** Cheaper repair is Sepia's and the First-Draft
+  ghost-shop is Graphite's (the forge review had them crossed). Chalk's (spawns redrawn weekly) is not a shop perk and
+  is not built. Both act only in the territory the house holds, for its members, like the holding status:
+  `houses.json` `holding_repair_off` (Sepia 30 %) and `holding_ghost_stock` (Graphite: the first stock row is a
+  legendary). The shown repair price is the discounted one.
+- **Content format 27** (`vendors.studio_stock`, `houses.holding_repair_off`, `houses.holding_ghost_stock`). 26 is
+  the Tamer items' (#230).
+
+## A ready quest is bit 14 of the saved stage, not bit 15 (2026-12-01)
+
+- **Bug:** `rb_game_host::zone::quests` marked a quest waiting at its turn-in NPC with bit 15 of
+  `QuestDto.stage` (`0x8000`). `character_quests.stage` is a `smallint`, and `validate_save` rejects a save whose
+  stage is above `i16::MAX`, so from the moment a quest became ready **every** save of that character was
+  `Rejected` (flagged `range`), the zone-change handoff with it. The next zone loaded the last accepted save:
+  the quest went back to how it was before (and gold, XP and items earned since went with it).
+- **Fix:** `READY_BIT` is `0x4000`. Stages are `u8`, so bit 14 never collides with one, and a compile-time assert
+  keeps it inside `i16`. No stored row holds bit 15 (those saves never landed), so no migration.
+
 ## Cloned defensives and ultimates get their own profiles; the Cyborg's coefficients were not scaled anywhere (#201, 2026-12-01)
 
 - **The Cyborg's coefficients are used as written.** The sim multiplies `coef` by the weapon roll of every class
@@ -23,6 +68,45 @@
   freeze, `blankpage` the damage; `firestorm` is wide and long, `redpen` tight and intense; `stormcall` many light
   fast bolts, `palimpsest` fewer heavy late ones, `avalanche` the tightest and heaviest.
 
+## Five quests gated to the level of the zone they send you to (2026-11-30)
+
+A quest-against-content audit found quests whose places sit in a zone the quest level cannot enter (`zones.json`
+`min_level`), and one kill quest with no steady source of its monsters.
+
+- **`blot_nest`** (co-op, Spill Basin in Larkmeadow, min 10) was level 6 with no gate. Only the `spillover` event
+  (14 blots, one elite, every 3 h) put Inkbound blots there; nothing ambient does. It is now level 10 with `level_ge`
+  10, and its stage spawns `blot_nest_pack` (20 blots and one elite, visible to the party) on entry, so it can be done
+  between events. Event blots still count.
+- **`the_gutter`** (raid, Hoarwood dungeon, min 25) was level 20: now level 25 with `level_ge` 25 beside its flag.
+- **`critique_notice`** (PvP, delivers to the Standing Stones in Hoarwood, min 25) opened at 10: now level 25, `level_ge` 25.
+- **`torn_folio`** (treasure, dig site in Larkmeadow, min 10) was level 7 with no gate: now level 10, `level_ge` 10.
+- **`long_walk`** (cairns in four rings of zones that let you in at 10, 25, 45 and 70) had its level gates on the
+  wrong side: a stage's `requires` holds that stage open, so ring 2 showed its cairns at level 10 in zones that refuse
+  entry, and the gates on rings 2 and 3 never held anything. Ring 4 needed level 92 and the flag `dog_ears_open`,
+  which nothing sets, so the quest could never end. The rings now have no gates; between them sit three stages,
+  `to_ring_2/3/4`, each a `reach_level` objective (25, 45, 70) with a hint. They are appended after `ring_4` so saved
+  stage indices still point at the same rings, and a player already past the level passes through at once. The flag
+  stays in `flags.json` (unused) so saved flag indices do not move. `reach_level` objectives now show "Reach level N"
+  in the quest log (the generator writes the level as the objective's target).
+- **Not changed:** quests whose level sits under a zone's band but at or above its `min_level` (`cellar_raid`, the two
+  above in Hoarwood, band 30 to 32): they can be done, only hard.
+
+## Tamer items: a `perk` per companion kind, minion crit capped at 75% (2026-11-30)
+
+Issue 203 (docs/content/variety.md "Tamer items").
+
+- **A perk names the aspect a kind reads.** `PetDef.perk` (`cleave`, `pierce`, `burst`, `shield`) ties each companion
+  kind to one stat (`petCleave` …), and `pets::perk` returns the owner's total only for that kind. The alternative,
+  one stat per kind and behaviour hard-coded by id, would put content ids in code. The validator refuses a perk that
+  does not fit the attack (cleave on a ranged kind). This is a table-shape change: `CONTENT_FORMAT_VERSION` 26.
+- **No second damage path.** Cleave, pierce and burst hits go through `minions::base` and `minions::hit_monster`
+  like the main hit; `petCrit` is added inside `minions::attacker`. The minion crit chance is capped at 75%
+  (`minions::CRIT_CAP`) so stacked owner crit and `petCrit` cannot make every minion hit a crit.
+- **The burst hits monsters only.** A falling beetle in PvP does not burst on players; PvP companion damage keeps its
+  own scaled path (`PVP_SCALE`) and a death burst there would need its own tuning.
+- **Two uniques, no Glossator unique, no Tamer set.** The issue asks for 2 Tamer uniques. Sets wait for the class kit
+  redesign (#201, #204–#209), which may rename the skills a set would name.
+
 ## Nine rare recipes wait on `first_term` again until Act II is built (#228, 2026-11-30)
 
 - **Nothing sets `chapter_2`**, the done flag of `low_tide`. The quest that ends the chapter (`m4.11.odette_on_the_step`,
@@ -32,6 +116,14 @@
   rule wants. No stand-in quest was added: story content is the owner's call. When content sets `chapter_2`, move them
   back to `low_tide`.
 - **Not changed:** re-inking to +7 and the doors of dungeons in chapter 3 zones also wait on `chapter_2`.
+
+## A dungeon's way out on the map and the minimap, from the client's own generator (2026-11-30)
+
+A dungeon is left by stepping within 2.6 m of the entrance room's centre (`zones.rs` `trigger_at`), but nothing
+showed where that room was. The client already rebuilds the dungeon from the welcome's seed and theme
+(`ZoneGround`), so the wasm `ZoneChunks` now answers `zone_exit_x`/`zone_exit_z` (`DungeonGen::entrance`, `NaN` on
+the overworld) and no wire field is added. The zone map (M) lists a "Way out" pin first, with the dungeon door icon;
+the minimap draws it as a teal blip (kind 2, no shader change). The point is set once per zone, so no frame allocates.
 
 ## Mounts: an 11th equipment slot, a speed bonus out of combat, `MOUNTED` shares bit 12 with `GUARD` (2026-11-30)
 
@@ -2827,7 +2919,7 @@ choice. Where the engine or the world cannot yet do what the story says:
 - **Turn-in.** A quest with no `turn_in` completes where its last stage ends (as `rb_sim_content` documents); the spec's
   "the giver when absent" is fixed in mmo.md §12.1. A `choose` reward needs `QuestTurnIn{pick}`; otherwise a `Talk` to
   the turn-in NPC hands it in.
-- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage`, a bounty's fill and
+- **Saves without a DTO change.** `QuestDto` keeps its fields: a ready quest is bit 15 of `stage` (bit 14 since 2026-12-01, see the top entry), a bounty's fill and
   the picked branch ride after the four counters, an active quest's fail time is `available_unix_ms`. Saves upsert
   only rows that changed since the load. Account flags and counters live in the character's log for now; world
   flags and counters in the zone (not persisted yet: §5.4 zone state takes them with P23/P28).

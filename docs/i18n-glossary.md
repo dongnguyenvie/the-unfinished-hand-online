@@ -119,6 +119,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Equip / Take off / Worn                             | Trang bị / Tháo / Đang trang bị                      |
 | Mount / Riding / out of combat                      | thú cưỡi / Đang cưỡi thú / khi không giao chiến      |
 | Salvage / Re-ink                                    | Phân giải / Tô lại                                   |
+| Aspect / Imprint / Commonplace Book                 | dấu ấn / Khắc / Sổ Chép Tay                          |
 | Affix                                               | thuộc tính                                           |
 
 ## PK and social

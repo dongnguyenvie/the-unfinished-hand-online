@@ -6,6 +6,7 @@ export { preloadSim } from './preload';
 export type { SimConfig, ZoneCallbacks } from './shared/sim-runner';
 export type { ZoneAction } from './shared/protocol';
 export {
+  GEAR_CODEX_WORDS,
   GEAR_LOADOUTS,
   GEAR_RANKS,
   GEAR_SHEET,

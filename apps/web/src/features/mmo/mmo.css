@@ -1021,6 +1021,11 @@ body.touch #target .who > .dim {
   grid-template-columns: 1fr auto;
   align-items: center;
 }
+/* A recipe that takes an aspect has one button per fitting one: they get their own line under the price. */
+.mmo-recipe-row > .mmo-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
 .mmo-forge-box .off,
 .mmo-recipe-row .off {
   color: var(--dim);

@@ -37,10 +37,11 @@ pub use events::{
     EVENT_BYTES, NO_WIRE, Scope, WireEvent, ZoneEventsReader, ZoneEventsWriter, event_scope,
 };
 pub use gear::{
-    BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_COUNTS_PER_MSG, GEAR_ITEMS_PER_MSG, GEAR_MAX,
-    GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress, GearView, GearWriter, ITEM_BYTES,
-    ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP, SLOT_SHOP, SavedLoadout, counts_of,
-    gear_sections, item_at, item_block, item_flags, meditation_flags, own_slot,
+    BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_CODEX_WORDS, GEAR_COUNTS_PER_MSG,
+    GEAR_ITEMS_PER_MSG, GEAR_MAX, GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress,
+    GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK, SLOT_EQUIP,
+    SLOT_SHOP, SavedLoadout, counts_of, gear_sections, item_at, item_block, item_flags,
+    meditation_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal, PAGE_WORDS};
@@ -82,8 +83,9 @@ const _: () = assert!(
 /// 16..24; torn pages: the page bits at the end of `Journal` and the page quest code; weekly
 /// rift: the `WEEKLY` bit of `rift_state`, the weekly and chest bits of the rift quest code and
 /// `OpenRift` 2; nemeses: three nemesis entries at the end of the `ENDGAME` owner section; mounts: the
-/// 11th worn slot of `OwnerGear` and `zflags::MOUNTED` on an avatar).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0015;
+/// 11th worn slot of `OwnerGear` and `zflags::MOUNTED` on an avatar; the Commonplace Book: the
+/// aspect codex at the end of `OwnerGear`'s progress section).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0016;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

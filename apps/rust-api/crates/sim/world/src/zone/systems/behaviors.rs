@@ -346,7 +346,7 @@ fn add_area(w: &mut ZoneWorld, area: Area) {
 
 /// Monster `m` is a foe of `a` within `r` of `(x, z)`, counting its radius.
 #[inline]
-fn near(w: &ZoneWorld, a: u16, m: usize, x: f32, z: f32, r: f32) -> bool {
+pub(crate) fn near(w: &ZoneWorld, a: u16, m: usize, x: f32, z: f32, r: f32) -> bool {
     if !foe(w, a, m) {
         return false;
     }
@@ -505,7 +505,7 @@ fn hit_player(w: &mut ZoneWorld, ctx: &CastCtx, b: usize, coef: ParamId, mult: f
     pvp::hit_avatar(w, a, b, base, def.element, &def.tags, ctx.more, ctx.crit);
 }
 
-fn blast_event(w: &mut ZoneWorld, a: u16, x: f32, z: f32, r: f32, el: Element) {
+pub(crate) fn blast_event(w: &mut ZoneWorld, a: u16, x: f32, z: f32, r: f32, el: Element) {
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Blast, a, crate::zone::state::NONE)
             .at(x, z)

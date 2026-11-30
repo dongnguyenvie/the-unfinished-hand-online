@@ -1,6 +1,6 @@
 // What a smith or jeweller asks before the work (mmo.md §13.6), so the forge shows the price and the odds up front.
 // These mirror the formulas of `rb_sim_world::zone::systems::crafting` (`upgrade_gold_cost`, `upgrade_materials`,
-// `UPGRADE_CHANCE`, `reroll_*`, `add_socket_gold_cost`, `unsocket_gold_cost`): change both together. The server
+// `UPGRADE_CHANCE`, `reroll_*`, `imprint_*`, `add_socket_gold_cost`, `unsocket_gold_cost`): change both together. The server
 // stays the judge; a wrong number here only mislabels a button.
 import { content } from '@repo/contract';
 
@@ -49,6 +49,13 @@ export function rerollCost(rarity: number, ilvl: number, count: number): Cost | 
   const mats = [mat('thread', 1 + Math.min(10, count))];
   if (rarity === LEGENDARY) mats.push(mat('inkstone', 1));
   return { gold: Math.min(gold, 0xffffffff), mats };
+}
+
+/** Gold and materials to imprint a codex aspect on a rare or legendary of `ilvl`. */
+export function imprintCost(rarity: number, ilvl: number): Cost {
+  const rare = rarity === RARE;
+  const gold = (150 + Math.max(1, ilvl) * 12) * (rare ? 2 : 1);
+  return { gold, mats: [mat('thread', 3 + Math.floor(ilvl / 15)), mat('inkstone', rare ? 2 : 1)] };
 }
 
 export function addSocketCost(ilvl: number): Cost {
