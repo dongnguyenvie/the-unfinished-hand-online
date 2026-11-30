@@ -66,8 +66,10 @@ const DOTS = [2, 3];
 const SOLID: number[] = [];
 /** The auto-walk route on the map: a pencil dash. */
 const ROUTE_DASH = [7, 5];
-/** A press that moves less than this (CSS px) is a click, not a pan; a click this near a mark or the pin hits it. */
+/** A mouse press that moves less than this (CSS px) is a click, not a pan; a click this near a mark or the pin hits it. */
 const CLICK_SLOP = 5;
+/** The same for a finger (or a pen): a real tap jitters by a few pixels, and it must still drop the pin. */
+const TAP_SLOP = 12;
 const HIT_PX = 13;
 /** Below this short side (CSS px) the map leaves out labels that overlap, as it always does in touch mode. */
 const CULL_BELOW = 480;
@@ -573,6 +575,8 @@ interface ViewState {
   downX: number;
   downY: number;
   moved: number;
+  /** The press's click slop: `CLICK_SLOP` for a mouse, `TAP_SLOP` for a finger. */
+  slop: number;
   /** A second finger (a pinch), or -1: where it is, the canvas's page offset, and the last finger spread. */
   pinch: number;
   p2x: number;
@@ -617,8 +621,13 @@ export function ZoneMap({
   const marks: readonly Mark[] = quests?.marks.value ?? [];
   const [biomes, setBiomes] = useState<ChartBiome[]>(() => (sheet.chart.done ? sheet.chart.biomes() : []));
   const [painting, setPainting] = useState(!sheet.chart.done);
-  /** Where the pin's choice opens, in CSS pixels inside the map. */
-  const [ask, setAsk] = useState<{ x: number; y: number; side: 'left' | 'right' }>({ x: 0, y: 0, side: 'left' });
+  /** Where the pin's choice opens, in CSS pixels inside the map, and the side and edge away from the pin (touch). */
+  const [ask, setAsk] = useState<{ x: number; y: number; side: 'left' | 'right'; edge: 'top' | 'bottom' }>({
+    x: 0,
+    y: 0,
+    side: 'left',
+    edge: 'bottom',
+  });
   const wrap = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
   const marksRef = useRef<HTMLCanvasElement>(null);
@@ -641,6 +650,7 @@ export function ZoneMap({
       downX: 0,
       downY: 0,
       moved: 0,
+      slop: CLICK_SLOP,
       pinch: -1,
       p2x: 0,
       p2y: 0,
@@ -675,6 +685,22 @@ export function ZoneMap({
     const s = st.current as ViewState;
     s.zoom *= f;
     clamp(s);
+  };
+  /** The pin's choice opens for the point (px, py) of the map: in touch mode in the corner, or along the edge, away
+   *  from it. */
+  const askAt = (px: number, py: number): void => {
+    const s = st.current as ViewState;
+    setAsk({ x: px, y: py, side: px < s.w / 2 ? 'right' : 'left', edge: py < s.h / 2 ? 'bottom' : 'top' });
+  };
+  /** The side list's pin row: the map centres on the pin and its choice opens again. */
+  const openPin = (): void => {
+    const p = walk?.pin.peek();
+    if (!walk || !p) return;
+    const s = st.current as ViewState;
+    centre(p.x, p.z, 1);
+    const kk = (Math.min(s.w, s.h) / sheet.chart.size) * s.zoom;
+    askAt((p.x - s.cx) * kk + s.w / 2, (p.z - s.cz) * kk + s.h / 2);
+    walk.pinAsk.value = true;
   };
 
   useEffect(() => {
@@ -1054,6 +1080,7 @@ export function ZoneMap({
       s.downX = e.clientX;
       s.downY = e.clientY;
       s.moved = 0;
+      s.slop = e.pointerType === 'mouse' ? CLICK_SLOP : TAP_SLOP;
       top.setPointerCapture(e.pointerId);
       top.classList.add('drag');
     };
@@ -1092,7 +1119,7 @@ export function ZoneMap({
       }
       const kk = k();
       s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.downX, e.clientY - s.downY));
-      if (s.moved < CLICK_SLOP) return;
+      if (s.moved < s.slop) return;
       s.cx -= (e.clientX - s.lastX) / kk;
       s.cz -= (e.clientY - s.lastY) / kk;
       s.lastX = e.clientX;
@@ -1115,9 +1142,9 @@ export function ZoneMap({
       }
       s.drag = -1;
       top.classList.remove('drag');
-      if (e.type === 'pointerup' && s.moved < CLICK_SLOP) click(e);
+      if (e.type === 'pointerup' && s.moved < s.slop) click(e);
     };
-    /** A click that did not pan: a quest mark walks there, the pin goes, the ground takes the pin. */
+    /** A click that did not pan: a quest mark walks there, the pin opens its choice again, the ground takes the pin. */
     const click = (e: PointerEvent): void => {
       if (!walk) return;
       const rect = top.getBoundingClientRect();
@@ -1130,7 +1157,8 @@ export function ZoneMap({
         Math.hypot(x * kk + ox - px, z * kk + oz - lift - py) <= HIT_PX;
       const pin = walk.pin.peek();
       if (pin && near(pin.x, pin.z, 10)) {
-        walk.clearPin();
+        askAt(pin.x * kk + ox, pin.z * kk + oz);
+        walk.pinAsk.value = true;
         return;
       }
       const list = quests?.marks.peek() ?? [];
@@ -1145,7 +1173,7 @@ export function ZoneMap({
       const wx = s.cx + (px - s.w / 2) / kk;
       const wz = s.cz + (py - s.h / 2) / kk;
       if (wx < chart.x0 || wz < chart.z0 || wx > chart.x0 + chart.size || wz > chart.z0 + chart.size) return;
-      setAsk({ x: px, y: py, side: px < s.w / 2 ? 'right' : 'left' });
+      askAt(px, py);
       walk.dropPin(wx, wz);
     };
     const wheel = (e: WheelEvent): void => {
@@ -1249,6 +1277,7 @@ export function ZoneMap({
                 x={ask.x}
                 y={ask.y}
                 side={touchMode.value ? ask.side : undefined}
+                edge={ask.edge}
                 onDone={onClose}
               />
             )}
@@ -1286,6 +1315,15 @@ export function ZoneMap({
           <p class="mmo-hint map-hint">{touchMode.value ? t('map.hintTouch') : t('map.hint')}</p>
         </div>
         <aside class="map-side">
+          {walk?.pin.value && !walk.pinAsk.value && (
+            <>
+              <h3>{t('walk.pin.title')}</h3>
+              <button type="button" class="map-row map-pin-row" data-act="pin-open" onClick={openPin}>
+                <span class="map-pin-mark" aria-hidden="true" />
+                <span>{t('walk.pin.open')}</span>
+              </button>
+            </>
+          )}
           {groups.length > 0 && (
             <>
               <h3>{t('map.quests')}</h3>

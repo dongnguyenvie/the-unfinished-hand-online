@@ -372,6 +372,8 @@ export const en = {
   'walk.pin.walk': 'Auto-walk there',
   'walk.pin.guide': 'Just show the way',
   'walk.pin.remove': 'Remove the pin',
+  'walk.pin.close': 'Close',
+  'walk.pin.open': 'Walk there or show the way',
   'walk.arrow': 'Auto-walk to the quest',
   'walk.tracker': 'Auto-walk to {name}',
   'walk.map.walk': 'Walk there',
