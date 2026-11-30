@@ -63,12 +63,14 @@ pub const ZONE_LOADOUT_WORDS: u32 = 2 + BAR_SIZE as u32;
 pub const ZONE_QUEST_WORDS: u32 = 4;
 /// Words of `zone_journal_ptr`: seq (0: none yet), the done quests (a bit per quest id), then the
 /// quests open to take, the number of board offers and of bounties held, their rows, then the torn
-/// pages found (bit `notebook * 8 + page`, issue #195).
+/// pages found (bit `notebook * 8 + page`, issue #195), then the attuned zones (two words, bit
+/// `rb_sim_content::zone_bit`, issue #239).
 pub const ZONE_JOURNAL_WORDS: u32 = 1
     + 4 * JOURNAL_WORDS as u32
     + 2
     + (BOARD_SLOTS + QUEST_SLOTS) as u32 * ZONE_BOUNTY_WORDS
-    + 2 * PAGE_WORDS as u32;
+    + 2 * PAGE_WORDS as u32
+    + 2;
 /// Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold.
 pub const ZONE_BOUNTY_WORDS: u32 = 4;
 /// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
@@ -369,6 +371,9 @@ impl ZoneSim {
             rest[1] = taken.len() as u32;
             let (held, bounties) = rest[2..].split_at_mut(BOARD_SLOTS * ZONE_BOUNTY_WORDS as usize);
             let (bounties, pages) = bounties.split_at_mut(QUEST_SLOTS * ZONE_BOUNTY_WORDS as usize);
+            let (pages, ways) = pages.split_at_mut(2 * PAGE_WORDS);
+            ways[0] = journal.ways as u32;
+            ways[1] = (journal.ways >> 32) as u32;
             for (pair, word) in (pages.as_chunks_mut::<2>().0.iter_mut()).zip(&journal.pages.words)
             {
                 pair[0] = *word as u32;
@@ -1105,8 +1110,10 @@ impl ZoneSim {
         self.act(ActionOp::Progress(p))
     }
 
-    /// Travel from the waystone in reach to the attuned waystone of zone `ow:<zx>:<zz>` (P12):
-    /// the server answers with a `ZoneTransfer`, or a `TransferRefused` event.
+    /// Travel to the attuned waystone of zone `ow:<zx>:<zz>` (P12): free at once from a
+    /// waystone in reach, else after a channel for a gold fare (`Recall` events). The server
+    /// answers with a `ZoneTransfer` (a move inside the room for the own zone), or a
+    /// `TransferRefused` event.
     pub fn zone_travel(&mut self, zx: i32, zz: i32) -> u32 {
         let (Ok(zx), Ok(zz)) = (i8::try_from(zx), i8::try_from(zz)) else {
             return u32::MAX;

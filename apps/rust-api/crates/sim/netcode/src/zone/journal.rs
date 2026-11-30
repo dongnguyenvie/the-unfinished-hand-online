@@ -1,8 +1,8 @@
 //! `Journal` (S→C, `docs/specs/mmo.md` §9.1): what the quest log holds beyond the active slots of
 //! `OwnerState`: the quests turned in, the quests an NPC would hand out now, the offers of the
-//! bounty board the hero stands at and what the board filled into the bounties held. Sent whole,
-//! only when it changed. `tag · done_len u8 · done_len × u64 · open_len u8 · open_len × u64 ·
-//! offers u8 · offers × row · taken u8 · taken × row · pages_len u8 · pages_len × u64`, with the
+//! bounty board the hero stands at, what the board filled into the bounties held and the zones
+//! whose waystones are attuned (the map's jumps). Sent whole, only when it changed. `tag · done_len u8 · done_len × u64 · open_len u8 · open_len × u64 ·
+//! offers u8 · offers × row · taken u8 · taken × row · pages_len u8 · pages_len × u64 · ways u64`, with the
 //! trailing empty words left off; a row is `slot u8 · quest u16 · target u16 · need u16 · xp u32 ·
 //! gold u32`. `pages` are the torn pages found (issue #195, `QuestLog::pages`).
 
@@ -27,7 +27,8 @@ pub const JOURNAL_MAX: usize = 1
     + 2
     + (BOARD_SLOTS + QUEST_SLOTS) * ROW_BYTES
     + 1
-    + PAGE_WORDS * 8;
+    + PAGE_WORDS * 8
+    + 8;
 
 /// One bounty, offered or held.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -142,6 +143,8 @@ pub struct Journal {
     pub taken: BountyRows<QUEST_SLOTS>,
     /// Torn pages found: bit `notebook * NOTEBOOK_PAGES_MAX + page`.
     pub pages: PageBits,
+    /// Overworld zones with an attuned waystone: bit `zones::zone_bit`.
+    pub ways: u64,
 }
 
 /// Words up to the last one with a bit set.
@@ -166,6 +169,7 @@ impl Journal {
             self.taken.push(BountyRow::of(BOARD_SLOTS as u8, &o));
         }
         self.pages = w.quests(slot).map_or(PageBits::new(), |l| l.pages);
+        self.ways = w.transit(slot).map_or(0, |t| t.ways);
         true
     }
 
@@ -178,7 +182,8 @@ impl Journal {
             + 2
             + rows * ROW_BYTES
             + 1
-            + pages * 8;
+            + pages * 8
+            + 8;
         if need > out.len() {
             return Err(EncodeError::Overflow);
         }
@@ -201,7 +206,8 @@ impl Journal {
             out[at..at + 8].copy_from_slice(&word.to_le_bytes());
             at += 8;
         }
-        Ok(at)
+        out[at..at + 8].copy_from_slice(&self.ways.to_le_bytes());
+        Ok(at + 8)
     }
 
     /// Reads a whole message into `self`; a bad one leaves `self` as it was.
@@ -247,6 +253,10 @@ impl Journal {
         for (word, b) in next.pages.words.iter_mut().zip(words.as_chunks::<8>().0) {
             *word = u64::from_le_bytes(*b);
         }
+        let Some((ways, tail)) = tail.split_first_chunk::<8>() else {
+            return Err(DecodeError::Truncated);
+        };
+        next.ways = u64::from_le_bytes(*ways);
         rest = tail;
         if !rest.is_empty() {
             return Err(DecodeError::BadLength);
@@ -282,6 +292,7 @@ mod tests {
         }
         j.pages.words[PAGE_WORDS - 1] = 1 << 63;
         j.pages.set(3);
+        j.ways = 1 << 48 | 1 << 24;
         let mut buf = [0u8; JOURNAL_MAX];
         let n = j.encode(&mut buf).expect("fits");
         assert!(n <= JOURNAL_MAX);
@@ -300,7 +311,7 @@ mod tests {
         let mut j = Journal::default();
         let mut buf = [0u8; JOURNAL_MAX];
         let n = j.encode(&mut buf).expect("fits");
-        assert_eq!(n, 1 + 1 + 1 + 1 + 1 + 1);
+        assert_eq!(n, 1 + 1 + 1 + 1 + 1 + 1 + 8);
         j.pages.set(8);
         j.pages.set(17);
         let n = j.encode(&mut buf).expect("fits");

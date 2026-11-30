@@ -84,8 +84,9 @@ const _: () = assert!(
 /// rift: the `WEEKLY` bit of `rift_state`, the weekly and chest bits of the rift quest code and
 /// `OpenRift` 2; nemeses: three nemesis entries at the end of the `ENDGAME` owner section; mounts: the
 /// 11th worn slot of `OwnerGear` and `zflags::MOUNTED` on an avatar; the Commonplace Book: the
-/// aspect codex at the end of `OwnerGear`'s progress section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0016;
+/// aspect codex at the end of `OwnerGear`'s progress section; teleport: the attuned zones at the
+/// end of `Journal`, event kind 48 and the transfer refusals 12 and 13, with 3 now `INSTANCE`).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0017;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;
