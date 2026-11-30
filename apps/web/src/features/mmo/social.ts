@@ -442,6 +442,11 @@ export class Social {
     });
   }
 
+  /** A line of the game's own in the chat log (the ink flood's announcement, mmo.md §14.11). */
+  announce(line: string): void {
+    this.system(line);
+  }
+
   private system(text: string): void {
     this.push({ channel: CHANNEL.system, name: '', guildTag: '', text, sent: false });
   }

@@ -1,5 +1,30 @@
 # Decisions
 
+## Ink flood: a sim schedule of its own table, announced by every room, ink on the character (2026-12-01)
+
+Issue 196, mmo.md §14.11.
+
+- **Its own table, the events' scheduler.** `ink_flood.json` uses the world events' `Schedule` and `minute_due`, run
+  from the same once-a-second step. It is not an `events.json` row: an event needs a quest, an area per zone, a quest
+  slot for every hero in it, scores and tiers, and a flood has none of these. Content format 30. `ZONE_WIRE_FINGERPRINT` …0018.
+- **Every room announces it; nothing goes over `mmo:world`.** The schedule is a pure function of the clock and the
+  content, so each zone room raises the warning to its own players. The audience is the one of `mmo:world`. A publish
+  would need one publisher among the nodes and channels (a lock, or a job in the API) and could arrive twice or not at
+  all. Cost: a player who joins within the 10 minutes is not told, and the line is not kept in the chat history.
+- **A band is a chapter's level range** (10-25, 25-45, 45-70, 70-99), 8 to 16 zones each, rotated in order. Hearthmere
+  never floods (safe). The four are 45 minutes apart, so at most one flood runs in the world at a time.
+- **Density stays inside today's caps.** The ambient cap, pack sizes, spot packs and elite chance rise; the monster
+  pool (768) and the spots' `channel_cap` (320) do not, so no new load check (the issue asked for one only above
+  them). With many parties spread over a zone, `channel_cap` can already bind without a flood, and then the flood adds
+  fewer monsters, not more load.
+- **Ink is credited, not dropped.** A drop on the ground would need a new drop kind on the wire, the magnet and drop
+  labels, and could be lost. Every hero with the kill's credit gets the full amount, so grouping costs nothing.
+- **Each chest once per hero.** Without that a hero would farm beside one chest; with it a flood is at most 6 items
+  (360 ink) and the hero crosses the zone for them. Mounts are not rolled: they are bought.
+- **Ink is saved** in `journey` (the flood's start minute names it), so a relog or a zone change in a flood costs
+  nothing, and it is worthless as soon as the flood ends.
+- **The numbers** (1 / 6 / 30 ink, 60 a chest, the density) are first values; no play session has measured them.
+
 ## A co-op pack passes to a party member who stays (2026-12-01)
 
 - **Bug:** a `party` quest spawn (Blot Nest's 20 inkblots and their elite) is made once per party, by the first

@@ -309,6 +309,9 @@ export interface MapFrame {
   frame: number;
   /** A dungeon's way out (`ZoneGround`), or `null`. */
   exit: { x: number; z: number } | null;
+  /** This zone is in an ink flood (mmo.md §14.11), and the chests not opened yet. */
+  flooded: boolean;
+  chests: readonly { x: number; z: number }[];
 }
 
 export interface MmoZoneHandle {
@@ -421,6 +424,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     partyN: 0,
     frame: 0,
     exit: null,
+    flooded: false,
+    chests: endgame.flood.blips,
   };
   const ui = document.getElementById('ui') ?? opts.plateRoot;
   // The guide arrow walks the hero to the goal it points at.
@@ -737,6 +742,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_QUEST) {
         // Quest events carry their code in `value`; `a` and `b` depend on it, `other` is a quest or event id.
         if (value === QUEST_CODE.bossWarn) endgame.onBossWarning(a, b);
+        else if (value === QUEST_CODE.inkWarn) endgame.flood.onWarn(other, b);
+        // The flood's start and end are the zone's (no avatar); a chest's answer is the asker's.
+        else if (value === QUEST_CODE.ink) endgame.flood.onNote(other, actor === ownId, b);
         else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other, a, b);
         else if (value === QUEST_CODE.nemesis && actor === ownId) endgame.onNemesis(other, a, b);
         else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
@@ -1835,6 +1843,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     mapFrame.x = ownEntity.x;
     mapFrame.z = ownEntity.z;
     mapFrame.yaw = ownEntity.yaw;
+    mapFrame.flooded = endgame.flood.active.peek();
+    endgame.flood.nearAt(ownEntity.x, ownEntity.z);
     mapFrame.frame++;
     quests.frame(ownEntity.x, ownEntity.z, npcs, npcCount);
     questMarks.end(ownEntity.x, ownEntity.z, npcs, npcCount, ground);
@@ -2044,7 +2054,21 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   // The duel grounds of the zone: fixed, so built once; the story's props are added to them.
   const grounds = new DuelGrounds(ticket.zone.key, (x, z) => view.surfaceAt(x, z));
   scene.grounds = grounds.centres;
-  scene.props = grounds.list;
+  // What stands besides the figures: the duel grounds, the story's props and the ink chests.
+  let storyList: readonly PencilEntity[] = [];
+  const standing = (): void => {
+    const ink = endgame.flood.props;
+    scene.props = storyList.length || ink.length ? [...grounds.list, ...storyList, ...ink] : grounds.list;
+  };
+  endgame.flood.bind(
+    sendAction,
+    contentText,
+    (x, z) => view.surfaceAt(x, z),
+    (line) => social.announce(line),
+  );
+  scene.inkChests = endgame.flood.blips;
+  endgame.flood.onProps = standing;
+  standing();
   if (ticket.zone.key === STORY_ZONE) {
     const props = new StoryProps((x, z) => view.surfaceAt(x, z));
     const mending = new Mending(quests.characterId);
@@ -2053,7 +2077,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       props.update(quests.storySeen(mending));
       if (props.list === shown) return;
       shown = props.list;
-      scene.props = grounds.list.length ? [...grounds.list, ...props.list] : props.list;
+      storyList = props.list;
+      standing();
     });
     storyIds = () => props.ids;
   }

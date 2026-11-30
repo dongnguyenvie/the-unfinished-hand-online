@@ -1,0 +1,55 @@
+/* The ink flood (mmo.md §14.11). */
+.mmo-ink,
+.mmo-ink-chest {
+  padding: 8px 16px 10px;
+}
+.mmo-ink {
+  border-color: #3a3f78;
+}
+.mmo-ink header,
+.mmo-ink-chest header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.mmo-ink strong,
+.mmo-ink-chest strong {
+  font-weight: 400;
+  font-size: 21px;
+  color: #2f3468;
+}
+.mmo-ink time {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.mmo-ink p,
+.mmo-ink-chest p {
+  margin: 4px 0 0;
+}
+.mmo-ink .mmo-ink-note {
+  color: var(--dim);
+  font-size: 14px;
+}
+.mmo-ink-chest {
+  position: relative;
+  pointer-events: auto;
+}
+.mmo-ink-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.mmo-ink-slots button::first-letter {
+  text-transform: uppercase;
+}
+/* The minimap, washed in ink while the zone is flooded. The ring lies over the drawn disc. */
+body.ink-flood #map-ring {
+  background: radial-gradient(circle, rgba(58, 63, 120, 0.16) 40%, rgba(40, 44, 96, 0.44) 100%);
+  border-color: #3a3f78;
+}
+/* A phone on its side has no room for the plate's last line. */
+body.touch .mmo-ink .mmo-ink-note {
+  display: none;
+}
