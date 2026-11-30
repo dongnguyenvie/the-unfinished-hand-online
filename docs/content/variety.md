@@ -584,3 +584,8 @@ gilded field, 100 gold). Each also gives 10% of a level's experience.
 
 The zone client has no skill-tree screen yet, so a player there cannot choose among these skills in the UI. The sim,
 the save format and the server accept all of them.
+
+### Balance
+
+How strong each class is, per level, against one boss and against a pack: [balance.md](balance.md) (the DPS sim
+test `class_dps`, the gate for every skill, aspect and monster-hp change).
