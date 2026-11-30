@@ -164,6 +164,7 @@ function finalClose(code: number): boolean {
 /** `event_flags` bits. */
 const EFLAG_FROM_MONSTER = 1 << 0;
 const EFLAG_TO_MONSTER = 1 << 1;
+const EFLAG_CRIT = 1 << 2;
 const EFLAG_DOT = 1 << 3;
 const EFLAG_QUIET = 1 << 5;
 
@@ -749,6 +750,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       bitsToF32(w[ZONE_OWNER.BARRIER_F] ?? 0),
       maxHp,
     );
+    resourceFx.build(economy.tree.peek(), economy.worn.peek());
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
@@ -795,7 +797,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         if (ent) ent.flash = 1;
         // A skill's mark on each monster it strikes: a hit from an avatar, not damage over time.
         if (ent && (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT)) === EFLAG_TO_MONSTER) {
-          skillFxHit(view.fx, actor, ent);
+          skillFxHit(view.fx, actor, ent, (flags & EFLAG_CRIT) !== 0);
         }
       } else if (kind === ZEV_TELEGRAPH) {
         impact.telegraph(actor, other, x, y - 1.1, z, a, b, value);
@@ -876,12 +878,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           castFx.ax = a;
           castFx.az = b;
           castSkillFx(view.fx, view.world, castFx);
-          if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], castFx.delay);
+          if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
         }
       } else if (kind === ZEV_BLAST) {
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
-        skillFxBlast(view.fx, view.world, actor, x, z);
+        skillFxBlast(view.fx, view.world, actor, x, z, value);
+        if (actor === ownId) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_CHAIN) {
         impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
@@ -897,7 +900,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         if (ent) ent.flash = 1;
       } else if (kind === ZEV_PET_FELL) {
         view.fx.dust(x, y - 0.9, z, 8);
-        petFellFx(content.PET_KEYS[value] ?? '', x, z);
+        petFellFx(view.fx, view.world, content.PET_KEYS[value] ?? '', x, z);
       } else if (kind === ZEV_PET_MEND) {
         petMendFx(view.fx, view.world, x, z);
       } else if (kind === ZEV_TYPING) {
@@ -2355,6 +2358,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       slotGen.fill(-1);
       infoReqGen.fill(-1);
       ownId = 0;
+      resourceFx.reset();
       targetSlot = -1;
       lostTold = false;
       fresh = true;
