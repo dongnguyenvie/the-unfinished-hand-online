@@ -22,6 +22,7 @@ import {
 import {
   CREATURES,
   FX_COLORS,
+  ELEMENT_FX,
   castSkillFx,
   checkSkillFxBudget,
   newSkillCastFx,
@@ -42,7 +43,6 @@ import {
   type PencilEntity,
   type PencilScene,
   type PencilView,
-  type Vec3,
 } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
@@ -77,6 +77,7 @@ import { skillIcon } from './skill-icons';
 import { SlotCooldowns } from './slot-cooldowns';
 import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
 import { ZoneAudio } from './zone-audio';
+import { ZoneImpact } from './zone-impact';
 import { ZoneGround } from './zone-ground';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
@@ -126,8 +127,10 @@ const ZEV_MEDITATION = 27;
 const FOCUS_RANGE = 30;
 
 /** `ZoneEventKind` codes (rb_sim_world::zone::ZoneEventKind). */
+const ZEV_TELEGRAPH = 0;
 const ZEV_DAMAGE = 1;
 const ZEV_MISS = 2;
+const ZEV_MONSTER_DIED = 3;
 const ZEV_XP = 5;
 const ZEV_LEVEL_UP = 6;
 const ZEV_AVATAR_DIED = 7;
@@ -161,7 +164,6 @@ function finalClose(code: number): boolean {
 /** `event_flags` bits. */
 const EFLAG_FROM_MONSTER = 1 << 0;
 const EFLAG_TO_MONSTER = 1 << 1;
-const EFLAG_CRIT = 1 << 2;
 const EFLAG_DOT = 1 << 3;
 const EFLAG_QUIET = 1 << 5;
 
@@ -170,16 +172,6 @@ const SKILL_FX_TABLE = skillFxIndex(content.SKILL_KEYS, content.SKILL_INFO);
 if (import.meta.env.VITE_DEBUG_TOOLS === '1') {
   checkSkillFxBudget(content.SKILL_KEYS, SKILL_FX_TABLE, (i) => story.SKILLS[i]?.category ?? '');
 }
-
-/** Element colors for missiles and FX (physical, fire, frost, storm, poison, shadow). */
-const ELEM_COLORS: readonly Vec3[] = [
-  FX_COLORS.WHITE,
-  FX_COLORS.FLAME,
-  FX_COLORS.FROST,
-  FX_COLORS.SKY,
-  FX_COLORS.POISON,
-  FX_COLORS.VIOLET,
-];
 
 /** A click on a quest prop reaches this far past its spot's range; one on the ground this far from the spot. */
 const PROP_REACH = 1.2;
@@ -300,6 +292,8 @@ export interface MmoZoneOptions {
   frameRate: number;
   /** Health bars over heroes, own included (`MmoZoneHandle.setHealthBars` changes it). */
   healthBars: boolean;
+  /** The Settings switch "Screen shake and hit pause" (`MmoZoneHandle.setImpactMotion` changes it). */
+  impactMotion: boolean;
   /** Our own hero's health bar whatever `healthBars` says (`MmoZoneHandle.setOwnBar` changes it). */
   ownBar: boolean;
   onDeadChange(dead: boolean): void;
@@ -352,6 +346,8 @@ export interface MmoZoneHandle {
   setFrameRate(fps: number): void;
   /** Settings > Health bars over heroes (issue 110). */
   setHealthBars(on: boolean): void;
+  /** Camera shake and hit pause, on or off. */
+  setImpactMotion(on: boolean): void;
   /** The touch HUD without its player frame: our own health bar always shows over the hero (client.md §9.5). */
   setOwnBar(on: boolean): void;
   useSlot(i: number): void;
@@ -446,6 +442,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const avatarPlates = new AvatarPlates(view, opts.plateRoot);
   avatarPlates.bars = opts.healthBars;
   avatarPlates.ownBar = opts.ownBar;
+  view.impactMotion = opts.impactMotion;
   const bubbles = new ChatBubbles(view, opts.plateRoot);
   const mapFrame: MapFrame = {
     x: 0,
@@ -511,6 +508,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const slotDropClass = new Uint8Array(N);
   const gearWords = new Uint16Array(GEAR_PIECES);
   const infoAskedAt = new Float64Array(N);
+  const impact = new ZoneImpact(view, plates, slots, slotKind);
   const dropLabels = new DropLabels(view, opts.plateRoot, contentText, N, opts.heroClass);
   const activeEntities: PencilEntity[] = [];
   /** The live, hittable monsters in view this frame: what a skill key, Tab and the touch Attack pick from. */
@@ -655,7 +653,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     } else if (kind === KIND_PET) {
       applyPetLook(e, def);
     } else if (kind === 10 || kind === 11) {
-      const elemCol = ELEM_COLORS[def % ELEM_COLORS.length] ?? FX_COLORS.WHITE;
+      const elemCol = ELEMENT_FX[def % ELEMENT_FX.length] ?? FX_COLORS.WHITE;
       e.colors[0] = elemCol;
       e.colors[1] = elemCol;
       e.colors[2] = elemCol;
@@ -774,6 +772,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
+    impact.begin(ownId, ownZFlags, targetSlot, scene.player);
     for (let i = 0; i < count; i++) {
       const at = i * ZONE_EVENT_WORDS;
       const head = words[at] ?? 0;
@@ -791,16 +790,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sound.event(kind, flags, actor, other, x, z, a, b, value, ownId);
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
-        const crit = (flags & EFLAG_CRIT) !== 0;
-        const hurt = other === ownId;
-        plates.float(null, x, y, z, String(value), hurt ? 'hurt' : crit ? 'crit' : '');
+        impact.damage(flags, actor, other, x, y - 1.1, z, a, value);
         const ent = slots[other];
         if (ent) ent.flash = 1;
-        view.fx.hit(x, y - 0.3, z, hurt ? FX_COLORS.RED : FX_COLORS.GOLD, crit);
         // A skill's mark on each monster it strikes: a hit from an avatar, not damage over time.
         if (ent && (flags & (EFLAG_FROM_MONSTER | EFLAG_TO_MONSTER | EFLAG_DOT)) === EFLAG_TO_MONSTER) {
           skillFxHit(view.fx, actor, ent);
         }
+      } else if (kind === ZEV_TELEGRAPH) {
+        impact.telegraph(actor, other, x, y - 1.1, z, a, b, value);
+      } else if (kind === ZEV_MONSTER_DIED) {
+        impact.monsterDied(actor, other, x, y - 1.1, z);
       } else if (kind === ZEV_MISS) {
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
       } else if (kind === ZEV_XP && actor === ownId) {
@@ -879,11 +879,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], castFx.delay);
         }
       } else if (kind === ZEV_BLAST) {
-        const col = ELEM_COLORS[value % ELEM_COLORS.length] ?? FX_COLORS.FLAME;
+        const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z);
       } else if (kind === ZEV_CHAIN) {
-        view.fx.sparkle((x + a) * 0.5, y - 0.4, (z + b) * 0.5, FX_COLORS.SKY, 5);
+        impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
       } else if (kind === ZEV_PET_SUMMONED) {
@@ -1889,6 +1889,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       if (kind === 6) {
         slotLevels[slot] = level;
         partySlots[slot] = (zflags & ZFLAG_PARTY) !== 0;
+        impact.avatar(slot, archDef, zflags);
         const name = slotNames[slot] as string;
         const own = slot === ownId;
         if (!own) social.seeMember(name, e.dead ? 0 : hpFrac, slot, (zflags & ZFLAG_PARTY) !== 0);
@@ -2315,6 +2316,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sendAction({ kind: 'travel', zx, zz });
     },
     setFrameRate: (fps) => engine?.setFrameRate(fps),
+    setImpactMotion: (on) => {
+      view.impactMotion = on;
+    },
     setHealthBars: (on) => {
       avatarPlates.bars = on;
     },
@@ -2388,6 +2392,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       dropLabels.dispose();
       questMarks.dispose();
       questGlow.dispose();
+      impact.dispose();
       engine?.dispose();
     },
   };

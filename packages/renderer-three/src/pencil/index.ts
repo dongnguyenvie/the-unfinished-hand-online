@@ -13,14 +13,20 @@ export {
 export { PencilGuide } from './pencil-guide';
 export {
   PencilFx,
+  ELEMENT_FX,
   FX_COLORS,
   FX_RESERVED,
+  HIT_BLOCKED,
+  HIT_CRIT,
+  HIT_DOT,
+  HIT_LIGHT,
   FX_NORMAL,
   FX_DECOR,
   type FxOpts,
   type FxType,
   type Particle,
 } from './pencil-fx';
+export { telegraphHolds, type Telegraph } from './pencil-telegraphs';
 export {
   castSkillFx,
   checkSkillFxBudget,
@@ -28,6 +34,7 @@ export {
   petMendFx,
   petSummonedFx,
   skillFxBlast,
+  skillFxChain,
   skillFxHit,
   skillFxIndex,
   SKILL_FX,

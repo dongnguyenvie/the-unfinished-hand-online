@@ -17,6 +17,7 @@ import {
   type PencilScene,
   type PencilView,
   type Site,
+  HIT_CRIT,
 } from '@repo/renderer-three/pencil';
 
 import { content } from '@repo/contract';
@@ -515,7 +516,7 @@ export class DemoGame {
       t.dur = 0.22;
     }
     this.calm = 0;
-    this.view.fx.hit(e.x, e.y + e.height * 0.5, e.z, FX_COLORS.WHITE, crit);
+    this.view.fx.hit(e.x, e.y + e.height * 0.5, e.z, -1, FX_COLORS.WHITE, crit ? HIT_CRIT : 0);
     this.float(t, 0, 0, 0, String(dmg), crit ? 'crit' : '');
     if (t.hp <= 0) this.kill(t);
   }
@@ -572,7 +573,7 @@ export class DemoGame {
     this.calm = 0;
     p.flash = 1;
     this.scene.hurt = Math.min(1, this.scene.hurt + 0.35);
-    this.view.fx.hit(p.x, p.y + 0.9, p.z, FX_COLORS.WHITE);
+    this.view.fx.hit(p.x, p.y + 0.9, p.z, -1, FX_COLORS.WHITE);
     this.float(null, p.x, p.y + 2.1, p.z, String(dmg), 'hurt');
     if (!this.target) this.setTarget(from);
     if (this.hp <= 0) {
