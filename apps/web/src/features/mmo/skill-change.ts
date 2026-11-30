@@ -81,7 +81,16 @@ export function paramsAround(
 /** How a param's value reads: a percent, seconds, metres, degrees of arc, a yes/no switch or a plain number. */
 export type ParamUnit = 'pct' | 'seconds' | 'metres' | 'degrees' | 'flag' | 'count';
 
-const MORE_PCT = new Set(['more', 'moreVsCC', 'moreVsChilled', 'moreVsVulnerable', 'zoneSlow', 'implodeCoef']);
+const MORE_PCT = new Set([
+  'more',
+  'moreVsCC',
+  'moreVsChilled',
+  'moreVsVulnerable',
+  'zoneSlow',
+  'implodeCoef',
+  'perUnit',
+  'trailHaste',
+]);
 const SECONDS = new Set([
   'cooldown',
   'shelter',

@@ -1680,8 +1680,15 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - **Mobility and defensive rules** (#204, first half; [classes.md §2.2](../content/classes.md)) are parameters
   on the existing behaviours: `taunt`, `carry`, `reflect`, `rewind`, `allies`, the movement trail (`trail`,
   `trailCoef`, `trailSlow`, `trailDur`), `dropThreat` and `recall`. Taunt and `dropThreat` act on monsters only,
-  never on players, and nothing is reflected to a player. `swap`, `inscribe`, the new resources and the
-  Emberwright's rules are not built yet.
+  never on players, and nothing is reflected to a player.
+- **Mobility and class rules, second half** (#204): the `swap` behaviour (the caster and its partner trade places:
+  the creature of the caster, or with `with` 2 also a monster, nearest the aimed point within `range`; every grid
+  cell on the straight line between them must be walkable; players, bosses and monsters that cannot be knocked back
+  stay; with no partner the cast does not happen), skill `charges`, Scamper and Transpose on it, the Emberwright's
+  Heat rules (storm reads Heat as crit, frost damage and Frost Ward's Barrier grow with what is vented, Gale Step's
+  fire line, Cauterize, Flame Wreath and Firestorm against the self-burn, Inkfall twice while Overheated, Deep
+  Freeze longer) and the Strider's Steady (resource rule `steady`, `CastBonus.pierce`) and Breath refills.
+  `inscribe` and the sketch soldiers are not built here.
 - **Respec** at the sage (a town's warden until sage NPCs are placed): free at levels < 20, then `level² / 10` gold
   per full respec of skills, of stats or of the mastery boards; a single tree node costs a tenth of that. All are
   gold sinks. A full skill respec keeps the class's starting skills.
@@ -1722,8 +1729,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   (once per 0.2 s), spent by commands and sketches. Glossator Wet Ink: fill, casts write it, dries 10/s 2.5 s after
   the last cast, Strikethrough spends all of it (+1.2 % per point, at least 20). Cyborg Compute: pool, casts are 30 %
   slower under 25 %. The hero plate draws a fill with quarter marks, a throttle line, and an overflow warning near
-  the top and while it burns. Not built yet: the signature statuses (Steady, Pointed, Blot at 80+ ink), `perUnit` on
-  heals and barriers, the storm crit per Heat.
+  the top and while it burns, and Steady's line at 80 Breath. Not built yet: the Pointed and Blot (at 80+ ink)
+  signatures.
 
 ### 13.4 Loot (Diablo-style)
 

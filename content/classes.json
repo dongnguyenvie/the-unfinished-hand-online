@@ -33,7 +33,8 @@
       "start_full": false,
       "rules": [
         { "decay": { "after": 2, "per_s": 8, "idle": "cast" } },
-        { "overflow": { "status": "overheat", "seconds": 4, "burn": 0.03 } }
+        { "overflow": { "status": "overheat", "seconds": 4, "burn": 0.03 } },
+        { "point_crit": { "element": "storm", "per_point": 0.0015 } }
       ],
       "color": [214, 96, 44]
     },
@@ -58,7 +59,8 @@
       "rules": [
         { "regen": { "per_s": 12 } },
         { "unhurt": { "after": 2, "mul": 2 } },
-        { "hurt_loss": { "amount": 10 } }
+        { "hurt_loss": { "amount": 10 } },
+        { "steady": { "above": 0.8, "crit": 0.15, "pierce": 1, "status": "steady" } }
       ],
       "color": [61, 115, 50]
     },

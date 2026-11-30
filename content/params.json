@@ -343,5 +343,47 @@
   },
   {
     "id": "minUnit"
+  },
+  {
+    "id": "with"
+  },
+  {
+    "id": "range"
+  },
+  {
+    "id": "charges"
+  },
+  {
+    "id": "bank"
+  },
+  {
+    "id": "barrierPerUnit"
+  },
+  {
+    "id": "freezePerUnit"
+  },
+  {
+    "id": "noBurn"
+  },
+  {
+    "id": "overEcho"
+  },
+  {
+    "id": "overheat"
+  },
+  {
+    "id": "trailHaste"
+  },
+  {
+    "id": "trailLength"
+  },
+  {
+    "id": "nock"
+  },
+  {
+    "id": "refill"
+  },
+  {
+    "id": "steady"
   }
 ]

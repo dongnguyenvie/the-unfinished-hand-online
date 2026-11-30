@@ -300,5 +300,17 @@
     "stacking": "refresh",
     "tint": [226, 96, 40],
     "mods": [{ "stat": "dmgFire", "value": 0.3, "more": true }]
+  },
+  {
+    "id": "steady",
+    "kind": "buff",
+    "stacking": "refresh",
+    "tint": [61, 115, 50]
+  },
+  {
+    "id": "nocked",
+    "kind": "buff",
+    "stacking": "refresh",
+    "cast_bonus": { "pierce": 1, "consume": true }
   }
 ]

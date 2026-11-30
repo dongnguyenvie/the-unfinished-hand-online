@@ -1,6 +1,6 @@
 // Ported from Brushwild (MIT) src/game/systems/behaviors.ts and skills.ts (missiles, blasts,
 // areas, traps) — see THIRD_PARTY_NOTICES.md
-//! The 14 skill behaviours (`docs/specs/mmo.md` §8.1, M4). A cast fires its behaviour once; what
+//! The 18 skill behaviours (`docs/specs/mmo.md` §8.1, M4). A cast fires its behaviour once; what
 //! happens later is a [`Pending`] action (the reference's timer closures) or a [`Shot`],
 //! [`Blast`], [`Area`] or [`Trap`] that carries the cast with it. Dashes move in the movement
 //! step ([`run_dash`]).
@@ -10,14 +10,15 @@ use rb_sim_content::common::{Element, SkillTag};
 use rb_sim_content::ids::ParamId;
 use rb_sim_math::{TAU, cos, len2, sin, sin_cos, sqrt};
 
+use crate::rpg::build::CompiledParams;
 use crate::zone::state::{AiState, MonsterRef};
 use crate::zone::systems::movement::AVATAR_RADIUS;
 use crate::zone::systems::movement::{AvatarMove, yaw_from_dir};
 use crate::zone::systems::skills::{
-    CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, Reflect, dir_from_yaw, foe,
-    ticks,
+    Aim, CastCtx, MAX_AREAS, MAX_BLASTS, MAX_PENDING, MAX_SHOTS, MAX_TRAPS, Reflect, dir_from_yaw,
+    foe, ticks,
 };
-use crate::zone::systems::{combat, monster_ref_live, pets, pvp, status};
+use crate::zone::systems::{combat, monster_ref_live, pets, pvp, resource, status};
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{MAX_MONSTERS, ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld};
 
@@ -173,19 +174,11 @@ pub(crate) fn run_dash(w: &mut ZoneWorld, a: usize) -> bool {
 /// Foes the dash struck move with it by `(dx, dz)` (`carry`). What cannot be knocked back
 /// cannot be carried.
 fn carry(w: &mut ZoneWorld, a: u16, struck: &MonsterSet, dx: f32, dz: f32) {
-    let stonehide = w.keys.a.stonehide;
     for m in 0..w.monsters.used.len() {
-        if !struck.has(m) || !foe(w, a, m) {
+        if !struck.has(m) || !foe(w, a, m) || rooted(w, m) {
             continue;
         }
         let info = w.monsters.info[m];
-        if info.boss()
-            || info.affix_mask & stonehide != 0
-            || w.monsters.life[m].guard
-            || w.monsters.ai[m].state == AiState::Special
-        {
-            continue;
-        }
         let p = w.monsters.pos[m];
         let (x, z) = w.terrain.move_circle(p.x, p.z, dx, dz, info.radius);
         w.monsters.pos[m].x = x;
@@ -194,6 +187,16 @@ fn carry(w: &mut ZoneWorld, a: u16, struck: &MonsterSet, dx: f32, dz: f32) {
         ai.push_x = 0.0;
         ai.push_z = 0.0;
     }
+}
+
+/// Monster `m` cannot be moved: a boss, a guard, Stonehide, or in the middle of a special (as
+/// with knockback).
+fn rooted(w: &ZoneWorld, m: usize) -> bool {
+    let info = &w.monsters.info[m];
+    info.boss()
+        || info.affix_mask & w.keys.a.stonehide != 0
+        || w.monsters.life[m].guard
+        || w.monsters.ai[m].state == AiState::Special
 }
 
 /// Lays the patches of a movement trail along `from → to`, one every two radii.
@@ -678,7 +681,7 @@ pub(crate) fn explode(
 /// These behaviours fire when the cast starts, not at its hit point.
 #[inline]
 pub(crate) const fn instant(behavior: Behavior) -> bool {
-    matches!(behavior, Behavior::Dash | Behavior::Leap)
+    matches!(behavior, Behavior::Dash | Behavior::Leap | Behavior::Swap)
 }
 
 /// The hit point of a cast.
@@ -701,6 +704,199 @@ pub(crate) fn fire(w: &mut ZoneWorld, ctx: &CastCtx, def: &'static SkillDef) {
         Behavior::Summon => summon(w, ctx, def),
         Behavior::Command => command(w, ctx),
         Behavior::Rally => rally(w, ctx),
+        Behavior::Swap => swap(w, ctx),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Swap (`docs/content/classes.md` §2.2)
+
+/// Whom a `swap` trades places with.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum Partner {
+    #[default]
+    None,
+    /// A creature of the caster, by its pet pool slot.
+    Pet(u16),
+    Monster(MonsterRef),
+}
+
+/// `with` from which a swap also takes a monster. Below it (0 a companion, 1 a soldier) only a
+/// creature of the caster; a swap with a foe takes one of those too.
+const WITH_FOE: f32 = 2.0;
+
+/// The partner of a `swap` cast and the cast's aim turned onto where it stands: of those within
+/// `range` that no wall hides, the one nearest the aim point (ties: the first in pool order,
+/// the caster's creatures before monsters). Players are never swapped, and neither is a monster
+/// that cannot be moved or is under the ground. `None`: nobody, so the skill is not cast.
+pub(crate) fn swap_partner(
+    w: &ZoneWorld,
+    a: usize,
+    def: &SkillDef,
+    params: &CompiledParams,
+    aim: &Aim,
+) -> Option<(Partner, Aim)> {
+    let k = &w.skills.keys;
+    let range = params.get(k.swap_range).unwrap_or(def.range);
+    let with = params.get(k.swap_with).unwrap_or(0.0);
+    let mv = w.avatars.mv[a];
+    let mut best: Option<(f32, Partner, f32, f32)> = None;
+    let mut offer = |partner: Partner, x: f32, z: f32, radius: f32| {
+        let reach = range + radius;
+        let score = len2(x - aim.x, z - aim.z);
+        if len2(x - mv.x, z - mv.z) <= reach * reach
+            && best.is_none_or(|(s, ..)| score < s)
+            && w.terrain.is_line_walkable(mv.x, mv.z, x, z)
+        {
+            best = Some((score, partner, x, z));
+        }
+    };
+    for i in 0..pets::PET_SLOTS {
+        let p = pets::Pets::slot_of(a, i);
+        let pet = &w.pets.list[p];
+        if pet.live() {
+            offer(Partner::Pet(p as u16), pet.x, pet.z, pet.radius);
+        }
+    }
+    if with >= WITH_FOE {
+        for m in 0..w.monsters.used.len() {
+            if !foe(w, a as u16, m) || w.monsters.life[m].under || rooted(w, m) {
+                continue;
+            }
+            let Some(r) = w.monster_ref(m as u16) else {
+                continue;
+            };
+            let p = &w.monsters.pos[m];
+            offer(Partner::Monster(r), p.x, p.z, w.monsters.info[m].radius);
+        }
+    }
+    let (_, partner, x, z) = best?;
+    let (dx, dz) = (x - mv.x, z - mv.z);
+    let d = sqrt(len2(dx, dz));
+    let (dir_x, dir_z) = if d > 1.0e-3 {
+        (dx / d, dz / d)
+    } else {
+        (aim.dir_x, aim.dir_z)
+    };
+    let target = match partner {
+        Partner::Monster(r) => Some(r),
+        _ => None,
+    };
+    Some((
+        partner,
+        Aim {
+            x,
+            z,
+            dir_x,
+            dir_z,
+            target,
+        },
+    ))
+}
+
+/// `swap`: the caster and its partner trade places. Around where the partner arrives, foes are
+/// thrown back (`knock`) and hurt (`coef`); a creature of the caster then taunts them
+/// (`taunt`), a swapped monster is Stunned (`stun`).
+fn swap(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let a = ctx.owner as usize;
+    let from = w.avatars.mv[a];
+    let (to, radius) = match ctx.partner {
+        Partner::None => return,
+        Partner::Pet(p) => match w.pets.list.get(p as usize) {
+            Some(pet) if pet.live() => ((pet.x, pet.z), pet.radius),
+            _ => return,
+        },
+        Partner::Monster(r) => {
+            if !monster_ref_live(w, r) {
+                return;
+            }
+            let m = r.slot as usize;
+            let p = &w.monsters.pos[m];
+            ((p.x, p.z), w.monsters.info[m].radius)
+        }
+    };
+    // Each takes the other's spot, pushed off a wall its own body would overlap.
+    let mine = w.terrain.move_circle(to.0, to.1, 0.0, 0.0, AVATAR_RADIUS);
+    let theirs = w.terrain.move_circle(from.x, from.z, 0.0, 0.0, radius);
+    (w.avatars.mv[a].x, w.avatars.mv[a].z) = mine;
+    match ctx.partner {
+        Partner::Pet(p) => {
+            let pet = &mut w.pets.list[p as usize];
+            (pet.x, pet.z) = theirs;
+            pet.target = pets::PetTarget::None;
+            pet.state = pets::PetState::Follow;
+            pet.action = false;
+        }
+        Partner::Monster(r) => {
+            let m = r.slot as usize;
+            (w.monsters.pos[m].x, w.monsters.pos[m].z) = theirs;
+            let ai = &mut w.monsters.ai[m];
+            ai.push_x = 0.0;
+            ai.push_z = 0.0;
+            // Being moved angers it.
+            ai.provoked = true;
+            w.monsters.threat[m].add(ctx.owner, 1.0);
+        }
+        Partner::None => {}
+    }
+    swap_wake(w, ctx, theirs);
+    if let Partner::Monster(r) = ctx.partner {
+        let stun = ctx.val(w.keys.p.stun);
+        if stun > 0.0 && monster_ref_live(w, r) {
+            let dur = stun * w.avatars.build[a].derived.status_duration;
+            let id = w.keys.s.stun;
+            status::apply_monster(w, r.slot as usize, id, dur, 0.0, 1, Some(ctx.owner));
+        }
+    }
+}
+
+/// What a swap does to the foes around where its partner arrives (the swapped monster aside).
+fn swap_wake(w: &mut ZoneWorld, ctx: &CastCtx, at: (f32, f32)) {
+    let k = w.skills.keys;
+    let r = ctx.val(k.radius);
+    if r <= 0.0 {
+        return;
+    }
+    let (knock, taunt) = (ctx.val(w.keys.p.knock), ctx.val(w.keys.p.taunt));
+    let moved = match ctx.partner {
+        Partner::Monster(m) => Some(m.slot as usize),
+        _ => None,
+    };
+    let mut near_it = MonsterSet::EMPTY;
+    for m in 0..w.monsters.used.len() {
+        if Some(m) != moved && near(w, ctx.owner, m, at.0, at.1, r) {
+            near_it.insert(m);
+        }
+    }
+    // A blow carries the knock with it; the taunt and the stun are the swap's own.
+    let blow = ctx.val(k.coef) != 0.0;
+    let mut struck = *ctx;
+    struck.params.set(w.keys.p.taunt, 0.0);
+    struck.params.set(w.keys.p.stun, 0.0);
+    for m in 0..w.monsters.used.len() {
+        if !near_it.has(m) {
+            continue;
+        }
+        if blow {
+            hit(w, &struck, m, k.coef, 1.0, Some(at), false);
+        } else if knock != 0.0 && !rooted(w, m) {
+            let p = w.monsters.pos[m];
+            let (dx, dz) = (p.x - at.0, p.z - at.1);
+            let d = sqrt(len2(dx, dz));
+            let (dx, dz) = if d > 1.0e-3 {
+                (dx / d, dz / d)
+            } else {
+                (ctx.aim.dir_x, ctx.aim.dir_z)
+            };
+            let ai = &mut w.monsters.ai[m];
+            ai.push_x = dx * knock;
+            ai.push_z = dz * knock;
+        }
+        if let Partner::Pet(p) = ctx.partner
+            && taunt > 0.0
+        {
+            status::taunt(w, m, ctx.owner, Some(p as usize), taunt);
+        }
     }
 }
 
@@ -987,7 +1183,7 @@ fn launch(
         arrow,
         y0: y,
         life,
-        pierce: ctx.val(k.pierce).round() as i32,
+        pierce: ctx.val(k.pierce).round() as i32 + i32::from(ctx.pierce),
         mult,
         plain: false,
         hit: MonsterSet::EMPTY,
@@ -1003,6 +1199,7 @@ fn nova(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     pulse(w, ctx, 1.0);
+    refill(w, ctx);
     // After the pulse, whose hits draw threat of their own.
     if ctx.val(k.drop_threat) > 0.0 {
         combat::forget_avatar(w, ctx.owner);
@@ -1019,6 +1216,14 @@ fn nova(w: &mut ZoneWorld, ctx: &CastCtx) {
     if haste != 0.0 {
         let id = w.skills.haste;
         status::apply_avatar(w, a, id, ctx.or(k.haste_dur, 3.0), haste, 1);
+    }
+}
+
+/// `refill`: the skill gives this much resource back (Smoke Pouch, Hook and Line's landing).
+fn refill(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let amount = ctx.val(w.skills.keys.refill);
+    if amount > 0.0 {
+        combat::gain(w, ctx.owner as usize, amount, false);
     }
 }
 
@@ -1199,6 +1404,15 @@ fn area_tick(w: &mut ZoneWorld, area: &mut Area) {
     let Some(def) = w.db.skills.get(ctx.skill.index()) else {
         return;
     };
+    // `trailHaste`: the caster is faster while on its own trail.
+    let tailwind = ctx.val(k.trail_haste);
+    if area.trail && tailwind > 0.0 {
+        let mv = w.avatars.mv[a];
+        if len2(mv.x - area.x, mv.z - area.z) < area.r * area.r {
+            let id = w.skills.haste;
+            status::apply_avatar(w, a, id, area.tick * 2.0, tailwind, 1);
+        }
+    }
     let pull = ctx.val(w.keys.p.pull);
     if pull != 0.0 {
         for m in 0..w.monsters.used.len() {
@@ -1290,6 +1504,17 @@ fn dash(w: &mut ZoneWorld, ctx: &CastCtx) {
     if ctx.val(k.trail) > 0.0 {
         let mv = w.avatars.mv[a];
         trail_patch(w, ctx, mv.x, mv.z);
+        trail_back(w, ctx, mv.x, mv.z);
+    }
+    // Tumble: Steady for a while, and the next missile goes through more foes.
+    let steady = ctx.val(k.steady);
+    if steady > 0.0 {
+        resource::make_steady(w, a, steady);
+    }
+    let nock = ctx.val(k.nock);
+    if nock > 0.0 {
+        let id = w.skills.nocked;
+        status::apply_avatar(w, a, id, nock, 0.0, 1);
     }
     let duration = ctx.val(k.zone_dur);
     if duration != 0.0 {
@@ -1313,6 +1538,23 @@ fn dash(w: &mut ZoneWorld, ctx: &CastCtx) {
                 ctx: *ctx,
             },
         );
+    }
+}
+
+/// `trailLength`: the movement trail is this many dashes long. What the dash itself does not
+/// cover lies behind its start, up to the first wall.
+fn trail_back(w: &mut ZoneWorld, ctx: &CastCtx, x: f32, z: f32) {
+    let k = w.skills.keys;
+    let gap = (ctx.val(k.trail) * 2.0).max(0.5);
+    let extra = (ctx.or(k.trail_length, 1.0) - 1.0).clamp(0.0, 4.0) * ctx.or(k.distance, 6.0);
+    let patches = (extra / gap).round() as u32;
+    for i in 1..=patches.min(16) {
+        let d = gap * i as f32;
+        let (px, pz) = (x - ctx.aim.dir_x * d, z - ctx.aim.dir_z * d);
+        if !w.terrain.is_line_walkable(x, z, px, pz) {
+            break;
+        }
+        trail_patch(w, ctx, px, pz);
     }
 }
 
@@ -1354,6 +1596,7 @@ fn land_leap(w: &mut ZoneWorld, ctx: &CastCtx) {
     let r = ctx.or(k.radius, 2.6);
     blast_event(w, ctx.owner, mv.x, mv.z, r, def.element);
     hit_around(w, ctx, mv.x, mv.z, r, k.coef, 1.0, None);
+    refill(w, ctx);
     let duration = ctx.val(k.zone_dur);
     if duration != 0.0 {
         add_area(
@@ -1390,9 +1633,19 @@ fn heal(w: &mut ZoneWorld, ctx: &CastCtx) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     let duration = ctx.or(k.duration, 3.0).max(w.dt);
-    let potency = w.avatars.life[a].max_hp * ctx.or(k.pct, 0.3) / duration;
-    let mending = w.keys.s.mending;
-    status::apply_avatar(w, a, mending, duration, potency, 1);
+    let pct = ctx.or(k.pct, 0.3);
+    // A heal bought with vented Heat heals nothing when there was none.
+    if pct > 0.0 {
+        let potency = w.avatars.life[a].max_hp * pct / duration;
+        let mending = w.keys.s.mending;
+        status::apply_avatar(w, a, mending, duration, potency, 1);
+    }
+    // A heal with a blow of its own (Searing).
+    let r = ctx.val(k.radius);
+    if r > 0.0 && ctx.val(k.coef) != 0.0 {
+        let mv = w.avatars.mv[a];
+        hit_around(w, ctx, mv.x, mv.z, r, k.coef, 1.0, None);
+    }
 }
 
 fn barrier(w: &mut ZoneWorld, ctx: &CastCtx) {

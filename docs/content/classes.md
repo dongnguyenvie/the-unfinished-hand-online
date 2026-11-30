@@ -44,8 +44,9 @@ Skills read the resource through **spend parameters** ★ (data, any damage beha
 consumed), `minUnit` (cannot cast under N). `cost` and `generate` stay for pools.
 
 **Built** (#205): the rules and spend parameters above, `systems/resource.rs`, the format in
-[content/README.md](../../content/README.md). Not built from this section yet: Rapport starting at 50 (it starts
-full), the Steady, Pointed and Blot signatures, and `perUnit` on heals and barriers (it raises damage only). Where the
+[content/README.md](../../content/README.md). **Built** (#204): the Steady signature (rule `steady`), storm crit per
+Heat (rule `point_crit`) and `perUnit` on heals (a Barrier from vented points is `barrierPerUnit`). Not built from
+this section yet: Rapport starting at 50 (it starts full) and the Pointed and Blot signatures. Where the
 build differs (cooldowns on the fill classes' heavy skills, `minUnit` on frost spenders), see
 [decisions.md](../decisions.md).
 

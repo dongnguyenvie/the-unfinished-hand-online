@@ -152,6 +152,8 @@ pub struct AvatarLife {
     pub overflow: f32,
     /// Seconds until a companion hit gives resource again (`on_pet_hit`).
     pub pet_icd: f32,
+    /// Seconds in which a cast made while overflowing does not burn (`noBurn`, `overheat`).
+    pub no_burn: f32,
     /// Seconds left until the respawn (`respawn` in `combat.ts`).
     pub respawn: f32,
     /// Inside a safe area: monsters ignore the avatar.

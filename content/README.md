@@ -116,8 +116,12 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
-actions). A skill's behaviour is one of 17 coded behaviours (`melee` … `beam`, and the tamer's `summon`, `command`,
-`rally`) with data parameters.
+actions). A skill's behaviour is one of 18 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`,
+`rally`, and `swap`) with data parameters. A `swap` skill trades places with a partner within `range`: `with` 0 or 1
+takes only a creature of the caster, 2 a monster too; around where the partner arrives (`radius`) foes get `knock` and
+`coef`, a creature then Taunts them (`taunt`), and a swapped monster is Stunned (`stun`). Any skill with `charges`
+holds that many uses, each coming back after `cooldown`, one after another. A `status` with
+`cast_bonus: { pierce }` makes the next `projectile` cast go through that many more foes.
 
 A class **resource** (`classes.json` `resource`, #205, [classes.md §2.1](../docs/content/classes.md#21-resources-205))
 is `{ max, kind: pool | fill, start_full, rules: [...], color }`. A `pool` is spent with a skill's `cost`; a `fill`
@@ -127,10 +131,19 @@ cast }` (`calm`, the default: seconds without damage, a cast caps them at 2; `ca
 `unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `hurt_loss { amount }` (per hit taken, not per DoT
 tick), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
 `overflow { status, seconds, burn }` (at the max: the status for `seconds`, nothing gained or decaying, each cast
-burns `burn` of max life, then the fill is 0; a vent or consume ends it early) and `throttle { below, slow }` (casts
-take `1 + slow` longer under `below` of the max). Skills read it through **spend parameters** (`params.json`): `cost`
+burns `burn` of max life, then the fill is 0; a vent or consume ends it early), `throttle { below, slow }` (casts
+take `1 + slow` longer under `below` of the max), `point_crit { element, per_point }` (a cast of that element gets
+crit chance for each point held when it starts) and `steady { above, crit, pierce, status }` (at `above` of the max,
+or while `status` holds, a cast gets `crit`, and a core projectile goes through `pierce` more foes). Skills read it
+through **spend parameters** (`params.json`): `cost`
 and `generate` (pools), `fill` (adds on cast), `vent` and `consume` (take up to N, `999` all; `consume` counts as
-spent for `on_spend`), `perUnit` (more damage per point vented or consumed) and `minUnit` (cannot cast under N).
+spent for `on_spend`), `perUnit` (more damage per point vented or consumed; on a `heal`, also that much of max life
+per point), `bank` (a vent leaves this much), `barrierPerUnit` and `freezePerUnit` (barrier, as a share of max life,
+and seconds of freeze per point) and `minUnit` (cannot cast under N). Against an overflow: `noBurn` (seconds in which
+no cast burns), `overheat` 1 (overflow for the skill's `duration`, without the burn) and `overEcho` (a `blast` cast
+while overflowing falls again at this share). For Breath: `refill` (given back by a `nova`, or by a `leap` when it
+lands), and on a `dash`, `steady` and `nock` (seconds of Steady and of the piercing next shot). A dash's `trail` also
+reads `trailLength` (in dashes; the part beyond one lies behind the start, up to a wall) and `trailHaste`.
 
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
