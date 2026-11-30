@@ -171,7 +171,7 @@ fn classes(cx: &mut Ctx) {
 /// Tamer companions (`docs/content/variety.md`): a `summon` skill names one, nothing else does,
 /// and every number is in the range the sim's fixed pools hold.
 fn pets(cx: &mut Ctx) {
-    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS};
+    use rb_sim_content::combat::{Behavior, MAX_PET_KINDS, PetAttack, PetPerk};
     let db = cx.db;
     if db.pets.len() > MAX_PET_KINDS {
         cx.errs.push(format!(
@@ -204,6 +204,21 @@ fn pets(cx: &mut Ctx) {
         }
         if !(1..=3).contains(&p.cap) {
             cx.err(Kind::Pet, i, &p.key, "`cap` is 1..=3");
+        }
+        // A perk acts on one attack: a bite cleaves, a shot pierces, a mend shields (#203).
+        let fits = match p.perk {
+            Some(PetPerk::Cleave) => p.attack == PetAttack::Melee,
+            Some(PetPerk::Pierce) => p.attack == PetAttack::Ranged,
+            Some(PetPerk::Shield) => p.attack == PetAttack::Mend,
+            Some(PetPerk::Burst) | None => true,
+        };
+        if !fits {
+            cx.err(
+                Kind::Pet,
+                i,
+                &p.key,
+                "`perk` cleave needs a melee, pierce a ranged, shield a mend companion",
+            );
         }
     }
     for (i, s) in db.skills.rows().iter().enumerate() {

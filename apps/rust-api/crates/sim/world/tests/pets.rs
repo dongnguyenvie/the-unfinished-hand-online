@@ -1,6 +1,7 @@
 //! The tamer's companions (`docs/content/variety.md`): summoning, following, attacking the
 //! owner's target, tanking, falling and coming back, the leash, the save across a zone transfer,
-//! PK modes, duels and safe areas, determinism, zero allocation, and the duel balance numbers.
+//! PK modes, duels and safe areas, determinism, zero allocation, the duel balance numbers, and
+//! the Tamer aspects (#203): cleave, pierce, burst and shield.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -8,11 +9,13 @@ use std::sync::LazyLock;
 
 use allocation_counter::measure;
 use rb_sim_content::common::{MonsterRank, SkillCategory};
-use rb_sim_content::ids::{ClassId, MonsterId, PetId, SkillId};
+use rb_sim_content::ids::{AspectId, ClassId, MonsterId, PetId, SkillId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::{len2, sqrt};
 use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::rpg::inventory::EquipSlot;
+use rb_sim_world::rpg::items::{ROLL_MAX, RolledAspect};
 use rb_sim_world::rpg::tree::{BAR_SIZE, TreeAllocation, build_tree};
 use rb_sim_world::zone::systems::pets::{PET_SLOTS, PetOrder, PetSave, Pets};
 use rb_sim_world::zone::systems::pvp::{self, DuelPhase, PkMode, PvpOp, PvpRestore};
@@ -970,4 +973,143 @@ fn a_players_arrow_hits_an_enemy_companion_only_under_the_pk_rules() {
         arrow_at_hound(41, PkMode::FreeKill) > 0,
         "FreeKill: the arrow lands"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tamer aspects (#203)
+
+/// A tamer of `level` with `bar` in slots 1.. and, with `aspect`, that Tamer aspect at its top
+/// roll on the weapon.
+fn tamer_with(level: u8, bar: [&str; 5], aspect: Option<&str>) -> CharacterSheet {
+    let mut s = tamer(level, false);
+    for (i, k) in bar.iter().enumerate() {
+        s.bar[i + 1] = Some(skill(k));
+    }
+    if let Some(key) = aspect {
+        let id = AspectId(db().aspects.find(key).unwrap() as u16);
+        let mut item = *s.inventory.equipment.get(EquipSlot::Mainhand).unwrap();
+        item.aspect = Some(RolledAspect { id, roll: ROLL_MAX });
+        s.inventory.equipment.set(EquipSlot::Mainhand, Some(item));
+    }
+    s
+}
+
+/// Whether avatar `a` damaged monster `m` this tick.
+fn hit(w: &ZoneWorld, a: u16, m: MonsterRef) -> bool {
+    w.events().iter().any(|e| {
+        e.kind == ZoneEventKind::Damage
+            && e.actor == a
+            && e.other == m.slot
+            && e.flags & event_flags::TO_MONSTER != 0
+    })
+}
+
+/// A tamer sends the companion of bar slot 1 at a target with a second foe at `(dx, dz)` from
+/// it; true when the second foe is hit on the tick the target first is.
+fn second_foe_hit(aspect: Option<&str>, bar: [&str; 5], target_dx: f32, dx: f32, dz: f32) -> bool {
+    let mut w = world_on(&OW_1_0, 21);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer_with(30, bar, aspect), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 30);
+    assert_eq!(live(&w, a).len(), 1);
+    let (tx, tz) = (x + target_dx, z);
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Elite, 40, tx, tz)
+        .unwrap();
+    let m2 = w
+        .spawn_monster(
+            monster("cragling"),
+            MonsterRank::Elite,
+            40,
+            tx + dx,
+            tz + dz,
+        )
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    assert!(
+        until(&mut w, 600, |w| hit(w, a, m)),
+        "the companion hits its target"
+    );
+    hit(&w, a, m2)
+}
+
+#[test]
+fn kennelbite_makes_the_mastiff_cleave_a_foe_beside_its_target() {
+    let bar = TAMER_BAR;
+    assert!(second_foe_hit(Some("kennelbite"), bar, 6.0, 0.0, 1.2));
+    assert!(!second_foe_hit(None, bar, 6.0, 0.0, 1.2));
+}
+
+#[test]
+fn fletchwing_makes_the_finch_pierce_a_foe_behind_its_target() {
+    let bar = ["sketch_finch", "sketch_mastiff", "sic", "heel", "redraw"];
+    assert!(second_foe_hit(Some("fletchwing"), bar, 5.0, 2.0, 0.0));
+    assert!(!second_foe_hit(None, bar, 5.0, 2.0, 0.0));
+}
+
+/// A beetle meets an elite until it falls: whether it burst as it fell, and whether the
+/// monster took a hit on that tick.
+fn beetle_bursts(aspect: Option<&str>) -> (bool, bool) {
+    let bar = ["sketch_beetle", "sketch_finch", "sic", "heel", "redraw"];
+    let mut w = world_on(&OW_1_0, 22);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer_with(10, bar, aspect), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 20);
+    let beetle = live(&w, a)[0].0;
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Elite, 40, x + 6.0, z)
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    let fell = until(&mut w, 1200, |w| {
+        w.events()
+            .iter()
+            .any(|e| e.kind == ZoneEventKind::PetFell && e.other as usize == beetle)
+    });
+    assert!(fell, "the beetle fell");
+    let blast = w
+        .events()
+        .iter()
+        .any(|e| e.kind == ZoneEventKind::Blast && e.actor == a);
+    (blast, hit(&w, a, m))
+}
+
+#[test]
+fn broodburst_makes_a_falling_beetle_burst_on_its_foes() {
+    assert_eq!(beetle_bursts(Some("broodburst")), (true, true));
+    assert!(!beetle_bursts(None).0, "no burst without the aspect");
+}
+
+/// A moth sent at a monster mends its hurt owner instead; the owner's barrier after the first
+/// mend.
+fn moth_barrier(aspect: Option<&str>) -> f32 {
+    let bar = ["sketch_moth", "sketch_finch", "sic", "heel", "redraw"];
+    let mut w = world_on(&OW_1_0, 23);
+    let (x, z) = open_ground(&OW_1_0);
+    let a = w.join_avatar(&tamer_with(30, bar, aspect), x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 30);
+    assert_eq!(live(&w, a).len(), 1);
+    let m = w
+        .spawn_monster(monster("cragling"), MonsterRank::Elite, 40, x + 8.0, z)
+        .unwrap();
+    cast(&mut w, a, 3, Some(m), None);
+    let max = w.avatars().life[a as usize].max_hp;
+    w.set_vitals(a, max * 0.3, 0.0);
+    let mended = until(&mut w, 400, |w| {
+        w.events().iter().any(|e| e.kind == ZoneEventKind::PetMend)
+    });
+    assert!(mended, "the moth mends its owner");
+    w.avatars().life[a as usize].barrier
+}
+
+#[test]
+fn mothlight_makes_the_moths_mend_shield_as_well() {
+    let shielded = moth_barrier(Some("mothlight"));
+    assert!(shielded > 0.0, "barrier {shielded}");
+    assert_eq!(moth_barrier(None), 0.0);
 }

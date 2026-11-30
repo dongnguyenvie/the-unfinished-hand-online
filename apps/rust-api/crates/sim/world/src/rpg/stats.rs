@@ -11,7 +11,7 @@ use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 75;
+pub const STAT_COUNT: usize = 80;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -111,6 +111,13 @@ pub enum StatId {
     PetSlots = 72,
     PetHaste = 73,
     PetSolo = 74,
+    /// Tamer items (#203): crit chance of minion hits, and the four companion aspects
+    /// (`content/pets.json` `perk`).
+    PetCrit = 75,
+    PetCleave = 76,
+    PetPierce = 77,
+    PetBurst = 78,
+    PetShield = 79,
 }
 
 impl StatId {
@@ -190,6 +197,11 @@ impl StatId {
         StatId::PetSlots,
         StatId::PetHaste,
         StatId::PetSolo,
+        StatId::PetCrit,
+        StatId::PetCleave,
+        StatId::PetPierce,
+        StatId::PetBurst,
+        StatId::PetShield,
     ];
 
     #[inline]
@@ -274,6 +286,11 @@ impl StatId {
             StatId::PetSlots => "petSlots",
             StatId::PetHaste => "petHaste",
             StatId::PetSolo => "petSolo",
+            StatId::PetCrit => "petCrit",
+            StatId::PetCleave => "petCleave",
+            StatId::PetPierce => "petPierce",
+            StatId::PetBurst => "petBurst",
+            StatId::PetShield => "petShield",
         }
     }
 
@@ -354,6 +371,11 @@ impl StatId {
             "petSlots" => Some(StatId::PetSlots),
             "petHaste" => Some(StatId::PetHaste),
             "petSolo" => Some(StatId::PetSolo),
+            "petCrit" => Some(StatId::PetCrit),
+            "petCleave" => Some(StatId::PetCleave),
+            "petPierce" => Some(StatId::PetPierce),
+            "petBurst" => Some(StatId::PetBurst),
+            "petShield" => Some(StatId::PetShield),
             _ => None,
         }
     }
