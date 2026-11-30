@@ -927,7 +927,7 @@ fn a_summoned_companion_is_in_the_frame_with_its_info_and_owner_state() {
     assert_eq!(info.level, 12);
     let mut owner = OwnerState::default();
     assert!(owner.fill(&world, a));
-    assert_eq!(owner.pets.slots, 1);
+    assert_eq!(owner.pets.slots, 2);
     assert_eq!(owner.pets.entries[0].id, id);
     assert_eq!(owner.pets.entries[0].hp, 255);
 }
