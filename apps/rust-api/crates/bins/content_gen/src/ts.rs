@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
 use rb_sim_content::combat::Targeting;
-use rb_sim_content::common::BaseSlot;
+use rb_sim_content::common::{BaseSlot, ItemKind};
 use rb_sim_content::ids::{Kind, ParamId};
 use rb_sim_content::items::{AffixScale, ItemForm, ItemMark};
 use serde::Serialize;
@@ -414,6 +414,34 @@ fn words<T: Serialize>(s: &mut String, name: &str, ty: &str, all: &[T]) {
     let _ = writeln!(s, "export type {ty} = (typeof {name})[number];");
 }
 
+/// Which classes the loot filter marks a dropped base as usable for: `usable_by` of the sim
+/// (`rb_sim_world::rpg::items`, not a dependency of this bin). Weapons and off-hands go by type,
+/// a special base only to the class that starts with it; armour and jewellery fit every class.
+fn item_base_classes(s: &mut String, db: &ContentDb) {
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ITEM_BASE_KEYS` row: a bit for each `CLASS_KEYS` row that can use it. */"
+    );
+    let _ = writeln!(s, "export const ITEM_BASE_CLASSES: readonly number[] = [");
+    for (id, b) in db.item_bases.rows().iter().enumerate() {
+        let mut mask = 0u32;
+        for (bit, cls) in db.classes.rows().iter().enumerate() {
+            let of = |types: &[String]| b.weapon_type.as_ref().is_some_and(|t| types.contains(t));
+            let kind = match b.kind {
+                ItemKind::Weapon => of(&cls.weapons),
+                ItemKind::Offhand => of(&cls.offhands),
+                ItemKind::Armor | ItemKind::Jewelry => true,
+            };
+            if kind && (!b.special || cls.gear.iter().any(|g| g.index() == id)) {
+                mask |= 1 << bit;
+            }
+        }
+        let _ = writeln!(s, "  {mask},");
+    }
+    let _ = writeln!(s, "];");
+}
+
 /// What the client draws an item from: the mesh and the icon (`renderer-three` `pencil/gear`).
 fn item_art(s: &mut String, db: &ContentDb) {
     words(s, "ITEM_FORMS", "ItemForm", ItemForm::ALL);
@@ -452,6 +480,7 @@ fn item_art(s: &mut String, db: &ContentDb) {
         );
     }
     let _ = writeln!(s, "];");
+    item_base_classes(s, db);
     let _ = writeln!(s);
     let _ = writeln!(
         s,

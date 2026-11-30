@@ -961,6 +961,41 @@ body.touch #target .who > .dim {
 .rar-magic {
   color: var(--blue-ink);
 }
+/* Drop labels (drop-labels.ts, client.md §10.4): smaller than a name plate, the ink and border of the item's rarity
+   (the rare one is bluer in the vendored sheet), and a tick before gear the hero's class can use. They take no pointer. */
+#ui .np.loot,
+.np.loot {
+  pointer-events: none;
+}
+.np.loot.r-magic {
+  color: var(--blue-ink);
+}
+.np.loot.r-rare {
+  color: #7a5608;
+  border-color: #a87c12;
+}
+.np.loot.r-legendary {
+  color: #9a3d0c;
+  border-color: #c95a1e;
+}
+.np.loot.r-unique {
+  color: #7a5608;
+  border-color: #d09c14;
+}
+.np.loot.r-set {
+  color: #2f6126;
+  border-color: #3f7a33;
+  border-width: 2.2px;
+  font-size: 15px;
+}
+.np.loot.material {
+  color: var(--ink);
+  border-style: dashed;
+}
+.np.loot.usable::before {
+  content: '✓ ';
+  font-weight: 700;
+}
 /* Item icons (docs/content/variety.md). */
 .mmo-icon {
   display: inline-block;
