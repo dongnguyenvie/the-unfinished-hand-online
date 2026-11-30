@@ -18,9 +18,9 @@ It takes about a second in a debug build, is deterministic (fixed seeds, no cloc
 
 - Six classes at levels **30, 60 and 99**. The Cyborg normally starts at 99 with legendary gear; here it is rebuilt
   like the others, so it has a 30 and a 60 row too.
-- **Gear:** one **rare of the hero's level** per slot (10 slots, the Cyborg has no offhand, a two-handed weapon leaves
   the offhand empty), no aspects. The base is the highest-dropping plain base of the class's first weapon and
-  offhand type; affixes are rolled from a fixed seed per level.
+  offhand type (a class's own special base counts: the Cyborg's arm cannon is its only weapon; before #201 the
+  Cyborg fought unarmed here); affixes are rolled from a fixed seed per level.
 - **Build:** every class skill learned at rank 1, no passives (except the Tamer's `full_page`, the third
   companion), no mastery, no boon, all stat points on the class's primary attribute.
 - **Rotation:** a fixed priority list per class (`PLANS`). Each tick the first skill that is off cooldown, affordable
@@ -45,7 +45,7 @@ above **4x** the median of its level, for single target and for the pack. They a
 a balance target. A change that moves a class out of them on purpose edits `LOW` / `HIGH` (or the plan) in the
 same PR and says why.
 
-## Today's table (2026-11-30)
+## Today's table (2026-12-01)
 
 Machine-independent (the sim is deterministic). 30 s window, standard rare gear, no aspects.
 
@@ -54,19 +54,19 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 | 30 | warden | 1619 | 4.5 s | 2937 | 3.5 s | 1303 / 0 |
 | 30 | emberwright | 2227 | 2.4 s | 2636 | 3.9 s | 1529 / 141 |
 | 30 | strider | 2139 | 2.5 s | 1904 | 5.4 s | 2017 / 230 |
-| 30 | cyborg | 1131 | 5.7 s | 5557 | 1.9 s | 1855 / 0 |
+| 30 | cyborg | 3620 | 1.5 s | 8224 | 1.2 s | 1205 / 0 |
 | 30 | tamer | 1586 | 3.2 s | 2507 | 4.1 s | 3421 / 138 |
 | 30 | glossator | 1671 | 3.5 s | 3545 | 2.9 s | 1125 / 54 |
 | 60 | warden | 6086 | 2.2 s | 10195 | 1.9 s | 1746 / 0 |
 | 60 | emberwright | 8615 | 1.4 s | 5097 | 3.9 s | 1936 / 163 |
 | 60 | strider | 5859 | 2.0 s | 8460 | 2.4 s | 2603 / 0 |
-| 60 | cyborg | 2102 | 7.0 s | 6117 | 3.2 s | 2629 / 0 |
+| 60 | cyborg | 10949 | 1.2 s | 15904 | 1.2 s | 1221 / 0 |
 | 60 | tamer | 5510 | 1.9 s | 6212 | 3.2 s | 10697 / 129 |
 | 60 | glossator | 6461 | 1.8 s | 8114 | 2.5 s | 1005 / 126 |
 | 99 | warden | 14023 | 1.6 s | 15051 | 2.1 s | 1558 / 0 |
 | 99 | emberwright | 17730 | 1.2 s | 8297 | 3.9 s | 2746 / 287 |
 | 99 | strider | 13050 | 1.7 s | 6885 | 4.7 s | 2961 / 408 |
-| 99 | cyborg | 4084 | 5.8 s | 12446 | 2.6 s | 4461 / 314 |
+| 99 | cyborg | 35145 | 1.2 s | 25888 | 1.2 s | 357 / 0 |
 | 99 | tamer | 10517 | 1.7 s | 11985 | 2.7 s | 21328 / 0 |
 | 99 | glossator | 14312 | 1.4 s | 16180 | 2.0 s | 189 / 0 |
 
@@ -74,8 +74,11 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 
 - Damage taken in the single-target run is only the boss's hits on the hero; with ~2 s boss lifetimes at level 60
   and up, the boss of the test dies before it can do much. Monster hp is low next to a geared hero's damage.
-- The Cyborg has the lowest single-target DPS at 60 and 99 and the highest pack DPS at 30 (its `scalinglaw`
-  and `quantize` hit a crowd).
+- The Cyborg (#201: coefficients brought in line with the cannon, which now hits like the heaviest two-handed
+  weapon) is at 1.82× / 1.75× / 2.48× the median single-target DPS at 30 / 60 / 99 and kills the pack in the
+  1.2 s floor (2.93× / 1.92× / 1.99×). With its cannon and the old numbers it was at 73.8× / 48.6× / 36.3×;
+  unarmed, as the table showed before, 0.65× / 0.35× / 0.30×. It is the locked end-game class, so above the
+  median is intended; whether it should be closer to 1× is the owner's call (#207).
 - The Tamer (#199, #200, #202: companions hit with the owner's build and a share of its weapon, three of them out)
   is at 1.13× / 0.80× / 0.96× the Warden's single-target DPS at 30 / 60 / 99 and 0.91× / 0.60× / 0.73× its pack DPS
   (each companion hits one target). It was at 0.41× / 0.33× / 0.38× and 0.36× / 0.24× / 0.40×. It still takes the
@@ -84,7 +87,8 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 - The Tamer's pet affixes (#203: `petDamage`, `petLife`, `petCrit`, `petHaste`, Tamer-only) joined the rare pool, so
   its gear in this table rolled differently: 0.98× / 0.91× / 0.75× the Warden single target and 0.85× / 0.61× / 0.80×
   in packs (it was 1.13× / 0.80× / 0.96×). The other classes did not move. One roll per level is noisy: over four gear
-  seeds (the test's seed + 0, 1, 5, 6 × 7919; seeds 2, 3, 4 and 7 trip the gate's own Cyborg bound at 99, unrelated)
+  seeds, measured before the #201 retune (the test's seed + 0, 1, 5, 6 × 7919; seeds 2, 3, 4 and 7 tripped the
+  gate's own Cyborg bound at 99 then, unrelated),
   the mean Tamer/Warden single-target ratio is 1.00 / 0.86 / 0.94 before and 0.99 / 0.89 / 0.92 after, every seed
   between 0.74× and 1.18× either way. The level-99 dip of this seed is its rares rolling almost no damage affix. The
   table has no aspects, so the four Tamer aspects (cleave, pierce, burst, shield) are not in it.

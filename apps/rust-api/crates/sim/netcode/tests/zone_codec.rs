@@ -1305,3 +1305,24 @@ fn the_owner_state_carries_the_nemeses() {
     b.endgame.nemeses[2].id = monster_wire(3);
     assert_eq!(b.changed(&a), owner_sections::ENDGAME);
 }
+
+#[test]
+fn pet_town_order_round_trips_through_action_codec() {
+    use rb_sim_world::zone::systems::pets::PetOrder;
+
+    let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+    let world = ZoneWorld::new(ZoneConfig::overworld(77), db(), terrain).unwrap();
+    let msg = Action {
+        seq: 7,
+        op: ActionOp::Pet { order: 3 },
+    };
+    let mut buf = [0u8; 64];
+    let n = encode_control(&msg, &mut buf).unwrap();
+    assert!(n <= MsgTag::Action.max_size());
+    let decoded: Action = decode_control(&buf[..n]).unwrap();
+    assert_eq!(decoded, msg);
+    assert_eq!(
+        action_command(&decoded.op, &world).unwrap(),
+        ZoneCommandKind::Pet(PetOrder::Town)
+    );
+}

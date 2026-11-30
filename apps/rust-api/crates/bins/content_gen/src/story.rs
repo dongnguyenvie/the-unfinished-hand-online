@@ -350,7 +350,11 @@ fn objective(db: &ContentDb, o: &ObjectiveDef, stood: &Stood, spawned: &[(u16, u
         O::ClearDungeon { .. } => "clear_dungeon",
         O::ClearRift { .. } => "clear_rift",
         O::Craft { .. } => "craft",
-        O::ReachLevel { .. } => "reach_level",
+        O::ReachLevel { level, mastery } => {
+            let what = if *mastery { "mastery" } else { "level" };
+            (table, target) = (what, level.to_string());
+            "reach_level"
+        }
         O::UseSkill { skill, tag } => {
             if let Some(s) = skill {
                 table = "skill";

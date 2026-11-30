@@ -1113,3 +1113,78 @@ fn mothlight_makes_the_moths_mend_shield_as_well() {
     assert!(shielded > 0.0, "barrier {shielded}");
     assert_eq!(moth_barrier(None), 0.0);
 }
+
+#[test]
+fn companion_takes_marked_junk_to_town_sells_it_and_returns() {
+    use rb_sim_content::common::Rarity;
+    use rb_sim_content::ids::ItemBaseId;
+    use rb_sim_world::rpg::items::{ItemInstance, sell_value};
+    use rb_sim_world::zone::systems::economy::GoldReason;
+    use rb_sim_world::zone::systems::pets::TOWN_TIME;
+
+    let (x, z) = open_ground(&OW_1_0);
+    let mut w = world_on(&OW_1_0, 99);
+    let mut s = tamer(20, false);
+    let base = ItemBaseId(0);
+    let mut junk = ItemInstance::new(100, base, Rarity::Common, 20);
+    junk.junk = true;
+    junk.bound = false;
+    let expected_gold = sell_value(db(), &junk);
+    assert!(expected_gold > 0);
+    let mut keep = ItemInstance::new(101, base, Rarity::Magic, 20);
+    keep.junk = false;
+    s.inventory.bag[0] = Some(junk);
+    s.inventory.bag[1] = Some(keep);
+
+    let a = w.join_avatar(&s, x, z).unwrap();
+    w.tick();
+    cast(&mut w, a, 1, None, None);
+    ticks(&mut w, 25);
+    assert_eq!(live(&w, a).len(), 1);
+
+    let m = w
+        .spawn_monster(monster("sproutling"), MonsterRank::Normal, 20, x + 2.0, z)
+        .expect("sproutling");
+    let gold_before = w.goods(a).unwrap().gold;
+
+    // Issue the town order: companion leaves immediately and does not fight while away.
+    cmd(&mut w, a, ZoneCommandKind::Pet(PetOrder::Town));
+    w.tick();
+    assert!(live(&w, a).is_empty(), "companion should be away in town");
+    assert!(
+        w.pet_owner(a).unwrap().roster[0].town > 0,
+        "town timer should be running"
+    );
+    assert_eq!(w.pet_owner(a).unwrap().order, PetOrder::Attack);
+
+    let monster_hp_before = w.monsters().life[m.slot as usize].hp;
+    let half_ticks = ((TOWN_TIME * 0.5) / w.dt()) as u32;
+    ticks(&mut w, half_ticks);
+    assert!(live(&w, a).is_empty(), "still away at halfway");
+    assert_eq!(
+        w.monsters().life[m.slot as usize].hp,
+        monster_hp_before,
+        "companion does not fight while in town"
+    );
+
+    // Finish the ~60 s trip: companion returns, junk is sold, gold + VendorSell ledger recorded.
+    let rest_ticks = ((TOWN_TIME * 0.6) / w.dt()) as u32;
+    ticks(&mut w, rest_ticks);
+    assert_eq!(live(&w, a).len(), 1, "companion returned from town");
+    assert_eq!(w.pet_owner(a).unwrap().roster[0].town, 0);
+    assert!(
+        w.avatars().sheet[a as usize].inventory.bag[0].is_none(),
+        "marked junk should be sold"
+    );
+    assert!(
+        w.avatars().sheet[a as usize].inventory.bag[1].is_some(),
+        "unmarked item should remain in bag"
+    );
+    assert_eq!(w.goods(a).unwrap().gold, gold_before + expected_gold);
+    let flows = w.take_gold_flows(a);
+    let sold: i64 = flows
+        .moved()
+        .find(|(r, _)| *r == GoldReason::VendorSell)
+        .map_or(0, |(_, v)| v);
+    assert_eq!(sold, i64::from(expected_gold));
+}

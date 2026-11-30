@@ -1644,6 +1644,7 @@ body:not(.touch) .hud-left {
 }
 .mmo-pet-orders {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .mmo-pet-orders .btn.on {

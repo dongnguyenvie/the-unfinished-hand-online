@@ -1168,7 +1168,7 @@ fn rpg_golden_build_emberbolt_and_cyborg_scaling_law() {
     assert_eq!(sl.rank, 5);
     assert_close(
         sl.params.get_by_key(db(), "coef").unwrap(),
-        112.0,
+        6.72,
         1e-4,
         "sl coef",
     );

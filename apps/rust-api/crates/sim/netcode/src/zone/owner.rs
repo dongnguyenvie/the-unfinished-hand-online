@@ -187,6 +187,13 @@ impl OwnerPets {
                     bond,
                     ready: 0,
                 },
+                None if e.town > 0 => OwnerPet {
+                    id: NO_PET,
+                    pet: kind.0,
+                    hp: (e.restore_hp.clamp(0.01, 1.0) * 255.0).round().max(1.0) as u8,
+                    bond,
+                    ready: tick + e.town,
+                },
                 None => OwnerPet {
                     id: NO_PET,
                     pet: kind.0,

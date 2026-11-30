@@ -20,7 +20,7 @@ use crate::rpg::stats::{ElementResists, StatId};
 use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
 use crate::zone::systems::{
-    behaviors, combat, minions, monster_ref_live, pvp, skills, status, zones,
+    behaviors, combat, minions, monster_ref_live, pvp, skills, status, vendors, zones,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
@@ -64,8 +64,10 @@ pub const PIERCE_MAX: usize = 2;
 pub const BURST_RADIUS: f32 = 3.0;
 /// Seconds the shield of a shielding mend lasts.
 pub const SHIELD_SECONDS: f32 = 4.0;
+/// Seconds a companion spends in town selling marked junk before returning (#194).
+pub const TOWN_TIME: f32 = 60.0;
 
-/// What the owner told its companions (the HUD buttons, `sic`, `heel`).
+/// What the owner told its companions (the HUD buttons, `sic`, `heel`, `town`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[repr(u8)]
 pub enum PetOrder {
@@ -76,6 +78,8 @@ pub enum PetOrder {
     Guard = 1,
     /// Break off and come back, then guard.
     Heel = 2,
+    /// Send the active companion to town for ~60 s to sell marked junk.
+    Town = 3,
 }
 
 impl PetOrder {
@@ -84,6 +88,7 @@ impl PetOrder {
             0 => Self::Attack,
             1 => Self::Guard,
             2 => Self::Heel,
+            3 => Self::Town,
             _ => return None,
         })
     }
@@ -184,6 +189,8 @@ pub struct RosterEntry {
     pub kind: Option<PetId>,
     /// Ticks until a fallen companion is sketched again (0: now, when it is down).
     pub respawn: u32,
+    /// Ticks until a companion sent to town returns (0: not in town).
+    pub town: u32,
     /// The tick it was first sketched: the oldest gives way to a new kind.
     pub born: u64,
     /// The life fraction a restored save brings (1.0 at a fresh sketch).
@@ -194,6 +201,7 @@ impl RosterEntry {
     pub const EMPTY: RosterEntry = RosterEntry {
         kind: None,
         respawn: 0,
+        town: 0,
         born: 0,
         restore_hp: 1.0,
     };
@@ -488,6 +496,7 @@ pub(crate) fn restore(w: &mut ZoneWorld, a: usize, save: &PetSave) {
             *e = RosterEntry {
                 kind: Some(kind),
                 respawn: if hp > 0.0 { 0 } else { ticks(left).max(1) },
+                town: 0,
                 born: w.tick,
                 restore_hp: if hp > 0.0 { hp.clamp(0.01, 1.0) } else { 1.0 },
             };
@@ -525,6 +534,8 @@ pub(crate) fn save(w: &ZoneWorld, a: usize) -> PetSave {
         let p = &w.pets.list[Pets::slot_of(a, i)];
         s.roster[i] = Some(if p.live() {
             (kind, (p.hp / p.max_hp.max(1.0)).clamp(0.01, 1.0), 0.0)
+        } else if e.town > 0 {
+            (kind, e.restore_hp.clamp(0.01, 1.0), 0.0)
         } else {
             (kind, 0.0, e.respawn as f32 * w.dt)
         });
@@ -744,6 +755,7 @@ pub(crate) fn summon(w: &mut ZoneWorld, a: usize, kind: PetId, count: u32) {
         w.pets.owners[a].roster[i] = RosterEntry {
             kind: Some(kind),
             respawn: 0,
+            town: 0,
             born: w.tick,
             restore_hp: 1.0,
         };
@@ -762,6 +774,27 @@ fn frac_of(w: &ZoneWorld, p: usize) -> f32 {
 
 /// A `command` skill or a HUD order. `focus` is the cast's target (`Attack`).
 pub(crate) fn order(w: &mut ZoneWorld, a: usize, order: PetOrder, focus: Option<MonsterRef>) {
+    if order == PetOrder::Town {
+        if w.pets.owners[a].roster.iter().any(|e| e.town > 0) || !vendors::has_junk(w, a) {
+            return;
+        }
+        let Some(i) = (0..PET_SLOTS).find(|&i| w.pets.list[Pets::slot_of(a, i)].live()) else {
+            return;
+        };
+        let p = Pets::slot_of(a, i);
+        let pet = w.pets.list[p];
+        let hp_frac = (pet.hp / pet.max_hp.max(1.0)).clamp(0.01, 1.0);
+        let ticks = skills::ticks(w, TOWN_TIME).max(1) as u32;
+        w.pets.owners[a].roster[i].restore_hp = hp_frac;
+        w.pets.owners[a].roster[i].town = ticks;
+        despawn(w, p);
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::PetOrder, a as u16, NONE)
+                .at(w.avatars.mv[a].x, w.avatars.mv[a].z)
+                .value(order as u32),
+        );
+        return;
+    }
     let o = &mut w.pets.owners[a];
     o.order = order;
     match order {
@@ -792,6 +825,7 @@ pub(crate) fn order(w: &mut ZoneWorld, a: usize, order: PetOrder, focus: Option<
                 }
             }
         }
+        PetOrder::Town => {}
     }
     w.events.push(
         ZoneEvent::new(ZoneEventKind::PetOrder, a as u16, NONE)
@@ -829,7 +863,7 @@ pub(crate) fn mend_all(w: &mut ZoneWorld, a: usize, pct: f32, barrier_pct: f32, 
 pub(crate) fn revive_all(w: &mut ZoneWorld, a: usize) {
     for i in 0..PET_SLOTS {
         let e = w.pets.owners[a].roster[i];
-        if e.kind.is_some() && !w.pets.list[Pets::slot_of(a, i)].live() {
+        if e.kind.is_some() && e.town == 0 && !w.pets.list[Pets::slot_of(a, i)].live() {
             sketch(w, a, i);
         }
     }
@@ -1456,6 +1490,24 @@ fn upkeep(w: &mut ZoneWorld, a: usize) {
         if e.kind.is_none() || w.pets.list[p].used {
             continue;
         }
+        if e.town > 0 {
+            if e.town > 1 {
+                w.pets.owners[a].roster[i].town -= 1;
+            } else if owner_ok {
+                w.pets.owners[a].roster[i].town = 0;
+                let (res, gold) = vendors::pet_sell_junk(w, a);
+                if gold > 0 {
+                    w.events.push(
+                        ZoneEvent::new(ZoneEventKind::OpResult, a as u16, NONE)
+                            .value(u32::from(vendors::VendorOp::SellJunk.code()))
+                            .ab(gold as f32, 0.0)
+                            .flags(res as u8),
+                    );
+                }
+                sketch(w, a, i);
+            }
+            continue;
+        }
         if e.respawn > 1 {
             w.pets.owners[a].roster[i].respawn -= 1;
         } else if owner_ok {
@@ -1778,6 +1830,7 @@ pub(crate) fn hash(h: &mut StateHasher, w: &ZoneWorld) {
         for e in &o.roster {
             h.u32(e.kind.map_or(u32::MAX, |k| u32::from(k.0)));
             h.u32(e.respawn);
+            h.u32(e.town);
         }
         for i in 0..PET_SLOTS {
             let x = &w.pets.list[Pets::slot_of(a, i)];

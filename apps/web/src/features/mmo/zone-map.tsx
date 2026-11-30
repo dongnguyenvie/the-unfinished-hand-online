@@ -1,5 +1,5 @@
 // The zone map (M): the zone's square drawn in the minimap's pencil look (`ZoneChart`: terrain, biomes, water, roads,
-// towns), with what content and the generator put there: towns and sites, dungeon doors and the rift obelisk, the folk
+// towns), with what content and the generator put there: towns and sites, dungeon doors and a dungeon's way out, the rift obelisk, the folk
 // by what they do, the hunting areas by name and level, and on top, live, the hero's arrow, the party and the quest
 // marks the tracker follows (`Quests.marks`, in its order). Drag pans, the wheel or a pinch zooms, a row of the side
 // list centres its place, and a legend says what each mark means. In touch mode, or on a small map, a label that would
@@ -252,12 +252,19 @@ function sheetFor(view: PencilView, key: string, heroX: number, heroZ: number): 
 }
 
 /** The pins of a zone: places (content areas first, then the generator's sites), hunting areas, folk, regions. */
-function pinsOf(sheet: Sheet, c: ContentText): { places: Pin[]; hunts: Pin[]; people: Pin[]; regions: Pin[] } {
+function pinsOf(
+  sheet: Sheet,
+  c: ContentText,
+  exit: { x: number; z: number } | null,
+): { places: Pin[]; hunts: Pin[]; people: Pin[]; regions: Pin[] } {
   const places: Pin[] = [];
   const hunts: Pin[] = [];
   const people: Pin[] = [];
   const regions: Pin[] = [];
   const { chart, zone } = sheet;
+  // A dungeon's way out (the entrance room) first: the place a lost hero looks for.
+  if (exit)
+    places.push({ icon: 'dungeon', x: exit.x, z: exit.z, r: 0, label: t('map.exit'), sub: t('map.exit.sub'), npc: -1 });
   const inside = (x: number, z: number): boolean =>
     x >= chart.x0 && z >= chart.z0 && x < chart.x0 + chart.size && z < chart.z0 + chart.size;
   const defs = new Map<string, AreaDef>();
@@ -606,7 +613,8 @@ export function ZoneMap({
   onClose: () => void;
 }) {
   const sheet = useMemo(() => sheetFor(view, zoneKey, frame.x, frame.z), [view, zoneKey]);
-  const pins = useMemo(() => pinsOf(sheet, content), [sheet, content]);
+  const exit = frame.exit;
+  const pins = useMemo(() => pinsOf(sheet, content, exit), [sheet, content, exit]);
   // One row per name and role: a story NPC stands in several areas (one per chapter); the map still marks each.
   const peopleRows = useMemo(() => {
     const seen = new Set<string>();
