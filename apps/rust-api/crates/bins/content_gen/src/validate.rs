@@ -543,9 +543,10 @@ fn mastery(cx: &mut Ctx) {
         || p.respec.level_sq_div == 0
         || p.respec.node_div == 0
         || p.meditation.chunk_s == 0
+        || p.waystone.cast_s == 0
     {
         cx.errs.push(
-            "content/progression.json: rested.period_s, respec.level_sq_div, respec.node_div and meditation.chunk_s must be positive"
+            "content/progression.json: rested.period_s, respec.level_sq_div, respec.node_div, meditation.chunk_s and waystone.cast_s must be positive"
                 .to_owned(),
         );
     }

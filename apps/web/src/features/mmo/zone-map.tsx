@@ -17,11 +17,14 @@ import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { placeName } from '../world/names';
 import type { AutoWalk } from './auto-walk';
+import type { Economy } from './economy';
 import type { MapFrame } from './mmo-zone';
 import { NPC_MARK, type Mark, type Quests } from './quests';
 import { areaName, npcName, questTitle } from './story-text';
 import { touchMode } from './touch-mode';
 import { PinChoice } from './walk-ui';
+import { WaystoneList } from './waystone-list';
+import { AT_STONE_RANGE } from './waystones';
 import areas from '../../../../../content/areas.json';
 import spots from '../../../../../content/spots.json';
 
@@ -599,6 +602,8 @@ export function ZoneMap({
   frame,
   quests,
   walk,
+  economy,
+  onTravel,
   content,
   onClose,
 }: {
@@ -609,6 +614,10 @@ export function ZoneMap({
   quests: Quests | null;
   /** Auto-walk: a click on a quest mark walks there, one on the ground drops the pin (client spec §9.6). */
   walk: AutoWalk | null;
+  /** The purse, for the teleport buttons. */
+  economy: Economy | null;
+  /** Teleports to the attuned waystone of zone `ow:<zx>:<zz>`. */
+  onTravel: (zx: number, zz: number) => void;
   content: ContentText;
   onClose: () => void;
 }) {
@@ -625,6 +634,9 @@ export function ZoneMap({
       return true;
     });
   }, [pins]);
+  // The zone's waystones, and whether the hero is at one (travel is then free): watched by the paint loop.
+  const stones = useMemo(() => sheet.chart.places().filter((p) => p.waystone), [sheet]);
+  const [atStone, setAtStone] = useState(false);
   const zoneName = sheet.zone >= 0 ? (content[`zone.${ids.ZONE_KEYS[sheet.zone] ?? ''}.name`] ?? '') : '';
   const marks: readonly Mark[] = quests?.marks.value ?? [];
   const [biomes, setBiomes] = useState<ChartBiome[]>(() => (sheet.chart.done ? sheet.chart.biomes() : []));
@@ -1044,6 +1056,20 @@ export function ZoneMap({
 
     let raf = 0;
     let wasDone = chart.done;
+    let stoneNear: boolean | null = null;
+    const watchStones = (): void => {
+      let near = false;
+      for (let i = 0; i < stones.length; i++) {
+        const p = stones[i] as (typeof stones)[number];
+        const dx = p.x - frame.x;
+        const dz = p.z - frame.z;
+        if (dx * dx + dz * dz < AT_STONE_RANGE * AT_STONE_RANGE) near = true;
+      }
+      if (near !== stoneNear) {
+        stoneNear = near;
+        setAtStone(near);
+      }
+    };
     const pacer = new FramePacer(MARKS_FPS);
     const tick = (now: number): void => {
       raf = requestAnimationFrame(tick);
@@ -1057,6 +1083,7 @@ export function ZoneMap({
         setBiomes(chart.biomes());
         setPainting(false);
       }
+      watchStones();
       if (!pacer.due(now) && s.drag < 0 && !s.dirty) return;
       if (s.dirty) {
         s.dirty = false;
@@ -1243,7 +1270,7 @@ export function ZoneMap({
       top.removeEventListener('wheel', wheel);
       if (walk) walk.pinAsk.value = false;
     };
-  }, [sheet, pins, quests, frame, walk]);
+  }, [sheet, pins, stones, quests, frame, walk]);
 
   // Quest marks grouped by quest, in the tracker's order (`Quests.marks`: the next story step, the tracked quest, …).
   const groups: { quest: number; rows: { mark: Mark; n: number }[] }[] = [];
@@ -1372,6 +1399,19 @@ export function ZoneMap({
                 ))}
               </ol>
             </>
+          )}
+          {quests && (
+            <WaystoneList
+              zoneKey={zoneKey}
+              atStone={atStone}
+              quests={quests}
+              gold={economy?.gold.value ?? 0}
+              content={content}
+              onTravel={(zx, zz) => {
+                onTravel(zx, zz);
+                onClose();
+              }}
+            />
           )}
           <h3>{t('map.hunting')}</h3>
           {pins.hunts.length === 0 ? (

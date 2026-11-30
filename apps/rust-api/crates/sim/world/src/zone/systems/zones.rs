@@ -1,6 +1,7 @@
 //! Zone transfers (`docs/specs/mmo.md` §7.1, §5.1, §13.9): gates, level gates, dungeon and raid
-//! doors, dungeon exits and waystone jumps across zones. The sim only decides that an avatar
-//! leaves and where to: it raises [`TransferOut`], freezes the avatar (no input, invulnerable)
+//! doors, dungeon exits and waystone jumps. A jump from a waystone is free and instant; one from
+//! anywhere else in an overworld zone is paid for in gold after a short channel ([`Recall`]) and
+//! may stay in the zone. For a transfer the sim only decides that an avatar leaves and where to: it raises [`TransferOut`], freezes the avatar (no input, invulnerable)
 //! and the room saves it and hands it to the API. Heap-free after [`ZonesState::new`].
 //!
 //! An avatar that arrives standing in a gate, door or exit must step out of it first
@@ -9,8 +10,9 @@
 use rb_sim_math::len2;
 
 use crate::zone::state::NONE;
+use crate::zone::systems::economy::{self, GoldReason};
 use crate::zone::systems::movement::{ATTUNE_RANGE, AVATAR_RADIUS};
-use crate::zone::systems::{discover, pvp};
+use crate::zone::systems::{discover, progression, pvp, skills, vendors};
 use crate::zone::terrain::{
     DungeonRoomKind, GateSide, ZONE_HALF, ZONE_SIZE, ZoneAreaKind, ZoneTerrain,
 };
@@ -30,6 +32,8 @@ pub const START_OFFSET: f32 = 5.0;
 pub const RAID_MIN: u16 = 6;
 /// A walkable point is searched this many units around a wanted one.
 const FIND_RADIUS: i32 = 32;
+/// An avatar this far from where its channel started has moved.
+const RECALL_SLACK: f32 = 0.25;
 
 /// Where an avatar goes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -110,8 +114,8 @@ pub mod refused {
     pub const CHAPTER: u8 = 1;
     /// The target zone has no waystone the avatar attuned.
     pub const NOT_ATTUNED: u8 = 2;
-    /// A waystone jump needs a waystone in reach.
-    pub const NO_WAYSTONE: u8 = 3;
+    /// No waystone jump out of a dungeon, rift or any other instance.
+    pub const INSTANCE: u8 = 3;
     /// The edge of the world.
     pub const EDGE: u8 = 4;
     /// The jail's door stays shut while PK points are left (`value` the points).
@@ -129,6 +133,31 @@ pub mod refused {
     pub const NO_MATERIAL: u8 = 10;
     /// A keystone rift needs a keystone: clear a normal rift first.
     pub const NO_KEYSTONE: u8 = 11;
+    /// A jump from away from a waystone during or just after a fight.
+    pub const IN_COMBAT: u8 = 12;
+    /// Not enough gold for the fare (`value` the fare).
+    pub const NO_GOLD: u8 = 13;
+}
+
+/// The steps of a paid jump (`ZoneEvent::flags` of [`ZoneEventKind::Recall`]).
+pub mod recall {
+    /// Moving, a fight or death broke the channel. Nothing was paid.
+    pub const CANCELLED: u8 = 0;
+    /// The channel began.
+    pub const STARTED: u8 = 1;
+    /// The fare was paid and the jump made.
+    pub const DONE: u8 = 2;
+}
+
+/// The channel of a jump from away from a waystone. The fare is taken when it ends.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Recall {
+    pub zx: i8,
+    pub zz: i8,
+    /// The tick the jump happens on.
+    pub until: u64,
+    /// The bits of the `x` and `z` the channel started at.
+    at: (u32, u32),
 }
 
 /// Transfer state of one avatar.
@@ -140,6 +169,8 @@ pub struct Transit {
     pub armed: bool,
     /// A latched waystone jump.
     pub travel: Option<(i8, i8)>,
+    /// A paid jump being channelled.
+    pub recall: Option<Recall>,
     /// A transfer was raised: the avatar is frozen until the room takes it out.
     pub leaving: bool,
 }
@@ -270,6 +301,23 @@ pub(crate) fn request_event(
     );
 }
 
+/// The gold a jump from away from a waystone costs a character of `level` in zone `from` (§13.8):
+/// `fare_per_zone × zone distance × level`. The distance is in zones, along the longer axis as
+/// [`ring_of`] counts it; a jump inside the zone counts as one.
+pub fn waystone_fare(
+    db: &rb_sim_content::ContentDb,
+    from: (i32, i32),
+    to: (i32, i32),
+    level: u8,
+) -> u32 {
+    let far = from.0.abs_diff(to.0).max(from.1.abs_diff(to.1)).max(1);
+    db.progression
+        .waystone
+        .fare_per_zone
+        .saturating_mul(far)
+        .saturating_mul(u32::from(level))
+}
+
 /// Gates, doors, exits and jumps, after movement.
 pub fn run(w: &mut ZoneWorld) {
     w.zones.outs.clear();
@@ -292,15 +340,18 @@ pub fn run(w: &mut ZoneWorld) {
         }
         let travel = w.zones.per[a].travel.take();
         if w.avatars.life[a].dead {
+            cancel_recall(w, a);
             super::endgame::drop_op(w, a);
             continue;
         }
         note_attuned(w, a);
         if let Some((zx, zz)) = travel {
             jump(w, a, i32::from(zx), i32::from(zz));
-            if w.zones.per[a].leaving {
-                continue;
-            }
+        } else {
+            channel(w, a);
+        }
+        if w.zones.per[a].leaving {
+            continue;
         }
         super::endgame::run_op(w, a);
         if w.zones.per[a].leaving {
@@ -497,39 +548,125 @@ pub(crate) fn send_to_jail(w: &mut ZoneWorld, a: usize) {
     }
 }
 
-fn jump(w: &mut ZoneWorld, a: usize, zx: i32, zz: i32) {
+/// How a jump that nothing refuses goes.
+#[derive(Clone, Copy)]
+enum Jump {
+    /// From a waystone in reach: free and at once.
+    Free,
+    /// From anywhere else: this much gold, after a channel.
+    Paid(u32),
+}
+
+/// Whether avatar `a` may jump to `(zx, zz)` as it stands now, and how: `Ok(None)` when there is
+/// nowhere to go (its own zone, from a waystone), else the [`refused`] reason and its value.
+fn may_jump(w: &ZoneWorld, a: usize, zx: i32, zz: i32) -> Result<Option<Jump>, (u8, u32)> {
     if w.cfg.kind != ZoneKind::Overworld {
-        refuse(w, a, refused::NO_WAYSTONE, 0);
-        return;
+        return Err((refused::INSTANCE, 0));
     }
     if pvp::outlaw(w, a) {
-        refuse(w, a, refused::OUTLAW, pvp::points(w, a) as u32);
-        return;
+        return Err((refused::OUTLAW, pvp::points(w, a) as u32));
     }
+    let Some(bit) = zone_bit(zx, zz) else {
+        return Err((refused::EDGE, 0));
+    };
     let (x, z) = (w.avatars.mv[a].x, w.avatars.mv[a].z);
-    let near = w
+    let at_stone = w
         .terrain
         .sites()
         .iter()
         .any(|s| s.waystone && len2(s.x - x, s.z - z) < ATTUNE_RANGE * ATTUNE_RANGE);
-    if !near {
-        refuse(w, a, refused::NO_WAYSTONE, 0);
-        return;
-    }
-    let Some(bit) = zone_bit(zx, zz) else {
-        refuse(w, a, refused::EDGE, 0);
-        return;
-    };
-    if (zx, zz) == w.terrain.zone_coords() {
-        return;
+    let here = w.terrain.zone_coords();
+    if at_stone && (zx, zz) == here {
+        return Ok(None);
     }
     if w.zones.per[a].ways & (1 << bit) == 0 {
-        refuse(w, a, refused::NOT_ATTUNED, 0);
+        return Err((refused::NOT_ATTUNED, 0));
+    }
+    let level = w.avatars.sheet[a].level;
+    let need = min_level(w.db, zx, zz);
+    if level < need {
+        return Err((refused::LEVEL, u32::from(need)));
+    }
+    if at_stone {
+        return Ok(Some(Jump::Free));
+    }
+    if progression::in_combat(w, a) {
+        return Err((refused::IN_COMBAT, 0));
+    }
+    let fare = waystone_fare(w.db, here, (zx, zz), level);
+    if vendors::goods(w, a as u16).is_none_or(|g| g.gold < fare) {
+        return Err((refused::NO_GOLD, fare));
+    }
+    Ok(Some(Jump::Paid(fare)))
+}
+
+/// A jump the client asked for. It replaces a channel already running.
+fn jump(w: &mut ZoneWorld, a: usize, zx: i32, zz: i32) {
+    w.zones.per[a].recall = None;
+    match may_jump(w, a, zx, zz) {
+        Err((why, value)) => refuse(w, a, why, value),
+        Ok(None) => {}
+        Ok(Some(Jump::Free)) => arrive(w, a, zx, zz),
+        Ok(Some(Jump::Paid(fare))) => {
+            let secs = u64::from(w.db.progression.waystone.cast_s);
+            let mv = w.avatars.mv[a];
+            w.zones.per[a].recall = Some(Recall {
+                zx: zx as i8,
+                zz: zz as i8,
+                until: w.tick + secs * u64::from(w.cfg.tick_hz),
+                at: (mv.x.to_bits(), mv.z.to_bits()),
+            });
+            // A walk toward a target or a queued skill would break the channel by itself.
+            let act = &mut w.avatars.act[a];
+            act.input = Default::default();
+            act.target = None;
+            act.pursue = false;
+            skills::clear_queue(w, a);
+            progression::want_stand(w, a);
+            recall_event(w, a, recall::STARTED, fare);
+        }
+    }
+}
+
+/// One tick of a channel: moving or a fight breaks it, and at its end the fare is paid and the
+/// jump made, unless something refuses it by then.
+fn channel(w: &mut ZoneWorld, a: usize) {
+    let Some(r) = w.zones.per[a].recall else {
+        return;
+    };
+    let mv = w.avatars.mv[a];
+    let input = w.avatars.act[a].input;
+    let walked = len2(mv.x - f32::from_bits(r.at.0), mv.z - f32::from_bits(r.at.1))
+        > RECALL_SLACK * RECALL_SLACK;
+    if walked || input.move_x != 0.0 || input.move_z != 0.0 || progression::in_combat(w, a) {
+        cancel_recall(w, a);
         return;
     }
-    let need = min_level(w.db, zx, zz);
-    if w.avatars.sheet[a].level < need {
-        refuse(w, a, refused::LEVEL, u32::from(need));
+    if w.tick < r.until {
+        return;
+    }
+    w.zones.per[a].recall = None;
+    let (zx, zz) = (i32::from(r.zx), i32::from(r.zz));
+    match may_jump(w, a, zx, zz) {
+        Err((why, value)) => refuse(w, a, why, value),
+        Ok(None) => {}
+        Ok(Some(Jump::Free)) => arrive(w, a, zx, zz),
+        Ok(Some(Jump::Paid(fare))) => {
+            let goods = vendors::goods_mut(w, a);
+            goods.gold = goods.gold.saturating_sub(fare);
+            economy::note(w, a, GoldReason::WaystoneFare, -i64::from(fare));
+            recall_event(w, a, recall::DONE, fare);
+            arrive(w, a, zx, zz);
+        }
+    }
+}
+
+/// Moves avatar `a` to its waystone in `(zx, zz)`: within the zone at once, else by a transfer.
+fn arrive(w: &mut ZoneWorld, a: usize, zx: i32, zz: i32) {
+    if (zx, zz) == w.terrain.zone_coords() {
+        let attuned = discover::journey(w, a as u16).map_or(NONE, |j| j.attuned);
+        let (x, z) = entry_point(&w.terrain, ZoneEntry::Waystone, attuned);
+        relocate(w, a, x, z);
         return;
     }
     leave(
@@ -540,6 +677,22 @@ fn jump(w: &mut ZoneWorld, a: usize, zx: i32, zz: i32) {
             zz: zz as i8,
         },
         ZoneEntry::Waystone,
+    );
+}
+
+fn cancel_recall(w: &mut ZoneWorld, a: usize) {
+    if w.zones.per[a].recall.take().is_some() {
+        recall_event(w, a, recall::CANCELLED, 0);
+    }
+}
+
+fn recall_event(w: &mut ZoneWorld, a: usize, step: u8, fare: u32) {
+    let mv = w.avatars.mv[a];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Recall, a as u16, NONE)
+            .at(mv.x, mv.z)
+            .value(fare)
+            .flags(step),
     );
 }
 
@@ -572,6 +725,7 @@ pub(crate) fn leave(w: &mut ZoneWorld, a: usize, target: ZoneTarget, entry: Zone
     let t = &mut w.zones.per[a];
     t.leaving = true;
     t.travel = None;
+    t.recall = None;
     w.zones.outs.push(TransferOut {
         avatar: a as u16,
         target,
@@ -612,7 +766,13 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         }
         let t = &w.zones.per[a];
         h.u64(t.ways);
-        h.u32(u32::from(t.armed) | u32::from(t.leaving) << 1);
+        h.u32(u32::from(t.armed) | u32::from(t.leaving) << 1 | u32::from(t.recall.is_some()) << 2);
+        if let Some(r) = t.recall {
+            h.u32(u32::from(r.zx as u8) | u32::from(r.zz as u8) << 8);
+            h.u64(r.until);
+            h.u32(r.at.0);
+            h.u32(r.at.1);
+        }
     }
 }
 
@@ -636,6 +796,7 @@ pub(crate) fn relocate(w: &mut ZoneWorld, a: usize, x: f32, z: f32) -> bool {
     let transit = &mut w.zones.per[a];
     transit.armed = false;
     transit.travel = None;
+    transit.recall = None;
     true
 }
 
@@ -695,7 +856,110 @@ pub fn walkable_near(t: &ZoneTerrain, x: f32, z: f32) -> (f32, f32) {
 
 #[cfg(test)]
 mod tests {
+    use rb_sim_content::Content;
+    use rb_sim_content::common::Element;
+    use rb_sim_content::ids::ClassId;
+    use rb_sim_rng::Pcg32;
+
     use super::*;
+    use crate::rpg::build::CharacterSheet;
+    use crate::zone::systems::combat;
+    use crate::zone::terrain::DEFAULT_WORLD_SEED;
+    use crate::zone::world::{ZoneCommand, ZoneCommandKind, ZoneConfig};
+
+    fn content() -> &'static Content {
+        static CONTENT: std::sync::OnceLock<Content> = std::sync::OnceLock::new();
+        CONTENT.get_or_init(|| {
+            let path = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../../../content/gen/content.bin"
+            );
+            let bytes = std::fs::read(path).unwrap_or_default();
+            Content::decode(&bytes).unwrap_or_else(|e| panic!("run `pnpm generate` first: {e}"))
+        })
+    }
+
+    /// An attuned avatar with gold, away from every waystone of `ow:0:0`.
+    fn afield() -> (ZoneWorld, u16) {
+        let db = &content().db;
+        let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 0, 0);
+        let stone = t.sites().iter().find(|s| s.waystone).map(|s| (s.x, s.z));
+        let (sx, sz) = stone.unwrap_or_default();
+        let (x, z) = walkable_near(&t, sx + 60.0, sz);
+        let config = ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(7)
+        };
+        let Ok(mut w) = ZoneWorld::new(config, db, t) else {
+            panic!("a world");
+        };
+        let mut uid = 1;
+        let mut sheet =
+            CharacterSheet::new_starter(db, ClassId(0), &mut Pcg32::new(3, 1), &mut uid);
+        sheet.level = 10;
+        let Some(a) = w.join_avatar(&sheet, x, z) else {
+            panic!("room for one");
+        };
+        vendors::goods_mut(&mut w, usize::from(a)).gold = 10_000;
+        w.set_transit(a, 1 << zone_bit(0, 0).unwrap_or_default());
+        w.tick();
+        (w, a)
+    }
+
+    fn travel(w: &mut ZoneWorld, a: u16) {
+        w.apply(&[ZoneCommand {
+            avatar: a,
+            kind: ZoneCommandKind::Travel { zx: 0, zz: 0 },
+        }]);
+        w.tick();
+    }
+
+    fn events(w: &ZoneWorld, kind: ZoneEventKind) -> Vec<u8> {
+        w.events()
+            .iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| e.flags)
+            .collect()
+    }
+
+    fn gold(w: &ZoneWorld, a: u16) -> u32 {
+        vendors::goods(w, a).map_or(0, |g| g.gold)
+    }
+
+    #[test]
+    fn a_fight_refuses_the_jump_until_it_is_over() {
+        let (mut w, a) = afield();
+        progression::mark_combat(&mut w, usize::from(a));
+        travel(&mut w, a);
+        assert_eq!(
+            events(&w, ZoneEventKind::TransferRefused),
+            vec![refused::IN_COMBAT]
+        );
+        assert!(events(&w, ZoneEventKind::Recall).is_empty());
+        for _ in 0..progression::OUT_OF_COMBAT_S * u64::from(w.cfg.tick_hz) {
+            w.tick();
+        }
+        travel(&mut w, a);
+        assert_eq!(events(&w, ZoneEventKind::Recall), vec![recall::STARTED]);
+    }
+
+    #[test]
+    fn damage_cancels_the_channel() {
+        let (mut w, a) = afield();
+        travel(&mut w, a);
+        assert_eq!(events(&w, ZoneEventKind::Recall), vec![recall::STARTED]);
+        w.tick();
+        combat::damage_avatar(&mut w, usize::from(a), 1, NONE, Element::Physical, 0);
+        // The next step sees the hit.
+        let mut seen = Vec::new();
+        for _ in 0..=content().db.progression.waystone.cast_s * u32::from(w.cfg.tick_hz) {
+            w.tick();
+            seen.extend(events(&w, ZoneEventKind::Recall));
+        }
+        assert_eq!(seen, vec![recall::CANCELLED]);
+        assert_eq!(gold(&w, a), 10_000);
+        assert!(w.transit(a).is_some_and(|t| t.recall.is_none()));
+    }
 
     #[test]
     fn zone_bits_cover_the_grid_once() {

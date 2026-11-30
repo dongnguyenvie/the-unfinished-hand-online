@@ -16,7 +16,7 @@ use crate::rpg::inventory::EquipSlot;
 use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
-use crate::zone::systems::{arena, combat, minions, pets, quests, zones};
+use crate::zone::systems::{arena, combat, minions, pets, progression, quests, zones};
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 
@@ -711,6 +711,8 @@ pub(crate) fn hit_avatar(
         amount = amount.min(room as u32);
     }
     acted(w, a, b);
+    // A blow dealt is combat too (§13.3); `damage_avatar` marks only the one hurt.
+    progression::mark_combat(w, a);
     pets::note_foe(w, a, b as u16);
     pets::note_foe(w, b, a as u16);
     let mut flags = event_flags::FROM_AVATAR;
@@ -786,6 +788,8 @@ pub(crate) fn pet_hit_avatar(
         amount = amount.min(room as u32);
     }
     acted(w, a, b);
+    // A blow dealt is combat too (§13.3); `damage_avatar` marks only the one hurt.
+    progression::mark_combat(w, a);
     pets::note_foe(w, b, a as u16);
     let mut flags = event_flags::FROM_AVATAR;
     if res.blocked {
