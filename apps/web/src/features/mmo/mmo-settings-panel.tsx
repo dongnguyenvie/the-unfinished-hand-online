@@ -7,7 +7,7 @@ import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../sh
 import { cameraView, setCameraView } from './camera-view';
 import { installed, openInstallGuide } from './install-guide';
 import { KeyList } from './key-list';
-import { perfReportsOn, setPerfReports } from './perf-report';
+import { osOf, perfReportsOn, setPerfReports } from './perf-report';
 import {
   CAMERA_PRESETS,
   FRAME_RATES,
@@ -26,6 +26,9 @@ const QUALITY_LABEL = {
   medium: 'mmo.settings.qualityMedium',
   low: 'mmo.settings.qualityLow',
 } as const satisfies Record<GraphicsQuality, string>;
+
+/** Windows players get the graphics hint of issue 169: hardware acceleration, the fast GPU, Low on a weak machine. */
+const ON_WINDOWS = osOf(navigator.userAgent, navigator.maxTouchPoints || 0) === 'windows';
 
 const FPS_LABEL = {
   30: 'mmo.settings.fps30',
@@ -284,6 +287,7 @@ export function SettingsPanel({ settings, onChange, onChangeLang, onOpenAccount,
             <div>
               <strong>{t('mmo.settings.quality')}</strong>
               <small>{t('mmo.settings.qualityHint')}</small>
+              {ON_WINDOWS && <small data-testid="quality-windows">{t('mmo.settings.qualityWindows')}</small>}
             </div>
             <div class="chips">
               {GRAPHICS_QUALITIES.map((q) => (

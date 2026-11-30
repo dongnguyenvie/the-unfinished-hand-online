@@ -233,6 +233,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.keys': 'Phím tắt',
   'mmo.settings.quality': 'Chất lượng đồ họa',
   'mmo.settings.qualityHint': 'Thấp (mặc định) mượt nhất. Tự động và Cao vẽ nét hơn trên máy mạnh.',
+  'mmo.settings.qualityWindows':
+    'Trên Windows: bật “Dùng tăng tốc đồ họa” trong cài đặt trình duyệt và chọn card đồ họa hiệu năng cao cho trình duyệt trong cài đặt đồ họa của Windows. Máy yếu thì để Thấp.',
   'mmo.settings.qualityAuto': 'Tự động',
   'mmo.settings.qualityHigh': 'Cao',
   'mmo.settings.qualityMedium': 'Trung bình',

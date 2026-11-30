@@ -10,6 +10,77 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Frame spikes on the main thread (issue 169, 2026-11-30)
+
+Where the in-game frame spikes left after the shader cache could come from on the page's main thread (script, style,
+layout, paint, GC, frame pacing), measured on the Mac; [decisions.md](decisions.md) "Frame spikes" has the changes.
+
+**Machine and method:** the [Perf bench](#perf-bench-2026-11-30) machine and flow (Mac mini M4, 60 Hz display,
+Chromium 158 headed, 1440 × 900 at ratio 2). Two new switches on `pnpm perf:bench`: `PERF_PROFILE=1` records a V8
+CPU profile of each window (`<graphics>-<scene>.cpuprofile`, self time per function in `profile.md`,
+`scripts/e2e/lib/profile.mjs`) and `PERF_TRACE=1` a Chrome trace (`<graphics>-<scene>.trace.json`: the main thread's
+self time per event, its tasks over 50 ms and GC; `PERF_TRACE_EXTRA=disabled-by-default-devtools.timeline.invalidationTracking`
+adds what restyled). `E2E_MINIFY=0` keeps function names. Both slow the page, so profiled runs are compared only with
+each other. The worker (sim, netcode) is another thread and is in neither.
+
+### Where the main thread goes (Low, before)
+
+[CPU profiles](playtest/runs/perf-bench/issue-169-trace/cpu-profile.md) (30 s a scene) and
+[traces](playtest/runs/perf-bench/issue-169-trace/trace-before.md) (20 s):
+
+| Scene (Low) | main thread busy | GC | tasks over 50 ms | top costs |
+| --- | --: | --: | --: | --- |
+| town | 1.2 % | 11 ms / 30 s | 0 | `onFrame`, the renderer's figure build and culling, plates, WebGL calls |
+| field | 1.8 % | 8 ms / 30 s | 0 | native work (1.1 %), `onFrame`, plates |
+| boss | 6.2 % | 39 ms / 30 s | 0 | style recalculation 484 ms / 20 s (one a frame), compositor update 209 ms, script 508 ms |
+
+- **No long task and no GC pause at Low** in any scene: the largest GC total is 39 ms in 30 s, in many small
+  scavenges. Audio is synthesised (nothing is decoded in play); the chat and HUD re-renders are each under 0.1 % of the
+  window.
+- **The boss fight restyles every frame**: the invalidation trace puts it on the rising damage numbers (transform and
+  opacity, they move every frame), the name plates over the moving foes and the hotbar's `fired` background
+  transition. Every shown plate built a transform string and wrote it each frame, moved or not.
+- About 9 000 forced style and layout updates per 20 s in the boss scene are the bench's own driver (`__debug.target`
+  reads `getBoundingClientRect`), not the game.
+- Auto's long tasks (2–6 a minute, 60–130 ms) fall on its scale steps, the canvas resizing (#170, not changed here).
+
+### Changes and after
+
+- Plates, damage numbers, speech bubbles and quest plates write their transform only when it moves by 0.1 px
+  (`features/world/place.ts`); a damage number writes its opacity only when it changes. Boss trace
+  ([after](playtest/runs/perf-bench/issue-169-trace/trace-after.md), one 20 s run each, so a rough figure): style
+  recalculation 484 → 344 ms, script 508 → 386 ms, compositor update 209 → 151 ms. In town Chrome already skipped the
+  restyle of an unchanged value; what is saved there is the strings.
+- The frame cap counts display ticks when the cap is a whole number of them (`FramePacer`, client.md §8.6). The Mac's
+  display is exactly 60 Hz, so the bench cannot show it; a simulation of the pacer (1 minute, ±0.5 ms rAF jitter, after
+  the first second):
+
+| Display | Cap | Before | After |
+| --- | --- | --- | --- |
+| 60.05 Hz | 60 | 3 frames of 33 ms a minute | none (max 17.6 ms) |
+| 61 Hz | 60 | 59 frames of 33 ms a minute, 59 fps | none, every tick (61 fps) |
+| 59.94, 60.05, 61 Hz | 30 | longest frame 50 ms | 34 ms |
+| 60, 75, 120, 144 Hz | 60, 30 | | unchanged |
+
+**`pnpm perf:compare` main against the branch** (main `9deef569` clean, then the branch; 60 s a scene;
+[main](playtest/runs/perf-bench/issue-169-main/report.md), [branch](playtest/runs/perf-bench/issue-169-head/report.md),
+[compare](playtest/runs/perf-bench/issue-169-main-vs-head.md)): **no regression**, exit 0.
+
+| Graphics | Scene | fps p5 | ft p95 | ft p99 | >50 ms | long tasks | GPU W | Chrome CPU % |
+| --- | --- | --: | --: | --: | --: | --: | --: | --: |
+| Low | town | 60 → 60 | 18.49 → 17.6 | 18.69 → 18.49 | 0 → 0 | 0 → 0 | 1.72 → 1.77 | 16.4 → 17 |
+| Low | field | 60 → 60 | 17.33 → 17.6 | 18.48 → 18.49 | 0 → 0 | 0 → 0 | 1.88 → 1.89 | 15.4 → 16 |
+| Low | boss | 60 → 60 | 17.72 → 18.37 | 18.54 → 18.73 | 0 → 0 | 0 → 0 | 2.58 → 2.8 | 34.4 → 34.3 |
+| Auto | town | 54 → 56 | 18.77 → 18.44 | 20.18 → 19.76 | 6 → 4 | 5 → 3 | 12.41 → 8.55 | 14.8 → 15 |
+| Auto | field | 54.9 → 57 | 18.82 → 18.71 | 21.68 → 20.88 | 6 → 5 | 6 → 4 | 16.53 → 13.96 | 17.2 → 16.7 |
+| Auto | boss | 53 → 52 | 18.96 → 18.69 | 26.78 → 26.66 | 4 → 3 | 4 → 3 | 11.63 → 10.94 | 39.3 → 35.9 |
+
+On this Mac every change is within the run-to-run noise measured for the bench (Auto moves by up to 3.7 W and
+3 frames over 50 ms between two runs of main): the main thread was never what limited it. The changes matter where
+the main thread is slower and the display is not exactly at the cap, which is the Windows case. **Not measured here:**
+the geekom (Windows) and a phone. The Windows numbers are to be taken with `PERF_TRACE=1` on the geekom after #168,
+like the [Windows baseline](#windows).
+
 ## Perf bench (2026-11-30)
 
 `pnpm perf:bench` and `pnpm perf:compare` (issue 173, [decisions.md](decisions.md) "Perf bench"): fixed scenes in

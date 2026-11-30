@@ -231,6 +231,8 @@ export const en = {
   'mmo.settings.keys': 'Keys',
   'mmo.settings.quality': 'Graphics quality',
   'mmo.settings.qualityHint': 'Low (the default) is the smoothest. Auto and High draw sharper on a strong machine.',
+  'mmo.settings.qualityWindows':
+    'On Windows: turn on “Use graphics acceleration” in the browser’s settings and pick the high-performance graphics card for it in Windows’ graphics settings. On a weak machine, keep Low.',
   'mmo.settings.qualityAuto': 'Auto',
   'mmo.settings.qualityHigh': 'High',
   'mmo.settings.qualityMedium': 'Medium',
