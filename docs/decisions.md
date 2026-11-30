@@ -107,25 +107,6 @@ The saga's Studios (`docs/story/saga.md`, "When it holds a territory" and "Studi
   freeze, `blankpage` the damage; `firestorm` is wide and long, `redpen` tight and intense; `stormcall` many light
   fast bolts, `palimpsest` fewer heavy late ones, `avalanche` the tightest and heaviest.
 
-## Desktop app: a Tauri 2 shell over the `/play/` build (2026-11-30)
-
-- **Tauri 2, not Electron.** The window is the system web view (WKWebView on macOS, WebView2 on Windows), so the app
-  is about 25 MB instead of 100 MB or more, and the shell is a few lines of Rust. The game is the web client
-  unchanged: `apps/web/dist` is bundled and the window opens `play/index.html`. WebGL and the WASM worker run as in
-  Safari.
-- **Its own cargo workspace** (`apps/desktop/src-tauri`, crate `rb_desktop`), outside `apps/rust-api`: no game crate
-  depends on it, and `pnpm check` and the server images do not build Tauri. Its pins are exact in its own
-  `Cargo.toml`.
-- **The live server, bundled client.** `desktop:build` builds the web client with `VITE_API_URL` of the live API
-  (override with the variable). The page's origin is `tauri://localhost` (macOS) or `http://tauri.localhost`
-  (Windows), so the server must list it in `CORS_ALLOWED_ORIGINS` and `GAME_ALLOWED_ORIGINS` (`docs/deploy.md`);
-  without it the API and the game socket refuse the app. Matching is exact, so no code changed.
-- **Tier A in the app.** The shell sends `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` on its own
-  pages (`app.security.headers`), so `SharedArrayBuffer` works as on the site.
-- **macOS only for now,** unsigned and not notarized: Gatekeeper asks on the first open (right click, Open). Windows
-  needs a build on Windows. No auto-update, no native menu or command (`capabilities/default.json` grants none),
-  CSP left off as on the site.
-
 ## Five quests gated to the level of the zone they send you to (2026-11-30)
 
 A quest-against-content audit found quests whose places sit in a zone the quest level cannot enter (`zones.json`
