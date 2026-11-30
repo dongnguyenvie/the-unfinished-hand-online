@@ -40,7 +40,7 @@ export const vi: SiteText = {
         'Mọi hệ nhân vật của The Unfinished Hand: vai trò, tài nguyên, vũ khí và kỹ năng tiêu biểu, vẽ đúng như trong game.',
     },
     guide: {
-      title: 'Cách chơi: điều khiển, chiến đấu, nhiệm vụ, PK, chợ và endgame',
+      title: 'Cách chơi: điều khiển, chiến đấu, nhiệm vụ, PK, chợ và vết nứt',
       description:
         'Hướng dẫn The Unfinished Hand: điều khiển, chiến đấu, nhật ký, tổ đội và chat, chế độ PK và hồng danh, chợ và thư, chế tạo, hầm ngục, vết nứt, sự kiện và mùa giải.',
     },
@@ -112,7 +112,7 @@ export const vi: SiteText = {
         body: 'Tổ đội năm người, bang hội, ba môn phái của học viện và các chế độ PK với hồng danh và tội đồ.',
       },
       {
-        title: 'Endgame không có hồi kết',
+        title: 'Chinh phục không hồi kết',
         body: 'Hầm ngục có chìa khóa, vết nứt tính giờ với ấn khóa, trùm thế giới, bốn bậc thế giới và các mùa giải.',
       },
     ],
@@ -120,7 +120,7 @@ export const vi: SiteText = {
     more: {
       story: 'Mười một chương truyện cổ tích u tối, từ nét vẽ đầu tiên đến nếp gấp cuối cùng.',
       classes: 'Sáu hệ nhân vật, cách họ chiến đấu và những gì họ mang theo.',
-      guide: 'Điều khiển, nhiệm vụ, PK, chợ, chế tạo và endgame.',
+      guide: 'Điều khiển, nhiệm vụ, PK, chợ, chế tạo và vết nứt.',
       rates: 'Mọi tỉ lệ nâng cấp và rơi đồ, lấy thẳng từ dữ liệu game.',
     },
   },
@@ -156,7 +156,7 @@ export const vi: SiteText = {
       },
       {
         title: 'Mùa giải',
-        body: 'Máy chủ mùa giải nơi ai cũng bắt đầu từ cấp 1, hành trình mùa giải với danh hiệu, bảng xếp hạng, và gộp về máy chủ vĩnh viễn khi mùa giải kết thúc.',
+        body: 'Máy chủ mùa giải nơi ai cũng bắt đầu từ cấp 1, hành trình mùa giải với danh hiệu, bảng xếp hạng, và gộp về máy chủ Vĩnh Hằng khi mùa giải kết thúc.',
       },
       {
         title: 'Vết nứt và bậc thế giới',
@@ -168,7 +168,7 @@ export const vi: SiteText = {
       },
       {
         title: 'Cốt truyện Pentimento',
-        body: 'Một câu chuyện dài nhiều chương, có nhiệm vụ, đoạn phim, bảng treo thưởng và những lựa chọn, về một thế giới vẽ đè lên thế giới cũ. *Pentimento* là chữ của giới họa sĩ: nét cũ hiện lên xuyên qua lớp sơn mới.',
+        body: 'Một câu chuyện dài nhiều chương, có nhiệm vụ, đoạn phim, Bảng Treo Thưởng và những lựa chọn, về một thế giới vẽ đè lên thế giới cũ. *Pentimento* là chữ của giới họa sĩ: nét cũ hiện lên xuyên qua lớp sơn mới.',
       },
       {
         title: 'Bộ công cụ gỡ lỗi',
@@ -289,7 +289,7 @@ export const vi: SiteText = {
           '*Cừu sát*: không phải chế độ mà là một cuộc truy sát. Tốn vàng, từ cấp 30, bạn đánh dấu một người chơi có tên trong 30 phút, bất kể họ ở chế độ nào.',
         ],
         after: [
-          'Đánh một người chơi không thù địch với bạn sẽ khiến bạn thành kẻ *Gây hấn* (màu cam) trong một phút: khi đó ai không ở chế độ Luyện công cũng được đánh trả. Giết người trái luật sẽ bị cộng điểm PK. Có điểm, tên bạn chuyển *hồng danh*; từ năm điểm trở lên bạn thành *Tội đồ* (đỏ thẫm). Kẻ hồng danh bị trừ kinh nghiệm và có thể rơi đồ đang mặc khi bị giết, lính gác thị trấn sẽ tấn công, còn thương nhân và thư ký chợ không phục vụ. Điểm PK giảm dần theo thời gian trực tuyến, hoặc qua nhiệm vụ sám hối.',
+          'Đánh một người chơi không thù địch với bạn sẽ khiến bạn thành kẻ *Gây hấn* (màu cam) trong một phút: khi đó ai không ở chế độ Luyện công cũng được đánh trả. Giết người trái luật sẽ bị cộng điểm PK. Có điểm, tên bạn chuyển *hồng danh*; từ năm điểm trở lên bạn thành *Tội đồ* (đỏ thẫm). Kẻ hồng danh bị trừ kinh nghiệm và có thể rơi đồ đang mặc khi bị giết, lính gác thị trấn sẽ tấn công, còn thương nhân và thư ký chợ không phục vụ. Điểm PK giảm dần theo thời gian trực tuyến, hoặc qua nhiệm vụ chuộc lỗi.',
         ],
       },
       {
@@ -297,7 +297,7 @@ export const vi: SiteText = {
         title: 'Chợ và thư',
         paras: [
           'Mỗi máy chủ có một chợ, ở chỗ thư ký chợ trong thị trấn. Đăng bán một món tốn phí 2% giá bán (ít nhất 10 vàng), và khi bán được, người bán nhận giá bán trừ 8% thuế. Bạn được đăng bán tối đa 20 món; món nào sau 48 giờ không bán được sẽ được gửi trả.',
-          'Mọi thứ qua chợ đều đến bằng thư: món bạn mua, vàng bạn kiếm được, món đăng bán bị trả về. Nhận thư ở hòm thư trong bất kỳ thị trấn nào. Phần thưởng mùa giải và sự kiện cũng đến bằng thư. Thư chưa nhận được giữ trong 30 ngày.',
+          'Mọi thứ qua chợ đều đến bằng thư: món bạn mua, vàng bạn kiếm được, món đăng bán bị trả về. Nhận thư ở hộp thư trong bất kỳ thị trấn nào. Phần thưởng mùa giải và sự kiện cũng đến bằng thư. Thư chưa nhận được giữ trong 30 ngày.',
         ],
         list: [],
       },
@@ -315,7 +315,7 @@ export const vi: SiteText = {
         title: 'Hầm ngục, vết nứt và trùm thế giới',
         paras: [
           'Hầm ngục là những hầm mộ và hang động, cuối đường có trùm. Từ bậc thế giới Ác Mộng, quái tinh anh và trùm rơi chìa khóa giúp quái trong hầm mạnh hơn và đồ rơi ở cuối tốt hơn.',
-          'Vết nứt là một phòng tranh mở ra cho một lượt đi, mở từ bậc thế giới Ác Mộng. Mở nó ở cột đá vết nứt trong thị trấn bằng Chìa Khóa Vết Nứt: hạ quái để làm đầy thanh tiến độ, rồi hạ kẻ canh giữ. Thắng trong 15 phút để nhận ấn khóa; vết nứt dùng ấn khóa lên tới cấp 150, có bảng xếp hạng cho người nhanh nhất.',
+          'Vết nứt là một phòng tranh mở ra cho một lượt đi, mở từ bậc thế giới Ác Mộng. Mở nó ở trụ đá vết nứt trong thị trấn bằng Chìa Khóa Vết Nứt: hạ quái để làm đầy thanh tiến độ, rồi hạ vệ thần. Thắng trong 15 phút để nhận ấn khóa; vết nứt dùng ấn khóa lên tới cấp 150, có bảng xếp hạng cho người nhanh nhất.',
           'Trùm thế giới xuất hiện theo lịch: ai góp sức hạ trùm cũng nhận đồ, mỗi ngày một lần cho mỗi trùm. Trùm hang ổ được triệu hồi bằng nguyên liệu hiếm, cho bạn và tổ đội.',
         ],
         list: [],
@@ -340,7 +340,7 @@ export const vi: SiteText = {
         id: 'seasons',
         title: 'Mùa giải',
         paras: [
-          'Mỗi mùa giải kéo dài khoảng ba tháng. Nhân vật mùa giải bắt đầu từ cấp 1 trên một máy chủ mới cùng mọi người; hành trình mùa giải thưởng vàng và danh hiệu cho từng mục tiêu, còn bảng xếp hạng vinh danh người nhanh nhất. Khi mùa giải kết thúc, nhân vật mùa giải và đồ đạc của họ chuyển sang máy chủ vĩnh viễn, và một trang giấy mới bắt đầu.',
+          'Mỗi mùa giải kéo dài khoảng ba tháng. Nhân vật mùa giải bắt đầu từ cấp 1 trên một máy chủ mới cùng mọi người; hành trình mùa giải thưởng vàng và danh hiệu cho từng mục tiêu, còn bảng xếp hạng vinh danh người nhanh nhất. Khi mùa giải kết thúc, nhân vật mùa giải và đồ đạc của họ chuyển sang máy chủ Vĩnh Hằng, và một trang giấy mới bắt đầu.',
         ],
         list: [],
       },
@@ -407,7 +407,7 @@ export const vi: SiteText = {
       gloves: 'Găng tay',
       legs: 'Quần',
       boots: 'Giày',
-      amulet: 'Dây Chuyền',
+      amulet: 'Dây chuyền',
       ring: 'Nhẫn',
     },
     ranks: {
@@ -444,7 +444,7 @@ export const vi: SiteText = {
       settings: 'Cài đặt âm thanh, đồ họa và toàn màn hình, cho trình duyệt này và cho từng tài khoản đã dùng nó.',
       hints: 'Những gợi ý mà mỗi nhân vật đã tắt.',
       tracked: 'Nhiệm vụ mỗi nhân vật đang theo dõi.',
-      muted: 'Những người chơi mỗi nhân vật đã tắt tiếng.',
+      muted: 'Những người chơi mỗi nhân vật đã chặn chat.',
       mended: 'Một lựa chọn trong cốt truyện của mỗi nhân vật, để về sau vẫn đọc đúng như vậy.',
       menuHint: 'Bạn đã được chỉ cách mở menu người chơi.',
       install: 'Bạn đã đóng hướng dẫn thêm trò chơi vào Màn hình chính, hoặc đã cài trò chơi, trên thiết bị này.',
@@ -478,7 +478,7 @@ export const vi: SiteText = {
     title: 'Trò chơi trong một phút rưỡi',
     label: 'Video giới thiệu The Unfinished Hand',
     caption:
-      'Một vòng giới thiệu ngắn, không có lời đọc, phụ đề tiếng Việt nằm ngay trong hình: đăng nhập, sáu hệ nhân vật, chiến đấu, bản đồ, nhiệm vụ, tổ đội, chợ, boss thế giới và cuối cùng là cách xoay, phóng to và đổi góc nhìn camera.',
+      'Một vòng giới thiệu ngắn, không có lời đọc, phụ đề tiếng Việt nằm ngay trong hình: đăng nhập, sáu hệ nhân vật, chiến đấu, bản đồ, nhiệm vụ, tổ đội, chợ, trùm thế giới và cuối cùng là cách xoay, phóng to và đổi góc nhìn camera.',
     track: 'English',
     download: 'Trình duyệt không phát được video này ở đây: tải video về (MP4).',
   },
@@ -492,7 +492,7 @@ export const vi: SiteText = {
   shots: {
     'panel-journal': 'nhật ký',
     'panel-skills': 'cây kỹ năng',
-    'panel-bag': 'túi đồ và trang bị',
+    'panel-bag': 'túi đồ',
     'panel-character': 'nhân vật',
     'panel-pk': 'chế độ PK',
     'panel-map': 'bản đồ',
