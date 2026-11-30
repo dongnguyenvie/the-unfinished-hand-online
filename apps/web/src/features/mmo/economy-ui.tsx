@@ -341,12 +341,32 @@ function SellTab({ e, c }: { e: Economy; c: ContentText }) {
   );
 }
 
+/** Rarity rows that take an imprint (Rare, Legendary), as the server's `run_imprint`. */
+const RARE = 2;
+const LEGENDARY = 3;
+
+/** Whether codex aspect `aspect` fits item base `base` for class row `cls` (the server's slot and class checks). */
+function aspectFits(aspect: number, base: number, cls: number): boolean {
+  const fit = content.ASPECT_FIT[aspect];
+  const slot = content.ITEM_BASE_ART[base]?.slot;
+  return !!fit && !!slot && fit.slots.includes(slot) && (fit.classes.length === 0 || fit.classes.includes(cls));
+}
+
+function aspectName(aspect: number, c: ContentText): string {
+  return text(c, `aspect.${content.ASPECT_KEYS[aspect] ?? ''}.name`);
+}
+
 function CraftTab({ e, c }: { e: Economy; c: ContentText }) {
   const slot = e.picked.value;
   const item = slot >= 0 && slot < WORN_AT ? e.bag.value[slot] : null;
   const gems = e.counts.value.gems;
   const owned = gems.flatMap((n, id) => (n > 0 ? [{ id, n }] : []));
   const mats = e.counts.value.materials.flatMap((n, id) => (n > 0 ? [{ id, n }] : [])).slice(0, MATERIAL_ROWS);
+  const codex = e.codex.value;
+  const imprints =
+    item && item.unique === NONE16 && (item.rarity === RARE || item.rarity === LEGENDARY)
+      ? codex.filter((a) => a !== item.aspect && aspectFits(a, item.base, e.classRow))
+      : [];
   return (
     <>
       <BagGrid e={e} c={c} />
@@ -385,6 +405,16 @@ function CraftTab({ e, c }: { e: Economy; c: ContentText }) {
               )}
             </div>
           ))}
+          {imprints.length > 0 && (
+            <div class="mmo-actions">
+              <span>{t('economy.imprint')}</span>
+              {imprints.map((a) => (
+                <Btn class="btn small" key={a} data-act="imprint" onClick={() => e.craft(2, slot, a)}>
+                  {aspectName(a, c)}
+                </Btn>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <p class="mmo-hint">{t('economy.bag.pick')}</p>
@@ -397,12 +427,14 @@ function CraftTab({ e, c }: { e: Economy; c: ContentText }) {
               <ItemIcon item={{ base: content.RECIPE_BASE[id] ?? -1, unique: -1, tier: 0 }} rarity={0} />
               {text(c, `recipe.${key}.name`)}
             </strong>
-            <Btn class="btn small" data-act="craft" onClick={() => e.craft(1, id, NONE16)}>
-              {t('economy.craft')}
-            </Btn>
+            <RecipeCraft e={e} c={c} id={id} />
           </div>
         ))}
       </div>
+      <h3>{t('economy.codex')}</h3>
+      <p class="mmo-hint" data-codex={codex.length}>
+        {codex.length === 0 ? t('economy.codex.empty') : codex.map((a) => aspectName(a, c)).join(' · ')}
+      </p>
       <h3>{t('economy.materials')}</h3>
       <p class="mmo-hint">
         {mats.length === 0
@@ -410,6 +442,29 @@ function CraftTab({ e, c }: { e: Economy; c: ContentText }) {
           : mats.map((m) => `${text(c, `material.${content.MATERIAL_KEYS[m.id] ?? ''}.name`)} ×${m.n}`).join(' · ')}
       </p>
     </>
+  );
+}
+
+/** A recipe's craft button, or one per fitting codex aspect when the recipe takes one. */
+function RecipeCraft({ e, c, id }: { e: Economy; c: ContentText; id: number }) {
+  if (!content.RECIPE_ASPECT[id]) {
+    return (
+      <Btn class="btn small" data-act="craft" onClick={() => e.craft(1, id, NONE16)}>
+        {t('economy.craft')}
+      </Btn>
+    );
+  }
+  const base = content.RECIPE_BASE[id] ?? -1;
+  const fits = e.codex.value.filter((a) => aspectFits(a, base, e.classRow));
+  if (fits.length === 0) return <small class="mmo-hint">{t('economy.codex.needs')}</small>;
+  return (
+    <div class="mmo-actions">
+      {fits.map((a) => (
+        <Btn class="btn small" key={a} data-act="craft" onClick={() => e.craft(1, id, a)}>
+          {t('economy.craftWith', { aspect: aspectName(a, c) })}
+        </Btn>
+      ))}
+    </div>
   );
 }
 

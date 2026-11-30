@@ -1,5 +1,17 @@
 [
-  { "id": "sepia", "color": [112, 66, 20], "min_level": 10, "holding": "holding_sepia" },
-  { "id": "graphite", "color": [70, 72, 78], "min_level": 10, "holding": "holding_graphite" },
+  {
+    "id": "sepia",
+    "color": [112, 66, 20],
+    "min_level": 10,
+    "holding": "holding_sepia",
+    "holding_repair_off": 30
+  },
+  {
+    "id": "graphite",
+    "color": [70, 72, 78],
+    "min_level": 10,
+    "holding": "holding_graphite",
+    "holding_ghost_stock": true
+  },
   { "id": "chalk", "color": [236, 232, 220], "min_level": 10, "holding": "holding_chalk" }
 ]

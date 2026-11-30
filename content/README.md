@@ -141,8 +141,10 @@ calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes th
 `{quest, event, rift, war_kill}`, the house cup points a character earns (§11.4), and `arena` is
 `{ilvl, wait_s, countdown_s, fight_s}` (§15.8).
 
-There are three `houses`: `{id, color, min_level, holding}`, where `holding` is the status a member carries in a
-territory the house holds (§15.7). A **territory** is a placed zone with `territory: {window: [min, max], hooks:
+There are three `houses`: `{id, color, min_level, holding, holding_repair_off?, holding_ghost_stock?}`, where
+`holding` is the status a member carries in a territory the house holds (§15.7). There a member also pays
+`holding_repair_off` percent less for repairs (0 to 100), and with `holding_ghost_stock` the first row of a smith's
+or alchemist's stock is a legendary (the First-Draft ghost-shop). A **territory** is a placed zone with `territory: {window: [min, max], hooks:
 [[x, z]]}`: the levels that join its war and 1–3 capture points, from the zone's centre.
 
 `xp_scale.json` is a list of `{levels: [lo, hi], scale: [at_lo, at_hi]}` rows covering `1..=level_cap` in order: the
@@ -173,7 +175,9 @@ cloak that members of that house wear in place of the one they picked. A **maste
 
 `vendors.json` is `{ buy_markup, smith: {size, slots}, alchemist: {size, slots}, tiers: [{tier, max_ilvl, rarity:
 [common, magic, rare], bases}], gamble: {base, per_level}, tonic_seconds_per_gold, refill_per_charge,
-potion_tiers: [{gold, needs: [{material, count}]}] }` (mmo.md §13.5). A zone's `vendor_tier` picks the tier; stock is
+potion_tiers: [{gold, needs: [{material, count}]}], studio_stock?: [{min_rep, rarity}] }` (mmo.md §13.5).
+`studio_stock` tiers rise by `min_rep` (no more tiers than a stock has rows): each tier a sorted character's house
+reputation reaches pins one stock row, from the end, to its rarity. A zone's `vendor_tier` picks the tier; stock is
 rolled at the buyer's level up to `max_ilvl`. A stock has at most 8 rows and, from bases without `zones`, something
 for every class at every tier; a regional base in a tier's list is stocked only in its own zones, so one of them has
 that `vendor_tier`. `refill_per_charge` and `potion_tiers` have 5 rows.

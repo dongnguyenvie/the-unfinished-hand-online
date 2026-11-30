@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
 use rb_sim_content::combat::Targeting;
-use rb_sim_content::common::{BaseSlot, ItemKind};
+use rb_sim_content::common::{BaseSlot, ItemKind, SlotGroup};
 use rb_sim_content::ids::{Kind, ParamId};
 use rb_sim_content::items::{AffixScale, ItemForm, ItemMark};
 use serde::Serialize;
@@ -412,6 +412,67 @@ fn item_values(s: &mut String, db: &ContentDb) {
         "export const RECIPE_BASE: readonly number[] = [{}];",
         bases.join(", ")
     );
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `RECIPE_KEYS` row: it takes an aspect from the codex (the Commonplace Book). */"
+    );
+    let uses: Vec<String> = db
+        .recipes
+        .rows()
+        .iter()
+        .map(|r| r.uses_aspect.to_string())
+        .collect();
+    let _ = writeln!(
+        s,
+        "export const RECIPE_ASPECT: readonly boolean[] = [{}];",
+        uses.join(", ")
+    );
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** Per `ASPECT_KEYS` row: the item slots it fits (`ITEM_BASE_ART` slot words) and the `CLASS_KEYS` rows that may use it (empty: every class). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ASPECT_FIT: readonly {{ slots: readonly ItemSlot[]; classes: readonly number[] }}[] = ["
+    );
+    for asp in db.aspects.rows() {
+        let slots: Vec<String> = BaseSlot::ALL
+            .iter()
+            .filter(|&&b| asp.slots.iter().any(|&g| group_has(g, b)))
+            .map(|b| format!("'{}'", word(b)))
+            .collect();
+        let classes: Vec<String> = asp.classes.iter().map(|c| c.index().to_string()).collect();
+        let _ = writeln!(
+            s,
+            "  {{ slots: [{}], classes: [{}] }},",
+            slots.join(", "),
+            classes.join(", ")
+        );
+    }
+    let _ = writeln!(s, "];");
+}
+
+/// Whether slot group `g` holds `slot` (the same rule as the sim's `slot_in_groups`).
+fn group_has(g: SlotGroup, slot: BaseSlot) -> bool {
+    match g {
+        SlotGroup::Any => true,
+        SlotGroup::Armor => matches!(
+            slot,
+            BaseSlot::Helm | BaseSlot::Chest | BaseSlot::Gloves | BaseSlot::Legs | BaseSlot::Boots
+        ),
+        SlotGroup::Jewelry => matches!(slot, BaseSlot::Amulet | BaseSlot::Ring),
+        SlotGroup::Helm => slot == BaseSlot::Helm,
+        SlotGroup::Chest => slot == BaseSlot::Chest,
+        SlotGroup::Gloves => slot == BaseSlot::Gloves,
+        SlotGroup::Legs => slot == BaseSlot::Legs,
+        SlotGroup::Boots => slot == BaseSlot::Boots,
+        SlotGroup::Amulet => slot == BaseSlot::Amulet,
+        SlotGroup::Ring => slot == BaseSlot::Ring,
+        SlotGroup::Weapon => slot == BaseSlot::Weapon,
+        SlotGroup::Offhand => slot == BaseSlot::Offhand,
+    }
 }
 
 /// The snake_case name of a closed content enum.
