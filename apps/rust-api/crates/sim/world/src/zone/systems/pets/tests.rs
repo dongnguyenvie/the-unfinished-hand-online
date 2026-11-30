@@ -29,12 +29,12 @@ static CONTENT: LazyLock<Content> = LazyLock::new(|| {
 static OW_1_0: LazyLock<ZoneTerrain> =
     LazyLock::new(|| ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, 0));
 
-fn db() -> &'static ContentDb {
+pub(super) fn db() -> &'static ContentDb {
     &CONTENT.db
 }
 
 /// Open ground of ow:1:0, far from every site.
-fn open_ground() -> (f32, f32) {
+pub(super) fn open_ground() -> (f32, f32) {
     let t = &*OW_1_0;
     let cx = ZONE_SIZE as f32;
     for i in -50..=50 {
@@ -55,17 +55,22 @@ fn open_ground() -> (f32, f32) {
     panic!("no open ground");
 }
 
-/// A level-30 tamer at `(x, z)` with a Blot Mastiff out, the world and the hound's pool slot.
-fn tamer_with_hound() -> (ZoneWorld, usize, usize, (f32, f32)) {
-    let mut w = ZoneWorld::new(
+/// Zone ow:1:0 with no spawning.
+pub(super) fn world(seed: u64) -> ZoneWorld {
+    ZoneWorld::new(
         ZoneConfig {
             spawning: false,
-            ..ZoneConfig::overworld(5)
+            ..ZoneConfig::overworld(seed)
         },
         db(),
         OW_1_0.clone(),
     )
-    .unwrap();
+    .unwrap()
+}
+
+/// A level-30 tamer at `(x, z)` with a Blot Mastiff out, the world and the hound's pool slot.
+fn tamer_with_hound() -> (ZoneWorld, usize, usize, (f32, f32)) {
+    let mut w = world(5);
     let (x, z) = open_ground();
     let class = ClassId(db().classes.find("tamer").unwrap() as u16);
     let mut rng = Pcg32::new(2, 1);
@@ -190,4 +195,82 @@ fn a_companion_of_a_safe_owner_is_not_hit() {
     w.avatars.life[a].safe = true;
     let (hurt, _) = run_special(&mut w, m, p, a);
     assert_eq!(hurt, 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// A companion's hit carries its owner's build (#202, `systems::minions`)
+
+/// The tamer with its hound and a dummy (a sproutling whose life never runs out) beside it; the
+/// owner never crits, so two hits with the same rolls compare.
+fn hound_and_dummy() -> (ZoneWorld, usize, usize, usize) {
+    let (mut w, a, p, (x, z)) = tamer_with_hound();
+    let m = monster(&mut w, "sproutling", x + 1.5, z);
+    let l = &mut w.monsters.life[m];
+    l.max_hp = 1.0e9;
+    l.hp = 1.0e9;
+    w.avatars.build[a].derived.crit_chance = 0.0;
+    (w, a, p, m)
+}
+
+/// The life one hound hit takes from monster `m`, struck on a copy of `w` (every call sees the
+/// same rolls).
+fn hound_hit(w: &ZoneWorld, a: usize, p: usize, m: usize) -> f32 {
+    let mut w = w.clone();
+    let n = numbers(&w, a, p, w.pets.list[p].kind).unwrap();
+    let before = w.monsters.life[m].hp;
+    strike_monster(&mut w, p, a, m, &n, Element::Physical);
+    before - w.monsters.life[m].hp
+}
+
+#[test]
+fn the_owners_damage_bonus_raises_a_companions_hit() {
+    let (w, a, p, m) = hound_and_dummy();
+    let plain = hound_hit(&w, a, p, m);
+    let mut up = w.clone();
+    up.avatars.build[a].totals.add[StatId::Damage.index()] += 1.0;
+    let hit = hound_hit(&up, a, p, m);
+    assert!(plain > 0.0);
+    assert!(hit > plain * 1.5, "+100% damage: {plain} -> {hit}");
+}
+
+#[test]
+fn the_owners_weapon_raises_a_companions_hit() {
+    let (w, a, p, m) = hound_and_dummy();
+    let plain = hound_hit(&w, a, p, m);
+    let mut up = w.clone();
+    let wp = &mut up.avatars.build[a].derived.weapon;
+    wp.min += 100.0;
+    wp.max += 100.0;
+    let hit = hound_hit(&up, a, p, m);
+    let main = w.avatars.build[a].derived.main_mult;
+    // 100 more weapon damage adds WEAPON_SHARE of it (times the primary attribute), less armor.
+    let want = 0.5 * minions::WEAPON_SHARE * 100.0 * main;
+    assert!(
+        hit - plain > want,
+        "+100 weapon: {plain} -> {hit} (want +{want})"
+    );
+}
+
+#[test]
+fn marked_raises_a_companions_hit() {
+    let (w, a, p, m) = hound_and_dummy();
+    let plain = hound_hit(&w, a, p, m);
+    let mut up = w.clone();
+    let marked = up.skills.marked;
+    status::apply_monster(&mut up, m, marked, 10.0, 0.3, 1, Some(a as u16));
+    let hit = hound_hit(&up, a, p, m);
+    assert!(hit > plain * 1.2, "marked: {plain} -> {hit}");
+}
+
+#[test]
+fn a_companion_crits_with_its_owners_crit_chance() {
+    let (mut w, a, p, m) = hound_and_dummy();
+    w.avatars.build[a].derived.crit_chance = 1.0;
+    let n = numbers(&w, a, p, w.pets.list[p].kind).unwrap();
+    let seen = w.events.as_slice().len();
+    strike_monster(&mut w, p, a, m, &n, Element::Physical);
+    let crit = w.events.as_slice()[seen..]
+        .iter()
+        .any(|e| e.kind == ZoneEventKind::Damage && e.flags & event_flags::CRIT != 0);
+    assert!(crit, "a certain crit shows on the hit");
 }

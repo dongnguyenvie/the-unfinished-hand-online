@@ -92,6 +92,8 @@ export function objectiveLine(c: ContentText, o: Objective): string {
       const object = t(`quest.object.${o.object}` as MessageKey);
       return at(t('quest.obj.interact', { object }));
     }
+    case 'discover':
+      return at(target ? t('quest.obj.discover', { site: target }) : t('quest.obj.other'));
     case 'puzzle':
       return at(t('quest.obj.puzzle', { name: text(c, `puzzle.${content.PUZZLE_KEYS[o.puzzle] ?? ''}.name`) }));
     case 'escort':

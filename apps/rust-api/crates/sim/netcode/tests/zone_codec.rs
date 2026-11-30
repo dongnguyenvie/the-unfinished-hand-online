@@ -743,6 +743,7 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
     let base = db().uniques.get(unique.index()).unwrap().base;
     let mut blade = ItemInstance::new(900, base, Rarity::Unique, 40);
     blade.unique = Some(unique);
+    blade.upgrade = 7;
     sheet
         .inventory
         .equipment
@@ -756,7 +757,8 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
     assert_eq!(gear[0], unique.0 | (1 << 9) | (3 << 10) | (4 << 13));
     assert_eq!(gear, gear_look(db(), &sheet.inventory.equipment));
     assert_eq!(after.look & 0xFFFF, before.look & 0xFFFF, "tunic and hair");
-    assert_eq!(after.look >> 16, u32::from(gear_digest(&gear)));
+    assert_eq!(after.look >> 16, u32::from(gear_digest(&gear, 7)));
+    assert_eq!(after.value >> 16, 7, "the weapon's upgrade level");
     assert_ne!(after.look, before.look);
     assert_eq!(s.sync.info_due(), 0, "nothing left owed");
     run(&mut s, &mut c, &mut now, 3, 0);

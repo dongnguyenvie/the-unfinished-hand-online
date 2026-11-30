@@ -16,11 +16,15 @@ pub fn to_op(dto: &DebugOpDto) -> Option<DebugOp> {
             ilvl,
             rarity,
             equip,
+            upgrade,
+            ground,
         } => DebugOp::GiveItem {
             base: name(base)?,
             ilvl: ilvl.unwrap_or(1),
             rarity: rarity.unwrap_or(2),
             equip: equip.unwrap_or(false),
+            upgrade: upgrade.unwrap_or(0),
+            ground: ground.unwrap_or(false),
         },
         DebugOpDto::GiveMaterial { material, count } => DebugOp::GiveMaterial {
             material: name(material)?,

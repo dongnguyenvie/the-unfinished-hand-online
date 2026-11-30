@@ -10,6 +10,23 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Drop beams and upgrade glow (issue 192, 2026-11-30)
+
+`pnpm perf:bench` field scene (`PERF_ONLY=field`), `origin/main` 47bbb544 against the branch, one after the other on
+the same machine: Windows, AMD Ryzen 9 8945HS with Radeon 780M (ANGLE D3D11), Chromium 158, 1440 x 900 at ratio 1,
+mains power, 60 s a scene. The field has no great drop or upgraded weapon in view, so this measures what the new code
+costs when it has nothing to draw (a loop over the figures, two shader branches not taken).
+
+| Graphics | fps avg | fps p5 | ft p95 (ms) | ft p99 (ms) | >50 ms | GPU % | CPU % |
+| -------- | ------- | ------ | ------------ | ------------ | ------ | ----------- | ----------- |
+| Low | 60 → 60 | 60 → 60 | 17.12 → 17.15 | 17.41 → 17.44 | 0 → 0 | 71 → 71.1 | 34.3 → 35.2 |
+| Auto | 60 → 60 | 60 → 60 | 17.21 → 17.26 | 17.43 → 17.5 | 0 → 0 | 70.8 → 70.9 | 34.8 → 34.2 |
+
+No regression. A first branch run flagged Auto ft p99 17.43 → 27.25 ms (a handful of frames over one vsync, with
+more figures and particles in view than either other run); the second run, above, did not repeat it, so it is
+counted as run-to-run noise. The beams and glow themselves were looked at in `pnpm e2e drop-beams`
+(`docs/playtest/runs/drop-beams/`), not timed.
+
 ## Windows (geekom): smooth play (2026-11-30)
 
 Issue 168: the owner said the game stutters every so often on Windows. Same machine and browsers as "Windows (geekom):

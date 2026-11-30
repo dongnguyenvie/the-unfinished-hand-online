@@ -662,7 +662,8 @@ fn areas(db: &ContentDb) -> Value {
                     true,
                     (x0 + x1) * 0.5,
                     (z0 + z1) * 0.5,
-                    (x1 - x0).abs().max((z1 - z0).abs()) * 0.5,
+                    // The inscribed circle: the client never marks ground the server rejects.
+                    (x1 - x0).abs().min((z1 - z0).abs()) * 0.5,
                 ),
                 _ => (false, 0.0, 0.0, 0.0),
             };

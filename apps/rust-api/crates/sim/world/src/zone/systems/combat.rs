@@ -286,7 +286,7 @@ fn hp_frac(hp: f32, max: f32) -> f32 {
     if max > 0.0 { hp / max } else { 0.0 }
 }
 
-fn monster_resists(w: &ZoneWorld, m: usize) -> ElementResists {
+pub(crate) fn monster_resists(w: &ZoneWorld, m: usize) -> ElementResists {
     let mut r = ElementResists::default();
     if let Some(d) = w.db.monsters.get(w.monsters.info[m].def.index()) {
         for &(el, v) in &d.resist {

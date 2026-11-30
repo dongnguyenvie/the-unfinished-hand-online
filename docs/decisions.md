@@ -19,6 +19,64 @@ its numbers.
 - **Deferred:** the sound cue and the map ping wait for #192, which reworks `zone-audio.ts` and the minimap marks.
   There is no vanish event, portal visual or toast for the gems yet.
 
+## Ghost Road: moved ashore, gated at level 10, box areas sent to the client as their inscribed circle (2026-11-30)
+
+The `ghost_road` area was a 160 × 40 box in Larkmeadow that lay 94% in the sea, so auto-walk found no path and
+"Examine the stone" did nothing inside most of the marked circle. It is now a circle (325, −995) r 18 on land that
+can be walked to from a gate. `ghost_roads` (level 4) and the Pell daily `reink_lanes` (level 2) send a player to
+Larkmeadow (min level 10), so both are level 10 and ask `level_ge: 10`. The client only knows circles: a box was sent
+with half its longest side, which marks ground the server rejects; it is now half its shortest side (the inscribed
+circle). Pell's daily pool and the "Anything fading?" line ask level 10 too, so a lower hero is never offered a
+quest that Accept refuses. The discover objective has its own line ("Find a Shrine") instead of "Carry on".
+`rb_sim_world/tests/quest_areas.rs` checks that every fixed overworld area is at least half walkable from a gate.
+Two more areas failed it and moved too: `faded_cells` (Pell's `reink_near`, 37% walkable, now (136, −756) r 36 and
+level 10 like `reink_lanes`) and the Hush Poser's `hush_poser_arena` (0% walkable, now (146, −1650) r 26).
+
+## Great drops get a beam, an upgraded weapon a glow; its level rides in `EntityInfo.value` (2026-11-30)
+
+Issue 192 (docs/specs/client.md §10.3). A rare, legendary, unique or set item on the ground stands under a pencil beam
+tinted by its rarity, with a minimap mark and a drop sound per rarity; a worn weapon glows from +5 (faint) and +7
+(strong), on every hero and on its bag icon.
+
+- **No new program.** The beam is a case of the effect shader (`pillar`, one upright quad per drop put after the
+  particles each frame, so it ends with its drop and nothing is pooled or released) and the glow a branch of the gear
+  shader (a widened outline hull drawn as hatched strokes, a band up the blade). Both programs were already compiled
+  and warmed (issue 168), so neither costs a first draw in play. Graphics Low draws a smaller, flat beam and a still
+  glow.
+- **The weapon's upgrade level on the wire.** The appearance word of a piece has no free bit (row 9, unique 1, tier 3,
+  rarity 3), so the main-hand's upgrade level goes into bits 16..24 of an avatar's `EntityInfo.value`, above the
+  `u16` party id; the gear digest covers it, so a new level is sent again. `ZONE_WIRE_FINGERPRINT` moves on (`…0010`).
+- **Unique beams are gold**, as the issue asks, though a unique's accent pencil elsewhere (icons, worn trim) is wine;
+  a set piece keeps its green.
+
+## Tamer: companions hit with the owner's build, two slots from the start, Full Page in the core (2026-11-30)
+
+Issues 199, 200 and 202. The class gate (#206, `docs/content/balance.md`) put a geared Tamer at 0.33–0.41× the
+Warden's single-target DPS: a companion's hit used only its own number (no damage %, crit, element, vs-elite or
+Marked), its growth per level was slow, and one slot of three came free.
+
+- **Minions use the owner's totals** (`zone::systems::minions`, the shared path the sketch soldiers of #189 will use):
+  the owner's damage buckets, crit chance and crit damage, level, and Marked (`is_player` is true for a player's
+  minion). On-hit rules and triggers still fire only on the owner's own hits. On a player the same hit is scaled by
+  `pets::PVP_SCALE`, now **0.17** (was 0.4 on the bare number): the duel test keeps the tamer at 3 wins of 12.
+- **A share of the owner's weapon**: each minion hit adds `WEAPON_SHARE` × a roll of the owner's weapon × `main_mult`.
+  The issue started it at 0.35; the gate needs **2.5** (0.35 left the tamer at 0.6× / 0.4× the Warden at 30 / 60).
+  It is large because a companion hits about once every 1.5–2 s, against 2–3 swings a second for a melee class, and
+  it is where gear reaches the companions.
+- **Growth per level** (`content/pets.json`, values only): Blot Mastiff 2.0 damage and 30 life per level (was 1.3 and
+  22), the others by the same factors. Companions take 75% of the owner's elemental resistances
+  (`pets::RESIST_SHARE`).
+- **Two slots for every tamer**, at most three. `full_page` moves from the mastery cluster to the core cluster (one
+  point). With a base of two, any one of Full Page, Pack Leader and Crowded Page fills the roster, so the other two add
+  no slot: Pack Leader keeps its 10% more companion speed, Crowded Page its place on the swarm board. Left as it is
+  for now; a later pass can give them something else.
+- **The gate's Tamer** sketches its three companions before the clock starts (the Rapport refilled), as a tamer comes
+  to a fight, and a summon only fills a free slot. Before, the sketching (66 Rapport from an empty bar) was inside the
+  timed run and the pack run never had more than two companions out.
+- Measured: single 1829 / 4846 / 13409 against the Warden's 1619 / 6086 / 14023 at 30 / 60 / 99, pack 2670 / 6117 /
+  10969 against 2937 / 10195 / 15051 (`docs/content/balance.md`). This changes `content/` and the server together:
+  they deploy together.
+
 ## Class kits redesign: design only, Heat for the Emberwright, Breath kept for the Strider (2026-11-30)
 
 [classes.md](content/classes.md) is the class kit design for #207, for the owner's review before any code. Choices
