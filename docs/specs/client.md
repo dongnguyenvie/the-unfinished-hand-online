@@ -1525,16 +1525,31 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
     1.5 m for a thing, 0.8 m for the pin. The end of a route that reached a moved goal also counts.
 - **Other zones.**
   - Gates are used only when the goal's story zone is not this one (`Mark.zone`, from `story.ZONE_CELLS`).
-  - `{kind:'gates'}` returns the zone's gates. The walk picks the gate whose target cell is nearest the goal's cell
-    (Manhattan), and on a tie the one nearest the hero. It walks there and the badge names the zone behind the gate
-    and the goal's zone.
-  - The walk ends at the gate, and the server's gate check (level, edge) decides the transfer as for a walking
-    player. The new zone does not continue the walk.
+  - The zone graph (`features/mmo/zone-route.ts`, `ZoneRoute`) is the content's overworld cells (`story.ZONE_CELLS`),
+    each joined to the four beside it, with each zone's level gate (`story.ZONE_MIN_LEVELS`, mmo.md §13.9). A
+    breadth-first pass from the goal's zone counts the gates from every zone, through zones the hero's level may
+    enter only. It runs when the walk starts and once in each zone it enters, never per frame.
+  - A way blocked only by level gates ends the walk at once with "{zone} needs level {level}"
+    ("Ngừng tự đi: {zone} cần cấp {level}"), naming the first closed zone on a shortest way. No way at all is "no way".
+  - `{kind:'gates'}` returns the zone's gates. A side of this zone with no gate in the list is closed and the route
+    planned again. The walk takes a gate into a zone one step nearer the goal, the one nearest the hero, and walks
+    there.
+  - The badge names the goal's zone and the zone behind the gate; with two or more gates left it also says how many
+    ("Ở {zone}, còn {hops} cổng: qua cổng sang {next}", `data-hops`).
+  - The server's gate check (level, edge) decides the transfer as for a walking player. Inside three quarters of the
+    gate's radius the walk stops steering (the server holds the hero for the transfer) and waits up to 10 s; a gate
+    that has not taken the hero by then refused them, and the walk ends.
+  - The walk is carried through the transfer on the page: `unbind` keeps it when the transfer comes on a gate leg,
+    and `bind` of the zone behind that gate starts it again (within 30 s) once the hero has stood 0.8 s inside that
+    zone's cell (not where the old zone last drew them), from where they stand,
+    with a fresh route, in the same mode (`walk` or `guide`). Any other zone drops it. A goal two or more zones away
+    is walked to gate by gate.
   - A goal in a zone no gate leads to (a dungeon) fails with "no way".
 - **What stops a walk.**
   - A movement key, click-to-move (any click into the world), a skill cast, an evade, an open dialogue and a
     cutscene. These take over a `walk`; a `guide` stays drawn, since the player is the one walking.
-  - Death, a zone transfer, and the badge's cancel. These stop both modes. A tonic does not stop either.
+  - Death, a zone transfer (except through the gate of a walk to another zone, above), and the badge's cancel. These
+    stop both modes. A tonic does not stop either. Between two zones of a carried walk, the same rules end it.
   - Being hit does not stop it (the player can take over with any key). Starting a walk closes an open dialogue.
 - **Rendering.**
   - On the ground: orange dashes every 1.1 m along the route (48 at most), marching forward at 0.9 m/s and fading with
@@ -1555,7 +1570,8 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
   - It stops like any walk, and also on Esc, and when the hero leaves the zone or goes offline (a toast says which).
     A follow does not end on arrival.
 - **Debug kit.** `__debug.probe().walk` is `{mode, label, via, points, next, toGate, pin, ended, follow, followDist,
-  resume}`. `ended` is
+  resume, hops, nextZone, goalZone, carried}` (`hops`: gates left; `nextZone`: the zone key behind the gate walked to; `goalZone`: the target's zone key, '' for this zone;
+  `carried`: waiting to go on after a gate). `ended` is
   `'arrived'` or `'failed'` after the last walk ended. In a debug build the map's top canvas has `toPx(x, z)`.
   `pnpm e2e auto-walk` drives all of this in Vietnamese; `pnpm e2e follow-online` drives the follow and the
   online list.

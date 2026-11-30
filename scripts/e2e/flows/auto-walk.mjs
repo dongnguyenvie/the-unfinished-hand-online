@@ -1,6 +1,8 @@
 // Auto-walk (docs/specs/client.md §9.6), in Vietnamese: a pin dropped on the zone map with its choice, the guide's
 // dashed trail on the ground and the minimap, a walk to the pin that clears it on arrival, the clickable quest arrow,
-// a tracker row and the badge's cancel, and a quest mark clicked on the map that the hero walks to and reaches.
+// a tracker row and the badge's cancel, and a quest mark clicked on the map that the hero walks to and reaches. Then
+// a quest two zones away (issue 102): a level gate on the way stops the walk with its level, and at that level a
+// click on the tracker row walks the hero through two gates and on to the goal by itself.
 // The map's canvas exposes `toPx(x, z)` in a debug build only (zone-map.tsx), so the clicks land where a player's would.
 import { sleep } from '../lib/stack.mjs';
 import { untilTrue } from '../lib/page.mjs';
@@ -65,10 +67,22 @@ async function dropPin(c, p, dist) {
   return null;
 }
 
+/** A side quest whose goal (`kite_gilt_field`) is in Kitefield, `ow:1:-1`: two gates from Hearthmere either way. */
+const FAR_QUEST = 'variety_a_long_string';
+const FAR_ZONE = 'ow:1:-1';
+/** The level the zones between open at (`min_level` of Larkmeadow and Petalwood Verge). */
+const RING_1 = 10;
+/** One zone's walk at 5.4 m/s, with room for the monsters on the way. */
+const LEG_MS = 6 * 60_000;
+
+const zoneOf = async (p) => (await p.snap()).zone.key;
+const badgeLine = async (p) => (await p.page.locator('[data-testid=auto-walk]').innerText()).replace(/\s+/g, ' ');
+
 const mapClosed = (p) => p.page.locator('[data-testid=map-canvas]').waitFor({ state: 'detached', timeout: 5_000 });
 
 export default {
-  title: 'Auto-walk in Vietnamese: a map pin, the guide trail, the quest arrow, the tracker, a quest walked to.',
+  title:
+    'Auto-walk in Vietnamese: a map pin, the guide trail, the quest arrow, the tracker, a quest walked to, and one two zones away.',
   async run(c) {
     let a;
     let first; // the first quest mark, where the story sends a new hero
@@ -212,6 +226,146 @@ export default {
         await sleep(400);
         await shot(a, 'quest-arrived');
         return `walked to "${mark.label}" and stopped ${off.toFixed(1)} m from it`;
+      },
+    );
+
+    let farRow;
+    await c.step(
+      'A quest two zones away with a level gate on the way: the walk stops at once and names the zone and its level',
+      async ({ shot }) => {
+        await c.debug.ops(a.id, [{ op: 'setQuest', quest: FAR_QUEST, state: 'active' }]);
+        // Track it in the journal, so the tracker leads with it.
+        await a.openPanel('journal');
+        const track = a.page.locator(`[data-quest=${FAR_QUEST}] [data-act=track]`);
+        await track.waitFor({ timeout: 10_000 });
+        await track.click();
+        await a.openPanel(false);
+        farRow = a.page.locator(`#tracker [data-act=walk-quest][data-quest=${FAR_QUEST}]`);
+        await farRow.waitFor({ timeout: 10_000 });
+        const level = (await a.snap()).hud.level;
+        c.assert(level < RING_1, `the hero is already level ${level}`);
+        await farRow.click();
+        const how = await ended(a, 'the walk to refuse', 10_000);
+        c.assert(how === 'failed', `the walk ${how}`);
+        const toast = (await a.page.locator('#toast').innerText()).replace(/\s+/g, ' ');
+        c.assert(toast.includes(`cần cấp ${RING_1}`), `toast reads "${toast}"`);
+        c.assert((await zoneOf(a)) === 'ow:0:0', 'the hero left Hearthmere');
+        await shot(a, 'level-gate');
+        return `level ${level}: no step taken, toast "${toast}"`;
+      },
+    );
+
+    let far;
+    await c.step(
+      'At level 10 a click on the tracker row walks the hero to the first gate; the badge names the goal zone and the gates left',
+      async ({ shot }) => {
+        // Monsters of the zones on the way hit a passing hero: it must not die on the way (death ends a walk).
+        await c.debug.ops(a.id, [
+          { op: 'setLevel', level: RING_1 },
+          { op: 'god', on: true },
+        ]);
+        await a.waitFor(`s.hud.level === ${RING_1}`, 15_000);
+        const p0 = await a.probe();
+        await farRow.click();
+        const badge = a.page.locator('[data-testid=auto-walk][data-mode=walk]');
+        await badge.waitFor({ timeout: 5_000 });
+        const w = await untilTrue('a route to a gate', async () => {
+          const x = await walkOf(a);
+          if (x.mode === null) {
+            const toast = await a.page
+              .locator('#toast')
+              .innerText()
+              .catch(() => '');
+            throw new Error(`the walk ended (${JSON.stringify(x)}); toast "${toast.replace(/\s+/g, ' ')}"`);
+          }
+          return x.toGate && x.points > 0 ? x : null;
+        });
+        c.assert(w.hops === 2, `${w.hops} gates to go`);
+        c.assert((await badge.getAttribute('data-hops')) === '2', 'the badge does not say 2 gates');
+        const line = await badgeLine(a);
+        c.assert(line.includes('còn 2 cổng'), `badge reads "${line}"`);
+        await sleep(1500);
+        await shot(a, 'far-badge');
+        far = { t0: Date.now(), x: p0.x, z: p0.z, label: w.label, first: w.nextZone };
+        return `"${w.label}" in ${FAR_ZONE}: ${w.hops} gates, the first into ${w.nextZone}; badge "${line}"`;
+      },
+    );
+
+    await c.step(
+      'Through the first gate the walk goes on by itself in the next zone, towards the second gate',
+      async ({ shot }) => {
+        const key = await untilTrue(
+          'the first transfer',
+          async () => {
+            const k = await zoneOf(a);
+            return k !== 'ow:0:0' ? k : null;
+          },
+          { timeoutMs: LEG_MS, everyMs: 1000 },
+        );
+        c.assert(key === far.first, `the hero came out in ${key}, not ${far.first}`);
+        const w = await untilTrue(
+          'the walk to go on',
+          async () => {
+            const x = await walkOf(a);
+            if (x.mode === null && !x.carried) {
+              const toast = (
+                await a.page
+                  .locator('#toast')
+                  .innerText()
+                  .catch(() => '')
+              ).replace(/\s+/g, ' ');
+              throw new Error(
+                `the walk ended in ${key}: ${JSON.stringify(x)}, toast "${toast}", hero ${JSON.stringify(await a.probe().then((p) => [p.x, p.z]))}`,
+              );
+            }
+            return x.mode === 'walk' && x.toGate && x.points > 0 ? x : null;
+          },
+          { timeoutMs: 20_000, everyMs: 300 },
+        );
+        c.assert(w.hops === 1 && w.nextZone === FAR_ZONE, `${w.hops} gates left, next ${w.nextZone}`);
+        c.assert(w.label === far.label, `the walk now goes to "${w.label}"`);
+        const line = await badgeLine(a);
+        await sleep(1500);
+        await shot(a, 'next-zone');
+        far.t1 = Date.now();
+        return `in ${key} after ${Math.round((far.t1 - far.t0) / 1000)} s, walking on to the gate into ${w.nextZone}; badge "${line}"`;
+      },
+    );
+
+    await c.step(
+      'Through the second gate it walks on to the quest goal and arrives, no key pressed',
+      async ({ shot }) => {
+        await untilTrue('the second transfer', async () => ((await zoneOf(a)) === FAR_ZONE ? true : null), {
+          timeoutMs: LEG_MS,
+          everyMs: 1000,
+        });
+        far.t2 = Date.now();
+        await untilTrue(
+          'the walk to go on',
+          async () => {
+            const x = await walkOf(a);
+            return x.mode === 'walk' && !x.toGate && x.points > 0 ? x : null;
+          },
+          { timeoutMs: 20_000, everyMs: 300 },
+        );
+        await sleep(1000);
+        await shot(a, 'goal-zone');
+        const how = await ended(a, `the walk to ${far.label}`, LEG_MS);
+        c.assert(how === 'arrived', `the walk ${how}`);
+        const p = await a.probe();
+        const mark = (await a.snap()).quests.marks.find((m) => m.label === far.label);
+        const off = mark ? Math.hypot(p.x - mark.x, p.z - mark.z) : -1;
+        c.assert(!mark || off < mark.r + 1, `stopped ${off.toFixed(1)} m from "${far.label}"`);
+        await sleep(400);
+        await shot(a, 'far-arrived');
+        const secs = (t) => Math.round(t / 1000);
+        return (
+          `arrived in ${FAR_ZONE} at (${p.x.toFixed(0)}, ${p.z.toFixed(0)})` +
+          (mark
+            ? `, ${off.toFixed(1)} m from the middle of "${far.label}" (radius ${mark.r})`
+            : ' (its goal is done: no mark left)') +
+          `; legs ${secs(far.t1 - far.t0)} s, ${secs(far.t2 - far.t1)} s, ${secs(Date.now() - far.t2)} s`
+        );
       },
     );
 

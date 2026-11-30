@@ -1,5 +1,36 @@
 # Decisions
 
+## Auto-walk across zones: a zone graph from content, the walk carried through each gate (2026-11-30)
+
+A quest or pin goal in another zone used to end the walk at the first gate (issue 102). Spec: client.md §9.6 "Other
+zones".
+
+- **The zone graph is the content's grid, not a table of gates.** Gates are not stored: the terrain generator lays
+  them where roads cross a zone side (mmo.md §5.1). Generating 49 zones' terrain to list them would tie content_gen
+  to the world generator and its seed. Every side of every zone has road gates with the shipped seed (checked with
+  `rb_sim_world --example zone_gates` over all 49 zones), and `content/zones.json` names every cell, so the graph is
+  the content's cells joined to the four beside them. Only the level gates are new generated data
+  (`story.ZONE_MIN_LEVELS`). The zone's own gate list (`{kind:'gates'}`) still picks the gate, and a side with no gate
+  in it is closed for the session, so a seed with a gateless side is walked round rather than walked into.
+- **The route is a breadth-first pass from the goal zone**, over 49 cells in tables sized once, asked when the walk
+  starts and once per zone it enters, never per frame. Of the gates into a zone one step nearer, the walk takes the
+  one nearest the hero. Between two equally short ways, that picks the nearer gate, not a fixed order.
+- **Level gates are checked before a step is taken.** A route only passes through zones the hero may enter. When
+  there is none, the walk ends at once with "{zone} needs level {level}", naming the first closed zone on a shortest
+  way, rather than walking to a gate whose warden turns the hero back. The server's own check at the gate is
+  unchanged, so this is only advice.
+- **The walk is carried on the page, not on the server.** `AutoWalk` already outlives a zone (mmo-boot keeps one).
+  `unbind` keeps the target when the transfer comes on a gate leg, and `bind` of the zone behind that gate picks it
+  up once the hero has stood 0.8 s inside that zone's cell, with a fresh A* route. (A fixed delay was not enough:
+  the new zone can take longer to load, and a route asked from the old zone's last position fails.) A transfer to any other zone, or after 30 s, drops
+  it.
+- **In the gate the walk lets go of the hero.** The server freezes a hero for the transfer as soon as they stand in
+  the gate, and the transfer reaches the page only after the save. A walk still steering then counted itself stuck
+  and gave up before the transfer came, so nothing was carried (the first e2e run showed it). Inside three quarters
+  of the gate's radius the walk stops steering and waits up to 10 s; a gate that turns the hero back ends it.
+- **The cancel rules stay.** A key, a click into the world, a cast, an evade, a dialogue, a cutscene, death and the
+  badge's cancel stop the walk in the 0.8 s between zones too. The earlier choice that "the walk stops at the gate"
+  (below) is replaced.
 ## Default view is Tự do on both inputs (owner, 2026-11-30)
 
 The owner asked for 'Tự do' (`free`), unlocked, as the camera view a phone and a desktop start in (client.md §9.7),
@@ -8,6 +39,7 @@ instead of 'Trên cao' with 'Khóa xoay' on for touch and 'Mặc định' for th
 - **Only the defaults change** (`DEFAULT_TOUCH.camera`, `DEFAULT_CAMERA` in `mmo-settings.ts`). A fresh device starts
   at the vendored pitch and distance, and keeps the tilt it is dragged to.
 - **No migration.** A device that already stored a view (`mmo.touch.v1` `camera`, `mmo.camera.v1`) keeps its choice.
+
 
 ## A camera view setting: presets, a north-up lock, the zoom kept (2026-11-30)
 
@@ -455,10 +487,9 @@ The behaviour is in [client.md §9.6](specs/client.md#96-auto-walk). These are t
 - **A guide is not stopped by keys or clicks.** In guide mode the player does the walking, so the keys are how it is
   used. It asks for a new route when the hero strays more than 6 m, and only arrival, cancel, death or a transfer
   end it.
-- **Gates only for another zone, and the walk stops at the gate.** The gate's own check (level, edge) decides the
-  transfer as it does for a walking player. The walk does not go on into the next zone: the new zone is a new session,
-  the goal may need another gate, and a hero arriving in a new place should be the player's to steer. The badge names
-  the zone behind the gate and the goal's zone, so the next step is clear.
+- **Gates only for another zone.** The gate's own check (level, edge) decides the transfer as it does for a walking
+  player. (The walk first stopped at the gate; it now goes on through each zone to the goal, see "Auto-walk across
+  zones" above.)
 - **A quest click on the map closes the map**, so the walk can be seen. A pin's choice also closes it after "walk"
   or "show the way".
 - **A pin is checked by asking for a route to it.** A route that reached a goal it had to move more than 2.5 m is

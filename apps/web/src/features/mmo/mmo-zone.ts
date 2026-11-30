@@ -811,7 +811,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     ticket.zone.key,
   );
   economy.classKey = opts.heroClass;
-  walk.bind({ send: sendAction, guide: view.guide, onStart: () => quests.closeTalk() }, ticket.zone.key, contentText);
+  walk.bind(
+    { send: sendAction, guide: view.guide, onStart: () => quests.closeTalk(), level: () => quests.level.peek() },
+    ticket.zone.key,
+    contentText,
+  );
 
   /** Talks to the town folk in wire slot `slot`; one too far off is walked towards. */
   const talkTo = (slot: number): void => {
