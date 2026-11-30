@@ -21,7 +21,7 @@ use crate::zone::world::{MAX_AVATARS, ZoneEvent, ZoneEventKind, ZoneWorld};
 /// Drop pool size (§0: drops 1024).
 pub const MAX_DROPS: usize = 1024;
 /// Drops this close fly to their owner (`MAGNET`).
-pub const MAGNET: f32 = 2.6;
+pub const MAGNET: f32 = 4.0;
 /// A drop this close is taken (`REACH`).
 pub const REACH: f32 = 0.85;
 /// An item drop is taken when its owner asks for it this close (`dist < 2` for items).

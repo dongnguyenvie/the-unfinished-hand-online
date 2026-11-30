@@ -2008,7 +2008,7 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   (`rpg/items.rs`): weapons and off-hands by the class's weapon kinds, armour and jewellery for every class, a special
   base only for a class that lists it. `rb_bin_content_gen` writes it as `ITEM_BASE_CLASSES`.
 - **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
-  2.6 m ([mmo.md §8.3](mmo.md) step 7); the settings say so.
+  4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
 
 ## 11. HUD (`apps/web/src/features/hud`)
 
