@@ -12,12 +12,15 @@ const TEXT = {
   attack: t('pets.attack'),
   guard: t('pets.guard'),
   heel: t('pets.heel'),
+  town: t('pets.town'),
   attackHint: t('pets.attackHint'),
   guardHint: t('pets.guardHint'),
   heelHint: t('pets.heelHint'),
+  townHint: t('pets.townHint'),
   empty: t('pets.empty'),
   bond: t('pets.bond'),
   back: t('pets.back'),
+  selling: t('pets.selling'),
 };
 
 /** Stroke icons for the orders (24 u box), drawn in the pen colour. */
@@ -25,6 +28,7 @@ const ICON = {
   attack: 'M20 4 9.5 14.5M20 4h-4M20 4v4M6.5 12l5.5 5.5M8.5 15.5 4 20',
   guard: 'M12 3.5 19 6v5c0 4.4-2.9 7.8-7 9.5-4.1-1.7-7-5.1-7-9.5V6z',
   heel: 'M9 13.5 4.5 9 9 4.5M4.5 9h10a5.5 5.5 0 0 1 0 11H11',
+  town: 'M6 9h12l-1 10H7zM9 9V7a3 3 0 0 1 6 0v2',
 };
 
 function Order({ order, on, path, word, hint, p }: OrderProps) {
@@ -63,15 +67,18 @@ function Frame({ f }: { f: PetFrame }) {
     );
   }
   const back = f.back.value;
+  const selling = back > 0 && f.hp.value > 0;
   const down = back > 0 || f.hp.value <= 0;
   return (
     <div class={`mmo-member mmo-pet ${down ? 'away' : ''}`} data-pet={pet}>
       <span class="who">
         <span>{f.name.value}</span>
-        <span class="dim small">{down ? `${TEXT.back} ${back}s` : `${TEXT.bond} ${f.bond.value}`}</span>
+        <span class="dim small">
+          {selling ? `${TEXT.selling} ${back}s` : down ? `${TEXT.back} ${back}s` : `${TEXT.bond} ${f.bond.value}`}
+        </span>
       </span>
       <span class="bar hp">
-        <i style={{ transform: `scaleX(${down ? 0 : f.hp.value})` }} />
+        <i style={{ transform: `scaleX(${down && !selling ? 0 : f.hp.value})` }} />
       </span>
     </div>
   );
@@ -82,6 +89,7 @@ export function PetFrames({ p }: { p: Pets }) {
   if (slots <= 0) return null;
   const order = p.order.value;
   const frames = p.frames.slice(0, slots);
+  const inTown = frames.some((f) => f.pet.value >= 0 && f.back.value > 0 && f.hp.value > 0);
   return (
     <section id="pets" class="plate" aria-label={TEXT.title}>
       {frames.map((f, i) => (
@@ -112,6 +120,7 @@ export function PetFrames({ p }: { p: Pets }) {
           hint={TEXT.heelHint}
           p={p}
         />
+        <Order order="town" on={inTown} path={ICON.town} word={TEXT.town} hint={TEXT.townHint} p={p} />
       </div>
     </section>
   );
