@@ -238,6 +238,9 @@ export const en = {
   'mmo.settings.touch.compactHudHint': 'A slim hero bar, small buttons and the quest on one line.',
   'mmo.settings.touch.hideFrame': 'Hide the hero frame',
   'mmo.settings.touch.hideFrameHint': 'Your health shows over your hero instead.',
+  'mmo.settings.touch.rotated': 'Sideways mode',
+  'mmo.settings.touch.rotatedHint':
+    'Held upright, the game turns inside the screen (hold the phone sideways). Off: the turn-your-phone screen again.',
   'mmo.settings.touch.on': 'On',
   'mmo.settings.touch.off': 'Off',
   'mmo.settings.camera.view': 'Camera view',
@@ -496,6 +499,7 @@ export const en = {
   'touch.playRotatedNote':
     'Play sideways turns the game inside the upright screen: hold the phone sideways, its top to the left. Play upright keeps it standing.',
   'touch.rotated.hint': 'Playing turned on an upright screen: open the game in your browser for smoother play.',
+  'touch.rotated.off': 'Turn off',
   'touch.rotated.close': 'Close',
   'touch.chat.open': 'Open the chat',
   'touch.chat.close': 'Close the chat',

@@ -240,6 +240,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.touch.compactHudHint': 'Khung nhân vật mỏng, nút nhỏ, nhiệm vụ gọn một dòng.',
   'mmo.settings.touch.hideFrame': 'Ẩn khung nhân vật',
   'mmo.settings.touch.hideFrameHint': 'Máu hiện trên đầu nhân vật của bạn.',
+  'mmo.settings.touch.rotated': 'Chế độ xoay ngang',
+  'mmo.settings.touch.rotatedHint':
+    'Khi cầm dọc, trò chơi xoay sẵn trong màn hình (cầm ngang điện thoại). Tắt: hiện lại màn hình xoay điện thoại.',
   'mmo.settings.touch.on': 'Bật',
   'mmo.settings.touch.off': 'Tắt',
   'mmo.settings.camera.view': 'Góc nhìn',
@@ -497,6 +500,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'touch.playRotatedNote':
     'Xoay ngang: trò chơi xoay sẵn trong màn hình dọc, cầm ngang điện thoại, đầu máy quay sang trái. Chơi dọc: giữ màn hình đứng.',
   'touch.rotated.hint': 'Đang chơi ở chế độ xoay: mở bằng trình duyệt để mượt hơn.',
+  'touch.rotated.off': 'Tắt',
   'touch.rotated.close': 'Đóng',
   'touch.chat.open': 'Mở chat',
   'touch.chat.close': 'Đóng chat',

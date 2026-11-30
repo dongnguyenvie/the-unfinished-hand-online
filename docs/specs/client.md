@@ -1444,7 +1444,8 @@ The desktop layout and input do not change.
   checks it at 844 × 390, 667 × 290 and 932 × 430, alone and with three, in the compact and the full HUD.
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
   a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
-  the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
+  'Chế độ xoay ngang' (rotated mode, below: its own key `mmo.rotated`, read once per page, and either way the top
+  page reloads), then the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
   never sent to the account or the server, so a phone and a desktop on the same account keep their own. They show as
   `body.hud-compact` and `body.no-frame`, set only while touch mode is on. With the frame hidden, the hero's own HP
   bar shows over its head (`avatar-plates.ts` `ownBar`), as other players' do.
@@ -1539,11 +1540,15 @@ The desktop layout and input do not change.
   minimap and text fields need no remapping. The frame has no `env()` insets of its own, so the host's stage takes
   them; it is same-origin, so it stays cross-origin isolated (COOP/COEP) and signed in. Fullscreen is not offered in
   the frame (no `allow="fullscreen"`), and the frame never shows the rotate hint. A small hint on the stage, at the
-  top centre of what the player sees, says "Đang chơi ở chế độ xoay: mở bằng trình duyệt để mượt hơn" until its ✕ is
-  tapped. When the page really turns landscape the stage lies flat (CSS only) and the hint hides; the game goes on in
-  the frame. A later visit to an upright page on this device starts in rotated mode directly. `pnpm e2e mobile`
-  plays it at 390x844: stick, tap to target, Attack and a skill slot, chat typed and sent, the bag sheet, the hint's
-  ✕, then landscape; and Chơi dọc on both cards (the hint stays away after a turn, no frame, nothing kept).
+  top centre of what the player sees, says "Đang chơi ở chế độ xoay: mở bằng trình duyệt để mượt hơn", with a small
+  **Tắt** and a ✕ (which only hides it). When the page really turns landscape the stage lies flat (CSS only) and the hint hides; the game goes on in
+  the frame. A later visit to an upright page on this device starts in rotated mode directly, until it is turned
+  off: the hint's Tắt, or 'Chế độ xoay ngang' Tắt in the touch settings (inside the frame), clears `mmo.rotated` and
+  reloads the top page (`window.top`), which comes back upright with the rotate hint and its two choices
+  (`setRotated`). `pnpm e2e mobile` plays it at 390x844: stick, tap to target, Attack and a skill slot, chat typed
+  and sent, the bag sheet, the hint's ✕, then landscape; Chơi dọc on both cards (the hint stays away after a turn,
+  no frame, nothing kept); and both ways off (the hint's Tắt, the Settings switch read on inside the frame), then
+  Xoay ngang on again.
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
   `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on

@@ -6,7 +6,8 @@
 // browser hit-tests every touch through the turn (stick, buttons, taps on the world, camera drag and pinch, sheets,
 // scrolling, text fields), so no input is remapped by hand. When the page really turns landscape the frame is laid
 // flat (CSS only) and the game goes on. The choice is kept per device (`mmo.rotated`, localStorage in try/catch, or
-// the tab's `window.name` when storage is refused). Nothing here runs per frame.
+// the tab's `window.name` when storage is refused); Settings' switch or the hint's Tắt turns it off. Nothing here runs
+// per frame.
 import { t } from '../shared/i18n';
 
 /** The device chose rotated mode. */
@@ -21,6 +22,11 @@ export function rotatedFrame(): boolean {
   return window.parent !== window && window.name === FRAME_NAME;
 }
 
+/** The device chose rotated mode (Settings shows it as a switch; inside the frame it is always on). */
+export function rotatedOn(): boolean {
+  return rotatedFrame() || wanted();
+}
+
 function wanted(): boolean {
   if (window.name === WANT_NAME) return true;
   try {
@@ -30,14 +36,26 @@ function wanted(): boolean {
   }
 }
 
-/** "Play anyway" on the rotate hint: remembers the choice and reloads this page as the host. */
+/** Xoay ngang on the rotate hint: remembers the choice and reloads this page as the host. */
 export function playRotated(): void {
+  setRotated(true);
+}
+
+/**
+ * Turns rotated mode on or off for this device and reloads the top page (the host, when this runs inside its frame):
+ * on, an upright page comes back as the host; off, it comes back as itself, the rotate hint and its choices again.
+ * Settings' switch and the host hint's Tắt call it.
+ */
+export function setRotated(on: boolean): void {
+  const top = window.top ?? window;
   try {
-    localStorage.setItem(KEY, '1');
+    if (on) localStorage.setItem(KEY, '1');
+    else localStorage.removeItem(KEY);
   } catch {
-    window.name = WANT_NAME;
+    // Storage refused: the tab's name carries the choice across the reload (rotatedHost clears it).
+    top.name = on ? WANT_NAME : '';
   }
-  location.reload();
+  top.location.reload();
 }
 
 /**
@@ -60,6 +78,8 @@ html.rot-host,html.rot-host body{position:fixed;inset:0;margin:0;overflow:hidden
   background:rgba(243,236,220,.94);color:#4a2e18;font:13px/1.25 system-ui,sans-serif;pointer-events:auto}
 #rot-hint button{flex:none;width:32px;height:32px;border:0;background:none;color:inherit;font-size:16px;
   touch-action:manipulation}
+#rot-hint button.rot-off{width:auto;min-width:32px;padding:0 6px;color:#b23a2a;font:600 13px/1 system-ui,sans-serif;
+  text-decoration:underline}
 @media (orientation:landscape){#rot-hint{display:none}}
 `;
 
@@ -94,13 +114,19 @@ export function rotatedHost(): boolean {
   hint.dataset.testid = 'rotated-hint';
   const text = document.createElement('span');
   text.textContent = t('touch.rotated.hint');
+  const off = document.createElement('button');
+  off.type = 'button';
+  off.className = 'rot-off';
+  off.textContent = t('touch.rotated.off');
+  off.dataset.testid = 'rotated-hint-off';
+  off.addEventListener('click', () => setRotated(false));
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = '✕';
   close.setAttribute('aria-label', t('touch.rotated.close'));
   close.dataset.testid = 'rotated-hint-close';
   close.addEventListener('click', () => hint.remove());
-  hint.append(text, close);
+  hint.append(text, off, close);
 
   stage.append(frame, hint);
   document.body.append(stage);

@@ -22,8 +22,11 @@ inside an upright page. Spec: client.md §9.5 (Rotated mode).
   stored states never conflict.
 - **Which way.** Clockwise, read with the phone's top to the left (the usual way to hold a landscape game).
 - **Kept per device.** `mmo.rotated` in localStorage (try/catch; `window.name` carries it across the reload when
-  storage is refused). There is no "leave rotated mode" control: turning to landscape lays the stage flat and the
-  game goes on, and the persistent hint says to open a real browser.
+  storage is refused). Turning to landscape lays the stage flat and the game goes on. Since the choice outlives the
+  page, it has two ways off (added after #153, which had none and so kept a player who once chose Xoay ngang in the
+  turned frame for good): **Tắt** on the host's hint and 'Chế độ xoay ngang' in the touch settings. Both clear the
+  key and reload the top page (`window.top`: the switch runs inside the frame), so no state has to be torn down in
+  place.
 
 ## The phone party frame fits its box (2026-11-30)
 

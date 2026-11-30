@@ -725,6 +725,65 @@ export default {
       },
     );
 
+    await c.step(
+      'Rotated mode turns off: the hint’s Tắt, and the Chế độ xoay ngang switch in Settings, bring back the upright page',
+      async ({ shot }) => {
+        const out = [];
+        const v = await c.newVisitor({ name: 'rotaoff', locale: 'vi', screen: PORTRAIT });
+        const frameEl = v.page.locator('[data-testid=rotated-frame]');
+        const kept = () => v.page.evaluate(() => globalThis.localStorage.getItem('mmo.rotated'));
+        /** Rotated mode on (as Xoay ngang leaves it) and the page reloaded: the host and its frame. */
+        const rotatedOn = async () => {
+          await v.page.evaluate(() => globalThis.localStorage.setItem('mmo.rotated', '1'));
+          await v.page.reload();
+          await frameEl.waitFor({ timeout: 30_000 });
+        };
+        /** Off: the top page came back as itself, the rotate hint and its choices up, no frame, nothing kept. */
+        const upright = async (how) => {
+          await v.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'visible', timeout: 30_000 });
+          const got = { frame: await frameEl.count(), kept: await kept() };
+          c.assert(got.frame === 0 && got.kept == null, `${how}: ${JSON.stringify(got)}`);
+        };
+
+        // The host's hint: Tắt beside the ✕.
+        await rotatedOn();
+        const off = v.page.locator('[data-testid=rotated-hint-off]');
+        await off.waitFor({ state: 'visible', timeout: 10_000 });
+        await sleep(1500);
+        await shot(v, 'rotated-off-0-hint-390x844');
+        await off.tap();
+        await upright('the hint’s Tắt');
+        await shot(v, 'rotated-off-1-upright-390x844');
+        out.push('the hint’s Tắt: the rotate hint again, no frame, mmo.rotated cleared');
+
+        // Settings inside the frame: the switch reads on, Tắt reloads the top page out of the frame.
+        await rotatedOn();
+        const frame = await (await frameEl.elementHandle()).contentFrame();
+        const r = rotated(v, frame);
+        const settings = 'button.btn.small:has-text("Cài đặt")';
+        await frame.locator(settings).first().waitFor({ timeout: 60_000 });
+        await r.tapOn(settings);
+        const on = frame.locator('[data-testid=touch-rotated-on]');
+        await on.waitFor({ timeout: 10_000 });
+        await frame.locator('[data-testid=touch-rotated-off]').scrollIntoViewIfNeeded();
+        await sleep(400);
+        c.assert((await on.getAttribute('aria-pressed')) === 'true', 'the switch reads on inside the frame');
+        await shot(v, 'rotated-off-2-settings-390x844');
+        await r.tapOn('[data-testid=touch-rotated-off]');
+        await upright('Settings’ switch');
+        out.push('Settings: Chế độ xoay ngang reads Bật in the frame, Tắt reloads the top page upright and clears it');
+
+        // Upright again, Xoay ngang still brings it back.
+        await v.page.locator('[data-testid=rotate-play-rotated]').waitFor({ state: 'visible', timeout: 10_000 });
+        await v.page.locator('[data-testid=rotate-play-rotated]').tap();
+        await frameEl.waitFor({ timeout: 30_000 });
+        c.assert((await kept()) === '1', 'Xoay ngang again keeps it');
+        out.push('Xoay ngang turns it back on');
+        await v.close();
+        return out.join('; ');
+      },
+    );
+
     await c.step('The game installs: its manifest, no installability error, cross-origin isolated', async () => {
       const v = await c.newVisitor({ name: 'installer', locale: 'vi', screen: PHONE });
       await v.page.waitForLoadState('load');

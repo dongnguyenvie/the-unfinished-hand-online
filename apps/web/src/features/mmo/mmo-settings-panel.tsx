@@ -1,5 +1,6 @@
 // Pencil-styled Settings panel (account, language, sound, graphics quality, frame rate, dark nights, the camera view,
 // fullscreen, the keys) used from the title and Esc menu.
+import { rotatedOn, setRotated } from '../../app/rotated-mode';
 import { MIX_KEYS, type MixKey } from '../../shared/audio/mix';
 import { canFullscreen, fullscreenOn, setFullscreen } from '../../shared/fullscreen';
 import { LANG_NAMES, LANGS, lang, t, type Lang, type MessageKey } from '../../shared/i18n';
@@ -138,6 +139,7 @@ function TouchSection() {
           </div>
         </div>
       ))}
+      <RotatedRow />
       <CameraRows id="touch-camera" />
       {!installed() && (
         <div class="setting">
@@ -151,6 +153,38 @@ function TouchSection() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Rotated mode (app/rotated-mode.ts, client.md §9.5) as a switch: kept per device like the rows above, but either way
+ * the top page reloads (out of the turned frame when it goes off), so it is read once per page and needs no signal.
+ */
+function RotatedRow() {
+  const now = rotatedOn();
+  return (
+    <div class="setting choice">
+      <div>
+        <strong>{t('mmo.settings.touch.rotated')}</strong>
+        <small>{t('mmo.settings.touch.rotatedHint')}</small>
+      </div>
+      <div class="chips">
+        {[true, false].map((on) => (
+          <button
+            key={String(on)}
+            type="button"
+            class={`chip ${now === on ? 'on' : ''}`}
+            aria-pressed={now === on}
+            data-testid={`touch-rotated-${on ? 'on' : 'off'}`}
+            onClick={() => {
+              if (on !== now) setRotated(on);
+            }}
+          >
+            {t(on ? 'mmo.settings.touch.on' : 'mmo.settings.touch.off')}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
