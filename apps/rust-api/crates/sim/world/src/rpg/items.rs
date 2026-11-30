@@ -1340,6 +1340,7 @@ pub fn generate_item(
                 });
             }
             item.power_roll = roll_u16(rng);
+            item.socket_count = roll_sockets(db, &item);
             return item;
         }
         rarity = Rarity::Legendary;
@@ -1391,6 +1392,7 @@ pub fn generate_item(
     item.quality = quality;
     item.class_id = opts.class_id;
     item.fresh = true;
+    item.socket_count = roll_sockets(db, &item);
 
     let Some(base_def) = db.item_bases.get(base_id.index()) else {
         return item;
@@ -1502,6 +1504,27 @@ pub fn generate_item(
     }
 
     item
+}
+
+/// Stream of the socket roll: a fresh item's sockets come from its uid, not from the loot stream,
+/// so adding them left every other roll of the loot stream where it was.
+const SOCKET_STREAM: u64 = 0x050C_7E75;
+
+/// Sockets a fresh `item` rolls: the rarity's `sockets` range (`item_rules.json`), capped by the
+/// base (mmo.md §13.4).
+fn roll_sockets(db: &ContentDb, item: &ItemInstance) -> u8 {
+    let [lo, hi] = db
+        .item_rules
+        .rarities
+        .iter()
+        .find(|r| r.rarity == item.rarity)
+        .map_or([0, 0], |r| r.sockets);
+    let cap = max_sockets_for(db, item.base).min(MAX_SOCKETS as u8);
+    if hi == 0 || cap == 0 {
+        return 0;
+    }
+    let mut rng = Pcg32::new(item.uid, SOCKET_STREAM);
+    (rng_int_u32(&mut rng, u32::from(lo), u32::from(hi.max(lo))) as u8).min(cap)
 }
 
 /// Creates a plain level-1 common starter item (`starterItem` in `items.ts`).
