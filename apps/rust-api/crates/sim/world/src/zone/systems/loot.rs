@@ -525,12 +525,13 @@ pub fn run(w: &mut ZoneWorld) {
                 gone = attract(w, &mut d, owner as usize, item);
             } else {
                 // Public: the nearest live avatar within the magnet range draws it; an item,
-                // the nearest one that asked for it.
+                // the nearest one that asked for it; a tonic, one with a free charge.
                 let (mut best, mut best_d2) = (NONE, MAGNET * MAGNET);
                 for a in 0..w.avatars.used.len() {
                     if !w.avatars.used[a]
                         || w.avatars.life[a].dead
                         || (item && w.drops.wanted[a] != d.id)
+                        || belt_full(w, &d, a)
                     {
                         continue;
                     }
@@ -567,7 +568,7 @@ fn attract(w: &mut ZoneWorld, d: &mut Drop, a: usize, item: bool) -> bool {
     let v = &w.avatars.mv[a];
     let d2 = len2(v.x - d.x, v.z - d.z);
     let range = if item { ITEM_RANGE } else { MAGNET };
-    if d2 >= range * range || (item && w.drops.wanted[a] != d.id) {
+    if d2 >= range * range || (item && w.drops.wanted[a] != d.id) || belt_full(w, d, a) {
         return false;
     }
     d.tx = v.x;
@@ -590,6 +591,15 @@ fn attract(w: &mut ZoneWorld, d: &mut Drop, a: usize, item: bool) -> bool {
             false
         }
         Take::No => false,
+    }
+}
+
+/// A tonic whose taker has no room for it: the belt is full (`add_potion` would refuse). The drop
+/// stays where it fell until a charge is used (issue 238): it is never drawn after the avatar.
+fn belt_full(w: &ZoneWorld, d: &Drop, a: usize) -> bool {
+    matches!(d.payload, DropPayload::Potion(_)) && {
+        let full = w.avatars.build[a].derived.potion_charges.max(0) as u16;
+        w.potions(a as u16) >= full
     }
 }
 

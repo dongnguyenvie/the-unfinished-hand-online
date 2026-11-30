@@ -1,7 +1,9 @@
 // Name labels over the drops on the ground, through the loot filter (loot-filter.ts, issue 193, client.md §10.4). One
-// pooled node per entity slot, like the avatar plates: a label's words are built when its drop's `EntityInfo` arrives
-// or the filter changes, and a frame only writes the transforms that moved (`place`). Labels that would cover each other
-// are stacked upwards. They take no pointer: a click still lands on the item's figure.
+// pooled node per entity slot, like the avatar plates: a label's words are built when its drop's `EntityInfo` arrives,
+// its group changes or the filter changes, and a frame only writes the transforms that moved (`place`). Drops of one
+// kind lying close together share a label with a count (`drop-groups.ts`, issue 238), and gold, materials and tonics
+// within the server's magnet have none: they are on their way in. Labels that would cover each other are stacked
+// upwards. They take no pointer: a click still lands on the item's figure.
 import { content } from '@repo/contract';
 import {
   rarityClass,
@@ -15,14 +17,16 @@ import { effect } from '@preact/signals';
 import { t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { place, type Placed } from '../world/place';
+import { DropGroups, KIND_ITEM, LOOT_MAGNET, type DropGroup } from './drop-groups';
 import { lootSettings, minRarity } from './loot-filter';
 
 /** The payload kinds of a drop (the low byte of its zone action word). */
 const GOLD = 0;
-const ITEM = 1;
 const MATERIAL = 2;
 /** Drops farther than this from the hero have no label (m). */
 const RANGE = 18;
+/** The drops a frame gathers before they are grouped; past it a drop has no label. */
+const SEEN = 256;
 /** The most labels a frame places; legendary, unique and set ones are placed past it too. */
 const MAX_LABELS = 32;
 /** For stacking, a label's height and, per character, its width (CSS px): estimates, so no layout is read. */
@@ -38,6 +42,8 @@ interface LabelNode extends Placed {
   halfW: number;
   /** The payload kind the words were built for; -1: build them again. */
   built: number;
+  /** The amount the words were built for: a group's sum, or its number of drops. */
+  sum: number;
   /** The frame that last showed it; -1 while hidden. */
   frame: number;
 }
@@ -46,6 +52,9 @@ export class DropLabels {
   private readonly nodes: (LabelNode | undefined)[] = [];
   private readonly live: LabelNode[] = [];
   private readonly at: ScreenPoint = { x: 0, y: 0, w: 0 };
+  /** This frame's drops in view, folded into groups in `end`. */
+  private readonly groups = new DropGroups(SEEN);
+  private readonly one: DropGroup = { slot: 0, kind: 0, amount: 0, n: 0, sx: 0, sy: 0 };
   /** Per slot, the drop's `EntityInfo`: `def` is -1 until it arrives. */
   private readonly def: Int32Array;
   /** Gold or a material's count; an item's unique row + 1. */
@@ -100,49 +109,65 @@ export class DropLabels {
   begin(): void {
     this.frame++;
     this.count = 0;
+    this.groups.reset();
   }
 
-  /** Places the label of the drop in `slot`, of payload `kind`, unless the filter hides it. */
+  /** Notes the drop in `slot`, of payload `kind`, for this frame, unless the filter hides it or the server is
+   * already drawing it in. `end` groups the noted drops and places their labels. */
   show(slot: number, e: PencilEntity, kind: number, playerX: number, playerZ: number): void {
     const def = this.def[slot] as number;
     if (def < 0) return;
-    const cls = this.cls[slot] as number;
-    if (kind === ITEM && cls < this.min) return;
-    if (this.count >= MAX_LABELS && !(kind === ITEM && cls >= RarityClass.legendary)) return;
-    if (this.count * 3 >= this.taken.length) return;
+    if (kind === KIND_ITEM) {
+      if ((this.cls[slot] as number) < this.min) return;
+    } else {
+      // The server's magnet: gold, materials and tonics this close fly to the hero now.
+      const mx = e.x - playerX;
+      const mz = e.z - playerZ;
+      if (mx * mx + mz * mz <= LOOT_MAGNET * LOOT_MAGNET) return;
+    }
     const dx = e.x - playerX;
     const dz = e.z - playerZ;
     if (dx * dx + dz * dz > RANGE * RANGE) return;
     const s = this.at;
     if (!this.view.project(e.x, e.y + 0.7, e.z, s)) return;
     if (s.x < -0.05 || s.x > 1.05 || s.y < -0.05 || s.y > 1.05) return;
-    const n = this.nodes[slot] ?? this.build(slot);
-    if (n.built !== kind) this.write(slot, n, kind);
-    if (n.frame < 0) n.el.style.visibility = '';
-    n.frame = this.frame;
-    const size = this.view.renderer.size;
-    const x = s.x * size.cssW;
-    let y = s.y * size.cssH;
-    const taken = this.taken;
-    // Upwards past every label in the way; each move can meet an earlier one, so look again from the first.
-    for (let i = 0; i < this.count; i++) {
-      const o = i * 3;
-      const ty = taken[o + 1] as number;
-      if (Math.abs(y - ty) < LINE - 0.5 && Math.abs(x - (taken[o] as number)) < n.halfW + (taken[o + 2] as number)) {
-        y = ty - LINE;
-        i = -1;
-      }
-    }
-    const o = this.count * 3;
-    taken[o] = x;
-    taken[o + 1] = y;
-    taken[o + 2] = n.halfW;
-    this.count++;
-    place(n.el, n, x, y);
+    this.groups.push(slot, kind, def, this.amount[slot] as number, e.x, e.z, s.x, s.y);
   }
 
-  /** Hides the labels this frame did not place. */
+  /** Groups this frame's drops, places a label per group, and hides the labels it did not place. */
   end(): void {
+    const total = this.groups.gather();
+    const size = this.view.renderer.size;
+    const taken = this.taken;
+    for (let g = 0; g < total; g++) {
+      const grp = this.groups.group(g, this.one);
+      const slot = grp.slot;
+      const kind = grp.kind;
+      const legendary = kind === KIND_ITEM && (this.cls[slot] as number) >= RarityClass.legendary;
+      if (this.count >= MAX_LABELS && !legendary) continue;
+      if (this.count * 3 >= taken.length) break;
+      const n = this.nodes[slot] ?? this.build(slot);
+      if (n.built !== kind || n.sum !== grp.amount) this.write(slot, n, kind, grp.amount, grp.n);
+      if (n.frame < 0) n.el.style.visibility = '';
+      n.frame = this.frame;
+      const x = grp.sx * size.cssW;
+      let y = grp.sy * size.cssH;
+      // Upwards past every label in the way; each move can meet an earlier one, so look again from the first.
+      for (let i = 0; i < this.count; i++) {
+        const o = i * 3;
+        const ty = taken[o + 1] as number;
+        if (Math.abs(y - ty) < LINE - 0.5 && Math.abs(x - (taken[o] as number)) < n.halfW + (taken[o + 2] as number)) {
+          y = ty - LINE;
+          i = -1;
+        }
+      }
+      const o = this.count * 3;
+      taken[o] = x;
+      taken[o + 1] = y;
+      taken[o + 2] = n.halfW;
+      this.count++;
+      place(n.el, n, x, y);
+    }
     for (let i = 0; i < this.live.length; i++) {
       const n = this.live[i] as LabelNode;
       if (n.frame >= 0 && n.frame !== this.frame) {
@@ -159,13 +184,14 @@ export class DropLabels {
     this.nodes.length = 0;
   }
 
-  private write(slot: number, n: LabelNode, kind: number): void {
+  /** `amount` is the group's summed amount, `n` the drops in it. */
+  private write(slot: number, n: LabelNode, kind: number, amount: number, drops: number): void {
     n.built = kind;
+    n.sum = amount;
     const def = this.def[slot] as number;
-    const amount = this.amount[slot] as number;
     let words: string;
     let cls = 'np loot';
-    if (kind === ITEM) {
+    if (kind === KIND_ITEM) {
       const rank = this.cls[slot] as number;
       const unique = amount > 0 ? content.UNIQUE_KEYS[amount - 1] : undefined;
       words = this.name(unique ? `unique.${unique}` : `item_base.${content.ITEM_BASE_KEYS[def] ?? ''}`);
@@ -176,10 +202,11 @@ export class DropLabels {
       cls += ' gold';
     } else if (kind === MATERIAL) {
       const name = this.name(`material.${content.MATERIAL_KEYS[def] ?? ''}`);
-      words = amount > 1 ? `${name} ×${amount}` : name;
+      words = amount > 1 ? t('mmo.loot.count', { name, n: amount }) : name;
       cls += ' material';
     } else {
-      words = t('mmo.loot.tonic');
+      const name = t('mmo.loot.tonic');
+      words = drops > 1 ? t('mmo.loot.count', { name, n: drops }) : name;
     }
     n.el.className = cls;
     n.el.textContent = words;
@@ -194,7 +221,7 @@ export class DropLabels {
   private build(slot: number): LabelNode {
     const el = this.root.appendChild(document.createElement('div'));
     el.style.visibility = 'hidden';
-    const n: LabelNode = { el, px: Number.NaN, py: Number.NaN, halfW: 0, built: -1, frame: -1 };
+    const n: LabelNode = { el, px: Number.NaN, py: Number.NaN, halfW: 0, built: -1, sum: -1, frame: -1 };
     this.nodes[slot] = n;
     this.live.push(n);
     return n;

@@ -1997,10 +1997,16 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 
 - **Labels.** Every drop within 18 m of the hero and on screen has a name label (`features/mmo/drop-labels.ts`): the
   item's or unique's name in its rarity's colour, the material's name and count, the gold's amount, or the tonic. One
-  pooled DOM node per entity slot; its words are built when the drop's `EntityInfo` arrives or the filter changes, and
-  a frame only writes the transforms that moved. Labels that would cover each other stack upwards (widths are
-  estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past that, up to 64.
-  Labels take no pointer.
+  pooled DOM node per entity slot; its words are built when the drop's `EntityInfo` arrives, its group changes or the
+  filter changes, and a frame only writes the transforms that moved. Labels that would cover each other stack upwards
+  (widths are estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past
+  that, up to 64. Labels take no pointer.
+- **Grouping** (issue 238, `features/mmo/drop-groups.ts`): gold, materials (per material) and tonics within 3 m of
+  an earlier drop of the same kind share one label, that of the first drop: gold shows the sum of its amounts, a
+  material its total count, and tonics `name ×n` (`mmo.loot.count`). Gear keeps one label each. Gold, materials and
+  tonics within `LOOT_MAGNET` (4 m, mirrored from the server's `MAGNET`) of the hero have no label: the server is
+  drawing them in. A tonic the hero's belt has no room for is not drawn in at all (`loot.rs`, `belt_full`): it stays
+  where it fell until a charge is used.
 - **Filter** (`features/mmo/loot-filter.ts`, Settings, `localStorage` `mmo.loot.v1`, never synced): show gear names
   from All (default), Magic or Rare upwards. Legendary, unique and set gear, materials, gold and tonics always show
   (gems have no drop of their own). It hides labels only: the figure, beam, minimap mark, sound and pick-up stay.
