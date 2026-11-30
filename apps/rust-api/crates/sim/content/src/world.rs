@@ -1,5 +1,5 @@
 //! The world tables quests point at: sites, zones, areas, NPCs, spawn groups, paths, houses,
-//! chapters, flags, titles, cues and the xp curve. Prose is text: `zone.<id>.name`,
+//! chapters, flags, titles, notebooks, cues and the xp curve. Prose is text: `zone.<id>.name`,
 //! `area.<id>.name`, `npc.<id>.name`, `house.<id>.name`, `chapter.<id>.name`, `title.<id>.name`,
 //! `site_kind.<id>.name`.
 
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::common::{BaseSlot, MonsterRank, NpcRole, PvpPolicy, closed};
 use crate::ids::{
     AreaId, ChapterId, DialogueId, ItemBaseId, MasteryBoardId, MaterialId, MonsterId, NpcId,
-    SiteKindId, TextId, ZoneId,
+    SiteKindId, TextId, TitleId, ZoneId,
 };
 use crate::quests::Condition;
 
@@ -413,6 +413,33 @@ pub struct FlagDef {
 pub struct TitleDef {
     #[serde(rename = "id")]
     pub key: String,
+}
+
+/// The most notebooks `content/notebooks.json` holds (the sim keeps one page bitset per
+/// character, [`MAX_NOTEBOOKS`] × [`NOTEBOOK_PAGES_MAX`] bits).
+pub const MAX_NOTEBOOKS: usize = 32;
+/// The most pages one notebook has.
+pub const NOTEBOOK_PAGES_MAX: usize = 8;
+/// The fewest pages one notebook has.
+pub const NOTEBOOK_PAGES_MIN: usize = 3;
+
+/// A lore notebook (issue #195): torn pages found one by one in dungeons, rifts and on elites.
+/// Text: `notebook.<id>.name`, `notebook.<id>.place` and `notebook.<id>.page.<page>` per page.
+/// A character holds a page by `<id>.<page>` in its save, so pages may be added at the end
+/// but never renamed.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotebookDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    /// The pages in reading order, local keys ([`NOTEBOOK_PAGES_MIN`]..=[`NOTEBOOK_PAGES_MAX`]).
+    pub pages: Vec<String>,
+    /// The title a character earns when it holds every page.
+    pub title: TitleId,
+    /// Chance of a page per earning avatar on an elite or boss kill, anywhere.
+    pub elite: f32,
+    /// Chance of a page per avatar from a dungeon clear or a rift clear (the end chest).
+    pub chest: f32,
 }
 
 closed!(CueKind {

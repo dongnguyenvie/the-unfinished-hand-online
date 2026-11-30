@@ -3,6 +3,7 @@
 // reference's markup (procedural-rpg src/ui/{hud,guide}.tsx, MIT, THIRD_PARTY_NOTICES.md); the sheets use the
 // vendored `.panel` styles.
 import { content, story } from '@repo/contract';
+import { NOTEBOOK_PAGES } from '@repo/engine';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
@@ -544,7 +545,7 @@ export function Prompt({ q, onUse }: { q: Quests; onUse(): void }) {
 
 // ---- Journal ------------------------------------------------------------------------------------------------------
 
-type JournalTab = 'active' | 'story' | 'repeat' | 'done';
+type JournalTab = 'active' | 'story' | 'repeat' | 'done' | 'notebooks';
 
 function ActiveTab({ q, e }: { q: Quests; e: Economy }) {
   const active = q.active.value;
@@ -682,9 +683,69 @@ function DoneTab({ q }: { q: Quests }) {
   );
 }
 
+/** The lore notebooks (issue #195): each with its place, how many torn pages are found, the found pages' text in
+ *  reading order (a blank line for a missing one) and the title a full notebook earned. */
+function NotebooksTab({ q }: { q: Quests }) {
+  const pages = q.pages.value;
+  const [open, setOpen] = useState(-1);
+  return (
+    <>
+      <p class="dim">{t('notebook.intro')}</p>
+      {content.NOTEBOOK_KEYS.map((key, n) => {
+        const info = content.NOTEBOOK_INFO[n];
+        if (!info) return null;
+        const found = info.pages.filter((_, p) => pages.has(n * NOTEBOOK_PAGES + p)).length;
+        const full = found === info.pages.length;
+        return (
+          <div
+            class="offer mmo-quest"
+            key={key}
+            data-testid="notebook"
+            data-notebook={key}
+            data-found={found}
+            data-total={info.pages.length}
+          >
+            <div class="label">{text(q.content, `notebook.${key}.place`)}</div>
+            <strong>{text(q.content, `notebook.${key}.name`)}</strong>
+            <div class="mmo-progress" role="meter" aria-valuenow={found} aria-valuemax={info.pages.length}>
+              <i style={{ width: `${(found / Math.max(1, info.pages.length)) * 100}%` }} />
+              <span>{t('notebook.found', { done: found, total: info.pages.length })}</span>
+            </div>
+            {full && (
+              <small>
+                {t('notebook.reward', { name: text(q.content, `title.${content.TITLE_KEYS[info.title] ?? ''}.name`) })}
+              </small>
+            )}
+            {found > 0 && (
+              <div class="mmo-actions">
+                <Btn class="btn small" aria-expanded={open === n} onClick={() => setOpen(open === n ? -1 : n)}>
+                  {t(open === n ? 'notebook.close' : 'notebook.read')}
+                </Btn>
+              </div>
+            )}
+            {open === n && (
+              <ol class="mmo-notebook">
+                {info.pages.map((page, p) =>
+                  pages.has(n * NOTEBOOK_PAGES + p) ? (
+                    <li key={page}>{text(q.content, `notebook.${key}.page.${page}`)}</li>
+                  ) : (
+                    <li key={page} class="dim">
+                      {t('notebook.missing')}
+                    </li>
+                  ),
+                )}
+              </ol>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export function JournalPanel({ q, e }: { q: Quests; e: Economy }) {
   const [tab, setTab] = useState<JournalTab>('active');
-  const tabs = (['active', 'story', 'repeat', 'done'] as const).map(
+  const tabs = (['active', 'story', 'repeat', 'done', 'notebooks'] as const).map(
     (id) => [id, t(`quest.journal.tab.${id}`)] as const,
   );
   return (
@@ -694,6 +755,7 @@ export function JournalPanel({ q, e }: { q: Quests; e: Economy }) {
       {tab === 'story' && <StoryTab q={q} />}
       {tab === 'repeat' && <RepeatTab q={q} />}
       {tab === 'done' && <DoneTab q={q} />}
+      {tab === 'notebooks' && <NotebooksTab q={q} />}
     </Panel>
   );
 }

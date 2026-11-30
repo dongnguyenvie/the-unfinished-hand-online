@@ -1,5 +1,20 @@
 # Decisions
 
+## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
+
+Issue 195. Three notebooks of five torn pages (`content/notebooks.json`): Bram's daybook (Hearthmere), the margins of
+an Atelier copybook (the academy) and an almanac of the Low Tide shore (chapter 2). A full notebook grants a title.
+
+- **Save**: the found pages are `journey.pages`, a list of `<notebook>.<page>` keys inside the `journey` JSON, like the
+  companions (`journey.pets`), not a migration and column as PR #182 did for the loose gems. The set is small (at most
+  32 × 8 bits), keyed by content keys, and a key this build does not know is kept (M5).
+- **Not an item**: a page goes straight into the quest log (`QuestLog::pages`) of the avatar that earned it; nothing
+  is dropped on the ground, so it takes no bag slot and adds no drop rendering or sound (#192 owns those).
+- **Roll**: a hash of the zone seed, the tick, the character and the source, not `rng_loot`, so adding notebooks moves
+  no other drop. Chances are 2 % per notebook on an elite or boss kill and 15 % on a dungeon or rift clear.
+- **Wire**: `Journal` ends with the page bits (`pages_len u8 · u64 words`); the wasm journal view grew by 8 words.
+  Server and web deploy together.
+
 ## Great drops get a beam, an upgraded weapon a glow; its level rides in `EntityInfo.value` (2026-11-30)
 
 Issue 192 (docs/specs/client.md §10.3). A rare, legendary, unique or set item on the ground stands under a pencil beam

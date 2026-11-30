@@ -90,6 +90,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     limits(&mut cx);
     rewards(&mut cx);
     seasons(&mut cx);
+    notebooks(&mut cx);
     if cx.errs.is_empty() {
         Ok(())
     } else {
@@ -2178,6 +2179,56 @@ fn utc_time(t: &str) -> bool {
 
 /// Seasons (§14.5, P26): numbered 1, 2, … in row order, in time order without overlap, goals
 /// unique and rewarded, ladder rewards one per board.
+/// Notebooks (issue #195): at most `MAX_NOTEBOOKS`, each with 3..=8 unique page keys, its own
+/// title (two notebooks never share one) and drop chances in 0..=1.
+fn notebooks(cx: &mut Ctx) {
+    use rb_sim_content::world::{MAX_NOTEBOOKS, NOTEBOOK_PAGES_MAX, NOTEBOOK_PAGES_MIN};
+    let db = cx.db;
+    if db.notebooks.len() > MAX_NOTEBOOKS {
+        cx.errs.push(format!(
+            "content/notebooks.json: at most {MAX_NOTEBOOKS} notebooks"
+        ));
+    }
+    let mut titles = BTreeSet::new();
+    for (i, nb) in db.notebooks.rows().iter().enumerate() {
+        if !(NOTEBOOK_PAGES_MIN..=NOTEBOOK_PAGES_MAX).contains(&nb.pages.len()) {
+            cx.err(
+                Kind::Notebook,
+                i,
+                &nb.key,
+                format!("{NOTEBOOK_PAGES_MIN}..={NOTEBOOK_PAGES_MAX} pages"),
+            );
+        }
+        let mut pages = BTreeSet::new();
+        for p in &nb.pages {
+            let key_ok = p.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !key_ok || !pages.insert(p.as_str()) {
+                cx.err(
+                    Kind::Notebook,
+                    i,
+                    &nb.key,
+                    format!("page `{p}`: a unique key"),
+                );
+            }
+        }
+        if !titles.insert(nb.title.index()) {
+            cx.err(
+                Kind::Notebook,
+                i,
+                &nb.key,
+                "another notebook gives this title",
+            );
+        }
+        if [nb.elite, nb.chest]
+            .iter()
+            .any(|c| !(c.is_finite() && (0.0..=1.0).contains(c)))
+        {
+            cx.err(Kind::Notebook, i, &nb.key, "`elite` and `chest` are 0..=1");
+        }
+    }
+}
+
 fn seasons(cx: &mut Ctx) {
     let db = cx.db;
     let mut last_end: Option<&str> = None;

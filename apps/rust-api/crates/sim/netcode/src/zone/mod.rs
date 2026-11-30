@@ -43,7 +43,7 @@ pub use gear::{
     gear_sections, item_at, item_block, item_flags, meditation_flags, own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
-pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal};
+pub use journal::{BountyRow, BountyRows, JOURNAL_MAX, JOURNAL_WORDS, Journal, PAGE_WORDS};
 pub use msg::{
     Action, ActionCode, ActionOp, ActionResult, CraftAction, Dialogue, InvAction, MarketAction,
     ProgressAction, PvpAction, TerrainKey, TradeAction, VendorAction, ZoneTransfer, ZoneWelcome,

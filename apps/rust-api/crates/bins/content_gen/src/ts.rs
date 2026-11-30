@@ -151,6 +151,24 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     let _ = writeln!(s, "];");
     let _ = writeln!(
         s,
+        "/** Per `NOTEBOOK_KEYS` row: its `TITLE_KEYS` reward and its page keys in reading order (text `notebook.<id>.page.<page>`). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const NOTEBOOK_INFO: readonly {{ readonly title: number; readonly pages: readonly string[] }}[] = ["
+    );
+    for nb in db.notebooks.rows() {
+        let pages: Vec<String> = nb.pages.iter().map(|p| format!("'{p}'")).collect();
+        let _ = writeln!(
+            s,
+            "  {{ title: {}, pages: [{}] }},",
+            nb.title.index(),
+            pages.join(", ")
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
         "/** Overworld instance key `ow:<zx>:<zz>` to the zone key of its content row (text key `zone.<key>.name`). */"
     );
     let _ = writeln!(

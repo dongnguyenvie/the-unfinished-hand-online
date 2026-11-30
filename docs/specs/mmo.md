@@ -1659,6 +1659,7 @@ Rules are the reference's (`rules/items.ts`, `rules/loot.ts`, `content/items.ts`
 | Target farming | a unique may name its sources (zones, monsters) and level band, so players can farm a chase item ([variety.md](../content/variety.md)); per-boss aspect tables are not built |
 | Regional bases | a base may name the zones and levels it drops in; random picks (drops, caches, quest rolls, gamble) keep to them |
 | Bound | quest rewards, mastery-board rewards and season rewards are bound; drops are not |
+| Torn pages | lore notebooks (`notebooks.json`, issue #195): an elite or boss kill (per earning avatar) and a dungeon or rift clear (per avatar paid) roll each unfinished notebook's chance in table order; the first hit gives one page the character does not hold (never a duplicate). The roll hashes the zone seed, tick and character, not the `LOOT` stream. The last page grants the notebook's title. Pages live in the quest log (`QuestLog::pages`), reach the client in `Journal` and are saved as `journey.pages` (`<notebook>.<page>` keys, no column) |
 | Smart loot | 85 % of item drops pass the killer's class (`loot.ts`), with a 75 % class-usable base roll inside `generate_item` (`items.ts`, ≈ 64 % class-tailored) |
 
 Items render on the client from content (the reference draws every item in code): each base names a silhouette

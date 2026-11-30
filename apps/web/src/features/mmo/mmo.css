@@ -1350,6 +1350,20 @@ body:not(.touch) .hud-left {
   line-height: 17px;
   text-align: center;
 }
+/* A notebook's pages in the journal (quest-ui.tsx `NotebooksTab`): handwriting on ruled paper. */
+.mmo-notebook {
+  margin: 6px 0 0;
+  padding: 0 6px 0 26px;
+  font-style: italic;
+  background: repeating-linear-gradient(transparent 0 21px, rgba(60, 60, 90, 0.18) 21px 22px);
+}
+.mmo-notebook li {
+  margin: 0 0 22px;
+  line-height: 22px;
+}
+.mmo-notebook li:last-child {
+  margin-bottom: 0;
+}
 /* The zone map (zone-map.tsx): the chart and its marks on the left, the lists and the legend on the right. */
 .mmo-panel.map-panel {
   width: min(980px, calc(100vw - 24px));
