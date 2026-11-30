@@ -242,6 +242,9 @@ fn hero(plan: &Plan, level: u8, seed: u64) -> CharacterSheet {
     let mut gear_rng = Pcg32::new(seed, 2);
     let mut two_handed = false;
     for slot in EquipSlot::ALL {
+        if slot == EquipSlot::Mount {
+            continue; // not part of the standard gear: it deals no damage
+        }
         let base_slot = [
             rb_sim_content::common::BaseSlot::Helm,
             rb_sim_content::common::BaseSlot::Chest,
