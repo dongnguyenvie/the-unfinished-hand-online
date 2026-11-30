@@ -330,7 +330,10 @@ fn the_cyborg_forks_do_not_allocate() {
                     }
                     h.w.tick();
                 });
-                assert_eq!(info.count_total, 0, "{fork}, {skill}, tick {tick}: {info:?}");
+                assert_eq!(
+                    info.count_total, 0,
+                    "{fork}, {skill}, tick {tick}: {info:?}"
+                );
                 cast +=
                     h.w.events()
                         .iter()

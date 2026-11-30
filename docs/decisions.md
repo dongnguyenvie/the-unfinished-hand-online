@@ -3,8 +3,9 @@
 ## Cyborg kit: Compute, the free mastery skill and the forks (2026-12-01)
 
 Issue 265 ([classes.md §6](content/classes.md)). `TREE_VERSION` is 6, so every older character that spent a point gets
-its points back once, free (the Cyborg's tree is fixed, so this matters to the other classes only as one more free
-respec). `CONTENT_FORMAT_VERSION`, the zone wire and the render contract do not change: `mirage`, `rollback` and the
+its points back once, free, the other classes too (the rule is one number for all trees). Only the debug kit can make a
+Cyborg today. A maxed tree takes the first fork of each skill, so the sim's default Cyborg now holds the A column (Rollback
+among them). `CONTENT_FORMAT_VERSION`, the zone wire and the render contract do not change: `mirage`, `rollback` and the
 statuses `overclocked`, `liquidcooled` and `miraged` are data. **Deploy server and web at the same commit.** No
 coefficient of an existing skill changed (that is #201); the Cyborg stays overpowered on purpose.
 

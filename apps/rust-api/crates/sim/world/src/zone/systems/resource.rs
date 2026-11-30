@@ -248,7 +248,8 @@ pub(crate) fn full_free(
     }
     let max = w.avatars.build[a].derived.max_resource as f32;
     let full = max > 0.0 && w.avatars.life[a].resource >= max - 1.0e-3;
-    if full && let Some(cost) = params.get(k.cost)
+    if full
+        && let Some(cost) = params.get(k.cost)
         && cost > 0.0
     {
         params.set(k.cost, 0.0);
