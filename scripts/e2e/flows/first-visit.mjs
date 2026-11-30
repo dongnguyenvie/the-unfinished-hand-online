@@ -92,11 +92,13 @@ export default {
         await c.step(`${channel}: from the address bar to the first world frame`, async () => {
           const t0 = Date.now();
           await page.goto(c.stack.pageUrl(), { waitUntil: 'commit' });
-          await page.locator('.mmo-gfx-loading').waitFor({ state: 'visible', timeout: 60_000 });
+          // The first-load screen (client.md §12.3): painted by the page itself, gone once the title is drawn.
+          const loader = page.locator('[data-testid=boot-loader]');
+          await loader.waitFor({ state: 'visible', timeout: 60_000 });
           row.loadingAt = Date.now() - t0;
           await sleep(1200);
-          row.loadingShot = await shot('loading');
-          await page.locator('.mmo-gfx-loading').waitFor({ state: 'detached', timeout: 180_000 });
+          if ((await loader.count()) > 0) row.loadingShot = await shot('loading');
+          await loader.waitFor({ state: 'detached', timeout: 180_000 });
           row.worldAt = Date.now() - t0;
           const fv = await page.evaluate(() => /** @type {any} */ (window).__fv);
           row.glAt = Math.round(fv.gl);

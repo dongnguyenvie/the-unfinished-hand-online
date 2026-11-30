@@ -2070,7 +2070,9 @@ a desktop (1280 × 720) and on phones (844 × 390, 667 × 290).
 apps/web/package.json                    deps: @repo/engine, @repo/contract, @repo/renderer-three, @repo/renderer-pixi
 apps/web/vite.config.ts                  + worker: { format: 'es' }; build.target es2022; isolation headers kept
                                          + a `preview:noisolation` mode (env flag) without COOP/COEP for tier B tests
-apps/web/play/index.html                 #game canvas + #hud root (the game at /play/)
+apps/web/play/index.html                 #game canvas + #hud root (the game at /play/), the first-load screen's slot
+apps/web/src/app/boot-loader/            the first-load screen (12.3): boot-loader.ts (the app's API), inline.ts and
+                                         inline.css (written into the page), vite-plugin.ts (writes them, the file list)
 apps/web/src/main.ts                     start()
 apps/web/src/app/start.ts                reads query (?tier, ?renderer, ?backend, ?deco), createEngine, wires features
 apps/web/src/app/renderer.ts             loadRenderer(search): Promise<RendererAdapter>  (gen markers, 12.2)
@@ -2122,6 +2124,58 @@ Steps of `--keep 2d` (mirror for 3d):
    asking to keep the removed one fails with a clear message.
 
 ---
+
+### 12.3 First-load screen (`app/boot-loader`)
+
+`play/index.html` paints the first-load screen itself: the build (`vite-plugin.ts`) writes its markup in place of
+`<!--boot-loader-->`, its CSS (`inline.css`, with the title's two font faces at their hashed names) in the head and its
+script (`inline.ts`, about 5 kB as ES2017) right after the markup, so it is on the first paint before any bundle
+arrives, on every browser and platform alike (no browser or device is skipped). The entry's own small stylesheet goes
+in the page as well, so no file holds that first paint. It shows the app icon, the game's name, a hand-drawn bar (pen
+outline, pencil hatching, the pencil on its edge), the % and the step, on the title's paper. The page background is
+that paper too, so no blank colour shows before or after it.
+
+- **Language:** `?lang=`, then the saved choice (`game.lang`), then Vietnamese; never the browser's. Its lines are
+  `app.title` and `boot.*` of the web locales (`shared/i18n/locales`), which the build copies into the script.
+- **Phases** (`PHASES` in inline.ts), in order: `code` (the boot's JS and CSS), `world` (the game text in the page's
+  language), `gfx` (the renderer's programs linked and two title frames drawn: `view.compileProgress()`), `account`
+  (the saved session checked with the server, at once when signed out). `code` and `world` share 70 % of the bar by
+  their bytes in the build; `gfx` 25 % (40 % of it the programs' link, the rest the first frame) and `account` 5 %
+  (docs/performance.md, "First load").
+- **Measured where it can be:** the build writes each boot file's path and bytes into the script (the entry's static
+  imports and the boot chunk's, with their stylesheets) and the text chunk per language; a `PerformanceObserver` on
+  resource entries counts each file as it arrives, from the network or the cache alike. The app reports the rest
+  (`bootLoader.progress(phase, share)`); a share never goes back.
+- **Eased where it cannot:** between reports the bar eases towards at most 85 % of what is left of the step it is in
+  (a time constant per step), so it always moves, never goes back and never reaches 100 % before `done`. The shown
+  value follows with a short ease; it writes the DOM only when the % or the bar's position changes.
+- **Done:** `mmo-boot.tsx` calls `bootLoader.done()` once the title or sign-in screen is drawn (two frames after the
+  programs linked), the session is checked and the fonts are in (at most 3 s more). The bar runs to 100 % (at least 4
+  bars a second), fades out in 0.26 s and the screen and its style leave the DOM: nothing of it runs once the game does.
+  `?world` and `?bestiary` call it when their boot returns.
+- **Return visit:** the card fades in from 200 ms after the page starts; a boot done within 400 ms (files from the
+  cache) removes the screen at once, so at most a faint flash shows.
+- **Rotated mode (§9.5):** the host (an upright touch page that chose it) turns its screen like the frame. The frame's
+  script takes over from it at once (`parent.__boot.handoff()`, which removes the host's and returns its %), so there is
+  only ever one screen and the bar goes on from where it was.
+- **Rotate screen (§9.5):** the screen shows upright on an upright phone; the rotate hint (z-index 100, under the
+  screen's 1000) is what shows when it leaves.
+- **Failure:** `showFatal` (fatal-overlay.ts) hands the error to `bootLoader.fail(null, message)` while the screen is
+  up; a boot script or stylesheet that does not load does too (a window `error` listener). The card says why with
+  Tải lại: no WebGL2, no float render targets or a lost context (`gpu`), no cross-origin isolation (when the message
+  says so; the MMO runs without it, tier B), a network error (also when the browser is offline) or the bare error. The
+  card has `data-reason` (`network`, `webgl`, `gpu`, `isolation`, `error`, `stall`) for tests. Once the screen is gone,
+  failures go to the old overlays (`GraphicsLost`, `#fatal`).
+- **Stall:** no file in and no report for 20 s (a hidden tab does not count) shows "slow" with Tải lại; any news hides
+  it again. After 3 s a first-visit hint says the first visit downloads the game once.
+- **Motion:** only transforms and opacity move; `prefers-reduced-motion` stops the pencil, the fade-in and the fade-out (100 % holds 160 ms, then the screen goes).
+- **API** (`boot-loader.ts`, for the app): `progress(phase, share)`, `done()`, `fail(reason | null, detail?)` (false
+  when the screen is gone), `up`. A page without the screen gets a stand-in that does nothing. A new phase is a row in
+  `PHASES`, a `boot.step.*` key in both locales and a name in `BootPhase`.
+- **Not counted:** the sim's wasm and the zone's textures load at zone entry, after the title, so they are not part of
+  this screen (the zone has its own entry wait).
+- **Checked by** `pnpm e2e loader` (slow 4G cold, every size and language, rotated mode, return visit, failures,
+  reduced motion, Windows user agents) and `pnpm e2e first-visit`.
 
 ## 13. Implementation chunks
 

@@ -8,6 +8,25 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   // Fatal error
   'fatal.title': 'Trò chơi đã dừng ({kind})',
   'fatal.reload': 'Tải lại',
+  // Màn hình tải lần đầu (app/boot-loader)
+  'boot.label': 'Đang tải',
+  'boot.step.code': 'Đang tải trò chơi…',
+  'boot.step.world': 'Đang tải thế giới…',
+  'boot.step.gfx': 'Đang chuẩn bị nét vẽ…',
+  'boot.step.account': 'Đang kiểm tra tài khoản…',
+  'boot.step.done': 'Xong rồi!',
+  'boot.hint': 'Lần đầu vào sẽ lâu một chút, những lần sau nhanh hơn nhiều.',
+  'boot.stall.title': 'Tải lâu hơn bình thường',
+  'boot.stall.body': 'Vẫn đang tải. Nếu thanh tải đứng yên, hãy tải lại trang.',
+  'boot.fail.title': 'Không tải được trò chơi',
+  'boot.reason.network': 'Mạng bị ngắt hoặc quá chậm. Kiểm tra kết nối rồi tải lại.',
+  'boot.reason.webgl':
+    'Trình duyệt này không có WebGL2, thứ trò chơi dùng để vẽ. Hãy cập nhật trình duyệt hoặc bật tăng tốc phần cứng.',
+  'boot.reason.gpu': 'Card đồ họa không khởi động được phần vẽ của trò chơi. Hãy tải lại, hoặc cập nhật driver đồ họa.',
+  'boot.reason.isolation':
+    'Trang được mở mà không có chế độ cách ly (thiếu SharedArrayBuffer). Hãy mở địa chỉ trò chơi bằng chính trình duyệt.',
+  'boot.reason.error': 'Có lỗi khi khởi động. Tải lại thường sẽ hết.',
+  'boot.reload': 'Tải lại',
   // Sign-in
   'lobby.email.label': 'Email',
   'lobby.email.placeholder': 'ban@example.com',
@@ -294,8 +313,6 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Kết nối tới thế giới bị ngắt và chưa khôi phục được. Hãy kiểm tra mạng, rồi kết nối lại hoặc tải lại trang.',
   'mmo.lost.reconnect': 'Kết nối lại',
   'mmo.lost.reload': 'Tải lại',
-  'mmo.gfx.loading': 'Đang chuẩn bị đồ họa…',
-  'mmo.gfx.loadingHint': 'Lần đầu vào có thể mất một chút thời gian.',
   'mmo.gfx.lost.title': 'Đồ họa đã dừng',
   'mmo.gfx.lost.body':
     'Card đồ họa hoặc trình điều khiển vừa khởi động lại nên trò chơi không vẽ tiếp được. Hãy tải lại trang để chơi tiếp.',

@@ -4598,90 +4598,10 @@ body.touch .scrim > .panel .mmo-install-done {
   }
 }
 
-/* The graphics' loading screen and lost-context notice (graphics-ui.tsx, issue 119). The loading screen is the paper
-   itself, over the canvas and the title until the first world frame; its pencil and bar move by transforms only. */
-.mmo-gfx-loading {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  display: grid;
-  place-items: center;
-  background: var(--page);
-  pointer-events: auto;
-}
-
-.mmo-gfx-card {
-  width: min(460px, calc(100vw - 32px));
-  padding: 18px 24px 22px;
-  display: grid;
-  gap: 10px;
-  text-align: center;
-}
-
-.mmo-gfx-card h2 {
-  margin: 0;
-  font: 400 28px/1.15 var(--hand);
-  color: var(--ink);
-}
-
-.mmo-gfx-card p {
-  margin: 0;
-}
-
-.mmo-gfx-track {
-  position: relative;
-  height: 22px;
-  margin: 4px 0 0;
-  overflow: hidden;
-  border-bottom: 2px solid var(--pen);
-  border-radius: var(--wobble);
-}
-
-.mmo-gfx-pencil {
-  position: absolute;
-  bottom: 2px;
-  left: 0;
-  width: 46px;
-  height: 8px;
-  border-radius: 1px 4px 4px 1px;
-  background: linear-gradient(90deg, var(--mustard) 0 78%, var(--pen) 78% 86%, var(--ink) 86%);
-  transform: rotate(-8deg);
-  animation: mmo-gfx-pencil 1.6s ease-in-out infinite alternate;
-}
-
-@keyframes mmo-gfx-pencil {
-  from {
-    transform: translateX(0) rotate(-8deg);
-  }
-  to {
-    transform: translateX(calc(min(460px, 100vw - 32px) - 48px - 48px)) rotate(8deg);
-  }
-}
-
-.mmo-gfx-bar {
-  height: 6px;
-  border-radius: var(--wobble);
-  background: rgba(98, 60, 30, 0.14);
-  overflow: hidden;
-}
-
-.mmo-gfx-bar span {
-  display: block;
-  height: 100%;
-  background: var(--pen);
-  transform-origin: left center;
-  transition: transform 0.3s ease-out;
-}
-
+/* The graphics' lost-context notice (graphics-ui.tsx, issue 119). */
 .mmo-gfx-lost {
   z-index: 50;
   background: rgba(232, 226, 212, 0.92);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mmo-gfx-pencil {
-    animation: none;
-  }
 }
 
 /* Upright play (client.md §9.5 "Upright"; upright-mode.ts sets `body.upright` once "Chơi luôn" is pressed on the rotate

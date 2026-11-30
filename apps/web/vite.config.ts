@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 
+import { bootLoader } from './src/app/boot-loader/vite-plugin.ts';
 import { SITE_ENTRY, sitePages } from './src/site/build/plugin.ts';
 
 // Cross-origin isolation, so SharedArrayBuffer works in dev and preview (tier A, spec §8).
@@ -23,7 +24,8 @@ export default defineConfig(({ mode }) => {
   const origin = (loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL ?? '').replace(/\/+$/, '');
   return {
     // The site's pages (`/`, `/about/`, `/vi/`, ...) are written by this plugin; the game is `/play/`.
-    plugins: [sitePages(origin)],
+    // `/play/` paints its first-load screen before any bundle (src/app/boot-loader).
+    plugins: [sitePages(origin), bootLoader()],
     server: { headers },
     preview: { headers },
     worker: { format: 'es' },
