@@ -1,5 +1,14 @@
 # Decisions
 
+## A co-op pack passes to a party member who stays (2026-12-01)
+
+- **Bug:** a `party` quest spawn (Blot Nest's 20 inkblots and their elite) is made once per party, by the first
+  member to enter the stage in the zone, and the others share it. It was owned by that member alone, so when they
+  left the zone (town, another map, a disconnect) `quests::forget` despawned it for everyone: the members still in
+  the Spill Basin stood at 0/20 with nothing to fight until they left and came back.
+- **Fix:** `act::hand_over` gives the leaver's `party` spawns to a member of the same party still in the zone before
+  `despawn_owned`; with nobody left they still go. Not a respawn rule, so no pack can be farmed twice.
+
 ## The Commonplace Book reaches the client: codex in `OwnerGear`, imprint and aspect crafts in the smith's tab (2026-12-01)
 
 The server has kept the aspect codex since P19 and taken `CraftOp::Imprint` and a recipe's aspect, but the client

@@ -1441,7 +1441,9 @@ step).
 
 - **Visibility**: a `spawn` with `personal` or `party` visibility marks the monster or NPC with an owner; the
   interest filter (§10) shows it only to them, combat only lets them hit it and it only targets them. This is how
-  an escort or a story boss runs in a shared overworld without other players interfering.
+  an escort or a story boss runs in a shared overworld without other players interfering. A `party` spawn is the
+  party's: the first member to enter the stage in the zone spawns it, later members share it, and when that member
+  leaves the zone it passes to a member of the party still there (it goes only when none is left).
 - **Escort**: the NPC runs the `follow` behaviour along a content path (waypoints), waits when no owner is within
   follow radius, fails the quest if it dies or after `alone_s` alone (60 s by default). Ambush spawn groups at
   waypoints.
