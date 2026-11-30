@@ -55,11 +55,13 @@ export const ZONE_STATS_FIELDS = [
   'actionSeq',
   'actionCode',
   'worldDayMs',
+  'terrain',
+  'terrainSeed',
 ] as const;
 export type ZoneStatsField = (typeof ZONE_STATS_FIELDS)[number];
 export type ZoneStats = Record<ZoneStatsField, number>;
 
-const ZONE_I32: ReadonlySet<ZoneStatsField> = new Set(['leadUs']);
+const ZONE_I32: ReadonlySet<ZoneStatsField> = new Set(['leadUs', 'terrainSeed']);
 const ZONE_F32: ReadonlySet<ZoneStatsField> = new Set(['rate', 'correction']);
 
 export function zoneStatsView(buf: ArrayBufferLike, ptr: number): DataView {
