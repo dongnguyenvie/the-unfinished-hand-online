@@ -263,7 +263,6 @@ export const en = {
   'mmo.settings.loot.on': 'On',
   'mmo.settings.loot.off': 'Off',
   'mmo.loot.gold': '{n} gold',
-  'mmo.loot.tonic': 'Tonic',
   'mmo.settings.healthBars': 'Health bars over heroes',
   'mmo.settings.healthBarsHint':
     'On: every hero, you too, shows a small health bar overhead, also at full health. Off: only hurt heroes show one.',

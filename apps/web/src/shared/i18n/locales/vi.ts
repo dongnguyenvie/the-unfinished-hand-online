@@ -265,7 +265,6 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.loot.on': 'Bật',
   'mmo.settings.loot.off': 'Tắt',
   'mmo.loot.gold': '{n} vàng',
-  'mmo.loot.tonic': 'Thuốc',
   'mmo.settings.healthBars': 'Thanh máu trên đầu nhân vật',
   'mmo.settings.healthBarsHint':
     'Bật: mọi nhân vật, cả bạn, có thanh máu nhỏ trên đầu, kể cả khi đầy máu. Tắt: chỉ nhân vật bị thương mới hiện thanh máu.',

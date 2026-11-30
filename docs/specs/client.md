@@ -1996,13 +1996,14 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
 ### 10.4 Drop labels and the loot filter (issue 193)
 
 - **Labels.** Every drop within 18 m of the hero and on screen has a name label (`features/mmo/drop-labels.ts`): the
-  item's or unique's name in its rarity's colour, the material's name and count, the gold's amount, or the tonic. One
+  item's or unique's name in its rarity's colour, the material's name and count, or the gold's amount. Tonics have no label: their figure is enough, and with a full
+  tonic belt they glide to the hero's feet and stay there, where stacked labels would only cover the hero. One
   pooled DOM node per entity slot; its words are built when the drop's `EntityInfo` arrives or the filter changes, and
   a frame only writes the transforms that moved. Labels that would cover each other stack upwards (widths are
   estimated, so no layout is read). A frame places at most 32; legendary, unique and set ones go past that, up to 64.
   Labels take no pointer.
 - **Filter** (`features/mmo/loot-filter.ts`, Settings, `localStorage` `mmo.loot.v1`, never synced): show gear names
-  from All (default), Magic or Rare upwards. Legendary, unique and set gear, materials, gold and tonics always show
+  from All (default), Magic or Rare upwards. Legendary, unique and set gear, materials and gold always show
   (gems have no drop of their own). It hides labels only: the figure, beam, minimap mark, sound and pick-up stay.
 - **Class mark** (on by default): a `✓` before gear whose base the hero's class can use, by the rule of `usable_by`
   (`rpg/items.rs`): weapons and off-hands by the class's weapon kinds, armour and jewellery for every class, a special

@@ -1,5 +1,12 @@
 # Decisions
 
+## Tonic drops have no name label (2026-12-01)
+
+A tonic is taken only while the tonic belt has room. With a full belt every tonic in the 4 m magnet range glides to
+the hero's feet and stays there, so the drop labels (client.md §10.4) stacked one "Tonic" line per bottle over the
+hero and its companion. The label told nothing the bottle figure does not, so tonics have none (`drop-labels.ts`
+skips payload kind 3) and the `mmo.loot.tonic` text is gone. The figure, pick-up and despawn are unchanged.
+
 ## A ready quest is bit 14 of the saved stage, not bit 15 (2026-12-01)
 
 - **Bug:** `rb_game_host::zone::quests` marked a quest waiting at its turn-in NPC with bit 15 of

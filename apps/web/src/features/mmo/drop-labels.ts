@@ -17,10 +17,11 @@ import type { ContentText } from '../../shared/i18n/content-text';
 import { place, type Placed } from '../world/place';
 import { lootSettings, minRarity } from './loot-filter';
 
-/** The payload kinds of a drop (the low byte of its zone action word). */
+/** The payload kinds of a drop (the low byte of its zone action word); 2 is a material. */
 const GOLD = 0;
 const ITEM = 1;
-const MATERIAL = 2;
+/** A tonic: no label. Its figure is enough, and with a full belt it sits at the hero's feet (it is not taken). */
+const TONIC = 3;
 /** Drops farther than this from the hero have no label (m). */
 const RANGE = 18;
 /** The most labels a frame places; legendary, unique and set ones are placed past it too. */
@@ -105,7 +106,7 @@ export class DropLabels {
   /** Places the label of the drop in `slot`, of payload `kind`, unless the filter hides it. */
   show(slot: number, e: PencilEntity, kind: number, playerX: number, playerZ: number): void {
     const def = this.def[slot] as number;
-    if (def < 0) return;
+    if (def < 0 || kind === TONIC) return;
     const cls = this.cls[slot] as number;
     if (kind === ITEM && cls < this.min) return;
     if (this.count >= MAX_LABELS && !(kind === ITEM && cls >= RarityClass.legendary)) return;
@@ -174,12 +175,10 @@ export class DropLabels {
     } else if (kind === GOLD) {
       words = t('mmo.loot.gold', { n: amount });
       cls += ' gold';
-    } else if (kind === MATERIAL) {
+    } else {
       const name = this.name(`material.${content.MATERIAL_KEYS[def] ?? ''}`);
       words = amount > 1 ? `${name} ×${amount}` : name;
       cls += ' material';
-    } else {
-      words = t('mmo.loot.tonic');
     }
     n.el.className = cls;
     n.el.textContent = words;
