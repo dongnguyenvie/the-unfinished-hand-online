@@ -2338,17 +2338,27 @@ export default {
         await a.page.locator('#target').waitFor({ state: 'detached', timeout: 5000 });
         await shot(a, 'target-dropped');
         // Bo, on a PC, targets Aria (the other player nearest it, brought beside it again): the frame shows its ⋯
-        // and no ✕.
+        // and no ✕. Bo stands among the level-60 sproutlings of the key-1 step: Aria (level 3) is made unkillable
+        // first, or one of them can kill it and send it back to the town before Bo's frame shows (seen in runs).
+        await c.debug.op(a.id, 'god', { on: true });
         const pb = await b.probe();
-        await c.debug.op(a.id, 'teleport', { x: Math.round(pb.x) + 2, z: Math.round(pb.z) });
-        const aria = await untilTrue('Aria in view', async () => {
-          const q = await b.probe();
-          const near = q.mobs.filter((m) => m.kind === 'player' && m.slot !== q.ownId && dist(m, q) < 6);
-          return near.sort((m, n) => dist(m, q) - dist(n, q))[0] ?? null;
-        });
+        const aria = await untilTrue(
+          'Aria in view',
+          async () => {
+            const q = await b.probe();
+            const near = q.mobs.filter((m) => m.kind === 'player' && m.slot !== q.ownId && dist(m, q) < 6);
+            if (near.length) return near.sort((m, n) => dist(m, q) - dist(n, q))[0];
+            // Sent again until Aria stands there: a single teleport has been seen not to land.
+            await c.debug.op(a.id, 'teleport', { x: Math.round(pb.x) + 2, z: Math.round(pb.z) });
+            await sleep(1000);
+            return null;
+          },
+          { timeoutMs: 20_000, everyMs: 250 },
+        );
         await b.target(aria.slot);
         await b.page.locator('[data-testid=target-menu]').waitFor({ state: 'visible', timeout: 5000 });
         c.assert(!(await b.page.locator('[data-testid=target-clear]').isVisible()), 'the PC target frame shows a ✕');
+        await c.debug.op(a.id, 'god', { on: false });
         return 'the ✕ shows on the phone only; a tap on it leaves no target and no frame';
       },
     );
