@@ -111,7 +111,7 @@ export interface TouchSettings {
   compactHud: boolean;
   /** No player frame at all; the hero's own health bar shows over its head instead. Off by default. */
   hideFrame: boolean;
-  /** The camera view in touch mode: high above with north up by default (a phone's short screen sees more ground). */
+  /** The camera view in touch mode: Tự do, unlocked, by default (the owner's choice, as on the mouse and keys). */
   camera: CameraView;
 }
 
@@ -119,7 +119,7 @@ const TOUCH_SETTINGS_KEY = 'mmo.touch.v1';
 const DEFAULT_TOUCH: TouchSettings = {
   compactHud: true,
   hideFrame: false,
-  camera: { preset: 'top', lockYaw: true, zoom: { default: 0, top: 0, free: 0 }, tilt: 0 },
+  camera: { preset: 'free', lockYaw: false, zoom: { default: 0, top: 0, free: 0 }, tilt: 0 },
 };
 
 function parseTouch(raw: string | null): TouchSettings {
@@ -173,9 +173,12 @@ export interface CameraView {
 }
 
 const CAMERA_KEY = 'mmo.camera.v1';
-/** The mouse-and-keys view: today's, unchanged (issue: camera view). */
+/**
+ * The mouse-and-keys view: Tự do, unlocked, by default (docs/decisions.md 2026-11-30). A device that stored a view
+ * keeps it: nothing is migrated.
+ */
 export const DEFAULT_CAMERA: CameraView = {
-  preset: 'default',
+  preset: 'free',
   lockYaw: false,
   zoom: { default: 0, top: 0, free: 0 },
   tilt: 0,

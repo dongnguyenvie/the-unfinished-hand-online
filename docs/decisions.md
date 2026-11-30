@@ -1,5 +1,14 @@
 # Decisions
 
+## Default view is Tự do on both inputs (owner, 2026-11-30)
+
+The owner asked for 'Tự do' (`free`), unlocked, as the camera view a phone and a desktop start in (client.md §9.7),
+instead of 'Trên cao' with 'Khóa xoay' on for touch and 'Mặc định' for the mouse (the entry below).
+
+- **Only the defaults change** (`DEFAULT_TOUCH.camera`, `DEFAULT_CAMERA` in `mmo-settings.ts`). A fresh device starts
+  at the vendored pitch and distance, and keeps the tilt it is dragged to.
+- **No migration.** A device that already stored a view (`mmo.touch.v1` `camera`, `mmo.camera.v1`) keeps its choice.
+
 ## A camera view setting: presets, a north-up lock, the zoom kept (2026-11-30)
 
 The view could only be dragged and nothing was kept, and the minimap turned while the zone map stayed north-up. Spec:
