@@ -1,5 +1,33 @@
 # Decisions
 
+## Tamer: companions hit with the owner's build, two slots from the start, Full Page in the core (2026-11-30)
+
+Issues 199, 200 and 202. The class gate (#206, `docs/content/balance.md`) put a geared Tamer at 0.33–0.41× the
+Warden's single-target DPS: a companion's hit used only its own number (no damage %, crit, element, vs-elite or
+Marked), its growth per level was slow, and one slot of three came free.
+
+- **Minions use the owner's totals** (`zone::systems::minions`, the shared path the sketch soldiers of #189 will use):
+  the owner's damage buckets, crit chance and crit damage, level, and Marked (`is_player` is true for a player's
+  minion). On-hit rules and triggers still fire only on the owner's own hits. On a player the same hit is scaled by
+  `pets::PVP_SCALE`, now **0.17** (was 0.4 on the bare number): the duel test keeps the tamer at 3 wins of 12.
+- **A share of the owner's weapon**: each minion hit adds `WEAPON_SHARE` × a roll of the owner's weapon × `main_mult`.
+  The issue started it at 0.35; the gate needs **2.5** (0.35 left the tamer at 0.6× / 0.4× the Warden at 30 / 60).
+  It is large because a companion hits about once every 1.5–2 s, against 2–3 swings a second for a melee class, and
+  it is where gear reaches the companions.
+- **Growth per level** (`content/pets.json`, values only): Blot Mastiff 2.0 damage and 30 life per level (was 1.3 and
+  22), the others by the same factors. Companions take 75% of the owner's elemental resistances
+  (`pets::RESIST_SHARE`).
+- **Two slots for every tamer**, at most three. `full_page` moves from the mastery cluster to the core cluster (one
+  point). With a base of two, any one of Full Page, Pack Leader and Crowded Page fills the roster, so the other two add
+  no slot: Pack Leader keeps its 10% more companion speed, Crowded Page its place on the swarm board. Left as it is
+  for now; a later pass can give them something else.
+- **The gate's Tamer** sketches its three companions before the clock starts (the Rapport refilled), as a tamer comes
+  to a fight, and a summon only fills a free slot. Before, the sketching (66 Rapport from an empty bar) was inside the
+  timed run and the pack run never had more than two companions out.
+- Measured: single 1829 / 4846 / 13409 against the Warden's 1619 / 6086 / 14023 at 30 / 60 / 99, pack 2670 / 6117 /
+  10969 against 2937 / 10195 / 15051 (`docs/content/balance.md`). This changes `content/` and the server together:
+  they deploy together.
+
 ## Class kits redesign: design only, Heat for the Emberwright, Breath kept for the Strider (2026-11-30)
 
 [classes.md](content/classes.md) is the class kit design for #207, for the owner's review before any code. Choices

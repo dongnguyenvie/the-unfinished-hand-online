@@ -713,7 +713,7 @@
   {
     "id": "full_page",
     "class": "tamer",
-    "cluster": "mastery",
+    "cluster": "core",
     "max": 1,
     "effects": [
       {
