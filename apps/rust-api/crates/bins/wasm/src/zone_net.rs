@@ -13,10 +13,11 @@ use rb_sim_contract::{
     registry, zone_slot_layout,
 };
 use rb_sim_netcode::zone::{
-    ActionOp, BAR_SLOTS, BARE, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_RANKS,
-    GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction, JOURNAL_WORDS,
-    MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PAGE_WORDS, PET_BASE, ProgressAction,
-    PvpAction, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS, ZoneClient,
+    ActionOp, BAR_SLOTS, BARE, BountyRow, COUNT_SLOTS, CraftAction, DROP_BASE, GEAR_CODEX_WORDS,
+    GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, HAZARD_BASE, ITEM_BYTES, InvAction,
+    JOURNAL_WORDS, MONSTER_BASE, MarketAction, NO_PIECE, NPC_BASE, PAGE_WORDS, PET_BASE,
+    ProgressAction, PvpAction, TradeAction, VendorAction, ZKind, ZONE_EVENTS_KEPT, ZONE_MAX_IDS,
+    ZoneClient,
 };
 use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, Chat, ChatChannel, InputFrame, MsgTag,
@@ -43,7 +44,8 @@ pub const ZONE_EVENT_WORDS: u32 = 8;
 /// Words of `zone_gear_words_ptr`: seq, 4 words of touched-slot bits, `COUNT_SLOTS` counts, the
 /// 4 attributes, stat points, mastery level, one word per mastery rank, the bonus skill points,
 /// one word per skill tree node, the sheet numbers (`f32` bits, `GearProgress::sheet`), per
-/// loadout `[saved, items, skill per bar slot]`, then `[meditation flags, seconds today, cap]`.
+/// loadout `[saved, items, skill per bar slot]`, then `[meditation flags, seconds today, cap]`,
+/// then the aspect codex as `GEAR_CODEX_WORDS` u64 (low, high u32 halves).
 pub const ZONE_GEAR_WORDS: u32 = 5
     + COUNT_SLOTS as u32
     + 6
@@ -52,7 +54,8 @@ pub const ZONE_GEAR_WORDS: u32 = 5
     + GEAR_TREE as u32
     + GEAR_SHEET as u32
     + LOADOUTS as u32 * ZONE_LOADOUT_WORDS
-    + 3;
+    + 3
+    + GEAR_CODEX_WORDS as u32 * 2;
 /// Words of one loadout in `zone_gear_words_ptr`.
 pub const ZONE_LOADOUT_WORDS: u32 = 2 + BAR_SIZE as u32;
 /// Words per quest slot of `zone_owner_ptr`: `quest | stage << 16 | state << 24`, the done bits,
@@ -443,6 +446,11 @@ impl ZoneSim {
         w[at] = u32::from(p.meditation);
         w[at + 1] = p.meditation_s;
         w[at + 2] = p.meditation_cap_s;
+        let at = at + 3;
+        for (k, word) in p.codex.iter().enumerate() {
+            w[at + 2 * k] = *word as u32;
+            w[at + 2 * k + 1] = (*word >> 32) as u32;
+        }
         self.client.gear_mut().touched = 0;
     }
 

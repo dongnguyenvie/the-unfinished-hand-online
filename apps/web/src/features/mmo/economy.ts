@@ -3,7 +3,15 @@
 // `onGear` runs only when the server sent something new (never per frame), so decoding may allocate.
 import { signal, batch } from '@preact/signals';
 import { content } from '@repo/contract';
-import { GEAR_LOADOUTS, GEAR_RANKS, GEAR_SHEET, GEAR_TREE, ZONE_LOADOUT_WORDS, type ZoneAction } from '@repo/engine';
+import {
+  GEAR_CODEX_WORDS,
+  GEAR_LOADOUTS,
+  GEAR_RANKS,
+  GEAR_SHEET,
+  GEAR_TREE,
+  ZONE_LOADOUT_WORDS,
+  type ZoneAction,
+} from '@repo/engine';
 
 import { t } from '../../shared/i18n';
 import { showToast } from '../world/hud-store';
@@ -29,6 +37,7 @@ const TREE_AT = BONUS_AT + 1;
 const SHEET_AT = TREE_AT + GEAR_TREE;
 const LOADOUT_AT = SHEET_AT + GEAR_SHEET;
 const MEDITATION_AT = LOADOUT_AT + GEAR_LOADOUTS * ZONE_LOADOUT_WORDS;
+const CODEX_AT = MEDITATION_AT + 3;
 
 /** A saved loadout: the bar's skills (-1 empty) and how many worn items it remembers. */
 export interface Loadout {
@@ -218,6 +227,8 @@ export class Economy {
   readonly sheet = signal<readonly number[]>([]);
   readonly loadouts = signal<readonly Loadout[]>([]);
   readonly meditation = signal<Meditation>({ allowed: false, sitting: false, todayS: 0, capS: 0 });
+  /** The aspect codex (the Commonplace Book, mmo.md §13.6): learned `ASPECT_KEYS` rows, ascending. */
+  readonly codex = signal<readonly number[]>([]);
   readonly level = signal(1);
   readonly xp = signal(0);
   /** The skill id of each bar slot, -1 empty. */
@@ -298,9 +309,17 @@ export class Economy {
       todayS: words[MEDITATION_AT + 1] ?? 0,
       capS: words[MEDITATION_AT + 2] ?? 0,
     };
+    const codex: number[] = [];
+    for (let k = 0; k < GEAR_CODEX_WORDS; k++) {
+      const bits = words[CODEX_AT + k] ?? 0;
+      for (let b = 0; b < 32; b++) if ((bits >>> b) & 1) codex.push(k * 32 + b);
+    }
+    const oldCodex = this.codex.value;
+    const codexChanged = codex.length !== oldCodex.length || codex.some((v, i) => v !== oldCodex[i]);
     batch(() => {
       this.loadouts.value = loadouts;
       this.meditation.value = meditation;
+      if (codexChanged) this.codex.value = codex;
       this.bag.value = range(items, 0, BAG_SLOTS);
       this.worn.value = range(items, WORN_AT, WORN_SLOTS);
       this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);

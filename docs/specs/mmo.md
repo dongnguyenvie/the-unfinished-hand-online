@@ -964,6 +964,12 @@ entries `monster u16 (0xFFFF empty) · level u8 · first u8 · second u8 · wire
 monster row). `OWNER_STATE_MAX` 600; the wasm owner words end with two words per nemesis (`ZONE_OWNER.NEMESES`).
 `ZONE_WIRE_FINGERPRINT` …0013 (after the weekly rift took …0012).
 
+**As built (Commonplace Book).** The progress block of `OwnerGear` ends with the aspect codex: `GEAR_CODEX_WORDS` (8)
+`u64` LE, bit `i` aspect `i` learned (`CraftProgress::codex`). The wasm client hands it on as 16 words (low, high
+halves) after meditation. The smith's craft tab lists it, offers an imprint of each fitting aspect on a selected rare
+or legendary, and a recipe with `uses_aspect` offers one craft per fitting aspect; fitting is the server's slot and
+class check, read from the generated `ASPECT_FIT` and `RECIPE_ASPECT` tables. `ZONE_WIRE_FINGERPRINT` …0016 (after mounts took …0014 and …0015).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):

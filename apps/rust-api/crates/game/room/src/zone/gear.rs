@@ -167,10 +167,12 @@ impl GearSync {
                 self.p_count_n += 1;
             }
         }
-        let prog = GearProgress::of(sheet, &av.build[a].derived).with(
-            world.progression(avatar),
-            progression::meditation(world, avatar),
-        );
+        let prog = GearProgress::of(sheet, &av.build[a].derived)
+            .with(
+                world.progression(avatar),
+                progression::meditation(world, avatar),
+            )
+            .with_codex(world.craft_progress(avatar).map(|c| &c.codex));
         if self.fresh || prog != self.progress {
             self.p_progress = Some(prog);
         }

@@ -1,5 +1,21 @@
 # Decisions
 
+## The Commonplace Book reaches the client: codex in `OwnerGear`, imprint and aspect crafts in the smith's tab (2026-12-01)
+
+The server has kept the aspect codex since P19 and taken `CraftOp::Imprint` and a recipe's aspect, but the client
+never saw the codex, so neither could be used from the UI (every craft sent `NONE16`).
+
+- **The codex rides the progress block of `OwnerGear`** (8 `u64`, 64 bytes, sent on change only like the rest of the
+  block), not a message of its own: it changes on salvage, which already sends the bag. `ZONE_WIRE_FINGERPRINT`
+  …0016 (…0010 in the fork; main had reached …0015); `ZONE_PROTO_VERSION` stays 4, as for the loadouts and meditation (…000e).
+- **Fitting is computed at content build time.** `content_gen` cannot depend on the world crate, so it repeats
+  `slot_in_groups` (`group_has` in `ts.rs`) to write `ASPECT_FIT` (base slots and classes per aspect); the client
+  only filters. The server still checks everything.
+- **No new screen.** The smith's craft tab lists the book, imprint buttons under a picked rare or legendary, and one
+  craft button per fitting aspect for a `uses_aspect` recipe; a recipe with none fitting says so. Costs are not shown
+  here (the separate forge UI branch adds a cost line and may conflict with this tab).
+- **Vietnamese.** Aspect is "dấu ấn", imprint "Khắc", the Commonplace Book "Sổ Chép Tay" (added to the glossary).
+
 ## Studio stock and holding perks: reputation pins stock rows, Sepia repairs cheaper, Graphite's ghost-shop (2026-12-01)
 
 The saga's Studios (`docs/story/saga.md`, "When it holds a territory" and "Studio reputation") against the vendors.
