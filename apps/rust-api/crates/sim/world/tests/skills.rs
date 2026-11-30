@@ -418,14 +418,14 @@ fn warden_laststand_buffs() {
 }
 
 #[test]
-fn warden_avalanche_rains_six_blasts() {
+fn warden_avalanche_rains_five_blasts() {
     let mut t = Arena::new("avalanche");
     for k in 0..8 {
         let (s, c) = sin_cos(k as f32 * 0.785);
         t.foe(c * 3.5, s * 3.5);
     }
     let log = t.cast_and_run(None, 1.0, 0.0, 2.5);
-    assert_eq!(log.blasts, 6);
+    assert_eq!(log.blasts, 5);
     assert!(!log.hits.is_empty());
 }
 
@@ -800,7 +800,7 @@ fn cyborg_firewall_shields_and_scorches() {
 #[test]
 fn cyborg_hallucination_confuses() {
     let mut t = Arena::new("hallucination");
-    let m = t.foe(7.0, 0.0);
+    let m = t.foe(5.0, 0.0);
     t.cast(None, 1.0, 0.0);
     assert!(t.sees(m, "stun", 1.0));
     assert!(t.on(m, "vulnerable"));
@@ -984,10 +984,10 @@ fn emberwright_emberstep_leaps_and_leaves_fire() {
 }
 
 #[test]
-fn emberwright_stormcall_strikes_eight_times() {
+fn emberwright_stormcall_strikes_ten_times() {
     let mut t = Arena::new("stormcall");
     let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
-    assert_eq!(log.blasts, 8, "{log:?}");
+    assert_eq!(log.blasts, 10, "{log:?}");
 }
 
 #[test]
@@ -1081,9 +1081,9 @@ fn cyborg_quantize_freezes_the_room() {
 fn cyborg_finetune_heals() {
     let mut t = Arena::new("finetune");
     t.w.set_vitals(t.a, 10.0, 1.0e9);
-    t.cast_and_run(None, 1.0, 0.0, 2.5);
+    t.cast_and_run(None, 1.0, 0.0, 3.5);
     let max = t.w.avatars().life[t.i()].max_hp;
-    assert!(t.hp() > max * 0.5, "{}", t.hp());
+    assert!(t.hp() > max * 0.25, "{}", t.hp());
 }
 
 #[test]
@@ -1242,10 +1242,10 @@ fn glossator_ditto_repeats_the_next_core() {
 }
 
 #[test]
-fn glossator_palimpsest_writes_ten_times() {
+fn glossator_palimpsest_writes_six_times() {
     let mut t = Arena::new("palimpsest");
     let log = t.cast_and_run(None, 1.0, 0.0, 3.0);
-    assert_eq!(log.blasts, 10, "{log:?}");
+    assert_eq!(log.blasts, 6, "{log:?}");
 }
 
 #[test]

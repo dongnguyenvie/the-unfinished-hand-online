@@ -1,5 +1,28 @@
 # Decisions
 
+## Cloned defensives and ultimates get their own profiles; the Cyborg's coefficients were not scaled anywhere (#201, 2026-12-01)
+
+- **The Cyborg's coefficients are used as written.** The sim multiplies `coef` by the weapon roll of every class
+  alike (`weapon_roll` × `coef`); nothing divides the Cyborg's. Its coefficients were 2 to 25 times the other
+  classes' (`scalinglaw` 80 against `avalanche` 2.6) **and** its arm cannon hit 6 to 10 times harder than the
+  other weapons (120–160 against a greatsword's 18–26, the same growth per item level), so a Cyborg did tens of
+  times the damage of any other class. Not intended: no entry or spec claims it, and the balance gate hid it
+  because its gear rule left the `special` cannon out, so the Cyborg fought unarmed (2–4 damage) in the table.
+- **Fix in numbers:** the cannon becomes the heaviest two-handed weapon (30–40) and every Cyborg coefficient is
+  set against the other classes' (`scalinglaw` 4.8, `attentionbeam` 0.1, `pulselaser` 0.18). Its cooldowns,
+  barrier, heal, mark and buff potencies move to the other classes' range too (`firewall` a 35% barrier on 16 s,
+  not a whole-health barrier on 6 s). The gate now gives the Cyborg its cannon; the measured multipliers are in
+  [balance.md](content/balance.md) (1.8× to 2.5× the median single target, 36× to 74× before).
+- **Cyborg coefficients are written like every other class's**: a new Cyborg skill takes its coefficient from the
+  peer skill of another class, with no cannon factor. Its resource (400 Compute, 80 a second) still lets it cast
+  core skills about twice a second, which is why its core coefficients sit under the peers'.
+- **The clones of #201 are split by class** (`content/skills.json` only, behaviours untouched): the Warden's
+  barrier is bigger and shorter, the Glossator's smaller and more frequent; `mend` heals more, slower and for
+  mana, `correction` is a quick small patch; `frostward` freezes and shields, `flamewreath` burns and throws back;
+  `snaretrap` is wide control, `footnote` a small long-lived trap that leaves foes Vulnerable; `deepfreeze` is the
+  freeze, `blankpage` the damage; `firestorm` is wide and long, `redpen` tight and intense; `stormcall` many light
+  fast bolts, `palimpsest` fewer heavy late ones, `avalanche` the tightest and heaviest.
+
 ## Nine rare recipes wait on `first_term` again until Act II is built (#228, 2026-11-30)
 
 - **Nothing sets `chapter_2`**, the done flag of `low_tide`. The quest that ends the chapter (`m4.11.odette_on_the_step`,

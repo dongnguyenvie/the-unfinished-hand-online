@@ -200,8 +200,9 @@ fn class_id(key: &str) -> ClassId {
 }
 
 /// The best base of `slot` the class can wear at `level`: the one that drops highest, not above
-/// the level, among the plain (not regional, not special) bases; weapons of the class's first
-/// weapon type, offhands of its first offhand type.
+/// the level, among the plain (not regional) bases; weapons of the class's first weapon type,
+/// offhands of its first offhand type. A class's own special base (the Cyborg's arm cannon, its
+/// only weapon) is kept: without it the class would fight unarmed.
 fn best_base(
     class: ClassId,
     level: u8,

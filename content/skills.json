@@ -373,10 +373,10 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 16,
+      "cooldown": 18,
       "castTime": 0.35,
-      "pct": 0.25,
-      "duration": 5
+      "pct": 0.35,
+      "duration": 4
     },
     "enhance": {
       "effects": [
@@ -754,13 +754,13 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 50,
+      "cooldown": 55,
       "castTime": 0.55,
-      "radius": 2.5,
-      "delay": 0.5,
-      "coef": 2.6,
-      "count": 6,
-      "scatter": 5,
+      "radius": 2.8,
+      "delay": 0.6,
+      "coef": 3.2,
+      "count": 5,
+      "scatter": 3.5,
       "stagger": 0.22,
       "knock": 2,
       "heavy": 1
@@ -1156,11 +1156,11 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 14,
-      "cost": 16,
+      "cooldown": 18,
+      "cost": 20,
       "castTime": 0.5,
-      "pct": 0.34,
-      "duration": 3
+      "pct": 0.4,
+      "duration": 4
     },
     "enhance": {
       "effects": [
@@ -1225,12 +1225,12 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 16,
+      "cooldown": 14,
       "castTime": 0.4,
-      "radius": 3.2,
-      "coef": 0.7,
-      "freeze": 1.2,
-      "barrierPct": 0.2,
+      "radius": 3.6,
+      "coef": 0.45,
+      "freeze": 1.5,
+      "barrierPct": 0.25,
       "barrierDur": 5
     },
     "enhance": {
@@ -1500,14 +1500,14 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 60,
+      "cooldown": 65,
       "castTime": 0.5,
-      "radius": 5.5,
-      "duration": 8,
+      "radius": 7,
+      "duration": 9,
       "tick": 0.5,
-      "coef": 0.55,
-      "burn": 0.3,
-      "burnDur": 2,
+      "coef": 0.45,
+      "burn": 0.4,
+      "burnDur": 3,
       "follow": 1
     },
     "enhance": {
@@ -1561,11 +1561,11 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 55,
+      "cooldown": 60,
       "castTime": 0.55,
-      "radius": 7,
-      "coef": 3.2,
-      "freeze": 2.5,
+      "radius": 8,
+      "coef": 2.2,
+      "freeze": 3.5,
       "heavy": 1
     },
     "enhance": {
@@ -2023,13 +2023,13 @@
     "targeting": "ground",
     "range": 9,
     "params": {
-      "cooldown": 10,
+      "cooldown": 8,
       "castTime": 0.35,
-      "radius": 2.4,
+      "radius": 3,
       "arm": 0.6,
-      "duration": 15,
-      "coef": 1.2,
-      "stun": 2
+      "duration": 12,
+      "coef": 0.8,
+      "stun": 2.5
     },
     "enhance": {
       "effects": [
@@ -2425,7 +2425,7 @@
     "targeting": "direction",
     "range": 18,
     "params": {
-      "coef": 2.2,
+      "coef": 0.18,
       "generate": 30,
       "castTime": 0.32,
       "hitAt": 0.34,
@@ -2496,7 +2496,7 @@
     "targeting": "enemy",
     "range": 3,
     "params": {
-      "coef": 3.5,
+      "coef": 0.8,
       "generate": 40,
       "castTime": 0.36,
       "reach": 3.4,
@@ -2562,7 +2562,7 @@
     "targeting": "direction",
     "range": 22,
     "params": {
-      "coef": 9,
+      "coef": 0.1,
       "cost": 40,
       "castTime": 0.55,
       "hitAt": 0.34,
@@ -2622,7 +2622,7 @@
     "targeting": "ground",
     "range": 16,
     "params": {
-      "coef": 7,
+      "coef": 1.0,
       "cost": 45,
       "castTime": 0.42,
       "radius": 2.6,
@@ -2699,7 +2699,7 @@
     "targeting": "enemy",
     "range": 16,
     "params": {
-      "coef": 6,
+      "coef": 0.4,
       "cost": 35,
       "castTime": 0.38,
       "jumps": 16,
@@ -2758,11 +2758,11 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 6,
+      "cooldown": 16,
       "castTime": 0.25,
-      "pct": 1,
-      "duration": 8,
-      "coef": 3,
+      "pct": 0.35,
+      "duration": 6,
+      "coef": 0.8,
       "radius": 4.5,
       "hex": 1
     },
@@ -2789,7 +2789,7 @@
                 {
                   "status": {
                     "status": "unstoppable",
-                    "duration": 8,
+                    "duration": 6,
                     "to": "self"
                   }
                 }
@@ -2829,12 +2829,12 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 8,
+      "cooldown": 20,
       "castTime": 0.3,
-      "radius": 9,
-      "coef": 2.5,
-      "stun": 3,
-      "vuln": 6,
+      "radius": 6,
+      "coef": 1.2,
+      "stun": 1.5,
+      "vuln": 3,
       "glitch": 1
     },
     "enhance": {
@@ -2893,11 +2893,11 @@
     "targeting": "ground",
     "range": 14,
     "params": {
-      "cooldown": 2.5,
+      "cooldown": 8,
       "distance": 14,
       "air": 0.24,
       "radius": 4.5,
-      "coef": 6,
+      "coef": 0.8,
       "pillar": 1
     },
     "enhance": {
@@ -2964,7 +2964,7 @@
       "radius": 14,
       "duration": 8,
       "tick": 0.07,
-      "coef": 1.8,
+      "coef": 0.2,
       "follow": 1,
       "volley": 1,
       "laser": 1,
@@ -3013,7 +3013,7 @@
               "skill": "droneswarm",
               "key": "explodeCoef",
               "op": "set",
-              "value": 0.8
+              "value": 0.2
             }
           }
         ]
@@ -3032,10 +3032,10 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 15,
+      "cooldown": 20,
       "castTime": 0.25,
       "duration": 10,
-      "potency": 0.5,
+      "potency": 0.3,
       "sigil": 1
     },
     "status": "hawkeye",
@@ -3111,15 +3111,15 @@
     "targeting": "ground",
     "range": 14,
     "params": {
-      "cooldown": 10,
+      "cooldown": 20,
       "castTime": 0.4,
       "radius": 7,
       "duration": 3.5,
       "tick": 0.15,
-      "coef": 1.6,
+      "coef": 0.32,
       "pull": 7,
       "implode": 1,
-      "implodeCoef": 30
+      "implodeCoef": 6
     },
     "enhance": {
       "effects": [
@@ -3172,12 +3172,12 @@
     "targeting": "ground",
     "range": 18,
     "params": {
-      "cooldown": 12,
+      "cooldown": 30,
       "castTime": 0.5,
       "radius": 11,
       "delay": 1.1,
       "count": 1,
-      "coef": 80,
+      "coef": 4.8,
       "heavy": 1,
       "orbital": 2
     },
@@ -4445,13 +4445,13 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 16,
+      "cooldown": 20,
       "castTime": 0.35,
       "radius": 3,
-      "coef": 0.7,
-      "burn": 0.6,
-      "burnDur": 3,
-      "barrierPct": 0.18,
+      "coef": 1.1,
+      "burn": 0.9,
+      "burnDur": 4,
+      "barrierPct": 0.1,
       "barrierDur": 4,
       "knock": 3
     },
@@ -4580,12 +4580,12 @@
     "params": {
       "cooldown": 55,
       "castTime": 0.5,
-      "count": 8,
-      "scatter": 6,
+      "count": 10,
+      "scatter": 8,
       "stagger": 0.18,
-      "radius": 2,
-      "coef": 2.2,
-      "delay": 0.4,
+      "radius": 1.6,
+      "coef": 1.8,
+      "delay": 0.3,
       "stun": 0.6
     },
     "enhance": {
@@ -5200,7 +5200,7 @@
     "targeting": "direction",
     "range": 18,
     "params": {
-      "coef": 3.0,
+      "coef": 0.6,
       "generate": 30,
       "castTime": 0.3,
       "speed": 30,
@@ -5209,7 +5209,7 @@
       "count": 1,
       "spread": 0.15,
       "explode": 2,
-      "explodeCoef": 1.0,
+      "explodeCoef": 0.6,
       "burn": 0.5,
       "burnDur": 3
     },
@@ -5280,7 +5280,7 @@
       "cost": 35,
       "castTime": 0.35,
       "radius": 5,
-      "coef": 5.0,
+      "coef": 1.0,
       "freeze": 1.5
     },
     "enhance": {
@@ -5342,10 +5342,10 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 8,
+      "cooldown": 14,
       "castTime": 0.2,
-      "pct": 0.6,
-      "duration": 2
+      "pct": 0.3,
+      "duration": 3
     },
     "enhance": {
       "effects": [
@@ -5425,12 +5425,12 @@
     "targeting": "direction",
     "range": 12,
     "params": {
-      "cooldown": 3,
+      "cooldown": 8,
       "distance": 12,
       "speed": 40,
-      "coef": 5.0,
+      "coef": 0.8,
       "width": 2,
-      "invuln": 0.6,
+      "invuln": 0.35,
       "knock": 3
     },
     "enhance": {
@@ -5497,11 +5497,11 @@
     "targeting": "enemy",
     "range": 18,
     "params": {
-      "cooldown": 8,
+      "cooldown": 12,
       "castTime": 0.2,
       "radius": 10,
-      "duration": 10,
-      "potency": 0.8
+      "duration": 8,
+      "potency": 0.3
     },
     "status": "marked",
     "enhance": {
@@ -5555,12 +5555,12 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 40,
+      "cooldown": 50,
       "castTime": 0.5,
       "radius": 9,
       "duration": 6,
       "tick": 0.25,
-      "coef": 3.0,
+      "coef": 0.24,
       "follow": 1,
       "burn": 0.5,
       "burnDur": 3
@@ -6112,9 +6112,9 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 16,
+      "cooldown": 12,
       "castTime": 0.25,
-      "pct": 0.28,
+      "pct": 0.2,
       "duration": 6
     },
     "enhance": {
@@ -6180,13 +6180,13 @@
     "targeting": "ground",
     "range": 9,
     "params": {
-      "cooldown": 9,
+      "cooldown": 12,
       "castTime": 0.25,
-      "radius": 2.2,
+      "radius": 1.8,
       "arm": 0.5,
-      "duration": 18,
-      "coef": 1.3,
-      "vuln": 3
+      "duration": 25,
+      "coef": 1.8,
+      "vuln": 4
     },
     "enhance": {
       "effects": [
@@ -6239,10 +6239,10 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 14,
+      "cooldown": 10,
       "castTime": 0.3,
-      "pct": 0.3,
-      "duration": 3
+      "pct": 0.22,
+      "duration": 2
     },
     "enhance": {
       "effects": [
@@ -6640,14 +6640,14 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 55,
+      "cooldown": 50,
       "castTime": 0.5,
-      "count": 10,
-      "scatter": 6.5,
-      "radius": 2.1,
-      "delay": 0.5,
-      "stagger": 0.16,
-      "coef": 2.0
+      "count": 6,
+      "scatter": 5,
+      "radius": 2.4,
+      "delay": 0.8,
+      "stagger": 0.3,
+      "coef": 3.0
     },
     "enhance": {
       "effects": [
@@ -6700,13 +6700,13 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 55,
+      "cooldown": 45,
       "castTime": 0.5,
-      "radius": 5,
-      "duration": 7,
-      "tick": 0.5,
-      "coef": 0.5,
-      "burn": 0.3,
+      "radius": 4,
+      "duration": 5,
+      "tick": 0.35,
+      "coef": 0.6,
+      "burn": 0.6,
       "burnDur": 3,
       "follow": 1
     },
@@ -6761,11 +6761,11 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cooldown": 60,
+      "cooldown": 45,
       "castTime": 0.55,
-      "radius": 7,
-      "coef": 3.0,
-      "freeze": 2.2
+      "radius": 5.5,
+      "coef": 4.2,
+      "freeze": 1.5
     },
     "enhance": {
       "effects": [
