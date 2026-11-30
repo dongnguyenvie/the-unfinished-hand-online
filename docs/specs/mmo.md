@@ -1641,6 +1641,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
   only that class may spend on). Mastery is capped per season at 300 and resets with seasonal characters (§14.5).
+- **Class kits** (resources, skills per cluster, upgrade forks, builds, effects and the implementation order): the
+  redesign is in [classes.md](../content/classes.md) (issue #207, design only, not built yet).
 
 ### 13.4 Loot (Diablo-style)
 
