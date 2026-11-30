@@ -2,6 +2,7 @@
 // target and evade buttons by the skills on the right, and the "turn your phone" hint. They show only in touch mode
 // (touch-mode.ts); the vendored sheets place `#stick` and the `.slot.act` / `.slot.next` buttons, mmo.css the rest.
 // The stick writes the zone's stick at input rate and nothing here runs per frame.
+import { signal } from '@preact/signals';
 import { useRef, useState } from 'preact/hooks';
 
 import { playRotated, rotatedFrame } from '../../app/rotated-mode';
@@ -27,6 +28,9 @@ const ICONS = {
   evade: glyph('step', PEN),
 };
 
+/** Chơi dọc on the rotate hint: the game goes on upright and the hint stays away for this page's life. */
+const playUpright = signal(false);
+
 /** Resolved once, so a re-render looks nothing up. */
 const TEXT = {
   stick: t('touch.stick'),
@@ -47,7 +51,8 @@ const TEXT = {
   inAppCopy: t('touch.inApp.copy'),
   inAppCopied: t('touch.inApp.copied'),
   inAppCopyFailed: t('touch.inApp.copyFailed'),
-  play: t('touch.playRotated'),
+  playRotated: t('touch.playRotated'),
+  playUpright: t('touch.playUpright'),
   playNote: t('touch.playRotatedNote'),
 };
 
@@ -201,14 +206,14 @@ export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
  * Held up over everything while a phone stands upright (mmo.css shows it only then). Below the turning phone, what to
  * do when turning it changes nothing: in a real browser the system's rotation lock is on, with the steps of this
  * device's platform (iOS or the rest, `appleTouch`; never the language), and mmo.css marks that block a few seconds
- * after the hint shows. The same four seconds bring up a way out below the steps (copy the link, play anyway), so an
- * app's browser this page cannot tell from a real one never traps a player. Inside an app's browser it can tell
+ * after the hint shows. The same four seconds bring up a way out below the steps (play turned or upright, copy the
+ * link), so an app's browser this page cannot tell from a real one never traps a player. Inside an app's browser it can tell
  * (Facebook's never turns on an iPhone) the in-app card takes the lock card's place. In landscape the hint is hidden
  * either way and the game runs.
  */
 export function RotateHint() {
   const ios = appleTouch();
-  if (rotatedFrame()) return null;
+  if (rotatedFrame() || playUpright.value) return null;
   return (
     <div
       id="rotate-hint"
@@ -243,9 +248,8 @@ export function RotateHint() {
             </div>
             {ios && <p class="rotate-lock-note">{TEXT.lockIosHome}</p>}
             <div class="rotate-escape" data-testid="rotate-escape">
+              <PlayChoices />
               <CopyLink />
-              <PlayAnyway />
-              <p class="rotate-play-note">{TEXT.playNote}</p>
             </div>
           </section>
         )}
@@ -257,7 +261,7 @@ export function RotateHint() {
 /**
  * Inside another app's browser: a warning to open the page in Safari or Chrome, the menu steps of this platform, a
  * button that tries to leave for the system browser (Chrome's intent on Android, `x-safari-https` on iOS), a button
- * that copies the page's address (the address stays on show, to copy by hand), and "Play anyway" (rotated mode).
+ * that copies the page's address (the address stays on show, to copy by hand), and the two ways to play anyway.
  */
 function InAppCard({ ios }: { ios: boolean }) {
   const app = IN_APP == null ? '' : IN_APP_NAME[IN_APP];
@@ -282,8 +286,7 @@ function InAppCard({ ios }: { ios: boolean }) {
         <CopyLink />
       </div>
       <p class="rotate-in-app-url">{location.href}</p>
-      <PlayAnyway />
-      <p class="rotate-play-note">{TEXT.playNote}</p>
+      <PlayChoices />
     </section>
   );
 }
@@ -310,12 +313,27 @@ function CopyLink() {
   );
 }
 
-/** "Play anyway": rotated mode (app/rotated-mode.ts), the game turned inside the upright page; the page reloads. */
-function PlayAnyway() {
+/**
+ * The two ways to play without turning the page: Xoay ngang, rotated mode (app/rotated-mode.ts: the game turned inside
+ * the upright page, which reloads; kept per device), and Chơi dọc, the game upright as it is (the hint stays away for
+ * this page's life), with how to hold the phone for the first below.
+ */
+function PlayChoices() {
   return (
-    <button type="button" class="btn primary rotate-play" data-testid="rotate-play-anyway" onClick={playRotated}>
-      {TEXT.play}
-    </button>
+    <div class="rotate-choices">
+      <button type="button" class="btn primary rotate-play" data-testid="rotate-play-rotated" onClick={playRotated}>
+        {TEXT.playRotated}
+      </button>
+      <button
+        type="button"
+        class="btn rotate-play"
+        data-testid="rotate-play-upright"
+        onClick={() => (playUpright.value = true)}
+      >
+        {TEXT.playUpright}
+      </button>
+      <p class="rotate-play-note">{TEXT.playNote}</p>
+    </div>
   );
 }
 

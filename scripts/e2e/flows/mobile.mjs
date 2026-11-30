@@ -240,14 +240,36 @@ async function pushStickRotated(r, dy, ms) {
   await cdp.detach();
 }
 
-/** After Chơi luôn: the page came back as rotated mode's host (a turned frame, no rotate hint, the choice kept). */
+/** After Xoay ngang: the page came back as rotated mode's host (a turned frame, no rotate hint, the choice kept). */
 async function playedRotated(v) {
   await v.page.locator('[data-testid=rotated-frame]').waitFor({ timeout: 30_000 });
   const got = await v.page.evaluate(() => ({
     hint: !!globalThis.document.querySelector('[data-testid=rotate-hint]'),
     kept: globalThis.localStorage.getItem('mmo.rotated'),
   }));
-  if (got.hint || got.kept !== '1') throw new Error(`not rotated mode after Chơi luôn: ${JSON.stringify(got)}`);
+  if (got.hint || got.kept !== '1') throw new Error(`not rotated mode after Xoay ngang: ${JSON.stringify(got)}`);
+}
+
+/** After Chơi dọc: the game goes on upright on this page (no frame, nothing kept) and the hint stays away, turns too. */
+async function playedUpright(v) {
+  const read = () =>
+    v.page.evaluate(() => ({
+      hint: !!globalThis.document.querySelector('[data-testid=rotate-hint]'),
+      frame: !!globalThis.document.querySelector('[data-testid=rotated-frame]'),
+      game: !!globalThis.document.querySelector('.title-card'),
+      kept: globalThis.localStorage.getItem('mmo.rotated'),
+    }));
+  await untilTrue('the hint gone after Chơi dọc', async () => (!(await read()).hint ? true : null), {
+    timeoutMs: 5000,
+  });
+  await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await sleep(300);
+  await v.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+  await sleep(600);
+  const got = await read();
+  if (got.hint || got.frame || !got.game || got.kept != null) {
+    throw new Error(`not upright after Chơi dọc: ${JSON.stringify(got)}`);
+  }
 }
 
 /** The frame's viewport, the stage's turn and the hint, read from both sides. */
@@ -497,17 +519,17 @@ export default {
     });
 
     await c.step(
-      'Inside an app’s browser (Facebook, Threads, Instagram, an unnamed WKWebView) the rotate hint offers Safari or Chrome, a copy of the link and Chơi luôn; in Safari the lock card brings up Chơi luôn after 4 s',
+      'Inside an app’s browser (Facebook, Threads, Instagram, an unnamed WKWebView) the rotate hint offers Safari or Chrome, a copy of the link, Xoay ngang and Chơi dọc; in Safari the lock card brings up both after 4 s',
       async ({ shot }) => {
         const seen = [];
-        // [name, user agent, iOS, the app it should name (null: a real browser), the Home Screen app]
-        for (const [name, agent, ios, app, home] of [
+        // [name, user agent, iOS, the app it should name (null: a real browser), Chơi dọc (else Xoay ngang), Home Screen]
+        for (const [name, agent, ios, app, upright, home] of [
           ['fb-ios', FB_IOS, true, 'facebook'],
           ['fb-android', FB_ANDROID, false, 'facebook'],
-          ['threads-ios', THREADS_IOS, true, 'threads'],
-          ['instagram-android', INSTAGRAM_ANDROID, false, 'instagram'],
+          ['threads-ios', THREADS_IOS, true, 'threads', true],
+          ['instagram-android', INSTAGRAM_ANDROID, false, 'instagram', true],
           ['wkwebview-ios', WKWEBVIEW_IOS, true, 'webview'],
-          ['home-screen-ios', WKWEBVIEW_IOS, true, null, true],
+          ['home-screen-ios', WKWEBVIEW_IOS, true, null, true, true],
           ['safari-ios', SAFARI_IOS, true, null],
         ]) {
           const init = ios ? [home ? IOS_APP : IOS, ua(agent)] : [ua(agent)];
@@ -533,7 +555,9 @@ export default {
           const got = await read();
           c.assert(got.platform === (ios ? 'ios' : 'android'), `${name}: ${JSON.stringify(got)}`);
           c.assert(got.app === app && got.lock === !app, `${name}: ${JSON.stringify(got)}`);
-          const play = v.page.locator('[data-testid=rotate-play-anyway]');
+          const play = v.page.locator(`[data-testid=rotate-play-${upright ? 'upright' : 'rotated'}]`);
+          const played = () => (upright ? playedUpright(v) : playedRotated(v));
+          const how = upright ? 'Chơi dọc: upright' : 'Xoay ngang: rotated mode';
           const copy = async () => {
             await v.page.locator('[data-testid=rotate-copy-link]').tap();
             const copied = v.page.locator('[data-testid=rotate-copied]');
@@ -551,10 +575,10 @@ export default {
             await shot(v, `in-app-${name}-390x844`);
             const ok = await copy();
             if (name === 'fb-ios') await shot(v, `in-app-${name}-copied-390x844`);
-            // Chơi luôn: the page reloads as rotated mode's host, the game in a turned frame and no hint on top.
+            // Xoay ngang: the page reloads as rotated mode's host (a turned frame, no hint); Chơi dọc: the hint goes.
             await play.tap();
-            await playedRotated(v);
-            seen.push(`${name}: ${got.app}, “${got.title}”, ${got.href.split(':')[0]} link, copy ${ok}, rotated mode`);
+            await played();
+            seen.push(`${name}: ${got.app}, “${got.title}”, ${got.href.split(':')[0]} link, copy ${ok}, ${how}`);
           } else {
             // A real browser (or what passes for one): the lock card, and its way out hidden for the first 4 s.
             c.assert(got.escape === 'hidden', `${name}: the way out at once ${JSON.stringify(got)}`);
@@ -578,9 +602,9 @@ export default {
             });
             const ok = await copy();
             await play.tap();
-            await playedRotated(v);
+            await played();
             seen.push(
-              `${name}: the rotation-lock card, Sao chép link (${ok}) and Chơi luôn after 4 s (again after a turn), rotated mode`,
+              `${name}: the rotation-lock card, Xoay ngang / Chơi dọc and Sao chép link (${ok}) after 4 s (again after a turn), ${how}`,
             );
           }
           await v.close();
@@ -590,16 +614,18 @@ export default {
     );
 
     await c.step(
-      'Rotated mode: Chơi luôn turns the game inside an upright 390x844 page; stick, tap to target, a skill, chat, a sheet',
+      'Rotated mode: Xoay ngang turns the game inside an upright 390x844 page; stick, tap to target, a skill, chat, a sheet',
       async ({ shot }) => {
         const p = await c.newPlayer({ name: 'Rota', locale: 'vi', screen: PHONE, query: '&touch=1' });
         await c.debug.op(p.id, 'teleport', { x: FIELD.x + 30, z: FIELD.z - 20 });
         await sleep(1000);
-        // Held upright: the rotate hint (a real browser: the lock card) and its Chơi luôn, which reloads as the host.
+        // Held upright: the rotate hint (a real browser: the lock card) and its Xoay ngang, which reloads as the host.
         await p.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
-        await p.page.locator('[data-testid=rotate-lock] [data-testid=rotate-play-anyway]').waitFor({ timeout: 10_000 });
+        await p.page
+          .locator('[data-testid=rotate-lock] [data-testid=rotate-play-rotated]')
+          .waitFor({ timeout: 10_000 });
         await shot(p, 'rotated-0-lock-card-play');
-        await p.page.locator('[data-testid=rotate-play-anyway]').tap();
+        await p.page.locator('[data-testid=rotate-play-rotated]').tap();
         const frameEl = p.page.locator('[data-testid=rotated-frame]');
         await frameEl.waitFor({ timeout: 30_000 });
         const frame = await (await frameEl.elementHandle()).contentFrame();

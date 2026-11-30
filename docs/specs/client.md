@@ -1508,7 +1508,8 @@ The desktop layout and input do not change.
   padlock in a circular arrow, red when on; the rest: Android's Auto-rotate tile), picked by `appleTouch()`
   (`navigator.standalone` or an iPhone / iPad user agent), never by language. Four seconds after the hint comes up a
   CSS animation rings the card in red ink (no timer in script), and the same animation clock brings up a way out
-  below its steps: **Sao chép link** and **Chơi luôn** (below), hidden with their place kept until then. An app's
+  below its steps: **Xoay ngang** and **Chơi dọc** side by side (below), then **Sao chép link**, hidden with their
+  place kept until then. An app's
   browser the user agent does not give away therefore never traps a player, whatever the app. The hint scrolls if it
   is taller than the screen and keeps clear of the safe-area insets; it fits 390x844, 375x667 and 320x568 without a
   scroll.
@@ -1522,10 +1523,12 @@ The desktop layout and input do not change.
   bằng Chrome), **Mở bằng trình duyệt** (Android: an `intent://` for Chrome with the plain address as its fallback;
   iOS: `x-safari-https://`), **Sao chép link** (Clipboard API, else a selected field and `execCommand('copy')`, with
   "Đã chép" or a failure line, and the address on show to copy by hand), both at this page's path and query, and
-  **Chơi luôn**, which starts rotated mode (below; the lock card's way out does the same), with a line on how to hold
-  the phone. An in-app browser that does turn sideways never sees the hint.
-- **Rotated mode.** For a page that cannot turn (an app's browser, a rotation lock left on), Chơi luôn draws the game
-  turned 90° clockwise inside the upright page, read with the phone turned left (its top to the left)
+  the two ways to play anyway, side by side as on the lock card: **Xoay ngang** (Play sideways) starts rotated mode
+  (below), **Chơi dọc** (Play upright) puts the hint away for the page's life and the game goes on upright (nothing is
+  kept: the next visit asks again), with a line on how to hold the phone for each. An in-app browser that does turn
+  sideways never sees the hint.
+- **Rotated mode.** For a page that cannot turn (an app's browser, a rotation lock left on), the game is drawn
+  turned 90° clockwise inside the upright page, read with the phone turned left (its top to the left) when **Xoay ngang** is tapped
   (`app/rotated-mode.ts`). It stores `mmo.rotated = 1` (localStorage in try/catch, else the tab's `window.name`) and
   reloads. On start (`main.ts`), an upright `(pointer: coarse)` page with that choice becomes the **host**: it boots no
   game and holds a same-origin `<iframe name="mmo-rotated">` of itself on a stage the size of the safe area, which is
@@ -1540,7 +1543,7 @@ The desktop layout and input do not change.
   tapped. When the page really turns landscape the stage lies flat (CSS only) and the hint hides; the game goes on in
   the frame. A later visit to an upright page on this device starts in rotated mode directly. `pnpm e2e mobile`
   plays it at 390x844: stick, tap to target, Attack and a skill slot, chat typed and sent, the bag sheet, the hint's
-  ✕, then landscape.
+  ✕, then landscape; and Chơi dọc on both cards (the hint stays away after a turn, no frame, nothing kept).
 - **No page zoom.** `/play/` never zooms: its viewport has `maximum-scale=1, user-scalable=no`, `html`, `body` and
   the HUD's buttons have `touch-action: manipulation`, and `app/no-page-zoom.ts` cancels WebKit's `gesturestart`,
   `gesturechange`, `gestureend` and `dblclick` (iOS Safari ignores the viewport limits, so a quick second tap on

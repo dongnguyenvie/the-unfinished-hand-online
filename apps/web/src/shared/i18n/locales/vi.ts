@@ -492,8 +492,10 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'touch.inApp.copy': 'Sao chép link',
   'touch.inApp.copied': 'Đã chép: dán vào Safari hoặc Chrome.',
   'touch.inApp.copyFailed': 'Không chép được: giữ ngón tay trên link bên dưới.',
-  'touch.playRotated': 'Chơi luôn',
-  'touch.playRotatedNote': 'Trò chơi xoay sẵn trong màn hình dọc: cầm ngang điện thoại, đầu máy quay sang trái.',
+  'touch.playRotated': 'Xoay ngang',
+  'touch.playUpright': 'Chơi dọc',
+  'touch.playRotatedNote':
+    'Xoay ngang: trò chơi xoay sẵn trong màn hình dọc, cầm ngang điện thoại, đầu máy quay sang trái. Chơi dọc: giữ màn hình đứng.',
   'touch.rotated.hint': 'Đang chơi ở chế độ xoay: mở bằng trình duyệt để mượt hơn.',
   'touch.rotated.close': 'Đóng',
   'touch.chat.open': 'Mở chat',

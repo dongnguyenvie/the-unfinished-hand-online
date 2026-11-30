@@ -491,8 +491,10 @@ export const en = {
   'touch.inApp.copy': 'Copy link',
   'touch.inApp.copied': 'Copied: paste it into Safari or Chrome.',
   'touch.inApp.copyFailed': 'Could not copy: hold your finger on the link below.',
-  'touch.playRotated': 'Play anyway',
-  'touch.playRotatedNote': 'The game turns inside the upright screen: hold the phone sideways, its top to the left.',
+  'touch.playRotated': 'Play sideways',
+  'touch.playUpright': 'Play upright',
+  'touch.playRotatedNote':
+    'Play sideways turns the game inside the upright screen: hold the phone sideways, its top to the left. Play upright keeps it standing.',
   'touch.rotated.hint': 'Playing turned on an upright screen: open the game in your browser for smoother play.',
   'touch.rotated.close': 'Close',
   'touch.chat.open': 'Open the chat',

@@ -2,8 +2,8 @@
 
 ## Rotated mode is the game in a turned frame of itself, not a turned page with remapped input (2026-11-30)
 
-Facebook's browser on an iPhone never turns, so Chơi luôn has to draw the game sideways inside an upright page.
-Spec: client.md §9.5 (Rotated mode).
+Facebook's browser on an iPhone never turns, so the rotate screen's way out has to be able to draw the game sideways
+inside an upright page. Spec: client.md §9.5 (Rotated mode).
 
 - **A same-origin frame, turned by CSS.** The upright page becomes a host that boots no game and holds an
   `<iframe>` of `/play/` on a stage turned 90°. The alternative, turning `#game` and `#hud` in place, would leave the
@@ -16,6 +16,10 @@ Spec: client.md §9.5 (Rotated mode).
   cross-origin isolation carry over. Fullscreen is not offered in the frame (the Fullscreen API needs
   `allow="fullscreen"`, and a turned page cannot go fullscreen usefully). Real iOS WKWebView behaviour with the
   keyboard over a turned frame is not checked on a device.
+- **Two choices, not one.** Both cards offer **Xoay ngang** (rotated mode) and **Chơi dọc** (upright) side by side.
+  The owner, playing upright inside Threads, wanted that kept too, and a proper portrait layout is a separate change.
+  Chơi dọc only puts the hint away for the page's life: it is not stored, so the next visit asks again and the two
+  stored states never conflict.
 - **Which way.** Clockwise, read with the phone's top to the left (the usual way to hold a landscape game).
 - **Kept per device.** `mmo.rotated` in localStorage (try/catch; `window.name` carries it across the reload when
   storage is refused). There is no "leave rotated mode" control: turning to landscape lays the stage flat and the
