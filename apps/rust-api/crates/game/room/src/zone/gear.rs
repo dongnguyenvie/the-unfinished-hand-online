@@ -12,7 +12,7 @@ use rb_sim_world::rpg::items::sell_value;
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::progression;
 use rb_sim_world::zone::systems::vendors::{
-    BUY_BACK, repair_cost, stock_bought, stock_item, stock_price, stock_size, vendor_at,
+    BUY_BACK, repair_cost, shop_size, stock_bought, stock_item, stock_price, vendor_at,
 };
 
 /// A check runs every this many ticks (a session's own phase) unless a diff is pending.
@@ -124,7 +124,7 @@ impl GearSync {
             if let Some(npc) = self.shop
                 && let Ok(vendor) = vendor_at(world, a, npc)
             {
-                let n = stock_size(db, vendor).min(SHOP_SLOTS as u8);
+                let n = shop_size(world, vendor).min(SHOP_SLOTS as u8);
                 for i in 0..SHOP_SLOTS as u8 {
                     let b = if i < n {
                         stock_item(world, a, npc, vendor, i).map_or(EMPTY_ITEM, |it| {

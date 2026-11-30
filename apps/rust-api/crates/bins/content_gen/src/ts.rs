@@ -434,7 +434,8 @@ fn words<T: Serialize>(s: &mut String, name: &str, ty: &str, all: &[T]) {
 
 /// Which classes the loot filter marks a dropped base as usable for: `usable_by` of the sim
 /// (`rb_sim_world::rpg::items`, not a dependency of this bin). Weapons and off-hands go by type,
-/// a special base only to the class that starts with it; armour and jewellery fit every class.
+/// a special base only to the class that starts with it; armour, jewellery and mounts (any class
+/// rides) fit every class.
 fn item_base_classes(s: &mut String, db: &ContentDb) {
     let _ = writeln!(s);
     let _ = writeln!(
@@ -449,7 +450,7 @@ fn item_base_classes(s: &mut String, db: &ContentDb) {
             let kind = match b.kind {
                 ItemKind::Weapon => of(&cls.weapons),
                 ItemKind::Offhand => of(&cls.offhands),
-                ItemKind::Armor | ItemKind::Jewelry => true,
+                ItemKind::Armor | ItemKind::Jewelry | ItemKind::Mount => true,
             };
             if kind && (!b.special || cls.gear.iter().any(|g| g.index() == id)) {
                 mask |= 1 << bit;
@@ -480,6 +481,23 @@ fn item_art(s: &mut String, db: &ContentDb) {
         s,
         "export const ITEM_TIER_ILVL: readonly number[] = [{}];",
         tiers.join(", ")
+    );
+    let _ = writeln!(s);
+    let _ = writeln!(
+        s,
+        "/** A worn mount's move-speed bonus by rarity (common to unique), out of combat (§13.3). */"
+    );
+    let speed: Vec<String> = db
+        .item_rules
+        .mount
+        .speed
+        .iter()
+        .map(|v| format!("{v}"))
+        .collect();
+    let _ = writeln!(
+        s,
+        "export const MOUNT_SPEED: readonly number[] = [{}];",
+        speed.join(", ")
     );
     let rgb = |c: [u8; 3]| format!("[{}, {}, {}]", c[0], c[1], c[2]);
     let _ = writeln!(s);

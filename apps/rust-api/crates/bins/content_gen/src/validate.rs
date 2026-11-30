@@ -410,6 +410,15 @@ fn vendors(cx: &mut Ctx) {
     if v.tiers.is_empty() || !numbered {
         bad.push("tiers are numbered 1, 2, … in order".to_owned());
     }
+    if let Some(m) = &v.mount {
+        let base = db.item_bases.get(m.base.index());
+        if !base.is_some_and(|b| b.kind == ItemKind::Mount && !b.special) {
+            bad.push("mount.base is a mount that is not special".to_owned());
+        }
+        if m.price == 0 || m.level == 0 || m.zones.is_empty() {
+            bad.push("mount has a price, a level and at least one zone".to_owned());
+        }
+    }
     let stocks = [&v.smith, &v.alchemist];
     if stocks
         .iter()
@@ -442,6 +451,7 @@ fn vendors(cx: &mut Ctx) {
                                     ItemKind::Weapon => held(&class.weapons),
                                     ItemKind::Offhand => held(&class.offhands),
                                     ItemKind::Armor | ItemKind::Jewelry => true,
+                                    ItemKind::Mount => false,
                                 }
                         })
                 });
@@ -1933,6 +1943,73 @@ fn item_rules(cx: &mut Ctx) {
         cx.errs
             .push("content/item_rules.json: rare_second lists a slot twice".to_owned());
     }
+    // Mounts (mmo.md §13.3): a speed per rarity that rises, and rare drops of magic and better.
+    let m = &r.mount;
+    let rising = m.speed.windows(2).all(|w| w[0] < w[1]);
+    if !rising || m.speed[0] <= 0.0 || m.speed[4] > 1.0 {
+        cx.errs
+            .push("content/item_rules.json: mount.speed rises by rarity, in (0, 1]".to_owned());
+    }
+    let chance = |c: f32| (0.0..=1.0).contains(&c);
+    if !chance(m.elite_chance) || !chance(m.boss_chance) {
+        cx.errs.push(
+            "content/item_rules.json: mount.elite_chance and boss_chance are in [0, 1]".to_owned(),
+        );
+    }
+    let rarities: BTreeSet<Rarity> = m.drop_rarity.iter().map(|(r, _)| *r).collect();
+    if m.drop_rarity.is_empty()
+        || rarities.len() != m.drop_rarity.len()
+        || m.drop_rarity
+            .iter()
+            .any(|&(r, w)| w == 0 || matches!(r, Rarity::Common | Rarity::Unique))
+    {
+        cx.errs.push(
+            "content/item_rules.json: mount.drop_rarity weighs magic, rare and legendary once each"
+                .to_owned(),
+        );
+    }
+    // A mount has no combat stat: no damage, armour, implicit or hands, and no unique or set.
+    let db = cx.db;
+    for (i, b) in db.item_bases.rows().iter().enumerate() {
+        let mount = b.kind == ItemKind::Mount;
+        if mount != (b.slot == BaseSlot::Mount) {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "a mount has kind and slot `mount`",
+            );
+        }
+        if mount
+            && (b.dmg.is_some()
+                || b.armor.is_some()
+                || b.speed.is_some()
+                || b.hands.is_some()
+                || b.weapon_type.is_some()
+                || !b.implicit.is_empty())
+        {
+            cx.err(
+                Kind::ItemBase,
+                i,
+                &b.key,
+                "a mount has no type, hands, damage, speed, armor or implicit",
+            );
+        }
+    }
+    for (i, u) in db.uniques.rows().iter().enumerate() {
+        if db
+            .item_bases
+            .get(u.base.index())
+            .is_some_and(|b| b.kind == ItemKind::Mount)
+        {
+            cx.err(
+                Kind::Unique,
+                i,
+                &u.key,
+                "a unique power never sits on a mount",
+            );
+        }
+    }
 }
 
 /// The slot, and for held things the type, that a silhouette family is drawn for.
@@ -1965,6 +2042,8 @@ const fn form_place(form: ItemForm) -> (BaseSlot, Option<&'static str>) {
         // The tamer's (docs/content/variety.md, Tamer).
         F::Lash => (S::Weapon, Some("lash")),
         F::Whistle => (S::Offhand, Some("whistle")),
+        // Mounts (mmo.md §13.3).
+        F::Steed | F::Stag | F::Quillbird => (S::Mount, None),
     }
 }
 
@@ -2398,6 +2477,14 @@ fn seasons(cx: &mut Ctx) {
         for l in &s.ladder {
             if !boards.insert(format!("{:?}", l.board)) {
                 cx.err(Kind::Season, i, &s.key, "one ladder reward per board");
+            }
+            if let Some(item) = l.item
+                && !db
+                    .item_bases
+                    .get(item.index())
+                    .is_some_and(|b| b.kind == ItemKind::Mount)
+            {
+                cx.err(Kind::Season, i, &s.key, "a ladder `item` is a mount base");
             }
             if !(1..=LADDER_REWARD_TOP_MAX).contains(&l.top) {
                 cx.err(

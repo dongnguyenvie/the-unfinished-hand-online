@@ -467,6 +467,15 @@ pub fn name_colour(w: &ZoneWorld, slot: u16) -> NameColour {
     }
 }
 
+/// Avatar `a` is flagged for PvP: an aggressor, in free-kill mode or fighting a duel. A
+/// flagged avatar does not ride (`mmo.md` §13.3).
+#[inline]
+pub(crate) fn flagged(w: &ZoneWorld, a: usize) -> bool {
+    w.pvp.per.get(a).is_some_and(|s| {
+        s.aggressor > 0.0 || s.mode == PkMode::FreeKill || s.duel.phase == DuelPhase::Fight
+    })
+}
+
 /// Avatar `a` is in a fight with players: no free heal from a gear swap (the P5 recompile rule).
 #[inline]
 pub(crate) fn engaged(w: &ZoneWorld, a: usize) -> bool {

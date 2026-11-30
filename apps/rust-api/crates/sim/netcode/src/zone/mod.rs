@@ -81,8 +81,9 @@ const _: () = assert!(
 /// kind 47; upgrade glow: the weapon's upgrade level in an avatar's `EntityInfo.value` bits
 /// 16..24; torn pages: the page bits at the end of `Journal` and the page quest code; weekly
 /// rift: the `WEEKLY` bit of `rift_state`, the weekly and chest bits of the rift quest code and
-/// `OpenRift` 2; nemeses: three nemesis entries at the end of the `ENDGAME` owner section).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0013;
+/// `OpenRift` 2; nemeses: three nemesis entries at the end of the `ENDGAME` owner section; mounts: the
+/// 11th worn slot of `OwnerGear` and `zflags::MOUNTED` on an avatar).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0014;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

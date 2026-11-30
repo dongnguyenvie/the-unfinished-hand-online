@@ -10,9 +10,9 @@ import { showToast } from '../world/hud-store';
 import { EconomyApi, economyErrorLine, type ListingView, type MailView } from './economy-api';
 
 export const BAG_SLOTS = 33;
-export const WORN_SLOTS = 10;
+export const WORN_SLOTS = 11;
 const WORN_AT = BAG_SLOTS;
-const BUYBACK_AT = 43;
+const BUYBACK_AT = WORN_AT + WORN_SLOTS;
 const BUYBACK_SLOTS = 12;
 const SHOP_AT = 64;
 const SHOP_SLOTS = 16;

@@ -1005,5 +1005,29 @@
     ],
     "form": "inkwell",
     "tint": [84, 92, 150]
+  },
+  {
+    "id": "paper_steed",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "steed",
+    "tint": [214, 196, 160],
+    "levels": [10, 99]
+  },
+  {
+    "id": "ink_stag",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "stag",
+    "tint": [96, 102, 128],
+    "levels": [20, 99]
+  },
+  {
+    "id": "quillwing",
+    "kind": "mount",
+    "slot": "mount",
+    "form": "quillbird",
+    "tint": [238, 232, 218],
+    "special": true
   }
 ]

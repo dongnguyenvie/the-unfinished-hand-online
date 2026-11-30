@@ -4,12 +4,16 @@
 //! only (`owner`, or [`NONE`] for a public drop).
 
 use crate::zone::systems::economy::{self, GoldReason};
-use rb_sim_content::common::{MonsterRank, Rarity};
-use rb_sim_content::ids::MaterialId;
+use rb_sim_content::common::{ItemKind, MonsterRank, Rarity};
+use rb_sim_content::ids::{ItemBaseId, MaterialId};
+use rb_sim_content::items::ItemBaseDef;
 use rb_sim_math::{len2, sin_cos};
+use rb_sim_rng::Pcg32;
 
 use crate::rpg::inventory::add_material;
-use crate::rpg::items::{DropRank, ItemInstance, RollOptions, WorldTier, generate_item};
+use crate::rpg::items::{
+    DropRank, ItemInstance, RollOptions, WorldTier, generate_item, mount_item,
+};
 use crate::rpg::loot::{DropContext, DropList, LootPayload, NIGHT_GOLD_BONUS, roll_drops};
 use crate::rpg::{rng_chance, rng_int_u32};
 
@@ -184,6 +188,7 @@ pub fn drop_from(w: &mut ZoneWorld, m: usize) {
         endgame::bosses::lair_unique(w, m, b, x, z);
         signature_unique(w, m, b, x, z);
         spill_kill(w, m, b, x, z);
+        mount_drop(w, m, b, world_boss, x, z);
     }
 }
 
@@ -303,6 +308,65 @@ fn mix64(x: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
+}
+
+/// The stream of the mount roll: its own generator, so a mount never shifts the other drops.
+const MOUNT_STREAM: u64 = 0x6d6f_756e_7473;
+
+/// Whether mount base `b` drops at monster level `level` (the special ones are rewards only).
+#[inline]
+fn mount_drops(b: &ItemBaseDef, level: u16) -> bool {
+    b.kind == ItemKind::Mount && !b.special && u16::from(b.levels[0]) <= level
+}
+
+/// A mount, rarely, from an elite or a world boss (§13.3): magic and better, by
+/// `item_rules.mount.drop_rarity`, never bound (it trades).
+fn mount_drop(w: &mut ZoneWorld, m: usize, a: usize, world_boss: bool, x: f32, z: f32) {
+    let info = w.monsters.info[m];
+    let db = w.db;
+    let rules = &db.item_rules.mount;
+    let chance = if world_boss {
+        rules.boss_chance
+    } else if DropRank::from(info.rank) == DropRank::Elite {
+        rules.elite_chance
+    } else {
+        return;
+    };
+    let seed =
+        w.cfg.seed ^ w.tick.rotate_left(17) ^ ((m as u64) << 40) ^ ((a as u64) << 56) ^ w.next_uid;
+    let mut rng = Pcg32::new(seed, MOUNT_STREAM);
+    if !rng_chance(&mut rng, chance) {
+        return;
+    }
+    let total: u32 = rules.drop_rarity.iter().map(|&(_, wt)| u32::from(wt)).sum();
+    let mut roll = rng.below(total.max(1));
+    let mut rarity = Rarity::Magic;
+    for &(r, wt) in &rules.drop_rarity {
+        if roll < u32::from(wt) {
+            rarity = r;
+            break;
+        }
+        roll -= u32::from(wt);
+    }
+    let level = u16::from(info.level);
+    let rows = db.item_bases.rows();
+    let count = rows.iter().filter(|b| mount_drops(b, level)).count() as u32;
+    if count == 0 {
+        return;
+    }
+    let pick = rng.below(count) as usize;
+    let Some(base) = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| mount_drops(b, level))
+        .nth(pick)
+        .map(|(i, _)| ItemBaseId(i as u16))
+    else {
+        return;
+    };
+    let uid = take_uid(w);
+    let item = mount_item(uid, base, rarity, level);
+    scatter_one(w, DropPayload::Item(item), a as u16, x, z);
 }
 
 /// The boss's signature unique (`MonsterDef.drop_unique`), rolled once for each avatar that

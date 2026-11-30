@@ -765,6 +765,53 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
     assert_eq!(s.sync.info_due(), 0, "unchanged gear is not sent again");
 }
 
+/// A worn mount (issue 211) out of combat: the owner snapshot's `move_speed` is the server's
+/// mounted speed, the prediction walks at it with no correction, and other clients see `MOUNTED`.
+#[test]
+fn the_owner_move_speed_matches_the_server_while_mounted() {
+    use rb_sim_content::ids::ItemBaseId;
+    use rb_sim_netcode::zone::zflags;
+    use rb_sim_world::rpg::items::mount_item;
+
+    let mut s = Server::new();
+    let mut c = ZoneClient::new(content().hash);
+    let mut now = 1_000_000;
+    c.hello(b"ticket", now);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    let own = avatar_wire(s.slot);
+    run(&mut s, &mut c, &mut now, 5, 0);
+    let slot = usize::from(s.slot);
+    let foot = s.world.avatars().mv[slot].speed;
+    assert_eq!(c.owner().move_speed, foot);
+    let flags = c.replica().get(own).map(|e| e.flags).unwrap();
+    assert_eq!(flags & zflags::MOUNTED, 0, "on foot");
+
+    let steed = ItemBaseId(db().item_bases.find("paper_steed").unwrap() as u16);
+    let mut sheet = s.world.avatars().sheet[slot];
+    sheet.inventory.equipment.set(
+        EquipSlot::Mount,
+        Some(mount_item(901, steed, Rarity::Rare, 20)),
+    );
+    s.world.set_sheet(s.slot, &sheet);
+    run(&mut s, &mut c, &mut now, 5, 0);
+    assert!(s.world.riding(s.slot));
+    let ridden = s.world.avatars().mv[slot].speed;
+    assert!((ridden - foot * 1.3).abs() < 1e-4, "{ridden} vs {foot}");
+    assert_eq!(
+        c.owner().move_speed,
+        ridden,
+        "the owner snapshot carries it"
+    );
+    let flags = c.replica().get(own).map(|e| e.flags).unwrap();
+    assert_ne!(flags & zflags::MOUNTED, 0, "others see the mount");
+
+    // Walking east at the mounted speed: the prediction agrees with the server.
+    run(&mut s, &mut c, &mut now, 30, i16::MAX);
+    assert_eq!(c.owner().move_speed, s.world.avatars().mv[slot].speed);
+    assert_eq!(c.stats().corrections, 0, "{:?}", c.stats());
+}
+
 /// P17 and P20 actions ride the zone `Action` message: they fit its size, round-trip, and map to
 /// the sim's `ProgressOp` and `TradeOp` (wire ids become slots; bad ones are refused).
 #[test]

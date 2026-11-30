@@ -101,6 +101,7 @@ fn slot_name(s: BaseSlot) -> &'static str {
         BaseSlot::Ring => "ring",
         BaseSlot::Weapon => "weapon",
         BaseSlot::Offhand => "offhand",
+        BaseSlot::Mount => "mount",
     }
 }
 

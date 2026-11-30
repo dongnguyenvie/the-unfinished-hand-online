@@ -10,7 +10,7 @@ use rb_sim_content::ContentDb;
 use rb_sim_content::common::{BaseSlot, NpcRole, Rarity};
 use rb_sim_content::ids::{BoonId, ItemBaseId};
 use rb_sim_content::items::ItemBaseDef;
-use rb_sim_content::world::{StockRules, VendorRules, VendorTier};
+use rb_sim_content::world::{MountStock, StockRules, VendorRules, VendorTier};
 use rb_sim_math::len2;
 use rb_sim_rng::{Pcg32, hash_int, stream};
 
@@ -20,7 +20,8 @@ use crate::rpg::inventory::{
 };
 use crate::rpg::items::{
     DropRank, DropSource, ItemInstance, ItemOrigin, MAX_DURABILITY, RarityOdds, RollOptions,
-    base_drops, generate_item, roll_rarity, sell_value, usable_by,
+    base_drops, generate_item, is_mount, mount_item, required_level, roll_rarity, sell_value,
+    usable_by,
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::crafting::{self, CraftOp};
@@ -524,6 +525,28 @@ pub fn stock_size(db: &ContentDb, vendor: Vendor) -> u8 {
     stock_rules(&db.vendors, vendor).map_or(0, |s| s.size)
 }
 
+/// The mount on this smith's shelf (§13.3): in the zones `vendors.mount.zones` lists only.
+fn mount_stock(w: &ZoneWorld, vendor: Vendor) -> Option<&MountStock> {
+    if vendor != Vendor::Smith {
+        return None;
+    }
+    let m = w.db.vendors.mount.as_ref()?;
+    let zone = w.quests.zone?;
+    m.zones.contains(&zone).then_some(m)
+}
+
+/// How many shop slots `vendor` fills here: its rolled stock, then the mount where one is sold.
+#[inline]
+pub fn shop_size(w: &ZoneWorld, vendor: Vendor) -> u8 {
+    stock_size(w.db, vendor) + u8::from(mount_stock(w, vendor).is_some())
+}
+
+/// Whether shop slot `i` of `vendor` is the mount (always in stock, bound when bought).
+#[inline]
+fn is_mount_slot(w: &ZoneWorld, vendor: Vendor, i: u8) -> bool {
+    i == stock_size(w.db, vendor) && mount_stock(w, vendor).is_some()
+}
+
 /// The stock tier of this zone's town: its content zone's `vendor_tier`, else the config's.
 fn vendor_tier(w: &ZoneWorld) -> Option<&VendorTier> {
     let zone = w.quests.zone.and_then(|z| w.db.zones.get(z.index()));
@@ -553,7 +576,14 @@ pub fn stock_item(
     let db = w.db;
     let rules = stock_rules(&db.vendors, vendor)?;
     if i >= rules.size {
-        return None;
+        // The mount needs `level`: its item level is two above (`required_level`).
+        let m = mount_stock(w, vendor).filter(|_| i == rules.size)?;
+        return Some(mount_item(
+            0,
+            m.base,
+            Rarity::Common,
+            u16::from(m.level).saturating_add(2),
+        ));
     }
     let tier = vendor_tier(w)?;
     let sheet = &w.avatars.sheet[a];
@@ -603,13 +633,22 @@ pub fn stock_item(
 /// Whether stock item `i` of `npc` was bought by avatar `a` today.
 pub fn stock_bought(w: &ZoneWorld, a: usize, npc: u16, i: u8) -> bool {
     let g = &w.goods[a];
-    g.stock_day == stock_day(w)
+    // One bit per rolled item (8 at most); the mount past them is never sold out.
+    i < 8
+        && g.stock_day == stock_day(w)
         && (npc as usize) < MAX_NPCS
         && g.sold[npc as usize] & (1 << (i & 7)) != 0
 }
 
 /// Vendor price of `item`: its sell value times `buy_markup` (§13.5).
 pub fn stock_price(w: &ZoneWorld, item: &ItemInstance) -> u32 {
+    // The mount has a set price (`vendors.mount.price`).
+    if let Some(m) = &w.db.vendors.mount
+        && item.base == m.base
+        && is_mount(w.db, item.base)
+    {
+        return m.price;
+    }
     sell_value(w.db, item).saturating_mul(w.db.vendors.buy_markup)
 }
 
@@ -885,6 +924,10 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                 return (NoStock, 0);
             };
             let price = stock_price(w, &it);
+            let mount = is_mount_slot(w, vendor, item);
+            if mount && w.avatars.sheet[a].level < required_level(&it) {
+                return (CannotEquip, 0);
+            }
             if w.goods[a].gold < price {
                 return (NoGold, 0);
             }
@@ -897,7 +940,12 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
             it.origin = ItemOrigin::Vendor;
             let day = stock_day(w);
             w.goods[a].sync_day(day);
-            w.goods[a].sold[npc as usize] |= 1 << (item & 7);
+            if mount {
+                // A vendor mount is bound to its buyer (§13.3); it never sells out.
+                it.bound = true;
+            } else {
+                w.goods[a].sold[npc as usize] |= 1 << (item & 7);
+            }
             let bag = &mut w.avatars.sheet[a].inventory.bag;
             let _ = add_to_bag(bag, it);
             (Ok, price)

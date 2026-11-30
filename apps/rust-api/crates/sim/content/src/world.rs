@@ -179,6 +179,20 @@ pub struct VendorRules {
     pub refill_per_charge: Vec<u32>,
     /// `potion_tiers[0]` is the starter tonic.
     pub potion_tiers: Vec<PotionTier>,
+    /// The mount the smith sells (`mmo.md` §13.3).
+    #[serde(default)]
+    pub mount: Option<MountStock>,
+}
+
+/// A mount on a smith's shelf: always in stock, in the listed zones only, bound to the buyer.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MountStock {
+    pub base: ItemBaseId,
+    pub price: u32,
+    /// The level the buyer needs.
+    pub level: u8,
+    pub zones: Vec<ZoneId>,
 }
 
 impl VendorRules {

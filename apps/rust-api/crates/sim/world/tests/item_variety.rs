@@ -147,9 +147,10 @@ fn random_drops_keep_to_level_bands_zones_and_sources() {
             }
         }
     }
-    // Everything that can drop at random did, somewhere on the map.
+    // Everything that can drop at random did, somewhere on the map. Mounts never roll as gear:
+    // they drop by their own roll (`mount_drop`, tests/mounts.rs).
     for (i, b) in db().item_bases.rows().iter().enumerate() {
-        if !b.special {
+        if !b.special && b.kind != ItemKind::Mount {
             assert!(bases.contains(&(i as u16)), "base {} never dropped", b.key);
         }
     }

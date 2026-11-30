@@ -238,8 +238,9 @@ rows into Postgres.
 - `journey` (at most 16 goals): `{id, goal, gold, title}`. `goal` is `{"level": n}`, `{"world_tier": n}`,
   `{"mastery": n}` or `{"keystone": n}` (a rift of that level cleared). A seasonal character that reached a goal
   claims its reward once, by mail: `gold`, a `title`, or both (one is needed).
-- `ladder`: `{board, top, title}`, one per board (`level_race`, `rift_solo` (its top `top` per class),
+- `ladder`: `{board, top, title, item?}`, one per board (`level_race`, `rift_solo` (its top `top` per class),
   `rift_party`, `mastery`), `top` 1–100. The ladders of a season freeze when it ends and the title goes out by mail.
+  `item` (format 25) names a mount base as the board's reward; its delivery is not built yet (docs/decisions.md).
 - `cup_title`: the title every member of the house that won the season's house cup gets by mail.
 
 ## Items
@@ -255,6 +256,13 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
 - **Sets** (`item_sets.json`, at most 16): `{id, house?, color, bonuses: [{pieces, effects}]}`. The pieces are the
   uniques that name the set (2–6, wearable together). A bonus is active with `pieces` or more distinct pieces worn;
   a number `x` in its effects is 1. Text: `item_set.<id>.name` and `item_set.<id>.bonus.<n>` (`n` from 0).
+
+- **Mounts** (format 25, mmo.md §13.3): a base with `kind` and `slot` `mount` and a form `steed`, `stag` or
+  `quillbird`. It has no `dmg`, `armor`, `speed`, `hands`, `type` or `implicit`, and no unique sits on one; `special`
+  keeps a mount out of drops and stock (the ladder's). `item_rules.mount` is `{ speed: [5 bonuses, common to unique,
+rising, in (0, 1]], elite_chance, boss_chance, drop_rarity: [[magic | rare | legendary, weight]] }`: the chance an
+  elite or a world boss drops a mount, and the rarity of a dropped one. `vendors.mount` (optional) is `{ base, price,
+level, zones }`: the smith of those zones sells that non-special mount, common and bound, from `level`.
 
 The compiler checks that a form fits its base's slot and type, that bands are ordered, that every source zone is
 placed and its level band meets the item's, that sets can be worn and their bonuses rise, and that item and unique

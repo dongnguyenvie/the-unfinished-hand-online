@@ -6,7 +6,7 @@
 use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
 use crate::zone::state::{AvatarAct, NONE};
-use crate::zone::systems::{behaviors, combat, monster_ref_live, skills, status};
+use crate::zone::systems::{behaviors, combat, monster_ref_live, mounts, skills, status};
 use crate::zone::terrain::{SEA_LEVEL, ZoneArea, ZoneAreaKind, ZoneTerrain};
 use crate::zone::world::ZoneWorld;
 
@@ -186,10 +186,16 @@ fn effective_input(p: &ZoneWorld, a: usize, act: &AvatarAct) -> (InputFrame, boo
 pub fn run(p: &mut ZoneWorld) {
     let dt = p.dt;
     for a in 0..p.avatars.used.len() {
-        if !p.avatars.used[a] || p.avatars.life[a].dead {
+        if !p.avatars.used[a] {
+            continue;
+        }
+        if p.avatars.life[a].dead {
+            mounts::dismount(p, a);
             continue;
         }
         combat::recompile(p, a, false);
+        // A mount out of combat (§13.3): `1 + bonus` on the derived move speed.
+        let ride = 1.0 + mounts::update(p, a);
         if behaviors::run_dash(p, a) {
             let mv = p.avatars.mv[a];
             visit_sites(p, a, mv.x, mv.z);
@@ -208,7 +214,7 @@ pub fn run(p: &mut ZoneWorld) {
         let casting = act.cast.is_some_and(|c| c.t < c.hit_at + 0.08);
         let derived_speed = p.avatars.build[a].derived.move_speed;
         let mv = &mut p.avatars.mv[a];
-        mv.speed = AVATAR_SPEED * derived_speed;
+        mv.speed = AVATAR_SPEED * derived_speed * ride;
         mv.slow = if casting { 0.2 } else { 1.0 };
         mv.held = held;
         mv.lock_yaw = act.cast.is_some();
