@@ -208,6 +208,9 @@ pub mod rift_state {
     pub const CLEARED: u8 = 4;
     /// Cleared after the time limit.
     pub const LATE: u8 = 5;
+    /// Or'd onto the state: the instance is the weekly rift (#198), whose `rift_level` is the
+    /// week's fixed level, not a keystone.
+    pub const WEEKLY: u8 = 0x40;
 }
 
 /// The avatar's endgame state (§14).
@@ -221,7 +224,7 @@ pub struct OwnerEndgame {
     pub keystone: u8,
     /// The keystone level of this rift instance (0 a normal rift), or [`NO_RIFT`].
     pub rift_level: u8,
-    /// A [`rift_state`].
+    /// A [`rift_state`], with [`rift_state::WEEKLY`] in a weekly rift.
     pub rift_state: u8,
     /// The rift's progress bar, 0..=100.
     pub rift_percent: u8,
@@ -260,6 +263,9 @@ impl OwnerEndgame {
                 RiftPhase::Cleared if r.in_time => rift_state::CLEARED,
                 RiftPhase::Cleared => rift_state::LATE,
             };
+            if r.week != 0 {
+                e.rift_state |= rift_state::WEEKLY;
+            }
             e.rift_percent = r.percent;
             e.rift_end = u32::try_from(r.end_tick).unwrap_or(u32::MAX);
         }

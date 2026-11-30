@@ -1,5 +1,24 @@
 # Decisions
 
+## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
+
+Issue 198 (mmo.md §14.8a).
+
+- **Seed from the week, not a content row per week.** `rift::weekly` hashes the world seed and the week into the
+  layout seed, theme and affixes. Nothing has to be written each week, and a rebuilt room or another node gets the
+  same rift. Only the level, affix count, chest, top N and title are content (`rifts.json` `weekly`).
+- **A board per week in `ladder_entries`** (`board = 10000 + week`) instead of a new table or a week column. It keeps
+  the primary key `(realm, board, character_id)` and the "best row per character" upsert, and a week's board stays
+  readable after it closes. A smallint board holds weeks to 22767, the year 2406.
+- **Solo only on the board.** The issue asks for one ladder per class plus overall. A party run has several classes,
+  so it ranks nowhere; the class filter of the read gives the per-class view. Score is the fixed level, so the order
+  is by time.
+- **The chest pays on any clear**, in time or not ("a small chest for finishing"), once a week through a weekly
+  character counter. The title is mailed by a scheduled job after a 40-minute grace past Monday 00:00 UTC (a rift opened just before runs up to 30 minutes); results
+  that arrive later are kept in `rift_runs` but rank no more, so the reward list cannot change after it is mailed.
+- **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the wire layout and its
+  version stay as they are.
+
 ## Ghost Road: moved ashore, gated at level 10, box areas sent to the client as their inscribed circle (2026-11-30)
 
 The `ghost_road` area was a 160 × 40 box in Larkmeadow that lay 94% in the sea, so auto-walk found no path and

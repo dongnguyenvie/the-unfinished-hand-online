@@ -1932,6 +1932,33 @@ The sim code is `zone/systems/rift.rs`; the numbers are `content/rifts.json`
 - **Not built:** the arena and house cup ladders on this route and a `rift_runs` read API. Rift key affixes, ladder
   rewards and the seasonal freeze came in P26 (§14.9).
 
+### 14.8a Weekly rift (#198)
+
+The numbers are `content/rifts.json` `weekly` ([format](../../content/README.md#endgame)); the reasons are in
+`docs/decisions.md`.
+
+- **One rift a week.** The week is the sim's `week_of` (Monday 00:00 UTC, the reset of weekly counters).
+  `rift::weekly(world seed, week)` hashes the two into the dungeon seed, the theme and `weekly.affixes` key affixes; the
+  level is `weekly.level` (20). Every party that opens it that week runs the same layout, theme, level and affixes; the
+  next week another. A sim test holds this.
+- **Opening.** `OpenRift{how: 2}` at a town obelisk, with the same tier rule as any rift. It costs nothing and
+  never touches the keystone. Party members go along. The instance key is `wr:<zx>:<zz>:<week>:<level>:<nonce>`
+  (kind 5, mode 11, under tier 3 like every rift), built by the host from `rift::weekly` instead of the key hash.
+  The owner message's `rift_state` carries `WEEKLY` (0x40) so the HUD names it.
+- **Clear.** No rift rewards and no keystone. The first clear of the week pays the chest (`weekly.gold` and
+  `weekly.gems` first-grade gems) and sets the weekly counter `weekly.counter`; later clears that week pay nothing.
+  The own `RIFT` quest event's `other` carries bit 0 in time, bit 1 weekly, bit 2 the chest paid now.
+- **Ladder.** `rift.result` carries the `week`. A run cleared in time by one character (solo) puts a row on board
+  `10000 + week` of `ladder_entries`, ranked by time (the level is the same for all); a party clear ranks
+  nowhere, and nothing reaches the keystone boards. A result that arrives over 40 minutes after the week's end (a rift lasts at most 30) is
+  recorded but ranks no more. `GET /v1/mmo/ladders/weekly?realm=&class=&week=` serves the board (`week` defaults to
+  the current one, never a future one), overall or per class.
+- **Rewards.** Job `rift.weekly-rewards` (every 5 minutes on the worker) looks at the last four closed weeks. For each
+  realm with a row, the top `weekly.top` (10) of the overall board get the title `weekly.title` by mail, once
+  (`season_rewards` `weekly:<week>`, the realm in `season`).
+- **Web.** The obelisk panel has the weekly button and its rules, the ladder panel a `weekly` board (this week), the
+  rift bar says "Weekly rift", and the clear toast names the chest.
+
 ### 14.9 As built (P26)
 
 The code is `rb_mod_characters` (`app/season.rs`, `infra/season.rs`); the seasons are content

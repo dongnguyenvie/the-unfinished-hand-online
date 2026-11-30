@@ -720,7 +720,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_QUEST) {
         // Quest events carry their code in `value`; `a` and `b` depend on it, `other` is a quest or event id.
         if (value === QUEST_CODE.bossWarn) endgame.onBossWarning(a, b);
-        else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other === 1, a, b);
+        else if (value === QUEST_CODE.rift && actor === ownId) endgame.onRiftCleared(other, a, b);
         else if (actor === ownId) quests.onEvent(value, other, a, b, flags, economy.xpToNext());
       } else if (kind === ZEV_TRANSFER_REFUSED && actor === ownId) {
         showToast(refusedLine(flags, value), '', 3.5);

@@ -352,6 +352,14 @@ pub struct RiftResultDto {
     /// Those of `members` in the instance when the guardian fell: they rank. Empty without a
     /// clear.
     pub present: Vec<String>,
+    /// The week of a weekly rift (#198, `week_of`: weeks from Monday 1970-01-05 UTC); 0 (and
+    /// left out by an older node): any other rift.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub week: u16,
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1131,11 +1139,14 @@ pub enum ZoneKey {
     },
     /// A rift (P25, mmo.md §14.3) opened at the obelisk of the town of `(zx, zz)`: `level` is
     /// the keystone level (0 a normal rift) and `nonce` tells one opening from the next.
+    /// `week` is the week of a weekly rift (#198, `wr:<zx>:<zz>:<week>:<level>:<nonce>`), 0 for
+    /// any other (`rf:<zx>:<zz>:<level>:<nonce>`).
     Rift {
         zx: i32,
         zz: i32,
         level: u8,
         nonce: u32,
+        week: u16,
     },
 }
 
@@ -1176,7 +1187,21 @@ impl ZoneKey {
                 zz,
                 level: it.next()?.parse().ok()?,
                 nonce: it.next()?.parse().ok()?,
+                week: 0,
             },
+            "wr" => {
+                let week: u16 = it.next()?.parse().ok()?;
+                if week == 0 {
+                    return None;
+                }
+                Self::Rift {
+                    zx,
+                    zz,
+                    week,
+                    level: it.next()?.parse().ok()?,
+                    nonce: it.next()?.parse().ok()?,
+                }
+            }
             "lr" => Self::Lair {
                 zx,
                 zz,
@@ -1275,11 +1300,14 @@ impl ZoneKey {
                     .wrapping_add(nonce);
                 (h ^ (h >> 15)) as i32 & i32::MAX
             }
+            // A weekly rift's layout is the sim's (`rift::weekly`, from the week alone); the
+            // host builds it from that, not from this hash.
             Self::Rift {
                 zx,
                 zz,
                 level,
                 nonce,
+                week: _,
             } => {
                 let h = (world_seed as u32)
                     .wrapping_mul(0x9E37_79B1)
@@ -1328,7 +1356,15 @@ impl std::fmt::Display for ZoneKey {
                 zz,
                 level,
                 nonce,
+                week: 0,
             } => write!(f, "rf:{zx}:{zz}:{level}:{nonce}"),
+            Self::Rift {
+                zx,
+                zz,
+                level,
+                nonce,
+                week,
+            } => write!(f, "wr:{zx}:{zz}:{week}:{level}:{nonce}"),
         }
     }
 }
@@ -1503,6 +1539,7 @@ mod tests {
             "jail",
             "lr:0:0:2:30000",
             "rf:0:0:12:30000",
+            "wr:0:0:2970:20:30000",
         ] {
             assert_eq!(ZoneKey::parse(k).map(|z| z.to_string()).as_deref(), Some(k));
         }
@@ -1515,6 +1552,17 @@ mod tests {
         assert_eq!(ZoneKey::parse("jail").map(ZoneKey::kind), Some(4));
         assert_eq!(ZoneKey::parse("lr:0:0:2:30000").map(ZoneKey::kind), Some(6));
         assert_eq!(ZoneKey::parse("rf:0:0:0:7").map(ZoneKey::kind), Some(5));
+        assert_eq!(
+            ZoneKey::parse("wr:0:0:2970:20:7"),
+            Some(ZoneKey::Rift {
+                zx: 0,
+                zz: 0,
+                level: 20,
+                nonce: 7,
+                week: 2970
+            })
+        );
+        assert_eq!(ZoneKey::parse("wr:0:0:0:20:7"), None);
         assert_eq!(zone_state_key(1, "ow:0:0"), "mmo:zone:1:ow:0:0:state");
         for k in [
             "ow:1",

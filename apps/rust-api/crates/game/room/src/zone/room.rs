@@ -288,7 +288,7 @@ impl ZoneRoom {
             roster: cfg.arena,
             played: [[0; 16]; ARENA_PLAYERS],
             ended: None,
-            rift: zone.rift.map(RiftRoll::new),
+            rift: zone.rift.map(|level| RiftRoll::new(level, zone.rift_week)),
             world,
             timeline,
             slots: (0..slots).map(|_| Slot::free()).collect(),

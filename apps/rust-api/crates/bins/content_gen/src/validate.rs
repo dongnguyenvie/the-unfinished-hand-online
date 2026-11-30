@@ -1512,6 +1512,30 @@ fn rifts(cx: &mut Ctx) {
         cx.errs
             .push("content/rifts.json: a rift value is out of range".to_owned());
     }
+    // The weekly rift (#198): a fixed level, its affixes, a weekly chest counter, a title.
+    let wk = &r.weekly;
+    let counter = wk
+        .counter
+        .and_then(|c| cx.db.counters.get(c.index()))
+        .is_some_and(|c| {
+            c.scope != FlagScope::World
+                && c.reset == rb_sim_content::world::CounterReset::Weekly
+                && c.max >= 1
+        });
+    if !(1..=MAX_RIFT_LEVEL).contains(&wk.level)
+        || usize::from(wk.affixes) > KEY_AFFIX_MAX
+        || (wk.affixes > 0 && cx.db.key_affixes.is_empty())
+        || wk.gems > 10
+        || !counter
+        || !(1..=LADDER_REWARD_TOP_MAX).contains(&wk.top)
+        || wk.title.is_none()
+    {
+        cx.errs.push(
+            "content/rifts.json: `weekly` needs a level 1..=150, at most 3 affixes, at most 10 \
+             gems, a weekly character counter, `top` 1..=100 and a title"
+                .to_owned(),
+        );
+    }
 }
 
 /// World tiers, key affixes, bosses and keyed-dungeon rosters (mmo.md §14).

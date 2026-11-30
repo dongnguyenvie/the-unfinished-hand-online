@@ -364,7 +364,7 @@ impl UseCases {
     }
 
     /// A title reward of the season by mail, once: false when it was granted before.
-    async fn reward_mail(
+    pub(super) async fn reward_mail(
         &self,
         tx: &mut Tx<'_>,
         season: u16,

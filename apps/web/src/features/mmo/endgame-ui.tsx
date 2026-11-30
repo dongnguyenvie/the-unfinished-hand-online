@@ -14,6 +14,7 @@ import {
   LADDER_BOARDS,
   RIFT_STATE,
   RIFT_UNLOCK_TIER,
+  WEEKLY_TOP,
   type Endgame,
   type LadderBoard,
   type LadderEntry,
@@ -28,6 +29,7 @@ const BOARD_LABELS: Record<LadderBoard, MessageKey> = {
   'level-race': 'endgame.ladder.board.levelRace',
   'rift-solo': 'endgame.ladder.board.riftSolo',
   'rift-party': 'endgame.ladder.board.riftParty',
+  weekly: 'endgame.ladder.board.weekly',
   mastery: 'endgame.ladder.board.mastery',
 };
 
@@ -46,6 +48,7 @@ const EMPTY_HINT = {
   'level-race': 'endgame.ladder.empty.levelRace',
   'rift-solo': 'endgame.ladder.empty',
   'rift-party': 'endgame.ladder.empty',
+  weekly: 'endgame.ladder.empty.weekly',
   mastery: 'endgame.ladder.empty.mastery',
 } as const;
 
@@ -106,6 +109,12 @@ function RiftPanel({ g, e, c }: { g: Endgame; e: Economy; c: ContentText }) {
         {t('endgame.rift.openKeystone', { n: keystone })}
       </Btn>
       {keystone > 0 && <p class="mmo-hint">{t('endgame.rift.keystoneRule')}</p>}
+      <p class="mmo-hint" id="rift-weekly">
+        {t('endgame.weekly.intro', { n: WEEKLY_TOP, title: word(c, 'title.weekly_riftwalker.name') })}
+      </p>
+      <Btn class="btn" id="rift-open-weekly" disabled={locked} onClick={() => g.openWeekly()}>
+        {t('endgame.weekly.open')}
+      </Btn>
       <Btn class="btn small" onClick={() => g.open('ladder')}>
         {t('endgame.ladder.title')}
       </Btn>
@@ -118,6 +127,7 @@ function RiftPanel({ g, e, c }: { g: Endgame; e: Economy; c: ContentText }) {
 function scoreText(board: LadderBoard, row: LadderEntry): string {
   if (board === 'level-race') return t('endgame.ladder.level', { n: row.score });
   if (board === 'mastery') return t('endgame.ladder.mastery', { n: row.score });
+  if (board === 'weekly') return clockText((row.timeMs ?? 0) / 1000);
   return t('endgame.ladder.rift', { n: row.score, time: clockText((row.timeMs ?? 0) / 1000) });
 }
 
@@ -194,7 +204,13 @@ function RiftBar({ g }: { g: Endgame }) {
   return (
     <section id="rift-bar" class="plate mmo-rift" aria-label={t('endgame.rift.title')}>
       <header>
-        <strong>{level > 0 ? t('endgame.rift.hud.keystone', { n: level }) : t('endgame.rift.hud.normal')}</strong>
+        <strong>
+          {g.riftWeekly.value
+            ? t('endgame.rift.hud.weekly')
+            : level > 0
+              ? t('endgame.rift.hud.keystone', { n: level })
+              : t('endgame.rift.hud.normal')}
+        </strong>
         {running && <time class={seconds < 60 ? 'low' : ''}>{clockText(seconds)}</time>}
       </header>
       <div class="mmo-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>

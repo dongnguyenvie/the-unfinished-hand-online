@@ -1107,7 +1107,7 @@ impl ZoneSim {
     }
 
     /// An endgame step (P24, P25) in a town: 0 move to world tier `a`, 1 open a rift (`a` 0
-    /// with a rift key, 1 with the keystone). Unknown ops return `u32::MAX` (nothing sent).
+    /// with a rift key, 1 with the keystone, 2 the weekly rift). Unknown ops return `u32::MAX` (nothing sent).
     pub fn zone_endgame(&mut self, op: u8, a: u32) -> u32 {
         let a = u8::try_from(a).unwrap_or(u8::MAX);
         let action = match op {

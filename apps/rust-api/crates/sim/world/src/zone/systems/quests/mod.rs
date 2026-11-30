@@ -28,8 +28,10 @@ use rb_sim_rng::{Pcg32, stream};
 use crate::zone::state::NONE;
 use crate::zone::world::{ZoneConfig, ZoneEvent, ZoneEventKind, ZoneWorld};
 
+pub(crate) use act::counter_add;
 pub use areas::{AreaBits, ZoneArea};
 pub use bounty::{BOARD_SLOTS, Offer};
+pub(crate) use cond::counter;
 pub use dialogue::DialogueView;
 pub use events::EventRun;
 pub use instances::{INSTANCES, Instance, InstanceKind};

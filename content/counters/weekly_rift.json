@@ -1,0 +1,8 @@
+[
+  {
+    "id": "weekly_rift_chest",
+    "scope": "character",
+    "reset": "weekly",
+    "max": 1
+  }
+]

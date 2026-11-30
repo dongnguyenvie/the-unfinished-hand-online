@@ -9,11 +9,16 @@
 //! Opening one is an endgame request at a town's rift obelisk. Heap-free after
 //! [`RiftState::new`].
 //!
+//! The **weekly rift** (#198) is a rift of the fixed level `rifts.json` `weekly.level` whose
+//! seed, theme and key affixes follow from the week alone ([`weekly`]): everyone meets the same
+//! rift from Monday 00:00 UTC to the next. It costs nothing to open, never touches the keystone,
+//! and its first clear of a week pays a small chest (`weekly.counter` marks it paid).
+//!
 //! [`ZoneConfig::rift`]: crate::zone::world::ZoneConfig::rift
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{MonsterRank, Rarity};
-use rb_sim_content::endgame::{MAX_RIFT_LEVEL, RiftRules};
+use rb_sim_content::endgame::{MAX_RIFT_LEVEL, RiftRules, rift_affix_mask};
 use rb_sim_content::ids::GemId;
 use rb_sim_math::{TAU, cos, len2, sin};
 
@@ -39,6 +44,54 @@ const POPULATE_S: f32 = 3.0;
 pub const OPEN_NORMAL: u8 = 0;
 /// [`endgame::EndgameOp::OpenRift`] with the character's keystone.
 pub const OPEN_KEYSTONE: u8 = 1;
+/// [`endgame::EndgameOp::OpenRift`]: this week's weekly rift (#198), free.
+pub const OPEN_WEEKLY: u8 = 2;
+
+/// The rift every character meets in one week (#198): what the room is built from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WeeklyRift {
+    pub week: u16,
+    /// The dungeon terrain seed.
+    pub seed: i32,
+    /// The dungeon theme (`DungeonTheme` as u8).
+    pub theme: u8,
+    /// The fixed rift level.
+    pub level: u8,
+    /// The key affixes it runs (bit: `keys.json` row).
+    pub affixes: u16,
+}
+
+/// The weekly rift of `week` in world `world_seed`: a pure function of the two and the content,
+/// so every room built for that week runs the same layout, theme and affixes, and the next week
+/// another.
+pub fn weekly(db: &ContentDb, world_seed: i32, week: u16) -> WeeklyRift {
+    let rules = &db.rifts.weekly;
+    // splitmix-style finish over the world seed and the week.
+    let mut h = (u64::from(world_seed as u32) << 32 | u64::from(week))
+        .wrapping_add(0x5745_454B_4C59_5246)
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= h >> 31;
+    let seed = (h as u32 & i32::MAX as u32) as i32;
+    WeeklyRift {
+        week,
+        seed,
+        theme: ((h >> 33) & 1) as u8,
+        level: rules.level.clamp(1, MAX_RIFT_LEVEL),
+        affixes: rift_affix_mask(
+            usize::from(rules.affixes),
+            db.key_affixes.len(),
+            h.rotate_left(17),
+        ),
+    }
+}
+
+/// The week a weekly rift opened now belongs to (Monday 00:00 UTC; never 0, which means none).
+pub fn current_week(w: &ZoneWorld) -> u16 {
+    let week = quests::log::week_of(quests::now_ms(w));
+    u16::try_from(week).unwrap_or(u16::MAX).max(1)
+}
 
 /// How far a rift is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -71,6 +124,8 @@ pub struct RiftStatus {
     /// Milliseconds the clock ran: from the start to now, or to the guardian's death; 0 while
     /// waiting.
     pub run_ms: u32,
+    /// The week of a weekly rift (#198), 0 for any other.
+    pub week: u16,
 }
 
 #[derive(Clone, Debug)]
@@ -172,6 +227,7 @@ pub fn status(w: &ZoneWorld) -> Option<RiftStatus> {
         end_tick,
         in_time: cleared_in_time(w),
         run_ms: u32::try_from(ran * 1000 / hz).unwrap_or(u32::MAX),
+        week: w.cfg.rift_week,
     })
 }
 
@@ -320,6 +376,10 @@ fn clear(w: &mut ZoneWorld) {
     let secs = clear_secs(w);
     let in_time = cleared_in_time(w);
     let left = u32::from(w.db.rifts.time_limit_s).saturating_sub(secs);
+    if w.cfg.rift_week != 0 {
+        clear_weekly(w, secs, in_time);
+        return;
+    }
     let next = if !in_time {
         0
     } else if level == 0 {
@@ -356,6 +416,47 @@ fn clear(w: &mut ZoneWorld) {
         }
     }
 }
+
+/// The weekly rift's end (#198): no keystone and no rift rewards; each avatar whose chest of this
+/// week is unpaid gets it. The ladder rank is the room's result (`rift.result`).
+fn clear_weekly(w: &mut ZoneWorld, secs: u32, in_time: bool) {
+    let rules = w.db.rifts.weekly;
+    let counter = rules.counter.map(|c| c.index());
+    for a in 0..w.avatars.used.len() {
+        if !w.avatars.used[a] {
+            continue;
+        }
+        let paid = counter.is_none_or(|c| quests::counter(w, a, c) > 0);
+        if !paid && let Some(c) = counter {
+            quests::counter_add(w, a as u16, c, 1);
+            if let Some(g) = w.goods.get_mut(a) {
+                let before = g.gold;
+                g.gold = g.gold.saturating_add(rules.gold);
+                let got = i64::from(g.gold - before);
+                economy::note(w, a, GoldReason::Rift, got);
+            }
+            for _ in 0..rules.gems {
+                first_grade_gem(w, a);
+            }
+        }
+        let keystone = w.quests.logs[a].keystone;
+        // `other`: bit 0 in time, then [`WEEKLY_NOTE`] and [`CHEST_NOTE`]; `a` the keystone,
+        // unchanged; `b` the seconds.
+        quests::note(
+            w,
+            a as u16,
+            quest_code::RIFT,
+            u16::from(in_time) | WEEKLY_NOTE | if paid { 0 } else { CHEST_NOTE },
+            u16::from(keystone),
+            secs,
+        );
+    }
+}
+
+/// Bit of the `RIFT` quest note's `other`: the run was the weekly rift.
+pub const WEEKLY_NOTE: u16 = 2;
+/// Bit of the `RIFT` quest note's `other`: this clear paid the weekly chest.
+pub const CHEST_NOTE: u16 = 4;
 
 /// Gold, gems, gem upgrades and the legendary roll of avatar `a`. A clear over the time limit
 /// pays half and neither upgrades nor keystone levels.
@@ -512,7 +613,13 @@ pub(crate) fn open(w: &mut ZoneWorld, a: usize, how: u8) {
             w.quests.logs[a].keystone = (level - 1).max(1);
             level.min(MAX_RIFT_LEVEL)
         }
+        OPEN_WEEKLY => w.db.rifts.weekly.level.clamp(1, MAX_RIFT_LEVEL),
         _ => return,
+    };
+    let week = if how == OPEN_WEEKLY {
+        current_week(w)
+    } else {
+        0
     };
     let log = &mut w.quests.logs[a];
     log.tier_unlocked = log.tier_unlocked.max(allowed);
@@ -523,6 +630,7 @@ pub(crate) fn open(w: &mut ZoneWorld, a: usize, how: u8) {
     let target = zones::ZoneTarget::Rift {
         level,
         nonce: seconds.wrapping_mul(0x9E37_79B1) ^ w.rng_spawn.next_u32(),
+        week,
     };
     let party = w.avatars.party[a];
     let at = (w.avatars.mv[a].x, w.avatars.mv[a].z);
@@ -566,7 +674,7 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         return;
     };
     let r = &w.rift;
-    h.u32(u32::from(level) | (r.phase as u32) << 8);
+    h.u32(u32::from(level) | (r.phase as u32) << 8 | u32::from(w.cfg.rift_week) << 16);
     h.f32(r.populate_t);
     h.u64(r.start_tick);
     h.u64(r.clear_tick);
@@ -738,6 +846,82 @@ mod tests {
             fight(&mut w, a, false);
             assert_eq!(w.quests.logs[usize::from(a)].keystone, has);
         }
+    }
+
+    /// #198: the weekly rift is a function of the world and the week alone. The same week gives
+    /// the same seed, theme, level and affixes (and so the same layout); another week another
+    /// rift; the level and the affix count are content's.
+    #[test]
+    fn the_same_week_gives_the_same_rift() {
+        let db = &content().db;
+        let rules = db.rifts.weekly;
+        for week in [1, 2970, 2971, u16::MAX] {
+            let r = super::weekly(db, 1234, week);
+            assert_eq!(r, super::weekly(db, 1234, week));
+            assert_eq!(r.week, week);
+            assert_eq!(r.level, rules.level);
+            assert!(r.seed >= 0 && r.theme <= 1);
+            assert_eq!(r.affixes.count_ones(), u32::from(rules.affixes));
+            assert!(usize::try_from(r.affixes.trailing_zeros()).unwrap() < db.key_affixes.len());
+            // The layout follows from the seed and theme: built twice, the same floor.
+            let t = |r: &super::WeeklyRift| {
+                let t = ZoneTerrain::generate_dungeon(r.seed, DungeonTheme::from_u8(r.theme));
+                entry_point(&t, ZoneEntry::Start, u16::MAX)
+            };
+            assert_eq!(t(&r), t(&super::weekly(db, 1234, week)));
+        }
+        let year: Vec<_> = (2970..2970 + 52)
+            .map(|w| super::weekly(db, 1234, w))
+            .collect();
+        let seeds: std::collections::BTreeSet<_> = year.iter().map(|r| r.seed).collect();
+        assert_eq!(seeds.len(), year.len(), "a new layout each week");
+        assert!(year.iter().any(|r| r.theme != year[0].theme));
+        assert!(year.iter().any(|r| r.affixes != year[0].affixes));
+        assert_ne!(super::weekly(db, 1234, 2970), super::weekly(db, 99, 2970));
+    }
+
+    /// #198: a weekly clear leaves the keystone alone and pays its chest once a week.
+    #[test]
+    fn a_weekly_clear_pays_the_chest_once_a_week() {
+        let content = content();
+        let rules = content.db.rifts.weekly;
+        let counter = rules.counter.unwrap().index();
+        let weekly = |log: Option<QuestLog>| {
+            let (mut w, a) = rift(content, rules.level, 4);
+            w.cfg.rift_week = 2970;
+            if let Some(log) = log {
+                w.set_quests(a, &log);
+            }
+            (w, a)
+        };
+        let (mut w, a) = weekly(None);
+        let gold = w.goods[usize::from(a)].gold;
+        let seen = fight(&mut w, a, false);
+        assert_eq!(status(&w).unwrap().week, 2970);
+        assert_eq!(
+            w.quests.logs[usize::from(a)].keystone,
+            4,
+            "never the keystone"
+        );
+        assert_eq!(
+            seen.told.map(|t| t.0),
+            Some(1 | super::WEEKLY_NOTE | super::CHEST_NOTE)
+        );
+        assert!(w.goods[usize::from(a)].gold >= gold + rules.gold);
+        assert_eq!(
+            crate::zone::systems::quests::counter(&w, usize::from(a), counter),
+            1
+        );
+
+        // Again the same week: cleared and ranked, but no second chest.
+        let log = w.quests.logs[usize::from(a)];
+        let (mut w, a) = weekly(Some(log));
+        let seen = fight(&mut w, a, false);
+        assert_eq!(seen.told.map(|t| t.0), Some(1 | super::WEEKLY_NOTE));
+        assert_eq!(
+            crate::zone::systems::quests::counter(&w, usize::from(a), counter),
+            1
+        );
     }
 
     #[test]

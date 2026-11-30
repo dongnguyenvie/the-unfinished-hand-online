@@ -262,6 +262,7 @@ fn zone_effect(host: &Arc<HostState>, instance: MatchId, e: ZoneEffect) {
                 instance: uuid::Uuid::from_bytes(instance.0).hyphenated().to_string(),
                 realm,
                 level: r.level,
+                week: r.week,
                 time_ms: r.time_ms,
                 success: r.success,
                 members: r
@@ -532,7 +533,7 @@ fn transfer_of(
             (key, ZoneEntryDto::Start, need, None, party)
         }
         // A rift opened at the obelisk (P25, §14.3): the party's own instance.
-        TransferTo::Zone(ZoneTarget::Rift { level, nonce }) => {
+        TransferTo::Zone(ZoneTarget::Rift { level, nonce, week }) => {
             let ZoneKey::Overworld { .. } = here else {
                 return None;
             };
@@ -541,6 +542,7 @@ fn transfer_of(
                 zz,
                 level,
                 nonce,
+                week,
             };
             (key, ZoneEntryDto::Start, min_level(db, zx, zz), None, party)
         }

@@ -8,7 +8,7 @@
 //! (P31: job `characters.flag` from zone nodes, the hourly sums of `apply_save` and job
 //! `characters.hourly-review`, the admin's flagged list and the GM commands, all audited), and
 //! the ladders (P25: job `rift.result`, the level race and mastery rows of `apply_save`, and
-//! the ladder reads).
+//! the ladder reads; #198: the weekly rift's board per week and job `rift.weekly-rewards`).
 //!
 //! Layout as every module: [`domain`] (no IO), [`app`] (one use case per file, ports),
 //! [`infra`] (sqlx, cache), [`http`] (one file per operation).
@@ -44,6 +44,9 @@ pub const HOURLY_REVIEW_JOB: &str = "characters.hourly-review";
 /// Job and schedule of the season end (§14.5, P26): ladder freeze and rewards, the merge into
 /// the eternal realm, the house cup close.
 pub const SEASON_MERGE_JOB: &str = "season.merge";
+
+/// Job and schedule of the weekly rift's titles (#198): the top of each closed week, once.
+pub const WEEKLY_REWARDS_JOB: &str = "rift.weekly-rewards";
 
 /// Job and schedule of the economy rollup (`economy_daily`, hourly).
 pub const ECONOMY_DAILY_JOB: &str = "characters.economy-daily";
@@ -305,6 +308,27 @@ impl Module for CharactersModule {
             &serde_json::json!({}),
         )?;
         let cases = self.cases.clone();
+        jobs.register_typed(
+            WEEKLY_REWARDS_JOB,
+            HandlerOptions::default(),
+            move |_payload: serde_json::Value, _job| {
+                let cases = cases.clone();
+                async move {
+                    cases
+                        .weekly_rewards()
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| JobError::retry(e.to_string()))
+                }
+            },
+        )?;
+        jobs.schedule(
+            WEEKLY_REWARDS_JOB,
+            "*/5 * * * *",
+            WEEKLY_REWARDS_JOB,
+            &serde_json::json!({}),
+        )?;
+        let cases = self.cases.clone();
         rb_infra_events::listen(jobs, outbox, NAME, PURGED, move |p: Purged, _delivery| {
             let cases = cases.clone();
             async move {
@@ -358,6 +382,7 @@ mod tests {
         assert!(names.contains(RIFT_RESULT_JOB), "{names}");
         assert!(names.contains(HOURLY_REVIEW_JOB), "{names}");
         assert!(names.contains(SEASON_MERGE_JOB), "{names}");
+        assert!(names.contains(WEEKLY_REWARDS_JOB), "{names}");
         assert!(names.contains("characters.on-users-purged"), "{names}");
     }
 }
