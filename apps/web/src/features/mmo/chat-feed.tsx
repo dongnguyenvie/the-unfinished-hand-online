@@ -1,9 +1,9 @@
 // The phone's chat feed (client.md §9.5): while the chat sheet is closed, the newest player lines float over the game
-// above the chat button, text only in the chat's channel colours with a paper halo, and fade away. It reads `Social.chat`, so a blocked player's
-// lines ('Chặn chat') never show and blocking one removes theirs. Nothing here runs per frame: it renders on a chat
-// line, on the sheet opening or closing and when a line's fade ends; the fade is a CSS animation (mmo.css) whose
-// negative delay, set once when the line mounts, is the line's age then.
-import { useRef, useState } from 'preact/hooks';
+// above the chat button, text only in the chat's channel colours with a paper halo, and fade away. It reads
+// `Social.chat`, so a blocked player's lines ('Chặn chat') never show and blocking one removes theirs. Nothing here
+// runs per frame: it renders on a chat line, on the sheet opening or closing and when a line's fade ends; the fade is
+// a CSS animation (mmo.css) whose negative delay, set once when the line mounts, is the line's age then.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { t } from '../../shared/i18n';
 import { channelClass, chatTag } from './chat-channels';
@@ -30,8 +30,29 @@ function life(l: ChatEntry): number {
     : LIFE_MS;
 }
 
+const NONE: readonly ChatEntry[] = [];
+
+/**
+ * Hides (`.cut`) the lines that do not fit whole in the feed's box (the oldest, on a short screen) or that lie under a
+ * banner of the top slot (`.hud-center`), so no line shows half. Run after a render and when the feed or the window
+ * changes size, never per frame.
+ */
+function cutLines(feed: HTMLElement): void {
+  const top = feed.getBoundingClientRect().top;
+  const banners = document.querySelectorAll('.hud-center > *');
+  for (const p of feed.children) {
+    const r = p.getBoundingClientRect();
+    let cut = r.top < top - 0.5;
+    for (let i = 0; i < banners.length && !cut; i++) {
+      const b = (banners[i] as Element).getBoundingClientRect();
+      cut = b.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+    }
+    p.classList.toggle('cut', cut);
+  }
+}
+
 /** The lines to float now: player lines said after `since` and not faded yet, newest last. */
-function recent(log: readonly ChatEntry[], since: number, now: number): ChatEntry[] {
+function recent(log: readonly ChatEntry[], since: number, now: number): readonly ChatEntry[] {
   const out: ChatEntry[] = [];
   for (let i = log.length - 1; i >= 0 && out.length < FEED_LINES; i--) {
     const l = log[i] as ChatEntry;
@@ -52,12 +73,28 @@ export function ChatFeed({ s }: { s: Social }) {
   const wasOpen = useRef(open);
   if (wasOpen.current && !open) since.current = Date.now();
   wasOpen.current = open;
-  if (!touch || open) return null;
-  const now = Date.now();
-  const lines = recent(log, since.current, now);
-  if (lines.length === 0) return null;
+  const lines = touch && !open ? recent(log, since.current, Date.now()) : NONE;
+  const on = lines.length > 0;
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (box.current) cutLines(box.current);
+  });
+  useEffect(() => {
+    const el = box.current;
+    if (!on || !el) return;
+    const again = (): void => cutLines(el);
+    const watch = new ResizeObserver(again);
+    watch.observe(el);
+    window.addEventListener('resize', again);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener('resize', again);
+    };
+  }, [on]);
+  if (!on) return null;
   return (
     <div
+      ref={box}
       class="chat-feed"
       role="log"
       aria-live="polite"

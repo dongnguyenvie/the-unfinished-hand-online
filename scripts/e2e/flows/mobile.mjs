@@ -558,6 +558,10 @@ export async function chatFeedStep(c, a, shot) {
       c.assert(m.over.length === 0, `${at}: the feed ${m.box.join(',')} covers ${m.over.join(', ')}`);
       c.assert(m.lines.length <= 4, `${at}: ${m.lines.length} lines float`);
       c.assert(
+        m.lines.some((l) => !l.cut),
+        `${at} ${look}: no line shows whole: ${JSON.stringify(m.lines)}`,
+      );
+      c.assert(
         m.lines.every((l) => l.rows <= 2),
         `${at}: a line runs past 2 rows: ${JSON.stringify(m.lines)}`,
       );

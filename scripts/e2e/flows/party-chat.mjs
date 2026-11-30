@@ -322,7 +322,7 @@ export default {
             c.assert(f.over.length === 0, `${label}: the feed ${f.box.join(',')} covers ${f.over.join(', ')}`);
             c.assert(!f.taps && !f.plate, `${label}: the feed takes taps or has a plate`);
             c.assert(
-              f.lines.some((l) => l.cls === 'party'),
+              f.lines.some((l) => l.cls === 'party' && !l.cut),
               `${label}: ${JSON.stringify(f.lines)}`,
             );
             out.push(`${label}: feed [${f.box.join(',')}], party [${(await frame(b)).box.join(',')}]`);
