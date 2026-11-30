@@ -564,26 +564,32 @@ pub fn stock_size(db: &ContentDb, vendor: Vendor) -> u8 {
     stock_rules(&db.vendors, vendor).map_or(0, |s| s.size)
 }
 
-/// The mount on this smith's shelf (§13.3): in the zones `vendors.mount.zones` lists only.
-fn mount_stock(w: &ZoneWorld, vendor: Vendor) -> Option<&MountStock> {
-    if vendor != Vendor::Smith {
-        return None;
-    }
-    let m = w.db.vendors.mount.as_ref()?;
-    let zone = w.quests.zone?;
-    m.zones.contains(&zone).then_some(m)
+/// The mounts on this smith's shelf (§13.3): those whose `vendors.mounts[].zones` lists this zone.
+fn mounts_here(w: &ZoneWorld, vendor: Vendor) -> impl Iterator<Item = &MountStock> {
+    let zone = w.quests.zone.filter(|_| vendor == Vendor::Smith);
+    w.db.vendors
+        .mounts
+        .iter()
+        .filter(move |m| zone.is_some_and(|z| m.zones.contains(&z)))
 }
 
-/// How many shop slots `vendor` fills here: its rolled stock, then the mount where one is sold.
+/// The `k`-th mount on this smith's shelf.
+fn mount_stock(w: &ZoneWorld, vendor: Vendor, k: u8) -> Option<&MountStock> {
+    mounts_here(w, vendor).nth(usize::from(k))
+}
+
+/// How many shop slots `vendor` fills here: its rolled stock, then the mounts sold here.
 #[inline]
 pub fn shop_size(w: &ZoneWorld, vendor: Vendor) -> u8 {
-    stock_size(w.db, vendor) + u8::from(mount_stock(w, vendor).is_some())
+    let mounts = mounts_here(w, vendor).count().min(usize::from(u8::MAX)) as u8;
+    stock_size(w.db, vendor).saturating_add(mounts)
 }
 
-/// Whether shop slot `i` of `vendor` is the mount (always in stock, bound when bought).
+/// Whether shop slot `i` of `vendor` is a mount (always in stock, bound when bought).
 #[inline]
 fn is_mount_slot(w: &ZoneWorld, vendor: Vendor, i: u8) -> bool {
-    i == stock_size(w.db, vendor) && mount_stock(w, vendor).is_some()
+    i.checked_sub(stock_size(w.db, vendor))
+        .is_some_and(|k| mount_stock(w, vendor, k).is_some())
 }
 
 /// The stock tier of this zone's town: its content zone's `vendor_tier`, else the config's.
@@ -615,8 +621,8 @@ pub fn stock_item(
     let db = w.db;
     let rules = stock_rules(&db.vendors, vendor)?;
     if i >= rules.size {
-        // The mount needs `level`: its item level is two above (`required_level`).
-        let m = mount_stock(w, vendor).filter(|_| i == rules.size)?;
+        // A mount needs `level`: its item level is two above (`required_level`).
+        let m = mount_stock(w, vendor, i - rules.size)?;
         return Some(mount_item(
             0,
             m.base,
@@ -684,10 +690,9 @@ pub fn stock_bought(w: &ZoneWorld, a: usize, npc: u16, i: u8) -> bool {
 
 /// Vendor price of `item`: its sell value times `buy_markup` (§13.5).
 pub fn stock_price(w: &ZoneWorld, item: &ItemInstance) -> u32 {
-    // The mount has a set price (`vendors.mount.price`).
-    if let Some(m) = &w.db.vendors.mount
-        && item.base == m.base
-        && is_mount(w.db, item.base)
+    // A mount has a set price (`vendors.mounts[].price`).
+    if is_mount(w.db, item.base)
+        && let Some(m) = w.db.vendors.mounts.iter().find(|m| m.base == item.base)
     {
         return m.price;
     }

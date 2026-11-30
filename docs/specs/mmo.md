@@ -1666,9 +1666,12 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   jail. It is on in towns and open zones. A cast, an attack or a hit dismounts at once, and so does entering an
   instance. The mount comes back by itself after 5 s out of combat. There is no button, because the sim works the
   state out every tick (`systems/mounts.rs`). A mount has no affixes, sockets, durability loss or combat effect, and
-  it never raises damage. Sources: the Hearthmere smith sells a common one for 2000 gold at level 10+
-  (`vendors.json` `mount`, always in stock, bound when bought). Elites (`elite_chance`) and world bosses
-  (`boss_chance`) rarely drop a magic, rare or legendary one, and dropped mounts are tradeable. One unique
+  it never raises damage. Sources: Tamsin, the Hearthmere smith, gives a bound Paper Steed for the level 10 side
+  quest `paper_steed` (6 hog bristle, 4 oak planks). The smiths of Hearthmere and Hob's Halt sell a common Paper Steed
+  for 2000 gold at level 10+ and an Ink Stag for 8000 gold at level 20+ (`vendors.json` `mounts`, always in stock,
+  bound when bought). Elites (`elite_chance`) and world bosses (`boss_chance`) rarely drop a magic, rare or legendary
+  one, and dropped mounts are tradeable. A world boss has pity (`boss_pity`): each kill without a mount adds 2 % to that
+  character's next chance (a never-resetting character counter, `mount_boss_misses`, at most 50), and a mount clears it. One unique
   (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
   yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. There is no 3D mount model
   yet.

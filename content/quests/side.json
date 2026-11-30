@@ -284,5 +284,73 @@
         "gold": 30
       }
     ]
+  },
+  {
+    "id": "paper_steed",
+    "kind": "side",
+    "level": 10,
+    "giver": {
+      "npc": "tamsin"
+    },
+    "requires": {
+      "level_ge": 10
+    },
+    "stages": [
+      {
+        "id": "gather",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "hog_bristle"
+                },
+                "consume": true
+              }
+            },
+            "count": 6,
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "oak_plank"
+                },
+                "consume": true
+              }
+            },
+            "count": 4,
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "fold"
+        }
+      },
+      {
+        "id": "fold",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "tamsin"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "item": {
+          "item": {
+            "base": "paper_steed"
+          }
+        }
+      },
+      {
+        "xp_pct": 0.05
+      }
+    ]
   }
 ]

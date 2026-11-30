@@ -1,5 +1,22 @@
 # Decisions
 
+## Mounts wave 1: a quest steed, two mounts per smith, world boss pity (2026-12-01)
+
+The mount slot shipped (issue 211) with one source a new player could find: a Paper Steed at one smith for 2000 gold.
+Elites drop a mount at 0.4 %, so the slot looked empty. Choices:
+
+- **A quest gives the first steed.** `paper_steed` (side, level 10, Tamsin) asks for materials Hearthmere's
+  Bristlehogs drop and rewards a bound Paper Steed. A quest's mount is bound like the smith's (`act::put_item`), so
+  it is not a gold source. The shelf stays for a lost or second one.
+- **`vendors.mount` became `vendors.mounts`** (content format 28): a list after the rolled stock. Hearthmere and Hob's
+  Halt sell the Paper Steed and the Ink Stag (8000 gold, level 20), a gold sink. The shop already has 16 wire slots
+  and 8 rolled ones at most, so the wire does not change. Mount slots never sell out, so `sold` bits stay for the rolled
+  stock.
+- **World boss pity on a quest counter.** `item_rules.mount.boss_pity` names a character counter that never resets;
+  each kill without a mount adds `step` (2 %) to the next chance, and a mount sets it back to 0. A counter already
+  saves with the quest log, so no new save field or migration is needed. Elites have no pity: they die often.
+- **Left out:** a server-wide line for a legendary mount (there is no broadcast for drops yet) and the 3D mount (wave 2).
+
 ## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
 
 Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
