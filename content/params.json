@@ -328,5 +328,20 @@
   },
   {
     "id": "cleanse"
+  },
+  {
+    "id": "fill"
+  },
+  {
+    "id": "vent"
+  },
+  {
+    "id": "consume"
+  },
+  {
+    "id": "perUnit"
+  },
+  {
+    "id": "minUnit"
   }
 ]

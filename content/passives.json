@@ -277,7 +277,7 @@
     "effects": [
       {
         "stat": {
-          "stat": "resourceRegen",
+          "stat": "resourceGen",
           "value": 0.1
         }
       }

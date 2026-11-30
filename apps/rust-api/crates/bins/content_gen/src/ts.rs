@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use rb_sim_content::ContentDb;
 use rb_sim_content::author::Keys;
-use rb_sim_content::combat::Targeting;
+use rb_sim_content::combat::{ResourceKind, ResourceRule, Targeting};
 use rb_sim_content::common::{BaseSlot, ItemKind, SlotGroup};
 use rb_sim_content::ids::{Kind, ParamId};
 use rb_sim_content::items::{AffixScale, ItemForm, ItemMark};
@@ -322,6 +322,32 @@ fn emit_classes(s: &mut String, db: &ContentDb) {
                 rows(&mut c.gear.iter().map(|b| b.index())),
                 c.start_level.unwrap_or(0),
                 pet
+            )
+        }),
+    );
+    list(
+        s,
+        "Per `CLASS_KEYS` row, the resource bar (#205): `fill` (starts at 0, casts add) or a pool; the bar colour; the `throttle` line (a fraction of the max, 0: none); the `overflow` status (`STATUS_KEYS` row, -1: none).",
+        "CLASS_RESOURCE",
+        "readonly { readonly fill: boolean; readonly color: readonly [number, number, number]; readonly mark: number; readonly overflow: number }[]",
+        db.classes.rows().iter().map(|c| {
+            let r = &c.resource;
+            let mark = r
+                .rule(|x| match *x {
+                    ResourceRule::Throttle { below, .. } => Some(below),
+                    _ => None,
+                })
+                .unwrap_or(0.0);
+            let overflow = r
+                .rule(|x| match *x {
+                    ResourceRule::Overflow { status, .. } => Some(status.index() as i64),
+                    _ => None,
+                })
+                .unwrap_or(-1);
+            format!(
+                "{{ fill: {}, color: {}, mark: {mark}, overflow: {overflow} }}",
+                r.kind == ResourceKind::Fill,
+                rgb(r.color),
             )
         }),
     );

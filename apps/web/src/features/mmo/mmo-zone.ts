@@ -55,6 +55,7 @@ import type { Pets } from './pets';
 import { QUEST_CODE, type Endgame } from './endgame';
 import { QuestGlow, storyZone } from './quest-glow';
 import { QuestMarks } from './quest-marks';
+import { ResourceBar } from './resource-bar';
 import { TALK_RANGE, type NpcSeen, type QuestUse, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
@@ -540,6 +541,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const plateActors: never[] = [];
 
   const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots, heroClass: opts.heroClass });
+  const resourceBar = new ResourceBar(opts.heroClass, contentText);
   const adapter = new PencilRendererAdapter(view, scene);
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
@@ -668,6 +670,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.maxHp.value = maxHp;
     hud.mana.value = res;
     hud.maxMana.value = maxRes;
+    resourceBar.update(res, maxRes);
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;

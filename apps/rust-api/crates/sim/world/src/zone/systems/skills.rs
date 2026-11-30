@@ -22,7 +22,7 @@ use crate::zone::state::{Cast, MonsterRef, NONE};
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Pending, Shot, Trap};
 use crate::zone::systems::movement::yaw_from_dir;
-use crate::zone::systems::{combat, monster_ref_live, mounts, status};
+use crate::zone::systems::{combat, monster_ref_live, mounts, resource, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -144,7 +144,8 @@ macro_rules! skill_keys {
 skill_keys! {
     air => "air", arc => "arc", arm => "arm", barrier_dur => "barrierDur",
     barrier_pct => "barrierPct", cast_time => "castTime", chain => "chain", coef => "coef",
-    cooldown => "cooldown", cost => "cost", count => "count", delay => "delay",
+    consume => "consume", cooldown => "cooldown", cost => "cost", count => "count",
+    delay => "delay", fill => "fill", min_unit => "minUnit", per_unit => "perUnit", vent => "vent",
     distance => "distance", drones => "drones", duration => "duration", echo => "echo",
     explode => "explode", explode_coef => "explodeCoef", falloff => "falloff",
     follow => "follow", gap => "gap", generate => "generate", haste_dur => "hasteDur",
@@ -881,26 +882,21 @@ fn cast(
     {
         return false;
     }
-    let cost = params.get(k.cost).unwrap_or(0.0);
-    if cost > w.avatars.life[a].resource + 1.0e-3 {
+    if !resource::affordable(w, a, &params, &k) {
         return false;
     }
     let aim = aim(w, a, def, target, point);
     if cleanse {
         status::cleanse_avatar(w, a);
     }
-    {
-        let l = &mut w.avatars.life[a];
-        l.resource = (l.resource - cost).max(0.0);
-        l.calm = l.calm.min(2.0);
-    }
-    if let Some(g) = params.get(k.generate) {
-        combat::gain(w, a, g, true);
-    }
+    // The throttle reads the resource before this cast pays.
+    let slow = resource::cast_slow(w, a);
+    let per_unit = resource::pay(w, a, &params, &k);
     if let Some(cd) = params.get(k.cooldown) {
         w.skills.avatars[a].cooldowns[ord] = short_ticks(w, cd);
     }
     let (more, crit) = cast_bonus(w, a, def);
+    let more = more + per_unit;
     let ctx = CastCtx {
         owner: a as u16,
         skill,
@@ -919,7 +915,7 @@ fn cast(
     } else {
         1.0
     };
-    let dur = ctx.or(k.cast_time, 0.4) / (d.attack_speed * weapon).max(0.3);
+    let dur = ctx.or(k.cast_time, 0.4) / (d.attack_speed * weapon).max(0.3) * slow;
     let hit_at = if behaviors::instant(def.behavior) {
         0.0
     } else {

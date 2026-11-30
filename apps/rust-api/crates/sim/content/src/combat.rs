@@ -208,19 +208,93 @@ pub struct KeyPassiveDef {
     pub icon: String,
 }
 
+/// How a class resource fills (`docs/content/classes.md` §2.1).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceKind {
+    /// Starts full (or empty, `start_full`); casts spend it with `cost` (the mana of old).
+    #[default]
+    Pool,
+    /// Starts at 0; casts add to it (`fill`) and some skills empty it (`vent`, `consume`).
+    Fill,
+}
+
+/// Which quiet a [`ResourceRule::Decay`] counts from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Idle {
+    /// Seconds without damage taken; a cast caps them at 2 (the Warden's out-of-combat decay).
+    #[default]
+    Calm,
+    /// Seconds since the last cast (Heat, Wet Ink drying).
+    Cast,
+}
+
+/// One rule of a class resource: a closed list, data parameters (`classes.md` §2.1).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ResourceRule {
+    /// Regenerates `per_s` a second (the class base of the `resourceRegen` stat).
+    Regen { per_s: f32 },
+    /// Each % of life lost to a hit gives `per_pct`.
+    OnHurt { per_pct: f32 },
+    /// After `after` seconds of quiet (`idle`), loses `per_s` a second.
+    Decay {
+        after: f32,
+        per_s: f32,
+        #[serde(default)]
+        idle: Idle,
+    },
+    /// Regen is multiplied by `mul` after `after` seconds without damage taken.
+    Unhurt { after: f32, mul: f32 },
+    /// Each hit taken (not damage over time) removes `amount`.
+    HurtLoss { amount: f32 },
+    /// A companion's (or soldier's) hit gives `amount`, at most once every `icd` seconds.
+    OnPetHit { amount: f32, icd: f32 },
+    /// Each point spent (`cost`, `consume`) gives Barrier worth `barrier` of max life for
+    /// `duration` seconds.
+    OnSpend { barrier: f32, duration: f32 },
+    /// Reaching the max applies `status` for `seconds`: nothing is gained, nothing decays and
+    /// each cast burns `burn` of max life; then the resource empties. A vent or consume ends it.
+    Overflow {
+        status: StatusId,
+        seconds: f32,
+        #[serde(default)]
+        burn: f32,
+    },
+    /// Under `below` of the max, casts take `slow` longer (1 + slow).
+    Throttle { below: f32, slow: f32 },
+}
+
 /// A class resource (text `class.<id>.resource`).
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResourceDef {
     pub max: f32,
-    pub regen: f32,
+    #[serde(default)]
+    pub kind: ResourceKind,
     pub start_full: bool,
     #[serde(default)]
-    pub on_hurt: Option<f32>,
-    /// `[after seconds, per second]`.
-    #[serde(default)]
-    pub decay: Option<[f32; 2]>,
+    pub rules: Vec<ResourceRule>,
     pub color: Rgb,
+}
+
+impl ResourceDef {
+    /// The `regen` rule's rate, 0 without one.
+    pub fn regen(&self) -> f32 {
+        self.rules
+            .iter()
+            .find_map(|r| match *r {
+                ResourceRule::Regen { per_s } => Some(per_s),
+                _ => None,
+            })
+            .unwrap_or(0.0)
+    }
+
+    /// The first rule `f` picks.
+    pub fn rule<T>(&self, f: impl Fn(&ResourceRule) -> Option<T>) -> Option<T> {
+        self.rules.iter().find_map(f)
+    }
 }
 
 /// A class (text `class.<id>.name`, `.tagline`, `.about`). Skills, passives and keys name their

@@ -51,26 +51,31 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 
 | level | class | DPS single | boss dead in | DPS pack | time to kill the pack | damage taken (single / pack) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 30 | warden | 1619 | 4.5 s | 2937 | 3.5 s | 1303 / 0 |
-| 30 | emberwright | 2227 | 2.4 s | 2636 | 3.9 s | 1529 / 141 |
-| 30 | strider | 2139 | 2.5 s | 1904 | 5.4 s | 2017 / 230 |
-| 30 | cyborg | 3620 | 1.5 s | 8224 | 1.2 s | 1205 / 0 |
+| 30 | warden | 1600 | 4.5 s | 2937 | 3.5 s | 480 / 0 |
+| 30 | emberwright | 2535 | 3.5 s | 2419 | 4.2 s | 1324 / 142 |
+| 30 | strider | 1806 | 2.4 s | 3879 | 2.6 s | 2765 / 50 |
+| 30 | cyborg | 3171 | 1.5 s | 8224 | 1.2 s | 1322 / 0 |
 | 30 | tamer | 1586 | 3.2 s | 2507 | 4.1 s | 3421 / 138 |
-| 30 | glossator | 1671 | 3.5 s | 3545 | 2.9 s | 1125 / 54 |
-| 60 | warden | 6086 | 2.2 s | 10195 | 1.9 s | 1746 / 0 |
-| 60 | emberwright | 8615 | 1.4 s | 5097 | 3.9 s | 1936 / 163 |
-| 60 | strider | 5859 | 2.0 s | 8460 | 2.4 s | 2603 / 0 |
-| 60 | cyborg | 10949 | 1.2 s | 15904 | 1.2 s | 1221 / 0 |
+| 30 | glossator | 2456 | 3.1 s | 5272 | 1.9 s | 781 / 0 |
+| 60 | warden | 6116 | 2.2 s | 10195 | 1.9 s | 838 / 0 |
+| 60 | emberwright | 8076 | 1.4 s | 6627 | 3.0 s | 1438 / 136 |
+| 60 | strider | 4729 | 1.8 s | 4623 | 4.3 s | 5921 / 170 |
+| 60 | cyborg | 7999 | 1.2 s | 15904 | 1.2 s | 2261 / 0 |
 | 60 | tamer | 5510 | 1.9 s | 6212 | 3.2 s | 10697 / 129 |
-| 60 | glossator | 6461 | 1.8 s | 8114 | 2.5 s | 1005 / 126 |
-| 99 | warden | 14023 | 1.6 s | 15051 | 2.1 s | 1558 / 0 |
-| 99 | emberwright | 17730 | 1.2 s | 8297 | 3.9 s | 2746 / 287 |
-| 99 | strider | 13050 | 1.7 s | 6885 | 4.7 s | 2961 / 408 |
-| 99 | cyborg | 35145 | 1.2 s | 25888 | 1.2 s | 357 / 0 |
+| 60 | glossator | 7000 | 1.9 s | 15904 | 1.2 s | 604 / 0 |
+| 99 | warden | 13575 | 1.6 s | 15051 | 2.1 s | 867 / 0 |
+| 99 | emberwright | 20399 | 1.1 s | 15785 | 2.0 s | 1041 / 0 |
+| 99 | strider | 10517 | 1.8 s | 12690 | 2.5 s | 4946 / 290 |
+| 99 | cyborg | 26578 | 1.2 s | 25888 | 1.2 s | 414 / 0 |
 | 99 | tamer | 10517 | 1.7 s | 11985 | 2.7 s | 21328 / 0 |
-| 99 | glossator | 14312 | 1.4 s | 16180 | 2.0 s | 189 / 0 |
+| 99 | glossator | 15532 | 1.4 s | 34063 | 0.9 s | 573 / 0 |
 
 ## What it shows today
+
+- Class resources (#205) moved the table: Heat and Wet Ink are fills (their skills lost `cost`, the heavy ones got
+  cooldowns), the Strider loses Breath to hits, the Cyborg's Throttle slows casts under 25 % Compute (single-target
+  −12 % / −27 % / −24 %), and the Warden's Hold the Line Barrier cuts the damage it takes by about 60 %. The Tamer
+  does not move: with companion hits filling Rapport it never runs short in this rotation.
 
 - Damage taken in the single-target run is only the boss's hits on the hero; with ~2 s boss lifetimes at level 60
   and up, the boss of the test dies before it can do much. Monster hp is low next to a geared hero's damage.

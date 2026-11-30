@@ -20,7 +20,7 @@ use crate::rpg::stats::{ElementResists, StatId};
 use crate::zone::state::{AiState, MonsterRef, NONE};
 use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
 use crate::zone::systems::{
-    behaviors, combat, minions, monster_ref_live, pvp, skills, status, vendors, zones,
+    behaviors, combat, minions, monster_ref_live, pvp, resource, skills, status, vendors, zones,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
 
@@ -1197,6 +1197,9 @@ fn hit_monster(
     }
     let flags = if res.crit { event_flags::CRIT } else { 0 };
     combat::damage_monster(w, m, res.amount, Some(a as u16), el, flags);
+    if res.amount > 0 {
+        resource::pet_hit(w, a);
+    }
     if el == Element::Poison && !w.monsters.life[m].dead {
         let k = w.keys.s.poison;
         status::apply_monster(w, m, k, 3.0, poison, 1, Some(a as u16));

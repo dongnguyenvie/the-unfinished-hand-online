@@ -836,7 +836,6 @@
     "range": 14,
     "params": {
       "coef": 1,
-      "generate": 10,
       "castTime": 0.6,
       "speed": 24,
       "radius": 0.35,
@@ -904,8 +903,8 @@
     "targeting": "direction",
     "range": 14,
     "params": {
+      "vent": 4,
       "coef": 1.02,
-      "generate": 10,
       "castTime": 0.64,
       "speed": 18,
       "radius": 0.4,
@@ -974,8 +973,9 @@
     "targeting": "direction",
     "range": 14,
     "params": {
+      "cooldown": 3,
+      "fill": 15,
       "coef": 2.3,
-      "cost": 26,
       "castTime": 0.72,
       "speed": 17,
       "radius": 0.5,
@@ -1047,8 +1047,10 @@
     "targeting": "direction",
     "range": 16,
     "params": {
+      "minUnit": 10,
+      "vent": 30,
+      "perUnit": 0.015,
       "coef": 2.15,
-      "cost": 28,
       "castTime": 0.74,
       "speed": 26,
       "radius": 0.45,
@@ -1117,8 +1119,8 @@
     "targeting": "enemy",
     "range": 11,
     "params": {
+      "cooldown": 3,
       "coef": 1.75,
-      "cost": 30,
       "castTime": 0.7,
       "jumps": 4,
       "jumpRange": 6,
@@ -1175,8 +1177,8 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "vent": 999,
       "cooldown": 18,
-      "cost": 20,
       "castTime": 0.5,
       "pct": 0.4,
       "duration": 4
@@ -1244,6 +1246,7 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "vent": 999,
       "cooldown": 14,
       "castTime": 0.4,
       "radius": 3.6,
@@ -1303,6 +1306,7 @@
     "targeting": "direction",
     "range": 6,
     "params": {
+      "vent": 10,
       "cooldown": 6,
       "distance": 6,
       "speed": 30,
@@ -1366,7 +1370,8 @@
     "targeting": "ground",
     "range": 12,
     "params": {
-      "cost": 40,
+      "cooldown": 5,
+      "fill": 20,
       "castTime": 0.45,
       "radius": 3,
       "delay": 0.9,
@@ -1460,7 +1465,8 @@
     "targeting": "ground",
     "range": 12,
     "params": {
-      "cost": 40,
+      "cooldown": 4,
+      "vent": 20,
       "castTime": 0.4,
       "radius": 4,
       "duration": 6,
@@ -1580,6 +1586,8 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "vent": 999,
+      "perUnit": 0.01,
       "cooldown": 60,
       "castTime": 0.55,
       "radius": 8,
@@ -3314,6 +3322,7 @@
     "targeting": "enemy",
     "range": 14,
     "params": {
+      "cost": 20,
       "order": 0,
       "cooldown": 4,
       "castTime": 0.3,
@@ -4372,8 +4381,8 @@
     "targeting": "direction",
     "range": 12,
     "params": {
+      "fill": 8,
       "coef": 0.95,
-      "generate": 10,
       "castTime": 0.6,
       "speed": 18,
       "radius": 0.35,
@@ -4450,6 +4459,7 @@
     "targeting": "self",
     "range": 0,
     "params": {
+      "fill": 20,
       "cooldown": 20,
       "castTime": 0.35,
       "radius": 3,
@@ -4519,6 +4529,7 @@
     "targeting": "ground",
     "range": 7,
     "params": {
+      "fill": 10,
       "cooldown": 9,
       "distance": 7,
       "air": 0.25,
@@ -4652,7 +4663,7 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cost": 40,
+      "cooldown": 4,
       "castTime": 0.4,
       "radius": 3.5,
       "duration": 5,
@@ -4711,7 +4722,9 @@
     "targeting": "direction",
     "range": 9,
     "params": {
-      "cost": 30,
+      "minUnit": 10,
+      "vent": 20,
+      "perUnit": 0.01,
       "castTime": 0.45,
       "coef": 0.5,
       "length": 9,
@@ -5621,8 +5634,8 @@
     "targeting": "direction",
     "range": 12,
     "params": {
+      "fill": 8,
       "coef": 0.98,
-      "generate": 10,
       "castTime": 0.58,
       "speed": 22,
       "radius": 0.35,
@@ -5697,8 +5710,8 @@
     "targeting": "enemy",
     "range": 2.0,
     "params": {
+      "fill": 8,
       "coef": 0.55,
-      "generate": 12,
       "castTime": 0.45,
       "reach": 2.2,
       "arc": 0.1,
@@ -5710,7 +5723,7 @@
         {
           "param": {
             "skill": "nibstroke",
-            "key": "generate",
+            "key": "fill",
             "op": "add",
             "value": 5
           }
@@ -5772,8 +5785,8 @@
     "targeting": "direction",
     "range": 12,
     "params": {
+      "fill": 8,
       "coef": 0.92,
-      "generate": 10,
       "castTime": 0.62,
       "speed": 19,
       "radius": 0.35,
@@ -5842,7 +5855,9 @@
     "targeting": "direction",
     "range": 9,
     "params": {
-      "cost": 30,
+      "consume": 999,
+      "perUnit": 0.012,
+      "minUnit": 20,
       "castTime": 0.45,
       "coef": 1.9,
       "length": 9,
@@ -5909,7 +5924,8 @@
     "targeting": "ground",
     "range": 12,
     "params": {
-      "cost": 28,
+      "cooldown": 2.4,
+      "fill": 15,
       "castTime": 0.45,
       "coef": 2.2,
       "radius": 2.6,
@@ -6000,7 +6016,8 @@
     "targeting": "enemy",
     "range": 12,
     "params": {
-      "cost": 30,
+      "cooldown": 2.6,
+      "fill": 12,
       "castTime": 0.45,
       "coef": 1.7,
       "jumps": 4,
@@ -6060,7 +6077,8 @@
     "targeting": "self",
     "range": 0,
     "params": {
-      "cost": 32,
+      "cooldown": 3.2,
+      "fill": 12,
       "castTime": 0.4,
       "coef": 1.3,
       "radius": 3.2,
@@ -6299,6 +6317,7 @@
     "targeting": "direction",
     "range": 7,
     "params": {
+      "fill": 10,
       "cooldown": 7,
       "distance": 7,
       "speed": 30,
