@@ -515,9 +515,11 @@ pub fn item_uid(block: u64, counter: u64) -> Option<u64> {
 // ---- Sizes (reference `state/character.ts`) -----------------------------------------------------
 
 pub const BAG_SIZE: u16 = 33;
-/// helm, chest, gloves, legs, boots, amulet, ring1, ring2, mainhand, offhand.
-pub const EQUIP_SLOTS: [&str; 10] = [
+/// helm, chest, gloves, legs, boots, amulet, ring1, ring2, mainhand, offhand, mount (mmo.md §13.3).
+/// A save from before the mount has 10 rows: its mount slot loads empty.
+pub const EQUIP_SLOTS: [&str; 11] = [
     "helm", "chest", "gloves", "legs", "boots", "amulet", "ring1", "ring2", "mainhand", "offhand",
+    "mount",
 ];
 pub const STASH_TABS: u16 = 3;
 pub const STASH_TAB_SIZE: u16 = 50;
@@ -1593,7 +1595,7 @@ mod tests {
         assert_eq!(item_uid(1, 5), Some((1 << 40) | 5));
         assert_eq!(item_uid(UID_BLOCK_MAX + 1, 0), None);
         assert_eq!(item_uid(0, UID_COUNTER_MAX + 1), None);
-        assert_eq!(EQUIP_SLOTS.len(), 10);
+        assert_eq!(EQUIP_SLOTS.len(), 11);
     }
 
     #[test]

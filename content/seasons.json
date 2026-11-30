@@ -14,7 +14,7 @@
       { "id": "keystone_15", "goal": { "keystone": 15 }, "title": "ember_pathfinder" }
     ],
     "ladder": [
-      { "board": "level_race", "top": 10, "title": "ember_racer" },
+      { "board": "level_race", "top": 10, "title": "ember_racer", "item": "quillwing" },
       { "board": "rift_solo", "top": 10, "title": "ember_riftwalker" },
       { "board": "rift_party", "top": 10, "title": "ember_riftband" },
       { "board": "mastery", "top": 10, "title": "ember_scholar" }

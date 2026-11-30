@@ -117,6 +117,9 @@ const GLYPHS: Record<string, (c: string) => string> = {
     `<path d="M12.5 24h15l3.5 6a3 3 0 0 1-3 5H12a3 3 0 0 1-3-5z" fill="${c}" stroke="none"/><path d="M16 8v7L9 27a5 5 0 0 0 4 8h14a5 5 0 0 0 4-8l-7-12V8"/><rect x="15" y="4" width="10" height="4" rx="1.5" fill="#b08054"/>`,
   pouch: (c) =>
     `<path d="M12 14c-6 6-8 20 8 20s14-14 8-20z" fill="${c}"/><path d="M13 14c2-3 1-6-1-8h16c-2 2-3 5-1 8z" fill="${PAPER}"/><path d="M12 14h16" stroke="${RED}" stroke-width="2.4"/>`,
+  // brushwild-online: the mount mark by a rider's name (issue 211): a folded paper horse's head.
+  mount: (c) =>
+    `<path d="M9 35l3-13c1-8 6-14 13-16l2-3 2 5c4 3 6 8 5 13l-5 1-4-4-3 5 1 12z" fill="${c}"/><path d="M19 9c-2 4-4 7-5 12M25 16l3 1" stroke-width="1.4"/><circle cx="26" cy="12" r="1.4" fill="${PEN}"/>`,
   gem: (c) =>
     `<path d="M20 4l12 10-12 22L8 14z" fill="${c}"/><path d="M8 14h24M20 36V14M20 4l-5 10M20 4l5 10" stroke-width="1.4"/>`,
 };

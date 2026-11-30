@@ -22,7 +22,7 @@ use crate::zone::state::{Cast, MonsterRef, NONE};
 use crate::zone::systems::behaviors::DashMove;
 use crate::zone::systems::behaviors::{self, Area, Blast, Dash, Pending, Shot, Trap};
 use crate::zone::systems::movement::yaw_from_dir;
-use crate::zone::systems::{combat, monster_ref_live, status};
+use crate::zone::systems::{combat, monster_ref_live, mounts, status};
 use crate::zone::world::{NO_PARAM, ZoneError, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Cooldown entries per avatar, indexed by the skill's position among its class's skills.
@@ -854,6 +854,8 @@ fn cast(
     } else {
         dur * ctx.or(k.hit_at, if def.anim == Anim::Shoot { 0.56 } else { 0.45 })
     };
+    // A cast or an attack dismounts at once (§13.3).
+    mounts::mark_acted(w, a);
     w.avatars.act[a].cast = Some(Cast {
         t: 0.0,
         dur,

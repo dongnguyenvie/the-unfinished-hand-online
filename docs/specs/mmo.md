@@ -1643,6 +1643,20 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   dealt or taken in the last 5 s (damage over time and hits a barrier absorbs count). A saved skill that is no longer
   learned leaves its bar slot empty; a saved item that is gone leaves its gear slot as it is; with no bag room for
   what comes off, nothing changes.
+- **Mounts** (issue 211): an 11th equipment slot, `mount`, holds one item of kind `mount`. A worn mount multiplies
+  the derived move speed by `1 + bonus`, with the bonus by rarity in `item_rules.json` `mount.speed` (common +20 %,
+  magic +25 %, rare +30 %, legendary +35 %, unique +40 %). It applies **only out of combat**, with the same rule as
+  the loadout switch: no damage dealt or taken and no cast or attack started in the last 5 s. It is off while the
+  rider is PvP-flagged (an aggressor, in free-kill mode or fighting a duel) and in dungeons, rifts, arenas and the
+  jail. It is on in towns and open zones. A cast, an attack or a hit dismounts at once, and so does entering an
+  instance. The mount comes back by itself after 5 s out of combat. There is no button, because the sim works the
+  state out every tick (`systems/mounts.rs`). A mount has no affixes, sockets, durability loss or combat effect, and
+  it never raises damage. Sources: the Hearthmere smith sells a common one for 2000 gold at level 10+
+  (`vendors.json` `mount`, always in stock, bound when bought). Elites (`elite_chance`) and world bosses
+  (`boss_chance`) rarely drop a magic, rare or legendary one, and dropped mounts are tradeable. One unique
+  (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
+  yet). Other clients see the `MOUNTED` zone flag and draw a mount mark left of the name. There is no 3D mount model
+  yet.
 - **Mastery (after 99)**: xp continues into `mastery_level` (curve: `xp_to_next(99) × 1.05^m`); each mastery level
   gives 1 point on the **mastery board** (content: boards of small stat nodes and a few rare nodes, Diablo-style
   paragon: 4 shared by every class and one for each of the Warden, Emberwright, Strider, Tamer and Glossator, which
@@ -1664,7 +1678,7 @@ Rules are the reference's (`rules/items.ts`, `rules/loot.ts`, `content/items.ts`
 | Drops | `rollDrops` per eligible avatar (M9): gold, items, materials, potions; ranks `normal`/`elite`/`boss`/`chest`; `NIGHT_BONUS` at night; world tier multiplies rarity weights (§14.1) |
 | Target farming | a unique may name its sources (zones, monsters) and level band, so players can farm a chase item ([variety.md](../content/variety.md)); per-boss aspect tables are not built |
 | Regional bases | a base may name the zones and levels it drops in; random picks (drops, caches, quest rolls, gamble) keep to them |
-| Bound | quest rewards, mastery-board rewards and season rewards are bound; drops are not |
+| Bound | quest rewards, mastery-board rewards, season rewards and vendor mounts are bound; drops are not |
 | Torn pages | lore notebooks (`notebooks.json`, issue #195): an elite or boss kill (per earning avatar) and a dungeon or rift clear (per avatar paid) roll each unfinished notebook's chance in table order; the first hit gives one page the character does not hold (never a duplicate). The roll hashes the zone seed, tick and character, not the `LOOT` stream. The last page grants the notebook's title. Pages live in the quest log (`QuestLog::pages`), reach the client in `Journal` and are saved as `journey.pages` (`<notebook>.<page>` keys, no column) |
 | Smart loot | 85 % of item drops pass the killer's class (`loot.ts`), with a 75 % class-usable base roll inside `generate_item` (`items.ts`, ≈ 64 % class-tailored) |
 

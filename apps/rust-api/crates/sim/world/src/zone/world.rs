@@ -32,8 +32,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, crafting, discover, loot, mail, market, movement, pets, progression,
-    pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
+    ai, allies, arena, combat, crafting, discover, loot, mail, market, mounts, movement, pets,
+    progression, pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing,
+    vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -1264,6 +1265,12 @@ impl ZoneWorld {
     #[inline]
     pub fn name_colour(&self, slot: u16) -> pvp::NameColour {
         pvp::name_colour(self, slot)
+    }
+
+    /// Whether avatar `slot` rides its mount this tick (§13.3).
+    #[inline]
+    pub fn riding(&self, slot: u16) -> bool {
+        mounts::riding(self, slot)
     }
 
     /// Avatar `a` may hurt avatar `b` now (§15.1).

@@ -16,6 +16,8 @@ import { affixValue, formatValue, uniquePower, VALUE_FORMATS, type ValueFormat }
 const NONE16 = 0xffff;
 const MATERIAL_ROWS = 24;
 const WORN_AT = BAG_SLOTS;
+/** `EquipSlot::Mount`: the last worn slot. */
+const MOUNT_SLOT = 10;
 
 const blurAfterClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
   // A focused button would take the next Space or Enter meant for the game.
@@ -121,6 +123,15 @@ function SetLines({ unique, worn, c }: { unique: number; worn: readonly (GearIte
   );
 }
 
+/** Whether the item is a mount (§13.3): its line is the speed bonus, out of combat only. */
+function isMount(i: GearItem): boolean {
+  return content.ITEM_BASE_ART[i.base]?.slot === 'mount';
+}
+
+function mountPct(i: GearItem): number {
+  return Math.round((content.MOUNT_SPEED[i.rarity] ?? 0) * 100);
+}
+
 function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; worn: readonly (GearItem | null)[] }) {
   const unique = item.unique !== NONE16 ? content.UNIQUE_KEYS[item.unique] : undefined;
   return (
@@ -149,7 +160,11 @@ function ItemLines({ item, c, worn }: { item: GearItem; c: ContentText; worn: re
           {t('economy.item.sockets')}: {item.gems.map((g) => gemName(g, c)).join(' · ')}
         </small>
       )}
-      <small>{t('economy.item.durability', { n: item.durability })}</small>
+      {isMount(item) ? (
+        <small class="mmo-mount">{t('economy.item.mount', { pct: mountPct(item) })}</small>
+      ) : (
+        <small>{t('economy.item.durability', { n: item.durability })}</small>
+      )}
     </div>
   );
 }
@@ -235,9 +250,13 @@ function BagGrid({ e, c }: { e: Economy; c: ContentText }) {
     <>
       <h3>{t('economy.worn')}</h3>
       <div class="mmo-grid">
-        {worn.map((it, i) => (
-          <Cell key={i} item={it} c={c} on={picked === WORN_AT + i} onClick={() => (e.picked.value = WORN_AT + i)} />
-        ))}
+        {worn.map((it, i) =>
+          !it && i === MOUNT_SLOT ? (
+            <span key={i} class="mmo-cell empty mmo-mount-slot" title={t('economy.slot.mount')} />
+          ) : (
+            <Cell key={i} item={it} c={c} on={picked === WORN_AT + i} onClick={() => (e.picked.value = WORN_AT + i)} />
+          ),
+        )}
       </div>
       <h3>{t('economy.bag')}</h3>
       <div class="mmo-grid">

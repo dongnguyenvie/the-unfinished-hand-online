@@ -129,7 +129,10 @@ closed!(
         Band,
         Signet,
         Lash,
-        Whistle
+        Whistle,
+        Steed,
+        Stag,
+        Quillbird
     }
 );
 
@@ -363,6 +366,39 @@ pub struct ItemRules {
     /// `rare.<slot>.<n>`; these are counts.
     pub rare_first: u16,
     pub rare_second: Vec<(BaseSlot, u16)>,
+    /// Mounts (`mmo.md` §13.3): the speed they give and how they drop.
+    pub mount: MountRules,
+}
+
+/// How mounts ride and drop (`item_rules.json` `mount`, `mmo.md` §13.3). A mount has no affixes:
+/// its rarity is its only roll, and sets the speed.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct MountRules {
+    /// The move speed bonus out of combat, by rarity (common to unique): a multiplier of
+    /// `1 + speed` on the derived move speed.
+    pub speed: [f32; 5],
+    /// Chance that an elite drops a mount, per avatar that earns its loot.
+    pub elite_chance: f32,
+    /// Chance that a world boss drops a mount, per avatar that earns its loot.
+    pub boss_chance: f32,
+    /// The rarity of a dropped mount, by weight. Unique is not here: it is a season reward.
+    pub drop_rarity: Vec<(Rarity, u16)>,
+}
+
+impl MountRules {
+    /// The bonus of a mount of `rarity`.
+    #[inline]
+    pub fn bonus(&self, rarity: Rarity) -> f32 {
+        let i = match rarity {
+            Rarity::Common => 0,
+            Rarity::Magic => 1,
+            Rarity::Rare => 2,
+            Rarity::Legendary => 3,
+            Rarity::Unique => 4,
+        };
+        self.speed[i]
+    }
 }
 
 closed!(

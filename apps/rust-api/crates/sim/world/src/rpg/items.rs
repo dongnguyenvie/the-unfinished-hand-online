@@ -787,6 +787,10 @@ pub fn item_effects(db: &ContentDb, item: &ItemInstance) -> ItemEffectList {
     let Some(base) = db.item_bases.get(item.base.index()) else {
         return out;
     };
+    // A mount never adds a combat stat (`mmo.md` §13.3): its speed is applied by the movement.
+    if base.kind == ItemKind::Mount {
+        return out;
+    }
 
     let upg = item.upgrade_mult();
     for imp in &base.implicit {
@@ -851,6 +855,7 @@ pub fn item_effects(db: &ContentDb, item: &ItemInstance) -> ItemEffectList {
                 ItemKind::Weapon | ItemKind::Offhand => &gem.weapon,
                 ItemKind::Armor => &gem.armor,
                 ItemKind::Jewelry => &gem.jewelry,
+                ItemKind::Mount => continue,
             };
             if let Some(stat) = StatId::from_content(db, m.stat) {
                 out.push(ResolvedEffect::Stat {
@@ -889,12 +894,17 @@ pub const fn sockets_for_slot(slot: BaseSlot, two_handed: bool) -> u8 {
         }
         BaseSlot::Helm | BaseSlot::Legs | BaseSlot::Offhand => 2,
         BaseSlot::Gloves | BaseSlot::Boots | BaseSlot::Amulet | BaseSlot::Ring => 1,
+        BaseSlot::Mount => 0,
     }
 }
 
 /// Whether `slot` is covered by any [`SlotGroup`] in `groups`.
 #[inline]
 pub fn slot_in_groups(slot: BaseSlot, groups: &[SlotGroup]) -> bool {
+    // No affix, aspect or gem ever lands on a mount, not even an `any` one.
+    if matches!(slot, BaseSlot::Mount) {
+        return false;
+    }
     groups.iter().any(|&g| match g {
         SlotGroup::Any => true,
         SlotGroup::Armor => matches!(
@@ -1056,12 +1066,17 @@ pub fn usable_by(cls: &ClassDef, base_id: ItemBaseId, base: &ItemBaseDef) -> boo
             .as_ref()
             .is_some_and(|wt| cls.offhands.iter().any(|w| w == wt)),
         ItemKind::Armor | ItemKind::Jewelry => true,
+        // Mounts never roll as gear: they drop by their own roll (`mount_drop`).
+        ItemKind::Mount => false,
     };
     allowed_special && allowed_kind
 }
 
 /// Whether an affix or aspect with `groups` fits on `base` (`fits` in `items.ts`).
 pub fn fits_slot_groups(groups: &[SlotGroup], base: &ItemBaseDef) -> bool {
+    if base.kind == ItemKind::Mount {
+        return false;
+    }
     groups.iter().any(|g| match g {
         SlotGroup::Any => true,
         SlotGroup::Armor => base.kind == ItemKind::Armor,
@@ -1308,6 +1323,11 @@ pub fn generate_item(
     let cls_def = opts.class_id.and_then(|c| db.classes.get(c.index()));
 
     let mut rarity = opts.rarity.unwrap_or(Rarity::Magic);
+    if let Some(b) = opts.base
+        && is_mount(db, b)
+    {
+        return mount_item(uid, b, rarity, ilvl);
+    }
     if rarity == Rarity::Unique || opts.unique.is_some() {
         let picked = pick_weighted_index(db.uniques.rows(), rng, |idx, u| {
             if let Some(want) = opts.unique {
@@ -1376,6 +1396,7 @@ pub fn generate_item(
                 ItemKind::Weapon => 0.7,
                 ItemKind::Offhand => 0.6,
                 ItemKind::Armor | ItemKind::Jewelry => 1.0,
+                ItemKind::Mount => 0.0,
             };
             let region = if b.zones.is_empty() {
                 1.0
@@ -1525,6 +1546,32 @@ fn roll_sockets(db: &ContentDb, item: &ItemInstance) -> u8 {
     }
     let mut rng = Pcg32::new(item.uid, SOCKET_STREAM);
     (rng_int_u32(&mut rng, u32::from(lo), u32::from(hi.max(lo))) as u8).min(cap)
+}
+
+/// Whether `base` is a mount (`mmo.md` §13.3).
+#[inline]
+pub fn is_mount(db: &ContentDb, base: ItemBaseId) -> bool {
+    db.item_bases
+        .get(base.index())
+        .is_some_and(|b| b.kind == ItemKind::Mount)
+}
+
+/// A mount of `rarity` (`mmo.md` §13.3): no affix, aspect, socket or quality. Its rarity is its
+/// only roll and sets its speed (`item_rules.mount.speed`).
+pub fn mount_item(uid: u64, base: ItemBaseId, rarity: Rarity, ilvl: u16) -> ItemInstance {
+    let mut item = ItemInstance::new(uid, base, rarity, ilvl);
+    item.fresh = true;
+    item
+}
+
+/// The move speed bonus of a worn mount: `0` for anything that is not a mount.
+#[inline]
+pub fn mount_bonus(db: &ContentDb, item: &ItemInstance) -> f32 {
+    if is_mount(db, item.base) {
+        db.item_rules.mount.bonus(item.rarity)
+    } else {
+        0.0
+    }
 }
 
 /// Creates a plain level-1 common starter item (`starterItem` in `items.ts`).

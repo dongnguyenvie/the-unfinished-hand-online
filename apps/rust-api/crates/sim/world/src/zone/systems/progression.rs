@@ -25,7 +25,7 @@ use crate::rpg::tree::{
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::vendors::{self, OP_PROGRESS, OpResult, VENDOR_RANGE};
-use crate::zone::systems::{combat, skills};
+use crate::zone::systems::{combat, mounts, skills};
 use crate::zone::terrain::ZoneAreaKind;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld};
 
@@ -132,6 +132,10 @@ pub struct Progress {
     sit: Vec<Option<Sit>>,
     /// The tick the avatar last dealt or took damage.
     fought: Vec<Option<u64>>,
+    /// The tick the avatar last started a cast or an attack (a mount's dismount, §13.3).
+    pub(crate) acted: Vec<Option<u64>>,
+    /// Whether the avatar rides its mount this tick (`mounts::run`).
+    pub(crate) riding: Vec<bool>,
 }
 
 impl Progress {
@@ -140,6 +144,8 @@ impl Progress {
             state: vec![ProgressState::default(); avatars],
             sit: vec![None; avatars],
             fought: vec![None; avatars],
+            acted: vec![None; avatars],
+            riding: vec![false; avatars],
         }
     }
 }
@@ -619,10 +625,12 @@ pub(crate) fn mark_combat(w: &mut ZoneWorld, a: usize) {
     if let Some(t) = w.progress.fought.get_mut(a) {
         *t = Some(w.tick);
     }
+    // A hit dealt or taken dismounts at once (§13.3).
+    mounts::dismount(w, a);
 }
 
 /// Whether avatar `a` dealt or took damage in the last [`OUT_OF_COMBAT_S`] seconds.
-fn in_combat(w: &ZoneWorld, a: usize) -> bool {
+pub(crate) fn in_combat(w: &ZoneWorld, a: usize) -> bool {
     let window = OUT_OF_COMBAT_S * u64::from(w.cfg.tick_hz);
     w.progress.fought[a].is_some_and(|t| w.tick.saturating_sub(t) < window)
 }
@@ -836,6 +844,8 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
     w.progress.state[a] = ProgressState::default();
     w.progress.sit[a] = None;
     w.progress.fought[a] = None;
+    w.progress.acted[a] = None;
+    w.progress.riding[a] = false;
     reconcile(w.db, &mut w.avatars.sheet[a]);
 }
 
@@ -883,5 +893,7 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         h.u32(s.meditation_s);
         h.u32(u32::from(w.progress.sit[a].is_some()));
         h.u64(w.progress.fought[a].map_or(0, |t| t + 1));
+        h.u64(w.progress.acted[a].map_or(0, |t| t + 1));
+        h.u32(u32::from(w.progress.riding[a]));
     }
 }

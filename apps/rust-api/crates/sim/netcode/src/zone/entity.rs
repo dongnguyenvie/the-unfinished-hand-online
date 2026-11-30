@@ -108,6 +108,9 @@ pub mod zflags {
     pub const DASHING: u16 = 1 << 11;
     /// A monster guarding (blocking).
     pub const GUARD: u16 = 1 << 12;
+    /// An avatar riding its mount (mmo.md §13.3). The bit is [`GUARD`]'s, which only monsters
+    /// set: the 16 bits are all taken, and the kind tells them apart.
+    pub const MOUNTED: u16 = GUARD;
     /// Stunned or frozen: the stick does nothing.
     pub const HELD: u16 = 1 << 13;
     /// Walking slowed (casting).
@@ -631,6 +634,9 @@ impl ZoneFrame {
             }
             if mv.lock_yaw {
                 flags |= zflags::LOCK_YAW;
+            }
+            if w.riding(s as u16) {
+                flags |= zflags::MOUNTED;
             }
             let (action, action_t) = if life.dead {
                 (zaction::DEATH, 0)

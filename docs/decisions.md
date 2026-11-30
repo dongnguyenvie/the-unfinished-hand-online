@@ -1,5 +1,31 @@
 # Decisions
 
+## Mounts: an 11th equipment slot, a speed bonus out of combat, `MOUNTED` shares bit 12 with `GUARD` (2026-11-30)
+
+Issue 211 (docs/specs/mmo.md §13.3). A worn mount multiplies the move speed by `1 + bonus` (by rarity, `item_rules.json`
+`mount`) while its rider is out of combat and outside instances.
+
+- **One rule for "out of combat".** Riding uses the loadout switch's 5 s window (`progression::in_combat`), plus a
+  second stamp, `Progress.acted`, for a cast or an attack started. A cast that misses everything still dismounts.
+  `mark_combat`, `mark_acted` and death clear `riding` on the spot. The movement system works the state out again
+  each tick before it sets `mv.speed`. Nothing is allocated: two `Vec`s per avatar slot, sized in the constructor.
+- **The owner speed needs no new field.** `OwnerState.move_speed` was already `mv.speed`, so the client's prediction
+  walks at the mounted speed with no correction (`zone_codec.rs` test).
+- **`MOUNTED` reuses bit 12.** The 16 `ZEntity.flags` bits are all taken. Bit 12 is `GUARD`, which only a monster
+  sets, so on an avatar it means `MOUNTED`. The client reads it by kind. The wire and render layouts do not change, so
+  `RENDER_CONTRACT_VERSION` and `ZONE_PROTO_VERSION` stay as they are. The server and the web client must still
+  deploy at the same commit: `EQUIP_SLOTS` has 11 entries, and the gear stream's buy-back block starts one slot later
+  (44).
+- **The vendor mount is a fixed shelf slot.** It sits after the smith's rolled stock (`shop_size`), in the zones
+  `vendors.json` `mount.zones` names. It never sells out and is bound when bought.
+- **Mount drops use their own random stream** (`MOUNT_STREAM`, seeded from the kill), so adding them does not shift
+  any existing loot roll.
+- **Old saves** keep ten-slot loadouts. They load with the mount slot empty, because missing gear uids are 0.
+- **Content format 24:** `ItemKind`/`BaseSlot` `mount`, the forms `steed`, `stag` and `quillbird`, `item_rules.mount`,
+  `vendors.mount` and `ladders[].item`.
+- **Gap:** the ladder's unique mount (`quillwing`) is only data. Season-end mail sends titles only, and handing out
+  an item there is follow-up work.
+
 ## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
 
 Issue 198 (mmo.md §14.8a).
@@ -24,6 +50,7 @@ Issue 198 (mmo.md §14.8a).
 - **The HUD flag rides on `rift_state`** (bit 0x40) rather than a new owner field, so the byte layout stays as it is.
   `ZONE_WIRE_FINGERPRINT` still moves (…0012): an older client or node would misread the new bit, the rift quest
   event's weekly bits and `OpenRift` 2.
+
 
 ## Torn pages: lore notebooks saved in the journey, not a new column (2026-11-30)
 

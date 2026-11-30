@@ -1,5 +1,5 @@
 // Ported from Brushwild (MIT) src/game/rules/inventory.ts — see THIRD_PARTY_NOTICES.md
-//! Fixed-size bag (`33`), equipment (`10`), stash-tab (`50`), and material (`64`) rules:
+//! Fixed-size bag (`33`), equipment (`11`, the mount last), stash-tab (`50`), and material (`64`) rules:
 //! equip/unequip with two-handed offhand eviction, bag sorting, stash transfer, and comparison.
 
 use core::cmp::Ordering;
@@ -13,8 +13,8 @@ use crate::rpg::items::{EquipError, ItemInstance, can_equip, item_power, rarity_
 /// Character bag slot count (`character.ts` `BAG_SIZE = 33`).
 pub const BAG_SIZE: usize = 33;
 
-/// Equipped gear slot count (`types.ts` `EQUIP_SLOTS`).
-pub const EQUIP_SLOT_COUNT: usize = 10;
+/// Equipped gear slot count (`types.ts` `EQUIP_SLOTS`, plus the mount, `mmo.md` §13.3).
+pub const EQUIP_SLOT_COUNT: usize = 11;
 
 /// Slots per account stash tab (`character.ts` `STASH_TAB_SIZE = 50`).
 pub const STASH_TAB_SIZE: usize = 50;
@@ -42,6 +42,8 @@ pub enum EquipSlot {
     Ring2 = 7,
     Mainhand = 8,
     Offhand = 9,
+    /// The mount (`mmo.md` §13.3): speed out of combat, never combat stats.
+    Mount = 10,
 }
 
 impl EquipSlot {
@@ -56,6 +58,7 @@ impl EquipSlot {
         EquipSlot::Ring2,
         EquipSlot::Mainhand,
         EquipSlot::Offhand,
+        EquipSlot::Mount,
     ];
 
     #[inline]
@@ -77,10 +80,11 @@ pub const fn slots_for(slot: BaseSlot) -> &'static [EquipSlot] {
         BaseSlot::Ring => &[EquipSlot::Ring1, EquipSlot::Ring2],
         BaseSlot::Weapon => &[EquipSlot::Mainhand],
         BaseSlot::Offhand => &[EquipSlot::Offhand],
+        BaseSlot::Mount => &[EquipSlot::Mount],
     }
 }
 
-/// Worn gear across the 10 [`EquipSlot`]s.
+/// Worn gear across the 11 [`EquipSlot`]s.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Equipment {
     slots: [Option<ItemInstance>; EQUIP_SLOT_COUNT],
@@ -297,6 +301,7 @@ const fn slot_order(slot: BaseSlot) -> u8 {
         BaseSlot::Boots => 6,
         BaseSlot::Amulet => 7,
         BaseSlot::Ring => 8,
+        BaseSlot::Mount => 9,
     }
 }
 

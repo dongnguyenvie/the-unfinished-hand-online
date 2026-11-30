@@ -116,6 +116,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Gem sizes: Grain / Flake / Chip / Pan / Cake        | Hạt / Vảy / Mảnh / Khay / Bánh                       |
 | Socket (noun / verb)                                | ổ khảm / khảm                                        |
 | Equip / Take off / Worn                             | Trang bị / Tháo / Đang trang bị                      |
+| Mount / Riding / out of combat                      | thú cưỡi / Đang cưỡi thú / khi không giao chiến      |
 | Salvage / Re-ink                                    | Phân giải / Tô lại                                   |
 | Affix                                               | thuộc tính                                           |
 

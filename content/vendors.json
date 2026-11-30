@@ -212,6 +212,12 @@
     "per_level": 14
   },
   "tonic_seconds_per_gold": 10,
+  "mount": {
+    "base": "paper_steed",
+    "price": 2000,
+    "level": 10,
+    "zones": ["hearthmere"]
+  },
   "refill_per_charge": [3, 10, 30, 75, 160],
   "potion_tiers": [
     {
