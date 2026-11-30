@@ -3197,6 +3197,19 @@ body.touch #chat.folded #log {
   overflow: hidden;
   pointer-events: none;
 }
+/* Held upright (the upright HUD at the end of this file): the stick, the chat button over it and the arc fill the
+   bottom, so the feed sits on the left just above the controls' top edge (`--controls-h`), over the prompt while it
+   shows, a little narrower and shorter. The party pill is at the top there, so the feed stays on the left. The banner
+   column stacks up from the same edge and is drawn over the feed. */
+@media (orientation: portrait) {
+  body.touch.upright,
+  body.touch.upright .hud-left:has(#party, #pets) .chat-feed {
+    --chat-feed-left: calc(6px + var(--sl));
+    --chat-feed-bottom: calc(var(--controls-h) + 4px);
+    --chat-feed-w: min(64vw, 280px);
+    --chat-feed-h: min(18vh, 136px);
+  }
+}
 /* A line that does not fit whole (chat-feed.tsx `cutLines`). */
 .chat-feed p.cut {
   visibility: hidden;

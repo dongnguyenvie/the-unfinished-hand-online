@@ -490,8 +490,9 @@ export async function chatSheetStep(c, a, shot) {
 
 /** The phone's floating chat feed (owner's request, 2026-11-30): with the sheet closed a World line, a whisper and the
  * phone's own say line float over the game, tagged and coloured by channel, clear of the controls and plates, over
- * bright stone at noon and in a dark night, at 844x390 and 667x290; open, the sheet's 'Tất cả' tab shows them mixed
- * and the feed is gone; closed again, lines read in the sheet do not float back; they fade out by themselves. */
+ * bright stone at noon and in a dark night, at 844x390 and 667x290, and held upright (Chơi dọc) at 390x844; open,
+ * the sheet's 'Tất cả' tab shows them mixed and the feed is gone; closed again, lines read in the sheet do not float
+ * back; they fade out by themselves. */
 export async function chatFeedStep(c, a, shot) {
   const b = await c.newPlayer({ name: 'Dao', locale: 'vi' });
   const me = a.character.name;
@@ -570,6 +571,38 @@ export async function chatFeedStep(c, a, shot) {
       rows.push(`${look} ${at}: ${m.lines.length} lines (${tags}) in ${m.box.join(',')}`);
     }
   }
+  // Held upright (Chơi dọc, the upright HUD): the feed sits on the left just above the controls. The banner column
+  // stacks up from the same edge and is drawn over it, so a banner there is reported, not refused; the first-steps
+  // card is put away for the picture.
+  await a.dbg((d) => {
+    d.pinHour(12);
+    return d.darkNights(false);
+  });
+  await a.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+  const play = a.page.locator('[data-testid=rotate-play-upright]');
+  await play.waitFor({ state: 'visible', timeout: 15_000 });
+  await play.tap();
+  await a.page.locator('[data-testid=rotate-hint]').waitFor({ state: 'detached', timeout: 5000 });
+  const ok = a.page.locator('[data-act=hint-ok]');
+  if (await ok.count()) await ok.first().tap();
+  await sleep(1200);
+  await speak();
+  await sleep(500);
+  const up = await chatFeedBox(a);
+  await shot(a, 'chat-feed-upright-390x844');
+  c.assert(up, 'upright: no feed with the sheet closed');
+  const upHits = up.over.filter((o) => !o.startsWith('banner'));
+  c.assert(upHits.length === 0, `upright: the feed ${up.box.join(',')} covers ${upHits.join(', ')}`);
+  c.assert(!up.taps && !up.plate, 'upright: the feed takes taps or has a plate');
+  c.assert(
+    up.lines.some((l) => !l.cut),
+    `upright: no line shows whole: ${JSON.stringify(up.lines)}`,
+  );
+  const upBanners = up.over.filter((o) => o.startsWith('banner'));
+  rows.push(
+    `upright 390x844: ${up.lines.length} lines in ${up.box.join(',')}` +
+      (upBanners.length ? ` (under ${upBanners.join(', ')})` : ''),
+  );
   await a.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
   await sleep(500);
   await a.page.locator('[data-testid=chat-toggle]').tap();
