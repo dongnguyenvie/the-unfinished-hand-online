@@ -117,8 +117,8 @@ API setting means. Compose refuses to start without the first group.
 | `POSTGRES_PASSWORD` | URL-safe; stored by Postgres on the first boot |
 | `PUBLIC_API_URL` | `https://api.example.com` |
 | `PUBLIC_WEB_URL` | `https://game.example.com` |
-| `CORS_ALLOWED_ORIGINS` | the Pages origins, exact, comma separated |
-| `GAME_ALLOWED_ORIGINS` | the same origins; `/play` answers 403 to any other |
+| `CORS_ALLOWED_ORIGINS` | the Pages origins, exact, comma separated; add `tauri://localhost` for the macOS desktop app (and `http://tauri.localhost` for a Windows one) |
+| `GAME_ALLOWED_ORIGINS` | the same origins, desktop ones included; `/play` answers 403 to any other |
 | `GAME_PUBLIC_URL` | `wss://play.example.com/play` |
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | RS256 pair, base64 PEM |
 | `AUTH_OTP_SECRET`, `APP_ENCRYPTION_KEY`, `MARKETING_UNSUBSCRIBE_SECRET` | three different random values |
