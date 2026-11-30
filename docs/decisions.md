@@ -1,5 +1,15 @@
 # Decisions
 
+## Nine rare recipes wait on `first_term` again until Act II is built (#228, 2026-11-30)
+
+- **Nothing sets `chapter_2`**, the done flag of `low_tide`. The quest that ends the chapter (`m4.11.odette_on_the_step`,
+  [story](story/quests/main-act-2.md#m411-odette-on-the-step)) is not built, nor is the rest of Act II. The forge
+  re-gate below (#188) moved nine rare recipes of ilvl 26 to 48 onto `low_tide`, so nobody could craft them.
+- **They are gated on `first_term` again**, so they open at level 10, earlier than the "chapter before the ilvl band"
+  rule wants. No stand-in quest was added: story content is the owner's call. When content sets `chapter_2`, move them
+  back to `low_tide`.
+- **Not changed:** re-inking to +7 and the doors of dungeons in chapter 3 zones also wait on `chapter_2`.
+
 ## Mounts: an 11th equipment slot, a speed bonus out of combat, `MOUNTED` shares bit 12 with `GUARD` (2026-11-30)
 
 Issue 211 (docs/specs/mmo.md §13.3). A worn mount multiplies the move speed by `1 + bonus` (by rarity, `item_rules.json`
