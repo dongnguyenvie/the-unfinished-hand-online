@@ -8,8 +8,9 @@ can be walked to from a gate. `ghost_roads` (level 4) and the Pell daily `reink_
 Larkmeadow (min level 10), so both are level 10 and ask `level_ge: 10`. The client only knows circles: a box was sent
 with half its longest side, which marks ground the server rejects; it is now half its shortest side (the inscribed
 circle). The discover objective has its own line ("Find a Shrine") instead of "Carry on".
-`rb_sim_world/tests/quest_areas.rs` checks that every fixed overworld area is at least half walkable from a gate;
-`faded_cells` and `hush_poser_arena` fail it today and are listed there until they move.
+`rb_sim_world/tests/quest_areas.rs` checks that every fixed overworld area is at least half walkable from a gate.
+Two more areas failed it and moved too: `faded_cells` (Pell's `reink_near`, 37% walkable, now (136, −756) r 36 and
+level 10 like `reink_lanes`) and the Hush Poser's `hush_poser_arena` (0% walkable, now (146, −1650) r 26).
 
 ## Class kits redesign: design only, Heat for the Emberwright, Breath kept for the Strider (2026-11-30)
 

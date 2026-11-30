@@ -27,14 +27,6 @@ fn db() -> &'static ContentDb {
     &CONTENT.db
 }
 
-/// Areas known to fail, with the follow-up that fixes them. Shrink this list, never grow it.
-const KNOWN_BAD: &[&str] = &[
-    // reink_near (larkmeadow): 37% walkable, its centre is in the sea.
-    "faded_cells",
-    // The Hush Poser world event (the_hush): 0% walkable.
-    "hush_poser_arena",
-];
-
 /// One-metre cells of the zone that a player walking in from any gate can reach.
 fn reachable(t: &ZoneTerrain, zx: i32, zz: i32) -> (Vec<bool>, i32, i32) {
     let (x0, z0, _, _) = ZoneTerrain::zone_bounds(zx, zz);
@@ -129,12 +121,12 @@ fn fixed_overworld_areas_are_mostly_walkable() {
             )
         });
         let share = reachable_share(seen, *x0, *z0, &a.shape);
-        if (share >= MIN_SHARE) == KNOWN_BAD.contains(&a.key.as_str()) {
+        if share < MIN_SHARE {
             bad.push(format!("{} walkable {:.0}%", a.key, share * 100.0));
         }
     }
     assert!(
         bad.is_empty(),
-        "fixed areas mostly off the walkable map (or fixed: drop from KNOWN_BAD): {bad:?}"
+        "fixed areas mostly off the walkable map: {bad:?}"
     );
 }
