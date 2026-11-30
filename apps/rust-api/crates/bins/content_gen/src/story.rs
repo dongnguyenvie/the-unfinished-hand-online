@@ -759,6 +759,14 @@ pub fn emit(db: &ContentDb) -> String {
         })
         .collect();
     let zones: Value = db.zones.rows().iter().map(|z| json!(z.at)).collect();
+    // The level gate of each zone (mmo.md §13.9), as the sim reads it (`zones::min_level`): the
+    // web auto-walk plans its route of gates around the zones the hero cannot enter yet.
+    let zone_levels: Value = db
+        .zones
+        .rows()
+        .iter()
+        .map(|z| json!(z.min_level.max(1)))
+        .collect();
     let puzzles: Value = db
         .puzzles
         .rows()
@@ -804,6 +812,7 @@ pub fn emit(db: &ContentDb) -> String {
         "readonly (readonly number[] | null)[]",
         &zones,
     );
+    table("ZONE_MIN_LEVELS", "readonly number[]", &zone_levels);
     table("PUZZLES", "readonly StoryPuzzle[]", &puzzles);
     table("CHAPTER_NUMBERS", "readonly number[]", &chapters);
     table(

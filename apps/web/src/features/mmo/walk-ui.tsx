@@ -7,14 +7,17 @@ import type { AutoWalk } from './auto-walk';
 export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
   const s = walk.state.value;
   if (!s) return null;
+  // The target's zone and the next gate; a target two or more zones on also says how many gates are left.
   const line =
-    s.via && s.zone
-      ? t('walk.badge.via', { zone: s.zone, next: s.via })
-      : s.via
-        ? t('walk.badge.gate', { next: s.via })
-        : s.zone
-          ? t('walk.badge.zone', { zone: s.zone })
-          : '';
+    s.via && s.zone && s.hops > 1
+      ? t('walk.badge.far', { zone: s.zone, next: s.via, hops: s.hops })
+      : s.via && s.zone
+        ? t('walk.badge.via', { zone: s.zone, next: s.via })
+        : s.via
+          ? t('walk.badge.gate', { next: s.via })
+          : s.zone
+            ? t('walk.badge.zone', { zone: s.zone })
+            : '';
   return (
     <div
       class="plate mmo-walk"
@@ -23,6 +26,7 @@ export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
       data-testid="auto-walk"
       data-mode={s.mode}
       data-follow={s.follow}
+      data-hops={s.hops}
     >
       <span class={`mmo-walk-mark ${s.mode}`} aria-hidden="true" />
       <span class="mmo-walk-words">
