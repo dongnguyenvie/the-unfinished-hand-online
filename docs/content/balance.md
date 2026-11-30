@@ -1,0 +1,85 @@
+# Class balance gate
+
+A headless DPS sim per class, `apps/rust-api/crates/sim/world/tests/class_dps.rs` (issue #206). It is the number
+every later balance change (skill upgrades, aspects, passives, monster hp) is measured against. A balance PR runs
+it, pastes the new table here and says which rows moved on purpose.
+
+## Run it
+
+```sh
+pnpm generate    # once, and after content changes: the test reads content/gen/content.bin
+cd apps/rust-api
+cargo test -p rb_sim_world --test class_dps -- --nocapture
+```
+
+It takes about a second in a debug build, is deterministic (fixed seeds, no clock) and prints the table below.
+
+## What it measures
+
+- Six classes at levels **30, 60 and 99**. The Cyborg normally starts at 99 with legendary gear; here it is rebuilt
+  like the others, so it has a 30 and a 60 row too.
+- **Gear:** one **rare of the hero's level** per slot (10 slots, the Cyborg has no offhand, a two-handed weapon leaves
+  the offhand empty), no aspects. The base is the highest-dropping plain base of the class's first weapon and
+  offhand type; affixes are rolled from a fixed seed per level.
+- **Build:** every class skill learned at rank 1, no passives (except the Tamer's `full_page`, the second
+  companion), no mastery, no boon, all stat points on the class's primary attribute.
+- **Rotation:** a fixed priority list per class (`PLANS`). Each tick the first skill that is off cooldown, affordable
+  and (a summon) not already out is cast at the nearest foe; the basic attack is the fallback. The bars are the
+  starting skills plus the core skills the class leans on (the Cyborg's bar is its starting bar). No defensive or
+  mobility skills, no ultimates (the Cyborg's `scalinglaw` is part of its starting bar). The Tamer sketches a
+  mastiff and a finch, sends them in with `sic` and lashes; the companions' damage counts.
+- **Single target:** a `cragling` of the hero's level at **boss rank**, 30 s. When it dies a new one steps up, so the
+  number is sustained DPS and "boss dead in" is the first kill.
+- **Pack:** eight normal `cragling` of the hero's level in a ring of radius 5. "DPS pack" is the pack's hp over the
+  time to kill it (walking to it included); the run ends when all eight are dead.
+- **Damage taken:** what the monsters did to the hero. The hero's hp is topped up every tick, so a run never ends in
+  a death. It includes damage over time and ignores what a barrier would have absorbed.
+- Damage dealt is the hero's own, its companions' and damage over time; overkill is cut off.
+
+## The gate
+
+The test asserts only loose bounds: every class deals damage, and at each level no class is below **0.25x** or
+above **4x** the median of its level, for single target and for the pack. They are bounds against breakage, not
+a balance target. A change that moves a class out of them on purpose edits `LOW` / `HIGH` (or the plan) in the
+same PR and says why.
+
+## Today's table (2026-11-30)
+
+Machine-independent (the sim is deterministic). 30 s window, standard rare gear, no aspects.
+
+| level | class | DPS single | boss dead in | DPS pack | time to kill the pack | damage taken (single / pack) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 30 | warden | 1619 | 4.5 s | 2937 | 3.5 s | 1303 / 0 |
+| 30 | emberwright | 2227 | 2.4 s | 2636 | 3.9 s | 1529 / 141 |
+| 30 | strider | 2139 | 2.5 s | 1904 | 5.4 s | 2017 / 230 |
+| 30 | cyborg | 1131 | 5.7 s | 5557 | 1.9 s | 1855 / 0 |
+| 30 | tamer | 660 | 10.1 s | 1060 | 9.7 s | 2690 / 480 |
+| 30 | glossator | 1671 | 3.5 s | 3545 | 2.9 s | 1125 / 54 |
+| 60 | warden | 6086 | 2.2 s | 10195 | 1.9 s | 1746 / 0 |
+| 60 | emberwright | 8615 | 1.4 s | 5097 | 3.9 s | 1936 / 163 |
+| 60 | strider | 5859 | 2.0 s | 8460 | 2.4 s | 2603 / 0 |
+| 60 | cyborg | 2102 | 7.0 s | 6117 | 3.2 s | 2629 / 0 |
+| 60 | tamer | 1994 | 7.8 s | 2470 | 8.1 s | 4817 / 566 |
+| 60 | glossator | 6461 | 1.8 s | 8114 | 2.5 s | 1005 / 126 |
+| 99 | warden | 14023 | 1.6 s | 15051 | 2.1 s | 1558 / 0 |
+| 99 | emberwright | 17730 | 1.2 s | 8297 | 3.9 s | 2746 / 287 |
+| 99 | strider | 13050 | 1.7 s | 6885 | 4.7 s | 2961 / 408 |
+| 99 | cyborg | 4084 | 5.8 s | 12446 | 2.6 s | 4461 / 314 |
+| 99 | tamer | 5259 | 4.0 s | 5993 | 5.4 s | 9931 / 513 |
+| 99 | glossator | 14312 | 1.4 s | 16180 | 2.0 s | 189 / 0 |
+
+## What it shows today
+
+- Damage taken in the single-target run is only the boss's hits on the hero; with ~2 s boss lifetimes at level 60
+  and up, the boss of the test dies before it can do much. Monster hp is low next to a geared hero's damage.
+- The Cyborg has the lowest single-target DPS at 60 and 99 and the highest pack DPS at 30 (its `scalinglaw`
+  and `quantize` hit a crowd); the Tamer is the lowest at 30 and 60 and takes the most damage (its companions
+  do part of the work and the hero stands in melee).
+- Emberwright leads single target at 99 and falls to the middle in packs; Glossator and Warden lead the packs.
+
+## Limits
+
+- One gear roll per level and one rotation per class: it shows where a class stands, not its ceiling. Skill
+  upgrades, key passives and aspects are not in it yet (issue #206 part 2 adds them to the sim so they can be
+  compared against this table).
+- Monsters are `cragling` only, and the hero stands still once in reach: no kiting, no dodging, no boss mechanics.
