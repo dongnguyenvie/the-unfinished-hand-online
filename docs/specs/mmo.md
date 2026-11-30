@@ -1186,6 +1186,9 @@ whisper channel (`PartyInviteNotice`, `GuildInviteNotice`); the node sends the c
 `"\u0001invite"`, `SocialEvent::Invite`) and the client reads the overview at once. "Decline" removes the invite;
 "Not now" hides the notice on that client and the invite expires. Party
 health bars come from the entities in sight (matched by name), so a member out of view has no bar.
+Each party member also carries its `class` and `zoneKey` (the zone of its last save), for the HUD party frame
+(client.md §11.1). While in a party the client reads the overview every 10 s, and at once (at most every 5 s) when a
+player in sight carries the party flag against the member list it knows.
 
 ### 11.3 Guilds
 

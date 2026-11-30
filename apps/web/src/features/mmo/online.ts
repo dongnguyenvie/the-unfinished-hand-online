@@ -4,6 +4,7 @@
 import { signal } from '@preact/signals';
 
 import { t } from '../../shared/i18n';
+import { showToast } from '../world/hud-store';
 import { zoneLabel, type ContentText } from '../../shared/i18n/content-text';
 import type { AutoWalk } from './auto-walk';
 import type { Social } from './social';
@@ -62,6 +63,19 @@ export class Online {
   goTo(p: OnlinePlayer): void {
     if (!canGoTo(p, this.zoneKey.peek())) return;
     this.walk.goTo(p.name, p.x ?? 0, p.z ?? 0, p.sameZone ? '' : p.zoneKey);
+  }
+
+  /** The party frame's "Go to" for a member out of sight: their newest row, then the same walk as the list's. */
+  async goToName(name: string): Promise<void> {
+    await this.refresh();
+    const p = this.players.peek().find((r) => r.name === name);
+    if (!p) {
+      showToast(t('follow.toast.offline', { name }), '', 3);
+    } else if (!canGoTo(p, this.zoneKey.peek())) {
+      showToast(t('online.noWay', { zone: zoneLabel(this.text(), p.zoneKey, p.zoneKey) }), '', 3);
+    } else {
+      this.goTo(p);
+    }
   }
 
   async refresh(): Promise<void> {

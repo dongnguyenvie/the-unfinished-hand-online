@@ -1,5 +1,28 @@
 # Decisions
 
+## The party frame is always on the HUD, a party of one too (2026-11-30)
+
+The owner asked for the party to be on screen and easy to tap whenever the player is in one. Spec: client.md §11.1
+and the touch bullet in §9.5; mmo.md §11.2.
+
+- **Keyed on the party, not on the rows.** The old frame listed the other members only, so a party of one (the
+  leader after the first invite) showed nothing. The frame now shows whenever the overview has a party, with a hint and
+  Invite while alone, and a pending party invite shows as a badge even outside a party.
+- **Class and zone in the overview.** A member row says level · class and the zone when it is not ours. The overview
+  read them per member with one lookup each; it now does one batched `cards` read (the friends list's), so a party of
+  five costs one query, not five.
+- **No new socket message.** Joins and leaves reach the others through the overview: read every 10 s while in a party
+  (30 s otherwise), and at once when a player in sight carries the party flag against the known list (or a listed
+  member in sight lost it), at most every 5 s. A server push would be quicker but needs a new frame on the game node;
+  the flag catches the common case (the new member is beside the leader) within a frame or two.
+- **Tap targets, second tap acts.** A tap on a member in sight targets them, like a tap on their body; out of sight,
+  or once targeted, it opens Whisper, Go to / follow and (leader) Kick. Go to uses the follow when they are in sight and
+  the online list's walk otherwise, so there is one way to walk to a player.
+- **Folded on a phone.** At 667 × 290 there is about 94 px between the compact tracker and the stick, so the frame is a
+  36 px pill with a mark per member and unfolds on a tap; unfolded it stops above the stick and scrolls. On a 1150 ×
+  500 desktop the left column has about 240 px, so the frame gives way before the chat's tabs and input (its rows
+  scroll; the header stays). The chat used to slide over the party frame there.
+
 ## Friends are per character, and a request rides the invite marker (2026-11-30)
 
 A friends list ("Kết bạn"): send, accept, decline, cancel, remove, and a list with online state. Spec: mmo.md §11.8.

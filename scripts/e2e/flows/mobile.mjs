@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ROOT, sleep } from '../lib/stack.mjs';
-import { stores, untilTrue } from '../lib/page.mjs';
+import { hudOverlaps, stores, untilTrue } from '../lib/page.mjs';
 import { audio, clear, spawn } from '../lib/audio.mjs';
 
 const PHONE = { width: 844, height: 390, touch: true };
@@ -576,7 +576,7 @@ export default {
           await sleep(2500);
           c.assert(await bodyTouch(a), 'no body.touch');
           await shot(a, `hud-${screen.width}x${screen.height}`);
-          const hits = await overlaps(a);
+          const hits = await hudOverlaps(a);
           c.assert(hits.length === 0, `${screen.width}x${screen.height}: ${hits.join(', ')}`);
           const cover = await hudCover(a);
           if (screen === TINY) c.assert(cover <= COMPACT_COVER, `the compact HUD covers ${cover} % of 667x290`);
@@ -608,7 +608,7 @@ export default {
           for (const screen of [TINY, PHONE]) {
             await a.page.setViewportSize({ width: screen.width, height: screen.height });
             await sleep(800);
-            const hits = await overlaps(a);
+            const hits = await hudOverlaps(a);
             c.assert(hits.length === 0, `${label} ${screen.width}x${screen.height}: ${hits.join(', ')}`);
             covers.push(`${screen.width}x${screen.height} ${await hudCover(a)} %`);
             await shot(a, `hud-${label.replace(/[ ,]+/g, '-')}-${screen.width}x${screen.height}`);
@@ -1545,7 +1545,7 @@ export default {
         await sleep(600);
         const clear = a.page.locator('[data-testid=target-clear]');
         await clear.waitFor({ state: 'visible', timeout: 5000 });
-        const hits = await overlaps(a);
+        const hits = await hudOverlaps(a);
         c.assert(hits.length === 0, `the target frame with its ✕ overlaps: ${hits.join('; ')}`);
         await shot(a, 'target-with-clear');
         await clear.tap();
@@ -1569,49 +1569,6 @@ export default {
     );
   },
 };
-
-/**
- * What overlaps on the touch HUD: a plate over a control (the skills, Attack, potions and the stick's resting base;
- * the stick's area excepted, it lies under the HUD on purpose), two plates over each other, or anything off the screen.
- */
-function overlaps(p) {
-  return p.page.evaluate(() => {
-    const d = globalThis.document;
-    const box = (el) => el.getBoundingClientRect();
-    const shown = (el) => {
-      const r = box(el);
-      const s = globalThis.getComputedStyle(el);
-      return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
-    };
-    const name = (el) => {
-      const r = box(el);
-      return `${el.id || el.className}[${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.right)},${Math.round(r.bottom)}]`;
-    };
-    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    const controls = [...d.querySelectorAll('#hotbar .slot, #stick .base')].filter(shown);
-    const plates = [
-      ...d.querySelectorAll(
-        '#status, #menu, #tracker, #compass, #place, #social-bar, #pk-timer, #economy-bar, #chat, #prompt, #guide, ' +
-          '#target, #party, #pets',
-      ),
-    ].filter(shown);
-    const out = [];
-    for (const c of controls) for (const pl of plates) if (hit(box(c), box(pl))) out.push(`${name(c)}×${name(pl)}`);
-    for (let i = 0; i < plates.length; i++) {
-      for (let j = i + 1; j < plates.length; j++) {
-        const [a, b] = [plates[i], plates[j]];
-        if (!a.contains(b) && !b.contains(a) && hit(box(a), box(b))) out.push(`${name(a)}×${name(b)}`);
-      }
-    }
-    const W = globalThis.innerWidth;
-    const H = globalThis.innerHeight;
-    for (const el of [...controls, ...plates]) {
-      const r = box(el);
-      if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) out.push(`off screen: ${name(el)}`);
-    }
-    return out;
-  });
-}
 
 /** Every sheet and dialog card the touch UI opens (one at a time). */
 const SHEETS =
