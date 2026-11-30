@@ -25,6 +25,8 @@ export const PCT_PARAMS = new Set([
   'allyHeal',
   'drum',
   'ward',
+  'barrierPerFoe',
+  'reflectChill',
 ]);
 
 /** Shares so small that a whole percent would hide them (per point of a resource). */

@@ -39,7 +39,7 @@ Names of places that are ordinary words are translated (see the world table).
 | English   | Vietnamese    | Resource          |
 | --------- | ------------- | ----------------- |
 | Warden    | Hộ Vệ         | Resolve: Ý Chí    |
-| Emberwright | Hỏa Sư      | Focus: Tập Trung  |
+| Emberwright | Hỏa Sư      | Heat: Nhiệt Lượng |
 | Strider   | Du Hiệp       | Breath: Hơi Sức   |
 | Tamer     | Thuần Thú Sư  | Rapport: Gắn Kết  |
 | Glossator | Chú Giải Sư   | Wet Ink: Mực Ướt  |
@@ -100,6 +100,7 @@ Capitalize a status name where a line means the status.
 | Free respec             | hoàn điểm miễn phí                  |
 | Heat / Overheat         | Nhiệt Lượng / Quá Nhiệt             |
 | Vent (Heat)             | xả (Nhiệt Lượng)                    |
+| Vent (the skill)        | Xả Nhiệt                            |
 | Steady                  | Vững Tay                            |
 | Swap places             | đổi chỗ                             |
 | Evade                   | Né Tránh                            |

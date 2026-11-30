@@ -119,6 +119,7 @@ function paramValue(key: string, v: number | undefined): string {
   if (unit === 'pct') return pct(v);
   if (unit === 'flag') return t(v > 0 ? 'skills.change.yes' : 'skills.change.no');
   if (unit === 'degrees') return `${arcDegrees(v)}°`;
+  if (unit === 'radians') return `${Math.round((v * 180) / Math.PI)}°`;
   const n = Math.round(v * 100) / 100;
   if (unit === 'seconds') return t('skills.seconds', { n });
   return unit === 'metres' ? t('skills.metres', { n }) : String(n);

@@ -15,10 +15,10 @@ export const BUILDS = [
   { id: 'cinder', skills: ['cinderstroke', 'pyreline', 'brand', 'avalanche'], key: 'cinderoath' },
   {
     id: 'pyre',
-    skills: ['cinderling', 'emberbolt', 'flamewreath', 'inkfall', 'firestorm'],
+    skills: ['cinderling', 'emberbolt', 'flamewreath', 'inkfall', 'vent', 'firestorm'],
     key: 'conflagration',
   },
-  { id: 'quench', skills: ['emberbolt', 'icelance', 'frostward', 'galestep', 'deepfreeze'] },
+  { id: 'quench', skills: ['emberbolt', 'icelance', 'frostward', 'galestep', 'deepfreeze'], key: 'shatter' },
   { id: 'storm', skills: ['spark', 'chainlightning', 'stormring', 'stormcall'], key: 'livingstorm' },
   { id: 'longshot', skills: ['quickshot', 'piercingshot', 'huntersmark', 'hawkseye'], key: 'precision' },
   { id: 'venom', skills: ['thornshot', 'venomburst', 'snaretrap', 'caltrops', 'rainofarrows'], key: 'venomous' },

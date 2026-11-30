@@ -41,8 +41,13 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M7 17l6 5 7-12 7 12 6-5-3 13H10z" fill="${c}"/><path d="M13 33l-3 5M21 32l-3 6M29 33l-2 5" stroke="#88b4d8"/><path d="M22 3l-4 5h3l-2 5"/>`,
   stormring: (c) =>
     `<ellipse cx="20" cy="24" rx="15" ry="8" stroke="${c}" stroke-width="4"/><ellipse cx="20" cy="24" rx="15" ry="8" stroke-width="1"/><path d="M22 4l-8 15h7l-3 13 10-18h-7z" fill="${PAPER}"/>`,
-  frostray: (c) =>
-    `<path d="M4 27l30-16 3 6L6 31z" fill="${c}"/><path d="M12 16l3 6M22 10l3 7M18 30l4 5M28 25l5 4" stroke-width="1.6"/><path d="M33 4v10M28 9h10M30 6l6 6M36 6l-6 6" stroke-width="1.2"/>`,
+  // A column of heat let out of the page: a flame fan over a burst ring.
+  vent: (c) =>
+    `<ellipse cx="20" cy="31" rx="15" ry="5" stroke="${c}" stroke-width="3.6"/><ellipse cx="20" cy="31" rx="15" ry="5" stroke-width="1"/><path d="M20 27c-7-3-6-10-1-14 0 4 2 5 3 5 2-5 0-9-3-13 8 3 13 10 10 17-2 4-5 6-9 5z" fill="${c}"/><path d="M6 20l4 3M34 20l-4 3M7 9l5 5M34 9l-4 4" stroke-width="1.6"/>`,
+  frostward: (c) =>
+    `<path d="M20 4l13 5v11c0 8-5 13-13 16-8-3-13-8-13-16V9z" fill="${c}"/><path d="M20 11v18M12 16l16 9M28 16l-16 9" stroke="${PAPER}" stroke-width="2.6"/><path d="M20 11v18M12 16l16 9M28 16l-16 9" stroke-width="1"/>`,
+  cauterize: (c) =>
+    `<path d="M20 34C9 27 5 21 7 14c2-6 10-7 13-1 3-6 11-5 13 1 2 7-2 13-13 20z" fill="${c}"/><path d="M11 25l18-12" stroke="${PAPER}" stroke-width="4"/><path d="M11 25l18-12M14 19l3 5M19 16l3 5M24 13l3 5" stroke-width="1.4"/>`,
   // Strider
   thorn: (c) =>
     `<path d="M5 35C14 30 24 20 34 6" stroke-width="2.4"/><path d="M34 6l-9 3 5 6z" fill="${c}"/><path d="M13 29l-6-3 5-2zM20 23l-6-5 6-1zM20 24l5 7 1-6z" fill="${c}"/>`,

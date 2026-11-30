@@ -1,5 +1,53 @@
 # Decisions
 
+## Emberwright kit (2026-12-01)
+
+Issue 261 ([classes.md §4 and §11](content/classes.md)). The Heat rules were on the base (#205, #204); this is the
+skill rows, forks, the new Vent, key passives and aspects. Rime Lance (`glaciate`) and Blizzard are cut, so
+`TREE_VERSION` is 2: every older character that spent a point gets its skill points back once, free.
+**Deploy server and web at the same commit.**
+
+**Shapes.** `CONTENT_FORMAT_VERSION` 33, one past the wave's 32: the `Effect::Element` variant (§2.2, Frost Vent) and
+`When::ResourceFull`. The zone wire and the render contract do not change. The status `overflow` (only the old
+Overflow key used it) is gone.
+
+- **While Overheated is `when: resource_full`.** An overflow holds the fill at its max and a vent ends it, so
+  Conflagration's fire bonus and Updraft are plain stat effects under that condition, with no new status.
+- **Updraft** hastes whenever the hero is Overheated, however it got there, once the fork is learned: +30% move speed,
+  +15% attack speed.
+- **Conflagration**'s 25% is on top of Overheat's 30% (1.3 × 1.25), not in place of it. Its 6 s is `overflowSeconds` 2
+  over the class's 4; Firestorm's own Overheat keeps the storm's length.
+- **Living Storm** keeps the class's 0.15% a point and adds 0.2%. The 20% storm damage and 8% crit are gone. Its vent
+  is a real vent, so a storm crit during Overheat ends it: that is the build's "never Overheat", not a guarantee.
+- **Overflow (key):** "at 100" is a full bar, so Deep Well moves it. It vents 50 and the nova does 2× weapon in 4 m.
+  Firestorm no longer makes this build Overheat, and Kiln-Heart does nothing on it.
+- **Permafrost** counts what one cast vented or consumed. Rime's beam vents over its ticks, 30 at most, so it never
+  reaches 40.
+- **Flame Wreath lost its Barrier.** The row lists knockback, Heat and no self-burn; Frost Ward is the class's Barrier
+  (#201).
+- **Rime** (Ice Lance A) is the 9 m beam: four strikes of 0.55, each venting a quarter of the 30 and 1.5% harder for
+  each point vented so far, so with a full 30 the strikes get 11.25%, 22.5%, 33.75% and 45% where the lance adds 45% at once. As every beam
+  does, it hits monsters only, never players. The client draws one frost streak for both forks.
+- **Kindle and Shatter** read the foe before the blow, so a cinder's own Burn does not set off its burst. Like Ember
+  Bolt's, the burst does not hit the struck foe again.
+- **Vent** is a 1.5 nova on an 8 s cooldown with no minimum Heat; the enhancement takes 2 s off (a wider radius would
+  do nothing for Chimney). Frost Vent's Freeze lasts 2 s. Chimney is a line 6 m long and 1.2 m to each side, at the
+  nova's coefficient, marked by blasts along it. Vent spends the Heat before it lands, so one cast during Overheat
+  ends it and does not get its fire bonus.
+- **Call the Storm** spreads its bolts over the nearest 16 foes within 8 m, in turn. A bolt follows its foe until it
+  lands, so it cannot be walked out of; with no foe it falls at random as before. Monsters only are aimed at (a player
+  near a bolt is still hit). Since every bolt now lands, the coefficient went from 1.8 to 0.8
+  ([balance.md](content/balance.md)). The +1 per 20 Heat reads the Heat held at the cast and spends none. Static
+  Charge's 4 Heat a bolt is a vent: it ends an Overheat.
+- **Glaze** returns 60% of what the Barrier soaks from a monster's direct blow as frost, with 0.3 Chill. **Cold Snap**
+  gets no Barrier from vented Heat. **Glacial Shell** is 8% of life for each foe left Frozen, 5 at most, for 6 s.
+  **Eye of the Storm** is 40% more within 2.5 m of the storm's centre.
+- **Aspects.** Kiln-Heart (2×) and Quenching (3 lances, from 30 Heat) roll no range. Quenching's lances each keep the
+  full damage. Glacier's Heart keeps its id, so worn ones now keep Frost Ward's Barrier: it is set to an hour, and
+  a Barrier raised over it by anything else lasts as long. Death or a new zone ends it.
+- **The client's effect and icon** for a fork are the skill's own (a fork's own drawing is #209). Element conversion
+  shows in the damage numbers, not in the cast effect.
+
 ## Warden kit and the one-time free respec (2026-12-01)
 
 Issue 260 ([classes.md §3 and §11](content/classes.md)). `CONTENT_FORMAT_VERSION` 32, the zone wire (…0019) and the

@@ -212,6 +212,9 @@ Each class's mobility and defensive skills have one rule that only that class ha
 
 ## 4. Emberwright — Hỏa Sư
 
+**Built** (#261): every row of this section. Where the build differs or the page leaves something open, see
+[decisions.md](../decisions.md).
+
 ### Identity
 
 | Item      | Design                                                                                                                                                                |
@@ -625,7 +628,7 @@ deploy server and web at the same commit.
 | 9   | `swap` and `inscribe` behaviours, glyph pool, `speak`                                                                                                                                                                              | M    | 5                | no          | new events; own-hero prediction of `swap` (netcode) |
 | 10  | Sketch soldiers: two kinds, `sketch` pool, fade, looks, figure warm-up, Rough Sketch aspect (#189)                                                                                                                                 | M    | 4, 5             | no          | soldiers not saved                                  |
 | 11  | **Done** (#260): Warden kit                                                                                                                                                                                                        | M    | 6, 7, 8          | no          | Gash cut                                            |
-| 12  | Emberwright kit and Heat (resource renamed)                                                                                                                                                                                        | M    | 6, 7, 8          | no          | Rime Lance, Blizzard cut                            |
+| 12  | **Done** (#261): Emberwright kit and Heat                                                                                                                                                                                        | M    | 6, 7, 8          | **yes** (33) | Rime Lance, Blizzard cut                            |
 | 13  | Strider kit                                                                                                                                                                                                                        | M    | 6, 7, 8          | no          | Flurry cut, Ambusher merged (key refund)            |
 | 14  | Tamer kit, Tamer aspects and items (#203)                                                                                                                                                                                          | L    | 2, 3, 4, 7, 8, 9 | no          | —                                                   |
 | 15  | Glossator kit                                                                                                                                                                                                                      | L    | 6, 7, 8, 9, 10   | no          | 6 skills cut                                        |

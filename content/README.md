@@ -114,7 +114,11 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
 | Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`                                                                                                          |
 
-Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
+A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`
+or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
+`element { skill, element }` (format 33) makes a skill deal another element: its hits, marks and element tag.
+
+Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit`, `element` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`,
 `sketch` actions). `sketch` (aspects only, #189) is `{ pet, count, cap, power, duration }`: it calls `count` sketch
 soldiers of `pet` at `power` (a `Num`, share of a full soldier's life and damage) for `duration` seconds, at most `cap`
@@ -146,6 +150,24 @@ no cast burns), `overheat` 1 (overflow for the skill's `duration`, without the b
 while overflowing falls again at this share). For Breath: `refill` (given back by a `nova`, or by a `leap` when it
 lands), and on a `dash`, `steady` and `nock` (seconds of Steady and of the piercing next shot). A dash's `trail` also
 reads `trailLength` (in dashes; the part beyond one lies behind the start, up to a wall) and `trailHaste`.
+
+More parameters from the Emberwright kit (#261). A `projectile` with `rime` fires no missile: it is a beam of
+`length`, `width` and `ticks` every `gap` that vents its `vent` evenly over the ticks (down to `bank`), each tick
+`perUnit` harder for the Heat taken so far. `explodeBurning` and `explodeChilled` (1) let a missile's `explode` burst
+only on a foe that was Burning, or Chilled or Frozen, when struck. A `chain` has `lastStun` (the jump it ends on Stuns
+this long). A `nova` has `column` (a line that long toward the aim in place of the ring, `width` to each side),
+`barrierPerFoe` (Barrier, a share of max life, for each foe it leaves Frozen, at most 5) and, on its own barrier,
+`reflect` with `reflectChill` (what comes back is the skill's element and Chills). A `zone` has `eye` and `eyeMore`
+(what is within `eye` of its centre takes that much more). A `blast` with `onFoes` 1 spreads its circles over the foes
+within `scatter`, nearest first (at most 16); each follows its foe until it lands and takes the nearest other when that
+one fell. `strikeVent` vents that much as each circle lands. Any skill: `unitsPerCount` (one more `count` for each
+that much resource held at the cast), `splitAt` and `split` (venting or consuming that much raises `count` and `heads`
+to `split`), and `freezeAt` and `freezeFor` (consuming that much, a **frost** cast Freezes that long). A trigger's
+`resource` action with a negative amount is a **vent** (it ends an overflow). The stats `overflowSeconds` and
+`overflowBurnLess` lengthen an overflow and cut its burn, `overflowNova` starts one with a fire nova of that weapon
+share (4 m), `ventAtFull` replaces the overflow by venting that much as a nova of `ventNova` weapon share,
+`ventFreeze` Freezes for that long what a cast hits that vented or consumed `ventFreezeAt` or more, `pointCrit` adds to
+the `point_crit` rule per point, and `dmgVsFrozen` is damage against Frozen foes.
 
 More parameters from the Warden kit (#260). A `zone` with `drain` is a **channel**: each tick takes that much resource
 (spent for `on_spend`, whose Barrier reads the channel's total), the zone ends when none is left, the caster makes no

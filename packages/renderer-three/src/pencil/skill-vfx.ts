@@ -161,11 +161,16 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     stamps: [flat('sigil', 'self', 2.2, 1, SKY), upright('arc', 'self', 1.8, 0.45, 2.4, SKY)],
     scatter: scatter('spark', 'self', 10, SKY, 3, 3),
   },
+  vent: {
+    stamps: [flat('flames', 'self', 0, 0.6, FLAME), flat('shock', 'self', 0, 0.5, FLAME)],
+    scatter: scatter('puff', 'self', 14, DUST, 2.2, 2.4, 2, 0, 0.26, 0.8),
+  },
   stormring: {
     stamps: [flat('sigil', 'self', 0, 1.4, SKY), flat('shock', 'self', 0, 0.6, SKY)],
     scatter: scatter('spark', 'self', 8, SKY, 3, 1.6),
   },
-  glaciate: {
+  // The lance's streak, which is also the beam of its Rime fork.
+  icelance: {
     stamps: [line('lane', 9, 0.7, 0.8, FROST), flat('snowflake', 'self', 1.2, 0.8, FROST)],
     scatter: scatter('mote', 'line', 14, WHITE, 0.4, 0.8, 0.4, 0.5, 0.07, 0.9),
   },

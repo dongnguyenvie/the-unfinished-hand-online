@@ -247,5 +247,32 @@
   },
   {
     "id": "tauntedLess"
+  },
+  {
+    "id": "overflowSeconds"
+  },
+  {
+    "id": "overflowBurnLess"
+  },
+  {
+    "id": "ventFreeze"
+  },
+  {
+    "id": "ventFreezeAt"
+  },
+  {
+    "id": "dmgVsFrozen"
+  },
+  {
+    "id": "pointCrit"
+  },
+  {
+    "id": "ventAtFull"
+  },
+  {
+    "id": "ventNova"
+  },
+  {
+    "id": "overflowNova"
   }
 ]

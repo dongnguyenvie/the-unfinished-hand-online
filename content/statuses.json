@@ -198,16 +198,6 @@
     "stacking": "refresh"
   },
   {
-    "id": "overflow",
-    "kind": "buff",
-    "stacking": "refresh",
-    "cast_bonus": {
-      "tag": "core",
-      "more": 0.3,
-      "consume": true
-    }
-  },
-  {
     "id": "ambush",
     "kind": "buff",
     "stacking": "stack",

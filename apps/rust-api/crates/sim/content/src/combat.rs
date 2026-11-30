@@ -22,7 +22,9 @@ closed!(When {
     ResourceLow,
     Healthy,
     Injured,
-    Barrier
+    Barrier,
+    // At its max: a fill that overflows is held there (Overheated, #261).
+    ResourceFull
 });
 closed!(ParamOp { Add, Mul, Set });
 /// Who a trigger's status lands on.
@@ -147,6 +149,8 @@ pub enum Effect {
         when: Option<When>,
         actions: Vec<TriggerAction>,
     },
+    /// `skill` deals `element` instead of its own: its hits, its marks and its element tag.
+    Element { skill: SkillId, element: Element },
 }
 
 closed!(
