@@ -370,81 +370,84 @@ function CreateCard(props: {
         </div>
       </div>
 
-      <div class="classes mmo-classes">
-        {CLASS_CHOICES.map((c) => {
-          const locked = !open(c.id);
-          const title = props.content[`class.${c.id}.name`] ?? CLASS_LOOKS[c.id]?.name ?? c.id;
-          const tagline = locked ? t('mmo.create.lockedNote') : (props.content[`class.${c.id}.tagline`] ?? '');
-          return (
-            <button
-              key={c.id}
-              type="button"
-              class={`class-card ${cls === c.id ? 'on' : ''} ${locked ? 'locked' : ''}`}
-              disabled={locked || props.busy}
-              aria-disabled={locked}
-              aria-pressed={cls === c.id}
-              title={locked ? t('mmo.create.lockedNote') : title}
-              onClick={() => {
-                if (!locked) setCls(c.id);
-              }}
-            >
-              {!c.creatable && <em class="class-level">{t('mmo.create.lockedBadge', { level: 99 })}</em>}
-              <strong>{title}</strong>
-              <small>{tagline}</small>
-              <div class="class-skills">
-                {c.start.map((sk) => (
-                  <span key={sk} class="ico" dangerouslySetInnerHTML={{ __html: skillIcon(sk) }} />
-                ))}
-              </div>
-            </button>
-          );
-        })}
+      {/* The choices scroll on their own on a phone, between the header and the name row (mmo.css "create-looks"). */}
+      <div class="create-looks">
+        <div class="classes mmo-classes">
+          {CLASS_CHOICES.map((c) => {
+            const locked = !open(c.id);
+            const title = props.content[`class.${c.id}.name`] ?? CLASS_LOOKS[c.id]?.name ?? c.id;
+            const tagline = locked ? t('mmo.create.lockedNote') : (props.content[`class.${c.id}.tagline`] ?? '');
+            return (
+              <button
+                key={c.id}
+                type="button"
+                class={`class-card ${cls === c.id ? 'on' : ''} ${locked ? 'locked' : ''}`}
+                disabled={locked || props.busy}
+                aria-disabled={locked}
+                aria-pressed={cls === c.id}
+                title={locked ? t('mmo.create.lockedNote') : title}
+                onClick={() => {
+                  if (!locked) setCls(c.id);
+                }}
+              >
+                {!c.creatable && <em class="class-level">{t('mmo.create.lockedBadge', { level: 99 })}</em>}
+                <strong>{title}</strong>
+                <small>{tagline}</small>
+                <div class="class-skills">
+                  {c.start.map((sk) => (
+                    <span key={sk} class="ico" dangerouslySetInnerHTML={{ __html: skillIcon(sk) }} />
+                  ))}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {classDesc && <p class="about dim">{classDesc}</p>}
+
+        <Swatches
+          label={t('mmo.create.tunic')}
+          content={props.content}
+          choices={LOOK_CHOICES.tunic}
+          value={tunic}
+          busy={props.busy}
+          onPick={setTunic}
+        />
+        <Swatches
+          label={t('mmo.create.hair')}
+          content={props.content}
+          choices={LOOK_CHOICES.hair}
+          value={hair}
+          busy={props.busy}
+          onPick={setHair}
+        />
+        <Chips
+          label={t('mmo.create.hairStyle')}
+          content={props.content}
+          choices={LOOK_CHOICES.hairStyle}
+          value={hairStyle}
+          busy={props.busy}
+          onPick={setHairStyle}
+        />
+        <Chips
+          label={t('mmo.create.face')}
+          content={props.content}
+          choices={LOOK_CHOICES.face}
+          value={face}
+          busy={props.busy}
+          onPick={setFace}
+        />
+        <Chips
+          label={t('mmo.create.cloak')}
+          content={props.content}
+          choices={LOOK_CHOICES.cloak}
+          value={cloak}
+          busy={props.busy}
+          none={t('mmo.create.noCloak')}
+          dots
+          onPick={setCloak}
+        />
       </div>
-
-      {classDesc && <p class="about dim">{classDesc}</p>}
-
-      <Swatches
-        label={t('mmo.create.tunic')}
-        content={props.content}
-        choices={LOOK_CHOICES.tunic}
-        value={tunic}
-        busy={props.busy}
-        onPick={setTunic}
-      />
-      <Swatches
-        label={t('mmo.create.hair')}
-        content={props.content}
-        choices={LOOK_CHOICES.hair}
-        value={hair}
-        busy={props.busy}
-        onPick={setHair}
-      />
-      <Chips
-        label={t('mmo.create.hairStyle')}
-        content={props.content}
-        choices={LOOK_CHOICES.hairStyle}
-        value={hairStyle}
-        busy={props.busy}
-        onPick={setHairStyle}
-      />
-      <Chips
-        label={t('mmo.create.face')}
-        content={props.content}
-        choices={LOOK_CHOICES.face}
-        value={face}
-        busy={props.busy}
-        onPick={setFace}
-      />
-      <Chips
-        label={t('mmo.create.cloak')}
-        content={props.content}
-        choices={LOOK_CHOICES.cloak}
-        value={cloak}
-        busy={props.busy}
-        none={t('mmo.create.noCloak')}
-        dots
-        onPick={setCloak}
-      />
 
       <form
         class="mmo-signin-form"
