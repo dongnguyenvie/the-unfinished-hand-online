@@ -78,6 +78,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `clearCooldowns`        |                                                         | every skill cooldown                                                           |
 | `god`                   | `on`                                                    | full life and a standing shield every tick                                     |
 | `heal`                  |                                                         | revive and refill                                                              |
+| `clearDrops`            |                                                         | the hero's drops off the ground (`pnpm perf:bench`'s boss fight)               |
 | `reset`                 |                                                         | level 1, empty bags, no quests, no gold, tier I                                |
 | `warp`                  | `ms` (negative goes back)                               | moves the **room's** world clock: event windows, the game day, `now_ms`        |
 

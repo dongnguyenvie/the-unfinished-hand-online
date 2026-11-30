@@ -96,6 +96,12 @@ export interface Biome {
   monsters?: [string, number][];
 }
 
+/** What `navigator.getBattery()` gives (the Battery Status API, not in every browser's types). */
+interface BatteryLike {
+  charging: boolean;
+  addEventListener(type: 'chargingchange', fn: () => void): void;
+}
+
 /** The Graphics setting (Settings): 'auto' adapts the resolution to the frame time; the others are fixed. */
 export type PencilGraphics = 'auto' | 'high' | 'medium' | 'low';
 
@@ -109,6 +115,11 @@ export interface PencilViewOptions {
   compact?: boolean;
   /** The D3D11 shader forms: the world pass in two stages, a figure's march in one loop (renderer.js). For tests. */
   worldSplit?: boolean;
+  /**
+   * Which figures march in one loop (passes/entities.js ENT_ONE_LOOP): 'all', 'large' (the default on ANGLE D3D11) or
+   * 'none' (elsewhere). For the shader bench.
+   */
+  entLoop?: 'all' | 'large' | 'none';
 }
 
 /** What `readProfile()` returns: means over the frames since `profile(true)`. */
@@ -137,8 +148,14 @@ export interface RenderProfile {
    */
   sprites: { marched: number; cached: number; live: number; marchShare: number };
   gpuTimer: boolean;
-  /** What adapt() reads as the frame's GPU ms (the whole-frame timer query, smoothed). */
+  /** What adapt() reads as the frame's GPU ms (the whole-frame timer query or fence probe, smoothed). */
   adaptGpu: number;
+  /**
+   * Graphics 'auto' (renderer.js adapt, issue 170): ms it may still move the scale (0: held), what the next settle
+   * point does (-1, 0, 1), its GPU budget in ms, the highest scale it may take, and whether the GPU reads as integrated
+   * and the browser says it runs on battery.
+   */
+  auto: { settleMs: number; want: number; budgetMs: number; max: number; integrated: boolean; battery: boolean };
   /** How the passes were timed: 'fence' (the default), 'query' or 'cpu' (not timed; `gpu` is all 0). */
   timerMode: string;
   /**
@@ -226,7 +243,20 @@ export class PencilView {
       graphics: opts.lite ? 'low' : (opts.graphics ?? 'low'),
       compact: opts.compact === true,
       worldSplit: opts.worldSplit,
+      entLoop: opts.entLoop,
     });
+    // 'auto' climbs less on battery, where the browser says (issue 170). Chrome and Edge have getBattery; Safari and
+    // Firefox do not, and nothing changes there.
+    const nav = (typeof navigator === 'undefined' ? null : navigator) as
+      (Navigator & { getBattery?: () => Promise<BatteryLike> }) | null;
+    nav?.getBattery?.().then(
+      (b) => {
+        const on = (): void => this.renderer.setBattery(!b.charging);
+        on();
+        b.addEventListener('chargingchange', on);
+      },
+      () => {},
+    );
     this.gear = new GearPass(this.renderer.gl);
     this.sprites = new SpriteCache(this.renderer.gl);
     // Every program compiles from the start, in the background where the browser can (issue 119); both draw into the
@@ -344,6 +374,15 @@ export class PencilView {
    */
   setNightCap(cap: number): void {
     this.nightCap = Math.min(1, Math.max(0, cap));
+  }
+
+  /**
+   * A settle point for Graphics 'auto' (renderer.js settle, issue 170): `zone` when a zone loads (the scale may move for
+   * a few seconds), otherwise a menu, the map or the window put aside (only the change play asked for is made). In
+   * play 'auto' holds its scale; the canvas' pixel ratio changes only here. Nothing in the other settings.
+   */
+  settle(zone: boolean): void {
+    this.renderer.settle(zone);
   }
 
   /** The frame-rate cap the page draws at (0: none), for 'auto' (renderer.js setFrameCap). */
@@ -570,6 +609,14 @@ export class PencilView {
       sprites: this.sprites.readStats(t.ent.width * t.ent.height),
       gpuTimer: r.passTimer.available,
       adaptGpu: r.perf.gpu,
+      auto: {
+        settleMs: r.perf.settle,
+        want: r.perf.want,
+        budgetMs: r.budget,
+        max: r.autoMax,
+        integrated: r.integrated,
+        battery: r.onBattery,
+      },
       timerMode: r.passTimer.on ? r.passTimer.mode : 'cpu',
       held: (() => {
         const h = r.held.read();

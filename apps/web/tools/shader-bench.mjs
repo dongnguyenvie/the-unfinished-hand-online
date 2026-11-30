@@ -4,6 +4,10 @@
 //   --browser=chrome|msedge   (default chrome)        --angle=d3d11|gl|metal|...  (default: the browser's own)
 //   --graphics=high|medium|low (default high)          --frames=240
 //   --split=0|1               the world pass in one or two stages (default: two on ANGLE D3D11 only)
+//   --entloop=all|large|none  which figures march in one loop (ENT_ONE_LOOP; default: 'large' on ANGLE D3D11 only)
+//   --creatures=1             half the scene's figures are creatures (the inkwell, a wisp, a drop, ...)
+//   --warm=1                  after every program links, each figure's warm-up (its first draw into the figure
+//                             target, which ANGLE D3D11 builds again on the GPU process) timed one by one
 //   --watchdog=off            Chrome's GPU watchdog off (a diagnostic: lets a 60 s compile finish)
 //   --dump=<dir>              writes ANGLE's translated source of every shader there instead (no link)
 //   --json=<file>             also writes the result as JSON
@@ -42,6 +46,9 @@ const channel = args.browser ?? 'chrome';
 const query = new URLSearchParams({ graphics: args.graphics ?? 'high', frames: args.frames ?? '240' });
 if (args.dump) query.set('dump', '1');
 if (args.split) query.set('split', args.split);
+if (args.entloop) query.set('entloop', args.entloop);
+if (args.warm) query.set('warm', args.warm);
+if (args.creatures) query.set('creatures', args.creatures);
 if (args.shot) query.set('shot', '1');
 if (args.hour) query.set('hour', args.hour);
 
@@ -107,6 +114,12 @@ try {
     console.log('|---|---|---|---|---|');
     for (const r of result.records ?? [])
       console.log(`| ${r.label} | ${r.fsKB} | ${r.at} | ${r.readyMs} | ${r.blockedMs} |`);
+    if (result.warms?.length) {
+      console.log(`figure warm-ups (ENT_ONE_LOOP mode ${result.entLoop}):`);
+      console.log('| Figure | waited for its link ms | warm-up ms |');
+      console.log('|---|---|---|');
+      for (const w of result.warms) console.log(`| ${w.id} | ${w.linkWaitMs} | ${w.ms} |`);
+    }
   }
   if (args.json) writeFileSync(args.json, JSON.stringify({ ...result, translated: undefined }, null, 2));
 } finally {

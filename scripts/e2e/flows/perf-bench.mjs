@@ -8,6 +8,7 @@
 //          through new ground;
 //   boss   the spill basin with the inkwell boss, 4 elite inkblots and 4 wisps (topped up when they fall), the hero
 //          casting every skill without cooldowns, in god mode.
+// Each scene starts with the hero's drops cleared (`clearDrops`): the fight's loot piles up through the run.
 // Each scene settles for `PERF_SETTLE_MS` (10 s: Auto steps every 0.7 s) before its window. Per window: fps average and
 // p5, frame-time p50/p95/p99/max, frames over 50 and 100 ms, main-thread long tasks (lib/frames.mjs), the GPU's busy
 // share where the OS gives it (macOS `ioreg` with watts and clock, lib/power.mjs `HostSampler`; Windows `typeperf`,
@@ -20,7 +21,11 @@
 // .cpuprofile` and the top functions in `profile.md`; the profiler slows the page, so compare profiled runs only with
 // each other; `E2E_MINIFY=0` keeps the function names), PERF_TRACE=1 (a Chrome trace of each window instead,
 // `<graphics>-<scene>.trace.json`: the main thread's self time by event, style, layout, paint, GC, and its tasks over
-// 50 ms, in `profile.md`).
+// 50 ms, in `profile.md`), PERF_PASSES=1 (after each window, `__debug.gfx(PERF_PASSES_MS, 'query')` while the scene
+// still runs: the GPU ms of each pass, world, entities, gear, fx and final, in `bench.json` and `passes` in `bench.md`;
+// timer queries, so it does not stall the GPU, but it is not part of the window; issue 170), PERF_NO_GPU_TIMER=1
+// (Graphics auto without its GPU timer, as on ANGLE Metal: it settles by timing a frame between two fences),
+// PERF_BOSS_CROWD=1 (the boss scene as a growing creature crowd, see BOSS_CROWD).
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -45,6 +50,17 @@ const SHOTS = process.env.PERF_SHOTS === '1';
 const PROFILE = process.env.PERF_PROFILE === '1';
 /** A Chrome trace of each window instead (`PERF_TRACE=1`): `<graphics>-<scene>.trace.json`, summed in `profile.md`. */
 const TRACE = process.env.PERF_TRACE === '1';
+/** GPU ms per pass after each window (`PERF_PASSES=1`), sampled for `PERF_PASSES_MS` (default 4000). */
+const PASSES = process.env.PERF_PASSES === '1';
+const PASSES_MS = Number(process.env.PERF_PASSES_MS ?? 4000);
+/** Graphics auto without its GPU timer query (`PERF_NO_GPU_TIMER=1`): it settles by fence probes, as on ANGLE Metal. */
+const NO_GPU_TIMER = process.env.PERF_NO_GPU_TIMER === '1';
+/**
+ * The creature-crowd stress (`PERF_BOSS_CROWD=1`): the boss fight's top-up counts its foes by archetype, as the bench
+ * did before issue 170. The inkblot is drawn as a puffcap, so 4 more come every 2 s: 250 to 670 figures by the fourth
+ * Graphics setting's boss scene.
+ */
+const BOSS_CROWD = process.env.PERF_BOSS_CROWD === '1';
 /** Figures added in town. */
 const CROWD = 20;
 /** The spill basin's fight: the boss, elites and normals kept up. */
@@ -67,6 +83,7 @@ const LINES = [
 
 const r = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 const cell = (v) => (v == null ? '-' : String(v));
+const roundAll = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? r(v, 2) : v]));
 
 function git(args) {
   try {
@@ -98,15 +115,16 @@ function machine() {
 /** The table of one run, as in `bench.md` (also printed by `pnpm perf:compare --show`). */
 export function benchTable(out) {
   const lines = [
-    '| Graphics | Scene | fps avg | fps p5 | ft p50 | ft p95 | ft p99 | ft max | >50 ms | >100 ms | long tasks (ms) | GPU busy % | GPU W | Chrome CPU % | scale | cap |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Graphics | Scene | fps avg | fps p5 | ft p50 | ft p95 | ft p99 | ft max | >50 ms | >100 ms | long tasks (ms) | GPU busy % | GPU W | Chrome CPU % | scale | cap | scale steps / resizes |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   for (const [g, scenes] of Object.entries(out.runs)) {
     for (const [s, m] of Object.entries(scenes)) {
       lines.push(
         `| ${g} | ${s} | ${cell(m.fpsAvg)} | ${cell(m.fpsP5)} | ${cell(m.ftP50)} | ${cell(m.ftP95)} | ${cell(m.ftP99)} | ` +
           `${cell(m.ftMax)} | ${m.over50} | ${m.over100} | ${m.longTasks} (${cell(m.longTaskMs)}) | ${cell(m.gpuBusy)} | ` +
-          `${cell(m.gpuW)} | ${cell(m.chromeCpu)} | ${cell(m.scale)} | ${cell(m.cap)} |`,
+          `${cell(m.gpuW)} | ${cell(m.chromeCpu)} | ${cell(m.scale)} | ${cell(m.cap)} | ` +
+          `${m.changes ? `${m.changes.scaleSteps} / ${m.changes.canvasResizes + m.changes.targetResizes}` : '-'} |`,
       );
     }
   }
@@ -160,6 +178,8 @@ export default {
         const ext = gl?.getExtension('WEBGL_debug_renderer_info');
         return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
       });
+      // The hitch log's events (Auto's scale steps, settle points, canvas and target resizes) for each window below.
+      await a.dbg((d) => d.hitches(true));
       return `${out.browser}; ${out.gl}; ${SCREEN.width} x ${SCREEN.height} at ratio ${DPR}; ${out.machine.cpu}`;
     });
 
@@ -176,10 +196,21 @@ export default {
       const prof = PROFILE ? await startProfile(a.page) : null;
       const trace = TRACE && !PROFILE ? await startTrace(c.browser, a.page) : null;
       const t0 = Date.now();
-      await a.page.evaluate(() => globalThis.__frames.start());
+      const p0 = await a.page.evaluate(() => (globalThis.__frames.start(), globalThis.performance.now()));
       await c.sleep(MS);
       const w = await a.page.evaluate(() => globalThis.__frames.stop());
+      const p1 = await a.page.evaluate(() => globalThis.performance.now());
       const t1 = Date.now();
+      // What Auto changed inside the window (issue 170: it should hold still in play): scale steps and resizes.
+      const events = await a.dbg(
+        (d, [from, to]) => d.hitches().events.filter(([at]) => at >= from && at <= to),
+        [p0, p1],
+      );
+      const changes = {
+        scaleSteps: events.filter(([, e]) => e.startsWith('auto scale')).length,
+        canvasResizes: events.filter(([, e]) => e.startsWith('canvas resized')).length,
+        targetResizes: events.filter(([, e]) => /targets? resized/.test(e)).length,
+      };
       if (prof) {
         const p = await prof.stop(c.report.dir, `${graphics}-${scene}`);
         profiles.push(profileTable(`${graphics} ${scene}`, p));
@@ -191,6 +222,13 @@ export default {
         (out.traces ??= {})[`${graphics}/${scene}`] = { gcMs: p.gcMs, top: p.top.slice(0, 10), long: p.long };
       }
       const cpu1 = await chromeCpuTimes(c.browser);
+      // The passes while the scene still runs (its busy loop on), after the window: timer queries, no GPU stall.
+      const passes = PASSES
+        ? await a.dbg(async (d, ms) => {
+            const g = await d.gfx(ms, 'query');
+            return { ...g.gpu, frames: g.frames, scale: g.scale, figures: g.figures, particles: g.particles };
+          }, PASSES_MS)
+        : null;
       run.on = false;
       await loop;
       const h = host.summary(t0, t1);
@@ -211,6 +249,8 @@ export default {
         figures: r(view.figures, 0),
         particles: r(view.particles, 0),
         cap,
+        changes,
+        ...(passes ? { passes: roundAll(passes) } : {}),
       };
       if (view.graphics !== graphics) warnings.push(`${graphics}/${scene}: the page reports Graphics ${view.graphics}`);
       if (cap === 30) warnings.push(`${graphics}/${scene}: the page drew at the quiet 30 (window without focus?)`);
@@ -219,7 +259,8 @@ export default {
         `${m.fpsAvg} fps (p5 ${m.fpsP5}), frame p95 ${m.ftP95} ms p99 ${m.ftP99} ms max ${m.ftMax} ms, ` +
         `${m.over50} over 50 ms, ${m.over100} over 100 ms, ${m.longTasks} long tasks (${m.longTaskMs} ms); ` +
         `GPU ${cell(m.gpuBusy)} %${m.gpuW == null ? '' : ` ${m.gpuW} W`}, Chrome CPU ${cell(m.chromeCpu)} %; ` +
-        `scale ${m.scale} ratio ${m.dpr}, ${m.figures} figures, ${m.particles} particles, cap ${cap}`
+        `scale ${m.scale} ratio ${m.dpr}, ${m.figures} figures, ${m.particles} particles, cap ${cap}; in the window ` +
+        `${changes.scaleSteps} scale steps, ${changes.canvasResizes} canvas and ${changes.targetResizes} target resizes`
       );
     };
 
@@ -227,6 +268,9 @@ export default {
       await c.debug.op(a.id, 'zone', { zx, zz, x: 0, z: 0 });
       await a.waitFor(`s.zone.key === 'ow:${zx}:${zz}' && s.probe && s.probe.tick > 0`, 45_000);
       await c.debug.op(a.id, 'god', { on: true });
+      // Each scene starts on bare ground: the boss fight's loot piles up (600 to 700 drops by the last Graphics setting
+      // before this, issue 170), and the scenes compare only like for like.
+      await c.debug.op(a.id, 'clearDrops', {});
     };
 
     const town = async (graphics, shot) => {
@@ -287,7 +331,9 @@ export default {
     const topUp = async () => {
       const mobs = (await a.probe()).mobs ?? [];
       for (const f of FOES) {
-        const have = mobs.filter((m) => m.archetype === f.monster).length;
+        // By the monster's key: the inkblot is drawn as a puffcap, so its archetype never matched and 4 more were
+        // spawned every 2 s (up to 640 figures by the run's end, before issue 170).
+        const have = mobs.filter((m) => (BOSS_CROWD ? m.archetype : m.key) === f.monster).length;
         if (have < f.keep) {
           await c.debug.op(a.id, 'spawn', { monster: f.monster, rank: f.rank, level: f.level, count: f.keep - have });
         }
@@ -317,6 +363,7 @@ export default {
     const RUN = { town, field, boss };
     for (const graphics of GRAPHICS) {
       await a.dbg((d, g) => d.graphics(g), graphics);
+      if (NO_GPU_TIMER) await a.dbg((d) => d.gpuTimer(false));
       for (const scene of SCENES.filter((s) => ONLY.includes(s))) {
         await c.step(`Graphics ${graphics}: ${scene}, ${MS / 1000} s`, ({ shot }) => RUN[scene](graphics, shot));
       }

@@ -3,6 +3,13 @@ import { RENDER } from '../config.js';
 import { clamp } from '../core/math.js';
 
 const PAPER_TURN = 0.3;
+/** brushwild-online (issue 170): a 60 Hz frame (ms), what Graphics auto's GPU budget is a share of. */
+const FRAME_MS = 16.7;
+/** How long 'auto' may move the scale after a settle point (ms of frames), and how many still decisions end it early. */
+const SETTLE_MS = 8000;
+const SETTLE_STILL = 4;
+/** While it settles without a GPU timer, one whole frame in this many is timed with a fence (probeFrame). */
+const PROBE_EVERY = 20;
 const copy = (c) => ({ right: [...c.right], up: [...c.up], fwd: [...c.fwd] });
 const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
 const turn = (u, v) => Math.acos(Math.min(1, Math.max(-1, dot(u, v))));
@@ -11,7 +18,8 @@ const turn = (u, v) => Math.acos(Math.min(1, Math.max(-1, dot(u, v))));
  * brushwild-online: the Graphics setting (Settings, docs/performance.md "Pencil renderer"). `scale` is the internal
  * scale of the world pass (CSS pixels times it), `dpr` the pixel ratio of the canvas and of the entity target (capped by
  * the screen's), `quality` the world pass's step counts, `fx` the share of particles drawn. 'auto' starts at
- * RENDER.SCALE_START and lets adapt() move the scale; the pixel ratio and fx density follow it (autoLevels).
+ * RENDER.SCALE_START (SCALE_START_IGPU on an integrated GPU) and lets adapt() move the scale while it settles; the
+ * pixel ratio and fx density follow it at the settle points only (settle(), autoLevels; issue 170).
  */
 export const GRAPHICS = {
   high: { scale: 1, dpr: 2, quality: 'high', fx: 1 },
@@ -86,7 +94,20 @@ export class Renderer {
     };
     this.paper = { a: null, b: null, mix: 0, fade: 0, still: 0, last: null };
     this.scale = RENDER.SCALE_START;
-    this.perf = { ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, hold: 0, up: 0, drop: 0 };
+    // brushwild-online (issue 170): `settle` is the ms 'auto' may still move the scale (0: held), `still` its decisions
+    // in a row without a change, `ceiling` a scale it stepped down from (no step back up to it until the next settle),
+    // `want` what the next settle point does (-1 down, 1 up), `severe` held decisions in a row over the frame,
+    // `probe` frames to the next fence probe and `probed` whether `gpu` came from one in this settle. `downGpu` and
+    // `downFrom` are the GPU ms and scale of the last step down, `noGain` a scale whose step down did not pay (the
+    // frame was the figures', not the world's): nothing goes below it until the next zone.
+    this.perf = {
+      ema: 16.7, gpu: 0, timer: 0, calm: 0, futile: 0, lastDown: 0, up: 0, drop: 0,
+      settle: 0, still: 0, ceiling: 0, want: 0, severe: 0, probe: 0, probed: false,
+      downGpu: 0, downFrom: 0, noGain: 0,
+    };
+    /** brushwild-online: true for the frame render() times with a fence (no GPU timer, while 'auto' settles). */
+    this.probeNext = false;
+    this.probePx = new Uint8Array(4);
     /** brushwild-online: the frame-rate cap's interval in ms (setFrameCap), 0 when every display refresh is drawn. */
     this.cadenceMs = 0;
     // brushwild-online: not on ANGLE's Metal back end (Chrome on a Mac), where a TIME_ELAPSED query spans whole command
@@ -101,9 +122,14 @@ export class Renderer {
     /** `dpr` is the canvas' pixel ratio (the screen's, capped by the Graphics setting); `screenDpr` the screen's. */
     this.size = { cssW: 1, cssH: 1, dpr: 1, screenDpr: 1, width: 1, height: 1 };
     // brushwild-online: where 'auto' starts and how high it climbs; a phone or tablet starts and stays lower
-    // (`compact`, issue 122).
-    this.autoStart = opts.compact ? RENDER.SCALE_LITE : RENDER.SCALE_START;
-    this.autoMax = opts.compact ? RENDER.SCALE_START : RENDER.SCALE_MAX;
+    // (`compact`, issue 122), an integrated GPU too (issue 170: the 780M and the Macs ran at the edge), and on battery
+    // lower still (setBattery).
+    this.integrated = integratedGpu(rendererName(gl));
+    this.autoStart = opts.compact ? RENDER.SCALE_LITE : this.integrated ? RENDER.SCALE_START_IGPU : RENDER.SCALE_START;
+    this.autoTop = opts.compact ? RENDER.SCALE_START : this.integrated ? RENDER.SCALE_MAX_IGPU : RENDER.SCALE_MAX;
+    this.autoMax = this.autoTop;
+    this.budget = RENDER.GPU_BUDGET * FRAME_MS;
+    this.onBattery = false;
     this.setGraphics(opts.graphics ?? (opts.lite ? 'low' : 'auto'));
     // brushwild-online: on ANGLE D3D11 (Chrome and Edge on Windows) the shaders take the forms its compiler, FXC, takes
     // seconds on instead of minutes (issue 119): the world pass in two stages (passes/world.js WORLD_STAGE) and a
@@ -115,7 +141,9 @@ export class Renderer {
     // fields freeze for 0.5–3 s each time (docs/performance.md, "Windows (geekom): sign-in before the world").
     this.heavyFirstDraws = /direct3d|d3d1/i.test(rendererName(gl));
     this.worldPass.split = d3d11;
-    this.entityPass.oneLoop = d3d11;
+    // brushwild-online: there only the large figures take the one loop (passes/entities.js ONE_LOOP_GLSL, issue 170):
+    // it made the creatures 37 to 41 % dearer on the GPU. `opts.entLoop` ('all', 'large' or 'none') overrides it.
+    this.entityPass.oneLoop = ENT_LOOPS[opts.entLoop] ?? (d3d11 ? 'large' : false);
     this.worldPass.program(this.quality);
     // brushwild-online: the programs a first frame needs start compiling now, in the background where the browser can
     // (gl.js Program, issue 119); the reference made each one on its first use, one a frame (warm()). ready() starts the
@@ -170,10 +198,53 @@ export class Renderer {
     } else {
       this.scale = this.autoStart; this.quality = 'high';
       this.autoLevels();
+      this.openSettle();
     }
     if (this.pinned) this.scale = this.pinned;
     const s = this.size;
     this.resize(s.cssW, s.cssH, s.screenDpr);
+  }
+
+  /**
+   * brushwild-online (issue 170): a settle point for 'auto', where a resize goes unseen: a zone loading (`open`: the
+   * scale may then move for up to SETTLE_MS) or a menu, the map or the window put aside (only what play asked for,
+   * `perf.want`, is done). The canvas' pixel ratio and the fx density follow the scale here and nowhere else.
+   */
+  settle(open) {
+    if (this.graphics !== 'auto' || this.pinned) return;
+    const p = this.perf, was = this.scale;
+    let next = was;
+    if (p.want < 0 && was > p.noGain + 0.001) next = Math.max(was - 0.1, p.noGain);
+    else if (p.want > 0 && !open && (!p.ceiling || was + 0.05 < p.ceiling - 0.001)) next += 0.05;
+    p.want = 0;
+    this.scale = clamp(next, RENDER.SCALE_MIN, this.autoMax);
+    const dpr = this.dprCap;
+    this.autoLevels();
+    if (Math.abs(was - this.scale) > 0.001 || dpr !== this.dprCap) {
+      this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
+    }
+    if (open) this.openSettle();
+    this.gl.onNote?.(`auto settle ${this.scale.toFixed(2)}${open ? ' (zone)' : ''}`);
+  }
+
+  /** brushwild-online: lets adapt() move the scale again for SETTLE_MS (setGraphics, settle). */
+  openSettle() {
+    const p = this.perf;
+    p.settle = SETTLE_MS; p.still = 0; p.ceiling = 0; p.calm = 0; p.timer = 0; p.severe = 0; p.probe = 0;
+    p.up = 0; p.drop = 0; p.futile = 0; p.lastDown = 0; p.downGpu = 0; p.downFrom = 0; p.noGain = 0;
+    // A fence probe's reading belongs to the scene it was taken in.
+    if (!this.gpuTimer) { p.gpu = 0; p.probed = false; }
+  }
+
+  /**
+   * brushwild-online (issue 170): on battery (where the browser says: navigator.getBattery), 'auto' aims at half the
+   * frame and climbs to RENDER.SCALE_BATTERY at most; a scale above it comes down at the next settle point.
+   */
+  setBattery(on) {
+    this.onBattery = !!on;
+    this.autoMax = on ? Math.min(this.autoTop, RENDER.SCALE_BATTERY) : this.autoTop;
+    this.budget = (on ? RENDER.GPU_BUDGET_BATTERY : RENDER.GPU_BUDGET) * FRAME_MS;
+    if (this.scale > this.autoMax + 0.001) this.perf.want = -1;
   }
 
   /**
@@ -202,7 +273,10 @@ export class Renderer {
       if (g) this.fxDensity = g.fx;
     } else if (g) {
       this.scale = g.scale; this.quality = g.quality; this.dprCap = g.dpr; this.fxDensity = g.fx;
-    } else this.autoLevels();
+    } else {
+      this.autoLevels();
+      this.openSettle();
+    }
     this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
   }
 
@@ -224,54 +298,104 @@ export class Renderer {
   /** brushwild-online: adapt() starts afresh (after a change of setting or a pin). */
   resetAdapt() {
     const p = this.perf;
-    p.gpu = 0; p.timer = 0; p.calm = 0; p.futile = 0; p.lastDown = 0; p.hold = 0; p.up = 0; p.drop = 0;
+    p.gpu = 0; p.timer = 0; p.calm = 0; p.futile = 0; p.lastDown = 0; p.up = 0; p.drop = 0;
+    p.settle = 0; p.still = 0; p.ceiling = 0; p.want = 0; p.severe = 0; p.probe = 0; p.probed = false;
+    p.downGpu = 0; p.downFrom = 0; p.noGain = 0;
   }
 
+  /**
+   * brushwild-online (issue 170): 'auto' in two states. While it settles (SETTLE_MS of frames after the setting is
+   * chosen or a zone loads, settle(), or SETTLE_STILL decisions without a change) it moves the world pass's internal
+   * scale only, every 0.7 s, to keep the GPU near `budget` (65 % of a 60 Hz frame, 50 % on battery): down over 120 % of
+   * it, up under 80 % only twice in a row, when the step up is predicted to stay under it and below a scale it stepped
+   * down from (no flip back and forth). Then it holds the scale through play, so nothing changes mid-fight, and only
+   * notes what the next settle point should do (`perf.want`); frames dropped for about 3 s still take the world
+   * scale a step down. Without a GPU timer (ANGLE Metal) a fence times one whole frame in PROBE_EVERY while it
+   * settles; with neither it goes by the frame time, as before.
+   */
   adapt(dtMs) {
     const p = this.perf;
     if (dtMs > 100 || this.pinned || this.graphics !== 'auto') return;
+    if (p.settle > 0) p.settle = Math.max(0, p.settle - dtMs);
     const quality = this.quality;
     // brushwild-online: a held frame (held-frame.js) costs a fraction of a whole one, so its time says nothing of what
     // the scale costs: the scale is set by the frames drawn whole (the camera moving).
     if (this.held.last) return;
+    // A whole frame in PROBE_EVERY is timed with a fence while it settles without a GPU timer (render(), probeFrame).
+    if (p.settle > 0 && !this.gpuTimer && ++p.probe >= PROBE_EVERY) { p.probe = 0; this.probeNext = true; }
     p.ema += (dtMs - p.ema) * 0.08;
     p.timer += dtMs;
     if (p.timer < 700) return;
     p.timer = 0;
-    // brushwild-online: a hold now skips the decisions. The reference only kept the scale, so each held period counted
-    // as futile again and renewed the hold: the scale stayed at SCALE_START for as long as frames were slow.
-    if (p.hold > 0) { p.hold--; return; }
-    let next = this.scale;
     // brushwild-online: the GPU query is believed only when it is not far above the frame time (a timer that is wrong
-    // in a way not caught by the Metal test in the constructor); the frame time then decides.
-    const gpu = p.gpu > 0 && p.gpu < p.ema * 1.3 + 3 ? p.gpu : 0;
-    if (this.quality === 'low' && this.scale >= 0.8) this.quality = 'high';
+    // in a way not caught by the Metal test in the constructor); the frame time then decides. A fence probe's reading
+    // counts only in the settle it was taken in.
+    const measured = this.gpuTimer ? p.gpu : p.probed && p.settle > 0 ? p.gpu : 0;
+    const gpu = measured > 0 && measured < p.ema * 1.3 + 3 ? measured : 0;
     // brushwild-online: the frame time past the cap's interval, as a 60 Hz frame time (setFrameCap).
     const slow = this.cadenceMs > 17.5;
     const ema = slow ? p.ema - (this.cadenceMs - 16.7) : p.ema;
-    if (gpu) {
-      if (gpu > 19 && this.scale <= RENDER.SCALE_MIN + 0.001) this.quality = 'low';
-      if (gpu > 13) next -= gpu > 20 ? 0.12 : 0.05;
-      else if (gpu < 8.5) next += 0.05;
+    const hi = this.budget * 1.2, lo = this.budget * 0.8;
+    let next = this.scale;
+    const held = p.settle <= 0;
+    if (held) {
+      // Held: what a settle point should do, and a step down only when frames are dropped for about 3 s (the GPU over
+      // 105 % of a frame; the world scale only: no world program change mid-fight). A crowd that grows after the settle
+      // fills the frame there (issue 170). A step that took under 1.5 % off marks the floor for this zone.
+      p.want = gpu ? (gpu > hi ? -1 : gpu < lo && !slow ? 1 : 0) : ema > 17.6 ? -1 : 0;
+      const judged = p.downGpu;
+      p.downGpu = 0;
+      if (judged && gpu && judged - gpu < Math.max(judged * 0.015, 0.2)) p.noGain = this.scale;
+      const severe = (gpu ? gpu > FRAME_MS * 1.05 : ema > 20) && this.scale > p.noGain + 0.001;
+      if (!severe) p.severe = 0;
+      else if (++p.severe >= 4) {
+        p.severe = 0;
+        p.ceiling = this.scale;
+        p.downGpu = gpu;
+        next = Math.max(next - 0.1, p.noGain);
+      }
+    } else if (gpu) {
+      if (this.quality === 'low' && this.scale >= 0.8) this.quality = 'high';
+      const floor = this.scale <= RENDER.SCALE_MIN + 0.001;
+      if (gpu > FRAME_MS * 1.15 && floor) this.quality = 'low';
+      // The step down just before is judged once, at this decision.
+      const judged = p.downGpu;
+      p.downGpu = 0;
+      if (judged && judged - gpu < Math.max(judged * 0.015, 0.2)) {
+        // It took less than 1.5 % (0.2 ms) off the frame: the figures, not the world, fill it. Undone, and held.
+        next = p.downFrom;
+        p.noGain = p.downFrom;
+        p.settle = 0;
+        this.gl.onNote?.(`auto step down did not pay (${gpu.toFixed(1)} ms)`);
+      } else if (gpu > hi) {
+        p.calm = 0;
+        p.ceiling = this.scale;
+        p.downGpu = gpu;
+        p.downFrom = this.scale;
+        next -= gpu > FRAME_MS * 1.2 ? 0.12 : 0.05;
+      } else if (gpu < lo && !slow) {
+        // The world pass costs about the square of the scale; the rest of the frame does not move, so this overstates.
+        const up = this.scale + 0.05, k = up / this.scale;
+        const room = gpu * k * k < this.budget && (!p.ceiling || up < p.ceiling - 0.001);
+        if (room && ++p.calm >= 2) { next = up; p.calm = 0; }
+        else if (!room) p.calm = 0;
+      } else p.calm = 0;
     } else if (ema > 21.5) {
+      if (this.quality === 'low' && this.scale >= 0.8) this.quality = 'high';
       p.up = 0; p.drop = 0;
-      // brushwild-online: the pixel ratio now follows the scale (autoLevels). A step is 0.12 (was 0.06) so that it
-      // crosses a pixel ratio level: a smaller one changed only the world pass, which frame times quantized to the
-      // display's refresh did not show, and two such steps sent the scale back to SCALE_START as futile. At the floor
-      // (nothing left to lower) it is not sent back.
+      // brushwild-online: a step is 0.12 (was 0.06): one the frame time, quantized to the display's refresh, shows. Two
+      // futile steps send the scale back to the start and end the settle. At the floor it is not sent back.
       const floor = this.scale <= RENDER.SCALE_MIN + 0.001;
       if (ema > 30 && floor) this.quality = 'low';
       if (floor) { p.futile = 0; p.lastDown = ema; }
       else if (p.lastDown && p.lastDown - ema < 1) {
-        if (++p.futile >= 2) { next = this.autoStart; p.hold = 30; p.futile = 0; p.lastDown = 0; }
+        if (++p.futile >= 2) { next = this.autoStart; p.settle = 0; p.futile = 0; p.lastDown = 0; }
         else p.lastDown = ema;
       } else { p.futile = 0; next -= 0.12; p.lastDown = ema; }
     } else if (ema >= 17.6) {
-      // brushwild-online: the last step up cost frames (the time is over a frame but in the reference's dead band, so
-      // it stayed there, dropping frames): back down, and the next try waits about 14 s.
+      // brushwild-online: the last step up cost frames: back down. Dropping frames with no step up to undo: after
+      // about 3 s, a step down.
       if (p.up) { next = p.up; p.calm = -15; p.drop = 0; }
-      // brushwild-online: dropping frames with no step up to undo (the start scale, a heavier scene): the reference
-      // stayed, the GPU flat out at 50-odd frames a second (docs/performance.md "Heat"). After about 3 s, a step down.
       else if (++p.drop >= 4) { next -= 0.12; p.drop = 0; p.calm = -15; }
       p.up = 0;
     } else if (slow) {
@@ -283,10 +407,14 @@ export class Renderer {
     next = clamp(next, RENDER.SCALE_MIN, this.autoMax);
     if (Math.abs(next - this.scale) > 0.001) {
       this.scale = next;
-      this.autoLevels();
+      p.still = 0;
+      // Only the world pass's targets: the canvas and the figure target keep their size until a settle point.
       this.resize(this.size.cssW, this.size.cssH, this.size.screenDpr);
       // brushwild-online: for the debug kit's hitch log (issue 168); resize() notes what it made again.
-      this.gl.onNote?.(`auto scale ${next.toFixed(2)}`);
+      this.gl.onNote?.(`auto scale ${next.toFixed(2)}${held ? ' (held, frames dropped)' : ''}`);
+    } else if (p.settle > 0 && ++p.still >= SETTLE_STILL) {
+      p.settle = 0;
+      this.gl.onNote?.(`auto settled ${this.scale.toFixed(2)}`);
     }
     if (this.quality !== quality) this.gl.onNote?.(`auto world quality ${this.quality}`);
   }
@@ -520,6 +648,11 @@ export class Renderer {
     this.paperAnchor[2] = Math.floor(frame.focus[2] / 64) * 64;
     this.packFrame(frame);
     const pt = this.passTimer;
+    // brushwild-online (issue 170): a whole frame timed between two fences for adapt() (no GPU timer, settling).
+    const probe = this.probeNext && !pt.on;
+    this.probeNext = false;
+    let probeAt = 0;
+    if (probe) probeAt = this.probeStart();
     if (pt.on) pt.collect();
     else this.beginTiming();
     gl.bindVertexArray(this.vao);
@@ -552,8 +685,53 @@ export class Renderer {
       pt.frameEnd();
       if (pt.lastFrame && pt.mode === 'query') this.perf.gpu += (pt.lastFrame - this.perf.gpu) * (this.perf.gpu ? 0.15 : 1);
     } else this.endTiming();
+    if (probe) this.probeEnd(probeAt);
     this.framesDrawn++;
   }
+
+  /**
+   * brushwild-online (issue 170): a fence for probeFrame: a one-pixel read of the canvas waits for the draws before it,
+   * as pass-timer.js 'fence' does (right on ANGLE Metal, where a timer query is not). Returns the time after it, less
+   * the cost of an empty fence.
+   */
+  probeStart() {
+    this.probeFence();
+    const a = performance.now();
+    this.probeFence();
+    const b = performance.now();
+    return b + (b - a);
+  }
+
+  probeEnd(at) {
+    this.probeFence();
+    const ms = performance.now() - at;
+    const p = this.perf;
+    p.gpu += (ms - p.gpu) * (p.probed ? 0.3 : 1);
+    p.probed = true;
+  }
+
+  probeFence() {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.probePx);
+  }
+}
+
+/** brushwild-online: Renderer opts.entLoop to EntityPass.oneLoop (issue 170). */
+const ENT_LOOPS = { all: true, large: 'large', none: false };
+
+/**
+ * brushwild-online (issue 170): whether the renderer string names an integrated GPU: Intel's (not an Arc A-series card),
+ * an AMD APU (a Radeon without RX or Pro: "Radeon 780M Graphics", "Radeon(TM) Graphics", Vega), Apple's, a phone's,
+ * or software rendering. ANGLE wraps the name ("ANGLE (AMD, AMD Radeon 780M Graphics ... Direct3D11 ...)").
+ */
+export function integratedGpu(name) {
+  const n = String(name);
+  if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return true;
+  if (/apple|mali|adreno|powervr|immortalis|xclipse/i.test(n)) return true;
+  if (/intel/i.test(n) && !/arc\(tm\) a\d|arc a\d/i.test(n)) return true;
+  if (/radeon/i.test(n) && !/\brx\b|radeon(\(tm\))? pro|firepro|instinct/i.test(n)) return true;
+  return false;
 }
 
 /** brushwild-online: the GL renderer's name (the unmasked one where the browser gives it), for the timer test. */

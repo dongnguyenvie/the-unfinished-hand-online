@@ -17,6 +17,46 @@ Issue 209, PR C ([skill-effects.md](content/skill-effects.md) §3, §5, §6.3). 
   Barrier. Other heroes' Barriers are not in the snapshot, so they show the hex only. "Full" Barrier is 25 % of max life.
 - **Camera shake values are in the recipes only.** Triggering them belongs to impact feedback (PR B).
 
+## Windows D3D11: the one loop for large figures only, a sprite cache of 1024, and a Graphics Auto that settles then holds (#170, #133, 2026-12-01)
+
+Issue 170 (takes over 133). Measured on the geekom (Radeon 780M, ANGLE D3D11) with `pnpm perf:bench`, its new GPU ms
+per pass (`PERF_PASSES=1`) and `pnpm e2e render-perf`; numbers in [performance.md](performance.md) "Windows (geekom):
+boss, crowd and Graphics Auto".
+
+- **The entity pass is the cost in fights, not the world pass or fx.** At High in the boss fight the world pass is
+  9–10 ms and steady, fx 0.1–0.3 ms; the entity pass grows with the figures drawn. So fx were not the lever (the cap
+  below is a guard), and Auto lowering the world scale could not help a frame the figures fill.
+- **`ENT_ONE_LOOP` only for a large figure** (`passes/entities.js` `ONE_LOOP_GLSL`, 6000 characters of GLSL: the humanoid
+  and the story's two). It was for FXC's compile time, which only those three needed (9 s each before, 1.6–2.7 s with
+  it); every creature is under 5 KB and compiles in about a second either way, while the one loop made them 25–40 %
+  dearer on the GPU. Measured: the entity pass in the boss fights −25 to −35 %. The cost is a creature's cold warm-up,
+  0.1–0.5 s more each (the longest 1.1 s, no context loss); a cold first visit warms the start zone's few. Option 3 of
+  #133 (lower High on D3D11) was not needed: High holds 60 in the boss fight at the geekom's pixel ratio 1.
+- **The sprite cache holds 1024 figures** (was 512): past it every figure is marched live each frame, and a crowd of
+  500–700 figures took the entity pass from about 5 to 18–22 ms. The arrays are made once.
+- **Graphics Auto settles, then holds** (`renderer.js` `adapt`, `settle`; client.md "Graphics Auto"). After it is
+  chosen and at each zone load it moves the world pass's internal scale for up to 8 s to keep the GPU near 65 % of a
+  60 Hz frame (50 % on battery), with hysteresis (down over 120 %, up under 80 % twice in a row, never back to a scale
+  it stepped down from), and a step down that takes under 1.5 % off the frame is undone (the figures fill it). Then it
+  holds through play; what play asks is done at a menu, the map, Settings or the window put aside. The canvas' pixel
+  ratio changes only at those points (a canvas resize may hitch on D3D11). Frames dropped for about 3 s (GPU over 105 % of
+  a frame) still step the world scale down by 0.1, until a step takes under 1.5 % off: a crowd that grows after the
+  settle would otherwise hold Auto under 60 (first set at 130 %: 55 fps against base's 60 in the creature crowd; at 105 % 56.3, still 3.5 fps under base, because
+  a held step judged not to pay under a still-growing crowd sets the floor; performance.md).
+- **Start and top by GPU** (the renderer string): 0.8 to 1.2 on a desktop GPU (was 1.5), 0.7 to 1.0 on an integrated
+  one (Intel, an AMD APU, Apple, a phone's), 0.8 at most on battery (`navigator.getBattery`, Chrome and Edge).
+- **Without a GPU timer** (ANGLE Metal: the Mac) Auto used to climb by the frame time until frames came late, the GPU
+  flat out. Now, while it settles, it times one whole frame in 20 between two one-pixel reads (the pass timer's fence,
+  right on Metal), and holds after. It costs a stalled frame every third of a second during the 8 s after a zone load.
+  Tested on the geekom with the timer turned off (`__debug.gpuTimer(false)`, `PERF_NO_GPU_TIMER=1`); **not measured
+  on a Mac**.
+- **Thin particles are capped at 240** a frame (`pencil-fx.ts` `THIN_MAX`), by seed, before the Graphics density.
+- **The perf bench's boss fight piled up foes.** Its top-up counted the inkblots by archetype, which is `puffcap`, so it
+  spawned 4 more every 2 s: 250 to 670 figures by each run's end, in every run since the bench was made. It now
+  counts by the monster's key. The runs before this are a creature-crowd stress, not the boss fight they name.
+  Each scene also starts with the hero's drops cleared (`clearDrops`, a debug-kit op), and the bench records Auto's
+  scale steps and resizes inside each window and, with `PERF_PASSES=1`, the GPU ms per pass.
+
 ## Cyborg kit: Compute, the free mastery skill and the forks (2026-12-01)
 
 Issue 265 ([classes.md §6](content/classes.md)). `TREE_VERSION` is 6, so every older character that spent a point gets

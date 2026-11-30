@@ -203,6 +203,11 @@ export function isThinFx(type: FxType): boolean {
 }
 /** Beyond this distance from the camera's focus (squared), thin particles are kept at half the density. */
 const FAR2 = 30 * 30;
+/**
+ * The most THIN particles kept in a frame before the Graphics setting's density (issue 170): in a crowd's fight past
+ * it, each is kept by its seed at THIN_MAX over their number, so the fx pass costs no more than this many sparks.
+ */
+const THIN_MAX = 240;
 
 /** The camera, as `write()` reads it: position, axes and the tangents of the half field of view. */
 export interface FxView {
@@ -230,6 +235,8 @@ export class PencilFx {
 
   /** 1 for a type in THIN, by type number. */
   private readonly thin = new Uint8Array(256);
+  /** The share of THIN particles THIN_MAX leaves (1: all); falls at once, comes back over about a second. */
+  private crowd = 1;
 
   constructor() {
     for (const id of FX_IDS) this.T.set(id, fxType(id) as number);
@@ -358,18 +365,26 @@ export class PencilFx {
   /**
    * Packs the particles to draw. With `view`, a particle wholly off screen is left out (its quad's bounding sphere is
    * outside the frustum: the picture is the same). `density` below 1 (the Graphics setting) keeps that share of the
-   * THIN particles, half of it beyond 30 m from the focus, chosen by each particle's seed so none flickers.
+   * THIN particles, half of it beyond 30 m from the focus, chosen by each particle's seed so none flickers. Past
+   * THIN_MAX of them (a crowd's fight) that share shrinks too.
    */
   write(density = 1, view: FxView | null = null): void {
     const d = this.data;
     const live = this.live;
+    let thinLive = 0;
+    for (let i = 0; i < live.length; i++) thinLive += this.thin[(live[i] as Particle).type] as number;
+    const crowd = thinLive > THIN_MAX ? THIN_MAX / thinLive : 1;
+    this.crowd = crowd < this.crowd ? crowd : this.crowd + (crowd - this.crowd) * 0.05;
+    // Back to exactly 1 once near it: below 1 the far particles would stay at half the density.
+    if (this.crowd > 0.995) this.crowd = 1;
+    const keep = density * this.crowd;
     let n = 0;
     for (let i = 0; i < live.length; i++) {
       const p = live[i] as Particle;
-      if (density < 1 && this.thin[p.type] && view) {
+      if (keep < 1 && this.thin[p.type] && view) {
         const dx = p.x - (view.target[0] as number);
         const dz = p.z - (view.target[2] as number);
-        if (p.seed >= (dx * dx + dz * dz > FAR2 ? density * 0.5 : density)) continue;
+        if (p.seed >= (dx * dx + dz * dz > FAR2 ? keep * 0.5 : keep)) continue;
       }
       if (view && !this.inView(p, view)) continue;
       const o = n++ * FX_FLOATS;
