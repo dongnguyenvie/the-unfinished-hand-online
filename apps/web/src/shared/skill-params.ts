@@ -18,6 +18,8 @@ const PCT_PARAMS = new Set([
   'vulnChance',
   'hasteSelf',
   'falloff',
+  'reflect',
+  'pctPerFoe',
 ]);
 
 /** `line` with each `{param}` written as the skill tree writes it; a slot with no param stays. */

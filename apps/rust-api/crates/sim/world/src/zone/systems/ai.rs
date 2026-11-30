@@ -99,6 +99,30 @@ fn pick_target(w: &ZoneWorld, m: usize) -> u16 {
     best
 }
 
+/// The taunt on monster `m`: the avatar it must fight, and the companion of theirs that
+/// taunted it, if one did. None once that avatar cannot be fought inside the leash.
+fn taunter(w: &ZoneWorld, m: usize) -> Option<(u16, Option<usize>)> {
+    let id = w.keys.s.taunted;
+    let s = w.monsters.statuses[m]
+        .as_slice()
+        .iter()
+        .find(|s| s.id == id)?;
+    let a = s.src?;
+    if !can_fight(w, m, usize::from(a)) {
+        return None;
+    }
+    let ai = &w.monsters.ai[m];
+    let leash = w.cfg.leash();
+    let mv = &w.avatars.mv[usize::from(a)];
+    if len2(mv.x - ai.hx, mv.z - ai.hz) > leash * leash {
+        return None;
+    }
+    let pet = (s.potency as usize)
+        .checked_sub(1)
+        .filter(|&p| w.pets.get(p).is_some_and(|x| x.live() && x.owner == a));
+    Some((a, pet))
+}
+
 /// Leaves the fight: threat and target dropped, back to the spawn point.
 fn go_home(w: &mut ZoneWorld, m: usize) {
     w.monsters.threat[m].clear();
@@ -403,10 +427,16 @@ fn step(w: &mut ZoneWorld, m: usize) {
         match w.monsters.ai[m].state {
             AiState::Idle => idle(w, m, def.aggro, speed, &mut dx, &mut dz),
             AiState::Chase => {
-                let target = pick_target(w, m);
+                let taunt = taunter(w, m);
+                let target = taunt.map_or_else(|| pick_target(w, m), |(a, _)| a);
                 w.monsters.ai[m].target = target;
-                // A tamer companion that drew more threat than the avatar is fought instead.
-                let pet = pets::monster_pet(w, m, target);
+                // A tamer companion that drew more threat than the avatar is fought instead;
+                // a taunt leaves no such choice.
+                let pet = match taunt {
+                    Some((_, Some(p))) => pets::taunted_to(w, m, p),
+                    Some((_, None)) => None,
+                    None => pets::monster_pet(w, m, target),
+                };
                 let p = w.monsters.pos[m];
                 let ai = w.monsters.ai[m];
                 let from_home = sqrt(len2(p.x - ai.hx, p.z - ai.hz));
