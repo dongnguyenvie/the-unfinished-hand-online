@@ -140,7 +140,7 @@
       { "material": "thread", "count": 4 },
       { "material": "crag_shard", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "make_kindling_hatchet",
@@ -166,7 +166,7 @@
       { "material": "thread", "count": 4 },
       { "material": "sprout_leaf", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "make_register_stamp",
@@ -218,7 +218,7 @@
       { "material": "thread", "count": 4 },
       { "material": "crag_shard", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "make_eel_lantern",
@@ -244,7 +244,7 @@
       { "material": "thread", "count": 4 },
       { "material": "crag_shard", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "make_lark_quill",
@@ -296,7 +296,7 @@
       { "material": "thread", "count": 4 },
       { "material": "hog_bristle", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "make_engravers_burin",
@@ -309,7 +309,7 @@
       { "material": "thread", "count": 4 },
       { "material": "snap_claw", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "make_kite_board",
@@ -450,7 +450,7 @@
       { "material": "thread", "count": 4 },
       { "material": "sprout_leaf", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "make_bark_plate",
@@ -476,7 +476,7 @@
       { "material": "thread", "count": 4 },
       { "material": "crag_shard", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "make_weir_greaves",
@@ -554,7 +554,7 @@
       { "material": "thread", "count": 4 },
       { "material": "crag_shard", "count": 5 }
     ],
-    "chapter": "low_tide"
+    "chapter": "first_term"
   },
   {
     "id": "sepia_inkwell",
