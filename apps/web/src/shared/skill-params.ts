@@ -2,7 +2,7 @@
 // build-time pages (src/site) use the same rule.
 
 /** Params shown as a percent besides every `*coef`. */
-const PCT_PARAMS = new Set([
+export const PCT_PARAMS = new Set([
   'stunChance',
   'potency',
   'pct',

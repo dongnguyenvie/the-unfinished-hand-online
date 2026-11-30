@@ -2512,6 +2512,13 @@ the one way into Character, Bag, Skill tree, Journal and Menu. `E` talks to the 
 quest asks for; keys 1–9 pick a dialogue choice while one is open. Tutorial prompts follow the `hint_*` cues of the
 active stage, so a reload keeps them until they are put away.
 
+**As built (skill UI).** The tree opens on a fold with a two-tap swap of the bar's skill slots, how points come back
+and the two loadouts. A node's card shows its cluster path (the skill, its enhancement and its two upgrades as
+buttons), the numbers before and after an enhancement or upgrade (`story.SKILLS[].enhance` / `.upgrades`), a drawing
+per behaviour and the builds of `docs/content/classes.md` it belongs to. A bar slot shows its cost, dims when the
+resource cannot pay it, sweeps its whole cooldown (taken from the ready tick, so gear's reduction is in it) and
+flashes when ready. `ZoneHandle.procSlot` highlights a slot; the server sends no proc event, so nothing calls it.
+
 **As built (quest guidance).** Each objective line names what, how many, and where: the area, which way it lies from
 the zone's town (`dir`), the monster that drops a collected material (`foes[0]`), and the NPC's place for a talk or a
 hand-in. Under the lines the tracker, the journal and the offer show the stage's hint (`quest.<quest>.hint.<stage>`,

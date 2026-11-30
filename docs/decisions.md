@@ -1,5 +1,25 @@
 # Decisions
 
+## Skill UI: tree, bar and phone, with no wire or sim change (2026-12-01)
+
+Issue #208. Everything is worked out in the web client from what the server already sends.
+
+- **Tree.** The additions live in the node card and in one fold above the tree, not in a new header tab: the upright
+  header stays two rows. The content compiler now writes each enhancement's and upgrade's effects
+  (`story.SKILLS[].enhance` / `.upgrades`); `skill-change.ts` applies them in the build's order (set, add, multiply),
+  then the rank. The other upgrade of the same skill is left out of the comparison, since only one can be held.
+- **Build tags** are a hand-written table (`skill-builds.ts`) of the archetypes in `docs/content/classes.md`, with only
+  the skills and key passives content has today. A new skill of an archetype is added there.
+- **Previews** are one small SVG per behaviour, not a renderer and not a picture per skill.
+- **Cooldown sweep.** The owner message names only the ready tick, so a cooldown's length is what is left when the tick
+  is first seen to move later; for one already running it is at least the content's number. This replaces six
+  hard-coded lengths.
+- **Cost** counts the learned enhancement and upgrade, not gear that changes a cost: near the limit the slot's "not
+  enough" can differ from the server, which decides.
+- **Quick swap** is the long press on a slot, using `SetBar`, which already swaps two slots.
+- **Proc highlight** is a hook (`ZoneHandle.procSlot`, the slot's `proc` look). The server sends no event when an
+  upgrade's trigger fires, and none was added here.
+
 ## Class resources: pool or fill, closed rules with data parameters (#205, 2026-12-01)
 
 [classes.md §2.1](content/classes.md#21-resources-205) is built: `ResourceDef` has a `kind` (`pool` | `fill`) and a
@@ -25,6 +45,7 @@ list of `rules` (`CONTENT_FORMAT_VERSION` 31). The old `regen`, `on_hurt` and `d
   should call it too.
 - The Emberwright passive Conduit (resource regen) would do nothing on a fill: it now raises `resourceGen` (more Heat
   per fire cast). Its bar colour is the Heat orange.
+
 
 ## Ink flood: a sim schedule of its own table, announced by every room, ink on the character (2026-12-01)
 
@@ -120,6 +141,7 @@ Issue 204. Eight rules are parameters of the existing behaviours (`content/skill
   and on Smoke Pouch's second fork (Vanish). Turn the Page keeps its current two forks: its class forks (Dog-Ear,
   Page Turner) need `inscribe` and charges, which come in a later PR. Choking Smoke was already the class fork.
   Numbers are first values, not balance-tested.
+
 
 ## The skill tree says what the next point adds (2026-12-01)
 

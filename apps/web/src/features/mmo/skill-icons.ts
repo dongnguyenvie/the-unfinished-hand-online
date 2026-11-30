@@ -116,8 +116,12 @@ export function namedIcon(name: string, color: string): string {
   return own ? iconFrame(own(color)) : glyph(name, color);
 }
 
+/** The pencil of a skill row's element. */
+export const skillColor = (skill: number): string =>
+  ELEMENTS[content.SKILL_INFO[skill]?.[1] ?? 0] ?? ELEMENT_PENCIL.physical;
+
 /** The icon of a skill row, filled with its element's pencil. */
 export function skillIcon(skill: number): string {
   const info = content.SKILL_INFO[skill];
-  return namedIcon(info?.[0] ?? 'slash', ELEMENTS[info?.[1] ?? 0] ?? ELEMENT_PENCIL.physical);
+  return namedIcon(info?.[0] ?? 'slash', skillColor(skill));
 }

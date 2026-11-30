@@ -65,6 +65,14 @@ export const hud = {
   cool: Array.from({ length: SLOT_COUNT }, () => signal(0)),
   /** Per slot the stack count, or -1 for none. */
   count: Array.from({ length: SLOT_COUNT }, () => signal(-1)),
+  /** Per slot the resource the skill costs, 0 for none. */
+  cost: Array.from({ length: SLOT_COUNT }, () => signal(0)),
+  /** Per slot: the resource cannot pay the cost. */
+  dry: Array.from({ length: SLOT_COUNT }, () => signal(false)),
+  /** Per slot: its cooldown has just ended (the ready flash). */
+  ready: Array.from({ length: SLOT_COUNT }, () => signal(false)),
+  /** Per slot: a combo or upgrade proc to point at. */
+  proc: Array.from({ length: SLOT_COUNT }, () => signal(false)),
   /** Briefly pressed (key or click), for the pressed look. */
   fired: Array.from({ length: SLOT_COUNT }, () => signal(false)),
   toast: signal<Toast | null>(null),

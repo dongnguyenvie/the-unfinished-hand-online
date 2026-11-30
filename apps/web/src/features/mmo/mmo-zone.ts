@@ -61,7 +61,9 @@ import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type PlayerPick, type Social } from './social';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
+import { learnedCost } from './skill-change';
 import { skillIcon } from './skill-icons';
+import { SlotCooldowns } from './slot-cooldowns';
 import { cycleFoe, Foes, nearestFoe, PICK_RANGE_DEFAULT, PICK_RANGE_MIN, TAB_RANGE } from './target-pick';
 import { ZoneAudio } from './zone-audio';
 import { ZoneGround } from './zone-ground';
@@ -72,6 +74,9 @@ const HOLD_EVERY = 0.14;
 /** A right click moves at most this many px, or it is a camera drag. */
 const CLICK_SLOP = 4;
 /** A finger held this long (ms) on a player opens the menu, and may stray this many px. */
+/** How long a slot's ready flash and proc highlight last, seconds (their CSS animations). */
+const READY_FLASH_S = 0.5;
+const PROC_S = 1.6;
 const LONG_PRESS_MS = 500;
 const PRESS_SLOP = 10;
 /** A click on a player this close swings without walking up first. */
@@ -327,6 +332,9 @@ export interface MmoZoneHandle {
   /** The touch HUD without its player frame: our own health bar always shows over the hero (client.md §9.5). */
   setOwnBar(on: boolean): void;
   useSlot(i: number): void;
+  /** Points at bar slot `i` for a moment: the hook for a combo or upgrade proc. The server sends no proc event yet,
+   *  so nothing calls it. */
+  procSlot(i: number): void;
   /** The touch Attack button: the prompt's use or talk, else the target or the nearest foe (client.md §9.5). */
   attack(): boolean;
   /** Tab (1) and Shift+Tab (-1), and the touch "next target" button: the next foe on the screen. */
@@ -538,8 +546,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let backDue = true;
   const barSkills = new Int32Array(6).fill(-1);
   const barReady = new Uint32Array(6);
-  const barMaxCd = new Float32Array([0.4, 4, 6, 8, 1.2, 1.2]);
+  const barCd = new SlotCooldowns();
+  let costsOf: readonly number[] | null = null;
+  let costsBar = '';
   const firedUntil = new Float32Array(6);
+  const readyUntil = new Float32Array(6);
+  const procUntil = new Float32Array(6);
   let lastSlotsBuilt = '';
   const decoder = new TextDecoder();
   const nameBytes = new Uint8Array(24);
@@ -656,6 +668,25 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.slots.value = defs;
   };
 
+  /** Each skill slot's cost and whether the resource pays it. The costs are worked out again only when the bar or
+   *  the tree changes; gear that changes a cost is not counted (the server decides). */
+  const slotCosts = (res: number): void => {
+    const ranks = economy.tree.peek();
+    if (ranks !== costsOf || costsBar !== lastSlotsBuilt) {
+      costsOf = ranks;
+      costsBar = lastSlotsBuilt;
+      const tree = story.SKILL_TREES[economy.classRow] ?? [];
+      for (let i = 0; i < 4; i++) {
+        const skill = barSkills[i] ?? -1;
+        (hud.cost[i] as (typeof hud.cost)[number]).value = skill < 0 ? 0 : learnedCost(tree, ranks, skill);
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      // The shown resource is rounded: within half a point the server decides.
+      (hud.dry[i] as (typeof hud.dry)[number]).value = (hud.cost[i]?.peek() ?? 0) > res + 0.5;
+    }
+  };
+
   const onZoneOwner = (w: Uint32Array): void => {
     currentTick = w[ZONE_OWNER.TICK] ?? 0;
     social.onOwner(w);
@@ -690,8 +721,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     barReady[4] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
     barReady[5] = w[ZONE_OWNER.TONIC_READY_TICK] ?? 0;
+    barCd.owner(barSkills, barReady, currentTick, serverTickHz);
     buildHotbar();
     economy.setOwner(level, xp, barSkills);
+    slotCosts(res);
     hud.xp.value = quant(Math.min(1, xp / Math.max(1, economy.xpToNext())), 0.01);
     quests.onOwner(w);
   };
@@ -1865,10 +1898,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     hud.clock.value = HOUR_TEXT[hName] ?? hName;
     for (let i = 0; i < 6; i++) {
       const readyTick = barReady[i] ?? 0;
-      const leftSec = readyTick > currentTick ? (readyTick - currentTick) / serverTickHz : 0;
-      const maxCd = barMaxCd[i] ?? 1;
-      (hud.cool[i] as (typeof hud.cool)[number]).value =
-        maxCd > 0 && leftSec > 0 ? quant(Math.min(1, leftSec / maxCd), 0.02) : 0;
+      const left = barCd.share(i, readyTick, currentTick);
+      if (barCd.ended(i, left)) readyUntil[i] = scene.time + READY_FLASH_S;
+      // A sweep never reads as ready while a tick is left.
+      (hud.cool[i] as (typeof hud.cool)[number]).value = left > 0 ? Math.max(0.02, quant(left, 0.02)) : 0;
+      (hud.ready[i] as (typeof hud.ready)[number]).value = scene.time < (readyUntil[i] ?? 0);
+      (hud.proc[i] as (typeof hud.proc)[number]).value = scene.time < (procUntil[i] ?? 0);
       (hud.fired[i] as (typeof hud.fired)[number]).value = scene.time < (firedUntil[i] ?? 0);
     }
 
@@ -2215,6 +2250,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       avatarPlates.ownBar = on;
     },
     useSlot,
+    procSlot: (i) => {
+      procUntil[i] = scene.time + PROC_S;
+    },
     attack,
     clearTarget,
     cycleTarget,
