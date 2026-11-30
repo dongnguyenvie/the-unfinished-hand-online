@@ -210,7 +210,7 @@ interface SkillFxRecipe {
   closes it (or replaces it with its own).
 - **Pulses** (PR C). A lasting skill (a channel, a zone around or beside the hero, blasts that fall after the on-hit
   window) has a fifth phase, `pulse`: while it lasts, the caster's hits draw its stamps on the monsters struck, at most
-  4 monsters every `every` ms (300 by default). It has its own window per avatar slot, because the hero keeps casting
+  4 monsters every `every` ms (300 by default). With `crit` (PR E, Hawk's Eye) only critical hits take it. It has its own window per avatar slot, because the hero keeps casting
   while the skill runs: only the next cast that has pulses ends it. A hit does not say which skill dealt it, so a basic
   attack landing in that time is marked too. A pulse's `line` points back at the caster, or at the aim (`atAim`).
 - **A mark's own times.** On a projectile the on-hit window stays open for the flight too. A blast with a `delay`, and
@@ -227,6 +227,12 @@ interface SkillFxRecipe {
   (an upright mark comes down that far over its life), `own` (the player's own hero only), and `follow` on an `aim`
   mark, which then stays on the cast's target. `lands` (a recipe field) keeps the on-hit window open until a leap
   longer than the window lands.
+- **Falls** (PR E). A Blast names no skill. A recipe's `falls` stamps are drawn at each Blast of the caster's that has
+  the skill's element, between `from` and `to` ms after the release (`aim` is the blast). One window per avatar slot;
+  the next cast with `falls` takes its place. A blast of the same element from something else in that time is drawn
+  too.
+- **Stamp fields of PR E:** `others` (only other heroes' casts draw it). A `word`'s `rot` is its hand, on the ground
+  too. `sprung.others` arms a trap window for other heroes only: it ends their held Word.
 - **Behaviour defaults** are added for the three behaviours that have none:
   - `command`: a `streak` from the hero toward the aim, 3 m long;
   - `summon`: `dashring` 0.8 at the aim, then `puff` ×5 `OCHRE` 150 ms later (a `Scatter` also takes `t`);
@@ -407,8 +413,9 @@ Where the first draft was wrong, and what is built:
 - **Hunter's Mark deals no damage,** so an on-hit stamp never fires: Pack Hunt shows its 4 m with the ring. The mark
   follows its target and goes with it; the jump to the next foe is a Chain event (§4.1), which this recipe does not
   restyle, so there are no dots to the new foe.
-- **Hawk's Eye** marks on a crit through its status, which the client does not see, and a pulse would mark every hit. Its
-  held line along the aim would not turn with the hero. Both are left out; a held gold caret shows the buff.
+- **Hawk's Eye** marks on a crit through its status. PR E draws it: for its 8 s, a `pulse` with `crit` puts a red caret
+  on the foes the caster crits. Its line along the aim is the Steady dots of §5, which turn with the hero. Enhance's
+  longer time is not seen.
 - **Smoke Pouch's Vanish** is 1.5 s of immunity, not invisibility: there is no figure flag to add, and it has no row.
 - **Tumble and Grapple** fire as they are cast, so a wind-up never shows: its marks are in the release or left out.
 - **Longdraw's** hit comes after about 880 ms, past the 630 ms a SkillCast can carry: the shot is drawn 200 ms after
@@ -468,81 +475,120 @@ Where the first draft was wrong, and what is built:
 
 ### 3.7 Glossator (ink `INDIGO`, red pen `RED`)
 
-Words are `word` held quads on the ground. The ink of a Word sets its colour and its letter hand: Night is `INDIGO`
-with a loop letter, Fire is `RED` with a caret letter, Iron is `ASH` with a block letter. The client knows the primed
-ink for its own hero. For other heroes it uses Night.
+Built in PR E. The ids are those of `content/skills.json`; a fork without a row takes the plain recipe. `falls:` marks
+what is drawn at each Blast of the caster's (§3.1), `chain:` the mark of each Chain jump (§4.1), `others:` a stamp only
+other heroes' casts draw.
 
-| Key                            | Wind-up                                 | Release                                                                        | Impact / on hit                                                     |
-| ------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `inkflick`                     | `mote^1.3 0.12/R INDIGO` (bead)         | `mote→^1 0.18/fly INDIGO`                                                      | `inkblot@aim 0.4/600 INDIGO` · `×3 mote 0.08/400 INDIGO g8`         |
-| `inkflick:a` (Spatter)         | as `inkflick`                           | ×3 at -10°, 0°, 10°, 0.12                                                      | `inkblot` 0.3 each                                                  |
-| `inkflick:b` (Wet Spot)        | as `inkflick`                           | as `inkflick`                                                                  | `inkblot@aim 0.7/2000 INDIGO alpha 0.6`                             |
-| `nibstroke`                    | `strike^1.1 0.06 L0.6/R ASH` ×2         | `slash@self 1.7/200 ASH` · `+70 slash@self 1.7/200 ASH rot 70°`               | `hit: strike 0.08 L0.6/400 ASH`                                     |
-| `nibstroke:a` (Cross-Hatch)    | as `nibstroke`                          | as `nibstroke`                                                                 | `hit: asterisk 0.3/500 RED`                                         |
-| `nibstroke:b` (Wide Hand)      | as `nibstroke`                          | `slash@self 2.6/240 ASH` ×2                                                    | as `nibstroke`                                                      |
-| `rubric`                       | `mote^1.3 0.12/R RED`                   | `streak→ 0.18/fly RED`                                                         | `hit: ×3 spark 0.1/300 FLAME`                                       |
-| `rubric:b` (Red Spill)         | as `rubric`                             | as `rubric`                                                                    | `inkblot@aim 0.9/700 RED` · `×4 mote RED`                           |
-| `strikethrough`                | `strike^0.6~ 0.1 L1.2/R INDIGO`         | `strike→ 0.35 L9/700 INDIGO`                                                   | at Wet Ink ≥ 4: `inkblot` at the line's end, 0.9/1200 INDIGO        |
-| `strikethrough:a` (Second Pass) | as `strikethrough`                     | as `strikethrough` · `+250 strike→ 0.3 L9/600 INDIGO` (offset 0.5 m)           | as `strikethrough`                                                  |
-| `strikethrough:b` (Crossed Out) | as `strikethrough`                     | as `strikethrough`                                                             | `hit: caret^2.2 0.3/1200 RED`                                       |
-| `blot`                         | `mote@aim^2.4 0.4/R INDIGO` (trembling) | —                                                                              | (+150) `inkblot@aim R/1500 INDIGO` · `×6 mote 0.1/400 INDIGO g9`    |
-| `blot:a` (Spilling)            | as `blot`                               | —                                                                              | ×3 at R·0.6, `+0/+90/+180`                                          |
-| `blot:b` (Soak)                | as `blot`                               | —                                                                              | `inkblot` held for the zone's time · per tick `ripple 0.6/300 INDIGO` |
-| `write`                        | `mark@aim 0.6/R INDIGO`                 | `word@aim 0.9/held` (ink, hand)                                                | —. Lands with kit PR 15                                             |
-| `write:a` (Bold Type)          | as `write`                              | `word@aim 1.3/held`                                                            | —                                                                   |
-| `write:b` (Living Word)        | as `write`                              | `word@aim 0.9/held` · `dashring@aim 1.2/held` (tripwire)                       | —                                                                   |
-| `draft_swordsman`              | `scrawl@aim 0.8/R ASH` (construction lines) | PetSummoned-like spawn: `×4 bit 0.1/500 ASH` (shavings)                    | despawn: `×3 bit ASH`. Lands with kit PR 15                         |
-| `stet`                         | `dots@self 0.1 L1.4/R RED`              | `ring@self~ 1.0/500 WHITE grow -0.4` · `×4 bit 0.1/500 WHITE` rising          | —                                                                   |
-| `stet:a` (Let It Stand)        | as `stet`                               | as `stet` · `ring@self 1.2/held INDIGO` (Barrier)                              | —                                                                   |
-| `footnote`                     | `asterisk^0.4 0.2/R INDIGO`             | `word@self 0.8/held INDIGO hand loop` · `loop@self 1.0/held INDIGO`            | on trigger: `links@x,z 0.5/900 INDIGO`                              |
-| `turnpage`                     | `sheet@self 0.6/R WHITE`                | `lane→ 0.6 Ldash/400 ASH` · `sheet@self 0.8/500 WHITE`                         | `inkblot→ 0.4 Ldash/1500 INDIGO alpha 0.5` (trail)                  |
-| `transpose`                    | `loop→ 0.4 Ld/R RED` (S-curve)          | `streak` at both ends, 0.2/250 RED                                             | `caret` at both ends, 0.3/700 RED. Lands with kit PR 15             |
-| `circle`                       | `caret^2 0.2/R RED`                     | `loop@aim R/held RED`                                                          | —                                                                   |
-| `circle:a` (Ring Twice)        | as `circle`                             | `loop@aim R/held RED` · `+150 loop@aim R·1.15/held RED`                        | —                                                                   |
-| `redline`                      | `caret@aim^2.2 0.3/R RED`               | the Chain events draw `strike` per jump, 0.06/250 RED                          | `hit: caret^2.2 0.25/700 RED`                                       |
-| `readaloud`                    | the held Words flare (alpha 1, size ×1.2 over R) | `ripple@self 6/450 INDIGO` · per Word: its quad bursts (life ends) · `×3 spark` in its ink | at Wet Ink ≥ 4: `inkblot@self 1.0/1200 INDIGO`. Lands with kit PR 15 |
-| `draft_archer`                 | `scrawl@aim 0.7/R ASH`                  | `×4 bit 0.1/500 ASH`                                                           | its shots: `streak 0.1/fly ASH`. Lands with kit PR 15               |
-| `palimpsest`                   | `word@self 2.0/R ASH alpha 0.3` (under-writing) | `word` ×3 on a ring of 2 m, 0.7/600 INDIGO/RED/INDIGO                   | (+0) `shock@self R/400 INDIGO` · (+350) `shock@self R/400 RED` · light |
-| `palimpsest:a` (Overwritten)   | as `palimpsest`                         | as `palimpsest`, `FROST`                                                       | `hit: hex 0.6/1200 FROST`                                           |
-| `redpen`                       | `strike^1.2~ 0.08 L0.8/R RED`           | `ring@self~ 1.0/held RED alpha 0.6`                                            | each basic cast while held: the `redline` jump                      |
-| `firstdraft`                   | `scrawl@self 2.2/R ASH`                 | `×10 bit 0.12/700 ASH` · `shock@self 2.5/400 ASH`                              | lands with kit PR 15                                                |
-| `correction`, `margin_leap`, `underline`, `ditto`, `whiteout`, `blankpage` | — | the existing recipes stay until kit PR 15 removes the ids              |                                                                     |
+A **Word** of the player's own hero is a `word` held quad from `resource-fx.ts` (§5): Night is `INDIGO` with a loop
+letter, Fire `RED` with a caret, Iron `ASH` with a block, and the Word of Binding `INDIGO` with a loop. Half size 0.9
+(Bold Type 1.3), Binding 0.8, Palimpsest and Dog-Ear 0.7. Another hero's Word is written in Night, since the ink it was
+primed in is not seen.
+
+| Key                             | Wind-up                              | Release                                                                  | Impact / on hit / falls                                              |
+| ------------------------------- | ------------------------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| `inkflick`                      | `mote^1.3 0.12/R INDIGO` (bead)      | `mote→^1 0.18/fly INDIGO`                                                | `inkblot@aim 0.6/600 INDIGO` · `×3 mote 0.08/400 INDIGO g8`          |
+| `inkflick:a` (Spatter)          | as `inkflick`                        | ×3 at -10°, 0°, 10°, 0.12                                                | `inkblot@aim 0.6` at -10° and 10°                                    |
+| `inkflick:b` (Wet Spot)         | as `inkflick`                        | as `inkflick`                                                            | `inkblot@aim 0.7/2000 INDIGO alpha 0.6` · `×3 mote`                  |
+| `nibstroke`                     | `strike^1.1 0.06 L0.6/R ASH` ×2      | `slash@self 1.7/200 ASH` · `+70` the same turned 70°                     | `hit: strike^1.1 0.08/400 ASH`                                       |
+| `nibstroke:a` (Cross-Hatch)     | as `nibstroke`                       | as `nibstroke`                                                           | `hit: asterisk^1.1 0.3/500 RED`                                      |
+| `nibstroke:b` (Wide Hand)       | as `nibstroke`                       | `slash@self 2.6/240 ASH` ×2                                              | as `nibstroke`                                                       |
+| `rubric`                        | `mote^1.3 0.12/R RED`                | `streak→^1 0.18/fly RED`                                                 | `burst@aim^1 0.6/180 RED` · `hit: ×3 spark 0.1/300 FLAME`            |
+| `rubric:b` (Red Spill)          | as `rubric`                          | as `rubric`                                                              | `inkblot@aim 0.9/700 RED` · `×4 mote RED`                            |
+| `strikethrough`                 | `strike^1.6~ 0.6 INDIGO` (the pen)   | `strike→ 0.35 L9/700 INDIGO`                                             | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
+| `strikethrough:a` (Second Pass) | as `strikethrough`                   | as `strikethrough` · `+250 strike→ 0.3 L9/600 INDIGO` (0.5 m across)     | as `strikethrough`                                                   |
+| `strikethrough:b` (Crossed Out) | as `strikethrough`                   | as `strikethrough`                                                       | as `strikethrough` · `hit: caret^2.2 0.3/1200 RED`                   |
+| `blot`                          | `mote@aim^2.4 0.4/R INDIGO`          | —                                                                        | `falls: inkblot R/1500 INDIGO` · `×6 mote 0.08/400 INDIGO g8`        |
+| `blot:a` (Spilling)             | as `blot`                            | —                                                                        | `falls: inkblot R·0.7/1500` on each of the three                     |
+| `blot:b` (Soak)                 | as `blot`                            | —                                                                        | `falls: inkblot R/held 5 s` · `×6 mote` · `pulse: ripple 0.6/300` every 500 ms |
+| `write_word`                    | `mark@aim 0.6/R INDIGO`              | own: the Word · others: `word@aim 0.9/held 20 s`, ended by its Blast     | —                                                                    |
+| `write_word:a` (Bold Type)      | as `write_word`                      | as `write_word`, 1.3                                                     | —                                                                    |
+| `write_word:b` (Living Word)    | as `write_word`                      | as `write_word` · `dashring@aim 1.2/1200 INDIGO` (tripwire)              | —                                                                    |
+| `stet`                          | `dots→ 0.1 L1.4/R RED`               | `ring@self~ 1.0/500 WHITE grow -0.4` · `×4 bit 0.1/500 WHITE` rising     | —                                                                    |
+| `stet:a` (Let It Stand)         | as `stet`                            | as `stet` · `ring@self~ 1.2/held 6 s INDIGO`                             | —                                                                    |
+| `footnote`                      | `asterisk^0.4 0.2/R INDIGO`          | `loop@self 1.0/900 INDIGO` · own: the Word(s), `links 0.5/900` as one goes off · others: `word@self 0.8/2500` | — |
+| `turnpage`                      | —                                    | `lane→ 0.6 L7/400 ASH` · `sheet@self^1 0.8/500 WHITE` · `inkblot→ 0.4 L7/1500 INDIGO alpha 0.5` | —                             |
+| `turnpage:a` (Dog-Ear)          | —                                    | as `turnpage` · own: the Word, 3.5 m along · others: `word→ 0.7/2500`    | —                                                                    |
+| `transpose`                     | —                                    | `loop→ 0.4 Ld RED` · `streak^1 0.2/250` and `caret^2.2 0.3/700 RED` at both ends | —                                                            |
+| `circle`                        | `caret@aim^2 0.2/R RED`              | `loop@aim R/held 9 s RED`                                                | —                                                                    |
+| `circle:a` (Ring Twice)         | as `circle`                          | as `circle` · `+150 loop@aim 5/held 9 s RED`                             | —                                                                    |
+| `redline`                       | `caret@aim^2.2 0.2/R RED`            | `underline@aim 0.8/500 RED` · `chain: strike 0.06/250 RED`               | `hit: caret^2.2 0.25/700 RED`                                        |
+| `read_aloud`                    | own: the Words swell (×1.2, alpha 1) | `ripple@self 6/450 INDIGO` · own: each Word bursts at its Blast with ×3 `spark` of its ink | —                                                  |
+| `draft_sword`, `draft_archer`   | `scrawl@self 0.8/R ASH`              | `×4 bit 0.1/500 ASH` (shavings)                                          | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
+| `first_draft`                   | `scrawl@self 2.2/R ASH`              | `shock@self 2.5/400 ASH` · `×10 bit 0.12/700 ASH`                        | —                                                                    |
+| `palimpsest`                    | `word@self 2.0/R ASH alpha 0.3`      | own: the Words, read twice · others: `word` ×3 on a ring of 2 m, 0.7/600 | `+600 shock@self R/400 INDIGO` · light · `+1100 shock@self R/400 RED` |
+| `palimpsest:a` (Overwritten)    | as `palimpsest`                      | as `palimpsest`                                                          | the shocks `FROST` · `hit: hex 0.6/1200 FROST`                       |
+| `redpen`                        | `strike^1.2~ 0.4/R RED` (the pen)    | `ring@self~ 1.0/held 8 s RED alpha 0.6` · `chain:` as `redline`, held 8 s | —                                                                   |
+
+The sketch soldiers draw `×4 bit ASH` shavings on PetSummoned and `×3 bit ASH` on PetFell.
+
+Where the first draft was wrong, and what is built:
+
+- **Ids** follow the content: `write_word`, `read_aloud`, `draft_sword`, `first_draft`. The rows for the cut skills are
+  gone.
+- **Words** are not in the snapshot and no event names them. `resource-fx.ts` keeps the player's own page from its casts
+  and Blasts, as `systems/glyphs.rs` writes it: the cap per cast, 20 s (Binding 25 s), the primed ink, readings, and a
+  stepped Word (Footnote, Living Word) going off. A Blast goes to the nearest Word of its ink within 1.5 m that was
+  read or can be stepped on. A cast the server cut short can leave a Word on screen that was never written, until it
+  fades; a death before the release drops it. Another hero's page is not kept: they show their last written Word.
+- **A Blot** (80+ ink) is a Blast of the sim's, so `falls` draws it for every hero, with no resource to guess. Read
+  Aloud's falls among its own Words' blasts and cannot be told apart, so it only has the Blast ring.
+- **Blot** lands 400 ms after the release, not 150, and Spilling's three fall where the server throws them.
+- **Palimpsest** reads 600 ms and 1100 ms after the release: its shocks come then.
+- **Footnote's loop** is a 900 ms stroke: a held one would outlive its Word.
+- **Spatter** has two stains, to stay in the basic budget. Red Spill's stain takes the place of the burst and sparks.
+- **Draft Archer's shots** are companion missiles, which no recipe sees.
 
 ### 3.8 Cyborg (technical pen `CYAN` on `grid`)
 
-| Key                             | Wind-up                                   | Release                                                                  | Impact / on hit                                                   |
-| ------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `pulselaser`                    | `caret^1.3 0.2/R CYAN`                    | `laser→ 0.06 L10/160 CYAN`                                               | `hit: ×2 bit 0.08/250 CYAN`                                       |
-| `pulselaser:a` (Overcharged)    | as `pulselaser`                           | as `pulselaser`                                                          | `burst@aim^1 0.5/200 CYAN` · light                                |
-| `pulselaser:b` (Branching)      | as `pulselaser`                           | as `pulselaser`                                                          | the Chain events draw `laser` per jump                            |
-| `rocketfist`                    | `strike^1~ 0.06 L0.5/R CYAN` ×2           | `hex→ 0.6/220 CYAN` at 1.2 m · `+60 hex→ 0.9/220 CYAN` at 2 m             | `grid@aim 1.2/700 CYAN` · `hit: crack 0.4/600 CYAN`               |
-| `attentionbeam`                 | `strike→ 0.04 L10/R CYAN` ×2 (rails, 0.5 m apart) | `beam→ 0.4 L10/held CYAN`                                        | per tick `hit: bit 0.08/200 WHITE`                                |
-| `attentionbeam:a` (Multi-Head)  | as `attentionbeam` ×3 at -18°, 0°, 18°    | `beam→ 0.3 L10/held CYAN` ×3                                             | as `attentionbeam`                                                |
-| `gradientdescent`               | `dashring@aim` ×3 shrinking, R/R CYAN     | per Blast event: `beam^0 0.4/220 CYAN` (column) · `ring 1.2/400 CYAN`    | light on the last                                                 |
-| `gradientdescent:b` (Local Minimum) | as `gradientdescent`                  | as `gradientdescent`                                                     | `zone@aim R/held FLAME alpha 0.4`                                 |
-| `tokenstorm`                    | `hex^1.4 0.25/R CYAN`                     | the Chain events draw `laser` per jump, 0.05/200 CYAN                    | `hit: bit 0.08/300 CYAN`                                          |
-| `firewall`                      | `hex@self 0.9/R CYAN`                     | `hex^0.9~ R/held CYAN alpha 0.5` · `ripple@self R/400 CYAN`              | struck: `×2 spark CYAN`                                           |
-| `firewall:b` (Burn-In)          | as `firewall`                             | as `firewall` · `ring@self R/held FLAME alpha 0.4`                       | —                                                                 |
-| `hallucination`                 | `ring@self R/R VIOLET` · `ring@self R·0.8/R CYAN` | `shock@self R/400 VIOLET` · `×6 bit 0.1/400 CYAN`                 | `hit: loop^2.2 0.3/900 VIOLET` (dizzy)                            |
-| `hallucination:a` (Confabulation) | as `hallucination`                      | as `hallucination`                                                       | (+450) `shock@self R·0.8/400 VIOLET`                              |
-| `phaseshift`                    | `sigil@aim 1.0/R CYAN`                    | `×4 streak 0.15/200 CYAN` at the start                                   | (+land) `beam^0 0.5/300 CYAN` · `grid@aim 1.2/600 CYAN` · light    |
-| `droneswarm`                    | `hex^1.6~` ×2, 0.15/R CYAN                | drones are figures (missile kinds 10/11); no extra quad                  | per tick `hit: bit 0.08/200 CYAN`                                 |
-| `droneswarm:a` (Explosive Payloads) | as `droneswarm`                       | as `droneswarm`                                                          | per tick `hit: burst 0.35/180 CYAN`                               |
-| `overclock`                     | `arc^1.2~ 0.6/R RED`                      | `ripple@self 1.8/400 CYAN` · `hex^0.9~ 1.0/600 WHITE`                    | while held: own hero `×1 streak CYAN` per 300 ms                  |
-| `singularity`                   | `vortex@aim R/R CYAN spin -3`             | `vortex@aim R/held INK spin -6` · `grid@aim R/held CYAN alpha 0.4`       | end: `shock@aim R/350 CYAN` (snap out)                            |
-| `singularity:b` (Hawking Radiation) | as `singularity`                      | as `singularity`                                                         | end: `shock@aim R/400 CYAN grow -1` then `burst^1 1.0/250 WHITE`  |
-| `scalinglaw`                    | `dashring@aim R/R CYAN`                   | `beam^0 R·0.4/500 CYAN` (column) · `grid@aim R/1200 CYAN` · light · shake 0.2 | `shock@aim R/450 CYAN`                                       |
-| `scalinglaw:a` (Emergent)       | as `scalinglaw`                           | as `scalinglaw`                                                          | (+500) `shock@aim R·0.7/400 CYAN`                                 |
-| `backprop`                      | `caret→^1.2 0.25/R FLAME`                 | `streak→ 0.2/fly FLAME`                                                  | `burst@aim^1 0.45/180 CYAN` · `hit: ×2 spark FLAME`                |
-| `backprop:a` (Batched)          | as `backprop`                             | ×3 parallel, 0.4 m apart                                                 | as `backprop`                                                     |
-| `quantize`                      | `grid@self R/R FROST alpha 0.5`           | `shock@self R/400 FROST`                                                 | `hit: hex 0.6/1200 FROST`                                         |
-| `quantize:a` (Two Passes)       | as `quantize`                             | as `quantize`                                                            | (+450) `shock@self R·0.8/380 FROST`                               |
-| `finetune`                      | `caret@self` ×3 on a ring of 0.9, 0.15/R LEAFY | `ring@self 1.2/500 LEAFY` · `×5 heal 0.14/800 LEAFY`                | —                                                                 |
-| `rollout`                       | `pin@self 0.3/held CYAN` (flag tick)      | `lane→ 0.5 Ldash/400 CYAN`                                               | `dots` from the flag to the hero, 0.08/900 CYAN                   |
-| `rollout:a` (Throttle)          | as `rollout`                              | as `rollout`                                                             | `grid→ 0.8 Ldash/held CYAN alpha 0.5`                             |
-| `regularize`                    | `sigil@aim R/R VIOLET` (bounding box)     | —                                                                        | `hit: caret^2.4 0.25/1500 CYAN` (tags)                            |
-| `benchmark`                     | `ring@self` ×2 growing, R/R GOLD          | `zone@self~ R/held FLAME alpha 0.3` · `grid@self~ R/held CYAN alpha 0.3` | per tick `hit: bit 0.08/250 CYAN`                                 |
-| `benchmark:b` (Gravity Well)    | as `benchmark`                            | as `benchmark` · `vortex@self~ R/held CYAN spin -4`                      | as `benchmark`                                                    |
+Built in PR E. Notation as §3.7. Lengths follow the content.
+
+| Key                                 | Wind-up                                          | Release                                                       | Impact / on hit / falls / pulse                                     |
+| ----------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `pulselaser`                        | `caret^1.3 0.2/R CYAN`                           | `laser→ 0.06 L22/160 CYAN`                                    | `hit: ×2 bit 0.08/250 CYAN`                                         |
+| `pulselaser:a` (Overcharged)        | as `pulselaser`                                  | as `pulselaser`                                               | `burst@aim^1 0.6/200 CYAN` · light                                  |
+| `pulselaser:b` (Branching)          | as `pulselaser`                                  | as `pulselaser` · `chain: laser 0.06/200 CYAN`                | as `pulselaser`                                                     |
+| `rocketfist`                        | `strike^1~ 0.5 CYAN` ×2                          | `hex→ 0.6/220` at 1.2 m · `+60 hex→ 0.9/220` at 2 m           | `grid@aim 1.2/700 CYAN` · `hit: crack 0.6/600 CYAN`                 |
+| `attentionbeam`                     | `strike→ 0.04 L22/R CYAN` ×2 (0.5 m apart)       | `beam→ 0.4 L22/450 CYAN`                                      | `hit: ×1 bit 0.08/200 WHITE`                                        |
+| `attentionbeam:a` (Multi-Head)      | the rails ×3 at -18°, 0°, 18°                    | `beam→ 0.3` ×3                                                | as `attentionbeam`                                                  |
+| `gradientdescent`                   | `dashring@aim` R, R·0.7, R·0.4/R CYAN            | —                                                             | `falls: beam^0 0.4/220 CYAN` (column) · `ring 1.2/400 CYAN` · `+700 ripple@aim R` · light |
+| `gradientdescent:b` (Local Minimum) | as `gradientdescent`                             | —                                                             | as `gradientdescent` · `zone@aim R/held 3.8 s FLAME alpha 0.4`      |
+| `tokenstorm`                        | `hex^1.4 0.25/R CYAN`                            | `ripple@self 1.2/300 CYAN` · `chain: laser 0.05/200 CYAN`     | `hit: ×1 bit 0.08/300 CYAN`                                         |
+| `firewall`                          | `hex@self 0.9/R CYAN`                            | `hex^0.9~ 0.9/held 6 s CYAN alpha 0.5` · `ripple@self R/400`  | `hit: ×2 spark CYAN`                                                |
+| `firewall:b` (Burn-In)              | as `firewall`                                    | as `firewall` · `ring@self R/held 4 s FLAME alpha 0.4`        | as `firewall`                                                       |
+| `hallucination`                     | `ring@self R/R VIOLET` · `ring@self R·0.8/R CYAN` | `shock@self R/400 VIOLET` · light · `×6 bit 0.1/400 CYAN`    | `hit: loop^2.2 0.3/900 VIOLET` (dizzy)                              |
+| `hallucination:b` (Deep Dream)      | as `hallucination`                               | as `hallucination`                                            | `+350 shock@self R·0.8/400 VIOLET`                                  |
+| `phaseshift`                        | —                                                | `sigil@aim 1.0/240 CYAN` · `×4 streak 0.15/200` at the start  | (+240, the landing) `beam^0 0.5/300 CYAN` · light · `grid@aim 1.2/600` |
+| `droneswarm`                        | `hex^1.6~ 0.15/R CYAN` ×2                        | `ripple@self 1.6/400 CYAN` (the drones are figures)           | `pulse: ×1 bit 0.08/200 CYAN`                                       |
+| `droneswarm:b` (Explosive Payloads) | as `droneswarm`                                  | as `droneswarm`                                               | `pulse: burst^1 0.35/180 CYAN`                                      |
+| `overclock`                         | `arc^1.2~ 0.6/R RED`                             | `ripple@self 1.8/400 CYAN` · `hex^0.9~ 1.0/600 WHITE`         | §5: strokes while it lasts (own hero)                               |
+| `singularity`                       | `vortex@aim R/R CYAN spin -3`                    | `vortex@aim R/held 3.5 s INK spin -6` · `grid@aim R/held CYAN alpha 0.4` | `+3500 shock@aim R/350 CYAN` · light (snap out)          |
+| `singularity:b` (Hawking Radiation) | as `singularity`                                 | as `singularity`                                              | `+3500 shock@aim R/400 CYAN grow -1` · `+3750 burst@aim^1 1.0/250 WHITE` |
+| `scalinglaw`                        | `dashring@aim R/R CYAN`                          | `dashring@aim R/1100 CYAN` · shake 0.2 at +1100               | `+1100`: `beam^0 4.4/500 CYAN` (column) · `grid@aim R/1200` · `shock@aim R/450` · light |
+| `scalinglaw:a` (Emergent)           | as `scalinglaw`                                  | as `scalinglaw`                                               | as `scalinglaw` · `+1700 shock@aim R·0.7/400 CYAN`                  |
+| `backprop`                          | `caret^1.2 0.25/R FLAME`                         | `streak→^1 0.2/fly FLAME`                                     | `burst@aim^1 0.6/180 CYAN` · `hit: ×2 spark FLAME`                  |
+| `backprop:a` (Batch)                | as `backprop`                                    | ×3, 0.4 m apart                                               | as `backprop`                                                       |
+| `quantize`                          | `grid@self R/R FROST alpha 0.5`                  | `shock@self R/400 FROST`                                      | `hit: hex 0.6/1200 FROST`                                           |
+| `quantize:a` (Two Passes)           | as `quantize`                                    | as `quantize`                                                 | `+350 shock@self R·0.8/380 FROST`                                   |
+| `finetune`                          | `caret` ×3 on a ring of 0.9, 0.15/R LEAFY        | `ring@self 1.2/500 LEAFY` · `×5 heal 0.14/800 LEAFY`          | —                                                                   |
+| `rollout`                           | —                                                | `pin@self 0.3/held 3 s CYAN` (flag) · `lane→ 0.5 L12/400 CYAN` · `+300 dots→ 0.08 L12/900 CYAN` | —                 |
+| `rollout:a` (Rollback)              | —                                                | as `rollout`, as long as the way to the aim                   | —                                                                   |
+| `rollout:b` (Slow Zone)             | —                                                | as `rollout` · `grid→ 0.8 L12/held 3 s CYAN alpha 0.5`        | —                                                                   |
+| `regularize`                        | `sigil@aim R/300 VIOLET`                         | `ring@aim R/900 VIOLET` · `caret@aim^2.4~ 0.3/1500 CYAN`      | —                                                                   |
+| `benchmark`                         | `ring@self` ×2 growing, R GOLD                   | `zone@self~ R/held 6 s FLAME alpha 0.3` · `grid@self~ R/held CYAN alpha 0.3` | `pulse: ×1 bit 0.08/250 CYAN`                        |
+| `benchmark:a` (Broader Suite)       | as `benchmark`                                   | as `benchmark` at R·1.3                                       | as `benchmark`                                                      |
+| `benchmark:b` (Gravity Well)        | as `benchmark`                                   | as `benchmark` · `vortex@self~ R/held CYAN spin -4`           | as `benchmark`                                                      |
+
+Where the first draft was wrong, and what is built:
+
+- **Three forks were on the wrong letter.** The second wave is Hallucination's fork B (Deep Dream), Explosive Payloads
+  is Drone Swarm's fork B, and the slowing trail is Rollout's fork B (Slow Zone). Rollout's fork A is Rollback.
+- **Regularize deals no damage,** so an on-hit tag never fires: a ring shows the spread and a caret the foe cast on.
+- **Phase Shift and Rollout** fire as they are cast, so they have no wind-up. A directional cast's aim is not where a
+  dash ends, so Rollout's marks are its content's 12 m (Enhance's extra length is not seen).
+- **Scaling Law** lands 1100 ms after the release: the column, the shock and the shake come then.
+- **Gradient Descent** does not say which strike is the last: the light comes with a ripple 700 ms after the release.
+  Its columns are drawn at the caster's storm Blasts until 1500 ms. Local Minimum's zone is one, at the aim.
+- **Second waves** come when the sim's do: Quantize and Deep Dream at +350 ms.
 
 ## 4. Impact feedback
 
@@ -573,7 +619,9 @@ actor's class def, known from the slot).
 - **QUIET** draws nothing. **BLOCKED** draws `hex^1 0.4/200 WHITE` and no scatter.
 - **Chain** events draw an `arc` (storm) or a `laser`/`strike` per the recipe of the caster's last cast.
   `castSkillFx` records the cast per avatar slot, and a recipe may name its chain stamp. The default is the `arc` in
-  the element colour, 0.35 m half width, 250 ms (`SKY` when the caster has cast nothing).
+  the element colour, 0.35 m half width, 250 ms (`SKY` when the caster has cast nothing). The Red Pen's basics each
+  send a free Redline and would take the place of its mark as "the last cast", so a chain with `held` (PR E) keeps a
+  window of its own, and marks every jump of that caster for that long.
 
 ### 4.2 Damage numbers
 
@@ -689,12 +737,13 @@ so there is no allocation and no particle.
 | ----------- | --------- | ------------------------------------------------------------------------------------------------ | ------------------------ | --------------------------- |
 | Warden      | Barrier   | `ring` around the boots, `WHITE`, drawn 1.1 m wide. Alpha 0.35 + 0.65 × min(1, Barrier / 25 % of max life). A short `ripple` when it goes (broken or run out: the owner state does not tell them apart), 2 `spark` when a hit takes part of it | 1 H (+1 S or 2 T)        | sparks thinned              |
 | Emberwright | Heat      | `scorch` (`inkblot`, `CHAR`) under the hero, size 0.5 + 0.8 × Heat/100, alpha 0.45. At Overheat, one `puff` `ASH` rises every 400 ms | 1 H + 1 T / 400 ms   | puff thinned                |
-| Strider     | Breath    | at Breath ≥ 80 % (a node that lowers Steady is not seen), `puff` `WHITE` at the collar (`dy` 1.5) every 1.2 s, and `dots` 0.06 × 5 m ahead along the facing, alpha 0.5 | 1 H + 1 T / 1.2 s | `dots` kept, puff thinned |
-| Cyborg      | Compute   | no world effect (§9 says none). When Compute reaches full: one `grid@self 1.0/400 CYAN` flash | 1 S per fill             | same                        |
+| Strider     | Breath    | while Steady (Breath ≥ 80 %, or the line Precision and Fletcher's Patience lower it to; or for Tumble's 2 s and Hawk's Eye's 8 s), `puff` `WHITE` at the collar (`dy` 1.5) every 1.2 s, and `dots` 0.06 × 5 m ahead along the facing, alpha 0.5 | 1 H + 1 T / 1.2 s | `dots` kept, puff thinned |
+| Cyborg      | Compute   | When Compute reaches full: one `grid 1.0/400 CYAN` flash under the hero. While Overclock lasts (10 s), one `streak` `CYAN` every 300 ms | 1 S per fill, 1 T / 300 ms | streak thinned |
 | Tamer       | Rapport   | `paw` dabs on a ring of 0.9 m round the boots, one per 20 Rapport (0–5), `OCHRE`, alpha 0.7; a new one is bright for 300 ms; on Bold Strokes they rush in to the hero. No Tandem flash: a Tandem strike is a plain Damage event | up to 5 H | up to 3 H |
-| Glossator   | Wet Ink   | one `mote` `INDIGO` falls from the hand (`dy` 1.1, gravity 9) every 1400 − 200 × Wet Ink ms, and `inkblot` 0.15 + 0.08 × Wet Ink under the hero, alpha 0.5 | 1 H + 1 T / interval | same                        |
+| Glossator   | Wet Ink   | with `n` = 5 × ink / max (the resource is a 0–100 fill, not stacks): one `mote` `INDIGO` falls from the hand (`dy` 1.1, gravity 9) every 1400 − 200 × `n` ms, and `inkblot` 0.15 + 0.08 × `n` under the hero, alpha 0.5. And the Words (§3.7), up to 8 | 1 H + 1 T / interval, + 1 H a Word | Words never thinned |
 
-The Barrier ring and the Glossator Word quads count against the reserved band of §6.2. They are placed by
+The Barrier ring and the Glossator Word quads count against the reserved band of §6.2. The Words are outside the six
+held marks of §6.1: they are gameplay, and the sim allows eight. They are placed by
 `apps/web/src/features/mmo/resource-fx.ts` through `PencilView.heldMarks`, which the view calls each frame after it has
 packed the particles. `put()` takes the point of the shape's life to draw (0.5): a vendored shape drawn at 0 is only
 half formed. A held quad takes one of the 900 slots left after the particles, whatever its band.
@@ -723,10 +772,10 @@ each recipe at load and logs any recipe over its category's budget. It counts `o
 `pack` for three companions (one if `solo`), `sprung` for one trap, and
 the Low column as another hero's cast is drawn at Graphics Low: no wind-up, no `dashring`, `dots` or `sheet`, thin
 strokes ×0.45. A pulse counts once, like an on-hit stamp, and the
-check also logs a cast that holds more than 6 marks. After PR C two recipes kept from before the phases are over
-(`backprop`, `rollout`); PR E rewrites them. The class kits (issues 260 to 264) landed after this design's tables were
-written: where a table names a skill they cut, or misses one they added, the PR that writes that class's recipes goes
-by `content/`, as PR C did for §3.3 and §3.4.
+check also logs a cast that holds more than 6 marks. It also counts one Blast of `falls` and one jump of a chain, and
+leaves out `others` stamps at High. Since PR E no recipe of any class is over. The class kits (issues 260 to 264)
+landed after this design's tables were written: where a table names a skill they cut, or misses one they added, the PR
+that writes that class's recipes goes by `content/`, as PR C did for §3.3 and §3.4.
 
 ### 6.2 Pool sizes and the allocation rule
 
@@ -812,8 +861,11 @@ touches the sim or netcode also runs `cargo build -p rb_sim_world -p rb_sim_netc
 4. **PR D: Strider and Tamer recipes,** plus their resource effects. **Built**; new with it: `pack`, `sprung`, `lands`
    and the stamp fields of §3.1.
    - Files: `skill-vfx.ts` and `resource-fx.ts`. The companion strokes hook the Pet events in `mmo-zone.ts`.
-5. **PR E: Glossator and Cyborg recipes,** plus their resource effects.
+5. **PR E: Glossator and Cyborg recipes,** plus their resource effects. **Built**; new with it: `falls`, the held chain,
+   `pulse.crit` and `others`. It also drew what PR D left out of Hawk's Eye and the lowered Steady line. The Tandem
+   flash is still left out: a Tandem strike is a plain Damage event, and all eight event flag bits are taken, so it
+   needs a wire change.
    - Files: `skill-vfx.ts` and `resource-fx.ts`. The Word held quads live in `resource-fx.ts`: one per written
      Word, with the reserved band.
    - Extra checks: the final `pnpm perf:bench` town, field and boss at Low and Auto against the base before PR A,
-     with the result in `docs/performance.md`.
+     with the result in `docs/performance.md`. It is run on the base once PR B and PR E are merged, not in PR E.
