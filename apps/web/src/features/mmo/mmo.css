@@ -3718,10 +3718,10 @@ body.contrast .chat-preview {
 }
 /* Held upright (the upright HUD at the end of this file): the stick, the chat button and the arc fill the bottom and
    the banner column (target, toasts, the first-steps card, the talk prompt) stacks up from the controls, so the plate
-   hangs from the top of that column instead (`--banner-top`, under the tracker chip and the party pill) on the left.
-   An open party or pet frame runs down the left side: the plate then takes the right side beside it. The banner column
-   starts under the plate (`--chat-preview-h`: its height and a 4 px gap), so a tall stack is cut there, never laid over
-   it. */
+   hangs from the top of that column instead, on the left under the left column (`--plate-top`: `--banner-top`, under
+   the tracker chip, the party pill and the pet strip; under an open party frame, which then scrolls sooner), as wide as
+   a phone allows (273 px at 390, 262 at 375), never squeezed beside the column. The banner column starts under the
+   plate (`--chat-preview-h`: its height and a 4 px gap), so a tall stack is cut there, never laid over it. */
 @media (orientation: portrait) {
   body.touch.upright:has(.chat-preview) {
     --chat-preview-h: 66px;
@@ -3730,18 +3730,13 @@ body.contrast .chat-preview {
     --chat-preview-h: 30px;
   }
   body.touch.upright .chat-preview {
-    top: var(--banner-top);
+    top: var(--plate-top);
     bottom: auto;
     left: calc(6px + var(--sl));
-    width: min(64vw, 280px);
+    width: min(70vw, 300px);
   }
   body.touch.upright .chat-preview-lines {
     max-height: min(18vh, 136px);
-  }
-  body.touch.upright .hud-left:has(#party.open, #pets) .chat-preview {
-    left: auto;
-    right: calc(6px + var(--sr));
-    width: calc(100vw - 244px - var(--sl) - var(--sr));
   }
 }
 /* A short screen: the plate stays under the top slot's banners. With the full HUD the quest tracker reaches down to the
@@ -4942,6 +4937,34 @@ body.touch .scrim > .panel .mmo-install-done {
   body.touch.upright:has(#pets):has(#party.folded, #party.invite-only) {
     --banner-top: calc(var(--top-l) + 96px + var(--pets-h));
   }
+  /* The chat plate hangs under the left column (`--plate-top`). An open party frame (46 px with its header, 37 px a
+     row: the other members, or "Chỉ có bạn" while alone) takes the column down past the pill: the plate moves under it, but never so low that less than 116 px stays for
+     the banners over the controls (the talk prompt, the target); the frame's rows scroll above the plate instead. */
+  body.touch.upright {
+    --plate-top: var(--banner-top);
+    --party-rows: 1;
+  }
+  body.touch.upright:has(#party.open[data-size='3']) {
+    --party-rows: 2;
+  }
+  body.touch.upright:has(#party.open[data-size='4']) {
+    --party-rows: 3;
+  }
+  body.touch.upright:has(#party.open[data-size='5']) {
+    --party-rows: 4;
+  }
+  body.touch.upright:has(#party.open) {
+    --plate-top: max(
+      var(--banner-top),
+      min(
+        calc(var(--top-l) + 48px + 46px + var(--party-rows) * 37px),
+        calc(var(--stick-top) - var(--chat-preview-h, 0px) - 116px)
+      )
+    );
+  }
+  body.touch.upright:has(.chat-preview) #party.open {
+    max-height: calc(var(--plate-top) - var(--party-top) - 4px);
+  }
 
   /* The stick: its corner left of the arc, the base resting low left (it moves to the first touch inside). */
   body.touch.upright #stick {
@@ -5009,7 +5032,7 @@ body.touch .scrim > .panel .mmo-install-done {
     position: absolute;
     left: calc(6px + var(--sl));
     right: calc(6px + var(--sr));
-    top: calc(var(--banner-top) + var(--chat-preview-h, 0px));
+    top: calc(var(--plate-top, var(--banner-top)) + var(--chat-preview-h, 0px));
     bottom: calc(var(--controls-h) + 4px);
     display: flex;
     flex-direction: column;
