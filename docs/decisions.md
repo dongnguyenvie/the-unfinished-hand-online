@@ -56,6 +56,22 @@ A quest-against-content audit found quests whose places sit in a zone the quest 
 - **Not changed:** quests whose level sits under a zone's band but at or above its `min_level` (`cellar_raid`, the two
   above in Hoarwood, band 30 to 32): they can be done, only hard.
 
+## Tamer items: a `perk` per companion kind, minion crit capped at 75% (2026-11-30)
+
+Issue 203 (docs/content/variety.md "Tamer items").
+
+- **A perk names the aspect a kind reads.** `PetDef.perk` (`cleave`, `pierce`, `burst`, `shield`) ties each companion
+  kind to one stat (`petCleave` …), and `pets::perk` returns the owner's total only for that kind. The alternative,
+  one stat per kind and behaviour hard-coded by id, would put content ids in code. The validator refuses a perk that
+  does not fit the attack (cleave on a ranged kind). This is a table-shape change: `CONTENT_FORMAT_VERSION` 26.
+- **No second damage path.** Cleave, pierce and burst hits go through `minions::base` and `minions::hit_monster`
+  like the main hit; `petCrit` is added inside `minions::attacker`. The minion crit chance is capped at 75%
+  (`minions::CRIT_CAP`) so stacked owner crit and `petCrit` cannot make every minion hit a crit.
+- **The burst hits monsters only.** A falling beetle in PvP does not burst on players; PvP companion damage keeps its
+  own scaled path (`PVP_SCALE`) and a death burst there would need its own tuning.
+- **Two uniques, no Glossator unique, no Tamer set.** The issue asks for 2 Tamer uniques. Sets wait for the class kit
+  redesign (#201, #204–#209), which may rename the skills a set would name.
+
 ## Nine rare recipes wait on `first_term` again until Act II is built (#228, 2026-11-30)
 
 - **Nothing sets `chapter_2`**, the done flag of `low_tide`. The quest that ends the chapter (`m4.11.odette_on_the_step`,

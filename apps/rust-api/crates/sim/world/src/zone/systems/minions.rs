@@ -6,7 +6,7 @@
 //!   both times the owner's primary attribute ([`base`]);
 //! - the attacker is the owner ([`attacker`]): its totals (damage %, element, vs-elite and the
 //!   other circumstance buckets, general aspects), its crit chance and crit damage, and Marked
-//!   applies as for the owner's own hits.
+//!   applies as for the owner's own hits; `petCrit` (Tamer items, #203) adds to the crit chance.
 //!
 //! The base already carries the owner's primary attribute (`main_mult`; `pets::numbers` puts it
 //! in the minion's own number), so the attacker here keeps `main_mult` at 1. On-hit rules and triggers
@@ -15,6 +15,7 @@
 use rb_sim_content::common::{Element, SkillTag};
 
 use crate::rpg::damage::{AttackerView, DefenderView, HitResult, HitSpec, resolve_hit};
+use crate::rpg::stats::StatId;
 use crate::zone::state::Avatars;
 use crate::zone::systems::combat;
 use crate::zone::world::ZoneWorld;
@@ -22,6 +23,9 @@ use crate::zone::world::ZoneWorld;
 /// The share of a roll of the owner's weapon each minion hit adds to its own damage (tuned
 /// against the Warden at levels 30, 60 and 99, `docs/content/variety.md`).
 pub const WEAPON_SHARE: f32 = 2.5;
+
+/// The most crit chance a minion hit has, `petCrit` included (the owner's own cap, #203).
+pub const CRIT_CAP: f32 = 0.75;
 
 /// The tags of every minion hit (`minion` opens no damage bucket of its own; the owner's
 /// `petDamage` is in the minion's own number).
@@ -37,7 +41,8 @@ pub(crate) fn base(w: &mut ZoneWorld, a: usize, own: f32) -> f32 {
 }
 
 /// The attacker of a hit by a minion of avatar `a` at `hp_frac` of its own life: the owner's
-/// totals, crit and level; Marked applies (`is_player`).
+/// totals, crit (plus `petCrit`, the Tamer items' minion crit, #203) and level; Marked applies
+/// (`is_player`).
 #[inline]
 pub(crate) fn attacker(av: &Avatars, a: usize, hp_frac: f32) -> AttackerView<'_> {
     let b = &av.build[a];
@@ -45,7 +50,7 @@ pub(crate) fn attacker(av: &Avatars, a: usize, hp_frac: f32) -> AttackerView<'_>
         level: av.sheet[a].level,
         totals: Some(&b.totals),
         main_mult: 1.0,
-        crit_chance: b.derived.crit_chance,
+        crit_chance: (b.derived.crit_chance + b.totals.add_of(StatId::PetCrit)).min(CRIT_CAP),
         crit_mult: b.derived.crit_mult,
         hp_frac,
         is_player: true,
