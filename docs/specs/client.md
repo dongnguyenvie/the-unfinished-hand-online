@@ -1509,9 +1509,8 @@ change.
   It shows the steps of this device's platform with a pen drawing of the switch (iOS and iPadOS: Control Centre's
   padlock in a circular arrow, red when on; the rest: Android's Auto-rotate tile), picked by `appleTouch()`
   (`navigator.standalone` or an iPhone / iPad user agent), never by language. Four seconds after the hint comes up a
-  CSS animation rings the card in red ink (no timer in script), and the same animation clock brings up a way out
-  below its steps: **Xoay ngang** and **Chơi dọc** side by side (below), then **Sao chép link**, hidden with their
-  place kept until then. An app's
+  CSS animation rings the card in red ink (no timer in script). Below its steps, shown at once, is a way out:
+  **Xoay ngang** and **Chơi dọc** side by side (below), then **Sao chép link**. An app's
   browser the user agent does not give away therefore never traps a player, whatever the app. The hint scrolls if it
   is taller than the screen and keeps clear of the safe-area insets; it fits 390x844, 375x667 and 320x568 without a
   scroll.
