@@ -924,6 +924,20 @@ export default {
             c.assert(app === 'webview' ? got.title === generic : !got.title.includes('ứng dụng này'), got.title);
             await sleep(600);
             await shot(v, `in-app-${name}-390x844`);
+            // A shorter phone, or the app's own bars over a taller one: Xoay ngang and Chơi dọc still in view unscrolled.
+            if (name === 'threads-ios' || name === 'fb-android') {
+              await v.page.setViewportSize({ width: 375, height: 667 });
+              await sleep(300);
+              const box = await v.page.evaluate(() => {
+                const b = globalThis.document
+                  .querySelector('[data-testid=rotate-play-upright]')
+                  .getBoundingClientRect();
+                return { top: b.top, bottom: b.bottom, H: globalThis.innerHeight };
+              });
+              c.assert(box.top >= 0 && box.bottom <= box.H, `${name}: the choices at 375x667 ${JSON.stringify(box)}`);
+              await shot(v, `in-app-${name}-375x667`);
+              await v.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+            }
             const ok = await copy();
             if (name === 'fb-ios') await shot(v, `in-app-${name}-copied-390x844`);
             // Xoay ngang: the page reloads as rotated mode's host (a turned frame, no hint); Chơi dọc: the hint goes.
@@ -940,17 +954,22 @@ export default {
             };
             await shown();
             await shot(v, `in-app-${name}-lock-card-play-390x844`);
-            // The smallest phone: the whole hint, buttons included, in view without a scroll.
-            await v.page.setViewportSize({ width: 320, height: 568 });
-            await hint.waitFor({ state: 'visible', timeout: 5000 });
-            await shown();
-            const fit = await v.page.evaluate(() => {
-              const h = globalThis.document.querySelector('[data-testid=rotate-hint]');
-              const b = h.querySelector('[data-testid=rotate-escape]').getBoundingClientRect();
-              return { sh: h.scrollHeight, ch: h.clientHeight, bottom: b.bottom, H: globalThis.innerHeight };
-            });
-            c.assert(fit.sh <= fit.ch && fit.bottom <= fit.H, `${name}: 320x568 ${JSON.stringify(fit)}`);
-            await shot(v, `in-app-${name}-lock-card-play-320x568`);
+            // Smaller phones: the whole hint, buttons included, in view without a scroll.
+            for (const [w, h] of [
+              [375, 667],
+              [320, 568],
+            ]) {
+              await v.page.setViewportSize({ width: w, height: h });
+              await hint.waitFor({ state: 'visible', timeout: 5000 });
+              await shown();
+              const fit = await v.page.evaluate(() => {
+                const el = globalThis.document.querySelector('[data-testid=rotate-hint]');
+                const b = el.querySelector('[data-testid=rotate-escape]').getBoundingClientRect();
+                return { sh: el.scrollHeight, ch: el.clientHeight, bottom: b.bottom, H: globalThis.innerHeight };
+              });
+              c.assert(fit.sh <= fit.ch && fit.bottom <= fit.H, `${name}: ${w}x${h} ${JSON.stringify(fit)}`);
+              if (name === 'safari-ios' || w === 320) await shot(v, `in-app-${name}-lock-card-play-${w}x${h}`);
+            }
             // Turned sideways the hint goes; upright again the way out is there at once too.
             await v.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
             await hint.waitFor({ state: 'hidden', timeout: 5000 });
@@ -961,7 +980,7 @@ export default {
             await play.tap();
             await played();
             seen.push(
-              `${name}: the rotation-lock card, Xoay ngang / Chơi dọc and Sao chép link (${ok}) at once (390x844, 320x568 unscrolled, again after a turn), ${how}`,
+              `${name}: the rotation-lock card, Xoay ngang / Chơi dọc and Sao chép link (${ok}) at once (390x844, 375x667 and 320x568 unscrolled, again after a turn), ${how}`,
             );
           }
           await v.close();

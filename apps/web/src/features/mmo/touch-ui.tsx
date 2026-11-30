@@ -36,6 +36,8 @@ const TEXT = {
   next: t('touch.nextTarget'),
   evade: t('keys.evade'),
   rotate: t('touch.rotate'),
+  title: t('app.title'),
+  tagline: t('title.tagline'),
   lockTitle: t('touch.rotateLock.title'),
   lockLead: t('touch.rotateLock.lead'),
   lockIos: t('touch.rotateLock.ios'),
@@ -73,6 +75,17 @@ const LOCK_ART = {
     '<g class="pen"><rect x="19" y="13" width="10" height="22" rx="2" transform="rotate(-45 24 24)"/></g>' +
     '<g class="on"><path d="M26.6 9.2A15 15 0 0 1 38.8 21.4M41.1 17l-2.3 4.4-3.6-3.4"/>' +
     '<path d="M21.4 38.8A15 15 0 0 1 9.2 26.6M6.9 31l2.3-4.4 3.6 3.4"/></g></svg>',
+};
+
+/** The turning phone over the hint's card, and a phone held each way on the two choices (mmo.css draws them in pen). */
+const PHONE_ART = {
+  turn: '<svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="44" rx="4"/><path d="M14 40a20 20 0 0 0 20 16"/><path d="M30 52l4 4-4 4"/></svg>',
+  sideways:
+    '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="3" y="9" width="26" height="14" rx="3"/>' +
+    '<path d="M25 13.5v5"/><path d="M9 5.5a9 9 0 0 1 12 0M18.6 3.6l2.4 1.9-2.9 1"/></svg>',
+  upright:
+    '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="9" y="3" width="14" height="26" rx="3"/>' +
+    '<path d="M13.5 25h5"/></svg>',
 };
 
 type Zone = () => MmoZoneHandle | null;
@@ -200,13 +213,15 @@ export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
 }
 
 /**
- * Held up over everything while a phone stands upright (mmo.css shows it only then). Below the turning phone, what to
- * do when turning it changes nothing: in a real browser the system's rotation lock is on, with the steps of this
- * device's platform (iOS or the rest, `appleTouch`; never the language), and mmo.css marks that block a few seconds
- * after the hint shows. Below the steps, shown at once, a way out (play turned or upright, copy the link), so an app's
- * browser this page cannot tell from a real one never traps a player. Inside an app's browser it can tell
- * (Facebook's never turns on an iPhone) the in-app card takes the lock card's place. In landscape the hint is hidden
- * either way and the game runs.
+ * Held up over everything while a phone stands upright (mmo.css shows it only then), dressed as the game's title
+ * screen: a soft-faded scene of the game behind (a site picture, fetched only once the hint shows), the game's name,
+ * and a paper card like the title cards. In the card, below the turning phone, what to do when turning it changes
+ * nothing: in a real browser the system's rotation lock is on, with the steps of this device's platform (iOS or the
+ * rest, `appleTouch`; never the language), and mmo.css marks that block a few seconds after the hint shows. Below the
+ * steps, shown at once, a way out (play turned or upright, copy the link), so an app's browser this page cannot tell
+ * from a real one never traps a player. Inside an app's browser it can tell (Facebook's never turns on an iPhone) the
+ * in-app card takes the lock card's place: a calm note, then the same two big choices. In landscape the hint is
+ * hidden either way and the game runs.
  */
 export function RotateHint() {
   const ios = appleTouch();
@@ -220,43 +235,47 @@ export function RotateHint() {
       data-in-app={IN_APP ?? undefined}
     >
       <div class="rotate-body">
-        <span
-          class="rotate-phone"
-          aria-hidden="true"
-          dangerouslySetInnerHTML={{
-            __html:
-              '<svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="44" rx="4"/><path d="M14 40a20 20 0 0 0 20 16"/><path d="M30 52l4 4-4 4"/></svg>',
-          }}
-        />
-        <p class="rotate-main">{TEXT.rotate}</p>
-        {IN_APP ? (
-          <InAppCard ios={ios} />
-        ) : (
-          <section class="rotate-lock" data-testid="rotate-lock">
-            <h2>{TEXT.lockTitle}</h2>
-            <p>{TEXT.lockLead}</p>
-            <div class="rotate-lock-step">
-              <span
-                class="rotate-lock-icon"
-                aria-hidden="true"
-                dangerouslySetInnerHTML={{ __html: ios ? LOCK_ART.ios : LOCK_ART.android }}
-              />
-              <p>{ios ? TEXT.lockIos : TEXT.lockAndroid}</p>
-            </div>
-            {ios && <p class="rotate-lock-note">{TEXT.lockIosHome}</p>}
-            <div class="rotate-escape" data-testid="rotate-escape">
-              <PlayChoices />
-              <CopyLink />
-            </div>
-          </section>
-        )}
+        <div class="rotate-brand">
+          <span class="rotate-mark" aria-hidden="true" />
+          <p class="rotate-title">{TEXT.title}</p>
+          <p class="rotate-tag">{TEXT.tagline}</p>
+        </div>
+        <div class="rotate-card">
+          <div class="rotate-turn">
+            <span class="rotate-phone" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PHONE_ART.turn }} />
+            <p class="rotate-main">{TEXT.rotate}</p>
+          </div>
+          {IN_APP ? (
+            <InAppCard ios={ios} />
+          ) : (
+            <section class="rotate-lock" data-testid="rotate-lock">
+              <div class="rotate-lock-help">
+                <h2>{TEXT.lockTitle}</h2>
+                <p>{TEXT.lockLead}</p>
+                <div class="rotate-lock-step">
+                  <span
+                    class="rotate-lock-icon"
+                    aria-hidden="true"
+                    dangerouslySetInnerHTML={{ __html: ios ? LOCK_ART.ios : LOCK_ART.android }}
+                  />
+                  <p>{ios ? TEXT.lockIos : TEXT.lockAndroid}</p>
+                </div>
+                {ios && <p class="rotate-lock-note">{TEXT.lockIosHome}</p>}
+              </div>
+              <div class="rotate-escape" data-testid="rotate-escape">
+                <PlayChoices />
+                <CopyLink />
+              </div>
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
 /**
- * Inside another app's browser: a warning to open the page in Safari or Chrome, the menu steps of this platform, a
+ * Inside another app's browser: a note to open the page in Safari or Chrome, the menu steps of this platform, a
  * button that tries to leave for the system browser (Chrome's intent on Android, `x-safari-https` on iOS), a button
  * that copies the page's address (the address stays on show, to copy by hand), and the two ways to play anyway.
  */
@@ -265,24 +284,26 @@ function InAppCard({ ios }: { ios: boolean }) {
   const title = app ? t('touch.inApp.title', { app }) : t('touch.inApp.titleGeneric');
   return (
     <section class="rotate-in-app" data-testid="rotate-in-app">
-      <h2>{title}</h2>
-      <p>{TEXT.inAppLead}</p>
-      <p class="rotate-in-app-step">{ios ? TEXT.inAppIos : TEXT.inAppAndroid}</p>
-      <div class="rotate-in-app-actions">
-        <a
-          class="btn"
-          href={openInBrowserHref(ios)}
-          data-testid="rotate-open-browser"
-          onClick={(e) => {
-            // The address now, not at render (the page may have changed its query since).
-            e.currentTarget.href = openInBrowserHref(ios);
-          }}
-        >
-          {TEXT.inAppOpen}
-        </a>
-        <CopyLink />
+      <div class="rotate-in-app-help">
+        <h2>{title}</h2>
+        <p>{TEXT.inAppLead}</p>
+        <p class="rotate-in-app-step">{ios ? TEXT.inAppIos : TEXT.inAppAndroid}</p>
+        <div class="rotate-in-app-actions">
+          <a
+            class="btn"
+            href={openInBrowserHref(ios)}
+            data-testid="rotate-open-browser"
+            onClick={(e) => {
+              // The address now, not at render (the page may have changed its query since).
+              e.currentTarget.href = openInBrowserHref(ios);
+            }}
+          >
+            {TEXT.inAppOpen}
+          </a>
+          <CopyLink />
+        </div>
+        <p class="rotate-in-app-url">{location.href}</p>
       </div>
-      <p class="rotate-in-app-url">{location.href}</p>
       <PlayChoices />
     </section>
   );
@@ -319,9 +340,11 @@ function PlayChoices() {
   return (
     <div class="rotate-choices">
       <button type="button" class="btn primary rotate-play" data-testid="rotate-play-rotated" onClick={playRotated}>
+        <span class="rotate-play-icon" dangerouslySetInnerHTML={{ __html: PHONE_ART.sideways }} />
         {TEXT.playRotated}
       </button>
       <button type="button" class="btn rotate-play" data-testid="rotate-play-upright" onClick={playUpright}>
+        <span class="rotate-play-icon" dangerouslySetInnerHTML={{ __html: PHONE_ART.upright }} />
         {TEXT.playUpright}
       </button>
       <p class="rotate-play-note">{TEXT.playNote}</p>
