@@ -24,9 +24,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Ten files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+- Eleven files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
   `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `spot_rules.json`,
-  `rifts.json`, `nemesis.json`.
+  `rifts.json`, `nemesis.json`, `ink_flood.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
@@ -112,7 +112,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                                   |
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
-| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`                                                                                                                       |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`                                                                                                          |
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`
@@ -237,6 +237,17 @@ gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_
   appears at, `far` at most 80); `names_first` and `names_second` (how many name halves the text has); `counter` (a
   character counter that counts nemeses slain) and `title`, granted at `title_at`; the reward: an item of
   `reward_rarity` (`rare` or `legendary`), legendary instead with `legendary_chance`, and `gold`.
+- **Ink flood** (`ink_flood.json`, one object, mmo.md §14.11; content format 30): `floods`, one per level band:
+  `{schedule, zones}`, where `schedule` is `{"every": {minutes, offset}}` and each occurrence floods the next zone of
+  the list (no `floods`: off). Every flood has the same `minutes`, which divides a day, and the offsets are at least
+  `duration_s` apart, so two floods never run at once (the saved ink is keyed by the flood's start minute). A zone is
+  in one list only, is not `safe` and has training spots (its chests stand around them). `duration_s` (at least 60);
+  `warn_min` (the announcement, below `minutes`). `density`: `ambient_cap_mul` (1 to 2), `ambient_pack_add`,
+  `spot_pack_add`, `spot_extra_packs` (each at most 4) and `elite_chance` (added, at most 0.5). `ink`: what a kill
+  pays by rank (`normal` ≤ `elite` ≤ `boss`). `chests`: `count` (1 to 6), `cost` (ink), `range` (1 to 8 m), `gap`
+  (metres between two chests), `legendary_chance` and `rare_chance` (the rest is magic). After a change to the zones,
+  the spots or the chest rules, check that every zone still places all its chests:
+  `cargo test --release -p rb_sim_world --test ink_flood -- --ignored`.
 
 ## Seasons
 

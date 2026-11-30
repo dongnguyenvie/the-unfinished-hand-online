@@ -1162,7 +1162,7 @@ modal and its Reconnect. After each the hero sees the other hero, the monsters a
 | Guild | guild | `mmo:guild:<id>` |
 | Faction | faction | `mmo:faction:<id>` (rate limit 1 per 10 s) |
 | Whisper | one character | `mmo:whisper:<character_id>` (the target's node delivers, or an "offline" answer) |
-| System, World | everyone | `mmo:world` (API/GM announcements, world events) |
+| System, World | everyone | `mmo:world` (API/GM announcements, world events; the ink flood's announcement comes from each zone room instead, §14.11) |
 
 - The node side runtime handles `ChatSend`: length ≤ 200, NFC normalise, strip control chars, check mute
   (`mmo:mute:<user_id>` cache key written by `rb_mod_social`), rate limit (a token bucket in the session reader, 1 per
@@ -2114,6 +2114,48 @@ An elite that kills a player in the open world comes back for that player. The c
   each event.
 - **Not built:** a nemesis panel (the list with its zone and days left); a world map mark for a nemesis out of
   view; a nameplate over the figure (the target frame has the name); a nemesis in a dungeon or a rift.
+
+### 14.11 Ink flood (issue 196)
+
+A timed takeover of one overworld zone of each level band: a dense farming loop that brings players of a band to the
+same place. The code is `rb_sim_world::zone::systems::flood`; the numbers are content (`content/ink_flood.json`,
+[format](../../content/README.md#endgame)).
+
+- **Schedule.** It runs on the world event scheduler (§12.6: the same `every` schedule, checked once a second). Each
+  band has its own offset, and occurrence `n` floods zone `n mod len` of the band's list. Four bands, every 180
+  minutes at offsets 15, 60, 105 and 150 (UTC), for 30 minutes; no two floods run at once. Which zone floods and where
+  its chests stand follow from the clock, the content and the terrain alone, so every channel and world tier of the
+  zone agrees, and a room made during a flood takes it up.
+- **Announcement.** 10 minutes before each flood, **every** zone room tells its players, so the whole world hears it
+  (the audience of `mmo:world`, §11.1): a `INK_WARN` quest event (code 28; `other` the zone, `a` the band, `b` the
+  minutes). The client shows a toast and a line in the chat log. Nothing is published on the social bus. A player who
+  joins after that minute gets no announcement.
+- **Where.** The open world only: not a rift, a dungeon or an event instance.
+- **Denser.** While flooded, the ambient cap per avatar is × 1.5 and each ambient pack has 1 more monster; each
+  training spot keeps 2 more packs of 2 more monsters; the chance a pack is led by an elite is + 15 points. The
+  monster pool (768) and the spots' `channel_cap` (320) are unchanged and still bound it. Packs already out stay as
+  they are, and what the flood added goes the usual way after it (cleared or deserted).
+- **Ink drops** are a number on the character, never a bag item or a drop on the ground. A monster pays every hero
+  who shares its kill (`combat::earns_kill`, as xp and loot): normal 1, elite (and champion) 6, boss 30. A quest's
+  personal monster pays nothing.
+- **Ink chests.** 6 per flood, around the training spots (1 to 4 spot radii from a spot's centre, on open ground, at
+  least 40 m apart). A hero within 4 m pays 60 ink drops and picks a slot (every item slot but the mount): the chest
+  drops that hero an item for it, usable by the class, at the hero's level held inside the zone band, on the
+  instance's world tier: legendary 12 %, rare 48 %, else magic. Each hero opens each chest **once per flood**. Refused,
+  with nothing taken: not enough ink, out of reach, already opened, no flood or no such chest.
+- **Reset.** The ink drops and the opened chests end with the flood, and the player is told so (on the flood plate, on
+  the start and on the end). They are saved with the character (`journey.inkFlood`: the flood's start minute, the ink
+  and the opened bits; JSON, no migration), so a zone change or a relog during the flood keeps them. Ink saved from
+  another flood counts for nothing.
+- **Wire.** `Action::InkChest { chest, slot }`; the `ENDGAME` owner section ends with the flood here (end tick, ink,
+  opened bits, chest count and 6 positions in half metres; `OWNER_STATE_MAX` 640). Quest events `INK` (code 29;
+  `other`: 0 started and 1 ended, to the whole zone; to the asker 2 opened, 3 not enough ink, 4 far, 5 already
+  opened, 6 nothing).
+- **Client.** A plate with the time left, the ink drops, the unopened chests and the reset warning; beside a chest, a
+  sheet with the slot buttons; the chests as figures in the world; on the minimap an ink wash and a ringed ink blip
+  per unopened chest; on the zone map a wash over the zone and a mark per unopened chest.
+- **Not built:** a world map or a list of the floods to come; the announcement for a player who joins inside the
+  warning window; a flood in a zone's dungeons.
 
 ---
 

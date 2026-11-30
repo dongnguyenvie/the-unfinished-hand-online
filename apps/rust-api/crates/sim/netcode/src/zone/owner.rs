@@ -4,13 +4,16 @@
 //! Cooldowns and statuses are sent as the tick they end on, so they change only when something
 //! happens, not every tick. The quest log (P15) sends only the slots that changed. `PVP` (P30)
 //! is the avatar's PK state (§15), with its timers as end ticks too. `ENDGAME` (P25) is the world
-//! tier, the keystone, the rift of the instance and the avatar's nemeses (§14, §14.10). `PETS` is the tamer's companions
+//! tier, the keystone, the rift of the instance, the avatar's nemeses and the ink flood here with
+//! its chests and the avatar's ink (§14, §14.10, §14.11). `PETS` is the tamer's companions
 //! (`docs/content/variety.md`). `PURSUIT` is the walk toward the target (move to attack): the
 //! target's wire id and the distance the walk stops at, which the own-avatar prediction replays
 //! (§9.3). Inventory comes with its phase.
 
+use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_world::zone::ZoneWorld;
 use rb_sim_world::zone::systems::endgame;
+use rb_sim_world::zone::systems::flood;
 use rb_sim_world::zone::systems::movement;
 use rb_sim_world::zone::systems::nemesis;
 use rb_sim_world::zone::systems::pets::PET_SLOTS;
@@ -61,8 +64,9 @@ pub const NO_MODE: u8 = 0xFF;
 /// `OwnerPvp.duel_with` outside a duel.
 pub const NO_DUEL: u16 = 0xFFFF;
 /// `world_tier u8 · tier_open u8 · keystone u8 · rift level, state, percent u8 · rift end u32 ·
-/// 3 × nemesis (monster u16 · level u8 · first u8 · second u8 · wire id u16)`.
-const ENDGAME_BYTES: usize = 10 + NEMESES * 7;
+/// 3 × nemesis (monster u16 · level u8 · first u8 · second u8 · wire id u16)`, then the flood:
+/// `end u32 · ink u16 · opened u8 · chests u8 · 6 × (x i16 · z i16)`.
+const ENDGAME_BYTES: usize = 10 + NEMESES * 7 + 8 + INK_CHESTS_MAX * 4;
 /// `OwnerNemesis.monster` of an empty entry.
 pub const NO_NEMESIS: u16 = 0xFFFF;
 /// `OwnerNemesis.id` while the nemesis is not in the world.
@@ -245,6 +249,42 @@ pub struct OwnerEndgame {
     pub rift_end: u32,
     /// The avatar's nemeses (§14.10), only ever sent to their owner.
     pub nemeses: [OwnerNemesis; NEMESES],
+    /// The ink flood of this zone as the avatar sees it (§14.11).
+    pub flood: OwnerFlood,
+}
+
+/// The ink flood here, with the avatar's own ink.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerFlood {
+    /// The tick the flood ends, 0 without one.
+    pub end: u32,
+    pub ink: u16,
+    /// Bit `i`: the avatar opened chest `i`.
+    pub opened: u8,
+    /// How many of `at` are chests.
+    pub chests: u8,
+    /// Where the chests stand, in half metres.
+    pub at: [(i16, i16); INK_CHESTS_MAX],
+}
+
+impl OwnerFlood {
+    fn fill(w: &ZoneWorld, slot: u16) -> Self {
+        let Some((state, run)) = flood::status(w).and_then(|s| Some((s, s.run()?))) else {
+            return Self::default();
+        };
+        let (ink, opened) = flood::purse(w, usize::from(slot));
+        let mut f = Self {
+            end: u32::try_from(run.end_tick).unwrap_or(u32::MAX).max(1),
+            ink,
+            opened,
+            chests: state.chests().len() as u8,
+            ..Self::default()
+        };
+        for (out, &(x, z)) in f.at.iter_mut().zip(state.chests()) {
+            *out = ((x * 2.0) as i16, (z * 2.0) as i16);
+        }
+        f
+    }
 }
 
 /// One of the avatar's nemeses (§14.10).
@@ -283,6 +323,7 @@ impl Default for OwnerEndgame {
             rift_percent: 0,
             rift_end: 0,
             nemeses: [OwnerNemesis::default(); NEMESES],
+            flood: OwnerFlood::default(),
         }
     }
 }
@@ -292,6 +333,7 @@ impl OwnerEndgame {
         let mut e = Self {
             world_tier: w.config().world_tier,
             tier_open: endgame::tier_open(w, slot),
+            flood: OwnerFlood::fill(w, slot),
             keystone: w.quests(slot).map_or(0, |log| log.keystone),
             ..Self::default()
         };
@@ -775,6 +817,15 @@ impl OwnerState {
                 c.u8(n.second);
                 c.u16(n.id);
             }
+            let f = &e.flood;
+            c.u32(f.end);
+            c.u16(f.ink);
+            c.u8(f.opened);
+            c.u8(f.chests);
+            for (x, z) in f.at {
+                c.u16(x as u16);
+                c.u16(z as u16);
+            }
         }
         if sections & owner_sections::PETS != 0 {
             let p = &self.pets;
@@ -897,6 +948,7 @@ impl OwnerState {
                 rift_percent: r.u8()?,
                 rift_end: r.u32()?,
                 nemeses: [OwnerNemesis::default(); NEMESES],
+                flood: OwnerFlood::default(),
             };
             for n in &mut s.endgame.nemeses {
                 *n = OwnerNemesis {
@@ -907,6 +959,20 @@ impl OwnerState {
                     id: r.u16()?,
                 };
             }
+            let mut f = OwnerFlood {
+                end: r.u32()?,
+                ink: r.u16()?,
+                opened: r.u8()?,
+                chests: r.u8()?,
+                ..OwnerFlood::default()
+            };
+            if usize::from(f.chests) > INK_CHESTS_MAX {
+                return Err(DecodeError::BadValue);
+            }
+            for at in &mut f.at {
+                *at = (r.u16()? as i16, r.u16()? as i16);
+            }
+            s.endgame.flood = f;
         }
         if sections & owner_sections::PETS != 0 {
             let mut p = OwnerPets {

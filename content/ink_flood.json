@@ -1,0 +1,90 @@
+{
+  "duration_s": 1800,
+  "warn_min": 10,
+  "density": {
+    "ambient_cap_mul": 1.5,
+    "ambient_pack_add": 1,
+    "spot_pack_add": 2,
+    "spot_extra_packs": 2,
+    "elite_chance": 0.15
+  },
+  "ink": { "normal": 1, "elite": 6, "boss": 30 },
+  "chests": {
+    "count": 6,
+    "cost": 60,
+    "range": 4,
+    "gap": 40,
+    "legendary_chance": 0.12,
+    "rare_chance": 0.48
+  },
+  "floods": [
+    {
+      "schedule": { "every": { "minutes": 180, "offset": 15 } },
+      "zones": [
+        "larkmeadow",
+        "kitefield",
+        "petalwood_verge",
+        "the_pressing",
+        "shallows",
+        "withy_fens",
+        "strand",
+        "tidestones"
+      ]
+    },
+    {
+      "schedule": { "every": { "minutes": 180, "offset": 60 } },
+      "zones": [
+        "firstsnow",
+        "the_hush",
+        "coldframe",
+        "winter_studio",
+        "hoarwood",
+        "the_rooting",
+        "lantern_hollow",
+        "the_thaw",
+        "tollbridge",
+        "the_amber",
+        "leafmould",
+        "the_overdraw",
+        "kilnside",
+        "the_ashfall",
+        "cinder_wall",
+        "the_clinker"
+      ]
+    },
+    {
+      "schedule": { "every": { "minutes": 180, "offset": 105 } },
+      "zones": [
+        "queens_road",
+        "old_court",
+        "umber_orchards",
+        "redfield",
+        "the_muster",
+        "sanguine_keep",
+        "the_washes",
+        "the_studies",
+        "hatchwood",
+        "the_scree",
+        "hands_stair",
+        "the_margin"
+      ]
+    },
+    {
+      "schedule": { "every": { "minutes": 180, "offset": 150 } },
+      "zones": [
+        "strawmere_stubble",
+        "the_rick",
+        "gleaning",
+        "briar",
+        "the_hips",
+        "stillgarden",
+        "the_gills",
+        "ring_hollow",
+        "the_spores",
+        "paperbark",
+        "whitewood",
+        "last_fold"
+      ]
+    }
+  ]
+}

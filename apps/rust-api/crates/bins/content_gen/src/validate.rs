@@ -10,7 +10,9 @@ use rb_sim_content::endgame::{
     BossRule, KEY_AFFIX_MAX, KEY_AFFIX_ROWS, KeyEffect, MAX_RIFT_GAIN, MAX_RIFT_LEVEL,
     MAX_WORLD_BOSSES, NEMESIS_MAX, SCRAP_MATERIAL, TIERS,
 };
-use rb_sim_content::events::{BountyTarget, PuzzleKind, Schedule, Solution, ZonePick};
+use rb_sim_content::events::{
+    BountyTarget, INK_CHESTS_MAX, PuzzleKind, Schedule, Solution, ZonePick,
+};
 use rb_sim_content::ids::{Kind, ParamId, QuestId, ZoneId};
 use rb_sim_content::items::{
     BossPhaseDef, CLOAK_SHAPE_MAX, FACE_SHAPE_MAX, HAIR_STYLE_MAX, ItemForm, LookKind,
@@ -78,6 +80,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     endgame(&mut cx);
     rifts(&mut cx);
     nemesis(&mut cx);
+    ink_flood(&mut cx);
     world_state(&mut cx);
     duel_grounds(&mut cx);
     bounties(&mut cx);
@@ -1672,6 +1675,89 @@ fn nemesis(cx: &mut Ctx) {
             "content/nemesis.json: a nemesis value is out of range (or `counter` is not a character counter)"
                 .to_owned(),
         );
+    }
+}
+
+/// The ink flood (mmo.md §14.11). Two floods never run at once, so a flood's start minute names
+/// it (the saved ink purse is keyed by it).
+fn ink_flood(cx: &mut Ctx) {
+    let db = cx.db;
+    let r = &db.ink_flood;
+    if r.floods.is_empty() {
+        return;
+    }
+    let mut bad = |what: &str| cx.errs.push(format!("content/ink_flood.json: {what}"));
+    let d = &r.density;
+    let c = &r.chests;
+    if r.duration_s < 60 || r.warn_min == 0 {
+        bad("`duration_s` is at least 60 and `warn_min` at least 1");
+    }
+    if !(1.0..=2.0).contains(&d.ambient_cap_mul)
+        || d.ambient_pack_add > 4
+        || d.spot_pack_add > 4
+        || d.spot_extra_packs > 4
+        || !(0.0..=0.5).contains(&d.elite_chance)
+    {
+        bad("a `density` value is out of range");
+    }
+    if r.ink.normal == 0 || r.ink.elite < r.ink.normal || r.ink.boss < r.ink.elite {
+        bad("`ink` pays at least 1, and no rank less than the one below it");
+    }
+    if !(1..=INK_CHESTS_MAX).contains(&usize::from(c.count))
+        || c.cost == 0
+        || !(1.0..=8.0).contains(&c.range)
+        || !(c.gap >= 0.0 && c.gap <= 200.0)
+        || c.legendary_chance < 0.0
+        || c.rare_chance < 0.0
+        || c.legendary_chance + c.rare_chance > 1.0
+    {
+        bad("a `chests` value is out of range");
+    }
+    let mut period = None;
+    let mut zones = Vec::new();
+    let mut offsets = Vec::new();
+    for f in &r.floods {
+        match f.schedule {
+            Schedule::Every { minutes, offset }
+                if minutes > 0 && 1440 % minutes == 0 && offset < minutes =>
+            {
+                if period.is_some_and(|p| p != minutes) {
+                    bad("every flood has the same `minutes`");
+                }
+                period = Some(minutes);
+                offsets.push(u32::from(offset));
+            }
+            _ => bad("a schedule is `every`, `minutes` divides a day and `offset` is below it"),
+        }
+        if f.zones.is_empty() {
+            bad("a flood names at least one zone");
+        }
+        for &z in &f.zones {
+            let open = db
+                .zones
+                .get(z.index())
+                .is_some_and(|d| d.pvp != PvpPolicy::Safe);
+            let spots = db.spots.rows().iter().any(|s| s.zone == z);
+            if !open || !spots || zones.contains(&z) {
+                bad("a zone floods in one band only, is not `safe` and has training spots");
+            }
+            zones.push(z);
+        }
+    }
+    if let Some(p) = period {
+        let p = u32::from(p);
+        let minutes = r.duration_s.div_ceil(60);
+        offsets.sort_unstable();
+        let overlap = (0..offsets.len()).any(|i| {
+            let next = offsets.get(i + 1).copied().unwrap_or(offsets[0] + p);
+            next - offsets[i] < minutes
+        });
+        if overlap {
+            bad("two floods would run at once: space the offsets by `duration_s`");
+        }
+        if u32::from(r.warn_min) >= p {
+            bad("`warn_min` is below the schedule's `minutes`");
+        }
     }
 }
 

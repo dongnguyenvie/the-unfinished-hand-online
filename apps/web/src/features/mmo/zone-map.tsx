@@ -50,6 +50,9 @@ const MUSTARD = '#e2b034';
 const SLATE = '#546c9c';
 const TEAL = '#469696';
 const VERMILION = '#d64634';
+/** An ink flood (mmo.md §14.11): the wash over the whole zone, and its chests. */
+const INK_FLOOD = '#3b338f';
+const FLOOD_FILL = 'rgba(52, 46, 128, 0.2)';
 /** The wash over a quest's area (`Quests.minimap` with a radius). */
 const QUEST_FILL = 'rgba(214, 70, 52, 0.16)';
 const DUSK = '#424c9c';
@@ -121,7 +124,8 @@ export type MapIcon =
   | 'war'
   | 'duel'
   | 'road'
-  | 'water';
+  | 'water'
+  | 'inkChest';
 
 /** `NPC_ROLE` indices (content-ids) by name, and how the map draws them. */
 const ROLES: readonly { key: MessageKey; icon: MapIcon }[] = [
@@ -182,6 +186,7 @@ const LEGEND: readonly (readonly [MapIcon, MessageKey])[] = [
   ['duel', 'map.lg.duel'],
   ['road', 'map.lg.road'],
   ['water', 'map.lg.water'],
+  ['inkChest', 'map.lg.inkChest'],
 ];
 
 interface AreaDef {
@@ -503,6 +508,18 @@ export function drawIcon(g: CanvasRenderingContext2D, icon: MapIcon, x: number, 
       g.strokeStyle = INK_DARK;
       g.lineWidth = 1.5;
       g.stroke();
+      return;
+    case 'inkChest':
+      // A lidded box in ink.
+      g.beginPath();
+      g.rect(x - h * 0.85, y - h * 0.2, h * 1.7, h * 1.0);
+      g.moveTo(x - h * 0.85, y - h * 0.2);
+      g.quadraticCurveTo(x, y - h * 1.35, x + h * 0.85, y - h * 0.2);
+      g.fillStyle = INK_FLOOD;
+      g.fill();
+      g.stroke();
+      g.fillStyle = MUSTARD;
+      g.fillRect(x - h * 0.18, y - h * 0.15, h * 0.36, h * 0.45);
       return;
     case 'road':
       g.beginPath();
@@ -975,6 +992,20 @@ export function ZoneMap({
       const oz = s.h / 2 - s.cz * kk;
       mg.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
       mg.clearRect(0, 0, w, s.h);
+      // The flooded zone, washed in ink under every mark.
+      if (frame.flooded) {
+        mg.fillStyle = FLOOD_FILL;
+        mg.fillRect(chart.x0 * kk + ox, chart.z0 * kk + oz, chart.size * kk, chart.size * kk);
+        mg.setLineDash(DASH);
+        mg.strokeStyle = INK_FLOOD;
+        mg.lineWidth = 3;
+        mg.strokeRect(chart.x0 * kk + ox + 2, chart.z0 * kk + oz + 2, chart.size * kk - 4, chart.size * kk - 4);
+        mg.setLineDash(SOLID);
+        for (let i = 0; i < frame.chests.length; i++) {
+          const c = frame.chests[i] as { x: number; z: number };
+          drawIcon(mg, 'inkChest', c.x * kk + ox, c.z * kk + oz, 15);
+        }
+      }
       if (now < s.focusUntil) {
         const f = (s.focusUntil - now) / FOCUS_MS;
         mg.beginPath();

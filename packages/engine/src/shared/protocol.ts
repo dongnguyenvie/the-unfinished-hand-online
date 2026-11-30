@@ -46,7 +46,8 @@ export type ZoneAction =
   | { kind: 'shop'; npc: number }
   /** Progression (P17), `ZoneSim::zone_progress`. */
   | { kind: 'progress'; op: number; a: number; b: number }
-  /** Endgame (P24, P25), `ZoneSim::zone_endgame`: 0 world tier `a`, 1 open a rift (`a` 0 key,
+  /** Endgame (P24, P25), `ZoneSim::zone_endgame`: 2 ink chest (`a` chest | slot << 8, mmo.md §14.11),
+   *  0 world tier `a`, 1 open a rift (`a` 0 key,
    *  1 keystone). */
   | { kind: 'endgame'; op: number; a: number }
   /** An order to the own companions (tamer), `ZoneSim::zone_pet`: 0 attack, 1 guard, 2 heel. */

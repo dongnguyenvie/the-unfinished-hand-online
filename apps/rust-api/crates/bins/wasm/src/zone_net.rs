@@ -25,6 +25,7 @@ use rb_sim_netcode::{
 };
 use rb_sim_world::rpg::tree::BAR_SIZE;
 use rb_sim_world::zone::LOADOUTS;
+use rb_sim_world::zone::systems::flood::INK_CHESTS_MAX;
 use rb_sim_world::zone::systems::quests::BOARD_SLOTS;
 use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS, QuestBits};
 use rb_sim_world::zone::terrain::path::PathFinder;
@@ -84,8 +85,10 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// << 8, ready tick]` (wire id and pet `0xFFFF` for none), then the quest slots
 /// (`ZONE_QUEST_WORDS` each), then per nemesis (§14.10) `[monster | wire id << 16, level |
 /// first name << 8 | second name << 16]` (monster `0xFFFF` for none, wire id `0xFFFF` while it
-/// is away).
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
+/// is away), then the ink flood here (§14.11): `[end tick (0: none), ink | opened << 16 |
+/// chests << 24]` and per chest `[x | z << 16]` (half metres, signed).
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
+const ZONE_OWNER_FLOOD: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
 const ZONE_OWNER_NEMESES: u32 = ZONE_OWNER_QUESTS + QUEST_SLOTS as u32 * ZONE_QUEST_WORDS;
 const ZONE_OWNER_QUESTS: u32 = ZONE_OWNER_PETS + 1 + 3 * PET_ENTRIES as u32;
 const ZONE_OWNER_PVP: u32 = 16 + 2 * BAR_SLOTS as u32;
@@ -347,6 +350,13 @@ impl ZoneSim {
             w[i * 2] = u32::from(n.monster) | (u32::from(n.id) << 16);
             w[1 + i * 2] =
                 u32::from(n.level) | (u32::from(n.first) << 8) | (u32::from(n.second) << 16);
+        }
+        let f = &o.endgame.flood;
+        let w = &mut self.owner[ZONE_OWNER_FLOOD as usize..];
+        w[0] = f.end;
+        w[1] = u32::from(f.ink) | (u32::from(f.opened) << 16) | (u32::from(f.chests) << 24);
+        for (out, &(x, z)) in w[2..].iter_mut().zip(&f.at) {
+            *out = u32::from(x as u16) | (u32::from(z as u16) << 16);
         }
     }
 
@@ -1143,10 +1153,15 @@ impl ZoneSim {
     /// An endgame step (P24, P25) in a town: 0 move to world tier `a`, 1 open a rift (`a` 0
     /// with a rift key, 1 with the keystone, 2 the weekly rift). Unknown ops return `u32::MAX` (nothing sent).
     pub fn zone_endgame(&mut self, op: u8, a: u32) -> u32 {
-        let a = u8::try_from(a).unwrap_or(u8::MAX);
+        let byte = u8::try_from(a).unwrap_or(u8::MAX);
         let action = match op {
-            0 => ActionOp::WorldTier { tier: a },
-            1 => ActionOp::OpenRift { how: a },
+            0 => ActionOp::WorldTier { tier: byte },
+            1 => ActionOp::OpenRift { how: byte },
+            // Ink chest `a & 0xff`, for slot `a >> 8` (§14.11).
+            2 => ActionOp::InkChest {
+                chest: a as u8,
+                slot: (a >> 8) as u8,
+            },
             _ => return u32::MAX,
         };
         self.act(action)

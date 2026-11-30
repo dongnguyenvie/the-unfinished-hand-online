@@ -22,7 +22,9 @@ vec3 blipColor(float kind) {
   if (kind < 7.5) return vec3(0.910, 0.439, 0.196);
   if (kind < 8.5) return vec3(0.965, 0.769, 0.251);
   // brushwild-online: the owner's nemesis (mmo.md §14.10): 9 crimson, ringed like a great drop.
-  return vec3(0.690, 0.075, 0.120);
+  if (kind < 9.5) return vec3(0.690, 0.075, 0.120);
+  // brushwild-online: an ink chest of an ink flood (mmo.md §14.11): 10 ink violet, ringed too.
+  return vec3(0.230, 0.200, 0.560);
 }
 
 // brushwild-online: the disc's colour at a screen pixel, split from drawMinimap so that the cache below draws it.

@@ -12,7 +12,7 @@ mod bounty;
 mod cond;
 mod dialogue;
 pub(crate) mod engine;
-mod events;
+pub(crate) mod events;
 pub(crate) mod instances;
 pub mod log;
 #[cfg(test)]
@@ -38,8 +38,8 @@ pub use dialogue::DialogueView;
 pub use events::EventRun;
 pub use instances::{INSTANCES, Instance, InstanceKind};
 pub use log::{
-    AvatarBits, BOSS_CLAIMS, BossClaim, Fill, FlagBits, KEY_SLOTS, KEY_STACK, KeyRing, KeySlot,
-    NEMESES, Nemesis, PageBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
+    AvatarBits, BOSS_CLAIMS, BossClaim, Fill, FlagBits, InkPurse, KEY_SLOTS, KEY_STACK, KeyRing,
+    KeySlot, NEMESES, Nemesis, PageBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
     SlotState, TitleBits, day_of,
 };
 
@@ -151,6 +151,12 @@ pub mod quest_code {
     /// [`super::super::nemesis::STRONGER`] or [`super::super::nemesis::SLAIN`]; `a` its slot in
     /// the log, `b` its `monsters.json` row.
     pub const NEMESIS: u32 = 27;
+    /// An ink flood starts soon (`actor` NONE, `other` the `zones.json` row): `a` the
+    /// `ink_flood.json` flood, `b` the minutes left. Every room says it (§14.11).
+    pub const INK_WARN: u32 = 28;
+    /// A step of the ink flood here: `other` a [`super::super::flood::step`], with its `a` and
+    /// `b`.
+    pub const INK: u32 = 29;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).

@@ -94,6 +94,8 @@ export interface PencilScene {
   marks?: readonly { x: number; z: number; r?: number }[];
   /** A dungeon's way out: a teal blip on the minimap. */
   exit?: { x: number; z: number } | null;
+  /** The ink chests not opened yet (mmo.md §14.11): a ringed ink blip on the minimap. */
+  inkChests?: readonly { x: number; z: number }[];
   /** Duel grounds (content areas of kind `duel`): a paper blip on the minimap. */
   grounds?: readonly { x: number; z: number }[];
   /**

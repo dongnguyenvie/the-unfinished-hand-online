@@ -16,7 +16,7 @@ use crate::rpg::rng_chance;
 use crate::rpg::stats::{ElementResists, xp_factor};
 use crate::zone::state::{AiState, MonsterRef, NONE, Threat};
 use crate::zone::systems::{
-    ai, avatar_fair, endgame, loot, nemesis, pets, progression, pvp, quests, rift, skills,
+    ai, avatar_fair, endgame, flood, loot, nemesis, pets, progression, pvp, quests, rift, skills,
     specials, stakes, status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
@@ -914,6 +914,7 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
                 .value(u32::from(info.def.0)),
         );
         progression::grant_kill_xp(w, b, gained);
+        flood::on_kill(w, b, &info);
         pets::on_kill(w, b, info.level);
         if clears {
             let mut e = quests::QuestEvent::new(quests::Ev::DungeonCleared, s, NONE);
