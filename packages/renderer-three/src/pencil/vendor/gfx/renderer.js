@@ -110,6 +110,10 @@ export class Renderer {
     // figure's march and normal taps in one loop (passes/entities.js ENT_ONE_LOOP). `opts.worldSplit` forces both either
     // way (the shader bench and the debug kit).
     const d3d11 = opts.worldSplit ?? /direct3d|d3d1/i.test(rendererName(gl));
+    // brushwild-online: on ANGLE D3D11 a program's first draw into a target with more than one output builds its pixel
+    // shader again for that layout, on the GPU process' main thread, which also paints the page: the page and its
+    // fields freeze for 0.5–3 s each time (docs/performance.md, "Windows (geekom): sign-in before the world").
+    this.heavyFirstDraws = /direct3d|d3d1/i.test(rendererName(gl));
     this.worldPass.split = d3d11;
     this.entityPass.oneLoop = d3d11;
     this.worldPass.program(this.quality);

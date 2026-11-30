@@ -1,5 +1,32 @@
 # Decisions
 
+## Windows: the sign-in card before the world (2026-11-30)
+
+Windows players said signing up "is stuck" and the game lags; Mac players did not. On ANGLE D3D11 a program's first
+draw into a target with more than one output builds its pixel shader again, on the GPU process' main thread, which
+also paints the page. The title's figure warm-up (#119, one draw every 400 ms) kept that thread busy for 35–40 s right
+when a new player types in the sign-in card: keys showed 1–5 s late (docs/performance.md, "Windows (geekom): sign-in
+before the world").
+
+- **Cards first on D3D11.** Where `PencilView.heavyFirstDraws` (ANGLE D3D11), the first-load screen (#165) no longer
+  waits for the world's frames: `gfx` counts as done at once and `done` comes with the session and the fonts, so the
+  sign-in card is usable in about 1 s on a local bundle (was 6–12 s). Until the world's second frame the canvas is
+  hidden (`body.world-wait`) and the page's paper is the backdrop. Elsewhere the first frame is quick and the screen
+  waits for it as before, so the title never shows without its world there.
+- **Heavy GPU work waits for a quiet moment** (`input-quiet.ts`, D3D11 only): the title's first frame and each
+  figure warm-up start after 2 s with no key, click or text input, or 15 s while a text field has the focus (a 5 s rule
+  let the first frame, 3–14 s on this machine, start in a pause; the next keys then waited up to 14.6 s). Each warm-up
+  also waits twice the stall the one before caused, so the page paints between them. The cost: a player who types
+  without a 15 s pause gets the first frame on the realm card, 2 s after it shows (its clicks paint late then, as the
+  loading screen made them wait before), and fewer figures warmed before the zone, where an unwarmed figure stalls its
+  first sight 0.5–3 s as before #119's warm-up.
+- **No auto tier or DPR cap for Windows.** In the game Graphics Auto already holds 60 fps on the 780M; the lag was the
+  title's warm-up, not the frame.
+- **The page's game text loads beside the boot chunk** (`start.ts`, `content-load.ts`), one round trip less where the
+  latency, not the bandwidth, is the limit.
+- **The game server's side runtime gets 8 MiB stacks** (`bins/game` main.rs): on a Windows debug build (the e2e stack)
+  a `game-side` worker overflowed tokio's 2 MiB default as the zone was made, so `pnpm e2e render-perf` could not run.
+
 ## A first-load screen in the page itself, with a measured % (2026-11-30)
 
 The owner saw a beige blank page for seconds on a first visit (the paper background with nothing on it until the boot

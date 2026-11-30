@@ -10,6 +10,76 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > `test:e2e`, `test:perf`, `test:online`, the arena load scenarios) no longer exist. The client is measured with
 > `pnpm e2e render-perf` and the server with `pnpm load:zone` and `pnpm load:ramp`.
 
+## Windows (geekom): sign-in before the world (2026-11-30)
+
+Players on Windows said the game lags and that signing up "is stuck" (Mac players did not). Measured on the GEEKOM A8
+MAX of the sections below: Ryzen 9 8945HS, Radeon 780M (driver 32.0.21030.2001), Windows 11 Pro 26200, one 1920 × 1080
+display at 100 % (pixel ratio 1), Chrome 158.0.8127.88 and Edge 157.0.4341.46 on ANGLE D3D11 (`chrome://gpu`:
+`ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.21030.2001)`, display type
+`ANGLE_D3D11`, GPU compositing on). Fix: [decisions.md](decisions.md) "Windows: the sign-in card before the world".
+
+**Method.** `node apps/web/tools/load-bench.mjs` (new): the installed browser, headed on the real GPU, a new profile
+each run (cold HTTP and shader caches; the AMD driver's own shader cache is not cleared), 1600 × 900. An init script
+records when the HUD, the sign-in card and the card **usable** (its first field enabled and the topmost element: no
+loading screen over it) appear, the first draw call, the loading screen leaving and the world shown, plus long tasks,
+long animation frames, main-thread stalls, every program's status wait and rAF frames per second. As soon as the card
+is usable the bench clicks its first field and types a key every 250 ms for 20 s (`--pause=6000`: a 6 s pause after
+every 6th key); **typing** is Chrome's Event Timing for each keydown, from the key to the next paint (entries over
+16 ms). Phone: `--phone --net=4g`, 915 × 412 held sideways at pixel ratio 2.625 with touch, an Android user agent, CPU
+4× slower and Lighthouse's slow 4G (150 ms RTT, 1.6 Mbit/s down, 750 kbit/s up); it is the same Windows GPU, so its
+graphics are D3D11's, not a phone's. "Local" is `vite preview` of the production bundle: `main` at `202ff873` (with
+the first-load screen, #165) and this branch. Live is https://unfinishedhand.birchapps.com/play/?lang=vi. All runs,
+shots and a short report: `docs/playtest/runs/windows-signin/`.
+
+**What was wrong.** On D3D11 a program's first draw into a target with more than one output builds its pixel shader
+again for that output layout, on the GPU process' main thread, which also paints the page. The title then "warmed"
+the ~40 figure programs one draw every 400 ms (#119), each holding the GPU process 0.5–3 s: for 35–40 s after the
+world appeared the page drew **1–6 frames a second**, and a key typed in the sign-in card showed **1–5 s late**. The
+main thread was free all along (2 ms in program status reads); the waits were all in the GPU process. Experiments on
+the local bundle: without the warm-up typing was p95 32 ms; the ~40 later programs compiling (ANGLE's worker threads)
+starve only the canvas, not the page. The title's own first frame holds the GPU process 3–14 s (it builds the world
+and hero programs for their outputs), which the loading screen used to cover.
+
+| Run | HUD (s) | Sign-in usable (s) | World shown (s) | Typing, key to paint p50 / p95 / worst (ms) | Keys over 200 ms |
+| --- | --- | --- | --- | --- | --- |
+| Live `main`, Chrome | 0.9 | 10.7 | 10.7 | 976 / 4432 / 4960 | 70 of 76 |
+| Live `main`, phone, slow 4G | 4.5 | 10.5 | 10.5 | 1216 / 2336 / 2856 | 50 of 57 |
+| Live before #165, Chrome (2 runs) | 11.8–12.6 | 18.8–19.7 | – | 1512 / 3624 / 4416 | 65 of 73 |
+| Live before #165, Edge | 97.1 | 108.3 | – | 960 / 4456 / 5232 | 74 of 77 |
+| Local `main`, Chrome (2 runs) | 0.9 | 11.1–12.3 | 11.1–12.3 | 1016–1576 / 4000–4064 / 4504–4792 | 66 of 74, 71 of 76 |
+| Local `main`, Edge | 0.6 | 6.8 | 6.8 | 992 / 3568 / 4360 | 71 of 77 |
+| Local `main`, phone, slow 4G | 4.2 | 10.8 | 10.8 | 1376 / 4680 / 5208 | 52 of 54 |
+| **Branch, Chrome (2 runs)** | 0.8–0.9 | **1.1–1.2** | 36.3 (15 s after the last key) | **24 / 32 / 32** | 0 of 77 |
+| **Branch, Edge** | 0.5 | **0.9** | 36.1 | **24 / 32 / 32** | 0 of 77 |
+| **Branch, Chrome, 6 s pauses** | 0.9 | 1.2 | 76.4 | **24 / 32 / 32** | 0 of 54 |
+| **Branch, phone, slow 4G** | 4.1 | **4.4** | 39.1 | **24 / 32 / 48** | 0 of 57 |
+| Nobody types: local `main` / branch | 0.5 / 0.5 | 6.0 / 0.8 | 6.0 / 4.0 | – | – |
+| Rejected: a 5 s quiet in a field, 6 s pauses | 0.8 | 1.2 | 7.5 | 32 / 14120 / 14648 | 19 of 49 |
+
+The 5 s rule let the first frame start in a 6 s pause; the next keys then waited up to 14.6 s, so a focused field waits
+15 s. Live before #165 the HTML and the code came over this machine's link slowly (first byte 3.6–8.3 s, a 36 KB file
+up to 8 s from Cloudflare, one Edge run with the scripts not loaded after 180 s and another painting at 97 s); the same
+day later the first byte was 0.23 s. That link, not the game, made those loads long; it varies by the hour.
+
+**The bytes (phone, slow 4G).** 525 KB over the wire (brotli). The game text of the page's language now loads beside
+the boot chunk (start.ts) instead of after it: on the latency-bound live link that is one round trip (0.3 s in the
+waterfall); on slow 4G, where the bandwidth is the limit, the HUD came at the same time (4.1–4.3 s against 4.2–4.5 s).
+After the files the phone profile spent about 1.1–1.4 s in long tasks (the boot, `view.fill`), 4× slower CPU.
+
+**In the game** (unchanged by this; `pnpm e2e render-perf` on the branch, headless Chrome on the 780M, 1440 × 900 at
+pixel ratio 2, report `docs/playtest/runs/render-perf/windows-signin/`): Graphics **Auto holds 60 fps in every scene**,
+the field, the market, the crowded market and both boss fights (scale 0.63–0.8); untimed at scale 1.0 (High) the market
+holds 60, the crowded market 42–43 fps, the Glossator boss fight 43.5 and the Tamer's 33.5. GPU ms at scale 1.0: field
+10.3, market standing 11.9, walking 17.2, crowded market 22.2–23.0, boss 22.7, Tamer boss 26.6. The heavy scenes are
+GPU bound at High and pixel ratio 2 and Auto lowers the scale to hold 60; on the live site at pixel ratio 1 the earlier
+table ("Windows (geekom), the live site") holds 60 fps in town, field and fights. No Windows quality tier was added:
+Auto already holds 60 on this machine.
+
+**Not measured:** other Windows GPUs (Intel, NVIDIA), Firefox, a real phone, the branch on the live site (not deployed),
+the realm card when the first frame starts there (a player who signed in without a 15 s pause gets the title's first
+frame 2 s after the card changes: its clicks paint up to the frame's 3–14 s late, as `main`'s loading screen made them
+wait before).
+
 ## First load (2026-11-30)
 
 The first-load screen of `/play/` ([client.md](specs/client.md) §12.3, [decisions.md](decisions.md) "A first-load

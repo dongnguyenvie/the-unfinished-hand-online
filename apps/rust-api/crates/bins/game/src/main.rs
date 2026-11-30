@@ -62,6 +62,8 @@ fn main() -> ExitCode {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(cfg.side_threads)
             .thread_name("game-side")
+            // Tokio's 2 MiB default overflowed on a Windows debug build (the e2e stack) as a zone was made: 8 MiB.
+            .thread_stack_size(8 << 20)
             .enable_all()
             .build(),
     ) {
