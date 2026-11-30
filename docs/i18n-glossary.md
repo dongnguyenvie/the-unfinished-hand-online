@@ -98,6 +98,7 @@ Capitalize a status name where a line means the status.
 | Stacks, "stacking N times" | tầng, "tối đa N tầng"            |
 | Crowd control           | khống chế                           |
 | Elite / Boss / Elder    | tinh anh / trùm / lão đại           |
+| Nemesis                 | túc địch (title case: Túc Địch)     |
 | Companions              | bầy thú (a single one: thú)         |
 | Pet orders: Attack / Guard / Heel | Tấn công / Phòng thủ / Gọi về |
 

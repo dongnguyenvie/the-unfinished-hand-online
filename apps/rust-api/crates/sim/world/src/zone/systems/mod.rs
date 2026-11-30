@@ -17,6 +17,7 @@ pub mod mail;
 pub mod market;
 pub mod minions;
 pub mod movement;
+pub mod nemesis;
 pub mod pets;
 pub mod progression;
 pub mod pvp;

@@ -37,8 +37,8 @@ pub use events::EventRun;
 pub use instances::{INSTANCES, Instance, InstanceKind};
 pub use log::{
     AvatarBits, BOSS_CLAIMS, BossClaim, Fill, FlagBits, KEY_SLOTS, KEY_STACK, KeyRing, KeySlot,
-    PageBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer, SlotState, TitleBits,
-    day_of,
+    NEMESES, Nemesis, PageBits, QUEST_SLOTS, QuestBits, QuestLog, QuestSlot, RepeatTimer,
+    SlotState, TitleBits, day_of,
 };
 
 /// Quest events kept per tick (§12.5); more are counted in [`Quests::dropped`].
@@ -145,6 +145,10 @@ pub mod quest_code {
     /// A torn page was found (`other` the `notebooks.json` row): `a` the page index, `b` 1
     /// when it completed the notebook.
     pub const PAGE: u32 = 26;
+    /// A nemesis changed (§14.10): `other` [`super::super::nemesis::BORN`],
+    /// [`super::super::nemesis::STRONGER`] or [`super::super::nemesis::SLAIN`]; `a` its slot in
+    /// the log, `b` its `monsters.json` row.
+    pub const NEMESIS: u32 = 27;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).

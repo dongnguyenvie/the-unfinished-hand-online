@@ -32,8 +32,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, crafting, discover, loot, mail, market, movement, pets, progression,
-    pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
+    ai, allies, arena, combat, crafting, discover, loot, mail, market, movement, nemesis, pets,
+    progression, pvp, respawn, rift, spawner, specials, spots, stakes, status, trade, typing,
+    vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -797,6 +798,8 @@ pub struct ZoneWorld {
     pub(crate) endgame: endgame::EndgameState,
     /// The run of a rift instance (P25).
     pub(crate) rift: rift::RiftState,
+    /// Nemeses hunting their owners (§14.10).
+    pub(crate) nemesis: nemesis::NemesisState,
     /// Tamer companions (`docs/content/variety.md`).
     pub(crate) pets: pets::Pets,
     /// Quest companions, by NPC slot.
@@ -930,6 +933,7 @@ impl ZoneWorld {
             arena: arena::ArenaState::new(db.progression.arena, na),
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
+            nemesis: nemesis::NemesisState::new(na),
             pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
             typing: typing::Typing::new(na),
@@ -978,6 +982,7 @@ impl ZoneWorld {
         arena::forget(self, slot);
         endgame::reset(self, slot);
         pets::reset(self, slot);
+        nemesis::forget(self, slot);
         let s = slot as u16;
         for m in 0..self.monsters.used.len() {
             self.monsters.threat[m].forget(s);
@@ -1153,6 +1158,7 @@ impl ZoneWorld {
         pvp::forget(self, i);
         arena::forget(self, i);
         pets::leave(self, i);
+        nemesis::forget(self, i);
         typing::leave(self, i);
         for m in 0..self.monsters.used.len() {
             if !self.monsters.used[m] {
@@ -1789,6 +1795,7 @@ impl ZoneWorld {
         endgame::hash_state(&mut h, self);
         pets::hash(&mut h, self);
         rift::hash_state(&mut h, self);
+        nemesis::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

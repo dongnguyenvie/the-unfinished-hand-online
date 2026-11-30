@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::common::{Element, closed};
+use crate::common::{Element, Rarity, closed};
 use crate::ids::{CounterId, EventId, FlagId, MaterialId, MonsterId, TitleId};
 use crate::items::BossPhaseDef;
 
@@ -276,6 +276,66 @@ impl RiftRules {
             .filter(|&&l| level >= l)
             .count()
             .min(KEY_AFFIX_MAX)
+    }
+}
+
+/// At most this many nemeses per character (`nemesis.json` `max_active` is 1 to this).
+pub const NEMESIS_MAX: usize = 3;
+
+/// The rules of nemeses (`content/nemesis.json`, mmo.md §14.10): an elite that kills a player
+/// in the open world comes back for them, stronger and named. One block, not rows.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NemesisRules {
+    /// Levels a nemesis gains over the elite that made it, and again each time it kills its
+    /// owner once more.
+    pub levels: u8,
+    /// Elite affixes it rolls on top of the ones it had.
+    pub extra_affixes: u8,
+    /// Nemeses a character can have at once (1..=[`NEMESIS_MAX`]); a new one replaces the oldest.
+    pub max_active: u8,
+    /// A nemesis gives up after this many days.
+    pub days: u16,
+    /// Seconds before it hunts its owner again after it was despawned or escaped.
+    pub respawn_s: u16,
+    /// It appears this far from its owner (world units), out of sight, and walks in.
+    pub near: f32,
+    pub far: f32,
+    /// Name parts: text keys `nemesis.first.<n>` and `nemesis.second.<n>`.
+    pub names_first: u16,
+    pub names_second: u16,
+    /// Counted for each nemesis its owner slays (a character counter), and the title it gives
+    /// at `title_at`.
+    pub counter: Option<CounterId>,
+    pub title: Option<TitleId>,
+    pub title_at: u32,
+    /// The rarity of the item a slain nemesis drops for its owner, and the chance it is
+    /// legendary instead.
+    pub reward_rarity: Rarity,
+    pub legendary_chance: f32,
+    pub gold: u32,
+}
+
+impl Default for NemesisRules {
+    /// No nemeses (`max_active` 0): what a missing or broken file loads as.
+    fn default() -> Self {
+        Self {
+            levels: 0,
+            extra_affixes: 0,
+            max_active: 0,
+            days: 0,
+            respawn_s: 0,
+            near: 0.0,
+            far: 0.0,
+            names_first: 0,
+            names_second: 0,
+            counter: None,
+            title: None,
+            title_at: 0,
+            reward_rarity: Rarity::Rare,
+            legendary_chance: 0.0,
+            gold: 0,
+        }
     }
 }
 

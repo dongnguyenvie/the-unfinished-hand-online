@@ -895,6 +895,7 @@ export class PencilView {
     for (let i = 0; i < ents.length; i++) {
       const e = ents[i] as PencilEntity;
       if (e.kind === 'npc') mm.add(e, 1, 2.6);
+      else if (e.kind === 'monster' && !e.dead && e.nemesis) mm.add(e, 9, 3.4);
       else if (e.kind === 'monster' && !e.dead) mm.add(e, e.rank >= 2 ? 4 : 0, e.rank >= 2 ? 4 : e.rank === 1 ? 3 : 2);
       else if (e.kind === 'drop') {
         // A great drop is a larger blip in its rarity's pencil, ringed (minimap.js kinds 7 and 8).
