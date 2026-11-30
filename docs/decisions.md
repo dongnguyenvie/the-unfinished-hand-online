@@ -25,6 +25,7 @@ list of `rules` (`CONTENT_FORMAT_VERSION` 30). The old `regen`, `on_hurt` and `d
   should call it too.
 - The Emberwright passive Conduit (resource regen) would do nothing on a fill: it now raises `resourceGen` (more Heat
   per fire cast). Its bar colour is the Heat orange.
+
 ## A co-op pack passes to a party member who stays (2026-12-01)
 
 - **Bug:** a `party` quest spawn (Blot Nest's 20 inkblots and their elite) is made once per party, by the first
