@@ -1683,6 +1683,7 @@ fn keep_a_page(w: &mut ZoneWorld, a: u16, reader: SkillId) {
         },
         more: 0.0,
         crit: 0.0,
+        crit_more: 0.0,
         pierce: 0,
         partner: Partner::None,
         ink: 0.0,

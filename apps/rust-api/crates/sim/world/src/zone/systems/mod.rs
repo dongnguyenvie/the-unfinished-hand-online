@@ -25,6 +25,7 @@ pub mod nemesis;
 pub mod pets;
 pub mod progression;
 pub mod pvp;
+pub(crate) mod quarry;
 pub mod quests;
 pub mod resource;
 pub mod respawn;

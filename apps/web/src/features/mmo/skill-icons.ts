@@ -49,6 +49,9 @@ const OWN: Record<string, (c: string) => string> = {
   cauterize: (c) =>
     `<path d="M20 34C9 27 5 21 7 14c2-6 10-7 13-1 3-6 11-5 13 1 2 7-2 13-13 20z" fill="${c}"/><path d="M11 25l18-12" stroke="${PAPER}" stroke-width="4"/><path d="M11 25l18-12M14 19l3 5M19 16l3 5M24 13l3 5" stroke-width="1.4"/>`,
   // Strider
+  // A bow drawn to its full, the long arrow nocked.
+  longdraw: (c) =>
+    `<path d="M24 4c13 8 13 24 0 32" stroke="${c}" stroke-width="4.4"/><path d="M24 4c13 8 13 24 0 32"/><path d="M24 4L9 20l15 16" stroke-width="1.2"/><path d="M5 20h32" stroke-width="2.2"/><path d="M39 20l-6-4v8z" fill="${c}"/><path d="M5 20l3-4M5 20l3 4M10 20l3-4M10 20l3 4" stroke-width="1.4"/>`,
   thorn: (c) =>
     `<path d="M5 35C14 30 24 20 34 6" stroke-width="2.4"/><path d="M34 6l-9 3 5 6z" fill="${c}"/><path d="M13 29l-6-3 5-2zM20 23l-6-5 6-1zM20 24l5 7 1-6z" fill="${c}"/>`,
   vial: (c) =>

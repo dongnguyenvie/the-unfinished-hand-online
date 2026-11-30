@@ -18,7 +18,7 @@ use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
     ai, avatar_fair, behaviors, endgame, flood, glyphs, loot, nemesis, pets, progression, pvp,
-    quests, resource, rift, skills, specials, stakes, status, vendors,
+    quarry, quests, resource, rift, skills, specials, stakes, status, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -154,6 +154,8 @@ pub(crate) struct HeroHit<'a> {
     pub base: f32,
     pub more: f32,
     pub crit_bonus: f32,
+    /// How much harder its crit hits.
+    pub crit_more: f32,
     pub from_x: f32,
     pub from_z: f32,
     /// The skill's parameters; `None` leaves out its statuses, bonuses and knock.
@@ -201,7 +203,7 @@ pub(crate) fn hero_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) {
             totals: Some(&b.totals),
             main_mult: b.derived.main_mult,
             crit_chance: b.derived.crit_chance,
-            crit_mult: b.derived.crit_mult,
+            crit_mult: b.derived.crit_mult * (1.0 + h.crit_more),
             hp_frac: hp_frac(l.hp, l.max_hp),
             is_player: true,
         };
@@ -234,6 +236,8 @@ pub(crate) fn hero_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) {
     if res.blocked {
         flags |= event_flags::BLOCKED;
     }
+    // Read before the blow: a death clears what the foe held.
+    let was_mine = res.crit && quarry::marked_by(w, m, a);
     damage_monster(w, m, res.amount, Some(a as u16), h.element, flags);
     let amount = res.amount as f32;
     if let Some(params) = h.params {
@@ -268,6 +272,9 @@ pub(crate) fn hero_hit(w: &mut ZoneWorld, a: usize, m: usize, h: &HeroHit<'_>) {
     }
     if gph != 0.0 {
         gain(w, a, gph, true);
+    }
+    if was_mine {
+        quarry::on_marked_crit(w, a);
     }
     if h.triggers {
         let at = Some(target);
@@ -894,6 +901,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         hearth_ward(w, a, &had);
         glyphs::on_kill(w, a, pos.x, pos.z);
     }
+    quarry::jump(w, m, &had);
     if info.affix_mask & k.a.blazing != 0 {
         specials::patch(w, m, 2.2, 3.0, 0.35, Element::Fire);
     }

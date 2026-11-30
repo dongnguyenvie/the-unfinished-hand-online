@@ -709,16 +709,14 @@ fn strider_piercingshot_pierces() {
 }
 
 #[test]
-fn strider_flurry_hits_four_times() {
-    let mut t = Arena::new("flurry");
-    let m = t.foe(1.5, 0.0);
-    t.cast(Some(m), 1.5, 0.0);
-    // Four swings end 0.27 s after the hit point; the next basic attack comes much later.
-    let mut log = Log::default();
-    t.step(&mut log);
-    t.send(ZoneCommandKind::Stop);
-    let log = t.run(0.8);
-    assert_eq!(log.hits_on(m), 4, "{log:?}");
+fn strider_longdraw_looses_one_late_arrow() {
+    let mut t = Arena::new("longdraw");
+    let m = t.foe(10.0, 0.0);
+    t.cast(None, 10.0, 0.0);
+    assert!(t.w.skills().shots().is_empty(), "still drawing");
+    let log = t.run(1.6);
+    assert!(log.hits_on(m) >= 1, "{log:?}");
+    assert!(t.cooldown("longdraw") > 5.0);
 }
 
 #[test]
@@ -749,12 +747,12 @@ fn strider_snaretrap_springs() {
     assert_eq!(t.w.skills().traps().len(), 1);
     let m = t.foe(8.0, 0.0);
     let mut log = Log::default();
-    let mut stunned = false;
+    let mut rooted = false;
     for _ in 0..30 {
         t.step(&mut log);
-        stunned |= t.on(m, "stun");
+        rooted |= t.on(m, "rooted");
     }
-    assert!(stunned && log.hits_on(m) == 1 && log.blasts == 1, "{log:?}");
+    assert!(rooted && log.hits_on(m) == 1 && log.blasts == 1, "{log:?}");
     assert!(t.w.skills().traps().is_empty());
 }
 
@@ -798,10 +796,8 @@ fn strider_hundredarrows_hits_the_first_foe_in_its_radius() {
 #[test]
 fn strider_hawkseye_sharpens() {
     let mut t = Arena::new("hawkseye");
-    let before = t.w.avatars().build[t.i()].derived.crit_chance;
     t.cast_and_run(None, 1.0, 0.0, 0.5);
-    assert!(t.me("hawkeye"));
-    assert!(t.w.avatars().build[t.i()].derived.crit_chance > before);
+    assert!(t.me("hawkeye") && t.me("steady"));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1171,7 +1167,8 @@ fn strider_grapple_swings_in_and_exposes() {
 fn strider_caltrops_slow_what_walks_them() {
     let mut t = Arena::new("caltrops");
     t.cast_and_run(None, 6.0, 0.0, 0.4);
-    let m = t.foe(6.0, 0.0);
+    // Dropped at the feet, wherever the cast was aimed.
+    let m = t.foe(1.5, 0.0);
     assert!(t.sees(m, "slow", 1.5));
     assert_eq!(t.w.skills().areas().len(), 1);
 }

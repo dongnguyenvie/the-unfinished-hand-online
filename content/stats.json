@@ -274,5 +274,17 @@
   },
   {
     "id": "overflowNova"
+  },
+  {
+    "id": "steadyCritMore"
+  },
+  {
+    "id": "steadyAt"
+  },
+  {
+    "id": "steadyLess"
+  },
+  {
+    "id": "poisonStacks"
   }
 ]

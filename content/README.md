@@ -208,6 +208,21 @@ cast with `blotAt` or more of the resource leaves a Blot (`coefBlot`, `blotRadiu
 (`beam`); `leaveInk` is how much of the resource a `consume` leaves. A `buff` with `extraJumps` or `killRefill` adds
 them to what its status does while it holds (The Red Pen).
 
+More parameters from the Strider kit (#262). A `mark` with `markJump` is the caster's one quarry: casting it lifts the
+marks the caster laid, and from then on any mark of that caster jumps, when its holder dies, to the nearest unmarked
+foe within `markJump`. `critRefill` gives that much resource for a crit on a foe the caster Marked. A `trap` with
+`snare` 1 catches only the nearest foe that sprang it, and Marks it at `mark` strength for `markDur` s; `count` traps lie
+`line` apart across the aim. A `zone` with `atFeet` 1 is dropped where the caster stands. A `dash` with `markMove` moves
+the caster's mark to the foe it faces within that range, and with `quickAt` (the nearest foe within it) or `quickAll`
+(every foe within it, 16 at most) looses a free Quick Shot as it ends. A `leap` with `reel` 1 drags the hooked foe to
+the caster instead, when it can be moved. A `projectile` with `explodePoisoned` 1 bursts only on a Poisoned foe, with
+`steadyCrit` 1 is a sure crit when cast Steady, and with `markRefund` 1 gets back what it consumed when its hit kills a
+foe the caster Marked. `consumeMarkedPoison` 1 is `consumeDot` for the Poison of a Marked foe only. A `buff` with
+`alwaysSteady` 1 holds the class Steady for its `duration`. The stats `steadyAt` and `steadyLess` lower the `steady`
+rule's line (to that share; by that share, 0.2 at most), `steadyCritMore` makes the crits of a cast made Steady hit
+harder, and `poisonStacks` raises how high the avatar's Poison stacks. A `spread` copies a status's stacks too, and a
+foe that has the status keeps the stronger of the two.
+
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
 attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk?, pool?, fade?, weapon_share? }` (text

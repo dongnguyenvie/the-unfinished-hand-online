@@ -518,5 +518,50 @@
   { "id": "leaveInk" },
   { "id": "dogEar" },
   { "id": "coefRead" },
-  { "id": "root" }
+  { "id": "root" },
+  {
+    "id": "alwaysSteady"
+  },
+  {
+    "id": "atFeet"
+  },
+  {
+    "id": "consumeMarkedPoison"
+  },
+  {
+    "id": "critRefill"
+  },
+  {
+    "id": "explodePoisoned"
+  },
+  {
+    "id": "mark"
+  },
+  {
+    "id": "markDur"
+  },
+  {
+    "id": "markJump"
+  },
+  {
+    "id": "markMove"
+  },
+  {
+    "id": "markRefund"
+  },
+  {
+    "id": "quickAll"
+  },
+  {
+    "id": "quickAt"
+  },
+  {
+    "id": "reel"
+  },
+  {
+    "id": "snare"
+  },
+  {
+    "id": "steadyCrit"
+  }
 ]

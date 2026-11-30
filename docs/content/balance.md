@@ -55,25 +55,42 @@ Machine-independent (the sim is deterministic). 30 s window, standard rare gear,
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
 | 30 | warden | 1600 | 4.5 s | 2937 | 3.5 s | 480 / 0 |
 | 30 | emberwright | 2535 | 3.5 s | 2419 | 4.2 s | 1324 / 142 |
-| 30 | strider | 2113 | 2.3 s | 3879 | 2.6 s | 1505 / 50 |
+| 30 | strider | 2227 | 2.3 s | 4283 | 2.4 s | 1053 / 50 |
 | 30 | cyborg | 3171 | 1.5 s | 8224 | 1.2 s | 1322 / 0 |
 | 30 | tamer | 1586 | 3.2 s | 2507 | 4.1 s | 3421 / 138 |
 | 30 | glossator | 2332 | 2.9 s | 3316 | 3.1 s | 630 / 54 |
 | 60 | warden | 6228 | 2.2 s | 10195 | 1.9 s | 1047 / 0 |
 | 60 | emberwright | 8076 | 1.4 s | 6627 | 3.0 s | 1438 / 136 |
-| 60 | strider | 4729 | 1.8 s | 4623 | 4.3 s | 5921 / 170 |
+| 60 | strider | 4729 | 1.8 s | 3976 | 5.0 s | 5921 / 439 |
 | 60 | cyborg | 7999 | 1.2 s | 15904 | 1.2 s | 2261 / 0 |
 | 60 | tamer | 5513 | 1.9 s | 6212 | 3.2 s | 10418 / 129 |
 | 60 | glossator | 7460 | 2.1 s | 6117 | 3.2 s | 945 / 252 |
 | 99 | warden | 14051 | 1.6 s | 15051 | 2.1 s | 711 / 0 |
 | 99 | emberwright | 20399 | 1.1 s | 15785 | 2.0 s | 1041 / 0 |
-| 99 | strider | 10517 | 1.8 s | 12690 | 2.5 s | 4946 / 290 |
+| 99 | strider | 12762 | 1.8 s | 12690 | 2.5 s | 1864 / 290 |
 | 99 | cyborg | 26578 | 1.2 s | 25888 | 1.2 s | 414 / 0 |
 | 99 | tamer | 10552 | 1.7 s | 11985 | 2.7 s | 20077 / 0 |
 | 99 | glossator | 18405 | 1.8 s | 12944 | 2.5 s | 1010 / 165 |
 
 ## What it shows today
 
+- The Strider kit (#262) moves only the Strider rows, and all of it is the Mark's jump: with `markJump` set to 0 the
+  rows are the base's again, byte for byte. Single target is +5 % / 0 % / +21 % at 30 / 60 / 99 (when the boss falls, the
+  Mark is already on the next one). Packs are +10 % / −14 % / 0 %: the jump changes which foe takes more, so the kill
+  order changes, and at 60 the last cragling lives 0.7 s longer. The Strider is now at 0.98× / 0.69× / 0.79× the median
+  single target and 1.37× / 0.62× / 0.91× the median pack. The priority list takes no fork, key passive, aspect or
+  ultimate, and never casts Longdraw (it is not on the bar). Four one-off runs (the plan edited by hand, not committed):
+
+  | Strider rotation (level 30 / 60 / 99)       | DPS single           | DPS pack            |
+  | ------------------------------------------- | -------------------- | ------------------- |
+  | Longdraw right after the Mark               | 1483 / 4820 / 11473  | 2741 / 6024 / 8746  |
+  | Longdraw after the other spenders           | 1764 / 4404 / 11414  | 1728 / 3976 / 12690 |
+  | Mark, Rain of Arrows, Longdraw, Quick Shot  | 2885 / 6494 / 13292  | 2391 / 7363 / 11159 |
+  | the table's list, Hawk's Eye first          | 2227 / 6309 / 12583  | 4031 / 4467 / 12690 |
+
+  Longdraw takes all the Breath, so beside Arrow Fan and Piercing Shot it starves them; with only Rain of Arrows beside
+  it, it is the best single target at every level (+30 % / +37 % / +4 % over the table) and weaker in packs at 30
+  and 99.
 - The Glossator kit (#264) moves only the Glossator rows. Single target goes from 2456 / 7000 / 15532 to
   2332 / 7460 / 18405 at 30 / 60 / 99 (−5 % / +7 % / +18 %). Packs fall from 5272 / 15904 / 34063 to
   3316 / 6117 / 12944 (−37 % / −62 % / −62 %): Whiteout, the wide nova the old bar used, is cut, and a Word waits to

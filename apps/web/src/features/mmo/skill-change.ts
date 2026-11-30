@@ -96,6 +96,7 @@ const MORE_PCT = new Set([
   'barrierPerUnit',
   'eyeMore',
   'nightSlow',
+  'trailSlow',
 ]);
 const SECONDS = new Set([
   'keepBarrier',
@@ -125,6 +126,8 @@ const SECONDS = new Set([
   'arm',
   'nightVuln',
   'wordFreeze',
+  'root',
+  'trailDur',
 ]);
 const METRES = new Set([
   'allies',
@@ -143,6 +146,8 @@ const METRES = new Set([
   'pull',
   'explode',
   'lunge',
+  'trail',
+  'quickAt',
 ]);
 const FLAGS = new Set([
   'follow',
@@ -159,6 +164,9 @@ const FLAGS = new Set([
   'dogEar',
   'annotate',
   'linger',
+  'atFeet',
+  'explodePoisoned',
+  'reel',
 ]);
 
 export function paramUnit(key: string): ParamUnit {

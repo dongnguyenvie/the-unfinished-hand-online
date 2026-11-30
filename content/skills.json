@@ -1819,9 +1819,9 @@
           {
             "param": {
               "skill": "quickshot",
-              "key": "crit",
-              "op": "add",
-              "value": 0.25
+              "key": "chain",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -2026,81 +2026,6 @@
     ]
   },
   {
-    "id": "flurry",
-    "class": "strider",
-    "category": "core",
-    "tags": ["core", "melee", "physical"],
-    "element": "physical",
-    "icon": "daggers",
-    "behavior": "melee",
-    "anim": "swing",
-    "targeting": "enemy",
-    "range": 2,
-    "params": {
-      "coef": 0.38,
-      "cost": 24,
-      "castTime": 0.6,
-      "reach": 2.3,
-      "arc": 0.1,
-      "targets": 4,
-      "hits": 4
-    },
-    "enhance": {
-      "effects": [
-        {
-          "param": {
-            "skill": "flurry",
-            "key": "hits",
-            "op": "add",
-            "value": 1
-          }
-        }
-      ]
-    },
-    "upgrades": [
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "flurry",
-              "key": "poison",
-              "op": "set",
-              "value": 0.25
-            }
-          },
-          {
-            "param": {
-              "skill": "flurry",
-              "key": "poisonDur",
-              "op": "set",
-              "value": 4
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "flurry",
-              "key": "bleed",
-              "op": "set",
-              "value": 0.4
-            }
-          },
-          {
-            "param": {
-              "skill": "flurry",
-              "key": "bleedDur",
-              "op": "set",
-              "value": 4
-            }
-          }
-        ]
-      }
-    ]
-  },
-  {
     "id": "smokepouch",
     "class": "strider",
     "category": "defensive",
@@ -2180,7 +2105,10 @@
       "arm": 0.6,
       "duration": 12,
       "coef": 0.8,
-      "stun": 2.5
+      "root": 2,
+      "snare": 1,
+      "mark": 0.3,
+      "markDur": 8
     },
     "enhance": {
       "effects": [
@@ -2200,6 +2128,26 @@
           {
             "param": {
               "skill": "snaretrap",
+              "key": "count",
+              "op": "set",
+              "value": 3
+            }
+          },
+          {
+            "param": {
+              "skill": "snaretrap",
+              "key": "line",
+              "op": "set",
+              "value": 2.4
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "snaretrap",
               "key": "poison",
               "op": "set",
               "value": 0.8
@@ -2211,18 +2159,6 @@
               "key": "poisonDur",
               "op": "set",
               "value": 5
-            }
-          }
-        ]
-      },
-      {
-        "effects": [
-          {
-            "param": {
-              "skill": "snaretrap",
-              "key": "cooldown",
-              "op": "add",
-              "value": -4
             }
           }
         ]
@@ -2248,7 +2184,8 @@
       "coef": 0,
       "invuln": 0.3,
       "steady": 2,
-      "nock": 2
+      "nock": 2,
+      "markMove": 14
     },
     "enhance": {
       "effects": [
@@ -2266,18 +2203,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "tumble",
-              "actions": [
-                {
-                  "status": {
-                    "status": "poised",
-                    "duration": 4,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "quickAt",
+              "op": "set",
+              "value": 12
             }
           }
         ]
@@ -2287,7 +2217,15 @@
           {
             "param": {
               "skill": "tumble",
-              "key": "zoneDur",
+              "key": "trail",
+              "op": "set",
+              "value": 1.2
+            }
+          },
+          {
+            "param": {
+              "skill": "tumble",
+              "key": "trailDur",
               "op": "set",
               "value": 3
             }
@@ -2295,17 +2233,17 @@
           {
             "param": {
               "skill": "tumble",
-              "key": "zoneSlow",
+              "key": "trailSlow",
               "op": "set",
-              "value": 0.4
+              "value": 0.5
             }
           },
           {
             "param": {
               "skill": "tumble",
-              "key": "radius",
+              "key": "trailCoef",
               "op": "set",
-              "value": 2.2
+              "value": 0.15
             }
           }
         ]
@@ -2359,6 +2297,12 @@
       {
         "effects": [
           {
+            "element": {
+              "skill": "rainofarrows",
+              "element": "fire"
+            }
+          },
+          {
             "param": {
               "skill": "rainofarrows",
               "key": "burn",
@@ -2394,7 +2338,8 @@
       "castTime": 0.3,
       "duration": 8,
       "potency": 0.3,
-      "radius": 0
+      "radius": 0,
+      "markJump": 10
     },
     "status": "marked",
     "enhance": {
@@ -2419,6 +2364,14 @@
               "op": "set",
               "value": 4
             }
+          },
+          {
+            "param": {
+              "skill": "huntersmark",
+              "key": "potency",
+              "op": "mul",
+              "value": 0.5
+            }
           }
         ]
       },
@@ -2430,6 +2383,80 @@
               "key": "potency",
               "op": "add",
               "value": 0.15
+            }
+          },
+          {
+            "param": {
+              "skill": "huntersmark",
+              "key": "critRefill",
+              "op": "set",
+              "value": 5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "longdraw",
+    "class": "strider",
+    "category": "mastery",
+    "tags": ["mastery", "ranged", "projectile", "physical"],
+    "element": "physical",
+    "icon": "longdraw",
+    "behavior": "projectile",
+    "anim": "shoot",
+    "targeting": "direction",
+    "range": 18,
+    "params": {
+      "coef": 2.4,
+      "cooldown": 8,
+      "castTime": 1.1,
+      "hitAt": 0.8,
+      "speed": 40,
+      "radius": 0.45,
+      "life": 0.48,
+      "count": 1,
+      "spread": 0.1,
+      "pierce": 0,
+      "consume": 999,
+      "perUnit": 0.01,
+      "minUnit": 20,
+      "steadyCrit": 1
+    },
+    "enhance": {
+      "effects": [
+        {
+          "param": {
+            "skill": "longdraw",
+            "key": "cooldown",
+            "op": "add",
+            "value": -2
+          }
+        }
+      ]
+    },
+    "upgrades": [
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "longdraw",
+              "key": "pierce",
+              "op": "set",
+              "value": 99
+            }
+          }
+        ]
+      },
+      {
+        "effects": [
+          {
+            "param": {
+              "skill": "longdraw",
+              "key": "root",
+              "op": "set",
+              "value": 2
             }
           }
         ]
@@ -2511,7 +2538,8 @@
       "cooldown": 45,
       "castTime": 0.3,
       "duration": 8,
-      "potency": 0.35
+      "potency": 0,
+      "alwaysSteady": 1
     },
     "status": "hawkeye",
     "enhance": {
@@ -2530,19 +2558,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "hawkseye",
-              "actions": [
-                {
-                  "status": {
-                    "status": "ambush",
-                    "duration": 8,
-                    "stacks": 3,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "potency",
+              "op": "set",
+              "value": 0.5
             }
           }
         ]
@@ -2550,16 +2570,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "hawkseye",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 50
-                  }
-                }
-              ]
+              "key": "killRefill",
+              "op": "set",
+              "value": 25
             }
           }
         ]
@@ -4832,7 +4847,7 @@
               "skill": "thornshot",
               "key": "explode",
               "op": "set",
-              "value": 1.2
+              "value": 1.8
             }
           },
           {
@@ -4840,7 +4855,15 @@
               "skill": "thornshot",
               "key": "explodeCoef",
               "op": "set",
-              "value": 0.3
+              "value": 0.6
+            }
+          },
+          {
+            "param": {
+              "skill": "thornshot",
+              "key": "explodePoisoned",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -4868,7 +4891,7 @@
       "poisonDur": 5,
       "zoneDur": 3,
       "zoneCoef": 0.18,
-      "zoneSlow": 0.3
+      "consumeMarkedPoison": 1
     },
     "enhance": {
       "effects": [
@@ -4924,9 +4947,17 @@
           {
             "param": {
               "skill": "venomburst",
-              "key": "vuln",
+              "key": "zoneDur",
               "op": "set",
-              "value": 3
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "venomburst",
+              "key": "zoneSlow",
+              "op": "set",
+              "value": 0.4
             }
           }
         ]
@@ -4970,16 +5001,35 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "kill",
+            "param": {
               "skill": "shadowfang",
-              "actions": [
-                {
-                  "resource": {
-                    "amount": 18
-                  }
-                }
-              ]
+              "key": "hits",
+              "op": "set",
+              "value": 6
+            }
+          },
+          {
+            "param": {
+              "skill": "shadowfang",
+              "key": "coef",
+              "op": "mul",
+              "value": 0.5
+            }
+          },
+          {
+            "param": {
+              "skill": "shadowfang",
+              "key": "bleed",
+              "op": "set",
+              "value": 0.4
+            }
+          },
+          {
+            "param": {
+              "skill": "shadowfang",
+              "key": "bleedDur",
+              "op": "set",
+              "value": 4
             }
           }
         ]
@@ -5034,20 +5084,11 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "grapple",
-              "actions": [
-                {
-                  "status": {
-                    "status": "ambush",
-                    "duration": 5,
-                    "potency": 0.6,
-                    "stacks": 2,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "reel",
+              "op": "set",
+              "value": 1
             }
           }
         ]
@@ -5076,7 +5117,7 @@
     "behavior": "zone",
     "anim": "cast",
     "targeting": "ground",
-    "range": 7,
+    "range": 8,
     "params": {
       "cooldown": 12,
       "castTime": 0.3,
@@ -5085,7 +5126,9 @@
       "tick": 0.5,
       "coef": 0.15,
       "slow": 0.5,
-      "slowDur": 0.8
+      "slowDur": 0.8,
+      "vuln": 0.8,
+      "atFeet": 1
     },
     "enhance": {
       "effects": [
@@ -5125,9 +5168,9 @@
           {
             "param": {
               "skill": "caltrops",
-              "key": "radius",
-              "op": "mul",
-              "value": 1.35
+              "key": "atFeet",
+              "op": "set",
+              "value": 0
             }
           }
         ]
@@ -5172,20 +5215,35 @@
       {
         "effects": [
           {
-            "trigger": {
-              "on": "cast",
+            "param": {
               "skill": "nightfall",
-              "actions": [
-                {
-                  "status": {
-                    "status": "ambush",
-                    "duration": 8,
-                    "potency": 0.6,
-                    "stacks": 3,
-                    "to": "self"
-                  }
-                }
-              ]
+              "key": "stun",
+              "op": "add",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "nightfall",
+              "key": "vuln",
+              "op": "add",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "nightfall",
+              "key": "invuln",
+              "op": "add",
+              "value": 2
+            }
+          },
+          {
+            "param": {
+              "skill": "nightfall",
+              "key": "hasteDur",
+              "op": "add",
+              "value": 2
             }
           }
         ]
