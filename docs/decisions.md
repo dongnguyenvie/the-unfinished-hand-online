@@ -1,5 +1,26 @@
 # Decisions
 
+## A readable install guide on phones, and "Play on your phone" on the site (2026-11-30)
+
+The install card on the title screen was small and hard to read. Spec: client.md §9.5 (Installing, The install guide).
+
+- **A sheet, not a card.** The guide is a full-screen touch sheet with big print, numbered steps and one picture per
+  step, over the rotate hint as well (z 110), so it reads held upright too. It opens by itself once on the title
+  screen, waits for the loading screen, and opens again from the touch settings and the menu. It keeps the old
+  localStorage key `mmo.install_hint` (now "the guide was closed or the game installed"), so a player who closed the
+  card is not shown the guide again by itself, and the privacy page lists the same key.
+- **Hand-drawn pictures, shared.** `shared/install-art.ts` draws a generic phone in the pencil look as SVG strings:
+  the game renders them in the sheet and the site's build puts the same strings in the page (`site/render/phone.ts`),
+  and the site reads each step's line from the game's locale with `c.ui()`, so the two cannot drift. No screenshot or
+  logo of Apple or Google; the share square, ⋮, ••• and an open-out box are generic glyphs.
+- **One user-agent check, for in-app browsers.** Touch mode and the platform tab go by features, but the browsers
+  inside Zalo, Facebook and the like are only known by their user agent (`IN_APP` in install-guide.tsx). A match only
+  adds a note ("Mở bằng Safari" / "Mở bằng Chrome") above the steps; a miss leaves it out and nothing else changes.
+- **Quoted menu labels.** The iOS step quotes the system's own vi label "Thêm vào MH chính"; every other line writes
+  "Màn hình chính" in full (docs/i18n-glossary.md). The Android button says "Cài đặt", Chrome's word.
+- **e2e pages close the guide.** `Player.open()` seeds `mmo.install_hint`, like `game.cookieNotice`, so the guide is in
+  no other flow's screenshots or clicks; `newVisitor({ installGuide: true })` leaves it to open (flows/mobile.mjs).
+
 ## A hidden tab keeps its place in the zone: keepalives from the socket's messages, 15 minutes (2026-11-30)
 
 A hidden tab paused its tick loop and so sent nothing, and the server's 10 s idle timeout dropped it: every return
@@ -205,7 +226,7 @@ A phone plays best from the home screen (no browser bars), and an iPhone held si
 - **The install card goes by features.** iOS has no install prompt, so where `navigator.standalone` exists (WebKit
   only) the card shows the Share → Add to Home Screen steps; Chrome's `beforeinstallprompt` gives a button instead.
   It is only on the title screen of a touch page, left of the sign-in card, and one localStorage flag puts it away
-  for good. It is never in the HUD, where every corner is taken.
+  for good. It is never in the HUD, where every corner is taken. (Replaced by the install guide sheet, above.)
 - **The right column is the minimap only.** Social, House, PK mode, Ladders and the mail count left their button rows
   under the minimap for rows of the menu sheet; the zone's name folds into the ring's foot (the clock is not shown
   on touch). This frees the space over the skills on every phone, so no "hide while the guide shows" rule is needed.

@@ -24,7 +24,7 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.muted.<character>`    | `features/mmo/social.ts`        | muted players                                        | never                    |
 | `mmo.mended.<character>`   | `features/mmo/story-props.ts`   | which story line the hero mended                     | never                    |
 | `mmo.hint.player-menu`     | `features/mmo/social.ts`        | the player-menu hint was shown                       | never                    |
-| `mmo.install_hint`         | `features/mmo/install-hint.tsx` | the install card was closed or the game installed    | never                    |
+| `mmo.install_hint`         | `features/mmo/install-guide.tsx` | the install guide was closed or the game installed, this device only | never |
 | `mmo.touch.v1`             | `features/mmo/mmo-settings.ts`  | touch settings of this device (HUD, camera view and zoom), never synced | never |
 | `mmo.camera.v1`            | `features/mmo/mmo-settings.ts`  | the mouse camera view and zoom of this device, never synced | never |
 

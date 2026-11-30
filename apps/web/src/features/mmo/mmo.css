@@ -2560,7 +2560,7 @@ body.touch .scrim > .overlay.menu h2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
   }
-  body.touch .scrim > .panel:not(.mmo-account) > .body {
+  body.touch .scrim > .panel:not(.mmo-account, .mmo-install) > .body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 18px;
   }
@@ -2754,65 +2754,133 @@ body.touch .confirm .btn {
   }
 }
 
-/* The install hint (install-hint.tsx, client.md §9.5): a card in the title screen's left margin. While it shows,
-   the title's cards centre in the room right of it, so it covers none of them. */
-#install-hint {
-  position: fixed;
-  z-index: 5;
-  left: calc(10px + var(--sl));
-  bottom: calc(10px + var(--sb));
-  width: 168px;
-  box-sizing: border-box;
+/* The install guide (install-guide.tsx, client.md §9.5): a sheet like the other phone sheets, over everything
+   including the rotate hint (it is read held either way), with big print, numbered steps and one picture each. The
+   pictures draw in the pen's colour and mark what to tap in red ink (shared/install-art.ts). */
+.scrim.mmo-install-scrim {
+  z-index: 110;
+}
+.scrim > .panel.mmo-install {
+  width: min(780px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+}
+.mmo-install > .body,
+body.touch .scrim > .panel.mmo-install > .body {
+  display: block;
+  padding-bottom: calc(16px + var(--sb));
+}
+.mmo-install-lead {
+  font: 400 20px/1.3 var(--hand);
+}
+.mmo-install-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 10px;
+}
+.mmo-install-tabs .chip,
+body.touch .scrim > .panel .mmo-install-tabs .chip {
+  flex: 1 1 0;
+  min-height: 44px;
+  font: 400 19px/1.1 var(--hand);
+}
+.mmo-install-note {
+  margin: 0 0 10px;
+  padding: 8px 12px 10px;
+  border: 1.4px dashed var(--red-ink);
+  border-radius: var(--wobble);
+  font: 400 18px/1.3 var(--hand);
+}
+.mmo-install-note.in-app {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.mmo-install-note.in-app .mmo-install-art {
+  flex: none;
+  width: 120px;
+}
+.mmo-install-now {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin: 0 0 6px;
+  font: 400 19px/1.3 var(--hand);
+}
+.mmo-install-now .btn,
+body.touch .scrim > .panel .mmo-install-now .btn {
+  min-height: 52px;
+  min-width: 180px;
+  font-size: 22px;
+}
+.mmo-install-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+.mmo-install-steps li {
   display: grid;
   gap: 6px;
-  justify-items: center;
-  padding: 10px 12px 12px;
-  text-align: center;
-  pointer-events: auto;
+  align-content: start;
 }
-#install-hint p {
-  margin: 0 14px 0 0;
-  font: 400 17px/1.2 var(--hand);
-}
-#install-hint small {
-  font-size: 13px;
-  line-height: 1.25;
-  color: var(--dim);
-}
-#install-hint .btn {
-  min-height: 44px;
-}
-.mmo-install-steps svg {
+.mmo-install-art {
   display: block;
-  width: 108px;
-  height: 36px;
-  color: #2f6fd0;
+  color: var(--pen);
 }
-.mmo-install-close {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font-size: 16px;
-  cursor: pointer;
+.mmo-install-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
-body.touch.installable #title {
-  box-sizing: border-box;
-  padding-left: calc(188px + var(--sl));
+.mmo-install-steps p {
+  font: 400 19px/1.3 var(--hand);
 }
-body.touch.installable #title .title-card {
-  max-width: calc(100vw - 210px - var(--sl) - var(--sr));
+.mmo-install-n {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 8px 0 0;
+  border: 1.6px solid var(--red-ink);
+  border-radius: 50%;
+  color: var(--red-ink);
+  font: 400 19px/1 var(--hand);
+  vertical-align: 1px;
 }
-@media (orientation: portrait) {
-  body.touch.installable #title {
-    padding-left: 0;
+.mmo-install-done,
+body.touch .scrim > .panel .mmo-install-done {
+  display: block;
+  min-height: 48px;
+  min-width: 160px;
+  margin: 16px auto 0;
+  font-size: 21px;
+}
+/* A short screen, held sideways: two steps to a row, each with the picture left of its line. */
+@media (max-height: 520px) and (min-width: 521px) {
+  .mmo-install-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 18px;
   }
-  #install-hint {
-    display: none;
+  .mmo-install-steps li {
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+  }
+}
+/* A narrow screen, held upright: each step a row, the picture left of its line. */
+@media (max-width: 520px) {
+  .mmo-install-steps {
+    grid-template-columns: none;
+  }
+  .mmo-install-steps li {
+    grid-template-columns: 128px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+  }
+  .mmo-install-note.in-app .mmo-install-art {
+    width: 96px;
   }
 }
 

@@ -71,7 +71,8 @@ async function runFlow(name, stack, browser, debug) {
     /** The letters this run adds to names and e-mails, so runs never collide. */
     suffix,
     /** A signed-out page on the title (no seeded session), for flows that drive the sign-in card itself. */
-    async newVisitor({ name: nick, locale = LOCALE, screen, init } = {}) {
+    /** `installGuide`: the phone install guide may open by itself (flows/mobile.mjs); every other page has it closed. */
+    async newVisitor({ name: nick, locale = LOCALE, screen, init, installGuide = false } = {}) {
       const p = new Player({
         browser,
         stack,
@@ -82,6 +83,7 @@ async function runFlow(name, stack, browser, debug) {
         locale,
         screen,
         init,
+        installGuide,
       });
       await p.open();
       await p.page.goto(stack.pageUrl(), { waitUntil: 'domcontentloaded' });

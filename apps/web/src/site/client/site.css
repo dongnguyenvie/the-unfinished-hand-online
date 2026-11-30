@@ -409,6 +409,83 @@ figure {
   border: 2.2px solid var(--vermilion);
   border-radius: 50% 48% 52% 49%;
 }
+/* Play on your phone (render/phone.ts): the game's install guide, its pictures drawn in the pen's colour. */
+.phone-guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 20px;
+  margin-top: 18px;
+}
+.phone-guide h3 {
+  margin-top: 0;
+}
+.phone-note {
+  font: 400 18px/1.35 var(--hand);
+  color: var(--dim);
+}
+.phone-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.phone-steps li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.phone-art {
+  display: block;
+  color: var(--pen);
+}
+.phone-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.phone-steps p {
+  margin: 0;
+  font: 400 18px/1.3 var(--hand);
+}
+.phone-n {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 7px;
+  border: 1.8px solid var(--vermilion);
+  border-radius: 50% 48% 52% 49%;
+  font: 400 18px/1 var(--hand);
+  vertical-align: 1px;
+}
+.phone-after {
+  margin-top: 14px;
+  font: 400 18px/1.3 var(--hand);
+}
+.play-note a {
+  white-space: nowrap;
+}
+/* The header takes two rows on a narrow screen: the link from the hero lands below it (with the page's 76 px). */
+@media (max-width: 760px) {
+  .phone {
+    scroll-margin-top: 34px;
+  }
+}
+@media (max-width: 560px) {
+  .phone-steps {
+    grid-template-columns: none;
+  }
+  .phone-steps li {
+    grid-template-columns: 124px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+  }
+  .play-note a {
+    white-space: normal;
+  }
+}
 .features {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));

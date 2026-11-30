@@ -61,7 +61,7 @@ import { frameCap, windowFocus } from './frame-rate';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { startTouchMode, touchMode, touchSettings } from './touch-mode';
 import { RotateHint, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
-import { InstallHint, startInstallHint } from './install-hint';
+import { InstallGuide, installed, openInstallGuide, startInstallGuide } from './install-guide';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
 import { ZoneApi, travelLines, type ZoneTicket } from './zone-travel';
@@ -96,7 +96,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
 
   // Touch mode first: a phone's Auto graphics start a tier lower (`compact`, client.md §9.5).
   startTouchMode(q);
-  startInstallHint();
   const view = new PencilView(canvas, {
     graphics: forceLow ? 'low' : initialSettings.graphics,
     compact: touchMode.peek(),
@@ -105,6 +104,8 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   // The graphics' loading screen until the first world frames are drawn (the programs compile in the background: a
   // first visit on Windows takes seconds), and a notice with Reload if the WebGL context is lost (graphics-ui.tsx).
   const gfxReady = signal(false);
+  // After the loading screen: the guide opens by itself once, over the title.
+  startInstallGuide(() => hud.screen.value === 'title' && gfxReady.value);
   const gfxProgress = signal(0);
   const gfxLost = signal(false);
   view.onContextLost(() => (gfxLost.value = true));
@@ -687,7 +688,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {eco && <EconomyOverlays e={eco} content={content} />}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {touchMode.value && <RotateHint />}
-        {hud.screen.value === 'title' && <InstallHint />}
         {hud.screen.value === 'title' && (
           <MmoTitle
             step={step.value}
@@ -839,6 +839,19 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               >
                 {t('mmo.settings.title')}
               </button>
+              {touchMode.value && !installed() && (
+                <button
+                  type="button"
+                  class="btn"
+                  data-testid="menu-install"
+                  onClick={() => {
+                    menuOpen.value = false;
+                    openInstallGuide();
+                  }}
+                >
+                  {t('install.open')}
+                </button>
+              )}
               <button type="button" class="btn" onClick={() => leaveToTitle('heroes')}>
                 {t('mmo.menu.switchHero')}
               </button>
@@ -901,6 +914,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
           <LinkLostModal onReconnect={() => reconnect.retry()} onReload={() => location.reload()} />
         )}
         {!gfxReady.value && !gfxLost.value && <GraphicsLoading progress={gfxProgress.value} />}
+        <InstallGuide />
         {gfxLost.value && <GraphicsLost />}
       </>
     );
