@@ -417,6 +417,22 @@ body.contrast .chat-bubble::after {
   flex-wrap: wrap;
   gap: 6px;
 }
+/* With a mouse each member row has a small "Details" beside it (client.md §11.2); the row itself keeps the width. */
+.mmo-member-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mmo-member-row .mmo-member {
+  flex: 1;
+  min-width: 0;
+  margin-right: 0;
+}
+.mmo-member-row .mmo-details {
+  flex: none;
+  padding: 1px 7px;
+  font-size: 15px;
+}
 /* The folded frame's mark per member (touch): a short bar while in sight, a dot otherwise. */
 .mmo-party-pips {
   display: inline-flex;
@@ -761,6 +777,42 @@ body.touch #target .who > .dim {
 }
 .mmo-dialog .plate {
   pointer-events: auto;
+}
+
+/* The Details card (person-ui.tsx, client.md §11.2): over the panel that opened it (Friends, Social, Online), above
+   them and below the yes/no dialogs. Who they are on two lines, then the buttons, Follow first. */
+.mmo-panel.mmo-person {
+  z-index: 22;
+  width: min(380px, calc(100vw - 32px));
+}
+.mmo-person h2 .dim {
+  font-size: 19px;
+}
+.mmo-person .mmo-person-who {
+  display: grid;
+  gap: 6px;
+}
+.mmo-person-where.on .mmo-dot {
+  background: var(--green-ink);
+  border-color: var(--green-ink);
+}
+.mmo-person-where.off {
+  opacity: 0.6;
+}
+.mmo-person-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.mmo-person-tag {
+  padding: 0 7px;
+  border: 1.2px solid var(--pen);
+  border-radius: 9px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.mmo-person .mmo-actions {
+  justify-content: flex-start;
 }
 
 /* Economy panels (P29) */
@@ -3177,6 +3229,10 @@ body.touch #player-card.mmo-player-sheet {
   display: flex;
   gap: 0;
   padding: 0;
+}
+/* The Details card's sheet covers the Friends, Social or Online sheet that opened it. */
+body.touch .mmo-panel.mmo-person {
+  z-index: 26;
 }
 body.touch .mmo-player-sheet h2 .dim {
   font-size: 16px;

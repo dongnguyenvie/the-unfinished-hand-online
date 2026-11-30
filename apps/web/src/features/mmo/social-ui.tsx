@@ -17,6 +17,8 @@ import {
   type ChatTab,
   type PartyRow,
   type PlayerPick,
+  memberPerson,
+  type Person,
   type Social,
 } from './social';
 import { chatOpen, touchMode } from './touch-mode';
@@ -108,25 +110,25 @@ function MemberRow({ s, r, leader, content }: { s: Social; r: PartyRow; leader: 
   const m = r.member;
   const hp = r.hp.value;
   const away = s.elsewhere(m);
-  const picked = s.memberPick.value?.characterId === m.characterId;
+  const open = s.person.value?.characterId === m.characterId;
   const targeted = hp >= 0 && s.targeted.value?.name === m.name;
   const state = !m.online ? 'off' : away ? 'zone' : hp >= 0 ? 'seen' : 'near';
   // Resolved when the member changes, not on each health write.
   const line = useMemo(() => memberLine(s, m, content), [m, s.zoneKey.value, content]);
-  return (
+  const row = (
     <button
       type="button"
       class={`mmo-member ${m.online ? '' : 'away'} ${targeted ? 'on' : ''}`}
       data-name={m.name}
       data-state={state}
-      aria-expanded={picked}
+      aria-expanded={open}
       onClick={(e) => {
         blurAfterClick(e);
         s.tapMember(m);
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        s.memberPick.value = picked ? null : m;
+        s.openPerson(memberPerson(m));
       }}
     >
       <span class="who">
@@ -147,67 +149,43 @@ function MemberRow({ s, r, leader, content }: { s: Social; r: PartyRow; leader: 
       ) : null}
     </button>
   );
+  // On touch the row's second tap opens the card; with a mouse a small "Details" sits beside it.
+  if (touchMode.value) return row;
+  return (
+    <div class="mmo-member-row" data-name={m.name}>
+      {row}
+      <Btn
+        class="btn small mmo-details"
+        data-act="details"
+        title={t('person.detailsOf', { name: m.name })}
+        onClick={() => s.openPerson(memberPerson(m))}
+      >
+        {t('person.details')}
+      </Btn>
+    </div>
+  );
 }
 
-/** The actions of the picked member (or of the player, from the header's ⋯): whisper, go to, remove; leave. */
-function MemberActions({ s, m }: { s: Social; m: SocialMember }) {
-  const party = s.overview.value?.party;
-  const self = m.characterId === s.characterId;
-  const leads = party?.leader === s.characterId;
+/** The player's own party actions, from the frame header's ⋯: invite more, leave. (Another member's actions are on
+ *  their Details card, `PersonCard`.) */
+function MemberActions({ s }: { s: Social }) {
   const busy = s.busy.value;
-  const close = () => (s.memberPick.value = null);
-  if (self) {
-    return (
-      <div class="mmo-actions">
-        <Btn class="btn small" data-act="invite" onClick={() => inviteMore(s)}>
-          {t('social.party.invite')}
-        </Btn>
-        <Btn
-          class="btn small"
-          data-act="leave"
-          disabled={busy}
-          onClick={() => {
-            close();
-            void s.leaveParty();
-          }}
-        >
-          {t('social.party.leave')}
-        </Btn>
-      </div>
-    );
-  }
   return (
     <div class="mmo-actions">
+      <Btn class="btn small" data-act="invite" onClick={() => inviteMore(s)}>
+        {t('social.party.invite')}
+      </Btn>
       <Btn
         class="btn small"
-        data-act="whisper"
+        data-act="leave"
+        disabled={busy}
         onClick={() => {
-          close();
-          void s.whisper(m.name).then((ok) => {
-            if (ok && touchMode.peek()) chatOpen.value = true;
-          });
+          s.memberPick.value = null;
+          void s.leaveParty();
         }}
       >
-        {t('social.player.whisper')}
+        {t('social.party.leave')}
       </Btn>
-      {FOLLOW && (
-        <Btn class="btn small" data-act="goto" disabled={!m.online} onClick={() => s.goToMember(m)}>
-          {t('social.party.goTo')}
-        </Btn>
-      )}
-      {leads && (
-        <Btn
-          class="btn small"
-          data-act="kick"
-          disabled={busy}
-          onClick={() => {
-            close();
-            void s.kick(m.characterId);
-          }}
-        >
-          {t('social.party.kick')}
-        </Btn>
-      )}
     </div>
   );
 }
@@ -326,7 +304,7 @@ export function PartyFrame({ s, content }: { s: Social; content: ContentText }) 
       )}
       {open && picked && !touch && (
         <div class="mmo-party-acts" data-testid="party-actions" data-name={picked.name}>
-          <MemberActions s={s} m={picked} />
+          <MemberActions s={s} />
         </div>
       )}
     </section>
@@ -341,7 +319,7 @@ function PartyPip({ s, r }: { s: Social; r: PartyRow }) {
   return <i class={`pip ${state}`}>{state === 'seen' && <i style={{ transform: `scaleX(${hp})` }} />}</i>;
 }
 
-/** Touch mode: the picked member's actions as a sheet like the player menu (client.md §9.5). */
+/** Touch mode: the player's own party actions (the frame's ⋯) as a sheet like the player menu (client.md §9.5). */
 function MemberSheet({ s }: { s: Social }) {
   const m = s.memberPick.value;
   if (!m || !touchMode.value || !s.overview.value?.party) return null;
@@ -369,7 +347,7 @@ function MemberSheet({ s }: { s: Social }) {
         </Btn>
       </header>
       <div class="body">
-        <MemberActions s={s} m={m} />
+        <MemberActions s={s} />
       </div>
     </section>
   );
@@ -1056,15 +1034,20 @@ function SocialPanel({ s, online }: { s: Social; online?: JSX.Element | null }) 
       <div class="mmo-list">
         {party ? (
           party.members.map((m) => (
-            <div class="row" key={m.characterId}>
+            <div class="row" key={m.characterId} data-name={m.name}>
               <span class={m.online ? '' : 'dim'}>
                 {party.leader === m.characterId ? '★ ' : ''}
                 {m.name} · {t('hud.level', { level: m.level })}
               </span>
-              {leads && m.characterId !== s.characterId && (
-                <Btn class="btn small" disabled={busy} onClick={() => void s.kick(m.characterId)}>
-                  {t('social.party.kick')}
-                </Btn>
+              {m.characterId !== s.characterId && (
+                <span class="mmo-actions">
+                  {leads && (
+                    <Btn class="btn small" data-act="kick" disabled={busy} onClick={() => void s.kick(m.characterId)}>
+                      {t('social.party.kick')}
+                    </Btn>
+                  )}
+                  <DetailsButton s={s} name={m.name} open={() => s.openPerson(memberPerson(m))} />
+                </span>
               )}
             </div>
           ))
@@ -1164,14 +1147,41 @@ function FriendRow({ s, f, content }: { s: Social; f: Friend; content: ContentTe
         >
           {t('social.player.inviteParty')}
         </Btn>
-        <RemoveFriend s={s} f={f} />
+        <DetailsButton s={s} name={f.name} open={() => s.openPerson(friendPerson(f))} />
       </span>
     </div>
   );
 }
 
+/** A friend as the Details card's opener sees them. */
+function friendPerson(f: Friend): Person {
+  return {
+    characterId: f.characterId,
+    name: f.name,
+    level: f.level,
+    class: f.class,
+    zoneKey: f.zoneKey,
+    online: f.online,
+  };
+}
+
+/** "Details" on a row (friends, the party tab, the online list): opens the person card (client.md §11.2). */
+export function DetailsButton({ s, name, open }: { s: Social; name: string; open(): void }) {
+  return (
+    <Btn
+      class="btn small mmo-details"
+      data-act="details"
+      title={t('person.detailsOf', { name })}
+      aria-expanded={s.person.value?.name === name}
+      onClick={open}
+    >
+      {t('person.details')}
+    </Btn>
+  );
+}
+
 /** Remove asks once more on the same button, so a stray tap does not end a friendship. */
-function RemoveFriend({ s, f }: { s: Social; f: Friend }) {
+export function RemoveFriend({ s, f }: { s: Social; f: Friend }) {
   const [sure, setSure] = useState(false);
   useEffect(() => {
     if (!sure) return;

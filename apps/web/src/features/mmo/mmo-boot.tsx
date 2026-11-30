@@ -52,6 +52,7 @@ import { SocialApi } from './social-api';
 import { PartyFrame, SocialCentre, SocialLeft, SocialOverlays, SocialRight, TouchMenuRows } from './social-ui';
 import { Online, ONLINE_LIST } from './online';
 import { OnlineButton, OnlinePanel } from './online-ui';
+import { PersonCard } from './person-ui';
 import { loadSettings, saveSettings, type MmoSettings } from './mmo-settings';
 import { AccountPanel } from './mmo-account-panel';
 import { SettingsPanel } from './mmo-settings-panel';
@@ -419,6 +420,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         const o = new Online(socialApi, social.value, walk, () => content);
         online.value = o;
         social.value.onGoToMember = (name) => void o.goToName(name);
+        social.value.onWalkToName = (name) => void o.walkToName(name);
       }
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
@@ -691,6 +693,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {hud.screen.value === 'game' && log && <CutsceneOverlay q={log} />}
         {s && <SocialOverlays s={s} content={content} online={o && <OnlineButton o={o} id="online-button" />} />}
         {s && o && <OnlinePanel s={s} o={o} walk={walk} content={content} />}
+        {s && <PersonCard s={s} o={o} walk={walk} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
         {eco && end && <EndgameOverlays g={end} e={eco} content={content} />}
         {touchMode.value && <RotateHint />}

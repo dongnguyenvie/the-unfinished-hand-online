@@ -1435,7 +1435,8 @@ The desktop layout and input do not change.
   tall (32 px below 330 px). A tap unfolds it to the rows and the "⋯" of the player's own actions; ▴ folds it again.
   Unfolded, it ends above the stick's resting base (`--stick-top - --party-top`) and its rows scroll. In the full HUD
   the tracker moves under the pill, and hides while the frame is unfolded (below 330 px tall it hides whenever there
-  is a party). A member's actions open as a sheet (`#party-member-sheet`, like the player menu).
+  is a party). A member's second tap opens their Details card (§11.2) as a sheet like the player menu; the "⋯" opens
+  the player's own actions as a sheet (`#party-member-sheet`).
 - **Touch settings.** A section of the settings panel shown only in touch mode (`TouchSection`, rows in `TOUCH_ROWS`;
   a new switch is one more row): 'Giao diện gọn' (`compactHud`, on) and 'Ẩn khung nhân vật' (`hideFrame`, off), then
   the camera view rows of §9.7 ('Góc nhìn' Tự do, 'Khóa xoay' off). They belong to the device: localStorage `mmo.touch.v1` (`mmo-settings.ts`, in try/catch),
@@ -1628,7 +1629,7 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
   - The trail is drawn from the next waypoint on. All of it is written into the held effect quads and minimap blips
     with no allocation per frame.
 - **Following a hero** (mmo.md §11.6). `AutoWalk.goTo(name, x, z, zoneKey)` starts a `walk` whose goal is another
-  hero: the online list's Go to and the player menu's Follow.
+  hero: the online list's Go to, the player menu's Follow and the Details card's Follow (§11.2).
   - Each frame the zone feeds the hero's drawn position (`see`, matched by name, no allocation); the online list's
     position (`seeFar`) is used only when the hero was not in view that frame.
   - Arrival is 2.5 m. A new leg starts when the hero is 4 m away. A route is re-asked when the hero moved more than
@@ -1836,9 +1837,8 @@ a party of one included (mmo.md §11.2):
 - **Alone**: the hint "Chỉ có bạn — mời thêm người" with Invite (the online list, or the Party & Guild panel when the list
   is off).
 - **Tap a member**: in sight and not yet the target, it targets them (the same target the click on their body sets);
-  otherwise (or on a second tap, or a right click) their actions open: Whisper, Go to / follow (follows in sight, else
-  the online list's walk to their place), Kick for the leader. On a desktop the actions sit under the rows; on touch
-  in a sheet.
+  otherwise (or on a second tap, or a right click) their Details card opens (§11.2). With a mouse each row also has a
+  small "Chi tiết" beside it; on touch the row's tap is the way in (the rows keep their width).
 - **Not in a party** with a party invite waiting: only the ✉ badge, whose tap brings back the put-aside invite
   in the Party & Guild panel.
 - **Desktop size**: below 600 px tall the detail line joins the name's line; the frame gives way before the chat's
@@ -1849,6 +1849,41 @@ party (30 s otherwise) and at once when a player in sight carries the party flag
 member list, at most every 5 s (doubling to 60 s while a read does not settle it). HP comes from `Social.seeMember` in the zone loop and is written to each row's signal
 every 6th frame, rounded to 2 %, so a row redraws about 10 times a second only when it changes; the detail line is
 resolved when the member changes, never on a health write. No per-frame allocation (§0.2).
+
+### 11.2 Details card (MMO HUD, `person-ui.tsx` `PersonCard`)
+
+One card for a person, whatever list they are in. It opens from "Chi tiết" (`data-act="details"`) on a row of the
+Friends panel, a row of the party tab of the Party & Guild panel and a row of the online list, and from a party frame
+row (§11.1). It is `Social.person` (a `Person`: id, name, level, class, zone, online). With a mouse it is a panel over
+the list that opened it (above the other panels, below the yes/no dialogs); on touch a full sheet like the player
+menu (`.mmo-player-sheet`, 44 px buttons in a grid), over the sheet that opened it. ✕ or Esc closes it.
+
+- **Who**: the name and "Cấp n" as the title; the class; where they are: "Trực tuyến · Cùng vùng (zone)" (with "ở gần"
+  while their avatar is drawn), "Trực tuyến · zone" in another zone, or "Ngoại tuyến". Tags: same party, party
+  leader, friend (or a request sent, or one waiting on us), same guild, chat blocked.
+- **Buttons**, only those that apply, Follow first:
+  - **Theo sau** (`follow`): in sight, the player menu's Follow; otherwise the online list's Go to, which takes the
+    gates to their zone and follows once there (§9.6). Disabled with the reason under the buttons when they are
+    offline or no route reaches their zone. While following them it reads "Dừng theo sau" (`follow-stop`) and ends
+    the follow; the walk badge ("Đang theo sau X — Dừng") shows as for any follow.
+  - **Đi tới** (`goto`, same zone): walks to where they stand and stops.
+  - **Nhắn riêng** (`whisper`, online).
+  - **Mời vào đội** (`party`, online and not in our party; disabled while it is full), **Xóa khỏi đội** (`kick`, the
+    leader on a member). On the player's own card only **Rời đội** (`leave`).
+  - **Mời vào bang** (`guild`) when we have a guild and they are not in it.
+  - **Kết bạn** (`friend`), **Đồng ý kết bạn** (`friend-accept`) on a request waiting on us, or **Xóa bạn** (`remove`,
+    asked twice: `remove-sure`).
+  - **Tỉ thí** (`duel`, same zone): the duel confirm while their avatar is in sight, else disabled ("come closer").
+  - **Chặn chat / Bỏ chặn** (`mute`).
+  - A button that hands over to the walk, the chat or a dialog closes the card and the panel under it.
+- **Rows**: a friend row keeps Whisper and Invite and gains Details (Remove moved into the card); an online row's Kết bạn
+  made way for Details, so it stays one line; a party tab row has Kick (the leader) and Details.
+
+The card reads the online list once as it opens (`Online.refresh`) and merges it with the party and friend lists on
+each draw: the online row first (where they are), then the party member, then the friend, then what the row that
+opened it knew. It draws on those lists' reads and on the walk's state, never per frame; the avatar look-up
+(`Social.findAvatar`) is a scan of the slots once per draw. `pnpm e2e friends` and `pnpm e2e party-chat` drive it on
+a desktop (1280 × 720) and on phones (844 × 390, 667 × 290).
 
 ---
 

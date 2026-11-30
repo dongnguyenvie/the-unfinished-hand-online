@@ -1,5 +1,24 @@
 # Decisions
 
+## One Details card for a person, with Follow inside (2026-11-30)
+
+Friends, the party frame, the party tab and the online list each had their own short set of buttons, and only the
+player menu (a hero in sight) and the online list could follow. Spec: client.md §11.2, with §11.1, §9.5 and §9.6.
+
+- **One card, opened from every list.** "Chi tiết" on a row opens `PersonCard`, which shows the person (level, class,
+  zone, online, party and friend status) and the actions that apply. The rows keep their quick buttons (at most the
+  ones they had) and gain Details; the rarer ones (remove a friend, add a friend from the online list, duel, block)
+  moved into the card. This keeps the online row on one line and the friend row at three buttons on a phone.
+- **Follow reuses the two existing ways.** In sight the card calls the player menu's Follow; otherwise the online
+  list's Go to, which takes the gates and follows once there. "Đi tới" is a plain walk to their place that stops. The
+  "Đang theo sau X — Dừng" indicator is the walk badge every follow already has; the card adds "Dừng theo sau".
+- **The party frame's second tap opens the card.** It used to open Whisper, Go to / follow and Kick under the rows
+  (a sheet on touch). Those are on the card now; the frame's "⋯" keeps the player's own Invite and Leave. With a mouse a
+  small "Chi tiết" sits beside each member row, because a second click on a target is not something one finds.
+- **Live, not per frame.** The card reads the online list once as it opens and merges it with the party and friend
+  lists on each draw (the online row first). It never draws per frame; the avatar look-up is one scan of the slots per
+  draw.
+
 ## The party frame is always on the HUD, a party of one too (2026-11-30)
 
 The owner asked for the party to be on screen and easy to tap whenever the player is in one. Spec: client.md §11.1

@@ -71,3 +71,39 @@ export function hudOverlaps(p) {
     return out;
   });
 }
+
+/**
+ * The open Details card (`#person-card`, client.md §11.2) on `p`: inside the screen, its buttons by `data-act` (the
+ * shown, enabled ones), the smallest button's height, any button cut off by the card's sides, and its text.
+ */
+export function personCard(p) {
+  return p.page.evaluate(() => {
+    const card = globalThis.document.querySelector('#person-card');
+    if (!card) return { open: false };
+    const r = card.getBoundingClientRect();
+    const buttons = [...card.querySelectorAll('.mmo-actions .btn')];
+    const boxes = buttons.map((b) => b.getBoundingClientRect());
+    return {
+      open: true,
+      name: card.getAttribute('data-name'),
+      inside:
+        r.left >= 0 && r.top >= 0 && r.right <= globalThis.innerWidth + 0.5 && r.bottom <= globalThis.innerHeight + 0.5,
+      acts: buttons.filter((b) => !b.disabled).map((b) => b.getAttribute('data-act')),
+      off: buttons.filter((b) => b.disabled).map((b) => b.getAttribute('data-act')),
+      minHeight: Math.round(Math.min(...boxes.map((b) => b.height))),
+      clipped: boxes.filter((b) => b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.bottom > r.bottom + 0.5)
+        .length,
+      text: card.innerText,
+    };
+  });
+}
+
+/** Opens the Details card on `name` from a row (`rowSelector` must hold `[data-act=details]`) and waits for it. */
+export async function openCard(p, rowSelector, name, { tap = false } = {}) {
+  const button = p.page.locator(`${rowSelector} [data-act=details]`).first();
+  await button.waitFor({ state: 'visible', timeout: 8000 });
+  if (tap) await button.tap();
+  else await button.click();
+  await p.page.locator(`#person-card[data-name=${JSON.stringify(name)}]`).waitFor({ state: 'visible', timeout: 5000 });
+  return personCard(p);
+}

@@ -47,7 +47,7 @@ import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
 import { CameraControl, cameraView } from './camera-view';
 import { ChatBubbles } from './chat-bubbles';
-import type { AutoWalk } from './auto-walk';
+import { FOLLOW_NEAR, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
 import { applyHeroLook, applyNpcLook, applyPetLook } from './mmo-looks';
 import type { Pets } from './pets';
@@ -1052,6 +1052,22 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   /** The card of the player in wire slot `s`, or null while their name has not arrived. */
   const playerPick = (s: number): PlayerPick | null =>
     slotNames[s] ? { slot: s, name: slotNames[s] as string, level: slotLevels[s] ?? 1 } : null;
+  // The Details card (client.md §11.2): the hero `name` among the avatars drawn last frame. One scan, on a click.
+  social.findAvatar = (name) => {
+    if (!name) return null;
+    for (let s = 0; s < N; s++) {
+      if (s === ownId || slotKind[s] !== 6 || slotNames[s] !== name) continue;
+      const e = slotEntity[s];
+      return e && activeEntities.includes(e) ? playerPick(s) : null;
+    }
+    return null;
+  };
+  // Its "Go to" on a hero in view: walk to where they stand, and stop there (a follow is "Follow").
+  social.onWalkToAvatar = (p) => {
+    const e = slotEntity[p.slot];
+    if (!e || dead || p.slot === ownId) return;
+    walk.go({ x: e.x, z: e.z, reach: FOLLOW_NEAR, label: p.name, zone: -1, quest: -1, pin: false }, 'walk');
+  };
 
   /** A click on this player means a blow: their duel is on, or we are in a PK mode and they are not in our party. */
   const canHurt = (s: number): boolean =>
@@ -1476,6 +1492,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
       if (economy.panel.value !== '') {
         economy.close();
+        return;
+      }
+      if (social.person.peek()) {
+        // The Details card closes first, back to the list that opened it.
+        social.person.value = null;
+        e.preventDefault();
         return;
       }
       if (walk.following) {
@@ -2144,6 +2166,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       social.onSay = null;
       social.onFollow = null;
       social.onTargetMember = null;
+      social.findAvatar = null;
+      social.onWalkToAvatar = null;
       bubbles.dispose();
       dropStory();
       dropCamera();
