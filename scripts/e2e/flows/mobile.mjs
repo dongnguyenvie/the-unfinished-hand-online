@@ -10,7 +10,10 @@
 // banners in their top-centre slot clear of the controls, the respawn card. Then the PC side: the desktop panels, and
 // the same picker with key 1 with no target and Tab / Shift+Tab, never a player. The camera view (client.md §9.7):
 // each preset with and without the lock on the phone, kept after a reload, and the desktop's own default and key.
-import { sleep } from '../lib/stack.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { ROOT, sleep } from '../lib/stack.mjs';
 import { stores, untilTrue } from '../lib/page.mjs';
 import { audio, clear, spawn } from '../lib/audio.mjs';
 
@@ -95,6 +98,10 @@ const FIELD = { x: 90, z: 60 };
 /** The notice board of m1_05_the_board (`content/areas.json` bram_board). */
 const BOARD = { x: 6, z: 4 };
 const BOARD_QUEST = 'm1_05_the_board';
+/** The warden's skill 2 (`content/classes.json` start) and the fury it costs (`content/skills.json`). */
+const SKILL2 = 'cleave';
+const SKILL2_COST = JSON.parse(readFileSync(join(ROOT, 'content/skills.json'), 'utf8')).find((k) => k.id === SKILL2)
+  .params.cost;
 
 const talk = (p) => p.page.locator('[data-testid=panel-dialogue]');
 const bodyTouch = (p) => p.page.evaluate(() => globalThis.document.body.classList.contains('touch'));
@@ -931,19 +938,44 @@ export default {
       // Skill 2: the Attack button already swings skill 1.
       const i = 1;
       c.assert(!slots[i].locked, `skill ${i + 1} locked`);
-      // What the auto-attack swings on its own, so the tapped skill is told apart from it.
+      // The warden starts with no fury and fills it by striking: the tap comes once the bar holds the cost, as a
+      // player sees it. The server drops a cast it cannot pay for.
+      const ready = await a.waitFor(`s.hud.mana >= ${SKILL2_COST} && s.hud.target !== null`, 15_000);
+      // What the auto-attack casts on its own, so the tapped skill is told apart from it.
       await clear(a);
-      await sleep(2000);
-      const swung = Object.keys((await audio(a)).heard).filter((n) => n.startsWith('skill:'));
+      await sleep(1000);
+      const swung = Object.keys((await audio(a)).counts).filter((n) => n.startsWith('skill:'));
+      c.assert(!swung.includes(`skill:${SKILL2}`), `skill:${SKILL2} cast before the tap`);
       await clear(a);
       await a.page.locator(`#hotbar .slot.s${i}`).tap();
-      const heard = await untilTrue(
+      // The cast is read from the hero's cast events the client got (every one starts its sound, `counts`), not
+      // from the voices: the synth drops a voice while its clock lags (a busy machine's headless Chrome), and
+      // the strike and the cleave share the `skill` sound.
+      const cast = await untilTrue(
         `skill ${i + 1} cast`,
-        async () => Object.keys((await audio(a)).heard).find((n) => n.startsWith('skill:') && !swung.includes(n)),
+        async () => {
+          const got = await audio(a);
+          return got.counts[`skill:${SKILL2}`] > 0 ? got : null;
+        },
         { timeoutMs: 8000, everyMs: 150 },
-      );
+      ).catch(async (e) => {
+        const [s, got] = [await a.snap(), await audio(a)];
+        const list = (o) =>
+          Object.keys(o)
+            .filter((n) => n.startsWith('skill'))
+            .join(', ') || 'none';
+        throw new Error(
+          `${e.message}; fury ${s.hud.mana}/${s.hud.maxMana} (was ${ready.hud.mana}), target ` +
+            `${JSON.stringify(s.hud.target)}, audio ${got.status}, cast events: ${list(got.counts)}, heard: ${list(got.heard)}`,
+          { cause: e },
+        );
+      });
       await shot(a, 'skill');
-      return `${slots[i].title} (slot ${i + 1}) cast: ${heard} (the auto-attack: ${swung.join(', ') || 'none'})`;
+      const voiced = cast.heard[`skill:${SKILL2}`] > 0 ? 'heard' : 'not voiced';
+      return (
+        `${slots[i].title} (slot ${i + 1}) cast: skill:${SKILL2}, ${voiced}, fury ${ready.hud.mana} before the tap ` +
+        `(cost ${SKILL2_COST}) (the auto-attack: ${swung.join(', ') || 'none'})`
+      );
     });
 
     await c.step('Quick taps on Attack and a skill, and a pinch on the HUD, never zoom the page', async ({ shot }) => {
