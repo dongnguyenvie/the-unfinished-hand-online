@@ -51,33 +51,50 @@ export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
   );
 }
 
-/** The pin's choice, over the point (x, y) CSS pixels inside the map's canvas box; with `side`, in that top corner of
- *  the map instead (touch mode, where the map is short: the corner away from the pin, so it covers neither the pin nor
- *  runs out of the map). */
+/** The pin's choice, over the point (x, y) CSS pixels inside the map's canvas box; with `side` (touch mode), inside
+ *  the map away from the pin instead: held sideways in the top corner on `side`, upright as a bar along `edge` (mmo.css),
+ *  so it covers neither the pin nor the map's buttons and never runs out of the map. Its ✕ only closes it: the pin
+ *  stays, and a tap on it (or the side list's pin row) asks again. */
 export function PinChoice({
   walk,
   x,
   y,
   side,
+  edge,
   onDone,
 }: {
   walk: AutoWalk;
   x: number;
   y: number;
   side?: 'left' | 'right' | undefined;
+  edge: 'top' | 'bottom';
   onDone(): void;
 }) {
   if (!walk.pinAsk.value || !walk.pin.value) return null;
   return (
     <div
-      class={side ? `plate mmo-pin-choice at-${side}` : 'plate mmo-pin-choice'}
+      class={side ? `plate mmo-pin-choice at-${side} edge-${edge}` : 'plate mmo-pin-choice'}
       role="dialog"
       aria-label={t('walk.pin.title')}
       data-testid="pin-choice"
       style={side ? undefined : { left: `${x}px`, top: `${y}px` }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div class="label">{t('walk.pin.title')}</div>
+      <div class="pin-head">
+        <span class="label">{t('walk.pin.title')}</span>
+        <button
+          type="button"
+          class="btn small pin-close"
+          data-act="pin-close"
+          aria-label={t('walk.pin.close')}
+          title={t('walk.pin.close')}
+          onClick={() => {
+            walk.pinAsk.value = false;
+          }}
+        >
+          ✕
+        </button>
+      </div>
       <button
         type="button"
         class="btn primary"

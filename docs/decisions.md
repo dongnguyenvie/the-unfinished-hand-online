@@ -1,5 +1,21 @@
 # Decisions
 
+## The map pin's choice on phones: inside the map in every orientation, a finger's tap slop, asked again (2026-11-30)
+
+On an iPhone held upright (#156) a tap on the map drew the pin but no choice came up, so there was no Tự đi tới đó or
+Chỉ đường thôi. The touch layout's corner rules for the choice sat inside the landscape media query; upright the
+choice kept its touch class but got the desktop transform with no position, which moved it above the map's top edge
+where the map's `overflow: hidden` cut it off. Spec: client.md §9.6.
+
+- **The corner rules hold in touch mode everywhere**, out of any media query, and upright overrides them with a bar
+  along the edge away from the pin (the zoom buttons are in the top-right corner upright, the bottom-right sideways).
+  Rotated mode's frame is a landscape viewport and gets the corner, as before.
+- **A finger's slop is 12 px, a mouse's stays 5 px**, chosen at pointer down from `pointerType`. A real tap moves a few
+  pixels; at 5 px some taps were taken as a pan and dropped nothing.
+- **The ✕ closes, a click on the pin asks again.** A click on the pin used to remove it; with a choice that holds
+  "remove" and a ✕ that keeps the pin, the pin itself is the way back to the choice (the map closed and opened, or
+  the ✕), and the side list's pin row is the same for a pin hard to hit with a finger.
+
 ## The phone's chat feed, and an 'All' chat tab by default (2026-11-30)
 
 The owner asked for the newest chat lines printed straight on a phone's game screen, as MOBA phone games do, and for a

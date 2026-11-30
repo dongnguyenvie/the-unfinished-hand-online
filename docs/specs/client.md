@@ -1528,7 +1528,8 @@ change.
   scrolls on its own. Zoom and recenter are 38 px buttons in the map's bottom-right corner. The hint below the map is
   the touch line, which names no key or wheel. The canvas is drawn at its real width and height (the desktop's
   square is the case w = h). One finger drags the map, two fingers pinch to zoom around their midpoint and drag with
-  it, and a tap on the ground opens the pin choice in the top corner away from the tap. In touch mode, or when the map
+  it, and a tap on the ground (under 12 px of finger travel) opens the pin choice in the top corner away from the
+  tap (§9.6). In touch mode, or when the map
   is under 480 px on its short side, labels that would overlap an icon or another label are left out, by rank: towns,
   places, warfronts, hunting areas, folk, regions. Label widths are measured once, and the pinch state and the label
   boxes are preallocated, so drawing allocates nothing. `pnpm e2e mobile` checks the sheet fits, the canvas clears the
@@ -1684,13 +1685,23 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
   - the map's side-list button by a mark;
   - a tracker row (`#tracker`, next step and live quests);
   - the quest arrow `#guide-arrow` (a button: click, Enter or Space).
-- **The map pin.** A left click on the zone map that does not pan (under 5 px of drag) and misses a mark drops the
-  one pin there.
+- **The map pin.** A left click on the zone map that does not pan and misses a mark drops the one pin there. A press
+  is a click under 5 px of travel with a mouse and under 12 px with a finger or a pen (a real tap jitters by a few
+  pixels; the slop is chosen at pointer down from `pointerType`).
   - A route is asked for it first. A pin whose route reached a goal more than 2.5 m from the click is water or a
     wall: it is refused with a toast.
   - The pin shows on the map (a teardrop), on the minimap (a sun blip) and in the world (a pencil pin over a ring).
-  - A small choice by it offers "walk there", "just show the way" and "remove".
-  - A click on the pin removes it, and so does arriving at it.
+  - A small choice offers "walk there", "just show the way" and "remove", with a ✕ that only closes it (the pin
+    stays). With a mouse it sits over the pin. In touch mode it sits inside the map away from the pin, never off it
+    or over the zoom buttons: held sideways (and in rotated mode, a landscape viewport) in the top corner on the side
+    away from the pin; upright (§9.5) as a bar across the map along the edge away from the pin, its title and ✕ on
+    one line and the answers under them, stopping short of the zoom buttons at the top. Its buttons are 38 px tall.
+  - While the pin stays with its choice closed (the ✕, or the map closed and opened again), a click on the pin opens
+    the choice again, and the map's side list shows a "Map pin" row on top that centres the map on it and opens it.
+  - "Remove" removes the pin, and so does arriving at it.
+  - `pnpm e2e mobile` drops the pin with a jittered finger tap (7 px of travel) upright at 390x844 and 375x667,
+    sideways at 844x390 and in rotated mode, checks the choice is inside the map and the screen and clear of the
+    buttons and the pin, and walks or guides from it; `pnpm e2e auto-walk` checks a click on the pin asks again.
 - **Two modes.**
   - `walk` steers the hero.
   - `guide` only draws the trail and leaves the keys to the player. It asks for a new route when the hero strays

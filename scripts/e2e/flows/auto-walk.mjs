@@ -128,16 +128,28 @@ export default {
       },
     );
 
-    await c.step('A click on the pin on the map clears it and ends the guide', async ({ shot }) => {
-      await openMap(a);
-      const at = await mapPixel(a, pin.x, pin.z);
-      c.assert(at, 'the pin is off the map');
-      await a.page.mouse.click(at.x, at.y - 10);
-      await untilTrue('the pin to go', async () => (await walkOf(a)).pin === null, { timeoutMs: 5_000, everyMs: 200 });
-      await shot(a, 'pin-cleared');
-      c.assert((await walkOf(a)).mode === null, 'the guide outlived its pin');
-      return 'pin removed, guide over';
-    });
+    await c.step(
+      'A click on the pin opens its choice again; Bỏ ghim clears it and ends the guide',
+      async ({ shot }) => {
+        await openMap(a);
+        const choice = a.page.locator('[data-testid=pin-choice]');
+        c.assert((await choice.count()) === 0, 'the choice is open again before the pin was clicked');
+        const at = await mapPixel(a, pin.x, pin.z);
+        c.assert(at, 'the pin is off the map');
+        await a.page.mouse.click(at.x, at.y - 10);
+        await choice.waitFor({ timeout: 3_000 });
+        c.assert((await walkOf(a)).pin !== null, 'the click removed the pin');
+        await shot(a, 'pin-asked-again');
+        await a.page.locator('[data-act=pin-remove]').click();
+        await untilTrue('the pin to go', async () => (await walkOf(a)).pin === null, {
+          timeoutMs: 5_000,
+          everyMs: 200,
+        });
+        await shot(a, 'pin-cleared');
+        c.assert((await walkOf(a)).mode === null, 'the guide outlived its pin');
+        return 'the pin asked again, Bỏ ghim removed it, guide over';
+      },
+    );
 
     await c.step('"Walk there": the hero walks the route to a new pin and arrival clears it', async ({ shot }) => {
       pin = await dropPin(c, a, 30);

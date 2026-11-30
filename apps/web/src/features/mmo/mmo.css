@@ -2441,6 +2441,57 @@ body.touch .mmo-walk {
 .mmo-pin-choice .btn {
   width: 100%;
 }
+.mmo-pin-choice .pin-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mmo-pin-choice .pin-head .label {
+  flex: 1;
+  min-width: 0;
+}
+.mmo-pin-choice .pin-close {
+  flex: none;
+  width: auto;
+  min-width: 28px;
+  padding: 0 6px;
+}
+/* The side list's pin row (the choice closed, the pin still there): a small vermilion teardrop. */
+.map-pin-mark {
+  justify-self: center;
+  width: 11px;
+  height: 11px;
+  border: 1.4px solid var(--pen);
+  border-radius: 50% 50% 50% 0;
+  background: var(--vermilion);
+  transform: rotate(-45deg);
+}
+/* Touch mode (client.md §9.6): the choice sits inside the map away from the pin, in the top corner on the side away
+   from it (the zoom buttons are in the bottom-right corner held sideways). It holds in every orientation; upright
+   lays it out as a bar (below). Rotated mode's frame is a landscape viewport and gets this too. */
+body.touch .mmo-pin-choice.at-left,
+body.touch .mmo-pin-choice.at-right {
+  top: 6px;
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  transform: none;
+}
+body.touch .mmo-pin-choice.at-left {
+  left: 6px;
+}
+body.touch .mmo-pin-choice.at-right {
+  right: 6px;
+}
+body.touch .mmo-pin-choice .btn {
+  min-height: 38px;
+  padding: 4px 12px 6px;
+}
+body.touch .mmo-pin-choice .pin-close {
+  min-width: 38px;
+  padding: 0;
+}
 /* Health bars over heroes (issue 110): our own plate with no PK colour is the small bar alone. */
 .np.bare {
   padding: 0;
@@ -3831,21 +3882,6 @@ body.touch .confirm .btn {
     min-height: 36px;
     padding: 2px 10px 4px;
   }
-  body.touch .mmo-pin-choice.at-left,
-  body.touch .mmo-pin-choice.at-right {
-    top: 6px;
-    transform: none;
-  }
-  body.touch .mmo-pin-choice.at-left {
-    left: 6px;
-  }
-  body.touch .mmo-pin-choice.at-right {
-    right: 6px;
-  }
-  body.touch .mmo-pin-choice .btn {
-    min-height: 38px;
-    padding: 4px 12px 6px;
-  }
 }
 
 /* "Turn your phone": only in touch mode, only upright. The page scrolls when it is taller than the screen (a 320x568
@@ -4782,6 +4818,35 @@ body.touch .scrim > .panel .mmo-install-done {
     width: 100%;
     height: min(100vw, 46vh);
     aspect-ratio: auto;
+  }
+  /* The pin's choice upright: a bar across the map along the edge away from the pin, its title and ✕ on one line and
+     the three answers on the next; at the top it stops short of the zoom buttons in the top-right corner. */
+  body.touch.upright .mmo-pin-choice.at-left,
+  body.touch.upright .mmo-pin-choice.at-right {
+    top: auto;
+    right: 6px;
+    bottom: 6px;
+    left: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: none;
+    padding: 6px 8px 8px;
+  }
+  body.touch.upright .mmo-pin-choice.edge-top {
+    top: 6px;
+    right: 58px;
+    bottom: auto;
+  }
+  body.touch.upright .mmo-pin-choice .pin-head {
+    flex: 1 0 100%;
+  }
+  body.touch.upright .mmo-pin-choice .btn:not(.pin-close) {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 4px 8px 6px;
   }
   body.touch.upright .map-hint {
     flex: none;

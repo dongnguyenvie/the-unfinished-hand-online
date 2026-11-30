@@ -374,6 +374,8 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'walk.pin.walk': 'Tự đi tới đó',
   'walk.pin.guide': 'Chỉ đường thôi',
   'walk.pin.remove': 'Bỏ ghim',
+  'walk.pin.close': 'Đóng',
+  'walk.pin.open': 'Đi tới hoặc chỉ đường tới ghim',
   'walk.arrow': 'Tự đi tới nhiệm vụ',
   'walk.tracker': 'Tự đi tới {name}',
   'walk.map.walk': 'Đi tới',
