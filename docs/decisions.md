@@ -1,5 +1,24 @@
 # Decisions
 
+## Every door dungeon fills: trash packs and a boss at the door zone's band (2026-12-01)
+
+A crypt or cave entered through an ordinary door was empty: the spawner skips dungeons and `bosses::populate` only
+filled keyed dungeons and lairs (P24 left "unkeyed dungeons as before"), so §14.2's "each ends in a boss" and
+`ClearDungeon` could not happen there.
+
+- **Which dungeons fill.** A new `ZoneConfig::delve`, set by the node for every `dg:` key, joins the keyed and lair
+  cases in `populate`. Rifts (`rift::populate`), the jail, arenas and event instances never fill. This also stops a
+  keystone or weekly rift, which runs key affixes, from getting a second fill and a boss on top of its own halls.
+- **Level.** `ZoneConfig::delve_band` is the `band` of the content zone at the key's `(zx, zz)`, looked up by the
+  node, so nothing new crosses the wire, the ticket or the save. Trash rolls inside the band, an elite leader and
+  the boss stand at its top (as a den elite), and the tier's `level_floor` still applies; keyed dungeons, which
+  spawned at level 1 under the floor, now take the band too. A zone without a band falls back to the players'
+  highest level.
+- **Story bosses.** No quest in `content/quests` spawns into a door dungeon today (door dungeons have no content
+  zone, so zone quests do not run there). For later ones the rule is: the boss room stays empty when a live
+  boss-rank monster is already in when the fill runs; the halls fill as usual.
+- Not a wire or contract change; the server deploys alone.
+
 ## Drop labels: same-kind drops share a counted label, nothing in the magnet is labelled, a full belt does not pull tonics (2026-12-01)
 
 Issue 238: six "Thuốc" labels stacked over the hero. Two causes, three changes ([client.md §10.4](specs/client.md)).
