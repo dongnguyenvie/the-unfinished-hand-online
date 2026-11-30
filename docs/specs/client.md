@@ -1471,14 +1471,15 @@ change.
   sheet last closed do not float again. Taps pass through it (`pointer-events: none`). Its box is CSS variables on
   `body.touch` (`--chat-feed-left`, `--chat-feed-bottom`, `--chat-feed-w`, `--chat-feed-h`): from the chat button's left
   edge (right of the stick's resting place), above the button, `min(36vw, 300px)` wide and `min(30vh, 136px)` tall, an
-  older line that does not fit whole, or lies under a banner of the top slot, hidden (`cutLines`, run after a render and
-  on a resize); while the interact prompt shows, the feed starts above it (`--chat-feed-lift`, 52 px) with the same top
-  edge, and below 330 px tall its lines are one row each. While the party or pet frame is in the left column (folded to
-  its pill or open down to the stick), the feed starts right of it (`--frame-w` + 18 px) and is `min(30vw, 260px)` wide,
-  so it never covers the frame. `pnpm e2e mobile` checks that it shows new lines with the sheet closed (over bright
-  stone at noon and a dark night, 844 × 390 and 667 × 290) clear of the stick, skills, frame, menu, tracker, party,
-  target and minimap, is gone with the sheet open, and fades out; `pnpm e2e party-chat` that it stays clear of a party
-  of two's frame, folded and open, at 844 × 390 and 667 × 290.
+  older line that does not fit whole hidden (`cutLines`, run after a render and on a resize; below 330 px tall the feed
+  is `min(26vh, 136px)` tall, so it stays under the top slot's banners); while the interact prompt shows, the feed
+  starts above it (`--chat-feed-lift`, 52 px) with the same top edge, and below 330 px tall its lines are one row each.
+  While the party or pet frame is in the left column (folded to its pill or open down to the stick), the feed starts
+  right of it (`--frame-w` + 18 px) and is `min(30vw, 260px)` wide, so it never covers the frame. `pnpm e2e mobile`
+  checks that it shows new lines with the sheet closed (over bright stone at noon and a dark night, 844 × 390 and 667 ×
+  290) clear of the stick, skills, frame, menu, tracker, party, target and minimap, is gone with the sheet open, and
+  fades out; `pnpm e2e party-chat` that it stays clear of a party of two's frame, folded and open, at 844 × 390 and 667
+  × 290.
 - **Chat channels.** The chat opens on the 'Tất cả' (All) tab on a desktop and a phone: every channel in time order,
   each line with its channel tag ("[Gần]", "[Tổ đội]", "[Bang]", "[Mật]", "[Thế giới]", "[Hệ thống]") in its
   channel's colour. The other tabs are filters and keep their unread dots; All never shows one. In All a picker

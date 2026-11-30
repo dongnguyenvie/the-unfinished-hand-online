@@ -33,22 +33,13 @@ function life(l: ChatEntry): number {
 const NONE: readonly ChatEntry[] = [];
 
 /**
- * Hides (`.cut`) the lines that do not fit whole in the feed's box (the oldest, on a short screen) or that lie under a
- * banner of the top slot (`.hud-center`), so no line shows half. Run after a render and when the feed or the window
- * changes size, never per frame.
+ * Hides (`.cut`) the lines that do not fit whole in the feed's box (the oldest, on a short screen), so no line shows
+ * half. It depends on the feed's own layout only, so it runs after a render and when the feed or the window changes
+ * size, never per frame. (Banners move by themselves, so the box's height keeps it under them instead: mmo.css.)
  */
 function cutLines(feed: HTMLElement): void {
   const top = feed.getBoundingClientRect().top;
-  const banners = document.querySelectorAll('.hud-center > *');
-  for (const p of feed.children) {
-    const r = p.getBoundingClientRect();
-    let cut = r.top < top - 0.5;
-    for (let i = 0; i < banners.length && !cut; i++) {
-      const b = (banners[i] as Element).getBoundingClientRect();
-      cut = b.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
-    }
-    p.classList.toggle('cut', cut);
-  }
+  for (const p of feed.children) p.classList.toggle('cut', p.getBoundingClientRect().top < top - 0.5);
 }
 
 /** The lines to float now: player lines said after `since` and not faded yet, newest last. */

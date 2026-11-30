@@ -3154,7 +3154,8 @@ body.touch #chat.open .chat-send {
    paper halo (the paper they are printed on in the log), so a line reads on bright stone and dark grass alike and
    keeps the log's contrast; taps pass through. Its box is set by the variables below
    (nudge them, not the rules, when a plate moves): the bottom-left corner, the width, and the height it may fill
-   (an older line that does not fit whole there, or lies under a banner of the top slot, is hidden). The interact prompt sits over the chat button, so
+   (an older line that does not fit whole there is hidden; on a short screen it is lower, so it stays under the banners
+   of the top slot). The interact prompt sits over the chat button, so
    the feed starts above it while it shows, in the same top edge. A party or pet frame in the left column (folded to
    its pill or open down to the stick) keeps the feed to its right and a little narrower. Each line fades in, stays and
    fades out over its life (8 s, whispers and party 12 s), set inline with a negative delay of its age when it
@@ -3196,12 +3197,16 @@ body.touch #chat.folded #log {
   overflow: hidden;
   pointer-events: none;
 }
-/* A line that does not fit whole, or lies under a banner (chat-feed.tsx `cutLines`). */
+/* A line that does not fit whole (chat-feed.tsx `cutLines`). */
 .chat-feed p.cut {
   visibility: hidden;
 }
-/* A short screen with the interact prompt up leaves about one row between it and the top banners: one row a line. */
+/* A short screen: the feed stays under the top slot's banners, and with the interact prompt up it has about one row
+   left: one row a line. */
 @media (max-height: 330px) {
+  body.touch {
+    --chat-feed-h: min(26vh, 136px);
+  }
   body.touch:has(#prompt) .chat-feed p {
     display: block;
     white-space: nowrap;
