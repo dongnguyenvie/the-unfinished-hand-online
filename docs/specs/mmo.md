@@ -1031,9 +1031,22 @@ not the link: the connect clock starts again from the wake, and the silence cloc
 run, so a link that died while the tab slept is found 2 s after the wake, not 6. A close the page asks for keeps its
 code in `wsClose` but closes the socket with 1000 (a page may not send 1003 or 1009).
 
-A hidden tab's tick loop is paused, and the client sends its `Ping` only from the tick, so the server's 10 s idle
-timeout (`limits.rs`) drops a tab hidden longer than that: the player who comes back sees the badge for a moment
-while the zone reconnects. Keeping a hidden tab's socket alive is a choice left open (`docs/decisions.md`).
+**Hidden tab (keepalive).** A hidden tab's tick loop is paused (no tick, no drawing, no sound), but its socket keeps
+its place in the zone, so the tab shown again goes on at once, with no reconnect. The server's idle timeout
+(`limits.rs`, 10 s without a message) would otherwise drop it. The server keeps sending (a `ZoneDelta` every tick), and
+while the page is hidden `NetClient` runs `zone_keepalive` from those messages, at most once a second
+(`KEEPALIVE_MS`): not from a timer, as a hidden page's timers are throttled (on the main thread, tier D, to once a
+minute after five minutes) and its socket events are not. `ZoneClient::keepalive` steps in place of `advance`: it moves
+the input clock on by the due ticks (and the lead's snaps) and sends a `Ping` and one `Input` for the newest tick, the
+last aim with no move and no button. The room repeats the last input it got, so without it a hero hidden while walking
+would walk on; with it the hero stands. The lead and the clock stay valid, so the first `advance` after the tab is
+shown runs on as if it had never slept. The keepalive runs no prediction (it starts again from the next delta), keeps
+no events (nobody draws them; a level up still reaches the replica) and draws nothing. The hero stays in the world,
+AFK, as in a shown tab nobody plays: it can be attacked, and it is saved on the room's 30 s schedule.
+
+A tab hidden longer than `HIDDEN_HOLD_MS` (15 minutes) lets go: the page closes the socket with `wsClose` 4002
+(`WS_CLOSE_AWAY`), the server saves the hero and frees the slot, and the tab shown again reconnects as below. A link
+that dies while the tab is hidden is found when it is shown (`WAKE_GRACE_MS`).
 
 **Decide (`mmo-zone.ts`).** `wsClose` set with no `ZoneTransfer` is a loss, reported once (`onLost`). It is final
 when `ZoneStats.close` says the server meant it: 1 (protocol), 100 and 101 (`ProtoMismatch`,
@@ -1070,10 +1083,11 @@ full (nearest and most important first, within the byte budget). The client's no
 replica, the prediction, the owner state and the events, so nothing of the old world is kept, and the frames after
 it draw what the server sends. Until the new socket opens `NetInfo.state` reads `AwaitWelcome`, so the page does not
 take the old `Running` for a way back. The test is `a_reconnect_rebuilds_the_whole_world_from_a_fresh_join`
-(`crates/sim/netcode/tests/zone_codec.rs`); `pnpm e2e reconnect` drives seven cases through the debug kit's
+(`crates/sim/netcode/tests/zone_codec.rs`); `pnpm e2e reconnect` drives nine cases through the debug kit's
 `__debug.net`, `__debug.hide` and Chrome's page freeze: the five network faults, a hidden tab whose game server
-refuses the new socket, and the tries running out (`__debug.reconnectTries(3)`) to the modal and its Reconnect. After
-each the hero sees the other hero, the monsters and every NPC it saw before.
+refuses the new socket, a tab hidden three minutes while walking (back at once, no reconnect, the hero where it was),
+a tab hidden past its hold (`__debug.net('hold', ms)`), and the tries running out (`__debug.reconnectTries(3)`) to the
+modal and its Reconnect. After each the hero sees the other hero, the monsters and every NPC it saw before.
 
 ---
 

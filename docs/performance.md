@@ -2026,3 +2026,37 @@ waits until they are in (7 of 8 both times: each zone wants 1 or 2 this hour), t
   measured. Each
   wanderer thinks 4 times a second and advances its client at the zone's tick rate.
 - **Not measured:** a soak of the service over hours (its RSS over a reset), and Linux.
+
+## Hidden tab keepalive (2026-11-30, issue 101)
+
+A hidden tab now keeps its zone socket (mmo.md §9.5): the server's deltas still arrive and are decoded, and once a
+second the page sends a still input and a ping. The question was whether that raises the hidden tab's CPU above
+the cost of a hidden tab with no socket (#99: Chrome CPU 1.8 % on the M2).
+
+**Machine.** AMD Ryzen 9 8945HS (8 cores), 32 GB, Windows 11 Pro, on AC power. Google Chrome stable, headless,
+through `pnpm e2e reconnect`: a debug build of the servers and the web on vite dev (`VITE_DEBUG_TOOLS=1`), tier A.
+
+**Method.** Two heroes in Hearthmere with monsters about. Both tabs are hidden with `__debug.hide(true)`, so neither
+draws. Chrome's own per-process CPU time (CDP `SystemInfo.getProcessInfo`, every process of the run's Chrome,
+`chromeCpuTimes` in `scripts/e2e/lib/power.mjs`) is read at the start and end of a window, 100 % = one core. The
+`top` sampler of the Heat runs is macOS only. Kept alive: hidden 180 s, window 30–150 s. No socket: the same tabs
+with a 15 s hold (`__debug.net('hold', 15000)`), so each page closed its socket at 15 s. That is the state of a
+hidden tab before this change, 10 s in. Window 25–85 s. One run
+(`docs/playtest/runs/reconnect/`, steps 8 and 9).
+
+| Two hidden tabs | Chrome CPU % | renderers | GPU process | browser | network |
+| --- | --- | --- | --- | --- | --- |
+| kept alive (socket, keepalive) | 7.4 | 5.2 | 1.4 | 0.4 | 0.4 |
+| no socket (as before) | 16.6 | 7.1 | 9.4 | 0.1 | 0 |
+
+**Result.** The keepalive does not raise a hidden tab's CPU: both renderers together used 5.2 % of a core while
+decoding 20 deltas a second each and sending their keepalives, against 7.1 % with no socket at all. The difference is
+within this setup's noise (the GPU process swung from 1.4 to 9.4 % with nothing drawn). Per tab that is about 2.6 %
+of a core, near the 1.8 % of #99. That figure is not the same measure: a different machine, `top` on macOS for one
+tab, a production-like build. A headless page also keeps getting rAF while hidden (the frame loops return at once),
+so a really hidden tab costs less than this. A hidden tab came back after 3 minutes in 0.0 s with no reconnect, and
+its hero, hidden while W was held, had not moved.
+
+**Not measured:** a production build, the M2 with `pnpm e2e power` (its hidden scene is about 15 s, so it does not
+reach the old idle drop), and Chrome's intensive throttling of a really hidden window (the keepalive does not use
+timers, so it should not matter).

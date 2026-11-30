@@ -393,3 +393,36 @@ export class HostSampler {
 }
 
 export const r1 = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
+
+/**
+ * Cumulative CPU seconds of every process of this run's Chrome, from Chrome itself (CDP `SystemInfo.getProcessInfo`
+ * on the browser target): works on every OS, where `HostSampler` needs macOS. `browser` is Playwright's.
+ */
+export async function chromeCpuTimes(browser) {
+  const cdp = await browser.newBrowserCDPSession();
+  try {
+    const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+    return { at: performance.now(), procs: processInfo.map((p) => ({ id: p.id, type: p.type, cpu: p.cpuTime })) };
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+}
+
+/** Chrome CPU % (100 = one core) between two `chromeCpuTimes`: the total and by process type. */
+export function chromeCpuPercent(a, b) {
+  const secs = (b.at - a.at) / 1000;
+  const before = new Map(a.procs.map((p) => [p.id, p.cpu]));
+  const byType = {};
+  let total = 0;
+  for (const p of b.procs) {
+    const used = Math.max(0, p.cpu - (before.get(p.id) ?? 0));
+    total += used;
+    byType[p.type] = (byType[p.type] ?? 0) + used;
+  }
+  const pct = (s) => r1((s / secs) * 100);
+  return {
+    secs: r1(secs),
+    total: pct(total),
+    byType: Object.fromEntries(Object.entries(byType).map(([k, v]) => [k, pct(v)])),
+  };
+}

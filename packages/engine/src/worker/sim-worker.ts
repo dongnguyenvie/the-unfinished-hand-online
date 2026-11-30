@@ -32,17 +32,19 @@ class Scheduler {
     this.schedule();
   }
 
-  setHidden(hidden: boolean): void {
-    if (this.stopped || hidden === this.loop.paused) return;
+  /** True when it changed: the loop paused or resumed. */
+  setHidden(hidden: boolean): boolean {
+    if (this.stopped || hidden === this.loop.paused) return false;
     if (hidden) {
       this.loop.pause();
       this.cancel();
       this.onFlags(WorkerFlag.Paused);
-      return;
+      return true;
     }
     this.loop.resume(performance.now());
     this.onFlags(WorkerFlag.Running);
     this.schedule();
+    return true;
   }
 
   stop(): void {
@@ -155,7 +157,7 @@ scope.onmessage = (e: MessageEvent<ToWorker>): void => {
       });
       break;
     case 'visibility':
-      sched?.setHidden(msg.hidden);
+      if (sched?.setHidden(msg.hidden)) simRunner?.setHidden(msg.hidden);
       break;
     case 'net-reconnect':
       simRunner?.netReconnect(msg.url, msg.ticket);

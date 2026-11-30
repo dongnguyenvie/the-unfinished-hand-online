@@ -346,6 +346,11 @@ export class SimRunner {
     this.sim.write_snapshot(cam[0] as number, cam[1] as number, cam[2] as number, cam[3] as number, flags);
   }
 
+  /** The tab hidden or shown: a hidden tab's socket keeps its place with keepalives (mmo.md §9.5). */
+  setHidden(hidden: boolean): void {
+    this.net.setHidden(hidden, performance.now());
+  }
+
   /** Reconnect the same session (the room resumes it or sends full state). */
   netReconnect(url: string, ticket: Uint8Array): void {
     this.net.reconnect(url, ticket);

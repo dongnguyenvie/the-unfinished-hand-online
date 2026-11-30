@@ -39,7 +39,9 @@ const fail = (msg) => {
 const ok = (msg) => console.log(`check-prod-build: ok   ${msg}`);
 
 function run(cmd, cmdArgs, opts = {}) {
-  const r = spawnSync(cmd, cmdArgs, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], ...opts });
+  // Windows: `pnpm` is `pnpm.cmd`, which only a shell runs (the arguments are paths and flags, no user input).
+  const shell = process.platform === 'win32';
+  const r = spawnSync(cmd, cmdArgs, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], shell, ...opts });
   if (r.status !== 0) {
     console.error(`check-prod-build: \`${cmd} ${cmdArgs.join(' ')}\` exited ${r.status}`);
     process.exit(1);
@@ -80,7 +82,8 @@ function buildServer(bin, feature) {
   if (feature) cargoArgs.push('--features', `${bin}/debug-tools`);
   run('cargo', cargoArgs);
   const dir = profile === 'dev' ? 'debug' : profile;
-  return [readFileSync(join(root, 'apps/rust-api/target', dir, bin))];
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  return [readFileSync(join(root, 'apps/rust-api/target', dir, bin + exe))];
 }
 
 if (wantWeb) {

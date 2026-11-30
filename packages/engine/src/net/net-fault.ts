@@ -1,7 +1,7 @@
 // Debug kit only (docs/debug-kit.md, `__debug.net`): a WebSocket that fakes the network faults a player meets, so the
 // reconnect path (docs/specs/mmo.md §9.5) can be driven headless. Loaded only through
 // `if (import.meta.env.VITE_DEBUG_TOOLS === '1') await import(...)`, so a build without the flag has none of it.
-import { setSocketFactory } from './net-client';
+import { setHiddenHoldMs, setSocketFactory } from './net-client';
 import type { NetFaultOp } from './net-types';
 
 const CONNECTING = 0;
@@ -136,6 +136,10 @@ export function installNetFaults(): void {
 
 /** Fakes `op` on the current socket. */
 export function netFault(op: NetFaultOp, ms: number): void {
+  if (op === 'hold') {
+    setHiddenHoldMs(ms);
+    return;
+  }
   const s = current;
   if (op === 'stall') {
     stallUntil = performance.now() + ms;

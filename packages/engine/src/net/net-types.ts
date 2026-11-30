@@ -83,8 +83,9 @@ export function emptyZoneStats(): ZoneStats {
  * session is closed. `drop`: the browser sees the socket die now (code 1006, a wifi switch); the server finds out
  * only by its own timeout. `offline`: `drop`, and every socket opened in the next `ms` fails. `refuse`: the same on the
  * socket alone, while `fetch` still works (the API answers, the game server does not: a restart, a blocked port).
+ * `hold`: not a fault; a hidden tab keeps its socket `ms` (0: `HIDDEN_HOLD_MS` again), so the hold's end can be driven.
  */
-export type NetFaultOp = 'stall' | 'drop' | 'offline' | 'refuse';
+export type NetFaultOp = 'stall' | 'drop' | 'offline' | 'refuse' | 'hold';
 
 /** Posted to the page (worker → main, or directly in tier D) on state changes and at 4 Hz. */
 export interface NetInfo {
@@ -104,6 +105,11 @@ export interface NetInfo {
  */
 export const WS_CLOSE_SILENT = 4000;
 export const WS_CLOSE_CONNECT_TIMEOUT = 4001;
+/**
+ * `NetInfo.wsClose` when a tab stayed hidden past `HIDDEN_HOLD_MS` (mmo.md §9.5): the page let go of its place in the
+ * zone. It is a loss like the network's: the tab shown again reconnects.
+ */
+export const WS_CLOSE_AWAY = 4002;
 
 /** `ZoneStats.close` after a `ZoneTransfer`. */
 export const ZONE_CLOSE_TRANSFER = 2;

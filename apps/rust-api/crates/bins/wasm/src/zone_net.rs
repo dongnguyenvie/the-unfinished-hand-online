@@ -551,6 +551,21 @@ impl ZoneSim {
         ran
     }
 
+    /// A hidden page's step in place of `zone_advance` (mmo.md §9.5): the input clock moves on,
+    /// one still `Input` and a `Ping` go out, no prediction and no events. The input held for the
+    /// next tick is dropped, so nothing pressed before the page hid is sent after it. False when
+    /// the zone is not running.
+    pub fn zone_keepalive(&mut self, now_ms: f64) -> bool {
+        self.latched = InputFrame {
+            aim: self.latched.aim,
+            ..InputFrame::default()
+        };
+        self.held_buttons = 0;
+        self.pressed = 0;
+        self.zone_event_count = 0;
+        self.client.keepalive(us(now_ms))
+    }
+
     pub fn zone_outbox_ptr(&self) -> u32 {
         ptr(self.client.outgoing())
     }

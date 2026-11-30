@@ -80,6 +80,7 @@ export class InlineHost implements SimHost {
 
   setHidden(hidden: boolean): void {
     if (hidden === this.loop.paused) return;
+    this.runner.setHidden(hidden);
     if (hidden) {
       this.loop.pause();
       this.ring.setFlags(WorkerFlag.Paused);

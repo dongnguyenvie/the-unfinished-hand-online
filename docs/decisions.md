@@ -1,5 +1,41 @@
 # Decisions
 
+## A hidden tab keeps its place in the zone: keepalives from the socket's messages, 15 minutes (2026-11-30)
+
+A hidden tab paused its tick loop and so sent nothing, and the server's 10 s idle timeout dropped it: every return
+from a background tab cost a reconnect and a world rebuild, and a long outage could end at the modal (#101, after
+the reconnect work below). Spec: mmo.md §9.5.
+
+- **Driven by the server's own messages, not a timer.** The server sends a `ZoneDelta` every tick, and a hidden page
+  still gets its socket events, so `NetClient.onmessage` runs the keepalive at most once a second. A hidden page's
+  timers are throttled, on the main thread (tier D) to once a minute after five minutes, which is past the idle
+  timeout; a worker timer would serve tiers A and B only. It adds no timer and no wake-up of its own. When the
+  server goes quiet the link is dead anyway, and the tab shown again finds it in 2 s (`WAKE_GRACE_MS`).
+- **A still `Input`, not only a `Ping`.** The room repeats the last input it got when one is missing, so a hero
+  hidden while walking (the window minimised with a key down: no `blur`) walked on for as long as the socket lived.
+  `zone_keepalive` (wasm, `ZoneClient::keepalive`) moves the input clock on by the due ticks and sends one `Input`,
+  the last aim with no move and no button, and a `Ping`. The input clock and the lead stay where a shown tab's would
+  be: after minutes hidden the client would otherwise be thousands of ticks behind, and the lead (saturating at about
+  3.3 s, 64 ticks a snap) would take minutes to catch up, every input late meanwhile. The room counts the ticks with
+  no input (`inputs_missing`), which a hidden tab now raises at 19 a second: that counter means "a quiet client",
+  not loss.
+- **No prediction and no events while hidden.** The prediction starts again from the next delta when the tab is
+  shown. Events that came while hidden are not kept (nobody drew them; a shown tab would have played minutes-old hits
+  and sounds at once, and the list overflowed). The replica, the owner state, the gear, the journal and the chat are
+  kept current, so the tab shown again is current from its first frame. Nothing is drawn or heard (#99 stands).
+- **15 minutes, then let go.** A hero in a hidden tab is AFK in the world as in a shown tab nobody plays: it can be
+  attacked, and the room saves it every 30 s. A slot held for a tab that may never come back costs a zone's room
+  (128 avatars) a place, so `HIDDEN_HOLD_MS` is 15 minutes, the middle of the 10–30 suggested: a meal, a meeting,
+  another game's match. Past it the page closes the socket with `wsClose` 4002 (`WS_CLOSE_AWAY`); the server sees
+  the client leave and saves, and the page takes the close as a network loss, so the tab shown again reconnects
+  (tries wait for the tab to be shown, as before). The debug kit's `__debug.net('hold', ms)` shortens it for a flow.
+- **Measured** (`pnpm e2e reconnect`, docs/performance.md "Hidden tab keepalive"). A tab hidden 3 minutes while
+  walking comes back in 0.0 s with no reconnect, its hero where it was hidden. Two hidden tabs cost Chrome 7.4 % of a
+  core kept alive, against 16.6 % for the same tabs with no socket (noise; renderers 5.2 against 7.1).
+- **The flow's own id check.** `pnpm e2e reconnect` waited for `ownId > 0`, but wire id 0 is the first avatar slot. A
+  hero that joined the room first never passed it, so it failed on this machine where it had passed elsewhere. The
+  check is gone: the zone running means the welcome named the own hero.
+
 ## Auto-walk across zones: a zone graph from content, the walk carried through each gate (2026-11-30)
 
 A quest or pin goal in another zone used to end the walk at the first gate (issue 102). Spec: client.md §9.6 "Other
@@ -39,7 +75,6 @@ instead of 'Trên cao' with 'Khóa xoay' on for touch and 'Mặc định' for th
 - **Only the defaults change** (`DEFAULT_TOUCH.camera`, `DEFAULT_CAMERA` in `mmo-settings.ts`). A fresh device starts
   at the vendored pitch and distance, and keeps the tilt it is dragged to.
 - **No migration.** A device that already stored a view (`mmo.touch.v1` `camera`, `mmo.camera.v1`) keeps its choice.
-
 
 ## A camera view setting: presets, a north-up lock, the zoom kept (2026-11-30)
 
@@ -559,10 +594,8 @@ the hour it froze) that never recovered.
   minutes (wall time), a modal covers the stale world and takes the keys: Reconnect (a fresh round) or Reload. It
   stays up when the network returns, so a player is never dropped into a world while looking away. 401 goes to the
   sign-in card, 403 and 404 to the hero list, each with a line that says why.
-- **Not done: a keepalive for a hidden tab.** Pinging from the worker while the loop is paused would keep the socket
-  (and the avatar in the world, AFK) through a short tab switch. That is a game-design choice (should an unattended
-  hero stay in the zone?) and needs a wasm export for the ping, so it is left open; today a tab hidden over 10 s shows
-  the badge for about a second when it comes back.
+- **Not done here: a keepalive for a hidden tab.** Done later: a hidden tab keeps its place for 15 minutes (the entry
+  "A hidden tab keeps its place in the zone", above).
 
 ## Hero preview on the character screens: in the title's world, not a second renderer
 
