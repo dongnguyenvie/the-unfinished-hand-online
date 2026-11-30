@@ -11,10 +11,24 @@ export {
   type Site,
 } from './pencil-view';
 export { PencilGuide } from './pencil-guide';
-export { PencilFx, FX_COLORS, FX_RESERVED, type FxOpts, type FxType, type Particle } from './pencil-fx';
+export {
+  PencilFx,
+  ELEMENT_FX,
+  FX_COLORS,
+  FX_RESERVED,
+  HIT_BLOCKED,
+  HIT_CRIT,
+  HIT_DOT,
+  HIT_LIGHT,
+  type FxOpts,
+  type FxType,
+  type Particle,
+} from './pencil-fx';
+export { telegraphHolds, type Telegraph } from './pencil-telegraphs';
 export {
   castSkillFx,
   checkSkillFxBudget,
+  skillFxChain,
   skillFxHit,
   skillFxIndex,
   SKILL_FX,

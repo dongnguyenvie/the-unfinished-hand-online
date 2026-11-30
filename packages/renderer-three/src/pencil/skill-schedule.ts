@@ -77,7 +77,7 @@ interface PendingStamp {
   due: number;
   rank: number;
   order: number;
-  /** Which phase of the recipe, and which of its stamps (-1: its scatter). */
+  /** Which phase of the recipe, and which of its stamps (-1: its scatter, -2: the release's camera shake). */
   phase: number;
   stamp: number;
   readonly cast: SkillCastFx;
@@ -99,6 +99,9 @@ export class SkillSchedule {
   paint: PaintStamp | null = null;
   private readonly pending: PendingStamp[] = [];
   private readonly windows: HitWindow[] = [];
+  // The recipe and element of each avatar slot's last cast: what its chain jumps draw.
+  private readonly lastRecipe = new Uint16Array(WINDOW_SLOTS);
+  private readonly lastElement = new Uint8Array(WINDOW_SLOTS);
   private waiting = 0;
   private order = 0;
 
@@ -132,6 +135,21 @@ export class SkillSchedule {
     slot.phase = phase;
     slot.stamp = stamp;
     copyCast(slot.cast, cast);
+  }
+
+  /** Records the cast of avatar slot `actor`. */
+  last(actor: number, recipe: number, element: number): void {
+    this.lastRecipe[actor] = recipe;
+    this.lastElement[actor] = element;
+  }
+
+  /** The recipe `actor` cast last, 0 for none. */
+  recipeOf(actor: number): number {
+    return this.lastRecipe[actor] ?? 0;
+  }
+
+  elementOf(actor: number): number {
+    return this.lastElement[actor] ?? 0;
   }
 
   /** Moves the clock on and draws what has come due. */
@@ -177,6 +195,7 @@ export class SkillSchedule {
       p.cast.caster = null;
     }
     this.waiting = 0;
+    this.lastRecipe.fill(0);
     for (let i = 0; i < WINDOW_SLOTS; i++) {
       const w = this.windows[i] as HitWindow;
       w.left = 0;

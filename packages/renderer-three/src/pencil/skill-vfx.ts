@@ -3,6 +3,7 @@
 // PencilFx pool through one shared options object, and the stamps of later phases wait in preallocated records
 // (skill-schedule.ts), so a cast allocates nothing once the pool is warm.
 import {
+  ELEMENT_FX,
   FX_COLORS,
   FX_DECOR,
   FX_NORMAL,
@@ -16,7 +17,6 @@ import { RANK_IMPACT, RANK_RELEASE, RANK_WIND, copyCast, newSkillCastFx, type Sk
 import type { PencilEntity, Vec3 } from './pencil-types';
 
 const { GOLD, WHITE, DUST, SKY, LEAFY, RED, FLAME, MUSTARD, FROST, INK, VIOLET, POISON, OCHRE } = FX_COLORS;
-const ELEMENT_FX: readonly Vec3[] = [WHITE, FLAME, FROST, SKY, POISON, VIOLET];
 
 /** Where a mark goes: on the caster, on the aim point, or along the line from the caster toward it. */
 type At = 'self' | 'aim' | 'line';
@@ -76,6 +76,16 @@ export interface SkillFxRecipe {
   onHit?: Phase;
   /** Camera shake at the release, own hero only. */
   shake?: number;
+  /** What each jump of the cast's Chain events draws, in place of an arc in the cast's element colour. */
+  chain?: Chain;
+}
+
+/** A line from one struck figure to the next: its shape, half width, life and colour. */
+interface Chain {
+  shape: FxType;
+  size: number;
+  life: number;
+  color: Vec3;
 }
 
 /** A recipe that is all release. */
@@ -189,10 +199,13 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     scatter: scatter('puff', 'self', 8, DUST, 1.8, 0.7, 1.6, 0, 0.2),
   }),
   // Boulders fall in a line toward the aim.
-  avalanche: now({
-    stamps: [line('lane', 11, 1.6, 1.3, DUST)],
-    scatter: scatter('puff', 'line', 16, DUST, 0.9, 1.8, 0.8, 3, 0.3, 0.8),
-  }),
+  avalanche: {
+    release: {
+      stamps: [line('lane', 11, 1.6, 1.3, DUST)],
+      scatter: scatter('puff', 'line', 16, DUST, 0.9, 1.8, 0.8, 3, 0.3, 0.8),
+    },
+    shake: 0.15,
+  },
   // Emberwright
   cinderling: now({
     stamps: [upright('flames', 'self', 0.5, 0.25, 1.35, FLAME)],
@@ -206,14 +219,20 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     stamps: [flat('flames', 'self', 1.6, 0.55, FLAME), flat('mark', 'aim', 0, 0.5, FLAME)],
     scatter: scatter('puff', 'self', 7, FLAME, 0.6, 1, 1, 0, 0.2),
   }),
-  stormcall: now({
-    stamps: [flat('sigil', 'self', 2.2, 1, SKY), upright('arc', 'self', 1.8, 0.45, 2.4, SKY)],
-    scatter: scatter('spark', 'self', 10, SKY, 3, 3),
-  }),
-  vent: now({
-    stamps: [flat('flames', 'self', 0, 0.6, FLAME), flat('shock', 'self', 0, 0.5, FLAME)],
-    scatter: scatter('puff', 'self', 14, DUST, 2.2, 2.4, 2, 0, 0.26, 0.8),
-  }),
+  stormcall: {
+    release: {
+      stamps: [flat('sigil', 'self', 2.2, 1, SKY), upright('arc', 'self', 1.8, 0.45, 2.4, SKY)],
+      scatter: scatter('spark', 'self', 10, SKY, 3, 3),
+    },
+    shake: 0.15,
+  },
+  vent: {
+    release: {
+      stamps: [flat('flames', 'self', 0, 0.6, FLAME), flat('shock', 'self', 0, 0.5, FLAME)],
+      scatter: scatter('puff', 'self', 14, DUST, 2.2, 2.4, 2, 0, 0.26, 0.8),
+    },
+    shake: 0.2,
+  },
   stormring: now({
     stamps: [flat('sigil', 'self', 0, 1.4, SKY), flat('shock', 'self', 0, 0.6, SKY)],
     scatter: scatter('spark', 'self', 8, SKY, 3, 1.6),
@@ -283,9 +302,12 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     stamps: [flat('inkblot', 'aim', 0, 1.1, VIOLET)],
     scatter: scatter('mote', 'aim', 12, INK, 0.8, 3, 2, 12, 0.12),
   }),
-  redline: now({
-    stamps: [flat('underline', 'aim', 1.4, 0.7, RED), upright('asterisk', 'aim', 0.55, 0.45, 1.6, RED)],
-  }),
+  redline: {
+    release: {
+      stamps: [flat('underline', 'aim', 1.4, 0.7, RED), upright('asterisk', 'aim', 0.55, 0.45, 1.6, RED)],
+    },
+    chain: { shape: 'strike', size: 0.06, life: 0.25, color: RED },
+  },
   stet: now({
     stamps: [worn('hex', 1.2, 0.9, 0.9, MUSTARD), worn('asterisk', 0.4, 0.8, 2.4, MUSTARD)],
   }),
@@ -351,6 +373,8 @@ const PHASE_WIND = 0;
 const PHASE_RELEASE = 1;
 const PHASE_IMPACT = 2;
 const PHASE_HIT = 3;
+/** A pending record that is the release's camera shake, in place of a stamp. */
+const SHAKE_STAMP = -2;
 
 /** Left out for other heroes at Graphics Low. */
 const OWN_AT_LOW: readonly FxType[] = ['dashring', 'dots', 'sheet'];
@@ -489,7 +513,8 @@ function paintDue(fx: PencilFx, c: SkillCastFx, phase: number, stamp: number): v
   const p = phaseOf(RECIPES[c.recipe] as SkillFxRecipe, phase);
   if (!p) return;
   const wind = phase === PHASE_WIND;
-  if (stamp < 0) paintScatter(fx, c, p, wind);
+  if (stamp === SHAKE_STAMP) fx.shake((RECIPES[c.recipe] as SkillFxRecipe).shake ?? 0);
+  else if (stamp < 0) paintScatter(fx, c, p, wind);
   else paintMark(fx, c, p.stamps[stamp] as Stamp, wind);
 }
 
@@ -537,9 +562,44 @@ export function castSkillFx(fx: PencilFx, floor: FxGround, c: SkillCastFx): void
     const flight = travels ? Math.min(TRAVEL_MAX, aimOf(c) / TRAVEL_SPEED) : 0;
     startPhase(fx, c, recipe.impact, PHASE_IMPACT, release + flight, RANK_IMPACT, false);
   }
+  if (recipe.shake && c.own) {
+    if (release > 0) fx.casts.add(c, PHASE_RELEASE, SHAKE_STAMP, RANK_RELEASE, release);
+    else fx.shake(recipe.shake);
+  }
+  fx.casts.last(c.actor, c.recipe, c.element);
   // A new cast ends the one before it, whether or not it marks what it strikes.
   if (recipe.onHit) fx.casts.open(c, release - HIT_EARLY, release + HIT_LATE);
   else fx.casts.close(c.actor);
+}
+
+/** The jump of a chain by a caster with no cast on record: an arc in the storm colour. */
+const PLAIN_ARC = 3;
+
+/**
+ * One jump of a chain by the avatar in slot `actor`, from (x, z) to (ax, az): the chain mark of the recipe it cast
+ * last, or an arc in that cast's element colour.
+ */
+export function skillFxChain(
+  fx: PencilFx,
+  floor: FxGround,
+  actor: number,
+  x: number,
+  z: number,
+  ax: number,
+  az: number,
+): void {
+  const chain = RECIPES[fx.casts.recipeOf(actor)]?.chain;
+  const half = Math.hypot(ax - x, az - z) / 2;
+  if (half < 0.05) return;
+  const size = chain?.size ?? 0.35;
+  const element = fx.casts.recipeOf(actor) === 0 ? PLAIN_ARC : fx.casts.elementOf(actor);
+  const o = reset(chain?.color ?? ELEMENT_FX[element] ?? SKY, size, chain?.life ?? 0.25);
+  o.ground = true;
+  o.aspect = half / size;
+  o.rot = Math.atan2(ax - x, az - z);
+  const mx = (x + ax) / 2;
+  const mz = (z + az) / 2;
+  fx.spawn(chain?.shape ?? 'arc', mx, floor.surface(mx, mz) + 0.8, mz, o);
 }
 
 const hitCast = newSkillCastFx();

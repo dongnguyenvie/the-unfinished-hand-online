@@ -6,6 +6,7 @@ import { BEAM_FX } from './drop-beams';
 import { RANK_FX } from './rank-rings';
 import { GLYPH_FX } from './pencil-glyphs';
 import { SkillSchedule } from './skill-schedule';
+import { TelegraphBook } from './pencil-telegraphs';
 import type { PencilEntity, Vec3 } from './pencil-types';
 
 const MAX = 900;
@@ -66,6 +67,7 @@ export type FxType =
   | 'hex'
   | 'bit'
   | 'shock'
+  | 'laser'
   | (typeof GLYPH_FX)[number]
   | (typeof BEAM_FX)[number]
   | (typeof RANK_FX)[number];
@@ -94,6 +96,7 @@ const FX_IDS: readonly FxType[] = [
   'hex',
   'bit',
   'shock',
+  'laser',
   ...GLYPH_FX,
   ...BEAM_FX,
   ...RANK_FX,
@@ -167,6 +170,61 @@ export interface AmbientContext {
   surface(x: number, z: number): number;
 }
 
+/** The elements of a Damage event, in order: physical, fire, frost, storm, poison, shadow. */
+export const ELEMENT_FX: readonly Vec3[] = [
+  FX_COLORS.WHITE,
+  FX_COLORS.FLAME,
+  FX_COLORS.FROST,
+  FX_COLORS.SKY,
+  FX_COLORS.POISON,
+  FX_COLORS.VIOLET,
+];
+
+/** The forms of a hit (`PencilFx.hit`). */
+export const HIT_CRIT = 1;
+/** A tick of damage over time: loose strokes only, half as many. */
+export const HIT_DOT = 2;
+export const HIT_BLOCKED = 4;
+/** An element crit that lights the ground: the own hero's, or one on its target. */
+export const HIT_LIGHT = 8;
+/** Hits a frame that draw their loose strokes; the rest draw their stamp alone (§6.3). */
+const SPARK_HITS = 24;
+
+/** The stamp and the loose strokes of a hit of one element (§4.1). */
+interface HitLook {
+  shape: FxType;
+  size: number;
+  life: number;
+  bit: FxType;
+  count: number;
+  /** The strokes' own colour, in place of the hit's. */
+  bitColor: Vec3 | null;
+  /** How the strokes move: thrown like sparks, rising like ash, or dripping. */
+  gravity: number;
+  rise: number;
+}
+
+const look = (
+  shape: FxType,
+  size: number,
+  life: number,
+  bit: FxType,
+  count: number,
+  gravity = 9,
+  rise = 1,
+  bitColor: Vec3 | null = null,
+): HitLook => ({ shape, size, life, bit, count, gravity, rise, bitColor });
+
+// By element. A stamp other than the burst stands upright over the struck figure.
+const HIT_LOOKS: readonly HitLook[] = [
+  look('burst', 0.6, 0.2, 'spark', 4),
+  look('flames', 0.5, 0.25, 'bit', 3, -3, 0.8, FX_COLORS.ASH),
+  look('snowflake', 0.45, 0.3, 'bit', 3),
+  look('asterisk', 0.45, 0.18, 'spark', 4),
+  look('burst', 0.5, 0.2, 'mote', 4, 6, 0.4),
+  look('inkblot', 0.4, 0.25, 'bit', 3),
+];
+
 const NO_OPTS: FxOpts = {};
 /** An upright quad's axis pitch (fx.js FX_VS `iMore.w`). */
 const UP = Math.PI / 2;
@@ -203,6 +261,28 @@ export class PencilFx {
   private readonly T = new Map<FxType, number>();
   /** Skill casts waiting on the effects' clock, and the on-hit windows (skill-vfx.ts). */
   readonly casts = new SkillSchedule();
+  /** The countdowns on the ground (pencil-telegraphs.ts). */
+  readonly warns = new TelegraphBook();
+  /** The camera shake asked for since the view last took it (`shake`). */
+  shakeAsked = 0;
+  /** Hits drawn since the last step, for SPARK_HITS. */
+  private hits = 0;
+  /** One options object for the impact effects, which run many times a frame. */
+  private readonly impact: Required<Omit<FxOpts, 'follow' | 'dy' | 'hold' | 'sway' | 'spin'>> = {
+    size: 0,
+    life: 0,
+    color: WHITE,
+    alpha: 1,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    grow: 0,
+    gravity: 0,
+    drag: 0,
+    rot: 0,
+    ground: false,
+    aspect: 1,
+  };
   /** Graphics Low, set by the view each frame: some marks of other heroes are left out. */
   low = false;
 
@@ -306,6 +386,8 @@ export class PencilFx {
     this.lights.length = lw;
     // After the pool has stepped, so a stamp that comes due is drawn from its start.
     this.casts.step(dt, this);
+    this.warns.step(this);
+    this.hits = 0;
     if (amb) this.ambient(dt, amb);
   }
 
@@ -315,6 +397,13 @@ export class PencilFx {
     for (const l of this.lights) this.lightPool.push(l);
     this.lights.length = 0;
     this.casts.clear();
+    this.warns.clear();
+    this.shakeAsked = 0;
+  }
+
+  /** Asks the camera to shake (§4.3). Asks never add up: the view takes the largest. */
+  shake(amount: number): void {
+    if (amount > this.shakeAsked) this.shakeAsked = amount;
   }
 
   /**
@@ -447,25 +536,121 @@ export class PencilFx {
     return x - z * tx <= r * Math.sqrt(1 + tx * tx) && y - z * ty <= r * Math.sqrt(1 + ty * ty);
   }
 
-  hit(x: number, y: number, z: number, color: Vec3 = WHITE, big = false): void {
-    this.spawn('burst', x, y, z, { size: big ? 1.1 : 0.7, life: 0.22, color, rot: Math.random() * 6 });
-    const n = big ? 9 : 5;
+  /**
+   * A hit at (x, y, z) (§4.1). `element` -1 is the plain burst, for a hit taken, in `color`; 0 to 5 draw that
+   * element's stamp and strokes in `color`. `form` is a mix of the HIT_ bits.
+   */
+  hit(x: number, y: number, z: number, element = -1, color: Vec3 = WHITE, form = 0): void {
+    if (form & HIT_BLOCKED) {
+      this.spawn('hex', x, y, z, this.stamp(0.4, 0.2, WHITE));
+      return;
+    }
+    const crit = (form & HIT_CRIT) !== 0;
+    const dot = (form & HIT_DOT) !== 0;
+    const sparks = this.hits++ < SPARK_HITS;
+    const kind = element < 0 ? undefined : HIT_LOOKS[element];
+    if (!kind) {
+      if (!dot) {
+        const o = this.stamp(crit ? 1.1 : 0.7, 0.22, color);
+        o.rot = Math.random() * 6;
+        this.spawn('burst', x, y, z, o);
+      }
+      if (!sparks) return;
+      const n = crit ? 9 : 5;
+      this.scatter('spark', x, y, z, dot ? n >> 1 : n, color, 9, 1);
+      if (!dot) this.light(x, y, z, crit ? 5 : 3.5, 0.14);
+      return;
+    }
+    if (!dot) {
+      // First, so the crit's spikes lie behind the element's stamp.
+      if (crit && sparks) this.spawn('spikes', x, y, z, this.stamp(1, 0.22, color));
+      const o = this.stamp(kind.size, kind.life, color);
+      if (kind.shape === 'burst') o.rot = Math.random() * 6;
+      this.spawn(kind.shape, x, y, z, o);
+      if (crit && sparks && form & HIT_LIGHT) this.light(x, y, z, 4, 0.12);
+    }
+    if (!sparks) return;
+    const n = dot ? (kind.count + 1) >> 1 : crit ? kind.count * 2 : kind.count;
+    this.scatter(kind.bit, x, y, z, n, kind.bitColor ?? color, kind.gravity, kind.rise);
+  }
+
+  /** An elite's or a boss's death at (x, z) on the ground at `y` (§4.4). */
+  killBurst(x: number, y: number, z: number, boss: boolean): void {
+    const k = boss ? 1.5 : 1;
+    const ground = y + 0.08;
+    let o = this.stamp(2.4 * k, 0.45, WHITE);
+    o.ground = true;
+    o.grow = k;
+    this.spawn('ring', x, ground, z, o);
+    o = this.stamp(1.4 * k, 1.2, FX_COLORS.INK);
+    o.ground = true;
+    o.rot = Math.random() * 6;
+    this.spawn('inkblot', x, ground, z, o);
+    if (boss) {
+      o = this.stamp(4, 0.5, FX_COLORS.INK);
+      o.ground = true;
+      this.spawn('shock', x, ground, z, o);
+      this.spawn('spikes', x, y + 1.5, z, this.stamp(2.2, 0.3, GOLD));
+    }
+    const streaks = boss ? 16 : 10;
+    for (let i = 0; i < streaks; i++) {
+      const a = ((i + Math.random() * 0.5) / streaks) * 6.283;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      o = this.stamp(0.12 * k, 0.35, WHITE);
+      o.ground = true;
+      o.aspect = 5;
+      o.rot = Math.atan2(cos, sin);
+      o.vx = cos * 6;
+      o.vz = sin * 6;
+      this.spawn('streak', x + cos, y + 0.5, z + sin, o, FX_DECOR);
+    }
+    this.scatter('bit', x, y + 0.9, z, boss ? 10 : 6, GOLD, 9, 1.4);
+    this.light(x, y + 1, z, boss ? 9 : 6, boss ? 0.35 : 0.25);
+  }
+
+  /** The shared options set for one still quad. */
+  private stamp(size: number, life: number, color: Vec3): PencilFx['impact'] {
+    const o = this.impact;
+    o.size = size;
+    o.life = life;
+    o.color = color;
+    o.vx = 0;
+    o.vy = 0;
+    o.vz = 0;
+    o.grow = 0;
+    o.gravity = 0;
+    o.drag = 0;
+    o.rot = 0;
+    o.ground = false;
+    o.aspect = 1;
+    return o;
+  }
+
+  /** `n` loose strokes thrown out from a point. */
+  private scatter(
+    type: FxType,
+    x: number,
+    y: number,
+    z: number,
+    n: number,
+    color: Vec3,
+    gravity: number,
+    rise: number,
+  ): void {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283;
       const s = 2.5 + Math.random() * 3.5;
-      this.spawn('spark', x, y, z, {
-        size: 0.16 + Math.random() * 0.14,
-        life: 0.25 + Math.random() * 0.2,
-        color,
-        vx: Math.cos(a) * s,
-        vy: 1 + Math.random() * 3,
-        vz: Math.sin(a) * s,
-        gravity: 9,
-        drag: 2,
-        rot: a,
-      });
+      const size = type === 'mote' ? 0.07 + Math.random() * 0.05 : 0.16 + Math.random() * 0.14;
+      const o = this.stamp(size, 0.25 + Math.random() * 0.2, color);
+      o.vx = Math.cos(a) * s;
+      o.vy = (1 + Math.random() * 3) * rise;
+      o.vz = Math.sin(a) * s;
+      o.gravity = gravity;
+      o.drag = 2;
+      o.rot = a;
+      this.spawn(type, x, y, z, o, FX_DECOR);
     }
-    this.light(x, y, z, big ? 5 : 3.5, 0.14);
   }
 
   slash(e: PencilEntity, radius: number, color: Vec3 = WHITE): void {

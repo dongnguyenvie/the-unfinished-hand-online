@@ -152,6 +152,8 @@ const PROFILE_FRAMES = 4096;
 /** The longest hit pause, and the shortest time from the end of one to the start of the next. */
 const PAUSE_MAX_MS = 120;
 const PAUSE_APART_S = 0.4;
+/** The strongest camera shake (the offset is shake² × 0.35 m). */
+const SHAKE_MAX = 0.4;
 
 /** A point on screen: x, y in 0..1 from the top left, `w` the clip depth. */
 export interface ScreenPoint {
@@ -204,6 +206,8 @@ export class PencilView {
   private pauseGap = 0;
   /** This frame is inside a hit pause: the figures keep their drawing. */
   private held = false;
+  /** The Settings switch "Screen shake and hit pause": off, `pause` and `shake` do nothing. */
+  impactMotion = true;
   /** Frames drawn since the view was made (0 while its programs compile: the loading screen waits for one). */
   framesDrawn = 0;
   // Profiling (`profile()`): per-frame samples in fixed rings, read at the end.
@@ -465,14 +469,19 @@ export class PencilView {
 
   /**
    * A hit pause (docs/content/skill-effects.md §4.3), a picture-only stop of up to 120 ms: effects, figure poses and
-   * floaters hold, while the camera and the world clock run on. Refused (false) for a still camera and within 400 ms of
-   * the last one. The caller does not ask for one while its own hero dashes or leaps.
+   * floaters hold, while the camera and the world clock run on. Refused (false) with `impactMotion` off, for a still
+   * camera and within 400 ms of the last one. The caller does not ask for one while its own hero dashes or leaps.
    */
   pause(ms: number): boolean {
-    if (this.camera.still || this.pauseGap > 0 || !(ms > 0)) return false;
+    if (!this.impactMotion || this.camera.still || this.pauseGap > 0 || !(ms > 0)) return false;
     this.pauseLeft = Math.min(ms, PAUSE_MAX_MS) / 1000;
     this.pauseGap = this.pauseLeft + PAUSE_APART_S;
     return true;
+  }
+
+  /** Shakes the camera by `amount` (§4.3): a stronger shake takes over, none adds up. */
+  shake(amount: number): void {
+    if (this.impactMotion) this.camera.shake = Math.max(this.camera.shake, Math.min(amount, SHAKE_MAX));
   }
 
   /** A hit pause is running: what moves over the picture (the floating numbers) holds too. */
@@ -503,6 +512,10 @@ export class PencilView {
     this.held = stopped > 0;
     this.fx.low = r.quality === 'low';
     this.fx.update(real - stopped, a);
+    if (this.fx.shakeAsked > 0) {
+      this.shake(this.fx.shakeAsked);
+      this.fx.shakeAsked = 0;
+    }
 
     r.worldTex.update(p.x, p.z, 2);
     const focus = scene.focus;
