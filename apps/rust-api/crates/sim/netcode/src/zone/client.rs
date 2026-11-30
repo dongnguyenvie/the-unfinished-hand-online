@@ -125,6 +125,11 @@ pub struct ZoneStats {
     pub action_code: u32,
     /// The realm's world clock at the last welcome, in ms into its day (`stakes::DAY_SECONDS`, M15).
     pub world_day_ms: u32,
+    /// The welcome's terrain: `0` an overworld zone, `1 + DungeonTheme` a dungeon (the renderer
+    /// draws the matching ground, docs/decisions.md).
+    pub terrain: u32,
+    /// The welcome's `world_seed`: a dungeon's own seed.
+    pub terrain_seed: i32,
 }
 
 pub struct ZoneClient {
@@ -460,6 +465,11 @@ impl ZoneClient {
         self.welcome = w;
         self.welcome_at_us = now_us;
         self.stats.world_day_ms = (w.unix_ms % (stakes::DAY_SECONDS * 1000)) as u32;
+        self.stats.terrain = match w.terrain {
+            TerrainKey::Overworld { .. } => 0,
+            TerrainKey::Dungeon { theme } => 1 + u32::from(theme),
+        };
+        self.stats.terrain_seed = w.world_seed;
         self.dt_us = 1_000_000 / u32::from(w.tick_hz);
         self.replica.reset(w.origin);
         self.predictor = OwnPredictor::new(self.dt_us as f32 / 1_000_000.0);

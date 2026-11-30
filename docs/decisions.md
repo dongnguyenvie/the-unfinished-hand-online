@@ -1,5 +1,21 @@
 # Decisions
 
+## Dungeon zones draw their own ground (2026-11-30)
+
+The renderer drew the overworld (`GAME.SEED`) in every zone, while the server and the client prediction walk a dungeon
+zone (dungeons, lairs, rifts, the jail, arenas) on `DungeonGen`. Inside a dungeon the player saw open grass and was
+stopped by walls that were not drawn.
+
+- **The wasm generator, not a JS port.** `ZoneChunks::new_dungeon` already wrote render chunks (height, colour,
+  material, prop textures) from the same `DungeonGen` the collision comes from, so the picture cannot drift from the
+  walls. `pencil/dungeon-ground.ts` shapes it as the vendored `World`'s generator (no sites, no finds), and
+  `PencilView.setGround` swaps the `World` and calls `Renderer.setWorld`, which empties the world textures.
+- **The seed and theme come from the welcome**, through two new `ZoneStats` fields (`terrain`: 0 overworld,
+  `1 + DungeonTheme`; `terrain_seed`). No wire change: the welcome already carried both for the prediction.
+- **The main thread loads the sim wasm on the first dungeon** (`apps/web/src/features/mmo/zone-ground.ts`) when the
+  sim runs in the worker: about 250 KB, cached, once per page. Chunks are made on load, not per frame.
+- The zone map (M) paints the dungeon from the same `World` (crypt or cave colour, no sites).
+
 ## Weekly rift: seeded from the week, one board per week, solo only (2026-11-30)
 
 Issue 198 (mmo.md §14.8a).
