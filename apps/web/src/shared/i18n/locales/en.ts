@@ -538,7 +538,7 @@ export const en = {
   'pk.kill.unlawful': 'An unlawful kill: +{points} PK.',
   'pk.kill.lawful': 'A lawful kill.',
   // PK and social HUD (P30)
-  'social.title': 'Social',
+  'social.title': 'Party & Guild',
   'social.close': 'Close',
   'social.cancel': 'Cancel',
   'social.loading': 'Loading…',
@@ -668,7 +668,7 @@ export const en = {
   'zone.travel.going': 'Travelling…',
   'zone.travel.back': 'The way closed. You return where you were.',
   // Marketplace and mail (P21)
-  'mmo.market.title': 'Marketplace',
+  'mmo.market.title': 'Market',
   'mmo.market.list': 'List for sale',
   'mmo.market.buy': 'Buy',
   'mmo.market.cancel': 'Take off the market',
@@ -708,7 +708,7 @@ export const en = {
   'economy.set.line': '{name} ({have}/{total})',
   'economy.set.bonus': '{n} pieces:',
   'economy.bag.pick': 'Pick an item.',
-  'economy.bag.title': 'Bag and gear',
+  'economy.bag.title': 'Inventory',
   'economy.bag': 'Bag',
   'economy.worn': 'Worn',
   'economy.gold': 'Gold: {gold}',
@@ -1015,7 +1015,7 @@ export const en = {
   'quest.hint.skillTree':
     'Click the skills button in the menu: learn skills and put them on keys 1 to 4 (K also opens it).',
   'quest.hint.statPoints': 'Click the character button in the menu and spend your attribute points (C also opens it).',
-  'quest.hint.board': 'Click the board to walk up and read it. Your journal is in the menu (J).',
+  'quest.hint.board': 'Click the Warden’s board to walk up and read it. Your journal is in the menu (J).',
   'quest.hint.duel':
     'Hatching on the ground warns of a blow: click away from it or press Space. You may also just last in the ring.',
   'quest.hint.ghostline':
@@ -1032,7 +1032,7 @@ export const en = {
   'quest.hint.touch.skillTree':
     'Tap the skills button in the menu: learn skills and put them on the four skill buttons.',
   'quest.hint.touch.statPoints': 'Tap the character button in the menu and spend your attribute points.',
-  'quest.hint.touch.board': 'Tap the board to walk up and read it. Your journal is in the menu.',
+  'quest.hint.touch.board': 'Tap the Warden’s board to walk up and read it. Your journal is in the menu.',
   'quest.hint.touch.duel':
     'Hatching on the ground warns of a blow: walk out of it or press the evade button. You may also just last in the ring.',
   'quest.hint.touch.ghostline':
@@ -1072,7 +1072,7 @@ export const en = {
   'skills.locked.cluster': { one: '{count} more point above to open', other: '{count} more points above to open' },
   'skills.locked.requires': 'Learn {name} first.',
   'skills.locked.exclusive': 'You chose {name} instead.',
-  'skills.tab.tree': 'Tree',
+  'skills.tab.tree': 'Skill tree',
   'skills.tab.mastery': 'Mastery',
   'skills.points': { one: '{count} point to spend', other: '{count} points to spend' },
   'skills.spent': { one: '{count} point spent', other: '{count} points spent' },

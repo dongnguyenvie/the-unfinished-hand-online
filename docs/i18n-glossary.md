@@ -70,6 +70,7 @@ lớp.
 | Cooldown; "N seconds shorter" | hồi chiêu; "Hồi chiêu ngắn hơn N giây"          |
 | Cooldowns recover N% faster   | Tốc độ hồi chiêu tăng N%                        |
 | Resistance                    | kháng                                           |
+| Thorns                        | phản đòn                                        |
 | Damage taken                  | sát thương phải chịu                            |
 | Gold found / Finer finds      | tìm vàng / tìm đồ hiếm                          |
 | A skill "Gives" a resource    | Tạo ra ("Hồi" is only cooldown and healing)     |
@@ -111,6 +112,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Quality: Sacred / Ancestral                         | Thánh / Tổ truyền                                    |
 | Tier: Rough / Fine / Masterwork / Starforged / Inkbound | Thô / Tinh Xảo / Kiệt Tác / Đúc Từ Sao / Mực Ám  |
 | Amulet / Ring / Robe / Cloak                        | Dây Chuyền / Nhẫn / Trường Bào / Áo Choàng           |
+| Gem / Remove gem                                    | ngọc / Tháo ngọc                                     |
 | Gem sizes: Grain / Flake / Chip / Pan / Cake        | Hạt / Vảy / Mảnh / Khay / Bánh                       |
 | Socket (noun / verb)                                | ổ khảm / khảm                                        |
 | Equip / Take off / Worn                             | Trang bị / Tháo / Đang trang bị                      |
@@ -127,6 +129,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Outlaw, red name (a person)                     | kẻ hồng danh                                                |
 | Duel                                            | tỉ thí                                                      |
 | Party / Guild                                   | tổ đội / bang hội                                           |
+| Party & Guild (HUD button & panel)              | Tổ đội & Bang (not "Giao tiếp", which hides party/guild)    |
 | House (the player's allegiance, in the interface) | môn phái; the three themselves are Studio Chalk, ...      |
 | House reputation                                | danh vọng môn phái                                          |
 | Market, list for sale / take off sale           | chợ, đăng bán / hủy đăng bán                                |
@@ -147,6 +150,7 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | Dungeon / Den / Shrine        | Hầm Ngục / Hang Ổ / Đền Thờ                       |
 | Duel ground                   | Sân Tỉ Thí                                        |
 | Rift / Keystone / Rift key    | vết nứt / ấn khóa / Chìa Khóa Vết Nứt             |
+| Rift obelisk / Guardian       | trụ đá vết nứt / vệ thần                          |
 | World tiers                   | Phiêu Lưu / Lão Luyện / Ác Mộng / Khổ Hình        |
 | The Commons / The Slate Yard  | Bãi Chung / Sân Đá Phiến                          |
 | The Tracing Loft; a Tracer    | Gác Đồ Nét; Thợ Đồ Nét                            |
@@ -160,11 +164,12 @@ Tuyệt Kỹ (Ultimate). Elements: vật lý, lửa, băng, sét, độc, bóng 
 | ---------------------------- | ------------------------------------------------ |
 | Menu / Settings              | Menu / Cài đặt                                   |
 | Player menu (right click)    | Menu người chơi (bấm chuột phải; nhấn giữ trên cảm ứng) |
-| Character / Inventory        | Nhân vật / Túi đồ                                |
+| Character / Inventory        | Nhân vật / Túi đồ (hero = nhân vật, not "anh hùng") |
 | Skill tree / Journal / Map   | Cây kỹ năng / Nhật ký / Bản đồ                   |
 | Quest: main / side           | nhiệm vụ: Cốt truyện chính / Nhiệm vụ phụ        |
 | Delete / Cancel              | Xóa / Hủy                                        |
-| Chat                         | chat                                             |
+| Chat / Mute (chat)           | chat / chặn chat (not "tắt tiếng", which is audio) |
+| Mailbox / Boon               | hộp thư (not "hòm thư") / phước lành             |
 | Connection lost / Reconnect / Reload | Mất kết nối / Kết nối lại / Tải lại      |
 | Auto-walk / Show the way     | tự đi / chỉ đường                                |
 | Map pin / Drop a pin / Remove the pin | ghim / cắm ghim / bỏ ghim               |
