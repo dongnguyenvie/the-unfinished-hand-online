@@ -1,9 +1,10 @@
 // Touch mode on a phone and a tablet (issue 122, client.md §9.5), in Vietnamese, with real touch input, against the
 // production web build (`web: 'build'`: the stylesheet order of the live site, which the dev server does not have):
 // the HUD at landscape sizes from 290 px tall (no plate over a control or another plate, none off the screen, the
-// share of the screen it covers) and the rotate hint in portrait, the touch settings (compact HUD, hidden frame; kept
-// on the device), the app manifest and cross-origin isolation, the install guide (iOS and Android steps, Chrome's
-// Install button, the in-app browser note, once per device, opened again from Settings and the menu) and the site's
+// share of the screen it covers) and the rotate hint in portrait, the upright HUD after Chơi dọc (390x844, 375x667,
+// 430x932: nothing over a control, the banners over the controls, bottom sheets), the touch settings (compact HUD,
+// hidden frame; kept on the device), the app manifest and cross-origin isolation, the install guide (iOS and Android
+// steps, Chrome's Install button, the in-app browser note, once per device, opened again from Settings and the menu) and the site's
 // "Play on your phone" section, the menu's Social, House, PK and
 // Ladders rows, the stick, the Attack button picking the nearest monster, a skill, a tap on a person and on the notice
 // board from afar, the chat fold, the tracker's quest sheet, every panel and dialog as a sheet that fits 667x290, the
@@ -1029,6 +1030,11 @@ export default {
         await sleep(600);
         return `${rows.join('; ')}; stored as mmo.touch.v1 = ${kept}`;
       },
+    );
+
+    await c.step(
+      'Upright (Chơi dọc from Threads on an iPhone): the view fills the screen and the HUD floats over it with nothing overlapping at 390x844, 375x667 and 430x932, the first-steps card, the talk prompt, the sheets and the dialogue; held sideways the landscape HUD is unchanged',
+      async ({ shot }) => uprightStep(c, shot),
     );
 
     await c.step('The install guide opens again from the touch settings and from the menu', async ({ shot }) => {
@@ -2195,4 +2201,167 @@ function bannerHits(p) {
     const cut = col ? banners.filter((b) => box(b).bottom > box(col).bottom + 0.5).map(name) : [];
     return { banners: banners.map(name), hits, tall, cut };
   });
+}
+
+/** The upright phones (client.md §9.5 "Upright"): an iPhone 14, an iPhone SE and an iPhone 15 Pro Max. */
+const UPRIGHT_SIZES = [PORTRAIT, { width: 375, height: 667, touch: true }, { width: 430, height: 932, touch: true }];
+
+/**
+ * The upright HUD's layout on `p`: `hudOverlaps` (a plate over a control, two plates over each other, off the screen),
+ * the round buttons over each other (by their circles), a banner or the prompt below the top of the controls (the
+ * arc, the stick's base and the chat button), the canvas's height against the screen's, and what shows.
+ */
+async function uprightLayout(p) {
+  const hits = await hudOverlaps(p);
+  const more = await p.page.evaluate(() => {
+    const d = globalThis.document;
+    const box = (el) => el.getBoundingClientRect();
+    const shown = (el) => {
+      const r = box(el);
+      const s = globalThis.getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+    };
+    const name = (el) => {
+      const r = box(el);
+      return `${el.id || el.className}[${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.right)},${Math.round(r.bottom)}]`;
+    };
+    const out = [];
+    const slots = [...d.querySelectorAll('#hotbar .slot')].filter(shown);
+    for (let i = 0; i < slots.length; i++) {
+      for (let j = i + 1; j < slots.length; j++) {
+        const [a, b] = [box(slots[i]), box(slots[j])];
+        const gap =
+          Math.hypot(a.left + a.width / 2 - b.left - b.width / 2, a.top + a.height / 2 - b.top - b.height / 2) -
+          a.width / 2 -
+          b.width / 2;
+        if (gap < 0) out.push(`${name(slots[i])}○${name(slots[j])}`);
+      }
+    }
+    const controls = [...d.querySelectorAll('#hotbar .slot, #stick .base, #chat.folded .chat-toggle')].filter(shown);
+    const top = Math.min(...controls.map((el) => box(el).top));
+    const banners = [...d.querySelectorAll('.hud-center > *, #prompt')].filter(shown);
+    for (const el of banners) if (box(el).bottom > top + 0.5) out.push(`under the controls: ${name(el)}`);
+    const chat = d.querySelector('#chat.folded .chat-toggle');
+    const base = d.querySelector('#stick .base');
+    return {
+      out,
+      upright: d.body.classList.contains('upright'),
+      canvas: Math.round(box(d.querySelector('canvas#view')).height),
+      H: globalThis.innerHeight,
+      guide: !!d.querySelector('#guide') && shown(d.querySelector('#guide')),
+      prompt: !!d.querySelector('#prompt') && shown(d.querySelector('#prompt')),
+      chatOverStick: !!chat && !!base && box(chat).bottom <= box(base).top,
+      banners: banners.map((el) => el.id || el.className.split(' ')[0]),
+    };
+  });
+  return { ...more, out: [...hits, ...more.out] };
+}
+
+/**
+ * The upright step: a Threads page on an iPhone held sideways plays as ever, held upright gets the in-app card, and
+ * Chơi dọc lays the upright HUD out. At each upright size: the first-steps card, the talk prompt by Bram, the bag,
+ * map and chat sheets and the dialogue; then sideways again at 844x390, the landscape HUD.
+ */
+async function uprightStep(c, shot) {
+  const rows = [];
+  const u = await c.newPlayer({
+    name: 'Uma',
+    locale: 'vi',
+    screen: PHONE,
+    init: [IOS, ua(THREADS_IOS)],
+    query: '&touch=1',
+  });
+  const at = (s) => `${s.width}x${s.height}`;
+  const check = async (label, want = {}) => {
+    const l = await uprightLayout(u);
+    c.assert(l.upright, `${label}: no body.upright`);
+    c.assert(l.out.length === 0, `${label}: ${l.out.join(', ')}`);
+    c.assert(l.canvas >= l.H - 1, `${label}: the view is ${l.canvas} of ${l.H} px tall`);
+    c.assert(l.chatOverStick, `${label}: the chat button is not over the stick`);
+    if (want.guide) c.assert(l.guide, `${label}: no first-steps card`);
+    if (want.prompt) c.assert(l.prompt, `${label}: no talk prompt`);
+    return l;
+  };
+  const sheet = async (label) => {
+    await sleep(700);
+    const fit = await sheetFit(u);
+    assertFit(c, fit, label);
+    c.assert(fit.rect[3] >= (await u.page.evaluate(() => globalThis.innerHeight)) - 1, `${label}: not at the bottom`);
+    return fit;
+  };
+
+  await sleep(1500);
+  await shot(u, 'upright-0-landscape-before-844x390');
+  const hint = u.page.locator('[data-testid=rotate-hint]');
+  await u.page.setViewportSize({ width: PORTRAIT.width, height: PORTRAIT.height });
+  await u.page.locator('[data-testid=rotate-in-app]').waitFor({ state: 'visible', timeout: 5000 });
+  await u.page.locator('[data-testid=rotate-play-upright]').tap();
+  await hint.waitFor({ state: 'detached', timeout: 5000 });
+  rows.push('the in-app card, Chơi dọc: upright');
+
+  for (const s of UPRIGHT_SIZES) {
+    await u.page.setViewportSize({ width: s.width, height: s.height });
+    await sleep(1800);
+    const guide = await u.page.locator('[data-testid=tutorial]').count();
+    const l = await check(`${at(s)} field`, { guide: guide > 0 });
+    await shot(u, `upright-${at(s)}-1-field-tutorial`);
+    // The bag, the map and the chat as bottom sheets.
+    await u.page.locator('#menu button[data-menu="inventory"]').tap();
+    await sheet(`${at(s)} bag`);
+    await shot(u, `upright-${at(s)}-2-sheet-bag`);
+    await u.openPanel(false);
+    await openMap(u);
+    const m = await mapLayout(u);
+    c.assert(m.panelIn, `${at(s)}: the map leaves the screen ${JSON.stringify(m.panel)}`);
+    c.assert(!m.hitHint && !m.hitSide, `${at(s)}: the map covers ${m.hitHint ? 'the hint' : 'the list'}`);
+    await shot(u, `upright-${at(s)}-3-sheet-map`);
+    await u.page.locator('.map-panel header .btn').tap();
+    await u.page.locator('.map-panel').waitFor({ state: 'detached', timeout: 5000 });
+    await u.page.locator('[data-testid=chat-toggle]').tap();
+    await u.page.locator('#chat.open').waitFor({ timeout: 5000 });
+    await sleep(500);
+    const chat = await u.page.evaluate(() => {
+      const r = globalThis.document.querySelector('#chat.open').getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    });
+    c.assert(
+      chat.top > 0 && chat.left >= 0 && chat.right <= s.width && Math.abs(chat.bottom - s.height) <= 1,
+      `${at(s)}: the chat sheet ${JSON.stringify(chat)}`,
+    );
+    await shot(u, `upright-${at(s)}-4-sheet-chat`);
+    await u.page.locator('#chat.open [data-testid=chat-toggle]').tap();
+    await u.page.locator('#chat.folded').waitFor({ timeout: 5000 });
+    rows.push(`${at(s)}: no overlap (${l.banners.join(', ') || 'no banners'}), bag, map and chat sheets fit`);
+  }
+
+  // By Bram: "Nói chuyện với Bram" over the controls, then the talk as a sheet.
+  const bram = (await u.probe()).npcs.find((n) => n.key === 'bram') ?? { x: -4, z: -6 };
+  await u.walkTo(bram.x + 1.6, bram.z + 1.2, { within: 1.2 });
+  for (const s of UPRIGHT_SIZES) {
+    await u.page.setViewportSize({ width: s.width, height: s.height });
+    await sleep(1500);
+    await check(`${at(s)} by Bram`, { prompt: true });
+    await shot(u, `upright-${at(s)}-5-talk-prompt`);
+    await u.page.locator('#prompt .mmo-prompt-use').tap();
+    await untilTrue('the talk', async () => (await talk(u).count()) > 0, { timeoutMs: 10_000, everyMs: 250 });
+    await sheet(`${at(s)} dialogue`);
+    await shot(u, `upright-${at(s)}-6-dialogue`);
+    await u.page.locator('[data-testid=panel-dialogue] [data-act=close]').tap();
+    await untilTrue('the talk closed', async () => (await talk(u).count()) === 0, { timeoutMs: 5000 });
+  }
+  rows.push('by Bram: the prompt over the controls and the dialogue sheet at the three sizes');
+
+  // Sideways again: the landscape HUD (no upright rule applies), as the HUD step checks it.
+  await u.page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await sleep(1800);
+  const side = await hudOverlaps(u);
+  c.assert(side.length === 0, `844x390 after upright: ${side.join(', ')}`);
+  const flat = await u.page.evaluate(() => {
+    const r = globalThis.document.querySelector('#status').getBoundingClientRect();
+    return { top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width) };
+  });
+  await shot(u, 'upright-7-landscape-after-844x390');
+  rows.push(`844x390 again: landscape HUD, no overlap, strip at ${JSON.stringify(flat)}`);
+  await u.close();
+  return rows.join('; ');
 }

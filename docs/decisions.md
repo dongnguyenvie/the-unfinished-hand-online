@@ -1,5 +1,32 @@
 # Decisions
 
+## Phones held upright get their own HUD (2026-11-30)
+
+Chơi luôn (now Chơi dọc) on the rotate screen let the game run upright, but in the vendored portrait layout: the view
+in the top third with an empty paper strip under it, the hero plate as a wide block in the middle, the quest box over
+the HP bars, the first-steps card under the skill buttons, the stick half hidden with Trò chuyện on it, and the menu
+as a row in the middle of the screen. Spec: client.md §9.5 (Upright).
+
+- **A class and a media query, no listener.** `body.upright` is set once by Chơi dọc (`upright-mode.ts`); every rule
+  is `@media (orientation: portrait) { body.touch.upright … }`. Turning the phone sideways brings back the landscape
+  HUD untouched, so the landscape layout cannot move with this change. Rotated mode (#153, the game turned inside
+  an upright page) is a landscape viewport inside its frame and never matches.
+- **The vendored portrait layout is not used, and not edited.** Its split view (the canvas `--view-h` tall with the
+  HUD laid under it) does not suit a game whose HUD floats over the view everywhere else. `features/world/styles`
+  stays as vendored; the upright rules in `mmo.css` override it (`--view-h` back to the page height, the divider line
+  gone, every plate placed again).
+- **The compact strip always, upright.** The landscape compact strip's rules are repeated under `.upright` rather than
+  shared, so neither layout changes when the other does. 'Giao diện gọn' still decides the menu (bag and ☰, or every
+  button in a row).
+- **Banners from the bottom up.** Held sideways the banner slot is a stack at the top; upright the top is the strip,
+  the minimap, the tracker and the party, so the banners stack up from just above the controls instead, where the
+  thumb and the eye already are, and are cut at the party pill rather than laid over it.
+- **Sheets attach to the bottom.** Upright a full-screen sheet looked like a page change; a bottom sheet with a strip
+  of the view above reads as over the game. The dialogue is only as tall as its content and the chat starts at 30 %
+  of the height, so the scene or the HUD's top stays in view.
+- **The rotate screen keeps its two choices** (#153, #154): Xoay ngang is rotated mode, Chơi dọc is this layout. Chơi
+  dọc is still not stored, so the next visit asks again.
+
 ## Rotated mode is the game in a turned frame of itself, not a turned page with remapped input (2026-11-30)
 
 Facebook's browser on an iPhone never turns, so the rotate screen's way out has to be able to draw the game sideways

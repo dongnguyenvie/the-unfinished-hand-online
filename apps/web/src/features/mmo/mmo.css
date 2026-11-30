@@ -2177,7 +2177,8 @@ body.touch .mmo-walk {
    `body.touch` (touch-mode.ts). The vendored sheets place the stick, the Attack cluster, the hero plate, the minimap
    and the menu row; this lays out what the reference has no screen for (chat, the tracker fold, the social and
    ladder buttons, party and pet frames, the potions and evade by the skills) and turns the panels into full-screen
-   sheets. Landscape only: a phone held upright gets the "turn your phone" hint over everything. */
+   sheets. Held sideways; a phone held upright gets the "turn your phone" hint over everything until the player
+   chooses to play upright (the upright layout, at the end of this file). */
 body.touch #hotbar .slot {
   width: calc(12.5 * var(--u));
   height: calc(12.5 * var(--u));
@@ -3911,5 +3912,491 @@ body.touch .scrim > .panel .mmo-install-done {
 @media (prefers-reduced-motion: reduce) {
   .mmo-gfx-pencil {
     animation: none;
+  }
+}
+
+/* Upright play (client.md §9.5 "Upright"; upright-mode.ts sets `body.upright` once "Chơi luôn" is pressed on the rotate
+   screen). The canvas fills the screen and the HUD floats over it, top and bottom, nothing in the middle:
+   - top: the slim hero strip top-left (level, HP, MP, gold; 'Ẩn khung nhân vật' hides it), the minimap top-right with
+     the zone's name in its foot, the bag and ☰ between them (all the menu buttons in a row under the strip when
+     'Giao diện gọn' is off), then the tracker chip and the party pill on the left;
+   - bottom: the stick's corner on the left with the chat button over it, the attack, skills, tonics, evade and next
+     target in an arc on the right, sized by the portrait `--u` (ui.css: 1.026vw, about 4 px on a 390 px phone);
+   - between them the banner column: target, toast, invites, auto-walk and the first-steps card stacked up from above
+     the controls, and the talk prompt under them, so a banner never lies under a button;
+   - sheets attach to the bottom edge with a strip of the view left above.
+   Held sideways the landscape HUD comes back unchanged (every rule here is in the portrait query). The landscape
+   compact strip's rules are repeated rather than shared so neither layout moves when the other is changed. */
+@media (orientation: portrait) {
+  body.touch.upright {
+    --frame-w: min(50vw, 196px);
+    --map-w: 76px;
+    /* Top of the left column under the strip and the compact menu (strip about 40 px). */
+    --top-l: calc(50px + var(--st));
+    /* Under the tracker chip (two lines at most) and the folded party pill. */
+    --banner-top: calc(var(--top-l) + 90px);
+    /* The controls' top edge: the arc's next-target button and the chat button over the stick end under it. */
+    --controls-h: calc(var(--sb) + 56 * var(--u));
+    --stick-top: calc(100dvh - var(--controls-h));
+  }
+  body.touch.upright:not(.hud-compact) {
+    --top-l: calc(92px + var(--st));
+  }
+  body.touch.upright.no-frame {
+    --top-l: calc(48px + var(--st));
+  }
+  body.touch.upright:not(.titled) {
+    --view-h: var(--vh);
+  }
+  body.touch.upright:not(.titled) #ui::before {
+    content: none;
+  }
+
+  /* The hero strip. */
+  body.touch.upright #status {
+    left: calc(6px + var(--sl));
+    right: auto;
+    top: calc(6px + var(--st));
+    width: var(--frame-w);
+    height: auto;
+    padding: 2px 7px 3px 4px;
+    gap: 6px;
+    box-sizing: border-box;
+  }
+  body.touch.upright #status .badge {
+    flex: none;
+    width: 25px;
+    height: 25px;
+    font-size: 14px;
+  }
+  body.touch.upright #status .bars {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 6px;
+    align-items: center;
+  }
+  body.touch.upright #status .who {
+    display: contents;
+  }
+  body.touch.upright #status #pname,
+  body.touch.upright #status .meter > :not(.bar, b) {
+    display: none;
+  }
+  body.touch.upright #status .meter {
+    position: relative;
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  body.touch.upright #status .meter + .meter {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  body.touch.upright #status .coin {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 12px;
+    line-height: 1;
+  }
+  body.touch.upright #status .coin::before {
+    width: 8px;
+    height: 8px;
+    margin-right: 3px;
+  }
+  body.touch.upright #status .bar {
+    height: 12px;
+  }
+  body.touch.upright #status .meter + .meter .bar {
+    height: 10px;
+  }
+  body.touch.upright #status .meter b {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    min-width: 0;
+    padding: 0 4px;
+    transform: translate(-50%, -50%);
+    border-radius: 4px;
+    background: rgba(241, 235, 220, 0.9);
+    font-size: 11px;
+    line-height: 11px;
+    text-align: center;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  body.touch.upright #status .meter + .meter b {
+    font-size: 10px;
+    line-height: 9px;
+  }
+  body.touch.upright #status .bar.xp {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    height: 3px;
+    border-width: 0;
+    border-radius: 0;
+  }
+
+  /* The menu: the bag and ☰ beside the strip; every button in one row under it when the compact HUD is off; top-left
+     when the strip is hidden. The badge dots stay on the buttons. */
+  body.touch.upright #menu {
+    left: calc(12px + var(--frame-w) + var(--sl));
+    right: auto;
+    top: calc(6px + var(--st));
+    bottom: auto;
+    flex-direction: row;
+    gap: 4px;
+  }
+  body.touch.upright #menu button {
+    width: 36px;
+    height: 36px;
+  }
+  body.touch.upright #menu button svg {
+    width: 21px;
+    height: 21px;
+  }
+  body.touch.upright.hud-compact #menu button:not([data-menu='inventory'], [data-menu='menu']) {
+    display: none;
+  }
+  body.touch.upright:not(.hud-compact) #menu {
+    left: calc(6px + var(--sl));
+    top: calc(48px + var(--st));
+    max-width: calc(100vw - 18px - var(--map-w) - var(--sl) - var(--sr));
+    flex-wrap: wrap;
+  }
+  body.touch.upright.no-frame #status {
+    display: none;
+  }
+  body.touch.upright.no-frame #menu {
+    left: calc(6px + var(--sl));
+    top: calc(6px + var(--st));
+  }
+
+  /* The minimap top-right, the zone's name folded into its foot (no clock), the PK timer under it. */
+  body.touch.upright #compass {
+    display: block;
+    left: auto;
+    right: calc(6px + var(--sr));
+    top: calc(6px + var(--st));
+    width: var(--map-w);
+  }
+  body.touch.upright #map-ring {
+    width: var(--map-w);
+    height: var(--map-w);
+  }
+  body.touch.upright #place {
+    position: absolute;
+    left: 50%;
+    top: auto;
+    bottom: -7px;
+    transform: translateX(-50%);
+    max-width: 104px;
+    padding: 0 8px 2px;
+    background: var(--paper);
+    border: 1.2px solid var(--pen);
+    border-radius: var(--wobble);
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  body.touch.upright #place #clock {
+    display: none;
+  }
+  body.touch.upright #place #zone {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body.touch.upright #social-bar {
+    right: calc(6px + var(--sr));
+    top: calc(16px + var(--map-w) + var(--st));
+  }
+
+  /* The tracker chip, then the party pill, on the left under the strip. */
+  body.touch.upright #tracker,
+  body.touch.upright .hud-left:has(#party, #pets) ~ .hud-right #tracker {
+    display: block;
+    left: calc(6px + var(--sl));
+    right: auto;
+    top: var(--top-l);
+    width: fit-content;
+    max-width: calc(100vw - 24px - var(--map-w) - var(--sl) - var(--sr));
+    margin: 0;
+    box-sizing: border-box;
+  }
+  body.touch.upright #tracker .tracker-text:has(.mmo-tracker-line) strong {
+    display: none;
+  }
+  body.touch.upright #tracker .mmo-tracker-open {
+    min-height: 30px;
+    padding: 3px 8px 4px 6px;
+    font-size: 13px;
+    line-height: 1.15;
+  }
+  body.touch.upright #tracker .mmo-tracker-line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  body.touch.upright #party,
+  body.touch.upright #pets {
+    --party-top: calc(var(--top-l) + 44px);
+    left: calc(6px + var(--sl));
+    top: var(--party-top);
+    width: min(226px, calc(100vw - 24px - var(--map-w) - var(--sl) - var(--sr)));
+    max-width: none;
+    box-sizing: border-box;
+  }
+  body.touch.upright #party.folded,
+  body.touch.upright #party.invite-only {
+    width: fit-content;
+  }
+
+  /* The stick: its corner left of the arc, the base resting low left (it moves to the first touch inside). */
+  body.touch.upright #stick {
+    left: 0;
+    bottom: 0;
+    width: calc(100vw - 60 * var(--u) - var(--sr));
+    height: calc(var(--sb) + 38 * var(--u));
+  }
+  body.touch.upright #stick .base {
+    left: calc(var(--sl) + 6 * var(--u));
+    top: auto;
+    bottom: calc(var(--sb) + 6 * var(--u));
+  }
+
+  /* The arc, 57.5 u wide from the right edge: attack in the corner, the four skills round it as held sideways, the two
+     tonics and evade in a column on its left, the next-target button over skill 4. */
+  body.touch.upright #hotbar .slot.s4 {
+    right: calc(46 * var(--u));
+    bottom: calc(16.5 * var(--u));
+  }
+  body.touch.upright #hotbar .slot.s5 {
+    right: calc(46 * var(--u));
+    bottom: calc(3 * var(--u));
+  }
+  body.touch.upright #hotbar .slot.evade {
+    right: calc(44 * var(--u));
+    bottom: calc(30 * var(--u));
+  }
+  body.touch.upright #hotbar .slot.next {
+    right: calc(2.5 * var(--u));
+    bottom: calc(43 * var(--u));
+  }
+
+  /* Chat: only its button, over the stick (the last line is in the sheet). Open, a bottom sheet over the lower part. */
+  body.touch.upright #chat.folded {
+    left: calc(6px + var(--sl));
+    right: auto;
+    top: auto;
+    bottom: calc(var(--sb) + 39 * var(--u));
+    width: auto;
+    transform: none;
+  }
+  body.touch.upright #chat.folded #log {
+    display: none;
+  }
+  body.touch.upright #chat.folded .chat-toggle {
+    min-height: 32px;
+    padding: 2px 10px 4px;
+    font-size: 14px;
+  }
+  body.touch.upright #chat.open {
+    left: var(--sl);
+    right: var(--sr);
+    top: calc(var(--st) + 30vh);
+    bottom: 0;
+    width: auto;
+    padding-bottom: calc(8px + var(--sb));
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+    transform: none;
+  }
+
+  /* The banner column, stacked up from above the controls; cut at the party pill rather than laid over it. */
+  body.touch.upright .hud-col.hud-center {
+    position: absolute;
+    left: calc(6px + var(--sl));
+    right: calc(6px + var(--sr));
+    top: var(--banner-top);
+    bottom: calc(var(--controls-h) + 4px);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 3;
+  }
+  body.touch.upright #ui:has(#prompt) .hud-col.hud-center {
+    bottom: calc(var(--controls-h) + 56px);
+  }
+  body.touch.upright .hud-center > * {
+    flex: none;
+  }
+  body.touch.upright .hud-center:has(> .mmo-invite) > #guide {
+    display: none;
+  }
+  body.touch.upright .hud-center > #target,
+  body.touch.upright .hud-center > #toast,
+  body.touch.upright .hud-center > #guide,
+  body.touch.upright .hud-center > #player-card,
+  body.touch.upright .hud-center > #menu-hint,
+  body.touch.upright .hud-center > #duel-status,
+  body.touch.upright .hud-center > .mmo-walk,
+  body.touch.upright .hud-center > .mmo-invite {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+    box-sizing: border-box;
+    pointer-events: auto;
+  }
+  body.touch.upright .hud-center > #target {
+    width: min(100%, 260px);
+    padding: 4px 50px 7px 12px;
+    gap: 3px;
+  }
+  body.touch.upright .hud-center > .mmo-invite {
+    gap: 3px;
+    padding: 3px 8px 4px;
+  }
+  body.touch.upright .hud-center > .mmo-invite p {
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  body.touch.upright .hud-center > .mmo-invite .btn {
+    min-height: 36px;
+    padding-block: 0;
+  }
+  body.touch.upright .hud-center > #toast {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 3px 14px 5px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  body.touch.upright .hud-center > #toast:not(.show) {
+    display: none;
+  }
+  body.touch.upright .hud-center > #toast strong {
+    flex: none;
+    font-size: 18px;
+  }
+  body.touch.upright .hud-center > #toast span {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 14px;
+  }
+  body.touch.upright .hud-center > .mmo-walk {
+    gap: 8px;
+    padding: 2px 4px 3px 10px;
+    font-size: 15px;
+  }
+  body.touch.upright .hud-center > .mmo-walk .btn {
+    min-height: 36px;
+    padding: 2px 10px 4px;
+    font-size: 14px;
+  }
+  /* The first-steps card: small print the column's width, its button in the title row. */
+  body.touch.upright .hud-center > #guide {
+    display: block;
+    width: 100%;
+    padding: 4px 8px 6px 12px;
+  }
+  body.touch.upright #guide .label {
+    min-height: 26px;
+    padding-right: 84px;
+  }
+  body.touch.upright #guide p {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  body.touch.upright #guide .btn {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    min-height: 28px;
+    padding: 2px 10px;
+    font-size: 13px;
+  }
+  /* "Talk to …": centred just above the controls, the banners over it. */
+  body.touch.upright #prompt {
+    left: 50%;
+    right: auto;
+    top: auto;
+    bottom: calc(var(--controls-h) + 4px);
+    width: max-content;
+    max-width: calc(100vw - 24px - var(--sl) - var(--sr));
+    margin: 0;
+    transform: translateX(-50%);
+    white-space: normal;
+  }
+
+  /* Sheets attach to the bottom edge with a strip of the view above; the home bar's inset is padding inside them. */
+  body.touch.upright #panels > .panel.plate,
+  body.touch.upright #panels > .overlay,
+  body.touch.upright .mmo-panel,
+  body.touch.upright .mmo-panel.wide,
+  body.touch.upright .scrim > .panel,
+  body.touch.upright .scrim > .overlay {
+    inset: calc(var(--st) + min(8vh, 64px)) var(--sr) 0 var(--sl);
+    padding-bottom: var(--sb);
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+  }
+  /* The dialogue is as tall as its words and answers, from the bottom up (never over the top bar), the scene over it. */
+  body.touch.upright #panels > .panel.plate.p-dialogue {
+    top: auto;
+    max-height: calc(100% - var(--st) - min(8vh, 64px));
+    overflow-y: auto;
+  }
+  /* The zone map's sheet: the map on top at a set height with its hint under it, the lists below (scrolling on their
+     own) take what is left. */
+  body.touch.upright .mmo-panel.map-panel {
+    height: auto;
+    max-height: none;
+  }
+  body.touch.upright .map-body.body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    gap: 6px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body.touch.upright .map-frame {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  body.touch.upright .map-canvas {
+    flex: none;
+    width: 100%;
+    height: min(100vw, 46vh);
+    aspect-ratio: auto;
+  }
+  body.touch.upright .map-hint {
+    flex: none;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.2;
+    text-align: center;
+  }
+  body.touch.upright .map-side {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 0 2px 0 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
 }

@@ -2,7 +2,6 @@
 // target and evade buttons by the skills on the right, and the "turn your phone" hint. They show only in touch mode
 // (touch-mode.ts); the vendored sheets place `#stick` and the `.slot.act` / `.slot.next` buttons, mmo.css the rest.
 // The stick writes the zone's stick at input rate and nothing here runs per frame.
-import { signal } from '@preact/signals';
 import { useRef, useState } from 'preact/hooks';
 
 import { playRotated, rotatedFrame } from '../../app/rotated-mode';
@@ -14,6 +13,7 @@ import { Btn } from './economy-ui';
 import { appleTouch } from './install-guide';
 import type { MmoZoneHandle } from './mmo-zone';
 import type { Quests } from './quests';
+import { playUpright, uprightChosen } from './upright-mode';
 
 /** Below this share of the stick's reach the hero stands. */
 const DEAD_ZONE = 0.2;
@@ -27,9 +27,6 @@ const ICONS = {
   next: glyph('eye', '#e2bc82'),
   evade: glyph('step', PEN),
 };
-
-/** Chơi dọc on the rotate hint: the game goes on upright and the hint stays away for this page's life. */
-const playUpright = signal(false);
 
 /** Resolved once, so a re-render looks nothing up. */
 const TEXT = {
@@ -213,7 +210,7 @@ export function TouchButtons({ zone, q }: { zone: Zone; q: Quests | null }) {
  */
 export function RotateHint() {
   const ios = appleTouch();
-  if (rotatedFrame() || playUpright.value) return null;
+  if (rotatedFrame() || uprightChosen.value) return null;
   return (
     <div
       id="rotate-hint"
@@ -315,8 +312,8 @@ function CopyLink() {
 
 /**
  * The two ways to play without turning the page: Xoay ngang, rotated mode (app/rotated-mode.ts: the game turned inside
- * the upright page, which reloads; kept per device), and Chơi dọc, the game upright as it is (the hint stays away for
- * this page's life), with how to hold the phone for the first below.
+ * the upright page, which reloads; kept per device), and Chơi dọc, the game in its upright layout (upright-mode.ts;
+ * the hint stays away for this page's life), with how to hold the phone for the first below.
  */
 function PlayChoices() {
   return (
@@ -324,12 +321,7 @@ function PlayChoices() {
       <button type="button" class="btn primary rotate-play" data-testid="rotate-play-rotated" onClick={playRotated}>
         {TEXT.playRotated}
       </button>
-      <button
-        type="button"
-        class="btn rotate-play"
-        data-testid="rotate-play-upright"
-        onClick={() => (playUpright.value = true)}
-      >
+      <button type="button" class="btn rotate-play" data-testid="rotate-play-upright" onClick={playUpright}>
         {TEXT.playUpright}
       </button>
       <p class="rotate-play-note">{TEXT.playNote}</p>
