@@ -13,12 +13,13 @@ use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{EquipSlot, add_gem, add_material, gem_count, material_count};
 use rb_sim_world::rpg::items::{
-    ItemInstance, ItemOrigin, RolledAffix, RolledAspect, armor_of, item_effects, weapon_of,
+    ItemInstance, ItemOrigin, RollOptions, RolledAffix, RolledAspect, armor_of, generate_item,
+    item_effects, weapon_of,
 };
 use rb_sim_world::rpg::stats::StatId;
 use rb_sim_world::zone::systems::crafting::{
-    CraftOp, CraftProgress, add_socket_gold_cost, imprint_gold_cost, reroll_gold_cost,
-    unsocket_gold_cost, upgrade_gold_cost,
+    CraftOp, CraftProgress, UPGRADE_GATE_AT, UPGRADE_GATE_CHAPTER, add_socket_gold_cost,
+    imprint_gold_cost, reroll_gold_cost, unsocket_gold_cost, upgrade_gold_cost,
 };
 use rb_sim_world::zone::systems::vendors::{self, Goods, OP_CRAFTING, OpResult};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
@@ -365,6 +366,7 @@ fn upgrade_scales_stats_and_ward_scroll_prevents_drop() {
     let mut sword9 = sword4;
     sword9.upgrade = 9;
     set_bag(&mut r.w, r.a, 0, Some(sword9));
+    open_upgrade_gate(&mut r.w, r.a);
     let fix_before = material_count(
         &r.w.avatars().sheet[r.a as usize].inventory.materials,
         mat("fixative"),
@@ -385,7 +387,8 @@ fn upgrade_scales_stats_and_ward_scroll_prevents_drop() {
         &r.w.avatars().sheet[r.a as usize].inventory.materials,
         mat("fixative"),
     );
-    assert_eq!(fix_after, fix_before - 1);
+    // The ward is used up only by the failure it saved.
+    assert_eq!(fix_after, fix_before - u32::from(after.upgrade == 9));
 
     // Verify armor_of also scales with upgrade.
     let mut chest = ItemInstance::new(401, base("plating"), Rarity::Common, 20);
@@ -393,6 +396,192 @@ fn upgrade_scales_stats_and_ward_scroll_prevents_drop() {
     chest.upgrade = 10;
     let a10 = armor_of(db(), &chest);
     assert!(a10 > a0);
+}
+
+/// Sets the flag of the chapter before the one that opens `+7` (mmo.md §13.9).
+fn open_upgrade_gate(w: &mut ZoneWorld, a: u16) {
+    let ch = db()
+        .chapters
+        .rows()
+        .iter()
+        .find(|c| c.number + 1 == UPGRADE_GATE_CHAPTER)
+        .unwrap();
+    let mut prog = *w.craft_progress(a).unwrap();
+    prog.flags.set(ch.done_flag.index());
+    w.set_craft_progress(a, &prog);
+}
+
+fn upgrade_mats(w: &mut ZoneWorld, a: u16) {
+    for key in [
+        "soot",
+        "scrap",
+        "oak_gall",
+        "thread",
+        "lampblack",
+        "inkstone",
+        "fixative",
+    ] {
+        give_mat(w, a, mat(key), 200);
+    }
+}
+
+#[test]
+fn upgrade_to_plus_seven_waits_for_chapter_three() {
+    let mut r = setup(100_000);
+    upgrade_mats(&mut r.w, r.a);
+    let mut sword = ItemInstance::new(410, base("sword"), Rarity::Rare, 30);
+    sword.upgrade = UPGRADE_GATE_AT - 1;
+    set_bag(&mut r.w, r.a, 0, Some(sword));
+    let op = CraftOp::Upgrade {
+        npc: r.smith,
+        bag: 0,
+        use_ward: false,
+    };
+    let gold = r.w.goods(r.a).unwrap().gold;
+    assert_eq!(run_craft(&mut r.w, r.a, op).0, OpResult::Locked);
+    assert_eq!(
+        r.w.goods(r.a).unwrap().gold,
+        gold,
+        "a locked upgrade costs nothing"
+    );
+    assert_eq!(
+        r.w.avatars().sheet[r.a as usize].inventory.bag[0]
+            .unwrap()
+            .upgrade,
+        UPGRADE_GATE_AT - 1
+    );
+
+    open_upgrade_gate(&mut r.w, r.a);
+    assert_eq!(run_craft(&mut r.w, r.a, op).0, OpResult::Ok);
+}
+
+#[test]
+fn ward_is_kept_when_the_upgrade_holds() {
+    let mut r = setup(1_000_000);
+    upgrade_mats(&mut r.w, r.a);
+    open_upgrade_gate(&mut r.w, r.a);
+    let mut sword = ItemInstance::new(420, base("sword"), Rarity::Rare, 30);
+    sword.upgrade = 7;
+    let fixative = || mat("fixative");
+    let mut held = 0;
+    let mut failed = 0;
+    for _ in 0..40 {
+        set_bag(&mut r.w, r.a, 0, Some(sword));
+        let before = material_count(
+            &r.w.avatars().sheet[r.a as usize].inventory.materials,
+            fixative(),
+        );
+        let op = CraftOp::Upgrade {
+            npc: r.smith,
+            bag: 0,
+            use_ward: true,
+        };
+        assert_eq!(run_craft(&mut r.w, r.a, op).0, OpResult::Ok);
+        let after = r.w.avatars().sheet[r.a as usize].inventory.bag[0].unwrap();
+        let spent = before
+            - material_count(
+                &r.w.avatars().sheet[r.a as usize].inventory.materials,
+                fixative(),
+            );
+        if after.upgrade == 8 {
+            held += 1;
+            assert_eq!(spent, 0, "a success keeps the ward");
+        } else {
+            failed += 1;
+            assert_eq!(after.upgrade, 7, "the ward stops the drop");
+            assert_eq!(spent, 1, "a saved failure uses the ward");
+        }
+    }
+    assert!(held > 0 && failed > 0, "{held} held, {failed} failed");
+}
+
+#[test]
+fn salvage_returns_socketed_gems() {
+    let mut r = setup(0);
+    let grain = gem("vermilion_grain");
+    let mut chest = ItemInstance::new(430, base("plating"), Rarity::Rare, 20);
+    chest.socket_count = 2;
+    chest.sockets[0] = Some(grain);
+    chest.sockets[1] = Some(grain);
+    set_bag(&mut r.w, r.a, 0, Some(chest));
+    let op = CraftOp::Salvage {
+        npc: r.smith,
+        bag: 0,
+    };
+    assert_eq!(run_craft(&mut r.w, r.a, op).0, OpResult::Ok);
+    assert_eq!(
+        gem_count(&r.w.avatars().sheet[r.a as usize].inventory.gems, grain),
+        2
+    );
+}
+
+#[test]
+fn imprint_rolls_the_aspect_value() {
+    let mut r = setup(1_000_000);
+    give_mat(&mut r.w, r.a, mat("thread"), 200);
+    give_mat(&mut r.w, r.a, mat("inkstone"), 200);
+    let asp = aspect("bulwark");
+    let mut prog = CraftProgress::default();
+    prog.codex.set(asp);
+    r.w.set_craft_progress(r.a, &prog);
+    let mut rolls = [0u16; 8];
+    for (i, roll) in rolls.iter_mut().enumerate() {
+        let rare = ItemInstance::new(440 + i as u64, base("amulet"), Rarity::Rare, 15);
+        set_bag(&mut r.w, r.a, 0, Some(rare));
+        let op = CraftOp::Imprint {
+            npc: r.smith,
+            bag: 0,
+            aspect: asp,
+        };
+        assert_eq!(run_craft(&mut r.w, r.a, op).0, OpResult::Ok);
+        *roll = r.w.avatars().sheet[r.a as usize].inventory.bag[0]
+            .unwrap()
+            .aspect
+            .unwrap()
+            .roll;
+    }
+    assert!(rolls.iter().any(|&x| x != rolls[0]), "{rolls:?}");
+}
+
+#[test]
+fn fresh_items_roll_sockets_by_rarity() {
+    let mut rng = Pcg32::new(11, 3);
+    let mut most = [0u8; 5];
+    for uid in 1..400u64 {
+        for (i, rarity) in [
+            Rarity::Common,
+            Rarity::Magic,
+            Rarity::Rare,
+            Rarity::Legendary,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let item = generate_item(
+                db(),
+                &mut rng,
+                uid * 8 + i as u64,
+                &RollOptions {
+                    ilvl: 30,
+                    rarity: Some(rarity),
+                    base: Some(base("plating")),
+                    ..RollOptions::default()
+                },
+            );
+            let [lo, hi] = db()
+                .item_rules
+                .rarities
+                .iter()
+                .find(|r| r.rarity == rarity)
+                .unwrap()
+                .sockets;
+            assert!((lo..=hi).contains(&item.socket_count), "{rarity:?}");
+            assert!(item.sockets.iter().all(Option::is_none));
+            most[i] = most[i].max(item.socket_count);
+        }
+    }
+    assert_eq!(most[0], 0, "common items have no socket");
+    assert!(most[2] >= 2 && most[3] == 3, "{most:?}");
 }
 
 #[test]
